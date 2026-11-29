@@ -592,6 +592,12 @@ def plan_unstarted:
 
 def is_open: .state.type != "completed" and .state.type != "canceled";
 
+# The newest history entry that adds the label $name, or null. Linear lists history newest first,
+# so the first page holds it
+def label_added($name):
+  [ (.history.nodes // [])[] | select(any((.addedLabels // [])[]; .name == $name)) ]
+  | sort_by(.createdAt) | last;
+
 # True when an app added the ticket's agent:ready: the newest history entry adding it has an app
 # user as its actor, the queue's own or any other integration. Only Håkan makes a ticket ready, with
 # one exception: the queue's own label on a sub-issue that carries its `**Agent: labelled ready**`
@@ -599,25 +605,58 @@ def is_open: .state.type != "completed" and .state.type != "canceled";
 # after the part was labelled would refuse it. No such entry in the page read counts as his: a guard that hides real
 # work is worse than one that misses.
 def ready_by_app:
-  ([ (.history.nodes // [])[] | select(any((.addedLabels // [])[]; .name == "agent:ready")) ]
-   | sort_by(.createdAt) | last) as $h
+  label_added("agent:ready") as $h
   | $h != null and ($h.actor.app == true or $h.actor.id == agent_user_id)
     and (($h.actor.id == agent_user_id and .parent != null and labelled_by_queue and (asks_first | not)) | not);
 
-# True for a plan the agent approved itself that waits for an implementing run: an open, unblocked
-# agent:ready ticket whose Status rows are all Planned, whose newest agent comment is
-# `**Agent: plan approved**`, and whose report doesn't ask Håkan first
-def plan_approved:
-  any((.labels.nodes // [])[].name; . == "agent:ready") and is_open
-  and (blocked | not) and (ready_by_app | not) and plan_unstarted and (asks_first | not)
-  and ([ (.comments.nodes // [])[] | select(is_agent) ] | sort_by(.createdAt) | last
-       | . != null and agent_kind("**Agent: plan approved**"));
+# True when a person added the ticket's agent:ready, as the history shows: stricter than
+# `ready_by_app | not`, which also lets through a missing entry and the queue's split-part label
+def ready_by_hakan:
+  label_added("agent:ready") as $h
+  | $h != null and ($h.actor | type) == "object" and $h.actor.app != true and $h.actor.id != agent_user_id;
 
-# True for an open agent:ready ticket that already has a written plan nothing will take: a planning
-# run has nothing to add, and an approved plan is implement work
-def ready_planned:
-  any((.labels.nodes // [])[].name; . == "agent:ready") and is_open and (status_rows | length) > 0
-  and (plan_approved | not);
+# True for an `**Agent: plan approved**` comment of the current round: posted after the newest
+# agent:ready label, or any one when the history read has none. An approval from an earlier round
+# never validates a later label, while a swap retried long after its comment still counts.
+def approved_this_round:
+  (label_added("agent:ready") | if . == null then 0 else (.createdAt | epoch) end) as $at
+  | any((.comments.nodes // [])[]; agent_kind("**Agent: plan approved**") and (.createdAt | epoch) >= $at);
+
+# True when an app added the ticket's agent:planned. Håkan's label counts, and so does the queue's
+# own when its `**Agent: plan approved**` comment belongs to this round; any other app's is
+# refused. No such entry in the page read counts as his, as for ready_by_app.
+def planned_by_app:
+  label_added("agent:planned") as $h
+  | $h != null and ($h.actor.app == true or $h.actor.id == agent_user_id)
+    and (($h.actor.id == agent_user_id and approved_this_round) | not);
+
+# True for an approved plan that waits for an implementing run: an open, unblocked agent:planned
+# ticket whose label is Håkan's or the queue's. The plan itself is not checked: a run that finds
+# none plans first.
+def planned:
+  agent_label == "agent:planned" and is_open and (blocked | not) and (planned_by_app | not);
+
+# True for an agent:ready ticket with a written plan not yet started, whose label Håkan set and
+# whose report asks nothing first: his label approves the plan, and the scheduler swaps it for
+# agent:planned (run.sh `promote_plans`)
+def to_promote:
+  agent_label == "agent:ready" and is_open and (other_repo | not)
+  and plan_unstarted and ready_by_hakan and (asks_first | not);
+
+# True for an agent:ready ticket with a Status table the queue will not promote: no plan-only run
+# takes it and no ready pick offers it, so the audit names it (`plan-unapproved`)
+def plan_unapproved:
+  agent_label == "agent:ready" and is_open and (other_repo | not)
+  and (status_rows | length) > 0 and (to_promote | not) and (ready_by_app | not);
+
+# [{ id, identifier, comment }] for each ticket to promote; comment is null once its approval
+# comment landed, so a failed swap is tried again without a second comment
+def promote_list:
+  [ (.data.issues.nodes // [])[]
+    | select(((.team.key // "COD") == "COD") and to_promote)
+    | { id, identifier,
+        comment: (if approved_this_round then null
+                  else "**Agent: plan approved** agent:ready on a written plan counts as approval. An implementing run takes it next." end) } ];
 
 # True when the newest comment is not the agent's
 def answered:
@@ -874,8 +913,8 @@ def limit_used($now; $limit):
 # identifier. $renovate is renovate.json (renovate_step's state); an untended broken PR is a `next`
 # item `PR <n>` after merged comments, new work that the limit holds like a ready ticket. A merged
 # ticket with checks left is a `merge checks` item after merged comments, which the limit never
-# holds; a plan the agent approved itself is a `plan approved` item before Renovate PRs, held like
-# a ready ticket. `table.label` lists only the split parts whose report asks Håkan first.
+# holds; an agent:planned ticket is a `plan approved` item before Renovate PRs, held like a ready
+# ticket. `table.label` lists only the split parts whose report asks Håkan first.
 def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   map(select(other_repo | not)) as $all
   | ($all | limit_used($now; $limit)) as $lu0
@@ -921,9 +960,12 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   | ([ $all[] | select(agent_label == "agent:needs-input" and is_open and answered) ] | sort_by(queue_order)
      | map(. + { hold: (blocked and plan_unstarted) })) as $answered
   | ($answered | map(select(.hold | not) | { ticket: .identifier, reason: "answered", detail: null })) as $ans
-  | ($answered | map(select(.hold)
-                     | { ticket: .identifier,
-                         blockers: [ open_blockers[] | .identifier // "unknown" ] })) as $blocked
+  # An approved plan waits for its open blockers too, listed so it doesn't vanish from the desk
+  | ([ ($answered[] | select(.hold)),
+       ($all[] | select(agent_label == "agent:planned" and is_open and blocked and (planned_by_app | not))) ]
+     | sort_by(queue_order)
+     | map({ ticket: .identifier,
+             blockers: [ open_blockers[] | .identifier // "unknown" ] })) as $blocked
   | ([ $all[] | select(agent_label == "agent:review" and is_open and (.identifier | IN($parkIds[]) | not)
                        and review_feedback($watch)) ] | sort_by(queue_order)
      | map({ ticket: .identifier, reason: "review feedback", detail: review_feedback_detail($watch) })) as $fb
@@ -953,14 +995,17 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   | ([ $all[] | select(merge_checks_due($now) and (.identifier | IN($mcIds[]) | not)) ]
      | sort_by(queue_order)
      | map({ ticket: .identifier, reason: "merge checks", detail: "\(merge_checks | length) left" })) as $mck
-  # A plan the agent approved itself is implement work, held by the limit like a ready ticket
-  | ([ $all[] | select(plan_approved) ] | sort_by(queue_order) | map(.identifier)) as $pa
+  # An approved plan (agent:planned) is implement work, held by the limit like a ready ticket
+  | ([ $all[] | select(planned) ] | sort_by(queue_order) | map(.identifier)) as $pa
+  # A ticket with a Status table is no ready pick: the scheduler promotes it, or the audit names it
   | ([ $all[] | select(agent_label == "agent:ready" and is_open and (blocked | not) and (ready_by_app | not)
-                       and (plan_approved | not)) ]
+                       and (status_rows | length) == 0) ]
      | sort_by(queue_order) | map(.identifier)) as $rdy
   # Listed rather than dropped silently, so the desk and status show why it doesn't start
-  | ([ $all[] | select(agent_label == "agent:ready" and is_open and ready_by_app) ] | sort_by(queue_order)
-     | map({ ticket: .identifier, reason: "agent:ready set by the app" })) as $refused
+  | ([ $all[] | select(is_open and ((agent_label == "agent:ready" and ready_by_app)
+                                    or (agent_label == "agent:planned" and planned_by_app))) ]
+     | sort_by(queue_order)
+     | map({ ticket: .identifier, reason: "\(agent_label) set by the app" })) as $refused
   | ([ ($renovate // {} | if type == "object" then . else {} end)[]
        | select(.state | IN("failing", "conflicting", "tended")) ] | sort_by(.pr)) as $ren
   # Failing first: launch reads only the first pick, and implement-only runs take failing ones only
@@ -1179,7 +1224,7 @@ def ticket_gaps($now; $watch):
   | (.state.type // "") as $type
   | ([ open_blockers[] | .identifier // "unknown" ] | join(", ")) as $open_names
   | (if $type == "completed" then
-       (if ($labels | any(.[]; IN("agent:ready", "agent:working", "agent:needs-input")))
+       (if ($labels | any(.[]; IN("agent:ready", "agent:planned", "agent:working", "agent:needs-input")))
         then "is Done but still \($lab)"
         elif $lab == "agent:review" and any((.comments.nodes // [])[]; agent_kind("**Agent: PR ready**"))
              and (handoffs | length) == 0 and (deploy_hold($now; $watch) | not)
@@ -1190,9 +1235,9 @@ def ticket_gaps($now; $watch):
   | [ if $lab == "agent:needs-input" and $open and answered and blocked and plan_unstarted
       then gap($t; "held"; "\($t) is answered but its plan waits on \($open_names)";
                "Close or unlink \($open_names)") else empty end,
-      if ready_planned and (blocked | not)
-      then gap($t; "ready-planned"; "\($t) has a written plan but is agent:ready, so only an attended session takes it";
-               "Start `cdwr agent attend \($t)`. A self-approved plan launches only while `**Agent: plan approved**` is the agent's newest comment and the report asks nothing first") else empty end,
+      if plan_unapproved
+      then gap($t; "plan-unapproved"; "\($t) has a Status table but nothing approved its plan, so no run takes it";
+               "Label \($t) agent:planned to approve the plan, or remove the table to have it planned again") else empty end,
       if $lab == "agent:review" and $open and (($watch // {}) | length) > 0 and ($w.pr // null) == null
       then gap($t; "review-no-pr"; "\($t) is agent:review but no PR is attached";
                "Attach the PR to \($t), or set the label back") else empty end,
