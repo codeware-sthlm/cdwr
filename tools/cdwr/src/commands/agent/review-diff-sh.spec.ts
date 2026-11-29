@@ -27,6 +27,10 @@ const HOLD_PATHS_PATH = fileURLToPath(
 // The first line of the script's output: the path of the diff it wrote
 const firstLine = (stdout: string) => stdout.trim().split('\n')[0];
 
+const QUEUE_DIR = fileURLToPath(
+  new URL('../../../agent-queue/', import.meta.url)
+);
+
 const SETTINGS_PATH = fileURLToPath(
   new URL('../../../../../.claude/settings.json', import.meta.url)
 );
@@ -148,7 +152,7 @@ describe('review-diff.sh', () => {
   });
 
   describe('the Merge line', () => {
-    const mergeLine = (stdout: string) => stdout.trim().split('\n').slice(1);
+    const mergeLine = (stdout: string) => stdout.trim().split('\n').slice(1, 2);
 
     it('prints the diff path, then one Merge line', () => {
       writeFileSync(join(wt, 'a.txt'), 'two\n');
@@ -156,7 +160,8 @@ describe('review-diff.sh', () => {
       expect(result.stderr).toBe('');
       expect(result.stdout.trim().split('\n')).toEqual([
         join(wt, '.git', 'review.diff'),
-        'Merge: merging on its own: no hold path'
+        'Merge: merging on its own: no hold path',
+        'Capabilities: unchanged'
       ]);
     });
 
@@ -221,6 +226,110 @@ describe('review-diff.sh', () => {
       });
       expect(mergeLine(result.stdout)).toEqual([
         'Merge: held: no guard.jq beside review-diff.sh'
+      ]);
+    });
+  });
+
+  describe('the Capabilities line', () => {
+    requireTools('jq');
+
+    const lines = (stdout: string) => stdout.trim().split('\n').slice(1);
+    // A skill is a capability source no hold path covers
+    const commitSkill = (cwd: string, tools: string, push = false) => {
+      mkdirSync(join(cwd, '.claude/skills/spec'), { recursive: true });
+      writeFileSync(
+        join(cwd, '.claude/skills/spec/SKILL.md'),
+        `---\nname: spec\nallowed-tools: ${tools}\n---\nBody\n`
+      );
+      git(cwd, 'add', '.claude/skills/spec/SKILL.md');
+      git(cwd, 'commit', '-q', '-m', 'skill');
+      if (push) git(cwd, 'push', '-q', 'origin', 'HEAD:main');
+    };
+
+    // The script and its jq installed in a directory of their own, as on the host
+    const install = (withCaps: boolean) => {
+      const bin = join(dir, 'bin');
+      mkdirSync(bin);
+      for (const f of ['review-diff.sh', 'guard.jq', 'hold-paths.txt']) {
+        copyFileSync(join(QUEUE_DIR, f), join(bin, f));
+      }
+      if (withCaps) {
+        for (const f of ['capabilities.sh', 'capabilities.jq']) {
+          copyFileSync(join(QUEUE_DIR, f), join(bin, f));
+        }
+      }
+      return join(bin, 'review-diff.sh');
+    };
+    const runInstalled = (script: string) =>
+      spawnSync('zsh', [script, wt], { encoding: 'utf8' });
+
+    it('says unchanged and merges on its own when nothing moves', () => {
+      writeFileSync(join(wt, 'a.txt'), 'two\n');
+      git(wt, 'commit', '-q', '-am', 'change');
+      const result = run(wt);
+      expect(result.stderr).toBe('');
+      expect(lines(result.stdout)).toEqual([
+        'Merge: merging on its own: no hold path',
+        'Capabilities: unchanged'
+      ]);
+      expect(
+        JSON.parse(readFileSync(join(wt, '.git', 'capabilities.json'), 'utf8'))
+      ).toMatchObject({ widened: [], narrowed: [], unchanged: true });
+    });
+
+    it('holds the merge when a change widens', () => {
+      commitSkill(wt, 'Bash(ls *)');
+      const result = run(wt);
+      expect(result.status).toBe(0);
+      const [merge, caps] = lines(result.stdout);
+      expect(merge).toBe("Merge: held: widens the agent's capabilities");
+      expect(caps).toMatch(/^Capabilities: widened: .+/);
+      const json = JSON.parse(
+        readFileSync(join(wt, '.git', 'capabilities.json'), 'utf8')
+      );
+      expect(json.widened.length).toBeGreaterThan(0);
+      expect(json.unchanged).toBe(false);
+    });
+
+    it('keeps the hold path line when a change also widens', () => {
+      commitSkill(wt, 'Bash(ls *)');
+      mkdirSync(join(wt, 'apps/cms/src/migrations'), { recursive: true });
+      writeFileSync(join(wt, 'apps/cms/src/migrations/x.ts'), 'x\n');
+      const [merge, caps] = lines(run(wt).stdout);
+      expect(merge).toMatch(/^Merge: held: apps\/cms\/src\/migrations\/x\.ts/);
+      expect(caps).toMatch(/^Capabilities: widened:/);
+    });
+
+    it('says narrowed and leaves the merge alone when a change only narrows', () => {
+      git(wt, 'checkout', '-q', 'main');
+      commitSkill(wt, 'Read, Bash(ls *)', true);
+      git(wt, 'checkout', '-q', BRANCH);
+      git(wt, 'rebase', '-q', 'main');
+      commitSkill(wt, 'Read');
+      const [merge, caps] = lines(run(wt).stdout);
+      expect(caps).toMatch(/^Capabilities: narrowed: .+/);
+      expect(merge).toBe('Merge: merging on its own: no hold path');
+    });
+
+    it('holds when capabilities.sh is missing beside the script', () => {
+      writeFileSync(join(wt, 'a.txt'), 'two\n');
+      const result = runInstalled(install(false));
+      expect(lines(result.stdout)).toEqual([
+        'Merge: held: the capability diff was not read',
+        'Capabilities: not read'
+      ]);
+      expect(existsSync(join(wt, '.git', 'capabilities.json'))).toBe(false);
+    });
+
+    it('holds when capabilities.sh fails', () => {
+      writeFileSync(join(wt, 'a.txt'), 'two\n');
+      const script = install(true);
+      // Without its jq, capabilities.sh exits non-zero
+      rmSync(join(dir, 'bin', 'capabilities.jq'));
+      const result = runInstalled(script);
+      expect(lines(result.stdout)).toEqual([
+        'Merge: held: the capability diff was not read',
+        'Capabilities: not read'
       ]);
     });
   });
