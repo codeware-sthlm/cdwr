@@ -25,10 +25,16 @@ module.exports = async () => {
   // `listenAddress` to `localhost` - match it here so `startLocalRegistry`'s
   // own readiness check (a string match against the address it's told to
   // expect) actually fires instead of hanging until timeout.
-  const listenAddress = isCI() ? 'localhost' : '0.0.0.0';
-  const localRegistryTarget = isCI()
-    ? 'codeware:local-registry:ci'
-    : 'codeware:local-registry';
+  //
+  // The docker CI job sets `CDWR_E2E_VERDACCIO_EXPOSE` so builds reach
+  // Verdaccio on the bridge gateway, which needs all interfaces. Other CI
+  // jobs keep `localhost`.
+  const exposeToDocker =
+    !isCI() || process.env['CDWR_E2E_VERDACCIO_EXPOSE'] === 'true';
+  const listenAddress = exposeToDocker ? '0.0.0.0' : 'localhost';
+  const localRegistryTarget = exposeToDocker
+    ? 'codeware:local-registry'
+    : 'codeware:local-registry:ci';
 
   console.log(
     `\nStart local registry with listen address '${listenAddress}' (CI=${isCI()})`

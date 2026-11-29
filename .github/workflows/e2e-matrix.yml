@@ -314,14 +314,87 @@ jobs:
           name: results-${{ matrix.os }}-${{ matrix.pm }}-${{ matrix.node }}
           path: results-${{ matrix.os }}-${{ matrix.pm }}-${{ matrix.node }}.json
 
+  # The docker targets need a Docker daemon, which the Linux runner has; its builds reach
+  # Verdaccio on the docker bridge gateway, so the registry listens on all interfaces
+  e2e-docker:
+    needs: [init, preinstall]
+    if: needs.init.outputs.e2e-enabled == 'true' && contains(format(',{0},', needs.init.outputs.projects), ',nx-payload-e2e,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    name: E2E Docker ubuntu-latest/npm/22
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm package manager
+        uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/cache@v5
+        id: cache-modules
+        with:
+          path: "**/node_modules"
+          key: ubuntu-latest-modules-22-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Analyze affected projects
+        uses: nrwl/nx-set-shas@v5
+
+      - name: Record start time
+        id: start
+        run: echo "time=$(date +%s)" >> $GITHUB_OUTPUT
+
+      - name: Run nx-payload docker e2e tests
+        run: pnpm nx e2e nx-payload-e2e -c docker
+        env:
+          CDWR_E2E_PACKAGE_MANAGER: npm
+          CDWR_E2E_VERDACCIO_EXPOSE: true
+          # Docker bridge gateway on a Linux runner
+          CDWR_E2E_VERDACCIO_HOST: 172.17.0.1
+          NX_CACHE_DIRECTORY: tmp
+          # With a custom cache directory the daemon fails to record task runs
+          # (SQLite FOREIGN KEY error, nrwl/nx#37118) and exits 1 after a green run
+          NX_DAEMON: false
+          NX_PERF_LOGGING: false
+          NODE_OPTIONS: --max_old_space_size=4096
+
+      - name: Save test result
+        if: always()
+        run: |
+          start_time="${{ steps.start.outputs.time }}"
+          end_time=$(date +%s)
+          if [ -n "$start_time" ]; then
+            duration=$((end_time - start_time))
+          else
+            duration=0
+          fi
+
+          echo '{"os": "ubuntu-latest", "pm": "npm", "node": "22", "configuration": "docker", "status": "${{ job.status }}", "duration": '"$duration"'}' > results-ubuntu-latest-npm-22-docker.json
+        shell: bash
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-ubuntu-latest-npm-22-docker
+          path: results-ubuntu-latest-npm-22-docker.json
+
   summary:
     name: E2E Test Summary
-    needs: [init, e2e]
+    needs: [init, e2e, e2e-docker]
     runs-on: ubuntu-latest
     if: always() && needs.init.result != 'cancelled'
     steps:
       - name: Download all workflow run artifacts
-        if: needs.e2e.result != 'skipped'
+        if: needs.e2e.result != 'skipped' || needs.e2e-docker.result != 'skipped'
         uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -333,10 +406,11 @@ jobs:
           PROJECTS: ${{ needs.init.outputs.projects }}
           E2E_ENABLED: ${{ needs.init.outputs.e2e-enabled }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          E2E_DOCKER_RESULT: ${{ needs.e2e-docker.result }}
         run: |
           echo "# E2E Test Results Summary" > summary.md
           echo "" >> summary.md
-          if [ "$E2E_RESULT" = "failure" ]; then
+          if [ "$E2E_RESULT" = "failure" ] || [ "$E2E_DOCKER_RESULT" = "failure" ]; then
             echo "❌ **At least one E2E job failed**" >> summary.md
             echo "" >> summary.md
           fi
@@ -345,7 +419,7 @@ jobs:
           if [ "$E2E_ENABLED" != "true" ]; then
             echo "" >> summary.md
             echo "⏭️ **E2E tests skipped** - no affected projects with e2e targets" >> summary.md
-          elif [ "$E2E_RESULT" = "skipped" ]; then
+          elif [ "$E2E_RESULT" = "skipped" ] && [ "$E2E_DOCKER_RESULT" = "skipped" ]; then
             echo "" >> summary.md
             echo "⏭️ **E2E tests skipped**" >> summary.md
           else
@@ -404,7 +478,7 @@ jobs:
 
       # The summary is the run's last word, so a failed matrix job must fail it too
       - name: Fail on a failed E2E job
-        if: needs.e2e.result == 'failure'
+        if: needs.e2e.result == 'failure' || needs.e2e-docker.result == 'failure'
         run: |
           echo "::error::At least one E2E job failed"
           exit 1
