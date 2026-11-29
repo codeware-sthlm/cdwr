@@ -71,7 +71,7 @@ export function createPayloadTargets(args: {
         description: `${dxPrefix} - Start a Mongo database in Docker container`,
         technologies: ['docker']
       },
-      command: `(docker ps -q -f name=^mongodb-${projectName}$ | grep -q . || docker run --name mongodb-${projectName} --rm -d -p 27017:27017 mongo) && until docker exec mongodb-${projectName} mongosh --quiet --eval "db.runCommand({ ping: 1 })" > /dev/null 2>&1; do sleep 1; done`
+      command: `(docker ps -q -f name=^mongodb-${projectName}$ | grep -q . || docker run --name mongodb-${projectName} --rm -d -p 27017:27017 mongo) && { n=0; until docker exec mongodb-${projectName} mongosh --quiet --eval "db.runCommand({ ping: 1 })" > /dev/null 2>&1; do n=$((n+1)); [ "$n" -lt 120 ] || { echo "mongodb-${projectName} not ready after 120s" >&2; exit 1; }; sleep 1; done; }`
     },
     'dx:postgres': {
       metadata: {
@@ -81,7 +81,7 @@ export function createPayloadTargets(args: {
       // Next's layering: shared values in `.env`, personal ones in `.env.local`,
       // each read when it exists and the later winning. Without the password
       // the container exits at once, and `--rm` takes its log with it
-      command: `(docker ps -q -f name=^postgres-${projectName}$ | grep -q . || docker run --name postgres-${projectName} --rm -d $(for f in ${projectRoot}/.env ${projectRoot}/.env.local; do [ -f "$f" ] && printf -- '--env-file %s ' "$f"; done) -p 5432:5432 postgres) && until docker exec postgres-${projectName} pg_isready -q; do sleep 1; done`
+      command: `(docker ps -q -f name=^postgres-${projectName}$ | grep -q . || docker run --name postgres-${projectName} --rm -d $(for f in ${projectRoot}/.env ${projectRoot}/.env.local; do [ -f "$f" ] && printf -- '--env-file %s ' "$f"; done) -p 5432:5432 postgres) && { n=0; until docker exec postgres-${projectName} pg_isready -q; do n=$((n+1)); [ "$n" -lt 120 ] || { echo "postgres-${projectName} not ready after 120s" >&2; exit 1; }; sleep 1; done; }`
     },
     'dx:start': {
       metadata: {
