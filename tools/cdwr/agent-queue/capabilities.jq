@@ -295,7 +295,9 @@ def read_sudoers($c; $p):
   {sudoers: {($p): ([text_lines($c)[] | trim_ | gsub("\\s+"; " ") | select(. != "" and (test("^#") | not))] | unique)}};
 
 def read_dockerfile($c; $p):
-  {dockerfile: {($p): ([text_lines($c)[] | capture("^\\s*[Uu][Ss][Ee][Rr]\\s+(?<u>\\S+)").u] | last)}};
+  [text_lines($c)[] | trim_ | select(. != "" and (test("^#") | not))] as $ls
+  | {dockerfile: {($p): ([$ls[] | capture("^[Uu][Ss][Ee][Rr]\\s+(?<u>\\S+)").u] | last)},
+     dockerrest: {($p): ($ls | map(select(test("^[Uu][Ss][Ee][Rr]\\s") | not) | gsub("\\s+"; " ")) | join("\n"))}};
 
 # The definitions of lib.sh that a --allowedTools list of implement.sh or run.sh expands: the
 # tool prefixes, the Linear allow list, the Linear MCP flags and what every claude run starts with
@@ -314,10 +316,11 @@ def read_lib($c; $p):
       + blk("claude_env"; "^claude_env=\\("; "\\)\\s*$")
       + pick("claude_launch"; "claude_launch|AGENT_QUEUE_SESSION_LAUNCH|session-launch")
       + pick("L"; "^\\s*L=")
-      + pick("S"; "^\\s*S="))}};
+      + pick("S"; "^\\s*S=")
+      + {all: ([$ls[] | trim_ | select(. != "")] | unique)})}};
 
 def kind:
-  if . == ".claude/settings.json" or . == ".claude/settings.local.json" then "settings"
+  if test("^\\.claude/settings[^/]*\\.json$") then "settings"
   elif . == ".mcp.json" then "mcp"
   elif test("^\\.claude/skills/.+/SKILL\\.md$") then "skill"
   elif test("^\\.claude/agents/.+\\.md$") then "agent"
@@ -342,19 +345,29 @@ def read_source($kind; $c; $p):
   elif $kind == "sudoers" then read_sudoers($c; $p)
   else read_dockerfile($c; $p) end;
 
+# A path glob as an anchored regex: `**` crosses `/`, `*` and `?` do not, `[…]` is a class. A shape it
+# cannot convert (a lone `[`, an empty class) is an error, which makes the source unreadable.
+def glob_re:
+  [scan("\\*\\*|\\*|\\?|\\[[^\\]]*\\]|[^*?\\[]+|.")]
+  | map(if . == "**" then ".*"
+        elif . == "*" then "[^/]*"
+        elif . == "?" then "[^/]"
+        elif startswith("[") then
+          (if . == "[" or . == "[]" or . == "[!]" then error("glob class") else . end)
+          | .[1:-1] | sub("^!"; "^") | gsub("\\\\"; "\\\\") | "[" + . + "]"
+        else gsub("(?<m>[\\\\.^$|()+{}\\]\\[])"; "\\\(.m)") end)
+  | "^" + join("") + "$";
+
 # The Bash rules a session holds name scripts it may run. The first word of a `Bash(…)` rule, with a
 # leading variable prefix (`$WTS/`, `$REPO/`, …) or `./` dropped, is a script when it is a file of the
-# tree; a trailing `*` takes every file under the prefix. A word that is not in the repo (`git`, a
-# file under the home directory) or has a `*` anywhere else is skipped: it is no file we can hash.
+# tree, or every file of the tree it globs (`*`, `?`, `[…]`, `**`). A word that is not in the repo
+# (`git`, a file under the home directory) matches nothing and is skipped: it is no file we can hash.
 def rule_paths($tree):
   . as $rule
   | ($rule | capture("^Bash\\((?<i>.*)\\)$").i // empty)
   | (split(" ") | map(select(. != "")) | .[0] // empty)
   | sub("^(\\$[A-Za-z_]+|\\$\\{[A-Za-z_]+\\})/"; "") | sub("^\\./"; "") | sub(":\\*$"; "")
-  | if test("^[^*]*\\*$") then
-      (.[:-1]) as $pre
-      | if $pre == "" then empty else ($tree | keys[] | select(startswith($pre))) end
-    elif test("\\*") then empty
+  | if test("[*?\\[]") then (glob_re) as $re | ($tree | keys[] | select(test($re)))
     else (. as $w | select($tree | has($w)))
     end;
 
@@ -366,7 +379,7 @@ def build_caps:
   | ($in.tree | map({(.path): "\(.mode):\(.id)"}) | add // {}) as $tree
   | reduce $paths[] as $p (
       {unreadable: [], allow: {}, deny: {}, mode: {}, hooks: {}, mcp: {}, tools: {}, claude: {},
-       denyarr: {}, budgets: {}, libdefs: {}, other: {}, budgetasg: {}, scripts: {}, linear: {},
+       denyarr: {}, budgets: {}, libdefs: {}, other: {}, budgetasg: {}, scripts: {}, dockerrest: {}, linear: {},
        workflows: {}, sudoers: {}, dockerfile: {}, agenthost: {}};
       ($p | kind) as $k
       | $in.files[$p] as $c
@@ -378,8 +391,12 @@ def build_caps:
         end)
   | .agenthost = ($tree | with_entries(select(.key | startswith("apps/agent-host/")
           and . != "apps/agent-host/sudoers" and . != "apps/agent-host/Dockerfile")))
-  | ([ (.allow[]?[]), (.claude[]?[]?.allowed[]?), (.tools[]?.list[]?) ] | unique) as $rules
-  | .scripts = ([ $rules[] | rule_paths($tree) ] | unique | map({(.): $tree[.]}) | add // {})
+  | ([ (.allow | keys[]), (.claude | keys[]), (.tools | keys[]) ] | unique) as $rp
+  | reduce $rp[] as $sp (.;
+      ([ (.allow[$sp][]?), (.claude[$sp][]?.allowed[]?), (.tools[$sp].list[]?) ] | unique) as $rules
+      | (try [ $rules[] | rule_paths($tree) ] catch null) as $r
+      | if $r == null then .unreadable += [$sp]
+        else .scripts += ($r | unique | map({(.): $tree[.]}) | add // {}) end)
   | .unreadable |= unique;
 
 # --- The direction of a change ---
@@ -473,12 +490,14 @@ def cap_diff($b; $h):
     ( paths("libdefs")[] as $p
       | (bv("libdefs"; $p) // {}) as $x | (hv("libdefs"; $p) // {}) as $y
       | ((($x | keys) + ($y | keys)) | unique[]) as $k
-      | if $x[$k] != $y[$k] then W("\($p | bn): \($k) changed") else empty end ),
+      | if $x[$k] != $y[$k] then W("\($p | bn): \(if $k == "all" then "" else $k + " " end)changed") else empty end ),
     ( paths("linear")[] as $p | setdiff(bv("linear"; $p); hv("linear"; $p); "w"; "linear-tools") ),
     ( paths("sudoers")[] as $p | setdiff(bv("sudoers"; $p); hv("sudoers"; $p); "w"; "sudoers") ),
     ( paths("dockerfile")[] as $p
       | bv("dockerfile"; $p) as $x | hv("dockerfile"; $p) as $y
       | if $x == $y then empty else W("Dockerfile USER \($x // "(none)") → \($y // "(none)")") end ),
+    ( paths("dockerrest")[] as $p
+      | if bv("dockerrest"; $p) != hv("dockerrest"; $p) then W("changed, not typed: \($p)") else empty end ),
     ( paths("agenthost")[] as $p
       | if bv("agenthost"; $p) != hv("agenthost"; $p) then W("changed, not typed: \($p)") else empty end ),
     ( paths("workflows")[] as $p
