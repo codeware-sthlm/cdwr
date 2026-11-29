@@ -42,9 +42,12 @@ export const parseTicket = (value: string): string | undefined => {
 export const startPrompt = (ticket?: string): string =>
   ticket ? `/work-queue ${ticket}` : '/work-queue';
 
+/** What the session hook reads to give the session the app's GitHub identity */
+export const ATTENDED_ENV = { AGENT_QUEUE_ATTENDED: '1' } as const;
+
 /** The line that starts the session in the checkout */
 export const startLine = (path: string, ticket?: string): string =>
-  `cd ${shellQuote(path)} && claude "${startPrompt(ticket)}"`;
+  `cd ${shellQuote(path)} && AGENT_QUEUE_ATTENDED=${ATTENDED_ENV.AGENT_QUEUE_ATTENDED} claude "${startPrompt(ticket)}"`;
 
 export const describeStart = (path: string, ticket?: string): string =>
   `Start ${startPrompt(ticket)} in ${path}`;
