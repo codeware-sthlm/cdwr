@@ -771,6 +771,26 @@ Reply with a number or your own answer. Context: <the Status row it blocks>
 
 A plan approval uses the same numbered options under `**Agent: plan ready**`.
 
+### How a request asks
+
+Anything else Håkan has to do that is no question, gate or hand-off (label a ticket, start an
+attended session, a manual step) is a request. Never ask for it in prose: the desk can't read
+prose, and the audit flags it as `request-in-prose`. Post this, with no label change:
+
+```md
+**Agent: request** <why, one line>
+
+Requests:
+
+- [ ] label COD-918 agent:ready · <reason>
+- [ ] attend COD-918 · <reason>
+- [ ] do <a manual step> · <reason>
+```
+
+The kinds are closed: `label COD-n agent:<x>`, `attend COD-n` and `do <text>`. A `label` or
+`attend` item clears once Linear shows it done; a `do` item when Håkan replies `done` or
+`done: <number>`. When a session does an item itself, it ticks it `- [x]` in the comment.
+
 Every question to Håkan, here, in a PR-ready comment or on the desk, says what can happen in
 plain terms: what each answer does, yes and no alike, and which one you recommend. Never ask him
 to weigh code paths, functions or files; name a file only as the place a change lands.

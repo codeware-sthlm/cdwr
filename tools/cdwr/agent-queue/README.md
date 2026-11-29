@@ -217,6 +217,29 @@ A desk drop is applied after the watch in the same tick, not in `apply_commands`
 
 Dropping changes nothing that is applied: the Apply list is snapshotted at the merge, so a struck item that was still pending in that snapshot is applied as before. A refused Apply list item is never retried. Drop it, or do it by hand. The drop: replies this host acted on are kept in `drop-replies` in the queue home (the newest 500), so an answer Linear refuses never drops an item twice. Such an answer waits in `drop-answers` and is posted again each tick until Linear takes it.
 
+## Requests
+
+When the agent needs Håkan to do something that is not a question, a hand-off or a gate (label a ticket, start an attended session, a manual step), it posts a `**Agent: request**` comment in a fixed form, so the desk lists it under Waiting on you:
+
+```md
+**Agent: request** <why, one line>
+
+Requests:
+
+- [ ] label COD-918 agent:ready · edits .claude/, an implement-only run can't
+- [ ] attend COD-918 · the same reason
+- [ ] do <a manual step> · <reason>
+```
+
+The kinds are closed: `label COD-n agent:<x>`, `attend COD-n` and `do <text>`. `requests` in `watch.jq` reads them on every run from the agent tickets and the wider tree read (25 comments a ticket), and keeps no state of its own. An item clears from what Linear shows:
+
+- `label`: the target carries the label, or `agent:working` or `agent:review`, or is closed.
+- `attend`: the target is `agent:working` with a claim, `agent:review`, or closed.
+- `do`: a later comment by a person whose first line is `done` (every earlier `do` item) or `done: <number or text>` (that item of the newest request before it; an all-digit argument is the item number only). Such a single-line reply on a ticket with an earlier request is no merged-ticket comment.
+- Any item: ticked `- [x]`, or the ticket is closed.
+
+The open items go to the view as `requests`, one entry a ticket (`ticket`, `title`, `at` and `why` of its newest request comment with open items, and `items` from all its request comments in comment order, each `{ n, kind, target, label, action, reason, at }`: `label` the parsed `agent:x` or null, `n` the item's number in its comment, `at` that comment's time). A failing `requests` step keeps the fresh audit and tree and carries only the previous view's requests. They are shown by `cdwr agent status` and as a `request` row on the desk, with a Label button for a `label … agent:ready` item. They never count toward the PR limit. The audit adds two gaps: `request-unread` (the newest request has no item in the form above), and `request-in-prose` (the agent's newest comment on an open ticket, other than a request, question, plan ready, PR ready or review addressed one, asks in prose, read only from fixed markers: `please label|set|run|start|approve`, `cdwr agent attend`, `attended session`, `label COD-n agent:`; a later reply by a person clears it).
+
 ## Notices
 
 Every notice leaves through `notify.sh`, with one of three levels: `urgent` (Håkan must attend: a run or implementing session that failed or hit its cap, no Linear tools, a failed backup or platform step, a tenant going down or a new production Sentry issue (source `platform`, from `cdwr agent platform-record`), a self-deploy rollback or stuck, a credential readable where claude runs), `action` (something waits on him: gates, gaps, ideas, devlog drafts, "no session running", a held merge, the daily own-actions notice) and `info` (progress). A call without `--level` is `action`. `run.sh` calls it as `notice <level> <source> <message>`, `implement.sh` as `notify <level> <message>`, and neither falls back to `~/.claude/hooks/notify-slack.sh` any more.
