@@ -864,7 +864,7 @@ def requests($now; $wide):
               (if .kind == "label" then
                  ($by[.target] // null) as $g
                  | $g != null
-                   and (($g | [ (.labels.nodes // [])[].name ] | any(.[]; . == $i["label"] or . == "agent:working" or . == "agent:review"))
+                   and (($g | [ (.labels.nodes // [])[].name ] | any(.[]; . == $i["label"] or . == "agent:planned" or . == "agent:working" or . == "agent:review"))
                         or ($g | is_open | not))
                elif .kind == "attend" then
                  ($by[.target] // null) as $g
