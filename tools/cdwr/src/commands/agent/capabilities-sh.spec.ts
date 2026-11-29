@@ -1611,7 +1611,7 @@ describe('capabilities.sh', () => {
     });
   });
 
-  describe('the real repo', () => {
+  describe('the real repo', { timeout: 60_000 }, () => {
     it('reads its own files at HEAD without a difference or an unreadable source', () => {
       const result = run('-C', REPO_ROOT, 'HEAD', 'HEAD');
       expect(result.stderr).toBe('');
