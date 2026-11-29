@@ -382,12 +382,12 @@ describe('App Show in tree', () => {
     ...over
   });
 
-  /** A root with a queued child that holds a gap, and the audit's ready-planned gap on the child */
+  /** A root with a queued child that holds a gap, and the audit's stale-claim gap on the child */
   const load = (): void => {
     const s = filled();
     s.data.runs = runs(
       view({
-        audit: [gap('COD-1', 'ready-planned')],
+        audit: [gap('COD-1', 'stale-claim')],
         tree: [
           node('COD-10', {
             position: 1,
@@ -395,7 +395,7 @@ describe('App Show in tree', () => {
               node('COD-1', {
                 position: 1,
                 label: 'agent:ready',
-                gaps: [{ kind: 'ready-planned', candidate: false }]
+                gaps: [{ kind: 'stale-claim', candidate: false }]
               }),
               node('COD-11')
             ]
@@ -461,7 +461,7 @@ describe('App Show in tree', () => {
     const s = filled();
     s.data.runs = runs(
       view({
-        audit: [gap('COD-1', 'ready-planned')],
+        audit: [gap('COD-1', 'stale-claim')],
         tree: [
           node('COD-10', {
             state: 'completed',

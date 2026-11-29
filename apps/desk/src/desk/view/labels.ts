@@ -30,7 +30,7 @@ const REASON: ReadonlyMap<string, readonly [string, string]> = new Map([
   ['merge queue failed', ['merge queue failed', 'conflict']],
   ['merged comment', ['merged comment', 'comment']],
   ['merge checks', ['merge checks', 'comment']],
-  ['plan approved', ['plan approved', 'ready']],
+  ['plan approved', ['plan approved', 'planned']],
   ['renovate', ['renovate', 'renovate']],
   ['ready', ['ready', 'ready']]
 ]);

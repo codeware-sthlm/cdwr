@@ -28,9 +28,12 @@ const unless =
 
 const notWorking = unless('agent:working');
 const notReady = unless('agent:ready');
+const notPlanned = unless('agent:planned');
 const notReview = unless('agent:review');
 const notAnswered = unless('agent:needs-input');
 const notWorkingOrReview = unless('agent:working', 'agent:review');
+const notAnsweredOrPlanned = unless('agent:needs-input', 'agent:planned');
+const notReadyOrPlanned = unless('agent:ready', 'agent:planned');
 
 /** A Next line that is still a wait marker; Linear keeps it in its code span */
 const isWaiting = (line: string): boolean => /^`?\s*Waiting:/.test(line.trim());
@@ -52,7 +55,7 @@ const NEXT: ReadonlyMap<string, Rule> = new Map([
   // Done is what the entry expects; a cancel or a reopen contradicts it
   ['merged comment', (i) => i.statusType !== 'completed'],
   ['merge checks', (i) => i.statusType !== 'completed'],
-  ['plan approved', notReady],
+  ['plan approved', notPlanned],
   ['ready', notReady]
 ]);
 
@@ -72,10 +75,10 @@ export const reconcileView = (view: QueueView, live: Live): QueueView => {
       stays(x.ticket, x.reason === undefined ? undefined : NEXT.get(x.reason))
     ),
     parked: view.parked.filter((p) => stays(p.ticket, parked)),
-    blocked: view.blocked.filter((b) => stays(b.ticket, notAnswered)),
+    blocked: view.blocked.filter((b) => stays(b.ticket, notAnsweredOrPlanned)),
     held: {
       ...view.held,
-      tickets: view.held.tickets.filter((id) => stays(id, notReady))
+      tickets: view.held.tickets.filter((id) => stays(id, notReadyOrPlanned))
     },
     table: {
       ...view.table,

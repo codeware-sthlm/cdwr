@@ -78,6 +78,14 @@ describe('reconcileView', () => {
       expect(v.blocked).toEqual(blockedView.blocked);
     });
 
+    it('keeps an approved plan that is blocked (agent:planned)', () => {
+      const v = reconcileView(
+        blockedView,
+        live({ 'COD-1': { labels: ['agent:planned'] } })
+      );
+      expect(v.blocked).toEqual(blockedView.blocked);
+    });
+
     it('keeps one the live issue is no newer than', () => {
       const v = reconcileView(
         blockedView,
@@ -215,6 +223,24 @@ describe('reconcileView', () => {
       expect(v.next).toEqual([]);
     });
 
+    it('hides a plan approved whose ticket no longer carries agent:planned', () => {
+      const v = reconcileView(
+        view({
+          next: [
+            { ticket: 'COD-1', reason: 'plan approved' },
+            { ticket: 'COD-2', reason: 'plan approved' },
+            { ticket: 'COD-3', reason: 'plan approved' }
+          ]
+        }),
+        live({
+          'COD-1': { labels: ['agent:planned'] },
+          'COD-2': { labels: ['agent:ready'] },
+          'COD-3': { labels: ['agent:planned'], statusType: 'canceled' }
+        })
+      );
+      expect(tickets(v).next).toEqual(['COD-1']);
+    });
+
     it('keeps an entry with a reason it does not know', () => {
       const v = reconcileView(
         view({ next: [{ ticket: 'COD-1', reason: 'something new' }] }),
@@ -236,6 +262,17 @@ describe('reconcileView', () => {
         })
       );
       expect(v.held.tickets).toEqual(['COD-2']);
+    });
+
+    it('keeps a held ticket that is agent:planned', () => {
+      const v = reconcileView(
+        held,
+        live({
+          'COD-1': { labels: ['agent:planned'] },
+          'COD-2': { labels: ['agent:working'] }
+        })
+      );
+      expect(v.held.tickets).toEqual(['COD-1']);
     });
   });
 

@@ -1023,16 +1023,25 @@ describe('BeforeSheet gap cards', () => {
     return s;
   };
 
-  it('draws a ready-planned gap with what, the fix, Open ticket and Copy command', () => {
+  it('draws a stale-claim gap with what, the fix, Open ticket and Copy command', () => {
     const actions = fakeActions();
-    const c = sheet(on(gapped([gap('COD-1', 'ready-planned')])), { actions });
+    const c = sheet(
+      on(
+        gapped([
+          gap('COD-1', 'stale-claim', {
+            fix: 'Start `cdwr agent attend COD-1`. It clears the stale claim'
+          })
+        ])
+      ),
+      { actions }
+    );
     const card = cardOf(c, 'COD-1');
     expect(card.querySelector('.kind.k-gap')?.textContent).toBe(
-      'gap · ready-planned'
+      'gap · stale-claim'
     );
     expect(card.querySelector('.wc-title')?.textContent).toBe('Title of COD-1');
     expect(card.querySelector('.wc-note')?.textContent).toBe(
-      'COD-1 is ready-planned'
+      'COD-1 is stale-claim'
     );
     expect(card.querySelector('.fix')?.textContent).toContain(
       'Start cdwr agent attend COD-1.'
@@ -1056,13 +1065,13 @@ describe('BeforeSheet gap cards', () => {
   });
 
   it('puts gap cards first', () => {
-    const c = sheet(gapped([gap('COD-1', 'ready-planned')]));
+    const c = sheet(gapped([gap('COD-1', 'stale-claim')]));
     expect(ids(c)).toEqual(['COD-1', 'COD-3', 'COD-5', 'COD-4', 'COD-6']);
   });
 
   it('offers Show in tree only for a ticket the tree holds', () => {
     const actions = fakeActions();
-    const held = sheet(gapped([gap('COD-1', 'ready-planned')], ['COD-1']), {
+    const held = sheet(gapped([gap('COD-1', 'stale-claim')], ['COD-1']), {
       actions
     });
     fireEvent.click(button(held, '[data-tree="COD-1"]'));
@@ -1070,7 +1079,7 @@ describe('BeforeSheet gap cards', () => {
       'Show in tree'
     );
     expect(actions.showInTree).toHaveBeenCalledWith('COD-1');
-    const missing = sheet(gapped([gap('COD-1', 'ready-planned')], ['COD-7']));
+    const missing = sheet(gapped([gap('COD-1', 'stale-claim')], ['COD-7']));
     expect(missing.querySelector('[data-tree]')).toBeNull();
   });
 
