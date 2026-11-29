@@ -3,8 +3,9 @@
 # line, `<glob>  # <reason>`. `**` matches any path, `*` any run without `/`, `?` one character.
 # The watch reads the installed copy, which matches main, so a PR can't drop a glob for itself.
 # A reason that starts with `kernel:` marks the guard itself: what decides a merge, what a session
-# may run, and the credentials. Main's ruleset `required_reviewers` names exactly the kernel globs
-# (guard.jq `ruleset_drift`). The rest of the queue's scripts, skills and agents merge on their own.
+# may run, and the credentials. Main's ruleset `required_reviewers` names exactly these globs, the
+# kernel and the product-security paths alike (guard.jq `ruleset_drift`). The queue's other scripts,
+# skills and agents merge on their own.
 
 apps/cms/src/migrations/**  # one-way on tenant data
 libs/app-cms/util/access/**  # access control
@@ -33,3 +34,4 @@ apps/agent-host/**  # kernel: the agent image, its secrets and the NUC's root in
 packages/*-action/**  # kernel: the actions CI and the production deploy run with their secrets
 .claude/settings*.json  # kernel: the sessions' permissions and hooks
 .claude/hooks/**  # kernel: the sessions' hooks
+.mcp.json  # kernel: the MCP servers every session runs

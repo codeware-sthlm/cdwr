@@ -1442,7 +1442,7 @@ read_rules() {
 }
 
 # ruleset_drift_note <drift json>: <drift> is guard.jq ruleset_drift, how main's required_reviewers
-# differ from the kernel globs. Written to ruleset-drift.json for `cdwr agent status`; a drift is
+# differ from the hold list's globs. Written to ruleset-drift.json for `cdwr agent status`; a drift is
 # noticed once, and again if it clears and returns or changes. A check run writes and says nothing.
 ruleset_drift_note() {
   setopt local_options no_err_exit
@@ -1456,7 +1456,7 @@ ruleset_drift_note() {
   fi
   compact="$(jq -c '{missing, extra}' <<<"$drift")"
   [[ "$compact" == "$(cat "$stamp" 2>/dev/null)" ]] && return 0
-  msg="$(jq -r '"main'"'"'s ruleset differs from the kernel: missing \((.missing | join(", ")) | if . == "" then "none" else . end); extra \((.extra | join(", ")) | if . == "" then "none" else . end)"' <<<"$drift")"
+  msg="$(jq -r '"main'"'"'s ruleset differs from the hold list: missing \((.missing | join(", ")) | if . == "" then "none" else . end); extra \((.extra | join(", ")) | if . == "" then "none" else . end)"' <<<"$drift")"
   note "watch: ruleset drift $msg"
   notice action watch "$msg"
   print -r -- "$compact" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
@@ -1604,7 +1604,7 @@ watch_prs() {
     state="$(jq -c --arg id "$id" --argjson e "$(jq -c '.entry' <<<"$out")" '.[$id] = $e' <<<"$state")"
   done
 
-  # The ruleset against the kernel, with or without a PR to read it on; unread, the warn above or
+  # The ruleset against the hold list, with or without a PR to read it on; unread, the warn above or
   # none (no PR this run) is all there is
   if [[ "$rules_read" == false ]]; then
     rules="$(read_rules)" || { rules=null; note "warn: watch: main's branch rules were not read, the ruleset drift not checked"; }

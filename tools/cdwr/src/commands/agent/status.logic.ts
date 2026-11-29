@@ -98,7 +98,7 @@ export const parseReviewOwn = (text: string): ReviewOwn => {
       };
 };
 
-/** `ruleset-drift.json`: the kernel globs main's ruleset lacks and the ones it names beyond the kernel */
+/** `ruleset-drift.json`: the hold globs main's ruleset lacks and the ones it names beyond them */
 const rulesetDriftShape = z.object({
   at: z.string().optional(),
   missing: z.array(z.string()),
@@ -421,7 +421,7 @@ export const parseListener = (
   }
 };
 
-/** How main's ruleset differs from the kernel globs, as run.sh's ruleset_drift_note writes it */
+/** How main's ruleset differs from the hold list's globs, as run.sh's ruleset_drift_note writes it */
 export type RulesetDrift = z.infer<typeof rulesetDriftShape>;
 
 /** The ruleset-drift file's text as a drift; null when absent or malformed */
@@ -437,17 +437,17 @@ export const parseRulesetDrift = (
   }
 };
 
-/** The `ruleset` row: whether main's ruleset names exactly the kernel globs, else the difference */
+/** The `ruleset` row: whether main's ruleset names exactly the hold list's globs, else the difference */
 export const rulesetRow = (
   drift: RulesetDrift
 ): { ok: boolean | 'warn'; detail: string } => {
   if (drift.missing.length === 0 && drift.extra.length === 0)
-    return { ok: true, detail: 'matches the kernel' };
+    return { ok: true, detail: 'matches the hold list' };
   const side = (globs: string[]) =>
     globs.length > 0 ? globs.join(', ') : 'none';
   return {
     ok: 'warn',
-    detail: `differs from the kernel: missing ${side(drift.missing)}; extra ${side(drift.extra)}`
+    detail: `differs from the hold list: missing ${side(drift.missing)}; extra ${side(drift.extra)}`
   };
 };
 

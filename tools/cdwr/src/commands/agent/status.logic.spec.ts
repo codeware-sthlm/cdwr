@@ -303,20 +303,20 @@ describe('rulesetRow', () => {
   it('matches when both lists are empty', () => {
     expect(rulesetRow({ missing: [], extra: [] })).toEqual({
       ok: true,
-      detail: 'matches the kernel'
+      detail: 'matches the hold list'
     });
   });
 
   it('names both sides and says none for an empty one', () => {
     expect(rulesetRow({ missing: ['a', 'b'], extra: ['c'] })).toEqual({
       ok: 'warn',
-      detail: 'differs from the kernel: missing a, b; extra c'
+      detail: 'differs from the hold list: missing a, b; extra c'
     });
     expect(rulesetRow({ missing: [], extra: ['c'] }).detail).toBe(
-      'differs from the kernel: missing none; extra c'
+      'differs from the hold list: missing none; extra c'
     );
     expect(rulesetRow({ missing: ['a'], extra: [] }).detail).toBe(
-      'differs from the kernel: missing a; extra none'
+      'differs from the hold list: missing a; extra none'
     );
   });
 });
