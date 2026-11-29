@@ -23,6 +23,8 @@ tools/cdwr/agent-queue/lib.sh  # kernel: the claude launch and the credentials
 tools/cdwr/agent-queue/linear-tools.txt  # kernel: the Linear tools a session may call
 tools/cdwr/agent-queue/session-start.sh  # kernel: runs as every session's hook
 tools/cdwr/agent-queue/session-hook.sh  # kernel: runs as every session's hook
+tools/cdwr/agent-queue/capabilities.sh  # kernel: reads what a PR widens in the agent's capabilities
+tools/cdwr/agent-queue/capabilities.jq  # kernel: the capability rules capabilities.sh applies
 tools/cdwr/agent-queue/telemetry.sh  # kernel: sourced by implement.sh and the session hook
 tools/cdwr/agent-queue/force-push.sh  # kernel: the only force push an implement run may make
 tools/cdwr/agent-queue/gh-review.sh  # kernel: the only GitHub GraphQL an implement run may make

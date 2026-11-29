@@ -910,7 +910,7 @@ job_line() {
   elif [[ "$secs" == <-> ]]; then out="Job: every $(( secs / 60 )) min"; else out="Job: interval unknown"; fi
   want="$(git -C "$REPO" show origin/main:tools/cdwr/src/commands/agent/agent.logic.ts 2>/dev/null | sed -n "$INTERVAL_SED")"
   if [[ -z "$want" ]]; then print -r -- "$out · $kind unknown"; return 0; fi
-  for f in run.sh lib.sh waits.sh watch.jq guard.jq implement.sh github-app.sh notify.sh checkin.sh telemetry.sh deploy-gate.sh linear-tools.txt hold-paths.txt; do
+  for f in run.sh lib.sh waits.sh watch.jq guard.jq implement.sh github-app.sh notify.sh checkin.sh telemetry.sh deploy-gate.sh capabilities.sh capabilities.jq linear-tools.txt hold-paths.txt; do
     theirs="$(git -C "$REPO" show "origin/main:$dir/$f" 2>/dev/null)" ||
       { print -r -- "$out · $kind unknown"; return 0; }
     [[ "$(cat "$HOME_DIR/$f" 2>/dev/null)" == "$theirs" ]] || differs+=("$f")
@@ -1441,6 +1441,46 @@ read_rules() {
   print -r -- "$rules"
 }
 
+# pr_capabilities <pr> <head oid>: what the PR's head widens in the agent's capabilities, as
+# capabilities.sh prints it, cached per head under $HOME_DIR/caps. The installed script reads the
+# commits, never the checkout's or the PR's own copy. The cache key holds a hash of the installed
+# capabilities.sh and capabilities.jq too, so a new rule re-reads every open PR; with no hash (a file
+# unreadable, no sha256 tool) nothing is cached. Anything unread prints nothing and fails, which
+# merge_verdict holds on as transient; a failure is not cached, so the next run tries again.
+pr_capabilities() {
+  setopt local_options no_err_exit
+  local pr="$1" oid="$2" dir="$HOME_DIR/caps" ref="refs/cdwr/pr/$1" file got base out hash=""
+  if [[ -r "$WATCH_DIR/capabilities.sh" && -r "$WATCH_DIR/capabilities.jq" ]]; then
+    hash="$(cat "$WATCH_DIR/capabilities.sh" "$WATCH_DIR/capabilities.jq" 2>/dev/null |
+      { shasum -a 256 2>/dev/null || sha256sum 2>/dev/null; } | cut -c1-12)"
+    [[ "$hash" =~ '^[0-9a-f]{12}$' ]] || hash=""
+  fi
+  file="$dir/$pr-$oid-$hash.json"
+  if [[ "$oid" =~ '^[0-9a-f]{40}$' ]]; then
+    if [[ -n "$hash" && -r "$file" ]] && jq -e 'type == "object" and (.widened | type == "array")' "$file" >/dev/null 2>&1; then
+      cat "$file"
+      return 0
+    fi
+    mkdir -p "$dir" 2>/dev/null
+    find "$dir" -name '*.json' -mtime +14 -delete 2>/dev/null
+    # The head lands in a ref of its own so the oid GitHub reported can be checked against it
+    if git -C "$REPO" fetch -q origin main "+refs/pull/$pr/head:$ref" 2>/dev/null; then
+      got="$(git -C "$REPO" rev-parse -q --verify "$ref^{commit}" 2>/dev/null)"
+      git -C "$REPO" update-ref -d "$ref" 2>/dev/null
+      if [[ -n "$got" && "$got" == "$oid" ]] &&
+        base="$(git -C "$REPO" merge-base origin/main "$oid" 2>/dev/null)" && [[ -n "$base" ]] &&
+        out="$("$WATCH_DIR/capabilities.sh" -C "$REPO" "$base" "$oid" 2>/dev/null)" &&
+        out="$(jq -ce 'select(type == "object" and (.widened | type == "array"))' <<<"$out" 2>/dev/null)" && [[ -n "$out" ]]; then
+        [[ -n "$hash" ]] && print -r -- "$out" > "$file.tmp" && mv "$file.tmp" "$file"
+        print -r -- "$out"
+        return 0
+      fi
+    fi
+  fi
+  note "warn: watch: capability diff of PR #$pr not read"
+  return 1
+}
+
 # ruleset_drift_note <drift json>: <drift> is guard.jq ruleset_drift, how main's required_reviewers
 # differ from the hold list's globs. Written to ruleset-drift.json for `cdwr agent status`; a drift is
 # noticed once, and again if it clears and returns or changes. A check run writes and says nothing.
@@ -1469,7 +1509,7 @@ watch_prs() {
   # One PR failing to read skips that PR, not the rest.
   setopt local_options no_err_exit
   local file="$HOME_DIR/watch.json" pages="$HOME_DIR/watch-pages.jsonl" after=null page
-  local resp nodes state node id label pr now out level msg review why asked ok holds nodeid oid deploy ev drift
+  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift
   # Main's branch rules, read once a run on the first PR, whatever its reviewDecision says: GitHub
   # reads null for a required_reviewers rule (ruleset_gate)
   local rules=null rules_read=false
@@ -1534,15 +1574,20 @@ watch_prs() {
       rules="$(read_rules)" ||
         { rules=null; note "warn: watch: main's branch rules were not read, so no PR merges on its own this run"; }
     fi
+    # The capability diff only matters to a PR that could merge on its own now
+    caps=null
+    if [[ "$label" == agent:review && "$(jq -r '.state' <<<"$now")" == OPEN ]]; then
+      caps="$(pr_capabilities "$pr" "$(jq -r '.headRefOid // ""' <<<"$now")")" || caps=null
+    fi
     out="$(watch -cn --arg id "$id" --arg agentLabel "$label" --argjson pr "$pr" --argjson node "$node" --argjson now "$now" \
-      --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --arg at "$(date -u +%FT%TZ)" '
+      --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --arg at "$(date -u +%FT%TZ)" '
       include "watch"; include "guard";
       {id: $id, agentLabel: $agentLabel, pr: $pr, title: ($now.title // null), now: ($now | pr_state), prev: $state[$id],
        handoffs: ($node | handoffs), parked: ($node | parked), at: $at,
        apply: ($node | apply_input), left: ($node | checklist_handoffs), mergedAt: ($now.mergedAt // null),
        reviewPaths: ($now | review_paths($rules)), reviewNeeded: ($now | review_needed($rules)),
        reviewApproved: ($now | ruleset_gate($rules).approved), reviewWhy: ($now | ruleset_gate($rules).verdict),
-       merge:(if $holds == null then null else ($now | merge_verdict($node; $holds; $rules)) end)} | step')" ||
+       merge:(if $holds == null then null else ($now | merge_verdict($node; $holds; $rules; $caps)) end)} | step')" ||
       { why="$(watch_err)"; note "warn: watch: watch.jq failed on $id$why"; record warn "$id" "watch: watch.jq failed$why"; continue; }
     while IFS=$'\t' read -r level msg; do
       [[ -z "$level" ]] && continue

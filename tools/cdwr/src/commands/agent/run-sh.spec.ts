@@ -1,4 +1,5 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -2467,6 +2468,7 @@ describe('run.sh watch_prs', () => {
   const source = [
     cutFn('hold_list_warn'),
     cutFn('read_rules'),
+    cutFn('pr_capabilities'),
     cutFn('watch_prs')
   ].join('\n');
   requireTools('zsh', 'jq');
@@ -2556,6 +2558,8 @@ describe('run.sh watch_prs', () => {
       'copilot_request() { print -r -- "$1" >> "$ROOT/copilot"; [[ -f "$ROOT/copilot-fail" ]] || return 0; print -r -- "no Copilot seat"; return 1; }',
       `linear() { [[ "$1" == l ]] && { print -r -- '{"data":{"issueLabels":{"nodes":[]}}}'; return 0; }; cat "$ROOT/page-$(jq -r '.after // "1"' <<<"$2").json"; }`,
       source,
+      // The capability diff has its own describe below; here it reads unchanged, one line per call
+      'pr_capabilities() { print -r -- "$*" >> "$ROOT/caps-calls"; [[ -f "$ROOT/caps-fail" ]] && return 1; if [[ -f "$ROOT/caps-out" ]]; then cat "$ROOT/caps-out"; else print -r -- \'{"widened":[],"narrowed":[],"unchanged":true}\'; fi; }',
       'watch_prs; print -r -- "rc=$?"'
     ].join('\n');
     return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
@@ -2842,6 +2846,42 @@ describe('run.sh watch_prs', () => {
       expect(entry().autoMerge).not.toHaveProperty('failed');
     });
 
+    it('reads the capability diff of the head GitHub reported', () => {
+      run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+      expect(read('caps-calls')).toBe('754 abc123\n');
+    });
+
+    it('does not read it for a ticket that is not agent:review, or a PR that is not open', () => {
+      run(
+        'feature/cod-5',
+        [[{ ...readyTicket, labels: { nodes: [] } }]],
+        false,
+        {
+          pr: greenPr()
+        }
+      );
+      run('feature/cod-5', [[readyTicket]], false, {
+        pr: { ...greenPr(), state: 'MERGED' }
+      });
+      expect(read('caps-calls')).toBe('');
+    });
+
+    it('does not enqueue a PR that widens the capabilities', () => {
+      writeFileSync(
+        join(root, 'caps-out'),
+        '{"widened":["Bash(rm:*)"],"narrowed":[],"unchanged":false}'
+      );
+      run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+      expect(read('act')).toBe('');
+      expect(entry()).not.toHaveProperty('autoMerge');
+    });
+
+    it('does not enqueue while the capability diff is unread', () => {
+      writeFileSync(join(root, 'caps-fail'), '');
+      run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+      expect(read('act')).toBe('');
+    });
+
     it('does not enqueue a PR on a hold path', () => {
       run('feature/cod-5', [[readyTicket]], false, {
         pr: greenPr('libs/shared/util/csp/src/index.ts')
@@ -2909,6 +2949,145 @@ describe('run.sh watch_prs', () => {
     expect(result.stdout).toContain('Linear error "boom"');
     expect(result.stdout).toContain('rc=1');
     expect(read('watch.json')).toBe(before);
+  });
+});
+
+describe('run.sh pr_capabilities', () => {
+  const cutFn = (name: string) =>
+    SCRIPT.slice(
+      SCRIPT.indexOf(`${name}() {`),
+      SCRIPT.indexOf('\n}\n', SCRIPT.indexOf(`${name}() {`)) + 3
+    );
+  requireTools('zsh', 'jq');
+  const OID = 'a'.repeat(40);
+  const OK = '{"widened":["x"],"narrowed":[],"unchanged":false}';
+  let root: string;
+
+  // A fake git and an installed capabilities.sh; `git` calls and the script's arguments are logged.
+  // fetch-fail, head (the oid the PR ref resolves to) and script-out/script-fail steer them.
+  const run = (oid = OID, jq: string | null = 'def cap_diff: 1;') => {
+    mkdirSync(join(root, 'w'), { recursive: true });
+    writeFileSync(
+      join(root, 'w', 'capabilities.sh'),
+      [
+        '#!/bin/zsh',
+        'print -r -- "$*" >> "$ROOT/script-calls"',
+        '[[ -f "$ROOT/script-fail" ]] && exit 1',
+        'cat "$ROOT/script-out"'
+      ].join('\n'),
+      { mode: 0o755 }
+    );
+    if (jq) writeFileSync(join(root, 'w', 'capabilities.jq'), jq);
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; WATCH_DIR="${root}/w"; REPO="${root}/repo"`,
+      `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+      `git() {
+        print -r -- "$*" >> "$ROOT/git-calls"
+        case "$3" in
+          fetch) [[ -f "$ROOT/fetch-fail" ]] && return 1; return 0 ;;
+          rev-parse) cat "$ROOT/head" ;;
+          merge-base) print -r -- basebase ;;
+          update-ref) return 0 ;;
+        esac
+      }`,
+      cutFn('pr_capabilities'),
+      `pr_capabilities 754 "${oid}"; print -r -- "rc=$?"`
+    ].join('\n');
+    return spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { ...process.env, ROOT: root }
+    });
+  };
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  // The first 12 hex of the sha256 over the installed capabilities.sh and capabilities.jq
+  const hashOf = () =>
+    createHash('sha256')
+      .update(read('w/capabilities.sh') + read('w/capabilities.jq'))
+      .digest('hex')
+      .slice(0, 12);
+  const cached = () => `caps/754-${OID}-${hashOf()}.json`;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'pr-caps-'));
+    writeFileSync(join(root, 'head'), OID);
+    writeFileSync(join(root, 'script-out'), OK);
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('runs the installed script on the merge base and the head, and caches the answer per head', () => {
+    const result = run();
+    expect(result.stdout).toBe(`${OK}\nrc=0\n`);
+    expect(read('script-calls')).toBe(`-C ${root}/repo basebase ${OID}\n`);
+    expect(read('git-calls')).toContain(
+      `fetch -q origin main +refs/pull/754/head:refs/cdwr/pr/754`
+    );
+    expect(read(cached())).toBe(`${OK}\n`);
+    expect(read('notes')).toBe('');
+  });
+
+  it('answers from the cache without fetching or running the script', () => {
+    run();
+    for (const log of ['git-calls', 'script-calls'])
+      writeFileSync(join(root, log), '');
+    const result = run();
+    expect(result.stdout).toBe(`${OK}\nrc=0\n`);
+    expect(read('git-calls')).toBe('');
+    expect(read('script-calls')).toBe('');
+  });
+
+  it('reads again when the installed capabilities.jq changed, under a key of its own', () => {
+    run();
+    const first = cached();
+    writeFileSync(join(root, 'script-calls'), '');
+    const result = run(OID, 'def cap_diff: 2;');
+    expect(result.stdout).toBe(`${OK}\nrc=0\n`);
+    expect(read('script-calls')).not.toBe('');
+    expect(cached()).not.toBe(first);
+    expect(read(first)).toBe(`${OK}\n`);
+    expect(read(cached())).toBe(`${OK}\n`);
+  });
+
+  it('still computes, and caches nothing, when it cannot hash the installed files', () => {
+    const result = run(OID, null);
+    expect(result.stdout).toBe(`${OK}\nrc=0\n`);
+    expect(read('script-calls')).not.toBe('');
+    expect(existsSync(join(root, 'caps'))).toBe(true);
+    expect(readdirSync(join(root, 'caps'))).toEqual([]);
+  });
+
+  it.each([
+    ['the fetch fails', () => writeFileSync(join(root, 'fetch-fail'), '')],
+    [
+      'the fetched head is not the one GitHub reported',
+      () => writeFileSync(join(root, 'head'), 'b'.repeat(40))
+    ],
+    ['the script fails', () => writeFileSync(join(root, 'script-fail'), '')],
+    [
+      'the script prints something else',
+      () => writeFileSync(join(root, 'script-out'), '{"widened":"x"}')
+    ],
+    [
+      'the script prints nothing',
+      () => writeFileSync(join(root, 'script-out'), '')
+    ]
+  ])('reads nothing, warns and caches nothing when %s', (_, setup) => {
+    setup();
+    const result = run();
+    expect(result.stdout).toBe('rc=1\n');
+    expect(read('notes')).toBe(
+      'warn: watch: capability diff of PR #754 not read\n'
+    );
+    expect(existsSync(join(root, 'caps', `754-${OID}-${hashOf()}.json`))).toBe(
+      false
+    );
+  });
+
+  it('reads nothing for an oid that is not a full commit hash', () => {
+    const result = run('abc123');
+    expect(result.stdout).toBe('rc=1\n');
+    expect(read('git-calls')).toBe('');
+    expect(read('notes')).toContain('not read');
   });
 });
 
@@ -3662,6 +3841,8 @@ describe('run.sh job.json', () => {
     'checkin.sh',
     'telemetry.sh',
     'deploy-gate.sh',
+    'capabilities.sh',
+    'capabilities.jq',
     'linear-tools.txt',
     'hold-paths.txt'
   ];

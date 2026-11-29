@@ -167,6 +167,8 @@ describe('constants', () => {
       'notify.sh',
       'telemetry.sh',
       'deploy-gate.sh',
+      'capabilities.sh',
+      'capabilities.jq',
       'linear-tools.txt',
       'hold-paths.txt'
     ]);
@@ -370,6 +372,8 @@ describe('queuePaths', () => {
         'notify.sh': '/h/.cdwr/agent-queue/notify.sh',
         'telemetry.sh': '/h/.cdwr/agent-queue/telemetry.sh',
         'deploy-gate.sh': '/h/.cdwr/agent-queue/deploy-gate.sh',
+        'capabilities.sh': '/h/.cdwr/agent-queue/capabilities.sh',
+        'capabilities.jq': '/h/.cdwr/agent-queue/capabilities.jq',
         'linear-tools.txt': '/h/.cdwr/agent-queue/linear-tools.txt',
         'hold-paths.txt': '/h/.cdwr/agent-queue/hold-paths.txt'
       },
@@ -639,6 +643,8 @@ describe('filesDrift', () => {
     'notify.sh': 'n',
     'telemetry.sh': 't',
     'deploy-gate.sh': 'q',
+    'capabilities.sh': 'x1',
+    'capabilities.jq': 'x2',
     'linear-tools.txt': 'l',
     'hold-paths.txt': 'h'
   };
@@ -655,6 +661,8 @@ describe('filesDrift', () => {
     'notify.sh': 'n',
     'telemetry.sh': 't',
     'deploy-gate.sh': 'q',
+    'capabilities.sh': 'x1',
+    'capabilities.jq': 'x2',
     'linear-tools.txt': 'l',
     'hold-paths.txt': 'h'
   };
@@ -675,6 +683,8 @@ describe('filesDrift', () => {
     [{ ...all, 'telemetry.sh': undefined }, 'missing'],
     [{ ...all, 'deploy-gate.sh': undefined }, 'missing'],
     [{ ...all, 'deploy-gate.sh': 'x' }, 'stale'],
+    [{ ...all, 'capabilities.sh': undefined }, 'missing'],
+    [{ ...all, 'capabilities.jq': 'y' }, 'stale'],
     [{ ...all, 'notify.sh': 'x' }, 'stale'],
     [{ ...all, 'telemetry.sh': 'x' }, 'stale'],
     [{ ...all, 'run.sh': undefined, 'watch.jq': 'x' }, 'missing'],
