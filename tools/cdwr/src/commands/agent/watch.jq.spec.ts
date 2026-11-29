@@ -3856,25 +3856,41 @@ describe('attended picks', () => {
   describe('plan approved', () => {
     const PLANNED =
       '| Step | What | Status |\n| -- | -- | -- |\n| 1 | a | Planned |\n| 2 | b | Planned |\n';
-    const approved = {
+    const app = { id: APP_ID, app: true };
+    const person = { id: PERSON_ID, app: false };
+    const LABELLED = '2026-10-01T00:00:00Z';
+    const entry = (
+      createdAt: string,
+      actor: unknown,
+      label = 'agent:planned'
+    ) => ({
+      createdAt,
+      actor,
+      addedLabels: [{ name: label }]
+    });
+    const approval = (createdAt: string) => ({
       body: '**Agent: plan approved** go ahead',
-      createdAt: '2026-10-01T00:00:00Z'
-    };
-    const planReady = {
-      body: '**Agent: plan ready** please look',
-      createdAt: '2026-10-02T00:00:00Z'
-    };
-    const approvedTicket = (over: Record<string, unknown> = {}) =>
-      ready('COD-9', {
+      createdAt,
+      user: app
+    });
+    const planned = (id: string, over: Record<string, unknown> = {}) =>
+      node(id, 'agent:planned', {
         description: PLANNED,
-        comments: { nodes: [approved] },
+        history: { nodes: [entry(LABELLED, person)] },
         ...over
       });
+    const approvedTicket = (over: Record<string, unknown> = {}) =>
+      planned('COD-9', over);
+    const at = (secondsFrom: number) =>
+      new Date(Date.parse(LABELLED) + secondsFrom * 1000).toISOString();
+    type View = {
+      next: Array<{ ticket: string; reason: string; detail: string | null }>;
+      held: { tickets: string[] };
+      refused: Array<{ ticket: string; reason: string }>;
+      blocked: Array<{ ticket: string; blockers: string[] }>;
+    };
     const q = (issues: Node[], limit = 5) =>
-      run(`queue_view(${NOW}; ${limit}; {}; null; {})`, issues) as {
-        next: Array<{ ticket: string; reason: string; detail: string | null }>;
-        held: { tickets: string[] };
-      };
+      run(`queue_view(${NOW}; ${limit}; {}; null; {})`, issues) as View;
     const reasons = (issues: Node[]) =>
       q(issues).next.map((i) => `${i.ticket}:${i.reason}`);
     const runnable = (issues: Node[]) =>
@@ -3884,11 +3900,15 @@ describe('attended picks', () => {
           reason: string;
         }>
       ).map((i) => `${i.ticket}:${i.reason}`);
+    const blocking = {
+      inverseRelations: {
+        nodes: [{ type: 'blocks', issue: { state: { type: 'started' } } }]
+      }
+    };
 
     it('is a plan approved item, not a ready one', () => {
       const n = approvedTicket();
-      expect(run('plan_approved', n)).toBe(true);
-      expect(run('ready_planned', n)).toBe(false);
+      expect(run('planned', n)).toBe(true);
       expect(q([n]).next).toEqual([
         { ticket: 'COD-9', reason: 'plan approved', detail: null }
       ]);
@@ -3929,65 +3949,194 @@ describe('attended picks', () => {
       expect(v.held.tickets).toEqual(['COD-9', 'COD-8']);
     });
 
-    it('survives a human comment after the approval', () => {
+    it('needs no Status table', () => {
+      expect(reasons([approvedTicket({ description: 'no table' })])).toEqual([
+        'COD-9:plan approved'
+      ]);
+    });
+
+    it('accepts a label with no history entry', () => {
+      const n = approvedTicket({ history: { nodes: [] } });
+      expect(reasons([n])).toEqual(['COD-9:plan approved']);
+      expect(q([n]).refused).toEqual([]);
+    });
+
+    it('is no ready pick for agent:ready with a Status table', () => {
+      const n = ready('COD-9', {
+        description: PLANNED,
+        history: { nodes: [entry(LABELLED, person, 'agent:ready')] }
+      });
+      expect(reasons([n])).toEqual([]);
+    });
+
+    describe("the queue's label", () => {
+      it.each([
+        ['at the label time', 0],
+        ['after the label time', 30],
+        ['long before, with no agent:ready entry', -3600]
+      ])('is accepted with an approval comment %s', (_name, shift) => {
+        const n = approvedTicket({
+          history: { nodes: [entry(LABELLED, app)] },
+          comments: { nodes: [approval(at(shift))] }
+        });
+        expect(reasons([n])).toEqual(['COD-9:plan approved']);
+        expect(q([n]).refused).toEqual([]);
+      });
+
+      it('is accepted when the approval came after agent:ready, however late the swap', () => {
+        const n = approvedTicket({
+          history: {
+            nodes: [
+              entry(at(7200), app),
+              entry(at(-3600), person, 'agent:ready')
+            ]
+          },
+          comments: { nodes: [approval(at(-3570))] }
+        });
+        expect(reasons([n])).toEqual(['COD-9:plan approved']);
+        expect(q([n]).refused).toEqual([]);
+      });
+
+      it('is refused when the approval predates the newest agent:ready', () => {
+        const n = approvedTicket({
+          history: {
+            nodes: [entry(at(0), app), entry(at(-60), person, 'agent:ready')]
+          },
+          comments: { nodes: [approval(at(-3600))] }
+        });
+        expect(attended([n]).verdict).toBe('idle');
+        expect(reasons([n])).toEqual([]);
+        expect(q([n]).refused).toEqual([
+          { ticket: 'COD-9', reason: 'agent:planned set by the app' }
+        ]);
+      });
+
+      it.each([
+        ['no approval comment', []],
+        [
+          'an approval comment a person pasted',
+          [{ ...approval(at(0)), user: { id: PERSON_ID, app: false } }]
+        ]
+      ])('is refused with %s', (_name, comments) => {
+        const n = approvedTicket({
+          history: { nodes: [entry(LABELLED, app)] },
+          comments: { nodes: comments }
+        });
+        expect(attended([n]).verdict).toBe('idle');
+        expect(reasons([n])).toEqual([]);
+        expect(q([n]).refused).toEqual([
+          { ticket: 'COD-9', reason: 'agent:planned set by the app' }
+        ]);
+      });
+    });
+
+    it('refuses another app’s label', () => {
+      const other = { id: 'cccc0000-0000-4000-8000-000000000002', app: true };
       const n = approvedTicket({
+        history: { nodes: [entry(LABELLED, other)] },
+        comments: { nodes: [approval(at(0))] }
+      });
+      expect(attended([n]).verdict).toBe('idle');
+      expect(q([n]).refused).toEqual([
+        { ticket: 'COD-9', reason: 'agent:planned set by the app' }
+      ]);
+    });
+
+    it('is no pick while an open blocker holds it, and is listed as blocked', () => {
+      const n = approvedTicket(blocking);
+      expect(run('planned', n)).toBe(false);
+      expect(reasons([n])).toEqual([]);
+      expect(q([n]).blocked).toEqual([
+        { ticket: 'COD-9', blockers: ['unknown'] }
+      ]);
+    });
+
+    it('is not listed as blocked when the app’s label is refused', () => {
+      const n = approvedTicket({
+        ...blocking,
+        history: { nodes: [entry(LABELLED, app)] }
+      });
+      expect(q([n]).refused).toHaveLength(1);
+      expect(q([n]).blocked).toEqual([]);
+    });
+  });
+
+  describe('promote_list', () => {
+    const PLANNED =
+      '| Step | What | Status |\n| -- | -- | -- |\n| 1 | a | Planned |\n';
+    const LABELLED = '2026-10-01T00:00:00Z';
+    const entry = (actor: unknown, createdAt = LABELLED) => ({
+      createdAt,
+      actor,
+      addedLabels: [{ name: 'agent:ready' }]
+    });
+    const person = { id: PERSON_ID, app: false };
+    const app = { id: 'cccc0000-0000-4000-8000-000000000002', app: true };
+    const candidate = (over: Record<string, unknown> = {}) => ({
+      id: 'uuid-9',
+      ...ready('COD-9', {
+        description: PLANNED,
+        history: { nodes: [entry(person)] }
+      }),
+      ...over
+    });
+    const list = (...nodes: unknown[]) =>
+      run('promote_list', { data: { issues: { nodes } } }) as Array<{
+        id: string;
+        identifier: string;
+        comment: string | null;
+      }>;
+
+    it('lists Håkan’s agent:ready on a Status table with the comment text', () => {
+      const [item] = list(candidate());
+      expect(item).toMatchObject({ id: 'uuid-9', identifier: 'COD-9' });
+      expect(item?.comment).toContain('**Agent: plan approved**');
+    });
+
+    it('has no comment once the approval comment landed', () => {
+      const n = candidate({
         comments: {
           nodes: [
-            approved,
-            { body: 'thanks', createdAt: '2026-10-03T00:00:00Z' }
+            {
+              body: '**Agent: plan approved** x',
+              createdAt: '2026-10-01T00:00:10Z',
+              user: { id: APP_ID, app: true }
+            }
           ]
         }
       });
-      expect(reasons([n])).toEqual(['COD-9:plan approved']);
+      expect(list(n)).toMatchObject([{ identifier: 'COD-9', comment: null }]);
     });
 
     it.each([
       [
-        'its report asks first',
-        {
-          description: `**Ask me before implementing**\n\n${PLANNED}`
-        }
+        'the plan is started',
+        { description: PLANNED.replace('| a | Planned', '| a | Todo') }
       ],
       [
-        'the newest agent comment is plan ready',
-        { comments: { nodes: [approved, planReady] } }
-      ],
-      ['no agent comment approved it', { comments: { nodes: [] } }],
-      [
-        'a person pasted the marker',
+        'the report asks first',
         {
-          comments: {
-            nodes: [
-              {
-                ...approved,
-                user: { id: PERSON_ID, app: false },
-                createdAt: '2026-11-11T00:00:00Z'
-              }
-            ]
-          }
+          description: `${PLANNED}\n**Ask me before implementing**\n`
         }
       ],
+      ['an app added the label', { history: { nodes: [entry(app)] } }],
       [
-        'a row is already started',
-        {
-          description:
-            '| Step | What | Status |\n| -- | -- | -- |\n| 1 | a | Done |\n| 2 | b | Planned |\n'
-        }
+        'the queue added the label',
+        { history: { nodes: [entry({ id: APP_ID, app: true })] } }
+      ],
+      ['no history entry', { history: { nodes: [] } }],
+      ['no Status table', { description: 'no table' }],
+      [
+        'the ticket is in another repo',
+        { labels: { nodes: [{ name: 'agent:ready' }, { name: 'enjinex' }] } }
+      ],
+      ['the ticket is closed', { state: { type: 'completed' } }],
+      [
+        'the label is agent:planned',
+        { labels: { nodes: [{ name: 'agent:planned' }] } }
       ]
-    ])('stays a plain ready pick when %s', (_name, over) => {
-      const n = approvedTicket(over);
-      expect(run('plan_approved', n)).toBe(false);
-      expect(reasons([n])).toEqual(['COD-9:ready']);
-    });
-
-    it('is no pick while an open blocker holds it', () => {
-      const n = approvedTicket({
-        inverseRelations: {
-          nodes: [{ type: 'blocks', issue: { state: { type: 'started' } } }]
-        }
-      });
-      expect(run('plan_approved', n)).toBe(false);
-      expect(reasons([n])).toEqual([]);
+    ])('does not list it when %s', (_name, over) => {
+      expect(list(candidate(over))).toEqual([]);
     });
   });
 
@@ -7021,108 +7170,110 @@ describe('audit and tree', () => {
     });
   });
 
-  describe('ready-planned', () => {
+  describe('agent:planned', () => {
     const plan = (status: string) =>
       `| Step | What | Status |\n| -- | -- | -- |\n| 1 | x | ${status} |\n`;
 
-    it('flags agent:ready with a Status table, all Planned or with a Done row', () => {
-      expect(
-        kinds([node('COD-1', 'agent:ready', { description: plan('Planned') })])
-      ).toEqual(['COD-1:ready-planned']);
-      expect(
-        kinds([node('COD-1', 'agent:ready', { description: plan('Done') })])
-      ).toEqual(['COD-1:ready-planned']);
+    describe('plan-unapproved', () => {
+      const ready = (over: Record<string, unknown> = {}) =>
+        node('COD-1', 'agent:ready', {
+          description: plan('Planned'),
+          history: {
+            nodes: [
+              {
+                createdAt: '2026-10-01T00:00:00Z',
+                actor: { id: PERSON_ID, app: false },
+                addedLabels: [{ name: 'agent:ready' }]
+              }
+            ]
+          },
+          ...over
+        });
+      const queue = { id: APP_ID, app: true };
+
+      it('is no gap when the queue added agent:ready, another gap covers it', () => {
+        const history = {
+          nodes: [
+            {
+              createdAt: '2026-10-01T00:00:00Z',
+              actor: queue,
+              addedLabels: [{ name: 'agent:ready' }]
+            }
+          ]
+        };
+        // ready_by_app already lists it elsewhere, so the audit stays quiet
+        expect(kinds([ready({ history })])).toEqual([]);
+      });
+
+      it.each([
+        ['a started plan', { description: plan('Done') }],
+        [
+          'a report that asks first',
+          {
+            description: `**Ask me before implementing**\n\n${plan('Planned')}`
+          }
+        ]
+      ])('is a gap for %s', (_name, over) => {
+        const [g] = audit([ready(over)]);
+        expect(g).toMatchObject({
+          id: 'COD-1:plan-unapproved',
+          kind: 'plan-unapproved'
+        });
+        expect(g?.fix).toContain('agent:planned');
+      });
+
+      it('is a gap with no history entry, as nothing shows Håkan set the label', () => {
+        expect(kinds([ready({ history: { nodes: [] } })])).toEqual([
+          'COD-1:plan-unapproved'
+        ]);
+      });
+
+      it('is no gap when the plan is promotable', () => {
+        expect(kinds([ready()])).toEqual([]);
+      });
+
+      it('is no gap without a Status table', () => {
+        expect(kinds([ready({ description: 'no table' })])).toEqual([]);
+      });
     });
 
-    it('is no gap without a table, for another label, or on a closed ticket', () => {
-      expect(
-        kinds([node('COD-1', 'agent:ready', { description: 'no table' })])
-      ).toEqual([]);
+    it('has no held gap for a blocked agent:planned ticket', () => {
       expect(
         kinds([
-          node('COD-1', 'agent:needs-input', { description: plan('Planned') })
-        ])
-      ).not.toContain('COD-1:ready-planned');
-      expect(
-        kinds([
-          node('COD-1', 'agent:ready', {
-            description: plan('Planned'),
-            state: { type: 'completed' }
-          })
-        ])
-      ).not.toContain('COD-1:ready-planned');
-    });
-
-    it('is no gap while an open issue blocks it', () => {
-      expect(
-        kinds([
-          node('COD-1', 'agent:ready', {
+          node('COD-1', 'agent:planned', {
             description: plan('Planned'),
             inverseRelations: { nodes: [blocker('COD-9', 'started', null)] }
           })
         ])
-      ).toEqual([]);
+      ).not.toContain('COD-1:held');
     });
 
-    describe('an approved plan', () => {
-      const approved = agentComment('**Agent: plan approved** go');
-      const approvedKinds = (over: Record<string, unknown> = {}) =>
-        kinds([
-          node('COD-1', 'agent:ready', {
-            description: plan('Planned'),
-            comments: { nodes: [approved] },
-            ...over
-          })
-        ]);
-
-      it('is no gap, nor a decision nobody asked', () => {
-        expect(approvedKinds()).toEqual([]);
-      });
-
-      it('is a gap again when the report asks first', () => {
-        expect(
-          approvedKinds({
-            description: `**Ask me before implementing**\n\n${plan('Planned')}`
-          })
-        ).toEqual(['COD-1:ready-planned']);
-      });
-
-      it('is a gap again when the newest agent comment is plan ready', () => {
-        expect(
-          approvedKinds({
-            comments: {
-              nodes: [
-                approved,
-                agentComment(
-                  '**Agent: plan ready** look',
-                  '2026-10-03T00:00:00Z'
-                )
-              ]
-            }
-          })
-        ).toEqual(['COD-1:ready-planned']);
-      });
-
-      it('survives a human comment after the approval', () => {
-        expect(
-          approvedKinds({
-            comments: { nodes: [approved, personComment('thanks')] }
-          })
-        ).toEqual([]);
-      });
-    });
-
-    it('reads agent:ready beside another agent label', () => {
+    it('is no gap when unblocked, or once the blocker is done', () => {
       expect(
         kinds([
-          node('COD-1', 'agent:needs-input', {
-            description: plan('Planned'),
-            labels: {
-              nodes: [{ name: 'agent:needs-input' }, { name: 'agent:ready' }]
+          node('COD-1', 'agent:planned', { description: plan('Planned') })
+        ])
+      ).toEqual([]);
+      expect(
+        kinds([
+          node('COD-1', 'agent:planned', {
+            inverseRelations: {
+              nodes: [blocker('COD-9', 'completed', iso(HOUR))]
             }
           })
         ])
-      ).toContain('COD-1:ready-planned');
+      ).toEqual([]);
+    });
+
+    it('is a label-on-closed gap when the ticket is Done', () => {
+      const [g] = audit([
+        node('COD-1', 'agent:planned', {
+          state: { type: 'completed' },
+          completedAt: iso(HOUR)
+        })
+      ]);
+      expect(g).toMatchObject({ kind: 'label-on-closed' });
+      expect(g?.what).toBe('COD-1 is Done but still agent:planned');
     });
   });
 
@@ -7781,9 +7932,9 @@ describe('audit and tree', () => {
         rows: Array<[string, string]>,
         over: Record<string, unknown> = {}
       ) => node('COD-1', 'agent:ready', { description: table(rows), ...over });
-      // A ready ticket with a table is also ready-planned; only this gap is under test here
+      // The agent:ready fixture carries a table, so plan-unapproved shows up too
       const decisionKinds = (nodes: Parameters<typeof wideKinds>[0]) =>
-        wideKinds(nodes).filter((k) => !k.endsWith(':ready-planned'));
+        wideKinds(nodes).filter((k) => !k.endsWith(':plan-unapproved'));
 
       it.each([
         {
