@@ -1,7 +1,7 @@
 import type { Issue } from '../linear';
 
-import { asksReadyLabel, isClosed } from './constants';
-import type { QueueView } from './types';
+import { isClosed } from './constants';
+import type { QueueRequestItem, QueueView } from './types';
 
 // The queue view is the scheduler's snapshot; the issue lists are live. An entry that a live change
 // made after the snapshot contradicts is left out until the next view, so a ticket doesn't show in
@@ -59,8 +59,16 @@ const NEXT: ReadonlyMap<string, Rule> = new Map([
   ['ready', notReady]
 ]);
 
-/** An item asking to label `agent:ready` is moot once the live issue carries it */
-const labelled: Rule = (i) => i.labels.includes('agent:ready');
+/** A request item is moot once the live target shows it done, as `requests` in watch.jq reads it */
+const done =
+  (item: QueueRequestItem): Rule =>
+  (i) =>
+    isClosed(i.statusType) ||
+    i.labels.includes('agent:working') ||
+    i.labels.includes('agent:review') ||
+    (item.kind === 'label' &&
+      item.label !== null &&
+      i.labels.includes(item.label));
 
 /** The view without the `next`, `parked`, held and open-PR entries a later live change contradicts */
 export const reconcileView = (view: QueueView, live: Live): QueueView => {
@@ -80,8 +88,7 @@ export const reconcileView = (view: QueueView, live: Live): QueueView => {
     parked: view.parked.filter((p) => stays(p.ticket, parked)),
     requests: view.requests.flatMap((r) => {
       const items = r.items.filter(
-        (x) =>
-          x.target === null || !asksReadyLabel(x) || stays(x.target, labelled)
+        (x) => x.kind === 'do' || x.target === null || stays(x.target, done(x))
       );
       return items.length ? [{ ...r, items }] : [];
     }),

@@ -124,6 +124,7 @@ const goodView = (
   renovate: [],
   audit: [],
   tree: [],
+  requests: [],
   table: { before: [], label: [], after: [] }
 });
 

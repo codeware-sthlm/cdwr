@@ -393,6 +393,15 @@ describe('reconcileView', () => {
       ).toEqual([['COD-1', ['do rotate']]]);
     });
 
+    it.each([
+      ['agent:working', { labels: ['agent:working'] }],
+      ['agent:review', { labels: ['agent:review'] }],
+      ['closed', { statusType: 'completed' as const }]
+    ])('drops a label item whose live target is %s', (_name, target) => {
+      const v = reconcileView(asked, live({ 'COD-2': {}, 'COD-4': target }));
+      expect(v.requests.map((r) => r.ticket)).toEqual(['COD-1']);
+    });
+
     it('keeps them when the live ticket is not labelled', () => {
       const v = reconcileView(asked, live({ 'COD-2': {}, 'COD-4': {} }));
       expect(v.requests).toEqual(asked.requests);
