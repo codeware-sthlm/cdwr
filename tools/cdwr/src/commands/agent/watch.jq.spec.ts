@@ -3806,6 +3806,19 @@ describe('attended picks', () => {
         });
       });
 
+      it('takes the agent’s label on a part with no blockers that carries the comment', () => {
+        const n = part(app, 'A plain report.', [
+          {
+            body: "**Agent: labelled ready** COD-100's split is approved and nothing blocks this part.",
+            createdAt: '2026-10-01T00:00:01Z',
+            user: app
+          }
+        ]);
+        n.inverseRelations = { nodes: [] };
+        expect(refused([n])).toEqual([]);
+        expect(attended([n]).verdict).toBe('run');
+      });
+
       it('takes the agent’s label once the blocker lost its agent label', () => {
         const n = part(app, 'A plain report.', [labelledComment], []);
         expect(refused([n])).toEqual([]);
@@ -5430,6 +5443,257 @@ describe('attended picks', () => {
         parts_to_label: run('parts_to_label', n)
       });
 
+      describe('parent_approved', () => {
+        const at = (n: number) => `2026-10-01T00:00:0${n}Z`;
+        const agentC = (kind: string, n: number) => ({
+          body: `**Agent: ${kind}** text`,
+          createdAt: at(n),
+          user: { id: APP_ID, app: true }
+        });
+        const personC = (n: number) => ({
+          body: 'Looks good',
+          createdAt: at(n),
+          user: { id: 'person-1', app: false }
+        });
+        const planned = (actor: unknown, n = 1) => ({
+          createdAt: at(n),
+          actor,
+          addedLabels: [{ name: 'agent:planned' }]
+        });
+        const approved = (parent: unknown) => run('parent_approved', parent);
+
+        it('is true when the newest plan comment is plan approved', () => {
+          expect(
+            approved({
+              comments: {
+                nodes: [agentC('plan ready', 1), agentC('plan approved', 2)]
+              }
+            })
+          ).toBe(true);
+        });
+
+        it.each([
+          ['no user', null],
+          ['an app', { id: 'app-2', app: true }]
+        ])('is false when a plan ready is answered by %s', (_n, user) => {
+          expect(
+            approved({
+              comments: {
+                nodes: [
+                  agentC('plan ready', 1),
+                  { body: 'ok', createdAt: at(2), user }
+                ]
+              }
+            })
+          ).toBe(false);
+        });
+
+        it('is false when a plan ready follows the approval unanswered', () => {
+          expect(
+            approved({
+              comments: {
+                nodes: [agentC('plan approved', 1), agentC('plan ready', 2)]
+              }
+            })
+          ).toBe(false);
+        });
+
+        it('is false when a person answered the plan ready: the answer may be a no', () => {
+          expect(
+            approved({
+              comments: { nodes: [agentC('plan ready', 1), personC(2)] }
+            })
+          ).toBe(false);
+        });
+
+        it('is false when a person replied after the plan approved', () => {
+          expect(
+            approved({
+              comments: { nodes: [agentC('plan approved', 1), personC(2)] }
+            })
+          ).toBe(false);
+        });
+
+        it('is true when only an integration commented after the plan approved', () => {
+          expect(
+            approved({
+              comments: {
+                nodes: [
+                  agentC('plan approved', 1),
+                  { ...personC(2), user: { id: 'bot', app: true } }
+                ]
+              }
+            })
+          ).toBe(true);
+        });
+
+        it('is false when Håkan’s agent:planned is older than a newer plan ready', () => {
+          expect(
+            approved({
+              comments: { nodes: [agentC('plan ready', 2)] },
+              history: { nodes: [planned({ id: 'person-1', app: false }, 1)] }
+            })
+          ).toBe(false);
+        });
+
+        it('is true when Håkan’s agent:planned is newer than the plan ready', () => {
+          expect(
+            approved({
+              comments: { nodes: [agentC('plan ready', 1)] },
+              history: { nodes: [planned({ id: 'person-1', app: false }, 2)] }
+            })
+          ).toBe(true);
+        });
+
+        it('is false when the comments or history page is cut short', () => {
+          const full = {
+            comments: {
+              nodes: [agentC('plan approved', 1)],
+              pageInfo: { hasNextPage: false }
+            }
+          };
+          expect(approved(full)).toBe(true);
+          expect(
+            approved({
+              ...full,
+              comments: { ...full.comments, pageInfo: { hasNextPage: true } }
+            })
+          ).toBe(false);
+          expect(
+            approved({
+              ...full,
+              history: { nodes: [], pageInfo: { hasNextPage: true } }
+            })
+          ).toBe(false);
+        });
+
+        it('is false when the person commented before the plan ready', () => {
+          expect(
+            approved({
+              comments: { nodes: [personC(1), agentC('plan ready', 2)] }
+            })
+          ).toBe(false);
+        });
+
+        it('is true when a person added the newest agent:planned', () => {
+          expect(
+            approved({
+              history: {
+                nodes: [planned({ id: 'person-1', app: false })]
+              }
+            })
+          ).toBe(true);
+        });
+
+        it('is false when the app added agent:planned and the parent has no label', () => {
+          expect(
+            approved({
+              history: { nodes: [planned({ id: APP_ID, app: true })] }
+            })
+          ).toBe(false);
+        });
+
+        it('is false for a parent that merely carries agent:planned', () => {
+          expect(
+            approved({ labels: { nodes: [{ name: 'agent:planned' }] } })
+          ).toBe(false);
+        });
+
+        it('is false when an app added the parent’s agent:planned', () => {
+          expect(
+            approved({
+              labels: { nodes: [{ name: 'agent:planned' }] },
+              history: { nodes: [planned({ id: 'other', app: true })] }
+            })
+          ).toBe(false);
+        });
+
+        it('is false with the fields missing', () => {
+          expect(approved({})).toBe(false);
+          expect(approved({ identifier: 'COD-100' })).toBe(false);
+        });
+      });
+
+      describe('a part with no blockers', () => {
+        const approvedParent = {
+          identifier: 'COD-100',
+          state: { type: 'started' },
+          comments: {
+            nodes: [
+              {
+                body: '**Agent: plan approved** ok',
+                createdAt: '2026-10-01T00:00:00Z',
+                user: { id: APP_ID, app: true }
+              }
+            ]
+          }
+        };
+        const first = (over = {}) =>
+          sub('COD-5', [], {
+            description: 'A plain report.\n',
+            creator: { id: APP_ID },
+            createdAt: '2026-10-01T00:00:00Z',
+            parent: approvedParent,
+            ...over
+          });
+
+        it('is the scheduler’s to label when the parent is approved and the queue created it', () => {
+          expect(flags(first())).toEqual({
+            to_label: false,
+            parts_to_label: true
+          });
+        });
+
+        it.each([
+          ['2 days after the approval', '2026-10-03T00:00:00Z', false],
+          ['23 hours after the approval', '2026-10-01T23:00:00Z', true],
+          ['2 hours before the approval', '2026-09-30T22:00:00Z', false],
+          ['30 minutes before the approval', '2026-09-30T23:30:00Z', true]
+        ])('when created %s', (_name, createdAt, expected) => {
+          expect(flags(first({ createdAt })).parts_to_label).toBe(expected);
+        });
+
+        it('is nobody’s when a person created it', () => {
+          expect(flags(first({ creator: { id: 'person-1' } }))).toEqual({
+            to_label: false,
+            parts_to_label: false
+          });
+        });
+
+        it('is nobody’s without a creator', () => {
+          expect(flags(first({ creator: null })).parts_to_label).toBe(false);
+        });
+
+        it('is nobody’s when the parent is not approved', () => {
+          expect(
+            flags(first({ parent: { identifier: 'COD-100' } })).parts_to_label
+          ).toBe(false);
+        });
+
+        it('is nobody’s when the parent is closed', () => {
+          expect(
+            flags(
+              first({
+                parent: { ...approvedParent, state: { type: 'canceled' } }
+              })
+            ).parts_to_label
+          ).toBe(false);
+        });
+
+        it('goes to Håkan when its report asks first', () => {
+          const n = first({ description: ASK });
+          expect(flags(n)).toEqual({ to_label: true, parts_to_label: false });
+          expect(listed([n])).toEqual(['COD-5']);
+        });
+
+        it('leaves a blocked part on the old rule', () => {
+          const n = first({
+            inverseRelations: { nodes: [blocker('COD-1', 'started')] }
+          });
+          expect(flags(n).parts_to_label).toBe(false);
+        });
+      });
+
       describe('the report decides who labels', () => {
         const rel = [blocker('COD-1', 'completed')];
 
@@ -6994,9 +7258,48 @@ describe('parents to close', () => {
           id: 'uuid-COD-5',
           identifier: 'COD-5',
           comment:
-            '**Agent: labelled ready** every blocker is closed: COD-1 (Done), COD-2 (Canceled).'
+            '**Agent: labelled ready** every blocker is closed: COD-1 (Done), COD-2 (Canceled).',
+          reason: 'every blocker is closed'
         }
       ]);
+    });
+
+    it('labels a part with no blockers, naming the parent', () => {
+      const first = part('COD-5', {
+        creator: { id: 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841' },
+        createdAt: '2026-10-01T00:05:00Z',
+        inverseRelations: { nodes: [] },
+        parent: {
+          identifier: 'COD-100',
+          state: { type: 'started' },
+          comments: {
+            nodes: [
+              {
+                body: '**Agent: plan approved** ok',
+                createdAt: '2026-10-01T00:00:00Z',
+                user: { id: 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841' }
+              }
+            ]
+          }
+        }
+      });
+      expect(list([first])).toEqual([
+        {
+          id: 'uuid-COD-5',
+          identifier: 'COD-5',
+          comment:
+            "**Agent: labelled ready** COD-100's split is approved and nothing blocks this part.",
+          reason: "COD-100's split is approved"
+        }
+      ]);
+    });
+
+    it('skips a part with no blockers under an unapproved parent', () => {
+      const first = part('COD-5', {
+        creator: { id: 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841' },
+        inverseRelations: { nodes: [] }
+      });
+      expect(list([first])).toEqual([]);
     });
 
     it('skips a part it labelled before', () => {
@@ -7467,6 +7770,38 @@ describe('audit and tree', () => {
 
     it('flags a sub-issue ready to label for over a day', () => {
       expect(kinds([sub(iso(2 * DAY))])).toEqual(['COD-2:unlabelled']);
+    });
+
+    describe('a part with no blockers', () => {
+      const first = (approvedAgo: number, createdAgo: number) =>
+        node('COD-2', null, {
+          description: '**Ask me before implementing**',
+          state: { type: 'unstarted' },
+          createdAt: iso(createdAgo),
+          creator: { id: APP_ID },
+          parent: {
+            identifier: 'COD-1',
+            title: 'P',
+            state: { type: 'started' },
+            comments: {
+              nodes: [
+                {
+                  body: '**Agent: plan approved** ok',
+                  createdAt: iso(approvedAgo),
+                  user: { id: APP_ID, app: true }
+                }
+              ]
+            }
+          },
+          inverseRelations: { nodes: [] }
+        });
+
+      it('ages from the split’s approval, not its own creation', () => {
+        expect(kinds([first(36 * HOUR, 20 * HOUR)])).toEqual([
+          'COD-2:unlabelled'
+        ]);
+        expect(kinds([first(HOUR, HOUR)])).toEqual([]);
+      });
     });
 
     it('is no gap for a recent or undated blocker', () => {
