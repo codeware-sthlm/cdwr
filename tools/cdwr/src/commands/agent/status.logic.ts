@@ -99,11 +99,15 @@ export const parseReviewOwn = (text: string): ReviewOwn => {
 };
 
 /** `ruleset-drift.json`: the hold globs main's ruleset lacks and the ones it names beyond them */
-const rulesetDriftShape = z.object({
-  at: z.string().optional(),
-  missing: z.array(z.string()),
-  extra: z.array(z.string())
-});
+const rulesetDriftShape = z.union([
+  z.object({
+    at: z.string().optional(),
+    missing: z.array(z.string()),
+    extra: z.array(z.string())
+  }),
+  // The rules or the hold list were not read that tick
+  z.object({ at: z.string(), unread: z.literal(true) })
+]);
 
 /** Exactly what the status table reads; `localReport` must produce it, so a missing or renamed field fails to compile (an extra local field does not) */
 const reportShape = z.object({
@@ -441,6 +445,11 @@ export const parseRulesetDrift = (
 export const rulesetRow = (
   drift: RulesetDrift
 ): { ok: boolean | 'warn'; detail: string } => {
+  if ('unread' in drift)
+    return {
+      ok: 'warn',
+      detail: `main's rules or the hold list were not read (${drift.at})`
+    };
   if (drift.missing.length === 0 && drift.extra.length === 0)
     return { ok: true, detail: 'matches the hold list' };
   const side = (globs: string[]) =>

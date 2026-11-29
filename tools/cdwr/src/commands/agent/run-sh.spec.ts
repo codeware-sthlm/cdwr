@@ -2697,16 +2697,16 @@ describe('run.sh watch_prs', () => {
       expect(read('rules-reads').split('\n').filter(Boolean)).toHaveLength(1);
     });
 
-    it('does nothing with rules it could not read', () => {
+    it('marks the drift unread with rules it could not read', () => {
       writeFileSync(join(root, 'rules.json'), '<html>busy</html>');
       run('feature/cod-5', [[]]);
-      expect(read('drift')).toBe('');
+      expect(read('drift')).toBe('null\n');
       expect(read('notes')).toContain('the ruleset drift not checked');
     });
 
-    it('does nothing without a hold list', () => {
+    it('marks the drift unread without a hold list', () => {
       run('feature/cod-5', [[ticket]], false, { noHolds: true });
-      expect(read('drift')).toBe('');
+      expect(read('drift')).toBe('null\n');
     });
   });
 
@@ -5327,7 +5327,7 @@ describe('run.sh ruleset_drift_note', () => {
   let home: string;
 
   // Calls the note with each drift in turn, in one shell, as consecutive ticks would
-  const run = (drifts: object[], check = false) =>
+  const run = (drifts: (object | null)[], check = false) =>
     spawnSync(
       'zsh',
       [
@@ -5397,6 +5397,16 @@ describe('run.sh ruleset_drift_note', () => {
     expect(read('notes')).toBe('');
     expect(JSON.parse(read('ruleset-drift.json'))).toMatchObject(clear);
     expect(existsSync(join(home, 'ruleset-drift-notified'))).toBe(false);
+  });
+
+  it('replaces the last drift with an unread mark, keeping the stamp', () => {
+    run([drift, null, drift]);
+    expect(notices()).toHaveLength(1);
+    run([null]);
+    expect(JSON.parse(read('ruleset-drift.json'))).toEqual({
+      at: expect.stringMatching(/Z$/),
+      unread: true
+    });
   });
 
   it('does nothing under --check', () => {
