@@ -2358,6 +2358,12 @@ mutation($id: String!, $ready: String!, $planned: String!) {
   issueUpdate(id: $id, input: { removedLabelIds: [$ready], addedLabelIds: [$planned] }) { success }
 }
 GQL
+# A ticket's agent labels just before the swap: a session may have claimed it since PROMOTE
+read -r -d '' PROMOTE_RECHECK <<'GQL' || true
+query($id: String!) {
+  issue(id: $id) { labels { nodes { name } } }
+}
+GQL
 
 # promote_plans: swaps agent:ready for agent:planned on each ticket with a written plan, after
 # posting its **Agent: plan approved** comment when that has not landed. A failed comment skips
@@ -2378,6 +2384,11 @@ promote_plans() {
   [[ -n "$ready" && -n "$planned" ]] || { print -r -- "no agent:ready or agent:planned label in team COD"; return 1; }
   for p in ${(f)"$(jq -c '.[]' <<<"$todo")"}; do
     id="$(jq -r '.identifier' <<<"$p")"
+    ans="$(linear "$PROMOTE_RECHECK" "$(jq -c '{id}' <<<"$p")")"
+    if [[ "$(jq -c '[.data.issue.labels.nodes[]?.name | select(startswith("agent:"))]' <<<"$ans" 2>/dev/null)" != '["agent:ready"]' ]]; then
+      note "promote: $id skipped, no longer agent:ready alone"
+      continue
+    fi
     if [[ "$(jq -r '.comment // empty' <<<"$p")" != "" ]]; then
       vars="$(jq -c '{id, body: .comment}' <<<"$p")"
       ans="$(linear "$CLOSE_COMMENT" "$vars")"
