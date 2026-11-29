@@ -21,99 +21,79 @@
 ## Contents <!-- omit in toc -->
 
 - [Prerequisites](#prerequisites)
-- [Next.js Version](#nextjs-version)
 - [Installation](#installation)
-  - [Add Payload plugin to an existing workspace](#add-payload-plugin-to-an-existing-workspace)
-  - [Inferred tasks](#inferred-tasks)
-  - [Configuration](#configuration)
-- [Usage](#usage)
-  - [Generate a Payload application](#generate-a-payload-application)
-  - [MongoDB, Postgres, Supabase or SQLite?](#mongodb-postgres-supabase-or-sqlite)
+- [Generate a Payload application](#generate-a-payload-application)
+- [Inferred targets](#inferred-targets)
+- [Next.js Version](#nextjs-version)
+- [Changing the database](#changing-the-database)
 - [Developer Experience (DX)](#developer-experience-dx)
-  - [Start Payload and database in Docker](#start-payload-and-database-in-docker)
-  - [Start a local database instance of choice](#start-a-local-database-instance-of-choice)
-  - [Serve Payload application in development mode](#serve-payload-application-in-development-mode)
-  - [Run Payload commands](#run-payload-commands)
-  - [Generate TypeScript types and GraphQL schema](#generate-typescript-types-and-graphql-schema)
-  - [Troubleshooting](#troubleshooting)
 - [You don't have an Nx workspace?](#you-dont-have-an-nx-workspace)
-- [Plugin Generators](#plugin-generators)
 - [Versions Compatibility](#versions-compatibility)
 
 ## Prerequisites
 
-- You have already created an Nx workspace
-- Node 20+
-- Docker is needed for some of the DX targets
+- An Nx workspace, version 22 to 24 (see [Versions Compatibility](#versions-compatibility))
+- Node 22 or 24
+- Docker, for the `dx:` targets
 
 > [!TIP]
-> The commands in this readme assume that Nx is installed globally.
->
-> ```sh
-> nx [...]
-> ```
->
-> If you prefer not to, you can use your preferred package manager to prefix the commands like this example for `npm`.
->
-> ```sh
-> npx nx [...]
-> # or
-> npm run nx [...]
-> ```
-
-## Next.js Version
-
-> [!IMPORTANT]
-> This plugin installs **Next.js v16** when generating a new Payload application, unless your workspace already has a Next.js version installed.
-
-**Next.js v16 is not required — Next.js v15 still works.** The plugin installs Payload v3.90, whose `@payloadcms/next` package supports both Next.js v16 (`>=16.3.3`) and the patched Next.js v15 lines (`15.2.9+`, `15.3.9+` or `15.4.11+`; not `15.5`). v16 is simply the new default for fresh installs.
-
-### Can I stay on Next.js v15? <!-- omit in toc -->
-
-Yes. If your workspace already has Next.js v15 installed, the generator **will not upgrade or downgrade** it — it only adds Next.js when none is present. It has to be on a line the installed Payload release supports: `15.2.9+`, `15.3.9+` or `15.4.11+`. Next.js `15.5` is not supported.
-
-### Notes <!-- omit in toc -->
-
-- Payload **v3.90** (installed by this plugin) is required for Next.js v16 support
-- Next.js v16 builds with **Turbopack** by default; the generated `next.config.mjs` is compatible with it
-
-> [!TIP]
-> See [this Payload PR](https://github.com/payloadcms/payload/pull/14456) related to their work on supporting Next.js v16
+> The commands in this readme assume that Nx is installed globally. If you prefer not to, prefix them with your package manager, for example `npx nx [...]`.
 
 ## Installation
 
 > [!IMPORTANT]
-> This documentation is aimed for a **Payload v3** setup.
->
-> To install **Payload v2** you should use plugin version **1.x**.
-
-_Though it's possible to have applications using Payload v2 and v3 in the same workspace, it's not recommended. Payload v2 supports React 18 and v3 has moved to React 19. But with individual `package.json` files for the applications and some Dockerfiles `sed` magic it's possible to make it work._
-
-### Add Payload plugin to an existing workspace
+> This documentation is for a **Payload v3** setup. For Payload v2, use plugin version **1.x**. For Nx 20 and 21, use plugin version **3.x**.
 
 ```sh
 nx add @cdwr/nx-payload
 ```
 
-### Inferred tasks
+This installs the plugin and registers it in `nx.json`, unless inference is turned off (see [Opt out from automatic inference](#opt-out-from-automatic-inference)). No Nx workspace yet? See [below](#you-dont-have-an-nx-workspace).
 
-The plugin automatically generates Payload tasks for projects that has a `payload.config.ts` file somewhere in the project. The default location is in `{projectRoot}/src`.
+## Generate a Payload application
 
-- `gen`
-- `payload`
-- `payload-graphql`
+```sh
+nx g @cdwr/nx-payload:app [name]
+```
 
-> [!TIP]
-> A couple of targets to improve [Developer Experience (DX)](#developer-experience-dx) are also generated:
->
-> - `dx:mongodb`
-> - `dx:postgres`
-> - `dx:start`
-> - `dx:stop`
+The generator is `application`, alias `app`. It creates a Payload application on Next.js, with a Dockerfile and a `docker-compose.yml`. `init` and `preset` also exist, but are internal.
 
-### Configuration
+| Option           | Type    | Required | Default   | Description                                                  |
+| ---------------- | ------- | :------: | --------- | ------------------------------------------------------------ |
+| `name`           | string  |    ✅    |           | The name of the application. Can be given as first argument. |
+| `directory`      | string  |    ✅    |           | The path to the new application.                             |
+| `database`       | string  |          | `mongodb` | Database adapter to set up: `mongodb` or `postgres`.         |
+| `e2eTestRunner`  | string  |          | `none`    | Test runner for e2e tests: `playwright` or `none`.           |
+| `linter`         | string  |          | `eslint`  | The tool to use for running lint checks: `eslint` or `none`. |
+| `unitTestRunner` | string  |          | `jest`    | Test runner for unit tests: `jest` or `none`.                |
+| `tags`           | string  |          |           | Comma separated tags for the project (alias `-t`).           |
+| `skipFormat`     | boolean |          | `false`   | Skip formatting the application files.                       |
 
-Plugin configuration is added to `nx.json` by default.
+## Inferred targets
+
+The plugin has no executors. It infers targets for every project that has a `payload.config.ts` and a `project.json`. The default location of the config is `{projectRoot}/src`.
+
+| Target            | What it does                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `gen`             | Generates TypeScript types and, unless GraphQL is disabled, the GraphQL schema.        |
+| `payload`         | Runs a native Payload CLI command, for example `nx payload [app-name] migrate:status`. |
+| `payload-graphql` | Runs a native Payload GraphQL CLI command.                                             |
+| `dx:mongodb`      | Starts a MongoDB container in Docker.                                                  |
+| `dx:postgres`     | Starts a Postgres container in Docker.                                                 |
+| `dx:start`        | Starts the Payload application and both databases with docker compose.                 |
+| `dx:stop`         | Stops the containers started by `dx:start`.                                            |
+
+The `dev`, `build` and `start` targets come from `@nx/next`.
+
+Show all targets of an application:
+
+```sh
+nx show project [app-name]
+```
+
+### Configuration <!-- omit in toc -->
+
+The plugin is registered in `nx.json`. Every option is a target name and can be changed. These are the defaults.
 
 ```json
 {
@@ -134,22 +114,33 @@ Plugin configuration is added to `nx.json` by default.
 }
 ```
 
-#### Opt out from automatic inferrence <!-- omit in toc -->
+#### Opt out from automatic inference <!-- omit in toc -->
 
-To disable automatic targets generation and write explicit targets to `project.json`, use one of these two options:
+To write explicit targets to `project.json` instead, use one of these:
 
 - Set `useInferencePlugins` in `nx.json` to `false`
-- Set environment variable `NX_ADD_PLUGINS` to `false`
+- Set the environment variable `NX_ADD_PLUGINS` to `false`
 
-## Usage
+## Next.js Version
 
-### Generate a Payload application
+> [!IMPORTANT]
+> This plugin installs **Next.js v16** when generating a new Payload application, unless your workspace already has a Next.js version installed.
 
-```sh
-nx g @cdwr/nx-payload:app
-```
+**Next.js v16 is not required — Next.js v15 still works.** The plugin installs Payload v3.90, whose `@payloadcms/next` package supports both Next.js v16 (`>=16.3.3`) and the patched Next.js v15 lines (`15.2.9+`, `15.3.9+` or `15.4.11+`; not `15.5`). v16 is simply the new default for fresh installs.
 
-### MongoDB, Postgres, Supabase or SQLite?
+### Can I stay on Next.js v15? <!-- omit in toc -->
+
+Yes. If your workspace already has Next.js v15 installed, the generator **will not upgrade or downgrade** it — it only adds Next.js when none is present. It has to be on a line the installed Payload release supports: `15.2.9+`, `15.3.9+` or `15.4.11+`. Next.js `15.5` is not supported.
+
+### Notes <!-- omit in toc -->
+
+- Payload **v3.90** (installed by this plugin) is required for Next.js v16 support
+- Next.js v16 builds with **Turbopack** by default; the generated `next.config.mjs` is compatible with it
+
+> [!TIP]
+> See [this Payload PR](https://github.com/payloadcms/payload/pull/14456) related to their work on supporting Next.js v16
+
+## Changing the database
 
 Payload has official support for database adapters [MongoDB](https://www.mongodb.com/), [Postgres](https://www.postgresql.org/about/) and [SQLite](https://www.sqlite.org).
 
@@ -195,20 +186,13 @@ export default buildConfig({
 
 ## Developer Experience (DX)
 
-The application come with a set of opinionatedtargets to improve developer experience. These targets are prefixed with `dx:` are optional to use.
+The application comes with a set of opinionated targets to improve developer experience. They are prefixed with `dx:` and optional to use.
 
-> [!TIP]
-> Display all the targets with extensive details for an application
->
-> ```sh
-> nx show project [app-name]
-> ```
-
-### Start Payload and database in Docker
+### Start Payload and database in Docker <!-- omit in toc -->
 
 This is the quickest way to get Payload up and running in no time.
 
-Using docker compose, both MongoDB and Postgres are started in each container, as well as the Payload application.
+Using docker compose, MongoDB and Postgres each start in their own container, together with the Payload application.
 
 ```sh
 nx dx:start [app-name]
@@ -226,7 +210,7 @@ nx dx:stop [app-name]
 
 Database volumes are persistent, hence all data is available on next launch.
 
-### Start a local database instance of choice
+### Start a local database instance of choice <!-- omit in toc -->
 
 You can also start the preferred database first, to be properly initialized before Payload is served.
 
@@ -260,7 +244,7 @@ npx supabase start
 
 Edit `DATABASE_URI` in `.env.local` when needed.
 
-### Serve Payload application in development mode
+### Serve Payload application in development mode <!-- omit in toc -->
 
 Payload application is served in watch mode.
 
@@ -273,7 +257,7 @@ nx dev [app-name]
 
 Open your browser and navigate to <http://localhost:3000>.
 
-### Run Payload commands
+### Run Payload commands <!-- omit in toc -->
 
 All commands available from Payload can be used for the application via targets `payload` and `payload-graphql`.
 
@@ -287,7 +271,7 @@ This is specially useful for managing [migrations](https://payloadcms.com/docs/d
 nx payload [app-name] migrate:status
 ```
 
-### Generate TypeScript types and GraphQL schema
+### Generate TypeScript types and GraphQL schema <!-- omit in toc -->
 
 To provide a better developer experience for client development, the plugin can generate TypeScript types and GraphQL schema files from the Payload configuration.
 
@@ -311,7 +295,7 @@ The types can be distributed to the client developer manually or saved to a shar
 >
 > The generated app includes a `package.json` with `"type": "module"` to ensure the Payload config loads as ESM when running CLI targets on Node ≥ 20.11. If your workspace root `package.json` already has `"type": "module"`, this file is redundant but harmless.
 
-### Troubleshooting
+### Troubleshooting <!-- omit in toc -->
 
 #### I can't get Payload to start properly with Postgres in prod mode <!-- omit in toc -->
 
@@ -358,56 +342,35 @@ pnpm 11 does not install a version published less than a day ago (`minimumReleas
 
 ## You don't have an Nx workspace?
 
-Just use the plugin sibling to get started from scratch.
+Create one with a Payload application in it:
 
-See [`create-nx-payload`](https://github.com/codeware-sthlm/cdwr/tree/main/packages/create-nx-payload/README.md) for more details.
+```sh
+npx create-nx-payload
+```
 
-## Plugin Generators
-
-### `init` _(internal)_ <!-- omit in toc -->
-
-Initialize the `@cdwr/nx-payload` plugin.
-
-_No options_.
-
-### `application` <!-- omit in toc -->
-
-Alias: `app`
-
-Generate a Payload application powered by Next.js.
-
-| Option           | Type   | Required | Default   | Description                                             |
-| ---------------- | ------ | :------: | --------- | ------------------------------------------------------- |
-| `name`           | string |    ✅    |           | The name of the application.                            |
-| `directory`      | string |    ✅    |           | The path of the application files.                      |
-| `database`       | string |          | `mongodb` | Preferred database to setup [`mongodb`, `postgres`].    |
-| `tags`           | string |          | `''`      | Comma separated tags.                                   |
-| `e2eTestRunner`  | string |          | `none`    | The preferred e2e test runner [ `playwright`, `none` ]. |
-| `linter`         | string |          | `eslint`  | The tool to use for running lint checks.                |
-| `unitTestRunner` | string |          | `jest`    | The preferred unit test runner [ `jest`, `none` ].      |
-
-> 💡 `name` can also be provided as the first argument (used in the examples in this readme)
+See [`create-nx-payload`](https://github.com/codeware-sthlm/cdwr/tree/main/packages/create-nx-payload) for more details.
 
 ## Versions Compatibility
 
-Later versions of Nx or Payload might work as well, but the versions below have been used during tests.
+The Nx column is the supported range. Plugin 4.x is tested on Nx 23 only. Nx 22 and 24 are in range, but not tested.
 
-> The Next.js column lists the version installed by default; Next.js v15 (`>=15.2.9`) also works — see [Next.js Version](#nextjs-version) for the full supported range. The `main` row is the current unreleased state; its plugin version is assigned when released via `nx release`.
+Plugin 4.x installs Payload 3.90.2 and, when the workspace has no Next.js, Next.js `^16.3.6`. The table lists the peer ranges, not every working combination: Next.js 16 needs Payload 3.90 or later, and Next.js 15.5 is not supported. See [Next.js Version](#nextjs-version).
 
-| Plugin    | Nx        | Payload   | React     | Next.js   |
-| --------- | --------- | --------- | --------- | --------- |
-| `main`    | `22.x`    | `3.90.2`  | `^19.0.0` | `^16.3.6` |
-| `^2.2.1`  | `22.x`    | `3.84.1`  | `^19.0.0` | `^15.0.0` |
-| `^2.2.0`  | `22.x`    | `~3.42.0` | `^19.0.0` | `^15.0.0` |
-| `^2.1.0`  | `21.x`    | `~3.42.0` | `^19.0.0` | `^15.0.0` |
-| `^2.0.0`  | `^20.4.2` | `^3.0.0`  | `^19.0.0` | `^15.0.0` |
-| `^1.0.0`  | `20.x`    | `^2.30.3` | `^18.0.0` | -         |
-| `^0.11.0` | `20.x`    | `^2.30.3` | `^18.0.0` | -         |
-| `^0.10.0` | `19.x`    | `^2.8.2`  | -         | -         |
-| `^0.9.5`  | `^19.5.7` | `^2.8.2`  | -         | -         |
-| `^0.9.0`  | `^19.0.2` | `^2.8.2`  | -         | -         |
-| `^0.8.0`  | `^18.3.4` | `^2.8.2`  | -         | -         |
-| `^0.7.0`  | `~18.2.2` | `^2.8.2`  | -         | -         |
-| `^0.6.0`  | `~18.1.1` | `^2.8.2`  | -         | -         |
-| `^0.5.0`  | `~18.0.3` | `^2.8.2`  | -         | -         |
-| `^0.1.0`  | `^17.0.0` | `^2.5.0`  | -         | -         |
+| Plugin    | Nx                                               | Payload          | React     | Next.js            |
+| --------- | ------------------------------------------------ | ---------------- | --------- | ------------------ |
+| `^4.0.0`  | `^22.0.0 \|\| ^23.0.0 \|\| ^24.0.0`              | `>=3.0.0 <4.0.0` | `^19.0.0` | `>=15.0.0 <17.0.0` |
+| `^3.0.0`  | `^20.4.2 \|\| ^21.0.0 \|\| ^22.0.0 \|\| ^23.0.0` | `>=3.0.0 <4.0.0` | `^19.0.0` | `>=15.0.0 <17.0.0` |
+| `^2.2.1`  | `22.x`                                           | `3.84.1`         | `^19.0.0` | `^15.0.0`          |
+| `^2.2.0`  | `22.x`                                           | `~3.42.0`        | `^19.0.0` | `^15.0.0`          |
+| `^2.1.0`  | `21.x`                                           | `~3.42.0`        | `^19.0.0` | `^15.0.0`          |
+| `^2.0.0`  | `^20.4.2`                                        | `^3.0.0`         | `^19.0.0` | `^15.0.0`          |
+| `^1.0.0`  | `20.x`                                           | `^2.30.3`        | `^18.0.0` | -                  |
+| `^0.11.0` | `20.x`                                           | `^2.30.3`        | `^18.0.0` | -                  |
+| `^0.10.0` | `19.x`                                           | `^2.8.2`         | -         | -                  |
+| `^0.9.5`  | `^19.5.7`                                        | `^2.8.2`         | -         | -                  |
+| `^0.9.0`  | `^19.0.2`                                        | `^2.8.2`         | -         | -                  |
+| `^0.8.0`  | `^18.3.4`                                        | `^2.8.2`         | -         | -                  |
+| `^0.7.0`  | `~18.2.2`                                        | `^2.8.2`         | -         | -                  |
+| `^0.6.0`  | `~18.1.1`                                        | `^2.8.2`         | -         | -                  |
+| `^0.5.0`  | `~18.0.3`                                        | `^2.8.2`         | -         | -                  |
+| `^0.1.0`  | `^17.0.0`                                        | `^2.5.0`         | -         | -                  |
