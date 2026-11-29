@@ -331,14 +331,14 @@ to **What to take next**.
 
    **The watch merges on its own.** The Merge line is the session's prediction and its consent,
    never authority: the watch enqueues the merge, as the desk's Merge button does, only when its
-   own reads agree (`merge_verdict` in `watch.jq`; the README has the full account). The PR
+   own reads agree (`merge_verdict` in `guard.jq`; the README has the full account). The PR
    passes the desk's verdict (open, not a draft, `MERGEABLE`, CI green, no unresolved thread), the
    ticket is `agent:review`, the PR-ready comment has the `Code review:` line and says it merges
    on its own, no human comment is newer than that comment (the watch reads the ticket's newest
    50), the ticket is not parked on a wait, the report has no `**Ask me before merging**` line,
    the apply list has no `secret-*` item that isn't struck through,
    no review requested changes, and the PR's complete file list
-   matches no glob in `hold-paths.txt`, read from the installed copy beside `watch.jq`, so a PR
+   matches no glob in `hold-paths.txt`, read from the installed copy beside `guard.jq`, so a PR
    never changes the list for itself. A claimed merge refused for a lasting reason gets one
    `action` notice per head (`held: <why>`), and the PR waits for Håkan as before. A comment by
    Håkan after the PR-ready comment holds the merge for good, `review addressed` or not: once he
@@ -764,6 +764,10 @@ Reply with a number or your own answer. Context: <the Status row it blocks>
 
 A plan approval uses the same numbered options under `**Agent: plan ready**`.
 
+Every question to Håkan, here, in a PR-ready comment or on the desk, says what can happen in
+plain terms: what each answer does, yes and no alike, and which one you recommend. Never ask him
+to weigh code paths, functions or files; name a file only as the place a change lands.
+
 ## Implement-only runs
 
 The scheduler starts `claude -p "/work-queue implement-only once key=\"<key>\""` when work that only an
@@ -797,8 +801,10 @@ listed.
 
 2. Edit and Write work only inside the ticket worktrees. Read reaches anything. There is no
    `rm` or `mv`: delete a file with `git -C <worktree> rm <path>` and rename with `git mv`.
-   Nothing under `.claude/` can be edited, even in a worktree: Claude Code guards that
-   directory, so a step there is a needs-input gate.
+   Under `.claude/`, only `.claude/skills/**` and `.claude/agents/**` may be edited, in a ticket
+   worktree. `.claude/settings*.json` and `.claude/hooks/**` are denied: they are the kernel
+   (`hold-paths.txt`). Claude Code guards `.claude/` apart from the rules, so when a write to a
+   skill or an agent is still denied, the step is a needs-input gate.
 3. Never `cd`: a `cd … && git …` compound is denied. Use `git -C <worktree> …` and
    `pnpm -C <worktree> exec nx …` with absolute paths; without `exec`, pnpm runs the directory
    as a command and fails. Every implementer prompt must say the same. Dependencies change
