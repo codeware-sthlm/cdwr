@@ -41,6 +41,7 @@ import {
   formatParked,
   formatRefused,
   formatRenovate,
+  formatRequests,
   formatTable,
   formatWatching,
   lastSchedulerLine,
@@ -370,6 +371,9 @@ export default defineCommand({
     if (typeof report.queueView === 'object' && report.queueView !== null) {
       const gaps = formatGaps(report.queueView);
       if (gaps.length > 0) ctx.ui.note(gaps, `Gaps (${gaps.length})`);
+      const requests = formatRequests(report.queueView);
+      if (requests.length > 0)
+        ctx.ui.note(requests, `Requests (${requests.length})`);
     }
 
     const problems = shown.filter((r) => r[0] === symbols.fail).length;

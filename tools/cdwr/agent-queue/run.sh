@@ -2689,7 +2689,22 @@ attended() {
       fi
       note "warn: audit: watch.jq failed$carried$(watch_err)"
     fi
-    rm -f "$ax.audit" "$ax.tree" "$ax.view" "$ax.wide"
+    # The requests are their own step: a failure there keeps the fresh audit and tree
+    if watch -c --argjson now "$(date +%s)" --slurpfile wide "$ax.wide" \
+         'include "watch"; include "guard"; .data.issues.nodes as $a | requests($now; ($a + [ $wide[0][] | select(.identifier as $i | $a | any(.identifier == $i) | not) ]))' <<<"$resp" > "$ax.requests" &&
+       jq -c --slurpfile r "$ax.requests" '. + { requests: $r[0] }' <<<"$queue_view" > "$ax.view"; then
+      queue_view="$(<"$ax.view")"
+    else
+      # Carry only the previous view's requests, or none
+      if [[ -f "$HOME_DIR/queue-view.json" ]] &&
+         jq -ce --slurpfile p "$HOME_DIR/queue-view.json" '. + { requests: ($p[0].requests // []) }' <<<"$queue_view" > "$ax.view" 2>/dev/null; then
+        queue_view="$(<"$ax.view")"
+      else
+        queue_view="$(jq -c '. + { requests: [] }' <<<"$queue_view")"
+      fi
+      note "warn: requests: watch.jq failed$(watch_err)"
+    fi
+    rm -f "$ax.audit" "$ax.tree" "$ax.requests" "$ax.view" "$ax.wide"
   fi
   # Should an implement-only session start? watch.jq `launch` decides from the pick and the
   # guards; implement.sh holds implement.lock while its session runs and writes the spend ledger.

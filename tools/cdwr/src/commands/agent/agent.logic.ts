@@ -1270,6 +1270,25 @@ const treeRootSchema = treeLeafSchema.extend({
   children: z.array(treeLeafSchema.extend({ children: z.array(z.unknown()) }))
 });
 
+/** An open request of the agent: what it asks for and why */
+const requestSchema = z.object({
+  ticket: ticketSchema,
+  title: z.string().nullable(),
+  at: z.string(),
+  why: z.string(),
+  items: z.array(
+    z.object({
+      n: z.number().optional(),
+      kind: z.enum(['label', 'attend', 'do']),
+      target: z.string().nullable(),
+      label: z.string().nullable().optional(),
+      action: z.string(),
+      reason: z.string().nullable(),
+      at: z.string().optional()
+    })
+  )
+});
+
 /** The entries that parse; a malformed one drops alone */
 const tolerant = <T extends z.ZodType>(entry: T) =>
   z
@@ -1378,6 +1397,8 @@ export const queueViewSchema = z.object({
   // Older queue views have no audit or tree
   audit: tolerant(gapSchema),
   tree: tolerant(treeRootSchema),
+  // Older queue views have no requests
+  requests: tolerant(requestSchema),
   table: z.object({
     before: z.array(
       z.object({ ticket: ticketSchema, kind: z.enum(['plan', 'question']) })
@@ -1474,6 +1495,14 @@ export const formatGaps = (view: QueueView): string[] =>
   view.audit
     .filter((g) => g.candidate !== true)
     .map((g) => `${g.ticket} ${g.kind}: ${g.what}. ${g.fix}`);
+
+/** One line per open request item, for the Requests section of `status` */
+export const formatRequests = (view: QueueView): string[] =>
+  view.requests.flatMap((r) =>
+    r.items.map(
+      (i) => `${r.ticket}  ${i.action}${i.reason ? ` · ${i.reason}` : ''}`
+    )
+  );
 
 export const formatTable = (view: QueueView): string => {
   const { before, after, label } = view.table;

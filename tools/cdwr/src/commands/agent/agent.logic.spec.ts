@@ -29,6 +29,7 @@ import {
   formatParked,
   formatRefused,
   formatRenovate,
+  formatRequests,
   formatTable,
   formatWatchSource,
   formatWatching,
@@ -1070,6 +1071,7 @@ const EMPTY_VIEW: QueueView = {
   renovate: [],
   audit: [],
   tree: [],
+  requests: [],
   table: { before: [], after: [], label: [] }
 };
 
@@ -1348,6 +1350,43 @@ describe('audit and tree in the queue view', () => {
         audit: [{ ...gap, id: 'COD-6:untouched', candidate: true }, gap]
       })
     ).toHaveLength(1);
+  });
+});
+
+describe('requests in the queue view', () => {
+  const request: QueueView['requests'][number] = {
+    ticket: 'COD-7',
+    title: 'A ticket',
+    at: '2026-11-29T10:00:00.000Z',
+    why: 'Needs a label',
+    items: [
+      {
+        n: 1,
+        kind: 'label',
+        target: 'COD-8',
+        label: 'agent:ready',
+        action: 'Set agent:ready',
+        reason: 'Plan is done',
+        at: '2026-11-29T10:00:00.000Z'
+      },
+      { kind: 'do', target: null, action: 'Rotate the key', reason: null }
+    ]
+  };
+
+  it('parses requests, defaults to none and drops a malformed entry alone', () => {
+    expect(parseQueueView(JSON.stringify(EMPTY_VIEW))?.requests).toEqual([]);
+    const view = parseQueueView(
+      JSON.stringify({ ...EMPTY_VIEW, requests: [request, { ticket: 1 }] })
+    );
+    expect(view?.requests).toEqual([request]);
+  });
+
+  it('formats one line per open item, nothing when empty', () => {
+    expect(formatRequests({ ...EMPTY_VIEW, requests: [request] })).toEqual([
+      'COD-7  Set agent:ready · Plan is done',
+      'COD-7  Rotate the key'
+    ]);
+    expect(formatRequests(EMPTY_VIEW)).toEqual([]);
   });
 });
 
