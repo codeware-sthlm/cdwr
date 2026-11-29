@@ -873,8 +873,8 @@ def requests($now; $wide):
                         or ($g | agent_label) == "agent:review"
                         or ($g | is_open | not))
                else
-                 any($replies[]; (.createdAt | epoch) > $at
-                   and (first_line | sub("^done:?\\s*"; ""; "i") | trim) as $a
+                 any($replies[]; ((.createdAt | epoch) > $at)
+                   and ((first_line | sub("^done:?\\s*"; ""; "i") | trim) as $a
                    | if $a == "" then true
                      else
                        # `done: <n or text>` answers the newest request before the reply
@@ -882,7 +882,7 @@ def requests($now; $wide):
                        | ([ $reqs[] | select((.createdAt | epoch) < $rt) ] | last | .createdAt) == $r.createdAt
                          and (if $a | test("^[0-9]+$") then ($a | tonumber) == $i.n
                               else $i.text | ascii_downcase | contains($a | ascii_downcase) end)
-                     end)
+                     end))
                end) | not)
           | { n, kind, target, label, action, reason, at: $r.createdAt } ] as $open
       | select(($open | length) > 0)
