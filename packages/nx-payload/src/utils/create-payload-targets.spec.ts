@@ -78,6 +78,16 @@ describe('createPayloadTargets', () => {
       expect(targets['dx:mongodb'].command).toContain('mongodb-my-app');
     });
 
+    it('should bound the mongodb readiness wait', () => {
+      const targets = createPayloadTargets(base);
+      expect(targets['dx:mongodb'].command).toContain('-lt 120');
+    });
+
+    it('should bound the postgres readiness wait', () => {
+      const targets = createPayloadTargets(base);
+      expect(targets['dx:postgres'].command).toContain('-lt 120');
+    });
+
     it('should scope postgres container name to the project', () => {
       const targets = createPayloadTargets(base);
       expect(targets['dx:postgres'].command).toContain('postgres-my-app');
