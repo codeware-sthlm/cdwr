@@ -164,6 +164,31 @@ export type QueueTreeNode = {
   children: QueueTreeNode[];
 };
 
+/** What the agent asks Håkan to do: label a ticket, attend one, or do something else */
+export type QueueRequestItem = {
+  /** Numbers the ask within its ticket's request */
+  n: number;
+  kind: 'label' | 'attend' | 'do';
+  target: string | null;
+  /** The label to set, for kind `label` */
+  label: string | null;
+  /** The ask in words, e.g. "label COD-918 agent:ready" */
+  action: string;
+  reason: string | null;
+  /** ISO */
+  at: string;
+};
+
+/** Something the agent asked Håkan to do on a ticket; the queue clears it once done */
+export type QueueRequest = {
+  ticket: string;
+  title: string | null;
+  /** ISO, the newest ask's */
+  at: string;
+  why: string;
+  items: QueueRequestItem[];
+};
+
 export type QueueBefore = { ticket: string; kind?: string };
 
 /** An open sub-issue whose blockers are done, waiting for `agent:ready`; not held by the limit */
@@ -257,5 +282,7 @@ export type QueueView = {
   audit: QueueGap[];
   /** Older views have none */
   tree: QueueTreeNode[];
+  /** What the agent asked Håkan to do; older views have none */
+  requests: QueueRequest[];
   table: { before: QueueBefore[]; label: QueueLabel[]; after: QueueAfter[] };
 };

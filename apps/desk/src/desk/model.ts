@@ -93,6 +93,7 @@ import type {
   QueueNext,
   QueueParked,
   QueueRenovate,
+  QueueRequest,
   QueueTreeNode,
   QueueView,
   SessionState,
@@ -244,6 +245,8 @@ export type Model = {
   /** Open PRs whose ticket is parked on a wait (review fixes on CI); kept out of `parked` and `next` */
   prWaits: Map<string, QueueParked>;
   handoffs: QueueAfter[];
+  /** What the agent asked you to do, as the queue view holds it */
+  requests: QueueRequest[];
   /** The apply list of each ticket in `handoffs`, every item in its state */
   apply: Map<string, ApplyItem[]>;
   /** Open hand-off items plus open apply items */
@@ -1320,6 +1323,7 @@ export const model = (
     ...before.map((x) => x.ticket),
     ...toLabel.map((x) => x.ticket),
     ...handoffs.map((x) => x.ticket),
+    ...(v ? v.requests : []).map((x) => x.ticket),
     ...prs.map((x) => x.ticket),
     ...heldApprovals.map((x) => x.ticket)
   ];
@@ -1343,6 +1347,7 @@ export const model = (
     heldApprovals,
     prWaits,
     handoffs,
+    requests: v ? v.requests : [],
     apply,
     handoffItems: handoffs.reduce(
       (n, x) =>

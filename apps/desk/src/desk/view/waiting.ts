@@ -1,6 +1,7 @@
 import type { SnoozeRow } from '../../supabase';
 import { PENDING_MAX_MS, type PrCommandState } from '../commands';
-import { CONFIRM_MS } from '../constants';
+import { CONFIRM_MS, asksReadyLabel } from '../constants';
+import { plural } from '../format';
 import {
   type Blocker,
   type Model,
@@ -10,7 +11,13 @@ import {
 } from '../model';
 import { openApply } from '../parsers';
 import type { ControlsUi, Detail } from '../state';
-import type { PrRef, QueueGap, QueueParked, WatchEntry } from '../types';
+import type {
+  PrRef,
+  QueueGap,
+  QueueParked,
+  QueueRequest,
+  WatchEntry
+} from '../types';
 
 import { copilotStall, prWaitPlain } from './parked';
 import { queuePr } from './pr';
@@ -29,6 +36,7 @@ export type WaitRow = {
   kind:
     | 'review'
     | 'hand-offs'
+    | 'request'
     | 'question'
     | 'plan'
     | 'ready to label'
@@ -60,6 +68,8 @@ export type WaitRow = {
   snoozed: boolean;
   /** The audit's gap a gap or cleanup row stands for; null for any other kind */
   gap: WaitGap | null;
+  /** What the agent asked of you, for a request row; null for any other kind */
+  request: QueueRequest | null;
 };
 
 /** A gap as the Waiting on you rows carry it: its audit kind, what is wrong, the one fix, and the tickets it covers (several for cleanup) */
@@ -164,10 +174,19 @@ export const labelState = (
  */
 export const forgetLabelled = (
   labelled: Map<string, number>,
-  toLabel: readonly { ticket: string }[] | null
+  toLabel: readonly { ticket: string }[] | null,
+  requests: readonly QueueRequest[] = []
 ): void => {
   if (toLabel === null) return;
-  const listed = new Set(toLabel.map((x) => x.ticket));
+  const listed = new Set([
+    ...toLabel.map((x) => x.ticket),
+    // An open request to label a ticket keeps the mark while the label may still be pending
+    ...requests.flatMap((r) =>
+      r.items.flatMap((x) =>
+        asksReadyLabel(x) && x.target !== null ? [x.target] : []
+      )
+    )
+  ]);
   for (const ticket of [...labelled.keys()])
     if (!listed.has(ticket)) labelled.delete(ticket);
 };
@@ -242,11 +261,13 @@ export const rowLabel = (r: WaitRow): string =>
     ? `approved · waits on ${r.blockers}`
     : r.kind === 'hand-offs'
       ? `hand-offs · ${r.count ?? 0}`
-      : r.kind === 'gap'
-        ? `gap · ${r.gap?.kind ?? ''}`
-        : r.kind === 'cleanup'
-          ? `cleanup · ${r.count ?? 0}`
-          : r.kind;
+      : r.kind === 'request'
+        ? `request · ${r.request?.items.length === 1 ? r.request.items[0].action : plural(r.request?.items.length ?? 0, 'ask', 'asks')}`
+        : r.kind === 'gap'
+          ? `gap · ${r.gap?.kind ?? ''}`
+          : r.kind === 'cleanup'
+            ? `cleanup · ${r.count ?? 0}`
+            : r.kind;
 
 /** Whether the watch's verdict is the ruleset's missing review */
 export const isRulesetHeld = (held: string | null): boolean =>
@@ -278,7 +299,7 @@ export const reviewPathsText = (paths: readonly string[] | null): string =>
 
 /**
  * What waits on you, furthest along first: gaps that stop work, PRs to review, hand-offs,
- * questions, plans, tickets to label, ideas, then the closed tickets to clean up as one row;
+ * requests, questions, plans, tickets to label, ideas, then the closed tickets to clean up as one row;
  * approved plans held by a blocker come last. Candidate gaps are hints for the review, not rows
  */
 export const waitRows = (
@@ -297,10 +318,11 @@ export const waitRows = (
       approved?: boolean;
       reviewRequired?: boolean;
       reviewPaths?: readonly string[] | null;
+      gateAt?: string;
     } = {}
   ): WaitRow => {
     const { title, url } = m.get(id);
-    const gateAt = m.gateAt.get(id) ?? null;
+    const gateAt = opts.gateAt ?? m.gateAt.get(id) ?? null;
     return {
       id,
       title,
@@ -317,7 +339,8 @@ export const waitRows = (
       reviewPaths: opts.reviewPaths ?? null,
       gateAt,
       snoozed: isSnoozed({ id, kind }, gateAt, m.snoozes),
-      gap: null
+      gap: null,
+      request: null
     };
   };
   const open = (id: string): readonly Blocker[] => m.blockers.get(id) ?? [];
@@ -358,6 +381,7 @@ export const waitRows = (
           reviewPaths: null,
           gateAt: null,
           snoozed: false,
+          request: null,
           gap: {
             kind: CLEANUP_GAP,
             what: `${closed.length} closed ${closed.length === 1 ? 'ticket still carries' : 'tickets still carry'} an agent label`,
@@ -395,6 +419,12 @@ export const waitRows = (
           (x.items?.length ?? 0) + openApply(m.apply.get(x.ticket) ?? []).length
       })
     ),
+    ...m.requests.map((x): WaitRow => ({
+      // The newest ask wakes a snoozed row
+      ...row(x.ticket, 'request', { gateAt: x.at }),
+      title: m.get(x.ticket).title || x.title || '',
+      request: x
+    })),
     ...before('question'),
     ...before('plan'),
     ...m.toLabel.map((x) => row(x.ticket, 'ready to label')),
@@ -418,7 +448,8 @@ export const waitRows = (
         reviewPaths: null,
         gateAt,
         snoozed: isSnoozed({ id: i.id, kind: 'idea' }, gateAt, m.snoozes),
-        gap: null
+        gap: null,
+        request: null
       };
     }),
     ...cleanup,

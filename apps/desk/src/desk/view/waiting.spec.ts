@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { SnoozeRow } from '../../supabase';
 import { model } from '../model';
 import type { DeskState } from '../state';
-import type { QueueGap, QueueParked, WatchEntry } from '../types';
+import type {
+  QueueGap,
+  QueueParked,
+  QueueRequest,
+  QueueRequestItem,
+  WatchEntry
+} from '../types';
 
 import { NOW, activity, filled, gap, runs, view } from './fixtures';
 import { headline } from './session';
@@ -44,6 +50,91 @@ describe('waiting card and queue sheets', () => {
       ['COD-6', 'ready to label'],
       ['COD-50', 'idea']
     ]);
+  });
+});
+
+describe('request rows', () => {
+  const request = (items: QueueRequestItem[]): QueueRequest => ({
+    ticket: 'COD-5',
+    title: 'Five',
+    at: '2026-10-29T10:00:00Z',
+    why: 'Needs you',
+    items
+  });
+  const labelItem: QueueRequestItem = {
+    n: 1,
+    kind: 'label',
+    target: 'COD-6',
+    label: 'agent:ready',
+    action: 'label COD-6 agent:ready',
+    reason: null,
+    at: '2026-10-29T10:00:00Z'
+  };
+  const rows = (requests: QueueRequest[]) => {
+    const state = filled();
+    state.data.runs = runs(view({ requests }));
+    return waitRows(model(state, NOW), state.details, NOW);
+  };
+
+  it('come right after the hand-offs, labelled by the ask or the count', () => {
+    const one = rows([request([labelItem])]);
+    expect(one.map((r) => [r.id, r.kind])).toEqual([
+      ['COD-3', 'review'],
+      ['COD-5', 'hand-offs'],
+      ['COD-5', 'request'],
+      ['COD-4', 'plan'],
+      ['COD-6', 'ready to label'],
+      ['COD-50', 'idea']
+    ]);
+    expect(rowLabel(one[2])).toBe('request · label COD-6 agent:ready');
+    const two = rows([
+      request([
+        labelItem,
+        {
+          n: 2,
+          kind: 'do',
+          target: null,
+          label: null,
+          action: 'do it',
+          reason: 'why',
+          at: '2026-10-29T10:00:00Z'
+        }
+      ])
+    ]);
+    expect(rowLabel(two[2])).toBe('request · 2 asks');
+    expect(two[2].request?.why).toBe('Needs you');
+  });
+
+  it('take the ticket title, else the entry title', () => {
+    const r = rows([
+      { ...request([labelItem]), ticket: 'COD-4' },
+      { ...request([labelItem]), ticket: 'COD-77', title: 'From the entry' }
+    ]).filter((x) => x.kind === 'request');
+    expect(r.map((x) => x.title)).toEqual(['Title of COD-4', 'From the entry']);
+  });
+
+  it('wake from a snooze when a newer request comes', () => {
+    const at = '2026-10-29T10:00:00Z';
+    const woken = (event_at: string) => {
+      const state = filled();
+      state.data.runs = runs(view({ requests: [request([labelItem])] }));
+      const m = {
+        ...model(state, NOW),
+        snoozes: [
+          {
+            ticket: 'COD-5',
+            kind: 'request',
+            event_at,
+            at,
+            actor: 'desk'
+          }
+        ]
+      };
+      return waitRows(m, state.details, NOW).find((x) => x.kind === 'request');
+    };
+    expect(woken(at)?.gateAt).toBe(at);
+    expect(woken(at)?.snoozed).toBe(true);
+    expect(woken('2026-10-29T09:00:00Z')?.snoozed).toBe(false);
   });
 });
 
@@ -550,6 +641,37 @@ describe('snoozed waiting rows', () => {
       expect([...labelled.keys()]).toEqual(['COD-6', 'COD-7']);
       forgetLabelled(labelled, [{ ticket: 'COD-7' }]);
       expect([...labelled.keys()]).toEqual(['COD-7']);
+    });
+
+    it('keeps the label of a ticket an open request asks to label', () => {
+      const labelled = new Map([
+        ['COD-6', 1],
+        ['COD-7', 2],
+        ['COD-8', 3]
+      ]);
+      const item = (target: string, label: string | null) => ({
+        n: 1,
+        kind: 'label' as const,
+        target,
+        label,
+        action: `label ${target} ${label}`,
+        reason: null,
+        at: '2026-10-29T10:00:00Z'
+      });
+      forgetLabelled(
+        labelled,
+        [],
+        [
+          {
+            ticket: 'COD-1',
+            title: null,
+            at: '2026-10-29T10:00:00Z',
+            why: 'w',
+            items: [item('COD-6', 'agent:ready'), item('COD-8', 'other')]
+          }
+        ]
+      );
+      expect([...labelled.keys()]).toEqual(['COD-6']);
     });
 
     it('reads the state from the controls', () => {

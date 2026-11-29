@@ -412,6 +412,7 @@ describe('toRuns', () => {
       blocked: [],
       renovate: [],
       audit: [],
+      requests: [],
       tree: [],
       table: { before: [], label: [], after: [] }
     });

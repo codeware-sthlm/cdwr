@@ -1,5 +1,7 @@
 import { OPEN_STATES, type StatusType } from '../linear';
 
+import type { QueueRequestItem } from './types';
+
 export const STATES = OPEN_STATES;
 
 export const isClosed = (statusType: StatusType): boolean =>
@@ -94,3 +96,7 @@ export const AGENT_AVATAR =
 
 /** The channel starts down; a boot shouldn't flash the connection banner */
 export const CONNECT_GRACE_MS = 10_000;
+
+/** Whether a request item asks Håkan to label a ticket `agent:ready` */
+export const asksReadyLabel = (item: QueueRequestItem): boolean =>
+  item.kind === 'label' && item.label === 'agent:ready';

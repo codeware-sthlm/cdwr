@@ -98,6 +98,7 @@ const view = (over: Partial<QueueView> = {}): QueueView => ({
   blocked: [],
   renovate: [],
   audit: [],
+  requests: [],
   tree: [],
   table: { before: [], label: [], after: [] },
   ...over

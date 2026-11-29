@@ -6,6 +6,7 @@ import {
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import {
   type FocusEvent,
+  Fragment,
   type ReactNode,
   useLayoutEffect,
   useRef
@@ -13,7 +14,7 @@ import {
 
 import type { Issue } from '../../linear';
 import { type PrCommandKind, prCommandKey } from '../commands';
-import { CONFIRM_MS, GH_PR } from '../constants';
+import { CONFIRM_MS, GH_PR, asksReadyLabel } from '../constants';
 import type { Model, WatchRef } from '../model';
 import type { DeskState, Detail } from '../state';
 import { treePath } from '../view/tree';
@@ -55,6 +56,7 @@ const AMBER_KINDS: ReadonlySet<string> = new Set([
   'question',
   'review',
   'hand-offs',
+  'request',
   'idea'
 ]);
 const KIND = 'text-[11px] text-[color:var(--wait)]';
@@ -155,24 +157,26 @@ const snoozeControl = (
   return { button, note: noteOf(ui.notes.get(r.id)) };
 };
 
-/** The Label agent:ready button of a ready-to-label row, or what became of it; nothing without controls */
+/** The Label agent:ready button for a ticket (the row's own by default), or what became of it; nothing without controls */
 const labelControl = (
   r: WaitRow,
   ui: SnoozeUi,
   now: number,
-  actions: WaitActions
+  actions: WaitActions,
+  ticket: string = r.id,
+  gateAt: string | null = r.gateAt
 ): Control => {
   if (!ui.on) return NO_CONTROL;
-  const state = labelState(r.id, ui.label, now, r.gateAt);
+  const state = labelState(ticket, ui.label, now, gateAt);
   if (state === 'labelled')
     return { button: null, note: noteOf('labelled · waiting for the queue') };
   const button = (text: string, disabled = false) => (
     <button
       type="button"
       className={ACT_SECONDARY}
-      data-label={r.id}
+      data-label={ticket}
       disabled={disabled}
-      onClick={() => actions.label(r.id)}
+      onClick={() => actions.label(ticket)}
     >
       {text}
     </button>
@@ -305,15 +309,17 @@ const WaitCard = ({
         ? { text: 'Open ticket', href: r.url }
         : r.kind === 'hand-offs'
           ? { text: 'Open checklist', href: r.url }
-          : r.kind === 'approved'
+          : r.kind === 'request'
             ? { text: 'Open ticket', href: r.url }
-            : r.kind === 'ready to label'
-              ? // Beside the label button the link only opens the ticket
-                {
-                  text: ui.on ? 'Open ticket' : 'Label agent:ready',
-                  href: r.url
-                }
-              : { text: 'Answer in Linear', href: r.url };
+            : r.kind === 'approved'
+              ? { text: 'Open ticket', href: r.url }
+              : r.kind === 'ready to label'
+                ? // Beside the label button the link only opens the ticket
+                  {
+                    text: ui.on ? 'Open ticket' : 'Label agent:ready',
+                    href: r.url
+                  }
+                : { text: 'Answer in Linear', href: r.url };
   const secondary = r.kind === 'ready to label' || r.kind === 'approved';
   // Read from the watch's reviewNeeded, so it shows while the checks still run too
   const rulesetHeld = r.kind === 'review' && r.reviewRequired;
@@ -329,8 +335,17 @@ const WaitCard = ({
     r.kind === 'ready to label'
       ? labelControl(r, ui, now.getTime(), actions)
       : NO_CONTROL;
+  // Each ask of a request: an item to label `agent:ready` gets the Label control for its target
+  const asks = (r.request?.items ?? []).map((item) => ({
+    item,
+    label:
+      item.target !== null && asksReadyLabel(item)
+        ? labelControl(r, ui, now.getTime(), actions, item.target, null)
+        : NO_CONTROL
+  }));
   const snooze = snoozeControl(r, ui, actions, true);
   const hasStatus =
+    r.request !== null ||
     hasPr ||
     prCtl.note !== null ||
     note !== '' ||
@@ -379,6 +394,24 @@ const WaitCard = ({
               <div className={WC_NOTE}>{reviewPathsText(r.reviewPaths)}</div>
             </>
           ) : null}
+          {r.request ? (
+            <div className={WC_NOTE}>
+              <LinkIds text={r.request.why} />
+            </div>
+          ) : null}
+          {asks.map(({ item, label: ask }) => (
+            <div key={`${item.at}-${item.n}`} className={WC_STATUS}>
+              <div className={`ask ${WC_NOTE} text-[color:var(--fg)]`}>
+                <LinkIds text={item.action} />
+              </div>
+              {item.reason ? (
+                <div className={WC_NOTE}>
+                  <LinkIds text={item.reason} />
+                </div>
+              ) : null}
+              {ask.note}
+            </div>
+          ))}
           {label.note}
           {snooze.note}
         </div>
@@ -404,6 +437,9 @@ const WaitCard = ({
         ) : null}
         {prCtl.button}
         {label.button}
+        {asks.map(({ item, label: ask }) => (
+          <Fragment key={`${item.at}-${item.n}`}>{ask.button}</Fragment>
+        ))}
         {snooze.button}
       </div>
     </article>
@@ -674,7 +710,7 @@ export const BeforeSheet = ({
         />
       ) : (
         <WaitCard
-          key={r.id + r.kind}
+          key={r.id + r.kind + (r.request?.at ?? '')}
           m={m}
           details={details}
           ui={ui}
