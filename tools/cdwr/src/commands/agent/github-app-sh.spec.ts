@@ -70,6 +70,8 @@ describe('github-app.sh', () => {
     let api: string;
     let requests: { method: string; url: string; auth: string; body: string }[];
     let exchange: 'ok' | 'denied';
+    // undefined leaves expires_at out of the response
+    let expiresAt: string | undefined;
 
     const envFile = (
       lines: Record<string, string | undefined>,
@@ -150,7 +152,7 @@ describe('github-app.sh', () => {
             } else {
               send(201, {
                 token: TOKEN,
-                expires_at: '2026-10-12T20:00:00Z',
+                ...(expiresAt === undefined ? {} : { expires_at: expiresAt }),
                 repository_selection: 'selected'
               });
             }
@@ -183,6 +185,7 @@ describe('github-app.sh', () => {
     beforeEach(() => {
       requests = [];
       exchange = 'ok';
+      expiresAt = '2026-10-12T20:00:00Z';
     });
 
     it.each([
@@ -355,6 +358,56 @@ describe('github-app.sh', () => {
       expect(requests[0]?.url).toBe(
         `/app/installations/${INSTALLATION_ID}/access_tokens`
       );
+    });
+
+    it('app_token exports the expiry GitHub gives', async () => {
+      const result = await zsh(
+        [
+          `app_env "${good()}" && app_token || exit 1`,
+          'print -r -- "expires=$AGENT_GITHUB_TOKEN_EXPIRES_AT"'
+        ].join('\n')
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim()).toBe('expires=2026-10-12T20:00:00Z');
+    });
+
+    it.each([
+      ['is missing', undefined],
+      ['is malformed', 'tomorrow']
+    ])(
+      'app_token exports an empty expiry when expires_at %s, and still the token',
+      async (_name, value) => {
+        expiresAt = value;
+        const result = await zsh(
+          [
+            `app_env "${good()}" && app_token || exit 1`,
+            'print -r -- "token=$GH_TOKEN expires=[$AGENT_GITHUB_TOKEN_EXPIRES_AT]"'
+          ].join('\n')
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout.trim()).toBe(`token=${TOKEN} expires=[]`);
+      }
+    );
+
+    it('app_git_env alone sets the git config and no identity, with no request', async () => {
+      const result = await zsh(
+        [
+          'GH_TOKEN=ghs_probe app_git_env',
+          'print -r -- "ssh=$GIT_SSH_COMMAND author=${GIT_AUTHOR_NAME:-unset}"',
+          `printf 'protocol=https\\nhost=github.com\\n\\n' | GH_TOKEN=ghs_probe git credential fill`,
+          'git config --get url.https://github.com/.insteadOf'
+        ].join('\n')
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim().split('\n')).toEqual([
+        'ssh=false author=unset',
+        'protocol=https',
+        'host=github.com',
+        'username=x-access-token',
+        'password=ghs_probe',
+        'git@github.com:'
+      ]);
+      expect(requests).toHaveLength(0);
     });
 
     it('app_token narrows the token to the permissions it is given', async () => {

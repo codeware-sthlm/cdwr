@@ -4,10 +4,11 @@
 # the branch rules from GitHub itself. Sourced by implement.sh; every function fails closed.
 #   app_env <.env file>   reads AGENT_GITHUB_APP_ID, _INSTALLATION_ID and _KEY_PATH, nothing else
 #   app_jwt               a 9-minute RS256 JWT for the app, signed with openssl
-#   app_token [perms]     exchanges the JWT for an installation token on cdwr and exports GH_TOKEN
-#                         and GITHUB_TOKEN, for reads; perms, a JSON object such as
-#                         {"actions":"read"}, narrows the token to those permissions
-#   app_session           app_token, then an env-only git credential helper and the bot's commit identity
+#   app_token [perms]     exchanges the JWT for an installation token on cdwr and exports GH_TOKEN,
+#                         GITHUB_TOKEN and AGENT_GITHUB_TOKEN_EXPIRES_AT, for reads; perms, a JSON
+#                         object such as {"actions":"read"}, narrows the token to those permissions
+#   app_git_env           an env-only git credential helper answering $GH_TOKEN, and no SSH
+#   app_session           app_token, then app_git_env and the bot's commit identity
 # AGENT_QUEUE_GITHUB_API replaces https://api.github.com in specs.
 
 GITHUB_API="${AGENT_QUEUE_GITHUB_API:-https://api.github.com}"
@@ -49,10 +50,10 @@ app_jwt() {
   print -r -- "$signing.$sig"
 }
 
-# Exports GH_TOKEN and GITHUB_TOKEN alone; returns non-zero, with the reason on stderr, otherwise
+# Exports GH_TOKEN, GITHUB_TOKEN and the expiry alone; returns non-zero, with the reason on stderr, otherwise
 app_token() {
   setopt localoptions extendedglob
-  local jwt resp token body
+  local jwt resp token body expires
   body="$(jq -cne --argjson p "${1:-null}" 'if $p == null then {repositories: ["cdwr"]}
     elif ($p | type) == "object" then {repositories: ["cdwr"], permissions: $p} else false end')" ||
     { print -ru2 -- "github app: the permissions are not a JSON object"; return 1; }
@@ -67,8 +68,23 @@ app_token() {
   token="$(jq -r '.token // empty' <<<"$resp" 2>/dev/null)"
   [[ "$token" == ghs_[A-Za-z0-9_.-]## ]] ||
     { print -ru2 -- "github app: no installation token: $(jq -r '.message // "unexpected response"' <<<"$resp" 2>/dev/null)"; return 1; }
+  # Empty when GitHub sends none; only session-github.sh needs it, and it refreshes then
+  expires="$(jq -r '.expires_at // empty | strings
+    | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))' <<<"$resp" 2>/dev/null)"
   # gh reads GH_TOKEN before its own keychain login
-  export GH_TOKEN="$token" GITHUB_TOKEN="$token"
+  export GH_TOKEN="$token" GITHUB_TOKEN="$token" AGENT_GITHUB_TOKEN_EXPIRES_AT="$expires"
+}
+
+# git: drop every configured helper, then answer from the env token only. GitHub over SSH
+# becomes HTTPS so Håkan's SSH key is never offered, and SSH itself is made to fail.
+app_git_env() {
+  export GIT_CONFIG_COUNT=4
+  export GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=''
+  export GIT_CONFIG_KEY_1=credential.helper \
+    GIT_CONFIG_VALUE_1='!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+  export GIT_CONFIG_KEY_2=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_2='git@github.com:'
+  export GIT_CONFIG_KEY_3=url.https://github.com/.pushInsteadOf GIT_CONFIG_VALUE_3='git@github.com:'
+  export GIT_SSH_COMMAND=false GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 }
 
 # Exports the session's GitHub identity; returns non-zero, with the reason on stderr, otherwise
@@ -85,15 +101,7 @@ app_session() {
     "$GITHUB_API/users/$slug%5Bbot%5D" | jq -r '.id // empty' 2>/dev/null)"
   [[ "$bot" == <-> ]] || { print -ru2 -- "github app: could not read the bot user of $slug"; return 1; }
 
-  # git: drop every configured helper, then answer from the env token only. GitHub over SSH
-  # becomes HTTPS so Håkan's SSH key is never offered, and SSH itself is made to fail.
-  export GIT_CONFIG_COUNT=4
-  export GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=''
-  export GIT_CONFIG_KEY_1=credential.helper \
-    GIT_CONFIG_VALUE_1='!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
-  export GIT_CONFIG_KEY_2=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_2='git@github.com:'
-  export GIT_CONFIG_KEY_3=url.https://github.com/.pushInsteadOf GIT_CONFIG_VALUE_3='git@github.com:'
-  export GIT_SSH_COMMAND=false GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+  app_git_env
   export GIT_AUTHOR_NAME="${slug}[bot]" GIT_COMMITTER_NAME="${slug}[bot]"
   export GIT_AUTHOR_EMAIL="$bot+${slug}[bot]@users.noreply.github.com" GIT_COMMITTER_EMAIL="$bot+${slug}[bot]@users.noreply.github.com"
 }
