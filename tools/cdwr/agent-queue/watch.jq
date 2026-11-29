@@ -559,31 +559,9 @@ def asks_first:
   any(report[]; trim | test("^\\*\\*ask me before implementing\\b"; "i")
                        or test("^(#+\\s*|\\*\\*)open questions?\\b"; "i"));
 
-# True for an open sub-issue whose split is ready for it: not started, this repo, every blocker
-# done and at least one of them agent work. Whether it carries an agent label is left to the caller.
-def split_ready:
-  blockers as $b
-  | .parent != null
-    # A closed parent is an abandoned split
-    and (.parent.state.type // "" | IN("completed", "canceled") | not)
-    and (.state.type | IN("backlog", "unstarted", "triage"))
-    and (other_repo | not)
-    and ($b | length) > 0
-    # A blocker set cut short could hide one still open: not listed rather than wrongly listed
-    and (.inverseRelations.pageInfo.hasNextPage // false | not)
-    and all($b[]; .state.type == "completed" or .state.type == "canceled")
-    and any($b[]; agent_label != null);
-
 # True when the queue's own `**Agent: labelled ready**` comment is on the ticket: label_parts
 # labelled it once, whichever host did
 def labelled_by_queue: any((.comments.nodes // [])[]; agent_kind("**Agent: labelled ready**"));
-
-# A split part the scheduler labels agent:ready itself (run.sh `label_parts`): no agent label yet,
-# never labelled by the queue before, and nothing in its report asks Håkan first
-def parts_to_label: split_ready and agent_label == null and (labelled_by_queue | not) and (asks_first | not);
-
-# A split part listed for Håkan to label: no agent label, and its report asks him first
-def to_label: split_ready and agent_label == null and asks_first;
 
 # True for a written plan not yet started: a Status table whose rows are all Planned
 def plan_unstarted:
@@ -601,7 +579,7 @@ def label_added($name):
 # True when an app added the ticket's agent:ready: the newest history entry adding it has an app
 # user as its actor, the queue's own or any other integration. Only Håkan makes a ticket ready, with
 # one exception: the queue's own label on a sub-issue that carries its `**Agent: labelled ready**`
-# comment and asks nothing first (run.sh `label_parts`). Not split_ready: a blocker's label cleared
+# comment, with or without blockers, and asks nothing first (run.sh `label_parts`). Not split_ready: a blocker's label cleared
 # after the part was labelled would refuse it. No such entry in the page read counts as his: a guard that hides real
 # work is worse than one that misses.
 def ready_by_app:
@@ -609,11 +587,16 @@ def ready_by_app:
   | $h != null and ($h.actor.app == true or $h.actor.id == agent_user_id)
     and (($h.actor.id == agent_user_id and .parent != null and labelled_by_queue and (asks_first | not)) | not);
 
+# The newest history entry adding the label $name when a person made it, else null: not an app, not
+# the queue's own user. No entry, or an actor the page doesn't show, is null.
+def label_by_person($name):
+  label_added($name) as $h
+  | if $h != null and ($h.actor | type) == "object" and $h.actor.app != true and $h.actor.id != agent_user_id
+    then $h else null end;
+
 # True when a person added the ticket's agent:ready, as the history shows: stricter than
 # `ready_by_app | not`, which also lets through a missing entry and the queue's split-part label
-def ready_by_hakan:
-  label_added("agent:ready") as $h
-  | $h != null and ($h.actor | type) == "object" and $h.actor.app != true and $h.actor.id != agent_user_id;
+def ready_by_hakan: label_by_person("agent:ready") != null;
 
 # True for an `**Agent: plan approved**` comment of the current round: posted after the newest
 # agent:ready label, or any one when the history read has none. An approval from an earlier round
@@ -629,6 +612,64 @@ def planned_by_app:
   label_added("agent:planned") as $h
   | $h != null and ($h.actor.app == true or $h.actor.id == agent_user_id)
     and (($h.actor.id == agent_user_id and approved_this_round) | not);
+
+# When the split this part belongs to was approved, as epoch seconds, else null; read on the parent
+# node. The approval is the agent's newest plan comment being `**Agent: plan approved**` with no
+# person's comment after it (a reply stops it), or a person's newest agent:planned that is newer than
+# the newest plan comment (a re-plan's new gate supersedes an older label). A comment or history page
+# cut short, or a missing field, is not approved.
+def parent_approved_at:
+  if (.comments.pageInfo.hasNextPage // false) or (.history.pageInfo.hasNextPage // false) then null
+  else
+    ([ (.comments.nodes // [])[]
+       | select((.createdAt | type) == "string"
+                and (agent_kind("**Agent: plan approved**") or agent_kind("**Agent: plan ready**"))) ]
+     | sort_by(.createdAt) | last) as $n
+    | label_by_person("agent:planned") as $h
+    | ([ (if $n != null and ($n.body | trim | startswith("**Agent: plan approved**"))
+             and (any((.comments.nodes // [])[];
+                      # A person: an integration's or deleted user's comment answers nothing
+                      is_agent == false and (.user.id // null) != null and .user.app != true
+                      and (.createdAt | type) == "string"
+                      and (.createdAt | epoch) > ($n.createdAt | epoch)) | not)
+          then $n.createdAt | epoch else null end),
+         (if $h != null and ($h.createdAt | type) == "string"
+             and ($n == null or ($h.createdAt | epoch) > ($n.createdAt | epoch))
+          then $h.createdAt | epoch else null end) ]
+       | map(select(. != null)) | max)
+  end;
+
+# True when the split this part belongs to is approved
+def parent_approved: parent_approved_at != null;
+
+# True for an open sub-issue whose split is ready for it: not started, this repo, and every blocker
+# done. With blockers, at least one of them is agent work. Without, the parent's split is approved
+# and the queue itself created the part around that approval. Whether it carries an agent label is left to the caller.
+def split_ready:
+  blockers as $b
+  | .parent != null
+    # A closed parent is an abandoned split
+    and (.parent.state.type // "" | IN("completed", "canceled") | not)
+    and (.state.type | IN("backlog", "unstarted", "triage"))
+    and (other_repo | not)
+    # A blocker set cut short could hide one still open: not listed rather than wrongly listed
+    and (.inverseRelations.pageInfo.hasNextPage // false | not)
+    and all($b[]; .state.type == "completed" or .state.type == "canceled")
+    and (if ($b | length) > 0
+         then any($b[]; agent_label != null)
+         # Parts are made right around the approval; a follow-up filed later is not part of it
+         else (((.parent | parent_approved_at) as $t
+                | $t != null and (.creator.id // null) == agent_user_id
+                  and ((.createdAt // null) | type) == "string"
+                  and ((.createdAt | epoch) as $c | $c >= $t - 3600 and $c <= $t + 86400)))
+         end);
+
+# A split part the scheduler labels agent:ready itself (run.sh `label_parts`): no agent label yet,
+# never labelled by the queue before, and nothing in its report asks Håkan first
+def parts_to_label: split_ready and agent_label == null and (labelled_by_queue | not) and (asks_first | not);
+
+# A split part listed for Håkan to label: no agent label, and its report asks him first
+def to_label: split_ready and agent_label == null and asks_first;
 
 # True for an approved plan that waits for an implementing run: an open, unblocked agent:planned
 # ticket whose label is Håkan's or the queue's. The plan itself is not checked: a run that finds
@@ -978,11 +1019,15 @@ def parents_to_close($closed):
 
 # The comment that goes with the label, blockers in number order
 def label_comment:
-  "**Agent: labelled ready** every blocker is closed: "
-  + ([ blockers | sort_by(.identifier | id_num)[]
-       | "\(.identifier) (\(if .state.type == "completed" then "Done" else "Canceled" end))" ]
-     | join(", "))
-  + ".";
+  if (blockers | length) == 0
+  then "**Agent: labelled ready** \(.parent.identifier)'s split is approved and nothing blocks this part."
+  else
+    "**Agent: labelled ready** every blocker is closed: "
+    + ([ blockers | sort_by(.identifier | id_num)[]
+         | "\(.identifier) (\(if .state.type == "completed" then "Done" else "Canceled" end))" ]
+       | join(", "))
+    + "."
+  end;
 
 # From the PARTS response (open sub-issues with their reports and blockers): [{ id, identifier,
 # comment }] for each split part to label agent:ready. $labelled lists the parts the scheduler
@@ -991,7 +1036,9 @@ def parts_to_label_list($labelled):
   [ (.data.issues.nodes // [])[]
     | select(.identifier as $i | ($labelled | index($i)) == null)
     | select(((.team.key // "COD") == "COD") and parts_to_label)
-    | { id, identifier, comment: label_comment } ];
+    | { id, identifier, comment: label_comment,
+        reason: (if (blockers | length) == 0 then "\(.parent.identifier)'s split is approved"
+                 else "every blocker is closed" end) } ];
 
 # [{ id, identifier, comment }] for each part this host labelled whose comment never landed: it
 # still carries agent:ready but not the queue's comment, which ready_by_app needs to take it
@@ -1392,9 +1439,10 @@ def ticket_gaps($now; $watch):
               | any($a[]; (.body // "" | trim) as $b | any($ms[]; . as $m | $b | startswith($m))) | not)
       then gap($t; "needs-input-no-question"; "\($t) is agent:needs-input but the agent asked nothing";
                "Answer anyway, or relabel \($t)") else empty end,
-      # A blocker without a completedAt doesn't age the ticket
+      # A blocker without a completedAt doesn't age the ticket; a part with none ages from its split's approval
       if to_label
-         and (([ blockers[] | .completedAt | select(. != null) | epoch ] | max) as $m
+         and ((if (blockers | length) == 0 then [ (.parent | parent_approved_at) | select(. != null) ]
+               else [ blockers[] | .completedAt | select(. != null) | epoch ] end | max) as $m
               | $m != null and ($now - $m) > 86400)
       then gap($t; "unlabelled"; "\($t) has been ready to label for over a day";
                "Label \($t) agent:ready") else empty end ];
