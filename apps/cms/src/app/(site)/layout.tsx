@@ -16,10 +16,12 @@ import {
   themeLabel
 } from '@codeware/shared/theme';
 import { RenderLayout } from '@codeware/shared/ui/cms-renderer';
+import type { TenantIconConfig } from '@codeware/shared/util/payload-types';
 import {
   DEFAULT_OG_IMAGE_PATH,
   ogLocale,
-  siteOrigin
+  siteOrigin,
+  siteUploadUrl
 } from '@codeware/shared/util/payload-utils';
 import { statsScript } from '@codeware/shared/util/umami';
 import { Metadata } from 'next';
@@ -36,6 +38,17 @@ import {
 } from '../../utils/member-login';
 
 import { Providers } from './providers';
+
+/**
+ * The tenant's mark as the site shows it. An uploaded one is on the primary
+ * domain, so it is cut to its path and loads from the visitor's own origin.
+ */
+const siteIcon = (
+  icon: TenantIconConfig | null | undefined
+): TenantIconConfig | null =>
+  icon?.source === 'upload'
+    ? { ...icon, fileUrl: siteUploadUrl(icon.fileUrl, '') }
+    : (icon ?? null);
 
 export default async function RootLayout({
   children
@@ -144,7 +157,7 @@ export default async function RootLayout({
         <Providers
           appInfo={getAppInfo(env)}
           brandLabel={runtime.tenantConfig?.brandLabel ?? null}
-          iconConfig={runtime.tenantConfig?.icon ?? null}
+          iconConfig={siteIcon(runtime.tenantConfig?.icon)}
           iconStyle={runtime.tenantConfig?.iconStyle ?? 'own'}
           humanCheckSiteKey={env.HUMAN_CHECK?.siteKey ?? null}
           locale={runtime.tenantConfig?.locale ?? 'en'}
@@ -178,7 +191,7 @@ export default async function RootLayout({
 export async function generateMetadata(): Promise<Metadata> {
   const runtime = await payloadRuntime({ asVisitor: true });
   const config = runtime.tenantConfig;
-  const icon = config?.icon ?? null;
+  const icon = siteIcon(config?.icon);
   const headerList = await headers();
 
   return {
