@@ -18,6 +18,7 @@ import {
 
 import { hostKind } from './agent.logic';
 import {
+  ATTENDED_ENV,
   type AttendState,
   attendPath,
   describeStart,
@@ -69,7 +70,7 @@ const remoteMain = async (path: string): Promise<string> => {
 export default defineCommand({
   summary: 'Refresh the checkout an attended session runs from',
   description:
-    'Moves codeware-queue beside this checkout to origin/main, installs dependencies when the lockfile changed, then starts /work-queue there in this terminal, for the ticket when one is given. With --no-start, or where there is no terminal, it prints the line that starts it instead. Refuses a checkout with changes or on a branch.',
+    'Moves codeware-queue beside this checkout to origin/main, installs dependencies when the lockfile changed, then starts /work-queue there in this terminal, for the ticket when one is given, acting as the codeware-agent app on GitHub. With --no-start, or where there is no terminal, it prints the line that starts it instead. Refuses a checkout with changes or on a branch.',
   danger: 'mutate',
   confirm: 'never',
   inputs: {
@@ -241,7 +242,7 @@ export default defineCommand({
     }
     const exitCode = await runInteractive('claude', [startPrompt(ticket)], {
       cwd: path,
-      env: childEnv(ctx.env)
+      env: { ...childEnv(ctx.env), ...ATTENDED_ENV }
     }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') {
         throw new CliError(

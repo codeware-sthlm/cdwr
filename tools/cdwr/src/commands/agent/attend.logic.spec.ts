@@ -1,4 +1,5 @@
 import {
+  ATTENDED_ENV,
   type AttendState,
   attendPath,
   describeStart,
@@ -147,8 +148,12 @@ describe('texts', () => {
 
   it('puts the ticket in the start line', () => {
     expect(startLine('/w/q', 'COD-7')).toBe(
-      'cd \'/w/q\' && claude "/work-queue COD-7"'
+      'cd \'/w/q\' && AGENT_QUEUE_ATTENDED=1 claude "/work-queue COD-7"'
     );
+  });
+
+  it('marks the session as attended', () => {
+    expect(ATTENDED_ENV).toEqual({ AGENT_QUEUE_ATTENDED: '1' });
   });
 
   it('describes the start', () => {
@@ -163,12 +168,22 @@ describe('texts', () => {
   });
 
   it('prints the start line', () => {
-    expect(startLine('/w/q')).toBe('cd \'/w/q\' && claude "/work-queue"');
+    expect(startLine('/w/q')).toBe(
+      'cd \'/w/q\' && AGENT_QUEUE_ATTENDED=1 claude "/work-queue"'
+    );
   });
 
   it.each([
-    ['a space', '/w/my q', `cd '/w/my q' && claude "/work-queue"`],
-    ['an apostrophe', "/w/it's", `cd '/w/it'\\''s' && claude "/work-queue"`]
+    [
+      'a space',
+      '/w/my q',
+      `cd '/w/my q' && AGENT_QUEUE_ATTENDED=1 claude "/work-queue"`
+    ],
+    [
+      'an apostrophe',
+      "/w/it's",
+      `cd '/w/it'\\''s' && AGENT_QUEUE_ATTENDED=1 claude "/work-queue"`
+    ]
   ])('quotes a path with %s', (_name, path, line) => {
     expect(startLine(path)).toBe(line);
   });
