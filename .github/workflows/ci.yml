@@ -81,3 +81,44 @@ jobs:
       - uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # Information only: what the PR widens or narrows in what the agent may do.
+  # Reads with the script from main, never the PR's own copy.
+  capabilities:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Read the capability diff
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          summary() { printf '%s\n' "$@" >> "$GITHUB_STEP_SUMMARY"; }
+          cap="$RUNNER_TEMP/cap"
+          mkdir -p "$cap"
+          if ! git show origin/main:tools/cdwr/agent-queue/capabilities.sh > "$cap/capabilities.sh" 2>/dev/null ||
+            ! git show origin/main:tools/cdwr/agent-queue/capabilities.jq > "$cap/capabilities.jq" 2>/dev/null; then
+            summary "Capabilities: unread: not on main yet"
+            exit 0
+          fi
+          chmod +x "$cap/capabilities.sh"
+          command -v zsh > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh; } > /dev/null 2>&1 || true
+          base="$(git merge-base origin/main "$HEAD_SHA" 2>/dev/null)" || base=""
+          if [ -z "$base" ] || ! json="$(zsh "$cap/capabilities.sh" "$base" "$HEAD_SHA" 2>/dev/null)" ||
+            ! md="$(printf '%s' "$json" | jq -er '
+              def items($l): $l | map("- `" + . + "`") | join("\n");
+              if (.widened | length) > 0 or (.narrowed | length) > 0 then
+                (if (.widened | length) > 0 then "### Capabilities: widened\n\n" + items(.widened) + "\n\n" else "" end)
+                + (if (.narrowed | length) > 0 then "### Capabilities: narrowed\n\n" + items(.narrowed) + "\n" else "" end)
+              elif .unchanged == true then "### Capabilities: unchanged"
+              else error("no verdict") end' 2>/dev/null)"; then
+            summary "Capabilities: unread"
+            exit 0
+          fi
+          summary "$md"
