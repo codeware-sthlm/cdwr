@@ -8,7 +8,8 @@
 # It also prints the PR-ready comment's Merge line (guard.jq `hold_check_lines`): the diff's
 # files against the hold-paths.txt on origin/main, the list the watch reads too, never the
 # branch's own copy. The session can't run that jq call itself.
-#   review-diff.sh <worktree>    prints the path of the diff it wrote, then the Merge line
+#   review-diff.sh <worktree>    prints the path of the diff it wrote, the Merge line, then the
+#                                Capabilities line (the full diff goes to capabilities.json beside it)
 set -euo pipefail
 setopt extended_glob
 
@@ -41,10 +42,36 @@ mv -f "$out.$$" "$out"
 print -r -- "$out"
 here="${0:A:h}"
 if [[ ! -r "$here/guard.jq" ]]; then
-  print -r -- "Merge: held: no guard.jq beside review-diff.sh"
+  merge="Merge: held: no guard.jq beside review-diff.sh"
 elif ! list="$(git -C "$wt" show origin/main:tools/cdwr/agent-queue/hold-paths.txt 2>/dev/null)"; then
-  print -r -- "Merge: held: no hold list on origin/main"
+  merge="Merge: held: no hold list on origin/main"
 else
-  { print -r -- "$list"; cat "$out" } | jq -nrR -L "$here" 'include "guard"; hold_check_lines([inputs])' ||
-    print -r -- "Merge: held: the hold list could not be read"
+  merge="$({ print -r -- "$list"; cat "$out" } | jq -nrR -L "$here" 'include "guard"; hold_check_lines([inputs])')" ||
+    merge="Merge: held: the hold list could not be read"
 fi
+# The capability diff, from the capabilities.sh installed beside this script, against the merge base.
+# Read from commits: what is uncommitted is not in HEAD, which is acceptable, the session runs this
+# after its last commit. Fails closed: no read is a held merge.
+caps="$dir/capabilities.json"
+rm -f "$caps"
+capline="Capabilities: not read"
+widened=false
+if [[ -r "$here/capabilities.sh" ]] && json="$(zsh "$here/capabilities.sh" -C "$wt" "$base" HEAD 2>/dev/null)" &&
+  line="$(print -r -- "$json" | jq -er '
+    if (.widened | length) > 0 then "widened: " + .widened[0] + (if (.widened | length) > 1 then ", +\((.widened | length) - 1) more" else "" end)
+    elif (.narrowed | length) > 0 then "narrowed: " + .narrowed[0] + (if (.narrowed | length) > 1 then ", +\((.narrowed | length) - 1) more" else "" end)
+    elif .unchanged == true then "unchanged"
+    else error("no verdict") end' 2>/dev/null)"; then
+  print -r -- "$json" > "$caps"
+  capline="Capabilities: $line"
+  [[ "$line" == widened:* ]] && widened=true
+fi
+if [[ "$merge" != "Merge: held:"* ]]; then
+  if [[ "$capline" == "Capabilities: not read" ]]; then
+    merge="Merge: held: the capability diff was not read"
+  elif $widened; then
+    merge="Merge: held: widens the agent's capabilities"
+  fi
+fi
+print -r -- "$merge"
+print -r -- "$capline"
