@@ -46,12 +46,18 @@ queue, fails or conflicts with main, or any of them merges with hand-offs left. 
 relabelled `agent:review` with a **Next:** line naming its hand-offs. After the watch, a parent whose
 agent split finished (every sub-issue Done or Canceled, at least one Done and one agent work) is set
 Done with an `**Agent: closed**` comment. Right after, a split's next part (`label_parts` in
-`run.sh`) whose blockers are all Done or Canceled and whose report asks nothing first is labelled
-`agent:ready`, with an `**Agent: labelled ready** every blocker is closed: …` comment, a `labelled`
-record and an info notice. A part that already carries that comment, or is listed in
+`run.sh`) whose report asks nothing first is labelled `agent:ready`: a part with blockers once they
+are all Done or Canceled, with an `**Agent: labelled ready** every blocker is closed: …` comment,
+and the first part, with no blockers, once the parent's plan is approved and the queue itself created
+the part, with `**Agent: labelled ready** COD-n's split is approved and nothing blocks this part.`
+and created by the queue within an hour before to a day after that approval (`parent_approved` in
+`watch.jq`: the agent's newest plan comment on the parent is `plan approved` with no reply by a
+person after it, or Håkan set `agent:planned` after the newest plan comment; an incomplete page of
+the parent's comments or history reads as unapproved). Either way a
+`labelled` record and an info notice follow. A part that already carries that comment, or is listed in
 `labelled-parts` in the queue home, is never labelled again, so a part Håkan unlabels stays
 unlabelled whichever host labelled it. `ready_by_app` lets the queue's own label through only on a
-sub-issue carrying that comment whose report asks nothing first. Then `promote_plans` swaps Håkan's
+sub-issue carrying that comment whose report asks nothing first, with or without blockers. Then `promote_plans` swaps Håkan's
 `agent:ready` on a planned ticket for `agent:planned`, after its approval comment. Those are the job's four Linear writes, besides the apply list's ticks and the three of a drop (a comment edit, a thread answer and a label removal, "Dropping an item"). Then it reads
 Renovate's open PRs into `renovate.json`: an untended one whose checks fail, or that conflicts with
 main on a branch carrying a commit not by Renovate, is queue work (`PR 754`, held by the limit), until

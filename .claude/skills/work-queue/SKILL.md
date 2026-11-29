@@ -90,7 +90,9 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
 3. **An answered `agent:needs-input` ticket**: its newest comment (or newest reply in the
    agent's thread) does **not** start with `**Agent`. Read the answer. When it is enough,
    record it under **Decisions** and continue: an approved plan goes to **Per ticket** step 4,
-   claiming first as in step 1 there (`agent:working` and the claim line in one call).
+   claiming first as in step 1 there (`agent:working` and the claim line in one call). When the
+   answer approves a split, post `**Agent: plan approved** <the answer, one line>` before creating
+   the parts: the queue labels the first part only on that comment.
    When it isn't, post a narrower follow-up question (see **How a gate asks**) and move on.
    An answered ticket that is blocked by an open issue and has a plan not yet started (a Status
    table with every row `Planned`) is held: the queue lists it under `blocked` and doesn't offer
@@ -166,10 +168,15 @@ new work, held by the limit like an `agent:ready` ticket. Merge checks are never
 
 The next part of a split is a sub-issue with no agent label, not started, and every issue
 blocking it Done or Canceled, at least one of them the agent's (`split_ready` in `watch.jq`). The
+first part, with no blockers, counts once the parent's plan is approved (the agent's newest plan
+comment on it is `plan approved` with no reply by a person after it, or Håkan set `agent:planned`
+after the newest plan comment) and the queue itself created the part within a day of that approval.
+Create a split's parts right after its approval, with `blocks` relations between them. The
 scheduler labels it `agent:ready` itself and posts `**Agent: labelled ready**` (`label_parts` in
 `run.sh`), unless its report asks Håkan first: a line `**Ask me before implementing**`, or a heading
 or bold line starting "Open question" (`asks_first`). Only such a part is listed as `COD-n label`,
-for Håkan to label. A part he unlabels stays unlabelled. A session never sets `agent:ready`.
+for Håkan to label. A part he unlabels stays unlabelled. A session never sets `agent:ready`, and
+only Håkan starts a new ticket: the queue only labels the parts of an approved split.
 
 The default is the `limit` file in the queue home (`~/.cdwr/agent-queue/limit`, a whole number
 1–20, set from the Agent Desk), else 5. `limit=N` overrides it for the run.
