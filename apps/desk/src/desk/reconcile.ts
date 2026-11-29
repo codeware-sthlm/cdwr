@@ -67,8 +67,9 @@ const done =
     i.labels.includes('agent:working') ||
     i.labels.includes('agent:review') ||
     (item.kind === 'label' &&
-      item.label !== null &&
-      i.labels.includes(item.label));
+      // The queue promotes a planned ticket's agent:ready to agent:planned
+      (i.labels.includes('agent:planned') ||
+        (item.label !== null && i.labels.includes(item.label))));
 
 /** The view without the `next`, `parked`, held and open-PR entries a later live change contradicts */
 export const reconcileView = (view: QueueView, live: Live): QueueView => {

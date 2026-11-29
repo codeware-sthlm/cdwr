@@ -394,6 +394,7 @@ describe('reconcileView', () => {
     });
 
     it.each([
+      ['agent:planned', { labels: ['agent:planned'] }],
       ['agent:working', { labels: ['agent:working'] }],
       ['agent:review', { labels: ['agent:review'] }],
       ['closed', { statusType: 'completed' as const }]

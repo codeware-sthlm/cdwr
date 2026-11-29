@@ -9788,6 +9788,7 @@ describe('requests', () => {
     });
 
     it.each([
+      ['is promoted to agent:planned', ['agent:planned'], 'started', true],
       ['carries the label', ['agent:ready'], 'started', true],
       ['is being worked', ['agent:working'], 'started', true],
       ['is in review', ['agent:review'], 'started', true],
