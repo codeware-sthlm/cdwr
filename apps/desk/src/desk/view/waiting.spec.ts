@@ -56,18 +56,22 @@ describe('gaps on the waiting rows', () => {
   };
 
   it('puts a blocking gap first, labelled by its kind, with its fix', () => {
-    const r = rows([gap('COD-898', 'ready-planned')]);
+    const r = rows([
+      gap('COD-898', 'stale-claim', {
+        fix: 'Start `cdwr agent attend COD-898`. It clears the stale claim'
+      })
+    ]);
     expect(r[0]).toMatchObject({
       id: 'COD-898',
       kind: 'gap',
       snoozed: false,
       gap: {
-        kind: 'ready-planned',
-        what: 'COD-898 is ready-planned',
+        kind: 'stale-claim',
+        what: 'COD-898 is stale-claim',
         tickets: [{ id: 'COD-898' }]
       }
     });
-    expect(rowLabel(r[0])).toBe('gap · ready-planned');
+    expect(rowLabel(r[0])).toBe('gap · stale-claim');
     expect(fixCommand(r[0].gap?.fix ?? '')).toBe('cdwr agent attend COD-898');
   });
 
@@ -75,7 +79,7 @@ describe('gaps on the waiting rows', () => {
     const r = rows([
       gap('COD-801', 'label-on-closed'),
       gap('COD-802', 'label-on-closed'),
-      gap('COD-898', 'ready-planned')
+      gap('COD-898', 'stale-claim')
     ]);
     expect(r.map((x) => [x.id, x.kind])).toEqual([
       ['COD-898', 'gap'],

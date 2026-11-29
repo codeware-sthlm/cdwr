@@ -140,10 +140,7 @@ export const gap = (
   ticket,
   kind,
   what: `${ticket} is ${kind}`,
-  fix:
-    kind === 'ready-planned'
-      ? `Start \`cdwr agent attend ${ticket}\`. A self-approved plan launches only while \`**Agent: plan approved**\` is the agent's newest comment`
-      : 'An attended session cleans it up, or remove the label',
+  fix: 'An attended session cleans it up, or remove the label',
   ...over
 });
 

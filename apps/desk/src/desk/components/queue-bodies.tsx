@@ -63,7 +63,7 @@ const WHY: ReadonlyMap<string, string> = new Map([
   ['merge checks', 'Its merged PR has checks for the agent to make.'],
   [
     'plan approved',
-    'Its plan approved itself; an implementing run takes it next.'
+    'Its plan is approved (agent:planned); an implementing run takes it next.'
   ],
   ['renovate', 'This Renovate PR needs a hand.'],
   ['take over', 'Its claim went stale, or it never had one.'],
@@ -126,17 +126,19 @@ export const whyLine = (m: Model, x: QueueNext): ReactNode => {
 
 /** The row class for why a ticket is queued */
 const reasonState = (x: QueueNext): string =>
-  x.reason === 'ready' || x.reason === 'plan approved'
+  x.reason === 'ready'
     ? 'ready'
-    : x.reason === 'answered'
-      ? 'answered'
-      : x.reason === 'review feedback' ||
-          x.reason === 'conflicts with main' ||
-          x.reason === 'merge queue failed' ||
-          x.reason === 'merged comment' ||
-          x.reason === 'merge checks'
-        ? 'review'
-        : 'working';
+    : x.reason === 'plan approved'
+      ? 'planned'
+      : x.reason === 'answered'
+        ? 'answered'
+        : x.reason === 'review feedback' ||
+            x.reason === 'conflicts with main' ||
+            x.reason === 'merge queue failed' ||
+            x.reason === 'merged comment' ||
+            x.reason === 'merge checks'
+          ? 'review'
+          : 'working';
 
 /** What would free a slot under the limit */
 const Free = ({ m }: { m: Model }) =>

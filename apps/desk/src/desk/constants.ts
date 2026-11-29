@@ -9,6 +9,7 @@ export const isClosed = (statusType: StatusType): boolean =>
 export const AGENT: readonly string[] = [
   'agent:needs-input',
   'agent:working',
+  'agent:planned',
   'agent:ready',
   'agent:review'
 ];

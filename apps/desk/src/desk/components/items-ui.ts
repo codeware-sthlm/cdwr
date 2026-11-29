@@ -43,9 +43,12 @@ const CHIP_OK = 'bg-[color:var(--ok-soft)] text-[color:var(--ok)]';
 const CHIP_WORK = 'bg-[color:var(--work-soft)] text-[color:var(--work)]';
 const CHIP_WAIT = 'bg-[color:var(--wait-soft)] text-[color:var(--wait)]';
 const CHIP_REVIEW = 'bg-[color:var(--review-soft)] text-[color:var(--review)]';
+const CHIP_PLANNED =
+  'bg-[color:var(--planned-soft)] text-[color:var(--planned)]';
 const CHIP_BLOCK = 'bg-[color:var(--block-soft)] text-[color:var(--block)]';
 export const CHIP_KIND: Record<string, string> = {
   ready: CHIP_OK,
+  planned: CHIP_PLANNED,
   answered: CHIP_OK,
   working: CHIP_WORK,
   resume: CHIP_WORK,
@@ -75,6 +78,7 @@ const ITEM =
   'grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-[10px] border border-[color:var(--line)] px-3 py-2.5';
 const ITEM_EDGE: Record<string, string> = {
   ready: 'border-l-4 border-l-[color:var(--ok)]',
+  planned: 'border-l-4 border-l-[color:var(--planned)]',
   answered: 'border-l-4 border-l-[color:var(--ok)]',
   working: 'border-l-4 border-l-[color:var(--work)]',
   'needs-input': 'border-l-4 border-l-[color:var(--wait)]',
