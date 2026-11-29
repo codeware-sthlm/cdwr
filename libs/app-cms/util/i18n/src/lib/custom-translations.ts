@@ -1929,8 +1929,8 @@ Språk som stöds: {{locales}}`,
       propNameInvalid:
         'Börja med en liten bokstav och använd bara bokstäver och siffror, t.ex. "knappText".',
       propNameDuplicate:
-        'Varje input behöver ett eget namn. Upprepade: {{names}}.',
-      propsNotObject: 'Inputs måste vara ett JSON-objekt.',
+        'Varje indata behöver ett eget namn. Upprepade: {{names}}.',
+      propsNotObject: 'Indata måste vara ett JSON-objekt.',
       propsRequiredMissing: 'Fyll i obligatorisk indata: {{names}}.',
       themeNameBuiltIn:
         '"{{name}}" är redan ett inbyggt tema. Välj ett annat namn.',
