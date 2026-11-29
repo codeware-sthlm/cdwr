@@ -9542,3 +9542,504 @@ describe('watch.jq on jq 1.6', () => {
     );
   });
 });
+
+describe('requests', () => {
+  const AGENT = { id: 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841', app: true };
+  const PERSON = { id: 'person-1', app: false };
+  const d = (n: number) => `2026-10-0${n}T00:00:00Z`;
+  const agent = (body: string, createdAt: string) => ({
+    body,
+    createdAt,
+    user: AGENT
+  });
+  const person = (body: string, createdAt: string) => ({
+    body,
+    createdAt,
+    user: PERSON
+  });
+  const REQ = (...items: string[]) =>
+    `**Agent: request** why now\n\nRequests:\n${items.map((i) => `- [ ] ${i}`).join('\n')}\n`;
+  type C = ReturnType<typeof agent>;
+  const tk = (
+    id: string,
+    over: {
+      labels?: string[];
+      type?: string;
+      comments?: C[];
+      description?: string;
+    } = {}
+  ) => ({
+    identifier: id,
+    title: `Title ${id}`,
+    description: over.description ?? '',
+    state: { type: over.type ?? 'started' },
+    labels: { nodes: (over.labels ?? []).map((name) => ({ name })) },
+    comments: { nodes: over.comments ?? [] }
+  });
+  const reqs = (wide: unknown[]) =>
+    run(`requests(0; ${JSON.stringify(wide)})`) as Array<{
+      ticket: string;
+      title: string;
+      at: string;
+      why: string;
+      items: Array<{
+        n: number;
+        kind: string;
+        target: string | null;
+        label: string | null;
+        action: string;
+        reason: string | null;
+        at: string;
+      }>;
+    }>;
+  const actions = (wide: unknown[]) =>
+    reqs(wide).flatMap((r) => r.items.map((i) => i.action));
+  const withReq = (items: string[], more: C[] = [], over = {}) =>
+    tk('COD-1', {
+      comments: [agent(REQ(...items), d(1)), ...more],
+      ...over
+    });
+
+  describe('request_items', () => {
+    const items = (body: string) =>
+      run('request_items', body) as Array<Record<string, unknown>>;
+
+    it('reads each kind, ticked state and reason', () => {
+      expect(
+        items(
+          REQ(
+            'label COD-918 agent:ready · edits .claude/',
+            'attend COD-918',
+            'do rotate the Fly token · Håkan credential'
+          ).replace('- [ ] attend', '- [x] attend')
+        )
+      ).toEqual([
+        {
+          n: 1,
+          ticked: false,
+          kind: 'label',
+          target: 'COD-918',
+          label: 'agent:ready',
+          text: null,
+          action: 'label COD-918 agent:ready',
+          reason: 'edits .claude/',
+          readable: true
+        },
+        {
+          n: 2,
+          ticked: true,
+          kind: 'attend',
+          target: 'COD-918',
+          label: null,
+          text: null,
+          action: 'attend COD-918',
+          reason: null,
+          readable: true
+        },
+        {
+          n: 3,
+          ticked: false,
+          kind: 'do',
+          target: null,
+          label: null,
+          text: 'rotate the Fly token',
+          action: 'do rotate the Fly token',
+          reason: 'Håkan credential',
+          readable: true
+        }
+      ]);
+    });
+
+    it.each([
+      ['an unknown kind', 'bogus COD-1'],
+      ['label without a label', 'label COD-1'],
+      ['label with a non-agent label', 'label COD-1 ready'],
+      ['attend without a ticket', 'attend soon'],
+      ['do without text', 'do']
+    ])('marks %s unread', (_, action) => {
+      expect(items(REQ(action, 'attend COD-2'))).toMatchObject([
+        { kind: null, readable: false, action },
+        { kind: 'attend', readable: true }
+      ]);
+    });
+
+    it('stops at the first line that is not an item', () => {
+      expect(
+        items('Requests:\n- [ ] attend COD-2\nnote\n- [ ] attend COD-3')
+      ).toHaveLength(1);
+    });
+
+    it('splits at the first separator after non-ASCII text', () => {
+      expect(
+        items(REQ('do rensa cachen för Håkan · skäl · mer'))
+      ).toMatchObject([
+        { action: 'do rensa cachen för Håkan', reason: 'skäl · mer' }
+      ]);
+    });
+
+    it('is empty without a Requests: line', () => {
+      expect(items('**Agent: request** x\n- [ ] attend COD-2')).toEqual([]);
+    });
+  });
+
+  describe('clearing', () => {
+    it('lists open items with the request fields, oldest request first', () => {
+      const a = tk('COD-2', {
+        comments: [agent(REQ('do b · why b'), d(3))]
+      });
+      const b = withReq(['label COD-9 agent:ready · r', 'attend COD-9']);
+      expect(reqs([a, b])).toEqual([
+        {
+          ticket: 'COD-1',
+          title: 'Title COD-1',
+          at: d(1),
+          why: 'why now',
+          items: [
+            {
+              n: 1,
+              kind: 'label',
+              target: 'COD-9',
+              label: 'agent:ready',
+              action: 'label COD-9 agent:ready',
+              reason: 'r',
+              at: d(1)
+            },
+            {
+              n: 2,
+              kind: 'attend',
+              target: 'COD-9',
+              label: null,
+              action: 'attend COD-9',
+              reason: null,
+              at: d(1)
+            }
+          ]
+        },
+        {
+          ticket: 'COD-2',
+          title: 'Title COD-2',
+          at: d(3),
+          why: 'why now',
+          items: [
+            {
+              n: 1,
+              kind: 'do',
+              target: null,
+              label: null,
+              action: 'do b',
+              reason: 'why b',
+              at: d(3)
+            }
+          ]
+        }
+      ]);
+    });
+
+    it("merges the open items of a ticket's request comments into one entry", () => {
+      const t = tk('COD-1', {
+        comments: [
+          agent(REQ('do a', 'do b'), d(1)),
+          agent(
+            '**Agent: request** newer why\n\nRequests:\n- [ ] do c\n- [ ] do d',
+            d(3)
+          ),
+          person('done: 2', d(4))
+        ]
+      });
+      const out = reqs([t]);
+      expect(out).toHaveLength(1);
+      expect(out[0]).toMatchObject({
+        ticket: 'COD-1',
+        at: d(3),
+        why: 'newer why'
+      });
+      expect(out[0]?.items.map((i) => [i.action, i.n, i.at])).toEqual([
+        ['do a', 1, d(1)],
+        ['do b', 2, d(1)],
+        ['do c', 1, d(3)]
+      ]);
+    });
+
+    it('takes at and why from the newest comment that still has open items', () => {
+      const t = tk('COD-1', {
+        comments: [
+          agent(REQ('do a'), d(1)),
+          agent('**Agent: request** newer\n\nRequests:\n- [x] do b', d(2))
+        ]
+      });
+      expect(reqs([t])).toMatchObject([{ at: d(1), why: 'why now' }]);
+    });
+
+    it('reads a non-ASCII action before the reason separator', () => {
+      expect(
+        reqs([withReq(['do rensa cachen för Håkan · skäl'])])[0]?.items
+      ).toMatchObject([
+        { action: 'do rensa cachen för Håkan', reason: 'skäl' }
+      ]);
+    });
+
+    it('drops a ticked item and an entry left with none', () => {
+      const c = agent('**Agent: request** x\n\nRequests:\n- [x] do a', d(1));
+      expect(reqs([tk('COD-1', { comments: [c] })])).toEqual([]);
+    });
+
+    it('leaves out an unreadable item', () => {
+      expect(actions([withReq(['bogus', 'do a'])])).toEqual(['do a']);
+    });
+
+    it.each([
+      ['carries the label', ['agent:ready'], 'started', true],
+      ['is being worked', ['agent:working'], 'started', true],
+      ['is in review', ['agent:review'], 'started', true],
+      ['has another label', ['agent:needs-input'], 'started', false],
+      ['is Done', [], 'completed', true],
+      ['is Canceled', [], 'canceled', true],
+      ['is open and unlabelled', [], 'started', false]
+    ])('label: target %s', (_, labels, type, cleared) => {
+      const target = tk('COD-9', { labels, type });
+      expect(actions([withReq(['label COD-9 agent:ready']), target])).toEqual(
+        cleared ? [] : ['label COD-9 agent:ready']
+      );
+    });
+
+    it('label: a target outside the read stays open', () => {
+      expect(actions([withReq(['label COD-9 agent:ready'])])).toEqual([
+        'label COD-9 agent:ready'
+      ]);
+    });
+
+    const claimed = '**Claim:** s1 · /w · 2026-10-01T00:00Z';
+    it.each([
+      ['working with a claim', ['agent:working'], 'started', claimed, true],
+      ['working without a claim', ['agent:working'], 'started', '', false],
+      ['in review', ['agent:review'], 'started', '', true],
+      ['Done', [], 'completed', '', true],
+      ['Canceled', [], 'canceled', '', true],
+      ['ready', ['agent:ready'], 'started', claimed, false]
+    ])('attend: target %s', (_, labels, type, description, cleared) => {
+      const target = tk('COD-9', { labels, type, description });
+      expect(actions([withReq(['attend COD-9']), target])).toEqual(
+        cleared ? [] : ['attend COD-9']
+      );
+    });
+
+    it('attend: a target outside the read stays open', () => {
+      expect(actions([withReq(['attend COD-9'])])).toEqual(['attend COD-9']);
+    });
+
+    it.each(['completed', 'canceled'])(
+      'clears a request on a %s ticket entirely',
+      (type) => {
+        expect(
+          actions([withReq(['do a', 'attend COD-9'], [], { type })])
+        ).toEqual([]);
+      }
+    );
+  });
+
+  describe('done replies', () => {
+    const two = ['do rotate the Fly token', 'do update the DNS record'];
+    const withReply = (body: string, by = person, at = d(2)) =>
+      actions([withReq(two, [by(body, at)])]);
+
+    it.each([
+      ['done', []],
+      ['  DONE  ', []],
+      ['Done\nall of it', []],
+      ['done: 1', [two[1]]],
+      ['done: 2', [two[0]]],
+      ['done: fly', [two[1]]],
+      ['Done: DNS', [two[0]]],
+      ['done: 3', two],
+      ['done: nothing like it', two],
+      ['done it', two],
+      ['not done', two],
+      ['all done: 1', two]
+    ])('a person replying %j leaves %j', (body, left) => {
+      expect(withReply(body)).toEqual(left);
+    });
+
+    it('done: <n> clears only item n, not an item whose text contains the digit', () => {
+      const items = ['do restart node 2', 'do update the DNS record'];
+      expect(actions([withReq(items, [person('done: 2', d(2))])])).toEqual([
+        items[0]
+      ]);
+      expect(actions([withReq(items, [person('done: node', d(2))])])).toEqual([
+        items[1]
+      ]);
+    });
+
+    it('ignores the agent replying done', () => {
+      expect(withReply('done', agent)).toEqual(two);
+    });
+
+    it('ignores a reply older than the request', () => {
+      const t = tk('COD-1', {
+        comments: [person('done', d(1)), agent(REQ(...two), d(2))]
+      });
+      expect(actions([t])).toEqual(two);
+    });
+
+    it('done clears the do items of every earlier request', () => {
+      const t = tk('COD-1', {
+        comments: [
+          agent(REQ('do a', 'attend COD-9'), d(1)),
+          agent(REQ('do b'), d(2)),
+          person('done', d(3)),
+          agent(REQ('do c'), d(4))
+        ]
+      });
+      expect(actions([t])).toEqual(['attend COD-9', 'do c']);
+    });
+
+    it('done: <n> answers the newest request before it only', () => {
+      const t = tk('COD-1', {
+        comments: [
+          agent(REQ('do a', 'do b'), d(1)),
+          agent(REQ('do c', 'do d'), d(2)),
+          person('done: 1', d(3))
+        ]
+      });
+      expect(actions([t])).toEqual(['do a', 'do b', 'do d']);
+    });
+  });
+
+  describe('audit gaps', () => {
+    const gaps = (nodes: unknown[], wide: unknown[] = []) =>
+      (
+        run(`audit(0; {}; null; []; ${JSON.stringify(wide)})`, nodes) as Array<{
+          id: string;
+          ticket: string;
+          kind: string;
+          fix: string;
+        }>
+      ).filter((g) => g.kind.startsWith('request-'));
+    const kinds = (nodes: unknown[], wide: unknown[] = []) =>
+      gaps(nodes, wide).map((g) => `${g.ticket}:${g.kind}`);
+    const one = (comments: C[], over = {}) =>
+      tk('COD-1', { comments, ...over });
+
+    it('request-unread: no readable item, or an unread item', () => {
+      expect(
+        kinds([], [one([agent('**Agent: request** please do it', d(1))])])
+      ).toEqual(['COD-1:request-unread']);
+      expect(
+        kinds([], [one([agent(REQ('bogus', 'attend COD-2'), d(1))])])
+      ).toEqual(['COD-1:request-unread']);
+      expect(gaps([], [one([agent(REQ('bogus'), d(1))])])[0].fix).toMatch(
+        /Requests:/
+      );
+    });
+
+    it('request-unread: not for a readable request or a closed ticket', () => {
+      expect(kinds([], [one([agent(REQ('attend COD-2'), d(1))])])).toEqual([]);
+      expect(
+        kinds([], [one([agent(REQ('bogus'), d(1))], { type: 'completed' })])
+      ).toEqual([]);
+    });
+
+    it('reads the agent tickets too, once per ticket', () => {
+      const t = one([agent(REQ('bogus'), d(1))]);
+      expect(kinds([t], [t])).toEqual(['COD-1:request-unread']);
+    });
+
+    it.each([
+      'Please label COD-5 agent:ready.',
+      'please set the flag',
+      'Run `cdwr agent attend COD-5`',
+      'Needs an attended session.',
+      'label COD-5 agent:ready'
+    ])('request-in-prose fires on %j', (body) => {
+      expect(
+        kinds([], [one([agent(`**Agent: note** ${body}`, d(1))])])
+      ).toEqual(['COD-1:request-in-prose']);
+    });
+
+    it.each([
+      ['a request comment', agent(REQ('do please run it'), d(1))],
+      ['a question', agent('**Agent: needs input** please approve it', d(1))],
+      [
+        'a plan ready comment',
+        agent('**Agent: plan ready** please approve', d(1))
+      ],
+      [
+        'a PR ready hand-off',
+        agent('**Agent: PR ready** please run the migration', d(1))
+      ],
+      [
+        'a review addressed comment',
+        agent('**Agent: review addressed** please run the check', d(1))
+      ],
+      ['no ask', agent('**Agent: note** all merged', d(1))]
+    ])('request-in-prose stays quiet for %s', (_, c) => {
+      expect(kinds([], [one([c])])).toEqual([]);
+    });
+
+    it('request-in-prose stays quiet after a human reply or on a closed ticket', () => {
+      const ask = agent('**Agent: note** please approve', d(1));
+      expect(kinds([], [one([ask, person('ok', d(2))])])).toEqual([]);
+      expect(kinds([], [one([ask], { type: 'completed' })])).toEqual([]);
+      expect(kinds([], [one([person('ok', d(1)), ask])])).toEqual([
+        'COD-1:request-in-prose'
+      ]);
+    });
+
+    it('request-in-prose reads the newest agent comment only', () => {
+      const t = one([
+        agent('**Agent: note** please approve', d(1)),
+        agent('**Agent: request** x\n\nRequests:\n- [ ] attend COD-2', d(2))
+      ]);
+      expect(kinds([], [t])).toEqual([]);
+    });
+  });
+
+  describe('merged_comment', () => {
+    const merged = (last: C) => ({
+      ...tk('COD-1', {
+        type: 'completed',
+        labels: ['agent:review'],
+        comments: [
+          agent('**Agent: PR ready** x', d(1)),
+          agent(REQ('do a'), d(1)),
+          last
+        ]
+      }),
+      completedAt: d(2)
+    });
+    const picked = (n: unknown) => run('merged_comment', n);
+
+    it('counts a human comment after the merge', () => {
+      expect(picked(merged(person('thanks, one more thing', d(3))))).toBe(true);
+    });
+
+    it.each(['done', 'Done', 'done: 1', 'done: fly'])(
+      'does not count a %j reply',
+      (body) => {
+        expect(picked(merged(person(body, d(3))))).toBe(false);
+      }
+    );
+
+    it.each([
+      'DONE: fly\nmore',
+      'Done: deployed, but the admin 500s, please look\nlogs attached'
+    ])('counts a multi-line %j reply', (body) => {
+      expect(picked(merged(person(body, d(3))))).toBe(true);
+    });
+
+    it('counts a bare done on a ticket with no request', () => {
+      const t = {
+        ...tk('COD-1', {
+          type: 'completed',
+          labels: ['agent:review'],
+          comments: [agent('**Agent: PR ready** x', d(1)), person('done', d(3))]
+        }),
+        completedAt: d(2)
+      };
+      expect(picked(t)).toBe(true);
+    });
+
+    it('counts a comment that only begins with done', () => {
+      expect(picked(merged(person('doneness is relative', d(3))))).toBe(true);
+    });
+  });
+});

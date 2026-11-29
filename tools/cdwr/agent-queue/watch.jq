@@ -786,6 +786,114 @@ def merge_queue_failed($watch):
     and $w.conflicting != true and (($w.state // "open") | IN("merged", "closed") | not)
     and $w.autoMerge.removed.oid != null and $w.autoMerge.removed.oid == $w.oid;
 
+# --- Requests: what the agent asks Håkan to do, in a comment the desk reads ---
+# A `**Agent: request**` comment lists its items under a `Requests:` line, `- [ ] <kind> <args> · <reason>`.
+# Kinds: `label COD-n agent:x`, `attend COD-n`, `do <text>`. A person answers a `do` with `done` or
+# `done: <n or text>` as the first line of a comment.
+
+# The first line of a comment, trimmed
+def first_line: (.body // "") | trim | split("\n")[0] | trim;
+
+# True for a person's `done` / `done: ...` reply: it answers a request, so it is no merged-ticket comment
+def done_reply: (is_agent | not) and (first_line | test("^done(:|$)"; "i"));
+
+# True for a person's single-line `done` reply on a ticket with an earlier request comment, given the
+# ticket's comments: only then is it a request answer and no merged-ticket comment
+def done_answer($cs):
+  . as $c
+  | done_reply and (($c.body // "" | trim | contains("\n")) | not)
+    and any($cs[]; agent_kind("**Agent: request**") and (.createdAt | epoch) < ($c.createdAt | epoch));
+
+# The items of a request comment body: the `- [ ]` / `- [x]` lines after the `Requests:` line, up to the
+# first line that is not an item (blank lines are skipped). Each is { n, ticked, kind, target, label,
+# text, action, reason, readable }; an item of an unknown kind or with malformed args is not readable.
+def request_items:
+  split("\n") as $lines
+  | ([ range(0; $lines | length) | select($lines[.] | trim | ascii_downcase == "requests:") ] | first) as $i
+  | if $i == null then []
+    else
+      ( reduce $lines[$i + 1:][] as $l ({ items: [], stop: false };
+          if .stop then .
+          elif ($l | test("^\\s*$")) then .
+          elif ($l | test("^\\s*[-*] \\[[ xX]\\] ")) then .items += [ $l ]
+          else .stop = true
+          end)
+        | .items )
+      | to_entries
+      | map(
+          .key as $k
+          | (.value | capture("^\\s*[-*] \\[(?<box>[ xX])\\] (?<t>.*)$")) as $m
+          | ($m.t | trim) as $t
+          | ($t | capture("^(?<a>.*?) · (?<r>.*)$"; "s")? // { a: $t, r: null }) as $sp
+          | ($sp.a | trim) as $action
+          | ($sp.r | if . == null then null else trim | if . == "" then null else . end end) as $reason
+          | ($action
+             | if test("^label COD-[0-9]+ agent:[a-z-]+$") then capture("^label (?<target>COD-[0-9]+) (?<label>agent:[a-z-]+)$") + { kind: "label", text: null }
+               elif test("^attend COD-[0-9]+$") then capture("^attend (?<target>COD-[0-9]+)$") + { kind: "attend", label: null, text: null }
+               elif test("^do .+") then { kind: "do", target: null, label: null, text: (sub("^do\\s+"; "") | trim) }
+               else { kind: null, target: null, label: null, text: null } end) as $p
+          | { n: ($k + 1), ticked: ($m.box != " "), kind: $p.kind, target: $p.target, label: $p["label"],
+              text: $p.text, action: $action, reason: $reason, readable: ($p.kind != null) })
+    end;
+
+# The open request items of the tickets in $wide (the tree read, comments included), as
+# [{ ticket, title, at, why, items: [{ n, kind, target, label, action, reason, at }] }], one entry a
+# ticket, its open items from all its request comments in comment order; `at` and `why` are the newest
+# request comment's with open items, an item's `n` and `at` its own comment's. Oldest entry first.
+# An item is cleared when ticked; a `label` one when its target carries the label, is being worked or
+# in review, or is closed (a target outside $wide stays open); an `attend` one when its target is
+# claimed and working, in review or closed; a `do` one by a later person's reply, `done` (all earlier
+# requests' `do` items) or `done: <n or text>` (that item of the newest request before it). A closed
+# ticket's requests are all cleared. Unreadable items are left out; the audit flags them.
+def requests($now; $wide):
+  (($wide // []) | map({ key: .identifier, value: . }) | from_entries) as $by
+  | [ ($wide // [])[]
+      | select((other_repo | not) and is_open)
+      | . as $t
+      | ((.comments.nodes // []) | sort_by(.createdAt)) as $cs
+      | [ $cs[] | select(done_reply) ] as $replies
+      | [ $cs[] | select(agent_kind("**Agent: request**")) ] as $reqs
+      | [ $reqs[]
+      | . as $r
+      | ($r.createdAt | epoch) as $at
+      | ($r.body // "" | request_items) as $items
+      | [ $items[]
+          | select(.readable and (.ticked | not))
+          | . as $i
+          | select(
+              (if .kind == "label" then
+                 ($by[.target] // null) as $g
+                 | $g != null
+                   and (($g | [ (.labels.nodes // [])[].name ] | any(.[]; . == $i["label"] or . == "agent:working" or . == "agent:review"))
+                        or ($g | is_open | not))
+               elif .kind == "attend" then
+                 ($by[.target] // null) as $g
+                 | $g != null
+                   and ((($g | agent_label) == "agent:working" and ($g | claim) != null)
+                        or ($g | agent_label) == "agent:review"
+                        or ($g | is_open | not))
+               else
+                 any($replies[]; (.createdAt | epoch) > $at
+                   and (first_line | sub("^done:?\\s*"; ""; "i") | trim) as $a
+                   | if $a == "" then true
+                     else
+                       # `done: <n or text>` answers the newest request before the reply
+                       (.createdAt | epoch) as $rt
+                       | ([ $reqs[] | select((.createdAt | epoch) < $rt) ] | last | .createdAt) == $r.createdAt
+                         and (if $a | test("^[0-9]+$") then ($a | tonumber) == $i.n
+                              else $i.text | ascii_downcase | contains($a | ascii_downcase) end)
+                     end)
+               end) | not)
+          | { n, kind, target, label, action, reason, at: $r.createdAt } ] as $open
+      | select(($open | length) > 0)
+      | { at: $r.createdAt,
+          why: ($r.body | trim | split("\n")[0] | sub("^\\*\\*Agent: request\\*\\*\\s*"; "") | trim),
+          items: $open } ] as $groups
+      | select(($groups | length) > 0)
+      | { ticket: $t.identifier, title: ($t.title // null), at: $groups[-1].at, why: $groups[-1].why,
+          items: [ $groups[].items[] ] } ]
+  | sort_by(.at | epoch);
+
 # True for a merged ticket with a comment the agent hasn't answered: Done, the agent's work (a
 # PR-ready comment or agent:review), and the newest comment not the agent's and newer than the
 # merge, so a "merging" note or a gate answer before it is no pick. A first comment, a yes and a
@@ -796,7 +904,9 @@ def merged_comment:
   and (agent_label == "agent:review"
        or any((.comments.nodes // [])[]; agent_kind("**Agent: PR ready**")))
   and answered
-  and (((.comments.nodes // []) | sort_by(.createdAt) | last | .createdAt | epoch) > (.completedAt | epoch));
+  and (((.comments.nodes // []) | sort_by(.createdAt)) as $cs
+       | ($cs | last) as $c
+       | ($c.createdAt | epoch) > (.completedAt | epoch) and ($c | done_answer($cs) | not));
 
 # True for a merged ticket with checks left for the agent: Done within 14 days, unchecked items under
 # its PR-ready comment's "After the merge, the agent checks:", every hand-off ticked or dropped (a
@@ -1289,6 +1399,26 @@ def ticket_gaps($now; $watch):
       then gap($t; "unlabelled"; "\($t) has been ready to label for over a day";
                "Label \($t) agent:ready") else empty end ];
 
+# Request gaps of one ticket, read from the tree read: a request the desk cannot read, and an ask in prose
+def request_gaps:
+  .identifier as $t
+  | ((.comments.nodes // []) | sort_by(.createdAt)) as $cs
+  | ([ $cs[] | select(agent_kind("**Agent: request**")) ] | last) as $req
+  | ([ $cs[] | select(is_agent) ] | last) as $last
+  | (([ $cs[] | select(is_agent | not) | .createdAt | epoch ] | max) as $h
+     | $h != null and $last != null and $h > ($last.createdAt | epoch)) as $human_after
+  | [ if is_open and $req != null
+         and (($req.body // "" | request_items) as $i | ($i | length) == 0 or any($i[]; .readable | not))
+      then gap($t; "request-unread"; "\($t)'s request has no item the desk can read";
+               "Rewrite the request in the Requests: form the desk reads") else empty end,
+      if is_open and $last != null and ($human_after | not)
+         and ($last | agent_kind("**Agent: request**") or agent_kind("**Agent: needs input**")
+                      or agent_kind("**Agent needs input**") or agent_kind("**Agent: plan ready**")
+                      or agent_kind("**Agent: PR ready**") or agent_kind("**Agent: review addressed**") | not)
+         and ($last.body // "" | test("please (label|set|run|start|approve)|cdwr agent attend|attended session|label COD-[0-9]+ agent:"; "i"))
+      then gap($t; "request-in-prose"; "\($t) asks for something in prose, so the desk does not list it";
+               "Post the ask as an `**Agent: request**` comment") else empty end ];
+
 # --- Candidate rules: report-only gaps a later AI review judges; the wording says "check" ---
 
 # The rows of the description's table under a Status heading (`## Status`, `**Status**`, `Status:`):
@@ -1406,7 +1536,9 @@ def audit($now; $watch; $launch; $runnable; $wide):
                 | .title = ([ $issues[] | select(.identifier == $kt) | .title ][0] // null) ]
          else [] end
      end) as $guard
-  | ($gaps + $guard + $cand) | sort_by(.ticket | id_num);
+  # Request gaps read comments, so they run over the agent tickets and the wider read alike
+  | [ $u[] | select(other_repo | not) | (.title // null) as $title | request_gaps[] | .title = $title ] as $req
+  | ($gaps + $req + $guard + $cand) | sort_by(.ticket | id_num);
 def audit($now; $watch; $launch; $runnable): audit($now; $watch; $launch; $runnable; []);
 
 # --- Tree: every open COD ticket, with parents and sub-issues ---
