@@ -296,12 +296,12 @@ def body_line($prefix):
   | any(.[]; trim | sub("^[-*]\\s+"; "") | gsub("\\*\\*"; "") | trim | ascii_downcase | startswith($prefix));
 
 # The watch's own verdict on merging a PR by itself, from the pullRequest node it just read, the
-# ticket and the parsed hold list: { verdict, claimed, transient }. verdict is `ok <node id> <head
+# ticket, the parsed hold list and the capability diff ($caps, null when not read): { verdict, claimed, transient }. verdict is `ok <node id> <head
 # oid>` or why not. claimed is true when the PR-ready comment says it merges on its own: that is
 # the session's consent, never authority, so every rule is checked again here. transient is true
 # for a reason that settles by itself or has a notice of its own (pending checks, a conflict).
 # Once Håkan comments after the PR-ready comment the merge is his, even after review addressed.
-def merge_verdict($node; $holds; $rules):
+def merge_verdict($node; $holds; $rules; $caps):
   # The review gate stands where it did before the parked and PR-ready checks: mid-round it is not the reason
   desk_verdict("merge"; []) as $d
   | ruleset_gate($rules).verdict as $g
@@ -333,12 +333,18 @@ def merge_verdict($node; $holds; $rules):
      # GitHub gives a renamed file's new path only, so a move out of a held directory can't be seen
      elif any((.files.nodes // [])[]; .changeType == "RENAMED") then "a file was renamed, and GitHub doesn't give its old path"
      else (hold_matches($files; $holds) as $m
-           | if ($m | length) > 0 then merge_line($m) | sub("^Merge: held: "; "") else $d end)
+           | if ($m | length) > 0 then merge_line($m) | sub("^Merge: held: "; "")
+           # The capability diff (capabilities.sh) comes last, so a held path still names the hold path
+           elif $caps == null then "the capability diff was not read"
+           elif ($caps.widened | length) > 0 then
+             "widens the agent's capabilities: \($caps.widened[0])"
+             + (if ($caps.widened | length) > 1 then ", +\($caps.widened | length - 1) more" else "" end)
+           else $d end)
      end) as $v
   | { verdict: $v, claimed: $claimed,
       transient: (($v | startswith("ok ") | not)
                   # Review feedback is a session's pick, and Håkan knows his own comment
-                  and ($v | test("^(PR is |checks |GitHub has not checked|already in the merge queue|conflicts with main|[0-9]+ unresolved thread|too many review threads|Håkan commented|the ticket is parked|the ticket is not agent:review|main's branch rules were not read)"))) };
+                  and ($v | test("^(PR is |checks |GitHub has not checked|already in the merge queue|conflicts with main|[0-9]+ unresolved thread|too many review threads|Håkan commented|the ticket is parked|the ticket is not agent:review|main's branch rules were not read|the capability diff was not read)"))) };
 
 # --- The hold list and main's ruleset ---
 

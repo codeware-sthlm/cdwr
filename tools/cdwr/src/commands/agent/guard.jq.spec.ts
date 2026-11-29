@@ -39,8 +39,8 @@ describe('hold list', () => {
     matches([path], [{ glob, reason: '' }]).length === 1;
 
   describe('hold_globs', () => {
-    it('parses the real hold-paths.txt into 28 globs with reasons', () => {
-      expect(holds).toHaveLength(28);
+    it('parses the real hold-paths.txt into 30 globs with reasons', () => {
+      expect(holds).toHaveLength(30);
       expect(holds[0]).toEqual({
         glob: 'apps/cms/src/migrations/**',
         reason: 'one-way on tenant data'
@@ -275,6 +275,8 @@ describe('the hold list and main’s ruleset', () => {
     'libs/app-headless/feature/security/**',
     'libs/shared/util/csp/**',
     'packages/*-action/**',
+    'tools/cdwr/agent-queue/capabilities.jq',
+    'tools/cdwr/agent-queue/capabilities.sh',
     'tools/cdwr/agent-queue/force-push.sh',
     'tools/cdwr/agent-queue/gh-review.sh',
     'tools/cdwr/agent-queue/github-app.sh',
@@ -494,13 +496,15 @@ describe('merge_verdict', () => {
     },
     ...over
   });
+  const UNCHANGED = { widened: [], narrowed: [], unchanged: true };
   const verdict = (
     pr: Record<string, unknown> = prNode(),
     t: Record<string, unknown> = ticket(),
-    rules: unknown = []
+    rules: unknown = [],
+    caps: unknown = UNCHANGED
   ) =>
     run(
-      `merge_verdict(${JSON.stringify(t)}; ${JSON.stringify(holds)}; ${JSON.stringify(rules)})`,
+      `merge_verdict(${JSON.stringify(t)}; ${JSON.stringify(holds)}; ${JSON.stringify(rules)}; ${JSON.stringify(caps)})`,
       pr
     ) as {
       verdict: string;
@@ -515,6 +519,75 @@ describe('merge_verdict', () => {
       verdict: 'ok PR_node1 h1',
       claimed: true,
       transient: false
+    });
+  });
+
+  describe('the capability diff', () => {
+    it('holds for a lasting reason that names the first widened capability', () => {
+      expect(
+        verdict(prNode(), ticket(), [], {
+          widened: ['Bash(rm:*)'],
+          narrowed: [],
+          unchanged: false
+        })
+      ).toEqual({
+        verdict: "widens the agent's capabilities: Bash(rm:*)",
+        claimed: true,
+        transient: false
+      });
+    });
+
+    it('counts the rest after the first', () => {
+      expect(
+        verdict(prNode(), ticket(), [], {
+          widened: ['a', 'b', 'c'],
+          narrowed: [],
+          unchanged: false
+        }).verdict
+      ).toBe("widens the agent's capabilities: a, +2 more");
+    });
+
+    it('holds as transient while the diff is not read', () => {
+      expect(verdict(prNode(), ticket(), [], null)).toEqual({
+        verdict: 'the capability diff was not read',
+        claimed: true,
+        transient: true
+      });
+    });
+
+    it('passes a diff that only narrows, or does not change', () => {
+      const ok = {
+        verdict: 'ok PR_node1 h1',
+        claimed: true,
+        transient: false
+      };
+      expect(
+        verdict(prNode(), ticket(), [], {
+          widened: [],
+          narrowed: ['x'],
+          unchanged: false
+        })
+      ).toEqual(ok);
+      expect(verdict(prNode(), ticket(), [], UNCHANGED)).toEqual(ok);
+    });
+
+    it('reports a held path before the capability diff', () => {
+      const held = prNode({
+        files: {
+          pageInfo: { hasNextPage: false },
+          nodes: [{ path: 'libs/shared/util/csp/src/a.ts' }]
+        }
+      });
+      expect(
+        verdict(held, ticket(), [], {
+          widened: ['a'],
+          narrowed: [],
+          unchanged: false
+        }).verdict
+      ).toContain('libs/shared/util/csp/src/a.ts');
+      expect(verdict(held, ticket(), [], null).verdict).toContain(
+        'libs/shared/util/csp/src/a.ts'
+      );
     });
   });
 

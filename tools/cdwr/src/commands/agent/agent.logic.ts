@@ -152,6 +152,8 @@ export const QUEUE_FILES = [
   'notify.sh',
   'telemetry.sh',
   'deploy-gate.sh',
+  'capabilities.sh',
+  'capabilities.jq',
   'linear-tools.txt',
   'hold-paths.txt'
 ] as const;
@@ -172,6 +174,8 @@ export const byFile = <T>(
   'notify.sh': fn('notify.sh'),
   'telemetry.sh': fn('telemetry.sh'),
   'deploy-gate.sh': fn('deploy-gate.sh'),
+  'capabilities.sh': fn('capabilities.sh'),
+  'capabilities.jq': fn('capabilities.jq'),
   'linear-tools.txt': fn('linear-tools.txt'),
   'hold-paths.txt': fn('hold-paths.txt')
 });
