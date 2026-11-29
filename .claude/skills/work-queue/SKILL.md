@@ -51,6 +51,25 @@ and `tools/cdwr/agent-queue/session.sh ticket -` before going back to **What to 
 Run both markers on their own or chained with commands that succeed: a Bash call that exits
 non-zero ends in `PostToolUseFailure`, which the hook doesn't see, so nothing is recorded.
 
+### The GitHub identity
+
+A session pushes and opens PRs as the `codeware-agent` app, never as Håkan. An implement-only run
+gets the app's token from `implement.sh`; an attended session started by `cdwr agent attend` gets
+it from the `session-github.sh` SessionStart hook. Before each push or PR of an attended session,
+not only the first (a session resumed with a plain `claude -c` has lost the identity), check both
+in one Bash call:
+
+```sh
+printenv GIT_AUTHOR_NAME && gh api installation/repositories --jq '.repositories[].full_name'
+```
+
+The name must end in `[bot]` and the list must hold `codeware-sthlm/cdwr`; the endpoint answers
+only an installation token, so Håkan's login fails it. When either fails (the hook said at start
+that it had no token, or the session wasn't started by `cdwr agent attend`), push nothing and open
+no PR: post a needs-input gate (**How a gate asks**) with the reason, recommending a restart
+through `cdwr agent attend COD-n`. Never work around it: no unsetting `GH_TOKEN` or the git
+config, no `-c credential.helper`, no `gh auth token`.
+
 ## The queue rule
 
 The scheduler computes the same order as `queue_view` in `tools/cdwr/agent-queue/watch.jq` (the computed form of **What to take next** and **The limit**; `attended` is its first item) and sends it to the telemetry table `queue_state`, as the `Attended:` line and the queue view that the Agent Desk renders. A change to either is made in both.
