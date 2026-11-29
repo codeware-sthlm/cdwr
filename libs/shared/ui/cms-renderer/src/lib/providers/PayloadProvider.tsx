@@ -100,7 +100,10 @@ export type PayloadValue = {
    * Provide a tenant icon for a branded user experience.
    * This is used by components that render blocks with icons for tenants.
    *
-   * Pass the icon from the tenant configuration directly - no app-level modification needed.
+   * Pass the icon from the tenant configuration. `TenantIcon` renders an uploaded icon's
+   * `fileUrl` as it is, since the admin renders it too, outside this provider. So the
+   * cms site passes it through `siteUploadUrl` first, and an external client may make
+   * a relative one absolute on the cms host.
    * Set to `null` to suppress icon marks even when a block has it enabled.
    */
   iconConfig: TenantIconConfig | null;
@@ -165,7 +168,9 @@ export type PayloadValue = {
    * For an external client, e.g. the headless app, this is the fully qualified Payload CMS host.
    * For the cms app's own site, this is `''`: it serves both the frontend and the Payload API,
    * so the paths the renderer builds stay on whichever domain the visitor used.
-   * An absolute url from Payload, such as a media file's, is used as it is.
+   * An absolute upload url from Payload is on `serverURL`, the primary domain,
+   * so on the cms site it is cut to its path (`siteUploadUrl`) and loads from
+   * that domain too. On an external client it is used as it is.
    *
    * This is used e.g. to render media images properly.
    *

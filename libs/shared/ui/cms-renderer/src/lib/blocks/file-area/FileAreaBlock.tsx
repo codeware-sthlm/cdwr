@@ -1,5 +1,6 @@
 import { FileArea } from '@codeware/shared/ui/file-area';
 import type { FileAreaBlock as FileAreaBlockProps } from '@codeware/shared/util/payload-types';
+import { siteUploadUrl } from '@codeware/shared/util/payload-utils';
 
 import { usePayload } from '../../providers/PayloadProvider';
 
@@ -26,7 +27,7 @@ export const FileAreaBlock: React.FC<Props> = ({ files: filesFromProps }) => {
         name: filenameWithoutPrefix ?? filename ?? '',
         size: Number(filesize),
         mimeType: String(mimeType),
-        previewUrl: url?.startsWith('http') ? url : `${payloadUrl}${url}`
+        previewUrl: siteUploadUrl(url ?? '', payloadUrl)
       })
     );
 
