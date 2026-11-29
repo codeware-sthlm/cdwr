@@ -119,7 +119,7 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    dropped, and the merge is 15 minutes old. The limit never holds it. See **Merge checks**.
 9. **Clean up.** `pnpm cdwr agent worktree prune --dry-run`, then without `--dry-run` when it
    removes anything. It only removes ticket worktrees whose PR merged or closed and that
-   have nothing uncommitted. Clear `agent:working` or `agent:needs-input` from a Done or
+   have nothing uncommitted. Clear `agent:planned`, `agent:working` or `agent:needs-input` from a Done or
    Canceled ticket (`list_issues` with that label in those states; pass the full label list
    without it) and post `**Agent: label cleared**` naming the label. Skip a ticket that blocks
    an open issue with no agent label: `split_ready` needs the blocker's agent label before the
@@ -136,15 +136,21 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    parent auto-close stays off, so nothing else closes it.
 10. **The limit.** Count the open PRs (below). At or over the limit, no new ticket
     starts: go to **Nothing workable**.
-11. **A plan the agent approved** (`run now: COD-1 plan approved`): an unblocked `agent:ready`
-    ticket whose plan is not started and whose newest agent comment is `**Agent: plan approved**`
-    (a plan-only run wrote it). First read the comments newer than the approval: a human one is
+11. **An approved plan** (`run now: COD-1 plan approved`): an unblocked `agent:planned` ticket,
+    whoever wrote the plan. The label is Håkan's, or the queue's with its own
+    `**Agent: plan approved**` comment (`planned_by_app` in `watch.jq`); another app's label is
+    listed as refused, never offered. First read the comments newer than the label: a human one is
     an answer. Record it under **Decisions**; when it stops the plan or asks for a change you
-    can't make alone, swap `agent:ready` for `agent:needs-input` and ask as in **How a gate
-    asks**. An `**Agent` comment that keeps `agent:ready` leaves a plan nothing takes. Otherwise
-    claim as in **Per ticket** step 1 (`agent:working` replaces `agent:ready`) and go on to step 4.
+    can't make alone, swap `agent:planned` for `agent:needs-input` and ask as in **How a gate
+    asks**. Otherwise claim as in **Per ticket** step 1 (`agent:working` replaces
+    `agent:planned`). The description has no Status table: post
+    `**Agent: warning** agent:planned without a plan, planning first`, plan as in **Per ticket**
+    step 2 and approve as in step 3, then go on. Otherwise go on to step 4.
 12. **A broken Renovate PR** (`run now: PR 754 renovate`): see **Renovate PRs**.
-13. **A new `agent:ready` ticket** by the queue rule.
+13. **A new `agent:ready` ticket** by the queue rule. A ready ticket that already has a Status
+    table is never offered: when Håkan set the label on a plan not yet started whose report asks
+    nothing first, the scheduler swaps it for `agent:planned` (`promote_plans` in `run.sh`), and
+    any other is a `plan-unapproved` gap in the audit for him.
 
 Nothing matched: go to **Nothing workable**.
 
@@ -155,7 +161,7 @@ counts one, and so does each `agent:working` ticket parked on a wait (its PR rea
 within the hour). Nothing else does: plans waiting for approval, questions, merged tickets with
 unticked hand-offs, and sub-issues ready to label stay on Håkan's table (the queue view lists them)
 but never hold new work back. An approved plan held by an open blocker counts neither, and waits on
-that blocker rather than on Håkan. An untended broken Renovate PR and a `plan approved` pick are
+that blocker rather than on Håkan. An untended broken Renovate PR and an `agent:planned` ticket (a `plan approved` pick) are
 new work, held by the limit like an `agent:ready` ticket. Merge checks are never held.
 
 The next part of a split is a sub-issue with no agent label, not started, and every issue
@@ -201,7 +207,8 @@ fits in the 10-minute limit.
 
 | Label               | Meaning                                                                                                 | Set by                                                              |
 | ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `agent:ready`       | eligible                                                                                                | Håkan; the scheduler on a split's next part that asks nothing first |
+| `agent:ready`       | eligible: plan it                                                                                       | Håkan; the scheduler on a split's next part that asks nothing first |
+| `agent:planned`     | plan approved: implement it, whoever wrote the plan                                                     | Håkan; the agent with its `**Agent: plan approved**` comment        |
 | `agent:working`     | a session is on it; status In Progress                                                                  | agent, on claim                                                     |
 | `agent:needs-input` | blocked on Håkan; the question is the latest comment                                                    | agent                                                               |
 | `agent:review`      | PR open (the watch may merge it itself), or merged with hand-offs or a deploy hold left; In Review/Done | agent                                                               |
@@ -778,11 +785,14 @@ listed.
 
 1. Start and claim as usual. In **What to take next**, take only the steps before **The limit**,
    and a Renovate PR whose checks fail (`run now: PR 754 renovate`, the ticket-only path in
-   **Renovate PRs**), and a plan the agent approved (`run now: COD-1 plan approved`, **What to
+   **Renovate PRs**), and an `agent:planned` ticket (`run now: COD-1 plan approved`, **What to
    take next** step 11): never a new `agent:ready` ticket. A merged-ticket comment and merge
    checks are taken here too; they claim nothing and need no worktree, since they only write
    comments, tickets and the edited checklist. An unanswered `**Agent: plan ready**` stays a gate:
-   this mode never approves a plan itself, it implements one a plan-only run approved.
+   this mode never approves a plan itself, it implements one the label approved. An
+   `agent:planned` ticket without a plan is the one exception: the label approved the ticket, so
+   the run plans it (with the warning in step 11) and implements, unless the plan needs Håkan's
+   answer (**Per ticket** step 3).
 
    With a `key`, that work comes first, not `wait.sh --now`: the scheduler counts this run
    against the key, and the pick can name a ticket a live session holds. Run
@@ -881,9 +891,9 @@ push, and it shouldn't try.
 1. Take the first `agent:ready` ticket by the queue rule. Skip resuming: `agent:working`,
    answered `agent:needs-input`, review feedback and merged-ticket comments wait for an attended
    session, and the limit doesn't apply. Skip a ready ticket whose description already has a Status
-   table: it has its plan, which an implement-only run takes once approved (`plan approved`), and
-   the audit reports any other as `ready-planned`. The scheduler only launches a plan-only run
-   when a ready ticket without one exists.
+   table: the scheduler swaps it for `agent:planned` when Håkan's label approved it, and the
+   audit names any other. The scheduler only launches a plan-only run when a ready ticket without
+   one exists.
 2. Investigate with Read, Grep and Glob against the checked-out `origin/main`. There is no
    shell, so no git history; note in the plan where history would have helped. A plan that
    needs a new implement permission reads the installed `implement.sh` and `job.json` in the
@@ -907,8 +917,10 @@ push, and it shouldn't try.
    ends in `(unverified)`, since nothing here can run it; the implementing session checks it.
 5. Approve it as in **Per ticket** step 3. Approved: record it under **Decisions**, set
    `**Next:** plan approved, waiting for an implementing run`, post `**Agent: plan approved**`
-   with the decisions most worth checking and "Reply to stop it.", and keep `agent:ready`. That
-   comment must be the agent's newest, since `plan_approved` reads only it: the scheduler then
+   with the decisions most worth checking and "Reply to stop it.", then swap `agent:ready` for
+   `agent:planned` (`save_issue` with `removeLabels` and `addLabels`, never the full list, so a
+   label set since the read survives). The comment goes first: the queue takes its own
+   `agent:planned` only with an approval posted after the newest `agent:ready`. The scheduler then
    launches an implement-only run for the ticket. When the report asks first or a question only
    Håkan can answer is open: set `**Next:** waiting for plan approval`, post `**Agent: plan
 ready**` with the decisions and the questions as numbered options, and set
