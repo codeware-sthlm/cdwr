@@ -152,12 +152,12 @@ describe('run.sh', () => {
     );
   });
 
-  it('counts an offered ticket still agent:ready with a plan as planned', () => {
+  it('counts an offered ticket carrying agent:planned as planned', () => {
     const planned = SCRIPT.slice(SCRIPT.indexOf("read -r -d '' PLANNED"));
     expect(planned).toContain(
-      'labels: { some: { name: { in: ["agent:needs-input", "agent:ready"] } } }'
+      'labels: { some: { name: { in: ["agent:needs-input", "agent:planned"] } } }'
     );
-    expect(planned).toContain('(^|\\n)##\\\\s+plan\\\\s*(\\n|$)');
+    expect(planned).toContain('.name == "agent:planned"');
     expect(planned).toContain('record planned "$id"');
     expect(planned).toContain(
       'notice info plan "$id: plan approved, an implementing run follows"'
@@ -976,8 +976,8 @@ describe('run.sh without Linear documents', () => {
   // agent:ready with a comment, the apply list ticks its items in the PR-ready comment, and a drop
   // strikes an item there, answers a reply and clears agent:review. Nothing else. The last mutation
   // is GitHub's, the desk's merge (ENQUEUE).
-  it('holds exactly seven Linear mutations, each in its named query', () => {
-    expect(code.match(/mutation\b/gi)).toHaveLength(8);
+  it('holds exactly nine Linear mutations, each in its named query', () => {
+    expect(code.match(/mutation\b/gi)).toHaveLength(9);
     expect(gql('COMMENT_UPDATE')).toMatch(/^mutation\(/);
     expect(gql('COMMENT_UPDATE')).toContain('commentUpdate(');
     expect(code.match(/commentUpdate\b/g)).toHaveLength(3);
@@ -1001,14 +1001,15 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(8);
-    expect(code.match(/commentCreate\b/g)).toHaveLength(6);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(10);
+    expect(code.match(/commentCreate\b/g)).toHaveLength(7);
   });
 
   it.each([
     ['RELABEL', 'relabel_merged'],
     ['CLOSE_PARENT', 'close_parents'],
-    ['LABEL_PART', 'label_parts']
+    ['LABEL_PART', 'label_parts'],
+    ['PROMOTE_SWAP', 'promote_plans']
   ])('uses "$%s" only inside %s', (name, owner) => {
     const body = fn(owner);
     expect(body).toContain(`linear "$${name}" "$vars"`);
@@ -1038,19 +1039,20 @@ describe('run.sh without Linear documents', () => {
     expect(code.match(/\bdrop_pass "/g)).toHaveLength(1);
   });
 
-  it('uses "$CLOSE_COMMENT" only inside close_parents and label_parts', () => {
-    for (const owner of ['close_parents', 'label_parts']) {
+  it('uses "$CLOSE_COMMENT" only inside close_parents, label_parts and promote_plans', () => {
+    const owners = ['close_parents', 'label_parts', 'promote_plans'];
+    for (const owner of owners) {
       expect(fn(owner)).toContain('linear "$CLOSE_COMMENT" "$vars"');
     }
-    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(4);
+    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(5);
     expect(
-      code.replace(fn('close_parents'), '').replace(fn('label_parts'), '')
+      owners.reduce((rest, owner) => rest.replace(fn(owner), ''), code)
     ).not.toContain('$CLOSE_COMMENT');
   });
 
   it('closes parents then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{/
+      /if ! \$check; then\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -2454,6 +2456,151 @@ describe('run.sh label_parts', () => {
     );
     expect(result.stdout).toContain('rc=0');
     expect(read('calls')).toBe('');
+  });
+});
+
+describe('run.sh promote_plans', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const source = SCRIPT.slice(
+    SCRIPT.indexOf("read -r -d '' PROMOTE <<"),
+    SCRIPT.indexOf('\n}\n', SCRIPT.indexOf('promote_plans() {')) + 3
+  );
+  requireTools('zsh', 'jq');
+  let root: string;
+
+  const HAKAN = { id: 'hakan-id', app: false };
+  const ticket = (comments: unknown[] = []) => ({
+    data: {
+      issues: {
+        nodes: [
+          {
+            id: 'uuid-7',
+            identifier: 'COD-7',
+            description:
+              '## Status\n\n| Step | What | Status |\n| --- | --- | --- |\n| 1 | Do it | Planned |\n',
+            team: { key: 'COD' },
+            state: { type: 'backlog' },
+            labels: { nodes: [{ name: 'agent:ready' }] },
+            comments: { nodes: comments },
+            history: {
+              nodes: [
+                {
+                  createdAt: '2026-11-29T10:00:00Z',
+                  actor: HAKAN,
+                  addedLabels: [{ name: 'agent:ready' }]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      ready: { nodes: [{ id: 'lbl-ready', team: { key: 'COD' } }] },
+      planned: { nodes: [{ id: 'lbl-planned', team: { key: 'COD' } }] }
+    }
+  });
+  const approval = {
+    body: '**Agent: plan approved** agent:ready on a written plan counts as approval. An implementing run takes it next.',
+    createdAt: '2026-11-29T10:00:30Z',
+    user: { id: 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841', app: true }
+  };
+
+  // Runs promote_plans with a fake Linear; `comment` and `update` are what those mutations answer
+  const run = (
+    comments: unknown[],
+    update: unknown = { data: { issueUpdate: { success: true } } },
+    comment: unknown = { data: { commentCreate: { success: true } } }
+  ) => {
+    writeFileSync(join(root, 'issues.json'), JSON.stringify(ticket(comments)));
+    writeFileSync(join(root, 'update.json'), JSON.stringify(update));
+    writeFileSync(join(root, 'comment.json'), JSON.stringify(comment));
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; check=false`,
+      `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+      `record() { print -r -- "$*" >> "$ROOT/records"; }`,
+      `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
+      `watch() { jq -L "${DIR}" "$@"; }`,
+      'watch_err() { :; }',
+      PAGE_CHECK,
+      'linear() {',
+      '  case "$1" in',
+      '    *issueUpdate*) print -r -- "swap $2" >> "$ROOT/calls"; cat "$ROOT/update.json" ;;',
+      '    *commentCreate*) print -r -- "comment $2" >> "$ROOT/calls"; cat "$ROOT/comment.json" ;;',
+      '    *) cat "$ROOT/issues.json" ;;',
+      '  esac',
+      '}',
+      SCRIPT.slice(
+        SCRIPT.indexOf("read -r -d '' CLOSE_COMMENT"),
+        SCRIPT.indexOf(
+          'GQL\n',
+          SCRIPT.indexOf("read -r -d '' CLOSE_COMMENT") + 40
+        ) + 4
+      ),
+      source,
+      'promote_plans; print -r -- "rc=$?"'
+    ].join('\n');
+    return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+  };
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const SWAP = `swap ${JSON.stringify({ id: 'uuid-7', ready: 'lbl-ready', planned: 'lbl-planned' })}`;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'promote-plans-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('is found in run.sh', () => {
+    expect(source).toContain('promote_plans() {');
+    expect(source).toContain(
+      'removedLabelIds: [$ready], addedLabelIds: [$planned]'
+    );
+  });
+
+  it('posts the approval comment, then swaps the labels', () => {
+    const result = run([]);
+    expect(result.stdout).toContain('rc=0');
+    const calls = read('calls').trim().split('\n');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatch(
+      /^comment \{"id":"uuid-7","body":"\*\*Agent: plan approved\*\*/
+    );
+    expect(calls[1]).toBe(SWAP);
+    expect(read('records')).toBe(
+      'promoted COD-7 agent:ready on a written plan\n'
+    );
+    expect(read('notices')).toBe(
+      'info plan COD-7: agent:ready on a written plan, promoted to agent:planned\n'
+    );
+  });
+
+  it('only swaps when the comment already landed', () => {
+    const result = run([approval]);
+    expect(result.stdout).toContain('rc=0');
+    expect(read('calls').trim()).toBe(SWAP);
+    expect(read('records')).toBe(
+      'promoted COD-7 agent:ready on a written plan\n'
+    );
+  });
+
+  it('skips the swap when the comment fails', () => {
+    const result = run([], undefined, { errors: [{ message: 'nope' }] });
+    expect(result.stdout).toContain('rc=0');
+    expect(read('calls')).not.toContain('swap');
+    expect(read('records')).toBe(
+      'warn COD-7 promote: approval comment failed\n'
+    );
+    expect(read('notes')).toContain(
+      'warn: promote: COD-7 comment failed ("nope")'
+    );
+    expect(read('notices')).toBe('');
+  });
+
+  it('only warns when the swap fails', () => {
+    const result = run([approval], { errors: [{ message: 'nope' }] });
+    expect(result.stdout).toContain('rc=0');
+    expect(read('records')).toBe('warn COD-7 promote: label swap failed\n');
+    expect(read('notes')).toContain('warn: promote: COD-7 failed ("nope")');
+    expect(read('notices')).toBe('');
   });
 });
 
