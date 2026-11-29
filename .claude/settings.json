@@ -33,6 +33,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/cdwr/agent-queue/session-github.sh start",
+            "timeout": 70
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -88,6 +98,11 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/tools/cdwr/agent-queue/session-hook.sh",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/tools/cdwr/agent-queue/session-github.sh end",
             "timeout": 10
           }
         ]
