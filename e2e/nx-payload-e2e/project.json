@@ -14,13 +14,16 @@
       },
       "configurations": {
         "docker": {
-          "testPathPatterns": ["\\.docker\\.spec", "\\.ui\\.spec"]
+          "testPathPatterns": ["\\.docker\\.spec"]
         },
         "main": {
           "testPathPatterns": ["\\.main\\.spec"]
         },
         "quick": {
           "testPathPatterns": ["\\.quick\\.spec"]
+        },
+        "ui": {
+          "testPathPatterns": ["\\.ui\\.spec"]
         }
       }
     }
