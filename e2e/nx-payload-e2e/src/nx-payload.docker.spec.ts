@@ -1,3 +1,5 @@
+import { execSync } from 'child_process';
+
 import {
   type CreateNxWorkspaceProject,
   ensureCleanupDockerContainers,
@@ -61,6 +63,30 @@ describe('Test docker targets', () => {
 
     expect(error).toBeNull();
   });
+
+  it.each(['postgres', 'mongodb'])(
+    'should start the %s database container',
+    (database) => {
+      const containerName = `${database}-${project.appName}`;
+
+      // A container left by a killed run would make the case pass vacuously
+      execSync(`docker rm -f ${containerName}`, { stdio: 'ignore' });
+
+      try {
+        // The target returns once the database answers
+        const startLog = runNxCommand(`dx:${database} ${project.appName}`);
+        expect(startLog).toContain(`Successfully ran target dx:${database}`);
+
+        const running = execSync(
+          `docker ps -q -f name=^${containerName}$`
+        ).toString();
+        expect(running.trim()).not.toBe('');
+      } finally {
+        // Free the port for the next case
+        execSync(`docker rm -f ${containerName}`, { stdio: 'ignore' });
+      }
+    }
+  );
 
   it('should start application and detect admin page', async () => {
     const startLog = runNxCommand(`dx:start ${project.appName}`);
