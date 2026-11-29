@@ -2961,11 +2961,16 @@ describe('run.sh pr_capabilities', () => {
   requireTools('zsh', 'jq');
   const OID = 'a'.repeat(40);
   const OK = '{"widened":["x"],"narrowed":[],"unchanged":false}';
+  const BASE = 'c'.repeat(40);
   let root: string;
 
   // A fake git and an installed capabilities.sh; `git` calls and the script's arguments are logged.
   // fetch-fail, head (the oid the PR ref resolves to) and script-out/script-fail steer them.
-  const run = (oid = OID, jq: string | null = 'def cap_diff: 1;') => {
+  const run = (
+    oid = OID,
+    jq: string | null = 'def cap_diff: 1;',
+    base = BASE
+  ) => {
     mkdirSync(join(root, 'w'), { recursive: true });
     writeFileSync(
       join(root, 'w', 'capabilities.sh'),
@@ -2979,14 +2984,14 @@ describe('run.sh pr_capabilities', () => {
     );
     if (jq) writeFileSync(join(root, 'w', 'capabilities.jq'), jq);
     const script = [
-      `ROOT="${root}"; HOME_DIR="${root}"; WATCH_DIR="${root}/w"; REPO="${root}/repo"`,
+      `ROOT="${root}"; HOME_DIR="${root}"; WATCH_DIR="${root}/w"; REPO="${root}/repo"; BASE="${base}"`,
       `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
       `git() {
         print -r -- "$*" >> "$ROOT/git-calls"
         case "$3" in
           fetch) [[ -f "$ROOT/fetch-fail" ]] && return 1; return 0 ;;
           rev-parse) cat "$ROOT/head" ;;
-          merge-base) print -r -- basebase ;;
+          merge-base) print -r -- "$BASE" ;;
           update-ref) return 0 ;;
         esac
       }`,
@@ -3006,7 +3011,7 @@ describe('run.sh pr_capabilities', () => {
       .update(read('w/capabilities.sh') + read('w/capabilities.jq'))
       .digest('hex')
       .slice(0, 12);
-  const cached = () => `caps/754-${OID}-${hashOf()}.json`;
+  const cached = (base = BASE) => `caps/754-${OID}-${base}-${hashOf()}.json`;
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'pr-caps-'));
@@ -3018,7 +3023,7 @@ describe('run.sh pr_capabilities', () => {
   it('runs the installed script on the merge base and the head, and caches the answer per head', () => {
     const result = run();
     expect(result.stdout).toBe(`${OK}\nrc=0\n`);
-    expect(read('script-calls')).toBe(`-C ${root}/repo basebase ${OID}\n`);
+    expect(read('script-calls')).toBe(`-C ${root}/repo ${BASE} ${OID}\n`);
     expect(read('git-calls')).toContain(
       `fetch -q origin main +refs/pull/754/head:refs/cdwr/pr/754`
     );
@@ -3026,14 +3031,43 @@ describe('run.sh pr_capabilities', () => {
     expect(read('notes')).toBe('');
   });
 
-  it('answers from the cache without fetching or running the script', () => {
+  it('answers from the cache without running the script, after fetching main for the base', () => {
     run();
     for (const log of ['git-calls', 'script-calls'])
       writeFileSync(join(root, log), '');
     const result = run();
     expect(result.stdout).toBe(`${OK}\nrc=0\n`);
-    expect(read('git-calls')).toBe('');
+    expect(read('git-calls')).toContain('fetch -q origin main');
     expect(read('script-calls')).toBe('');
+  });
+
+  it('reads again for another merge base, under a key of its own', () => {
+    run();
+    writeFileSync(join(root, 'script-calls'), '');
+    const other = 'd'.repeat(40);
+    const result = run(OID, 'def cap_diff: 1;', other);
+    expect(result.stdout).toBe(`${OK}\nrc=0\n`);
+    expect(read('script-calls')).toBe(`-C ${root}/repo ${other} ${OID}\n`);
+    expect(read(cached())).toBe(`${OK}\n`);
+    expect(read(cached(other))).toBe(`${OK}\n`);
+  });
+
+  it.each([
+    [
+      'widened holds a number',
+      '{"widened":[1],"narrowed":[],"unchanged":false}'
+    ],
+    ['narrowed is missing', '{"widened":[],"unchanged":true}'],
+    ['unchanged is a string', '{"widened":[],"narrowed":[],"unchanged":"yes"}'],
+    ['it is an array', '[]']
+  ])('does not trust a cached answer when %s', (_, bad) => {
+    run();
+    writeFileSync(join(root, cached()), `${bad}\n`);
+    writeFileSync(join(root, 'script-calls'), '');
+    const result = run();
+    expect(result.stdout).toBe(`${OK}\nrc=0\n`);
+    expect(read('script-calls')).not.toBe('');
+    expect(read(cached())).toBe(`${OK}\n`);
   });
 
   it('reads again when the installed capabilities.jq changed, under a key of its own', () => {
@@ -3068,6 +3102,19 @@ describe('run.sh pr_capabilities', () => {
       () => writeFileSync(join(root, 'script-out'), '{"widened":"x"}')
     ],
     [
+      'the script prints a shape that is not the whole diff',
+      () =>
+        writeFileSync(
+          join(root, 'script-out'),
+          '{"widened":[1],"narrowed":[],"unchanged":false}'
+        )
+    ],
+    [
+      'the script leaves out unchanged',
+      () =>
+        writeFileSync(join(root, 'script-out'), '{"widened":[],"narrowed":[]}')
+    ],
+    [
       'the script prints nothing',
       () => writeFileSync(join(root, 'script-out'), '')
     ]
@@ -3078,9 +3125,7 @@ describe('run.sh pr_capabilities', () => {
     expect(read('notes')).toBe(
       'warn: watch: capability diff of PR #754 not read\n'
     );
-    expect(existsSync(join(root, 'caps', `754-${OID}-${hashOf()}.json`))).toBe(
-      false
-    );
+    expect(existsSync(join(root, cached()))).toBe(false);
   });
 
   it('reads nothing for an oid that is not a full commit hash', () => {

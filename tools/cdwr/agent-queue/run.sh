@@ -1450,30 +1450,35 @@ read_rules() {
 pr_capabilities() {
   setopt local_options no_err_exit
   local pr="$1" oid="$2" dir="$HOME_DIR/caps" ref="refs/cdwr/pr/$1" file got base out hash=""
+  # The one shape that counts, for a cached answer and a fresh one alike
+  local shape='type == "object" and (.widened | type == "array" and all(type == "string"))
+    and (.narrowed | type == "array" and all(type == "string")) and (.unchanged | type == "boolean")'
   if [[ -r "$WATCH_DIR/capabilities.sh" && -r "$WATCH_DIR/capabilities.jq" ]]; then
     hash="$(cat "$WATCH_DIR/capabilities.sh" "$WATCH_DIR/capabilities.jq" 2>/dev/null |
       { shasum -a 256 2>/dev/null || sha256sum 2>/dev/null; } | cut -c1-12)"
     [[ "$hash" =~ '^[0-9a-f]{12}$' ]] || hash=""
   fi
-  file="$dir/$pr-$oid-$hash.json"
   if [[ "$oid" =~ '^[0-9a-f]{40}$' ]]; then
-    if [[ -n "$hash" && -r "$file" ]] && jq -e 'type == "object" and (.widened | type == "array")' "$file" >/dev/null 2>&1; then
-      cat "$file"
-      return 0
-    fi
     mkdir -p "$dir" 2>/dev/null
     find "$dir" -name '*.json' -mtime +14 -delete 2>/dev/null
-    # The head lands in a ref of its own so the oid GitHub reported can be checked against it
+    # The head lands in a ref of its own so the oid GitHub reported can be checked against it. The
+    # answer depends on the merge base, so the fetch of main comes before the cache is read.
     if git -C "$REPO" fetch -q origin main "+refs/pull/$pr/head:$ref" 2>/dev/null; then
       got="$(git -C "$REPO" rev-parse -q --verify "$ref^{commit}" 2>/dev/null)"
       git -C "$REPO" update-ref -d "$ref" 2>/dev/null
       if [[ -n "$got" && "$got" == "$oid" ]] &&
-        base="$(git -C "$REPO" merge-base origin/main "$oid" 2>/dev/null)" && [[ -n "$base" ]] &&
-        out="$("$WATCH_DIR/capabilities.sh" -C "$REPO" "$base" "$oid" 2>/dev/null)" &&
-        out="$(jq -ce 'select(type == "object" and (.widened | type == "array"))' <<<"$out" 2>/dev/null)" && [[ -n "$out" ]]; then
-        [[ -n "$hash" ]] && print -r -- "$out" > "$file.tmp" && mv "$file.tmp" "$file"
-        print -r -- "$out"
-        return 0
+        base="$(git -C "$REPO" merge-base origin/main "$oid" 2>/dev/null)" && [[ "$base" =~ '^[0-9a-f]{40}$' ]]; then
+        file="$dir/$pr-$oid-$base-$hash.json"
+        if [[ -n "$hash" && -r "$file" ]] && jq -e "$shape" "$file" >/dev/null 2>&1; then
+          cat "$file"
+          return 0
+        fi
+        if out="$("$WATCH_DIR/capabilities.sh" -C "$REPO" "$base" "$oid" 2>/dev/null)" &&
+          out="$(jq -ce "select($shape)" <<<"$out" 2>/dev/null)" && [[ -n "$out" ]]; then
+          [[ -n "$hash" ]] && print -r -- "$out" > "$file.tmp" && mv "$file.tmp" "$file"
+          print -r -- "$out"
+          return 0
+        fi
       fi
     fi
   fi
