@@ -11,7 +11,8 @@ import type { Media } from '@codeware/shared/util/payload-types';
  * these examples and nothing else, so clearing the demo tenant's stock never
  * disturbs the gallery.
  *
- * Absolute on purpose: `ImageBlock` passes an `http` url straight through,
+ * Absolute on purpose: `ImageBlock` passes an `http` url off Payload's file
+ * routes straight through,
  * which is what lets the same example render in Storybook, in Chromatic and on
  * a tenant site without any of them serving the files locally.
  *

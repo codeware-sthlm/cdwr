@@ -1,13 +1,14 @@
 import type { Size } from '@codeware/shared/ui/image';
 import type { Media, StockMedia } from '@codeware/shared/util/payload-types';
+import { siteUploadUrl } from '@codeware/shared/util/payload-utils';
 
 /**
- * Turns a media document into what the shared `Image` takes: an absolute `src`
- * and the responsive sizes, each with its own absolute url.
+ * Turns a media document into what the shared `Image` takes: a `src` and the
+ * responsive sizes, each with its own url.
  *
- * An `http` url is passed through untouched, which is what lets the gallery's
- * examples point at remote storage while uploads resolve against the Payload
- * origin.
+ * Each url goes through `siteUploadUrl`: on the cms site a Payload file url
+ * loads from the visitor's own origin, while a remote url, such as the
+ * gallery's examples on remote storage, keeps its own.
  */
 export function resolveImageSources(
   media: Media | StockMedia,
@@ -15,7 +16,7 @@ export function resolveImageSources(
 ): { src: string; sizes: Array<Size> } {
   const { sizes = {}, url = '' } = media;
 
-  const src = url?.startsWith('http') ? url : `${payloadUrl}${url}`;
+  const src = siteUploadUrl(url ?? '', payloadUrl);
   const mediaSizes = Object.values(sizes ?? {});
 
   // Convert media sizes to responsive image sizes
@@ -26,9 +27,7 @@ export function resolveImageSources(
       return acc;
     }
     const size = {
-      src: mediaSize.url?.startsWith('http')
-        ? mediaSize.url
-        : `${payloadUrl}${mediaSize.url}`,
+      src: siteUploadUrl(mediaSize.url, payloadUrl),
       width: mediaSize.width ?? undefined,
       mimeType: mediaSize.mimeType ?? undefined,
       ignoreMedia: false
