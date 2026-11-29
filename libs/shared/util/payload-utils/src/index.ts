@@ -47,6 +47,7 @@ export {
   sitemapEntries
 } from './lib/site-crawl';
 export { sitePath, type SiteCollection } from './lib/site-path';
+export { siteUploadUrl } from './lib/site-upload-url';
 export {
   type DocData,
   type LandingDoc,
