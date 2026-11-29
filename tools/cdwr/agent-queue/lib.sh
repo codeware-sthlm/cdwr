@@ -322,7 +322,8 @@ query {
     state: { type: { eq: "canceled" } }
     updatedAt: { gt: "-P14D" }
   }) { ...queued }
-  # Only what watch.jq `to_label` and `asks_first` read: the description, but no comments
+  # Only what watch.jq `to_label` and `asks_first` read: the description, and the parent's comments,
+  # history and labels for parent approval
   subissues: issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
     parent: { null: false }
@@ -330,8 +331,12 @@ query {
   }) {
     pageInfo { hasNextPage }
     nodes {
-      identifier title priority createdAt description
-      parent { identifier title state { type } }
+      identifier title priority createdAt description creator { id }
+      parent {
+        identifier title state { type } labels { nodes { name } }
+        comments(first: 50, orderBy: createdAt) { pageInfo { hasNextPage } nodes { body createdAt user { id app } } }
+        history(first: 50) { pageInfo { hasNextPage } nodes { createdAt actor { id app } addedLabels { name } } }
+      }
       state { type }
       labels(first: 20) { nodes { name } }
       inverseRelations(first: 20) {

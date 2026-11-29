@@ -2074,6 +2074,25 @@ describe('run.sh page_check', () => {
     );
   });
 
+  it('gives each part and the subissues alias the parent data the plan check reads', () => {
+    const start = SCRIPT.indexOf("read -r -d '' PARTS");
+    const parts = SCRIPT.slice(start, SCRIPT.indexOf('\nGQL\n', start));
+    const attended = LIB.slice(
+      LIB.indexOf('subissues: issues('),
+      LIB.indexOf('\n}\nfragment queued')
+    );
+    for (const query of [parts, attended]) {
+      expect(query).toContain('creator { id }');
+      expect(query).toContain('labels { nodes { name } }');
+      expect(query).toContain(
+        'comments(first: 50, orderBy: createdAt) { pageInfo { hasNextPage } nodes { body createdAt user { id app } } }'
+      );
+      expect(query).toContain(
+        'history(first: 50) { pageInfo { hasNextPage } nodes { createdAt actor { id app } addedLabels { name } } }'
+      );
+    }
+  });
+
   it('keeps MERGED_QUERY the merged alias of the attended query', () => {
     const heredoc = (name: string) => {
       const start = LIB.indexOf(`read -r -d '' ${name}`);
@@ -2278,7 +2297,8 @@ describe('run.sh label_parts', () => {
   const part = (
     description: string,
     comments: unknown[] = [],
-    labels: Array<{ name: string }> = []
+    labels: Array<{ name: string }> = [],
+    over: Record<string, unknown> = {}
   ) => ({
     data: {
       issues: {
@@ -2305,7 +2325,8 @@ describe('run.sh label_parts', () => {
                 }
               ],
               pageInfo: { hasNextPage: false }
-            }
+            },
+            ...over
           }
         ]
       },
@@ -2318,11 +2339,12 @@ describe('run.sh label_parts', () => {
     update: unknown,
     description = '## Report\n\nDone.',
     comments: unknown[] = [],
-    labels: Array<{ name: string }> = []
+    labels: Array<{ name: string }> = [],
+    over: Record<string, unknown> = {}
   ) => {
     writeFileSync(
       join(root, 'parts.json'),
-      JSON.stringify(part(description, comments, labels))
+      JSON.stringify(part(description, comments, labels, over))
     );
     writeFileSync(join(root, 'update.json'), JSON.stringify(update));
     const script = [
@@ -2381,6 +2403,44 @@ describe('run.sh label_parts', () => {
       'info scheduler COD-102 labelled agent:ready: every blocker is closed\n'
     );
     expect(read('labelled-parts')).toBe('COD-102\n');
+  });
+
+  it('labels a part with no blockers, naming the approved split', () => {
+    const agent = 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841';
+    const result = run(
+      { data: { issueUpdate: { success: true } } },
+      undefined,
+      [],
+      [],
+      {
+        creator: { id: agent },
+        createdAt: '2026-11-01T00:10:00Z',
+        inverseRelations: { nodes: [], pageInfo: { hasNextPage: false } },
+        parent: {
+          identifier: 'COD-100',
+          state: { type: 'started' },
+          comments: {
+            nodes: [
+              {
+                body: '**Agent: plan approved** ok',
+                createdAt: '2026-11-01T00:00:00Z',
+                user: { id: agent, app: true }
+              }
+            ]
+          }
+        }
+      }
+    );
+    expect(result.stdout).toContain('rc=0');
+    expect(read('calls').trim().split('\n')[1]).toBe(
+      `comment ${JSON.stringify({ id: 'uuid-102', body: "**Agent: labelled ready** COD-100's split is approved and nothing blocks this part." })}`
+    );
+    expect(read('records')).toBe(
+      "labelled COD-102 COD-100's split is approved\n"
+    );
+    expect(read('notices')).toBe(
+      "info scheduler COD-102 labelled agent:ready: COD-100's split is approved\n"
+    );
   });
 
   it('leaves a part it labelled before alone', () => {
