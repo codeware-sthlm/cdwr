@@ -12,11 +12,12 @@ import {
 } from '../../../utils/versions';
 
 /**
- * The Nx plugins this plugin builds on, its `@nx/*` peers.
+ * The Nx packages this plugin builds on: its `@nx/*` peers and `@nx/devkit`.
  *
- * Left to the package manager they install as peers at whatever is newest in
- * the range, which can run ahead of the workspace's own nx, and a newer
- * `@nx/js` on an older nx crashes the application generator.
+ * Left to the package manager they install at whatever is newest in the
+ * range, which can run ahead of the workspace's own nx, and a newer `@nx/js`
+ * on an older nx crashes the application generator. Pinning `@nx/devkit` at
+ * the root also lets the plugin's own devkit dependency dedupe onto it.
  */
 export const nxPeers = [
   '@nx/devkit',

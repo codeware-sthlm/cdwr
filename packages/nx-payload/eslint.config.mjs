@@ -10,12 +10,7 @@ export default [
     rules: {}
   },
   {
-    files: [
-      './package.json',
-      './executors.json',
-      './generators.json',
-      './migrations.json'
-    ],
+    files: ['./package.json', './generators.json', './migrations.json'],
     rules: { '@nx/nx-plugin-checks': 'error' },
     languageOptions: {
       parser: jsoncParser

@@ -73,11 +73,15 @@ describe('init', () => {
     }
   });
 
-  it('should align every @nx peer the plugin declares', () => {
-    const { peerDependencies = {} } = readJsonFile<PackageJson>(
-      join(__dirname, '..', '..', '..', 'package.json')
-    );
-    const declared = Object.keys(peerDependencies)
+  it('should align every @nx package the plugin declares', () => {
+    const { dependencies = {}, peerDependencies = {} } =
+      readJsonFile<PackageJson>(
+        join(__dirname, '..', '..', '..', 'package.json')
+      );
+    const declared = [
+      ...Object.keys(dependencies),
+      ...Object.keys(peerDependencies)
+    ]
       .filter((name) => name.startsWith('@nx/'))
       .sort();
 
