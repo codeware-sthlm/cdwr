@@ -4131,7 +4131,7 @@ describe('run.sh audit', () => {
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
 
-  it('adds the audit and the tree to the view, and keeps the view when they fail', () => {
+  it('adds the audit, the tree and the requests to the view, and keeps the view when they fail', () => {
     expect(SCRIPT).toContain(
       'audit($now; $watch; $launch; $runnable; $wide[0])'
     );
@@ -4139,7 +4139,13 @@ describe('run.sh audit', () => {
     expect(SCRIPT).toContain(
       'warn: audit: watch.jq failed$carried$(watch_err)'
     );
+    expect(SCRIPT).toContain('requests($now; ($a + [ $wide[0][]');
+    expect(SCRIPT).toContain('{ audit: $a[0], tree: $t[0] }');
+    expect(SCRIPT).toContain('{ audit, tree }');
     expect(SCRIPT).toContain('kept the previous audit and tree');
+    expect(SCRIPT).toContain('{ requests: $r[0] }');
+    expect(SCRIPT).toContain('{ requests: ($p[0].requests // []) }');
+    expect(SCRIPT).toContain('warn: requests: watch.jq failed$(watch_err)');
     expect(SCRIPT).toContain('audit_notices "$queue_view"');
   });
 
