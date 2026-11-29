@@ -39,8 +39,8 @@ describe('hold list', () => {
     matches([path], [{ glob, reason: '' }]).length === 1;
 
   describe('hold_globs', () => {
-    it('parses the real hold-paths.txt into 31 globs with reasons', () => {
-      expect(holds).toHaveLength(31);
+    it('parses the real hold-paths.txt into 32 globs with reasons', () => {
+      expect(holds).toHaveLength(32);
       expect(holds[0]).toEqual({
         glob: 'apps/cms/src/migrations/**',
         reason: 'one-way on tenant data'
@@ -287,6 +287,7 @@ describe('the hold list and main’s ruleset', () => {
     'tools/cdwr/agent-queue/lib.sh',
     'tools/cdwr/agent-queue/linear-tools.txt',
     'tools/cdwr/agent-queue/linear-upload.sh',
+    'tools/cdwr/agent-queue/session-github.sh',
     'tools/cdwr/agent-queue/session-hook.sh',
     'tools/cdwr/agent-queue/session-start.sh',
     'tools/cdwr/agent-queue/supabase/functions/**',
