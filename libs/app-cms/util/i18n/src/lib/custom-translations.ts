@@ -1929,7 +1929,7 @@ Språk som stöds: {{locales}}`,
       propNameInvalid:
         'Börja med en liten bokstav och använd bara bokstäver och siffror, t.ex. "knappText".',
       propNameDuplicate:
-        'Varje indata behöver ett eget namn. Upprepade: {{names}}.',
+        'Varje indatafält behöver ett eget namn. Upprepade: {{names}}.',
       propsNotObject: 'Indata måste vara ett JSON-objekt.',
       propsRequiredMissing: 'Fyll i obligatorisk indata: {{names}}.',
       themeNameBuiltIn:
