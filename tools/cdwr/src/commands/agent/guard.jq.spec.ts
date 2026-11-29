@@ -39,15 +39,15 @@ describe('hold list', () => {
     matches([path], [{ glob, reason: '' }]).length === 1;
 
   describe('hold_globs', () => {
-    it('parses the real hold-paths.txt into 27 globs with reasons', () => {
-      expect(holds).toHaveLength(27);
+    it('parses the real hold-paths.txt into 28 globs with reasons', () => {
+      expect(holds).toHaveLength(28);
       expect(holds[0]).toEqual({
         glob: 'apps/cms/src/migrations/**',
         reason: 'one-way on tenant data'
       });
       expect(holds.at(-1)).toEqual({
-        glob: '.claude/hooks/**',
-        reason: "kernel: the sessions' hooks"
+        glob: '.mcp.json',
+        reason: 'kernel: the MCP servers every session runs'
       });
       expect(holds.every((h) => h.reason !== '')).toBe(true);
     });
@@ -237,15 +237,15 @@ describe('hold list', () => {
   });
 });
 
-describe('the kernel and main’s ruleset', () => {
+describe('the hold list and main’s ruleset', () => {
   const HOLD_TEXT = readFileSync(`${DIR}/hold-paths.txt`, 'utf8');
   const ROOT = fileURLToPath(new URL('../../../../..', import.meta.url));
   const holds = run('hold_globs', HOLD_TEXT) as Array<{
     glob: string;
     reason: string;
   }>;
-  const kernel = (list: unknown) =>
-    run(`kernel_globs(${JSON.stringify(list)})`) as string[];
+  const globs = (list: unknown) =>
+    run(`ruleset_globs(${JSON.stringify(list)})`) as string[];
   const drift = (rules: unknown, list: unknown = holds) =>
     run(`ruleset_drift(${JSON.stringify(rules)}; ${JSON.stringify(list)})`);
   const rule = (...patterns: string[]) => ({
@@ -258,12 +258,22 @@ describe('the kernel and main’s ruleset', () => {
     { glob: 'x/**', reason: 'access control' }
   ];
 
-  // What Håkan pastes into the ruleset's required_reviewers
+  // What Håkan pastes into the ruleset's required_reviewers: every hold glob, the kernel and the
+  // product-security paths, so a self-merged change that skips merge_verdict can't land on either
   const PAYLOAD = [
     '.claude/hooks/**',
     '.claude/settings*.json',
     '.github/workflows/**',
+    '.mcp.json',
     'apps/agent-host/**',
+    'apps/cms/src/collections/tenants/**',
+    'apps/cms/src/collections/users/**',
+    'apps/cms/src/migrations/**',
+    'libs/app-cms/data-access/src/lib/login-member.ts',
+    'libs/app-cms/ui/auth/**',
+    'libs/app-cms/util/access/**',
+    'libs/app-headless/feature/security/**',
+    'libs/shared/util/csp/**',
     'packages/*-action/**',
     'tools/cdwr/agent-queue/force-push.sh',
     'tools/cdwr/agent-queue/gh-review.sh',
@@ -281,17 +291,17 @@ describe('the kernel and main’s ruleset', () => {
     'tools/cdwr/agent-queue/telemetry.sh'
   ];
 
-  describe('kernel_globs', () => {
-    it('takes the globs whose reason starts with kernel:, sorted and unique', () => {
-      expect(kernel([...H, { glob: 'a.sh', reason: 'kernel: again' }])).toEqual(
-        ['a.sh', 'b/**']
-      );
+  describe('ruleset_globs', () => {
+    it('takes every glob, kernel or not, sorted and unique', () => {
+      expect(globs([...H, { glob: 'a.sh', reason: 'kernel: again' }])).toEqual([
+        'a.sh',
+        'b/**',
+        'x/**'
+      ]);
     });
 
-    it('is empty without a kernel line', () => {
-      expect(
-        kernel([{ glob: 'x/**', reason: 'the kernel: not first' }])
-      ).toEqual([]);
+    it('is empty for an empty list', () => {
+      expect(globs([])).toEqual([]);
     });
   });
 
@@ -301,23 +311,26 @@ describe('the kernel and main’s ruleset', () => {
       expect(drift({ message: 'busy' }, H)).toBeNull();
     });
 
-    it('has both sides empty when the patterns are the kernel', () => {
-      expect(drift([rule('a.sh', 'b/**')], H)).toEqual({
+    it('has both sides empty when the patterns are the hold list', () => {
+      expect(drift([rule('a.sh', 'b/**', 'x/**')], H)).toEqual({
         missing: [],
         extra: []
       });
     });
 
-    it('lists the kernel globs no pattern names', () => {
-      expect(drift([rule('a.sh')], H)).toEqual({
+    it('lists the hold globs no pattern names', () => {
+      expect(drift([rule('a.sh', 'x/**')], H)).toEqual({
         missing: ['b/**'],
         extra: []
       });
-      expect(drift([], H)).toEqual({ missing: ['a.sh', 'b/**'], extra: [] });
+      expect(drift([], H)).toEqual({
+        missing: ['a.sh', 'b/**', 'x/**'],
+        extra: []
+      });
     });
 
-    it('lists the patterns that are no kernel glob', () => {
-      expect(drift([rule('a.sh', 'b/**', 'z/**', 'c/**')], H)).toEqual({
+    it('lists the patterns that are no hold glob', () => {
+      expect(drift([rule('a.sh', 'b/**', 'x/**', 'z/**', 'c/**')], H)).toEqual({
         missing: [],
         extra: ['c/**', 'z/**']
       });
@@ -327,7 +340,7 @@ describe('the kernel and main’s ruleset', () => {
       expect(
         drift(
           [
-            rule('a.sh', 'b/**'),
+            rule('a.sh', 'b/**', 'x/**'),
             {
               type: 'required_status_checks',
               parameters: { required_reviewers: [{ file_patterns: ['q/**'] }] }
@@ -341,21 +354,21 @@ describe('the kernel and main’s ruleset', () => {
 
     it('counts a duplicate pattern once, across rules', () => {
       expect(
-        drift([rule('a.sh', 'a.sh', 'z/**'), rule('z/**', 'b/**')], H)
+        drift([rule('a.sh', 'a.sh', 'z/**'), rule('z/**', 'b/**', 'x/**')], H)
       ).toEqual({ missing: [], extra: ['z/**'] });
     });
 
-    it('does not count a non-kernel hold glob as a kernel glob', () => {
-      expect(drift([rule('a.sh', 'b/**', 'x/**')], H)).toEqual({
-        missing: [],
-        extra: ['x/**']
+    it('counts a product-security glob as missing, not only a kernel one', () => {
+      expect(drift([rule('a.sh', 'b/**')], H)).toEqual({
+        missing: ['x/**'],
+        extra: []
       });
     });
   });
 
   describe('the ruleset payload', () => {
-    it('is the kernel of the real hold-paths.txt', () => {
-      expect(run('hold_globs | kernel_globs(.)', HOLD_TEXT)).toEqual(PAYLOAD);
+    it('is every glob of the real hold-paths.txt', () => {
+      expect(run('hold_globs | ruleset_globs(.)', HOLD_TEXT)).toEqual(PAYLOAD);
     });
 
     it('leaves no drift against a ruleset that names exactly it', () => {

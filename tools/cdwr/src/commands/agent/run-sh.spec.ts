@@ -2679,13 +2679,16 @@ describe('run.sh watch_prs', () => {
     });
   });
 
-  describe('the ruleset against the kernel', () => {
+  describe('the ruleset against the hold list', () => {
     it('checks the drift once a run, with a PR or without', () => {
       run('feature/cod-5', [tickets(5, 6)]);
       expect(read('drift').split('\n').filter(Boolean)).toHaveLength(1);
       expect(JSON.parse(read('drift'))).toMatchObject({ extra: [] });
-      expect(JSON.parse(read('drift')).missing).toContain(
-        'tools/cdwr/agent-queue/guard.jq'
+      expect(JSON.parse(read('drift')).missing).toEqual(
+        expect.arrayContaining([
+          'tools/cdwr/agent-queue/guard.jq',
+          'apps/cms/src/migrations/**'
+        ])
       );
       rmSync(join(root, 'drift'));
       rmSync(join(root, 'rules-reads'));
@@ -5316,7 +5319,7 @@ describe('run.sh apply_commands', () => {
   });
 });
 
-// ruleset_drift_note: one notice per distinct drift of main's ruleset from the kernel
+// ruleset_drift_note: one notice per distinct drift of main's ruleset from the hold list
 describe('run.sh ruleset_drift_note', () => {
   requireTools('zsh', 'jq');
   const FN =
@@ -5366,7 +5369,7 @@ describe('run.sh ruleset_drift_note', () => {
   it('notices a drift once, naming both sides', () => {
     run([drift, drift, drift]);
     expect(notices()).toEqual([
-      "action watch main's ruleset differs from the kernel: missing a/**, b; extra c"
+      "action watch main's ruleset differs from the hold list: missing a/**, b; extra c"
     ]);
     expect(read('notes')).toContain('watch: ruleset drift');
   });
@@ -5374,7 +5377,7 @@ describe('run.sh ruleset_drift_note', () => {
   it('says none for an empty side', () => {
     run([{ missing: [], extra: ['c'] }]);
     expect(notices()).toEqual([
-      "action watch main's ruleset differs from the kernel: missing none; extra c"
+      "action watch main's ruleset differs from the hold list: missing none; extra c"
     ]);
   });
 
