@@ -318,9 +318,11 @@ to **What to take next**.
    tool instead: a `general-purpose` agent that reads the same file with Read and reports
    findings in the skill's form. When neither could review, open no PR: see **Implement-only
    runs**, step 10. After the last commit, whichever way the review ran, run
-   `tools/cdwr/agent-queue/review-diff.sh <worktree>` once more and keep its second line: the
-   `Merge:` line of the PR-ready comment (step 6). It reads the diff's files against the
-   `hold-paths.txt` on `origin/main`, the list the watch reads too, never the branch's own copy.
+   `tools/cdwr/agent-queue/review-diff.sh <worktree>` once more and keep its second and third
+   lines: the `Merge:` and `Capabilities:` lines of the PR-ready comment (step 6). It reads the
+   diff's files against the `hold-paths.txt` on `origin/main`, the list the watch reads too,
+   never the branch's own copy, and the capability diff of the committed branch with the
+   installed `capabilities.sh`. A widening, or a diff it couldn't read, holds the merge.
    Push and open the PR (plan summary in the body, ending with `Closes COD-123`). Never `Part of`, `Ref` or another contributing word:
    on merge Linear moves those tickets back to In Progress instead of Done. Notify `info`:
    PR opened. Then park on `copilot` (see **Parking**) and go to **What to take next**.
@@ -332,7 +334,8 @@ to **What to take next**.
    under a line `Code review:` (one finding per line, `fixed in <sha>` or `dismissed: <reason>`,
    or `Code review: no findings` written out, so it never reads as skipped), the `Merge:` line
    from `review-diff.sh` (step 5): `Merge: merging on its own: no hold path`, or
-   `Merge: held: <path> matches <glob> (<reason>)`. When the report has a line
+   `Merge: held: <path> matches <glob> (<reason>)`, or `Merge: held: widens the agent's
+capabilities`, followed by its `Capabilities:` line as printed. When the report has a line
    `**Ask me before merging**`, write `Merge: held: Ask me before merging` whatever the script
    printed, and when the apply list has a `secret-*` item that isn't struck through,
    `Merge: held: the Apply list writes a secret`. Then what the Copilot round
