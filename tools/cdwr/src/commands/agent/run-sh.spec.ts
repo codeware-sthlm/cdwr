@@ -2508,11 +2508,15 @@ describe('run.sh promote_plans', () => {
   const run = (
     comments: unknown[],
     update: unknown = { data: { issueUpdate: { success: true } } },
-    comment: unknown = { data: { commentCreate: { success: true } } }
+    comment: unknown = { data: { commentCreate: { success: true } } },
+    recheck: unknown = {
+      data: { issue: { labels: { nodes: [{ name: 'agent:ready' }] } } }
+    }
   ) => {
     writeFileSync(join(root, 'issues.json'), JSON.stringify(ticket(comments)));
     writeFileSync(join(root, 'update.json'), JSON.stringify(update));
     writeFileSync(join(root, 'comment.json'), JSON.stringify(comment));
+    writeFileSync(join(root, 'recheck.json'), JSON.stringify(recheck));
     const script = [
       `ROOT="${root}"; HOME_DIR="${root}"; check=false`,
       `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
@@ -2525,6 +2529,7 @@ describe('run.sh promote_plans', () => {
       '  case "$1" in',
       '    *issueUpdate*) print -r -- "swap $2" >> "$ROOT/calls"; cat "$ROOT/update.json" ;;',
       '    *commentCreate*) print -r -- "comment $2" >> "$ROOT/calls"; cat "$ROOT/comment.json" ;;',
+      '    *issue\\(id*) cat "$ROOT/recheck.json" ;;',
       '    *) cat "$ROOT/issues.json" ;;',
       '  esac',
       '}',
@@ -2593,6 +2598,18 @@ describe('run.sh promote_plans', () => {
       'warn: promote: COD-7 comment failed ("nope")'
     );
     expect(read('notices')).toBe('');
+  });
+
+  it('leaves a ticket a session claimed since the read', () => {
+    const result = run([], undefined, undefined, {
+      data: { issue: { labels: { nodes: [{ name: 'agent:working' }] } } }
+    });
+    expect(result.stdout).toContain('rc=0');
+    expect(read('calls')).toBe('');
+    expect(read('records')).toBe('');
+    expect(read('notes')).toContain(
+      'promote: COD-7 skipped, no longer agent:ready alone'
+    );
   });
 
   it('only warns when the swap fails', () => {
