@@ -1,6 +1,6 @@
 import type { Issue } from '../linear';
 
-import { isClosed } from './constants';
+import { asksReadyLabel, isClosed } from './constants';
 import type { QueueView } from './types';
 
 // The queue view is the scheduler's snapshot; the issue lists are live. An entry that a live change
@@ -59,6 +59,9 @@ const NEXT: ReadonlyMap<string, Rule> = new Map([
   ['ready', notReady]
 ]);
 
+/** An item asking to label `agent:ready` is moot once the live issue carries it */
+const labelled: Rule = (i) => i.labels.includes('agent:ready');
+
 /** The view without the `next`, `parked`, held and open-PR entries a later live change contradicts */
 export const reconcileView = (view: QueueView, live: Live): QueueView => {
   const at = view.at ? Date.parse(view.at) : NaN;
@@ -75,6 +78,13 @@ export const reconcileView = (view: QueueView, live: Live): QueueView => {
       stays(x.ticket, x.reason === undefined ? undefined : NEXT.get(x.reason))
     ),
     parked: view.parked.filter((p) => stays(p.ticket, parked)),
+    requests: view.requests.flatMap((r) => {
+      const items = r.items.filter(
+        (x) =>
+          x.target === null || !asksReadyLabel(x) || stays(x.target, labelled)
+      );
+      return items.length ? [{ ...r, items }] : [];
+    }),
     blocked: view.blocked.filter((b) => stays(b.ticket, notAnsweredOrPlanned)),
     held: {
       ...view.held,

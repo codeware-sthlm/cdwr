@@ -17,6 +17,7 @@ const view = (over: Partial<QueueView> = {}): QueueView => ({
   blocked: [],
   renovate: [],
   audit: [],
+  requests: [],
   tree: [],
   table: { before: [], label: [], after: [] },
   ...over
@@ -327,6 +328,74 @@ describe('reconcileView', () => {
     it('leaves a view without a time as it is', () => {
       const v = view({ at: undefined, parked: parkedView.parked });
       expect(reconcileView(v, live({ 'COD-1': { labels: [] } }))).toBe(v);
+    });
+  });
+
+  describe('requests', () => {
+    const asked = view({
+      requests: [
+        {
+          ticket: 'COD-1',
+          title: null,
+          at: AT,
+          why: 'two asks',
+          items: [
+            {
+              n: 1,
+              kind: 'label',
+              target: 'COD-2',
+              label: 'agent:ready',
+              action: 'label COD-2 agent:ready',
+              reason: null,
+              at: AT
+            },
+            {
+              n: 2,
+              kind: 'do',
+              target: null,
+              label: null,
+              action: 'do rotate',
+              reason: null,
+              at: AT
+            }
+          ]
+        },
+        {
+          ticket: 'COD-3',
+          title: null,
+          at: AT,
+          why: 'one ask',
+          items: [
+            {
+              n: 1,
+              kind: 'label',
+              target: 'COD-4',
+              label: 'agent:ready',
+              action: 'label COD-4 agent:ready',
+              reason: null,
+              at: AT
+            }
+          ]
+        }
+      ]
+    });
+
+    it('drops a label item the live ticket already carries, and a request left empty', () => {
+      const v = reconcileView(
+        asked,
+        live({
+          'COD-2': { labels: ['agent:ready'] },
+          'COD-4': { labels: ['agent:ready'] }
+        })
+      );
+      expect(
+        v.requests.map((r) => [r.ticket, r.items.map((i) => i.action)])
+      ).toEqual([['COD-1', ['do rotate']]]);
+    });
+
+    it('keeps them when the live ticket is not labelled', () => {
+      const v = reconcileView(asked, live({ 'COD-2': {}, 'COD-4': {} }));
+      expect(v.requests).toEqual(asked.requests);
     });
   });
 });

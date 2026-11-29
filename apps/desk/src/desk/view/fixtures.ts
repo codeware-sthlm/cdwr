@@ -118,6 +118,7 @@ export const view = (over: Partial<QueueView> = {}): QueueView => ({
   blocked: [],
   renovate: [],
   audit: [],
+  requests: [],
   tree: [],
   table: {
     before: [{ ticket: 'COD-4', kind: 'plan' }],

@@ -666,6 +666,7 @@ describe('validateQueueView', () => {
       blocked: [],
       renovate: [],
       audit: [],
+      requests: [],
       tree: [],
       table: { before: [], label: [], after: [] }
     });
@@ -807,6 +808,70 @@ describe('validateQueueView', () => {
     );
   });
 
+  it('reads requests and drops a malformed one, or malformed items, alone', () => {
+    const item = {
+      n: 1,
+      kind: 'label',
+      target: 'COD-918',
+      label: 'agent:ready',
+      action: 'label COD-918 agent:ready',
+      reason: null,
+      at: '2026-11-29T08:00:00Z'
+    };
+    const ok = {
+      ticket: 'COD-9',
+      title: 'Nine',
+      at: '2026-11-29T08:00:00Z',
+      why: 'Needs a label',
+      items: [item]
+    };
+    const requests = (r: unknown) =>
+      validateQueueView({ limit, table: {}, requests: r })?.requests;
+    expect(requests([ok])).toEqual([ok]);
+    expect(
+      requests([
+        ok,
+        { ...ok, ticket: 5 },
+        { ...ok, items: [{ kind: 'nope', action: 'x' }] },
+        {
+          ...ok,
+          ticket: 'COD-8',
+          title: undefined,
+          items: [item, { kind: 'do' }]
+        }
+      ])
+    ).toEqual([ok, { ...ok, ticket: 'COD-8', title: null, items: [item] }]);
+    // An older view has no n, label or at on its items
+    const old = { kind: 'do', action: 'rotate' };
+    expect(requests([{ ...ok, items: [old, old] }])).toEqual([
+      {
+        ...ok,
+        items: [
+          {
+            n: 1,
+            kind: 'do',
+            target: null,
+            label: null,
+            action: 'rotate',
+            reason: null,
+            at: ok.at
+          },
+          {
+            n: 2,
+            kind: 'do',
+            target: null,
+            label: null,
+            action: 'rotate',
+            reason: null,
+            at: ok.at
+          }
+        ]
+      }
+    ]);
+    expect(requests(null)).toEqual([]);
+    expect(validateQueueView({ limit, table: {} })?.requests).toEqual([]);
+  });
+
   it('defaults null members the same way', () => {
     expect(
       validateQueueView({
@@ -845,6 +910,7 @@ describe('validateQueueView', () => {
         { pr: 754, title: 'Update vite', state: 'failing', ticket: null }
       ],
       audit: [],
+      requests: [],
       tree: [],
       table: {
         before: [{ ticket: 'COD-5', kind: 'plan' }],

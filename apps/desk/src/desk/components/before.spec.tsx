@@ -6,7 +6,7 @@ import type { DeskCommandRow, SnoozeRow } from '../../supabase';
 import { GH_PR } from '../constants';
 import { model } from '../model';
 import { type DeskState, createState } from '../state';
-import type { QueueGap, QueueTreeNode } from '../types';
+import type { QueueGap, QueueRequest, QueueTreeNode } from '../types';
 import { NOW, activity, filled, gap, runs, view } from '../view/fixtures';
 
 import { BeforeSheet, type WaitActions } from './before';
@@ -582,6 +582,81 @@ describe('BeforeSheet snooze buttons', () => {
 
 describe('BeforeSheet Label button', () => {
   const t = NOW.getTime();
+
+  describe('on a request card', () => {
+    const withRequest = (items: QueueRequest['items']): DeskState => {
+      const s = on(snoozed());
+      s.data.runs = runs(
+        view({
+          requests: [
+            {
+              ticket: 'COD-8',
+              title: 'Eight',
+              at: NOW.toISOString(),
+              why: 'Please unblock',
+              items
+            }
+          ]
+        })
+      );
+      return s;
+    };
+
+    it('lists each ask with its reason and labels only a label agent:ready item', () => {
+      const c = sheet(
+        withRequest([
+          {
+            n: 1,
+            kind: 'label',
+            target: 'COD-918',
+            label: 'agent:ready',
+            action: 'label COD-918 agent:ready',
+            reason: 'plan approved',
+            at: NOW.toISOString()
+          },
+          {
+            n: 2,
+            kind: 'do',
+            target: null,
+            action: 'do rotate the token',
+            reason: null,
+            at: NOW.toISOString()
+          }
+        ])
+      );
+      const card = cardOf(c, 'COD-8');
+      expect(card.querySelector('.kind.k-request')?.textContent).toBe(
+        'request · 2 asks'
+      );
+      expect(card.textContent).toContain('Please unblock');
+      expect(card.textContent).toContain('label COD-918 agent:ready');
+      expect(card.textContent).toContain('plan approved');
+      expect(card.textContent).toContain('do rotate the token');
+      expect(card.querySelector('a.act')?.textContent).toBe('Open ticket');
+      expect(card.querySelectorAll('[data-label]')).toHaveLength(1);
+      expect(button(card, '[data-label="COD-918"]').textContent).toBe(
+        'Label agent:ready'
+      );
+    });
+
+    it('offers no Label for other items', () => {
+      const c = sheet(
+        withRequest([
+          {
+            n: 3,
+            kind: 'attend',
+            target: 'COD-918',
+            action: 'attend COD-918',
+            reason: null,
+            at: NOW.toISOString()
+          }
+        ])
+      );
+      const card = cardOf(c, 'COD-8');
+      expect(card.querySelector('[data-label]')).toBeNull();
+      expect(card.querySelector('a.act')?.textContent).toBe('Open ticket');
+    });
+  });
 
   it('offers the button on a ready-to-label card only', () => {
     const c = sheet(on(snoozed()));

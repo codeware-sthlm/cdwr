@@ -505,6 +505,53 @@ const renovateEntry = z.object({
     .transform((v) => v ?? null)
 });
 
+// An older view has no n, label or at: the item's place, no label and the entry's time
+const requestItem = z.object({
+  n: z.number().nullish(),
+  kind: z.enum(['label', 'attend', 'do']),
+  target: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  label: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  action: z.string(),
+  reason: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  at: z.string().nullish()
+});
+
+// An item that fails to parse is dropped alone, and a request left without one with it
+const requestEntry = z
+  .object({
+    ticket: z.string(),
+    title: z
+      .string()
+      .nullish()
+      .transform((v) => v ?? null),
+    at: z.string(),
+    why: z.string(),
+    items: z.array(z.unknown()).transform((v) =>
+      v.flatMap((x) => {
+        const p = requestItem.safeParse(x);
+        return p.success ? [p.data] : [];
+      })
+    )
+  })
+  .refine((r) => r.items.length > 0)
+  .transform((r) => ({
+    ...r,
+    items: r.items.map(({ n, at, ...item }, i) => ({
+      ...item,
+      n: n ?? i + 1,
+      at: at ?? r.at
+    }))
+  }));
+
 const queueViewSchema = z
   .object({
     at: opt(z.string()),
@@ -590,6 +637,16 @@ const queueViewSchema = z
           return p.success ? [p.data] : [];
         })
       ),
+    // Older views have no requests; a malformed entry is dropped alone
+    requests: z
+      .array(z.unknown())
+      .nullish()
+      .transform((v) =>
+        (v ?? []).flatMap((x) => {
+          const p = requestEntry.safeParse(x);
+          return p.success ? [p.data] : [];
+        })
+      ),
     // Older views have no tree; a malformed node is dropped alone
     tree: z
       .array(z.unknown())
@@ -658,6 +715,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     blocked,
     renovate,
     audit,
+    requests,
     tree,
     table
   } = parsed.data;
@@ -671,6 +729,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     blocked,
     renovate,
     audit,
+    requests,
     tree,
     table
   };

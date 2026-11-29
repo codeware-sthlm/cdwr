@@ -134,7 +134,7 @@ export const App = () => {
   const state = useStore(store);
   const now = new Date();
   const m = modelAt(now);
-  forgetLabelled(state.controls.labelled, m.v ? m.toLabel : null);
+  forgetLabelled(state.controls.labelled, m.v ? m.toLabel : null, m.requests);
   const problems = m.problems.length > 0;
   useTick(state.data.connection.live && !problems);
 
