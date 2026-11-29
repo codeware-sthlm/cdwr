@@ -2242,8 +2242,8 @@ close_parents() {
   return 0
 }
 
-# Part labels: a split's next part, a sub-issue whose blockers are all closed, gets agent:ready
-# from the scheduler unless its report asks Håkan first; watch.jq `parts_to_label_list` decides.
+# Part labels: a split's next part, a sub-issue whose blockers are all closed or, with none, whose
+# parent's split is approved, gets agent:ready from the scheduler unless its report asks Håkan first; watch.jq `parts_to_label_list` decides.
 read -r -d '' PARTS <<'GQL' || true
 query {
   issues(first: 100, filter: {
@@ -2253,10 +2253,14 @@ query {
   }) {
     pageInfo { hasNextPage }
     nodes {
-      id identifier description
+      id identifier description createdAt creator { id }
       team { key }
       comments(first: 50, orderBy: createdAt) { nodes { body createdAt user { id app } } }
-      parent { identifier state { type } }
+      parent {
+        identifier state { type } labels { nodes { name } }
+        comments(first: 50, orderBy: createdAt) { pageInfo { hasNextPage } nodes { body createdAt user { id app } } }
+        history(first: 50) { pageInfo { hasNextPage } nodes { createdAt actor { id app } addedLabels { name } } }
+      }
       state { type }
       labels(first: 20) { nodes { name } }
       inverseRelations(first: 20) {
@@ -2281,7 +2285,7 @@ GQL
 # part labelled here, one per line, so one Håkan unlabels is not labelled again.
 label_parts() {
   setopt local_options no_err_exit
-  local file="$HOME_DIR/labelled-parts" resp ans todo retry label p id vars labelled
+  local file="$HOME_DIR/labelled-parts" resp ans todo retry label p id vars labelled reason
   resp="$(linear "$PARTS")" || { print -r -- "Linear did not answer"; return 1; }
   jq -e '.data.issues.nodes' >/dev/null <<<"$resp" 2>/dev/null ||
     { print -r -- "Linear error $(jq -c '.errors[0].message' <<<"$resp" 2>/dev/null)"; return 1; }
@@ -2308,6 +2312,7 @@ label_parts() {
   [[ -n "$label" ]] || { print -r -- "no agent:ready label in team COD"; return 1; }
   for p in ${(f)"$(jq -c '.[]' <<<"$todo")"}; do
     id="$(jq -r '.identifier' <<<"$p")"
+    reason="$(jq -r '.reason' <<<"$p")"
     vars="$(jq -c --arg l "$label" '{id, label: $l}' <<<"$p")"
     resp="$(linear "$LABEL_PART" "$vars")"
     if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$resp"; then
@@ -2322,9 +2327,9 @@ label_parts() {
       note "warn: label: $id labelled, its comment failed ($(jq -c '.errors[0].message // "no answer"' <<<"$resp" 2>/dev/null))"
       record warn "$id" "label: labelled without its comment"
     fi
-    note "label: $id labelled agent:ready, every blocker is closed"
-    record labelled "$id" "every blocker is closed"
-    notice info scheduler "$id labelled agent:ready: every blocker is closed"
+    note "label: $id labelled agent:ready, $reason"
+    record labelled "$id" "$reason"
+    notice info scheduler "$id labelled agent:ready: $reason"
   done
   return 0
 }
