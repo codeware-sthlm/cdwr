@@ -1448,8 +1448,11 @@ ruleset_drift_note() {
   setopt local_options no_err_exit
   local drift="$1" file="$HOME_DIR/ruleset-drift.json" stamp="$HOME_DIR/ruleset-drift-notified" compact msg
   $check && return 0
-  jq -n --argjson d "$drift" --arg at "$(date -u +%FT%TZ)" '{at: $at, missing: $d.missing, extra: $d.extra}' > "$file.tmp" 2>/dev/null &&
+  # null: the rules or the hold list were not read, so the last result can't stand as current
+  jq -n --argjson d "$drift" --arg at "$(date -u +%FT%TZ)" \
+    'if $d == null then {at: $at, unread: true} else {at: $at, missing: $d.missing, extra: $d.extra} end' > "$file.tmp" 2>/dev/null &&
     mv "$file.tmp" "$file"
+  [[ "$drift" == null ]] && return 0
   if jq -e '(.missing | length) == 0 and (.extra | length) == 0' >/dev/null 2>&1 <<<"$drift"; then
     rm -f "$stamp"
     return 0
@@ -1609,10 +1612,12 @@ watch_prs() {
   if [[ "$rules_read" == false ]]; then
     rules="$(read_rules)" || { rules=null; note "warn: watch: main's branch rules were not read, the ruleset drift not checked"; }
   fi
+  drift=null
   if [[ "$holds" != null && "$rules" != null ]]; then
-    drift="$(watch -cn --argjson rules "$rules" --argjson holds "$holds" 'include "watch"; include "guard"; ruleset_drift($rules; $holds)' 2>/dev/null)" &&
-      [[ -n "$drift" && "$drift" != null ]] && ruleset_drift_note "$drift"
+    drift="$(watch -cn --argjson rules "$rules" --argjson holds "$holds" 'include "watch"; include "guard"; ruleset_drift($rules; $holds)' 2>/dev/null)"
+    [[ -n "$drift" ]] || drift=null
   fi
+  ruleset_drift_note "$drift"
 
   print -r -- "$state" > "$file.tmp" && mv "$file.tmp" "$file"
   # After the state is saved, which drop_write reads for the deploy hold

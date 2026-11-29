@@ -291,15 +291,31 @@ describe('parseRulesetDrift', () => {
     });
   });
 
-  it.each([[undefined], ['not json'], ['{}'], ['{"missing":"a","extra":[]}']])(
-    'gives null for %s',
-    (text) => {
-      expect(parseRulesetDrift(text)).toBeNull();
-    }
-  );
+  it('reads an unread tick', () => {
+    const text = JSON.stringify({ at: 'x', unread: true });
+    expect(parseRulesetDrift(text)).toEqual({ at: 'x', unread: true });
+  });
+
+  it.each([
+    [undefined],
+    ['not json'],
+    ['{}'],
+    ['{"missing":"a","extra":[]}'],
+    ['{"unread":true}']
+  ])('gives null for %s', (text) => {
+    expect(parseRulesetDrift(text)).toBeNull();
+  });
 });
 
 describe('rulesetRow', () => {
+  it('warns when the last tick read no rules, never the older result', () => {
+    expect(rulesetRow({ at: '2026-11-29T17:00:00Z', unread: true })).toEqual({
+      ok: 'warn',
+      detail:
+        "main's rules or the hold list were not read (2026-11-29T17:00:00Z)"
+    });
+  });
+
   it('matches when both lists are empty', () => {
     expect(rulesetRow({ missing: [], extra: [] })).toEqual({
       ok: true,
