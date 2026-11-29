@@ -2329,6 +2329,78 @@ label_parts() {
   return 0
 }
 
+# Plan promotion: agent:ready on a ticket with a written plan is Håkan's approval; the plan
+# state is then the agent:planned label, which an implementing run takes next. watch.jq
+# `promote_list` decides, and says whether the approval comment is still to be posted.
+read -r -d '' PROMOTE <<'GQL' || true
+query {
+  issues(first: 100, filter: {
+    team: { key: { eq: "COD" } }
+    labels: { some: { name: { eq: "agent:ready" } } }
+    state: { type: { nin: ["completed", "canceled"] } }
+  }) {
+    pageInfo { hasNextPage }
+    nodes {
+      id identifier description
+      team { key }
+      state { type }
+      labels(first: 20) { nodes { name } }
+      comments(first: 50, orderBy: createdAt) { nodes { body createdAt user { id app } } }
+      history(first: 50) { nodes { createdAt actor { id app } addedLabels { name } } }
+    }
+  }
+  ready: issueLabels(filter: { name: { eq: "agent:ready" } }) { nodes { id team { key } } }
+  planned: issueLabels(filter: { name: { eq: "agent:planned" } }) { nodes { id team { key } } }
+}
+GQL
+read -r -d '' PROMOTE_SWAP <<'GQL' || true
+mutation($id: String!, $ready: String!, $planned: String!) {
+  issueUpdate(id: $id, input: { removedLabelIds: [$ready], addedLabelIds: [$planned] }) { success }
+}
+GQL
+
+# promote_plans: swaps agent:ready for agent:planned on each ticket with a written plan, after
+# posting its **Agent: plan approved** comment when that has not landed. A failed comment skips
+# the swap; either failure is a warn and is tried again on the next run, where a posted comment
+# is not posted twice.
+promote_plans() {
+  setopt local_options no_err_exit
+  local resp todo ready planned p id vars ans
+  resp="$(linear "$PROMOTE")" || { print -r -- "Linear did not answer"; return 1; }
+  jq -e '.data.issues.nodes' >/dev/null <<<"$resp" 2>/dev/null ||
+    { print -r -- "Linear error $(jq -c '.errors[0].message' <<<"$resp" 2>/dev/null)"; return 1; }
+  page_check promote "the agent:ready tickets" <<<"$resp"
+  todo="$(watch -c 'include "watch"; include "guard"; promote_list' <<<"$resp")" ||
+    { print -r -- "watch.jq failed$(watch_err)"; return 1; }
+  [[ "$(jq 'length' <<<"$todo")" == 0 ]] && return 0
+  ready="$(jq -r '[.data.ready.nodes[] | select((.team.key // "COD") == "COD")][0].id // empty' <<<"$resp")"
+  planned="$(jq -r '[.data.planned.nodes[] | select((.team.key // "COD") == "COD")][0].id // empty' <<<"$resp")"
+  [[ -n "$ready" && -n "$planned" ]] || { print -r -- "no agent:ready or agent:planned label in team COD"; return 1; }
+  for p in ${(f)"$(jq -c '.[]' <<<"$todo")"}; do
+    id="$(jq -r '.identifier' <<<"$p")"
+    if [[ "$(jq -r '.comment // empty' <<<"$p")" != "" ]]; then
+      vars="$(jq -c '{id, body: .comment}' <<<"$p")"
+      ans="$(linear "$CLOSE_COMMENT" "$vars")"
+      if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        note "warn: promote: $id comment failed ($(jq -c '.errors[0].message // "no answer"' <<<"$ans" 2>/dev/null))"
+        record warn "$id" "promote: approval comment failed"
+        continue
+      fi
+    fi
+    vars="$(jq -c --arg r "$ready" --arg l "$planned" '{id, ready: $r, planned: $l}' <<<"$p")"
+    ans="$(linear "$PROMOTE_SWAP" "$vars")"
+    if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+      note "warn: promote: $id failed ($(jq -c '.errors[0].message // "no answer"' <<<"$ans" 2>/dev/null))"
+      record warn "$id" "promote: label swap failed"
+      continue
+    fi
+    note "promote: $id promoted to agent:planned"
+    record promoted "$id" "agent:ready on a written plan"
+    notice info plan "$id: agent:ready on a written plan, promoted to agent:planned"
+  done
+  return 0
+}
+
 # The renovate-labelled tickets with their attachments: a PR one carries is tended, never offered
 # again, so closed tickets count too
 read -r -d '' RENOVATE_TICKETS <<'GQL' || true
@@ -2417,6 +2489,7 @@ if ! $check; then
   # Same rule: a failure is a warn, never a stop
   err="$(close_parents)" || { note "warn: parent close failed (${err:-unknown})"; record warn "" "parent close failed: ${err:-unknown}"; }
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
+  err="$(promote_plans)" || { note "warn: plan promotion failed (${err:-unknown})"; record warn "" "plan promotion failed: ${err:-unknown}"; }
 fi
 
 # What an attended /work-queue session would do now, from watch.jq's `attended` (the computed
@@ -2756,7 +2829,7 @@ suggest_gate() {
   page_check suggest "the agent-idea tickets" <<<"$ideas" >/dev/null
   open="$(jq -r '
     [.data.issues.nodes[]
-     | select([.labels.nodes[].name | IN("agent:ready","agent:working","agent:needs-input","agent:review")] | any | not)
+     | select([.labels.nodes[].name | IN("agent:ready","agent:planned","agent:working","agent:needs-input","agent:review")] | any | not)
      | .identifier] | first // empty' <<<"$ideas" 2>/dev/null)"
   if [[ -n "$open" ]]; then print "skipped, $open is open"; return 0; fi
   print "due (focus ${focuses[$(( 10#$(date +%j) % 3 + 1 ))]})"
@@ -3186,24 +3259,24 @@ spent="" outcome=""
 run_outcome "a planning run" "" "$BUDGET_USD" "$log" "$result" "$rc"
 
 # A ticket offered as agent:ready was planned by this run when it now waits on needs-input (a plan
-# for Håkan to approve), or is still agent:ready with a plan (approved by the run itself): offered
-# tickets had no plan.
+# for Håkan to approve), or carries agent:planned (a plan the run approved itself): offered tickets
+# had no plan.
 read -r -d '' PLANNED <<'GQL' || true
 query {
   issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
-    labels: { some: { name: { in: ["agent:needs-input", "agent:ready"] } } }
-  }) { pageInfo { hasNextPage } nodes { identifier description labels(first: 20) { nodes { name } } } }
+    labels: { some: { name: { in: ["agent:needs-input", "agent:planned"] } } }
+  }) { pageInfo { hasNextPage } nodes { identifier labels(first: 20) { nodes { name } } } }
 }
 GQL
 if after="$(linear "$PLANNED")" && [[ -n "$after" ]] && ! jq -e '.errors' >/dev/null <<<"$after"; then
-  page_check planned "the agent:ready and agent:needs-input tickets" <<<"$after"
+  page_check planned "the agent:planned and agent:needs-input tickets" <<<"$after"
   planned=0
   for row in $(jq -r --arg ready "$ready" '
       ($ready | split("\n")) as $offered
       | .data.issues.nodes[] | select(.identifier | IN($offered[]))
       | if any(.labels.nodes[]; .name == "agent:needs-input") then "\(.identifier):ask"
-        elif (.description // "") | test("(^|\n)##\\s+plan\\s*(\n|$)"; "i") then "\(.identifier):approved"
+        elif any(.labels.nodes[]; .name == "agent:planned") then "\(.identifier):approved"
         else empty end' <<<"$after" 2>/dev/null); do
     id="${row%%:*}"
     note "planned: $id (${row#*:})"
