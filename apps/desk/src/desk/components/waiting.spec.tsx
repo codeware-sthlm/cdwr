@@ -354,7 +354,7 @@ describe('WaitingCard', () => {
     s.data.runs = runs(
       view({
         audit: [
-          gap('COD-1', 'ready-planned'),
+          gap('COD-1', 'plan-unapproved'),
           gap('COD-2', 'label-on-closed'),
           gap('COD-30', 'label-on-closed')
         ]
@@ -365,7 +365,7 @@ describe('WaitingCard', () => {
     const gapRow = items[0].querySelector('a.wrow');
     expect(gapRow?.querySelector('.id')?.textContent).toBe('COD-1');
     expect(gapRow?.querySelector('.kind')?.textContent).toBe(
-      'gap · ready-planned'
+      'gap · plan-unapproved'
     );
     expect(gapRow?.getAttribute('href')).toBe(
       'https://linear.app/codeware/issue/COD-1'
