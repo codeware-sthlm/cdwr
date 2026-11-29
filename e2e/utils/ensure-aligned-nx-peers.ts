@@ -41,9 +41,11 @@ export const ensureAlignedNxPeers = async (
   const pluginJson = readJsonFile<PackageJson>(
     join(cwd(), 'packages/nx-payload/package.json')
   );
-  const peers = Object.keys(pluginJson.peerDependencies ?? {}).filter((name) =>
-    name.startsWith('@nx/')
-  );
+  // `@nx/devkit` is a dependency with a range, so it is pinned too
+  const peers = [
+    ...Object.keys(pluginJson.dependencies ?? {}),
+    ...Object.keys(pluginJson.peerDependencies ?? {})
+  ].filter((name) => name.startsWith('@nx/'));
 
   if (!peers.length) {
     return;
