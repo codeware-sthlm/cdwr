@@ -47,7 +47,7 @@ export const CodeBlock: React.FC<Props> = ({
       </div>
     )}
     <CollapsibleCode
-      lineCount={code.split('\n').length}
+      lineCount={code?.split('\n').length ?? 0}
       visibleLines={visibleLines}
     >
       <div className="dark:hidden">

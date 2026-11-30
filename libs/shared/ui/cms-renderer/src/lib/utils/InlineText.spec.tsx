@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 
 import { InlineText } from './InlineText';
 
-const html = (text: string) =>
+const html = (text: string | null | undefined) =>
   render(
     <p>
       <InlineText text={text} />
@@ -21,5 +21,9 @@ describe('InlineText', () => {
     ['empty `` pair', '<p>empty `` pair</p>']
   ])('draws %j', (text, expected) => {
     expect(html(text)).toBe(expected);
+  });
+
+  it.each([undefined, null, ''])('draws nothing for %j', (text) => {
+    expect(html(text)).toBe('<p></p>');
   });
 });
