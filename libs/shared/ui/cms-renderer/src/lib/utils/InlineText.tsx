@@ -1,8 +1,13 @@
 /**
  * Plain text with `backticks` drawn as inline code, the one piece of markup a
  * plain text field takes. A backtick without its pair stays as it is.
+ * A draft can leave a required field empty, so no text draws nothing.
  */
-export function InlineText({ text }: { text: string }) {
+export function InlineText({ text }: { text: string | null | undefined }) {
+  if (!text) {
+    return null;
+  }
+
   // Odd parts are the ones between a pair of backticks
   const parts = text.split(/`([^`\n]+)`/);
 
