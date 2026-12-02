@@ -1,6 +1,11 @@
 import type { CollectionSlug } from 'payload';
 
-import { readStarred, resolveStarred, toggleStarred } from './nav-preferences';
+import {
+  moveStarred,
+  readStarred,
+  resolveStarred,
+  toggleStarred
+} from './nav-preferences';
 
 describe('readStarred', () => {
   it.each([
@@ -102,5 +107,31 @@ describe('toggleStarred', () => {
     const current: CollectionSlug[] = ['pages'];
     toggleStarred(current, 'posts');
     expect(current).toEqual(['pages']);
+  });
+});
+
+describe('moveStarred', () => {
+  const list = ['pages', 'posts', 'media'] satisfies CollectionSlug[];
+
+  it.each([
+    [0, 2, ['posts', 'media', 'pages']],
+    [2, 0, ['media', 'pages', 'posts']],
+    [1, 0, ['posts', 'pages', 'media']]
+  ])('moves %i to %i', (from, to, expected) => {
+    expect(moveStarred(list, from, to)).toEqual(expected);
+  });
+
+  it.each([
+    [1, 1],
+    [-1, 0],
+    [0, 3],
+    [5, 0]
+  ])('leaves the list for %i to %i', (from, to) => {
+    expect(moveStarred(list, from, to)).toEqual(list);
+  });
+
+  it('does not mutate the input', () => {
+    moveStarred(list, 0, 2);
+    expect(list).toEqual(['pages', 'posts', 'media']);
   });
 });
