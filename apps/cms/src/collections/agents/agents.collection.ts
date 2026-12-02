@@ -1,6 +1,6 @@
 import { systemUserAccess } from '@codeware/app-cms/util/access';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
-import { hasNoAdminRoles } from '@codeware/app-cms/util/misc';
+import { hasRole } from '@codeware/app-cms/util/misc';
 import type { CollectionConfig } from 'payload';
 
 import { enforceApiKeyHook } from '../tenants/hooks/enforce-api-key.hook';
@@ -43,7 +43,7 @@ const agents: CollectionConfig = {
       en: 'Agents draft content through an API key. They can never publish.',
       sv: 'Agenter skriver utkast via en API-nyckel. De kan aldrig publicera.'
     },
-    hidden: ({ user }) => hasNoAdminRoles(user)
+    hidden: ({ user }) => !hasRole(user, 'system-user')
   },
   labels: {
     singular: { en: 'Agent', sv: 'Agent' },
