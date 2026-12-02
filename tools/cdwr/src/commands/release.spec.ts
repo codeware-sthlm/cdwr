@@ -105,6 +105,33 @@ describe('release', () => {
     expect(releasePublish).not.toHaveBeenCalled();
   });
 
+  it('checks again before bumping, in case main moved after the plan', async () => {
+    vi.mocked(releaseVersion).mockResolvedValue({
+      projectsVersionData: {
+        pkg: { currentVersion: '1.0.0', newVersion: '1.1.0' }
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    let counted = 0;
+    vi.mocked(shellRun).mockImplementation(async (binary, args) =>
+      args.includes('--count') && counted++ > 0
+        ? { stdout: '0\t1\n', stderr: '' }
+        : onMain(binary, args)
+    );
+
+    const exit = await run([
+      '--mode',
+      'release',
+      '--postpone-publish',
+      '--yes'
+    ]);
+
+    expect(exit).toBe(EXIT.failed);
+    expect(releaseVersion).not.toHaveBeenCalledWith(
+      expect.objectContaining({ dryRun: false })
+    );
+  });
+
   it('defers to GitHub Actions when a version bump is postponed', async () => {
     vi.mocked(releaseVersion).mockResolvedValue({
       projectsVersionData: {
