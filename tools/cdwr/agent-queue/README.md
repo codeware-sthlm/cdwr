@@ -98,6 +98,34 @@ The desk's `restart` and `gate` commands use a separate, writing set in the same
 
 Each day the tick also sweeps the platform for silent drift. Right after the backup step, and also while paused, `record_sweep` in `run.sh` starts `cdwr agent sweep` detached, at the first tick from 03:00 local time on a day `sweep-ran-on` doesn't name yet. It needs only `FLY_API_TOKEN`, and does nothing without it. The rules are an orphan preview app whose PR is closed, an app that was pending in two sweeps in a row, and a spend ledger that can't be read. The pg-preview databases, roles and volume report as unchecked until a follow-up gives the NUC access. Unchecked is never a finding. Each run writes `sweep.json` in the queue home with `new` and `known` finding keys. The tick sends one `action` notice for the new keys. A key that clears and comes back is new again and notifies again. The platform step reads `sweep.json` into the `drift` column of `_shared` (`at`, `findings` with `key`, `rule`, `subject`, `message` and `fix`, and `unchecked`; migration `20261126120000_tenant_state_drift.sql`, applied by hand), and the desk shows each finding as a `drift` card under Needs you on the Platform view, with its fix. A file that doesn't parse shows under `errors.sweep`, never as no findings. `drift` raises no notice of its own, since the tick already sent the new keys. A `sweep.lock` directory keeps one run alive (stale after 20 minutes), `AGENT_QUEUE_SWEEP_DEADLINE` (600 s) stops a hung one, and a failure writes `sweep-failed`, which the next tick turns into a warn at most once an hour (`sweep-warned-at`). The PR reads are signed with a read-only app token (`pull_requests: read`), or go anonymous when none can be minted.
 
+## Guard config
+
+`hold-paths.txt` is the floor. The guard config is what Håkan adds to it from the desk, and it only ever adds. It can set a hold on a glob, or set an area to `hold`. It can't release a glob of the file: main's ruleset names exactly those globs and would still ask for his review.
+
+The config is two tables in the queue's Supabase project: `guard_holds` (a glob and a reason) and `guard_areas` (an area and its level). The kernel defines six areas, in `guard_areas` of `guard.jq`: `skills` (`.claude/skills/**`), `agents` (`.claude/agents/**`), `queue` (the queue directory and `src/commands/agent/**`), `desk` (`apps/desk/**`), `cms` (`apps/cms/**`, `libs/app-cms/**`) and `headless` (`apps/headless/**`, `libs/app-headless/**`). An area's level is `self-merge` (the default, adds nothing) or `hold` (every glob of the area is held). A hold's glob uses the file's syntax, and its reason is 1 to 200 characters. `merge_verdict` names a desk hold as `desk: <reason>`.
+
+Only the `desk_guard` function writes it. It checks `GUARD_WRITE_TOKEN` against the sha-256 stored in `guard_private.writer`, a schema `service_role` can't read, so the agent host's service key can't write the config. The agent never writes it either. It can propose a change in a ticket, and Håkan applies it from the desk (COD-930 adds desk suggestions). The tables are readable with the anon key and are on Realtime.
+
+The config fails closed. When the watch can't read it, or a row is invalid (an unknown area or level, a glob or reason that doesn't read), `merge_verdict` holds every PR that would merge on its own, as transient: no notice, and the next run tries again. A PR held for another reason keeps that reason.
+
+Two scripts read it, both kernel:
+
+- `guard-config.sh` prints `{holds, areas}` from Supabase REST with `AGENT_SUPABASE_URL` and the anon key (else the service key, sent on curl's stdin, never in its arguments). With `--hold-lines` it prints the holds the config adds, one `<glob>  # desk: <reason>` per line, including the globs of held areas. It exits 1 with nothing on stdout when unconfigured, when a read fails or when a row is invalid, and 2 on bad usage.
+- `capabilities.sh [-C <dir>] --set <ref>` prints the capability set of one ref, which the guard page shows. It exits 2 on bad usage and prints nothing for an unknown ref.
+
+`review-diff.sh` adds the desk's holds to the Merge line when it can read them. An implement run can't, since it has no Supabase key, so the Merge line it writes covers the file only and the watch decides with the full config.
+
+The desk's guard page, `#guard`, shows the kernel rules (`hold-paths.txt` as installed), the holds and areas with controls to add or remove a hold and set an area's level, the capability set of `origin/main`, the PR limit and the implement cap controls, and the recent held PRs from `guard-held.json`. It reads the rows live and the rest from the queue view's `guard` field. It writes through the `desk-command` kind `guard`, which calls `desk_guard`; without `GUARD_WRITE_TOKEN` the command is refused with `guard writes are not set up`.
+
+One-time setup: set `GUARD_WRITE_TOKEN` as a secret on the `desk-command` function, then store its hash. The SQL is in the header of `20261202180000_guard_config.sql`:
+
+```sql
+insert into guard_private.writer (token_sha256) values (encode(sha256(convert_to('<token>', 'UTF8')), 'hex'))
+  on conflict (id) do update set token_sha256 = excluded.token_sha256, at = now();
+```
+
+Rotate it the same way.
+
 ## Apply list
 
 A PR that needs production steps after it merges lists them in its `**Agent: PR ready**` comment, under the hand-off checklist, as an `Apply list:` block. The scheduler applies them after the merge, so Håkan doesn't. The block is checkbox lines:
