@@ -12,10 +12,11 @@ import type { PackageJson } from 'nx/src/utils/package-json';
 import { z } from 'zod';
 
 import { type Plan, defineCommand } from '../cli/command';
+import type { Context } from '../cli/context';
 import { CliError, EXIT, UsageError, messageOf } from '../cli/errors';
 import { input } from '../cli/inputs';
 import { muted } from '../cli/muted';
-import { run, runStreaming } from '../services/shell';
+import { CommandError, run, runStreaming } from '../services/shell';
 
 import {
   type Checkout,
@@ -67,8 +68,60 @@ async function readCheckout(root: string): Promise<Checkout> {
     ['rev-list', '--left-right', '--count', 'HEAD...origin/main'],
     { cwd: root }
   );
+  const { stdout: changed } = await run(
+    'git',
+    ['diff', '--name-only', 'HEAD'],
+    { cwd: root }
+  );
   const [ahead = 0, behind = 0] = counts.trim().split(/\s+/).map(Number);
-  return { branch: branch.trim(), ahead, behind };
+  return {
+    branch: branch.trim(),
+    ahead,
+    behind,
+    changed: changed.split('\n').filter(Boolean)
+  };
+}
+
+/**
+ * Every tag from origin: a release tag outside main's history is not followed
+ * by a fetch of main. One stale local tag fails the whole fetch, which only
+ * matters if it is a release tag, so it warns with git's reason instead
+ */
+async function fetchTags(ctx: Context): Promise<void> {
+  try {
+    await run('git', ['fetch', '--tags', 'origin'], { cwd: ctx.root });
+  } catch (error) {
+    const reason =
+      error instanceof CommandError
+        ? error.stderr
+            .split('\n')
+            .filter((line) => line.includes('[rejected]'))
+            .map((line) => line.replace(/^\s*!\s*/, ''))
+            .join('; ')
+        : '';
+    ctx.ui.warn(
+      `Some tags could not be fetched: ${reason || messageOf(error)}`
+    );
+  }
+}
+
+/** Refuse a checkout a release must not commit or tag from */
+async function assertReleasable(ctx: Context): Promise<void> {
+  await fetchTags(ctx);
+  await ctx.ui.task(
+    'Checking the branch',
+    async () => {
+      const problem = checkoutProblem(await readCheckout(ctx.root));
+      if (problem) {
+        throw new CliError(
+          `${problem}: release only from a clean main, level with origin/main`,
+          EXIT.failed,
+          'Commit or stash those changes, run `git switch main && git pull --ff-only`, then try again'
+        );
+      }
+    },
+    () => 'On main, level with origin/main'
+  );
 }
 
 interface ReleaseData {
@@ -116,20 +169,7 @@ export default defineCommand({
   async plan(ctx, { mode, postponePublish, otp }): Promise<Plan<ReleaseData>> {
     const publishingNow = mode === 'publish' || !postponePublish;
 
-    await ctx.ui.task(
-      'Checking the branch',
-      async () => {
-        const problem = checkoutProblem(await readCheckout(ctx.root));
-        if (problem) {
-          throw new CliError(
-            `${problem}: release only from main, level with origin/main`,
-            EXIT.failed,
-            'Run `git switch main && git pull --ff-only`, then try again'
-          );
-        }
-      },
-      () => 'On main, level with origin/main'
-    );
+    await assertReleasable(ctx);
 
     if (publishingNow) {
       if (!otp) {
@@ -221,6 +261,9 @@ export default defineCommand({
 
   async apply(ctx, { mode, otp, originPackageJson, bump, publishDirectly }) {
     const verbose = ctx.flags.verbose;
+
+    // Again: main may have moved while the plan waited for a confirmation
+    await assertReleasable(ctx);
 
     if (bump) {
       const status = await ctx.ui.task(

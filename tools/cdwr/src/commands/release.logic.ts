@@ -90,7 +90,13 @@ export interface Checkout {
   ahead: number;
   /** Commits on origin/main that HEAD lacks */
   behind: number;
+  /** Tracked files with uncommitted changes */
+  changed: string[];
 }
+
+/** Files a release writes and commits, so a local edit to one would ship with it */
+const isReleaseFile = (path: string): boolean =>
+  /(^|\/)(package\.json|CHANGELOG\.md)$/.test(path);
 
 /**
  * Why a release cannot run from this checkout, or null when it can. A release
@@ -101,10 +107,13 @@ export interface Checkout {
 export const checkoutProblem = ({
   branch,
   ahead,
-  behind
+  behind,
+  changed
 }: Checkout): string | null => {
   if (branch !== 'main') return `On ${branch || 'a detached HEAD'}, not main`;
   if (behind) return `main is ${behind} commit(s) behind origin/main`;
   if (ahead) return `main has ${ahead} commit(s) not on origin/main`;
+  const edited = changed.filter(isReleaseFile);
+  if (edited.length) return `Uncommitted changes in ${edited.join(', ')}`;
   return null;
 };

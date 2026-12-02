@@ -147,19 +147,47 @@ describe('publishSummary', () => {
 
 describe('checkoutProblem', () => {
   it('allows main level with origin/main', () => {
-    expect(checkoutProblem({ branch: 'main', ahead: 0, behind: 0 })).toBeNull();
+    expect(
+      checkoutProblem({ branch: 'main', ahead: 0, behind: 0, changed: [] })
+    ).toBeNull();
+  });
+
+  it('allows uncommitted changes a release does not write', () => {
+    expect(
+      checkoutProblem({
+        branch: 'main',
+        ahead: 0,
+        behind: 0,
+        changed: ['apps/cms/.env.local']
+      })
+    ).toBeNull();
   });
 
   it.each([
-    [{ branch: 'fix/x', ahead: 0, behind: 0 }, 'On fix/x, not main'],
-    [{ branch: '', ahead: 0, behind: 0 }, 'On a detached HEAD, not main'],
     [
-      { branch: 'main', ahead: 0, behind: 2 },
+      { branch: 'fix/x', ahead: 0, behind: 0, changed: [] },
+      'On fix/x, not main'
+    ],
+    [
+      { branch: '', ahead: 0, behind: 0, changed: [] },
+      'On a detached HEAD, not main'
+    ],
+    [
+      { branch: 'main', ahead: 0, behind: 2, changed: [] },
       'main is 2 commit(s) behind origin/main'
     ],
     [
-      { branch: 'main', ahead: 1, behind: 0 },
+      { branch: 'main', ahead: 1, behind: 0, changed: [] },
       'main has 1 commit(s) not on origin/main'
+    ],
+    [
+      {
+        branch: 'main',
+        ahead: 0,
+        behind: 0,
+        changed: ['apps/cms/.env.local', 'packages/nx-payload/CHANGELOG.md']
+      },
+      'Uncommitted changes in packages/nx-payload/CHANGELOG.md'
     ]
   ])('refuses %o', (checkout, problem) => {
     expect(checkoutProblem(checkout)).toBe(problem);
