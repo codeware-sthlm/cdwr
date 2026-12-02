@@ -120,10 +120,10 @@ describe('run.sh', () => {
     expect(SCRIPT).toMatch(
       /^\s*"\$\{claude_env\[@\]\}" ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /m
     );
-    // The plan-only, suggest, devlog and review runs all go through the launcher
+    // The plan-only, suggest, devlog, review and triage runs all go through the launcher
     expect(
       SCRIPT.match(/ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /g)
-    ).toHaveLength(4);
+    ).toHaveLength(5);
     expect(SCRIPT).not.toMatch(/ENABLE_TOOL_SEARCH=false claude /);
     expect(SCRIPT).not.toMatch(/^\s*claude -p /m);
   });
@@ -175,9 +175,7 @@ describe('run.sh', () => {
   // A plan-only run beside a live session raced its claim
   describe('a live /work-queue session', () => {
     const plan = SCRIPT.slice(
-      SCRIPT.indexOf(
-        'if $check; then\n  print -r -- "suggest: $(suggest_gate)"'
-      )
+      SCRIPT.indexOf('if $check; then\n  print -r -- "triage: $(triage_gate)"')
     );
 
     it('holds the plan-only launch with a note, no row and no notice', () => {
@@ -1148,10 +1146,10 @@ describe('run.sh Linear tools', () => {
     .filter((line) => !line.trim().startsWith('#'))
     .join('\n');
 
-  it('gives the plan, suggest and devlog claude runs the Linear MCP flags', () => {
+  it('gives the plan, suggest, devlog and triage claude runs the Linear MCP flags', () => {
     expect(
       code.match(/--model opus "\$\{LINEAR_MCP_ARGS\[@\]\}"/g)
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 
   it('takes the tool prefix from lib.sh, never hardcoded', () => {
@@ -7806,6 +7804,318 @@ describe('run.sh devlog session', () => {
   });
 });
 
+describe('run.sh triage session', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const iso = (minutesAgo: number) =>
+    new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const told = (minutesAgo: number) => ({ at: iso(minutesAgo), sent: true });
+  const read = (name: string) => readFileSync(join(home, name), 'utf8');
+
+  const gate = (files: Record<string, string> = {}) => {
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(home, name), content);
+    }
+    return spawnSync(
+      'zsh',
+      [
+        '-c',
+        [`HOME_DIR="${home}"`, fn('triage_gate'), 'triage_gate'].join('\n')
+      ],
+      { encoding: 'utf8' }
+    ).stdout.trim();
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'triage-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  describe('the gate', () => {
+    it('has none new without the alerts file or a new-issue key', () => {
+      expect(gate()).toBe('none new');
+      expect(
+        gate({
+          'platform-alerts.json': JSON.stringify({ 'a:down:cdwr-cms': told(5) })
+        })
+      ).toBe('none new');
+    });
+
+    it('is due with the new issues oldest first, per-row keys folded in', () => {
+      const alerts = {
+        'new-issue:CMS-3': told(10),
+        'a:new-issue:CMS-2': told(30),
+        'b:new-issue:CMS-2': told(20),
+        'a:down:cdwr-cms': told(5)
+      };
+      expect(gate({ 'platform-alerts.json': JSON.stringify(alerts) })).toBe(
+        'due CMS-2,CMS-3'
+      );
+    });
+
+    it('leaves out an issue sentry-triage.json names, whatever its verdict', () => {
+      const alerts = {
+        'new-issue:CMS-2': told(30),
+        'new-issue:CMS-3': told(10)
+      };
+      expect(
+        gate({
+          'platform-alerts.json': JSON.stringify(alerts),
+          'sentry-triage.json': JSON.stringify({
+            'CMS-2': { at: iso(20), verdict: 'tried' }
+          })
+        })
+      ).toBe('due CMS-3');
+    });
+
+    it('takes at most 5 issues a run', () => {
+      const alerts = Object.fromEntries(
+        [1, 2, 3, 4, 5, 6, 7].map((n) => [`new-issue:CMS-${n}`, told(60 - n)])
+      );
+      expect(gate({ 'platform-alerts.json': JSON.stringify(alerts) })).toBe(
+        'due CMS-1,CMS-2,CMS-3,CMS-4,CMS-5'
+      );
+    });
+
+    it('holds for an hour after a run, then is due', () => {
+      const files = {
+        'platform-alerts.json': JSON.stringify({ 'new-issue:CMS-2': told(5) })
+      };
+      const now = Math.floor(Date.now() / 1000);
+      expect(gate({ ...files, 'triage-ran-at': `${now - 600}\n` })).toBe(
+        'held, 1 new, ran 10 min ago'
+      );
+      expect(gate({ ...files, 'triage-ran-at': `${now - 3700}\n` })).toBe(
+        'due CMS-2'
+      );
+    });
+
+    it('runs nothing when a state file does not parse', () => {
+      const alerts = JSON.stringify({ 'new-issue:CMS-2': told(5) });
+      expect(
+        gate({ 'platform-alerts.json': alerts, 'sentry-triage.json': '{' })
+      ).toBe('unavailable, a state file did not parse');
+      expect(
+        gate({ 'platform-alerts.json': alerts, 'sentry-triage.json': '[]' })
+      ).toBe('unavailable, a state file did not parse');
+    });
+
+    it('takes only a short id of its own characters', () => {
+      expect(
+        gate({
+          'platform-alerts.json': JSON.stringify({
+            'new-issue:CMS-2 $(id)': told(5),
+            'new-issue:cms-2': told(5)
+          })
+        })
+      ).toBe('none new');
+    });
+  });
+
+  describe('the run', () => {
+    // claude is a script that keeps its arguments and the state file it saw, then prints the result
+    const triage = (result: string, outcome = 'ok', state?: object) => {
+      if (state) {
+        writeFileSync(join(home, 'sentry-triage.json'), JSON.stringify(state));
+      }
+      writeFileSync(join(home, 'result.json'), result);
+      writeFileSync(
+        join(home, 'claude'),
+        [
+          '#!/bin/sh',
+          `printf '%s\\n' "$@" > "${home}/args"`,
+          `cp "${home}/sentry-triage.json" "${home}/seen"`,
+          `cat "${home}/result.json"`
+        ].join('\n')
+      );
+      chmodSync(join(home, 'claude'), 0o755);
+      spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            'set -euo pipefail',
+            `HOME_DIR="${home}" REPO="${home}" LOGS="${home}" TRIAGE_BUDGET_USD=2 L=mcp__linear`,
+            `claude_env=(env) claude_launch=("${home}/claude") LINEAR_MCP_ARGS=()`,
+            'linear_ok() { return 0; }',
+            'to_main() { :; }',
+            `note() { print -r -- "note $*" >> "${home}/out"; }`,
+            `record() { print -r -- "record $*" >> "${home}/out"; }`,
+            `notice() { print -r -- "notice $*" >> "${home}/out"; }`,
+            `run_outcome() { outcome=${outcome}; spent=""; }`,
+            fn('triage_save'),
+            fn('triage_run'),
+            'triage_run CMS-2,CMS-3'
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      );
+      return existsSync(join(home, 'out')) ? read('out') : '';
+    };
+    const state = (): Record<
+      string,
+      { at: string; verdict: string; ticket?: string }
+    > => JSON.parse(read('sentry-triage.json'));
+
+    it('stamps the hour and each issue as tried before the launch', () => {
+      triage(JSON.stringify({ result: 'nothing' }));
+      expect(read('triage-ran-at').trim()).toMatch(/^\d+$/);
+      const seen = JSON.parse(read('seen'));
+      expect(Object.keys(seen)).toEqual(['CMS-2', 'CMS-3']);
+      expect(seen['CMS-2'].verdict).toBe('tried');
+      expect(read('args')).toContain('/triage-sentry keys=CMS-2,CMS-3\n');
+    });
+
+    it('reads a verdict and ticket per issue it was given, nothing else', () => {
+      const out = triage(
+        JSON.stringify({
+          result: [
+            'Both read.',
+            '  TRIAGED CMS-2 transient COD-930',
+            'TRIAGED CMS-9 bug COD-931',
+            'TRIAGED CMS-2 bug COD-932'
+          ].join('\n')
+        })
+      );
+      const next = state();
+      expect(next['CMS-2']).toMatchObject({
+        verdict: 'transient',
+        ticket: 'COD-930'
+      });
+      expect(next['CMS-2'].at).toEqual(expect.any(String));
+      // Given but without a line: tried, and never retried
+      expect(next['CMS-3']).toMatchObject({ verdict: 'tried' });
+      expect(next['CMS-9']).toBeUndefined();
+      expect(out).toContain(
+        'record triaged  triage: CMS-2 transient COD-930; untriaged CMS-3'
+      );
+      expect(out).toContain(
+        'notice info triage Sentry triage: CMS-2 transient COD-930. Not triaged: CMS-3'
+      );
+    });
+
+    it('records a warn when no issue has a verdict', () => {
+      const out = triage(JSON.stringify({ result: 'nothing' }));
+      expect(out).toMatch(
+        /^record warn {2}triage: no verdict for CMS-2,CMS-3/m
+      );
+      expect(out).not.toContain('notice ');
+    });
+
+    it('gives the stamps back on a session limit, keeping earlier verdicts', () => {
+      triage(JSON.stringify({ result: '' }), 'limited', {
+        'CMS-1': { at: iso(90), verdict: 'bug', ticket: 'COD-9' }
+      });
+      expect(existsSync(join(home, 'triage-ran-at'))).toBe(false);
+      expect(state()).toEqual({
+        'CMS-1': { at: expect.any(String), verdict: 'bug', ticket: 'COD-9' }
+      });
+    });
+
+    it('keeps the issues tried after a failure or a cap', () => {
+      for (const outcome of ['failed', 'cap']) {
+        triage(JSON.stringify({ result: '' }), outcome);
+        expect(Object.values(state()).map((e) => e.verdict)).toEqual([
+          'tried',
+          'tried'
+        ]);
+        expect(existsSync(join(home, 'triage-ran-at'))).toBe(true);
+      }
+    });
+
+    it('keeps the verdicts a stopped run printed, and gives back only the rest on a limit', () => {
+      const result = JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' });
+      const out = triage(result, 'failed');
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'bug',
+        ticket: 'COD-930'
+      });
+      expect(state()['CMS-3']).toMatchObject({ verdict: 'tried' });
+      expect(out).not.toMatch(/^(record|notice) /m);
+
+      rmSync(join(home, 'sentry-triage.json'));
+      triage(result, 'limited');
+      expect(Object.keys(state())).toEqual(['CMS-2']);
+      expect(state()['CMS-2'].verdict).toBe('bug');
+    });
+  });
+
+  describe('the claude call', () => {
+    const run = fn('triage_run');
+    const allowed = run.slice(
+      run.indexOf('--allowedTools'),
+      run.indexOf(') > "$result"')
+    );
+
+    it('has no Bash, no writes and no raw Sentry server', () => {
+      expect(run).toContain('--tools "Read,Grep,Glob,Skill" \\');
+      expect(allowed).not.toContain('Bash(');
+      expect(allowed).not.toMatch(/"(?:Write|Edit)\(/);
+      expect(run).toContain('--disallowedTools mcp__linear mcp__sentry ');
+      expect(run).toContain('"Read(//proc/**)" "Read(//**/tools/cdwr/.env)"');
+    });
+
+    it('files and comments on Linear, with no label tool', () => {
+      for (const tool of ['list_issues', 'save_issue', 'save_comment']) {
+        expect(allowed).toContain(`"$L"__${tool}`);
+      }
+      expect(allowed).not.toContain('save_issue_label');
+    });
+
+    it('writes to Sentry only through the issue update', () => {
+      const sentry = allowed.match(/"\$S"__\w+/g) ?? [];
+      expect(sentry).toContain('"$S"__update_issue');
+      expect(sentry.filter((t) => /__(create|update|delete)_/.test(t))).toEqual(
+        ['"$S"__update_issue']
+      );
+    });
+
+    it('denies the secret paths', () => {
+      const denied = run.slice(
+        run.indexOf('--disallowedTools'),
+        run.indexOf('--tools')
+      );
+      for (const rule of [
+        '"Read(**/.env*)"',
+        '"Read(//**/.cdwr/*.*)"',
+        '"Read(//**/.claude.json)"',
+        '"Read(//run/agent/**)"',
+        '"Read(/$HOME_DIR/linear.token*)"'
+      ]) {
+        expect(denied).toContain(rule);
+      }
+    });
+  });
+
+  it('takes the idle tick after a requested review and before the suggestion', () => {
+    expect(SCRIPT.match(/\btriage_run\b/g)).toHaveLength(2);
+    const idle = SCRIPT.slice(SCRIPT.indexOf('if [[ -z "$ready" ]]; then'));
+    const due = idle.indexOf(
+      'if [[ "$triage" == due* ]]; then triage_run "${triage#due }"; exit 0; fi'
+    );
+    expect(due).toBeGreaterThan(
+      idle.indexOf(
+        'if [[ -e "$HOME_DIR/review-requested" ]]; then review_run; exit 0; fi'
+      )
+    );
+    expect(due).toBeGreaterThan(
+      idle.indexOf('limit_at="$(limit_held)"; then note')
+    );
+    expect(due).toBeLessThan(idle.indexOf('case "$gate" in'));
+  });
+
+  it('reports the gate on --check, idle or not', () => {
+    expect(
+      SCRIPT.match(/print -r -- "triage: \$\(triage_gate\)"/g)
+    ).toHaveLength(2);
+  });
+});
+
 describe('run.sh review session', () => {
   const fn = (name: string) =>
     SCRIPT.match(
@@ -7934,7 +8244,7 @@ describe('run.sh review session', () => {
 
   // A trusted checkout (COD-798) brings the project's force-push.sh allow rule into every run;
   // the runs that only read and suggest deny it, and a deny wins over an allow
-  it.each(['suggest_run', 'devlog_run', 'review_run'])(
+  it.each(['suggest_run', 'devlog_run', 'review_run', 'triage_run'])(
     '%s denies force-push.sh',
     (name) => {
       const run = fn(name);

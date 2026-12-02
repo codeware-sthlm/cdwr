@@ -34,6 +34,8 @@ REVIEW_BUDGET_USD="${AGENT_QUEUE_REVIEW_BUDGET_USD:-5}"
 # Days between review sessions; 0 switches the schedule off (a desk request still runs one). It
 # starts after SUGGEST_HOUR too.
 REVIEW_DAYS="${AGENT_QUEUE_REVIEW_DAYS:-1}"
+# Budget for the Sentry triage session, same reading as above. It runs at most once an hour.
+TRIAGE_BUDGET_USD="${AGENT_QUEUE_TRIAGE_BUDGET_USD:-2}"
 # The dev checkout's Claude memory directory; empty means no memory file is writable.
 MEMORY_DIR="${AGENT_QUEUE_MEMORY_DIR:-}"
 # In the container every claude run is the session user's (claude_launch in lib.sh), so the memory
@@ -3146,6 +3148,116 @@ suggest_run() {
   fi
 }
 
+# triage_gate: prints due <shortId,…> (at most 5, the oldest first), none new, held (N new, ran M min
+# ago), or unavailable (a state file did not parse, so nothing runs). A new issue is a
+# `new-issue:<shortId>` key in platform-alerts.json that sentry-triage.json doesn't name yet.
+triage_gate() {
+  setopt local_options no_err_exit
+  local alerts="$HOME_DIR/platform-alerts.json" triaged="$HOME_DIR/sentry-triage.json" ids ran age
+  local -a new
+  [[ -s "$alerts" ]] || { print "none new"; return 0; }
+  # From a file, never an argument: the state only grows
+  [[ -s "$triaged" ]] || triaged=/dev/stdin
+  # Only a short id's own characters: the ids reach the session's prompt
+  ids="$(jq -r --slurpfile triaged "$triaged" '
+    ($triaged | if length == 1 and (.[0] | type) == "object" then .[0]
+      else error("sentry-triage.json is not an object") end) as $done
+    | [to_entries[] | (.key | capture("(^|:)new-issue:(?<id>[A-Z][A-Z0-9-]*)$")) as $m
+       | {id: $m.id, at: (.value.at // "")}]
+    | group_by(.id) | map(min_by(.at)) | sort_by(.at) | map(.id)
+    | map(select(. as $id | $done | has($id) | not)) | join(",")' "$alerts" 2>/dev/null <<< '{}')" ||
+    { print "unavailable, a state file did not parse"; return 0; }
+  new=(${(s:,:)ids})
+  (( ${#new} )) || { print "none new"; return 0; }
+  ran="$(cat "$HOME_DIR/triage-ran-at" 2>/dev/null)"
+  if [[ "$ran" == <-> ]]; then
+    age=$(( $(date +%s) - ran ))
+    if (( age < 3600 )); then print "held, ${#new} new, ran $(( age / 60 )) min ago"; return 0; fi
+  fi
+  print "due ${(j:,:)new[1,5]}"
+}
+
+# triage_save [jq args…] <jq program>: rewrites sentry-triage.json through jq, by way of a temp file
+triage_save() {
+  local file="$HOME_DIR/sentry-triage.json"
+  [[ -s "$file" ]] || print -r -- '{}' > "$file"
+  jq "$@" "$file" > "$file.tmp" 2>/dev/null && mv -f "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
+}
+
+# The Sentry triage session: files or comments on one `sentry` ticket per new production issue, and
+# resolves an issue it judges transient. It ends with one `TRIAGED <shortId> <verdict> COD-n` line
+# per issue triaged.
+triage_run() {
+  local ids="$1" log result rc=0 spent="" outcome line id verdict ticket
+  local -a want done_lines
+  local S=mcp__claude_ai_Sentry
+  want=(${(s:,:)ids})
+  run_kind=triage
+  linear_ok || { note "triage: no Linear tools"; return 0; }
+  cd "$REPO"
+  to_main triaging
+  log="$LOGS/$(date +%F_%H%M)-triage.log"
+  result="${log%.log}.json"
+  note "triage: $ids → $log"
+  # Stamped before the launch, the hour and each issue, so a crash can't loop on one
+  date +%s > "$HOME_DIR/triage-ran-at"
+  triage_save --arg ids "$ids" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    'reduce ($ids | split(",")[]) as $id (.; .[$id] = {at: $at, verdict: "tried"})' ||
+    { note "warn: triage: sentry-triage.json not written, not starting"; record warn "" "triage: sentry-triage.json not written"; return 0; }
+
+  # Read-only on the repo, with no Bash: the release times come from Sentry. Its one write is the
+  # issue update, which the skill uses only to resolve a transient issue.
+  ( "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/triage-sentry keys=$ids" \
+    --model opus "${LINEAR_MCP_ARGS[@]}" \
+    --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
+    --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs \
+      "Read(**/.env*)" "Read(//**/.claude.json)" "Read(//**/.cdwr/*.*)" "Read(//run/agent/**)" \
+      "Read(/$HOME_DIR/linear.token*)" "Read(/$HOME_DIR/linear-app.env*)" \
+      "Read(//proc/**)" "Read(//**/tools/cdwr/.env)" \
+      "Bash(*force-push.sh*)" \
+    --tools "Read,Grep,Glob,Skill" \
+    --permission-mode dontAsk --permission-prompts none \
+    --max-budget-usd "$TRIAGE_BUDGET_USD" --output-format json \
+    --allowedTools Skill Read Grep Glob \
+      "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__save_issue "$L"__save_comment \
+      "$S"__find_organizations "$S"__find_projects "$S"__find_releases "$S"__search_issues "$S"__get_issue_details \
+      "$S"__get_sentry_resource "$S"__update_issue
+  ) > "$result" 2> "$log" || rc=$?
+
+  run_outcome "a triage run" triage "$TRIAGE_BUDGET_USD" "$log" "$result" "$rc"
+
+  # Read whatever the outcome: a run that stopped may have filed tickets first. Only the issues
+  # this run was given count, each once
+  while IFS= read -r line; do
+    [[ "$line" =~ '^TRIAGED ([A-Z][A-Z0-9-]*) (bug|transient|noise) (COD-[0-9]+)$' ]] || continue
+    id="${match[1]}" verdict="${match[2]}" ticket="${match[3]}"
+    (( ${want[(Ie)$id]} )) || continue
+    want=("${(@)want:#$id}")
+    triage_save --arg id "$id" --arg v "$verdict" --arg t "$ticket" '.[$id] += {verdict: $v, ticket: $t}' ||
+      note "warn: triage: $id not written"
+    done_lines+=("$id $verdict $ticket")
+  done < <(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+
+  case "$outcome" in
+    # The hour and the issues with no verdict go back, so they run after the reset
+    limited)
+      rm -f "$HOME_DIR/triage-ran-at"
+      triage_save --arg ids "${(j:,:)want}" \
+        'reduce ($ids | split(",")[]) as $id (.; if .[$id].verdict == "tried" then del(.[$id]) else . end)' || true
+      return 0 ;;
+    cap|failed) return 0 ;;
+  esac
+
+  if (( ${#done_lines} )); then
+    note "triage: ${(j:, :)done_lines}${want:+; untriaged ${(j:,:)want}}"
+    record triaged "" "triage: ${(j:, :)done_lines}${want:+; untriaged ${(j:,:)want}}$spent"
+    notice info triage "Sentry triage: ${(j:, :)done_lines}${want:+. Not triaged: ${(j:,:)want}, see $log}"
+  else
+    note "warn: triage: no verdict for $ids (see $log)"
+    record warn "" "triage: no verdict for $ids, see $log"
+  fi
+}
+
 # The once-a-week devlog session: reads the merged pull requests and drafts at most two posts in the cms.
 # It ends with one or more `DRAFTED <post id> <title>` lines, `nothing this week` or `failed: <line>`.
 devlog_run() {
@@ -3382,12 +3494,16 @@ if [[ -z "$ready" ]]; then
   # The decision stays the last line: status reads it from there
   if $check; then
     limit_at="$(limit_held)" && print -r -- "limit: claude runs held until $limit_at"
-    print -r -- "suggest: $gate"; print -r -- "review: $(review_gate)"; print -r -- "review-own: $(review_own_line)"; print -r -- "devlog: $(devlog_gate)"; echo "idle: nothing to plan"; exit 0
+    print -r -- "triage: $(triage_gate)"; print -r -- "suggest: $gate"; print -r -- "review: $(review_gate)"; print -r -- "review-own: $(review_own_line)"; print -r -- "devlog: $(devlog_gate)"; echo "idle: nothing to plan"; exit 0
   fi
   # The plan's session limit holds every claude run until the reset; a note, not a row, each tick
   if limit_at="$(limit_held)"; then note "skip: session limit, claude runs held until $limit_at"; exit 0; fi
   # A desk click beats the suggestion as well as the schedule
   if [[ -e "$HOME_DIR/review-requested" ]]; then review_run; exit 0; fi
+  # A new production error beats an idea: one claude session per run
+  triage="$(triage_gate)"
+  if [[ "$triage" == due* ]]; then triage_run "${triage#due }"; exit 0; fi
+  [[ "$triage" == unavailable* ]] && note "triage: $triage"
   case "$gate" in
     due*) suggest_run "${${gate#*focus }%)}" ;;
     skipped*)
@@ -3404,6 +3520,7 @@ if [[ -z "$ready" ]]; then
   exit 0
 fi
 if $check; then
+  print -r -- "triage: $(triage_gate)"
   print -r -- "suggest: $(suggest_gate)"
   print -r -- "review: $(review_gate)"
   print -r -- "review-own: $(review_own_line)"

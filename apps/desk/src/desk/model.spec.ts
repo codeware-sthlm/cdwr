@@ -259,6 +259,7 @@ describe('isProblem', () => {
     ['limited', false],
     ['auto-merge', false],
     ['suggested COD-3', false],
+    ['triaged', false],
     ['nothing', false],
     ['skip', false],
     ['failed', true],
