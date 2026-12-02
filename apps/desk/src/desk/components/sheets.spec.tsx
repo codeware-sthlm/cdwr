@@ -550,10 +550,10 @@ describe('scheduler sheets', () => {
     const c = body('timers', filled());
     expect(
       [...c.querySelectorAll('.group > h3')].map((h) => text(h))
-    ).toContain('Scheduler (launchd, run.sh)');
-    expect(text(c)).toContain('Scheduled run');
+    ).toContain('Scheduler (NUC container, run.sh)');
+    expect(text(c)).toContain('Scheduled run (a tick)');
     expect(c.querySelector('.meta code')?.textContent).toBe(
-      'cdwr agent usage-record'
+      'cdwr agent listen'
     );
   });
 

@@ -386,14 +386,14 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
   const assumed = min ? '' : ' (assumed: no Job line yet)';
   return [
     [
-      'Scheduler (launchd, run.sh)',
+      'Scheduler (NUC container, run.sh)',
       [
         [
-          'Scheduled run',
+          'Scheduled run (a tick)',
           m.live
             ? `on events, fallback every ${m.runMinutes} min`
             : `every ${m.runMinutes} min`,
-          `launchd StartInterval, from RUN_INTERVAL_SECONDS in agent.logic.ts (600 s). The live value comes from the Job line${assumed}`
+          `A tick is one run.sh pass: desk commands, the platform step, the PR watch and audit, then at most one launch. The NUC's container loop starts one on a Linear, GitHub or desk event (\`cdwr agent listen\`); RUN_INTERVAL_SECONDS (600 s) paces it without the listener, and a Mac's launchd job the same way. The live value comes from the Job line${assumed}`
         ],
         [
           'First run after install',

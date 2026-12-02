@@ -59,19 +59,19 @@ import { useStore } from './store';
 import { findingsByTicket } from './view/review';
 import { forgetLabelled } from './view/waiting';
 
-// The timers and the connection's grace move without an event. A healthy page checks every 15th tick: a host can go silent without one.
-const QUIET_TICKS = 15;
+// The timers and the connection's grace move without an event. A healthy page redraws every 15th second: a host can go silent without one.
+const QUIET_SECONDS = 15;
 
 /** Redraws every second while the page is visible; only every 15th second when `quiet` */
-const useTick = (quiet: boolean): void => {
-  const [, tick] = useReducer((n: number) => n + 1, 0);
+const useRedraw = (quiet: boolean): void => {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    let ticks = 0;
+    let seconds = 0;
     const id = setInterval(() => {
       if (document.hidden) return;
-      ticks += 1;
-      if (quiet && ticks % QUIET_TICKS !== 0) return;
-      tick();
+      seconds += 1;
+      if (quiet && seconds % QUIET_SECONDS !== 0) return;
+      redraw();
     }, 1000);
     return () => clearInterval(id);
   }, [quiet]);
@@ -136,7 +136,7 @@ export const App = () => {
   const m = modelAt(now);
   forgetLabelled(state.controls.labelled, m.v ? m.toLabel : null, m.requests);
   const problems = m.problems.length > 0;
-  useTick(state.data.connection.live && !problems);
+  useRedraw(state.data.connection.live && !problems);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
