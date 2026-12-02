@@ -7751,7 +7751,13 @@ describe('run.sh triage session', () => {
 
   describe('the run', () => {
     // claude is a script that keeps its arguments and the state file it saw, then prints the result
-    const triage = (result: string, outcome = 'ok', state?: object) => {
+    const triage = (
+      result: string,
+      outcome = 'ok',
+      state?: object,
+      // a shell line the session runs before it answers
+      during = ''
+    ) => {
       if (state) {
         writeFileSync(join(home, 'sentry-triage.json'), JSON.stringify(state));
       }
@@ -7762,6 +7768,7 @@ describe('run.sh triage session', () => {
           '#!/bin/sh',
           `printf '%s\\n' "$@" > "${home}/args"`,
           `cp "${home}/sentry-triage.json" "${home}/seen"`,
+          during,
           `cat "${home}/result.json"`
         ].join('\n')
       );
@@ -7829,6 +7836,22 @@ describe('run.sh triage session', () => {
       expect(out).toContain(
         'notice info triage Sentry triage: CMS-2 transient COD-930. Not triaged: CMS-3'
       );
+    });
+
+    it('counts a verdict it could not write as untriaged, and says so', () => {
+      const out = triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' }),
+        'ok',
+        undefined,
+        `printf '{' > "${home}/sentry-triage.json"`
+      );
+      expect(out).toMatch(
+        /^record warn {2}triage: CMS-2 bug COD-930 not written to sentry-triage.json$/m
+      );
+      expect(out).toMatch(
+        /^record warn {2}triage: no verdict for CMS-2,CMS-3/m
+      );
+      expect(out).not.toContain('notice ');
     });
 
     it('records a warn when no issue has a verdict', () => {

@@ -3126,9 +3126,13 @@ triage_run() {
     [[ "$line" =~ '^TRIAGED ([A-Z][A-Z0-9-]*) (bug|transient|noise) (COD-[0-9]+)$' ]] || continue
     id="${match[1]}" verdict="${match[2]}" ticket="${match[3]}"
     (( ${want[(Ie)$id]} )) || continue
+    # A verdict not written stays untriaged, and says so
+    if ! triage_save --arg id "$id" --arg v "$verdict" --arg t "$ticket" '.[$id] += {verdict: $v, ticket: $t}'; then
+      note "warn: triage: $id $verdict $ticket not written to sentry-triage.json"
+      record warn "" "triage: $id $verdict $ticket not written to sentry-triage.json"
+      continue
+    fi
     want=("${(@)want:#$id}")
-    triage_save --arg id "$id" --arg v "$verdict" --arg t "$ticket" '.[$id] += {verdict: $v, ticket: $t}' ||
-      note "warn: triage: $id not written"
     done_lines+=("$id $verdict $ticket")
   done < <(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 
