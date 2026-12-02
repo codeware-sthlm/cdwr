@@ -43,6 +43,14 @@ export type DeskCommandRow = Tables['desk_commands']['Row'];
 export type SnoozeRow = Tables['snoozes']['Row'];
 export type DismissalRow = Tables['review_dismissals']['Row'];
 export type NoticeRow = Tables['notices']['Row'];
+export type GuardHoldRow = Tables['guard_holds']['Row'];
+export type GuardAreaRow = Tables['guard_areas']['Row'];
+
+/** The guard's live rows: the holds the desk added and the levels it set per area */
+export type GuardConfig = {
+  holds: GuardHoldRow[];
+  areas: GuardAreaRow[];
+};
 export type TenantStateRow = Tables['tenant_state']['Row'];
 
 /** The NUC's platform rows, one per tenant plus `_shared`, and the commit of main's newest fly-deployment.yml build; null when none is recorded */
@@ -181,6 +189,8 @@ export type Payloads = QueuePayloads & {
   dismissals: DismissalRow[];
   /** The newest 200 notices, newest first */
   notices: NoticeRow[];
+  /** The desk's guard holds and area levels; empty before the migration is applied */
+  guard: GuardConfig;
   /** The platform state per tenant; empty before the NUC's first write */
   tenants: TenantsPayload;
 };
@@ -815,6 +825,30 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         : settle(result);
     });
 
+  // The guard tables are applied by hand after merge, so a missing one reads as no rows; a handful of rows, so no paging
+  const readGuard = (): Promise<GuardConfig> =>
+    attempt(async () => {
+      const orEmpty = <T>(result: {
+        data: T[] | null;
+        error: { message: string; code?: string } | null;
+        status: number;
+      }): T[] =>
+        result.error && MISSING_TABLE.includes(result.error.code ?? '')
+          ? []
+          : settle(result);
+      const [holds, areas] = await Promise.all([
+        client
+          .from('guard_holds')
+          .select('*')
+          .order('glob', { ascending: true }),
+        client
+          .from('guard_areas')
+          .select('*')
+          .order('area', { ascending: true })
+      ]);
+      return { holds: orEmpty(holds), areas: orEmpty(areas) };
+    });
+
   // The tenant_state table is applied by hand after merge, so a missing one reads as no rows; the newest fly-deployment build is the commit a tenant's machines should run
   const readTenants = (): Promise<TenantsPayload> =>
     attempt(async () => {
@@ -854,7 +888,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
    * fires (debounced) on a new or updated `desk_commands` row, and on each (re)join;
    * `onSnoozes` likewise on a new, updated or deleted `snoozes` row; `onReviews` on a new
    * `reviews` row and `onDismissals` on a new, updated or deleted `review_dismissals` row;
-   * `onTenants` likewise on a new, updated or deleted `tenant_state` row; `onNotices` on a new or updated `notices` row.
+   * `onTenants` likewise on a new, updated or deleted `tenant_state` row; `onNotices` on a new or updated `notices` row;
+   * `onGuard` on a new, updated or deleted `guard_holds` or `guard_areas` row.
    */
   const subscribe = (
     onChange: () => void,
@@ -870,7 +905,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     onReviews?: () => void,
     onDismissals?: () => void,
     onTenants?: () => void,
-    onNotices?: () => void
+    onNotices?: () => void,
+    onGuard?: () => void
   ): (() => Promise<void>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hostTimer: ReturnType<typeof setTimeout> | undefined;
@@ -883,6 +919,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     let dismissalsTimer: ReturnType<typeof setTimeout> | undefined;
     let tenantsTimer: ReturnType<typeof setTimeout> | undefined;
     let noticesTimer: ReturnType<typeof setTimeout> | undefined;
+    let guardTimer: ReturnType<typeof setTimeout> | undefined;
     const changed = (): void => {
       clearTimeout(timer);
       timer = setTimeout(onChange, DEBOUNCE_MS);
@@ -926,6 +963,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     const noticesChanged = (): void => {
       clearTimeout(noticesTimer);
       noticesTimer = setTimeout(() => onNotices?.(), DEBOUNCE_MS);
+    };
+    const guardChanged = (): void => {
+      clearTimeout(guardTimer);
+      guardTimer = setTimeout(() => onGuard?.(), DEBOUNCE_MS);
     };
     let channel = client.channel('desk');
     for (const table of [
@@ -1082,6 +1123,21 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     notices.subscribe((status) => {
       if (status === 'SUBSCRIBED') noticesChanged();
     });
+    // Its own channel too, so before the guard migration is applied a refused subscription costs the guard page only
+    let guard = client.channel('desk-guard');
+    for (const table of ['guard_holds', 'guard_areas'] as const) {
+      for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
+        guard = guard.on(
+          'postgres_changes',
+          { event, schema: 'public', table },
+          guardChanged
+        );
+      }
+    }
+    // A (re)join catches up on a row that changed while it was away
+    guard.subscribe((status) => {
+      if (status === 'SUBSCRIBED') guardChanged();
+    });
     // One channel per plan usage table too, so a missing one fails only its own data
     const planChannel = client
       .channel('desk-plan')
@@ -1121,6 +1177,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       clearTimeout(dismissalsTimer);
       clearTimeout(tenantsTimer);
       clearTimeout(noticesTimer);
+      clearTimeout(guardTimer);
       // Resolves once every channel is gone; a resubscribe before that gets the old one back
       return Promise.allSettled(
         [
@@ -1134,6 +1191,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           dismissals,
           tenants,
           notices,
+          guard,
           planChannel,
           hoursChannel
         ].map((c) => client.removeChannel(c))
@@ -1159,6 +1217,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readDismissals,
     readTenants,
     readNotices,
+    readGuard,
     subscribe,
     check
   };

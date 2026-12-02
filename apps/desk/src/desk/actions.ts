@@ -20,6 +20,7 @@ import {
   sendCommand
 } from './commands';
 import type { WaitActions } from './components/before';
+import type { GuardActions } from './components/guard';
 import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
 import type { SettingsOptions } from './components/settings';
@@ -47,6 +48,7 @@ import {
   type MuteChoice,
   muteUntil
 } from './view/controls';
+import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
 import {
   closedRoot,
@@ -432,6 +434,84 @@ export const healthActions: HealthActions = {
   notifyLevel: pickNotifyLevel,
   notifyMute: pickNotifyMute,
   notify: applyNotify
+};
+
+/**
+ * Sends one guard request (a hold added or removed, an area's level); true when the function took
+ * it. Realtime then delivers the rows, and the page shows them at once meanwhile.
+ */
+async function sendGuard(
+  args: CommandArgs & { op: NonNullable<CommandArgs['op']> },
+  key: string
+): Promise<boolean> {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || c.guardSending.has(key)) return false;
+  c.guardSending.add(key);
+  c.guardNotes.delete(key);
+  render();
+  try {
+    const reply = await sendCommand(c.target, host, 'guard', args);
+    if (reply.status === 'refused') {
+      c.guardNotes.set(key, reply.note ?? 'refused');
+      return false;
+    }
+    const rows = state.data.guard;
+    if (rows) {
+      const at = new Date().toISOString();
+      state.data.guard =
+        args.op === 'hold-add' && args.glob && args.reason
+          ? {
+              ...rows,
+              holds: [
+                ...rows.holds.filter((h) => h.glob !== args.glob),
+                { glob: args.glob, reason: args.reason, actor: 'desk', at }
+              ]
+            }
+          : args.op === 'hold-remove'
+            ? {
+                ...rows,
+                holds: rows.holds.filter((h) => h.glob !== args.glob)
+              }
+            : args.op === 'area' && args.area && args.level
+              ? {
+                  ...rows,
+                  areas: [
+                    ...rows.areas.filter((a) => a.area !== args.area),
+                    {
+                      area: args.area,
+                      level: args.level,
+                      actor: 'desk',
+                      at
+                    }
+                  ]
+                }
+              : rows;
+    }
+    return true;
+  } catch (error) {
+    c.guardNotes.set(
+      key,
+      error instanceof CommandError ? error.message : 'The command failed.'
+    );
+    return false;
+  } finally {
+    c.guardSending.delete(key);
+    render();
+  }
+}
+
+/** What the Guard page's buttons do; the limit and cap steppers are the Agent health view's own */
+export const guardActions: GuardActions = {
+  agent: () => showView('agent'),
+  holdAdd: (glob, reason) =>
+    sendGuard({ op: 'hold-add', glob, reason }, guardKey('hold-add')),
+  holdRemove: (glob) =>
+    sendGuard({ op: 'hold-remove', glob }, guardKey('hold-remove', glob)),
+  area: (area, level) =>
+    sendGuard({ op: 'area', area, level }, guardKey('area', area)),
+  step: stepDraft,
+  apply: applyDraft
 };
 
 /** The abandon button: the first press asks to confirm, the second marks the run abandoned */

@@ -19,7 +19,8 @@ export type CommandKind =
   | 'drop'
   | 'restart'
   | 'gate'
-  | 'notify';
+  | 'notify'
+  | 'guard';
 
 /** The kinds a PR's buttons send; they belong to a ticket's review row, like snooze and wake */
 export type PrCommandKind = 'copilot' | 'merge';
@@ -27,9 +28,10 @@ export type PrCommandKind = 'copilot' | 'merge';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss and drop belong to a ticket or finding, review to the Review panel, and restart and gate to a tenant, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, dismiss and drop belong to a ticket or finding, review to the Review panel, restart and gate to a tenant, and guard to the Guard page, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
+  | 'guard'
   | 'snooze'
   | 'wake'
   | 'copilot'
@@ -50,7 +52,8 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * optional `note` for dismiss; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
  * and `note` (a reason, or null) for drop; `tenant` (its slug) for restart and gate, with `app` (the Fly
  * app) and `sha` (the commit its machines run, or null) for restart and `action` for gate;
- * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify
+ * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify;
+ * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`
  */
 export type CommandArgs = {
   finding?: string;
@@ -66,8 +69,12 @@ export type CommandArgs = {
   app?: string;
   sha?: string | null;
   action?: 'open' | 'close';
-  level?: NotifyLevel;
+  level?: NotifyLevel | 'self-merge' | 'hold';
   muteUntil?: string | null;
+  op?: 'hold-add' | 'hold-remove' | 'area';
+  glob?: string;
+  reason?: string;
+  area?: string;
 };
 
 /** The function's answer to a stored command */

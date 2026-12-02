@@ -61,7 +61,7 @@ export type HealthActions = {
   notify: () => void;
 };
 
-type Tone = 'ok' | 'wait' | 'bad' | 'muted' | 'work';
+export type Tone = 'ok' | 'wait' | 'bad' | 'muted' | 'work';
 
 const MUTED = 'text-[color:var(--muted)]';
 const MONO = 'font-[family-name:var(--font-mono)] leading-[normal]';
@@ -93,11 +93,11 @@ const CHIP: Record<string, string> = {
 const chip = (tone: string): string =>
   `pf-chip ${tone} ${MONO} rounded-[var(--r-pill)] px-2 py-px text-[10px] font-medium tracking-[0.1em] whitespace-nowrap ${CHIP[tone]}`;
 
-const Chip = ({ text, tone }: { text: string; tone: Tone }) => (
+export const Chip = ({ text, tone }: { text: string; tone: Tone }) => (
   <span className={chip(tone)}>{text}</span>
 );
 
-const Section = ({
+export const Section = ({
   label,
   src,
   children
@@ -117,7 +117,7 @@ const Section = ({
 
 // ---------- Controls ----------
 
-const ControlRow = ({
+export const ControlRow = ({
   title,
   line,
   value,
@@ -264,10 +264,64 @@ const NotifyRow = ({
   );
 };
 
-const Controls = ({ m, a, now }: { m: Model; a: HealthActions; now: Date }) => {
+/** The PRs-in-flight limit and the daily effort cap, with their steppers when the desk can send; the Guard page shows them too */
+export const BudgetRows = ({
+  m,
+  a
+}: {
+  m: Model;
+  a: Pick<HealthActions, 'step' | 'apply'>;
+}) => {
   const loaded = m.runs !== null;
   const { used, max } = m.limits.prs;
   const e = m.limits.effort;
+  const c = m.controls;
+  return (
+    <>
+      <ControlRow
+        title="Agent PRs in flight"
+        line={`${used} open now${c ? '' : ' · set per session with /work-queue limit=N'}`}
+        value={loaded ? String(max) : '–'}
+        actions={
+          c ? (
+            <Stepper
+              control="limit"
+              range={LIMIT_RANGE}
+              current={c.limit.current}
+              draft={c.limit.draft}
+              view={c.states.limit}
+              fmt={String}
+              onStep={(delta) => a.step('limit', delta)}
+              onApply={() => a.apply('limit')}
+            />
+          ) : null
+        }
+      />
+      <ControlRow
+        title="Daily effort cap"
+        line={`${e ? percent(e.share) : '–'} used today${c ? '' : ' · AGENT_QUEUE_IMPLEMENT_CAP_USD on the host'}`}
+        value={e ? usd(e.cap) : '–'}
+        actions={
+          c ? (
+            <Stepper
+              control="cap"
+              range={CAP_RANGE}
+              current={c.cap.current}
+              draft={c.cap.draft}
+              view={c.states.cap}
+              fmt={usd}
+              onStep={(delta) => a.step('cap', delta)}
+              onApply={() => a.apply('cap')}
+            />
+          ) : null
+        }
+      />
+    </>
+  );
+};
+
+const Controls = ({ m, a, now }: { m: Model; a: HealthActions; now: Date }) => {
+  const loaded = m.runs !== null;
   const queue = !loaded ? '–' : m.limits.paused ? 'Paused' : 'Running';
   const c = m.controls;
   return (
@@ -296,44 +350,7 @@ const Controls = ({ m, a, now }: { m: Model; a: HealthActions; now: Date }) => {
             ) : null
           }
         />
-        <ControlRow
-          title="Agent PRs in flight"
-          line={`${used} open now${c ? '' : ' · set per session with /work-queue limit=N'}`}
-          value={loaded ? String(max) : '–'}
-          actions={
-            c ? (
-              <Stepper
-                control="limit"
-                range={LIMIT_RANGE}
-                current={c.limit.current}
-                draft={c.limit.draft}
-                view={c.states.limit}
-                fmt={String}
-                onStep={(delta) => a.step('limit', delta)}
-                onApply={() => a.apply('limit')}
-              />
-            ) : null
-          }
-        />
-        <ControlRow
-          title="Daily effort cap"
-          line={`${e ? percent(e.share) : '–'} used today${c ? '' : ' · AGENT_QUEUE_IMPLEMENT_CAP_USD on the host'}`}
-          value={e ? usd(e.cap) : '–'}
-          actions={
-            c ? (
-              <Stepper
-                control="cap"
-                range={CAP_RANGE}
-                current={c.cap.current}
-                draft={c.cap.draft}
-                view={c.states.cap}
-                fmt={usd}
-                onStep={(delta) => a.step('cap', delta)}
-                onApply={() => a.apply('cap')}
-              />
-            ) : null
-          }
-        />
+        <BudgetRows m={m} a={a} />
         <NotifyRow m={m} a={a} now={now} />
         <SchedulerRow m={m} a={a} />
       </div>

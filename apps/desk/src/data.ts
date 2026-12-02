@@ -92,6 +92,7 @@ export type AdapterOptions = {
     | 'readDismissals'
     | 'readTenants'
     | 'readNotices'
+    | 'readGuard'
     | 'subscribe'
   >;
   now?: () => number;
@@ -311,6 +312,7 @@ export const createAdapter = ({
   const dismissals = track(SUPABASE, () => supabase.readDismissals());
   const tenants = track(SUPABASE, () => supabase.readTenants());
   const notices = track(SUPABASE, () => supabase.readNotices());
+  const guard = track(SUPABASE, () => supabase.readGuard());
   const details = new Map<string, Source<IssueDetail>>();
   const comments = new Map<string, Source<{ comments: Comment[] }>>();
 
@@ -369,6 +371,7 @@ export const createAdapter = ({
       if (tool === 'dismissals') return bind(dismissals, (rows) => rows);
       if (tool === 'tenants') return bind(tenants, (payload) => payload);
       if (tool === 'notices') return bind(notices, (rows) => rows);
+      if (tool === 'guard') return bind(guard, (config) => config);
     }
     return undefined;
   };
@@ -420,6 +423,9 @@ export const createAdapter = ({
   };
   const refreshNotices = () => {
     if (!stopped && notices.watching()) void notices.refresh();
+  };
+  const refreshGuard = () => {
+    if (!stopped && guard.watching()) void guard.refresh();
   };
   const refreshSupabase = () => {
     if (!stopped) void refreshWatched(SUPABASE);
@@ -622,7 +628,8 @@ export const createAdapter = ({
       refreshReviews,
       refreshDismissals,
       refreshTenants,
-      refreshNotices
+      refreshNotices,
+      refreshGuard
     );
   };
   let leave = join();

@@ -14,12 +14,13 @@ import {
   connection,
   down,
   filled,
+  guardView,
   live,
   runs,
   view
 } from '../view/fixtures';
 
-import { Status, TreePill } from './status';
+import { GuardPill, Status, TreePill } from './status';
 
 const node = (ticket: string, gaps: string[] = []): QueueTreeNode => ({
   ticket,
@@ -90,6 +91,44 @@ describe('TreePill', () => {
     const { button, onView } = pill([]);
     fireEvent.click(button);
     expect(onView).toHaveBeenCalledWith('tree');
+  });
+});
+
+describe('GuardPill', () => {
+  const pill = (configError: string | null, current = 'agent') => {
+    const state = filled();
+    state.data.runs = runs(view({ guard: guardView({ configError }) }));
+    const onView = vi.fn();
+    const { container } = render(
+      <GuardPill
+        m={model(state, NOW)}
+        view={current as 'agent'}
+        onView={onView}
+      />
+    );
+    return {
+      onView,
+      button: container.querySelector(
+        'button[data-view="guard"]'
+      ) as HTMLElement
+    };
+  };
+
+  it('opens the Guard view on click and marks it current there', () => {
+    const { button, onView } = pill(null);
+    fireEvent.click(button);
+    expect(onView).toHaveBeenCalledWith('guard');
+    expect(button.hasAttribute('aria-current')).toBe(false);
+    expect(pill(null, 'guard').button.getAttribute('aria-current')).toBe(
+      'page'
+    );
+  });
+
+  it('flags a config the guard could not read', () => {
+    expect(pill(null).button.querySelector('.flag')).toBeNull();
+    const { button } = pill('the guard config was not read');
+    expect(button.textContent).toContain('config not read');
+    expect(button.querySelector('.flag.wait')).not.toBeNull();
   });
 });
 
