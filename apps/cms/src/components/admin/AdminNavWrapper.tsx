@@ -13,6 +13,7 @@ import React from 'react';
 
 import { AdminNav } from './AdminNav.client';
 import DomainMismatchNotice from './DomainMismatchNotice';
+import { getStarred } from './get-starred';
 import { getTenantWhere } from './utils/tenant-where';
 
 const SKIPPED_COUNT_SLUGS: Set<CollectionSlug> = new Set([
@@ -81,11 +82,13 @@ const AdminNavWrapper: React.FC<ServerProps> = async (serverProps) => {
     skip: SKIPPED_COUNT_SLUGS
   });
 
-  const [initialCounts, unreadSubmissions, tenantIcons] = await Promise.all([
-    getCollectionCounts(runtime, slugsToCount, { tenantWhere }),
-    countUnreadSubmissions(runtime, { tenantWhere }),
-    getTenantIcons(runtime)
-  ]);
+  const [initialCounts, unreadSubmissions, tenantIcons, initialStarred] =
+    await Promise.all([
+      getCollectionCounts(runtime, slugsToCount, { tenantWhere }),
+      countUnreadSubmissions(runtime, { tenantWhere }),
+      getTenantIcons(runtime),
+      getStarred(payload, user)
+    ]);
 
   // Messages badge what is still unread rather than how many have ever been
   // received, so it clears once the editor has been through them
@@ -104,6 +107,7 @@ const AdminNavWrapper: React.FC<ServerProps> = async (serverProps) => {
       initialCounts={initialCounts}
       unreadCounts={unreadCounts}
       tenantIcons={tenantIcons}
+      initialStarred={initialStarred}
       sidebarOpen={sidebarOpen}
       mismatchNotice={<DomainMismatchNotice {...serverProps} />}
       tenantSelector={

@@ -12,6 +12,7 @@ import {
   TabsTrigger
 } from '@codeware/shared/ui/shadcn/components/tabs';
 import { useTranslation } from '@payloadcms/ui';
+import type { CollectionSlug } from 'payload';
 import React from 'react';
 
 import { useOnboardingTour } from '../onboarding/use-onboarding-tour';
@@ -37,13 +38,19 @@ const TAB_TRIGGER_CLASSES =
  * Presentational container — tab behavior and each tab's data handling live
  * in dedicated hooks and tab components.
  */
-export const AdminDashboard: React.FC<DashboardData> = ({
+export const AdminDashboard: React.FC<
+  DashboardData & {
+    /** Server-resolved starred collections, `undefined` if never chosen. */
+    initialStarred?: CollectionSlug[];
+  }
+> = ({
   userName,
   counts,
   taskCounts,
   recentDocs,
   drafts,
   initialActiveTab,
+  initialStarred,
   platform,
   showBuildSite,
   pendingSite
@@ -108,7 +115,7 @@ export const AdminDashboard: React.FC<DashboardData> = ({
           value="content"
           className="mt-0 flex-1 overflow-y-auto px-7.5 pt-7 pb-10"
         >
-          <AllContentTab counts={counts} />
+          <AllContentTab counts={counts} initialStarred={initialStarred} />
         </TabsContent>
         {platform && (
           <TabsContent
