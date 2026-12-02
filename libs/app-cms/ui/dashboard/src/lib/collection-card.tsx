@@ -6,7 +6,8 @@ import {
   CardHeader,
   CardTitle
 } from '@codeware/shared/ui/shadcn/components/card';
-import { PlusIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, StarIcon } from '@heroicons/react/24/outline';
+import { StarIcon as StarSolidIcon } from '@heroicons/react/24/solid';
 
 import type { IconComponent, LinkComponent } from './types';
 
@@ -26,12 +27,18 @@ export type CollectionCardProps = {
   newLabel?: string;
   icon: IconComponent;
   linkComponent?: LinkComponent;
+  /** Whether the collection is starred for the sidebar. */
+  starred?: boolean;
+  /** Star toggle handler. Omit to hide the star. */
+  onStarredChange?: (starred: boolean) => void;
+  /** Localized label for the star toggle, e.g. `Show in sidebar`. */
+  starLabel?: string;
 };
 
 /**
  * Collection overview card. Uses the stretched-link pattern: the title link
  * covers the whole card (no nested anchors) while the "New" button stays
- * independently clickable above it via `z-10`.
+ * independently clickable above it via `z-10`, as is the star toggle.
  */
 export function CollectionCard({
   href,
@@ -41,7 +48,10 @@ export function CollectionCard({
   countLabel,
   newLabel,
   icon: Icon,
-  linkComponent: LinkComp = 'a'
+  linkComponent: LinkComp = 'a',
+  starred = false,
+  onStarredChange,
+  starLabel
 }: CollectionCardProps) {
   return (
     <Card variant="bordered" interactive className="relative h-full gap-3 py-4">
@@ -57,6 +67,24 @@ export function CollectionCard({
             {label}
           </LinkComp>
         </CardTitle>
+        {onStarredChange && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="relative z-10 ml-auto shrink-0"
+            aria-pressed={starred}
+            aria-label={starLabel}
+            title={starLabel}
+            onClick={() => onStarredChange(!starred)}
+          >
+            {starred ? (
+              <StarSolidIcon className="text-(--link)" aria-hidden />
+            ) : (
+              <StarIcon aria-hidden />
+            )}
+          </Button>
+        )}
       </CardHeader>
       <CardContent className="flex-1">
         {description && (

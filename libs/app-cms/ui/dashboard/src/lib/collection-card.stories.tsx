@@ -59,6 +59,45 @@ export const WithoutCreate: StoryObj = {
   )
 };
 
+/** The star toggle puts the collection in the sidebar. */
+export const Unstarred: StoryObj = {
+  render: () => (
+    <div className="w-72">
+      <CollectionCard
+        href="#"
+        createHref="#new"
+        label="Posts"
+        description="Articles and news published to the blog."
+        countLabel="47 items"
+        newLabel="New"
+        icon={getSlugIcon('posts')}
+        starred={false}
+        onStarredChange={() => undefined}
+        starLabel="Show in sidebar"
+      />
+    </div>
+  )
+};
+
+export const Starred: StoryObj = {
+  render: () => (
+    <div className="w-72">
+      <CollectionCard
+        href="#"
+        createHref="#new"
+        label="Posts"
+        description="Articles and news published to the blog."
+        countLabel="47 items"
+        newLabel="New"
+        icon={getSlugIcon('posts')}
+        starred
+        onStarredChange={() => undefined}
+        starLabel="Show in sidebar"
+      />
+    </div>
+  )
+};
+
 export const Grid: StoryObj = {
   render: () => (
     <div className="grid max-w-3xl grid-cols-[repeat(auto-fill,minmax(244px,1fr))] gap-4">
