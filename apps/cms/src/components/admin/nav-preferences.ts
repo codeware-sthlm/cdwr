@@ -1,3 +1,4 @@
+import type { User } from '@codeware/shared/util/payload-types';
 import type { CollectionSlug } from 'payload';
 
 /** Key of the admin preference holding the user's sidebar choices. */
@@ -7,6 +8,15 @@ export const NAV_PREFERENCES_KEY = 'admin-nav';
 export type NavPreferences = {
   /** Collections starred for the sidebar, in the user's order. */
   starred?: CollectionSlug[];
+};
+
+/**
+ * Starred slugs and the user they belong to, so one user's list is never shown
+ * to the next. `value` is `undefined` when the user has never chosen.
+ */
+export type StarredEntry = {
+  userId: User['id'] | undefined;
+  value: CollectionSlug[] | undefined;
 };
 
 /** Starred until the user chooses otherwise. */

@@ -16,7 +16,11 @@ import Link from 'next/link';
 import type { ClientCollectionConfig, CollectionSlug } from 'payload';
 import { useMemo } from 'react';
 
-import { resolveStarred, toggleStarred } from '../nav-preferences';
+import {
+  type StarredEntry,
+  resolveStarred,
+  toggleStarred
+} from '../nav-preferences';
 import { useStarredCollections } from '../use-starred-collections';
 import { localize } from '../utils/localize';
 import { useVisibleCollections } from '../utils/use-visible-collections';
@@ -31,8 +35,8 @@ export function AllContentTab({
   counts,
   initialStarred
 }: Pick<DashboardData, 'counts'> & {
-  /** Server-resolved starred collections, `undefined` if never chosen. */
-  initialStarred?: CollectionSlug[];
+  /** Server-resolved starred collections and their owner. */
+  initialStarred?: StarredEntry;
 }) {
   const { permissions, user } = useAuth<User>();
   const { i18n, t } = useTranslation<TranslationsObject, TranslationsKeys>();
