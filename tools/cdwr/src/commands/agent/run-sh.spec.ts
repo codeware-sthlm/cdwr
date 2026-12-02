@@ -3063,12 +3063,14 @@ describe('run.sh watch_prs', () => {
       run('feature/cod-5', [tickets(5, 6)]);
       expect(read('drift').split('\n').filter(Boolean)).toHaveLength(1);
       expect(JSON.parse(read('drift'))).toMatchObject({ extra: [] });
-      expect(JSON.parse(read('drift')).missing).toEqual(
-        expect.arrayContaining([
-          'tools/cdwr/agent-queue/guard.jq',
-          'apps/cms/src/migrations/**'
-        ])
-      );
+      // Only the ruleset lines, never a hold glob without the mark
+      expect(JSON.parse(read('drift')).missing).toEqual([
+        '.claude/settings*.json',
+        '.mcp.json',
+        'tools/cdwr/agent-queue/guard.jq',
+        'tools/cdwr/agent-queue/hold-paths.txt',
+        'tools/cdwr/agent-queue/implement.sh'
+      ]);
       rmSync(join(root, 'drift'));
       rmSync(join(root, 'rules-reads'));
       run('feature/cod-5', [[]]);
@@ -7025,7 +7027,7 @@ describe('run.sh apply_commands', () => {
   });
 });
 
-// ruleset_drift_note: one notice per distinct drift of main's ruleset from the hold list
+// ruleset_drift_note: one notice per distinct drift of main's ruleset from the ruleset lines of the hold list
 describe('run.sh ruleset_drift_note', () => {
   requireTools('zsh', 'jq');
   const FN =
@@ -7075,7 +7077,7 @@ describe('run.sh ruleset_drift_note', () => {
   it('notices a drift once, naming both sides', () => {
     run([drift, drift, drift]);
     expect(notices()).toEqual([
-      "action watch main's ruleset differs from the hold list: missing a/**, b; extra c"
+      "action watch main's ruleset differs from the ruleset lines of the hold list: missing a/**, b; extra c"
     ]);
     expect(read('notes')).toContain('watch: ruleset drift');
   });
@@ -7083,7 +7085,7 @@ describe('run.sh ruleset_drift_note', () => {
   it('says none for an empty side', () => {
     run([{ missing: [], extra: ['c'] }]);
     expect(notices()).toEqual([
-      "action watch main's ruleset differs from the hold list: missing none; extra c"
+      "action watch main's ruleset differs from the ruleset lines of the hold list: missing none; extra c"
     ]);
   });
 

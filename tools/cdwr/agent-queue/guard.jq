@@ -178,7 +178,11 @@ def hold_globs:
     | . as $line
     | ([ capture("^(?<glob>[^\\s#]+)(?:\\s*#\\s*(?<reason>.*))?$") ] | first
        // error("hold-paths.txt: unreadable line: \($line)"))
-    | { glob, reason: ((.reason // "") | trim) } ];
+    | { glob, reason: ((.reason // "") | trim) }
+    # A misspelt mark would drop a glob from the ruleset unseen
+    | if (.reason | test("^(kernel|ruleset)\\b"; "i"))
+         and ((.reason | startswith("kernel: ") or startswith("kernel, ruleset: ")) | not)
+      then error("hold-paths.txt: unreadable mark: \($line)") else . end ];
 
 # An anchored regex for a hold glob: `**/` is any run of directories, `**` any path, `*` any run
 # without `/`, `?` one character but `/`; everything else is literal
@@ -430,13 +434,14 @@ def revert_verdict($revert; $holds; $rules; $config):
 
 # --- The hold list and main's ruleset ---
 
-# The globs of the parsed hold list, sorted and unique: the kernel and the product-security paths
-def ruleset_globs($holds): [ $holds[].glob ] | unique;
+# The globs of the parsed hold list whose reason starts with `kernel, ruleset:`, sorted and unique:
+# the files that decide what the agent may do, which main's ruleset also holds
+def ruleset_globs($holds): [ $holds[] | select(.reason | startswith("kernel, ruleset:")) | .glob ] | unique;
 
-# How main's ruleset differs from the hold list: { missing, extra }, sorted. missing are hold globs
-# no required_reviewers file pattern names, extra are patterns that are no hold glob. null when the
-# rules were not read. Both empty when GitHub asks Håkan's review for exactly the hold list, so a
-# self-merged change that skips merge_verdict still can't land on a held path.
+# How main's ruleset differs from the hold list's ruleset lines: { missing, extra }, sorted. missing
+# are ruleset globs no required_reviewers file pattern names, extra are patterns that are no ruleset
+# glob. null when the rules were not read. Both empty when GitHub asks Håkan's review for exactly
+# those globs, so a self-merged change that skips merge_verdict still can't loosen the guard.
 def ruleset_drift($rules; $holds):
   if ($rules | type) != "array" then null
   else
