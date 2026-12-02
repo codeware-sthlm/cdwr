@@ -4,11 +4,13 @@
 # The sources are listed in capabilities.jq (`kind`); this script only reads them out of git, with
 # nothing checked out, so a branch's own copy of this script and its jq can't hide a change.
 #   capabilities.sh [-C <dir>] <base-ref> <head-ref>
-# Prints {widened: [string], narrowed: [string], unchanged: bool} on stdout. Any error exits
-# non-zero with nothing on stdout. A source it can't read is a widened `unreadable <path>`.
+#   capabilities.sh [-C <dir>] --set <ref>
+# Prints {widened: [string], narrowed: [string], unchanged: bool} on stdout; with --set, the
+# capabilities of the one ref as capabilities.jq `build_caps` reads them (the desk's guard page).
+# Any error exits non-zero with nothing on stdout. A source it can't read is a widened `unreadable <path>`.
 set -euo pipefail
 
-usage() { print -ru2 -- "usage: capabilities.sh [-C <dir>] <base-ref> <head-ref>"; exit 2 }
+usage() { print -ru2 -- "usage: capabilities.sh [-C <dir>] <base-ref> <head-ref> | [-C <dir>] --set <ref>"; exit 2 }
 fail() { print -ru2 -- "capabilities.sh: $*"; exit 1 }
 
 dir=.
@@ -17,8 +19,15 @@ if [[ "${1:-}" == -C ]]; then
   dir="$2"
   shift 2
 fi
-(( $# == 2 )) || usage
-base="$1" head="$2"
+set_only=false
+if [[ "${1:-}" == --set ]]; then
+  (( $# == 2 )) || usage
+  set_only=true
+  shift
+else
+  (( $# == 2 )) || usage
+fi
+base="$1" head="${2:-}"
 here="${0:A:h}"
 [[ -r "$here/capabilities.jq" ]] || fail "no capabilities.jq beside the script"
 
@@ -72,6 +81,10 @@ caps() {
 }
 
 caps "$base" "$work/base.json"
+if $set_only; then
+  cat "$work/base.json"
+  exit 0
+fi
 caps "$head" "$work/head.json"
 jq -n -c -L "$here" --slurpfile b "$work/base.json" --slurpfile h "$work/head.json" \
   'include "capabilities"; cap_diff($b[0]; $h[0])' > "$work/out.json" || fail "can't compare"

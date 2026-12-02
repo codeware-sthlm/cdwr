@@ -39,8 +39,8 @@ describe('hold list', () => {
     matches([path], [{ glob, reason: '' }]).length === 1;
 
   describe('hold_globs', () => {
-    it('parses the real hold-paths.txt into 30 globs with reasons', () => {
-      expect(holds).toHaveLength(30);
+    it('parses the real hold-paths.txt into 31 globs with reasons', () => {
+      expect(holds).toHaveLength(31);
       expect(holds[0]).toEqual({
         glob: 'apps/cms/src/migrations/**',
         reason: 'one-way on tenant data'
@@ -280,6 +280,7 @@ describe('the hold list and main’s ruleset', () => {
     'tools/cdwr/agent-queue/force-push.sh',
     'tools/cdwr/agent-queue/gh-review.sh',
     'tools/cdwr/agent-queue/github-app.sh',
+    'tools/cdwr/agent-queue/guard-config.sh',
     'tools/cdwr/agent-queue/guard.jq',
     'tools/cdwr/agent-queue/hold-paths.txt',
     'tools/cdwr/agent-queue/implement.sh',
@@ -389,6 +390,182 @@ describe('the hold list and main’s ruleset', () => {
       for (const glob of plain) {
         expect(existsSync(join(ROOT, glob)), glob).toBe(true);
       }
+    });
+  });
+});
+
+describe('the guard config', () => {
+  type Hold = { glob: string; reason: string };
+  const FILE_HOLDS: Hold[] = [{ glob: 'f/**', reason: 'kernel: f' }];
+  const overlay = (config: unknown, holds: Hold[] = FILE_HOLDS) =>
+    run(
+      `guard_overlay(${JSON.stringify(holds)}; ${JSON.stringify(config)})`
+    ) as { holds: Hold[] | null; error: string | null };
+  const row = (over: Record<string, unknown> = {}) => ({
+    glob: 'a/**',
+    reason: 'why',
+    ...over
+  });
+
+  describe('guard_areas', () => {
+    const areas = run('guard_areas') as Array<{
+      area: string;
+      globs: string[];
+    }>;
+
+    it('names the six areas the kernel defines', () => {
+      expect(areas.map((a) => a.area)).toEqual([
+        'skills',
+        'agents',
+        'queue',
+        'desk',
+        'cms',
+        'headless'
+      ]);
+    });
+
+    it('gives each area globs that read as hold globs', () => {
+      for (const a of areas) {
+        expect(a.globs.length, a.area).toBeGreaterThan(0);
+        for (const glob of a.globs) {
+          expect(run('guard_glob_ok', glob), glob).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe('guard_glob_ok', () => {
+    it.each([
+      'apps/cms/**',
+      '.claude/skills/**',
+      '*.ts',
+      'a/b?.ts',
+      'a@b+c.d-e',
+      'x'.repeat(200)
+    ])('accepts %s', (glob) => {
+      expect(run('guard_glob_ok', glob)).toBe(true);
+    });
+
+    it.each([
+      '',
+      '/abs/path',
+      'a b',
+      'a#b',
+      'a(b)',
+      'a[b]',
+      'x'.repeat(201),
+      123,
+      null
+    ])('refuses %j', (glob) => {
+      expect(run('guard_glob_ok', glob)).toBe(false);
+    });
+  });
+
+  describe('guard_overlay', () => {
+    it('is an error when the config was not read', () => {
+      expect(overlay(null)).toEqual({
+        holds: null,
+        error: 'the guard config was not read'
+      });
+      expect(overlay('x').error).toBe('the guard config was not read');
+    });
+
+    it('is an error for another shape', () => {
+      for (const config of [
+        {},
+        { holds: [] },
+        { areas: [] },
+        { holds: {}, areas: [] },
+        { holds: [], areas: 'cms' }
+      ]) {
+        expect(overlay(config), JSON.stringify(config)).toEqual({
+          holds: null,
+          error: 'the guard config has another shape'
+        });
+      }
+    });
+
+    it.each([
+      ['a glob with a space', row({ glob: 'a b' })],
+      ['a glob with a leading slash', row({ glob: '/a' })],
+      ['a glob that is not a string', row({ glob: 5 })],
+      ['no glob', { reason: 'why' }],
+      ['an empty reason', row({ reason: '' })],
+      ['a blank reason', row({ reason: '  ' })],
+      ['a reason that is not a string', row({ reason: 1 })],
+      ['no reason', { glob: 'a/**' }]
+    ])('is an error for a hold with %s', (_name, hold) => {
+      expect(overlay({ holds: [hold], areas: [] })).toEqual({
+        holds: null,
+        error: "the guard config has a hold that doesn't read"
+      });
+    });
+
+    it.each([
+      ['an unknown area', { area: 'billing', level: 'hold' }],
+      ['an unknown level', { area: 'cms', level: 'maybe' }],
+      ['no level', { area: 'cms' }],
+      ['no area', { level: 'hold' }]
+    ])('is an error for %s', (_name, area) => {
+      expect(overlay({ holds: [], areas: [area] })).toEqual({
+        holds: null,
+        error: 'the guard config names an unknown area or level'
+      });
+    });
+
+    it('adds a desk hold per row with the reason prefixed, trimmed', () => {
+      expect(
+        overlay({
+          holds: [row(), row({ glob: 'b.txt', reason: '  later  ' })],
+          areas: []
+        })
+      ).toEqual({
+        holds: [
+          ...FILE_HOLDS,
+          { glob: 'a/**', reason: 'desk: why' },
+          { glob: 'b.txt', reason: 'desk: later' }
+        ],
+        error: null
+      });
+    });
+
+    it('adds the globs of an area set to hold', () => {
+      expect(
+        overlay({ holds: [], areas: [{ area: 'cms', level: 'hold' }] })
+      ).toEqual({
+        holds: [
+          ...FILE_HOLDS,
+          { glob: 'apps/cms/**', reason: 'desk: the cms area is held' },
+          { glob: 'libs/app-cms/**', reason: 'desk: the cms area is held' }
+        ],
+        error: null
+      });
+    });
+
+    it('adds nothing for an area set to self-merge', () => {
+      expect(
+        overlay({ holds: [], areas: [{ area: 'queue', level: 'self-merge' }] })
+      ).toEqual({ holds: FILE_HOLDS, error: null });
+    });
+
+    it('always keeps the file holds, whatever the config holds', () => {
+      const real = run(
+        'hold_globs',
+        readFileSync(`${DIR}/hold-paths.txt`, 'utf8')
+      ) as Hold[];
+      const out = overlay(
+        {
+          holds: [row()],
+          areas: [
+            { area: 'queue', level: 'self-merge' },
+            { area: 'desk', level: 'hold' }
+          ]
+        },
+        real
+      );
+      expect(out.error).toBeNull();
+      expect(out.holds?.slice(0, real.length)).toEqual(real);
+      expect(out.holds).toHaveLength(real.length + 2);
     });
   });
 });
@@ -519,6 +696,94 @@ describe('merge_verdict', () => {
       verdict: 'ok PR_node1 h1',
       claimed: true,
       transient: false
+    });
+  });
+
+  describe('the guard config', () => {
+    type Config = { holds: unknown[]; areas: unknown[] } | null;
+    const EMPTY = { holds: [], areas: [] };
+    const verdict5 = (
+      config: unknown,
+      pr: Record<string, unknown> = prNode(),
+      t: Record<string, unknown> = ticket()
+    ) =>
+      run(
+        `merge_verdict(${JSON.stringify(t)}; ${JSON.stringify(holds)}; []; ${JSON.stringify(UNCHANGED)}; ${JSON.stringify(config)})`,
+        pr
+      ) as { verdict: string; claimed: boolean; transient: boolean };
+    const filesNode = (...paths: string[]) =>
+      prNode({
+        files: {
+          pageInfo: { hasNextPage: false },
+          nodes: paths.map((path) => ({ path }))
+        }
+      });
+
+    it('holds an otherwise ok PR as transient while the config is not read', () => {
+      expect(verdict5(null as Config)).toEqual({
+        verdict: 'the guard config was not read',
+        claimed: true,
+        transient: true
+      });
+    });
+
+    it('is ok with a valid empty config', () => {
+      expect(verdict5(EMPTY)).toEqual({
+        verdict: 'ok PR_node1 h1',
+        claimed: true,
+        transient: false
+      });
+    });
+
+    it('holds on a desk hold that matches a changed file, naming the glob', () => {
+      expect(
+        verdict5(
+          { holds: [{ glob: 'tools/cdwr/**', reason: 'mine' }], areas: [] },
+          filesNode('tools/cdwr/README.md')
+        )
+      ).toEqual({
+        verdict: 'tools/cdwr/README.md matches tools/cdwr/** (desk: mine)',
+        claimed: true,
+        transient: false
+      });
+    });
+
+    it('holds on a file in an area set to hold, and merges one outside it', () => {
+      const config = { holds: [], areas: [{ area: 'desk', level: 'hold' }] };
+      expect(verdict5(config, filesNode('apps/desk/src/a.ts')).verdict).toBe(
+        'apps/desk/src/a.ts matches apps/desk/** (desk: the desk area is held)'
+      );
+      expect(verdict5(config, filesNode('tools/cdwr/README.md')).verdict).toBe(
+        'ok PR_node1 h1'
+      );
+    });
+
+    it('keeps the verdict of a PR something else already holds', () => {
+      const migration = filesNode('apps/cms/src/migrations/x.ts');
+      const held = {
+        verdict:
+          'apps/cms/src/migrations/x.ts matches apps/cms/src/migrations/** (one-way on tenant data)',
+        claimed: true,
+        transient: false
+      };
+      expect(verdict5(null, migration)).toEqual(held);
+      expect(verdict5(EMPTY, migration)).toEqual(held);
+      expect(verdict5(null, prNode({ state: 'MERGED' })).verdict).toBe(
+        'PR is merged'
+      );
+    });
+
+    it('holds as transient on an invalid config, whatever is in it', () => {
+      expect(
+        verdict5({
+          holds: [{ glob: '/abs', reason: 'x' }],
+          areas: []
+        })
+      ).toEqual({
+        verdict: "the guard config has a hold that doesn't read",
+        claimed: true,
+        transient: true
+      });
     });
   });
 
