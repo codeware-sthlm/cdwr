@@ -72,3 +72,24 @@ export function toggleStarred(
     ? current.filter((entry) => entry !== slug)
     : [...current, slug];
 }
+
+/** Move the entry at `from` to position `to`; out-of-range indexes change nothing. */
+export function moveStarred(
+  current: CollectionSlug[],
+  from: number,
+  to: number
+): CollectionSlug[] {
+  if (
+    from === to ||
+    from < 0 ||
+    to < 0 ||
+    from >= current.length ||
+    to >= current.length
+  ) {
+    return current;
+  }
+  const next = [...current];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}

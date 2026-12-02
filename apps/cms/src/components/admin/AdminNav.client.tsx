@@ -34,6 +34,7 @@ import type {
   TenantIconConfig,
   User
 } from '@codeware/shared/util/payload-types';
+import { cn } from '@codeware/shared/util/ui';
 import {
   ArrowLeftOnRectangleIcon,
   Bars3Icon,
@@ -42,17 +43,31 @@ import {
   MagnifyingGlassIcon
 } from '@heroicons/react/24/outline';
 import { useTenantSelection } from '@payloadcms/plugin-multi-tenant/client';
-import { useAuth, useNav, useTranslation } from '@payloadcms/ui';
-import { PaletteIcon } from 'lucide-react';
+import {
+  DraggableSortable,
+  DraggableSortableItem,
+  useAuth,
+  useNav,
+  usePreferences,
+  useTranslation
+} from '@payloadcms/ui';
+import { GripVerticalIcon, PaletteIcon } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { ClientCollectionConfig, CollectionSlug } from 'payload';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { FORCE_LOGOUT_PATH } from '../../utils/force-logout';
 
+import {
+  DASHBOARD_PREFERENCES_KEY,
+  type DashboardPreferences
+} from './dashboard/dashboard-preferences';
+import { moveStarred, resolveStarred } from './nav-preferences';
 import { paletteShortcutLabel } from './palette/palette-shortcut-label';
 import { usePalette } from './palette/PaletteProvider.client';
+import { splitLinkText } from './split-link-text';
+import { useStarredCollections } from './use-starred-collections';
 import { localize } from './utils/localize';
 import { useVisibleCollections } from './utils/use-visible-collections';
 
@@ -111,16 +126,24 @@ function WorkspaceTile({
   return <InitialAvatar initial={name.charAt(0).toUpperCase()} />;
 }
 
+/** What `DraggableSortableItem` hands its render function. */
+type DragState = Parameters<
+  React.ComponentProps<typeof DraggableSortableItem>['children']
+>[0];
+
 // ── nav content (needs the Sidebar context, so it lives inside the Provider) ──
 
 function AdminNavContent({
   initialCounts,
+  initialStarred,
   unreadCounts,
   tenantIcons,
   tenantSelector,
   mismatchNotice
 }: {
   initialCounts: Record<string, number>;
+  /** Server-resolved starred collections, `undefined` if never chosen. */
+  initialStarred?: CollectionSlug[];
   /** Per-slug counts of items needing attention, overriding `initialCounts` */
   unreadCounts: Record<string, number>;
   /** Server-resolved `tenantId → iconConfig` map (see `AdminNavWrapper`). */
@@ -134,10 +157,13 @@ function AdminNavContent({
   const { navOpen, setNavOpen } = useNav();
   const { openPalette } = usePalette();
   const pathname = usePathname();
+  const router = useRouter();
+  const { setPreference } = usePreferences();
   const { isMobile, state, toggleSidebar } = useSidebar();
   const { options: tenantOptions, selectedTenantID } = useTenantSelection();
   const { i18n, t } = useTranslation<TranslationsObject, TranslationsKeys>();
   const visibleCollections = useVisibleCollections();
+  const { starred, setStarred } = useStarredCollections(initialStarred);
 
   const [filter, setFilter] = useState('');
 
@@ -204,6 +230,62 @@ function AdminNavContent({
 
   const isSystemUser = user?.role === 'system-user';
 
+  // The starred collections in the user's order. Resolved against every
+  // visible collection, so Workspaces and Users can be starred even though
+  // the grouped list leaves them out.
+  const starredCollections = React.useMemo(() => {
+    const all = visibleCollections();
+    const slugs = resolveStarred(starred, {
+      isSystemUser,
+      visible: all.map((col) => col.slug)
+    });
+    return slugs.flatMap((slug) => all.find((col) => col.slug === slug) ?? []);
+  }, [visibleCollections, starred, isSystemUser]);
+
+  const starredSlugs = React.useMemo(
+    () => starredCollections.map((col) => col.slug),
+    [starredCollections]
+  );
+
+  // Starred collections the groups leave out (Workspaces, Users) that match
+  // the filter, so an item on screen stays findable
+  const starredMatches = React.useMemo(() => {
+    const query = filter.trim().toLowerCase();
+    if (!query) {
+      return [];
+    }
+    const grouping = new Set(
+      [...grouped.values()].flat().map((col) => col.slug)
+    );
+    return starredCollections.filter(
+      (col) =>
+        !grouping.has(col.slug) &&
+        localize(col.labels.plural, language, col.slug)
+          .toLowerCase()
+          .includes(query)
+    );
+  }, [filter, grouped, starredCollections, language]);
+
+  // The dashboard opens the tab last used, so make that All content before
+  // going there
+  const openAllContent = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    try {
+      await setPreference<DashboardPreferences>(
+        DASHBOARD_PREFERENCES_KEY,
+        { activeTab: 'content' },
+        true
+      );
+    } catch {
+      // Still go to the dashboard, on whichever tab it opens
+    }
+    router.push('/admin');
+    if (pathname === '/admin') {
+      router.refresh();
+    }
+  };
+  const noStarred = splitLinkText(t('nav:noStarred'));
+
   // Filtered against their own labels, the way the collection groups are — a
   // filter box that silently ignores half the menu is worse than none
   const platformLinks = React.useMemo(() => {
@@ -232,6 +314,52 @@ function AdminNavContent({
       : t('nav:roleEditor');
 
   const filtering = filter.trim().length > 0;
+
+  const renderCollectionItem = (
+    col: ClientCollectionConfig,
+    drag?: DragState
+  ) => {
+    const Icon = getSlugIcon(col.slug);
+    const href = `/admin/collections/${col.slug}`;
+    const label = localize(col.labels.plural, language, col.slug);
+    // Collections with an unread notion badge what needs attention and drop
+    // the badge once nothing does; the rest keep showing how many documents
+    // they hold
+    const unread = unreadCounts[col.slug];
+    const count =
+      unread === undefined ? initialCounts[col.slug] : unread || undefined;
+    return (
+      <SidebarMenuItem
+        key={col.slug}
+        ref={drag?.setNodeRef}
+        style={
+          drag && { transform: drag.transform, transition: drag.transition }
+        }
+        className={cn(drag?.isDragging && 'bg-sidebar relative z-10 shadow-sm')}
+      >
+        {drag && (
+          // Sits in the sidebar's side padding, so the row keeps its width and
+          // the link stays a plain link
+          <button
+            type="button"
+            {...drag.attributes}
+            {...drag.listeners}
+            aria-label={t('nav:dragToReorder')}
+            className="text-muted-foreground focus-visible:ring-ring absolute top-1/2 -left-3.5 flex h-6 w-3.5 -translate-y-1/2 items-center justify-center opacity-0 group-hover/menu-item:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <GripVerticalIcon className="size-3.5" />
+          </button>
+        )}
+        <SidebarMenuButton asChild isActive={isActive(href)} tooltip={label}>
+          <Link href={href}>
+            <Icon className="size-4" />
+            <span>{label}</span>
+          </Link>
+        </SidebarMenuButton>
+        {count !== undefined && <SidebarMenuBadge>{count}</SidebarMenuBadge>}
+      </SidebarMenuItem>
+    );
+  };
 
   return (
     <>
@@ -341,59 +469,86 @@ function AdminNavContent({
             </SidebarGroup>
           )}
 
+          {/* ── Starred collections, the user's own list ── */}
+          {!filtering && (
+            <SidebarGroup className="p-0">
+              <SidebarGroupContent>
+                {starredCollections.length === 0 ? (
+                  <p className="text-muted-foreground px-2 py-1 text-xs group-data-[collapsible=icon]:hidden">
+                    {noStarred ? (
+                      <>
+                        {noStarred.before}
+                        <Link
+                          href="/admin"
+                          onClick={openAllContent}
+                          className="underline"
+                        >
+                          {noStarred.link}
+                        </Link>
+                        {noStarred.after}
+                      </>
+                    ) : (
+                      t('nav:noStarred')
+                    )}
+                  </p>
+                ) : collapsed ? (
+                  <SidebarMenu className="group-data-[collapsible=icon]:items-center">
+                    {starredCollections.map((col) => renderCollectionItem(col))}
+                  </SidebarMenu>
+                ) : (
+                  <DraggableSortable
+                    ids={starredSlugs}
+                    onDragEnd={({ moveFromIndex, moveToIndex }) =>
+                      setStarred(
+                        moveStarred(starredSlugs, moveFromIndex, moveToIndex)
+                      )
+                    }
+                  >
+                    <SidebarMenu>
+                      {starredCollections.map((col) => (
+                        <DraggableSortableItem key={col.slug} id={col.slug}>
+                          {(drag) => renderCollectionItem(col, drag)}
+                        </DraggableSortableItem>
+                      ))}
+                    </SidebarMenu>
+                  </DraggableSortable>
+                )}
+              </SidebarGroupContent>
+            </SidebarGroup>
+          )}
+
           {filtering &&
             grouped.size === 0 &&
+            starredMatches.length === 0 &&
             !(isSystemUser && platformLinks.length > 0) && (
               <p className="text-muted-foreground px-2 py-1 text-xs">
                 {t('nav:noMatches')}
               </p>
             )}
 
-          {[...grouped.entries()].map(([groupName, collections]) => (
-            <SidebarGroup key={groupName} className="p-0">
-              <SidebarGroupLabel className="font-semibold tracking-widest uppercase">
-                {groupName}
-              </SidebarGroupLabel>
+          {filtering && starredMatches.length > 0 && (
+            <SidebarGroup className="p-0">
               <SidebarGroupContent>
                 <SidebarMenu className="group-data-[collapsible=icon]:items-center">
-                  {collections.map((col) => {
-                    const Icon = getSlugIcon(col.slug);
-                    const href = `/admin/collections/${col.slug}`;
-                    const label = localize(
-                      col.labels.plural,
-                      language,
-                      col.slug
-                    );
-                    // Collections with an unread notion badge what needs
-                    // attention and drop the badge once nothing does; the rest
-                    // keep showing how many documents they hold
-                    const unread = unreadCounts[col.slug];
-                    const count =
-                      unread === undefined
-                        ? initialCounts[col.slug]
-                        : unread || undefined;
-                    return (
-                      <SidebarMenuItem key={col.slug}>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={isActive(href)}
-                          tooltip={label}
-                        >
-                          <Link href={href}>
-                            <Icon className="size-4" />
-                            <span>{label}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                        {count !== undefined && (
-                          <SidebarMenuBadge>{count}</SidebarMenuBadge>
-                        )}
-                      </SidebarMenuItem>
-                    );
-                  })}
+                  {starredMatches.map((col) => renderCollectionItem(col))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-          ))}
+          )}
+
+          {filtering &&
+            [...grouped.entries()].map(([groupName, collections]) => (
+              <SidebarGroup key={groupName} className="p-0">
+                <SidebarGroupLabel className="font-semibold tracking-widest uppercase">
+                  {groupName}
+                </SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu className="group-data-[collapsible=icon]:items-center">
+                    {collections.map((col) => renderCollectionItem(col))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
 
           {/* ── Platform: routes of their own, not collections ──
 
@@ -525,7 +680,7 @@ export const AdminNav: React.FC<{
   initialCounts = {},
   unreadCounts = {},
   tenantIcons = {},
-  initialStarred: _initialStarred,
+  initialStarred,
   sidebarOpen = true,
   tenantSelector,
   mismatchNotice
@@ -545,6 +700,7 @@ export const AdminNav: React.FC<{
     >
       <AdminNavContent
         initialCounts={initialCounts}
+        initialStarred={initialStarred}
         unreadCounts={unreadCounts}
         tenantIcons={tenantIcons}
         tenantSelector={tenantSelector}
