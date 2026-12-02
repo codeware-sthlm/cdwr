@@ -82,3 +82,29 @@ export const publishSummary = (
   }
   return { summary: `${term} failed`, partial: true };
 };
+
+export interface Checkout {
+  /** Empty on a detached HEAD */
+  branch: string;
+  /** Commits on HEAD that origin/main lacks */
+  ahead: number;
+  /** Commits on origin/main that HEAD lacks */
+  behind: number;
+}
+
+/**
+ * Why a release cannot run from this checkout, or null when it can. A release
+ * commits and tags where it stands, so anywhere but a main level with
+ * origin/main leaves the tag outside main's history, where the next run
+ * cannot see it.
+ */
+export const checkoutProblem = ({
+  branch,
+  ahead,
+  behind
+}: Checkout): string | null => {
+  if (branch !== 'main') return `On ${branch || 'a detached HEAD'}, not main`;
+  if (behind) return `main is ${behind} commit(s) behind origin/main`;
+  if (ahead) return `main has ${ahead} commit(s) not on origin/main`;
+  return null;
+};

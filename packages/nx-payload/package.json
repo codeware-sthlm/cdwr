@@ -1,6 +1,6 @@
 {
   "name": "@cdwr/nx-payload",
-  "version": "3.0.3",
+  "version": "4.0.0",
   "private": false,
   "description": "Nx plugin for Payload: generate Payload apps on Next.js, with inferred targets for Docker, local databases and the Payload CLI.",
   "homepage": "https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-payload#readme",

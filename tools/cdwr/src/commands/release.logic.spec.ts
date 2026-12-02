@@ -3,6 +3,7 @@ import type { PackageJson } from 'nx/src/utils/package-json';
 
 import {
   bumpSteps,
+  checkoutProblem,
   decideRelease,
   hasNewVersion,
   publishSummary,
@@ -141,5 +142,26 @@ describe('publishSummary', () => {
       summary: 'Publish failed',
       partial: true
     });
+  });
+});
+
+describe('checkoutProblem', () => {
+  it('allows main level with origin/main', () => {
+    expect(checkoutProblem({ branch: 'main', ahead: 0, behind: 0 })).toBeNull();
+  });
+
+  it.each([
+    [{ branch: 'fix/x', ahead: 0, behind: 0 }, 'On fix/x, not main'],
+    [{ branch: '', ahead: 0, behind: 0 }, 'On a detached HEAD, not main'],
+    [
+      { branch: 'main', ahead: 0, behind: 2 },
+      'main is 2 commit(s) behind origin/main'
+    ],
+    [
+      { branch: 'main', ahead: 1, behind: 0 },
+      'main has 1 commit(s) not on origin/main'
+    ]
+  ])('refuses %o', (checkout, problem) => {
+    expect(checkoutProblem(checkout)).toBe(problem);
   });
 });
