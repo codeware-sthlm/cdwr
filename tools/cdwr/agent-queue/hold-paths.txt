@@ -2,10 +2,12 @@
 # Håkan instead of merging on its own (guard.jq `hold_globs`, `merge_verdict`). One glob per
 # line, `<glob>  # <reason>`. `**` matches any path, `*` any run without `/`, `?` one character.
 # The watch reads the installed copy, which matches main, so a PR can't drop a glob for itself.
-# A reason that starts with `kernel:` marks the guard itself: what decides a merge, what a session
-# may run, and the credentials. Main's ruleset `required_reviewers` names exactly these globs, the
-# kernel and the product-security paths alike (guard.jq `ruleset_drift`). The queue's other scripts,
-# skills and agents merge on their own.
+# A reason that starts with `kernel` marks the guard itself: what decides a merge, what a session
+# may run, and the credentials. A reason that starts with `kernel, ruleset:` marks the few files
+# that decide what the agent may do: main's ruleset `required_reviewers` names exactly those globs
+# (guard.jq `ruleset_globs`, `ruleset_drift`), so GitHub asks Håkan's review for them too. Every
+# other glob holds agent PRs through the queue alone. The queue's other scripts, skills and agents
+# merge on their own.
 # The desk's guard page can add holds and hold whole areas on top of this list (guard-config.sh,
 # guard.jq `guard_overlay`); nothing there can release a glob from it.
 
@@ -17,10 +19,10 @@ apps/cms/src/collections/tenants/**  # tenant API-key auth
 libs/app-cms/data-access/src/lib/login-member.ts  # member login
 libs/shared/util/csp/**  # the cms CSP
 libs/app-headless/feature/security/**  # headless CSP and the site gate
-tools/cdwr/agent-queue/guard.jq  # kernel: the merge verdict and what it reads
-tools/cdwr/agent-queue/hold-paths.txt  # kernel: this list
+tools/cdwr/agent-queue/guard.jq  # kernel, ruleset: the merge verdict and what it reads
+tools/cdwr/agent-queue/hold-paths.txt  # kernel, ruleset: this list
 tools/cdwr/agent-queue/guard-config.sh  # kernel: reads the desk's holds the watch adds to this list
-tools/cdwr/agent-queue/implement.sh  # kernel: what an implement run may do
+tools/cdwr/agent-queue/implement.sh  # kernel, ruleset: what an implement run may do
 tools/cdwr/agent-queue/github-app.sh  # kernel: the GitHub App token
 tools/cdwr/agent-queue/lib.sh  # kernel: the claude launch and the credentials
 tools/cdwr/agent-queue/linear-tools.txt  # kernel: the Linear tools a session may call
@@ -37,6 +39,6 @@ tools/cdwr/agent-queue/supabase/functions/**  # kernel: the desk's command token
 apps/agent-host/**  # kernel: the agent image, its secrets and the NUC's root installer and units
 .github/workflows/**  # kernel: CI, the production deploy and the agent image build
 packages/*-action/**  # kernel: the actions CI and the production deploy run with their secrets
-.claude/settings*.json  # kernel: the sessions' permissions and hooks
+.claude/settings*.json  # kernel, ruleset: the sessions' permissions and hooks
 .claude/hooks/**  # kernel: the sessions' hooks
-.mcp.json  # kernel: the MCP servers every session runs
+.mcp.json  # kernel, ruleset: the MCP servers every session runs
