@@ -2693,6 +2693,7 @@ describe('run.sh watch_prs', () => {
     cutFn('hold_list_warn'),
     cutFn('read_rules'),
     cutFn('pr_capabilities'),
+    cutFn('guard_held_note'),
     cutFn('watch_prs')
   ].join('\n');
   requireTools('zsh', 'jq');
@@ -2784,6 +2785,10 @@ describe('run.sh watch_prs', () => {
       source,
       // The capability diff has its own describe below; here it reads unchanged, one line per call
       'pr_capabilities() { print -r -- "$*" >> "$ROOT/caps-calls"; [[ -f "$ROOT/caps-fail" ]] && return 1; if [[ -f "$ROOT/caps-out" ]]; then cat "$ROOT/caps-out"; else print -r -- \'{"widened":[],"narrowed":[],"unchanged":true}\'; fi; }',
+      // The desk's guard config has its own read; here it is guard-out, or empty, one line per call,
+      // and unread while guard-fail exists
+      'guard_config() { print read >> "$ROOT/guard-reads"; [[ -f "$ROOT/guard-fail" ]] && return 1; if [[ -f "$ROOT/guard-out" ]]; then cat "$ROOT/guard-out"; else print -r -- \'{"holds":[],"areas":[]}\'; fi; }',
+      'check=false',
       'watch_prs; print -r -- "rc=$?"'
     ].join('\n');
     return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
@@ -3152,6 +3157,90 @@ describe('run.sh watch_prs', () => {
       expect(entry()).not.toHaveProperty('autoMerge');
     });
 
+    describe('the desk guard config', () => {
+      const deskHold = {
+        holds: [
+          {
+            glob: 'docs/**',
+            reason: 'docs wait for Håkan',
+            actor: 'hakan',
+            at: '2026-12-02T00:00:00Z'
+          }
+        ],
+        areas: []
+      };
+      const held = () => JSON.parse(read('guard-held.json'));
+
+      it('reads the config once a run and merges when it adds nothing', () => {
+        run(
+          'feature/cod-5',
+          [[readyTicket, { ...readyTicket, identifier: 'COD-6' }]],
+          false,
+          {
+            pr: greenPr()
+          }
+        );
+        expect(read('guard-reads').split('\n').filter(Boolean)).toHaveLength(1);
+        expect(read('act')).toBe(
+          'merge 754 PR_node abc123\nmerge 754 PR_node abc123\n'
+        );
+        expect(existsSync(join(root, 'guard-held.json'))).toBe(false);
+      });
+
+      it('holds a PR on a hold the desk added, and keeps it in guard-held.json', () => {
+        writeFileSync(join(root, 'guard-out'), JSON.stringify(deskHold));
+        run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+        expect(read('act')).toBe('');
+        expect(held()).toHaveLength(1);
+        expect(held()[0]).toMatchObject({
+          ticket: 'COD-5',
+          pr: 754,
+          widened: []
+        });
+        expect(held()[0].reason).toContain('desk: ');
+        expect(held()[0].at).toMatch(/^\d{4}-\d\d-\d\dT/);
+      });
+
+      it('holds every merge with a null config, notes it, and keeps no held PR for it', () => {
+        writeFileSync(join(root, 'guard-fail'), '');
+        const result = run('feature/cod-5', [[readyTicket]], false, {
+          pr: greenPr()
+        });
+        expect(result.stdout).toContain('rc=0');
+        expect(read('act')).toBe('');
+        expect(read('notes')).toContain(
+          'warn: watch: the guard config was not read, no PR merges on its own'
+        );
+        // A read that failed is transient, not a hold of the PR's own
+        expect(existsSync(join(root, 'guard-held.json'))).toBe(false);
+      });
+
+      it('notes the same hold once, and keeps the 20 newest', () => {
+        writeFileSync(join(root, 'guard-out'), JSON.stringify(deskHold));
+        const old = Array.from({ length: 20 }, (_, i) => ({
+          ticket: `COD-${100 + i}`,
+          pr: 100 + i,
+          title: null,
+          at: '2026-12-01T00:00:00Z',
+          reason: 'old',
+          widened: []
+        }));
+        writeFileSync(join(root, 'guard-held.json'), JSON.stringify(old));
+        run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+        run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+        expect(held()).toHaveLength(20);
+        expect(held()[0].pr).toBe(754);
+        expect(held()[1].pr).toBe(100);
+        expect(held().map((h: { pr: number }) => h.pr)).not.toContain(119);
+      });
+
+      it('writes nothing in a check run', () => {
+        expect(SCRIPT).toMatch(
+          /guard_held_note\(\) \{[\s\S]*?\$check && return 0/
+        );
+      });
+    });
+
     it('stores the deploy the read prints', () => {
       writeFileSync(
         join(root, 'deploy'),
@@ -3219,6 +3308,7 @@ describe('run.sh pr_capabilities', () => {
           update-ref) return 0 ;;
         esac
       }`,
+      cutFn('capabilities_hash'),
       cutFn('pr_capabilities'),
       `pr_capabilities 754 "${oid}"; print -r -- "rc=$?"`
     ].join('\n');
@@ -4112,6 +4202,7 @@ describe('run.sh job.json', () => {
     'deploy-gate.sh',
     'capabilities.sh',
     'capabilities.jq',
+    'guard-config.sh',
     'linear-tools.txt',
     'hold-paths.txt'
   ];
@@ -5869,6 +5960,83 @@ describe('run.sh ruleset_drift_note', () => {
     run([drift], true);
     expect(notices()).toEqual([]);
     expect(existsSync(join(home, 'ruleset-drift.json'))).toBe(false);
+  });
+});
+
+// guard_view: the `guard` field of the queue view
+describe('run.sh guard_view', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const run = (setup = '') =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          `HOME_DIR="${home}"; WATCH_DIR="${DIR}"`,
+          `watch() { jq -L "${DIR}" "$@"; }`,
+          'main_capabilities() { print -r -- \'{"widened":[],"narrowed":[],"unchanged":true}\'; }',
+          setup,
+          fn('guard_view'),
+          'guard_view; print -r -- "rc=$?"'
+        ].join('\n')
+      ],
+      { encoding: 'utf8' }
+    );
+  const view = (out: string) => JSON.parse(out.split('\nrc=')[0]);
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'guard-view-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it('holds the installed hold list, the areas, the config and the capabilities', () => {
+    const result = run(
+      'GUARD_CONFIG=\'{"holds":[],"areas":[]}\'; GUARD_CONFIG_ERROR=""'
+    );
+    expect(result.stdout).toContain('rc=0');
+    const guard = view(result.stdout);
+    expect(guard.at).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(guard.holds.length).toBeGreaterThan(0);
+    expect(
+      guard.holds.find((h: { glob: string }) =>
+        h.glob.endsWith('guard-config.sh')
+      )
+    ).toMatchObject({ kernel: true });
+    expect(guard.areas.map((a: { area: string }) => a.area)).toEqual([
+      'skills',
+      'agents',
+      'queue',
+      'desk',
+      'cms',
+      'headless'
+    ]);
+    expect(guard.config).toEqual({ holds: [], areas: [] });
+    expect(guard.configError).toBeNull();
+    expect(guard.capabilities).toMatchObject({ unchanged: true });
+    expect(guard.held).toEqual([]);
+  });
+
+  it('says the config was not read when this run did not read it', () => {
+    const guard = view(run().stdout);
+    expect(guard.config).toBeNull();
+    expect(guard.configError).toBe('the guard config was not read');
+  });
+
+  it('has null capabilities when they could not be read, and the held PRs', () => {
+    writeFileSync(
+      join(home, 'guard-held.json'),
+      JSON.stringify([{ ticket: 'COD-1', pr: 12, reason: 'r', widened: [] }])
+    );
+    const guard = view(run('main_capabilities() { return 1; }').stdout);
+    expect(guard.capabilities).toBeNull();
+    expect(guard.held).toHaveLength(1);
   });
 });
 

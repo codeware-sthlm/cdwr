@@ -7,7 +7,9 @@
 # settings.json and implement.sh allow this script instead.
 # It also prints the PR-ready comment's Merge line (guard.jq `hold_check_lines`): the diff's
 # files against the hold-paths.txt on origin/main, the list the watch reads too, never the
-# branch's own copy. The session can't run that jq call itself.
+# branch's own copy, plus the desk's holds when guard-config.sh can read them. An implement run has
+# no Supabase key, so its Merge line predicts from the file alone and the watch decides with both.
+# The session can't run that jq call itself.
 #   review-diff.sh <worktree>    prints the path of the diff it wrote, the Merge line, then the
 #                                Capabilities line (the full diff goes to capabilities.json beside it)
 set -euo pipefail
@@ -46,6 +48,11 @@ if [[ ! -r "$here/guard.jq" ]]; then
 elif ! list="$(git -C "$wt" show origin/main:tools/cdwr/agent-queue/hold-paths.txt 2>/dev/null)"; then
   merge="Merge: held: no hold list on origin/main"
 else
+  # The desk's holds, best effort: an implement run has no Supabase key, so this fails there and the
+  # Merge line predicts from the file alone; the watch decides with both
+  if desk="$("$here/guard-config.sh" --hold-lines 2>/dev/null)" && [[ -n "$desk" ]]; then
+    list="$list"$'\n'"$desk"
+  fi
   merge="$({ print -r -- "$list"; cat "$out" } | jq -nrR -L "$here" 'include "guard"; hold_check_lines([inputs])')" ||
     merge="Merge: held: the hold list could not be read"
 fi
