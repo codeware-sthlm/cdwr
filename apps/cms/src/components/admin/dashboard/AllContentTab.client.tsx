@@ -13,9 +13,11 @@ import type {
 import type { User } from '@codeware/shared/util/payload-types';
 import { useAuth, useTranslation } from '@payloadcms/ui';
 import Link from 'next/link';
-import type { ClientCollectionConfig } from 'payload';
+import type { ClientCollectionConfig, CollectionSlug } from 'payload';
 import { useMemo } from 'react';
 
+import { resolveStarred, toggleStarred } from '../nav-preferences';
+import { useStarredCollections } from '../use-starred-collections';
 import { localize } from '../utils/localize';
 import { useVisibleCollections } from '../utils/use-visible-collections';
 
@@ -25,21 +27,40 @@ import { hasCreatePermission } from './has-create-permission';
  * Dashboard All-content tab: one card per visible collection, grouped by the
  * collection's admin group.
  */
-export function AllContentTab({ counts }: Pick<DashboardData, 'counts'>) {
-  const { permissions } = useAuth<User>();
+export function AllContentTab({
+  counts,
+  initialStarred
+}: Pick<DashboardData, 'counts'> & {
+  /** Server-resolved starred collections, `undefined` if never chosen. */
+  initialStarred?: CollectionSlug[];
+}) {
+  const { permissions, user } = useAuth<User>();
   const { i18n, t } = useTranslation<TranslationsObject, TranslationsKeys>();
   const visibleCollections = useVisibleCollections();
+  const { starred, setStarred } = useStarredCollections(initialStarred);
 
   const language = i18n.language;
 
+  const visible = useMemo(() => visibleCollections(), [visibleCollections]);
+
   const grouped = useMemo(() => {
     const map = new Map<string, ClientCollectionConfig[]>();
-    for (const col of visibleCollections()) {
+    for (const col of visible) {
       const group = localize(col.admin.group, language) || '';
       map.set(group, [...(map.get(group) ?? []), col]);
     }
     return map;
-  }, [visibleCollections, language]);
+  }, [visible, language]);
+
+  const isSystemUser = user?.role === 'system-user';
+  const effective = useMemo(
+    () =>
+      resolveStarred(starred, {
+        isSystemUser,
+        visible: visible.map((col) => col.slug)
+      }),
+    [starred, isSystemUser, visible]
+  );
 
   return (
     <div className="flex flex-col gap-8">
@@ -76,6 +97,11 @@ export function AllContentTab({ counts }: Pick<DashboardData, 'counts'>) {
                       : t('dashboard:openToEdit')
                   }
                   newLabel={canCreate ? t('dashboard:newButton') : undefined}
+                  starred={effective.includes(col.slug)}
+                  onStarredChange={() =>
+                    setStarred(toggleStarred(effective, col.slug))
+                  }
+                  starLabel={t('dashboard:showInSidebar')}
                   icon={getSlugIcon(col.slug)}
                   linkComponent={Link}
                 />
