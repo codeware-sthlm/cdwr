@@ -11,6 +11,7 @@ const NOW = Date.parse('2026-11-02T10:00:00Z');
 const AT = new Date(NOW).toISOString();
 const TOKEN = 'mac-token';
 const OTHER_TOKEN = 'phone-token';
+const GUARD_TOKEN = 'guard-secret';
 const BASE = 'https://x.supabase.co/rest/v1';
 
 const json = (body: unknown, status = 200) =>
@@ -20,6 +21,7 @@ type Options = {
   tokens?: string | undefined;
   supabaseUrl?: string | undefined;
   serviceKey?: string | undefined;
+  guardToken?: string | undefined;
   /** queue_state rows, or a status to fail the read with */
   queue?: unknown[] | number;
   /** reviews rows, newest first; none by default */
@@ -72,6 +74,7 @@ const setup = async (options: Options = {}) => {
     supabaseUrl:
       'supabaseUrl' in options ? options.supabaseUrl : 'https://x.supabase.co/',
     serviceKey: 'serviceKey' in options ? options.serviceKey : 'service',
+    guardToken: 'guardToken' in options ? options.guardToken : GUARD_TOKEN,
     fetch,
     now: () => NOW,
     log
@@ -516,6 +519,76 @@ describe('parseCommand', () => {
     expect(parseCommand({ host: 'nuc', kind: 'drop', args })).toBe(
       "drop takes a ticket, an item's text and a note of at most 200 characters"
     );
+  });
+
+  it.each([
+    [
+      { op: 'hold-add', glob: 'libs/**', reason: '  keep it  ' },
+      { op: 'hold-add', glob: 'libs/**', reason: 'keep it' }
+    ],
+    [
+      { op: 'hold-remove', glob: '.github/**' },
+      { op: 'hold-remove', glob: '.github/**' }
+    ],
+    [
+      { op: 'area', area: 'cms', level: 'hold' },
+      { op: 'area', area: 'cms', level: 'hold' }
+    ],
+    [
+      { op: 'area', area: 'headless', level: 'self-merge' },
+      { op: 'area', area: 'headless', level: 'self-merge' }
+    ]
+  ])('accepts guard %j', (args, expected) => {
+    expect(parseCommand({ host: 'nuc', kind: 'guard', args })).toEqual({
+      host: 'nuc',
+      kind: 'guard',
+      args: expected
+    });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['an unknown op', { op: 'hold-clear', glob: 'a/**' }],
+    ['no op', { glob: 'a/**', reason: 'x' }],
+    ['a glob with a space', { op: 'hold-add', glob: 'a b', reason: 'x' }],
+    [
+      'a glob with a leading slash',
+      { op: 'hold-add', glob: '/a', reason: 'x' }
+    ],
+    ['a glob with a hash', { op: 'hold-add', glob: 'a#b', reason: 'x' }],
+    ['an empty glob', { op: 'hold-remove', glob: '' }],
+    ['a glob too long', { op: 'hold-remove', glob: 'a'.repeat(201) }],
+    ['a glob that is not text', { op: 'hold-remove', glob: 5 }],
+    ['no reason', { op: 'hold-add', glob: 'a/**' }],
+    ['an empty reason', { op: 'hold-add', glob: 'a/**', reason: '   ' }],
+    [
+      'a reason too long',
+      { op: 'hold-add', glob: 'a/**', reason: 'a'.repeat(201) }
+    ],
+    [
+      'a reason with a control character',
+      { op: 'hold-add', glob: 'a/**', reason: 'a\nb' }
+    ],
+    ['a reason that is not text', { op: 'hold-add', glob: 'a/**', reason: 5 }],
+    ['a reason on hold-remove', { op: 'hold-remove', glob: 'a', reason: 'x' }],
+    ['an unknown area', { op: 'area', area: 'infra', level: 'hold' }],
+    ['an unknown level', { op: 'area', area: 'cms', level: 'open' }],
+    ['no level', { op: 'area', area: 'cms' }]
+  ])('refuses guard with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'guard', args })).toBe(
+      'guard takes hold-add with a glob and a reason, hold-remove with a glob, or area with an area and a level'
+    );
+  });
+
+  it('accepts a guard reason of 200 characters', () => {
+    const reason = 'a'.repeat(200);
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'guard',
+        args: { op: 'hold-add', glob: 'a/**', reason }
+      })
+    ).toMatchObject({ args: { reason } });
   });
 
   it('refuses args on a kind that takes none', () => {
@@ -1041,6 +1114,106 @@ describe('createHandler', () => {
     expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
       ticket: 'COD-9',
       change: 'merge refused from the desk (mac): no scheduler reports from nuc'
+    });
+  });
+
+  it.each([
+    [
+      { op: 'hold-add', glob: 'libs/**', reason: 'keep it' },
+      { glob: 'libs/**', reason: 'keep it' },
+      'hold added on libs/** from the desk (mac)'
+    ],
+    [
+      { op: 'hold-remove', glob: 'libs/**' },
+      { glob: 'libs/**' },
+      'hold removed from libs/** from the desk (mac)'
+    ],
+    [
+      { op: 'area', area: 'cms', level: 'hold' },
+      { area: 'cms', level: 'hold' },
+      'cms area set to hold from the desk (mac)'
+    ]
+  ])(
+    'applies guard %j through desk_guard with the token, without the op',
+    async (args, pArgs, change) => {
+      const { handle, fetch, log } = await setup({ queue: [] });
+      const res = await handle(post({ host: 'nuc', kind: 'guard', args }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        id: 7,
+        status: 'applied',
+        note: null
+      });
+      const [call] = callsTo(fetch, 'rpc/desk_guard', 'POST');
+      expect(bodyOf(call)).toEqual({
+        p_token: GUARD_TOKEN,
+        p_host: 'nuc',
+        p_actor: 'mac',
+        p_at: AT,
+        p_op: args.op,
+        p_args: pArgs
+      });
+      expect(callsTo(fetch, 'desk_commands', 'POST')).toHaveLength(0);
+      expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+        ticket: null,
+        change
+      });
+      expect(JSON.stringify(log.mock.calls)).not.toContain(GUARD_TOKEN);
+      expect(
+        JSON.stringify(bodyOf(callsTo(fetch, 'activity')[0]))
+      ).not.toContain(GUARD_TOKEN);
+    }
+  );
+
+  it('answers a guard the function refused, with its note', async () => {
+    const { handle, fetch } = await setup({
+      rpc: [{ id: 7, status: 'refused', note: 'bad token' }]
+    });
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'guard',
+        args: { op: 'hold-remove', glob: 'libs/**' }
+      })
+    );
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'bad token'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      change: 'guard refused from the desk (mac): bad token'
+    });
+  });
+
+  it('stores a guard refused without a guard token, with no RPC', async () => {
+    const { handle, fetch } = await setup({ guardToken: undefined });
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'guard',
+        args: { op: 'area', area: 'cms', level: 'hold' }
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'guard writes are not set up'
+    });
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toEqual({
+      host: 'nuc',
+      kind: 'guard',
+      args: { op: 'area', area: 'cms', level: 'hold' },
+      at: AT,
+      actor: 'mac',
+      status: 'refused',
+      applied_at: null,
+      note: 'guard writes are not set up'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      change: 'guard refused from the desk (mac): guard writes are not set up'
     });
   });
 

@@ -18,7 +18,8 @@ export const KINDS = [
   'restart',
   'gate',
   'notify',
-  'drop'
+  'drop',
+  'guard'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -34,9 +35,30 @@ export const ROW_KINDS = [
   'plan',
   'ready to label',
   'idea',
-  'approved'
+  'approved',
+  'guard'
 ] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
+
+/** The areas a guard command may set, as guard.jq names them */
+export const GUARD_AREAS = [
+  'skills',
+  'agents',
+  'queue',
+  'desk',
+  'cms',
+  'headless'
+] as const;
+export type GuardArea = (typeof GUARD_AREAS)[number];
+
+/** The levels an area may be set to */
+export const GUARD_LEVELS = ['self-merge', 'hold'] as const;
+export type GuardLevel = (typeof GUARD_LEVELS)[number];
+
+/** A hold's glob: the same rule as guard.jq's guard_glob_ok */
+const GLOB = /^[A-Za-z0-9._@+*?-][A-Za-z0-9._@+*?/-]*$/;
+const GLOB_MAX = 200;
+const REASON_MAX = 200;
 
 const TICKET = /^COD-[0-9]{1,9}$/;
 /** A review finding's id, `<kind>:<ticket>:<8 hex>`; the lib's own check is not importable in Deno */
@@ -75,9 +97,14 @@ export type Command = {
    * and `pr` for copilot and merge; `finding` and an optional `note` for dismiss; `ticket`, `item`
    * and an optional `note` for drop; `tenant`, `app`
    * and a `sha` or null for restart; `tenant` and `action` for gate; `level` and a future
-   * `muteUntil` or null for notify
+   * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
+   * `level` for guard
    */
   args: {
+    op?: 'hold-add' | 'hold-remove' | 'area';
+    glob?: string;
+    reason?: string;
+    area?: GuardArea;
     tenant?: string;
     app?: string;
     sha?: string | null;
@@ -91,7 +118,7 @@ export type Command = {
     pr?: number;
     kind?: RowKind;
     eventAt?: string | null;
-    level?: NotifyLevel;
+    level?: NotifyLevel | GuardLevel;
     muteUntil?: string | null;
   };
 };
@@ -112,6 +139,8 @@ export type HandlerOptions = {
   supabaseUrl: string | undefined;
   serviceKey: string | undefined;
   fetch: (url: string, init: RequestInit) => Promise<Response>;
+  /** The secret `desk_guard` checks; without it guard commands are stored refused */
+  guardToken: string | undefined;
   now?: () => number;
   log?: (line: Record<string, unknown>) => void;
 };
@@ -287,6 +316,51 @@ export const parseCommand = (payload: unknown): Command | string => {
       args: { ticket, item: itemText, note: text === '' ? null : text }
     };
   }
+  if (kind === 'guard') {
+    const message =
+      'guard takes hold-add with a glob and a reason, hold-remove with a glob, or area with an area and a level';
+    if (!isRecord(args)) return message;
+    const { op } = args;
+    const keys = Object.keys(args);
+    const globOk = (glob: unknown): glob is string =>
+      typeof glob === 'string' && glob.length <= GLOB_MAX && GLOB.test(glob);
+    if (op === 'hold-add') {
+      const { glob, reason } = args;
+      if (
+        keys.length !== 3 ||
+        !globOk(glob) ||
+        typeof reason !== 'string' ||
+        // eslint-disable-next-line no-control-regex
+        /[\u0000-\u001f\u007f]/.test(reason)
+      )
+        return message;
+      const text = reason.trim();
+      if (text === '' || text.length > REASON_MAX) return message;
+      return { host, kind, args: { op, glob, reason: text } };
+    }
+    if (op === 'hold-remove') {
+      const { glob } = args;
+      if (keys.length !== 2 || !globOk(glob)) return message;
+      return { host, kind, args: { op, glob } };
+    }
+    if (op === 'area') {
+      const { area, level } = args;
+      if (
+        keys.length !== 3 ||
+        typeof area !== 'string' ||
+        !(GUARD_AREAS as readonly string[]).includes(area) ||
+        typeof level !== 'string' ||
+        !(GUARD_LEVELS as readonly string[]).includes(level)
+      )
+        return message;
+      return {
+        host,
+        kind,
+        args: { op, area: area as GuardArea, level: level as GuardLevel }
+      };
+    }
+    return message;
+  }
   if (kind === 'snooze') {
     const message = 'snooze takes a ticket, a row kind and a gate time or null';
     if (!isRecord(args)) return message;
@@ -365,6 +439,13 @@ export const parseCommand = (payload: unknown): Command | string => {
   return { host, kind, args: { value } };
 };
 
+const guardText = ({ args }: Command): string =>
+  args.op === 'hold-add'
+    ? `hold added on ${args.glob}`
+    : args.op === 'hold-remove'
+      ? `hold removed from ${args.glob}`
+      : `${args.area} area set to ${args.level}`;
+
 /** The activity line for a command applied or refused here */
 export const changeText = (
   command: Command,
@@ -393,7 +474,9 @@ export const changeText = (
                     ? `dismissed ${command.args.finding} from the desk (${device})`
                     : command.kind === 'drop'
                       ? `drop of an item on ${ticket} asked from the desk (${device})`
-                      : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                      : command.kind === 'guard'
+                        ? `${guardText(command)} from the desk (${device})`
+                        : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -413,6 +496,7 @@ export const createHandler = ({
   tokens,
   supabaseUrl,
   serviceKey,
+  guardToken,
   fetch,
   now = () => Date.now(),
   log = (line) => console.log(JSON.stringify(line))
@@ -468,10 +552,15 @@ export const createHandler = ({
   /**
    * Applies a command and stores its row in one transaction: `desk_abandon` ends the session,
    * `desk_snooze` and `desk_wake` set and remove the ticket's snooze, `desk_dismiss` records a
-   * dismissed finding
+   * dismissed finding, `desk_guard` writes the guard config
    */
   const rpc = async (
-    name: 'desk_abandon' | 'desk_snooze' | 'desk_wake' | 'desk_dismiss',
+    name:
+      | 'desk_abandon'
+      | 'desk_snooze'
+      | 'desk_wake'
+      | 'desk_dismiss'
+      | 'desk_guard',
     body: Record<string, unknown>
   ): Promise<{ id: number; status: Status; note: string | null }> => {
     const res = await rest(`rpc/${name}`, { method: 'POST', body });
@@ -545,6 +634,30 @@ export const createHandler = ({
           p_finding: finding,
           p_note: command.args.note ?? null
         }));
+      } else if (command.kind === 'guard') {
+        // The guard config belongs to the repo, not a host, so a silent host doesn't refuse it
+        if (!guardToken) {
+          status = 'refused';
+          note = 'guard writes are not set up';
+          id = await insert({
+            ...command,
+            at,
+            actor: device,
+            status,
+            applied_at: null,
+            note
+          });
+        } else {
+          const { op, ...args } = command.args;
+          ({ id, status, note } = await rpc('desk_guard', {
+            p_token: guardToken,
+            p_host: command.host,
+            p_actor: device,
+            p_at: at,
+            p_op: op,
+            p_args: args
+          }));
+        }
       } else if (command.kind === 'snooze' || command.kind === 'wake') {
         // A snooze belongs to a ticket, not a host: no scheduler applies it, so a silent host
         // doesn't refuse it
