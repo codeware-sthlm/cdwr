@@ -346,6 +346,58 @@ def merge_verdict($node; $holds; $rules; $caps):
                   # Review feedback is a session's pick, and Håkan knows his own comment
                   and ($v | test("^(PR is |checks |GitHub has not checked|already in the merge queue|conflicts with main|[0-9]+ unresolved thread|too many review threads|Håkan commented|the ticket is parked|the ticket is not agent:review|main's branch rules were not read|the capability diff was not read)"))) };
 
+# --- The guard config: what the desk adds to the hold list (README, "Guard config") ---
+
+# The areas a desk row may set to `hold` or `self-merge`, and their globs. The kernel defines them, so
+# a row can only name one of these. `self-merge` adds nothing: the hold list still holds inside an
+# area, since the config only ever adds holds and never releases a glob of hold-paths.txt.
+def guard_areas:
+  [ { area: "skills", globs: [ ".claude/skills/**" ] },
+    { area: "agents", globs: [ ".claude/agents/**" ] },
+    { area: "queue", globs: [ "tools/cdwr/agent-queue/**", "tools/cdwr/src/commands/agent/**" ] },
+    { area: "desk", globs: [ "apps/desk/**" ] },
+    { area: "cms", globs: [ "apps/cms/**", "libs/app-cms/**" ] },
+    { area: "headless", globs: [ "apps/headless/**", "libs/app-headless/**" ] } ];
+
+# True for a glob in hold-paths.txt's syntax: no space, no `#`, no leading `/`
+def guard_glob_ok: type == "string" and length <= 200 and test("^[A-Za-z0-9._@+*?-][A-Za-z0-9._@+*?/-]*$");
+
+# The hold list with the guard config ($config, guard-config.sh's { holds, areas }) added:
+# { holds, error }. holds is $holds plus a desk hold per row (`desk: <reason>`) and the globs of each
+# area set to hold (`desk: the <area> area is held`); error is null, or why the config can't be used:
+# null (not read), another shape, an unknown area or level, or a glob or reason that doesn't read.
+# Nothing in it removes a hold of $holds.
+def guard_overlay($holds; $config):
+  ([ guard_areas[].area ]) as $known
+  | if ($config | type) != "object" then { holds: null, error: "the guard config was not read" }
+    elif ($config.holds | type) != "array" or ($config.areas | type) != "array" then
+      { holds: null, error: "the guard config has another shape" }
+    elif any($config.holds[]; ((.glob | guard_glob_ok) and (.reason | type) == "string"
+                              and (.reason | trim | length) > 0) | not) then
+      { holds: null, error: "the guard config has a hold that doesn't read" }
+    elif any($config.areas[]; (.area as $a | $known | index([$a])) == null
+                              or ((.level | IN("hold", "self-merge")) | not)) then
+      { holds: null, error: "the guard config names an unknown area or level" }
+    else
+      { holds: ($holds
+                + [ $config.holds[] | { glob, reason: "desk: \(.reason | trim)" } ]
+                + [ $config.areas[] | select(.level == "hold") | .area as $a
+                    | (guard_areas[] | select(.area == $a) | .globs[])
+                    | { glob: ., reason: "desk: the \($a) area is held" } ]),
+        error: null }
+    end;
+
+# merge_verdict with the guard config: the desk's holds count like the file's. A config that can't
+# be used holds a PR that would otherwise merge, as transient, so a read failure never lets one
+# through and the next run tries again.
+def merge_verdict($node; $holds; $rules; $caps; $config):
+  (if $holds == null then null else guard_overlay($holds; $config) end) as $o
+  | if $o == null or $o.error == null then merge_verdict($node; ($o.holds // $holds); $rules; $caps)
+    else merge_verdict($node; $holds; $rules; $caps) as $r
+      | if ($r.verdict | startswith("ok ")) then { verdict: $o.error, claimed: $r.claimed, transient: true }
+        else $r end
+    end;
+
 # --- The hold list and main's ruleset ---
 
 # The globs of the parsed hold list, sorted and unique: the kernel and the product-security paths

@@ -6,6 +6,8 @@
 # may run, and the credentials. Main's ruleset `required_reviewers` names exactly these globs, the
 # kernel and the product-security paths alike (guard.jq `ruleset_drift`). The queue's other scripts,
 # skills and agents merge on their own.
+# The desk's guard page can add holds and hold whole areas on top of this list (guard-config.sh,
+# guard.jq `guard_overlay`); nothing there can release a glob from it.
 
 apps/cms/src/migrations/**  # one-way on tenant data
 libs/app-cms/util/access/**  # access control
@@ -17,6 +19,7 @@ libs/shared/util/csp/**  # the cms CSP
 libs/app-headless/feature/security/**  # headless CSP and the site gate
 tools/cdwr/agent-queue/guard.jq  # kernel: the merge verdict and what it reads
 tools/cdwr/agent-queue/hold-paths.txt  # kernel: this list
+tools/cdwr/agent-queue/guard-config.sh  # kernel: reads the desk's holds the watch adds to this list
 tools/cdwr/agent-queue/implement.sh  # kernel: what an implement run may do
 tools/cdwr/agent-queue/github-app.sh  # kernel: the GitHub App token
 tools/cdwr/agent-queue/lib.sh  # kernel: the claude launch and the credentials

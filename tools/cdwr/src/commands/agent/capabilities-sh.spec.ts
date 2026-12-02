@@ -1611,6 +1611,56 @@ describe('capabilities.sh', () => {
     });
   });
 
+  describe('--set', () => {
+    const set = (ref: string) => {
+      const result = run('-C', dir, '--set', ref);
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+
+    it('prints the capability set of one ref', () => {
+      const caps = set(baseSha);
+      expect(caps.unreadable).toEqual([]);
+      expect(caps.allow[SETTINGS]).toEqual(
+        expect.arrayContaining(['Bash(ls:*)', 'Read'])
+      );
+      expect(caps.deny[SETTINGS]).toEqual(
+        expect.arrayContaining(['Bash(rm:*)', 'Bash(curl:*)'])
+      );
+      expect(caps.linear).toBeDefined();
+    });
+
+    it('is the set the diff compares: a ref against itself is unchanged', () => {
+      expect(
+        JSON.parse(run('-C', dir, baseSha, baseSha).stdout).unchanged
+      ).toBe(true);
+      expect(set(baseSha)).toEqual(set(`${baseSha}^{tree}`));
+    });
+
+    it('marks a source it cannot read as unreadable', () => {
+      git(dir, 'checkout', '-q', '--detach', baseSha);
+      put(SETTINGS, '{ not json');
+      git(dir, 'add', '-f', '-A');
+      git(dir, 'commit', '-q', '-m', 'broken settings');
+      expect(set('HEAD').unreadable).toEqual([SETTINGS]);
+    });
+
+    it('fails with nothing on stdout for a ref that does not exist', () => {
+      const result = run('-C', dir, '--set', 'no-such-ref');
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain('no such ref');
+    });
+
+    it('takes exactly one ref', () => {
+      expect(run('--set').status).toBe(2);
+      expect(run('-C', dir, '--set').status).toBe(2);
+      expect(run('--set', 'HEAD', 'HEAD').status).toBe(2);
+      expect(run('--set', 'HEAD', 'HEAD').stdout).toBe('');
+    });
+  });
+
   describe('the real repo', { timeout: 60_000 }, () => {
     it('reads its own files at HEAD without a difference or an unreadable source', () => {
       const result = run('-C', REPO_ROOT, 'HEAD', 'HEAD');
