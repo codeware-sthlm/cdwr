@@ -8,6 +8,7 @@ import {
   closeSettings,
   focusOpener,
   frame,
+  guardActions,
   hasAdapter,
   healthActions,
   hideSheet,
@@ -30,6 +31,7 @@ import {
 } from './actions';
 import { Capacity } from './components/capacity';
 import { Cards } from './components/cards';
+import { GuardPage } from './components/guard';
 import { AgentHealth } from './components/health';
 import { Icon } from './components/icon';
 import {
@@ -47,7 +49,7 @@ import {
 } from './components/settings';
 import { Sheet } from './components/sheet';
 import { SHEETS, sheetTitle } from './components/sheets';
-import { Status, TreePill } from './components/status';
+import { GuardPill, Status, TreePill } from './components/status';
 import { Tiles } from './components/tiles';
 import { TreePage } from './components/tree';
 import { ViewSwitch } from './components/view-switch';
@@ -142,9 +144,10 @@ export const App = () => {
     const onKey = (e: KeyboardEvent) => {
       // An open sheet closes on its own Escape, which marks the event handled
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      // Agent health and the tree are pages of Agent; Platform and Agent have nowhere to go back to
+      // Agent health, the tree and the Guard are pages of Agent; Platform and Agent have nowhere to go back to
       const view = store.state.ui.view;
-      if (view === 'health' || view === 'tree') showView('agent');
+      if (view === 'health' || view === 'tree' || view === 'guard')
+        showView('agent');
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -228,6 +231,11 @@ export const App = () => {
                   view={state.ui.view}
                   onView={(view) => showView(view)}
                 />
+                <GuardPill
+                  m={m}
+                  view={state.ui.view}
+                  onView={(view) => showView(view)}
+                />
                 <Search m={m} state={state} onOpen={(id) => openTicket(id)} />
               </>
             ) : null}
@@ -274,6 +282,20 @@ export const App = () => {
             aria-labelledby="health-title"
           >
             <AgentHealth m={m} now={now} actions={healthActions} />
+          </main>
+        ) : view === 'guard' ? (
+          <main
+            id="guard"
+            className="guard-view flex flex-col gap-[var(--gap-card)]"
+            aria-labelledby="guard-title"
+          >
+            <GuardPage
+              m={m}
+              now={now}
+              actions={guardActions}
+              sending={state.controls.guardSending}
+              notes={state.controls.guardNotes}
+            />
           </main>
         ) : view === 'platform' ? (
           <main

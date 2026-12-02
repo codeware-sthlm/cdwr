@@ -95,6 +95,34 @@ describe('createSupabase subscribe', () => {
     expect(onNotices).toHaveBeenCalledTimes(1);
   });
 
+  it('listens to the guard tables on a channel of its own', () => {
+    const onGuard = vi.fn();
+    open().subscribe(
+      () => undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onGuard
+    );
+    const guard = made.find((c) => c.name === 'desk-guard');
+    expect(guard).toBeDefined();
+    vi.useFakeTimers();
+    guard?.join('SUBSCRIBED');
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
+    expect(onGuard).toHaveBeenCalledTimes(1);
+  });
+
   const withTenantsAndNotices = (
     onTenants: () => void,
     onNotices: () => void

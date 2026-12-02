@@ -470,6 +470,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      guard_holds: {
+        Row: {
+          glob: string;
+          reason: string;
+          actor: string;
+          at: string;
+        };
+        Insert: {
+          glob: string;
+          reason: string;
+          actor: string;
+          at?: string;
+        };
+        Update: {
+          glob?: string;
+          reason?: string;
+          actor?: string;
+          at?: string;
+        };
+        Relationships: [];
+      };
+      guard_areas: {
+        Row: {
+          area: string;
+          level: string;
+          actor: string;
+          at: string;
+        };
+        Insert: {
+          area: string;
+          level: string;
+          actor: string;
+          at?: string;
+        };
+        Update: {
+          area?: string;
+          level?: string;
+          actor?: string;
+          at?: string;
+        };
+        Relationships: [];
+      };
       notices: {
         Row: {
           id: string;

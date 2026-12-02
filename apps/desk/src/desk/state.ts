@@ -6,6 +6,7 @@ import type {
   DeskCommandRow,
   DismissalRow,
   GithubEventRow,
+  GuardConfig,
   HostMetricRow,
   IssueEventRow,
   NoticeRow,
@@ -118,20 +119,22 @@ export const OLD_SHEET_IDS: ReadonlyMap<string, SheetId> = new Map([
   ['ticketcost', 'effort']
 ]);
 
-/** The views: Agent (the desk, the default, with no hash) and Platform (production) at the top, Agent health and the Ticket tree as pages of Agent */
-export type View = 'agent' | 'platform' | 'health' | 'tree';
+/** The views: Agent (the desk, the default, with no hash) and Platform (production) at the top, Agent health, the Ticket tree and the Guard as pages of Agent */
+export type View = 'agent' | 'platform' | 'health' | 'tree' | 'guard';
 
-/** The view a URL hash names: `platform` (or `tenants` from older links), `health` (or `nuc`), `tree`; null for anything else, which opens Agent */
+/** The view a URL hash names: `platform` (or `tenants` from older links), `health` (or `nuc`), `tree`, `guard`; null for anything else, which opens Agent */
 export const viewOf = (
   value: unknown
-): 'platform' | 'health' | 'tree' | null =>
+): 'platform' | 'health' | 'tree' | 'guard' | null =>
   value === 'platform' || value === 'tenants'
     ? 'platform'
     : value === 'health' || value === 'nuc'
       ? 'health'
       : value === 'tree'
         ? 'tree'
-        : null;
+        : value === 'guard'
+          ? 'guard'
+          : null;
 
 /** A current sheet id, or the sheet an old id moved to; null for anything else */
 export const sheetIdOf = (value: unknown): SheetId | null =>
@@ -174,6 +177,8 @@ export type DeskData = {
   tenants: TenantsPayload | null;
   /** The newest notices, newest first; null before they load */
   notices: NoticeRow[] | null;
+  /** The guard's live rows: the desk's holds and its area levels; null before they load */
+  guard: GuardConfig | null;
   /** The Realtime channel as the adapter reports it */
   connection: Connection;
   /** When the open tickets were last stored, in ms */
@@ -270,6 +275,10 @@ export type ControlsUi = {
   dropSending: Set<string>;
   /** `dropCommandKey` -> why its last Drop failed or was refused, shown until it is used again */
   dropNotes: Map<string, string>;
+  /** `guardKey`s whose guard request is in flight */
+  guardSending: Set<string>;
+  /** `guardKey` -> why its last guard request failed or was refused, shown until it is used again */
+  guardNotes: Map<string, string>;
 };
 
 export type DeskState = {
@@ -311,6 +320,7 @@ export const createState = (): DeskState => ({
     dismissals: null,
     tenants: null,
     notices: null,
+    guard: null,
     connection: {
       live: false,
       retries: 0,
@@ -363,5 +373,7 @@ export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   prSending: new Set(),
   prNotes: new Map(),
   dropSending: new Set(),
-  dropNotes: new Map()
+  dropNotes: new Map(),
+  guardSending: new Set(),
+  guardNotes: new Map()
 });

@@ -267,8 +267,42 @@ export type NotifyDial = { level: NotifyLevel; muteUntil?: string };
 /** What a notice is worth: urgent needs you now, action waits on you, info is for the record */
 export type NoticeLevel = 'urgent' | 'action' | 'info';
 
+/** One path glob the guard holds a PR on; `kernel` rules hold for every change and cannot be edited */
+export type GuardHold = { glob: string; reason: string; kernel: boolean };
+
+/** One area of the repo and the globs it covers */
+export type GuardArea = { area: string; globs: string[] };
+
+/** A PR the guard held back from merging itself; `widened` is what its change widened in the agent's capabilities */
+export type GuardHeld = {
+  ticket: string;
+  pr: number | null;
+  title: string | null;
+  at: string | null;
+  reason: string;
+  widened: string[];
+};
+
+/** What the queue view says of the merge guard (run.sh `guard`); null on a view without it */
+export type QueueGuard = {
+  at: string | null;
+  /** hold-paths.txt as installed */
+  holds: GuardHold[];
+  areas: GuardArea[];
+  /** What the guard read of the desk's own rows this run; null when it read none */
+  config: { holds: unknown[]; areas: unknown[] } | null;
+  /** Why the config was not usable; set means no PR merges on its own */
+  configError: string | null;
+  /** capabilities.sh's `build_caps` output for origin/main; null when not read */
+  capabilities: Record<string, unknown> | null;
+  /** The newest held PRs first */
+  held: GuardHeld[];
+};
+
 /** The queue view (watch.jq `queue_view`) after the page's defaults are applied */
 export type QueueView = {
+  /** The merge guard; older views have none */
+  guard?: QueueGuard;
   at: string | undefined;
   limit: { used: number; max: number };
   session: SessionState;

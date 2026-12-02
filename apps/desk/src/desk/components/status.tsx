@@ -87,6 +87,45 @@ export const TreePill = ({ m, view, onView }: TreePillProps) => {
   );
 };
 
+type GuardPillProps = {
+  m: Model;
+  /** The view on show, for `aria-current` */
+  view: View;
+  onView: (view: 'guard') => void;
+};
+
+/** The header's Guard button; its wait tone says when the guard could not read its config, which holds every PR */
+export const GuardPill = ({ m, view, onView }: GuardPillProps) => {
+  const broken = Boolean(m.guard?.configError);
+  return (
+    <button
+      type="button"
+      className={`guard-pill ${PILL}`}
+      data-view="guard"
+      onClick={() => onView('guard')}
+      aria-label={`Guard${broken ? ': the config was not read, no PR merges on its own' : ''}`}
+      aria-current={view === 'guard' ? 'page' : undefined}
+    >
+      <Icon
+        name="shield"
+        className="size-4 flex-none stroke-[color:var(--muted)]"
+      />
+      <span className="name max-[600px]:hidden">Guard</span>
+      {broken ? (
+        <span className="text-[color:var(--wait)] max-[600px]:hidden">
+          · config not read
+        </span>
+      ) : null}
+      {broken ? (
+        <i
+          className="flag wait absolute top-[9px] right-[9px] hidden size-[7px] rounded-[var(--r-pill)] bg-[color:var(--wait)] max-[600px]:block"
+          aria-hidden="true"
+        ></i>
+      ) : null}
+    </button>
+  );
+};
+
 type Props = {
   m: Model;
   connection: Connection;

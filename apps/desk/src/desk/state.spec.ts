@@ -13,6 +13,10 @@ describe('viewOf', () => {
     expect(viewOf('nuc')).toBe('health');
   });
 
+  it('names the Guard from its hash', () => {
+    expect(viewOf('guard')).toBe('guard');
+  });
+
   it('names the tree, and nothing for anything else, which opens Agent', () => {
     expect(viewOf('tree')).toBe('tree');
     expect(viewOf('agent')).toBeNull();

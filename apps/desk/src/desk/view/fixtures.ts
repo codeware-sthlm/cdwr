@@ -8,7 +8,13 @@ import type {
   UsagePayload
 } from '../../supabase';
 import { type DeskState, createState } from '../state';
-import type { QueueGap, QueueView, ReviewRecord, SessionState } from '../types';
+import type {
+  QueueGap,
+  QueueGuard,
+  QueueView,
+  ReviewRecord,
+  SessionState
+} from '../types';
 
 import { ACTIVITY_MAX } from './ticket';
 
@@ -142,6 +148,58 @@ export const gap = (
   kind,
   what: `${ticket} is ${kind}`,
   fix: 'An attended session cleans it up, or remove the label',
+  ...over
+});
+
+/** The queue view's guard: a kernel rule, a file hold, two areas, a small capability set and one held PR */
+export const guardView = (over: Partial<QueueGuard> = {}): QueueGuard => ({
+  at: '2026-10-29T11:55:00',
+  holds: [
+    {
+      glob: 'tools/cdwr/agent-queue/guard.jq',
+      reason: 'kernel: the guard',
+      kernel: true
+    },
+    { glob: 'apps/cms/payload.config.ts', reason: 'the schema', kernel: false }
+  ],
+  areas: [
+    { area: 'cms', globs: ['apps/cms/**', 'libs/app-cms/**'] },
+    { area: 'desk', globs: ['apps/desk/**'] }
+  ],
+  config: { holds: [], areas: [] },
+  configError: null,
+  capabilities: {
+    unreadable: [],
+    allow: { '.claude/settings.json': ['Bash(git status)'] },
+    deny: { '.claude/settings.json': ['Bash(git push *)'] },
+    mode: { '.claude/settings.json': null },
+    dockerfile: { 'apps/agent-host/Dockerfile': 'agent' },
+    workflows: {
+      '.github/workflows/ci.yml': {
+        top: { contents: 'read' },
+        jobs: { release: { contents: 'write' } },
+        prt: false
+      }
+    }
+  },
+  held: [
+    {
+      ticket: 'COD-3',
+      pr: 7,
+      title: 'Add a thing',
+      at: '2026-10-29T10:00:00',
+      reason: 'widens the agent: allow +Bash(rm *)',
+      widened: ['allow +Bash(rm *) in .claude/settings.json']
+    },
+    {
+      ticket: 'COD-5',
+      pr: 9,
+      title: 'Another',
+      at: '2026-10-29T11:00:00',
+      reason: 'desk: the schema',
+      widened: []
+    }
+  ],
   ...over
 });
 

@@ -166,6 +166,12 @@ const ICON = {
       <path d="M3 12h.01" />
       <path d="M3 18h.01" />
     </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+      <path d="M9 12l2 2 4-4" />
+    </>
   )
 } as const satisfies Record<string, ReactNode>;
 

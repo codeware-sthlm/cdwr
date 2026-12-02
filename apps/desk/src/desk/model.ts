@@ -2,6 +2,7 @@ import { deskSha } from '../build-info';
 import type { Issue } from '../linear';
 import type {
   ActivityPayload,
+  GuardConfig,
   HostMetricRow,
   PlanUsageRow,
   RunsPayload,
@@ -89,6 +90,7 @@ import type {
   QueueBefore,
   QueueFree,
   QueueGap,
+  QueueGuard,
   QueueLabel,
   QueueNext,
   QueueParked,
@@ -320,6 +322,10 @@ export type Model = {
   gateAt: Map<string, string>;
   /** Every snoozed ticket, by ticket */
   snoozes: readonly SnoozeRow[];
+  /** What the queue view says of the merge guard; null on a view without it */
+  guard: QueueGuard | null;
+  /** The guard's live rows (the desk's holds, its area levels); null before they load */
+  guardRows: GuardConfig | null;
   /** Ticket id -> the host that watches its PR and what that host's watch.json says */
   watch: Map<string, WatchRef>;
   /** `prCommandKey` -> where a ticket's Copilot or Merge command stands */
@@ -1420,6 +1426,8 @@ export const model = (
     // Ideas get a gate time too, so a snoozed idea wakes on activity; their age stays their createdAt
     gateAt: gateTimes([...waiting, ...ideasPending.map((i) => i.id)], activity),
     snoozes: data.snoozes ?? [],
+    guard: v?.guard ?? null,
+    guardRows: data.guard,
     watch: watchByTicket(runs?.watches ?? []),
     prCommands: prCommandStates(data.deskCommands ?? [], nowMs),
     platformCommands: platformCommandStates(data.deskCommands ?? [], nowMs),

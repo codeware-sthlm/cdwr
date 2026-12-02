@@ -552,8 +552,92 @@ const requestEntry = z
     }))
   }));
 
+const textOrNull = z
+  .string()
+  .nullish()
+  .catch(null)
+  .transform((v) => v ?? null);
+
+// Older views have no guard; a malformed entry is dropped alone, a malformed field reads as missing
+const guardSchema = z
+  .object({
+    at: textOrNull,
+    holds: z
+      .array(z.unknown())
+      .nullish()
+      .catch(null)
+      .transform((v) =>
+        (v ?? []).flatMap((x) => {
+          const p = z
+            .object({
+              glob: z.string(),
+              reason: z.string(),
+              kernel: z.boolean().nullish()
+            })
+            .safeParse(x);
+          return p.success
+            ? [{ ...p.data, kernel: p.data.kernel === true }]
+            : [];
+        })
+      ),
+    areas: z
+      .array(z.unknown())
+      .nullish()
+      .catch(null)
+      .transform((v) =>
+        (v ?? []).flatMap((x) => {
+          const p = z
+            .object({ area: z.string(), globs: z.array(z.string()) })
+            .safeParse(x);
+          return p.success ? [p.data] : [];
+        })
+      ),
+    config: z
+      .object({ holds: z.array(z.unknown()), areas: z.array(z.unknown()) })
+      .nullish()
+      .catch(null)
+      .transform((v) => v ?? null),
+    configError: textOrNull,
+    capabilities: z
+      .record(z.string(), z.unknown())
+      .nullish()
+      .catch(null)
+      .transform((v) => v ?? null),
+    held: z
+      .array(z.unknown())
+      .nullish()
+      .catch(null)
+      .transform((v) =>
+        (v ?? []).flatMap((x) => {
+          const p = z
+            .object({
+              ticket: z.string(),
+              pr: z.number().nullish(),
+              title: textOrNull,
+              at: textOrNull,
+              reason: z
+                .string()
+                .nullish()
+                .transform((r) => r ?? ''),
+              widened: z
+                .array(z.unknown())
+                .nullish()
+                .transform((w) =>
+                  (w ?? []).filter((i): i is string => typeof i === 'string')
+                )
+            })
+            .safeParse(x);
+          return p.success ? [{ ...p.data, pr: p.data.pr ?? null }] : [];
+        })
+      )
+  })
+  .nullish()
+  .catch(null)
+  .transform((v) => v ?? null);
+
 const queueViewSchema = z
   .object({
+    guard: guardSchema,
     at: opt(z.string()),
     limit: z.object({ used: z.number(), max: z.number() }).passthrough(),
     session: z
@@ -706,6 +790,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
   const parsed = queueViewSchema.safeParse(v);
   if (!parsed.success) return null;
   const {
+    guard,
     at,
     limit,
     session,
@@ -720,6 +805,8 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     table
   } = parsed.data;
   return {
+    // Left out of a view that has none, like the other parts older views lack
+    ...(guard ? { guard } : {}),
     at,
     limit,
     session,
