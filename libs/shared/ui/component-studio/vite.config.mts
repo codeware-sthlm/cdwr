@@ -1,14 +1,11 @@
 import react from '@vitejs/plugin-react';
-import tsconfigPaths from 'vite-tsconfig-paths';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   root: import.meta.dirname,
   cacheDir: '../../../../node_modules/.vite/libs/shared/ui/component-studio',
-  plugins: [
-    react(),
-    tsconfigPaths({ projects: ['../../../../tsconfig.base.json'] })
-  ],
+  plugins: [react()],
+  resolve: { tsconfigPaths: true },
   test: {
     name: 'shared-ui-component-studio',
     watch: false,

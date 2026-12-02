@@ -1,7 +1,6 @@
 import type { StorybookConfig } from '@storybook/react-vite';
 import tailwindcss from '@tailwindcss/vite';
 import remarkGfm from 'remark-gfm';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 const config: StorybookConfig = {
   stories: [
@@ -67,11 +66,8 @@ const config: StorybookConfig = {
     docsMode: false // Enable canvas mode with interactions
   },
   async viteFinal(config) {
-    config.plugins = [
-      ...(config.plugins ?? []),
-      tsconfigPaths(),
-      tailwindcss()
-    ];
+    config.plugins = [...(config.plugins ?? []), tailwindcss()];
+    config.resolve = { ...config.resolve, tsconfigPaths: true };
     // Story files live outside Storybook's project root so Vite can't
     // auto-discover React as a CJS dep to pre-bundle. Force it explicitly.
     config.optimizeDeps = {

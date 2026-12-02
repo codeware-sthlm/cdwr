@@ -1,10 +1,9 @@
 import { defineConfig } from 'vite';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig({
-  root: __dirname,
+  root: import.meta.dirname,
   cacheDir: '../../../../node_modules/.vite/libs/shared/feature/infisical',
-  plugins: [tsconfigPaths({ projects: ['../../../../tsconfig.base.json'] })],
+  resolve: { tsconfigPaths: true },
   test: {
     name: 'shared-feature-infisical-integration',
     maxWorkers: 1,

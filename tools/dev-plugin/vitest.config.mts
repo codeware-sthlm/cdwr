@@ -1,10 +1,9 @@
-import tsconfigPaths from 'vite-tsconfig-paths';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig(() => ({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/tools/dev-plugin',
-  plugins: [tsconfigPaths({ projects: ['../../tsconfig.base.json'] })],
+  resolve: { tsconfigPaths: true },
   test: {
     name: 'dev-plugin',
     watch: false,
