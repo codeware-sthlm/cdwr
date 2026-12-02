@@ -216,6 +216,46 @@ describe('review-diff.sh', () => {
       ]);
     });
 
+    describe('the desk holds', () => {
+      // The script with a guard-config.sh beside it that answers `body`, or fails without one
+      const installed = (body: string | null) => {
+        const bin = join(dir, 'bin');
+        mkdirSync(bin);
+        for (const f of ['review-diff.sh', 'guard.jq']) {
+          copyFileSync(join(QUEUE_DIR, f), join(bin, f));
+        }
+        if (body !== null) {
+          writeFileSync(
+            join(bin, 'guard-config.sh'),
+            `#!/bin/zsh\nprint -r -- '${body}'\n`,
+            { mode: 0o755 }
+          );
+        }
+        return join(bin, 'review-diff.sh');
+      };
+      const mergeOf = (script: string) =>
+        spawnSync('zsh', [script, wt], { encoding: 'utf8' })
+          .stdout.trim()
+          .split('\n')[1];
+
+      it('counts the holds guard-config.sh prints', () => {
+        mkdirSync(join(wt, 'docs'), { recursive: true });
+        writeFileSync(join(wt, 'docs/x.md'), 'x\n');
+        expect(mergeOf(installed('docs/**  # desk: docs wait'))).toBe(
+          'Merge: held: docs/x.md matches docs/** (desk: docs wait)'
+        );
+      });
+
+      it('predicts from the file alone when guard-config.sh is missing or fails', () => {
+        mkdirSync(join(wt, 'docs'), { recursive: true });
+        writeFileSync(join(wt, 'docs/x.md'), 'x\n');
+        // No capabilities.sh beside it either, so the line is the capability hold, not a hold path
+        expect(mergeOf(installed(null))).toBe(
+          'Merge: held: the capability diff was not read'
+        );
+      });
+    });
+
     it('holds when guard.jq is missing beside the script', () => {
       const bare = join(dir, 'bare');
       mkdirSync(bare);

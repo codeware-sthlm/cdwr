@@ -154,6 +154,7 @@ export const QUEUE_FILES = [
   'deploy-gate.sh',
   'capabilities.sh',
   'capabilities.jq',
+  'guard-config.sh',
   'linear-tools.txt',
   'hold-paths.txt'
 ] as const;
@@ -176,6 +177,7 @@ export const byFile = <T>(
   'deploy-gate.sh': fn('deploy-gate.sh'),
   'capabilities.sh': fn('capabilities.sh'),
   'capabilities.jq': fn('capabilities.jq'),
+  'guard-config.sh': fn('guard-config.sh'),
   'linear-tools.txt': fn('linear-tools.txt'),
   'hold-paths.txt': fn('hold-paths.txt')
 });

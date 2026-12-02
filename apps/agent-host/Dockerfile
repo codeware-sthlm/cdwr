@@ -95,6 +95,7 @@ COPY --chmod=755 tools/cdwr/agent-queue/run.sh \
   tools/cdwr/agent-queue/deploy-gate.sh \
   tools/cdwr/agent-queue/capabilities.sh \
   tools/cdwr/agent-queue/capabilities.jq \
+  tools/cdwr/agent-queue/guard-config.sh \
   tools/cdwr/agent-queue/watch.jq \
   tools/cdwr/agent-queue/guard.jq \
   tools/cdwr/agent-queue/linear-tools.txt \

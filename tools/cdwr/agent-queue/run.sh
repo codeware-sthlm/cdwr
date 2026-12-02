@@ -910,7 +910,7 @@ job_line() {
   elif [[ "$secs" == <-> ]]; then out="Job: every $(( secs / 60 )) min"; else out="Job: interval unknown"; fi
   want="$(git -C "$REPO" show origin/main:tools/cdwr/src/commands/agent/agent.logic.ts 2>/dev/null | sed -n "$INTERVAL_SED")"
   if [[ -z "$want" ]]; then print -r -- "$out · $kind unknown"; return 0; fi
-  for f in run.sh lib.sh waits.sh watch.jq guard.jq implement.sh github-app.sh notify.sh checkin.sh telemetry.sh deploy-gate.sh capabilities.sh capabilities.jq linear-tools.txt hold-paths.txt; do
+  for f in run.sh lib.sh waits.sh watch.jq guard.jq implement.sh github-app.sh notify.sh checkin.sh telemetry.sh deploy-gate.sh capabilities.sh capabilities.jq guard-config.sh linear-tools.txt hold-paths.txt; do
     theirs="$(git -C "$REPO" show "origin/main:$dir/$f" 2>/dev/null)" ||
       { print -r -- "$out · $kind unknown"; return 0; }
     [[ "$(cat "$HOME_DIR/$f" 2>/dev/null)" == "$theirs" ]] || differs+=("$f")
@@ -1441,6 +1441,62 @@ read_rules() {
   print -r -- "$rules"
 }
 
+# capabilities_hash: twelve hex digits over the installed capabilities.sh and capabilities.jq, the
+# part of a cache key that follows a rule change; empty when a file is unreadable or no sha256 tool exists
+capabilities_hash() {
+  setopt local_options no_err_exit
+  local hash=""
+  if [[ -r "$WATCH_DIR/capabilities.sh" && -r "$WATCH_DIR/capabilities.jq" ]]; then
+    hash="$(cat "$WATCH_DIR/capabilities.sh" "$WATCH_DIR/capabilities.jq" 2>/dev/null |
+      { shasum -a 256 2>/dev/null || sha256sum 2>/dev/null; } | cut -c1-12)"
+    [[ "$hash" =~ '^[0-9a-f]{12}$' ]] || hash=""
+  fi
+  print -r -- "$hash"
+}
+
+# main_capabilities: capabilities.sh --set origin/main as JSON, cached under $HOME_DIR/caps per main
+# sha and capabilities_hash; prints nothing and fails when unread
+main_capabilities() {
+  setopt local_options no_err_exit
+  local dir="$HOME_DIR/caps" sha hash out file
+  sha="$(git -C "$REPO" rev-parse -q --verify 'origin/main^{commit}' 2>/dev/null)" && [[ "$sha" =~ '^[0-9a-f]{40}$' ]] || return 1
+  hash="$(capabilities_hash)"
+  file="$dir/set-$sha-$hash.json"
+  if [[ -n "$hash" && -r "$file" ]] && out="$(jq -ce 'select(type == "object")' "$file" 2>/dev/null)" && [[ -n "$out" ]]; then
+    print -r -- "$out"
+    return 0
+  fi
+  out="$("$WATCH_DIR/capabilities.sh" -C "$REPO" --set origin/main 2>/dev/null)" &&
+    out="$(jq -ce 'select(type == "object")' <<<"$out" 2>/dev/null)" && [[ -n "$out" ]] || return 1
+  if [[ -n "$hash" ]]; then
+    mkdir -p "$dir" 2>/dev/null
+    print -r -- "$out" > "$file.tmp" 2>/dev/null && mv "$file.tmp" "$file"
+  fi
+  print -r -- "$out"
+}
+
+# guard_view: the queue view's `guard` field, as one JSON object (README, "The guard"): the hold list
+# as installed, the areas, what guard_config read this run (GUARD_CONFIG, GUARD_CONFIG_ERROR), main's
+# capability set and the last held PRs. Fails, printing nothing, when the hold list or areas can't be built.
+guard_view() {
+  setopt local_options no_err_exit
+  local config="${GUARD_CONFIG:-null}" cerr="${GUARD_CONFIG_ERROR:-the guard config was not read}" caps held
+  [[ -n "${GUARD_CONFIG:-}" ]] || { config=null; cerr="the guard config was not read"; }
+  caps="$(main_capabilities)" || caps=null
+  [[ -n "$caps" ]] || caps=null
+  held="$(jq -c 'if type == "array" then .[0:20] else [] end' "$HOME_DIR/guard-held.json" 2>/dev/null)" || held='[]'
+  [[ -n "$held" ]] || held='[]'
+  watch -Rsc --arg at "$(date -u +%FT%TZ)" --argjson config "$config" --arg cerr "$cerr" --argjson caps "$caps" --argjson held "$held" '
+    include "watch"; include "guard";
+    { at: $at,
+      holds: (hold_globs | map(. + { kernel: (.reason | startswith("kernel:")) })),
+      areas: guard_areas,
+      config: $config,
+      configError: (if $config == null then $cerr else null end),
+      capabilities: $caps,
+      held: $held }' < "$WATCH_DIR/hold-paths.txt" 2>/dev/null
+}
+
 # pr_capabilities <pr> <head oid>: what the PR's head widens in the agent's capabilities, as
 # capabilities.sh prints it, cached per head under $HOME_DIR/caps. The installed script reads the
 # commits, never the checkout's or the PR's own copy. The cache key holds a hash of the installed
@@ -1453,11 +1509,7 @@ pr_capabilities() {
   # The one shape that counts, for a cached answer and a fresh one alike
   local shape='type == "object" and (.widened | type == "array" and all(type == "string"))
     and (.narrowed | type == "array" and all(type == "string")) and (.unchanged | type == "boolean")'
-  if [[ -r "$WATCH_DIR/capabilities.sh" && -r "$WATCH_DIR/capabilities.jq" ]]; then
-    hash="$(cat "$WATCH_DIR/capabilities.sh" "$WATCH_DIR/capabilities.jq" 2>/dev/null |
-      { shasum -a 256 2>/dev/null || sha256sum 2>/dev/null; } | cut -c1-12)"
-    [[ "$hash" =~ '^[0-9a-f]{12}$' ]] || hash=""
-  fi
+  hash="$(capabilities_hash)"
   if [[ "$oid" =~ '^[0-9a-f]{40}$' ]]; then
     mkdir -p "$dir" 2>/dev/null
     find "$dir" -name '*.json' -mtime +14 -delete 2>/dev/null
@@ -1510,11 +1562,45 @@ ruleset_drift_note() {
   print -r -- "$compact" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"
 }
 
+# guard_config: what the desk's guard tables say, as the installed guard-config.sh prints it: an
+# object of holds and areas. The key goes in as command-prefix env, the anon key blanked so the
+# service key is read. Anything unread or not an object prints nothing and fails.
+guard_config() {
+  setopt local_options no_err_exit
+  local out
+  [[ -x "$WATCH_DIR/guard-config.sh" ]] || return 1
+  out="$(AGENT_SUPABASE_URL="${AGENT_SUPABASE_URL:-}" AGENT_SUPABASE_SERVICE_KEY="${AGENT_SUPABASE_SERVICE_KEY:-}" \
+    AGENT_SUPABASE_ANON_KEY= "$WATCH_DIR/guard-config.sh" 2>/dev/null)" || return 1
+  out="$(jq -ce 'select(type == "object")' <<<"$out" 2>/dev/null)" && [[ -n "$out" ]] || return 1
+  print -r -- "$out"
+}
+
+# guard_held_note <step out> <ticket> <pr> <title> <caps>: keeps the last 20 held PRs in
+# guard-held.json, newest first, for the desk. Only a hold counts: a merge the watch claimed, read in
+# full (not transient), that merge_verdict did not call ok. A PR held for the same reason twice in a
+# row is noted once. A check run writes nothing.
+guard_held_note() {
+  setopt local_options no_err_exit
+  local out="$1" id="$2" pr="$3" title="$4" caps="$5" file="$HOME_DIR/guard-held.json" prev res
+  $check && return 0
+  jq -e '.merge.claimed == true and .merge.transient == false and ((.merge.verdict // "") | startswith("ok ") | not)' \
+    >/dev/null 2>&1 <<<"$out" || return 0
+  prev="$(jq -c 'if type == "array" then . else [] end' "$file" 2>/dev/null)" || prev='[]'
+  [[ -n "$prev" ]] || prev='[]'
+  res="$(jq -c --arg id "$id" --argjson pr "$pr" --arg title "$title" --arg at "$(date -u +%FT%TZ)" \
+    --argjson caps "$caps" --argjson out "$out" '
+    ($out.merge.verdict) as $reason
+    | if ((map(select(.pr == $pr)) | first | .reason) // null) == $reason then .
+      else [{ticket: $id, pr: $pr, title: (if $title == "" then null else $title end), at: $at, reason: $reason,
+             widened: (($caps // {}).widened // [])}] + . | .[0:20] end' <<<"$prev" 2>/dev/null)" || return 0
+  [[ -n "$res" ]] && print -r -- "$res" > "$file.tmp" && mv "$file.tmp" "$file"
+}
+
 watch_prs() {
   # One PR failing to read skips that PR, not the rest.
   setopt local_options no_err_exit
   local file="$HOME_DIR/watch.json" pages="$HOME_DIR/watch-pages.jsonl" after=null page
-  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift
+  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift config
   # Main's branch rules, read once a run on the first PR, whatever its reviewDecision says: GitHub
   # reads null for a required_reviewers rule (ruleset_gate)
   local rules=null rules_read=false
@@ -1524,6 +1610,13 @@ watch_prs() {
   # An empty list is a broken install, not a licence: it reads as unread
   [[ -n "$holds" && "$holds" != "[]" ]] || holds=null
   [[ "$holds" == null ]] && hold_list_warn
+  # The desk's holds, read once a run. Unread, merge_verdict holds every merge as transient
+  if config="$(guard_config)"; then
+    GUARD_CONFIG="$config"; GUARD_CONFIG_ERROR=""
+  else
+    config=null; GUARD_CONFIG=null; GUARD_CONFIG_ERROR="the guard config was not read"
+    note "warn: watch: the guard config was not read, no PR merges on its own"
+  fi
   # Every page up to 5, through a file as in record_activity; only tickets past the cap go unwatched
   : > "$pages"
   for page in {1..5}; do
@@ -1585,15 +1678,17 @@ watch_prs() {
       caps="$(pr_capabilities "$pr" "$(jq -r '.headRefOid // ""' <<<"$now")")" || caps=null
     fi
     out="$(watch -cn --arg id "$id" --arg agentLabel "$label" --argjson pr "$pr" --argjson node "$node" --argjson now "$now" \
-      --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --arg at "$(date -u +%FT%TZ)" '
+      --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --argjson config "$config" --arg at "$(date -u +%FT%TZ)" '
       include "watch"; include "guard";
       {id: $id, agentLabel: $agentLabel, pr: $pr, title: ($now.title // null), now: ($now | pr_state), prev: $state[$id],
        handoffs: ($node | handoffs), parked: ($node | parked), at: $at,
        apply: ($node | apply_input), left: ($node | checklist_handoffs), mergedAt: ($now.mergedAt // null),
        reviewPaths: ($now | review_paths($rules)), reviewNeeded: ($now | review_needed($rules)),
        reviewApproved: ($now | ruleset_gate($rules).approved), reviewWhy: ($now | ruleset_gate($rules).verdict),
-       merge:(if $holds == null then null else ($now | merge_verdict($node; $holds; $rules; $caps)) end)} | step')" ||
+       merge:(if $holds == null then null else ($now | merge_verdict($node; $holds; $rules; $caps; $config)) end)} as $in
+      | ($in | step) + {merge: $in.merge}')" ||
       { why="$(watch_err)"; note "warn: watch: watch.jq failed on $id$why"; record warn "$id" "watch: watch.jq failed$why"; continue; }
+    guard_held_note "$out" "$id" "$pr" "$(jq -r '.title // ""' <<<"$now")" "$caps"
     while IFS=$'\t' read -r level msg; do
       [[ -z "$level" ]] && continue
       note "watch: $level $msg"
@@ -2715,7 +2810,7 @@ attended() {
   # large for an argument.
   [[ -f "$HOME_DIR/launch.json" ]] && launch_state="$(jq -ce 'objects' "$HOME_DIR/launch.json" 2>/dev/null || print null)"
   if [[ -n "$queue_view" ]]; then
-    local ax="$HOME_DIR/audit-view.tmp.$$" wide order
+    local ax="$HOME_DIR/audit-view.tmp.$$" wide order guard
     # The wider ticket read, kept for a while; without it the audit and the tree keep to the agent
     # tickets. The nodes go through a file: they outgrow an argument.
     echo '[]' > "$ax.wide"
@@ -2758,6 +2853,13 @@ attended() {
         queue_view="$(jq -c '. + { requests: [] }' <<<"$queue_view")"
       fi
       note "warn: requests: watch.jq failed$(watch_err)"
+    fi
+    # The guard is its own step too: a failure leaves the view without it, never breaks it
+    if guard="$(guard_view)" && [[ -n "$guard" ]] &&
+       jq -c --argjson g "$guard" '. + { guard: $g }' <<<"$queue_view" > "$ax.view" 2>/dev/null; then
+      queue_view="$(<"$ax.view")"
+    else
+      note "warn: guard: the view's guard was not built$(watch_err)"
     fi
     rm -f "$ax.audit" "$ax.tree" "$ax.requests" "$ax.view" "$ax.wide"
   fi
