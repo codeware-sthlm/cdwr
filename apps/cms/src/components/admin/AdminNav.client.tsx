@@ -63,7 +63,11 @@ import {
   DASHBOARD_PREFERENCES_KEY,
   type DashboardPreferences
 } from './dashboard/dashboard-preferences';
-import { moveStarred, resolveStarred } from './nav-preferences';
+import {
+  type StarredEntry,
+  moveStarred,
+  resolveStarred
+} from './nav-preferences';
 import { paletteShortcutLabel } from './palette/palette-shortcut-label';
 import { usePalette } from './palette/PaletteProvider.client';
 import { splitLinkText } from './split-link-text';
@@ -142,8 +146,8 @@ function AdminNavContent({
   mismatchNotice
 }: {
   initialCounts: Record<string, number>;
-  /** Server-resolved starred collections, `undefined` if never chosen. */
-  initialStarred?: CollectionSlug[];
+  /** Server-resolved starred collections and their owner. */
+  initialStarred?: StarredEntry;
   /** Per-slug counts of items needing attention, overriding `initialCounts` */
   unreadCounts: Record<string, number>;
   /** Server-resolved `tenantId → iconConfig` map (see `AdminNavWrapper`). */
@@ -669,8 +673,8 @@ export const AdminNav: React.FC<{
   unreadCounts?: Record<string, number>;
   /** Server-resolved `tenantId → iconConfig` map (see `AdminNavWrapper`). */
   tenantIcons?: Record<string, TenantIconConfig | null>;
-  /** Server-resolved starred collections, `undefined` if never chosen. */
-  initialStarred?: CollectionSlug[];
+  /** Server-resolved starred collections and their owner. */
+  initialStarred?: StarredEntry;
   sidebarOpen?: boolean;
   /** Server-rendered multi-tenant plugin selector (see `AdminNavWrapper`). */
   tenantSelector?: React.ReactNode;

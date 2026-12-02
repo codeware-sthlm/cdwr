@@ -5,16 +5,14 @@ import { useAuth, usePreferences } from '@payloadcms/ui';
 import type { CollectionSlug } from 'payload';
 import { useCallback, useSyncExternalStore } from 'react';
 
-import { NAV_PREFERENCES_KEY, type NavPreferences } from './nav-preferences';
+import {
+  NAV_PREFERENCES_KEY,
+  type NavPreferences,
+  type StarredEntry
+} from './nav-preferences';
 
 /** Value of the store: `undefined` means the user has never chosen. */
 type Starred = CollectionSlug[] | undefined;
-
-/** Who a value belongs to, so it is never shown to the next user. */
-type StarredEntry = {
-  userId: User['id'] | undefined;
-  value: Starred;
-};
 
 export type StarredStore = {
   /** The last entry set, `undefined` if none (or it was cleared). */
@@ -60,6 +58,9 @@ export function readStarredFor(
 
 const store = createStarredStore();
 
+/** The last entry the server confirmed, what a failed save falls back to. */
+let confirmed: StarredEntry | undefined;
+
 /**
  * Starred collections, live across the dashboard and the sidebar and
  * persisted to the user's admin preferences.
@@ -69,10 +70,11 @@ const store = createStarredStore();
  * reload) is ignored. The server snapshot never reads the module store, which
  * is shared between requests there.
  *
- * @param initial - Starred slugs read server-side, `undefined` if never chosen.
+ * @param initial - Starred slugs read server-side and their owner; ignored
+ * when the owner is not the current user.
  * @returns The starred slugs (`undefined` for "use defaults") and a setter.
  */
-export function useStarredCollections(initial: Starred): {
+export function useStarredCollections(initial: StarredEntry | undefined): {
   starred: Starred;
   setStarred: (next: CollectionSlug[]) => void;
 } {
@@ -80,15 +82,15 @@ export function useStarredCollections(initial: Starred): {
   const { setPreference } = usePreferences();
   const userId = user?.id;
 
+  const seed = readStarredFor(initial, userId, undefined);
   const starred = useSyncExternalStore(
     store.subscribe,
-    () => readStarredFor(store.get(), userId, initial),
-    () => initial
+    () => readStarredFor(store.get(), userId, seed),
+    () => seed
   );
 
   const setStarred = useCallback(
     (next: CollectionSlug[]) => {
-      const previous = store.get();
       const entry: StarredEntry = { userId, value: next };
       store.set(entry);
       // Merge flag keeps any other nav preferences
@@ -96,12 +98,17 @@ export function useStarredCollections(initial: Starred): {
         NAV_PREFERENCES_KEY,
         { starred: next },
         true
-      ).catch(() => {
-        // Not stored, so do not keep showing it, unless a newer set took over
-        if (store.get() === entry) {
-          store.set(previous);
+      ).then(
+        () => {
+          confirmed = entry;
+        },
+        () => {
+          // Not stored, so fall back to what was, unless a newer set took over
+          if (store.get() === entry) {
+            store.set(confirmed);
+          }
         }
-      });
+      );
     },
     [setPreference, userId]
   );

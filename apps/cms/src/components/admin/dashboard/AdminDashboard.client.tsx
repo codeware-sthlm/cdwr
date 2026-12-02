@@ -12,9 +12,9 @@ import {
   TabsTrigger
 } from '@codeware/shared/ui/shadcn/components/tabs';
 import { useTranslation } from '@payloadcms/ui';
-import type { CollectionSlug } from 'payload';
 import React from 'react';
 
+import type { StarredEntry } from '../nav-preferences';
 import { useOnboardingTour } from '../onboarding/use-onboarding-tour';
 
 import { AllContentTab } from './AllContentTab.client';
@@ -40,8 +40,8 @@ const TAB_TRIGGER_CLASSES =
  */
 export const AdminDashboard: React.FC<
   DashboardData & {
-    /** Server-resolved starred collections, `undefined` if never chosen. */
-    initialStarred?: CollectionSlug[];
+    /** Server-resolved starred collections and their owner. */
+    initialStarred?: StarredEntry;
   }
 > = ({
   userName,
