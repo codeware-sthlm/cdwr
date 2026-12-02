@@ -27,17 +27,17 @@ const devlogPage: PageDefinition = {
   name: 'Devlog',
   slug: 'devlog',
   meta: {
-    title: 'What shipped, and why',
+    title: 'Devlog',
     description:
-      'Short dated notes on changes to the platform: what shipped and why.'
+      'Dated notes on changes to the platform, each with the reason it was made.'
   },
   layout: [
     {
       blockType: 'hero',
       blockName: 'Intro',
       badge: 'Devlog',
-      heading: 'What shipped, and why',
-      lede: 'Short dated notes on changes to the platform: what shipped and why.'
+      heading: 'Changes to the platform',
+      lede: 'A dated note for each change, with the reason it was made.'
     },
     {
       blockType: 'posts',
