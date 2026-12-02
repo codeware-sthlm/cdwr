@@ -1,6 +1,6 @@
 import { basename } from 'path';
 
-import * as chalk from 'chalk';
+import chalk from 'chalk';
 import {
   type CreateWorkspaceOptions,
   createWorkspace
