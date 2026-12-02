@@ -22,6 +22,7 @@ import type { ServerProps, Where } from 'payload';
 import React from 'react';
 
 import { getFirstSiteState } from '../first-site/first-site-access';
+import { getStarred } from '../get-starred';
 import { formatRelativeTime } from '../utils/relative-time';
 import { getTenantWhere } from '../utils/tenant-where';
 
@@ -146,6 +147,7 @@ const AdminDashboardView: React.FC<ServerProps> = async ({
     draftPosts,
     draftPages,
     activeTab,
+    initialStarred,
     platform
   ] = await Promise.all([
     getCollectionCounts(runtime, slugsToCount, { tenantWhere }),
@@ -155,6 +157,7 @@ const AdminDashboardView: React.FC<ServerProps> = async ({
     getPosts(runtime, draftOptions),
     getPages(runtime, draftOptions),
     resolveActiveTab(),
+    getStarred(payload, user),
     // `getEnv()` revalidates the whole environment on every call, so it is
     // parsed once here and handed down rather than read per widget
     canSeePlatform
@@ -199,6 +202,7 @@ const AdminDashboardView: React.FC<ServerProps> = async ({
       recentDocs={recentDocs}
       drafts={drafts}
       initialActiveTab={activeTab}
+      initialStarred={initialStarred}
       platform={platform}
       showBuildSite={showBuildSite}
       pendingSite={pendingSite}

@@ -46,7 +46,7 @@ import { useAuth, useNav, useTranslation } from '@payloadcms/ui';
 import { PaletteIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ClientCollectionConfig } from 'payload';
+import type { ClientCollectionConfig, CollectionSlug } from 'payload';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { FORCE_LOGOUT_PATH } from '../../utils/force-logout';
@@ -514,6 +514,8 @@ export const AdminNav: React.FC<{
   unreadCounts?: Record<string, number>;
   /** Server-resolved `tenantId → iconConfig` map (see `AdminNavWrapper`). */
   tenantIcons?: Record<string, TenantIconConfig | null>;
+  /** Server-resolved starred collections, `undefined` if never chosen. */
+  initialStarred?: CollectionSlug[];
   sidebarOpen?: boolean;
   /** Server-rendered multi-tenant plugin selector (see `AdminNavWrapper`). */
   tenantSelector?: React.ReactNode;
@@ -523,6 +525,7 @@ export const AdminNav: React.FC<{
   initialCounts = {},
   unreadCounts = {},
   tenantIcons = {},
+  initialStarred: _initialStarred,
   sidebarOpen = true,
   tenantSelector,
   mismatchNotice
