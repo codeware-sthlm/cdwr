@@ -35,8 +35,7 @@ export const ROW_KINDS = [
   'plan',
   'ready to label',
   'idea',
-  'approved',
-  'guard'
+  'approved'
 ] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
 

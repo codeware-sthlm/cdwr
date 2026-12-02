@@ -1481,7 +1481,11 @@ main_capabilities() {
 guard_view() {
   setopt local_options no_err_exit
   local config="${GUARD_CONFIG:-null}" cerr="${GUARD_CONFIG_ERROR:-the guard config was not read}" caps held
-  [[ -n "${GUARD_CONFIG:-}" ]] || { config=null; cerr="the guard config was not read"; }
+  # watch_prs runs in a command substitution, so its read never reaches here: read the config again
+  if [[ -z "${GUARD_CONFIG:-}" ]]; then
+    if config="$(guard_config)" && [[ -n "$config" ]]; then cerr=""
+    else config=null; cerr="the guard config was not read"; fi
+  fi
   caps="$(main_capabilities)" || caps=null
   [[ -n "$caps" ]] || caps=null
   held="$(jq -c 'if type == "array" then .[0:20] else [] end' "$HOME_DIR/guard-held.json" 2>/dev/null)" || held='[]'
