@@ -98,7 +98,7 @@ export const parseReviewOwn = (text: string): ReviewOwn => {
       };
 };
 
-/** `ruleset-drift.json`: the hold globs main's ruleset lacks and the ones it names beyond them */
+/** `ruleset-drift.json`: the hold list's `kernel, ruleset:` globs main's ruleset lacks, and the patterns it names beyond them */
 const rulesetDriftShape = z.union([
   z.object({
     at: z.string().optional(),
@@ -425,7 +425,7 @@ export const parseListener = (
   }
 };
 
-/** How main's ruleset differs from the hold list's globs, as run.sh's ruleset_drift_note writes it */
+/** How main's ruleset differs from the ruleset globs of the hold list, as run.sh's ruleset_drift_note writes it */
 export type RulesetDrift = z.infer<typeof rulesetDriftShape>;
 
 /** The ruleset-drift file's text as a drift; null when absent or malformed */
@@ -441,7 +441,7 @@ export const parseRulesetDrift = (
   }
 };
 
-/** The `ruleset` row: whether main's ruleset names exactly the hold list's globs, else the difference */
+/** The `ruleset` row: whether main's ruleset names exactly the ruleset globs of the hold list, else the difference */
 export const rulesetRow = (
   drift: RulesetDrift
 ): { ok: boolean | 'warn'; detail: string } => {
@@ -451,12 +451,12 @@ export const rulesetRow = (
       detail: `main's rules or the hold list were not read (${drift.at})`
     };
   if (drift.missing.length === 0 && drift.extra.length === 0)
-    return { ok: true, detail: 'matches the hold list' };
+    return { ok: true, detail: 'matches the ruleset lines of the hold list' };
   const side = (globs: string[]) =>
     globs.length > 0 ? globs.join(', ') : 'none';
   return {
     ok: 'warn',
-    detail: `differs from the hold list: missing ${side(drift.missing)}; extra ${side(drift.extra)}`
+    detail: `differs from the ruleset lines of the hold list: missing ${side(drift.missing)}; extra ${side(drift.extra)}`
   };
 };
 
