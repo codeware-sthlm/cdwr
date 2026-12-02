@@ -186,7 +186,9 @@ URL is reported, and is in the `--json` result.
 
 ## Releasing packages
 
-`cdwr release` bumps versions, writes changelogs and tags. The publish itself is left to CI by
+`cdwr release` bumps versions, writes changelogs and tags. It runs only on `main`, level with
+`origin/main`: a tag made anywhere else stays out of main's history, and the next release cannot
+see it. The publish itself is left to CI by
 default: the workflow stages each package on npm (`pnpm stage publish`) instead of publishing it,
 and the release waits there until you approve it with 2FA:
 

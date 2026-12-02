@@ -1,3 +1,23 @@
+# 4.0.0 (2026-12-02)
+
+### ✨ Features
+
+- ⚠️  **nx-payload:** @nx/devkit is a dependency, for the Nx plugin registry ([1da447bec](https://github.com/codeware-sthlm/cdwr/commit/1da447bec))
+
+### 🐞 Bug Fixes
+
+- **nx-payload:** dx:postgres creates the app's database ([cf7cce617](https://github.com/codeware-sthlm/cdwr/commit/cf7cce617))
+- **nx-payload:** dx:postgres has its password and both db waits time out ([3db5650c0](https://github.com/codeware-sthlm/cdwr/commit/3db5650c0))
+
+### 📄 Documentation
+
+- **nx-payload:** readme for a reader coming from the Nx plugin registry ([35ffc0810](https://github.com/codeware-sthlm/cdwr/commit/35ffc0810))
+
+### ⚠️  Breaking Changes
+
+- **nx-payload:** @nx/devkit is a dependency, for the Nx plugin registry  ([1da447bec](https://github.com/codeware-sthlm/cdwr/commit/1da447bec))
+  supports Nx 22 to 24; Nx 20 and 21 stay on 3.x
+
 ## 3.0.3 (2026-11-23)
 
 ### 🐞 Bug Fixes

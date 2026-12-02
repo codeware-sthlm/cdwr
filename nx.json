@@ -124,7 +124,8 @@
           "groupPreVersionCommand": "pnpm nx run-many -t build"
         },
         "releaseTag": {
-          "pattern": "{releaseGroupName}-{version}"
+          "pattern": "{releaseGroupName}-{version}",
+          "checkAllBranchesWhen": true
         }
       },
       "packages": {

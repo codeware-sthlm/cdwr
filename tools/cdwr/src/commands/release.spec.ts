@@ -1,7 +1,9 @@
 import { releaseChangelog, releasePublish, releaseVersion } from 'nx/release';
 
+import { EXIT } from '../cli/errors';
 import { memoryPrefs } from '../cli/prefs';
 import { runCommand } from '../cli/run';
+import { run as shellRun } from '../services/shell';
 import { fakeUi } from '../testing/fake-ui';
 
 import command from './release';
@@ -31,11 +33,21 @@ vi.mock('npm-whoami', () => ({
   default: (cb: (err: unknown, user?: string) => void) => cb(null, 'someuser')
 }));
 
+/** git as on a main level with origin/main; every other command says nothing */
+const onMain = vi.hoisted(() => async (_binary: string, args: string[]) => ({
+  stdout: args.includes('--show-current')
+    ? 'main\n'
+    : args.includes('--count')
+      ? '0\t0\n'
+      : '',
+  stderr: ''
+}));
+
 vi.mock('../services/shell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/shell')>();
   return {
     ...actual,
-    run: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
+    run: vi.fn(onMain),
     runStreaming: vi.fn().mockResolvedValue(undefined)
   };
 });
@@ -60,7 +72,23 @@ const run = async (argv: string[]) => {
 };
 
 describe('release', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(shellRun).mockImplementation(onMain);
+  });
+
+  it('refuses to run off main, before previewing anything', async () => {
+    vi.mocked(shellRun).mockImplementation(async (binary, args) =>
+      args.includes('--show-current')
+        ? { stdout: 'fix/x\n', stderr: '' }
+        : onMain(binary, args)
+    );
+
+    expect(await run(['--mode', 'release', '--postpone-publish'])).toBe(
+      EXIT.failed
+    );
+    expect(releaseVersion).not.toHaveBeenCalled();
+  });
 
   it('ends after the plan when there is no version to release', async () => {
     vi.mocked(releaseVersion).mockResolvedValue({

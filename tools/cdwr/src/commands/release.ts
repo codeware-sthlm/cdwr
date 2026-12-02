@@ -18,9 +18,11 @@ import { muted } from '../cli/muted';
 import { run, runStreaming } from '../services/shell';
 
 import {
+  type Checkout,
   type Mode,
   type PublishStats,
   bumpSteps,
+  checkoutProblem,
   decideRelease,
   hasNewVersion,
   publishSummary,
@@ -52,6 +54,21 @@ async function revertPackageJson(
   current.devDependencies['@cdwr/nx-payload'] = pinned;
   writeJsonFile(path, current, { appendNewLine: true });
   await run('git', ['add', 'package.json'], { cwd: root });
+}
+
+/** The current branch and how it stands against a freshly fetched origin/main */
+async function readCheckout(root: string): Promise<Checkout> {
+  await run('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: root });
+  const { stdout: branch } = await run('git', ['branch', '--show-current'], {
+    cwd: root
+  });
+  const { stdout: counts } = await run(
+    'git',
+    ['rev-list', '--left-right', '--count', 'HEAD...origin/main'],
+    { cwd: root }
+  );
+  const [ahead = 0, behind = 0] = counts.trim().split(/\s+/).map(Number);
+  return { branch: branch.trim(), ahead, behind };
 }
 
 interface ReleaseData {
@@ -98,6 +115,21 @@ export default defineCommand({
 
   async plan(ctx, { mode, postponePublish, otp }): Promise<Plan<ReleaseData>> {
     const publishingNow = mode === 'publish' || !postponePublish;
+
+    await ctx.ui.task(
+      'Checking the branch',
+      async () => {
+        const problem = checkoutProblem(await readCheckout(ctx.root));
+        if (problem) {
+          throw new CliError(
+            `${problem}: release only from main, level with origin/main`,
+            EXIT.failed,
+            'Run `git switch main && git pull --ff-only`, then try again'
+          );
+        }
+      },
+      () => 'On main, level with origin/main'
+    );
 
     if (publishingNow) {
       if (!otp) {
