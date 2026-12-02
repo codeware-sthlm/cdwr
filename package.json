@@ -243,7 +243,6 @@
     "typescript-eslint": "8.64.0",
     "verdaccio": "6.5.2",
     "vite": "^8.3.5",
-    "vite-tsconfig-paths": "^6.1.1",
     "vitest": "4.1.11",
     "webpack": "^5.101.3",
     "webpack-cli": "^7.0.0",

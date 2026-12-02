@@ -4,7 +4,6 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
 import { nitro } from 'nitro/vite';
 import { defineConfig, loadEnv } from 'vite';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 import { sentryUploadEnabled } from './src/sentry-upload';
 
@@ -22,6 +21,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     root: import.meta.dirname,
+    resolve: { tsconfigPaths: true },
     cacheDir: '../../node_modules/.vite/apps/headless',
     server: { port: 4300 },
     build: {
@@ -43,7 +43,6 @@ export default defineConfig(({ mode }) => {
       )
     },
     plugins: [
-      tsconfigPaths({ projects: ['../../tsconfig.base.json'] }),
       tailwindcss(),
       tanstackStart(),
       // Exits at boot on an invalid environment, before any request

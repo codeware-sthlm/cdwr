@@ -1,13 +1,10 @@
 import react from '@vitejs/plugin-react';
-import tsconfigPaths from 'vite-tsconfig-paths';
 import { defineConfig } from 'vitest/config';
 export default defineConfig(() => ({
   root: import.meta.dirname,
   cacheDir: '../../../../node_modules/.vite/libs/shared/ui/color-picker',
-  plugins: [
-    react(),
-    tsconfigPaths({ projects: ['../../../../tsconfig.base.json'] })
-  ],
+  plugins: [react()],
+  resolve: { tsconfigPaths: true },
   test: {
     name: 'shared-ui-color-picker',
     watch: false,
