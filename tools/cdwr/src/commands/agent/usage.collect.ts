@@ -11,7 +11,8 @@ import {
   normaliseModel,
   roleOf,
   ticketAt,
-  ticketOf
+  ticketOf,
+  wroteTicketIn
 } from './usage.logic';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -131,10 +132,13 @@ const parseLines = (file: string): { lines: any[]; skipped: number } => {
   return { lines, skipped };
 };
 
-/** The `session.sh` markers a session printed, from its tool results in order */
+/** The `session.sh` markers a session printed, from its tool results in order, and the first ticket it wrote to */
 export const marksOf = (lines: any[]): SessionMarks => {
   const marks: SessionMarks = { registered: false, tickets: [] };
   for (const parsed of lines) {
+    if (parsed?.type === 'assistant' && marks.wrote === undefined) {
+      marks.wrote = wroteTicketIn(parsed.message?.content);
+    }
     const stdout = parsed?.toolUseResult?.stdout;
     if (typeof stdout !== 'string' || typeof parsed.timestamp !== 'string') {
       continue;
@@ -162,7 +166,9 @@ export const parentOf = (file: string): string => {
  * its session named last with `session.sh ticket` (none after `ticket -`), else, before the
  * first marker, its git branch; a subagent takes its
  * parent's ticket at its own first reply, and its parent's registration for the role. The parent
- * is read even when it is outside the window.
+ * is read even when it is outside the window. A planning session can't print markers (a plan-only
+ * run has no Bash), so it and its subagents take the first ticket it wrote to in Linear, from its
+ * first reply on.
  */
 export const readReplies = (
   base: string,
@@ -226,7 +232,8 @@ export const readReplies = (
         // A cleared ticket stays cleared; only a session that never named one falls back
         ticket:
           marked === undefined
-            ? ticketOf(parsed.gitBranch)
+            ? ((role === 'planning' ? marks.wrote : undefined) ??
+              ticketOf(parsed.gitBranch))
             : (marked ?? 'unattributed'),
         model: normaliseModel(message.model),
         speed: usage.speed,

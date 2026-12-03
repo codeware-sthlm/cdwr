@@ -286,7 +286,9 @@ macOS arm64 only.
 `session.sh register` orchestrates, wherever it runs; its subagents implement, and so does every
 subagent outside the planner checkout. The rest of `<base>-agent` (plan-only runs,
 `/suggest-improvement`) plans. A reply's ticket is the one its session last named with `session.sh
-ticket` (a subagent takes its parent's at its first reply), else its git branch. `usage-record`
+ticket` (a subagent takes its parent's at its first reply), else its git branch. A planning
+session can't name one, so it and its subagents take the first `COD-n` it writes to in Linear
+(`save_issue` by `id`, `save_comment` by `issueId`); a run that writes none stays unattributed. `usage-record`
 replaces this host's day rows from the window's first day, so `--days 30 --kind day` re-sends a
 month under the current reading.
 
