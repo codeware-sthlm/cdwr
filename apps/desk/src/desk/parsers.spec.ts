@@ -14,6 +14,7 @@ import {
   parseNotify,
   parsePlan,
   parseReviewRow,
+  parseSentry,
   parseSuggested,
   parseWatch,
   queueViewIssues,
@@ -206,6 +207,93 @@ describe('parseIdea', () => {
     ['undefined', undefined]
   ])('gives null for %s', (_name, input) => {
     expect(parseIdea(input)).toBeNull();
+  });
+});
+
+describe('parseSentry', () => {
+  const desc = (verdict: string, facts: string) =>
+    [
+      `**Verdict: ${verdict}.** The page query fails on a null tenant.`,
+      '',
+      facts,
+      '- Events 14, users 3'
+    ].join('\n');
+  const FACTS = '- Release cdwr-cms@1.2.3, environment production, tenant acme';
+  const SENTRY = [{ url: 'https://codeware.sentry.io/issues/123/' }];
+
+  it('reads the verdict, release, tenant and Sentry link', () => {
+    for (const verdict of ['bug', 'transient', 'noise'] as const)
+      expect(parseSentry(desc(verdict, FACTS), SENTRY)).toEqual({
+        verdict,
+        release: 'cdwr-cms@1.2.3',
+        tenant: 'acme',
+        url: 'https://codeware.sentry.io/issues/123/'
+      });
+  });
+
+  it('reads the facts from a `*` bullet, as Linear stores a `-` one', () => {
+    const r = parseSentry(
+      desc('bug', '* Release r2, environment production, tenant acme'),
+      SENTRY
+    );
+    expect(r.release).toBe('r2');
+    expect(r.tenant).toBe('acme');
+  });
+
+  it('keeps "not tagged" as the tenant', () => {
+    expect(
+      parseSentry(
+        desc('bug', '- Release r1, environment production, tenant not tagged'),
+        SENTRY
+      ).tenant
+    ).toBe('not tagged');
+  });
+
+  it('reads null for every field the description does not carry', () => {
+    expect(parseSentry(null, [])).toEqual({
+      verdict: null,
+      release: null,
+      tenant: null,
+      url: null
+    });
+    expect(parseSentry('Some other ticket', [])).toEqual({
+      verdict: null,
+      release: null,
+      tenant: null,
+      url: null
+    });
+  });
+
+  it('reads an unknown verdict as null, and a line without a tenant as no tenant', () => {
+    const r = parseSentry(
+      desc('maybe', '- Release r1, environment production'),
+      SENTRY
+    );
+    expect(r.verdict).toBeNull();
+    expect(r.release).toBe('r1');
+    expect(r.tenant).toBeNull();
+  });
+
+  it('takes the first attachment on a sentry host over https, null for any other', () => {
+    expect(
+      parseSentry('', [
+        { url: 'https://github.com/codeware-sthlm/cdwr/pull/1' },
+        { url: 'http://codeware.sentry.io/issues/1/' },
+        { url: 'https://codeware.sentry.io/issues/2/' },
+        { url: 'https://sentry.io/issues/3/' }
+      ]).url
+    ).toBe('https://codeware.sentry.io/issues/2/');
+    expect(
+      parseSentry('', [
+        { url: 'https://github.com/codeware-sthlm/cdwr/pull/1' },
+        { url: 'not a url' },
+        { url: 'https://sentry-preview.vercel.app/x' },
+        { url: 'https://notsentry.io/x' }
+      ]).url
+    ).toBeNull();
+    expect(
+      parseSentry('', [{ url: 'https://sentry.example.com/issues/4/' }]).url
+    ).toBe('https://sentry.example.com/issues/4/');
   });
 });
 

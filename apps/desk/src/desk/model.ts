@@ -1,5 +1,5 @@
 import { deskSha } from '../build-info';
-import type { Issue } from '../linear';
+import { type Issue, SENTRY_LABEL } from '../linear';
 import type {
   ActivityPayload,
   GuardConfig,
@@ -98,6 +98,7 @@ import type {
   QueueRequest,
   QueueTreeNode,
   QueueView,
+  SentryVerdict,
   SessionState,
   Suggested,
   WatchEntry
@@ -227,6 +228,8 @@ export type Versions = {
 
 export type Model = {
   all: Issue[];
+  /** The open `sentry` tickets; they never count toward what waits on you or the limit */
+  sentry: SentryRow[];
   runs: RunsPayload | null;
   v: QueueView | null;
   get: (id: string) => TicketRef;
@@ -388,6 +391,10 @@ export const byQueue = (
 export const agentState = (i: Pick<Issue, 'labels'>): string | null =>
   i.labels.find((l) => AGENT.includes(l))?.slice(6) || null;
 
+/** A ticket the triage-sentry run filed */
+export const isSentry = (i: Pick<Issue, 'labels'>): boolean =>
+  i.labels.includes(SENTRY_LABEL);
+
 const isOtherRepo = (i: Pick<Issue, 'labels'>): boolean =>
   i.labels.some((l) => OTHER_REPOS.includes(l));
 
@@ -401,6 +408,86 @@ export const openIssues = (data: DeskData): Issue[] => {
     }
   return [...seen.values()].sort(byQueue);
 };
+
+/** An open `sentry` ticket as the Sentry section lists it; it waits on nothing the queue counts */
+export type SentryRow = {
+  id: string;
+  title: string;
+  url: string;
+  /** The Sentry short id the title starts with, e.g. `CMS-2Z` */
+  shortId: string | null;
+  /** `unread`: the ticket is read but its verdict line does not parse; null: the ticket is not read yet */
+  verdict: SentryVerdict | 'unread' | null;
+  release: string | null;
+  tenant: string | null;
+  sentryUrl: string | null;
+  /** The ticket's Agent state, e.g. `ready`; null without an Agent label */
+  agent: string | null;
+  /** What is left to do about it */
+  todo: string;
+};
+
+const SENTRY_TODO: Record<SentryVerdict | 'unread', string> = {
+  bug: 'Ready it (agent:ready) or cancel it',
+  transient:
+    'Resolve it in Sentry if you agree, then cancel the ticket; if not, ready it',
+  noise: 'Resolve it in Sentry, then cancel the ticket',
+  unread: "Open the ticket: its verdict doesn't read"
+};
+
+// Bugs first, then what to look at, then what is only to resolve
+const SENTRY_ORDER: readonly SentryRow['verdict'][] = [
+  'bug',
+  'unread',
+  null,
+  'transient',
+  'noise'
+];
+
+/** The open `sentry` tickets with the report the triage run wrote into each; a ticket without a detail yet is still being read */
+export const sentryTriage = (
+  issues: Issue[],
+  details: ReadonlyMap<string, Detail>,
+  /** Whether the ticket's last read failed, so a row with no detail says so rather than read on forever */
+  failed: (id: string) => boolean = () => false
+): SentryRow[] =>
+  issues
+    .filter(isSentry)
+    .map((i) => {
+      const detail = details.get(i.id);
+      const verdict: SentryRow['verdict'] = detail
+        ? (detail.sentry?.verdict ?? 'unread')
+        : null;
+      const agent = agentState(i);
+      return {
+        row: {
+          id: i.id,
+          title: i.title,
+          url: i.url,
+          shortId: /^([A-Z0-9]+(?:-[A-Z0-9]+)+):\s/.exec(i.title)?.[1] ?? null,
+          verdict,
+          release: detail?.sentry?.release ?? null,
+          tenant: detail?.sentry?.tenant ?? null,
+          sentryUrl: detail?.sentry?.url ?? null,
+          agent,
+          todo: agent
+            ? `agent:${agent}`
+            : verdict
+              ? SENTRY_TODO[verdict]
+              : failed(i.id)
+                ? "Couldn't read the ticket: open it"
+                : 'Reading the ticket…'
+        },
+        createdAt: i.createdAt
+      };
+    })
+    .sort(
+      (a, b) =>
+        SENTRY_ORDER.indexOf(a.row.verdict) -
+          SENTRY_ORDER.indexOf(b.row.verdict) ||
+        a.createdAt.localeCompare(b.createdAt)
+    )
+    .map((x) => x.row);
 
 export const ideaVerdict = (i: Issue): IdeaVerdict =>
   i.statusType === 'canceled'
@@ -1337,8 +1424,13 @@ export const model = (
     .filter((i) => ideaVerdict(i) === 'to decide')
     .sort(byCreated);
 
+  const all = openIssues(data);
+
   return {
-    all: openIssues(data),
+    all,
+    sentry: sentryTriage(all, details, (id) =>
+      state.errors.has('detail:' + id)
+    ),
     runs,
     v,
     get,

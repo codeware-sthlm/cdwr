@@ -74,6 +74,7 @@ const withPr = (pr: number | null) => ({
   done: 0,
   next: null,
   idea: null,
+  sentry: null,
   blockedBy: [],
   pr,
   prAt: null

@@ -28,14 +28,17 @@ const detail: IssueDetail = {
   attachments: []
 };
 
-const setup = (getIssue: (id: string) => Promise<IssueDetail>) => {
+const setup = (
+  getIssue: (id: string) => Promise<IssueDetail>,
+  started: Issue[] = [issue('COD-1', ['agent:ready'])]
+) => {
   const linear = {
     listOpen: vi.fn(() =>
       Promise.resolve({
         triage: [],
         backlog: [],
         unstarted: [],
-        started: [issue('COD-1', ['agent:ready'])]
+        started
       })
     ),
     listIdeas: vi.fn(() => Promise.resolve([])),
@@ -104,6 +107,41 @@ describe('createLoader', () => {
     await settle();
     expect(state.details.has('COD-1')).toBe(true);
     expect(render).toHaveBeenCalled();
+    loader.stop();
+  });
+
+  it('reads a sentry ticket without an Agent label, and its report', async () => {
+    const { loader, state, linear } = setup(
+      () =>
+        Promise.resolve({
+          ...detail,
+          description:
+            '**Verdict: noise.** A bot.\n- Release r1, environment production, tenant not tagged',
+          attachments: [
+            {
+              url: 'https://codeware.sentry.io/issues/9/',
+              updatedAt: '2026-10-01T00:00:00.000Z'
+            }
+          ]
+        }),
+      [
+        issue('COD-1', ['agent:ready']),
+        issue('COD-7', ['sentry']),
+        issue('COD-8')
+      ]
+    );
+    loader.watchAll();
+    await settle();
+    expect(linear.getIssue).toHaveBeenCalledWith('COD-7');
+    expect(linear.getIssue).not.toHaveBeenCalledWith('COD-8');
+    expect(state.details.get('COD-7')?.sentry).toEqual({
+      verdict: 'noise',
+      release: 'r1',
+      tenant: 'not tagged',
+      url: 'https://codeware.sentry.io/issues/9/'
+    });
+    // A ticket without the sentry label has no report, whatever its description says
+    expect(state.details.get('COD-1')?.sentry).toBeNull();
     loader.stop();
   });
 

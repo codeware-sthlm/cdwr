@@ -419,6 +419,7 @@ describe('pull requests on the waiting rows', () => {
     done: 0,
     next: null,
     idea: null,
+    sentry: null,
     blockedBy: [],
     pr,
     prAt: null

@@ -42,6 +42,7 @@ describe('Item', () => {
           done: 1,
           next: 'then COD-2',
           idea: null,
+          sentry: null,
           blockedBy: [],
           pr: null,
           prAt: null

@@ -29,6 +29,7 @@ import {
   prActivity,
   prOf,
   runsToday,
+  sentryTriage,
   shipped,
   ticketsByPr,
   treeGapped,
@@ -40,7 +41,7 @@ import {
 } from './model';
 import type { ApplyItem } from './parsers';
 import { type DeskState, type Detail, createState } from './state';
-import type { QueueTreeNode, QueueView } from './types';
+import type { QueueTreeNode, QueueView, SentryReport } from './types';
 
 // Local-time dates, so the specs read the same in every time zone
 const NOW = new Date('2026-10-29T12:00:00');
@@ -66,6 +67,7 @@ const detail = (over: Partial<Detail> = {}): Detail => ({
   done: 0,
   next: null,
   idea: null,
+  sentry: null,
   blockedBy: [],
   pr: null,
   prAt: null,
@@ -129,6 +131,179 @@ const withState = (build: (s: DeskState) => void): DeskState => {
   build(s);
   return s;
 };
+
+describe('sentryTriage', () => {
+  const sentry = (
+    id: string,
+    shortId: string,
+    over: Partial<Issue> = {}
+  ): Issue =>
+    issue(id, {
+      title: `${shortId}: page query fails`,
+      labels: ['sentry'],
+      ...over
+    });
+  const report = (over: Partial<SentryReport> = {}): Detail =>
+    detail({
+      sentry: {
+        verdict: 'bug',
+        release: 'cdwr-cms@1.2.3',
+        tenant: 'acme',
+        url: 'https://codeware.sentry.io/issues/1/',
+        ...over
+      }
+    });
+  const rows = (issues: Issue[], read: [string, Detail][] = []) =>
+    sentryTriage(issues, new Map(read));
+
+  it('lists only the tickets labelled sentry, with the short id, report and links', () => {
+    const [row, ...rest] = rows(
+      [sentry('COD-1', 'CMS-2Z'), issue('COD-2')],
+      [['COD-1', report()]]
+    );
+    expect(rest).toEqual([]);
+    expect(row).toEqual({
+      id: 'COD-1',
+      title: 'CMS-2Z: page query fails',
+      url: 'https://linear.app/codeware/issue/COD-1',
+      shortId: 'CMS-2Z',
+      verdict: 'bug',
+      release: 'cdwr-cms@1.2.3',
+      tenant: 'acme',
+      sentryUrl: 'https://codeware.sentry.io/issues/1/',
+      agent: null,
+      todo: 'Ready it (agent:ready) or cancel it'
+    });
+  });
+
+  it('says what is left to do by verdict', () => {
+    const todo = (verdict: SentryReport['verdict']) =>
+      rows([sentry('COD-1', 'CMS-2Z')], [['COD-1', report({ verdict })]])[0];
+    expect(todo('bug').todo).toBe('Ready it (agent:ready) or cancel it');
+    expect(todo('transient').todo).toBe(
+      'Resolve it in Sentry if you agree, then cancel the ticket; if not, ready it'
+    );
+    expect(todo('noise').todo).toBe(
+      'Resolve it in Sentry, then cancel the ticket'
+    );
+    expect(todo(null)).toMatchObject({
+      verdict: 'unread',
+      todo: "Open the ticket: its verdict doesn't read"
+    });
+  });
+
+  it('reads a report that carries no release, tenant or Sentry link as null', () => {
+    const [row] = rows(
+      [sentry('COD-1', 'HEADLESS-1A')],
+      [['COD-1', report({ release: null, tenant: null, url: null })]]
+    );
+    expect(row).toMatchObject({
+      shortId: 'HEADLESS-1A',
+      release: null,
+      tenant: null,
+      sentryUrl: null
+    });
+  });
+
+  it('reads a detail without a report as unread, and a title without a short id as none', () => {
+    const [row] = rows(
+      [sentry('COD-1', 'x', { title: 'Something else' })],
+      [['COD-1', detail()]]
+    );
+    expect(row).toMatchObject({ verdict: 'unread', shortId: null });
+  });
+
+  it('has no verdict for a ticket not read yet', () => {
+    const [row] = rows([sentry('COD-1', 'CMS-2Z')]);
+    expect(row).toMatchObject({
+      verdict: null,
+      release: null,
+      tenant: null,
+      sentryUrl: null,
+      todo: 'Reading the ticket…'
+    });
+  });
+
+  it('says a ticket whose read failed could not be read', () => {
+    const [row] = sentryTriage(
+      [sentry('COD-1', 'CMS-2Z')],
+      new Map(),
+      (id) => id === 'COD-1'
+    );
+    expect(row).toMatchObject({
+      verdict: null,
+      todo: "Couldn't read the ticket: open it"
+    });
+  });
+
+  it('shows the Agent state instead of the todo for a ticket the queue holds', () => {
+    const [row] = rows(
+      [sentry('COD-1', 'CMS-2Z', { labels: ['sentry', 'agent:ready'] })],
+      [['COD-1', report()]]
+    );
+    expect(row).toMatchObject({ agent: 'ready', todo: 'agent:ready' });
+  });
+
+  it('sorts bugs, unread, not read, transient, noise, the oldest first within each', () => {
+    const at = (day: string) => ({ createdAt: `2026-10-${day}T08:00:00` });
+    const list = [
+      sentry('COD-1', 'A-1', at('01')),
+      sentry('COD-2', 'A-2', at('02')),
+      sentry('COD-3', 'A-3', at('03')),
+      sentry('COD-4', 'A-4', at('04')),
+      sentry('COD-5', 'A-5', at('05')),
+      sentry('COD-6', 'A-6', at('06'))
+    ];
+    const sorted = rows(list, [
+      ['COD-1', report({ verdict: 'noise' })],
+      ['COD-2', report({ verdict: 'transient' })],
+      ['COD-3', report({ verdict: 'bug' })],
+      ['COD-4', report({ verdict: null })],
+      ['COD-6', report({ verdict: 'bug' })]
+    ]).map((r) => r.id);
+    expect(sorted).toEqual([
+      'COD-3',
+      'COD-6',
+      'COD-4',
+      'COD-5',
+      'COD-2',
+      'COD-1'
+    ]);
+  });
+
+  it('leaves what waits on you and the limit as they are, with a sentry ticket or without', () => {
+    const build = (withSentry: boolean) =>
+      model(
+        withState((s) => {
+          s.data.buckets.set('unstarted', [
+            issue('COD-1', { labels: ['agent:ready'] }),
+            ...(withSentry ? [sentry('COD-9', 'CMS-2Z')] : [])
+          ]);
+          s.data.runs = runsPayload({
+            qv: view({
+              table: {
+                before: [{ ticket: 'COD-1', kind: 'plan' }],
+                label: [],
+                after: []
+              }
+            })
+          });
+          s.details.set('COD-9', report());
+        }),
+        NOW,
+        null
+      );
+    const without = build(false);
+    const withIt = build(true);
+    expect(without.sentry).toEqual([]);
+    expect(withIt.sentry.map((r) => r.id)).toEqual(['COD-9']);
+    expect(withIt.before).toEqual(without.before);
+    expect(withIt.toLabel).toEqual(without.toLabel);
+    expect(withIt.limit).toEqual(without.limit);
+    expect(withIt.waitAge).toEqual(without.waitAge);
+    expect(withIt.slots).toEqual(without.slots);
+  });
+});
 
 describe('byQueue', () => {
   const at = (statusType: StatusType, value: number, createdAt: string) => ({

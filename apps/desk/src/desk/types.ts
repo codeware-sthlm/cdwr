@@ -58,6 +58,17 @@ export type Idea = {
   why: string;
 };
 
+export type SentryVerdict = 'bug' | 'transient' | 'noise';
+
+/** A sentry ticket's report, as the triage-sentry skill writes it; a field the description does not carry is null */
+export type SentryReport = {
+  verdict: SentryVerdict | null;
+  release: string | null;
+  tenant: string | null;
+  /** The Sentry issue, from the ticket's attachments */
+  url: string | null;
+};
+
 export type JobHost = 'container' | 'launchd';
 
 export type Job = {

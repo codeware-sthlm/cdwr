@@ -253,6 +253,7 @@ describe('AgentHealth', () => {
       done: 0,
       next: null,
       idea: null,
+      sentry: null,
       blockedBy: [],
       pr: 42,
       prAt: at(60)

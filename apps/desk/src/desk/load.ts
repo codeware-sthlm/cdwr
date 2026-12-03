@@ -2,13 +2,14 @@ import { type Adapter, type DataFailure } from '../data';
 import { IDEA_LABEL, type OpenStatusType } from '../linear';
 
 import { RETRACT, STATES } from './constants';
-import { agentState, ideaVerdict, openIssues } from './model';
+import { agentState, ideaVerdict, isSentry, openIssues } from './model';
 import {
   byCreated,
   parseApplyList,
   parseHandoffs,
   parseIdea,
-  parsePlan
+  parsePlan,
+  parseSentry
 } from './parsers';
 import type { DeskState } from './state';
 
@@ -83,10 +84,11 @@ export const createLoader = ({
     const current = ++generation;
     const stale = (): boolean => stopped || current !== generation;
     const { ideas, runs } = state.data;
+    // A sentry ticket is read too, for its verdict, whether or not it carries an Agent label
+    const open = openIssues(state.data);
+    const sentryIds = new Set(open.filter(isSentry).map((i) => i.id));
     const ids = new Set(
-      openIssues(state.data)
-        .filter((i) => agentState(i))
-        .map((i) => i.id)
+      open.filter((i) => agentState(i) || isSentry(i)).map((i) => i.id)
     );
     for (const i of ideas || [])
       if (ideaVerdict(i) === 'to decide') ids.add(i.id);
@@ -124,6 +126,9 @@ export const createLoader = ({
           state.details.set(id, {
             ...parsePlan(p.description),
             idea: parseIdea(p.description),
+            sentry: sentryIds.has(id)
+              ? parseSentry(p.description, p.attachments)
+              : null,
             blockedBy: p.relations.blockedBy.map((b) => b.id),
             pr,
             prAt: at

@@ -13,6 +13,7 @@ import type {
   QueueGuard,
   QueueView,
   ReviewRecord,
+  SentryReport,
   SessionState
 } from '../types';
 
@@ -111,6 +112,29 @@ export const issue = (id: string, over: Partial<Issue> = {}): Issue => ({
   completedAt: null,
   canceledAt: null,
   prReady: false,
+  ...over
+});
+
+/** An open `sentry` ticket titled as the triage run writes it */
+export const sentryIssue = (
+  id: string,
+  shortId: string,
+  over: Partial<Issue> = {}
+): Issue =>
+  issue(id, {
+    title: `${shortId}: page query fails`,
+    labels: ['sentry'],
+    ...over
+  });
+
+/** What the triage run wrote into a sentry ticket, as the page reads it */
+export const sentryReport = (
+  over: Partial<SentryReport> = {}
+): SentryReport => ({
+  verdict: 'bug',
+  release: 'cdwr-cms@1.2.3',
+  tenant: 'acme',
+  url: 'https://codeware.sentry.io/issues/123/',
   ...over
 });
 
@@ -490,6 +514,7 @@ export const ticketDesk = (): DeskState => {
     done: 2,
     next: 'Step 3',
     idea: null,
+    sentry: null,
     blockedBy: [],
     pr: 7,
     prAt: null
