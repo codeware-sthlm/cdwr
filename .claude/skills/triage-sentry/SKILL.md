@@ -1,6 +1,6 @@
 ---
 name: triage-sentry
-description: Triage new production Sentry issues into Linear tickets labelled `sentry`, one per issue, with a verdict of bug, transient or noise; a transient one is resolved in Sentry. Run by the agent-queue scheduler on an idle tick; also usable by hand with `/triage-sentry keys=CMS-2Z,CMS-30`.
+description: Triage new production Sentry issues into Linear tickets labelled `sentry`, one per issue, with a verdict of bug, transient or noise. Never writes to Sentry. Run by the agent-queue scheduler on an idle tick; also usable by hand with `/triage-sentry keys=CMS-2Z,CMS-30`.
 ---
 
 # Triage new Sentry issues
@@ -51,16 +51,11 @@ you saw (a frame, a release, a count, a time):
 When the evidence is thin, say so in the reason and prefer **bug**: a wrong
 bug verdict costs a look, a wrong transient one hides a real failure.
 
-### 3. Resolve a transient issue
+### 3. Leave Sentry as it is
 
-Only on a **transient** verdict: `update_issue` with the short id and status
-`resolved`, nothing else. Never change the assignee, never ignore, never
-delete. Do it before writing anything to Linear, so the ticket or comment says how it
-went in its one write: its last line reads `Resolved in Sentry by the triage
-run. Reopen it there if this was not transient.`, or `Not resolved in Sentry:
-<the error>` when the update failed, and the verdict stays.
-
-**bug** and **noise** leave the Sentry issue as it is.
+You only read Sentry. Never resolve, ignore, assign or delete an issue, for
+any verdict: Håkan does that. On a **transient** verdict, the ticket or
+comment ends with the line `Transient: resolve it in Sentry if you agree.`
 
 ### 4. Find an open ticket first
 
@@ -68,7 +63,7 @@ run. Reopen it there if this was not transient.`, or `Not resolved in Sentry:
 query, leaving out Done and Canceled tickets. When an open ticket carries the
 same short id in its title, do not file a new one: post a `save_comment` on it
 that starts with `**Agent: triage**`, gives the verdict and reason, and the
-event count and last-seen time now, and the Sentry line from step 3 for a
+event count and last-seen time now, and the transient line from step 3 for a
 transient one. That ticket is the result for this issue.
 
 ### 5. File the ticket
@@ -102,7 +97,7 @@ assignee:
 <the files and lines in our code, and what a fix would change; for transient
 or noise, what would keep it from recurring, when anything would>
 
-<transient only: the Sentry line from step 3>
+<transient only: the transient line from step 3>
 ```
 
 Keep it under 250 words. Cite, do not persuade.
