@@ -19,8 +19,14 @@ import { agent } from 'supertest';
  */
 
 describe('Test docker targets', () => {
-  /** Default workspace project */
+  /** Default workspace project, on MongoDB */
   let project: CreateNxWorkspaceProject;
+
+  /** A second app on Postgres, which runs its migrations when it starts */
+  const postgresApp = 'postgres-app';
+
+  /** Both apps bind port 3000 and share the database container names */
+  let apps: Array<{ name: string; directory: string; database: string }>;
 
   jest.setTimeout(1000_000);
 
@@ -29,40 +35,65 @@ describe('Test docker targets', () => {
       preset: '@cdwr/nx-payload'
     });
 
-    ensureDockerConnectToLocalRegistry(project.appName);
+    runNxCommand(
+      `g @cdwr/nx-payload:app ${postgresApp} --directory apps/${postgresApp} --database postgres`
+    );
+
+    apps = [
+      {
+        name: project.appName,
+        directory: project.appDirectory,
+        database: 'mongodb'
+      },
+      {
+        name: postgresApp,
+        directory: `apps/${postgresApp}`,
+        database: 'postgres'
+      }
+    ];
+
+    for (const { name } of apps) {
+      ensureDockerConnectToLocalRegistry(name);
+    }
     await ensureCleanupDockerContainers();
   });
 
   afterAll(async () => {
-    await resetDocker(project.appName);
+    for (const { name } of apps ?? []) {
+      await resetDocker(name);
+    }
     runNxCommand('reset', { silenceError: true });
   });
 
   it('should hava a Dockerfile', async () => {
-    expect(() =>
-      checkFilesExist(`${project.appDirectory}/Dockerfile`)
-    ).not.toThrow();
-  });
-
-  it('should build image with node', async () => {
-    let error = null;
-    try {
-      await dockerBuild(
-        {
-          context: tmpProjPath(),
-          dockerfile: `${project.appDirectory}/Dockerfile`,
-          name: project.appName,
-          tag: 'e2e'
-        },
-        true
-      );
-    } catch (err) {
-      logError('Failed to build docker image', err.message);
-      error = err;
+    for (const { directory } of apps) {
+      expect(() => checkFilesExist(`${directory}/Dockerfile`)).not.toThrow();
     }
-
-    expect(error).toBeNull();
   });
+
+  it.each(['mongodb', 'postgres'])(
+    'should build the %s app image with node',
+    async (database) => {
+      const app = apps.find((a) => a.database === database);
+      let error = null;
+      try {
+        await dockerBuild(
+          {
+            context: tmpProjPath(),
+            dockerfile: `${app.directory}/Dockerfile`,
+            name: app.name,
+            tag: 'e2e'
+          },
+          true
+        );
+      } catch (err) {
+        logError('Failed to build docker image', err.message);
+        error = err;
+      }
+
+      expect(error).toBeNull();
+    }
+  );
 
   it.each(['postgres', 'mongodb'])(
     'should start the %s database container',
@@ -88,44 +119,74 @@ describe('Test docker targets', () => {
     }
   );
 
-  it('should start application and detect admin page', async () => {
-    const startLog = runNxCommand(`dx:start ${project.appName}`);
-    expect(startLog).toContain('Successfully ran target dx:start');
+  // One app at a time: both bind port 3000 and name their database containers alike
+  it.each(['mongodb', 'postgres'])(
+    'should start the %s app and detect admin page',
+    async (database) => {
+      const app = apps.find((a) => a.database === database);
+      // Removes the containers and the volumes, so the next case starts clean
+      // and the initial migration runs on a fresh database
+      const composeDown = () =>
+        execSync(
+          `docker compose -f ${app.directory}/docker-compose.yml down -v`,
+          { cwd: tmpProjPath(), stdio: 'ignore' }
+        );
 
-    await waitForDockerLogMatch({
-      containerName: project.appName,
-      match: /Ready in \d/,
-      timeoutSeconds: 10
-    });
+      composeDown();
+      try {
+        // Compose starts the app once Postgres is healthy
+        const startLog = runNxCommand(`dx:start ${app.name}`);
+        expect(startLog).toContain('Successfully ran target dx:start');
 
-    logDebug('Application started in docker container');
+        await waitForDockerLogMatch({
+          containerName: app.name,
+          match: /Ready in \d/,
+          timeoutSeconds: 10
+        });
 
-    // Detect start page status OK
-    const startPage = await agent('http://localhost:3000').get('/');
-    expect(startPage.status).toBe(200);
+        logDebug(`Application ${app.name} started in docker container`);
 
-    logDebug('Start page is reachable');
+        // Detect start page status OK
+        const startPage = await agent('http://localhost:3000').get('/');
+        expect(startPage.status).toBe(200);
 
-    // Detect admin page status OK after redirect to create admin user form
-    const adminPage = await agent('http://localhost:3000')
-      .get('/admin')
-      .redirects(1);
-    expect(adminPage.status).toBe(200);
+        logDebug('Start page is reachable');
 
-    logDebug('Admin page is reachable');
+        if (database === 'postgres') {
+          // Production doesn't push the schema: the tables come from the migration
+          await waitForDockerLogMatch({
+            containerName: app.name,
+            match: /Migrated: +\d{8}_\d{6}_initial/,
+            timeoutSeconds: 10
+          });
 
-    // Shut down
-    const stopLog = runNxCommand(`dx:stop ${project.appName}`);
-    expect(stopLog).toContain('Successfully ran target dx:stop');
+          logDebug('Initial migration ran');
+        }
 
-    logDebug('Application docker container stopped');
+        // Detect admin page status OK after redirect to create admin user form
+        const adminPage = await agent('http://localhost:3000')
+          .get('/admin')
+          .redirects(1);
+        expect(adminPage.status).toBe(200);
 
-    let stopCode: string;
-    try {
-      await agent('http://localhost:3000').get('/');
-    } catch (error) {
-      stopCode = error['code'];
+        logDebug('Admin page is reachable');
+
+        // Shut down
+        const stopLog = runNxCommand(`dx:stop ${app.name}`);
+        expect(stopLog).toContain('Successfully ran target dx:stop');
+
+        logDebug('Application docker container stopped');
+
+        let stopCode: string;
+        try {
+          await agent('http://localhost:3000').get('/');
+        } catch (error) {
+          stopCode = error['code'];
+        }
+        expect(stopCode).toBe('ECONNREFUSED');
+      } finally {
+        composeDown();
+      }
     }
-    expect(stopCode).toBe('ECONNREFUSED');
-  });
+  );
 });
