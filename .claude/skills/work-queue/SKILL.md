@@ -356,7 +356,11 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    the apply list has no `secret-*` item that isn't struck through,
    no review requested changes, and the PR's complete file list
    matches no glob in `hold-paths.txt`, read from the installed copy beside `guard.jq`, so a PR
-   never changes the list for itself. A claimed merge refused for a lasting reason gets one
+   never changes the list for itself, nor any hold Håkan added on the desk's guard page (the guard
+   config, read through `guard-config.sh`; unread, nothing merges on its own). `review-diff.sh`
+   counts the desk's holds when it can read them; an implement run can't, so its Merge line may
+   promise a merge the watch then holds. The agent never writes the guard config: a change to it
+   is Håkan's, on the desk. A claimed merge refused for a lasting reason gets one
    `action` notice per head (`held: <why>`), and the PR waits for Håkan as before. A comment by
    Håkan after the PR-ready comment holds the merge for good, `review addressed` or not: once he
    engages, the merge is his. When the merge queue drops an enqueued PR for a cause a session
