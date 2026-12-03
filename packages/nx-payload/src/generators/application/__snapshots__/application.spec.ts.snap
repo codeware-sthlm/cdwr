@@ -113,6 +113,7 @@ import { buildConfig } from 'payload';
 
 import { Media } from './collections/Media';
 import { Users } from './collections/Users';
+import { migrations } from './migrations';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);

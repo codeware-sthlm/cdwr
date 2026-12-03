@@ -8,7 +8,8 @@ import { postgresAdapter } from '@payloadcms/db-postgres';
 import { buildConfig } from 'payload';
 
 import { Media } from './collections/Media';
-import { Users } from './collections/Users';
+import { Users } from './collections/Users';<% if(database === 'postgres') { %>
+import { migrations } from './migrations';<% } %>
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
