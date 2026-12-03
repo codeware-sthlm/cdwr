@@ -26,7 +26,8 @@
 - [Inferred targets](#inferred-targets)
 - [Next.js Version](#nextjs-version)
 - [Changing the database](#changing-the-database)
-- [Developer Experience (DX)](#developer-experience-dx)
+- [Local development](#local-development)
+- [Upgrading to 5.0](#upgrading-to-50)
 - [You don't have an Nx workspace?](#you-dont-have-an-nx-workspace)
 - [Versions Compatibility](#versions-compatibility)
 
@@ -34,7 +35,7 @@
 
 - An Nx workspace, version 22 to 24 (see [Versions Compatibility](#versions-compatibility))
 - Node 22 or 24
-- Docker, for the `dx:` targets
+- Docker, for the generated `docker-compose.yml`
 
 > [!TIP]
 > The commands in this readme assume that Nx is installed globally. If you prefer not to, prefix them with your package manager, for example `npx nx [...]`.
@@ -78,12 +79,8 @@ The plugin has no executors. It infers targets for every project that has a `pay
 | `gen`             | Generates TypeScript types and, unless GraphQL is disabled, the GraphQL schema.        |
 | `payload`         | Runs a native Payload CLI command, for example `nx payload [app-name] migrate:status`. |
 | `payload-graphql` | Runs a native Payload GraphQL CLI command.                                             |
-| `dx:mongodb`      | Starts a MongoDB container in Docker.                                                  |
-| `dx:postgres`     | Starts a Postgres container in Docker.                                                 |
-| `dx:start`        | Starts the Payload application and both databases with docker compose.                 |
-| `dx:stop`         | Stops the containers started by `dx:start`.                                            |
 
-The `dev`, `build` and `start` targets come from `@nx/next`.
+The `dev`, `build` and `start` targets come from `@nx/next`. Docker is run with plain `docker compose` (see [Local development](#local-development)).
 
 Show all targets of an application:
 
@@ -103,11 +100,7 @@ The plugin is registered in `nx.json`. Every option is a target name and can be 
       "options": {
         "generateTargetName": "gen",
         "payloadTargetName": "payload",
-        "payloadGraphqlTargetName": "payload-graphql",
-        "dxMongodbTargetName": "dx:mongodb",
-        "dxPostgresTargetName": "dx:postgres",
-        "dxStartTargetName": "dx:start",
-        "dxStopTargetName": "dx:stop"
+        "payloadGraphqlTargetName": "payload-graphql"
       }
     }
   ]
@@ -184,9 +177,9 @@ export default buildConfig({
 > [!TIP]
 > More information can be found on the official [Payload Database](https://payloadcms.com/docs/database/overview) page.
 
-## Developer Experience (DX)
+## Local development
 
-The application comes with a set of opinionated targets to improve developer experience. They are prefixed with `dx:` and optional to use.
+The application comes with a `docker-compose.yml` that runs Payload, MongoDB (`mongo:8`) and Postgres (`postgres:18`). It is your file: change the images, ports and volumes as you like. Run the commands from the workspace root.
 
 ### Start Payload and database in Docker <!-- omit in toc -->
 
@@ -195,7 +188,7 @@ This is the quickest way to get Payload up and running in no time.
 Using docker compose, MongoDB and Postgres each start in their own container, together with the Payload application.
 
 ```sh
-nx dx:start [app-name]
+docker compose -f [app-directory]/docker-compose.yml up -d
 ```
 
 Open your browser and navigate to <http://localhost:3000> to setup your first user.
@@ -205,29 +198,25 @@ Open your browser and navigate to <http://localhost:3000> to setup your first us
 Shutdown database and Payload containers.
 
 ```sh
-nx dx:stop [app-name]
+docker compose -f [app-directory]/docker-compose.yml down
 ```
 
 Database volumes are persistent, hence all data is available on next launch.
 
 ### Start a local database instance of choice <!-- omit in toc -->
 
-You can also start the preferred database first, to be properly initialized before Payload is served.
+You can also start the preferred database alone, to be properly initialized before Payload is served.
 
 #### MongoDB <!-- omit in toc -->
 
-Run MongoDB in Docker
-
 ```sh
-nx dx:mongodb [app-name]
+docker compose -f [app-directory]/docker-compose.yml up -d mongodb
 ```
 
 #### Postgres <!-- omit in toc -->
 
-Run Postgres in Docker
-
 ```sh
-nx dx:postgres [app-name]
+docker compose -f [app-directory]/docker-compose.yml up -d postgres
 ```
 
 #### Supabase <!-- omit in toc -->
@@ -336,6 +325,26 @@ When it happens while adding the plugin, approve the builds and run `nx add @cdw
 #### pnpm installs an older version than the latest release <!-- omit in toc -->
 
 pnpm 11 does not install a version published less than a day ago (`minimumReleaseAge`) and quietly picks the newest one old enough. A new release of the plugin is therefore available a day after it is published. To take it sooner, add it to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+
+## Upgrading to 5.0
+
+Version 5 no longer infers the `dx:mongodb`, `dx:postgres`, `dx:start` and `dx:stop` targets. Docker is yours to run, with the generated `docker-compose.yml` (see [Local development](#local-development)).
+
+Upgrade with `nx migrate`, and nothing stops working:
+
+```sh
+nx migrate @cdwr/nx-payload@5
+nx migrate --run-migrations
+```
+
+The migration:
+
+- writes the four `dx:` targets into each Payload application's `project.json`, with the same commands as before. They are now yours to change, or delete when you don't use them
+- moves a generated `docker-compose.yml` to `postgres:18`, whose data mount is `/var/lib/postgresql`. A file you have changed is left alone
+- removes the `dx*TargetName` options from the plugin in `nx.json`
+
+> [!IMPORTANT]
+> Upgrading without `nx migrate` drops the `dx:` targets. Postgres 18 refuses the old `/var/lib/postgresql/data` mount, so an existing `pgdata` volume from an older Postgres needs a dump and restore, or a pinned older image in `docker-compose.yml`.
 
 ## You don't have an Nx workspace?
 
