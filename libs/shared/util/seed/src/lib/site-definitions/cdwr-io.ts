@@ -893,24 +893,65 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
             blockType: 'content',
             blockName: 'Build your own',
             band: 'subtle',
+            // One step per column, and at most one command per step: the first
+            // command asks questions, so a pasted block would feed the next
+            // lines into its prompts
             columns: [
               {
                 size: 'full',
                 richText: {
                   markdown:
-                    '## Or build your own\n\nThe Nx plugin this platform started from is published, with a preset for a new workspace. The command below creates an Nx workspace with one Payload app, and the last line starts it with its database in Docker. That is a starting point, far from what the platform does. `payload-admin` is the app name the setup suggests.'
+                    '## Or build your own\n\nThe Nx plugin this platform started from is published, with a preset for a new workspace. The steps below create an Nx workspace with one Payload app and run it in Docker. That is a starting point, far from what the platform does. Run each command on its own, in order.'
+                }
+              },
+              {
+                size: 'full',
+                richText: {
+                  markdown:
+                    '### 1. Create the workspace\n\nThe command asks three questions. Press Enter to keep the app name `payload-admin` and the path `apps/payload-admin`, then pick a database: either one works locally. Nx then asks whether to install the third-party preset `@cdwr/nx-payload`. Choose Yes, since the answer defaults to No and No stops the setup. Installing takes a few minutes.'
                 },
                 blocks: [
                   {
                     blockType: 'code',
                     language: 'shell',
-                    code: [
-                      'npx create-nx-payload@latest my-platform',
-                      'cd my-platform',
-                      'npx nx dx:start payload-admin'
-                    ].join('\n')
+                    code: 'npx create-nx-payload@latest my-platform'
                   }
                 ]
+              },
+              {
+                size: 'full',
+                richText: {
+                  markdown:
+                    '### 2. Go into the new folder\n\nThe workspace is in `my-platform`.'
+                },
+                blocks: [
+                  {
+                    blockType: 'code',
+                    language: 'shell',
+                    code: 'cd my-platform'
+                  }
+                ]
+              },
+              {
+                size: 'full',
+                richText: {
+                  markdown:
+                    '### 3. Start the app in Docker\n\nDocker must be running. The command builds the app into an image and starts it beside a MongoDB and a Postgres container. The first build takes a few minutes.'
+                },
+                blocks: [
+                  {
+                    blockType: 'code',
+                    language: 'shell',
+                    code: 'npx nx dx:start payload-admin'
+                  }
+                ]
+              },
+              {
+                size: 'full',
+                richText: {
+                  markdown:
+                    '### 4. Create the first user\n\nOpen `http://localhost:3000/admin` in the browser and create the first user. The command above returns before the app is up, so give the page a minute if it does not load at once. There is no command for this step.'
+                }
               }
             ]
           },
@@ -932,7 +973,7 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
                 brand: { tech: 'payload' },
                 title: '`create-nx-payload`',
                 description:
-                  'The preset behind the command above: a new Nx workspace with one Payload app, ready to run locally.'
+                  'The preset behind the first command above: a new Nx workspace with one Payload app, ready to run locally.'
               },
               {
                 brand: { tech: 'flyio' },

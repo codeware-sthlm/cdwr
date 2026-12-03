@@ -190,6 +190,28 @@ describe('the cdwr.io definition', () => {
     expect(unnamed).toEqual([]);
   });
 
+  it('gives every shell command on Get started a code block of its own', () => {
+    // A pasted block of lines feeds the later ones into the first one's prompts
+    const page = cdwrIo.pages.find(({ slug }) => slug === 'start');
+    const commands = (page?.layout ?? []).flatMap((block) =>
+      block.blockType === 'content'
+        ? (block.columns ?? []).flatMap(({ blocks }) =>
+            (blocks ?? []).flatMap((nested) =>
+              nested.blockType === 'code' && nested.language === 'shell'
+                ? [nested.code]
+                : []
+            )
+          )
+        : []
+    );
+
+    expect(commands).toEqual([
+      'npx create-nx-payload@latest my-platform',
+      'cd my-platform',
+      'npx nx dx:start payload-admin'
+    ]);
+  });
+
   it('dims the site icon in the header and footer', () => {
     expect(cdwrIo.siteSettings?.general?.iconStyle).toBe('muted');
   });
