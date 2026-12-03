@@ -45,7 +45,10 @@ export function createApplicationFiles(host: Tree, options: NormalizedSchema) {
   );
 
   // Postgres runs its migrations in production, so it ships the initial one;
-  // MongoDB has no schema and keeps an empty migrations folder
+  // MongoDB has no schema and keeps an empty migrations folder.
+  // The initial migration is `payload migrate:create initial` run on the
+  // template's collections: regenerate it when they or Payload's schema change,
+  // or the Postgres app in the docker e2e suite fails to start
   const migrationsDir = `${srcDir}/migrations`;
   host.children(migrationsDir).forEach((child) => {
     const isPlaceholder = child === '.gitkeep';
