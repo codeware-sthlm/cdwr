@@ -51,7 +51,9 @@ export async function flyDeployment(
         info: (msg) => core.info(msg),
         error: (msg, params) => core.error(msg, params),
         traceCLI: config.fly.traceCLI,
-        streamToConsole: config.fly.consoleLogs
+        // A production deploy always streams flyctl, so a hung deploy shows what it waits on
+        streamToConsole:
+          config.fly.consoleLogs || inputs.environment === 'production'
       }
     });
 
