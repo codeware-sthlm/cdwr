@@ -7,7 +7,7 @@ jest.mock('@nx/devkit', () => ({
 jest.mock('@nx/devkit/internal', () => ({
   calculateHashForCreateNodes: jest.fn().mockResolvedValue('hash-abc')
 }));
-jest.mock('@nx/js', () => ({
+jest.mock('nx/src/plugins/js/lock-file/lock-file', () => ({
   getLockFileName: jest.fn().mockReturnValue('package-lock.json')
 }));
 

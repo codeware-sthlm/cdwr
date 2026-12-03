@@ -40,6 +40,17 @@
     "payload": ">=3.0.0 <4.0.0",
     "next": ">=15.0.0 <17.0.0"
   },
+  "peerDependenciesMeta": {
+    "@nx/eslint": {
+      "optional": true
+    },
+    "@nx/js": {
+      "optional": true
+    },
+    "@nx/next": {
+      "optional": true
+    }
+  },
   "type": "commonjs",
   "main": "./index.js",
   "typings": "./index.d.ts",

@@ -14,9 +14,10 @@ import {
 /**
  * The Nx packages this plugin builds on: its `@nx/*` peers and `@nx/devkit`.
  *
- * Left to the package manager they install at whatever is newest in the
- * range, which can run ahead of the workspace's own nx, and a newer `@nx/js`
- * on an older nx crashes the application generator. Pinning `@nx/devkit` at
+ * The peers are optional, since npm would install them at whatever is newest
+ * in the range, which can run ahead of the workspace's own nx and fails the
+ * install on Nx 24's exact `nx` peer. Init adds them here instead, and the
+ * generators load them through `ensurePackage`. Pinning `@nx/devkit` at
  * the root also lets the plugin's own devkit dependency dedupe onto it.
  */
 export const nxPeers = [
