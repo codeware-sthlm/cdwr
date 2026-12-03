@@ -411,6 +411,28 @@ describe('flyDeployment', () => {
         async () => await flyDeployment(config, true)
       ).rejects.toThrow('token is required');
     });
+
+    it.each([
+      { env: 'production', consoleLogs: false, stream: true },
+      { env: 'preview', consoleLogs: false, stream: false },
+      { env: 'preview', consoleLogs: true, stream: true }
+    ] as const)(
+      'should stream flyctl output to $env with console-logs $consoleLogs: $stream',
+      async ({ env, consoleLogs, stream }) => {
+        setContext(env === 'preview' ? 'pr-opened' : 'push-main-branch');
+        setupMocks();
+        await flyDeployment(
+          setupTest({ flyConsoleLogs: consoleLogs }, env),
+          true
+        );
+
+        expect(mockFly).toHaveBeenCalledWith(
+          expect.objectContaining({
+            logger: expect.objectContaining({ streamToConsole: stream })
+          })
+        );
+      }
+    );
   });
 
   describe('deploy to preview', () => {
