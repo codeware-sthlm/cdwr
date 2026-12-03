@@ -11,6 +11,7 @@ export const OPEN_STATES = [
   'started'
 ] as const;
 export const IDEA_LABEL = 'agent-idea';
+export const SENTRY_LABEL = 'sentry';
 export const IDEA_WINDOW_DAYS = 60;
 export const CLOSED_WINDOW_DAYS = 30;
 

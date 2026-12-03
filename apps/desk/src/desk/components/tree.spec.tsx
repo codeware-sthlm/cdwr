@@ -335,6 +335,7 @@ describe('TreePage', () => {
           done: 3,
           next: null,
           idea: null,
+          sentry: null,
           blockedBy: [],
           pr: null,
           prAt: null

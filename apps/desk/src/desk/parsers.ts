@@ -19,6 +19,8 @@ import type {
   QueueTreeNode,
   QueueView,
   ReviewRecord,
+  SentryReport,
+  SentryVerdict,
   Suggested,
   ViewIssue,
   WatchEntry
@@ -234,6 +236,56 @@ export function parseIdea(desc: string | null | undefined): Idea | null {
       .filter((l) => !/^Accept:/.test(l.trim()))
       .join('\n')
       .trim()
+  };
+}
+
+const SENTRY_VERDICTS: readonly SentryVerdict[] = ['bug', 'transient', 'noise'];
+
+// An https URL on a sentry host: sentry.io, codeware.sentry.io or a self-hosted sentry.<domain>
+const isSentryUrl = (url: string): boolean => {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return (
+      protocol === 'https:' &&
+      (hostname === 'sentry.io' ||
+        hostname.endsWith('.sentry.io') ||
+        hostname.startsWith('sentry.'))
+    );
+  } catch {
+    return false;
+  }
+};
+
+// A sentry ticket, as the triage-sentry skill writes it: "**Verdict: bug.** <reason>", a line
+// "- Release <release>, environment <environment>, tenant <tenant or not tagged>" and the Sentry issue as an attachment.
+// Linear stores a `-` bullet back as `*`, so either reads
+export function parseSentry(
+  desc: string | null | undefined,
+  attachments: readonly { url: string }[]
+): SentryReport {
+  const lines = String(desc ?? '')
+    .split('\n')
+    .map((l) => l.trim());
+  const verdictLine = lines.find((l) => l.startsWith('**Verdict: '));
+  const verdict =
+    SENTRY_VERDICTS.find((v) =>
+      verdictLine?.startsWith(`**Verdict: ${v}.**`)
+    ) ?? null;
+  const facts =
+    lines
+      .find((l) => /^[-*] Release /.test(l))
+      ?.slice('- Release '.length)
+      .trim() ?? null;
+  const envAt = facts?.indexOf(', environment ') ?? -1;
+  const tenantAt = facts?.lastIndexOf(', tenant ') ?? -1;
+  const release = facts && envAt >= 0 ? facts.slice(0, envAt).trim() : null;
+  const tenant =
+    facts && tenantAt >= 0 ? facts.slice(tenantAt + 9).trim() : null;
+  return {
+    verdict,
+    release: release || null,
+    tenant: tenant || null,
+    url: attachments.find((a) => isSentryUrl(a.url))?.url ?? null
   };
 }
 

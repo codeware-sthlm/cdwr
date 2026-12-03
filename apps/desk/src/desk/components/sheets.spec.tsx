@@ -478,6 +478,7 @@ describe('queue sheets', () => {
       done: 4,
       next: "waiting for Håkan's review of PR 5",
       idea: null,
+      sentry: null,
       blockedBy: [],
       pr: 5,
       prAt: null

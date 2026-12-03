@@ -42,6 +42,7 @@ const detail = (
   done,
   next,
   idea: null,
+  sentry: null,
   blockedBy: [],
   pr,
   prAt: null

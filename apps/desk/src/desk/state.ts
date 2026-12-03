@@ -33,13 +33,16 @@ import type {
   NoticeLevel,
   NotifyLevel,
   PlanProgress,
-  ReviewRecord
+  ReviewRecord,
+  SentryReport
 } from './types';
 import type { MuteChoice } from './view/controls';
 
 /** What the page keeps of a ticket's description and relations */
 export type Detail = PlanProgress & {
   idea: Idea | null;
+  /** The triage-sentry report of a `sentry` ticket; null when the description carries none */
+  sentry: SentryReport | null;
   blockedBy: string[];
   pr: number | null;
   /** When Linear last synced that PR's attachment, in ms; the evidence of GitHub activity the webhook check compares with */
