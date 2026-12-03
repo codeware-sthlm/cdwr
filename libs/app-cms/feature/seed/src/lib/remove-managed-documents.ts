@@ -22,6 +22,8 @@ export type RemovedDocument = {
  *   outside the transaction, so a dry run or a failed apply would roll the row
  *   back and lose the file. Tags are here because reused media points at them:
  *   a recreated tag has a new id, and every file area built on it would empty.
+ *   Categories likewise: an editor's or a drafted post points at them, and a
+ *   recreated category would leave it uncategorised.
  * - `keep` — nothing is removed, not even what the definition dropped. Tours
  *   carry bookings: a signup's `tour` is required while its foreign key is
  *   `ON DELETE set null`, so deleting a tour with signups fails, and in
@@ -36,12 +38,12 @@ export const FRESH_POLICY = {
   pages: 'recreate',
   'reusable-content': 'recreate',
   forms: 'recreate',
-  categories: 'recreate',
   // Only decisions are stated and the tokens are derived, so a recreated
   // theme is the same theme
   'custom-themes': 'recreate',
   // The source is the decision; the build is derived and queued again
   'custom-components': 'recreate',
+  categories: 'reuse',
   tags: 'reuse',
   media: 'reuse',
   places: 'keep',
@@ -53,8 +55,7 @@ export const FRESH_POLICY = {
 
 /**
  * The order recreated collections are removed in: whatever points at a
- * document goes before it. Posts reference categories; pages reference
- * reusable content, which in turn references forms; pages and reusable
+ * document goes before it. Pages reference reusable content, which in turn references forms; pages and reusable
  * content place custom components.
  */
 const RECREATE_ORDER = [
@@ -62,7 +63,6 @@ const RECREATE_ORDER = [
   'pages',
   'reusable-content',
   'forms',
-  'categories',
   'custom-themes',
   'custom-components'
 ] as const;
