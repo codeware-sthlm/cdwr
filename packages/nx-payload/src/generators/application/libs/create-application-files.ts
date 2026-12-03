@@ -43,4 +43,14 @@ export function createApplicationFiles(host: Tree, options: NormalizedSchema) {
     options.directory,
     templateVariables
   );
+
+  // Postgres runs its migrations in production, so it ships the initial one;
+  // MongoDB has no schema and keeps an empty migrations folder
+  const migrationsDir = `${srcDir}/migrations`;
+  host.children(migrationsDir).forEach((child) => {
+    const isPlaceholder = child === '.gitkeep';
+    if (isPlaceholder === (options.database === 'postgres')) {
+      host.delete(`${migrationsDir}/${child}`);
+    }
+  });
 }

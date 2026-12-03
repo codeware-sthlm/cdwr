@@ -151,6 +151,30 @@ describe('application generator', () => {
     expect(content).toMatchSnapshot();
   });
 
+  it('should ship the initial migration with postgres', async () => {
+    await applicationGenerator(tree, { ...options, database: 'postgres' });
+
+    const srcDir = `${options.directory}/src`;
+    const files = tree.children(`${srcDir}/migrations`).sort();
+    expect(files).toHaveLength(3);
+    expect(files[0]).toMatch(/^\d{8}_\d{6}_initial\.json$/);
+    expect(files[1]).toMatch(/^\d{8}_\d{6}_initial\.ts$/);
+    expect(files[2]).toBe('index.ts');
+    expect(tree.read(`${srcDir}/payload.config.ts`, 'utf-8')).toContain(
+      "import { migrations } from './migrations';"
+    );
+  });
+
+  it('should keep an empty migrations folder with mongodb', async () => {
+    await applicationGenerator(tree, { ...options, database: 'mongodb' });
+
+    const srcDir = `${options.directory}/src`;
+    expect(tree.children(`${srcDir}/migrations`)).toEqual(['.gitkeep']);
+    expect(tree.read(`${srcDir}/payload.config.ts`, 'utf-8')).not.toContain(
+      'migrations'
+    );
+  });
+
   it('should add next and payload plugins to nx.json', async () => {
     await applicationGenerator(tree, options);
 
