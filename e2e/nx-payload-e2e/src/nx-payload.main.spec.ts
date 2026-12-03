@@ -76,11 +76,7 @@ describe('Test plugin by creating workspace with preset (extended test suite)', 
           options: {
             generateTargetName: 'gen',
             payloadTargetName: 'payload',
-            payloadGraphqlTargetName: 'payload-graphql',
-            dxMongodbTargetName: 'dx:mongodb',
-            dxPostgresTargetName: 'dx:postgres',
-            dxStartTargetName: 'dx:start',
-            dxStopTargetName: 'dx:stop'
+            payloadGraphqlTargetName: 'payload-graphql'
           }
         },
         {

@@ -18,7 +18,7 @@ import { agent } from 'supertest';
  * This test suite requires docker to be running.
  */
 
-describe('Test docker targets', () => {
+describe('Test the generated docker setup', () => {
   /** Default workspace project, on MongoDB */
   let project: CreateNxWorkspaceProject;
 
@@ -27,6 +27,14 @@ describe('Test docker targets', () => {
 
   /** Both apps bind port 3000 and share the database container names */
   let apps: Array<{ name: string; directory: string; database: string }>;
+
+  /** Run docker compose on an app's `docker-compose.yml`, from the workspace root */
+  const compose = (directory: string, args: string) =>
+    execSync(`docker compose -f ${directory}/docker-compose.yml ${args}`, {
+      cwd: tmpProjPath(),
+      encoding: 'utf8',
+      stdio: 'pipe'
+    });
 
   jest.setTimeout(1000_000);
 
@@ -95,26 +103,32 @@ describe('Test docker targets', () => {
     }
   );
 
-  it.each(['postgres', 'mongodb'])(
-    'should start the %s database container',
-    (database) => {
-      const containerName = `${database}-${project.appName}`;
+  /** The command that answers once the database accepts connections */
+  const readyCommand = {
+    // Over TCP, as the compose healthcheck: the image's init server listens on the socket only
+    postgres: 'pg_isready -q -h 127.0.0.1 -U postgres',
+    mongodb: 'mongosh --quiet --eval "db.runCommand({ ping: 1 })"'
+  };
+
+  it.each(['postgres', 'mongodb'] as const)(
+    'should start the %s database service alone',
+    (service) => {
+      const directory = project.appDirectory;
 
       // A container left by a killed run would make the case pass vacuously
-      execSync(`docker rm -f ${containerName}`, { stdio: 'ignore' });
+      compose(directory, `rm -sf ${service}`);
 
       try {
-        // The target returns once the database answers
-        const startLog = runNxCommand(`dx:${database} ${project.appName}`);
-        expect(startLog).toContain(`Successfully ran target dx:${database}`);
+        compose(directory, `up -d ${service}`);
 
-        const running = execSync(
-          `docker ps -q -f name=^${containerName}$`
-        ).toString();
-        expect(running.trim()).not.toBe('');
+        // Fails when the container exits, as Postgres 18 does on the old mount
+        execSync(
+          `n=0; until docker exec ${service} ${readyCommand[service]} > /dev/null 2>&1; do n=$((n+1)); [ "$n" -lt 120 ] || exit 1; sleep 1; done`,
+          { stdio: 'ignore' }
+        );
       } finally {
         // Free the port for the next case
-        execSync(`docker rm -f ${containerName}`, { stdio: 'ignore' });
+        compose(directory, `rm -sf ${service}`);
       }
     }
   );
@@ -126,17 +140,12 @@ describe('Test docker targets', () => {
       const app = apps.find((a) => a.database === database);
       // Removes the containers and the volumes, so the next case starts clean
       // and the initial migration runs on a fresh database
-      const composeDown = () =>
-        execSync(
-          `docker compose -f ${app.directory}/docker-compose.yml down -v`,
-          { cwd: tmpProjPath(), stdio: 'ignore' }
-        );
+      const composeDown = () => compose(app.directory, 'down -v');
 
       composeDown();
       try {
         // Compose starts the app once Postgres is healthy
-        const startLog = runNxCommand(`dx:start ${app.name}`);
-        expect(startLog).toContain('Successfully ran target dx:start');
+        compose(app.directory, 'up -d');
 
         await waitForDockerLogMatch({
           containerName: app.name,
@@ -172,8 +181,7 @@ describe('Test docker targets', () => {
         logDebug('Admin page is reachable');
 
         // Shut down
-        const stopLog = runNxCommand(`dx:stop ${app.name}`);
-        expect(stopLog).toContain('Successfully ran target dx:stop');
+        compose(app.directory, 'down');
 
         logDebug('Application docker container stopped');
 
