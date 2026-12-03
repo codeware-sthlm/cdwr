@@ -66,11 +66,7 @@ describe('Test plugin by starting with an empty workspace (limited test suite)',
           options: {
             generateTargetName: 'gen',
             payloadTargetName: 'payload',
-            payloadGraphqlTargetName: 'payload-graphql',
-            dxMongodbTargetName: 'dx:mongodb',
-            dxPostgresTargetName: 'dx:postgres',
-            dxStartTargetName: 'dx:start',
-            dxStopTargetName: 'dx:stop'
+            payloadGraphqlTargetName: 'payload-graphql'
           }
         }
       ]);

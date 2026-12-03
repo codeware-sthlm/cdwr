@@ -30,7 +30,7 @@ describe('Test user login and onboarding', () => {
   /**
    * TODO: Run tests on a memory database or another isolated solution
    *
-   * Currently `dx:start` doesn't support multiple database volumes,
+   * Currently `docker-compose.yml` doesn't support multiple database volumes,
    * which means these tests can run on a development database with a lot of data.
    *
    * Normally we seed the database with static data and there's always a system user
@@ -40,6 +40,13 @@ describe('Test user login and onboarding', () => {
     email: 'system@local.dev',
     password: 'dev'
   };
+
+  /** Run docker compose on the app's `docker-compose.yml`, from the workspace root */
+  const compose = (args: string) =>
+    execSync(
+      `docker compose -f ${project.appDirectory}/docker-compose.yml ${args}`,
+      { cwd: tmpProjPath(), encoding: 'utf8', stdio: 'pipe' }
+    );
 
   jest.setTimeout(500_000);
 
@@ -52,7 +59,7 @@ describe('Test user login and onboarding', () => {
     await ensureCleanupDockerContainers();
 
     // Start app and database and wait for app to be ready
-    runNxCommand(`dx:start ${project.appName}`);
+    compose('up -d');
     await waitForDockerLogMatch({
       containerName: project.appName,
       match: /Ready in \d/,
@@ -71,7 +78,7 @@ describe('Test user login and onboarding', () => {
       await context.close();
     }
     // Stop and cleanup containers
-    runNxCommand(`dx:stop ${project.appName}`);
+    compose('down');
     await resetDocker(project.appName);
     runNxCommand('reset', { silenceError: true });
   });
