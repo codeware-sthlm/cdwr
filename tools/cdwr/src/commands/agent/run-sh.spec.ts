@@ -8090,11 +8090,11 @@ describe('run.sh triage session', () => {
       expect(allowed).not.toContain('save_issue_label');
     });
 
-    it('writes to Sentry only through the issue update', () => {
+    it('only reads Sentry', () => {
       const sentry = allowed.match(/"\$S"__\w+/g) ?? [];
-      expect(sentry).toContain('"$S"__update_issue');
+      expect(sentry).toContain('"$S"__get_issue_details');
       expect(sentry.filter((t) => /__(create|update|delete)_/.test(t))).toEqual(
-        ['"$S"__update_issue']
+        []
       );
     });
 

@@ -3184,9 +3184,8 @@ triage_save() {
   jq "$@" "$file" > "$file.tmp" 2>/dev/null && mv -f "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
 }
 
-# The Sentry triage session: files or comments on one `sentry` ticket per new production issue, and
-# resolves an issue it judges transient. It ends with one `TRIAGED <shortId> <verdict> COD-n` line
-# per issue triaged.
+# The Sentry triage session: files or comments on one `sentry` ticket per new production issue. It
+# ends with one `TRIAGED <shortId> <verdict> COD-n` line per issue triaged.
 triage_run() {
   local ids="$1" log result rc=0 spent="" outcome line id verdict ticket
   local -a want done_lines
@@ -3205,8 +3204,8 @@ triage_run() {
     'reduce ($ids | split(",")[]) as $id (.; .[$id] = {at: $at, verdict: "tried"})' ||
     { note "warn: triage: sentry-triage.json not written, not starting"; record warn "" "triage: sentry-triage.json not written"; return 0; }
 
-  # Read-only on the repo, with no Bash: the release times come from Sentry. Its one write is the
-  # issue update, which the skill uses only to resolve a transient issue.
+  # Read-only on the repo, with no Bash: the release times come from Sentry. Read-only on Sentry too:
+  # an issue's text could steer an update to any issue in the org, so Håkan resolves.
   ( "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/triage-sentry keys=$ids" \
     --model opus "${LINEAR_MCP_ARGS[@]}" \
     --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
@@ -3221,7 +3220,7 @@ triage_run() {
     --allowedTools Skill Read Grep Glob \
       "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__save_issue "$L"__save_comment \
       "$S"__find_organizations "$S"__find_projects "$S"__find_releases "$S"__search_issues "$S"__get_issue_details \
-      "$S"__get_sentry_resource "$S"__update_issue
+      "$S"__get_sentry_resource
   ) > "$result" 2> "$log" || rc=$?
 
   run_outcome "a triage run" triage "$TRIAGE_BUDGET_USD" "$log" "$result" "$rc"
