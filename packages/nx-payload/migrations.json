@@ -1,5 +1,11 @@
 {
   "generators": {
+    "update-5-0-0-materialize-dx-targets": {
+      "cli": "nx",
+      "version": "5.0.0",
+      "description": "Write the 'dx:' targets the plugin no longer infers into payload projects, and move a generated docker-compose.yml to Postgres 18",
+      "implementation": "./src/migrations/update-5.0.0/materialize-dx-targets"
+    },
     "update-2-0-0-delete-env-serve": {
       "cli": "nx",
       "version": "2.0.0",
