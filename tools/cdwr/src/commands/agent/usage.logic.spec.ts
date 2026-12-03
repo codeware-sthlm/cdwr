@@ -17,7 +17,8 @@ import {
   ticketOf,
   usageRows,
   wholeDaysSince,
-  wholeHoursSince
+  wholeHoursSince,
+  wroteTicketIn
 } from './usage.logic';
 
 const tokens = (over: Partial<Tokens> = {}): Tokens => ({
@@ -126,6 +127,37 @@ describe('ticketAt', () => {
 
   it('is undefined without markers', () => {
     expect(ticketAt([], '2026-10-06T10:00:00.000Z')).toBeUndefined();
+  });
+});
+
+describe('wroteTicketIn', () => {
+  const use = (name: string, input: unknown) => ({
+    type: 'tool_use',
+    id: 'toolu_1',
+    name,
+    input
+  });
+  it.each([
+    [[use('mcp__agent_linear__save_issue', { id: 'COD-928' })], 'COD-928'],
+    [[use('mcp__agent_linear__save_comment', { issueId: 'COD-7' })], 'COD-7'],
+    [[use('mcp__linear__save_issue', { id: 'COD-3' })], 'COD-3'],
+    [[use('mcp__agent_linear__save_issue', { title: 'New' })], undefined],
+    [[use('mcp__agent_linear__save_comment', { parentId: 'c1' })], undefined],
+    [[use('mcp__agent_linear__get_issue', { id: 'COD-7' })], undefined],
+    [[use('mcp__agent_linear__save_issue', { id: 'cod-7' })], 'COD-7'],
+    [[use('mcp__agent_linear__save_issue', { id: 'LIN-7' })], undefined],
+    [
+      [
+        { type: 'text', text: 'Writing the plan' },
+        use('mcp__agent_linear__save_issue', { id: 'COD-1' }),
+        use('mcp__agent_linear__save_comment', { issueId: 'COD-2' })
+      ],
+      'COD-1'
+    ],
+    ['plain text', undefined],
+    [undefined, undefined]
+  ])('%j → %s', (content, expected) => {
+    expect(wroteTicketIn(content)).toBe(expected);
   });
 });
 
