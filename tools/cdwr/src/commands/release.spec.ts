@@ -148,6 +148,13 @@ describe('release', () => {
     ]);
 
     expect(exit).toBe(0);
+    expect(releaseVersion).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        groups: ['nx-plugins', 'packages'],
+        dryRun: true
+      })
+    );
     expect(releaseVersion).toHaveBeenCalledWith(
       expect.objectContaining({
         groups: ['nx-plugins', 'packages'],
