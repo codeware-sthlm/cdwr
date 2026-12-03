@@ -351,7 +351,8 @@ jobs:
         with:
           name: fly-built-images-${{ github.run_id }}
           path: ${{ steps.build.outputs.images-path }}
-          retention-days: 1
+          # A failed-only re-run of the deploy reads it, so it lasts the week the watch re-reads a deploy
+          retention-days: 7
           if-no-files-found: error
 
       # Clean up the Sentry releases if the build failed.
@@ -373,6 +374,8 @@ jobs:
     needs: [pre-deploy, build]
     if: needs.build.result == 'success'
     runs-on: ubuntu-latest
+    # Green production deploys take 7–8 minutes; a hung flyctl fails here instead of at the 6-hour limit
+    timeout-minutes: 30
 
     # Not possible to provide url since we might have multiple deployments
     environment: ${{ needs.pre-deploy.outputs.environment }}
