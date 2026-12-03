@@ -2,7 +2,6 @@ import { createPayloadTargets } from './create-payload-targets';
 
 describe('createPayloadTargets', () => {
   const base = {
-    projectName: 'my-app',
     projectRoot: 'apps/my-app',
     configFile: 'src/payload.config.ts'
   };
@@ -72,55 +71,10 @@ describe('createPayloadTargets', () => {
     });
   });
 
-  describe('dx targets', () => {
-    it('should scope mongodb container name to the project', () => {
-      const targets = createPayloadTargets(base);
-      expect(targets['dx:mongodb'].command).toContain('mongodb-my-app');
-    });
-
-    it('should bound the mongodb readiness wait', () => {
-      const targets = createPayloadTargets(base);
-      expect(targets['dx:mongodb'].command).toContain('-lt 120');
-    });
-
-    it('should bound the postgres readiness wait', () => {
-      const targets = createPayloadTargets(base);
-      expect(targets['dx:postgres'].command).toContain('-lt 120');
-    });
-
-    it('should scope postgres container name to the project', () => {
-      const targets = createPayloadTargets(base);
-      expect(targets['dx:postgres'].command).toContain('postgres-my-app');
-    });
-
-    it('should reference the project docker-compose.yml in dx:start', () => {
-      const targets = createPayloadTargets(base);
-      expect(targets['dx:start'].command).toContain(
-        'apps/my-app/docker-compose.yml'
-      );
-    });
-
-    it('should reference the project docker-compose.yml in dx:stop', () => {
-      const targets = createPayloadTargets(base);
-      expect(targets['dx:stop'].command).toContain(
-        'apps/my-app/docker-compose.yml'
-      );
-    });
-
-    it('should read the postgres env files from the project root, .env first', () => {
-      const command = createPayloadTargets(base)['dx:postgres'].command;
-      expect(command).toContain('apps/my-app/.env apps/my-app/.env.local');
-    });
-  });
-
-  describe('all 7 targets are present', () => {
-    it('should return gen, payload, payload-graphql, dx:mongodb, dx:postgres, dx:start, dx:stop', () => {
+  describe('all 3 targets are present', () => {
+    it('should return gen, payload and payload-graphql', () => {
       const targets = createPayloadTargets(base);
       expect(Object.keys(targets).sort()).toEqual([
-        'dx:mongodb',
-        'dx:postgres',
-        'dx:start',
-        'dx:stop',
         'gen',
         'payload',
         'payload-graphql'

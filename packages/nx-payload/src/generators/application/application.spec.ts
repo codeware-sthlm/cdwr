@@ -198,10 +198,6 @@ describe('application generator', () => {
     ).toEqual({
       plugin: '@cdwr/nx-payload/plugin',
       options: {
-        dxMongodbTargetName: 'dx:mongodb',
-        dxPostgresTargetName: 'dx:postgres',
-        dxStartTargetName: 'dx:start',
-        dxStopTargetName: 'dx:stop',
         generateTargetName: 'gen',
         payloadGraphqlTargetName: 'payload-graphql',
         payloadTargetName: 'payload'
