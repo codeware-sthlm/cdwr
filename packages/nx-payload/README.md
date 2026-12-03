@@ -301,23 +301,20 @@ The types can be distributed to the client developer manually or saved to a shar
 
 Using Postgres in development mode enables automatic database synchronization with the Payload collections. But when starting in production mode it's turned off and the database is expected to have been setup with the collections. So when Postgres is started without a database, Payload will encounter errors.
 
-The solution is to have an initial migration ready for Payload to load during startup.
+The solution is to have a migration ready for Payload to load during startup. A Postgres app from the generator ships its initial migration in `src/migrations`, matching the generated collections, so it starts in Docker as generated. Once you change the collections, create a new migration.
 
 ##### Create a migration <!-- omit in toc -->
 
-Make sure Postgres is running. Start Payload in development mode to setup your database with the collections.
-
-```sh
-nx dev [app-name]
-```
-
-Create a migration.
+After changing the collections, create a migration. Payload compares them with the previous migration's snapshot, so no database is needed.
 
 ```sh
 nx payload [app-name] migrate:create
 ```
 
 Now Payload will run migrations automatically when starting in production mode.
+
+> [!WARNING]
+> `nx dev` pushes the schema to its database without migrations. Don't start a production build on a database that `nx dev` has set up: the migrations would create the same tables again.
 
 > [!IMPORTANT]
 > The property `db.prodMigrations` in `payload.config.ts` must be set for this to work.
