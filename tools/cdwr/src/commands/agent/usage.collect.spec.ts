@@ -30,6 +30,30 @@ const reply = (timestamp: string, id: string, gitBranch = 'HEAD') => ({
   }
 });
 
+/** A reply that writes to a ticket, as a plan-only run does */
+const writes = (
+  timestamp: string,
+  id: string,
+  ticket: string,
+  gitBranch = 'HEAD'
+) => {
+  const line = reply(timestamp, id, gitBranch);
+  return {
+    ...line,
+    message: {
+      ...line.message,
+      content: [
+        {
+          type: 'tool_use',
+          id: `toolu_${id}`,
+          name: 'mcp__agent_linear__save_issue',
+          input: { id: ticket }
+        }
+      ]
+    }
+  };
+};
+
 const marker = (timestamp: string, stdout: string) => ({
   type: 'user',
   timestamp,
@@ -116,9 +140,11 @@ describe('readReplies', () => {
     }
   });
 
-  it("keeps a plan-only run's subagents as planning", () => {
+  it('books a plan-only run and its subagents on the ticket it wrote to, from its start', () => {
     const parent = write(PLANNER, 's2.jsonl', [
-      reply('2026-11-12T06:00:00.000Z', 'a')
+      reply('2026-11-12T06:00:00.000Z', 'a'),
+      writes('2026-11-12T06:02:00.000Z', 'c', 'COD-928'),
+      writes('2026-11-12T06:03:00.000Z', 'd', 'COD-5')
     ]);
     const sub = write(PLANNER, 's2/subagents/agent-y.jsonl', [
       reply('2026-11-12T06:01:00.000Z', 'b')
@@ -129,8 +155,51 @@ describe('readReplies', () => {
         { file: parent, dirName: PLANNER, subagent: false }
       ])
     ).toEqual([
+      ['a', 'planning', 'COD-928'],
+      ['c', 'planning', 'COD-928'],
+      ['d', 'planning', 'COD-928'],
+      ['b', 'planning', 'COD-928']
+    ]);
+  });
+
+  it('keeps a planning run that writes no ticket unattributed', () => {
+    const parent = write(PLANNER, 's6.jsonl', [
+      reply('2026-11-12T06:00:00.000Z', 'a')
+    ]);
+    const sub = write(PLANNER, 's6/subagents/agent-y.jsonl', [
+      reply('2026-11-12T06:01:00.000Z', 'b')
+    ]);
+    expect(
+      read([
+        { file: sub, dirName: PLANNER, subagent: true },
+        { file: parent, dirName: PLANNER, subagent: false }
+      ])
+    ).toEqual([
       ['a', 'planning', 'unattributed'],
       ['b', 'planning', 'unattributed']
+    ]);
+  });
+
+  it('keeps the marker and branch rules for a queue session that writes a ticket', () => {
+    const file = write(PLANNER, 's7.jsonl', [
+      marker('2026-11-12T06:00:00.000Z', 'registered work-queue session'),
+      writes('2026-11-12T06:01:00.000Z', 'a', 'COD-3'),
+      marker('2026-11-12T06:02:00.000Z', 'work-queue ticket COD-4'),
+      reply('2026-11-12T06:03:00.000Z', 'b')
+    ]);
+    const dirName = '-work-codeware-cod-9';
+    const worktree = write(dirName, 's8.jsonl', [
+      writes('2026-11-12T06:00:00.000Z', 'c', 'COD-3', 'cod-9-thing')
+    ]);
+    expect(
+      read([
+        { file, dirName: PLANNER, subagent: false },
+        { file: worktree, dirName, subagent: false }
+      ])
+    ).toEqual([
+      ['a', 'orchestrating', 'unattributed'],
+      ['b', 'orchestrating', 'COD-4'],
+      ['c', 'orchestrating', 'COD-9']
     ]);
   });
 
