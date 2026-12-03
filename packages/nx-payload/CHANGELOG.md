@@ -1,3 +1,9 @@
+## 4.0.1 (2026-12-03)
+
+### 🐞 Bug Fixes
+
+- **tools:** release only from main, and main sees the 4.0.0 release ([2a2c813d](https://github.com/codeware-sthlm/codeware/commit/2a2c813d))
+
 # 4.0.0 (2026-12-02)
 
 ### ✨ Features

@@ -1,3 +1,7 @@
+## 0.3.8 (2026-12-03)
+
+This was a version bump only for fly-node to align it with other projects, there were no code changes.
+
 ## 0.3.7 (2026-11-26)
 
 ### ✨ Features

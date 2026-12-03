@@ -1,3 +1,10 @@
+## 4.0.1 (2026-12-03)
+
+### 🐞 Bug Fixes
+
+- **tools:** release only from main, and main sees the 4.0.0 release ([2a2c813d](https://github.com/codeware-sthlm/codeware/commit/2a2c813d))
+- **create-nx-payload:** import chalk as default so the command starts ([05ad2bcd](https://github.com/codeware-sthlm/codeware/commit/05ad2bcd))
+
 # 4.0.0 (2026-12-02)
 
 This was a version bump only for create-nx-payload to align it with other projects, there were no code changes.
