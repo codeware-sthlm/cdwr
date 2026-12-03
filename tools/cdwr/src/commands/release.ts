@@ -21,6 +21,7 @@ import { CommandError, run, runStreaming } from '../services/shell';
 import {
   type Checkout,
   type Mode,
+  PACKAGE_GROUPS,
   type PublishStats,
   bumpSteps,
   checkoutProblem,
@@ -213,6 +214,7 @@ export default defineCommand({
       () =>
         muted(() =>
           releaseVersion({
+            groups: PACKAGE_GROUPS,
             dryRun: true,
             gitCommit: false,
             gitTag: false,
@@ -268,7 +270,10 @@ export default defineCommand({
     if (bump) {
       const status = await ctx.ui.task(
         'Bumping versions',
-        () => muted(() => releaseVersion({ dryRun: false, verbose })),
+        () =>
+          muted(() =>
+            releaseVersion({ groups: PACKAGE_GROUPS, dryRun: false, verbose })
+          ),
         () => 'Versions bumped'
       );
       const versionData = status.projectsVersionData;
@@ -283,7 +288,14 @@ export default defineCommand({
 
       try {
         await ctx.ui.task('Generating changelogs', () =>
-          muted(() => releaseChangelog({ versionData, dryRun: false, verbose }))
+          muted(() =>
+            releaseChangelog({
+              groups: PACKAGE_GROUPS,
+              versionData,
+              dryRun: false,
+              verbose
+            })
+          )
         );
       } catch (error) {
         throw new CliError(`Generating changelogs failed: ${messageOf(error)}`);

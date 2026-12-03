@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { NxReleaseVersionResult } from 'nx/src/command-line/release/version';
 import type { PackageJson } from 'nx/src/utils/package-json';
 
 import {
+  PACKAGE_GROUPS,
   bumpSteps,
   checkoutProblem,
   decideRelease,
@@ -191,5 +195,18 @@ describe('checkoutProblem', () => {
     ]
   ])('refuses %o', (checkout, problem) => {
     expect(checkoutProblem(checkout)).toBe(problem);
+  });
+});
+
+describe('PACKAGE_GROUPS', () => {
+  it('is every release group in nx.json but apps', () => {
+    const nxJson = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../../../../nx.json'), 'utf-8')
+    ) as { release: { groups: Record<string, unknown> } };
+    expect([...PACKAGE_GROUPS].sort()).toEqual(
+      Object.keys(nxJson.release.groups)
+        .filter((group) => group !== 'apps')
+        .sort()
+    );
   });
 });
