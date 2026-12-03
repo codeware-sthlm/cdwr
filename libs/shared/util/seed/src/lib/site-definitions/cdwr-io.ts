@@ -908,7 +908,7 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
                 size: 'full',
                 richText: {
                   markdown:
-                    '### 1. Create the workspace\n\nThe command asks three questions. Press Enter to keep the app name `payload-admin` and the path `apps/payload-admin`, then pick a database: either one works locally. Nx then asks whether to install the third-party preset `@cdwr/nx-payload`. Choose Yes, since the answer defaults to No and No stops the setup. Installing takes a few minutes.'
+                    '### 1. Create the workspace\n\nThe command asks four questions. Press Enter to keep the app name `payload-admin` and the path `apps/payload-admin`, then pick a database: either one works locally. Last it asks whether to install the third-party preset `@cdwr/nx-payload`. Choose Yes, since the answer defaults to No and No stops the setup. Installing takes a few minutes.'
                 },
                 blocks: [
                   {
