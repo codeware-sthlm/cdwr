@@ -55,11 +55,7 @@ export async function initGeneratorInternal(
       {
         generateTargetName: ['gen' satisfies PayloadTarget],
         payloadTargetName: ['payload' satisfies PayloadTarget],
-        payloadGraphqlTargetName: ['payload-graphql' satisfies PayloadTarget],
-        dxMongodbTargetName: ['dx:mongodb' satisfies PayloadTarget],
-        dxPostgresTargetName: ['dx:postgres' satisfies PayloadTarget],
-        dxStartTargetName: ['dx:start' satisfies PayloadTarget],
-        dxStopTargetName: ['dx:stop' satisfies PayloadTarget]
+        payloadGraphqlTargetName: ['payload-graphql' satisfies PayloadTarget]
       },
       false
     );

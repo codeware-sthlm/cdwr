@@ -3,11 +3,9 @@ import { dirname, join, relative } from 'path/posix';
 import {
   type CreateNodesContext,
   type CreateNodesResult,
-  type ProjectConfiguration,
   type TargetConfiguration,
   detectPackageManager,
-  normalizePath,
-  readJsonFile
+  normalizePath
 } from '@nx/devkit';
 import { calculateHashForCreateNodes } from '@nx/devkit/internal';
 import { getLockFileName } from 'nx/src/plugins/js/lock-file/lock-file';
@@ -62,9 +60,6 @@ export const createPayloadNodes = async (
   // Create path for project root, e.g. 'apps/my-app'
   const projectRoot = relative(workspaceRoot, dirname(projectJsonPath));
 
-  const { name: projectName } =
-    readJsonFile<ProjectConfiguration>(projectJsonPath);
-
   // Get current GraphQL config state
   const graphQLDisabled = await isGraphQLDisabled(fullConfigPath);
 
@@ -84,7 +79,6 @@ export const createPayloadNodes = async (
   // Get payload targets to be inferred for the project
   targetsCache[hash] ??= createPayloadTargets({
     isGraphQLDisabled: graphQLDisabled,
-    projectName: String(projectName), // Should have a value by design?
     projectRoot,
     configFile
   });

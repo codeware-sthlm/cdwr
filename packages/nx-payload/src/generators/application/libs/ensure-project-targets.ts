@@ -50,7 +50,6 @@ export function ensureProjectTargets(
   };
 
   const payloadTargets = createPayloadTargets({
-    projectName: options.name,
     projectRoot: options.directory,
     // graphQL is disabled by design in `payload.config.ts` template
     isGraphQLDisabled: true,

@@ -1,9 +1,5 @@
 jest.mock('../../utils/find-up-fs');
 jest.mock('../../utils/is-graphql-disabled');
-jest.mock('@nx/devkit', () => ({
-  ...jest.requireActual('@nx/devkit'),
-  readJsonFile: jest.fn()
-}));
 jest.mock('@nx/devkit/internal', () => ({
   calculateHashForCreateNodes: jest.fn().mockResolvedValue('hash-abc')
 }));
@@ -12,7 +8,6 @@ jest.mock('nx/src/plugins/js/lock-file/lock-file', () => ({
 }));
 
 import type { CreateNodesContext } from '@nx/devkit';
-import { readJsonFile } from '@nx/devkit';
 
 import { findUpFs } from '../../utils/find-up-fs';
 import { isGraphQLDisabled } from '../../utils/is-graphql-disabled';
@@ -22,9 +17,6 @@ import { createPayloadNodes } from './create-payload-nodes';
 const mockFindUpFs = findUpFs as jest.MockedFunction<typeof findUpFs>;
 const mockIsGraphQLDisabled = isGraphQLDisabled as jest.MockedFunction<
   typeof isGraphQLDisabled
->;
-const mockReadJsonFile = readJsonFile as jest.MockedFunction<
-  typeof readJsonFile
 >;
 
 const context: CreateNodesContext = {
@@ -36,7 +28,6 @@ describe('createPayloadNodes', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsGraphQLDisabled.mockResolvedValue(true);
-    mockReadJsonFile.mockReturnValue({ name: 'my-app' });
   });
 
   it('should return empty result when no project.json is found', async () => {
@@ -88,7 +79,10 @@ describe('createPayloadNodes', () => {
     ).projects['apps/my-app'].targets;
     expect(targets).toHaveProperty('gen');
     expect(targets).toHaveProperty('payload');
-    expect(targets).toHaveProperty('dx:mongodb');
+    expect(targets).toHaveProperty('payload-graphql');
+    expect(Object.keys(targets).some((name) => name.startsWith('dx:'))).toBe(
+      false
+    );
   });
 
   it('should derive configFile relative to the project root', async () => {
