@@ -103,7 +103,30 @@ export interface TicketMark {
 export interface SessionMarks {
   registered: boolean;
   tickets: TicketMark[];
+  /** The first ticket the session wrote to in Linear, see `wroteTicketIn` */
+  wrote?: string;
 }
+
+/**
+ * The ticket one assistant message writes to: the first `save_issue` by `id` or `save_comment`
+ * by `issueId` naming a `COD-n`. A create, a reply by `parentId` and any other tool name none.
+ */
+export const wroteTicketIn = (content: unknown): string | undefined => {
+  if (!Array.isArray(content)) return undefined;
+  for (const block of content) {
+    if (block?.type !== 'tool_use' || typeof block.name !== 'string') continue;
+    const tool = block.name.split('__').pop();
+    const id =
+      tool === 'save_issue'
+        ? block.input?.id
+        : tool === 'save_comment'
+          ? block.input?.issueId
+          : undefined;
+    const match = typeof id === 'string' ? /^COD-(\d+)$/i.exec(id) : null;
+    if (match) return `COD-${match[1]}`;
+  }
+  return undefined;
+};
 
 /** The `session.sh` markers in one tool result's stdout; the last ticket line wins, as in the hook */
 export const marksIn = (
