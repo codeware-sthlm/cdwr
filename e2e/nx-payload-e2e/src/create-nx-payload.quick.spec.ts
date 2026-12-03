@@ -1,5 +1,5 @@
 import { execSync } from 'child_process';
-import { mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -35,4 +35,16 @@ describe('create-nx-payload from the local registry', () => {
   it('should print its help', () => {
     expect(run('--help')).toContain('--packageManager');
   });
+
+  // The user's path: npm resolves the plugin's peers on its own, without the
+  // peer pinning and `legacy-peer-deps` the other suites set up
+  it('should create a workspace with npm', () => {
+    run(
+      `npm-ws --payloadAppName payload-admin --payloadAppDirectory apps/payload-admin --database mongodb --pluginVersion ${LOCAL_PLUGIN_TAG} --pm npm --nxCloud skip --skipGit --no-interactive`
+    );
+
+    expect(
+      existsSync(join(cwd, 'npm-ws/apps/payload-admin/src/payload.config.ts'))
+    ).toBe(true);
+  }, 600_000);
 });

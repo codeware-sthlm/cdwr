@@ -1,5 +1,4 @@
-import type { Tree } from '@nx/devkit';
-import { addOverrideToLintConfig } from '@nx/eslint/internal';
+import { NX_VERSION, type Tree, ensurePackage } from '@nx/devkit';
 
 import type { NormalizedSchema } from './normalize-options';
 
@@ -17,6 +16,12 @@ export function updateEslintConfig(
   if (options.linter === 'none') {
     return;
   }
+
+  // An optional peer: installed at the workspace's nx version, then the
+  // subpath export it carries is required from there
+  ensurePackage('@nx/eslint', NX_VERSION);
+  const { addOverrideToLintConfig } =
+    require('@nx/eslint/internal') as typeof import('@nx/eslint/internal');
 
   addOverrideToLintConfig(
     host,

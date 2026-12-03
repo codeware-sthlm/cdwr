@@ -1,11 +1,12 @@
 import {
   type GeneratorCallback,
+  NX_VERSION,
   type Tree,
   detectPackageManager,
+  ensurePackage,
   formatFiles,
   runTasksInSerial
 } from '@nx/devkit';
-import { applicationGenerator as nextApplicationGenerator } from '@nx/next';
 
 import { initGenerator as payloadInitGenerator } from '../init/init';
 
@@ -47,6 +48,12 @@ export async function applicationGeneratorInternal(
     skipFormat: true
   });
   tasks.push(payloadTask);
+
+  // An optional peer, so a workspace on an older nx than npm's newest can
+  // install the plugin; loaded at the workspace's own nx version
+  const { applicationGenerator: nextApplicationGenerator } = ensurePackage<
+    typeof import('@nx/next')
+  >('@nx/next', NX_VERSION);
 
   // Use Nx next plugin to scaffold a template application.
   // The generator will also setup inference for nextjs plugin

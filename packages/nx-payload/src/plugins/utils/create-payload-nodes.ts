@@ -10,7 +10,7 @@ import {
   readJsonFile
 } from '@nx/devkit';
 import { calculateHashForCreateNodes } from '@nx/devkit/internal';
-import { getLockFileName } from '@nx/js';
+import { getLockFileName } from 'nx/src/plugins/js/lock-file/lock-file';
 
 import { createPayloadTargets } from '../../utils/create-payload-targets';
 import { findUpFs } from '../../utils/find-up-fs';
