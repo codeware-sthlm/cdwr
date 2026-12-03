@@ -942,7 +942,7 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
                   {
                     blockType: 'code',
                     language: 'shell',
-                    code: 'npx nx dx:start payload-admin'
+                    code: 'docker compose -f apps/payload-admin/docker-compose.yml up -d'
                   }
                 ]
               },

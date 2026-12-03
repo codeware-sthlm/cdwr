@@ -134,6 +134,15 @@
         "command": "docker compose -f apps/cms/docker-compose.migrate.yml up --build --abort-on-container-exit --exit-code-from migrate; RESULT=$?; docker compose -f apps/cms/docker-compose.migrate.yml down -v --remove-orphans; exit $RESULT"
       }
     },
+    "dx:postgres": {
+      "metadata": {
+        "description": "Developer experience (DX) - Start a Postgres database in a Docker container, with the password from .env and .env.local"
+      },
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "(docker ps -q -f name=^postgres-cms$ | grep -q . || docker run --name postgres-cms --rm -d $(for f in apps/cms/.env apps/cms/.env.local; do [ -f \"$f\" ] && printf -- '--env-file %s ' \"$f\"; done) -p 5432:5432 postgres:18) && { n=0; until docker exec postgres-cms pg_isready -q; do n=$((n+1)); [ \"$n\" -lt 120 ] || { echo \"postgres-cms not ready after 120s\" >&2; exit 1; }; sleep 1; done; }"
+      }
+    },
     "dx:mail": {
       "metadata": {
         "description": "Developer experience (DX) - Start a Mailpit inbox in a Docker container"
