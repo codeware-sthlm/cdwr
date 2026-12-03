@@ -77,7 +77,7 @@ tells you to drop a candidate.
    (read-only) for review threads (unresolved or repeated remarks), plus `gh pr view <n> --json body` for
    unticked hand-off items.
 6. **Sentry**: `find_projects`, then `search_issues` for unresolved issues in
-   the cms and web projects over the last 14 days. A Sentry issue is evidence
+   the cms and headless projects over the last 14 days. A Sentry issue is evidence
    for maintenance or looks only when it is recurring, not a one-off.
 7. **The agent queue**: the `runs=<file>` history with Read (what the queue
    stumbled on: failed, capped and warn rows), and
