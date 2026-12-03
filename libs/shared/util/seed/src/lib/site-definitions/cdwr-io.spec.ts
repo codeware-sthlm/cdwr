@@ -208,7 +208,7 @@ describe('the cdwr.io definition', () => {
     expect(commands).toEqual([
       'npx create-nx-payload@latest my-platform',
       'cd my-platform',
-      'npx nx dx:start payload-admin'
+      'docker compose -f apps/payload-admin/docker-compose.yml up -d'
     ]);
   });
 
