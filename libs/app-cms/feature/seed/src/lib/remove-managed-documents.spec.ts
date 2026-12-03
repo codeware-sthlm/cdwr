@@ -66,7 +66,6 @@ describe('removeRecreatedDocuments', () => {
 
   it('removes what points at a document before the document itself', async () => {
     const { payload, deleted } = payloadWith({
-      categories: [{ id: 2, slug: 'c', ...mine }],
       forms: [{ id: 4, title: 'Contact', ...mine }],
       pages: [{ id: 5, slug: 'p', ...mine }],
       posts: [{ id: 6, slug: 'q', ...mine }],
@@ -79,15 +78,16 @@ describe('removeRecreatedDocuments', () => {
       'posts:6',
       'pages:5',
       'reusable-content:8',
-      'forms:4',
-      'categories:2'
+      'forms:4'
     ]);
   });
 
-  it('never deletes media, tags, places or tours up front', async () => {
-    // Media holds a file a rollback cannot bring back, and reused media points
-    // at tags by id. Tours carry bookings, and places are what tours point at
+  it('never deletes categories, media, tags, places or tours up front', async () => {
+    // Media holds a file a rollback cannot bring back, reused media points at
+    // tags by id, and posts outside the definition point at categories by id.
+    // Tours carry bookings, and places are what tours point at
     const { payload, deleted } = payloadWith({
+      categories: [{ id: 2, slug: 'devlog', ...mine }],
       tags: [{ id: 1, slug: 't', ...mine }],
       media: [{ id: 3, filename: 'm.png', ...mine }],
       places: [{ id: 9, name: 'The Hut', ...mine }],
@@ -118,7 +118,7 @@ describe('removeRecreatedDocuments', () => {
   it('names each document the way the extra-document report does', async () => {
     const { payload } = payloadWith({
       forms: [{ id: 4, title: 'Contact', ...mine }],
-      categories: [{ id: 2, slug: 'themes', ...mine }]
+      posts: [{ id: 6, slug: 'hello', ...mine }]
     });
 
     const removed = await removeRecreatedDocuments(
@@ -129,8 +129,8 @@ describe('removeRecreatedDocuments', () => {
     );
 
     expect(removed.map(({ identifier }) => identifier)).toEqual([
-      'Contact',
-      'themes'
+      'hello',
+      'Contact'
     ]);
   });
 });
@@ -151,6 +151,7 @@ describe('droppedReusedDocuments', () => {
     const dropped = droppedReusedDocuments([
       extra('media', 'this-definition'),
       extra('tags', 'this-definition'),
+      extra('categories', 'this-definition'),
       // Kept collections are never removed
       extra('places', 'this-definition'),
       extra('tours', 'this-definition'),
@@ -163,7 +164,8 @@ describe('droppedReusedDocuments', () => {
 
     expect(dropped.map(({ identifier }) => identifier)).toEqual([
       'media-this-definition',
-      'tags-this-definition'
+      'tags-this-definition',
+      'categories-this-definition'
     ]);
   });
 });

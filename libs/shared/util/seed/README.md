@@ -254,15 +254,17 @@ would lose their form; the refusal names each form.
 
 What it does, inside the same transaction as the apply:
 
-- **Removes every page, post, reusable content, form and category this
-  definition created** —
+- **Removes every page, post, reusable content and form this definition
+  created** —
   found by the `managedBy` an apply stamps on what it creates — and creates
   them again. Edits made to them in the admin go with them; that is the point.
-- **Reuses media and tags** it still names, and removes only the ones it has
-  dropped. Deleting media deletes its file outside the transaction, so a dry
-  run or a failed apply could lose a file whose row comes back; dropped media
-  is therefore removed only after the apply has committed. Tags stay because
-  reused media points at them.
+- **Reuses media, tags and categories** it still names, and removes only the
+  ones it has dropped. Deleting media deletes its file outside the
+  transaction, so a dry run or a failed apply could lose a file whose row
+  comes back; dropped media is therefore removed only after the apply has
+  committed. Tags stay because reused media points at them, and categories
+  because posts the definition doesn't own (an editor's, a devlog draft) point
+  at them.
 - **Keeps tours and places**, even ones it has dropped. Tours carry bookings: a
   signup's `tour` is required while its foreign key is `ON DELETE set null`,
   so deleting a tour with signups fails, and in production it would cut
