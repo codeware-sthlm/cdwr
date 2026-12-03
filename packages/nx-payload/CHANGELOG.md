@@ -1,3 +1,9 @@
+## 4.0.2 (2026-12-03)
+
+### 🐞 Bug Fixes
+
+- **nx-payload:** optional nx peers, so npm installs it beside older nx ([f7fa7a77](https://github.com/codeware-sthlm/codeware/commit/f7fa7a77))
+
 ## 4.0.1 (2026-12-03)
 
 ### 🐞 Bug Fixes
