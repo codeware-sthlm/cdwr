@@ -42,6 +42,7 @@ import {
 } from './components/problems';
 import { ReviewPanel } from './components/review';
 import { Search } from './components/search';
+import { SentryCard } from './components/sentry';
 import {
   SETTINGS_SUB,
   SETTINGS_TITLE,
@@ -366,6 +367,15 @@ export const App = () => {
                 onSheet={(id) => showSheet(id)}
               />
             </section>
+            {m.sentry.length ? (
+              <section
+                className="sentry flex flex-col gap-3"
+                id="sentry"
+                aria-label="Sentry tickets"
+              >
+                <SentryCard m={m} />
+              </section>
+            ) : null}
             {problems ? (
               <section
                 className="problems flex flex-col gap-3"

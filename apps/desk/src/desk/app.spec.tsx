@@ -22,7 +22,14 @@ import {
 import { App } from './app';
 import { createState } from './state';
 import type { QueueTreeNode } from './types';
-import { filled, gap, runs, view } from './view/fixtures';
+import {
+  filled,
+  gap,
+  runs,
+  sentryIssue,
+  sentryReport,
+  view
+} from './view/fixtures';
 
 beforeEach(() => {
   // jsdom has no matchMedia: the sheet reads it for the phone width
@@ -361,6 +368,79 @@ describe('App', () => {
     });
     expect(store.state.ui.openSheet).toBe('before');
     expect(window.location.hash).toBe('#before');
+  });
+});
+
+describe('App Sentry', () => {
+  /** The filled desk, with a sentry ticket and its read report when asked */
+  const load = (withSentry: boolean): void => {
+    const s = filled();
+    if (withSentry) {
+      s.data.buckets.set('started', [sentryIssue('COD-9', 'CMS-2Z')]);
+      s.details.set('COD-9', {
+        steps: 0,
+        done: 0,
+        next: null,
+        idea: null,
+        sentry: sentryReport(),
+        blockedBy: [],
+        pr: null,
+        prAt: null
+      });
+    }
+    Object.assign(store.state, createState(), s);
+  };
+
+  it('lists the sentry tickets after the cards, with their report and links', () => {
+    load(true);
+    const { container } = render(<App />);
+    const section = container.querySelector('section#sentry');
+    expect(section?.getAttribute('aria-label')).toBe('Sentry tickets');
+    expect(container.querySelector('#cards')?.nextElementSibling).toBe(section);
+    expect(section?.querySelector('h2')?.textContent).toBe('Sentry · 1');
+    const li = section?.querySelector('li');
+    expect(li?.querySelector('.verdict')?.textContent).toBe('bug');
+    expect(li?.querySelector('.short-id')?.textContent).toBe('CMS-2Z');
+    expect(li?.querySelector('.tenant')?.textContent).toBe('acme');
+    expect(li?.querySelector('.release')?.textContent).toBe('cdwr-cms@1.2.3');
+    expect(li?.querySelector('.todo')?.textContent).toBe(
+      'Ready it (agent:ready) or cancel it'
+    );
+    expect(
+      Array.from(li?.querySelectorAll('a') ?? []).map((a) => [
+        a.textContent,
+        a.getAttribute('href')
+      ])
+    ).toEqual([
+      ['COD-9', 'https://linear.app/codeware/issue/COD-9'],
+      ['Sentry', 'https://codeware.sentry.io/issues/123/']
+    ]);
+  });
+
+  it('draws no section without a sentry ticket', () => {
+    load(false);
+    const { container } = render(<App />);
+    expect(container.querySelector('#cards')).not.toBeNull();
+    expect(container.querySelector('#sentry')).toBeNull();
+  });
+
+  it('keeps the Waiting on you count as it is with a sentry ticket', () => {
+    const count = (withSentry: boolean): string | null | undefined => {
+      load(withSentry);
+      const { container, unmount } = render(<App />);
+      const n = container.querySelector('.waiting b.count')?.textContent;
+      unmount();
+      return n;
+    };
+    expect(count(false)).toBe('5');
+    expect(count(true)).toBe('5');
+  });
+
+  it('opens no sheet from a click on the card', () => {
+    load(true);
+    const { container } = render(<App />);
+    fireEvent.click(container.querySelector('#sentry article') as HTMLElement);
+    expect(store.state.ui.openSheet).toBeNull();
   });
 });
 
