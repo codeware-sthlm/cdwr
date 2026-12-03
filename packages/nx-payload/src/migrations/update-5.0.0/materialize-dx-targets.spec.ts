@@ -119,7 +119,7 @@ describe('materialize-dx-targets migration', () => {
       expect(updateComposePostgres(content)).toBe(content);
     });
 
-    it('should keep CRLF line endings', () => {
+    it('should rewrite a CRLF file', () => {
       const updated = updateComposePostgres(
         generatedCompose.replace(/\n/g, '\r\n')
       );

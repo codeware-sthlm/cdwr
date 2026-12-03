@@ -83,7 +83,8 @@ export function createDxTargets(args: {
  * rewritten, never a hand-edited service.
  */
 export function updateComposePostgres(content: string): string {
-  // A CRLF file keeps its line endings
+  // A CRLF file matches too. Its line endings after the migration are the
+  // workspace's Prettier `endOfLine`, as for every file formatFiles touches
   const image = /^([ \t]*)image: postgres[ \t]*(\r?)$/m;
   const mount = /^([ \t]*)- pgdata:\/var\/lib\/postgresql\/data[ \t]*(\r?)$/m;
 
