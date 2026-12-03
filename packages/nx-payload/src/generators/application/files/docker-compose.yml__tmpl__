@@ -7,7 +7,7 @@
 services:
   mongodb:
     container_name: mongodb
-    image: mongo
+    image: mongo:8
     ports:
       - 27017:27017
     command:
@@ -21,7 +21,7 @@ services:
 
   postgres:
     container_name: postgres
-    image: postgres
+    image: postgres:18
     ports:
       - 5432:5432
     environment:
@@ -37,7 +37,8 @@ services:
     networks:
       - local
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Postgres 18 and later keep their data in a version subdirectory of this mount
+      - pgdata:/var/lib/postgresql
 
   <%= name %>:
     container_name: <%= name %>
