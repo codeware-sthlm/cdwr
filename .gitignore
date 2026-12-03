@@ -73,6 +73,9 @@ out
 .fly-config-*.toml
 .fly-deploy-*.toml
 
+# Supabase CLI link state
+**/supabase/.temp/
+
 # AI
 .claude/worktrees
 .claude/settings.local.json
