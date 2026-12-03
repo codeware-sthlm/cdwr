@@ -149,9 +149,14 @@ describe('release', () => {
 
     expect(exit).toBe(0);
     expect(releaseVersion).toHaveBeenCalledWith(
-      expect.objectContaining({ dryRun: false })
+      expect.objectContaining({
+        groups: ['nx-plugins', 'packages'],
+        dryRun: false
+      })
     );
-    expect(releaseChangelog).toHaveBeenCalled();
+    expect(releaseChangelog).toHaveBeenCalledWith(
+      expect.objectContaining({ groups: ['nx-plugins', 'packages'] })
+    );
     expect(releasePublish).not.toHaveBeenCalled();
   });
 

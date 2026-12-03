@@ -4,6 +4,13 @@ import type { PackageJson } from 'nx/src/utils/package-json';
 
 export type Mode = 'release' | 'publish';
 
+/**
+ * The release groups `cdwr release` versions: the npm packages. The `apps`
+ * group is versioned and tagged by the deploy workflow once an app reaches
+ * production, and a tag taken here would be the baseline it deploys from.
+ */
+export const PACKAGE_GROUPS = ['nx-plugins', 'packages'];
+
 type VersionData = NxReleaseVersionResult['projectsVersionData'];
 
 /** Whether any project in a version preview has something new to release */
