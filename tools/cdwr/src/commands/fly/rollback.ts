@@ -46,7 +46,10 @@ export default defineCommand({
       async () => parseReleases(await releasesOf(app)),
       (list) => `${list.length} release(s) of ${app}`
     );
-    const { current, previous } = pickRollback(releases, machines.map(imageOf));
+    const { current, previous, rolledBack } = pickRollback(
+      releases,
+      machines.map(imageOf)
+    );
     if (!previous) {
       throw new Error(
         `${app} has no earlier release with another image to roll back to`
@@ -72,6 +75,7 @@ export default defineCommand({
           ? { version: current.version, image: current.image }
           : null,
         previous: { version: previous.version, image: previous.image },
+        rolledBack,
         machines: machines.map((m) => ({
           id: m.id,
           state: m.state,

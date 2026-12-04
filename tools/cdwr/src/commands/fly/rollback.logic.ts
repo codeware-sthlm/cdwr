@@ -53,11 +53,19 @@ export function sameImage(a: string, b: string): boolean {
  * The release the app runs and the one to roll back to. Only complete releases
  * with an image count. A release that only changed secrets shares the image of
  * the one before it, so it is skipped by requiring another image.
+ *
+ * `rolledBack` is true when the current image is also that of a release older
+ * than `previous`: the app already runs a rollback, and another would redeploy
+ * the image it rolled back from.
  */
 export function pickRollback(
   releases: Release[],
   runningImages: string[]
-): { current: Release | null; previous: Release | null } {
+): {
+  current: Release | null;
+  previous: Release | null;
+  rolledBack: boolean;
+} {
   const counted = releases
     .filter((r) => r.status.toLowerCase() === 'complete' && r.image !== '')
     .sort((a, b) => b.version - a.version);
@@ -70,7 +78,13 @@ export function pickRollback(
         (r) => r.version < current.version && !sameImage(r.image, current.image)
       ) ?? null)
     : null;
-  return { current, previous };
+  const rolledBack =
+    current !== null &&
+    previous !== null &&
+    counted.some(
+      (r) => r.version < previous.version && sameImage(r.image, current.image)
+    );
+  return { current, previous, rolledBack };
 }
 
 /** The commit a machine runs, from its `GIT_SHA`; null when it is not one */

@@ -106,8 +106,30 @@ describe('pickRollback', () => {
   it('has no previous when there is no earlier image', () => {
     expect(
       pickRollback([release(2, 'r/a:1'), release(1, 'r/a:1')], [])
-    ).toEqual({ current: release(2, 'r/a:1'), previous: null });
-    expect(pickRollback([], [])).toEqual({ current: null, previous: null });
+    ).toEqual({
+      current: release(2, 'r/a:1'),
+      previous: null,
+      rolledBack: false
+    });
+    expect(pickRollback([], [])).toEqual({
+      current: null,
+      previous: null,
+      rolledBack: false
+    });
+  });
+
+  it('marks an app that already runs a rollback', () => {
+    const releases = [
+      release(4, 'r/a:1'),
+      release(3, 'r/a:2'),
+      release(2, 'r/a:1')
+    ];
+    expect(pickRollback(releases, ['r/a:1'])).toMatchObject({
+      current: { version: 4 },
+      previous: { version: 3 },
+      rolledBack: true
+    });
+    expect(pickRollback(releases.slice(1), ['r/a:2']).rolledBack).toBe(false);
   });
 
   it('ignores digest differences when finding the previous', () => {

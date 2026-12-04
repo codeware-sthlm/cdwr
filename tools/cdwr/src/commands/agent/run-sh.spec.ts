@@ -6803,6 +6803,50 @@ describe('run.sh apply_commands', () => {
       }
     });
 
+    it("dry runs, acks, then rolls back a tenant's headless app", () => {
+      const app = 'cdwr-headless-acme';
+      const image = 'registry.fly.io/cdwr-headless-acme';
+      const r = apply(
+        [{ id: 1, kind: 'rollback', args: { ...restart, app } }],
+        setup({
+          ...restartDry,
+          command: 'fly rollback',
+          plan: {
+            steps: [],
+            json: {
+              ...restartDry.plan.json,
+              app,
+              current: { version: 3, image: `${image}:deployment-2` },
+              previous: { version: 2, image: `${image}:deployment-1` },
+              rolledBack: false
+            }
+          }
+        })
+      );
+      expect(statuses(r)).toEqual([['applied', null]]);
+      expect(calls()).toEqual([
+        `${CALL} fly rollback ${app} --dry-run --yes --json`,
+        `${CALL} fly rollback ${app} --yes --json`
+      ]);
+      expect(file('node.order')).toBe('after-ack');
+      expect(changes(r)).toEqual([`rolled back ${app} from the desk (mac)`]);
+    });
+
+    it("refuses a rollback of an app that isn't the tenant's", () => {
+      const r = apply(
+        [
+          {
+            id: 1,
+            kind: 'rollback',
+            args: { ...restart, app: 'cdwr-cms-other' }
+          }
+        ],
+        setup(restartDry)
+      );
+      expect(statuses(r)).toEqual([['refused', 'bad args']]);
+      expect(calls()).toEqual([]);
+    });
+
     it('closes a site with a generated password', () => {
       const r = apply(
         [{ id: 1, kind: 'gate', args: close }],
@@ -8593,6 +8637,96 @@ describe('watch.jq platform_verdict', () => {
           error: { message: 'Fly refused the token' }
         })
       ).toBe('the dry run failed: Fly refused the token');
+    });
+  });
+
+  describe('rollback', () => {
+    const IMG = 'registry.fly.io/cdwr-cms-acme';
+    const rollbackState = (over: Record<string, unknown> = {}) => ({
+      ...restartState({
+        machines: [{ ...machine(), image: `${IMG}:deployment-2` }]
+      }),
+      current: { version: 3, image: `${IMG}:deployment-2` },
+      previous: { version: 2, image: `${IMG}:deployment-1` },
+      rolledBack: false,
+      ...over
+    });
+
+    it('lets a rollback through when the sha holds', () => {
+      expect(
+        verdict('rollback', restartArgs(), envelope(rollbackState()))
+      ).toBe('ok');
+      expect(
+        verdict('rollback', restartArgs(null), envelope(rollbackState()))
+      ).toBe('ok');
+    });
+
+    it('refuses an app that is already rolled back', () => {
+      expect(
+        verdict(
+          'rollback',
+          restartArgs(null),
+          envelope(rollbackState({ rolledBack: true }))
+        )
+      ).toBe(
+        'cdwr-cms-acme is already rolled back; re-run its newest production deploy to undo it'
+      );
+    });
+
+    it('refuses when a machine already runs the previous image', () => {
+      expect(
+        verdict(
+          'rollback',
+          restartArgs(null),
+          envelope(
+            rollbackState({
+              previous: {
+                version: 2,
+                image: `${IMG}:deployment-2@sha256:ab`
+              }
+            })
+          )
+        )
+      ).toBe(`cdwr-cms-acme already runs ${IMG}:deployment-2@sha256:ab`);
+    });
+
+    it('refuses a sha the app no longer runs, or no commit at all', () => {
+      expect(
+        verdict('rollback', restartArgs('1111111'), envelope(rollbackState()))
+      ).toBe('cdwr-cms-acme runs abc1234 now, not 1111111');
+      expect(
+        verdict(
+          'rollback',
+          restartArgs(),
+          envelope(
+            rollbackState({ machines: [{ ...machine(null), image: 'x' }] })
+          )
+        )
+      ).toBe('cdwr-cms-acme runs no known commit now, not abc1234');
+    });
+
+    it('refuses without machines, a previous release or the right app', () => {
+      expect(
+        verdict(
+          'rollback',
+          restartArgs(),
+          envelope(rollbackState({ machines: [] }))
+        )
+      ).toBe('cdwr-cms-acme has no machines');
+      expect(
+        verdict(
+          'rollback',
+          restartArgs(),
+          envelope(rollbackState({ previous: null }))
+        )
+      ).toBe('cdwr-cms-acme has no earlier release');
+      expect(
+        verdict(
+          'rollback',
+          restartArgs(),
+          envelope(rollbackState({ app: 'cdwr-headless-acme' }))
+        )
+      ).toBe('the dry run read cdwr-headless-acme, not cdwr-cms-acme');
     });
   });
 
