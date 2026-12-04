@@ -1629,6 +1629,8 @@ describe('step', () => {
     relabelled?: boolean;
     conflicting?: boolean;
     copilotAsked?: { at: string; ok: boolean; why: string | null };
+    deploy?: Record<string, unknown>;
+    revert?: Record<string, unknown>;
   } | null;
   type Parked = {
     wait: string;
@@ -2105,6 +2107,23 @@ describe('step', () => {
         mergeCommit: null,
         at: '2026-05-01T00:00:00Z'
       });
+    });
+
+    it('keeps the deploy and the revert of prev, and has none without them', () => {
+      const deploy = { state: 'failure', health: { state: 'failed' } };
+      const revert = { pr: 901, branch: 'revert-cod-9-cafe123' };
+      const e = step(now('merged'), {
+        pr: 5,
+        state: 'merged',
+        removedAt: null,
+        deploy,
+        revert
+      }).entry;
+      expect(e['deploy']).toEqual(deploy);
+      expect(e['revert']).toEqual(revert);
+      const bare = step(now('merged'), prev('merged')).entry;
+      expect(bare).not.toHaveProperty('deploy');
+      expect(bare).not.toHaveProperty('revert');
     });
 
     it('is null removedAt when neither has one', () => {
@@ -9855,6 +9874,171 @@ describe('deploy after a self-merge', () => {
 
     it('reads a settled deploy with no read time', () => {
       expect(recheck(settled({ deploy: { state: 'unknown' } }))).toBe(true);
+    });
+  });
+
+  describe('health_due', () => {
+    const due = (entry: Record<string, unknown>) => run('health_due', entry);
+    const settled = (over: Record<string, unknown> = {}) => ({
+      pr: 1,
+      state: 'merged',
+      mergeCommit: 'cafe123',
+      mergedAt: iso(HOUR),
+      autoMerge: { tries: 1, oid: 'h' },
+      deploy: { state: 'success', at: iso(HOUR) },
+      ...over
+    });
+
+    it.each(['success', 'failure'])('is due for a settled %s', (s) => {
+      expect(due(settled({ deploy: { state: s, at: iso(HOUR) } }))).toBe(true);
+    });
+
+    it('is not due once the deploy has a health', () => {
+      expect(
+        due(
+          settled({
+            deploy: { state: 'success', health: { state: 'ok', at: iso(HOUR) } }
+          })
+        )
+      ).toBe(false);
+    });
+
+    it.each(['pending', 'unknown', 'skipped', 'superseded'])(
+      'is not due for a %s deploy',
+      (s) => {
+        expect(due(settled({ deploy: { state: s } }))).toBe(false);
+      }
+    );
+
+    it('is not due without a deploy', () => {
+      const { deploy: _d, ...rest } = settled();
+      expect(due(rest)).toBe(false);
+    });
+
+    it('is not due for an entry the watch did not merge', () => {
+      const { autoMerge: _a, ...rest } = settled();
+      expect(due(rest)).toBe(false);
+      expect(due(settled({ autoMerge: { tries: 0, failed: true } }))).toBe(
+        false
+      );
+    });
+
+    it('is not due without a merge commit, or for a PR that has not merged', () => {
+      expect(due(settled({ mergeCommit: null }))).toBe(false);
+      expect(due(settled({ state: 'open' }))).toBe(false);
+    });
+  });
+
+  describe('sentry_due', () => {
+    const due = (entry: Record<string, unknown>) =>
+      run(`sentry_due(${NOW})`, entry);
+    const healthy = (over: Record<string, unknown> = {}, ago = HOUR / 2) => ({
+      pr: 1,
+      state: 'merged',
+      mergeCommit: 'cafe123',
+      mergedAt: iso(DAY),
+      autoMerge: { tries: 1, oid: 'h' },
+      deploy: { state: 'success', health: { state: 'ok', at: iso(ago) } },
+      ...over
+    });
+
+    it('is due within an hour of the health read, and not after', () => {
+      expect(due(healthy())).toBe(true);
+      expect(due(healthy({}, HOUR))).toBe(true);
+      expect(due(healthy({}, HOUR + 1))).toBe(false);
+    });
+
+    it('is not due once Sentry is not configured', () => {
+      expect(
+        due(
+          healthy({
+            deploy: {
+              state: 'success',
+              health: { state: 'ok', at: iso(60) },
+              sentry: 'not configured'
+            }
+          })
+        )
+      ).toBe(false);
+    });
+
+    it('is due while it has read some issues', () => {
+      expect(
+        due(
+          healthy({
+            deploy: {
+              state: 'success',
+              health: { state: 'ok', at: iso(60) },
+              sentry: { seen: ['CMS-1'], at: iso(30) }
+            }
+          })
+        )
+      ).toBe(true);
+    });
+
+    it('is not due without a health read', () => {
+      expect(due(healthy({ deploy: { state: 'success' } }))).toBe(false);
+    });
+
+    it('is not due for an entry the watch did not merge', () => {
+      const { autoMerge: _a, ...rest } = healthy();
+      expect(due(rest)).toBe(false);
+    });
+  });
+
+  describe('revert_due', () => {
+    const due = (entry: Record<string, unknown>) => run('revert_due', entry);
+
+    it('is due for a failed health read with no revert', () => {
+      expect(due({ deploy: { health: { state: 'failed' } } })).toBe(true);
+    });
+
+    it.each(['ok', 'unread'])('is not due for a health that is %s', (s) => {
+      expect(due({ deploy: { health: { state: s } } })).toBe(false);
+    });
+
+    it('is not due without a health read', () => {
+      expect(due({ deploy: { state: 'failure' } })).toBe(false);
+      expect(due({})).toBe(false);
+    });
+
+    it('is not due once a revert is recorded, opened or not', () => {
+      const deploy = { health: { state: 'failed' } };
+      expect(due({ deploy, revert: { pr: 901, outcome: 'opened' } })).toBe(
+        false
+      );
+      expect(
+        due({ deploy, revert: { pr: null, outcome: 'no GitHub app' } })
+      ).toBe(false);
+    });
+  });
+
+  describe('revert_open', () => {
+    const open = (entry: Record<string, unknown>) => run('revert_open', entry);
+
+    it('is open for a revert PR that was not enqueued or seen closed', () => {
+      expect(open({ revert: { pr: 901 } })).toBe(true);
+      expect(open({ revert: { pr: 901, state: 'open' } })).toBe(true);
+    });
+
+    it('is not open once it was enqueued, whatever the outcome', () => {
+      expect(open({ revert: { pr: 901, autoMerge: { ok: true } } })).toBe(
+        false
+      );
+      expect(
+        open({ revert: { pr: 901, autoMerge: { ok: false, why: 'x' } } })
+      ).toBe(false);
+    });
+
+    it.each(['merged', 'closed'])('is not open once it is %s', (state) => {
+      expect(open({ revert: { pr: 901, state } })).toBe(false);
+    });
+
+    it('is not open without a revert PR', () => {
+      expect(open({ revert: { pr: null, outcome: 'no GitHub app' } })).toBe(
+        false
+      );
+      expect(open({})).toBe(false);
     });
   });
 

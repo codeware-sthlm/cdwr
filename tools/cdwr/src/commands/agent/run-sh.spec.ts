@@ -36,6 +36,9 @@ const READS = [
   /^gh api --paginate "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr\/files" /,
   // read_deploy: the push runs of a merge commit (one list), the deploy's jobs and annotations
   /^gh api "repos\/codeware-sthlm\/cdwr\/(actions\/(runs\?head_sha=|runs\/\$rid\/jobs\?per_page=100)|check-runs\/\$job\/annotations)/,
+  // open_revert: the PR's commit count and files
+  /^gh api "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr" --jq '\.commits' /,
+  /^gh api --paginate "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr\/files\?per_page=100" /,
   // watch_prs: main's branch rules, for the paths a PR needs Håkan's review on
   // and desk_pr_check's, for a merge
   /^gh api '?repos\/codeware-sthlm\/cdwr\/rules\/branches\/main(\?per_page=100)?'?( 2>\/dev\/null)?\)/
@@ -57,6 +60,11 @@ const DESK_PR_ACT =
 const DESK_PR_CHECK =
   SCRIPT.match(/^desk_pr_check\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '';
 
+// The revert PR (a failed health check after a self-merge) is the one more write: it is opened as the
+// app, after app_session, from open_revert
+const OPEN_REVERT =
+  SCRIPT.match(/^open_revert\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '';
+
 const ghCalls = (text: string) =>
   text
     .split('\n')
@@ -65,7 +73,9 @@ const ghCalls = (text: string) =>
 
 describe('run.sh', () => {
   const calls = ghCalls(
-    SCRIPT.replace(DESK_PR_ACT, '').replace(COPILOT_REQUEST, '')
+    SCRIPT.replace(DESK_PR_ACT, '')
+      .replace(COPILOT_REQUEST, '')
+      .replace(OPEN_REVERT, '')
   );
 
   it('calls gh', () => {
@@ -76,9 +86,10 @@ describe('run.sh', () => {
     expect(READS.some((read) => read.test(call))).toBe(true);
   });
 
-  it('writes to GitHub only in copilot_request and desk_pr_act, as the app', () => {
+  it('writes to GitHub only in copilot_request, desk_pr_act and open_revert, as the app', () => {
     expect(COPILOT_REQUEST).not.toBe('');
     expect(DESK_PR_ACT).not.toBe('');
+    expect(OPEN_REVERT).not.toBe('');
     const notRead = (call: string) => !READS.some((read) => read.test(call));
     expect(ghCalls(COPILOT_REQUEST).filter(notRead)).toEqual([
       'gh api -X POST "repos/codeware-sthlm/cdwr/pulls/$pr/requested_reviewers"'
@@ -86,6 +97,26 @@ describe('run.sh', () => {
     expect(ghCalls(DESK_PR_ACT).filter(notRead)).toEqual([
       'gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;'
     ]);
+    // open_revert: one PR create, a plain push of its own branch, all after the app's session
+    expect(ghCalls(OPEN_REVERT).filter(notRead)).toHaveLength(1);
+    expect(ghCalls(OPEN_REVERT).filter(notRead)[0]).toMatch(
+      /^gh pr create --repo codeware-sthlm\/cdwr --base main --head "\$branch"/
+    );
+    expect(ghCalls(OPEN_REVERT).filter((c) => !notRead(c))).toHaveLength(2);
+    const session = OPEN_REVERT.indexOf('app_session');
+    expect(session).toBeGreaterThan(-1);
+    expect(session).toBeLessThan(OPEN_REVERT.indexOf('gh api'));
+    expect(session).toBeLessThan(OPEN_REVERT.indexOf('git -C "$wt" push'));
+    expect(
+      OPEN_REVERT.split('\n').filter((l) => l.includes('git -C "$wt" push'))
+    ).toEqual([
+      '    git -C "$wt" push -q origin "HEAD:refs/heads/$branch" >/dev/null 2>&1 || fail "the push of $branch was refused"'
+    ]);
+    expect(OPEN_REVERT).not.toContain('gh_read');
+    expect(OPEN_REVERT).not.toContain('GH_TOKEN=');
+    // No force: the worktree clean-up's own --force is not a push
+    expect(OPEN_REVERT).not.toMatch(/push[^\n]*(--force|\+HEAD|\+refs)/);
+    expect(SCRIPT.match(/\bgh pr create\b/g)).toHaveLength(1);
     // The app's token first, then Håkan's token, with no fallback to the signed-in user
     expect(COPILOT_REQUEST.indexOf('if gh_identity; then')).toBeLessThan(
       COPILOT_REQUEST.indexOf('"${request[@]}"')
@@ -2926,6 +2957,25 @@ describe('run.sh watch_prs', () => {
     expect(JSON.parse(read('watch.json'))).toEqual({});
   });
 
+  it('reads the ticket’s own PR when its newest attached PR is the revert PR the watch opened', () => {
+    writeFileSync(
+      join(root, 'watch.json'),
+      JSON.stringify({
+        'COD-5': {
+          pr: 700,
+          state: 'open',
+          removedAt: null,
+          revert: { pr: 754, branch: 'revert-cod-5-cafe123' }
+        }
+      })
+    );
+    const result = run('feature/cod-5');
+    expect(result.stdout).toContain('rc=0');
+    const entry = JSON.parse(read('watch.json'))['COD-5'];
+    expect(entry.pr).toBe(700);
+    expect(entry.revert).toEqual({ pr: 754, branch: 'revert-cod-5-cafe123' });
+  });
+
   const tickets = (...ids: number[]) =>
     ids.map((n) => ({ ...ticket, identifier: `COD-${n}` }));
 
@@ -3958,6 +4008,810 @@ describe('run.sh read_deploy', () => {
       expect(r.stdout).toBe('');
       expect(read('calls')).toBe('');
     });
+  });
+});
+
+describe('run.sh deploy_health', () => {
+  const cutFn = (name: string) =>
+    SCRIPT.slice(
+      SCRIPT.indexOf(`${name}() {`),
+      SCRIPT.indexOf('\n}\n', SCRIPT.indexOf(`${name}() {`)) + 3
+    );
+  const source = cutFn('deploy_health');
+  requireTools('zsh', 'jq');
+  let root: string;
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+
+  // A cdwr.mjs that writes what it got to child.json, then acts as `body` says
+  const cdwr = (body: string) => {
+    mkdirSync(join(root, 'repo/tools/cdwr/bin'), { recursive: true });
+    writeFileSync(
+      join(root, 'repo/tools/cdwr/bin/cdwr.mjs'),
+      [
+        `import { writeFileSync } from 'node:fs';`,
+        `const e = process.env;`,
+        `const argv = process.argv.slice(2);`,
+        `writeFileSync(${JSON.stringify(join(root, 'child.json'))}, JSON.stringify({ argv,`,
+        `  env: { fly: !!e.FLY_API_TOKEN, sentry: !!e.PLATFORM_SENTRY_AUTH_TOKEN, org: !!e.PLATFORM_SENTRY_ORG } }));`,
+        `const check = argv[argv.indexOf('--check') + 1];`,
+        body
+      ].join('\n')
+    );
+  };
+  const OK = `console.log(JSON.stringify({ ok: true, result: { check, state: 'ok', failed: [] } }));`;
+
+  const run = (kind: string, seen = '', deadline = 3) => {
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; REPO="${root}/repo"`,
+      `AGENT_QUEUE_HEALTH_DEADLINE=${deadline}`,
+      // The credentials are shell variables, never exported
+      'FLY_API_TOKEN=fly-x; typeset +x FLY_API_TOKEN',
+      'PLATFORM_SENTRY_AUTH_TOKEN=sentry-x; typeset +x PLATFORM_SENTRY_AUTH_TOKEN',
+      'PLATFORM_SENTRY_ORG=org-x; typeset +x PLATFORM_SENTRY_ORG',
+      source,
+      // The real call form: a command substitution waits for every writer of its pipe
+      `out="$(deploy_health cafe123 ${kind} '${seen}')"`,
+      'print -r -- "$out"'
+    ].join('\n');
+    const start = Date.now();
+    const res = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      timeout: 30_000
+    });
+    return { res, seconds: (Date.now() - start) / 1000 };
+  };
+  const child = () => JSON.parse(read('child.json'));
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'deploy-health-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('prints the result object of the check', () => {
+    cdwr(OK);
+    const { res } = run('health');
+    expect(JSON.parse(res.stdout)).toEqual({
+      check: 'health',
+      state: 'ok',
+      failed: []
+    });
+  });
+
+  it('runs cdwr agent deploy-health for the commit with the check and no seen keys', () => {
+    cdwr(OK);
+    run('health');
+    expect(child().argv).toEqual([
+      'agent',
+      'deploy-health',
+      'cafe123',
+      '--check',
+      'health',
+      '--yes',
+      '--json'
+    ]);
+  });
+
+  it('hands the seen keys of the Sentry check over as --seen', () => {
+    cdwr(OK);
+    const { res } = run('sentry', 'CMS-1,CMS-2');
+    expect(JSON.parse(res.stdout)).toMatchObject({ check: 'sentry' });
+    expect(child().argv).toEqual([
+      'agent',
+      'deploy-health',
+      'cafe123',
+      '--check',
+      'sentry',
+      '--seen',
+      'CMS-1,CMS-2',
+      '--yes',
+      '--json'
+    ]);
+  });
+
+  it('gives the platform credentials to the command, from unexported shell variables', () => {
+    cdwr(OK);
+    run('health');
+    expect(child().env).toEqual({ fly: true, sentry: true, org: true });
+  });
+
+  it('prints unread for a result of another check', () => {
+    cdwr(
+      `console.log(JSON.stringify({ ok: true, result: { check: 'sentry', state: 'ok' } }));`
+    );
+    const { res } = run('health');
+    expect(JSON.parse(res.stdout)).toEqual({
+      check: 'health',
+      state: 'unread',
+      reason: 'cdwr agent deploy-health failed (0)'
+    });
+  });
+
+  it.each([
+    ['prints ok: false', `console.log('{"ok":false}'); process.exit(1);`],
+    ['exits 1 with no output', 'process.exit(1);']
+  ])('prints unread when the command %s', (_name, body) => {
+    cdwr(body);
+    const { res } = run('health');
+    expect(JSON.parse(res.stdout)).toEqual({
+      check: 'health',
+      state: 'unread',
+      reason: 'cdwr agent deploy-health failed (1)'
+    });
+  });
+
+  it('stops the command at its deadline and prints unread', () => {
+    cdwr('setTimeout(() => undefined, 5000);');
+    const { res, seconds } = run('health', '', 1);
+    expect(JSON.parse(res.stdout)).toEqual({
+      check: 'health',
+      state: 'unread',
+      reason: 'timed out after 1s'
+    });
+    expect(seconds).toBeLessThan(3);
+  });
+
+  // The deadline's watchdog must not hold the command substitution's pipe open
+  it('returns when the command is done, not at its deadline', () => {
+    cdwr(OK);
+    const { seconds } = run('health', '', 10);
+    expect(seconds).toBeLessThan(5);
+  }, 30_000);
+});
+
+describe('run.sh deploy_followup', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const cutFn = (name: string) =>
+    SCRIPT.slice(
+      SCRIPT.indexOf(`${name}() {`),
+      SCRIPT.indexOf('\n}\n', SCRIPT.indexOf(`${name}() {`)) + 3
+    );
+  const source = cutFn('deploy_followup');
+  requireTools('zsh', 'jq');
+  let root: string;
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const lines = (name: string) => read(name).split('\n').filter(Boolean);
+  const put = (name: string, value: unknown) =>
+    writeFileSync(join(root, name), JSON.stringify(value));
+  const ago = (ms: number) =>
+    new Date(Date.now() - ms).toISOString().replace(/\.\d+Z$/, 'Z');
+
+  const settled = (deploy: Record<string, unknown> = {}) => ({
+    pr: 754,
+    state: 'merged',
+    mergeCommit: 'cafe123',
+    mergedAt: ago(600_000),
+    autoMerge: { tries: 1 },
+    deploy: { state: 'success', at: ago(300_000), ...deploy }
+  });
+  const read1 = (state: string, over: Record<string, unknown> = {}) =>
+    put('health-health.json', { check: 'health', state, failed: [], ...over });
+  const sentryOut = (over: Record<string, unknown> = {}) =>
+    put('health-sentry.json', {
+      check: 'sentry',
+      state: 'ok',
+      releases: ['cafe123'],
+      new: [],
+      ...over
+    });
+  const REVERT = {
+    sha: 'cafe123',
+    pr: 901,
+    branch: 'revert-cod-5-cafe123',
+    oid: 'r1',
+    files: ['a.txt'],
+    at: '2026-10-01T00:00:00Z',
+    outcome: 'opened'
+  };
+
+  // Runs deploy_followup on an entry with deploy_health and open_revert answering from the files
+  // health-<kind>.json and revert.json; every call is logged. Prints the entry.
+  const run = (entry: unknown) => {
+    // Unless the test wrote its own, Sentry reads as failed, so only the health check shows
+    if (!existsSync(join(root, 'health-sentry.json'))) {
+      put('health-sentry.json', {
+        check: 'sentry',
+        state: 'unread',
+        reason: 'no read'
+      });
+    }
+    put('entry.json', entry);
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"`,
+      `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+      `record() { print -r -- "$*" >> "$ROOT/records"; }`,
+      `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
+      `watch() { jq -L "${DIR}" "$@"; }`,
+      'watch_err() { :; }',
+      source,
+      // The health read: one line per call, its answer from a file
+      'deploy_health() { print -r -- "$*" >> "$ROOT/health-calls"; cat "$ROOT/health-$2.json"; }',
+      // The revert: one line per call, its record from a file
+      'open_revert() { print -r -- "$1" >> "$ROOT/revert-calls"; cat "$ROOT/revert.json"; }',
+      'deploy_followup "$(cat "$ROOT/entry.json")" COD-5'
+    ].join('\n');
+    const res = spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+    return {
+      res,
+      entry: res.stdout.trim() ? JSON.parse(res.stdout) : null
+    };
+  };
+  const healthCalls = () =>
+    lines('health-calls').filter((l) => l.startsWith('cafe123 health'));
+  const sentryCalls = () =>
+    lines('health-calls').filter((l) => l.startsWith('cafe123 sentry'));
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'deploy-followup-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  describe('the health check', () => {
+    it('reads it once for a settled deploy and stores it with its time', () => {
+      read1('ok');
+      const { entry } = run(settled());
+      expect(healthCalls()).toEqual(['cafe123 health']);
+      expect(entry.deploy.health).toEqual({
+        state: 'ok',
+        failed: [],
+        reason: null,
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/)
+      });
+      expect(entry.deploy.state).toBe('success');
+    });
+
+    it('opens nothing and tells nothing when the apps are healthy', () => {
+      read1('ok');
+      const { entry } = run(settled());
+      expect(read('revert-calls')).toBe('');
+      expect(read('notices')).toBe('');
+      expect(entry).not.toHaveProperty('revert');
+    });
+
+    it('does not read it again for an entry that has one', () => {
+      const health = { state: 'ok', failed: [], reason: null, at: ago(60_000) };
+      const { entry } = run(settled({ health }));
+      expect(healthCalls()).toEqual([]);
+      expect(entry.deploy.health).toEqual(health);
+    });
+
+    it('opens the revert once for a failed check, stores it and tells Håkan with one action notice', () => {
+      read1('failed', { failed: ['cms', 'headless'] });
+      put('revert.json', REVERT);
+      const { entry } = run(settled({ state: 'failure' }));
+      expect(lines('revert-calls')).toEqual(['COD-5']);
+      expect(entry.revert).toEqual(REVERT);
+      expect(entry.deploy.health.state).toBe('failed');
+      const notices = lines('notices');
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatch(/^action watch COD-5: /);
+      expect(notices[0]).toContain('cms, headless');
+      expect(notices[0]).toContain('revert PR 901');
+    });
+
+    it('tells why no revert PR was opened', () => {
+      read1('failed', { failed: ['cms'] });
+      put('revert.json', { ...REVERT, pr: null, outcome: 'no GitHub app' });
+      const { entry } = run(settled());
+      const notices = lines('notices');
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatch(/^action watch COD-5: /);
+      expect(notices[0]).toContain('no revert PR: no GitHub app');
+      expect(entry.revert).toMatchObject({
+        pr: null,
+        outcome: 'no GitHub app'
+      });
+    });
+
+    it('opens no second revert for an entry that has one', () => {
+      read1('failed', { failed: ['cms'] });
+      put('revert.json', REVERT);
+      const first = run(settled()).entry;
+      const second = run(first).entry;
+      expect(lines('revert-calls')).toHaveLength(1);
+      expect(healthCalls()).toHaveLength(1);
+      expect(second.revert).toEqual(REVERT);
+    });
+
+    it('warns once for an unread check and never reverts', () => {
+      read1('unread', { reason: 'timed out after 180s' });
+      const { entry } = run(settled());
+      expect(lines('records')).toEqual([
+        'warn COD-5 watch: deploy health not read: timed out after 180s'
+      ]);
+      expect(read('revert-calls')).toBe('');
+      expect(read('notices')).toBe('');
+      expect(entry.deploy.health.state).toBe('unread');
+      expect(entry).not.toHaveProperty('revert');
+    });
+
+    it('stores an unread check for a result that is no object', () => {
+      put('health-health.json', 'oops');
+      const { entry } = run(settled());
+      expect(entry.deploy.health.state).toBe('unread');
+      expect(read('revert-calls')).toBe('');
+    });
+
+    it.each(['pending', 'unknown', 'skipped'])(
+      'reads nothing for a %s deploy',
+      (state) => {
+        run(settled({ state }));
+        expect(healthCalls()).toEqual([]);
+        expect(sentryCalls()).toEqual([]);
+      }
+    );
+  });
+
+  describe('the Sentry issues of the release', () => {
+    const healthy = (sentry?: unknown, healthAgo = 60_000) =>
+      settled({
+        health: { state: 'ok', failed: [], reason: null, at: ago(healthAgo) },
+        ...(sentry === undefined ? {} : { sentry })
+      });
+
+    it('hands the seen keys over comma-joined and reads nothing after the hour', () => {
+      sentryOut();
+      run(healthy({ seen: ['CMS-1', 'CMS-2'], at: ago(1000) }));
+      expect(sentryCalls()).toEqual(['cafe123 sentry CMS-1,CMS-2']);
+      rmSync(join(root, 'health-calls'));
+      run(healthy({ seen: ['CMS-1'], at: ago(1000) }, 3_700_000));
+      expect(sentryCalls()).toEqual([]);
+    });
+
+    it('tells each new issue with its key and url, never its title', () => {
+      sentryOut({
+        new: [
+          { key: 'CMS-3', url: 'https://sentry.io/i/3', title: 'Secret title' },
+          { key: 'CMS-4', url: 'https://sentry.io/i/4', title: 'Other title' }
+        ]
+      });
+      run(healthy());
+      const notices = lines('notices');
+      expect(notices).toHaveLength(2);
+      expect(notices[0]).toMatch(/^action watch COD-5: /);
+      expect(notices[0]).toContain('CMS-3');
+      expect(notices[0]).toContain('https://sentry.io/i/3');
+      expect(notices[1]).toContain('CMS-4');
+      expect(read('notices')).not.toContain('title');
+      expect(read('notes')).not.toContain('title');
+      expect(read('records')).not.toContain('title');
+    });
+
+    it('keeps the seen keys merged and unique, with the releases and the time', () => {
+      sentryOut({
+        new: [{ key: 'CMS-3', url: 'https://sentry.io/i/3', title: 't' }]
+      });
+      const { entry } = run(
+        healthy({ seen: ['CMS-2', 'CMS-1'], releases: ['old'], at: ago(1000) })
+      );
+      expect(entry.deploy.sentry).toEqual({
+        seen: ['CMS-1', 'CMS-2', 'CMS-3'],
+        releases: ['cafe123'],
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/)
+      });
+    });
+
+    it('reads for the first time with no seen keys, and tells nothing when nothing is new', () => {
+      sentryOut();
+      const { entry } = run(healthy());
+      expect(sentryCalls()).toEqual(['cafe123 sentry ']);
+      expect(read('notices')).toBe('');
+      expect(entry.deploy.sentry.seen).toEqual([]);
+    });
+
+    it('stores "not configured" as the string and reads no more', () => {
+      sentryOut({ state: 'not configured', releases: undefined });
+      const first = run(healthy()).entry;
+      expect(first.deploy.sentry).toBe('not configured');
+      expect(sentryCalls()).toHaveLength(1);
+      const second = run(first).entry;
+      expect(sentryCalls()).toHaveLength(1);
+      expect(second.deploy.sentry).toBe('not configured');
+    });
+
+    it('leaves deploy.sentry as it was when the read failed', () => {
+      put('health-sentry.json', {
+        check: 'sentry',
+        state: 'unread',
+        reason: 'timed out after 180s'
+      });
+      const sentry = { seen: ['CMS-1'], releases: ['cafe123'], at: ago(1000) };
+      expect(run(healthy(sentry)).entry.deploy.sentry).toEqual(sentry);
+      expect(read('notes')).toContain('Sentry issues not read: timed out');
+      expect(run(healthy()).entry.deploy).not.toHaveProperty('sentry');
+    });
+
+    it('reads in the same run as the health check, right after it', () => {
+      read1('ok');
+      sentryOut();
+      run(settled());
+      expect(lines('health-calls')).toEqual([
+        'cafe123 health',
+        'cafe123 sentry '
+      ]);
+    });
+  });
+});
+
+describe('run.sh revert_tick', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const cutFn = (name: string) =>
+    SCRIPT.slice(
+      SCRIPT.indexOf(`${name}() {`),
+      SCRIPT.indexOf('\n}\n', SCRIPT.indexOf(`${name}() {`)) + 3
+    );
+  const source = cutFn('revert_tick');
+  requireTools('zsh', 'jq');
+  let root: string;
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const lines = (name: string) => read(name).split('\n').filter(Boolean);
+  const put = (name: string, value: unknown) =>
+    writeFileSync(join(root, name), JSON.stringify(value));
+
+  const HOLDS = [{ glob: 'tools/cdwr/agent-queue/**', reason: 'kernel' }];
+  const REVERT = {
+    sha: 'cafe123',
+    pr: 901,
+    branch: 'revert-cod-5-cafe123',
+    oid: 'r1',
+    files: ['a.txt', 'b.txt'],
+    at: '2026-10-01T00:00:00Z',
+    outcome: 'opened'
+  };
+  const entryOf = (revert: Record<string, unknown> | null = REVERT) => ({
+    pr: 754,
+    state: 'merged',
+    mergeCommit: 'cafe123',
+    autoMerge: { tries: 1 },
+    deploy: { state: 'failure' },
+    ...(revert === null ? {} : { revert })
+  });
+  const node = (over: Record<string, unknown> = {}) => ({
+    id: 'PR_rev1',
+    state: 'OPEN',
+    isDraft: false,
+    mergeable: 'MERGEABLE',
+    mergeQueueEntry: null,
+    headRefName: 'revert-cod-5-cafe123',
+    headRefOid: 'r1',
+    commits: {
+      totalCount: 1,
+      nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }]
+    },
+    reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
+    files: {
+      pageInfo: { hasNextPage: false },
+      nodes: [{ path: 'a.txt' }, { path: 'b.txt' }]
+    },
+    ...over
+  });
+
+  const run = (entry: unknown, answer: unknown = node()) => {
+    put('entry.json', entry);
+    put('node.json', answer);
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; PR_QUERY=q`,
+      `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+      `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
+      `watch() { jq -L "${DIR}" "$@"; }`,
+      'watch_err() { :; }',
+      // The read of the revert PR: logged, answered from node.json
+      'gh_read() { print -r -- "$*" >> "$ROOT/gh-calls"; cat "$ROOT/node.json"; }',
+      // The merge: one line per call; it fails with a reason while act-fail exists
+      'desk_pr_act() { print -r -- "$*" >> "$ROOT/act"; [[ -f "$ROOT/act-fail" ]] || return 0; print -r -- "GitHub said no"; return 1; }',
+      source,
+      `revert_tick "$(cat "$ROOT/entry.json")" COD-5 '${JSON.stringify(HOLDS)}' '[]' '{"holds":[],"areas":[]}'`
+    ].join('\n');
+    const res = spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+    return { res, entry: JSON.parse(res.stdout) };
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'revert-tick-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    ['has no revert', entryOf(null)],
+    ['has a revert with no PR', entryOf({ ...REVERT, pr: null })],
+    [
+      'has a revert that was enqueued',
+      entryOf({ ...REVERT, autoMerge: { ok: true } })
+    ],
+    ['has a revert that merged', entryOf({ ...REVERT, state: 'merged' })],
+    ['has a revert that closed', entryOf({ ...REVERT, state: 'closed' })]
+  ])('leaves an entry that %s as it is, with no read', (_name, input) => {
+    const { entry } = run(input);
+    expect(entry).toEqual(input);
+    expect(read('gh-calls')).toBe('');
+    expect(read('act')).toBe('');
+  });
+
+  it('reads the revert PR by its number', () => {
+    run(entryOf());
+    expect(lines('gh-calls')).toHaveLength(1);
+    expect(lines('gh-calls')[0]).toContain('-F n=901');
+  });
+
+  it('leaves the entry as it was when the PR is not read', () => {
+    const { entry } = run(entryOf(), null);
+    expect(entry).toEqual(entryOf());
+    expect(read('notes')).toContain('could not read revert PR #901');
+    expect(read('act')).toBe('');
+  });
+
+  it.each(['MERGED', 'CLOSED'])('stores that the PR is %s', (state) => {
+    const { entry } = run(entryOf(), node({ state }));
+    expect(entry.revert.state).toBe(state.toLowerCase());
+    expect(entry.revert.pr).toBe(901);
+    expect(read('act')).toBe('');
+  });
+
+  it('stores the verdict of a refusal and enqueues nothing', () => {
+    const { entry } = run(
+      entryOf(),
+      node({
+        commits: {
+          totalCount: 1,
+          nodes: [{ commit: { statusCheckRollup: { state: 'PENDING' } } }]
+        }
+      })
+    );
+    expect(entry.revert.verdict).toBe('checks pending');
+    expect(entry.revert).not.toHaveProperty('autoMerge');
+    expect(read('act')).toBe('');
+    expect(read('notices')).toBe('');
+  });
+
+  it('refuses a PR that holds a path, as the hold list says', () => {
+    const path = 'tools/cdwr/agent-queue/run.sh';
+    const { entry } = run(
+      entryOf({ ...REVERT, files: [path] }),
+      node({ files: { pageInfo: { hasNextPage: false }, nodes: [{ path }] } })
+    );
+    expect(entry.revert.verdict).toBe(
+      `${path} matches tools/cdwr/agent-queue/** (kernel)`
+    );
+    expect(read('act')).toBe('');
+  });
+
+  it('enqueues a PR the verdict lets through, once, with its node and head', () => {
+    const { entry } = run(entryOf());
+    expect(lines('act')).toEqual(['merge 901 PR_rev1 r1']);
+    expect(entry.revert.autoMerge).toEqual({
+      at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+      oid: 'r1',
+      ok: true
+    });
+    expect(entry.revert.verdict).toBeNull();
+    expect(lines('notices')).toEqual([
+      'info watch COD-5: revert PR 901 merging on its own'
+    ]);
+    // Enqueued, it is never read or enqueued again
+    run(entry);
+    expect(lines('act')).toHaveLength(1);
+    expect(lines('gh-calls')).toHaveLength(1);
+  });
+
+  it('stores a refused enqueue with its reason, tells Håkan and never retries', () => {
+    writeFileSync(join(root, 'act-fail'), '');
+    const { entry } = run(entryOf());
+    expect(lines('act')).toEqual(['merge 901 PR_rev1 r1']);
+    expect(entry.revert.autoMerge).toEqual({
+      at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+      oid: 'r1',
+      ok: false,
+      why: 'GitHub said no'
+    });
+    const notices = lines('notices');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/^action watch COD-5: /);
+    expect(notices[0]).toContain(
+      'revert PR 901 could not join the merge queue: GitHub said no'
+    );
+    run(entry);
+    expect(lines('act')).toHaveLength(1);
+  });
+});
+
+describe('run.sh open_revert', () => {
+  const cutFn = (name: string) =>
+    SCRIPT.slice(
+      SCRIPT.indexOf(`${name}() {`),
+      SCRIPT.indexOf('\n}\n', SCRIPT.indexOf(`${name}() {`)) + 3
+    );
+  const source = cutFn('open_revert');
+  requireTools('zsh', 'jq', 'git');
+  let root: string;
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+
+  // The identity app_session would give, and no config of the machine
+  const GIT_ENV = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'cdwr-bot',
+    GIT_AUTHOR_EMAIL: 'bot@example.com',
+    GIT_COMMITTER_NAME: 'cdwr-bot',
+    GIT_COMMITTER_EMAIL: 'bot@example.com',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1'
+  };
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, env: GIT_ENV, encoding: 'utf8' }).trim();
+  const commit = (repo: string, file: string, text: string, msg: string) => {
+    writeFileSync(join(repo, file), text);
+    git(repo, 'add', file);
+    git(repo, 'commit', '-q', '-m', msg);
+  };
+
+  let origin: string;
+  let repo: string;
+  let sha: string;
+  let before: string;
+  const BRANCH = () => `revert-cod-5-${sha.slice(0, 7)}`;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'open-revert-'));
+    origin = join(root, 'origin.git');
+    repo = join(root, 'repo');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin], {
+      env: GIT_ENV
+    });
+    execFileSync('git', ['clone', '-q', origin, repo], {
+      env: GIT_ENV,
+      stdio: 'ignore'
+    });
+    git(repo, 'switch', '-q', '-c', 'main');
+    for (const f of ['a.txt', 'b.txt', 'c.txt']) {
+      writeFileSync(join(repo, f), `${f} 0\n`);
+    }
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'initial');
+    git(repo, 'push', '-q', 'origin', 'main');
+    before = git(repo, 'rev-parse', 'HEAD^{tree}');
+    // The PR: two commits on main, the second is the merge commit
+    commit(repo, 'a.txt', 'a.txt 1\n', 'feat: a');
+    commit(repo, 'b.txt', 'b.txt 1\n', 'feat: b');
+    git(repo, 'push', '-q', 'origin', 'main');
+    sha = git(repo, 'rev-parse', 'HEAD');
+    writeFileSync(join(root, 'gh-commits'), '2\n');
+    writeFileSync(join(root, 'gh-files'), 'a.txt\nb.txt\n');
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const run = (entry: unknown = { pr: 754, mergeCommit: sha }) => {
+    writeFileSync(join(root, 'entry.json'), JSON.stringify(entry));
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; REPO="${repo}"`,
+      // The app's session has its own spec; here it succeeds, or fails while app-fail exists
+      'app_env() { [[ -f "$ROOT/app-fail" ]] && return 1; return 0; }',
+      'app_session() { return 0; }',
+      // gh answers the two reads of the PR and prints the new PR's url, logging every call
+      'gh() {',
+      '  print -r -- "$*" >> "$ROOT/gh-calls"',
+      '  case "$*" in',
+      '    "api repos/codeware-sthlm/cdwr/pulls/754 --jq .commits") cat "$ROOT/gh-commits" ;;',
+      '    "api --paginate repos/codeware-sthlm/cdwr/pulls/754/files?per_page=100 --jq "*) cat "$ROOT/gh-files" ;;',
+      '    "pr create "*) local a; for a in "$@"; do print -r -- "ARG: $a"; done > "$ROOT/gh-create"; print -r -- https://github.com/codeware-sthlm/cdwr/pull/901 ;;',
+      '    *) return 1 ;;',
+      '  esac',
+      '}',
+      source,
+      'open_revert COD-5 "$(cat "$ROOT/entry.json")"'
+    ].join('\n');
+    const res = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: GIT_ENV
+    });
+    return {
+      res,
+      record: JSON.parse(res.stdout.trim().split('\n').pop() ?? 'null') as {
+        sha: string;
+        pr: number | null;
+        branch: string;
+        oid: string | null;
+        files: string[];
+        at: string;
+        outcome: string;
+      }
+    };
+  };
+  const pushedBranches = () =>
+    git(
+      origin,
+      'for-each-ref',
+      '--format=%(refname:short)',
+      'refs/heads/revert-*'
+    );
+  const scratchGone = () => {
+    expect(existsSync(join(root, 'revert', sha.slice(0, 7)))).toBe(false);
+    expect(git(repo, 'worktree', 'list').split('\n')).toHaveLength(1);
+  };
+
+  it('opens one revert commit of the PR, pushes it and opens the PR as the app', () => {
+    const { record } = run();
+    expect(record).toMatchObject({
+      outcome: 'opened',
+      pr: 901,
+      branch: BRANCH(),
+      sha,
+      files: ['a.txt', 'b.txt']
+    });
+    const head = git(origin, 'rev-parse', `refs/heads/${BRANCH()}`);
+    expect(record.oid).toBe(head);
+    // One commit on top of main, whose tree is the one before the PR
+    expect(git(origin, 'rev-list', '--count', `main..${head}`)).toBe('1');
+    expect(git(origin, 'rev-parse', `${head}^`)).toBe(sha);
+    expect(git(origin, 'rev-parse', `${head}^{tree}`)).toBe(before);
+    expect(git(origin, 'log', '-1', '--format=%s', head)).toBe(
+      'revert(repo): undo pr 754, its deploy failed the health check'
+    );
+    scratchGone();
+  });
+
+  it('opens the PR from the pushed branch, naming the ticket and closing nothing', () => {
+    run();
+    const create = read('gh-create');
+    expect(create).toContain(`ARG: ${BRANCH()}`);
+    expect(create).toContain('ARG: --base\nARG: main');
+    expect(create).toContain('https://linear.app/codeware/issue/COD-5');
+    expect(create).not.toMatch(/closes/i);
+    expect(create).not.toContain('Closes');
+  });
+
+  it('refuses a PR whose files are not those of the commits before the merge commit', () => {
+    writeFileSync(join(root, 'gh-files'), 'a.txt\nc.txt\n');
+    const { record } = run();
+    expect(record.outcome).toBe(
+      "the commits before the merge commit are not the PR's"
+    );
+    expect(record.pr).toBeNull();
+    expect(record.oid).toBeNull();
+    expect(pushedBranches()).toBe('');
+    expect(read('gh-create')).toBe('');
+    scratchGone();
+  });
+
+  it('refuses a commit count that does not match the files', () => {
+    writeFileSync(join(root, 'gh-commits'), '1\n');
+    const { record } = run();
+    expect(record.pr).toBeNull();
+    expect(record.outcome).not.toBe('opened');
+    expect(pushedBranches()).toBe('');
+    scratchGone();
+  });
+
+  it('refuses a revert that does not apply cleanly, with nothing pushed', () => {
+    // A later commit on main edits a.txt again
+    commit(repo, 'a.txt', 'a.txt 2\n', 'feat: a again');
+    git(repo, 'push', '-q', 'origin', 'main');
+    const { record } = run();
+    expect(record.outcome).toBe('the revert does not apply cleanly');
+    expect(record.pr).toBeNull();
+    expect(pushedBranches()).toBe('');
+    expect(read('gh-create')).toBe('');
+    scratchGone();
+  });
+
+  it('refuses without a GitHub app, before any read', () => {
+    writeFileSync(join(root, 'app-fail'), '');
+    const { record } = run();
+    expect(record.outcome).toBe('no GitHub app');
+    expect(record.pr).toBeNull();
+    expect(read('gh-calls')).toBe('');
+    expect(pushedBranches()).toBe('');
+  });
+
+  it.each([
+    ['no merge commit', { pr: 754, mergeCommit: null }],
+    ['no PR', { pr: null, mergeCommit: 'a'.repeat(40) }]
+  ])('refuses an entry with %s', (_name, entry) => {
+    const { record } = run(entry);
+    expect(record.outcome).toBe('no merge commit or PR to revert');
+    expect(record.pr).toBeNull();
+    expect(read('gh-calls')).toBe('');
   });
 });
 

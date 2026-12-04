@@ -1300,6 +1300,172 @@ describe('merge_verdict', () => {
   });
 });
 
+// The watch's verdict on the revert PR it opened itself; it never looks at the ticket's comments
+describe('revert_verdict', () => {
+  const holds = run(
+    'hold_globs',
+    readFileSync(`${DIR}/hold-paths.txt`, 'utf8')
+  ) as unknown[];
+  const EMPTY = { holds: [], areas: [] };
+  const REVERT = {
+    sha: 'a'.repeat(40),
+    pr: 901,
+    branch: 'revert-cod-5-aaaaaaa',
+    oid: 'r1',
+    files: ['a.txt', 'b.txt'],
+    outcome: 'opened'
+  };
+  const filesNode = (...paths: string[]) => ({
+    pageInfo: { hasNextPage: false },
+    nodes: paths.map((path) => ({ path }))
+  });
+  const prNode = (over: Record<string, unknown> = {}) => ({
+    id: 'PR_rev1',
+    state: 'OPEN',
+    isDraft: false,
+    mergeable: 'MERGEABLE',
+    mergeQueueEntry: null,
+    headRefName: 'revert-cod-5-aaaaaaa',
+    headRefOid: 'r1',
+    commits: {
+      totalCount: 1,
+      nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }]
+    },
+    reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
+    files: filesNode('a.txt', 'b.txt'),
+    ...over
+  });
+  const verdict = (
+    pr: Record<string, unknown> = prNode(),
+    revert: unknown = REVERT,
+    hold: unknown = holds,
+    config: unknown = EMPTY,
+    rules: unknown = []
+  ) =>
+    run(
+      `revert_verdict(${JSON.stringify(revert)}; ${JSON.stringify(hold)}; ${JSON.stringify(rules)}; ${JSON.stringify(config)})`,
+      pr
+    ) as string;
+
+  it('is ok for the pushed head, naming the node and the oid', () => {
+    expect(verdict()).toBe('ok PR_rev1 r1');
+  });
+
+  it('is ok for a subset of the reverted files', () => {
+    expect(verdict(prNode({ files: filesNode('b.txt') }))).toBe(
+      'ok PR_rev1 r1'
+    );
+  });
+
+  it('passes the refusals of desk_verdict through', () => {
+    expect(verdict(prNode({ state: 'MERGED' }))).toBe('PR is merged');
+    expect(verdict(prNode({ mergeable: 'CONFLICTING' }))).toBe(
+      'conflicts with main'
+    );
+    expect(
+      verdict(
+        prNode({
+          commits: {
+            totalCount: 1,
+            nodes: [{ commit: { statusCheckRollup: { state: 'PENDING' } } }]
+          }
+        })
+      )
+    ).toBe('checks pending');
+  });
+
+  it('refuses a revert that is not recorded', () => {
+    expect(verdict(prNode(), null)).toBe('no revert recorded');
+    expect(verdict(prNode(), { ...REVERT, pr: null })).toBe(
+      'no revert recorded'
+    );
+  });
+
+  it('refuses another head branch or head commit', () => {
+    expect(verdict(prNode({ headRefName: 'other' }))).toBe(
+      "the head branch is not the revert's"
+    );
+    expect(verdict(prNode({ headRefOid: 'r2' }))).toBe(
+      'the head is not the commit the watch pushed'
+    );
+  });
+
+  it('refuses a PR with more than the revert commit', () => {
+    expect(
+      verdict(
+        prNode({
+          commits: {
+            totalCount: 2,
+            nodes: [{ commit: { statusCheckRollup: { state: 'SUCCESS' } } }]
+          }
+        })
+      )
+    ).toBe('the PR has more than the revert commit');
+  });
+
+  it("refuses a person's requested changes", () => {
+    expect(
+      verdict(
+        prNode({
+          latestReviews: {
+            nodes: [
+              { state: 'CHANGES_REQUESTED', author: { __typename: 'User' } }
+            ]
+          }
+        })
+      )
+    ).toBe('a review requested changes');
+  });
+
+  it('refuses files that are not read, too many, or none', () => {
+    expect(verdict(prNode({ files: null }))).toBe(
+      "the PR's files were not read"
+    );
+    expect(
+      verdict(
+        prNode({
+          files: { ...filesNode('a.txt'), pageInfo: { hasNextPage: true } }
+        })
+      )
+    ).toBe('too many changed files to check them all');
+    expect(verdict(prNode({ files: filesNode() }))).toBe(
+      'no changed files read'
+    );
+  });
+
+  it("refuses a file that is not among the reverted merge's", () => {
+    expect(verdict(prNode({ files: filesNode('a.txt', 'c.txt') }))).toBe(
+      "a file is not among the reverted merge's"
+    );
+  });
+
+  it('refuses while the hold list or the guard config is not read', () => {
+    expect(verdict(prNode(), REVERT, null)).toBe('the hold list was not read');
+    expect(verdict(prNode(), REVERT, holds, null)).toBe(
+      'the guard config was not read'
+    );
+    expect(verdict(prNode(), REVERT, [])).toBe('the hold list is empty');
+  });
+
+  it('holds on a desk hold that matches a file, without the Merge prefix', () => {
+    expect(
+      verdict(prNode(), REVERT, holds, {
+        holds: [{ glob: 'a.txt', reason: 'mine' }],
+        areas: []
+      })
+    ).toBe('a.txt matches a.txt (desk: mine)');
+  });
+
+  it("holds on a file of the hold list's own", () => {
+    const path = 'apps/cms/src/migrations/x.ts';
+    expect(
+      verdict(prNode({ files: filesNode(path) }), { ...REVERT, files: [path] })
+    ).toBe(
+      `${path} matches apps/cms/src/migrations/** (one-way on tenant data)`
+    );
+  });
+});
+
 // The scheduler's verdict on a desk command, from the PR it just read; desk_pr_check prints it
 describe('guard.jq desk_verdict', () => {
   const verdict = (

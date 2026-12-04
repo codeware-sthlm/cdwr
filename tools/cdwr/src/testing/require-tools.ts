@@ -2,11 +2,12 @@ import { spawnSync } from 'node:child_process';
 
 import { beforeAll } from 'vitest';
 
-export type Tool = 'zsh' | 'jq';
+export type Tool = 'zsh' | 'jq' | 'git';
 
 const PROBE: Record<Tool, string[]> = {
   zsh: ['-c', 'true'],
-  jq: ['--version']
+  jq: ['--version'],
+  git: ['--version']
 };
 
 // Probed once per worker, however many suites ask

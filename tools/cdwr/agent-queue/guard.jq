@@ -398,6 +398,35 @@ def merge_verdict($node; $holds; $rules; $caps; $config):
         else $r end
     end;
 
+# The watch's verdict on merging a revert PR it opened itself (run.sh open_revert), from the
+# pullRequest node it just read and the watch entry's revert record: `ok <node id> <head oid>`, or
+# why not. The ticket's checks (PR-ready comment, Ask me, Håkan's comments) don't apply: the PR only
+# undoes a merge the watch made, so it must be the one commit the watch pushed, on its branch, with
+# files among those it recorded, on no hold path of the file or the desk.
+def revert_verdict($revert; $holds; $rules; $config):
+  desk_verdict("merge"; $rules) as $d
+  | (if $holds == null then null else guard_overlay($holds; $config) end) as $o
+  | ([ (.files.nodes // [])[] | .path | select(type == "string") ]) as $files
+  | if ($d | startswith("ok ") | not) then $d
+    elif ($revert | type) != "object" or ($revert.pr // null) == null then "no revert recorded"
+    elif .headRefName != $revert.branch then "the head branch is not the revert's"
+    elif .headRefOid != $revert.oid then "the head is not the commit the watch pushed"
+    elif .commits.totalCount != 1 then "the PR has more than the revert commit"
+    elif .reviewDecision == "CHANGES_REQUESTED"
+         or any((.latestReviews.nodes // [])[]; .state == "CHANGES_REQUESTED" and .author.__typename == "User")
+      then "a review requested changes"
+    elif .files == null then "the PR's files were not read"
+    elif .files.pageInfo.hasNextPage == true then "too many changed files to check them all"
+    elif ($files | length) == 0 then "no changed files read"
+    elif any($files[]; . as $f | ($revert.files // []) | index([$f]) == null)
+      then "a file is not among the reverted merge's"
+    elif $o == null then "the hold list was not read"
+    elif $o.error != null then $o.error
+    elif ($o.holds | length) == 0 then "the hold list is empty"
+    elif (hold_matches($files; $o.holds) | length) > 0
+      then merge_line(hold_matches($files; $o.holds)) | sub("^Merge: held: "; "")
+    else $d end;
+
 # --- The hold list and main's ruleset ---
 
 # The globs of the parsed hold list, sorted and unique: the kernel and the product-security paths
