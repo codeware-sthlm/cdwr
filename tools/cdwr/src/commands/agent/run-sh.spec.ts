@@ -4256,7 +4256,8 @@ describe('run.sh deploy_followup', () => {
         state: 'ok',
         failed: [],
         reason: null,
-        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/)
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        tries: 1
       });
       expect(entry.deploy.state).toBe('success');
     });

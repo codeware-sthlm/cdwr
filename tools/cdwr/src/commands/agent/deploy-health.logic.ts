@@ -30,24 +30,22 @@ export const appsOnSha = (
   sha: string
 ): AppsOnSha => {
   const unread = apps.filter((app) => !app.machines.ok).map((a) => a.name);
-  if (unread.length > 0) {
+  const on = apps
+    .filter(
+      (app) =>
+        app.machines.ok &&
+        app.machines.value.some((m) => runsSha(m.config?.env?.['GIT_SHA'], sha))
+    )
+    .map((app) => app.name);
+  // An unreadable app the commit never reached doesn't stop the apps it did; with none found,
+  // an unreadable one may be on it, so nothing is decided
+  if (on.length === 0 && unread.length > 0) {
     return {
       ok: false,
       reason: `machines not read: ${unread.join(', ')}`
     };
   }
-  return {
-    ok: true,
-    apps: apps
-      .filter(
-        (app) =>
-          app.machines.ok &&
-          app.machines.value.some((m) =>
-            runsSha(m.config?.env?.['GIT_SHA'], sha)
-          )
-      )
-      .map((app) => app.name)
-  };
+  return { ok: true, apps: on };
 };
 
 export type Probed = {
