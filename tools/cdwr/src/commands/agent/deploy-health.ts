@@ -32,6 +32,9 @@ import {
 
 const CHECKS = ['health', 'sentry'] as const;
 
+/** Sentry's page maximum; each tick reads the newest, so only more than 100 new in one tick go untold */
+const ISSUE_LIMIT = 100;
+
 const ReleasesSchema = z.array(z.object({ version: z.string() }));
 const IssuesSchema = z.array(
   z.object({ shortId: z.string(), level: z.string(), permalink: z.string() })
@@ -105,7 +108,9 @@ async function checkSentry(
               'query',
               `is:unresolved level:[error,fatal] firstRelease:"${version}"`
             ],
-            ['limit', '25']
+            // Newest first: what a tick hasn't told yet sorts to the top of the page
+            ['sort', 'new'],
+            ['limit', String(ISSUE_LIMIT)]
           ],
           IssuesSchema
         );
