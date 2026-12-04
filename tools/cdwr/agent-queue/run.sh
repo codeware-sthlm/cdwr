@@ -1404,8 +1404,8 @@ page_check() {
 read_deploy() {
   setopt local_options no_err_exit
   local entry="$1" id="${2:-}" sha runs allruns newest rid jobs job notes="$HOME_DIR/watch-notes.jsonl" state recheck=false
-  # A settled failure, unknown or skipped is read again (deploy_recheck), since a re-run or a
-  # redeploy of the merge commit may have gone green since
+  # A settled failure or unknown is read again (deploy_recheck), since a re-run of the merge
+  # commit's push run may have gone green since
   if ! jq -e '(.autoMerge.tries // 0) >= 1 and .state == "merged" and .mergeCommit != null
     and ((.deploy.state // "pending") == "pending")' >/dev/null 2>&1 <<<"$entry"; then
     watch -e --argjson now "$(date +%s)" 'include "watch"; include "guard"; deploy_recheck($now)' >/dev/null 2>&1 <<<"$entry" || return 0
@@ -1421,7 +1421,8 @@ read_deploy() {
     newest="$(jq -c '[.workflow_runs[]?] | sort_by(.created_at // "") | last' <<<"$runs" 2>/dev/null)" ||
     { note "warn: watch: unreadable workflow runs for $sha ($id)"; deploy_warn "$id"; return 0; }
   : > "$notes"
-  if [[ "$(jq -r '.status == "completed" and .conclusion == "success"' <<<"$newest")" == true ]]; then
+  # A cancelled run's annotations tell a timeout from a newer merge's cancel
+  if [[ "$(jq -r '.status == "completed" and (.conclusion | IN("success", "cancelled"))' <<<"$newest")" == true ]]; then
     rid="$(jq -r '.id' <<<"$newest")"
     jobs="$(gh_read gh api "repos/codeware-sthlm/cdwr/actions/runs/$rid/jobs?per_page=100" 2>/dev/null)" ||
       { rm -f "$notes"; note "warn: watch: could not read the deploy jobs of $sha ($id)"; deploy_warn "$id"; return 0; }

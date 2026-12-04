@@ -9490,6 +9490,21 @@ describe('deploy after a self-merge', () => {
       expect(state([completed('cancelled')])).toBe('superseded');
     });
 
+    it('cancelled by timeout-minutes is failure', () => {
+      expect(
+        state(
+          [completed('cancelled')],
+          [
+            {
+              annotation_level: 'failure',
+              message:
+                'The job running on runner GitHub Actions 2 has exceeded the maximum execution time of 30 minutes.'
+            }
+          ]
+        )
+      ).toBe('failure');
+    });
+
     it.each(['failure', 'timed_out'])('%s is failure', (conclusion) => {
       expect(state([completed(conclusion)])).toBe('failure');
     });

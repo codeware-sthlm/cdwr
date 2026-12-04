@@ -741,13 +741,16 @@ def review_feedback_detail($watch):
 # The settled outcome of the production deploy after a self-merge, from the Fly Deployment push
 # runs for the merge commit and the annotations of that run's jobs: success, failure, skipped (the
 # deploy guard's "is older than" warning, COD-845), superseded (cancelled: the push concurrency
-# group cancels a pending run when a newer merge queues, and that run deploys this code too), else
+# group cancels a pending run when a newer merge queues, and that run deploys this code too; a job
+# cut off by timeout-minutes is cancelled too, and its annotation makes it a failure), else
 # pending, or unknown 3 hours after the merge
 def deploy_state($runs; $notes; $mergedAt; $now):
   ([ ($runs.workflow_runs // [])[] ] | sort_by(.created_at // "") | last) as $r
   | if $r == null or $r.status != "completed" then
       (if $mergedAt != null and ($now - ($mergedAt | epoch)) > 10800 then "unknown" else "pending" end)
-    elif $r.conclusion == "cancelled" then "superseded"
+    elif $r.conclusion == "cancelled" then
+      (if any(($notes // [])[]; (.message // "") | test("exceeded the maximum execution time"))
+       then "failure" else "superseded" end)
     elif ($r.conclusion // "") | IN("failure", "timed_out", "startup_failure") then "failure"
     elif any(($notes // [])[]; (.annotation_level // "") == "warning" and ((.message // "") | test("is older than")))
       then "skipped"
