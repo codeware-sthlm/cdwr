@@ -179,6 +179,28 @@ describe('deployConfig', () => {
   });
 });
 
+describe('an empty secret', () => {
+  it('is left out, since the deploy skips it, and warned about', () => {
+    const result = deployConfig(
+      [
+        folder([
+          secret('DEPLOY_ENABLED', 'true', PATH),
+          secret('PAYLOAD_API_KEY', '', PATH),
+          secret('EMPTY_ENV', '', PATH, true)
+        ])
+      ],
+      'moon',
+      'cms'
+    );
+    expect(result.deployed && result.rows.map((r) => r.key)).toEqual([
+      'EMPTY_ENV'
+    ]);
+    expect(result.deployed && result.warnings).toEqual([
+      expect.stringContaining('PAYLOAD_API_KEY from app folder is empty')
+    ]);
+  });
+});
+
 describe('turnstileWarnings', () => {
   const row = (
     key: string,

@@ -73,7 +73,7 @@ export const deployConfig = (
     return from === undefined || from === path ? APP_FOLDER : from;
   };
 
-  const rows = (['env', 'secret'] as const)
+  const all = (['env', 'secret'] as const)
     .flatMap((kind) =>
       Object.entries(
         (kind === 'env' ? deployment.env : deployment.secrets) ?? {}
@@ -86,8 +86,21 @@ export const deployConfig = (
     )
     .sort((a, b) => a.key.localeCompare(b.key) || a.kind.localeCompare(b.kind));
 
-  // Only the cms has Turnstile forms
-  const warnings = app === 'cms' ? turnstileWarnings(rows) : [];
+  // Fly's deploy refuses to blank a secret, so an empty one is never pushed
+  const unpushed = (row: DeployConfigRow) =>
+    row.kind === 'secret' && row.value === '';
+  const rows = all.filter((row) => !unpushed(row));
+
+  const warnings = [
+    ...all
+      .filter(unpushed)
+      .map(
+        ({ key, source }) =>
+          `${key} from ${source} is empty: the deploy skips it, and a value already on Fly stays`
+      ),
+    // Only the cms has Turnstile forms
+    ...(app === 'cms' ? turnstileWarnings(rows) : [])
+  ];
   return { deployed: true, rows, warnings };
 };
 
