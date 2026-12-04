@@ -388,8 +388,9 @@ describe('run.sh', () => {
   });
 });
 
-// Linear closes a ticket as Done, Canceled or Duplicate: a state filter that names one must name
-// all three. The single place to update when a state type is added.
+// Linear closes a ticket as Done, Canceled or Duplicate: a state filter that names canceled must
+// name duplicate too. The shell queries' one check; watch.jq has `closed_types`, the desk
+// `CLOSED_STATES`.
 describe('Linear state type filters', () => {
   const QUEUE_DIR = fileURLToPath(
     new URL('../../../agent-queue', import.meta.url)

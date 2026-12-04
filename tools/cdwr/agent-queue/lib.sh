@@ -315,7 +315,8 @@ query {
     completedAt: { gt: "-P14D" }
     comments: { some: { body: { startsWith: "**Agent: PR ready**" } } }
   }) { ...queued }
-  # Canceled and duplicate tickets still carrying an agent label, for the audit (watch.jq `audit`)
+  # Canceled and duplicate tickets still carrying an agent label, for the audit (watch.jq `audit`);
+  # the alias keeps its name
   canceled: issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
     labels: { some: { name: { startsWith: "agent:" } } }
@@ -421,7 +422,7 @@ linear_via_proxy() {
   print -r -- "$body"
 }
 
-# attended_nodes: appends the merged and canceled tickets and the open sub-issues not already there to
+# attended_nodes: appends the merged, canceled and duplicate tickets and the open sub-issues not already there to
 # .data.issues.nodes, keeping Linear's order, so every reader of the attended response sees one list. A filter-level `or` would be one field, but Linear widens a
 # nested `or` to the whole team.
 attended_nodes() {
