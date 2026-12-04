@@ -545,9 +545,22 @@ def other_repo:
 def blockers:
   [ (.inverseRelations.nodes // [])[] | select(.type == "blocks") | .issue ];
 
-# The blockers not Done or Canceled; one that can't be read counts as open
+# The state types Linear closes a ticket with: Done, Canceled and Duplicate. Only `completed` is
+# Done; a closed ticket is not a merged one
+def closed_types: ["completed", "canceled", "duplicate"];
+
+# True for a closed ticket; one whose state can't be read counts as open
+def is_closed: (.state.type // "") | IN(closed_types[]);
+
+def is_open: is_closed | not;
+
+# The name a comment gives a closed ticket's state
+def state_word:
+  { completed: "Done", canceled: "Canceled", duplicate: "Duplicate" }[.state.type // ""] // "closed";
+
+# The blockers not Done, Canceled or Duplicate; one that can't be read counts as open
 def open_blockers:
-  [ blockers[] | select((.state.type // "") | IN("completed", "canceled") | not) ];
+  [ blockers[] | select(is_open) ];
 
 # True when an open issue blocks this one
 def blocked: open_blockers | length > 0;
@@ -567,8 +580,6 @@ def labelled_by_queue: any((.comments.nodes // [])[]; agent_kind("**Agent: label
 def plan_unstarted:
   status_rows as $r
   | ($r | length) > 0 and all($r[]; .status | test("^planned\\b"; "i"));
-
-def is_open: .state.type != "completed" and .state.type != "canceled";
 
 # The newest history entry that adds the label $name, or null. Linear lists history newest first,
 # so the first page holds it
@@ -649,12 +660,12 @@ def split_ready:
   blockers as $b
   | .parent != null
     # A closed parent is an abandoned split
-    and (.parent.state.type // "" | IN("completed", "canceled") | not)
+    and (.parent | is_open)
     and (.state.type | IN("backlog", "unstarted", "triage"))
     and (other_repo | not)
     # A blocker set cut short could hide one still open: not listed rather than wrongly listed
     and (.inverseRelations.pageInfo.hasNextPage // false | not)
-    and all($b[]; .state.type == "completed" or .state.type == "canceled")
+    and all($b[]; is_closed)
     and (if ($b | length) > 0
          then any($b[]; agent_label != null)
          # Parts are made right around the approval; a follow-up filed later is not part of it
@@ -971,8 +982,8 @@ def queue_order:
 
 # True for an open parent whose agent split finished: this team and repo, no agent label of its
 # own (a split clears it, so one there means a session, a question or new work holds it), a
-# complete page of sub-issues all Done or Canceled, at least one Done and at least one agent work.
-# A split whose sub-issues were all canceled stays for Håkan.
+# complete page of sub-issues all Done, Canceled or Duplicate, at least one Done and at least one
+# agent work. A split whose sub-issues were all canceled or duplicates stays for Håkan.
 def parent_to_close:
   (.children.nodes // []) as $c
   | is_open
@@ -982,7 +993,7 @@ def parent_to_close:
     and ($c | length) > 0
     # A page cut short could hide a sub-issue still open
     and (.children.pageInfo.hasNextPage // false | not)
-    and all($c[]; .state.type | IN("completed", "canceled"))
+    and all($c[]; is_closed)
     and any($c[]; .state.type == "completed")
     and any($c[]; agent_label != null);
 
@@ -994,7 +1005,7 @@ def close_comment:
   "**Agent: closed** all sub-issues are closed: "
   + ([ .children.nodes
        | sort_by(.identifier | id_num)[]
-       | "\(.identifier) (\(if .state.type == "completed" then "Done" else "Canceled" end))" ]
+       | "\(.identifier) (\(state_word))" ]
      | join(", "))
   + ".";
 
@@ -1024,7 +1035,7 @@ def label_comment:
   else
     "**Agent: labelled ready** every blocker is closed: "
     + ([ blockers | sort_by(.identifier | id_num)[]
-         | "\(.identifier) (\(if .state.type == "completed" then "Done" else "Canceled" end))" ]
+         | "\(.identifier) (\(state_word))" ]
        | join(", "))
     + "."
   end;
@@ -1106,8 +1117,8 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
      + ($unc | map(select(.idle != null and .idle >= 1800)
                    | { ticket: .identifier, reason: "take over",
                        detail: "no claim line, \((.idle / 60 | floor)) min" }))) as $stale
-  # A canceled ticket is read for the audit only: it holds nothing
-  | ([ $allC[] | select(.claim != null and .state.type != "canceled") | { key: .identifier, value: .claim.id } ]
+  # A canceled or duplicate ticket is read for the audit only: it holds nothing
+  | ([ $allC[] | select(.claim != null and (.state.type | IN("canceled", "duplicate") | not)) | { key: .identifier, value: .claim.id } ]
      | from_entries) as $holders
   # A stale parked ticket is taken over, not listed twice
   | ($stale | map(.ticket)) as $staleIds
@@ -1387,7 +1398,8 @@ def ticket_gaps($now; $watch):
              and (handoffs | length) == 0 and (deploy_hold($now; $watch) | not)
         then "is Done with agent:review and no hand-offs left"
         else null end)
-     elif $type == "canceled" and ($labels | length) > 0 then "is Canceled but still \($labels | join(", "))"
+     elif ($type | IN("canceled", "duplicate")) and ($labels | length) > 0
+     then "is \(state_word) but still \($labels | join(", "))"
      else null end) as $closed
   | [ if $lab == "agent:needs-input" and $open and answered and blocked and plan_unstarted
       then gap($t; "held"; "\($t) is answered but its plan waits on \($open_names)";
@@ -1537,7 +1549,7 @@ def candidate_gaps($now; $by; $tables):
          # The parent's own read holds only its first 25 children; the wide read holds them all
          | select(any($kids[]; .identifier == $c) or $by[$c].parent.identifier == $t)
          | ((($by[$c] // ($kids[] | select(.identifier == $c))).state.type) // "") as $ct
-         | select(($ct == "completed" and ($r.status | cell_open)) or (($ct | IN("completed", "canceled") | not) and $ct != "" and ($r.status | cell_done)))
+         | select(($ct == "completed" and ($r.status | cell_open)) or (($ct | IN(closed_types[]) | not) and $ct != "" and ($r.status | cell_done)))
          | { id: $c, text: $r.text } ]) as $stale
       | if ($stale | length) > 0
         then gap($t; "parent-status-stale";
