@@ -151,7 +151,9 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    hand-offs, the PR watch and the Desk. A ticket that `pnpm cdwr agent status` lists under
    `deploy hold` keeps it too: it merged on its own and the watch is still reading its production
    deploy, or that deploy failed, was skipped or never settled (the `self-merge-deploy` gap in the
-   audit). Clearing the label would drop it from the watch; Håkan clears it once he has looked.
+   audit). Clearing the label would drop it from the watch; Håkan clears it once he has looked. A failed
+   or never-settled deploy clears itself if a re-run of the merge commit's push run goes green
+   within 7 days of the merge: the watch reads it again every 10 minutes (`deploy_recheck`).
    Leave every other label. Then close each parent ticket whose sub-issues are all Done, Canceled or Duplicate, at least one Done: set it
    Done and post `**Agent: closed**` naming the sub-issues. Linear's own
    parent auto-close stays off, so nothing else closes it.
