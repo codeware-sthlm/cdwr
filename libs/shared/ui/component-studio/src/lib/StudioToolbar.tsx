@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import type { StudioCopy } from './copy';
 import { type CommandId, type MenuModel, shortcutLabel } from './menu';
 
 type Props = {
@@ -20,8 +21,9 @@ type Props = {
   groups: readonly MenuModel[];
   onRun: (id: CommandId) => void;
   /** The side panel's toggle, at the far end; absent without a panel */
-  panel: { open: boolean; title: string } | null;
+  panel: { open: boolean } | null;
   fullscreen: boolean;
+  copy: StudioCopy;
 };
 
 /** One entry per command; a command without an icon does not compile */
@@ -35,14 +37,15 @@ const icons = {
 } as const satisfies Record<CommandId, LucideIcon>;
 
 /** What a button does, said in full where its label is short */
-const hints = {
-  format: 'Format the source with Prettier',
-  import: 'Add an import from React, the site kit or a bundled package',
-  check: 'Build the unsaved source and show what is wrong, without saving',
-  sync: 'Fill the Inputs list from the props the code takes',
-  togglePanel: 'Show or hide the inputs panel',
-  fullscreen: 'Fill the window with the editor'
-} as const satisfies Record<CommandId, string>;
+const hints = (copy: StudioCopy) =>
+  ({
+    format: copy.hintFormat,
+    import: copy.hintImport,
+    check: copy.hintCheck,
+    sync: copy.hintSync,
+    togglePanel: copy.hintTogglePanel,
+    fullscreen: copy.hintFullscreen
+  }) as const satisfies Record<CommandId, string>;
 
 /** Whether the keys read as a Mac's; false until mounted, so server and client agree */
 const useIsMac = (): boolean => {
@@ -57,12 +60,19 @@ const useIsMac = (): boolean => {
  * The header of the editor: the actions as one row of joined buttons, and
  * the side panel's and full screen's toggles at the far end.
  */
-export const StudioToolbar = ({ groups, onRun, panel, fullscreen }: Props) => {
+export const StudioToolbar = ({
+  groups,
+  onRun,
+  panel,
+  fullscreen,
+  copy
+}: Props) => {
   const mac = useIsMac();
+  const hint = hints(copy);
 
   return (
     <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 border-b px-2 py-1.5">
-      <ButtonGroup aria-label="Actions">
+      <ButtonGroup aria-label={copy.toolbarLabel}>
         {groups
           .flatMap(({ entries }) => entries)
           .map((entry) => {
@@ -75,7 +85,7 @@ export const StudioToolbar = ({ groups, onRun, panel, fullscreen }: Props) => {
                 size="sm"
                 disabled={entry.disabled}
                 title={[
-                  hints[entry.id],
+                  hint[entry.id],
                   entry.shortcut && `(${shortcutLabel(entry.shortcut, mac)})`
                 ]
                   .filter(Boolean)
@@ -95,8 +105,8 @@ export const StudioToolbar = ({ groups, onRun, panel, fullscreen }: Props) => {
             variant={panel.open ? 'secondary' : 'ghost'}
             size="icon-sm"
             aria-pressed={panel.open}
-            aria-label={`${panel.open ? 'Hide' : 'Show'} ${panel.title.toLowerCase()} panel`}
-            title={`${panel.open ? 'Hide' : 'Show'} ${panel.title.toLowerCase()}`}
+            aria-label={panel.open ? copy.hidePanel : copy.showPanel}
+            title={panel.open ? copy.hidePanelHint : copy.showPanelHint}
             onClick={() => onRun('togglePanel')}
           >
             {panel.open ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
@@ -107,8 +117,8 @@ export const StudioToolbar = ({ groups, onRun, panel, fullscreen }: Props) => {
           variant={fullscreen ? 'secondary' : 'ghost'}
           size="icon-sm"
           aria-pressed={fullscreen}
-          aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
-          title={fullscreen ? 'Exit full screen (Esc)' : hints.fullscreen}
+          aria-label={fullscreen ? copy.exitFullscreen : copy.fullscreen}
+          title={fullscreen ? copy.hintExitFullscreen : hint.fullscreen}
           onClick={() => onRun('fullscreen')}
         >
           {fullscreen ? <Minimize2Icon /> : <Maximize2Icon />}

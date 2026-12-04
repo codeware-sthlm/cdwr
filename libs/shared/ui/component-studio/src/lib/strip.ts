@@ -11,6 +11,7 @@ import {
   shouldPoll,
   showsDiagnostics
 } from './build-state';
+import { type StudioCopy, defaultStudioCopy, formatSeconds } from './copy';
 import {
   type ActionResult,
   type Described,
@@ -22,24 +23,27 @@ type BadgeVariant = NonNullable<ComponentProps<typeof Badge>['variant']>;
 
 type BadgeSpec = { label: string; variant: BadgeVariant; tone: Tone };
 
-const STATUS_BADGES = {
-  pending: { label: 'Pending', variant: 'muted', tone: 'muted' },
-  building: { label: 'Building', variant: 'muted', tone: 'muted' },
-  ready: { label: 'Ready', variant: 'success', tone: 'ok' },
-  failed: { label: 'Failed', variant: 'destructive', tone: 'error' }
-} as const satisfies Record<BuildStatus, BadgeSpec>;
+const statusBadges = (copy: StudioCopy) =>
+  ({
+    pending: { label: copy.badgePending, variant: 'muted', tone: 'muted' },
+    building: { label: copy.badgeBuilding, variant: 'muted', tone: 'muted' },
+    ready: { label: copy.badgeReady, variant: 'success', tone: 'ok' },
+    failed: { label: copy.badgeFailed, variant: 'destructive', tone: 'error' }
+  }) as const satisfies Record<BuildStatus, BadgeSpec>;
 
-const WARNING_BADGE = {
-  label: 'Ready with warnings',
-  variant: 'warning',
-  tone: 'warn'
-} as const satisfies BadgeSpec;
+const warningBadge = (copy: StudioCopy) =>
+  ({
+    label: copy.badgeReadyWithWarnings,
+    variant: 'warning',
+    tone: 'warn'
+  }) as const satisfies BadgeSpec;
 
-const NOT_BUILT_BADGE = {
-  label: 'Not built',
-  variant: 'muted',
-  tone: 'muted'
-} as const satisfies BadgeSpec;
+const notBuiltBadge = (copy: StudioCopy) =>
+  ({
+    label: copy.badgeNotBuilt,
+    variant: 'muted',
+    tone: 'muted'
+  }) as const satisfies BadgeSpec;
 
 /** Worst last, so a strip takes the tone of its most serious part */
 const TONE_ORDER = [
@@ -56,24 +60,33 @@ export const worstTone = (tones: readonly Tone[]): Tone =>
     'muted'
   );
 
-export const buildBadge = (build: StudioBuild | null): BadgeSpec => {
+export const buildBadge = (
+  build: StudioBuild | null,
+  copy: StudioCopy = defaultStudioCopy
+): BadgeSpec => {
   if (!build) {
-    return NOT_BUILT_BADGE;
+    return notBuiltBadge(copy);
   }
   return isBuiltWithWarnings(build)
-    ? WARNING_BADGE
-    : STATUS_BADGES[build.status];
+    ? warningBadge(copy)
+    : statusBadges(copy)[build.status];
 };
 
 export const shortHash = (hash: string | null): string | null =>
   hash ? hash.slice(0, 8) : null;
 
-/** Local, readable, English; the stored value when it is not a date */
-export const formatBuiltAt = (iso: string): string => {
+/** Local and readable, in the copy's locale; the stored value when it is not a date */
+export const formatBuiltAt = (
+  iso: string,
+  copy: StudioCopy = defaultStudioCopy
+): string => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? iso
-    : date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    : date.toLocaleString(copy.locale, {
+        dateStyle: 'medium',
+        timeStyle: 'short'
+      });
 };
 
 const AGO_UNITS = [
@@ -85,7 +98,11 @@ const AGO_UNITS = [
 ] as const satisfies ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]>;
 
 /** `5 months ago`; `just now` under a minute; null when it is not a date */
-export const formatAgo = (iso: string, now: number): string | null => {
+export const formatAgo = (
+  iso: string,
+  now: number,
+  copy: StudioCopy = defaultStudioCopy
+): string | null => {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) {
     return null;
@@ -93,51 +110,55 @@ export const formatAgo = (iso: string, now: number): string | null => {
   const seconds = Math.max(0, Math.round((now - then) / 1000));
   const unit = AGO_UNITS.find(([, size]) => seconds >= size);
   return unit
-    ? new Intl.RelativeTimeFormat('en', { numeric: 'always' }).format(
+    ? new Intl.RelativeTimeFormat(copy.locale, { numeric: 'always' }).format(
         -Math.floor(seconds / unit[1]),
         unit[0]
       )
-    : 'just now';
+    : copy.justNow;
 };
 
-const formatSeconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-
 /** The build in one line, for the row that is always there */
-export const buildSummary = (build: StudioBuild | null): string => {
+export const buildSummary = (
+  build: StudioBuild | null,
+  copy: StudioCopy = defaultStudioCopy
+): string => {
   if (!build) {
-    return 'Not built yet. Saving starts a build.';
+    return copy.summaryNotBuilt;
   }
   switch (build.status) {
     case 'pending':
-      return build.stale
-        ? 'Still queued; the build may have stalled.'
-        : 'Queued, waiting for the build to start.';
+      return build.stale ? copy.summaryPendingStale : copy.summaryPending;
     case 'building':
-      return build.stale
-        ? 'Still building; the build may have stalled.'
-        : 'Building…';
+      return build.stale ? copy.summaryBuildingStale : copy.summaryBuilding;
     case 'ready':
       return isBuiltWithWarnings(build)
-        ? 'The site serves this build, which has warnings.'
-        : 'The site serves this build.';
+        ? copy.summaryReadyWithWarnings
+        : copy.summaryReady;
     case 'failed':
       return `${
         isServingPrevious(build)
-          ? 'The previous bundle is still served.'
-          : 'There is no earlier bundle to serve.'
+          ? copy.summaryFailedServingPrevious
+          : copy.summaryFailedNoPrevious
       } ${
         isTransientFailure(build.diagnostics)
-          ? 'The build could not run; it is tried again every ten minutes.'
-          : 'The source needs a fix before it builds.'
+          ? copy.summaryFailedTransient
+          : copy.summaryFailedNeedsFix
       }`;
   }
 };
 
 /** Which step the job reached and how long it took, when known */
-export const buildMeta = (build: StudioBuild | null): string | null => {
+export const buildMeta = (
+  build: StudioBuild | null,
+  copy: StudioCopy = defaultStudioCopy
+): string | null => {
   const parts = [
     build?.job?.step ?? null,
-    build?.job?.durationMs != null ? formatSeconds(build.job.durationMs) : null
+    build?.job?.durationMs != null
+      ? copy.duration({
+          seconds: formatSeconds(build.job.durationMs, copy.locale)
+        })
+      : null
   ].filter((part) => part !== null);
   return parts.length > 0 ? parts.join(' · ') : null;
 };
@@ -163,18 +184,19 @@ export type StripModel = {
 
 export const stripModel = (
   build: StudioBuild | null,
-  last: ActionResult | null
+  last: ActionResult | null,
+  copy: StudioCopy = defaultStudioCopy
 ): StripModel => {
-  const badge = buildBadge(build);
-  const action = last ? describeAction(last) : null;
+  const badge = buildBadge(build, copy);
+  const action = last ? describeAction(last, copy) : null;
   return {
     tone: worstTone([badge.tone, ...(action ? [action.tone] : [])]),
     badge,
-    summary: buildSummary(build),
+    summary: buildSummary(build, copy),
     inFlight: build ? shouldPoll(build.status) : false,
     builtAt: build?.status === 'ready' ? build.builtAt : null,
     hash: shortHash(build?.hash ?? null),
-    meta: buildMeta(build),
+    meta: buildMeta(build, copy),
     action,
     rebuildable: canRebuild(build),
     expand:

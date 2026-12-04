@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { defaultStudioCopy } from './copy';
 import {
   type ActionResult,
   countFindings,
@@ -149,6 +150,23 @@ describe('describeAction', () => {
       durationMs: 1040
     });
     expect(details).toEqual(['1 error, 0 warnings', 'Checked in 1.0 s']);
+  });
+});
+
+describe('describeAction with a copy', () => {
+  it('takes its text from the copy passed', () => {
+    const copy = {
+      ...defaultStudioCopy,
+      formatChanged: 'Formaterad',
+      importAdded: ({ label }: { label: string }) => `Import: ${label}`
+    };
+    expect(describeAction({ kind: 'format', changed: true }, copy).text).toBe(
+      'Formaterad'
+    );
+    expect(
+      describeAction({ kind: 'import', label: 'useState', added: true }, copy)
+        .text
+    ).toBe('Import: useState');
   });
 });
 

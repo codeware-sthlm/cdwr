@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { StudioBuild } from './build-state';
+import { defaultStudioCopy } from './copy';
 import {
   buildBadge,
   buildMeta,
@@ -78,6 +79,26 @@ describe('stripModel', () => {
 
   it('has no action before one is taken', () => {
     expect(stripModel(null, null).action).toBeNull();
+  });
+});
+
+describe('strip with a copy', () => {
+  const copy = {
+    ...defaultStudioCopy,
+    badgeReady: 'Klar',
+    summaryReady: 'Webbplatsen visar bygget.',
+    justNow: 'nyss'
+  };
+
+  it('takes the badge and the summary from the copy passed', () => {
+    const model = stripModel(build(), null, copy);
+    expect(model.badge.label).toBe('Klar');
+    expect(model.summary).toBe('Webbplatsen visar bygget.');
+  });
+
+  it('words a recent time from the copy passed', () => {
+    const now = Date.parse('2026-10-02T12:00:00Z');
+    expect(formatAgo('2026-10-02T11:59:40Z', now, copy)).toBe('nyss');
   });
 });
 

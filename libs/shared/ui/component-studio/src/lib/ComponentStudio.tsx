@@ -15,6 +15,7 @@ import {
 
 import type { StudioBuild } from './build-state';
 import type { ImportCatalog } from './catalog';
+import { type StudioCopy, defaultStudioCopy } from './copy';
 import type { EditorTypes } from './editor-types';
 import { ImportPicker } from './ImportPicker';
 import { boundCommands, buildMenus } from './menu';
@@ -40,7 +41,8 @@ export type ComponentStudioProps = StudioHandlers & {
    */
   loadTypes?: () => Promise<EditorTypes | null>;
   sidePanel?: ReactNode;
-  sidePanelTitle?: string;
+  /** Every text the studio shows; English when left out */
+  copy?: StudioCopy;
   /** Added to the panel, e.g. to widen it */
   panelClassName?: string;
   defaultPanelOpen?: boolean;
@@ -72,7 +74,7 @@ export const ComponentStudio = ({
   catalog,
   loadTypes,
   sidePanel,
-  sidePanelTitle = 'Inputs',
+  copy = defaultStudioCopy,
   panelClassName,
   defaultPanelOpen = true,
   defaultFullscreen = false,
@@ -93,6 +95,7 @@ export const ComponentStudio = ({
     onRebuild,
     readOnly,
     build,
+    copy,
     openPicker: useCallback(() => setPickerOpen(true), []),
     togglePanel: useCallback(() => {
       if (hasPanel) {
@@ -185,17 +188,20 @@ export const ComponentStudio = ({
 
   const model = stripModel(
     build,
-    studio.busy ? { kind: 'busy', task: studio.busy } : studio.last
+    studio.busy ? { kind: 'busy', task: studio.busy } : studio.last,
+    copy
   );
-  const menus = buildMenus({
-    busy: studio.busy,
-    readOnly,
-    canSync: onSyncInputs !== undefined,
-    hasPanel,
-    panelOpen,
-    panelTitle: sidePanelTitle,
-    fullscreen
-  });
+  const menus = buildMenus(
+    {
+      busy: studio.busy,
+      readOnly,
+      canSync: onSyncInputs !== undefined,
+      hasPanel,
+      panelOpen,
+      fullscreen
+    },
+    copy
+  );
 
   return (
     <div
@@ -218,6 +224,7 @@ export const ComponentStudio = ({
         }
         findings={studio.findings}
         checked={studio.checked}
+        copy={copy}
         onReveal={(line, column) => {
           const current = handle.current;
           if (current) {
@@ -250,10 +257,9 @@ export const ComponentStudio = ({
                   focusEditor();
                 }
               }}
-              panel={
-                hasPanel ? { open: panelOpen, title: sidePanelTitle } : null
-              }
+              panel={hasPanel ? { open: panelOpen } : null}
               fullscreen={fullscreen}
+              copy={copy}
             />
             <div className={cn(fullscreen && 'min-h-0 flex-1')}>
               <SourceEditor
@@ -270,7 +276,7 @@ export const ComponentStudio = ({
 
           {hasPanel && panelOpen && (
             <aside
-              aria-label={sidePanelTitle}
+              aria-label={copy.panelTitle}
               className={cn(
                 'bg-card flex shrink-0 flex-col rounded-lg border @2xl:w-72',
                 fullscreen ? 'max-h-1/2 @2xl:max-h-none' : '@2xl:max-h-160',
@@ -278,12 +284,12 @@ export const ComponentStudio = ({
               )}
             >
               <div className="bg-muted/40 flex items-center justify-between rounded-t-lg border-b py-1.5 pr-2 pl-3">
-                <h2 className="m-0 text-sm font-medium">{sidePanelTitle}</h2>
+                <h2 className="m-0 text-sm font-medium">{copy.panelTitle}</h2>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Hide ${sidePanelTitle.toLowerCase()} panel`}
+                  aria-label={copy.hidePanel}
                   onClick={() => {
                     setPanelOpen(false);
                     focusEditor();
@@ -307,6 +313,7 @@ export const ComponentStudio = ({
         onPick={studio.insertImport}
         onClosed={focusEditor}
         portalClassName={portalClassName}
+        copy={copy}
       />
     </div>
   );
