@@ -13,7 +13,7 @@ import {
   platformCommandKey
 } from '../desk/commands';
 
-// A tenant's actions on its sheet: restart an app, close or open the site. The commands go to the
+// A tenant's actions on its sheet: restart or revert an app, close or open the site. The commands go to the
 // host that writes `tenant_state` and the NUC's scheduler applies them; each asks for the tenant's
 // slug first. The desk never sends or asks for the gate's password.
 
@@ -72,9 +72,20 @@ type Item = {
   danger: boolean;
   kind: PlatformCommandKind;
   args: CommandArgs;
+  /** What the confirm form says before it asks for the slug */
+  explain?: string[];
 };
 
-const items = (row: TenantRow): { restarts: Item[]; gates: Item[] } => {
+export const ROLLBACK_EXPLAIN = [
+  "Redeploys the app's previous release image. It takes 1–3 minutes.",
+  'Main still holds the change, so the app shows behind main and the next deploy of the project brings the change back.',
+  'Rolling the cms back past a database migration can break it, since the old code then runs on the newer schema.',
+  "To undo, re-run the project's newest production deploy."
+];
+
+const items = (
+  row: TenantRow
+): { restarts: Item[]; rollbacks: Item[]; gates: Item[] } => {
   const restarts = row.apps
     .filter((app) => app.kind === 'cms')
     .map((app): Item => ({
@@ -85,6 +96,17 @@ const items = (row: TenantRow): { restarts: Item[]; gates: Item[] } => {
       kind: 'restart',
       args: { tenant: row.key, app: app.app, sha: sharedSha(app) }
     }));
+  const rollbacks = row.apps
+    .filter((app) => app.kind === 'cms' || app.kind === 'headless')
+    .map((app): Item => ({
+      id: `rollback ${app.app}`,
+      key: platformCommandKey('rollback', app.app),
+      text: `Revert ${app.app}`,
+      danger: false,
+      kind: 'rollback',
+      args: { tenant: row.key, app: app.app, sha: sharedSha(app) },
+      explain: ROLLBACK_EXPLAIN
+    }));
   const gates = gateActions(row.apps).map((action): Item => ({
     id: `gate ${action}`,
     key: platformCommandKey('gate', row.key),
@@ -93,7 +115,7 @@ const items = (row: TenantRow): { restarts: Item[]; gates: Item[] } => {
     kind: 'gate',
     args: { tenant: row.key, action }
   }));
-  return { restarts, gates };
+  return { restarts, rollbacks, gates };
 };
 
 export const TenantActions = ({
@@ -107,7 +129,8 @@ export const TenantActions = ({
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<Record<string, string>>({});
-  const { restarts, gates } = items(row);
+  const { restarts, rollbacks, gates } = items(row);
+  const appItems = [...restarts, ...rollbacks];
   const slug = row.key;
 
   const pick = (item: Item) => {
@@ -171,7 +194,7 @@ export const TenantActions = ({
     ) : null;
   };
 
-  const asked = [...restarts, ...gates].find((item) => item.id === asking);
+  const asked = [...appItems, ...gates].find((item) => item.id === asking);
   const gateState = api.commands.get(platformCommandKey('gate', slug));
   const passwordApps = row.apps.filter(
     (app) => app.kind === 'cms' || app.kind === 'headless'
@@ -179,9 +202,9 @@ export const TenantActions = ({
 
   return (
     <div className="tn-actions grid gap-2">
-      {restarts.length ? (
+      {appItems.length ? (
         <div className="flex flex-wrap items-center gap-2">
-          {restarts.map((item) => (
+          {appItems.map((item) => (
             <span key={item.id} className="flex items-center gap-2">
               {button(item)}
               {status(item)}
@@ -198,6 +221,11 @@ export const TenantActions = ({
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => confirm(event, asked)}
         >
+          {asked.explain?.map((line) => (
+            <p key={line} className={`${NOTE} basis-full`}>
+              {line}
+            </p>
+          ))}
           <label className={NOTE} htmlFor="tn-confirm">
             Type {slug} to confirm
           </label>

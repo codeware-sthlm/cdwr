@@ -18,6 +18,7 @@ export type CommandKind =
   | 'dismiss'
   | 'drop'
   | 'restart'
+  | 'rollback'
   | 'gate'
   | 'notify'
   | 'guard';
@@ -26,9 +27,9 @@ export type CommandKind =
 export type PrCommandKind = 'copilot' | 'merge';
 
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
-export type PlatformCommandKind = 'restart' | 'gate';
+export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss and drop belong to a ticket or finding, review to the Review panel, restart and gate to a tenant, and guard to the Guard page, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, dismiss and drop belong to a ticket or finding, review to the Review panel, restart, rollback and gate to a tenant, and guard to the Guard page, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'guard'
@@ -40,6 +41,7 @@ export type ControlKind = Exclude<
   | 'dismiss'
   | 'drop'
   | 'restart'
+  | 'rollback'
   | 'gate'
 >;
 
@@ -50,8 +52,8 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * snooze, wake, copilot and merge, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
  * null) for snooze; `pr` (the number) for copilot and merge; `finding` (its id) with an
  * optional `note` for dismiss; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
- * and `note` (a reason, or null) for drop; `tenant` (its slug) for restart and gate, with `app` (the Fly
- * app) and `sha` (the commit its machines run, or null) for restart and `action` for gate;
+ * and `note` (a reason, or null) for drop; `tenant` (its slug) for restart, rollback and gate, with `app` (the Fly
+ * app) and `sha` (the commit its machines run, or null) for restart and rollback and `action` for gate;
  * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify;
  * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`
  */
@@ -438,13 +440,13 @@ export const dropCommandStates = (
   return settled(newest, now);
 };
 
-/** Where a tenant's restart or gate command stands; a gate carries the `action` of its newest row */
+/** Where a tenant's restart, rollback or gate command stands; a gate carries the `action` of its newest row */
 export type PlatformCommandState = PrCommandState & {
   action?: 'open' | 'close';
 };
 
 const isPlatformKind = (value: string): value is PlatformCommandKind =>
-  value === 'restart' || value === 'gate';
+  value === 'restart' || value === 'rollback' || value === 'gate';
 
 const stringArg = (args: unknown, name: string): string | null => {
   if (typeof args !== 'object' || args === null || !(name in args)) return null;
@@ -452,14 +454,14 @@ const stringArg = (args: unknown, name: string): string | null => {
   return typeof value === 'string' && value !== '' ? value : null;
 };
 
-/** The key a tenant's command is kept under in `platformCommandStates`: `restart <app>`, `gate <tenant>` */
+/** The key a tenant's command is kept under in `platformCommandStates`: `restart <app>`, `rollback <app>`, `gate <tenant>` */
 export const platformCommandKey = (
   kind: PlatformCommandKind,
   target: string
 ): string => `${kind} ${target}`;
 
 /**
- * Each app's restart and each tenant's gate command from its newest row, keyed by
+ * Each app's restart and rollback and each tenant's gate command from its newest row, keyed by
  * `platformCommandKey`; the windows are `prCommandStates`'s. A gate state carries the `action` of
  * its row.
  */
@@ -470,10 +472,7 @@ export const platformCommandStates = (
   const newest = new Map<string, CommandRowLike>();
   for (const row of rows) {
     if (!isPlatformKind(row.kind)) continue;
-    const target = stringArg(
-      row.args,
-      row.kind === 'restart' ? 'app' : 'tenant'
-    );
+    const target = stringArg(row.args, row.kind === 'gate' ? 'tenant' : 'app');
     if (target === null) continue;
     const key = platformCommandKey(row.kind, target);
     const seen = newest.get(key);

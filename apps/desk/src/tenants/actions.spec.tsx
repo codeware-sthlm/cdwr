@@ -127,6 +127,74 @@ describe('TenantActions', () => {
     expect(screen.queryByText('Restart cdwr-headless-acme')).toBeNull();
   });
 
+  it('shows a Revert per cms and headless app', () => {
+    mount(
+      acme({
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms'),
+          flyApp('cdwr-headless-acme', 'headless')
+        ]
+      })
+    );
+    expect(
+      screen.getByRole('button', { name: 'Revert cdwr-cms-acme' })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Revert cdwr-headless-acme' })
+    ).toBeTruthy();
+    expect(screen.queryByText('Restart cdwr-headless-acme')).toBeNull();
+  });
+
+  it('confirms a Revert with its explanation and sends rollback', async () => {
+    const { send } = mount(
+      acme({
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms'),
+          flyApp('cdwr-headless-acme', 'headless', {
+            machines: [machine({ sha: null })]
+          })
+        ]
+      })
+    );
+    click('rollback cdwr-headless-acme');
+    expect(
+      screen.getByText(/Redeploys the app's previous release image/)
+    ).toBeTruthy();
+    expect(screen.getByText(/1–3 minutes/)).toBeTruthy();
+    expect(screen.getByText(/the next deploy of the project/)).toBeTruthy();
+    expect(screen.getByText(/past a database migration/)).toBeTruthy();
+    expect(screen.getByText(/newest production deploy/)).toBeTruthy();
+    type('acme');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Confirm: Revert cdwr-headless-acme'
+        })
+      );
+    });
+    expect(send).toHaveBeenCalledWith('nuc', 'rollback', {
+      tenant: 'acme',
+      app: 'cdwr-headless-acme',
+      sha: null
+    });
+  });
+
+  it('sends a cms Revert with the shared sha', async () => {
+    const { send } = mount();
+    click('rollback cdwr-cms-acme');
+    type('acme');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Confirm: Revert cdwr-cms-acme' })
+      );
+    });
+    expect(send).toHaveBeenCalledWith('nuc', 'rollback', {
+      tenant: 'acme',
+      app: 'cdwr-cms-acme',
+      sha: MAIN
+    });
+  });
+
   it('shows Close site, Open site or both by what the apps read', () => {
     const labels = () =>
       screen
