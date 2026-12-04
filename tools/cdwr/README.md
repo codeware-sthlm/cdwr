@@ -641,9 +641,9 @@ the remote row is unreadable and the local file is used instead.
 After the watch, the scheduler closes a parent whose agent split finished, its other Linear write,
 so no session has to come by for it. A parent closes when it is open in this team and repo, carries
 no agent label of its own (a split clears it), and its sub-issues (read from those closed in the
-last 14 days) are all Done or Canceled, at least one Done and at least one carrying an agent label.
+last 14 days) are all Done, Canceled or Duplicate, at least one Done and at least one carrying an agent label.
 It is set to the team's Done state and gets an `**Agent: closed**` comment naming the sub-issues,
-with an `info` notice. A split whose sub-issues were all canceled stays for you. A failed close is a
+with an `info` notice. A split whose sub-issues were all canceled or duplicates stays for you. A failed close is a
 warn and is tried again on the next run; the comment follows only a close Linear took.
 `~/.cdwr/agent-queue/closed-parents` lists every parent closed this way, so one you reopen stays
 open. Linear's own
