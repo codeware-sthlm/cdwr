@@ -1118,7 +1118,7 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
                    | { ticket: .identifier, reason: "take over",
                        detail: "no claim line, \((.idle / 60 | floor)) min" }))) as $stale
   # A canceled or duplicate ticket is read for the audit only: it holds nothing
-  | ([ $allC[] | select(.claim != null and (.state.type | IN("canceled", "duplicate") | not)) | { key: .identifier, value: .claim.id } ]
+  | ([ $allC[] | select(.claim != null and (is_closed and .state.type != "completed" | not)) | { key: .identifier, value: .claim.id } ]
      | from_entries) as $holders
   # A stale parked ticket is taken over, not listed twice
   | ($stale | map(.ticket)) as $staleIds
@@ -1398,7 +1398,7 @@ def ticket_gaps($now; $watch):
              and (handoffs | length) == 0 and (deploy_hold($now; $watch) | not)
         then "is Done with agent:review and no hand-offs left"
         else null end)
-     elif ($type | IN("canceled", "duplicate")) and ($labels | length) > 0
+     elif is_closed and ($labels | length) > 0
      then "is \(state_word) but still \($labels | join(", "))"
      else null end) as $closed
   | [ if $lab == "agent:needs-input" and $open and answered and blocked and plan_unstarted
