@@ -192,6 +192,24 @@ describe('issue mapping', () => {
     expect(issue.canceledAt).toBeNull();
   });
 
+  it('parses a Duplicate idea, and listOpen drops one', async () => {
+    const duplicate = node({
+      identifier: 'COD-5',
+      state: { name: 'Duplicate', type: 'duplicate' }
+    });
+    const ideas = setup(json(page([duplicate])));
+    const [idea] = await ideas.linear.listIdeas();
+    expect(idea.statusType).toBe('duplicate');
+
+    const open = setup(json(page([duplicate, node()])));
+    const buckets = await open.linear.listOpen();
+    expect(
+      Object.values(buckets)
+        .flat()
+        .map((i) => i.id)
+    ).toEqual(['COD-1']);
+  });
+
   it('groups by statusType with every bucket present', async () => {
     const at = (identifier: string, type: string) =>
       node({ identifier, state: { name: type, type } });

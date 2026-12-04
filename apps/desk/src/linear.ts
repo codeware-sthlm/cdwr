@@ -49,7 +49,8 @@ const statusTypeSchema = z.enum([
   'unstarted',
   'started',
   'completed',
-  'canceled'
+  'canceled',
+  'duplicate'
 ]);
 
 const issueNodeSchema = z.object({
@@ -408,7 +409,11 @@ export const createLinear = ({
       };
       for (const issue of issues) {
         const type = issue.statusType;
-        if (type !== 'completed' && type !== 'canceled') {
+        if (
+          type !== 'completed' &&
+          type !== 'canceled' &&
+          type !== 'duplicate'
+        ) {
           buckets[type].push(issue);
         }
       }

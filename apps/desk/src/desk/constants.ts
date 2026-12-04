@@ -5,7 +5,9 @@ import type { QueueRequestItem } from './types';
 export const STATES = OPEN_STATES;
 
 export const isClosed = (statusType: StatusType): boolean =>
-  statusType === 'completed' || statusType === 'canceled';
+  statusType === 'completed' ||
+  statusType === 'canceled' ||
+  statusType === 'duplicate';
 
 /** The Agent labels a ticket can carry; the state is the part after `agent:` */
 export const AGENT: readonly string[] = [

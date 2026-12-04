@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { NO_TREE_FILTER, type TreeFilter } from '../state';
 import type { QueueTreeNode } from '../types';
 
-import { filterTree, hasGap, hasPosition, treePath, worstChild } from './tree';
+import {
+  filterTree,
+  finished,
+  hasGap,
+  hasPosition,
+  treePath,
+  worstChild
+} from './tree';
 
 const node = (
   ticket: string,
@@ -88,6 +95,23 @@ describe('filterTree', () => {
       children: [node('H1', 'completed')]
     });
     expect(filterTree([cut], NO_TREE_FILTER)).toHaveLength(1);
+  });
+});
+
+describe('finished', () => {
+  it.each([
+    ['completed', true],
+    ['canceled', true],
+    ['duplicate', true],
+    ['started', false]
+  ])('a %s ticket is finished: %s', (state, expected) => {
+    expect(finished(node('X', state))).toBe(expected);
+  });
+
+  it('counts a duplicate root as closed', () => {
+    expect(filterTree([node('Y', 'duplicate')], NO_TREE_FILTER)).toHaveLength(
+      0
+    );
   });
 });
 
