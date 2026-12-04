@@ -388,7 +388,12 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    can fix, a conflict or failing checks, the watch retries once on a new head (**A PR that
    conflicts with main**, **A PR the merge queue refused**); any other cause and a second drop
    are Håkan's. After the merge the watch reads the production deploy of the merge commit,
-   and the ticket keeps `agent:review` meanwhile (**What to take next** step 9).
+   and the ticket keeps `agent:review` meanwhile (**What to take next** step 9). Once it settles,
+   the watch probes the apps that run the merge commit. When one fails its health check twice,
+   60 s apart, the watch opens a revert PR (`revert-<ticket>-<sha7>`) and merges it itself once
+   CI is green. A new Sentry issue from the release within the hour is an `action` notice, never
+   a revert. Neither is a session's work: leave the revert PR alone, and don't treat it as the
+   ticket's PR.
 
    **A check is never a hand-off.** Whatever the agent can read itself (the desk's tables,
    `pnpm cdwr agent status` and `logs`, a site's pages) it checks:
