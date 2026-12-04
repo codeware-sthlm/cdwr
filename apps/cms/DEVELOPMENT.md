@@ -145,7 +145,8 @@ that folder's imports resolved, and the app exits at boot when a required variab
 The imports are references, so a shared value or the signature changes in one place. A tenant
 folder imports only `/apps/headless`, which imports `/apps/cms/signature` once per environment;
 Infisical resolves the chain. `cdwr tenant provision` creates the tenant's import, and
-`cdwr infisical analysis` names what a tenant still lacks. Sentry's `SENTRY_PROJECT` and `SENTRY_DSN`
+`cdwr infisical analysis` names what a tenant still lacks. `cdwr infisical deploy-config` shows what a tenant app gets at
+deploy, key by key with its source folder. Sentry's `SENTRY_PROJECT` and `SENTRY_DSN`
 also live in `/apps/headless`, where the deploy reads them for every tenant app; give them metadata
 `env=true` too, or the import pushes them a second time as Fly secrets.
 `PAYLOAD_URL` is the host cms; in preview `https://cdwr-cms-pr-{PR_NUMBER}.fly.dev`, with braces and

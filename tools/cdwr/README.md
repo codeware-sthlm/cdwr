@@ -91,6 +91,7 @@ token involved) and the same core as the `dev-plugin:infisical-run` executor:
 ```sh
 cdwr infisical session                     # is the CLI installed and logged in
 cdwr infisical resolve --path=/apps/cms    # per key: inherited, vault, or vault over committed; values masked
+cdwr infisical deploy-config -t moon -a cms # what the deploy pushes to a tenant app, key by key with its source; values masked
 cdwr infisical cache --path=/apps/cms      # refresh apps/cms/.env.offline for OFFLINE=1; counts only, never values
 ```
 
