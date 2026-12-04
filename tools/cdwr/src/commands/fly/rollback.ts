@@ -8,7 +8,14 @@ import {
   releasesOf
 } from '../../services/fly';
 
-import { imageOf, parseReleases, pickRollback, shaOf } from './rollback.logic';
+import {
+  ROLLED_BACK_FROM,
+  imageOf,
+  parseReleases,
+  pickRollback,
+  rolledBackFrom,
+  shaOf
+} from './rollback.logic';
 
 export default defineCommand({
   summary: 'Roll a Fly app back to its previous release image',
@@ -46,10 +53,8 @@ export default defineCommand({
       async () => parseReleases(await releasesOf(app)),
       (list) => `${list.length} release(s) of ${app}`
     );
-    const { current, previous, rolledBack } = pickRollback(
-      releases,
-      machines.map(imageOf)
-    );
+    const { current, previous } = pickRollback(releases, machines.map(imageOf));
+    const rolledBack = machines.some((m) => rolledBackFrom(m) !== null);
     if (!previous) {
       throw new Error(
         `${app} has no earlier release with another image to roll back to`
@@ -83,13 +88,14 @@ export default defineCommand({
           sha: shaOf(m)
         }))
       },
-      data: { app, image: previous.image }
+      data: { app, image: previous.image, from: current?.image ?? 'unknown' }
     };
   },
 
-  async apply(ctx, { app, image }) {
+  async apply(ctx, { app, image, from }) {
     ctx.ui.info(`Deploying ${image} to ${app}`);
-    await deployImage(app, image, { GIT_SHA: '' });
+    // The marker tells a later dry run the app runs a rollback; the next normal deploy drops it
+    await deployImage(app, image, { GIT_SHA: '', [ROLLED_BACK_FROM]: from });
     return {
       summary: `Rolled ${app} back to ${image}`,
       json: { app, image }
