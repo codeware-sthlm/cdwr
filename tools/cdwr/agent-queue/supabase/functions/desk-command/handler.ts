@@ -19,7 +19,8 @@ export const KINDS = [
   'gate',
   'notify',
   'drop',
-  'guard'
+  'guard',
+  'rollback'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -95,7 +96,7 @@ export type Command = {
    * snooze and wake, with the row's `kind` and newest gate event `eventAt` for snooze; `ticket`
    * and `pr` for copilot and merge; `finding` and an optional `note` for dismiss; `ticket`, `item`
    * and an optional `note` for drop; `tenant`, `app`
-   * and a `sha` or null for restart; `tenant` and `action` for gate; `level` and a future
+   * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
    * `level` for guard
    */
@@ -259,6 +260,21 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return message;
     return { host, kind, args: { tenant, app, sha } };
+  }
+  if (kind === 'rollback') {
+    const message =
+      "rollback takes a tenant, the tenant's cms or headless app and a sha or null";
+    if (!isRecord(args)) return message;
+    const { tenant, app, sha = null } = args;
+    if (
+      Object.keys(args).some((k) => !['tenant', 'app', 'sha'].includes(k)) ||
+      typeof tenant !== 'string' ||
+      !TENANT.test(tenant) ||
+      (app !== `cdwr-cms-${tenant}` && app !== `cdwr-headless-${tenant}`) ||
+      (sha !== null && (typeof sha !== 'string' || !SHA.test(sha)))
+    )
+      return message;
+    return { host, kind, args: { tenant, app: app as string, sha } };
   }
   if (kind === 'gate') {
     const message = 'gate takes a tenant and open or close';
@@ -463,19 +479,21 @@ export const changeText = (
           ? `${command.kind} for ${ticket} asked from the desk (${device})`
           : command.kind === 'restart'
             ? `restart of ${command.args.app} asked from the desk (${device})`
-            : command.kind === 'gate'
-              ? `gate ${command.args.action} for ${command.args.tenant} asked from the desk (${device})`
-              : command.kind === 'review'
-                ? `review asked on ${command.host} from the desk (${device})`
-                : command.kind === 'notify'
-                  ? `notify dial set to ${command.args.level}${command.args.muteUntil ? `, muted until ${command.args.muteUntil}` : ''} from the desk (${device})`
-                  : command.kind === 'dismiss'
-                    ? `dismissed ${command.args.finding} from the desk (${device})`
-                    : command.kind === 'drop'
-                      ? `drop of an item on ${ticket} asked from the desk (${device})`
-                      : command.kind === 'guard'
-                        ? `${guardText(command)} from the desk (${device})`
-                        : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+            : command.kind === 'rollback'
+              ? `rollback of ${command.args.app} asked from the desk (${device})`
+              : command.kind === 'gate'
+                ? `gate ${command.args.action} for ${command.args.tenant} asked from the desk (${device})`
+                : command.kind === 'review'
+                  ? `review asked on ${command.host} from the desk (${device})`
+                  : command.kind === 'notify'
+                    ? `notify dial set to ${command.args.level}${command.args.muteUntil ? `, muted until ${command.args.muteUntil}` : ''} from the desk (${device})`
+                    : command.kind === 'dismiss'
+                      ? `dismissed ${command.args.finding} from the desk (${device})`
+                      : command.kind === 'drop'
+                        ? `drop of an item on ${ticket} asked from the desk (${device})`
+                        : command.kind === 'guard'
+                          ? `${guardText(command)} from the desk (${device})`
+                          : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
