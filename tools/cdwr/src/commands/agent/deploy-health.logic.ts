@@ -22,7 +22,14 @@ export const runsSha = (
 };
 
 export type AppsOnSha =
-  { ok: true; apps: string[] } | { ok: false; reason: string };
+  | { ok: true; apps: string[]; unread?: string[] }
+  | { ok: false; reason: string };
+
+/** The machines that speak for an app: the started ones, or all of them when it scaled to zero */
+const serving = (machines: MachineInput[]): MachineInput[] => {
+  const started = machines.filter((m) => m.state === 'started');
+  return started.length > 0 ? started : machines;
+};
 
 /** The apps with a machine on the sha; a partial read decides nothing */
 export const appsOnSha = (
@@ -34,7 +41,9 @@ export const appsOnSha = (
     .filter(
       (app) =>
         app.machines.ok &&
-        app.machines.value.some((m) => runsSha(m.config?.env?.['GIT_SHA'], sha))
+        serving(app.machines.value).some((m) =>
+          runsSha(m.config?.env?.['GIT_SHA'], sha)
+        )
     )
     .map((app) => app.name);
   // An unreadable app the commit never reached doesn't stop the apps it did; with none found,
@@ -45,8 +54,13 @@ export const appsOnSha = (
       reason: `machines not read: ${unread.join(', ')}`
     };
   }
-  return { ok: true, apps: on };
+  return unread.length > 0
+    ? { ok: true, apps: on, unread }
+    : { ok: true, apps: on };
 };
+
+/** Only a 200 is healthy, as in the platform's down rule: `ok` is any 2xx */
+export const healthy = (h: HealthInput): boolean => h.ok && h.status === 200;
 
 export type Probed = {
   app: string;
@@ -69,7 +83,7 @@ export async function probeTwice(
     first: firsts[i] as HealthInput,
     second: null
   }));
-  const again = results.filter((r) => !r.first.ok);
+  const again = results.filter((r) => !healthy(r.first));
   if (again.length === 0) return results;
   await sleep(gapMs);
   await Promise.all(
@@ -119,19 +133,24 @@ export const healthResult = (
     const last = p.second ?? p.first;
     return {
       name: p.app,
-      ok: last.ok,
+      ok: healthy(last),
       status: last.status,
       ...(last.error ? { error: last.error } : {})
     };
   });
   const failedApps = apps.filter((a) => !a.ok).map((a) => a.name);
+  // A failure decides; all passing decides nothing while an unread app may run the sha too
+  const unread = on.unread ?? [];
+  const state =
+    failedApps.length > 0 ? 'failed' : unread.length > 0 ? 'unread' : 'ok';
   return {
     check: 'health',
     sha,
-    state: failedApps.length > 0 ? 'failed' : 'ok',
+    state,
     apps,
     failed: failedApps,
-    reason: null
+    reason:
+      state === 'unread' ? `machines not read: ${unread.join(', ')}` : null
   };
 };
 

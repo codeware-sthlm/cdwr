@@ -67,7 +67,20 @@ describe('appsOnSha', () => {
         ],
         SHA
       )
-    ).toEqual({ ok: true, apps: ['a'] });
+    ).toEqual({ ok: true, apps: ['a'], unread: ['b'] });
+  });
+
+  it('reads only the started machines when an app has any', () => {
+    const stopped = { ...machine(SHA), state: 'stopped' };
+    expect(
+      appsOnSha(
+        [
+          { name: 'a', machines: ok([stopped, machine('1111111')]) },
+          { name: 'b', machines: ok([stopped]) }
+        ],
+        SHA
+      )
+    ).toEqual({ ok: true, apps: ['b'] });
   });
 
   it('is not ok when no app is on the sha and one was not read', () => {
@@ -128,6 +141,14 @@ describe('probeTwice', () => {
     const { sleeps, calls } = await run({ a: [down, down], b: [dead, up] });
     expect(sleeps).toEqual([60_000]);
     expect(calls).toHaveLength(4);
+  });
+
+  it('probes a 2xx that is not 200 again', async () => {
+    const { sleeps } = await run({
+      a: [{ ok: true, status: 204, ms: 5 }, up],
+      b: [up]
+    });
+    expect(sleeps).toEqual([60_000]);
   });
 
   it('uses the given gap', async () => {
@@ -199,6 +220,37 @@ describe('healthResult', () => {
       status: null,
       error: 'timeout'
     });
+  });
+
+  it('fails an app that answered 2xx but not 200 twice', () => {
+    const noContent: HealthInput = { ok: true, status: 204, ms: 5 };
+    const result = healthResult(
+      SHA,
+      on,
+      probed(['a', up, null], ['b', noContent, noContent])
+    );
+    expect(result.state).toBe('failed');
+    expect(result.apps[1]).toEqual({ name: 'b', ok: false, status: 204 });
+  });
+
+  it('is unread when every app passed but another was not read', () => {
+    expect(
+      healthResult(
+        SHA,
+        { ok: true, apps: ['a'], unread: ['c'] },
+        probed(['a', up, null])
+      )
+    ).toMatchObject({ state: 'unread', reason: 'machines not read: c' });
+  });
+
+  it('is failed when an app failed, though another was not read', () => {
+    expect(
+      healthResult(
+        SHA,
+        { ok: true, apps: ['a'], unread: ['c'] },
+        probed(['a', down, down])
+      )
+    ).toMatchObject({ state: 'failed', failed: ['a'], reason: null });
   });
 });
 
