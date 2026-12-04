@@ -111,7 +111,7 @@ pick() {
   [[ -n "$renovate" ]] || renovate='{}'
   waits="$(parked_waits <<<"$resp")"
   jq -L "$HERE" -c --argjson now "$(date +%s)" --argjson limit "$(queue_limit "$BASE")" --argjson watch "$watch" --argjson waits "$waits" \
-    --argjson renovate "$renovate" --argjson session "$session_json" \
+    --argjson renovate "$renovate" --argjson session "$(session_json)" \
     'include "watch"; include "guard"; .data.issues.nodes | attended($now; $limit; $watch; $waits; $renovate; $session)' <<<"$resp"
 }
 # What the printed line shows: waiting and the limit only for an idle pick. A running line's
@@ -134,9 +134,24 @@ if [[ -n "$file" ]]; then
   ticket="$(jq -r '.ticket // empty' "$file" 2>/dev/null)"
   sid="$(jq -r '.id // empty' "$file" 2>/dev/null)"
 fi
-session_json=null
-[[ -n "$file" ]] && session_json="$(jq -nc --arg id "$sid" --arg t "$ticket" \
-  '{state: "alive", detail: "polling", id: $id, ticket: (if $t == "" then null else $t end)}')"
+# The other live sessions' ids (watch.jq session_alive; no pid read here). Only the session's own
+# picks (self) skip a resolved park another session holds: --runnable answers for an implement
+# launch, which takes such a ticket over
+others() {
+  setopt local_options no_err_exit null_glob
+  local -a files=("$SESSIONS"/*.json)
+  (( ${#files} )) || { print -r -- '[]'; return 0; }
+  jq -L "$HERE" -sc --argjson now "$(date +%s)" --arg sid "$sid" 'include "watch"; include "guard";
+    [ .[] | select(type == "object" and .state != "ended" and (.id // "") != $sid and (.id // "") != "")
+      | select((session_alive($now))? // false) | .id ]' "${files[@]}" 2>/dev/null || print -r -- '[]'
+}
+# Read again on each pick, since the other sessions come and go while this one waits
+session_json() {
+  [[ -n "$file" ]] || { print -r -- null; return 0; }
+  jq -nc --arg id "$sid" --arg t "$ticket" --argjson self "$($RUNNABLE && print false || print true)" \
+    --argjson others "$($RUNNABLE && print '[]' || others)" \
+    '{state: "alive", detail: "polling", id: $id, ticket: (if $t == "" then null else $t end), self: $self, others: $others}'
+}
 
 if $NOW || $RUNNABLE; then
   # --runnable fails on no answer, so a session can't read an outage as its key gone

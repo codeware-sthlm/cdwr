@@ -2860,6 +2860,8 @@ describe('run.sh watch_prs', () => {
       'desk_pr_act() { print -r -- "$*" >> "$ROOT/act"; [[ -f "$ROOT/act-fail" ]] || return 0; print -r -- "GitHub said no"; return 1; }',
       // The deploy read has its own spec; here it prints the deploy in the file, if any
       'read_deploy() { [[ -f "$ROOT/deploy" ]] && cat "$ROOT/deploy"; return 0; }',
+      // The own events: one JSON line per call
+      'own_event() { print -r -- "$1" >> "$ROOT/events"; }',
       `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
       `record() { print -r -- "$*" >> "$ROOT/records"; }`,
       `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
@@ -3347,6 +3349,54 @@ describe('run.sh watch_prs', () => {
         at: '2026-01-03T00:00:00Z'
       });
     });
+
+    const events = () =>
+      read('events')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l));
+
+    it('writes the deploy event once for a newly settled read', () => {
+      writeFileSync(
+        join(root, 'deploy'),
+        '{"state":"failure","run":"https://github.com/r/1","at":"2026-01-03T00:00:00Z"}'
+      );
+      run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+      expect(events()).toMatchObject([
+        { event_id: 'deploy:COD-5:754', kind: 'deploy', result: 'failure' }
+      ]);
+    });
+
+    it('writes the :recovered event for a deploy that recovered', () => {
+      writeFileSync(
+        join(root, 'deploy'),
+        '{"state":"success","run":"https://github.com/r/1","at":"2026-01-03T00:00:00Z","checkedAt":"2026-01-03T00:00:00Z","recovered":"failure"}'
+      );
+      run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+      expect(events()).toMatchObject([
+        {
+          event_id: 'deploy:COD-5:754:recovered',
+          kind: 'deploy',
+          ticket: 'COD-5',
+          result: 'success',
+          reason: 'recovered from failure'
+        }
+      ]);
+      expect(entry().deploy).toMatchObject({
+        state: 'success',
+        recovered: 'failure'
+      });
+    });
+
+    it('writes no event for a re-read that only stamped checkedAt', () => {
+      writeFileSync(
+        join(root, 'deploy'),
+        '{"state":"failure","at":"2026-01-03T00:00:00Z","checkedAt":"2026-01-03T01:00:00Z"}'
+      );
+      run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+      expect(events()).toEqual([]);
+      expect(entry().deploy.checkedAt).toBe('2026-01-03T01:00:00Z');
+    });
   });
 
   it('fails on a Linear error past the first page, leaving watch.json as it was', () => {
@@ -3576,6 +3626,7 @@ describe('run.sh read_deploy', () => {
     put('allruns.json', {
       workflow_runs: [
         ...runs.map((r) => ({
+          event: 'push',
           ...(r as object),
           name: 'Fly Deployment',
           path: '.github/workflows/fly-deployment.yml'
@@ -3611,10 +3662,9 @@ describe('run.sh read_deploy', () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it('asks for the push runs of the merge commit in one list', () => {
-    expect(source).toContain(
-      'actions/runs?head_sha=$sha&event=push&per_page=100'
-    );
+  it('asks for the runs of the merge commit of every event in one list', () => {
+    expect(source).toContain('actions/runs?head_sha=$sha&per_page=100');
+    expect(source).not.toContain('event=push&per_page');
     expect(source).not.toContain('workflows/fly-deployment.yml/runs');
   });
 
@@ -3632,7 +3682,7 @@ describe('run.sh read_deploy', () => {
     expect(deploy).toMatchObject({ state: 'success', run: newest.html_url });
     expect(deploy.at).toMatch(/^\d{4}-\d\d-\d\dT/);
     expect(read('calls').split('\n').filter(Boolean)).toEqual([
-      'repos/codeware-sthlm/cdwr/actions/runs?head_sha=cafe123&event=push&per_page=100',
+      'repos/codeware-sthlm/cdwr/actions/runs?head_sha=cafe123&per_page=100',
       'repos/codeware-sthlm/cdwr/actions/runs/99/jobs?per_page=100',
       'repos/codeware-sthlm/cdwr/check-runs/11/annotations',
       'repos/codeware-sthlm/cdwr/check-runs/12/annotations'
@@ -3666,6 +3716,7 @@ describe('run.sh read_deploy', () => {
     html_url: `https://github.com/codeware-sthlm/cdwr/actions/runs/${name.toLowerCase().replace(/ /g, '-')}`,
     status: conclusion === null ? 'in_progress' : 'completed',
     conclusion,
+    event: 'push',
     created_at: '2026-01-03T00:00:00Z',
     ...over
   });
@@ -3792,6 +3843,100 @@ describe('run.sh read_deploy', () => {
     const r = run(entry, [newest]);
     expect(r.stdout).toBe('');
     expect(read('calls')).toBe('');
+  });
+
+  it.each(['workflow_dispatch', 'schedule'])(
+    'does not count a %s Fly Deployment run as the deploy',
+    (event) => {
+      const r = run(merged, [{ ...newest, event }]);
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'pending',
+        run: null
+      });
+    }
+  );
+
+  it('does not count an image build run started by workflow_dispatch', () => {
+    const r = run(
+      merged,
+      [newest],
+      [],
+      [build('Desk image', 'failure', { event: 'workflow_dispatch' })]
+    );
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      state: 'success',
+      failed: [],
+      pending: []
+    });
+  });
+
+  describe('a settled deploy read again', () => {
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const failed = (over: Record<string, unknown> = {}) => ({
+      ...merged,
+      deploy: {
+        state: 'failure',
+        run: 'https://github.com/codeware-sthlm/cdwr/actions/runs/50',
+        at: ago(3_600_000),
+        ...over
+      }
+    });
+
+    it('prints success with recovered and checkedAt once a re-run went green', () => {
+      const r = run(failed(), [newest]);
+      const deploy = JSON.parse(r.stdout);
+      expect(deploy).toMatchObject({
+        state: 'success',
+        run: newest.html_url,
+        recovered: 'failure'
+      });
+      expect(deploy.at).toMatch(/^\d{4}-\d\d-\d\dT/);
+      expect(deploy.checkedAt).toBe(deploy.at);
+    });
+
+    it('prints the new settled read with checkedAt when it still fails', () => {
+      const r = run(failed(), [{ ...newest, conclusion: 'failure' }]);
+      const deploy = JSON.parse(r.stdout);
+      expect(deploy).toMatchObject({ state: 'failure', run: newest.html_url });
+      expect(deploy.checkedAt).toBe(deploy.at);
+      expect(deploy).not.toHaveProperty('recovered');
+    });
+
+    it('prints the old deploy with checkedAt only while a re-run still goes', () => {
+      const entry = failed();
+      const r = run(entry, [
+        { ...newest, status: 'in_progress', conclusion: null }
+      ]);
+      const deploy = JSON.parse(r.stdout);
+      expect(deploy).toMatchObject({
+        state: 'failure',
+        run: entry.deploy.run,
+        at: entry.deploy.at
+      });
+      expect(deploy.checkedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+      expect(deploy).not.toHaveProperty('recovered');
+    });
+
+    it('reads again ten minutes after the last read, counted from checkedAt', () => {
+      const r = run(failed({ checkedAt: ago(601_000) }), [newest]);
+      expect(JSON.parse(r.stdout)).toMatchObject({ recovered: 'failure' });
+    });
+
+    it.each([
+      ['read under ten minutes ago', failed({ at: ago(300_000) })],
+      ['checked under ten minutes ago', failed({ checkedAt: ago(300_000) })],
+      [
+        'merged over seven days ago',
+        {
+          ...failed(),
+          mergedAt: new Date(Date.now() - 8 * 86_400_000).toISOString()
+        }
+      ]
+    ])('prints nothing and calls gh for a failure %s', (_name, entry) => {
+      const r = run(entry, [newest]);
+      expect(r.stdout).toBe('');
+      expect(read('calls')).toBe('');
+    });
   });
 });
 

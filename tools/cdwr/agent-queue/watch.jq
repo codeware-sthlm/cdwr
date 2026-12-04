@@ -784,6 +784,17 @@ def merge_state($deploy; $builds; $mergedAt; $now):
 # True for a watch entry whose PR the watch enqueued at least once; a refused enqueue is no try
 def self_merged: (.autoMerge.tries // 0) >= 1;
 
+# True for a watch entry whose settled failure or unknown read_deploy reads again, since a re-run
+# of the merge commit's runs may have gone green: up to 7 days after the merge, at most every 10
+# minutes from the last read (checkedAt, else the read that settled it). A skipped deploy is not:
+# a re-run is skipped by the deploy guard again
+def deploy_recheck($now):
+  self_merged and .state == "merged" and .mergeCommit != null
+  and ((.deploy.state // "") | IN("failure", "unknown"))
+  and .mergedAt != null and ($now - (.mergedAt | epoch)) <= 604800
+  and ((.deploy.checkedAt // .deploy.at) as $last
+       | $last == null or ($now - ($last | epoch)) >= 600);
+
 # --- What the queue did on its own (own_actions), as the review lists it ---
 
 # An own result that went wrong or waits on Håkan; OWN_TROUBLE in @codeware/shared/util/agent-review
@@ -821,7 +832,8 @@ def own_notice($desk):
 
 # True while a ticket that merged on its own keeps agent:review for its deploy, so it stays
 # watched: up to 3 hours while the deploy is not read, and until Håkan clears the label once it
-# failed, was skipped or never settled (the self-merge-deploy gap)
+# failed, was skipped or never settled (the self-merge-deploy gap), or a re-run goes green
+# (deploy_recheck)
 def deploy_hold($now; $watch):
   (($watch // {})[.identifier] // {}) as $w
   | ($w.deploy.state // "pending") as $s
@@ -1072,6 +1084,17 @@ def limit_used($now; $limit):
       | .identifier ] as $hand
   | { used: ($open | length), open: $open, handoffs: $hand };
 
+# True when wait.sh's own session ($session.self, set by wait.sh only) sees a ticket another session
+# holds: not the session's own ticket, and a claim that isn't this session's, under 2 hours old or
+# naming a live session in $session.others. The scheduler passes no self, so implement launches
+# still see the ticket
+def held_elsewhere($now; $session):
+  claim as $c
+  | ($session.self == true) and $c != null
+    and ((.identifier | IN((($session.tickets // [ $session.ticket ]) | map(select(. != null)))[])) | not)
+    and ((($session.id // "") | startswith($c.id)) | not)
+    and (($now - $c.at) < 7200 or any(($session.others // [])[]; startswith($c.id)));
+
 # The whole queue: { at, limit, session, next, held, blocked, refused, parked, renovate, table }.
 # `next` is every actionable item in the order the skill takes them; `held` is what the limit keeps
 # from starting; `blocked` is each answered plan not yet started that waits on its open blockers;
@@ -1120,9 +1143,10 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   # A canceled or duplicate ticket is read for the audit only: it holds nothing
   | ([ $allC[] | select(.claim != null and (is_closed and .state.type != "completed" | not)) | { key: .identifier, value: .claim.id } ]
      | from_entries) as $holders
-  # A stale parked ticket is taken over, not listed twice
+  # A stale parked ticket is taken over, not listed twice; one another session holds is not wait.sh's
   | ($stale | map(.ticket)) as $staleIds
-  | ([ $park[] | select(.ws.resolved and (.identifier | IN($staleIds[]) | not))
+  | ([ $park[] | select(.ws.resolved and (.identifier | IN($staleIds[]) | not)
+                        and (held_elsewhere($now; $session) | not))
        | { ticket: .identifier, reason: "parked wait resolved", detail: .ws.outcome } ]) as $resolved
   # An answer on a plan not yet started waits for an open blocker to close
   | ([ $all[] | select(agent_label == "agent:needs-input" and is_open and answered) ] | sort_by(queue_order)
@@ -1286,22 +1310,25 @@ def attended_line:
 # Input is an array of session files, each with pidAlive and watcherAlive added by run.sh
 # (both null for a session mirrored from another host).
 
-# { state: alive|waiting|stopped|none, detail, id, ticket, lastSeen } from the session files.
-# Alive: not ended, process up, and a watcher running, an open prompt (however old), or a
-# recent heartbeat from a turn that hasn't stopped. A stopped turn with no watcher wakes no one.
+# True for one session file that is alive (input: a file not ended). Alive: process up, and a
+# watcher running, an open prompt (however old), or a recent heartbeat from a turn that hasn't
+# stopped. A stopped turn with no watcher wakes no one. A session without pidAlive (one
+# mirrored from another host, or read by wait.sh) has no pid to check: alive at a prompt or while
+# polling for three hours (a polling session re-mirrors whenever its watcher restarts, at most 110
+# minutes apart), so a host that died there holds the queue no longer; otherwise while its heartbeat
+# is fresh
+def session_alive($now):
+  if .pidAlive == null then ((.state == "waiting" or .state == "polling") and ($now - (.lastSeen | epoch)) < 10800)
+                            or (.state != "stopped" and ($now - (.lastSeen | epoch)) < 900)
+  else .pidAlive
+       and (.watcherAlive or .state == "waiting"
+            or (.state != "stopped" and ($now - (.lastSeen | epoch)) < 900))
+  end;
+
+# { state: alive|waiting|stopped|none, detail, id, ticket, lastSeen } from the session files
 def session_state($now):
   [ .[] | select(.state != "ended") ] as $open
-  | [ $open[] | select(
-        # A mirrored session from another host has no pid to check: alive at a prompt or while polling
-        # for three hours (a polling session re-mirrors whenever its watcher restarts, at most 110
-        # minutes apart), so a host that died there holds the queue no longer; otherwise while its
-        # heartbeat is fresh
-        if .pidAlive == null then ((.state == "waiting" or .state == "polling") and ($now - (.lastSeen | epoch)) < 10800)
-                                  or (.state != "stopped" and ($now - (.lastSeen | epoch)) < 900)
-        else .pidAlive
-             and (.watcherAlive or .state == "waiting"
-                  or (.state != "stopped" and ($now - (.lastSeen | epoch)) < 900))
-        end) ] as $alive
+  | [ $open[] | select(session_alive($now)) ] as $alive
   | ($alive | sort_by(.lastSeen | epoch)) as $sorted
   | ($sorted | last) as $s
   | if $s != null then
