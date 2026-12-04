@@ -303,7 +303,7 @@ query {
   issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
     labels: { some: { name: { startsWith: "agent:" } } }
-    state: { type: { neq: "canceled" } }
+    state: { type: { nin: ["canceled", "duplicate"] } }
     or: [{ completedAt: { null: true } }, { completedAt: { gt: "-P14D" } }]
   }) { ...queued }
   # Merged tickets whose agent label was cleared: a later comment still gets its answer. Agent-labelled
@@ -315,11 +315,11 @@ query {
     completedAt: { gt: "-P14D" }
     comments: { some: { body: { startsWith: "**Agent: PR ready**" } } }
   }) { ...queued }
-  # Canceled tickets still carrying an agent label, for the audit (watch.jq `audit`)
+  # Canceled and duplicate tickets still carrying an agent label, for the audit (watch.jq `audit`)
   canceled: issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
     labels: { some: { name: { startsWith: "agent:" } } }
-    state: { type: { eq: "canceled" } }
+    state: { type: { in: ["canceled", "duplicate"] } }
     updatedAt: { gt: "-P14D" }
   }) { ...queued }
   # Only what watch.jq `to_label` and `asks_first` read: the description, and the parent's comments,
@@ -327,7 +327,7 @@ query {
   subissues: issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
     parent: { null: false }
-    state: { type: { nin: ["completed", "canceled"] } }
+    state: { type: { nin: ["completed", "canceled", "duplicate"] } }
   }) {
     pageInfo { hasNextPage }
     nodes {
@@ -472,7 +472,7 @@ read -r -d '' TREE_QUERY <<'GQL' || true
 query($after: String) {
   issues(first: 50, after: $after, filter: {
     team: { key: { eq: "COD" } }
-    state: { type: { neq: "canceled" } }
+    state: { type: { nin: ["canceled", "duplicate"] } }
     or: [{ completedAt: { null: true } }, { completedAt: { gt: "-P14D" } }]
   }) {
     pageInfo { hasNextPage endCursor }

@@ -1294,7 +1294,7 @@ query($after: String) {
   issues(first: 100, after: $after, filter: {
     team: { key: { eq: "COD" } }
     labels: { some: { name: { in: ["agent:working", "agent:needs-input", "agent:review"] } } }
-    state: { type: { neq: "canceled" } }
+    state: { type: { nin: ["canceled", "duplicate"] } }
     or: [{ completedAt: { null: true } }, { completedAt: { gt: "-P14D" } }]
   }) {
     pageInfo { hasNextPage endCursor }
@@ -2319,8 +2319,8 @@ read -r -d '' PARENTS <<'GQL' || true
 query {
   issues(first: 50, orderBy: updatedAt, filter: {
     team: { key: { eq: "COD" } }
-    parent: { null: false, state: { type: { nin: ["completed", "canceled"] } } }
-    state: { type: { in: ["completed", "canceled"] } }
+    parent: { null: false, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }
+    state: { type: { in: ["completed", "canceled", "duplicate"] } }
     updatedAt: { gt: "-P14D" }
   }) {
     pageInfo { hasNextPage }
@@ -2400,7 +2400,7 @@ query {
   issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
     parent: { null: false }
-    state: { type: { nin: ["completed", "canceled"] } }
+    state: { type: { nin: ["completed", "canceled", "duplicate"] } }
   }) {
     pageInfo { hasNextPage }
     nodes {
@@ -2493,7 +2493,7 @@ query {
   issues(first: 100, filter: {
     team: { key: { eq: "COD" } }
     labels: { some: { name: { eq: "agent:ready" } } }
-    state: { type: { nin: ["completed", "canceled"] } }
+    state: { type: { nin: ["completed", "canceled", "duplicate"] } }
   }) {
     pageInfo { hasNextPage }
     nodes {
@@ -2954,7 +2954,7 @@ read -r -d '' QUERY <<'GQL' || true
 query {
   issues(first: 50, filter: {
     team: { key: { eq: "COD" } }
-    state: { type: { nin: ["completed", "canceled"] } }
+    state: { type: { nin: ["completed", "canceled", "duplicate"] } }
     labels: { some: { name: { eq: "agent:ready" } } }
   }) {
     pageInfo { hasNextPage }
@@ -2982,7 +2982,7 @@ ready="$(watch -r --argjson other "$OTHER_REPOS" 'include "watch"; include "guar
   .data.issues.nodes[]
   | select((status_rows | length) == 0)
   | select((.labels.nodes | map(.name | IN($other[])) | any) | not)
-  | select([.inverseRelations.nodes[] | select(.type == "blocks" and (.issue.state.type | IN("completed","canceled") | not))] | length == 0)
+  | select(blocked | not)
   | .identifier' <<<"$resp")" ||
   { why="$(watch_err)"; note "warn: watch: watch.jq failed on the ready selection$why"; record warn "" "watch: watch.jq failed on the ready selection$why"; exit 0; }
 
@@ -2992,7 +2992,7 @@ read -r -d '' IDEAS <<'GQL' || true
 query {
   issues(first: 50, filter: {
     team: { key: { eq: "COD" } }
-    state: { type: { nin: ["completed", "canceled"] } }
+    state: { type: { nin: ["completed", "canceled", "duplicate"] } }
     labels: { some: { name: { eq: "agent-idea" } } }
   }) {
     pageInfo { hasNextPage }
