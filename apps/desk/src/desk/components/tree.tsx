@@ -25,7 +25,8 @@ const STATE: ReadonlyMap<string, string> = new Map([
   ['unstarted', 'todo'],
   ['started', 'in progress'],
   ['completed', 'done'],
-  ['canceled', 'canceled']
+  ['canceled', 'canceled'],
+  ['duplicate', 'duplicate']
 ]);
 
 const ROW = 'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 py-1';

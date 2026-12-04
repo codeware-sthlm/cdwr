@@ -492,7 +492,9 @@ export const sentryTriage = (
 export const ideaVerdict = (i: Issue): IdeaVerdict =>
   i.statusType === 'canceled'
     ? 'discarded'
-    : agentState(i) || i.statusType === 'completed'
+    : agentState(i) ||
+        i.statusType === 'completed' ||
+        i.statusType === 'duplicate'
       ? 'accepted'
       : 'to decide';
 

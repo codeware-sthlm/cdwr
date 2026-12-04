@@ -412,6 +412,7 @@ describe('agentState and ideaVerdict', () => {
     ['canceled', ['agent:ready'], 'discarded'],
     ['unstarted', ['agent:ready'], 'accepted'],
     ['completed', [], 'accepted'],
+    ['duplicate', [], 'accepted'],
     ['backlog', [], 'to decide']
   ] satisfies [StatusType, string[], string][])(
     'a %s idea with labels %j is %s',

@@ -157,7 +157,7 @@ export type QueueTreeGap = { kind: string; candidate: boolean };
 export type QueueTreeNode = {
   ticket: string;
   title: string | null;
-  /** The Linear state type: triage, backlog, unstarted, started, completed or canceled */
+  /** The Linear state type: triage, backlog, unstarted, started, completed, canceled or duplicate */
   state: string | null;
   /** The ticket's `agent:*` label, e.g. `agent:working` */
   label: string | null;

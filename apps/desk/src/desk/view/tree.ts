@@ -3,9 +3,11 @@ import type { QueueTreeNode } from '../types';
 
 // The Ticket tree's filters and roll-ups: which roots the page lists, and what a closed root shows
 
-/** Done or canceled: nothing left to do on the ticket */
+/** Done, canceled or a duplicate: nothing left to do on the ticket */
 export const finished = (node: QueueTreeNode): boolean =>
-  node.state === 'completed' || node.state === 'canceled';
+  node.state === 'completed' ||
+  node.state === 'canceled' ||
+  node.state === 'duplicate';
 
 /** A root and every descendant, in order */
 const nodes = (root: QueueTreeNode): QueueTreeNode[] => [
@@ -16,7 +18,7 @@ const nodes = (root: QueueTreeNode): QueueTreeNode[] => [
 /** The queue picks the ticket, or waits on something for it */
 const queued = (n: QueueTreeNode): boolean => n.position !== null || n.waiting;
 
-/** The root and all its children are done or canceled; a node with children cut short never is */
+/** The root and all its children are finished; a node with children cut short never is */
 export const finishedInFull = (root: QueueTreeNode): boolean =>
   nodes(root).every((n) => finished(n) && !n.truncated);
 
