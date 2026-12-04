@@ -7,7 +7,7 @@ Tickets carrying a Linear `agent:*` label (Agent group, Codeware team) are worke
 steps to the `implementer` subagent (`.claude/agents/implementer.md`, Sonnet) in a worktree
 per ticket, asks in Linear instead of waiting in the terminal, and keeps going until a limit
 of what waits on Håkan. The skill holds the queue order, the labels and how a gate asks.
-When a split's sub-issue has all its blockers Done or Canceled and its report asks nothing first,
+When a split's sub-issue has all its blockers Done, Canceled or Duplicate and its report asks nothing first,
 the scheduler labels it `agent:ready` itself (see below). One that asks first is listed as ready
 to label (`COD-n label`) among what waits on Håkan. Otherwise only he sets `agent:ready`.
 
@@ -46,10 +46,10 @@ waits for the next `install`, which `cdwr agent attend` runs when the scripts dr
 `agent:needs-input` and `agent:review` tickets and sends a notice when a review PR leaves the merge
 queue, fails or conflicts with main, or any of them merges with hand-offs left. A ticket merged outside review is
 relabelled `agent:review` with a **Next:** line naming its hand-offs. After the watch, a parent whose
-agent split finished (every sub-issue Done or Canceled, at least one Done and one agent work) is set
+agent split finished (every sub-issue Done, Canceled or Duplicate, at least one Done and one agent work) is set
 Done with an `**Agent: closed**` comment. Right after, a split's next part (`label_parts` in
 `run.sh`) whose report asks nothing first is labelled `agent:ready`: a part with blockers once they
-are all Done or Canceled, with an `**Agent: labelled ready** every blocker is closed: …` comment,
+are all Done, Canceled or Duplicate, with an `**Agent: labelled ready** every blocker is closed: …` comment,
 and the first part, with no blockers, once the parent's plan is approved and the queue itself created
 the part, with `**Agent: labelled ready** COD-n's split is approved and nothing blocks this part.`
 and created by the queue within an hour before to a day after that approval (`parent_approved` in
