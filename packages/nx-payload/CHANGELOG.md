@@ -1,3 +1,26 @@
+# 5.0.0 (2026-12-04)
+
+### ✨ Features
+
+- **nx-payload:** compose pins postgres 18 and mongo 8, docs use compose ([743898d2c](https://github.com/codeware-sthlm/cdwr/commit/743898d2c))
+- **nx-payload:** a 5.0.0 migration writes the dx targets explicitly ([fd9b18416](https://github.com/codeware-sthlm/cdwr/commit/fd9b18416))
+- ⚠️  **nx-payload:** the inferred dx targets retire ([2a66687ef](https://github.com/codeware-sthlm/cdwr/commit/2a66687ef))
+
+### 🐞 Bug Fixes
+
+- **nx-payload:** a second payload app gets its own config alias ([5c6483e51](https://github.com/codeware-sthlm/cdwr/commit/5c6483e51))
+- **nx-payload:** a generated postgres app ships its initial migration ([8806e0a6e](https://github.com/codeware-sthlm/cdwr/commit/8806e0a6e))
+
+### 📄 Documentation
+
+- **nx-payload:** the compose rewrite matches a CRLF file ([ecd74f73a](https://github.com/codeware-sthlm/cdwr/commit/ecd74f73a))
+- **nx-payload:** a generated postgres app ships its initial migration ([d7c94828b](https://github.com/codeware-sthlm/cdwr/commit/d7c94828b))
+
+### ⚠️  Breaking Changes
+
+- **nx-payload:** the inferred dx targets retire  ([2a66687ef](https://github.com/codeware-sthlm/cdwr/commit/2a66687ef))
+  dx:start, dx:stop, dx:postgres and dx:mongodb are no longer inferred; nx migrate writes them into project.json
+
 ## 4.0.2 (2026-12-03)
 
 ### 🐞 Bug Fixes
