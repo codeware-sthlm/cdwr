@@ -9789,6 +9789,40 @@ describe('deploy after a self-merge', () => {
       expect(hold(merged({ deploy: { state: 'success' } }))).toBe(false);
     });
 
+    it('holds for a failed health check', () => {
+      expect(
+        hold(
+          merged({
+            deploy: {
+              state: 'success',
+              health: { state: 'failed', at: iso(9 * HOUR) }
+            }
+          })
+        )
+      ).toBe(true);
+    });
+
+    it('holds for the Sentry hour after the health read', () => {
+      const deploy = (sentry?: unknown) => ({
+        state: 'success',
+        health: { state: 'ok', at: iso(HOUR / 2) },
+        ...(sentry === undefined ? {} : { sentry })
+      });
+      expect(hold(merged({ deploy: deploy() }))).toBe(true);
+      expect(hold(merged({ deploy: deploy({ seen: [] }) }))).toBe(true);
+      expect(hold(merged({ deploy: deploy('not configured') }))).toBe(false);
+      expect(
+        hold(
+          merged({
+            deploy: {
+              state: 'success',
+              health: { state: 'ok', at: iso(2 * HOUR) }
+            }
+          })
+        )
+      ).toBe(false);
+    });
+
     it('does not hold an entry without autoMerge', () => {
       const { autoMerge: _a, ...rest } = merged({
         deploy: { state: 'failure' }

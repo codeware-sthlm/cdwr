@@ -871,8 +871,10 @@ def deploy_hold($now; $watch):
   | ($w | self_merged) and $w.state == "merged"
     and (($s | IN("failure", "skipped", "unknown"))
          # A failed health check holds until Håkan clears it, and the hour of Sentry reads runs out
+         # unless Sentry is not configured
          or (($w.deploy.health.state // "") == "failed")
-         or (($w.deploy.health.at // null) != null and ($now - ($w.deploy.health.at | epoch)) <= 3600)
+         or (($w.deploy.health.at // null) != null and ($now - ($w.deploy.health.at | epoch)) <= 3600
+             and ($w.deploy.sentry // null) != "not configured")
          or ($s == "pending" and ($w.mergedAt == null or ($now - ($w.mergedAt | epoch)) <= 10800)));
 
 # The merge-queue pick: a PR the watch enqueued once left the queue without a conflict, on the
