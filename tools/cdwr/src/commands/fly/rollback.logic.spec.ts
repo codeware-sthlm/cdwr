@@ -4,6 +4,7 @@ import {
   imageOf,
   parseReleases,
   pickRollback,
+  rolledBackFrom,
   sameImage,
   shaOf
 } from './rollback.logic';
@@ -72,6 +73,18 @@ describe('imageOf and shaOf', () => {
     expect(shaOf(machine({ config: { env: { GIT_SHA: '' } } }))).toBeNull();
     expect(shaOf(machine({}))).toBeNull();
   });
+
+  it('reads the rollback marker', () => {
+    expect(
+      rolledBackFrom(
+        machine({ config: { env: { ROLLED_BACK_FROM: 'r/a:2' } } })
+      )
+    ).toBe('r/a:2');
+    expect(
+      rolledBackFrom(machine({ config: { env: { ROLLED_BACK_FROM: '' } } }))
+    ).toBeNull();
+    expect(rolledBackFrom(machine({}))).toBeNull();
+  });
 });
 
 describe('pickRollback', () => {
@@ -106,30 +119,8 @@ describe('pickRollback', () => {
   it('has no previous when there is no earlier image', () => {
     expect(
       pickRollback([release(2, 'r/a:1'), release(1, 'r/a:1')], [])
-    ).toEqual({
-      current: release(2, 'r/a:1'),
-      previous: null,
-      rolledBack: false
-    });
-    expect(pickRollback([], [])).toEqual({
-      current: null,
-      previous: null,
-      rolledBack: false
-    });
-  });
-
-  it('marks an app that already runs a rollback', () => {
-    const releases = [
-      release(4, 'r/a:1'),
-      release(3, 'r/a:2'),
-      release(2, 'r/a:1')
-    ];
-    expect(pickRollback(releases, ['r/a:1'])).toMatchObject({
-      current: { version: 4 },
-      previous: { version: 3 },
-      rolledBack: true
-    });
-    expect(pickRollback(releases.slice(1), ['r/a:2']).rolledBack).toBe(false);
+    ).toEqual({ current: release(2, 'r/a:1'), previous: null });
+    expect(pickRollback([], [])).toEqual({ current: null, previous: null });
   });
 
   it('ignores digest differences when finding the previous', () => {

@@ -112,7 +112,30 @@ describe('fly rollback', () => {
     expect(deployImage).toHaveBeenCalledWith(
       'cdwr-cms',
       'registry.fly.io/cdwr-cms:deployment-1',
-      { GIT_SHA: '' }
+      {
+        GIT_SHA: '',
+        ROLLED_BACK_FROM: 'registry.fly.io/cdwr-cms:deployment-2'
+      }
+    );
+  });
+
+  it('reads the rollback marker into the plan', async () => {
+    machinesOf.mockResolvedValue([
+      {
+        ...machine,
+        config: { env: { ROLLED_BACK_FROM: 'registry.fly.io/cdwr-cms:x' } }
+      }
+    ]);
+    releasesOf.mockResolvedValue([
+      release(2, 'deployment-2'),
+      release(1, 'deployment-1')
+    ]);
+    const stdout: string[] = [];
+
+    await runRollback(['cdwr-cms', '--dry-run', '--json'], stdout);
+
+    expect(JSON.stringify(JSON.parse(stdout.join('')))).toContain(
+      '"rolledBack":true'
     );
   });
 });
