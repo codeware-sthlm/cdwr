@@ -1,3 +1,4 @@
+import { type StudioCopy, defaultStudioCopy } from './copy';
 import type { ImportRequest } from './insert-import';
 
 /** What the host offers to import; the kit's names load on demand */
@@ -18,11 +19,12 @@ export type ImportGroup = {
   entries: ImportRequest[];
 };
 
-export const GROUP_TITLES = {
-  react: 'React',
-  '@site/ui': '@site/ui',
-  packages: 'Packages'
-} as const satisfies Record<ImportGroupId, string>;
+const groupTitles = (copy: StudioCopy) =>
+  ({
+    react: 'React',
+    '@site/ui': '@site/ui',
+    packages: copy.groupPackages
+  }) as const satisfies Record<ImportGroupId, string>;
 
 /** The kit's names as they load: not asked for, in flight, failed or here */
 export type KitState =
@@ -32,27 +34,31 @@ export type KitState =
 /** Everything a component may import, grouped for the picker. */
 export const importGroups = (
   catalog: Pick<ImportCatalog, 'reactHooks' | 'packages'>,
-  kit: KitState
-): ImportGroup[] => [
-  {
-    id: 'react',
-    title: GROUP_TITLES.react,
-    entries: catalog.reactHooks.map((name) => ({ module: 'react', name }))
-  },
-  {
-    id: '@site/ui',
-    title: GROUP_TITLES['@site/ui'],
-    entries:
-      kit.status === 'ready'
-        ? kit.names.map((name) => ({ module: '@site/ui', name }))
-        : []
-  },
-  {
-    id: 'packages',
-    title: GROUP_TITLES.packages,
-    entries: catalog.packages.map((module) => ({ module, name: null }))
-  }
-];
+  kit: KitState,
+  copy: StudioCopy = defaultStudioCopy
+): ImportGroup[] => {
+  const titles = groupTitles(copy);
+  return [
+    {
+      id: 'react',
+      title: titles.react,
+      entries: catalog.reactHooks.map((name) => ({ module: 'react', name }))
+    },
+    {
+      id: '@site/ui',
+      title: titles['@site/ui'],
+      entries:
+        kit.status === 'ready'
+          ? kit.names.map((name) => ({ module: '@site/ui', name }))
+          : []
+    },
+    {
+      id: 'packages',
+      title: titles.packages,
+      entries: catalog.packages.map((module) => ({ module, name: null }))
+    }
+  ];
+};
 
 /** The text on a picker row */
 export const importLabel = ({ module, name }: ImportRequest): string =>

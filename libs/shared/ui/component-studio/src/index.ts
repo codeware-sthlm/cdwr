@@ -2,6 +2,7 @@ export * from './lib/build-state';
 export * from './lib/catalog';
 export * from './lib/check';
 export * from './lib/ComponentStudio';
+export { type StudioCopy, defaultStudioCopy } from './lib/copy';
 export * from './lib/editor-types';
 export * from './lib/format-source';
 export * from './lib/insert-import';

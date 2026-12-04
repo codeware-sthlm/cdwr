@@ -26,6 +26,7 @@ import {
   importHint,
   importLabel
 } from './catalog';
+import type { StudioCopy } from './copy';
 import type { ImportRequest } from './insert-import';
 
 type Props = {
@@ -36,6 +37,7 @@ type Props = {
   /** Called once the dialog has closed, to give the editor its focus back */
   onClosed: () => void;
   portalClassName?: string;
+  copy: StudioCopy;
 };
 
 /** The kit's names, read the first time the picker opens and again on retry */
@@ -83,7 +85,8 @@ export const ImportPicker = ({
   catalog,
   onPick,
   onClosed,
-  portalClassName
+  portalClassName,
+  copy
 }: Props) => {
   const [query, setQuery] = useState('');
   const { kit, retry } = useKitNames(catalog.loadKitNames, open);
@@ -93,11 +96,12 @@ export const ImportPicker = ({
       filterGroups(
         importGroups(
           { reactHooks: catalog.reactHooks, packages: catalog.packages },
-          kit
+          kit,
+          copy
         ),
         query
       ),
-    [catalog.packages, catalog.reactHooks, kit, query]
+    [catalog.packages, catalog.reactHooks, copy, kit, query]
   );
 
   const pick = (request: ImportRequest) => {
@@ -127,19 +131,17 @@ export const ImportPicker = ({
         }}
       >
         <DialogHeader className="sr-only">
-          <DialogTitle>Insert import</DialogTitle>
-          <DialogDescription>
-            Search for a hook, a kit component or a package to import.
-          </DialogDescription>
+          <DialogTitle>{copy.importTitle}</DialogTitle>
+          <DialogDescription>{copy.importDescription}</DialogDescription>
         </DialogHeader>
         <Command shouldFilter={false} className="rounded-xl!">
           <CommandInput
-            placeholder="Search imports"
+            placeholder={copy.importSearch}
             value={query}
             onValueChange={setQuery}
           />
           <CommandList className="max-h-80">
-            <CommandEmpty>Nothing matches “{query}”.</CommandEmpty>
+            <CommandEmpty>{copy.importNothing({ query })}</CommandEmpty>
             {groups
               .filter(
                 (group) =>
@@ -149,7 +151,7 @@ export const ImportPicker = ({
               .map((group) => (
                 <CommandGroup key={group.id} heading={group.title}>
                   {group.id === '@site/ui' && kit.status !== 'ready' && (
-                    <KitStatus kit={kit} retry={retry} />
+                    <KitStatus kit={kit} retry={retry} copy={copy} />
                   )}
                   {group.entries.map((entry) => (
                     <CommandItem
@@ -177,23 +179,23 @@ export const ImportPicker = ({
 
 const KitStatus = ({
   kit,
-  retry
+  retry,
+  copy
 }: {
   kit: Exclude<KitState, { status: 'ready' }>;
   retry: () => void;
+  copy: StudioCopy;
 }) =>
   kit.status === 'failed' ? (
     <div className="flex items-center gap-2 px-2 py-1.5 text-sm">
-      <span className="text-(--destructive-subtle)">
-        The site kit could not be loaded.
-      </span>
+      <span className="text-(--destructive-subtle)">{copy.kitFailed}</span>
       <Button type="button" variant="outline" size="xs" onClick={retry}>
-        Retry
+        {copy.kitRetry}
       </Button>
     </div>
   ) : (
     <div className="text-muted-foreground flex items-center gap-2 px-2 py-1.5 text-sm">
       <LoaderCircleIcon className="size-4 animate-spin" />
-      Loading the site kit…
+      {copy.kitLoading}
     </div>
   );

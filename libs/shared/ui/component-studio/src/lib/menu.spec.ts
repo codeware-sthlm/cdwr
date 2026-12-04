@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { defaultStudioCopy } from './copy';
 import {
   type MenuState,
   boundCommands,
@@ -13,7 +14,6 @@ const state = (overrides: Partial<MenuState> = {}): MenuState => ({
   canSync: true,
   hasPanel: true,
   panelOpen: true,
-  panelTitle: 'Inputs',
   fullscreen: false,
   ...overrides
 });
@@ -40,13 +40,19 @@ describe('buildMenus', () => {
     ]);
   });
 
-  it('names the panel toggle after the panel', () => {
+  it('words the panel toggle by whether the panel is open', () => {
     expect(entries(state({ panelOpen: false })).togglePanel?.label).toBe(
       'Show inputs panel'
     );
-    expect(entries(state({ panelTitle: 'Props' })).togglePanel?.label).toBe(
-      'Hide props panel'
+    expect(entries(state()).togglePanel?.label).toBe('Hide inputs panel');
+  });
+
+  it('takes its text from a passed copy', () => {
+    const copy = { ...defaultStudioCopy, menuEdit: 'Redigera' };
+    expect(buildMenus(state(), copy).map(({ label }) => label)).toContain(
+      'Redigera'
     );
+    expect(buildMenus(state()).map(({ label }) => label)).toContain('Edit');
   });
 
   it('flips the full screen label while it is on', () => {

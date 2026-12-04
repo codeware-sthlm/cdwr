@@ -1,3 +1,4 @@
+import { type StudioCopy, defaultStudioCopy } from './copy';
 import type { BusyTask } from './last-action';
 
 export type CommandId =
@@ -27,55 +28,64 @@ export type MenuState = {
   canSync: boolean;
   hasPanel: boolean;
   panelOpen: boolean;
-  panelTitle: string;
   fullscreen: boolean;
 };
 
 type CommandSpec = {
-  label: (state: MenuState) => string;
+  label: (state: MenuState, copy: StudioCopy) => string;
   disabled: (state: MenuState) => boolean;
 };
 
 /** One entry per command; a command not listed here does not compile */
 const COMMANDS = {
   format: {
-    label: () => 'Format',
+    label: (_state, copy) => copy.commandFormat,
     disabled: ({ busy, readOnly }) => readOnly || busy !== null
   },
   import: {
-    label: () => 'Import',
+    label: (_state, copy) => copy.commandImport,
     disabled: ({ readOnly }) => readOnly
   },
   check: {
-    label: ({ busy }) => (busy === 'check' ? 'Checking…' : 'Check'),
+    label: ({ busy }, copy) =>
+      busy === 'check' ? copy.commandChecking : copy.commandCheck,
     disabled: ({ busy }) => busy !== null
   },
   sync: {
-    label: ({ busy }) => (busy === 'sync' ? 'Syncing inputs…' : 'Sync inputs'),
+    label: ({ busy }, copy) =>
+      busy === 'sync' ? copy.commandSyncing : copy.commandSync,
     disabled: ({ busy, readOnly, canSync }) =>
       readOnly || !canSync || busy !== null
   },
   togglePanel: {
-    label: ({ panelOpen, panelTitle }) =>
-      `${panelOpen ? 'Hide' : 'Show'} ${panelTitle.toLowerCase()} panel`,
+    label: ({ panelOpen }, copy) =>
+      panelOpen ? copy.hidePanel : copy.showPanel,
     disabled: ({ hasPanel }) => !hasPanel
   },
   fullscreen: {
-    label: ({ fullscreen }) =>
-      fullscreen ? 'Exit full screen' : 'Full screen',
+    label: ({ fullscreen }, copy) =>
+      fullscreen ? copy.exitFullscreen : copy.fullscreen,
     disabled: () => false
   }
 } as const satisfies Record<CommandId, CommandSpec>;
 
 /** The toolbar's groups, left to right; a new item is one more id in a list */
 const MENUS = [
-  { id: 'insert', label: 'Insert', commands: ['import'] },
-  { id: 'edit', label: 'Edit', commands: ['format'] },
-  { id: 'build', label: 'Build', commands: ['sync', 'check'] },
-  { id: 'view', label: 'View', commands: ['togglePanel', 'fullscreen'] }
+  { id: 'insert', label: (copy) => copy.menuInsert, commands: ['import'] },
+  { id: 'edit', label: (copy) => copy.menuEdit, commands: ['format'] },
+  {
+    id: 'build',
+    label: (copy) => copy.menuBuild,
+    commands: ['sync', 'check']
+  },
+  {
+    id: 'view',
+    label: (copy) => copy.menuView,
+    commands: ['togglePanel', 'fullscreen']
+  }
 ] as const satisfies ReadonlyArray<{
   id: MenuId;
-  label: string;
+  label: (copy: StudioCopy) => string;
   commands: readonly CommandId[];
 }>;
 
@@ -88,13 +98,16 @@ export type MenuEntry = {
 
 export type MenuModel = { id: MenuId; label: string; entries: MenuEntry[] };
 
-export const buildMenus = (state: MenuState): MenuModel[] =>
+export const buildMenus = (
+  state: MenuState,
+  copy: StudioCopy = defaultStudioCopy
+): MenuModel[] =>
   MENUS.map(({ id, label, commands }) => ({
     id,
-    label,
+    label: label(copy),
     entries: commands.map((command) => ({
       id: command,
-      label: COMMANDS[command].label(state),
+      label: COMMANDS[command].label(state, copy),
       disabled: COMMANDS[command].disabled(state),
       shortcut: SHORTCUTS[command] ?? null
     }))

@@ -1,3 +1,5 @@
+import { type StudioCopy, defaultStudioCopy } from './copy';
+
 /** Prettier's options as the repo's `.prettierrc` sets them, minus the tailwind plugin */
 export const PRETTIER_OPTIONS = {
   parser: 'typescript',
@@ -24,7 +26,10 @@ const numberAt = (value: unknown, key: string): number | null => {
 };
 
 /** Prettier's syntax errors carry `loc.start`; the message adds a code frame */
-export const readFormatError = (error: unknown): FormatResult => {
+export const readFormatError = (
+  error: unknown,
+  copy: StudioCopy = defaultStudioCopy
+): FormatResult => {
   const raw = error instanceof Error ? error.message : String(error);
   const firstLine = raw.split('\n')[0] ?? raw;
   const loc = isRecord(error) ? error['loc'] : undefined;
@@ -33,7 +38,7 @@ export const readFormatError = (error: unknown): FormatResult => {
   return {
     status: 'error',
     message:
-      firstLine.replace(/\s*\(\d+:\d+\)\s*$/, '').trim() || 'Syntax error',
+      firstLine.replace(/\s*\(\d+:\d+\)\s*$/, '').trim() || copy.syntaxError,
     line: numberAt(start, 'line'),
     column: numberAt(start, 'column')
   };
@@ -45,7 +50,8 @@ export const readFormatError = (error: unknown): FormatResult => {
  */
 export const formatSource = async (
   source: string,
-  cursorOffset = 0
+  cursorOffset = 0,
+  copy: StudioCopy = defaultStudioCopy
 ): Promise<FormatResult> => {
   try {
     const [prettier, typescript, estree] = await Promise.all([
@@ -66,6 +72,6 @@ export const formatSource = async (
       ? { status: 'unchanged' }
       : { status: 'formatted', text: formatted, cursorOffset: next };
   } catch (error) {
-    return readFormatError(error);
+    return readFormatError(error, copy);
   }
 };

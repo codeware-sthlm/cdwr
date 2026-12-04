@@ -1,5 +1,6 @@
 import type { ComponentDiagnostic } from '@codeware/shared/util/payload-utils';
 
+import { type StudioCopy, defaultStudioCopy, formatSeconds } from './copy';
 import type { RebuildOutcome } from './rebuild';
 
 export type Tone = 'ok' | 'warn' | 'error' | 'muted';
@@ -54,45 +55,72 @@ export type Described = {
   details: string[];
 };
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
+const problemsText = (total: number, copy: StudioCopy) =>
+  total === 1
+    ? copy.checkProblemsOne
+    : copy.checkProblemsMany({ count: total });
+
+const errorsText = (count: number, copy: StudioCopy) =>
+  count === 1 ? copy.errorsOne : copy.errorsMany({ count });
+
+const warningsText = (count: number, copy: StudioCopy) =>
+  count === 1 ? copy.warningsOne : copy.warningsMany({ count });
 
 /** `a, b and 2 more` stays short enough for a line */
-export const nameList = (names: readonly string[], max = 6): string =>
+export const nameList = (
+  names: readonly string[],
+  max = 6,
+  copy: StudioCopy = defaultStudioCopy
+): string =>
   names.length <= max
     ? names.join(', ')
-    : `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
+    : copy.nameListMore({
+        names: names.slice(0, max).join(', '),
+        count: names.length - max
+      });
 
-const syncText = (outcome: SyncOutcome): string => {
+const syncText = (outcome: SyncOutcome, copy: StudioCopy): string => {
   if (outcome.status === 'unchanged') {
-    return 'Inputs already in sync';
+    return copy.syncUnchanged;
   }
   const parts = [
-    outcome.added.length > 0 ? `${outcome.added.length} added` : null,
-    outcome.removed.length > 0 ? `${outcome.removed.length} removed` : null,
-    outcome.updated.length > 0 ? `${outcome.updated.length} updated` : null
+    outcome.added.length > 0
+      ? copy.syncAddedCount({ count: outcome.added.length })
+      : null,
+    outcome.removed.length > 0
+      ? copy.syncRemovedCount({ count: outcome.removed.length })
+      : null,
+    outcome.updated.length > 0
+      ? copy.syncUpdatedCount({ count: outcome.updated.length })
+      : null
   ].filter((part) => part !== null);
   return parts.length > 0
-    ? `Inputs synced: ${parts.join(', ')}`
-    : 'Inputs synced';
+    ? copy.syncDoneWith({ parts: parts.join(', ') })
+    : copy.syncDone;
 };
 
-const syncDetails = (outcome: SyncOutcome): string[] => {
+const syncDetails = (outcome: SyncOutcome, copy: StudioCopy): string[] => {
   const lines: string[] = [];
   if (outcome.status === 'changed') {
     if (outcome.added.length > 0) {
-      lines.push(`Added: ${nameList(outcome.added)}`);
+      lines.push(
+        copy.syncAdded({ names: nameList(outcome.added, undefined, copy) })
+      );
     }
     if (outcome.removed.length > 0) {
-      lines.push(`Removed: ${nameList(outcome.removed)}`);
+      lines.push(
+        copy.syncRemoved({ names: nameList(outcome.removed, undefined, copy) })
+      );
     }
     if (outcome.updated.length > 0) {
-      lines.push(`Updated: ${nameList(outcome.updated)}`);
+      lines.push(
+        copy.syncUpdated({ names: nameList(outcome.updated, undefined, copy) })
+      );
     }
   }
   if (outcome.skipped.length > 0) {
     lines.push(
-      `Left as they are, no input can supply their type: ${nameList(outcome.skipped)}`
+      copy.syncSkipped({ names: nameList(outcome.skipped, undefined, copy) })
     );
   }
   return lines;
@@ -106,119 +134,127 @@ const positioned = (
 
 /** One describer per kind; a new kind does not compile without one */
 const describers = {
-  busy: ({ task }) => ({
+  busy: ({ task }, copy) => ({
     tone: 'muted',
     text: {
-      format: 'Formatting…',
-      check: 'Checking…',
-      sync: 'Syncing inputs…',
-      rebuild: 'Queueing a rebuild…'
+      format: copy.busyFormat,
+      check: copy.busyCheck,
+      sync: copy.busySync,
+      rebuild: copy.busyRebuild
     }[task],
     details: []
   }),
-  format: ({ changed }) => ({
+  format: ({ changed }, copy) => ({
     tone: 'ok',
-    text: changed ? 'Formatted' : 'Already formatted',
+    text: changed ? copy.formatChanged : copy.formatUnchanged,
     details: []
   }),
-  'format-error': ({ message, line, column }) => ({
+  'format-error': ({ message, line, column }, copy) => ({
     tone: 'error',
-    text: `Format failed: ${positioned(message, line, column)}`,
-    details: ['Prettier could not parse the source, so nothing was changed.']
+    text: copy.formatFailed({ message: positioned(message, line, column) }),
+    details: [copy.formatFailedDetail]
   }),
-  check: ({ errors, warnings, durationMs }) => {
+  check: ({ errors, warnings, durationMs }, copy) => {
     const total = errors + warnings;
     return {
       tone: errors > 0 ? 'error' : warnings > 0 ? 'warn' : 'ok',
-      text:
-        total === 0
-          ? 'Check: no problems'
-          : `Check: ${plural(total, 'problem')}`,
+      text: total === 0 ? copy.checkNoProblems : problemsText(total, copy),
       details: [
         ...(total > 0
-          ? [`${plural(errors, 'error')}, ${plural(warnings, 'warning')}`]
+          ? [
+              copy.checkCounts({
+                errors: errorsText(errors, copy),
+                warnings: warningsText(warnings, copy)
+              })
+            ]
           : []),
         ...(durationMs === null
           ? []
-          : [`Checked in ${(durationMs / 1000).toFixed(1)} s`])
+          : [
+              copy.checkDuration({
+                duration: copy.duration({
+                  seconds: formatSeconds(durationMs, copy.locale)
+                })
+              })
+            ])
       ]
     };
   },
-  'check-failed': ({ task, reason }) => {
-    const action = task === 'sync' ? 'Sync inputs' : 'Check';
-    return reason === 'forbidden'
+  'check-failed': ({ task, reason }, copy) =>
+    reason === 'forbidden'
       ? {
           tone: 'error',
-          text: `${action}: this account may not check components`,
-          details: [
-            'Checking runs the code through the build, which only a component developer may do. A platform administrator grants that on the account, per workspace.'
-          ]
+          text: task === 'sync' ? copy.syncForbidden : copy.checkForbidden,
+          details: [copy.checkForbiddenDetail]
         }
       : {
           tone: 'error',
-          text: `${action}: the build service could not be reached`,
+          text: task === 'sync' ? copy.syncUnreachable : copy.checkUnreachable,
           details: []
-        };
-  },
-  rebuild: ({ outcome }) =>
+        },
+  rebuild: ({ outcome }, copy) =>
     outcome === 'queued'
-      ? { tone: 'ok', text: 'Rebuild queued', details: [] }
+      ? { tone: 'ok', text: copy.rebuildQueued, details: [] }
       : {
           tone: 'error',
           text:
             outcome === 'forbidden'
-              ? 'Rebuild: this account may not rebuild components'
-              : 'Rebuild: the request failed',
+              ? copy.rebuildForbidden
+              : copy.rebuildFailed,
           details: []
         },
-  sync: ({ outcome }) => ({
+  sync: ({ outcome }, copy) => ({
     tone: outcome.status === 'changed' ? 'ok' : 'muted',
-    text: syncText(outcome),
-    details: syncDetails(outcome)
+    text: syncText(outcome, copy),
+    details: syncDetails(outcome, copy)
   }),
-  'sync-unresolved': () => ({
+  'sync-unresolved': (_result, copy) => ({
     tone: 'error',
-    text: 'Inputs not synced: the props could not be read from the code',
-    details: ['Fix the errors the check reports, then sync again.']
+    text: copy.syncUnresolved,
+    details: [copy.syncUnresolvedDetail]
   }),
-  'sync-failed': ({ message }) => ({
+  'sync-failed': ({ message }, copy) => ({
     tone: 'error',
-    text: `Inputs not synced: ${message}`,
+    text: copy.syncFailed({ message }),
     details: []
   }),
-  import: ({ label, added }) => ({
+  import: ({ label, added }, copy) => ({
     tone: added ? 'ok' : 'muted',
-    text: added ? `Import added: ${label}` : `Already imported: ${label}`,
+    text: added ? copy.importAdded({ label }) : copy.importAlready({ label }),
     details: []
   })
 } as const satisfies {
   [K in ActionResult['kind']]: (
-    result: Extract<ActionResult, { kind: K }>
+    result: Extract<ActionResult, { kind: K }>,
+    copy: StudioCopy
   ) => Described;
 };
 
-export const describeAction = (result: ActionResult): Described => {
+export const describeAction = (
+  result: ActionResult,
+  copy: StudioCopy = defaultStudioCopy
+): Described => {
   switch (result.kind) {
     case 'busy':
-      return describers.busy(result);
+      return describers.busy(result, copy);
     case 'format':
-      return describers.format(result);
+      return describers.format(result, copy);
     case 'format-error':
-      return describers['format-error'](result);
+      return describers['format-error'](result, copy);
     case 'check':
-      return describers.check(result);
+      return describers.check(result, copy);
     case 'check-failed':
-      return describers['check-failed'](result);
+      return describers['check-failed'](result, copy);
     case 'rebuild':
-      return describers.rebuild(result);
+      return describers.rebuild(result, copy);
     case 'sync':
-      return describers.sync(result);
+      return describers.sync(result, copy);
     case 'sync-unresolved':
-      return describers['sync-unresolved']();
+      return describers['sync-unresolved'](result, copy);
     case 'sync-failed':
-      return describers['sync-failed'](result);
+      return describers['sync-failed'](result, copy);
     case 'import':
-      return describers.import(result);
+      return describers.import(result, copy);
   }
 };
 

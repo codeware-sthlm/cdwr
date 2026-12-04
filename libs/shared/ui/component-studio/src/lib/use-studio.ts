@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioBuild } from './build-state';
 import { importLabel } from './catalog';
 import type { CheckOutcome, CheckResult } from './check';
+import type { StudioCopy } from './copy';
 import { type CheckFindings, listedFindings, markedFindings } from './findings';
 import { formatSource } from './format-source';
 import { type ImportRequest, planImport } from './insert-import';
@@ -29,6 +30,7 @@ export type StudioHandlers = {
 type Args = StudioHandlers & {
   readOnly: boolean;
   build: StudioBuild | null;
+  copy: StudioCopy;
   openPicker: () => void;
   togglePanel: () => void;
   toggleFullscreen: () => void;
@@ -37,8 +39,10 @@ type Args = StudioHandlers & {
 const buildKey = (build: StudioBuild | null): string =>
   build ? `${build.status}|${build.builtAt}|${build.hash}` : 'none';
 
-const errorMessage = (error: unknown): string =>
-  error instanceof Error && error.message ? error.message : 'unexpected error';
+const errorMessage = (error: unknown, copy: StudioCopy): string =>
+  error instanceof Error && error.message
+    ? error.message
+    : copy.unexpectedError;
 
 /**
  * What the studio does: format, insert an import, check the source and hand
@@ -51,6 +55,7 @@ export const useStudio = ({
   onRebuild,
   readOnly,
   build,
+  copy,
   openPicker,
   togglePanel,
   toggleFullscreen
@@ -123,7 +128,8 @@ export const useStudio = ({
     start('format');
     const result = await formatSource(
       before,
-      position && model ? model.getOffsetAt(position) : 0
+      position && model ? model.getOffsetAt(position) : 0,
+      copy
     );
     finish();
 
@@ -154,7 +160,7 @@ export const useStudio = ({
         break;
     }
     current.editor.focus();
-  }, [finish, readOnly, source, start]);
+  }, [copy, finish, readOnly, source, start]);
 
   const insertImport = useCallback(
     (request: ImportRequest) => {
@@ -269,11 +275,11 @@ export const useStudio = ({
       const outcome = await onSyncInputs(props);
       setLast({ kind: 'sync', outcome });
     } catch (error) {
-      setLast({ kind: 'sync-failed', message: errorMessage(error) });
+      setLast({ kind: 'sync-failed', message: errorMessage(error, copy) });
     } finally {
       finish();
     }
-  }, [ask, finish, keep, onSyncInputs, readOnly, source, start]);
+  }, [ask, copy, finish, keep, onSyncInputs, readOnly, source, start]);
 
   const rebuild = useCallback(async () => {
     if (busyRef.current || readOnly || !onRebuild) {

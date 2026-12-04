@@ -19,6 +19,7 @@ import { type ComponentType, useState } from 'react';
 
 import { formatPosition } from './build-state';
 import type { BuildDiagnostic } from './build-state';
+import type { StudioCopy } from './copy';
 import type { Listed } from './findings';
 import type { Tone } from './last-action';
 import { type StripModel, formatAgo, formatBuiltAt } from './strip';
@@ -52,10 +53,11 @@ const TONE_ICONS = {
   error: CircleXIcon
 } as const satisfies Record<Tone, ComponentType<{ className?: string }>>;
 
-const FINDING_ORIGINS = {
-  check: 'From the last check',
-  build: 'From the stored build'
-} as const satisfies Record<Listed['origin'], string>;
+const findingOrigins = (copy: StudioCopy) =>
+  ({
+    check: copy.findingsFromCheck,
+    build: copy.findingsFromBuild
+  }) as const satisfies Record<Listed['origin'], string>;
 
 type Props = {
   model: StripModel;
@@ -67,6 +69,7 @@ type Props = {
   /** Whether a check has run since the source last changed */
   checked: boolean;
   onReveal: (line: number, column: number) => void;
+  copy: StudioCopy;
 };
 
 const Finding = ({
@@ -123,7 +126,8 @@ export const StatusStrip = ({
   onRebuild,
   findings,
   checked,
-  onReveal
+  onReveal,
+  copy
 }: Props) => {
   const [open, setOpen] = useState(model.expand);
   const [wasExpanding, setWasExpanding] = useState(model.expand);
@@ -140,7 +144,7 @@ export const StatusStrip = ({
   const listed = findings?.diagnostics ?? [];
   const hasMore = details.length > 0 || listed.length > 0;
 
-  const ago = model.builtAt ? formatAgo(model.builtAt, Date.now()) : null;
+  const ago = model.builtAt ? formatAgo(model.builtAt, Date.now(), copy) : null;
   const BuildIcon = model.inFlight
     ? LoaderCircleIcon
     : TONE_ICONS[model.badge.tone];
@@ -178,7 +182,7 @@ export const StatusStrip = ({
           {ago && model.builtAt && (
             <time
               dateTime={model.builtAt}
-              title={formatBuiltAt(model.builtAt)}
+              title={formatBuiltAt(model.builtAt, copy)}
               suppressHydrationWarning
             >
               {ago}
@@ -206,9 +210,7 @@ export const StatusStrip = ({
             </>
           ) : (
             <span className="truncate">
-              {checked
-                ? 'The last check found no problems.'
-                : 'Nothing checked in this session yet.'}
+              {checked ? copy.noProblems : copy.notChecked}
             </span>
           )}
         </span>
@@ -222,13 +224,13 @@ export const StatusStrip = ({
               onClick={onRebuild}
             >
               <RefreshCwIcon />
-              Rebuild
+              {copy.rebuild}
             </Button>
           )}
           {hasMore && (
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="xs">
-                {open ? 'Hide details' : 'Show details'}
+                {open ? copy.hideDetails : copy.showDetails}
                 <ChevronsUpDownIcon />
               </Button>
             </CollapsibleTrigger>
@@ -248,7 +250,7 @@ export const StatusStrip = ({
         {findings && listed.length > 0 && (
           <section className="flex max-h-72 flex-col gap-2 overflow-y-auto rounded-md border px-4 py-3">
             <h3 className="text-muted-foreground m-0 text-xs font-medium tracking-wide uppercase">
-              {FINDING_ORIGINS[findings.origin]}
+              {findingOrigins(copy)[findings.origin]}
             </h3>
             <ul className="m-0 -mx-2 flex list-none flex-col p-0 font-mono text-[0.8rem] leading-5">
               {listed.map((diagnostic, index) => (
