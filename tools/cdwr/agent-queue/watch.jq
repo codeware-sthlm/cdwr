@@ -298,9 +298,9 @@ def step:
                    and ($in.now.state | IN("merged", "closed") | not)
                    and ($in.now.copilot // "none") == "none" and .entry.copilotAsked == null);
 
-# The scheduler's verdict on a desk restart or gate command, from the `cdwr --dry-run --json`
+# The scheduler's verdict on a desk restart, rollback or gate command, from the `cdwr --dry-run --json`
 # envelope it just ran (run.sh desk_platform_check): `ok`, else why not. $args is the command's args
-# as the desk sent them: restart `{tenant, app, sha}` (sha null when the desk showed none), gate
+# as the desk sent them: restart and rollback `{tenant, app, sha}` (sha null when the desk showed none), gate
 # `{tenant, action}`. The dry run reads the live state, so a refusal means it changed since.
 def platform_verdict($kind; $args):
   (.plan.json // null) as $j
@@ -313,6 +313,24 @@ def platform_verdict($kind; $args):
       | if $j.app != $args.app then "the dry run read \($j.app), not \($args.app)"
         elif ($m | length) == 0 then "\($args.app) has no machines"
         elif $args.sha == null then "ok"
+        elif any($shas[]; . as $s | $s | startswith($args.sha) or ($args.sha | startswith($s)) | not)
+          then "\($args.app) runs \($shas | map(.[0:7]) | join(", ")) now, not \($args.sha[0:7])"
+        else "ok" end
+    # A rollback needs the commit the desk showed still running: a machine with no commit has been
+    # rolled back since (the rollback empties GIT_SHA). One that already runs a rollback is refused,
+    # since another would redeploy the image it rolled back from.
+    elif $kind == "rollback" then
+      ($j.machines // []) as $m
+      | ([ $m[] | .sha | select(. != null) ] | unique) as $shas
+      | if $j.app != $args.app then "the dry run read \($j.app), not \($args.app)"
+        elif ($m | length) == 0 then "\($args.app) has no machines"
+        elif ($j.previous.image // "") == "" then "\($args.app) has no earlier release"
+        elif $j.rolledBack != false then "\($args.app) is already rolled back; re-run its newest production deploy to undo it"
+        elif ($j.previous.image | sub("@sha256:.*$"; "")) as $p | any($m[]; (.image // "") == $p)
+          then "\($args.app) already runs \($j.previous.image)"
+        elif $args.sha == null then "ok"
+        elif ($shas | length) == 0 or ($m | any(.sha == null))
+          then "\($args.app) runs no known commit now, not \($args.sha[0:7])"
         elif any($shas[]; . as $s | $s | startswith($args.sha) or ($args.sha | startswith($s)) | not)
           then "\($args.app) runs \($shas | map(.[0:7]) | join(", ")) now, not \($args.sha[0:7])"
         else "ok" end

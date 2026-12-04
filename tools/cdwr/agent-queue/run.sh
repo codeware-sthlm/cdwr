@@ -182,7 +182,7 @@ source "${0:A:h}/github-app.sh"
 # database and Fly ones turn the step on; the Infisical, Sentry and Umami ones are optional reads.
 # The backup url turns on only the backup step (record_backup).
 PLATFORM_VARS=(FLY_API_TOKEN PLATFORM_DATABASE_URL PLATFORM_BACKUP_DATABASE_URL PLATFORM_INFISICAL_CLIENT_ID PLATFORM_INFISICAL_CLIENT_SECRET PLATFORM_INFISICAL_PROJECT_ID PLATFORM_SENTRY_AUTH_TOKEN PLATFORM_SENTRY_ORG PLATFORM_UMAMI_URL PLATFORM_UMAMI_API_KEY)
-# The write credentials of the desk's restart and gate commands, read the same way and kept apart
+# The write credentials of the desk's restart, rollback and gate commands, read the same way and kept apart
 # from the read-only ones above: only desk_cdwr names them, on the command line of the cdwr call
 # that applies a command, so the platform read never holds a credential that writes. The apply
 # list's migrations use DESK_SUPABASE_DB_URL, named only by apply_cdwr.
@@ -396,7 +396,7 @@ desk_cdwr() {
       node tools/cdwr/bin/cdwr.mjs "$@" --yes --json 2>/dev/null </dev/null )
 }
 
-# desk_platform_argv <restart|gate> <args json>: the cdwr arguments, one per line, production only;
+# desk_platform_argv <restart|rollback|gate> <args json>: the cdwr arguments, one per line, production only;
 # returns 1 when the args don't hold. desk-command checked them already; this keeps a bad row off a
 # command line. A close always generates the password.
 desk_platform_argv() {
@@ -409,6 +409,10 @@ desk_platform_argv() {
       app="$(jq -r '.app // ""' <<<"$2" 2>/dev/null)"
       [[ "$app" == cdwr-cms-[a-z0-9][a-z0-9-]# ]] || return 1
       print -rl -- fly restart "$app" ;;
+    rollback)
+      app="$(jq -r '.app // ""' <<<"$2" 2>/dev/null)"
+      [[ "$app" == cdwr-(cms|headless)-"$tenant" ]] || return 1
+      print -rl -- fly rollback "$app" ;;
     gate)
       action="$(jq -r '.action // ""' <<<"$2" 2>/dev/null)"
       [[ "$action" == (open|close) ]] || return 1
@@ -417,7 +421,7 @@ desk_platform_argv() {
   esac
 }
 
-# desk_platform_check <restart|gate> <args json>: `ok` when the command may go ahead, else why not.
+# desk_platform_check <restart|rollback|gate> <args json>: `ok` when the command may go ahead, else why not.
 # The command's own dry run reads the live state, and platform_verdict compares it with what the
 # desk sent. Run it in a command substitution.
 desk_platform_check() {
@@ -433,7 +437,7 @@ desk_platform_check() {
     print -r -- "watch.jq failed$(watch_err)"
 }
 
-# desk_platform_act <restart|gate> <args json>: the write. A close's stdout holds the password, so
+# desk_platform_act <restart|rollback|gate> <args json>: the write. A close's stdout holds the password, so
 # it never reaches a variable: jq in the pipe keeps `.ok` and the reason alone, with the password the
 # result carries replaced wherever it appears. The reason is the error message (`E`), or the
 # `reason` a partial gate names its unread app with (`R`), which the gate builds from app names and
@@ -552,12 +556,13 @@ apply_commands() {
             if [[ "$kind" == merge ]]; then change="PR $pr added to the merge queue from the desk ($actor)"
             else change="Copilot review requested on PR $pr from the desk ($actor)"; fi
           else verdict=refused; [[ -n "$why" ]] || why="no answer"; fi ;;
-        restart|gate)
+        restart|rollback|gate)
           # Checked by the command's own dry run before the ack, as the PR commands are by their read
           why="$(desk_platform_check "$kind" "$args")"
           if [[ "$why" == ok ]]; then
             why="" effect="$kind"
             if [[ "$kind" == restart ]]; then change="restarted $(jq -r '.app' <<<"$args") from the desk ($actor)"
+            elif [[ "$kind" == rollback ]]; then change="rolled back $(jq -r '.app' <<<"$args") from the desk ($actor)"
             else change="$(jq -r '"site \(if .action == "open" then "opened" else "closed" end) for \(.tenant)"' <<<"$args") from the desk ($actor)"; fi
           else verdict=refused; [[ -n "$why" ]] || why="no answer"; fi ;;
         *) verdict=refused why="unknown kind" ;;
@@ -590,8 +595,8 @@ apply_commands() {
       verdict=refused change="$kind refused from the desk ($actor): $why"
       supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
     fi
-    # Same for a restart or gate whose cdwr command fails after the ack
-    if [[ "$effect" == (restart|gate) ]] && ! why="$(desk_platform_act "$kind" "$args")"; then
+    # Same for a restart, rollback or gate whose cdwr command fails after the ack
+    if [[ "$effect" == (restart|rollback|gate) ]] && ! why="$(desk_platform_act "$kind" "$args")"; then
       [[ -n "$why" ]] || why="cdwr failed"
       verdict=refused change="$kind refused from the desk ($actor): $why"
       supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
