@@ -74,10 +74,10 @@ config, no `-c credential.helper`, no `gh auth token`.
 
 The scheduler computes the same order as `queue_view` in `tools/cdwr/agent-queue/watch.jq` (the computed form of **What to take next** and **The limit**; `attended` is its first item) and sends it to the telemetry table `queue_state`, as the `Attended:` line and the queue view that the Agent Desk renders. A change to either is made in both.
 
-1. Team **Codeware**, label **agent:ready**, status not Done or Canceled. Skip tickets whose
+1. Team **Codeware**, label **agent:ready**, status not Done, Canceled or Duplicate. Skip tickets whose
    **Repo** label names another repo (`nx-plugins`, `enjinex`). No Repo label, or `codeware`,
    means this repo.
-2. Drop tickets that are `blockedBy` an issue that is not Done or Canceled (`get_issue` with
+2. Drop tickets that are `blockedBy` an issue that is not Done, Canceled or Duplicate (`get_issue` with
    `includeRelations`).
 3. Sort by status, In Progress → Todo → Backlog → Triage, then priority, Urgent → High →
    Medium → Low with _No priority_ last, then oldest `createdAt` first.
@@ -116,7 +116,7 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    An answered ticket that is blocked by an open issue and has a plan not yet started (a Status
    table with every row `Planned`) is held: the queue lists it under `blocked` and doesn't offer
    it. Leave it as it is, with no comment of yours (an `**Agent` comment would make it unanswered
-   and lose the hold), and it comes back here once its last blocker is Done or Canceled; record
+   and lose the hold), and it comes back here once its last blocker is Done, Canceled or Duplicate; record
    the answer then. An answer given while planning (no Status table yet) is taken as usual. A
    ticket that has started (any Status row other than `Planned`) and gets a blocker mid-way keeps
    going: name the blocker in the PR-ready comment instead.
@@ -134,14 +134,14 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    **A PR the merge queue refused**. The ticket stays `agent:review`.
 7. **A comment on a merged ticket**: Done, with the agent's work on it (a `**Agent: PR ready**`
    comment or `agent:review`), and its newest comment does not start with `**Agent` and is newer
-   than the merge (`completedAt`). Canceled tickets never count. See **Merged ticket comments**.
+   than the merge (`completedAt`). Canceled and Duplicate tickets never count. See **Merged ticket comments**.
 8. **Checks on a merged ticket** (`run now: COD-1 merge checks`): its PR-ready comment has
    unticked items under `After the merge, the agent checks:`, every hand-off is ticked or
    dropped, and the merge is 15 minutes old. The limit never holds it. See **Merge checks**.
 9. **Clean up.** `pnpm cdwr agent worktree prune --dry-run`, then without `--dry-run` when it
    removes anything. It only removes ticket worktrees whose PR merged or closed and that
-   have nothing uncommitted. Clear `agent:planned`, `agent:working` or `agent:needs-input` from a Done or
-   Canceled ticket (`list_issues` with that label in those states; pass the full label list
+   have nothing uncommitted. Clear `agent:planned`, `agent:working` or `agent:needs-input` from a Done,
+   Canceled or Duplicate ticket (`list_issues` with that label in those states; pass the full label list
    without it) and post `**Agent: label cleared**` naming the label. Skip a ticket that blocks
    an open issue with no agent label: `split_ready` needs the blocker's agent label before the
    scheduler labels that issue or lists it to label, so clear it once the issue is labelled. Clear `agent:review` the same
@@ -152,7 +152,7 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    `deploy hold` keeps it too: it merged on its own and the watch is still reading its production
    deploy, or that deploy failed, was skipped or never settled (the `self-merge-deploy` gap in the
    audit). Clearing the label would drop it from the watch; Håkan clears it once he has looked.
-   Leave every other label. Then close each parent ticket whose sub-issues are all Done or Canceled: set it
+   Leave every other label. Then close each parent ticket whose sub-issues are all Done, Canceled or Duplicate, at least one Done: set it
    Done and post `**Agent: closed**` naming the sub-issues. Linear's own
    parent auto-close stays off, so nothing else closes it.
 10. **The limit.** Count the open PRs (below). At or over the limit, no new ticket
@@ -177,7 +177,7 @@ Nothing matched: go to **Nothing workable**.
 
 ## The limit
 
-Counted from Linear: each `agent:review` ticket that is not Done or Canceled (an open PR)
+Counted from Linear: each `agent:review` ticket that is not Done, Canceled or Duplicate (an open PR)
 counts one, and so does each `agent:working` ticket parked on a wait (its PR reaches Håkan
 within the hour). Nothing else does: plans waiting for approval, questions, merged tickets with
 unticked hand-offs, and sub-issues ready to label stay on Håkan's table (the queue view lists them)
@@ -186,7 +186,7 @@ that blocker rather than on Håkan. An untended broken Renovate PR and an `agent
 new work, held by the limit like an `agent:ready` ticket. Merge checks are never held.
 
 The next part of a split is a sub-issue with no agent label, not started, and every issue
-blocking it Done or Canceled, at least one of them the agent's (`split_ready` in `watch.jq`). The
+blocking it Done, Canceled or Duplicate, at least one of them the agent's (`split_ready` in `watch.jq`). The
 first part, with no blockers, counts once the parent's plan is approved (the agent's newest plan
 comment on it is `plan approved` with no reply by a person after it, or Håkan set `agent:planned`
 after the newest plan comment) and the queue itself created the part within a day of that approval.
