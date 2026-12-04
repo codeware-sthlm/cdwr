@@ -5,6 +5,7 @@ import { input } from '../../cli/inputs';
 import { environmentInput } from '../../services/environment';
 import {
   type Environment,
+  type TenantDeployments,
   mask,
   readFolders,
   readTenantDeployments
@@ -30,7 +31,12 @@ export default defineCommand({
       description: 'Deployment id under /tenants',
       choices: async (ctx, resolved) => {
         const environment = resolved['environment'] as Environment;
-        const deployments = await readTenantDeployments(environment);
+        const deployments = await readTenantDeployments(environment).catch(
+          (error: unknown): TenantDeployments => {
+            if (isNotFound(error)) return new Map();
+            throw error;
+          }
+        );
         if (deployments.size === 0) throw noTenantsError(environment);
         return [...deployments].map(([tenantId, apps]) => ({
           value: tenantId,
