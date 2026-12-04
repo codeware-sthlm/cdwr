@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
 // The desk image builds from a context that holds only the libs Dockerfile.dockerignore lets in,
 // and desk-image.yml builds it only when one of its paths changes. Typecheck and tests resolve
 // every import through tsconfig.base.json, so a lib missing from either passes here and breaks
-// the image after the merge. This follows the desk's @codeware imports, through the libs they
-// reach, and asks for each lib in both lists.
+// the image after the merge. So does a lib whose tsconfigs stay out of the context: vite
+// resolves a file's imports through the tsconfig nearest to it. This follows the desk's
+// @codeware imports, through the libs they reach, and asks for each lib in both lists.
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -88,6 +89,17 @@ describe('the desk image build context', () => {
     const ignore = read('apps/desk/Dockerfile.dockerignore').split('\n');
     const missing = libs.filter((lib) => !ignore.includes(`!/${lib}/src`));
     expect(missing, 'add !/<lib>/src to Dockerfile.dockerignore').toEqual([]);
+  });
+
+  it("lets every reached lib's tsconfigs into the Docker build context", () => {
+    const ignore = read('apps/desk/Dockerfile.dockerignore').split('\n');
+    const missing = libs.filter(
+      (lib) => !ignore.includes(`!/${lib}/tsconfig*.json`)
+    );
+    expect(
+      missing,
+      'add !/<lib>/tsconfig*.json to Dockerfile.dockerignore'
+    ).toEqual([]);
   });
 
   it('builds the image when a reached lib changes', () => {

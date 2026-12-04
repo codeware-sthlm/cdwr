@@ -7,10 +7,15 @@
 !/patches
 !/tsconfig.base.json
 !/apps/desk
-# The shared components the desk renders with, and what they import
+# The shared components the desk renders with, and what they import, each with its tsconfigs:
+# vite resolves a file's @codeware imports through the tsconfig nearest to it
 !/libs/shared/ui/shadcn/src
+!/libs/shared/ui/shadcn/tsconfig*.json
 !/libs/shared/util/ui/src
+!/libs/shared/util/ui/tsconfig*.json
 !/libs/shared/util/agent-review/src
+!/libs/shared/util/agent-review/tsconfig*.json
 !/libs/shared/util/platform-problems/src
+!/libs/shared/util/platform-problems/tsconfig*.json
 /apps/desk/src-tauri/target
 /apps/desk/node_modules
