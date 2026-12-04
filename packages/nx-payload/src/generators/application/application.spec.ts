@@ -259,6 +259,46 @@ describe('application generator', () => {
     });
   });
 
+  it('should give a second app its own payload config alias and import it', async () => {
+    await applicationGenerator(tree, options);
+    await applicationGenerator(tree, {
+      ...options,
+      name: 'new-app',
+      directory: 'apps/new-app'
+    });
+
+    const { paths } = JSON.parse(
+      tree.read('tsconfig.base.json', 'utf-8')
+    ).compilerOptions;
+    expect(paths['@payload-config']).toEqual([
+      `./${options.directory}/src/payload.config.ts`
+    ]);
+    expect(paths['@payload-config/new-app']).toEqual([
+      './apps/new-app/src/payload.config.ts'
+    ]);
+
+    const imports = (root: string) =>
+      [
+        'layout.tsx',
+        'admin/[[...segments]]/page.tsx',
+        'admin/[[...segments]]/not-found.tsx',
+        'api/[...slug]/route.ts',
+        'api/graphql/route.ts',
+        'api/graphql-playground/route.ts'
+      ].map(
+        (file) =>
+          tree
+            .read(`${root}/src/app/(payload)/${file}`, 'utf-8')
+            ?.match(/import config from '([^']+)'/)?.[1]
+      );
+    expect(new Set(imports('apps/new-app'))).toEqual(
+      new Set(['@payload-config/new-app'])
+    );
+    expect(new Set(imports(options.directory))).toEqual(
+      new Set(['@payload-config'])
+    );
+  });
+
   describe('opt-out plugin inference (legacy apps)', () => {
     beforeAll(() => {
       process.env['NX_ADD_PLUGINS'] = 'false';

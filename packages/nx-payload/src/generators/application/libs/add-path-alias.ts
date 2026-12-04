@@ -1,4 +1,4 @@
-import { type Tree, readJson, updateJson } from '@nx/devkit';
+import { type Tree, joinPathFragments, readJson, updateJson } from '@nx/devkit';
 import type { PackageJson } from 'nx/src/utils/package-json';
 
 import { extractVersion } from '../../../utils/extract-version';
@@ -22,9 +22,50 @@ function getTypeScriptMajor(tree: Tree): number | undefined {
   return version === undefined ? undefined : extractVersion(version).major;
 }
 
+/** The key a single Payload app reads its config through, as Payload's own templates do */
+export const PAYLOAD_CONFIG_ALIAS = '@payload-config';
+
+/** The app's config file, workspace-relative and without a leading `./` */
+function payloadConfigFile(directory: string): string {
+  return joinPathFragments(directory, 'src/payload.config.ts');
+}
+
 /**
- * Add `'@payload-config'` as a path alias to the Payload config file
- * when the path is not already added.
+ * The alias this app imports its Payload config through.
+ *
+ * The first app gets `@payload-config`, and so does the same app generated
+ * again. A key in `paths` maps to one file, so any further app gets
+ * `@payload-config/<name>` beside it in `tsconfig.base.json`.
+ */
+export function resolvePayloadConfigAlias(
+  tree: Tree,
+  options: Pick<NormalizedSchema, 'directory' | 'name'>
+): string {
+  const tsConfig = tree.exists('tsconfig.base.json')
+    ? readJson(tree, 'tsconfig.base.json')
+    : {};
+  const target: unknown =
+    tsConfig?.compilerOptions?.paths?.[PAYLOAD_CONFIG_ALIAS];
+  const configFile = payloadConfigFile(options.directory);
+  const isThisApp =
+    Array.isArray(target) &&
+    target.some(
+      (path) =>
+        typeof path === 'string' && joinPathFragments(path) === configFile
+    );
+
+  return target === undefined || isThisApp
+    ? PAYLOAD_CONFIG_ALIAS
+    : `${PAYLOAD_CONFIG_ALIAS}/${options.name}`;
+}
+
+/**
+ * Add the app's Payload config alias (`resolvePayloadConfigAlias`) to
+ * `tsconfig.base.json`.
+ *
+ * An existing `@payload-config` is never rewritten. A per-app key is always
+ * written: project names are unique, so one that is already there was left by
+ * a removed app and would point at the wrong file.
  *
  * It's required to follow Payload design pattern in `src/app` files.
  *
@@ -47,13 +88,18 @@ function getTypeScriptMajor(tree: Tree): number | undefined {
  * resolves correctly on TypeScript 5.
  */
 export function addPathAlias(tree: Tree, options: NormalizedSchema): void {
+  const alias = options.payloadConfigAlias;
   const tsConfig = readJson(tree, 'tsconfig.base.json');
-  if ('@payload-config' in (tsConfig?.compilerOptions?.paths ?? {})) {
+  if (
+    alias === PAYLOAD_CONFIG_ALIAS &&
+    alias in (tsConfig?.compilerOptions?.paths ?? {})
+  ) {
     return;
   }
 
   const tsMajor = getTypeScriptMajor(tree);
   const isTs5 = tsMajor !== undefined && tsMajor < 6;
+  const configFile = payloadConfigFile(options.directory);
 
   updateJson(tree, 'tsconfig.base.json', (json) => {
     json.compilerOptions ??= {};
@@ -61,13 +107,9 @@ export function addPathAlias(tree: Tree, options: NormalizedSchema): void {
 
     if (isTs5) {
       json.compilerOptions.baseUrl ??= '.';
-      json.compilerOptions.paths['@payload-config'] = [
-        `${options.directory}/src/payload.config.ts`
-      ];
+      json.compilerOptions.paths[alias] = [configFile];
     } else {
-      json.compilerOptions.paths['@payload-config'] = [
-        `./${options.directory}/src/payload.config.ts`
-      ];
+      json.compilerOptions.paths[alias] = [`./${configFile}`];
     }
 
     return json;
