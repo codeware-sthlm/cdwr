@@ -108,7 +108,7 @@ export async function readDatabase(
 }
 
 /** The fly.toml of each app folder as raw text; an unreadable one is left out */
-function readTomls(root: string): Record<string, string> {
+export function readTomls(root: string): Record<string, string> {
   const tomls: Record<string, string> = {};
   let folders: string[] = [];
   try {
@@ -229,7 +229,7 @@ const FreshSchema = z.array(
 const FRESH_LIMIT = '25';
 
 /** One Sentry read; a refusal is named by its status, never by its body or the token */
-async function sentryGet<T>(
+export async function sentryGet<T>(
   token: string,
   path: string,
   params: Array<[string, string]>,
