@@ -620,6 +620,35 @@ describe('platformCommandStates', () => {
     expect(states.get('restart cdwr-cms-zed')).toEqual({ state: 'pending' });
   });
 
+  it('keeps a rollback apart from a restart of the same app', () => {
+    const states = platformCommandStates(
+      [
+        row(1, 'restart', 'pending', restart),
+        row(2, 'rollback', 'refused', restart, {
+          applied_at: AT,
+          note: 'no previous release'
+        }),
+        row(3, 'rollback', 'pending', {
+          tenant: 'acme',
+          app: 'cdwr-headless-acme',
+          sha: null
+        })
+      ],
+      NOW
+    );
+    expect(platformCommandKey('rollback', 'cdwr-cms-acme')).toBe(
+      'rollback cdwr-cms-acme'
+    );
+    expect(states.get('restart cdwr-cms-acme')).toEqual({ state: 'pending' });
+    expect(states.get('rollback cdwr-cms-acme')).toEqual({
+      state: 'refused',
+      note: 'no previous release'
+    });
+    expect(states.get('rollback cdwr-headless-acme')).toEqual({
+      state: 'pending'
+    });
+  });
+
   it('ignores other kinds and rows without an app or tenant', () => {
     const states = platformCommandStates(
       [
