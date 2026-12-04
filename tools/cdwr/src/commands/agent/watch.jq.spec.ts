@@ -3008,7 +3008,8 @@ describe('attended picks', () => {
 
     it.each([
       ['Done', 'completed'],
-      ['Canceled', 'canceled']
+      ['Canceled', 'canceled'],
+      ['Duplicate', 'duplicate']
     ])('a %s ticket holds nothing', (_name, type) => {
       const v = view([
         node('COD-1', 'agent:working', {
@@ -3021,7 +3022,7 @@ describe('attended picks', () => {
       expect(v.parked).toEqual([]);
     });
 
-    it.each([['completed'], ['canceled']])(
+    it.each([['completed'], ['canceled'], ['duplicate']])(
       'a %s ticket with a stale claim is no take over',
       (type) => {
         const r = attended([
@@ -3487,6 +3488,17 @@ describe('attended picks', () => {
       expect(r.verdict).toBe('idle');
     });
 
+    it('a duplicate ticket is no pick', () => {
+      const r = attended([
+        doneRev(
+          'agent:review',
+          [prReady(false), human('hi', '2026-09-02T00:00:00Z')],
+          { state: { type: 'duplicate' } }
+        )
+      ]);
+      expect(r.verdict).toBe('idle');
+    });
+
     it('an open ticket with an open PR is review feedback', () => {
       const r = attended(
         [
@@ -3665,6 +3677,9 @@ describe('attended picks', () => {
         'A'
       );
       expect(attended([ready('A', rel('blocks', 'canceled'))]).ticket).toBe(
+        'A'
+      );
+      expect(attended([ready('A', rel('blocks', 'duplicate'))]).ticket).toBe(
         'A'
       );
       expect(attended([ready('A', rel('related', 'started'))]).ticket).toBe(
@@ -5347,7 +5362,7 @@ describe('attended picks', () => {
         expect(r.table.before).toEqual([]);
       });
 
-      it.each(['completed', 'canceled'])(
+      it.each(['completed', 'canceled', 'duplicate'])(
         'is released when the last blocker is %s',
         (state) => {
           const r = view([answered([rel('COD-701', state)], planned)]);
@@ -5853,6 +5868,20 @@ describe('attended picks', () => {
             ])
           ])
         ).toEqual(['COD-5']);
+      });
+
+      it('counts a duplicate blocker as done', () => {
+        expect(
+          listed([
+            sub('COD-5', [
+              blocker('COD-1', 'completed', null),
+              blocker('COD-2', 'duplicate')
+            ])
+          ])
+        ).toEqual(['COD-5']);
+        expect(listed([sub('COD-5', [blocker('COD-2', 'duplicate')])])).toEqual(
+          ['COD-5']
+        );
       });
 
       it('lists attended.waiting entries after the others', () => {
@@ -7041,7 +7070,7 @@ describe('renovate in the queue', () => {
 });
 
 describe('parents to close', () => {
-  type State = 'completed' | 'canceled' | 'started' | 'backlog';
+  type State = 'completed' | 'canceled' | 'duplicate' | 'started' | 'backlog';
   const child = (identifier: string, type: State, labels: string[] = []) => ({
     identifier,
     state: { type },
@@ -7095,7 +7124,32 @@ describe('parents to close', () => {
     ).toBe(true);
   });
 
+  it('closes a split with Done and Duplicate sub-issues', () => {
+    expect(
+      closes(
+        parent([
+          child('COD-101', 'completed', ['agent:review']),
+          child('COD-102', 'duplicate')
+        ])
+      )
+    ).toBe(true);
+  });
+
   it.each([
+    [
+      'every sub-issue was a duplicate',
+      parent([
+        child('COD-101', 'duplicate', ['agent:review']),
+        child('COD-102', 'duplicate')
+      ])
+    ],
+    [
+      'every sub-issue was canceled or a duplicate',
+      parent([
+        child('COD-101', 'canceled', ['agent:review']),
+        child('COD-102', 'duplicate')
+      ])
+    ],
     [
       'every sub-issue was canceled',
       parent([
@@ -7175,6 +7229,20 @@ describe('parents to close', () => {
       )
     ).toBe(
       '**Agent: closed** all sub-issues are closed: COD-99 (Done), COD-110 (Canceled).'
+    );
+  });
+
+  it('names a Duplicate sub-issue as such', () => {
+    expect(
+      run(
+        'close_comment',
+        parent([
+          child('COD-102', 'duplicate'),
+          child('COD-99', 'completed', ['agent:review'])
+        ])
+      )
+    ).toBe(
+      '**Agent: closed** all sub-issues are closed: COD-99 (Done), COD-102 (Duplicate).'
     );
   });
 
@@ -7259,6 +7327,24 @@ describe('parents to close', () => {
           identifier: 'COD-5',
           comment:
             '**Agent: labelled ready** every blocker is closed: COD-1 (Done), COD-2 (Canceled).',
+          reason: 'every blocker is closed'
+        }
+      ]);
+    });
+
+    it('labels a part whose only blocker is a Duplicate', () => {
+      expect(
+        list([
+          part('COD-5', {
+            inverseRelations: { nodes: [blocker('COD-3', 'duplicate')] }
+          })
+        ])
+      ).toEqual([
+        {
+          id: 'uuid-COD-5',
+          identifier: 'COD-5',
+          comment:
+            '**Agent: labelled ready** every blocker is closed: COD-3 (Duplicate).',
           reason: 'every blocker is closed'
         }
       ]);
@@ -7568,6 +7654,18 @@ describe('audit and tree', () => {
       ).toEqual([]);
     });
 
+    it('is no gap when the only blocker is a Duplicate', () => {
+      expect(
+        kinds([
+          node('COD-1', 'agent:planned', {
+            inverseRelations: {
+              nodes: [blocker('COD-9', 'duplicate', null)]
+            }
+          })
+        ])
+      ).toEqual([]);
+    });
+
     it('is a label-on-closed gap when the ticket is Done', () => {
       const [g] = audit([
         node('COD-1', 'agent:planned', {
@@ -7630,6 +7728,20 @@ describe('audit and tree', () => {
 
   describe('label-on-closed', () => {
     const done = { state: { type: 'completed' }, completedAt: iso(DAY) };
+
+    it('says Duplicate for a duplicate ticket with an agent label', () => {
+      const [g] = audit([
+        node('COD-1', 'agent:review', { state: { type: 'duplicate' } })
+      ]);
+      expect(g).toMatchObject({ kind: 'label-on-closed' });
+      expect(g?.what).toBe('COD-1 is Duplicate but still agent:review');
+    });
+
+    it('is no gap for a duplicate ticket without an agent label', () => {
+      expect(
+        kinds([node('COD-1', null, { state: { type: 'duplicate' } })])
+      ).toEqual([]);
+    });
 
     it.each([
       ['Done with agent:ready', node('COD-1', 'agent:ready', done)],

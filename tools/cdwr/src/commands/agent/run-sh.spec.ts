@@ -388,6 +388,101 @@ describe('run.sh', () => {
   });
 });
 
+// Linear closes a ticket as Done, Canceled or Duplicate: a state filter that names one must name
+// all three. The single place to update when a state type is added.
+describe('Linear state type filters', () => {
+  const QUEUE_DIR = fileURLToPath(
+    new URL('../../../agent-queue', import.meta.url)
+  );
+  const sources = ['run.sh', 'lib.sh'].map((name) => ({
+    name,
+    text: readFileSync(join(QUEUE_DIR, name), 'utf8')
+  }));
+  // `state: { type: { ... } }`, also the one inside `parent: { ... }`
+  const filters = sources.flatMap(({ name, text }) =>
+    text
+      .split('\n')
+      .filter((line) => /state: \{ type: \{/.test(line))
+      .map((line) => ({ name, line: line.trim() }))
+  );
+  const naming = filters.filter(({ line }) => line.includes('canceled'));
+
+  it('finds the filters that name canceled', () => {
+    expect(naming.length).toBeGreaterThan(0);
+  });
+
+  it.each(naming.map(({ name, line }) => [name, line]))(
+    '%s names duplicate beside canceled: %s',
+    (_name, line) => {
+      expect(line).toContain('"duplicate"');
+    }
+  );
+
+  it('leaves no neq: "canceled" filter', () => {
+    for (const { name, text } of sources) {
+      expect([name, text.includes('neq: "canceled"')]).toEqual([name, false]);
+    }
+  });
+
+  // The ready selection runs the real watch.jq on the program run.sh holds
+  describe('the plan-only ready selection', () => {
+    requireTools('jq');
+    const program =
+      SCRIPT.match(
+        /^ready="\$\(watch -r --argjson other "\$OTHER_REPOS" '([\s\S]*?)' <<<"\$resp"\)"/m
+      )?.[1] ?? '';
+    const select = (blockerType: string) => {
+      const res = spawnSync(
+        'jq',
+        ['-r', '-L', QUEUE_DIR, '--argjson', 'other', '[]', program],
+        {
+          input: JSON.stringify({
+            data: {
+              issues: {
+                nodes: [
+                  {
+                    identifier: 'COD-5',
+                    description: 'A plain report.',
+                    state: { type: 'backlog' },
+                    labels: { nodes: [{ name: 'agent:ready' }] },
+                    inverseRelations: {
+                      nodes: [
+                        {
+                          type: 'blocks',
+                          issue: {
+                            identifier: 'COD-4',
+                            state: { type: blockerType }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }),
+          encoding: 'utf8'
+        }
+      );
+      if (res.status !== 0) throw new Error(res.stderr);
+      return res.stdout.trim();
+    };
+
+    it('is found in run.sh', () => {
+      expect(program).toContain('select(blocked | not)');
+    });
+
+    it.each([
+      ['completed', 'COD-5'],
+      ['canceled', 'COD-5'],
+      ['duplicate', 'COD-5'],
+      ['started', '']
+    ])('with a blocker that is %s selects %j', (type, selected) => {
+      expect(select(type)).toBe(selected);
+    });
+  });
+});
+
 // What the queue did on its own: own.jsonl, kept 7 days and sent to own_actions
 describe('run.sh own events', () => {
   const fn = (name: string) =>
@@ -2224,7 +2319,7 @@ describe('run.sh close_parents', () => {
 
   it('reads only sub-issues whose parent is still open', () => {
     expect(source).toContain(
-      'parent: { null: false, state: { type: { nin: ["completed", "canceled"] } } }'
+      'parent: { null: false, state: { type: { nin: ["completed", "canceled", "duplicate"] } } }'
     );
   });
 
