@@ -1350,11 +1350,14 @@ relabel_merged() {
 }
 
 # read_deploy <entry json> [ticket]: the production deploy of a PR the watch merged on its own (an
-# entry with autoMerge, merged, a merge commit and no settled deploy). Reads the Fly Deployment push
-# runs of the merge commit (derived from the one list of its push runs) and, once the newest one
-# succeeded, the annotations of its jobs, and the image builds (`*-image.yml`) of that list. Prints
-# { state, run, at, failed, pending } from watch.jq deploy_state, builds_state and merge_state;
-# failed and pending are [{ name, url }]. Prints nothing when there is nothing to
+# entry with autoMerge, merged, a merge commit and no settled deploy, or a settled failure or
+# unknown that deploy_recheck reads again). Reads the Fly Deployment push runs of the merge commit
+# (derived from the one list of its runs; GitHub gives each run its newest attempt) and, once the
+# newest one succeeded, the annotations of its jobs, and the image builds (`*-image.yml`) among the
+# push runs. Prints { state, run, at, failed, pending } from watch.jq
+# deploy_state, builds_state and merge_state; failed and pending are [{ name, url }]. A re-read adds
+# checkedAt, and recovered (the state it had) once it reads success; while a re-run still goes it
+# prints the settled deploy with only checkedAt stamped. Prints nothing when there is nothing to
 # read or a read failed: the deploy stays as it was, with one warn.
 # The hold list and the deploy reads fail every tick while they fail: noted each time, one warn row
 # an hour, as activity_warn, so a lasting failure can't push real rows out of runs.jsonl
@@ -1400,13 +1403,21 @@ page_check() {
 }
 read_deploy() {
   setopt local_options no_err_exit
-  local entry="$1" id="${2:-}" sha runs allruns newest rid jobs job notes="$HOME_DIR/watch-notes.jsonl" state
-  jq -e '(.autoMerge.tries // 0) >= 1 and .state == "merged" and .mergeCommit != null
-    and ((.deploy.state // "pending") == "pending")' >/dev/null 2>&1 <<<"$entry" || return 0
+  local entry="$1" id="${2:-}" sha runs allruns newest rid jobs job notes="$HOME_DIR/watch-notes.jsonl" state recheck=false
+  # A settled failure, unknown or skipped is read again (deploy_recheck), since a re-run or a
+  # redeploy of the merge commit may have gone green since
+  if ! jq -e '(.autoMerge.tries // 0) >= 1 and .state == "merged" and .mergeCommit != null
+    and ((.deploy.state // "pending") == "pending")' >/dev/null 2>&1 <<<"$entry"; then
+    watch -e --argjson now "$(date +%s)" 'include "watch"; include "guard"; deploy_recheck($now)' >/dev/null 2>&1 <<<"$entry" || return 0
+    recheck=true
+  fi
   sha="$(jq -r '.mergeCommit' <<<"$entry")"
-  allruns="$(gh_read gh api "repos/codeware-sthlm/cdwr/actions/runs?head_sha=$sha&event=push&per_page=100" 2>/dev/null)" ||
+  # Only push runs: a manual dispatch may deploy a preview, one app or one tenant, and the runs list
+  # doesn't say which, so it never counts as the merge commit's deploy
+  allruns="$(gh_read gh api "repos/codeware-sthlm/cdwr/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null)" ||
     { note "warn: watch: could not read the workflow runs of $sha ($id)"; deploy_warn "$id"; return 0; }
-  runs="$(jq -c '{workflow_runs: [.workflow_runs[]? | select((.path // "") | endswith("fly-deployment.yml"))]}' <<<"$allruns" 2>/dev/null)" &&
+  runs="$(jq -c '{workflow_runs: [.workflow_runs[]? | select((.path // "") | endswith("fly-deployment.yml"))
+    | select(.event == "push")]}' <<<"$allruns" 2>/dev/null)" &&
     newest="$(jq -c '[.workflow_runs[]?] | sort_by(.created_at // "") | last' <<<"$runs" 2>/dev/null)" ||
     { note "warn: watch: unreadable workflow runs for $sha ($id)"; deploy_warn "$id"; return 0; }
   : > "$notes"
@@ -1423,7 +1434,7 @@ read_deploy() {
     --argjson now "$(date +%s)" 'include "watch"; include "guard";
     (if $merged == "" then null else $merged end) as $m
     | deploy_state($runs; ($notes | add // []); $m; $now) as $d
-    | builds_state($all) as $b
+    | builds_state({workflow_runs: [ ($all.workflow_runs // [])[] | select(.event == "push") ]}) as $b
     | merge_state($d; $b; $m; $now) as $s
     | ($newest.html_url // null) as $dr
     | ((if $d == "failure" then [{name: "Fly Deployment", url: $dr}] else [] end) + $b.failed) as $failed
@@ -1431,7 +1442,18 @@ read_deploy() {
         failed: $failed, pending: $b.pending }')"
   rm -f "$notes"
   [[ -n "$state" ]] || { note "warn: watch: deploy_state failed for $sha ($id)$(watch_err)"; deploy_warn "$id"; return 0; }
-  jq -nc --argjson s "$state" --arg at "$(date -u +%FT%TZ)" '$s + {at: $at}'
+  if $recheck; then
+    # A re-read that reads success recovers (recovered names what it was); another settled state
+    # replaces the deploy (an unknown whose build failed since), and a re-run still going keeps it.
+    # Each stamps checkedAt, so only a recovery sends an event
+    jq -nc --argjson s "$state" --argjson e "$entry" --argjson n "$newest" --arg at "$(date -u +%FT%TZ)" '
+      if $s.state == "success" then $s + {at: $at, checkedAt: $at, recovered: $e.deploy.state}
+      elif ($n.status // "completed") == "completed" and ($s.state | IN("failure", "unknown", "skipped"))
+        then $s + {at: $at, checkedAt: $at}
+      else $e.deploy + {checkedAt: $at} end'
+  else
+    jq -nc --argjson s "$state" --arg at "$(date -u +%FT%TZ)" '$s + {at: $at}'
+  fi
 }
 
 # read_rules: main's branch rules, printed as a JSON array; returns 1 for anything else, which
@@ -1746,14 +1768,21 @@ watch_prs() {
     deploy="$(read_deploy "$(jq -c '.entry' <<<"$out")" "$id")"
     if [[ -n "$deploy" ]]; then
       out="$(jq -c --argjson d "$deploy" '.entry.deploy = $d' <<<"$out")"
-      # A settled deploy is read once: read_deploy reads only a pending one
-      [[ "$(jq -r '.state' <<<"$deploy")" == pending ]] ||
+      # A settled deploy sends its event once; a re-read sends one more only when it recovered, which
+      # ends the deploy hold so clean-up clears agent:review
+      if [[ "$(jq -r '.recovered // empty' <<<"$deploy")" != "" ]]; then
+        own_event "$(jq -c --arg id "$id" --arg title "$(jq -r '.title // ""' <<<"$now")" '.entry
+          | {event_id: "deploy:\($id):\(.pr):recovered", kind: "deploy", ticket: $id, pr, title: (if $title == "" then null else $title end),
+             target: ((.mergeCommit // "")[0:7] | if . == "" then null else . end), result: "success",
+             reason: "recovered from \(.deploy.recovered)"}' <<<"$out")"
+      elif [[ -z "$(jq -r '.checkedAt // empty' <<<"$deploy")" && "$(jq -r '.state' <<<"$deploy")" != pending ]]; then
         own_event "$(jq -c --arg id "$id" --arg title "$(jq -r '.title // ""' <<<"$now")" '.entry
           | {event_id: "deploy:\($id):\(.pr)", kind: "deploy", ticket: $id, pr, title: (if $title == "" then null else $title end),
              target: ((.mergeCommit // "")[0:7] | if . == "" then null else . end), result: .deploy.state}
              + (if ((.deploy.failed // []) | length) > 0 then {reason: "\(.deploy.failed | map(.name) | join(", ")) failed"}
                 elif .deploy.state == "unknown" and ((.deploy.pending // []) | length) > 0 then {reason: "\(.deploy.pending | map(.name) | join(", ")) never settled"}
                 else {} end)' <<<"$out")"
+      fi
     fi
     state="$(jq -c --arg id "$id" --argjson e "$(jq -c '.entry' <<<"$out")" '.[$id] = $e' <<<"$state")"
   done

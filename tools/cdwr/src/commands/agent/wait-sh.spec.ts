@@ -691,6 +691,57 @@ while true; do beat "$1" "$2"; sleep 1; done`
       expect(result.stdout).toBe('COD-702 answered\n');
     });
 
+    describe('a resolved park another session holds', () => {
+      // CI green on a parked review ticket that session `other` claimed a minute ago
+      const heldPark = () => {
+        const parked = parkedTicket('COD-1', 'CI', 'agent:review');
+        return {
+          ...parked,
+          description: `**Claim:** other · /w · ${new Date(Date.now() - 60_000).toISOString().slice(0, 16)}Z\n${parked.description}`
+        };
+      };
+      const register = () => {
+        mkdirSync(join(dir, 'sessions'));
+        writeFileSync(
+          join(dir, 'sessions', 'cur.json'),
+          JSON.stringify(session('cur', 'stopped', '2026-10-11T10:00:00Z'))
+        );
+      };
+
+      it('--now skips it for the session', () => {
+        register();
+        const result = run(
+          [response(heldPark())],
+          ['--now'],
+          [rollup('SUCCESS')]
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).not.toContain('parked wait resolved');
+      });
+
+      it('--now still picks it without a session', () => {
+        const result = run(
+          [response(heldPark())],
+          ['--now'],
+          [rollup('SUCCESS')]
+        );
+        expect(result.stdout).toBe(
+          'run now: COD-1 parked wait resolved (success)\n'
+        );
+      });
+
+      it('--runnable still lists it, for an implement launch takes it over', () => {
+        register();
+        const result = run(
+          [response(heldPark())],
+          ['--runnable'],
+          [rollup('SUCCESS')]
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toBe('COD-1 parked wait resolved\n');
+      });
+    });
+
     it('--runnable fails when Linear did not answer', () => {
       const result = run(['not json'], ['--runnable']);
       expect(result.status).toBe(1);

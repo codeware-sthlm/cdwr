@@ -4824,6 +4824,94 @@ describe('attended picks', () => {
         ).toBe('run now: COD-1 parked wait resolved (success)');
       });
 
+      describe('a resolved park another session holds', () => {
+        // A parked review ticket claimed by session sess-1, whose CI is green
+        const held = (claimAgo: number) => [
+          parkedNode('COD-1', 'agent:review', 'ci', 600, {
+            description: claimed('ci', 600, claimAgo)
+          })
+        ];
+        const seen = (issues: Node[], session: Record<string, unknown>) =>
+          (
+            run(
+              `queue_view(${NOW}; 5; {}; ${JSON.stringify(session)}; ${JSON.stringify(CI)})`,
+              issues
+            ) as View
+          ).next.map((i) => i.ticket);
+        const runnable = (issues: Node[], session: Record<string, unknown>) =>
+          (
+            run(
+              `attended(${NOW}; 5; {}; ${JSON.stringify(CI)}; {}; ${JSON.stringify(session)})`,
+              issues
+            ) as { runnable: Item[] }
+          ).runnable.map((i) => i.ticket);
+
+        it('drops a fresh claim of another session when self is set', () => {
+          expect(
+            seen(held(60), { self: true, id: 'sess-2', others: [] })
+          ).toEqual([]);
+        });
+
+        it('keeps it without self, as the scheduler sees it', () => {
+          expect(seen(held(60), { id: 'sess-2', others: [] })).toEqual([
+            'COD-1'
+          ]);
+          expect(seen(held(60), { self: false, id: 'sess-2' })).toEqual([
+            'COD-1'
+          ]);
+          expect(seen(held(60), {})).toEqual(['COD-1']);
+        });
+
+        it('keeps it for a null session', () => {
+          expect(view(held(60), CI).next.map((i) => i.ticket)).toEqual([
+            'COD-1'
+          ]);
+        });
+
+        it('drops an old claim of a live other session in others', () => {
+          expect(
+            seen(held(3 * HOUR), {
+              self: true,
+              id: 'sess-2',
+              others: ['sess-1-abc']
+            })
+          ).toEqual([]);
+        });
+
+        it('keeps an old claim of a session that is not live', () => {
+          expect(
+            seen(held(3 * HOUR), {
+              self: true,
+              id: 'sess-2',
+              others: ['sess-9']
+            })
+          ).toEqual(['COD-1']);
+        });
+
+        it('keeps a claim of this session', () => {
+          expect(
+            seen(held(60), { self: true, id: 'sess-1-abc', others: [] })
+          ).toEqual(['COD-1']);
+        });
+
+        it('keeps a ticket with no claim', () => {
+          expect(
+            seen([parkedNode('COD-1', 'agent:review', 'ci', 600)], {
+              self: true,
+              id: 'sess-2',
+              others: []
+            })
+          ).toEqual(['COD-1']);
+        });
+
+        it('leaves runnable to the session: dropped with self, listed without', () => {
+          expect(
+            runnable(held(60), { self: true, id: 'sess-2', others: [] })
+          ).toEqual([]);
+          expect(runnable(held(60), { id: 'sess-2' })).toEqual(['COD-1']);
+        });
+      });
+
       it('keeps a pending parked working ticket out of next and not running', () => {
         const issues = [
           parkedNode('COD-1', 'agent:working', 'ci', 600, {
@@ -9677,6 +9765,81 @@ describe('deploy after a self-merge', () => {
     it('does not hold a PR that has not merged, or without an entry', () => {
       expect(hold(merged({ state: 'open' }))).toBe(false);
       expect(hold(undefined)).toBe(false);
+    });
+  });
+
+  describe('deploy_recheck', () => {
+    const recheck = (entry: Record<string, unknown>) =>
+      run(`deploy_recheck(${NOW})`, entry);
+    const settled = (over: Record<string, unknown> = {}) => ({
+      pr: 1,
+      state: 'merged',
+      mergeCommit: 'cafe123',
+      mergedAt: iso(DAY),
+      autoMerge: { tries: 1, oid: 'h' },
+      deploy: { state: 'failure', at: iso(HOUR) },
+      ...over
+    });
+
+    it.each(['failure', 'unknown'])('reads a settled %s again', (s) => {
+      expect(recheck(settled({ deploy: { state: s, at: iso(HOUR) } }))).toBe(
+        true
+      );
+    });
+
+    it.each(['success', 'pending', 'superseded', 'skipped'])(
+      'does not read a %s deploy again',
+      (s) => {
+        expect(recheck(settled({ deploy: { state: s, at: iso(HOUR) } }))).toBe(
+          false
+        );
+      }
+    );
+
+    it('does not read an entry with no deploy', () => {
+      const { deploy: _d, ...rest } = settled();
+      expect(recheck(rest)).toBe(false);
+    });
+
+    it('does not read an entry the watch did not merge', () => {
+      const { autoMerge: _a, ...rest } = settled();
+      expect(recheck(rest)).toBe(false);
+      expect(recheck(settled({ autoMerge: { tries: 0, failed: true } }))).toBe(
+        false
+      );
+    });
+
+    it('does not read a PR that has not merged, or without a merge commit', () => {
+      expect(recheck(settled({ state: 'open' }))).toBe(false);
+      expect(recheck(settled({ mergeCommit: null }))).toBe(false);
+      const { mergeCommit: _m, ...rest } = settled();
+      expect(recheck(rest)).toBe(false);
+    });
+
+    it('reads up to 7 days after the merge, not later', () => {
+      expect(recheck(settled({ mergedAt: iso(7 * DAY) }))).toBe(true);
+      expect(recheck(settled({ mergedAt: iso(7 * DAY + 1) }))).toBe(false);
+      expect(recheck(settled({ mergedAt: null }))).toBe(false);
+    });
+
+    it('reads at most every 10 minutes from the last read', () => {
+      const at = (ago: number) => ({ state: 'failure', at: iso(ago) });
+      expect(recheck(settled({ deploy: at(599) }))).toBe(false);
+      expect(recheck(settled({ deploy: at(600) }))).toBe(true);
+    });
+
+    it('counts from checkedAt when the entry has one', () => {
+      const deploy = (checkedAgo: number) => ({
+        state: 'failure',
+        at: iso(DAY),
+        checkedAt: iso(checkedAgo)
+      });
+      expect(recheck(settled({ deploy: deploy(300) }))).toBe(false);
+      expect(recheck(settled({ deploy: deploy(900) }))).toBe(true);
+    });
+
+    it('reads a settled deploy with no read time', () => {
+      expect(recheck(settled({ deploy: { state: 'unknown' } }))).toBe(true);
     });
   });
 
