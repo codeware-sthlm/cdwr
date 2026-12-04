@@ -111,14 +111,20 @@ describe('pickRollback', () => {
     expect(previous?.version).toBe(1);
   });
 
-  it('falls back to the newest release when none is running', () => {
-    const { current } = pickRollback([release(2, 'x'), release(1, 'y')], []);
-    expect(current?.version).toBe(2);
+  it('picks nothing when the running image is not among the releases', () => {
+    expect(pickRollback([release(2, 'x'), release(1, 'y')], ['old'])).toEqual({
+      current: null,
+      previous: null
+    });
+    expect(pickRollback([release(2, 'x'), release(1, 'y')], [])).toEqual({
+      current: null,
+      previous: null
+    });
   });
 
   it('has no previous when there is no earlier image', () => {
     expect(
-      pickRollback([release(2, 'r/a:1'), release(1, 'r/a:1')], [])
+      pickRollback([release(2, 'r/a:1'), release(1, 'r/a:1')], ['r/a:1'])
     ).toEqual({ current: release(2, 'r/a:1'), previous: null });
     expect(pickRollback([], [])).toEqual({ current: null, previous: null });
   });
@@ -130,7 +136,7 @@ describe('pickRollback', () => {
         release(2, 'r/a:2'),
         release(1, 'r/a:1')
       ],
-      []
+      ['r/a:2']
     );
     expect(previous?.version).toBe(1);
   });

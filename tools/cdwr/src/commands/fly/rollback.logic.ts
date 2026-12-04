@@ -61,9 +61,10 @@ export function pickRollback(
   const counted = releases
     .filter((r) => r.status.toLowerCase() === 'complete' && r.image !== '')
     .sort((a, b) => b.version - a.version);
+  // No fallback: flyctl lists only the newest releases, so a running image
+  // missing from the list must not make a newer one look like the target
   const current =
     counted.find((r) => runningImages.some((i) => sameImage(i, r.image))) ??
-    counted[0] ??
     null;
   const previous = current
     ? (counted.find(
