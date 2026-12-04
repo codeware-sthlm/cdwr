@@ -3704,6 +3704,27 @@ describe('run.sh read_deploy', () => {
     expect(JSON.parse(r.stdout).state).toBe('skipped');
   });
 
+  it('reads a cancelled run’s annotations, so a timeout is failure', () => {
+    const r = run(
+      merged,
+      [{ ...newest, conclusion: 'cancelled' }],
+      [
+        {
+          annotation_level: 'failure',
+          message:
+            'The job running on runner GitHub Actions 2 has exceeded the maximum execution time of 30 minutes.'
+        }
+      ]
+    );
+    expect(JSON.parse(r.stdout).state).toBe('failure');
+    expect(read('calls').split('\n').filter(Boolean)).toHaveLength(4);
+  });
+
+  it('reads a cancelled run without a timeout as superseded', () => {
+    const r = run(merged, [{ ...newest, conclusion: 'cancelled' }]);
+    expect(JSON.parse(r.stdout).state).toBe('superseded');
+  });
+
   it('reads failure without reading the jobs', () => {
     const r = run(merged, [{ ...newest, conclusion: 'failure' }]);
     expect(JSON.parse(r.stdout).state).toBe('failure');
