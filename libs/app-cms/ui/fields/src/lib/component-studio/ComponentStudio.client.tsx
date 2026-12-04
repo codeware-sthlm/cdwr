@@ -20,6 +20,7 @@ import { inputsName, slugName, sourceName } from './names';
 import { requestRebuild } from './rebuild';
 import { readPropsSchema } from './sync-props';
 import { useStoredBuild } from './use-stored-build';
+import { useStudioCopy } from './use-studio-copy';
 import { useSyncInputs } from './use-sync-inputs';
 
 /**
@@ -48,6 +49,7 @@ const ComponentStudioField: RowFieldClientComponent = ({
   const { build, refresh } = useStoredBuild();
   const { id, collectionSlug } = useDocumentInfo();
   const syncInputs = useSyncInputs();
+  const copy = useStudioCopy();
 
   const at = (name: string) => (parentPath ? `${parentPath}.${name}` : name);
   const source = useField<string>({ path: at(sourceName) });
@@ -100,6 +102,7 @@ const ComponentStudioField: RowFieldClientComponent = ({
         onChange={(code) => setValue(code)}
         readOnly={readOnly}
         colorScheme={theme}
+        copy={copy}
         build={build}
         catalog={importCatalog}
         onCheck={onCheck}
