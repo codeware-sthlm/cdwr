@@ -287,6 +287,55 @@ describe('parseCommand', () => {
       );
   });
 
+  it("accepts rollback of the tenant's cms or headless app", () => {
+    for (const [app, sha] of [
+      ['cdwr-cms-acme', 'abc1234'],
+      ['cdwr-headless-acme', null]
+    ] as const)
+      expect(
+        parseCommand({
+          host: 'nuc',
+          kind: 'rollback',
+          args: { tenant: 'acme', app, sha }
+        })
+      ).toEqual({
+        host: 'nuc',
+        kind: 'rollback',
+        args: { tenant: 'acme', app, sha }
+      });
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'rollback',
+        args: { tenant: 'acme', app: 'cdwr-cms-acme' }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'rollback',
+      args: { tenant: 'acme', app: 'cdwr-cms-acme', sha: null }
+    });
+  });
+
+  it('refuses rollback with a bad payload', () => {
+    const message =
+      "rollback takes a tenant, the tenant's cms or headless app and a sha or null";
+    const ok = { tenant: 'acme', app: 'cdwr-cms-acme', sha: null };
+    for (const args of [
+      undefined,
+      { ...ok, app: 'cdwr-cms' },
+      { ...ok, app: 'cdwr-cms-other' },
+      { ...ok, app: 'cdwr-web-acme' },
+      { ...ok, app: 'cdwr-headless-acme-pr-12' },
+      { ...ok, tenant: 'Acme' },
+      { ...ok, sha: 'abc12' },
+      { ...ok, sha: 5 },
+      { ...ok, extra: 1 }
+    ])
+      expect(parseCommand({ host: 'nuc', kind: 'rollback', args })).toBe(
+        message
+      );
+  });
+
   it('accepts gate open and close', () => {
     for (const action of ['open', 'close'])
       expect(
@@ -1224,6 +1273,11 @@ describe('createHandler', () => {
       'restart of cdwr-cms-acme asked from the desk (mac)'
     ],
     [
+      'rollback',
+      { tenant: 'acme', app: 'cdwr-headless-acme', sha: 'abc1234' },
+      'rollback of cdwr-headless-acme asked from the desk (mac)'
+    ],
+    [
       'gate',
       { tenant: 'acme', action: 'open' },
       'gate open for acme asked from the desk (mac)'
@@ -1255,6 +1309,11 @@ describe('createHandler', () => {
       'restart',
       { tenant: 'acme', app: 'cdwr-cms-acme', sha: 'abc1234' },
       'restart refused from the desk (mac): no scheduler reports from nuc'
+    ],
+    [
+      'rollback',
+      { tenant: 'acme', app: 'cdwr-cms-acme', sha: null },
+      'rollback refused from the desk (mac): no scheduler reports from nuc'
     ],
     [
       'gate',
