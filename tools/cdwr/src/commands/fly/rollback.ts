@@ -57,7 +57,9 @@ export default defineCommand({
     const rolledBack = machines.some((m) => rolledBackFrom(m) !== null);
     if (!previous) {
       throw new Error(
-        `${app} has no earlier release with another image to roll back to`
+        current
+          ? `${app} has no earlier release with another image to roll back to`
+          : `${app} runs an image that is not among its listed releases`
       );
     }
     const environment = pullRequestOf(app) ? 'preview' : 'production';
