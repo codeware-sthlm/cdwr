@@ -1,13 +1,11 @@
+import { isClosed } from '../../linear';
 import type { TreeFilter } from '../state';
 import type { QueueTreeNode } from '../types';
 
 // The Ticket tree's filters and roll-ups: which roots the page lists, and what a closed root shows
 
 /** Done, canceled or a duplicate: nothing left to do on the ticket */
-export const finished = (node: QueueTreeNode): boolean =>
-  node.state === 'completed' ||
-  node.state === 'canceled' ||
-  node.state === 'duplicate';
+export const finished = (node: QueueTreeNode): boolean => isClosed(node.state);
 
 /** A root and every descendant, in order */
 const nodes = (root: QueueTreeNode): QueueTreeNode[] => [

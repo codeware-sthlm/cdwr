@@ -1,13 +1,10 @@
-import { OPEN_STATES, type StatusType } from '../linear';
+import { OPEN_STATES } from '../linear';
 
 import type { QueueRequestItem } from './types';
 
-export const STATES = OPEN_STATES;
+export { isClosed } from '../linear';
 
-export const isClosed = (statusType: StatusType): boolean =>
-  statusType === 'completed' ||
-  statusType === 'canceled' ||
-  statusType === 'duplicate';
+export const STATES = OPEN_STATES;
 
 /** The Agent labels a ticket can carry; the state is the part after `agent:` */
 export const AGENT: readonly string[] = [
