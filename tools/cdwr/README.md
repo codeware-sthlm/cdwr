@@ -468,13 +468,17 @@ takes the request without adding Copilot (the app has no Copilot seat), it tries
 from the environment or `tools/cdwr/.env`. A GitHub call that fails after the ack turns the row
 `refused` with GitHub's reason.
 
-`restart` (`{tenant, app, sha}`) and `gate` (`{tenant, action}`, `open` or `close`) are a tenant's
-buttons, and they change production. `restart` runs `cdwr fly restart <app>`; `gate` runs
-`cdwr tenant gate open|close --env production --tenant <tenant>`. The scheduler runs the same command
-first with `--dry-run --json` and checks the live state it prints with `platform_verdict` in
-`watch.jq`, before the ack: a restart needs the app to have machines and still run the commit the
-desk showed (`sha`, when the desk showed one), and a gate needs a deployed app that is not already
-closed or open. A gate with no deployed app names the side that failed: Infisical listing no app
+`restart` and `rollback` (`{tenant, app, sha}`) and `gate` (`{tenant, action}`, `open` or `close`)
+are a tenant's buttons, and they change production. `restart` runs `cdwr fly restart <app>`;
+`rollback`, the desk's Revert on the tenant's cms or headless app, runs `cdwr fly rollback <app>`;
+`gate` runs `cdwr tenant gate open|close --env production --tenant <tenant>`. The scheduler runs the
+same command first with `--dry-run --json` and checks the live state it prints with
+`platform_verdict` in `watch.jq`, before the ack: a restart needs the app to have machines and still
+run the commit the desk showed (`sha`, when the desk showed one). A rollback needs the same, but a
+machine with no commit refuses a `sha` (a rollback empties `GIT_SHA`), and it also needs an earlier
+release with another image that no machine runs yet. An app that already runs a rollback is refused,
+since a second would redeploy the image it rolled back from: undo one by re-running the project's
+newest production deploy. A gate needs a deployed app that is not already closed or open. A gate with no deployed app names the side that failed: Infisical listing no app
 for the tenant, or Fly refusing to read the app, with Fly's error. A command whose dry run fails, or whose answer doesn't match, is refused with that
 reason and never runs for real. Then the row is acked, then the real command runs, so a command
 that fails after the ack turns the row `refused` with the command's own message. A gate goes ahead
@@ -487,7 +491,8 @@ A `close` always generates a new password. It is stored by the command in Infisi
 (`/tenants/<tenant>/apps/<app>`, `SITE_GATE_PASSWORD`) and goes no further: `run.sh` reads only the
 command's `ok` and error message (or a partial gate's `reason`), replaces the password wherever the
 result carries it, cuts a gate's message at the key, and replaces anything shaped like a generated
-password in an error message, so it reaches no row, log or notice. Read it in Infisical when you need it. The
+password in an error message, so it reaches no row, log or notice. Read it in Infisical when you need it. A rollback
+runs within the scheduler's tick and may take up to 15 minutes. The
 write credentials are `DESK_FLY_TOKEN` (an org deploy token, with an expiry) and
 `DESK_INFISICAL_CLIENT_ID`, `_CLIENT_SECRET` and `_PROJECT_ID` (an identity with write on production
 secrets of the project), in the same places as the platform step's read-only ones, which they are kept
