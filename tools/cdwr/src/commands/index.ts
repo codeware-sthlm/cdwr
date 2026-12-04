@@ -185,6 +185,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./infisical/analysis').then((m) => m.default)
   },
   {
+    path: ['infisical', 'deploy-config'],
+    summary: 'What a tenant app gets at deploy, key by key and where from',
+    danger: 'read',
+    load: () => import('./infisical/deploy-config').then((m) => m.default)
+  },
+  {
     path: ['infisical', 'cache'],
     summary: 'Refresh the offline copy of an app vault',
     danger: 'mutate',
