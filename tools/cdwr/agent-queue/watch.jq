@@ -287,6 +287,7 @@ def step:
                                                 | del(.removed, .failed) }
                  elif $am != null then { autoMerge: $am } else {} end)
               + (if $prev.deploy != null then { deploy: $prev.deploy } else {} end)
+              + (if $prev.revert != null then { revert: $prev.revert } else {} end)
               + (if $heldNow then { mergeHeld: ($now.oid // "") }
                  elif $prev.mergeHeld != null then { mergeHeld: $prev.mergeHeld } else {} end)),
       autoMergeFailed: (if $enqueue then (($am // { tries: 0 }) + { at: $in.at, oid: $now.oid, failed: true }) else null end)
@@ -797,6 +798,31 @@ def deploy_recheck($now):
   and .mergedAt != null and ($now - (.mergedAt | epoch)) <= 604800
   and ((.deploy.checkedAt // .deploy.at) as $last
        | $last == null or ($now - ($last | epoch)) >= 600);
+
+# True for a watch entry whose deploy settled on success or failure (a failed one can leave a
+# half-swapped app) and whose apps were not yet probed: run.sh deploy_followup reads the health of
+# the apps that run the merge commit once. A re-read that recovers keeps the health it had
+def health_due:
+  self_merged and .state == "merged" and .mergeCommit != null
+  and ((.deploy.state // "") | IN("success", "failure"))
+  and (.deploy.health // null) == null;
+
+# True while the Sentry issues first seen in the merge commit's release are read: each tick for
+# the hour after the health read, unless Sentry is not configured
+def sentry_due($now):
+  self_merged and .state == "merged" and .mergeCommit != null
+  and (.deploy.health.at // null) != null
+  and (.deploy.sentry // null) != "not configured"
+  and ($now - (.deploy.health.at | epoch)) <= 3600;
+
+# True for a watch entry whose health read failed and that has no revert yet: one per merge commit
+def revert_due:
+  (.deploy.health.state // "") == "failed" and (.revert // null) == null;
+
+# True for a revert PR the watch opened and has not enqueued, merged or seen closed
+def revert_open:
+  (.revert.pr // null) != null and (.revert.autoMerge // null) == null
+  and ((.revert.state // "open") == "open");
 
 # --- What the queue did on its own (own_actions), as the review lists it ---
 
