@@ -184,6 +184,14 @@ request can get an app it did not change. The apps offered are the `apps` releas
 production runs from `main` and asks for confirmation. `--tenant` limits it to one tenant. The run's
 URL is reported, and is in the `--json` result.
 
+`cdwr fly rollback <app>` redeploys the app's previous release image, the newest earlier complete
+release with another image, using the config Fly holds for the app rather than the repo's. It takes
+1–3 minutes instead of a revert PR's 20–40, but main still holds the change, so the next deploy of
+the project brings it back, and a cms rolled back past a database migration runs old code on the
+newer schema. `GIT_SHA` is set empty, since a Fly release doesn't record its commit, so the app
+shows no commit until its next deploy. The dry run names both images; on production you type the
+app's name.
+
 ## Releasing packages
 
 `cdwr release` bumps versions, writes changelogs and tags. It runs only on `main`, level with

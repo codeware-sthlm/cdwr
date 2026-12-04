@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Fly } from '@cdwr/fly-node';
@@ -123,6 +124,65 @@ export async function scaleMachines(app: string, count: number): Promise<void> {
   await run('flyctl', ['scale', 'count', String(count), '-a', app, '--yes'], {
     timeout: 10 * 60_000
   });
+}
+
+/** An app's releases with their images, newest first, as flyctl prints them */
+export async function releasesOf(app: string): Promise<unknown> {
+  const { stdout } = await run('flyctl', [
+    'releases',
+    '-a',
+    app,
+    '--image',
+    '--json'
+  ]);
+  return JSON.parse(stdout);
+}
+
+/**
+ * Deploy an existing image to an app. The config is the live one from Fly,
+ * not the repo's, so a tenant's env and the release group's patches stay as
+ * deployed. `env` entries are set on the new release; an empty value clears.
+ */
+export async function deployImage(
+  app: string,
+  image: string,
+  env: Record<string, string>
+): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'cdwr-rollback-'));
+  try {
+    // flyctl config save needs the file to exist, empty
+    const file = join(dir, 'fly.toml');
+    writeFileSync(file, '', 'utf8');
+    await run('flyctl', [
+      'config',
+      'save',
+      '--app',
+      app,
+      '--config',
+      file,
+      '--yes'
+    ]);
+    await run(
+      'flyctl',
+      [
+        'deploy',
+        '--app',
+        app,
+        '--config',
+        file,
+        '--image',
+        image,
+        '--yes',
+        ...Object.entries(env).flatMap(([key, value]) => [
+          '--env',
+          `${key}=${value}`
+        ])
+      ],
+      { timeout: 15 * 60_000 }
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Run a command inside a machine and return what it printed */

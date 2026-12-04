@@ -1,4 +1,16 @@
-import { ownFlyEnv, parseFlyTokens, tokenExpiryByName } from './fly';
+import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+import {
+  deployImage,
+  ownFlyEnv,
+  parseFlyTokens,
+  releasesOf,
+  tokenExpiryByName
+} from './fly';
+import { run } from './shell';
+
+vi.mock('./shell', () => ({ run: vi.fn(), sleep: vi.fn() }));
 
 const OUTPUT = `Tokens for organization "codeware":
  ID                                         │ NAME               │ CREATED BY                 │ EXPIRES AT                    │ REVOKED AT                    
@@ -92,6 +104,74 @@ describe('tokenExpiryByName', () => {
     expect(tokenExpiryByName(lapsed, 'Same', now)).toEqual({
       state: 'ambiguous'
     });
+  });
+});
+
+describe('releasesOf', () => {
+  it('reads the releases with images as JSON', async () => {
+    vi.mocked(run).mockResolvedValue({
+      stdout: '[{"Version":3}]',
+      stderr: ''
+    } as Awaited<ReturnType<typeof run>>);
+    expect(await releasesOf('cdwr-cms')).toEqual([{ Version: 3 }]);
+    expect(run).toHaveBeenCalledWith('flyctl', [
+      'releases',
+      '-a',
+      'cdwr-cms',
+      '--image',
+      '--json'
+    ]);
+  });
+});
+
+describe('deployImage', () => {
+  beforeEach(() => {
+    vi.mocked(run).mockReset();
+    vi.mocked(run).mockResolvedValue({
+      stdout: '',
+      stderr: ''
+    } as Awaited<ReturnType<typeof run>>);
+  });
+
+  it('saves the live config, then deploys the image with each env', async () => {
+    await deployImage('cdwr-cms', 'registry.fly.io/cdwr-cms:deployment-1', {
+      GIT_SHA: ''
+    });
+
+    const [save, deploy] = vi.mocked(run).mock.calls;
+    const file = (save?.[1] as string[])[5] as string;
+    expect(file).toMatch(/cdwr-rollback-.*fly\.toml$/);
+    expect(save?.[0]).toBe('flyctl');
+    expect(save?.[1]).toEqual([
+      'config',
+      'save',
+      '--app',
+      'cdwr-cms',
+      '--config',
+      file,
+      '--yes'
+    ]);
+    expect(deploy?.[1]).toEqual([
+      'deploy',
+      '--app',
+      'cdwr-cms',
+      '--config',
+      file,
+      '--image',
+      'registry.fly.io/cdwr-cms:deployment-1',
+      '--yes',
+      '--env',
+      'GIT_SHA='
+    ]);
+    expect(deploy?.[2]).toEqual({ timeout: 15 * 60_000 });
+    expect(existsSync(dirname(file))).toBe(false);
+  });
+
+  it('removes the temp dir when flyctl fails', async () => {
+    vi.mocked(run).mockRejectedValue(new Error('no'));
+    await expect(deployImage('cdwr-cms', 'img', {})).rejects.toThrow('no');
+    const file = (vi.mocked(run).mock.calls[0]?.[1] as string[])[5] as string;
+    expect(existsSync(dirname(file))).toBe(false);
   });
 });
 

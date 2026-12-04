@@ -76,6 +76,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./fly/restart').then((m) => m.default)
   },
   {
+    path: ['fly', 'rollback'],
+    summary: 'Roll a Fly app back to its previous release image',
+    danger: 'mutate',
+    load: () => import('./fly/rollback').then((m) => m.default)
+  },
+  {
     path: ['fly', 'scale'],
     summary: 'Set how many machines a Fly app runs',
     danger: 'mutate',
