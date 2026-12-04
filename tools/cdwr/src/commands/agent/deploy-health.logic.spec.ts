@@ -58,10 +58,22 @@ describe('appsOnSha', () => {
     ).toEqual({ ok: true, apps: ['a'] });
   });
 
-  it('is not ok when any app was not read', () => {
+  it('probes the apps on the sha when another app was not read', () => {
+    expect(
+      appsOnSha(
+        [
+          { name: 'a', machines: ok([machine(SHA)]) },
+          { name: 'b', machines: failed('boom') }
+        ],
+        SHA
+      )
+    ).toEqual({ ok: true, apps: ['a'] });
+  });
+
+  it('is not ok when no app is on the sha and one was not read', () => {
     const result = appsOnSha(
       [
-        { name: 'a', machines: ok([machine(SHA)]) },
+        { name: 'a', machines: ok([machine('1111111')]) },
         { name: 'b', machines: failed('boom') }
       ],
       SHA

@@ -805,7 +805,9 @@ def deploy_recheck($now):
 def health_due:
   self_merged and .state == "merged" and .mergeCommit != null
   and ((.deploy.state // "") | IN("success", "failure"))
-  and (.deploy.health // null) == null;
+  # An unread read (a Fly error, the deadline) is tried on two more runs
+  and ((.deploy.health // null) == null
+       or (.deploy.health.state == "unread" and (.deploy.health.tries // 1) < 3));
 
 # True while the Sentry issues first seen in the merge commit's release are read: each tick for
 # the hour after the health read, unless Sentry is not configured
@@ -868,6 +870,9 @@ def deploy_hold($now; $watch):
   | ($w.deploy.state // "pending") as $s
   | ($w | self_merged) and $w.state == "merged"
     and (($s | IN("failure", "skipped", "unknown"))
+         # A failed health check holds until Håkan clears it, and the hour of Sentry reads runs out
+         or (($w.deploy.health.state // "") == "failed")
+         or (($w.deploy.health.at // null) != null and ($now - ($w.deploy.health.at | epoch)) <= 3600)
          or ($s == "pending" and ($w.mergedAt == null or ($now - ($w.mergedAt | epoch)) <= 10800)));
 
 # The merge-queue pick: a PR the watch enqueued once left the queue without a conflict, on the

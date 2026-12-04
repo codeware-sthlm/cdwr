@@ -1468,7 +1468,8 @@ deploy_health() {
   local -a extra=()
   [[ -n "$seen" ]] && extra=(--seen "$seen")
   ( cd "$REPO" || exit 1
-    FLY_API_TOKEN="${FLY_API_TOKEN:-}" \
+    # flyctl reads FLY_ACCESS_TOKEN first, so it is named too, as desk_cdwr does
+    FLY_API_TOKEN="${FLY_API_TOKEN:-}" FLY_ACCESS_TOKEN="${FLY_API_TOKEN:-}" \
       PLATFORM_SENTRY_AUTH_TOKEN="${PLATFORM_SENTRY_AUTH_TOKEN:-}" \
       PLATFORM_SENTRY_ORG="${PLATFORM_SENTRY_ORG:-}" \
       exec node tools/cdwr/bin/cdwr.mjs agent deploy-health "$sha" --check "$kind" $extra --yes --json ) > "$out" 2>/dev/null </dev/null &
@@ -1621,6 +1622,8 @@ deploy_followup() {
     health="$(jq -c --arg at "$(date -u +%FT%TZ)" '{state: (.state // "unread"), failed: (.failed // []),
       reason: (.reason // null), at: $at}' <<<"$health" 2>/dev/null)" ||
       health="$(jq -nc --arg at "$(date -u +%FT%TZ)" '{state: "unread", failed: [], reason: "the health read printed no result", at: $at}')"
+    # The count of reads so far, so an unread one is tried three times in all (health_due)
+    health="$(jq -c --argjson h "$health" '$h + {tries: ((.deploy.health.tries // 0) + 1)}' <<<"$entry")"
     entry="$(jq -c --argjson h "$health" '.deploy.health = $h' <<<"$entry")"
     hstate="$(jq -r '.state' <<<"$health")"
     failed="$(jq -r '.failed | join(", ")' <<<"$health")"

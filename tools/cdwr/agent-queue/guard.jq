@@ -423,8 +423,9 @@ def revert_verdict($revert; $holds; $rules; $config):
     elif $o == null then "the hold list was not read"
     elif $o.error != null then $o.error
     elif ($o.holds | length) == 0 then "the hold list is empty"
-    elif (hold_matches($files; $o.holds) | length) > 0
-      then merge_line(hold_matches($files; $o.holds)) | sub("^Merge: held: "; "")
+    # The recorded files hold both sides of a rename, which GitHub gives only the new path of
+    elif (hold_matches($files + ($revert.files // []); $o.holds) | length) > 0
+      then merge_line(hold_matches($files + ($revert.files // []); $o.holds)) | sub("^Merge: held: "; "")
     else $d end;
 
 # --- The hold list and main's ruleset ---
