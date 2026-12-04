@@ -10,6 +10,8 @@ export const OPEN_STATES = [
   'unstarted',
   'started'
 ] as const;
+/** Done, Canceled and Duplicate: the state types Linear closes a ticket with */
+export const CLOSED_STATES = ['completed', 'canceled', 'duplicate'] as const;
 export const IDEA_LABEL = 'agent-idea';
 export const SENTRY_LABEL = 'sentry';
 export const IDEA_WINDOW_DAYS = 60;
@@ -43,15 +45,7 @@ export const linearMessage = (error: LinearError): string =>
         ? "Can't reach Linear. Check the connection."
         : error.message;
 
-const statusTypeSchema = z.enum([
-  'triage',
-  'backlog',
-  'unstarted',
-  'started',
-  'completed',
-  'canceled',
-  'duplicate'
-]);
+const statusTypeSchema = z.enum([...OPEN_STATES, ...CLOSED_STATES]);
 
 const issueNodeSchema = z.object({
   identifier: z.string(),
@@ -150,6 +144,13 @@ const envelopeSchema = z.object({
 
 export type StatusType = z.infer<typeof statusTypeSchema>;
 export type OpenStatusType = (typeof OPEN_STATES)[number];
+export type ClosedStatusType = (typeof CLOSED_STATES)[number];
+
+/** True for a closed state type; a state the desk doesn't know counts as open */
+export const isClosed = (
+  statusType: string | null | undefined
+): statusType is ClosedStatusType =>
+  (CLOSED_STATES as readonly string[]).includes(statusType ?? '');
 
 export type Issue = {
   id: string;
@@ -409,11 +410,7 @@ export const createLinear = ({
       };
       for (const issue of issues) {
         const type = issue.statusType;
-        if (
-          type !== 'completed' &&
-          type !== 'canceled' &&
-          type !== 'duplicate'
-        ) {
+        if (!isClosed(type)) {
           buckets[type].push(issue);
         }
       }
