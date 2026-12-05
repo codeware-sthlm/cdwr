@@ -431,7 +431,10 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
 
    Check every command in the checklist before posting: run it with `--help`, or with
    `--dry-run` where it has one, and fix the flags until it parses. A guessed command
-   costs Håkan a failed production step. The checklist runs in Håkan's zsh, where `grep`
+   costs Håkan a failed production step. When no session can run it, check it against the
+   command's definition instead: every input it requires is given, since once one of its own
+   inputs is given a cdwr command asks for the rest only with `-i` (`tools/cdwr/README.md`);
+   a confirmation still asks unless `-y`. The checklist runs in Håkan's zsh, where `grep`
    is an alias for `rg`: write `rg` with its own flags (`rg -i 'a|b'`, never `grep -iE`),
    and the same for any other tool that an alias would reinterpret.
 
@@ -974,7 +977,8 @@ push, and it shouldn't try.
 4. Write the plan into the description exactly as in **Plan**, with every Status row
    `Planned` and no **Claim:** line. Append it under the report with `patch`, never as a full
    description, so a claim that lands after the read survives. Any command the plan hands off
-   ends in `(unverified)`, since nothing here can run it; the implementing session checks it.
+   ends in `(unverified)`, since nothing here can run it; the implementing session checks it
+   as in **Per ticket** step 6, by running it or, when it can't, against its definition.
 5. Approve it as in **Per ticket** step 3. Approved: record it under **Decisions**, set
    `**Next:** plan approved, waiting for an implementing run`, post `**Agent: plan approved**`
    with the decisions most worth checking and "Reply to stop it.", then swap `agent:ready` for
