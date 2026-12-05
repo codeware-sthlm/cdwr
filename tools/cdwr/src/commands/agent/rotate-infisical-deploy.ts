@@ -9,7 +9,7 @@ import {
   type WorkflowRun,
   dispatchWorkflow,
   listWorkflowRuns,
-  pullRequestBranch,
+  pullRequestHead,
   readOrgPublicKey,
   readOrgSecret,
   setOrgSecret,
@@ -86,7 +86,11 @@ export interface DeployPlanned {
   hold: string[];
 }
 
-/** The identity id: the flag, a prompt starting on the remembered one, or the remembered one when nobody can be asked */
+/**
+ * The identity id: the flag, or a prompt starting on the remembered one. Never
+ * the remembered one unasked: the wrong identity's secret in the org secret
+ * would break every deploy.
+ */
 async function identityOf(ctx: Context, given: string | undefined) {
   const remembered = ctx.prefs.get(IDENTITY_PREF);
   const known = typeof remembered === 'string' ? remembered : undefined;
@@ -101,11 +105,11 @@ async function identityOf(ctx: Context, given: string | undefined) {
             validate: (v) => (v.trim() ? undefined : 'Paste the identity id')
           })
         ).trim()
-      : known);
+      : undefined);
   if (!id) {
     throw new UsageError(
       'Missing --identity-id',
-      "Pass the read identity's id from the Infisical UI"
+      `Pass the read identity's id from the Infisical UI${known ? `; the last one used was ${known}` : ''}, or add -i`
     );
   }
   ctx.prefs.set(IDENTITY_PREF, id);
@@ -239,19 +243,28 @@ export async function planDeploy(
     () => platformCheck(identityId)
   );
 
-  const apps = await ctx.ui.task('Finding the host apps', async () => {
-    const found = hostApps(sharedSecretBases(ctx.root), await listAppNames());
+  const found = await ctx.ui.task('Finding the host apps', async () => {
+    const hosts = hostApps(sharedSecretBases(ctx.root), await listAppNames());
     return Promise.all(
-      found.map(async (app): Promise<App> => {
-        const ref =
-          app.pr === undefined
-            ? PRODUCTION_REF
-            : await pullRequestBranch(ctx.root, app.pr);
+      hosts.map(async (app): Promise<App | { closed: string }> => {
+        let ref: string = PRODUCTION_REF;
+        if (app.pr !== undefined) {
+          const head = await pullRequestHead(ctx.root, app.pr);
+          // A preview that outlived its pull request has no branch to deploy from
+          if (head.state !== 'OPEN') {
+            return {
+              closed: `${app.name} (PR #${app.pr} ${head.state.toLowerCase()})`
+            };
+          }
+          ref = head.branch;
+        }
         const digests = await secretDigests(app.name);
         return { ...app, ref, digest: digests[DEPLOY_ROTATION.flyKey] };
       })
     );
   });
+  const apps = found.filter((app): app is App => !('closed' in app));
+  const closed = found.flatMap((app) => ('closed' in app ? [app.closed] : []));
 
   const protect = platform.state === 'same' ? [platform.secretId] : [];
   const { revoke, unsure } = chooseRevokes(listed.secrets, {
@@ -272,7 +285,7 @@ export async function planDeploy(
       : []),
     ...(unsure.length
       ? [
-          `more than one live secret could be the old one: ${unsure.map(describeSecret).join('; ')}`
+          `live secrets that are not known to be old, which may be in use elsewhere: ${unsure.map(describeSecret).join('; ')}`
         ]
       : [])
   ];
@@ -300,6 +313,11 @@ export async function planDeploy(
       ? [`${othersNote}; you said they are redeployed`]
       : []),
     ...(apps.length ? [] : ['No host app was found; nothing is redeployed']),
+    ...(closed.length
+      ? [
+          `Left out, their pull request is closed: ${closed.join(', ')}. They keep the old secret until they are torn down`
+        ]
+      : []),
     ...hold.map((why) => `Nothing is revoked: ${why}`)
   ];
 
@@ -312,7 +330,7 @@ export async function planDeploy(
       source === 'api'
         ? {
             label: `Create a client secret "${descriptionOf(KEY)}" on identity ${identityId}`,
-            detail: 'through the API, no expiry'
+            detail: `client id ${clientId}, which must be the one in ${DEPLOY_ROTATION.clientId}; through the API, no expiry`
           }
         : {
             label: `Paste a client secret made on identity ${identityId} in the Infisical UI`,
@@ -348,7 +366,8 @@ export async function planDeploy(
 /** Dispatches one deployment and waits for its run to finish */
 async function redeploy(ctx: Context, app: App): Promise<WorkflowRun> {
   const list = () => listWorkflowRuns(ctx.root, DEPLOY_WORKFLOW, app.ref, 20);
-  const known = new Set((await list().catch(() => [])).map(({ id }) => id));
+  // Without the runs before the dispatch, an old run could pass for the new one
+  const known = new Set((await list()).map(({ id }) => id));
   const { runId } = await dispatchWorkflow(
     ctx.root,
     DEPLOY_WORKFLOW,
@@ -468,16 +487,13 @@ export async function applyDeploy(ctx: Context, plan: DeployPlanned) {
 
   const live = await readSecrets(plan.identityId);
   if (plan.hold.length) {
+    // Only what would be revoked without the hold; the unsure ones are named in it already
     const byHand =
       live.kind === 'ok'
-        ? Object.values(
-            chooseRevokes(live.secrets, {
-              keep: fresh.id,
-              protect: plan.protect
-            })
-          )
-            .flat()
-            .map(describeSecret)
+        ? chooseRevokes(live.secrets, {
+            keep: fresh.id,
+            protect: plan.protect
+          }).revoke.map(describeSecret)
         : [];
     return done(
       plan,
@@ -486,9 +502,11 @@ export async function applyDeploy(ctx: Context, plan: DeployPlanned) {
       [],
       [
         `Nothing was revoked: ${plan.hold.join('; ')}`,
-        byHand.length
-          ? `Once that is settled, delete in the Infisical UI or by running this again: ${byHand.join('; ')}`
-          : 'No old secret is left to delete'
+        live.kind === 'refused'
+          ? `The identity's secrets could not be read (${live.why}): once that is settled, delete the old one in the Infisical UI, keeping ${fresh.id}`
+          : byHand.length
+            ? `Once that is settled, delete in the Infisical UI or by running this again: ${byHand.join('; ')}`
+            : 'No secret is known to be old'
       ]
     );
   }
