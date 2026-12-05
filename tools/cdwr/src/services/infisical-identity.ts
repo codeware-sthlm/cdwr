@@ -127,6 +127,24 @@ export const listClientSecrets = async (
     })
   ).clientSecretData;
 
+const universalAuthSchema = z.object({
+  identityUniversalAuth: z.object({ clientId: z.string() })
+});
+
+/** The client id of an identity's universal auth */
+export const universalAuthClientId = async (
+  token: string,
+  identityId: string
+): Promise<string> =>
+  (
+    await call(
+      'universal-auth read',
+      universalAuthSchema,
+      `/api/v1/auth/universal-auth/identities/${encodeURIComponent(identityId)}`,
+      { method: 'GET', token }
+    )
+  ).identityUniversalAuth.clientId;
+
 /** Creates a client secret; the value is returned once and never stored here */
 export const createClientSecret = async (
   token: string,

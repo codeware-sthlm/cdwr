@@ -210,6 +210,14 @@ export async function setSecretsTogether(
   }
 }
 
+/** The digest of each secret an app has; never a value */
+export async function secretDigests(
+  app: string
+): Promise<Record<string, string>> {
+  const secrets = await fly().secrets.list({ app });
+  return Object.fromEntries(secrets.map(({ name, digest }) => [name, digest]));
+}
+
 export interface FlyToken {
   id: string;
   name: string;

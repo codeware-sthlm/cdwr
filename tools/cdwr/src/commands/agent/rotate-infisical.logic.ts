@@ -22,8 +22,13 @@ export const IDENTITY_TARGETS = Object.keys(INFISICAL_ROTATIONS).filter(
   (target): target is IdentityTarget => target in INFISICAL_ROTATIONS
 );
 
+/** The org Actions secret that holds the deploy workflow's read client secret */
+export const DEPLOY_SECRET_KEY = 'INFISICAL_READ_CLIENT_SECRET';
+
+export type RotatedKey = SecretKey | typeof DEPLOY_SECRET_KEY;
+
 /** The description a rotated client secret is created with, so a later run can find it */
-export const descriptionOf = (key: SecretKey): string => `cdwr: ${key}`;
+export const descriptionOf = (key: RotatedKey): string => `cdwr: ${key}`;
 
 export interface Claims {
   identityId: string;
@@ -59,7 +64,7 @@ export function claimsOf(accessToken: string): Claims {
  */
 export function toRevoke(
   secrets: ClientSecret[],
-  opts: { keep: string; old?: string; key: SecretKey }
+  opts: { keep: string; old?: string; key: RotatedKey }
 ): { revoke: ClientSecret[]; others: ClientSecret[] } {
   const live = secrets.filter(
     (secret) => !secret.isClientSecretRevoked && secret.id !== opts.keep
