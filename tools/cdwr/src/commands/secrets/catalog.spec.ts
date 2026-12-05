@@ -2,6 +2,7 @@ import { ENTRIES } from '../index';
 
 import {
   CATALOG,
+  GITHUB_ORG_SECRETS,
   PROJECTS,
   PROJECT_NAMES,
   type ProjectName,
@@ -27,6 +28,22 @@ describe('CATALOG', () => {
       if (entry.kind === 'setting' || !('command' in entry.rotation)) continue;
       expect(paths, `${entry.key}`).toContain(entry.rotation.command.join(' '));
     }
+  });
+
+  it('points every GitHub org secret rotation at a registered command', () => {
+    const paths = ENTRIES.map((e) => e.path.join(' '));
+    expect(GITHUB_ORG_SECRETS.length).toBeGreaterThan(0);
+    for (const secret of GITHUB_ORG_SECRETS) {
+      if (!('command' in secret.rotation)) continue;
+      expect(paths, `${secret.key}`).toContain(
+        secret.rotation.command.join(' ')
+      );
+    }
+  });
+
+  it('lists each GitHub org secret once', () => {
+    const ids = GITHUB_ORG_SECRETS.map((s) => `${s.org} ${s.key}`);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('has no overlapping entries', () => {

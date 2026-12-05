@@ -2,7 +2,14 @@ import type { InfisicalRunner } from '@codeware/shared/util/infisical-cli';
 
 import { PROJECTS } from './catalog';
 import type { CatalogEntry } from './catalog';
-import { buildRows, groupByFolder, readProject, scope } from './list.logic';
+import {
+  buildRows,
+  githubHeading,
+  githubRows,
+  groupByFolder,
+  readProject,
+  scope
+} from './list.logic';
 
 /** Canned folders and shared secrets per path; records every call */
 const fakeRunner = (
@@ -351,6 +358,45 @@ describe('buildRows', () => {
     expect(rows).toHaveLength(3);
     expect(JSON.stringify(rows)).not.toContain('SENTINEL');
     expect(JSON.stringify(keys)).not.toContain('SENTINEL');
+  });
+});
+
+describe('githubRows', () => {
+  it('lists the catalog GitHub org secrets without reading anything', () => {
+    expect(githubRows()).toEqual([
+      expect.objectContaining({
+        org: 'codeware-sthlm',
+        key: 'INFISICAL_READ_CLIENT_SECRET',
+        value: 'GitHub org secret, value unread',
+        kind: 'identity',
+        expiry: 'unknown',
+        rotate: 'cdwr agent rotate infisical',
+        rotateBy: 'command'
+      })
+    ]);
+  });
+
+  it('describes manual rotation and none expiry', () => {
+    const [row] = githubRows([
+      {
+        org: 'acme',
+        key: 'TOKEN',
+        kind: 'token',
+        purpose: 'Deploys',
+        rotation: { manual: 'by hand' },
+        expiry: { source: 'none' }
+      }
+    ]);
+    expect(row).toMatchObject({
+      org: 'acme',
+      expiry: 'none',
+      rotate: 'by hand',
+      rotateBy: 'manual'
+    });
+  });
+
+  it('heads the rows with the org', () => {
+    expect(githubHeading('codeware-sthlm')).toBe('github · codeware-sthlm');
   });
 });
 

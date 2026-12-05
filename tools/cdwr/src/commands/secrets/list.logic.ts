@@ -10,6 +10,9 @@ import { type FlyToken, tokenExpiryByName } from '../../services/fly';
 import {
   CATALOG,
   type CatalogEntry,
+  type Described,
+  GITHUB_ORG_SECRETS,
+  type GithubOrgSecret,
   PROJECTS,
   PROJECT_NAMES,
   type ProjectName,
@@ -110,11 +113,7 @@ const valueText = (length: number | null): string =>
       ? 'empty'
       : `set · ${length} ${length === 1 ? 'char' : 'chars'}`;
 
-const expiryText = (
-  entry: CatalogEntry,
-  tokens: FlyTokens,
-  now: Date
-): string => {
+const expiryText = (entry: Described, tokens: FlyTokens, now: Date): string => {
   if (entry.kind === 'setting') return '-';
   const { expiry } = entry;
   if (expiry.source === 'none') return 'none';
@@ -137,9 +136,7 @@ const expiryText = (
   }
 };
 
-const rotateOf = (
-  entry: CatalogEntry
-): Pick<SecretRow, 'rotate' | 'rotateBy'> => {
+const rotateOf = (entry: Described): Pick<SecretRow, 'rotate' | 'rotateBy'> => {
   if (entry.kind === 'setting') return { rotate: '-', rotateBy: 'none' };
   return 'command' in entry.rotation
     ? {
@@ -148,6 +145,37 @@ const rotateOf = (
       }
     : { rotate: entry.rotation.manual, rotateBy: 'manual' };
 };
+
+/** A GitHub org secret; it is never read, so there is no value to describe */
+export interface GithubSecretRow {
+  org: string;
+  key: string;
+  value: string;
+  kind: SecretKind;
+  purpose: string;
+  expiry: string;
+  rotate: string;
+  rotateBy: 'command' | 'manual' | 'none';
+}
+
+/** The heading a GitHub org's secrets are listed under */
+export const githubHeading = (org: string): string => `github · ${org}`;
+
+/** One row per catalog GitHub org secret, in catalog order; no GitHub call is made */
+export const githubRows = (
+  secrets: readonly GithubOrgSecret[] = GITHUB_ORG_SECRETS,
+  tokens: FlyTokens = [],
+  now: Date = new Date()
+): GithubSecretRow[] =>
+  secrets.map((secret) => ({
+    org: secret.org,
+    key: secret.key,
+    value: 'GitHub org secret, value unread',
+    kind: secret.kind,
+    purpose: secret.purpose,
+    expiry: expiryText(secret, tokens, now),
+    ...rotateOf(secret)
+  }));
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
