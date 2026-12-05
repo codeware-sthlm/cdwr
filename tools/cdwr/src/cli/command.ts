@@ -103,3 +103,23 @@ export const confirmFor = (danger: Danger, override?: Confirm): Confirm => {
   if (override) return override;
   return danger === 'read' ? 'never' : 'always';
 };
+
+/** Whether a confirm mode asks, for a target on production or not */
+export const confirmNeeded = (mode: Confirm, production: boolean): boolean =>
+  mode === 'always' || (mode === 'production' && production);
+
+/**
+ * Whether the command alone settles that a confirmation is needed, before any plan.
+ *
+ * A plan can raise the danger but never lower it, so `always` holds whatever the
+ * plan says. `production` is settled only by an `environment` input given as
+ * production; a target that `plan()` resolves is left to the check after the plan.
+ */
+export const confirmKnownUpFront = (
+  command: Pick<AnyCommand, 'danger' | 'confirm'>,
+  values: Record<string, unknown>
+): boolean =>
+  confirmNeeded(
+    confirmFor(command.danger, command.confirm),
+    values['environment'] === 'production'
+  );

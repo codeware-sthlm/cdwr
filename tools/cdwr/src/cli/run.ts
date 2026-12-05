@@ -5,7 +5,14 @@ import { symbols, theme } from '../ui/theme';
 import type { Ui } from '../ui/ui';
 
 import { parseCommandArgs, splitRest } from './args';
-import { type AnyCommand, type Plan, confirmFor, planDanger } from './command';
+import {
+  type AnyCommand,
+  type Plan,
+  confirmFor,
+  confirmKnownUpFront,
+  confirmNeeded,
+  planDanger
+} from './command';
 import type { Context, Flags } from './context';
 import { Cancelled, CliError, EXIT, UsageError, messageOf } from './errors';
 import { renderCommandHelp } from './help';
@@ -40,23 +47,30 @@ const stepLines = (plan: Plan): string[] =>
       : `${n} ${label}`;
   });
 
+const canConfirm = (ctx: Context): boolean =>
+  ctx.ui.interactive && !ctx.flags.nonInteractive;
+
+// -i prompts only in a terminal without --json
+const needsConfirmation = (iCanAsk: boolean) =>
+  new UsageError(
+    'This command needs a confirmation',
+    iCanAsk
+      ? 'Add -i to be asked here, or pass --yes to confirm it up front'
+      : 'Pass --yes to confirm it up front'
+  );
+
 async function confirmPlan(
   ctx: Context,
   command: AnyCommand,
-  plan: Plan
+  plan: Plan,
+  iCanAsk: boolean
 ): Promise<void> {
   const danger = planDanger(command.danger, plan.danger);
-  const mode = confirmFor(danger, command.confirm);
   const production = plan.target?.environment === 'production';
-  const needed = mode === 'always' || (mode === 'production' && production);
+  const needed = confirmNeeded(confirmFor(danger, command.confirm), production);
   if (!needed || ctx.flags.yes) return;
 
-  if (!ctx.ui.interactive || ctx.flags.nonInteractive) {
-    throw new UsageError(
-      'This command needs a confirmation',
-      'Add -i to be asked here, or pass --yes to confirm it up front'
-    );
-  }
+  if (!canConfirm(ctx)) throw needsConfirmation(iCanAsk);
 
   if (danger === 'destructive' && production) {
     const name = plan.target?.name ?? 'production';
@@ -122,12 +136,21 @@ export async function runCommand(options: RunOptions): Promise<number> {
   const ctx: Context = { root, env, prefs, ui, flags, command: name, rest };
   const record = options.history ?? recordHistory;
   const started = Date.now();
+  const iCanAsk = options.interactive && !flags.json;
   let inputs: Record<string, unknown> = {};
   let plan: Plan | undefined;
 
   try {
     ui.intro(`cdwr ${name}`);
     preflight(command.needs, env);
+    // Stop before the slow part, inputs and plan, when the confirmation is bound to be refused
+    if (
+      !flags.yes &&
+      !flags.dryRun &&
+      !canConfirm(ctx) &&
+      confirmKnownUpFront(command, parsed.values)
+    )
+      throw needsConfirmation(iCanAsk);
     inputs = await resolveInputs(ctx, command.inputs, parsed.values);
     plan = await command.plan(ctx, inputs);
 
@@ -156,7 +179,7 @@ export async function runCommand(options: RunOptions): Promise<number> {
       return EXIT.ok;
     }
 
-    await confirmPlan(ctx, command, plan);
+    await confirmPlan(ctx, command, plan, iCanAsk);
     const result = await command.apply(ctx, plan.data, inputs);
     prefs.save();
 
