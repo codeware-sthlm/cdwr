@@ -47,7 +47,7 @@ describe('hold list', () => {
       });
       expect(holds.at(-1)).toEqual({
         glob: '.mcp.json',
-        reason: 'kernel, ruleset: the MCP servers every session runs'
+        reason: 'kernel: the MCP servers every session runs'
       });
       expect(holds.every((h) => h.reason !== '')).toBe(true);
     });
@@ -276,15 +276,27 @@ describe('the hold list and main’s ruleset', () => {
     { glob: 'x/**', reason: 'access control' }
   ];
 
-  // What Håkan pastes into the ruleset's required_reviewers: the files that decide what the agent
-  // may do, so a self-merged change that skips merge_verdict can't loosen the guard
-  const PAYLOAD = [
+  // The files that decide what the agent may do, so a self-merged change that skips merge_verdict
+  // can't loosen the guard
+  const RULESET_GLOBS = [
     '.claude/settings*.json',
-    '.mcp.json',
     'tools/cdwr/agent-queue/guard.jq',
     'tools/cdwr/agent-queue/hold-paths.txt',
     'tools/cdwr/agent-queue/implement.sh'
   ];
+
+  // Main's ruleset: a few broad patterns, so Håkan's own PRs elsewhere skip the review (COD-942)
+  const LIVE = [
+    'tools/cdwr/agent-queue/**',
+    'apps/agent-host/**',
+    '.github/workflows/agent-host-image.yml',
+    '.github/workflows/fly-deployment.yml',
+    'packages/fly-deployment-action/**',
+    '.claude/**'
+  ];
+
+  const covers = (pattern: string, glob: string) =>
+    run(`${JSON.stringify(glob)} | ruleset_covers(${JSON.stringify(pattern)})`);
 
   describe('ruleset_globs', () => {
     it('takes only the kernel, ruleset lines, sorted and unique', () => {
@@ -298,41 +310,55 @@ describe('the hold list and main’s ruleset', () => {
     });
   });
 
+  describe('ruleset_covers', () => {
+    it.each([
+      ['a.sh', 'a.sh'],
+      ['b/**', 'b/**'],
+      ['b/**', 'b/c.sh'],
+      ['b/**', 'b/*.json'],
+      ['b/**', 'b/c/**'],
+      ['b/*', 'b/c.sh'],
+      ['b/*', 'b/c*.json'],
+      ['**/c.sh', 'b/c.sh'],
+      ['b/?.sh', 'b/c.sh']
+    ])('%s covers %s', (pattern, glob) => {
+      expect(covers(pattern, glob)).toBe(true);
+    });
+
+    it.each([
+      ['b/*', 'b/**'],
+      ['b/?', 'b/*'],
+      ['b/c*', 'b/*'],
+      ['b/?*', 'b/*'],
+      ['b/**', 'a.sh'],
+      ['a.sh', 'a.sh.bak'],
+      ['b/**', 'bb/c.sh']
+    ])('%s does not cover %s', (pattern, glob) => {
+      expect(covers(pattern, glob)).toBe(false);
+    });
+  });
+
   describe('ruleset_drift', () => {
     it('is null when the rules were not read', () => {
       expect(drift(null, H)).toBeNull();
       expect(drift({ message: 'busy' }, H)).toBeNull();
     });
 
-    it('has both sides empty when the patterns are the ruleset lines', () => {
-      expect(drift([rule('a.sh', 'b/**')], H)).toEqual({
-        missing: [],
-        extra: []
-      });
+    // H's unmarked k.sh and x/** are covered by no pattern here, and never asked for
+    it('is empty when the patterns are the ruleset lines', () => {
+      expect(drift([rule('a.sh', 'b/**')], H)).toEqual({ missing: [] });
     });
 
-    it('lists the ruleset globs no pattern names', () => {
-      expect(drift([rule('a.sh')], H)).toEqual({
-        missing: ['b/**'],
-        extra: []
-      });
-      expect(drift([], H)).toEqual({
-        missing: ['a.sh', 'b/**'],
-        extra: []
-      });
+    it('lists the ruleset globs no pattern covers', () => {
+      expect(drift([rule('a.sh')], H)).toEqual({ missing: ['b/**'] });
+      expect(drift([rule('b/*', 'a.sh')], H)).toEqual({ missing: ['b/**'] });
+      expect(drift([], H)).toEqual({ missing: ['a.sh', 'b/**'] });
     });
 
-    it('lists the patterns that are no ruleset glob', () => {
-      expect(drift([rule('a.sh', 'b/**', 'z/**', 'c/**')], H)).toEqual({
-        missing: [],
-        extra: ['c/**', 'z/**']
-      });
-    });
-
-    it('counts a hold glob without the ruleset mark as extra, kernel or not', () => {
+    it('takes a broad pattern and more patterns than the ruleset lines', () => {
+      expect(drift([rule('**', 'z/**')], H)).toEqual({ missing: [] });
       expect(drift([rule('a.sh', 'b/**', 'k.sh', 'x/**')], H)).toEqual({
-        missing: [],
-        extra: ['k.sh', 'x/**']
+        missing: []
       });
     });
 
@@ -340,48 +366,45 @@ describe('the hold list and main’s ruleset', () => {
       expect(
         drift(
           [
-            rule('a.sh', 'b/**'),
+            rule('a.sh'),
             {
               type: 'required_status_checks',
-              parameters: { required_reviewers: [{ file_patterns: ['q/**'] }] }
+              parameters: { required_reviewers: [{ file_patterns: ['b/**'] }] }
             },
             { type: 'deletion' }
           ],
           H
         )
-      ).toEqual({ missing: [], extra: [] });
+      ).toEqual({ missing: ['b/**'] });
     });
 
-    it('counts a duplicate pattern once, across rules', () => {
-      expect(
-        drift([rule('a.sh', 'a.sh', 'z/**'), rule('z/**', 'b/**')], H)
-      ).toEqual({ missing: [], extra: ['z/**'] });
+    it('reads the patterns across rules', () => {
+      expect(drift([rule('a.sh'), rule('b/**')], H)).toEqual({ missing: [] });
     });
   });
 
-  describe('the ruleset payload', () => {
-    it('is the kernel, ruleset lines of the real hold-paths.txt', () => {
-      expect(run('hold_globs | ruleset_globs(.)', HOLD_TEXT)).toEqual(PAYLOAD);
+  describe('the live ruleset', () => {
+    it('reads the kernel, ruleset lines of the real hold-paths.txt', () => {
+      expect(run('hold_globs | ruleset_globs(.)', HOLD_TEXT)).toEqual(
+        RULESET_GLOBS
+      );
     });
 
-    // GitHub takes at most 15 file patterns in one required_reviewers entry
-    it('fits one required_reviewers entry', () => {
-      const real = run('hold_globs | ruleset_globs(.)', HOLD_TEXT) as string[];
-      expect(real.length).toBeLessThanOrEqual(15);
+    it('covers every ruleset line of the real hold-paths.txt', () => {
+      expect(drift([rule(...LIVE)])).toEqual({ missing: [] });
     });
 
-    it('leaves no drift against a ruleset that names exactly it', () => {
-      const rules = [
-        {
-          type: 'pull_request',
-          parameters: { required_reviewers: [{ file_patterns: PAYLOAD }] }
-        }
-      ];
-      expect(drift(rules)).toEqual({ missing: [], extra: [] });
+    it('names a path that exists for every pattern', () => {
+      for (const pattern of LIVE) {
+        expect(
+          existsSync(join(ROOT, pattern.replace(/\/\*\*$/, ''))),
+          pattern
+        ).toBe(true);
+      }
     });
 
     it('names a file that exists for every glob without a wildcard', () => {
-      const plain = PAYLOAD.filter((glob) => !/[*?]/.test(glob));
+      const plain = RULESET_GLOBS.filter((glob) => !/[*?]/.test(glob));
       expect(plain.length).toBeGreaterThan(0);
       for (const glob of plain) {
         expect(existsSync(join(ROOT, glob)), glob).toBe(true);

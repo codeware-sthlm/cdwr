@@ -283,12 +283,13 @@ describe('parseListener', () => {
 
 describe('parseRulesetDrift', () => {
   it('reads a ruleset-drift file', () => {
-    const text = JSON.stringify({ at: 'x', missing: ['a'], extra: [] });
-    expect(parseRulesetDrift(text)).toEqual({
-      at: 'x',
-      missing: ['a'],
-      extra: []
-    });
+    const text = JSON.stringify({ at: 'x', missing: ['a'] });
+    expect(parseRulesetDrift(text)).toEqual({ at: 'x', missing: ['a'] });
+  });
+
+  it('reads a file an older run wrote with extra patterns, dropping them', () => {
+    const text = JSON.stringify({ at: 'x', missing: [], extra: ['c'] });
+    expect(parseRulesetDrift(text)).toEqual({ at: 'x', missing: [] });
   });
 
   it('reads an unread tick', () => {
@@ -316,25 +317,18 @@ describe('rulesetRow', () => {
     });
   });
 
-  it('matches when both lists are empty', () => {
-    expect(rulesetRow({ missing: [], extra: [] })).toEqual({
+  it('covers when nothing is missing', () => {
+    expect(rulesetRow({ missing: [] })).toEqual({
       ok: true,
-      detail: 'matches the ruleset lines of the hold list'
+      detail: 'covers the ruleset lines of the hold list'
     });
   });
 
-  it('names both sides and says none for an empty one', () => {
-    expect(rulesetRow({ missing: ['a', 'b'], extra: ['c'] })).toEqual({
+  it('names the globs the ruleset does not cover', () => {
+    expect(rulesetRow({ missing: ['a', 'b'] })).toEqual({
       ok: 'warn',
-      detail:
-        'differs from the ruleset lines of the hold list: missing a, b; extra c'
+      detail: 'does not cover these ruleset lines of the hold list: a, b'
     });
-    expect(rulesetRow({ missing: [], extra: ['c'] }).detail).toBe(
-      'differs from the ruleset lines of the hold list: missing none; extra c'
-    );
-    expect(rulesetRow({ missing: ['a'], extra: [] }).detail).toBe(
-      'differs from the ruleset lines of the hold list: missing a; extra none'
-    );
   });
 });
 

@@ -1786,8 +1786,8 @@ pr_capabilities() {
   return 1
 }
 
-# ruleset_drift_note <drift json>: <drift> is guard.jq ruleset_drift, how main's required_reviewers
-# differ from the ruleset globs of the hold list. Written to ruleset-drift.json for `cdwr agent status`; a drift is
+# ruleset_drift_note <drift json>: <drift> is guard.jq ruleset_drift, the ruleset globs of the hold list
+# main's required_reviewers don't cover. Written to ruleset-drift.json for `cdwr agent status`; a drift is
 # noticed once, and again if it clears and returns or changes. A check run writes and says nothing.
 ruleset_drift_note() {
   setopt local_options no_err_exit
@@ -1795,16 +1795,17 @@ ruleset_drift_note() {
   $check && return 0
   # null: the rules or the hold list were not read, so the last result can't stand as current
   jq -n --argjson d "$drift" --arg at "$(date -u +%FT%TZ)" \
-    'if $d == null then {at: $at, unread: true} else {at: $at, missing: $d.missing, extra: $d.extra} end' > "$file.tmp" 2>/dev/null &&
+    'if $d == null then {at: $at, unread: true} else {at: $at, missing: $d.missing} end' > "$file.tmp" 2>/dev/null &&
     mv "$file.tmp" "$file"
   [[ "$drift" == null ]] && return 0
-  if jq -e '(.missing | length) == 0 and (.extra | length) == 0' >/dev/null 2>&1 <<<"$drift"; then
+  if jq -e '(.missing | length) == 0' >/dev/null 2>&1 <<<"$drift"; then
     rm -f "$stamp"
     return 0
   fi
-  compact="$(jq -c '{missing, extra}' <<<"$drift")"
-  [[ "$compact" == "$(cat "$stamp" 2>/dev/null)" ]] && return 0
-  msg="$(jq -r '"main'"'"'s ruleset differs from the ruleset lines of the hold list: missing \((.missing | join(", ")) | if . == "" then "none" else . end); extra \((.extra | join(", ")) | if . == "" then "none" else . end)"' <<<"$drift")"
+  compact="$(jq -c '{missing}' <<<"$drift")"
+  # A stamp an older run wrote carries extra too; only missing counts
+  [[ "$compact" == "$(jq -c '{missing}' "$stamp" 2>/dev/null)" ]] && return 0
+  msg="$(jq -r '"main'"'"'s ruleset does not cover these ruleset lines of the hold list: \(.missing | join(", "))"' <<<"$drift")"
   note "watch: ruleset drift $msg"
   notice action watch "$msg"
   print -r -- "$compact" > "$stamp.tmp" && mv "$stamp.tmp" "$stamp"

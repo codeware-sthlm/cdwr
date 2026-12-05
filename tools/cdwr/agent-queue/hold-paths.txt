@@ -4,10 +4,11 @@
 # The watch reads the installed copy, which matches main, so a PR can't drop a glob for itself.
 # A reason that starts with `kernel` marks the guard itself: what decides a merge, what a session
 # may run, and the credentials. A reason that starts with `kernel, ruleset:` marks the few files
-# that decide what the agent may do: main's ruleset `required_reviewers` names exactly those globs
-# (guard.jq `ruleset_globs`, `ruleset_drift`), so GitHub asks Håkan's review for them too. Every
-# other glob holds agent PRs through the queue alone. The queue's other scripts, skills and agents
-# merge on their own.
+# that decide what the agent may do: main's ruleset `required_reviewers` covers those globs with a
+# few broad patterns (guard.jq `ruleset_globs`, `ruleset_drift`), so GitHub asks Håkan's review for
+# them too. Nothing is pasted into the ruleset after a change here. A glob outside those patterns
+# holds agent PRs through the queue alone. The queue's other scripts, skills and agents are on no
+# line here, but sit under the ruleset's patterns: the watch merges them once Håkan approves on GitHub.
 # The desk's guard page can add holds and hold whole areas on top of this list (guard-config.sh,
 # guard.jq `guard_overlay`); nothing there can release a glob from it.
 
@@ -42,4 +43,4 @@ apps/agent-host/**  # kernel: the agent image, its secrets and the NUC's root in
 packages/*-action/**  # kernel: the actions CI and the production deploy run with their secrets
 .claude/settings*.json  # kernel, ruleset: the sessions' permissions and hooks
 .claude/hooks/**  # kernel: the sessions' hooks
-.mcp.json  # kernel, ruleset: the MCP servers every session runs
+.mcp.json  # kernel: the MCP servers every session runs
