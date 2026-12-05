@@ -171,7 +171,7 @@ export const gap = (
   ticket,
   kind,
   what: `${ticket} is ${kind}`,
-  fix: 'An attended session cleans it up, or remove the label',
+  fix: 'The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it',
   ...over
 });
 
