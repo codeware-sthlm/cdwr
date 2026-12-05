@@ -562,7 +562,9 @@ stops part way leaves a working secret in the vault.
 `cdwr agent rotate infisical deploy` rotates the read-everything identity the deploy workflow logs in with. Its secret
 lives only as the repo Actions secret `INFISICAL_READ_CLIENT_SECRET` of `codeware-sthlm/cdwr`, and reaches host apps as
 the Fly secret `INFISICAL_CLIENT_SECRET`. `--host` and `--wait` apply only to platform and desk. The identity id comes
-from `--identity-id`, or a prompt that starts on the remembered one. In order: the new secret is made (API or `--paste`)
+from `--identity-id`, or with `-i` from a prompt that starts on the remembered one: giving `deploy` counts as one of
+the command's own inputs, so it doesn't prompt otherwise. Find the id in Infisical → Organization → Access Control →
+Identities → the read identity. It is the identity's id, not its client ID (`INFISICAL_READ_CLIENT_ID`). In order: the new secret is made (API or `--paste`)
 and proven by a login; the repo secrets are set with `gh secret set`, the value on stdin: `INFISICAL_READ_CLIENT_ID`,
 then `INFISICAL_PROJECT_ID` (the `codeware` project's id) when the repo lacks it, then `INFISICAL_READ_CLIENT_SECRET`; each host app that gets shared secrets is redeployed through Fly Deployment, one at a time,
 production from main and each open preview from its PR branch; every app is probed (a failed probe is retried once

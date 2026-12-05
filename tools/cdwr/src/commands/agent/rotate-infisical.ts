@@ -230,7 +230,7 @@ export default defineCommand({
       prompt: 'Identity id?',
       short: 'I',
       description:
-        "The identity's id: for deploy, prompted for and remembered; for platform and desk, when the current secret no longer logs in",
+        "The identity's id: for deploy, required (with -i, prompted for) and remembered; for platform and desk, when the current secret no longer logs in",
       optional: true,
       flagOnly: true
     }),
