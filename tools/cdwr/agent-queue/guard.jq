@@ -438,11 +438,13 @@ def revert_verdict($revert; $holds; $rules; $config):
 # the files that decide what the agent may do, which main's ruleset also holds
 def ruleset_globs($holds): [ $holds[] | select(.reason | startswith("kernel, ruleset:")) | .glob ] | unique;
 
-# Two paths a hold glob matches, its wildcards filled shortest and longest with a character no
-# pattern names literally
+# Three paths a hold glob matches, its wildcards filled shortest, with one character and longest,
+# using a character no pattern names literally. Witnesses, not a proof: a pattern built to match
+# exactly these could still pass
 def glob_samples:
   . as $g
-  | [ ["", "", "", "\u0001"], ["\u0001/\u0001/", "\u0001/\u0001", "\u0001\u0001", "\u0001"] ][] as $f
+  | [ ["", "", "", "\u0001"], ["\u0001/", "\u0001", "\u0001", "\u0001"],
+      ["\u0001/\u0001/", "\u0001/\u0001", "\u0001\u0001", "\u0001"] ][] as $f
   | [ $g | scan("\\*\\*/|\\*\\*|\\*|\\?|[^*?]+")
       | if . == "**/" then $f[0] elif . == "**" then $f[1] elif . == "*" then $f[2]
         elif . == "?" then $f[3] else . end ] | join("");

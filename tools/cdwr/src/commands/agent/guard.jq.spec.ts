@@ -332,7 +332,9 @@ describe('the hold list and main’s ruleset', () => {
       ['b/?*', 'b/*'],
       ['b/**', 'a.sh'],
       ['a.sh', 'a.sh.bak'],
-      ['b/**', 'bb/c.sh']
+      ['b/**', 'bb/c.sh'],
+      // Matches the shortest and longest fill, not one name in between
+      ['**/?', 'a**']
     ])('%s does not cover %s', (pattern, glob) => {
       expect(covers(pattern, glob)).toBe(false);
     });
