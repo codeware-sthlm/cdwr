@@ -36,6 +36,8 @@ const READS = [
   /^gh api --paginate "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr\/files" /,
   // read_deploy: the push runs of a merge commit (one list), the deploy's jobs and annotations
   /^gh api "repos\/codeware-sthlm\/cdwr\/(actions\/(runs\?head_sha=|runs\/\$rid\/jobs\?per_page=100)|check-runs\/\$job\/annotations)/,
+  // later_deploy: the successful push deploys on main since a merge
+  /^gh api "repos\/codeware-sthlm\/cdwr\/actions\/workflows\/fly-deployment\.yml\/runs\?branch=main&event=push&status=success&created=%3E%3D\$merged&per_page=100" /,
   // open_revert: the PR's commit count and files
   /^gh api "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr" --jq '\.commits' /,
   /^gh api --paginate "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr\/files\?per_page=100" /,
@@ -3652,6 +3654,21 @@ describe('run.sh watch_prs', () => {
       });
     });
 
+    it('names the later deploy in the :recovered event when the deploy has via', () => {
+      writeFileSync(
+        join(root, 'deploy'),
+        '{"state":"success","run":"https://github.com/r/2","at":"2026-01-03T00:00:00Z","checkedAt":"2026-01-03T00:00:00Z","recovered":"failure","via":{"sha":"beef4567890abcdef","run":"https://github.com/r/2"}}'
+      );
+      run('feature/cod-5', [[readyTicket]], false, { pr: greenPr() });
+      expect(events()).toMatchObject([
+        {
+          event_id: 'deploy:COD-5:754:recovered',
+          result: 'success',
+          reason: 'recovered from failure by a later deploy of beef456'
+        }
+      ]);
+    });
+
     it('writes no event for a re-read that only stamped checkedAt', () => {
       writeFileSync(
         join(root, 'deploy'),
@@ -3865,7 +3882,12 @@ describe('run.sh read_deploy', () => {
       SCRIPT.indexOf(`${name}() {`),
       SCRIPT.indexOf('\n}\n', SCRIPT.indexOf(`${name}() {`)) + 3
     );
-  const source = [cutFn('deploy_warn'), cutFn('read_deploy')].join('\n');
+  const source = [
+    cutFn('deploy_warn'),
+    cutFn('deploy_of'),
+    cutFn('later_deploy'),
+    cutFn('read_deploy')
+  ].join('\n');
   requireTools('zsh', 'jq');
   let root: string;
   const read = (name: string) =>
@@ -3884,7 +3906,16 @@ describe('run.sh read_deploy', () => {
     entry: unknown,
     runs: unknown[],
     notes: unknown[] = [],
-    allRuns: unknown[] = []
+    allRuns: unknown[] = [],
+    // later: the successful runs of the later-deploys list ('fail' fails the read); contains: the
+    // heads that contain the merge commit; files: answers by name, allruns-<sha>, jobs-<run id>,
+    // annotations-<job id>
+    opts: {
+      later?: unknown[] | 'fail';
+      contains?: string[];
+      unknown?: string[];
+      files?: Record<string, unknown>;
+    } = {}
   ) => {
     // The one list holds the Fly Deployment runs and every other push run of the commit
     put('allruns.json', {
@@ -3900,14 +3931,30 @@ describe('run.sh read_deploy', () => {
     });
     put('jobs.json', { jobs: [{ id: 11 }, { id: 12 }] });
     put('annotations.json', notes);
+    if (opts.later === 'fail') writeFileSync(join(root, 'later-fail'), '');
+    else if (opts.later) put('later.json', { workflow_runs: opts.later });
+    writeFileSync(join(root, 'contains'), (opts.contains ?? []).join('\n'));
+    if (opts.unknown)
+      writeFileSync(join(root, 'unknown'), opts.unknown.join('\n'));
+    for (const [name, value] of Object.entries(opts.files ?? {})) {
+      put(name, value);
+    }
     const script = [
-      `ROOT="${root}"; HOME_DIR="${root}"`,
+      `ROOT="${root}"; HOME_DIR="${root}"; REPO="${root}/repo"`,
       `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
       `record() { print -r -- "$*" >> "$ROOT/records"; }`,
       `watch() { jq -L "${DIR}" "$@"; }`,
       'watch_err() { :; }',
-      // Every read is logged; the answer is by URL, and gh-fail makes the run list fail
-      'gh_read() { print -r -- "$3" >> "$ROOT/calls"; case "$3" in *actions/runs\\?head_sha*) [[ -f "$ROOT/gh-fail" ]] && return 1; cat "$ROOT/allruns.json" ;; */jobs\\?*) cat "$ROOT/jobs.json" ;; *) cat "$ROOT/annotations.json" ;; esac; }',
+      // Every read is logged; the answer is by URL, and gh-fail makes the run list fail. A commit,
+      // a run or a job with a file of its own gets that answer
+      'gh_read() { print -r -- "$3" >> "$ROOT/calls"; local k f; case "$3" in',
+      '*fly-deployment.yml/runs*) [[ -f "$ROOT/later-fail" ]] && return 1; cat "$ROOT/later.json" ;;',
+      '*actions/runs\\?head_sha*) [[ -f "$ROOT/gh-fail" ]] && return 1; k=${${3##*head_sha=}%%&*}; f="$ROOT/allruns-$k.json"; [[ -f "$f" ]] || f="$ROOT/allruns.json"; cat "$f" ;;',
+      '*/jobs\\?*) k=${${3#*actions/runs/}%%/*}; f="$ROOT/jobs-$k.json"; [[ -f "$f" ]] || f="$ROOT/jobs.json"; cat "$f" ;;',
+      '*) k=${${3#*check-runs/}%%/*}; f="$ROOT/annotations-$k.json"; [[ -f "$f" ]] || f="$ROOT/annotations.json"; cat "$f" ;; esac; }',
+      // The merge commit is an ancestor of the heads listed in contains; a head listed in unknown
+      // isn't fetched (128)
+      'git() { print -r -- "$*" >> "$ROOT/git-calls"; [[ -f "$ROOT/unknown" ]] && grep -qxF -- "$6" "$ROOT/unknown" && return 128; grep -qxF -- "$6" "$ROOT/contains"; }',
       source,
       `read_deploy '${JSON.stringify(entry)}' COD-5`
     ].join('\n');
@@ -3929,7 +3976,15 @@ describe('run.sh read_deploy', () => {
   it('asks for the runs of the merge commit of every event in one list', () => {
     expect(source).toContain('actions/runs?head_sha=$sha&per_page=100');
     expect(source).not.toContain('event=push&per_page');
-    expect(source).not.toContain('workflows/fly-deployment.yml/runs');
+    expect(cutFn('deploy_of')).not.toContain(
+      'workflows/fly-deployment.yml/runs'
+    );
+    expect(cutFn('read_deploy')).not.toContain(
+      'workflows/fly-deployment.yml/runs'
+    );
+    expect(cutFn('later_deploy')).toContain(
+      'workflows/fly-deployment.yml/runs?branch=main&event=push&status=success&created=%3E%3D$merged&per_page=100'
+    );
   });
 
   it('reads success from a clean deploy of the newest run', () => {
@@ -4207,6 +4262,216 @@ describe('run.sh read_deploy', () => {
       expect(JSON.parse(r.stdout)).toMatchObject({ recovered: 'failure' });
     });
 
+    describe('with a later deploy on main', () => {
+      const later = (head: string, created: string, id: number) => ({
+        id,
+        head_sha: head,
+        created_at: created
+      });
+      const deployRun = (id: number, over: Record<string, unknown> = {}) => ({
+        workflow_runs: [
+          {
+            event: 'push',
+            name: 'Fly Deployment',
+            path: '.github/workflows/fly-deployment.yml',
+            id,
+            created_at: '2026-01-04T00:00:00Z',
+            status: 'completed',
+            conclusion: 'success',
+            html_url: `https://github.com/codeware-sthlm/cdwr/actions/runs/${id}`,
+            ...over
+          }
+        ]
+      });
+      const url = (id: number) =>
+        `https://github.com/codeware-sthlm/cdwr/actions/runs/${id}`;
+      const own = { ...newest, conclusion: 'failure' };
+
+      it('keeps the hold when the merge commit has a successful deploy run of its own', () => {
+        // Its deploy succeeded and an image build failed: a later deploy redeploys none of its apps
+        const r = run(failed(), [own], [], [], {
+          later: [
+            later('cafe123', '2026-01-03T00:00:00Z', 99),
+            later('beef456', '2026-01-04T00:00:00Z', 201)
+          ],
+          contains: ['beef456'],
+          files: { 'allruns-beef456.json': deployRun(201) }
+        });
+        const deploy = JSON.parse(r.stdout);
+        expect(deploy).toMatchObject({ state: 'failure' });
+        expect(deploy).not.toHaveProperty('via');
+        expect(read('calls')).not.toContain('head_sha=beef456');
+      });
+
+      it('judges the later run by its deploy, not its own image builds', () => {
+        const r = run(failed(), [own], [], [], {
+          later: [later('beef456', '2026-01-04T00:00:00Z', 201)],
+          contains: ['beef456'],
+          files: {
+            'allruns-beef456.json': {
+              workflow_runs: [
+                ...deployRun(201).workflow_runs,
+                {
+                  event: 'push',
+                  name: 'Agent host image',
+                  path: '.github/workflows/agent-host-image.yml',
+                  id: 301,
+                  status: 'completed',
+                  conclusion: 'failure',
+                  created_at: '2026-01-04T00:00:00Z',
+                  html_url: url(301)
+                }
+              ]
+            }
+          }
+        });
+        expect(JSON.parse(r.stdout)).toMatchObject({
+          state: 'success',
+          via: { sha: 'beef456', run: url(201) }
+        });
+      });
+
+      it('keeps the hold when more than one page of runs came since the merge', () => {
+        put('later.json', {
+          total_count: 101,
+          workflow_runs: [later('beef456', '2026-01-04T00:00:00Z', 201)]
+        });
+        const r = run(failed(), [own], [], [], {
+          contains: ['beef456'],
+          files: { 'allruns-beef456.json': deployRun(201) }
+        });
+        expect(JSON.parse(r.stdout)).not.toHaveProperty('via');
+        expect(read('notes')).toContain(
+          'warn: watch: more than 100 deploys since cafe123 (COD-5), the earliest is not read'
+        );
+      });
+
+      it('recovers from the earliest later run that contains the merge commit, with via', () => {
+        const entry = failed();
+        const r = run(entry, [own], [], [], {
+          later: [
+            later('aaa0000', '2026-01-03T00:00:00Z', 99),
+            later('beef456', '2026-01-04T00:00:00Z', 201)
+          ],
+          contains: ['beef456'],
+          files: { 'allruns-beef456.json': deployRun(201) }
+        });
+        const deploy = JSON.parse(r.stdout);
+        expect(deploy).toEqual({
+          state: 'success',
+          run: url(201),
+          failed: [],
+          pending: [],
+          at: deploy.at,
+          checkedAt: deploy.at,
+          recovered: 'failure',
+          via: { sha: 'beef456', run: url(201) }
+        });
+        expect(read('calls')).toContain(
+          `fly-deployment.yml/runs?branch=main&event=push&status=success&created=%3E%3D${merged.mergedAt}&per_page=100`
+        );
+        // The merge commit itself is not asked whether it contains itself
+        expect(read('git-calls')).not.toContain('cafe123 cafe123');
+      });
+
+      it('keeps the hold when the earliest containing run was skipped, even if a later one is green', () => {
+        const r = run(failed(), [own], [], [], {
+          later: [
+            later('beef456', '2026-01-04T00:00:00Z', 201),
+            later('f00d789', '2026-01-05T00:00:00Z', 202)
+          ],
+          contains: ['beef456', 'f00d789'],
+          files: {
+            'allruns-beef456.json': deployRun(201),
+            'jobs-201.json': { jobs: [{ id: 2011 }] },
+            'annotations-2011.json': [
+              {
+                annotation_level: 'warning',
+                message: 'The commit is older than the deployed one'
+              }
+            ],
+            'allruns-f00d789.json': deployRun(202, {
+              created_at: '2026-01-05T00:00:00Z'
+            })
+          }
+        });
+        const deploy = JSON.parse(r.stdout);
+        expect(deploy).toMatchObject({ state: 'failure', run: url(99) });
+        expect(deploy).not.toHaveProperty('via');
+        expect(deploy).not.toHaveProperty('recovered');
+        expect(read('calls')).not.toContain('head_sha=f00d789');
+      });
+
+      it('passes over a run whose head does not contain the merge commit', () => {
+        const r = run(failed(), [own], [], [], {
+          later: [
+            later('aaa1111', '2026-01-03T12:00:00Z', 200),
+            later('beef456', '2026-01-04T00:00:00Z', 201)
+          ],
+          contains: ['beef456'],
+          files: {
+            'allruns-aaa1111.json': deployRun(200),
+            'allruns-beef456.json': deployRun(201)
+          }
+        });
+        expect(JSON.parse(r.stdout)).toMatchObject({
+          state: 'success',
+          via: { sha: 'beef456' }
+        });
+        expect(read('git-calls')).toContain('aaa1111');
+        expect(read('calls')).not.toContain('head_sha=aaa1111');
+      });
+
+      it('keeps the hold when a run head is not fetched, rather than trust a newer run', () => {
+        const r = run(failed(), [own], [], [], {
+          later: [
+            later('aaa1111', '2026-01-03T12:00:00Z', 200),
+            later('beef456', '2026-01-04T00:00:00Z', 201)
+          ],
+          contains: ['beef456'],
+          unknown: ['aaa1111'],
+          files: { 'allruns-beef456.json': deployRun(201) }
+        });
+        const deploy = JSON.parse(r.stdout);
+        expect(deploy).toMatchObject({ state: 'failure' });
+        expect(deploy).not.toHaveProperty('via');
+        expect(read('notes')).toContain(
+          'warn: watch: could not tell whether aaa1111 contains cafe123 (COD-5)'
+        );
+        expect(read('calls')).not.toContain('head_sha=beef456');
+      });
+
+      it('keeps the hold when no listed run contains the merge commit', () => {
+        const r = run(failed(), [own], [], [], {
+          later: [later('aaa1111', '2026-01-04T00:00:00Z', 200)]
+        });
+        const deploy = JSON.parse(r.stdout);
+        expect(deploy).toMatchObject({ state: 'failure' });
+        expect(deploy).not.toHaveProperty('via');
+      });
+
+      it('keeps the hold and notes a warn when the list cannot be read', () => {
+        const r = run(failed(), [own], [], [], { later: 'fail' });
+        const deploy = JSON.parse(r.stdout);
+        expect(deploy).toMatchObject({ state: 'failure' });
+        expect(deploy).not.toHaveProperty('via');
+        expect(read('notes')).toContain(
+          'warn: watch: could not read the later deploys of cafe123 (COD-5)'
+        );
+      });
+
+      it('never lists later runs when the merge commit itself reads success', () => {
+        run(failed(), [newest], [], [], { later: [] });
+        expect(read('calls')).not.toContain('fly-deployment.yml/runs');
+      });
+
+      it('never lists later runs on a first read', () => {
+        const r = run(merged, [own], [], [], { later: [] });
+        expect(JSON.parse(r.stdout)).toMatchObject({ state: 'failure' });
+        expect(read('calls')).not.toContain('fly-deployment.yml/runs');
+      });
+    });
+
     it.each([
       ['read under ten minutes ago', failed({ at: ago(300_000) })],
       ['checked under ten minutes ago', failed({ checkedAt: ago(300_000) })],
@@ -4460,6 +4725,18 @@ describe('run.sh deploy_followup', () => {
     root = mkdtempSync(join(tmpdir(), 'deploy-followup-'));
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('makes no health or Sentry read for a hold a later deploy recovered', () => {
+    read1('failed', { failed: ['cdwr-cms'] });
+    const entry = settled({
+      recovered: 'failure',
+      via: { sha: 'beef456', run: 'https://x/201' }
+    });
+    const { entry: out } = run(entry);
+    expect(out).toEqual(entry);
+    expect(read('health-calls')).toBe('');
+    expect(read('revert-calls')).toBe('');
+  });
 
   describe('the health check', () => {
     it('reads it once for a settled deploy and stores it with its time', () => {
