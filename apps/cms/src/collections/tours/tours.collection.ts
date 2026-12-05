@@ -15,6 +15,7 @@ import type { CollectionConfig } from 'payload';
 
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
+import { markMediaExternal } from '../media/hooks/mark-media-external.hook';
 
 import { populateTourCapacity } from './hooks/populate-capacity.hook';
 
@@ -541,6 +542,7 @@ const tours: CollectionConfig<'tours'> = {
     }
   ],
   hooks: {
+    afterChange: [markMediaExternal({ publishedOnly: true })],
     afterOperation: [populateTourCapacity]
   },
   versions: {

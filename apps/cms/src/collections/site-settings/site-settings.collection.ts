@@ -16,6 +16,7 @@ import type { CollectionConfig, Condition, PayloadRequest } from 'payload';
 
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
+import { markMediaExternal } from '../media/hooks/mark-media-external.hook';
 import { invalidateIconMap } from '../tenants/hooks/populate-icon.hook';
 
 import { sanitizeSvgHook } from './hooks/sanitize-svg.hook';
@@ -64,7 +65,8 @@ const siteSettings: CollectionConfig = {
       ({ doc }) => {
         invalidateIconMap();
         return doc;
-      }
+      },
+      markMediaExternal({ publishedOnly: false })
     ]
   },
   labels: {
