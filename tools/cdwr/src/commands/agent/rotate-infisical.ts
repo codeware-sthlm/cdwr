@@ -212,7 +212,7 @@ const isDeploy = (r: Record<string, unknown>) => r['target'] === 'deploy';
 export default defineCommand({
   summary:
     'New client secrets for the platform, desk and deploy workflow identities',
-  description: `Makes a new universal-auth client secret for an Infisical identity, through the API with your own \`infisical login\`, or pasted into a hidden prompt (--paste, or when the API refuses), and proves it with a login before it goes anywhere. platform and desk are the identities the agent container reads with (${IDENTITY_TARGETS.map((t) => `${t}: ${INFISICAL_ROTATIONS[t].clientSecret}`).join(', ')}): the secret is written to agent-host Infisical ${VAULT.path}, the agent container restarts with the queue idle, all under the host deploy lock held for the whole run, and the container is checked to hold the new value (by hash). deploy is the read identity of the deploy workflow: the secret is set as the GitHub org secret ${DEPLOY_ROTATION.org} ${DEPLOY_ROTATION.clientSecret}, keeping who can see it, and every host app that gets it (production and preview) is redeployed through Fly Deployment, probed and checked to hold a new ${DEPLOY_ROTATION.flyKey} digest. Only then is the old secret revoked with any earlier run's leftover ("cdwr: <KEY>"). For deploy, nothing is revoked while the agent host's platform identity can't be checked, while another repo can read the org secret (until --others-redeployed), or while more than one live secret could be the old one. No value is ever printed.`,
+  description: `Makes a new universal-auth client secret for an Infisical identity, through the API with your own \`infisical login\`, or pasted into a hidden prompt (--paste, or when the API refuses), and proves it with a login before it goes anywhere. platform and desk are the identities the agent container reads with (${IDENTITY_TARGETS.map((t) => `${t}: ${INFISICAL_ROTATIONS[t].clientSecret}`).join(', ')}): the secret is written to agent-host Infisical ${VAULT.path}, the agent container restarts with the queue idle, all under the host deploy lock held for the whole run, and the container is checked to hold the new value (by hash). deploy is the read identity of the deploy workflow: the secret is set as the repo secret ${DEPLOY_ROTATION.clientSecret} of ${DEPLOY_ROTATION.repo} (with ${DEPLOY_ROTATION.clientId} and ${DEPLOY_ROTATION.projectId} when the repo lacks them), and every host app that gets it (production and preview) is redeployed through Fly Deployment, probed and checked to hold a new ${DEPLOY_ROTATION.flyKey} digest. Only then is the old secret revoked with any earlier run's leftover ("cdwr: <KEY>"). For deploy, nothing is revoked while the agent host's platform identity can't be checked, while a preview can't be redeployed, or while more than one live secret could be the old one. No value is ever printed.`,
   danger: 'destructive',
   needs: ['infisical', 'gh', 'fly'],
   inputs: {
@@ -234,18 +234,6 @@ export default defineCommand({
       optional: true,
       flagOnly: true
     }),
-    othersRedeployed: input.optional(
-      input.boolean({
-        prompt: 'Are the other repos that read the org secret redeployed?',
-        short: 'o',
-        description:
-          'Revoke the old deploy secret although other repos can read the org secret: you have redeployed what uses it there',
-        default: false,
-        flagOnly: true
-      }),
-      isDeploy,
-      'applies only to deploy'
-    ),
     paste: input.boolean({
       prompt: 'Paste the new secret?',
       short: 'p',
@@ -268,14 +256,10 @@ export default defineCommand({
 
   async plan(
     ctx,
-    { host, target, identityId, othersRedeployed, paste, wait }
+    { host, target, identityId, paste, wait }
   ): Promise<Plan<Planned | DeployPlanned>> {
     if (target === 'deploy') {
-      return planDeploy(ctx, {
-        identityId,
-        paste,
-        othersRedeployed: othersRedeployed ?? false
-      });
+      return planDeploy(ctx, { identityId, paste });
     }
     if (!host || wait === undefined) {
       throw new UsageError(

@@ -362,12 +362,12 @@ describe('buildRows', () => {
 });
 
 describe('githubRows', () => {
-  it('lists the catalog GitHub org secrets without reading anything', () => {
+  it('lists the catalog GitHub repo secrets without reading anything', () => {
     expect(githubRows()).toEqual([
       expect.objectContaining({
-        org: 'codeware-sthlm',
+        repo: 'codeware-sthlm/cdwr',
         key: 'INFISICAL_READ_CLIENT_SECRET',
-        value: 'GitHub org secret, value unread',
+        value: 'GitHub repo secret, value unread',
         kind: 'identity',
         expiry: 'unknown',
         rotate: 'cdwr agent rotate infisical',
@@ -379,7 +379,7 @@ describe('githubRows', () => {
   it('describes manual rotation and none expiry', () => {
     const [row] = githubRows([
       {
-        org: 'acme',
+        repo: 'acme/app',
         key: 'TOKEN',
         kind: 'token',
         purpose: 'Deploys',
@@ -388,15 +388,17 @@ describe('githubRows', () => {
       }
     ]);
     expect(row).toMatchObject({
-      org: 'acme',
+      repo: 'acme/app',
       expiry: 'none',
       rotate: 'by hand',
       rotateBy: 'manual'
     });
   });
 
-  it('heads the rows with the org', () => {
-    expect(githubHeading('codeware-sthlm')).toBe('github · codeware-sthlm');
+  it('heads the rows with the repo', () => {
+    expect(githubHeading('codeware-sthlm/cdwr')).toBe(
+      'github · codeware-sthlm/cdwr'
+    );
   });
 });
 

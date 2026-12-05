@@ -11,8 +11,8 @@ import {
   CATALOG,
   type CatalogEntry,
   type Described,
-  GITHUB_ORG_SECRETS,
-  type GithubOrgSecret,
+  GITHUB_REPO_SECRETS,
+  type GithubRepoSecret,
   PROJECTS,
   PROJECT_NAMES,
   type ProjectName,
@@ -146,9 +146,9 @@ const rotateOf = (entry: Described): Pick<SecretRow, 'rotate' | 'rotateBy'> => {
     : { rotate: entry.rotation.manual, rotateBy: 'manual' };
 };
 
-/** A GitHub org secret; it is never read, so there is no value to describe */
+/** A GitHub repo secret; it is never read, so there is no value to describe */
 export interface GithubSecretRow {
-  org: string;
+  repo: string;
   key: string;
   value: string;
   kind: SecretKind;
@@ -158,19 +158,19 @@ export interface GithubSecretRow {
   rotateBy: 'command' | 'manual' | 'none';
 }
 
-/** The heading a GitHub org's secrets are listed under */
-export const githubHeading = (org: string): string => `github · ${org}`;
+/** The heading a GitHub repo's secrets are listed under */
+export const githubHeading = (repo: string): string => `github · ${repo}`;
 
-/** One row per catalog GitHub org secret, in catalog order; no GitHub call is made */
+/** One row per catalog GitHub repo secret, in catalog order; no GitHub call is made */
 export const githubRows = (
-  secrets: readonly GithubOrgSecret[] = GITHUB_ORG_SECRETS,
+  secrets: readonly GithubRepoSecret[] = GITHUB_REPO_SECRETS,
   tokens: FlyTokens = [],
   now: Date = new Date()
 ): GithubSecretRow[] =>
   secrets.map((secret) => ({
-    org: secret.org,
+    repo: secret.repo,
     key: secret.key,
-    value: 'GitHub org secret, value unread',
+    value: 'GitHub repo secret, value unread',
     kind: secret.kind,
     purpose: secret.purpose,
     expiry: expiryText(secret, tokens, now),

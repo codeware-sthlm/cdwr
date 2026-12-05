@@ -1,5 +1,5 @@
 import type { ClientSecret } from '../../services/infisical-identity';
-import { CATALOG, GITHUB_ORG_SECRETS } from '../secrets/catalog';
+import { CATALOG, GITHUB_REPO_SECRETS } from '../secrets/catalog';
 
 import { DEPLOY_ROTATION } from './rotate-infisical-deploy.logic';
 import {
@@ -48,14 +48,14 @@ describe('INFISICAL_ROTATIONS', () => {
     );
   });
 
-  it('covers the deploy secret kept as a GitHub org secret', () => {
-    const secrets = GITHUB_ORG_SECRETS.filter(
+  it('covers the deploy secret kept as a GitHub repo secret', () => {
+    const secrets = GITHUB_REPO_SECRETS.filter(
       (secret) =>
         'command' in secret.rotation &&
         secret.rotation.command.join(' ') === 'agent rotate infisical'
-    ).map((secret) => [secret.org, secret.key]);
+    ).map((secret) => [secret.repo, secret.key]);
     expect(secrets).toEqual([
-      [DEPLOY_ROTATION.org, DEPLOY_ROTATION.clientSecret]
+      [DEPLOY_ROTATION.repo, DEPLOY_ROTATION.clientSecret]
     ]);
   });
 });

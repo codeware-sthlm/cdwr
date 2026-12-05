@@ -71,16 +71,16 @@ interface Base {
 export type CatalogEntry =
   (Base & { kind: 'setting' }) | (Base & CredentialFields);
 
-/** A secret kept only as a GitHub org Actions secret, so no Infisical read finds it */
-export interface GithubOrgSecret extends CredentialFields {
-  org: string;
+/** A secret kept only as a GitHub repo Actions secret, so no Infisical read finds it */
+export interface GithubRepoSecret extends CredentialFields {
+  repo: string;
   key: string;
   purpose: string;
 }
 
-export const GITHUB_ORG_SECRETS: readonly GithubOrgSecret[] = [
+export const GITHUB_REPO_SECRETS: readonly GithubRepoSecret[] = [
   {
-    org: 'codeware-sthlm',
+    repo: 'codeware-sthlm/cdwr',
     key: 'INFISICAL_READ_CLIENT_SECRET',
     kind: 'identity',
     purpose:

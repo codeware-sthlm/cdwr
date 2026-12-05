@@ -2,7 +2,7 @@ import { ENTRIES } from '../index';
 
 import {
   CATALOG,
-  GITHUB_ORG_SECRETS,
+  GITHUB_REPO_SECRETS,
   PROJECTS,
   PROJECT_NAMES,
   type ProjectName,
@@ -30,10 +30,10 @@ describe('CATALOG', () => {
     }
   });
 
-  it('points every GitHub org secret rotation at a registered command', () => {
+  it('points every GitHub repo secret rotation at a registered command', () => {
     const paths = ENTRIES.map((e) => e.path.join(' '));
-    expect(GITHUB_ORG_SECRETS.length).toBeGreaterThan(0);
-    for (const secret of GITHUB_ORG_SECRETS) {
+    expect(GITHUB_REPO_SECRETS.length).toBeGreaterThan(0);
+    for (const secret of GITHUB_REPO_SECRETS) {
       if (!('command' in secret.rotation)) continue;
       expect(paths, `${secret.key}`).toContain(
         secret.rotation.command.join(' ')
@@ -41,8 +41,8 @@ describe('CATALOG', () => {
     }
   });
 
-  it('lists each GitHub org secret once', () => {
-    const ids = GITHUB_ORG_SECRETS.map((s) => `${s.org} ${s.key}`);
+  it('lists each GitHub repo secret once', () => {
+    const ids = GITHUB_REPO_SECRETS.map((s) => `${s.repo} ${s.key}`);
     expect(new Set(ids).size).toBe(ids.length);
   });
 

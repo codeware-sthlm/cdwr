@@ -5,14 +5,12 @@ import type { Context } from '../../cli/context';
 import { CliError, EXIT, UsageError, messageOf } from '../../cli/errors';
 import { configAppName, listAppNames, secretDigests } from '../../services/fly';
 import {
-  type OrgSecretVisibility,
   type WorkflowRun,
   dispatchWorkflow,
+  listRepoSecretNames,
   listWorkflowRuns,
   pullRequestHead,
-  readOrgPublicKey,
-  readOrgSecret,
-  setOrgSecret,
+  setRepoSecret,
   viewRun
 } from '../../services/github';
 import {
@@ -29,6 +27,7 @@ import {
   findStartedRun
 } from '../fly/deploy.logic';
 import { probeSession } from '../infisical/session.logic';
+import { PROJECTS } from '../secrets/catalog';
 
 import { probeTwice } from './deploy-health.logic';
 import { readHealth, readTomls } from './platform.collect';
@@ -36,12 +35,12 @@ import { healthChecksOf, healthPath } from './platform.logic';
 import {
   DEPLOY_ROTATION,
   type HostApp,
-  type Others,
+  type RepoSecretKey,
   chooseRevokes,
   digestChanges,
   hostApps,
-  orgSecretSetArgs,
-  otherUsers,
+  repoSecretSetArgs,
+  repoSecretWrites,
   runOutcome,
   sharedSecretApps,
   unhealthy
@@ -60,7 +59,8 @@ import {
 } from './rotate-infisical.secret';
 
 const KEY = DEPLOY_ROTATION.clientSecret;
-const ORG_SECRET = `${DEPLOY_ROTATION.org} ${KEY}`;
+const REPO = DEPLOY_ROTATION.repo;
+const PROJECT_ID = PROJECTS[DEPLOY_ROTATION.project].id;
 
 /** The prefs key the identity id is remembered under */
 const IDENTITY_PREF = 'deployIdentityId';
@@ -76,8 +76,8 @@ export interface DeployPlanned {
   identityId: string;
   clientId: string;
   source: Source;
-  visibility: OrgSecretVisibility;
-  others: Others;
+  /** The repo secrets to set, in order */
+  writes: RepoSecretKey[];
   /** The agent host's platform secret, when it logs in as this identity */
   protect: string[];
   apps: App[];
@@ -88,7 +88,7 @@ export interface DeployPlanned {
 
 /**
  * The identity id: the flag, or a prompt starting on the remembered one. Never
- * the remembered one unasked: the wrong identity's secret in the org secret
+ * the remembered one unasked: the wrong identity's secret in the repo secret
  * would break every deploy.
  */
 async function identityOf(ctx: Context, given: string | undefined) {
@@ -189,13 +189,6 @@ function sharedSecretBases(root: string) {
   });
 }
 
-const othersText = (others: Others): string | undefined =>
-  others.kind === 'repos'
-    ? `other repos can read the org secret: ${others.repos.join(', ')}`
-    : others.kind === 'org'
-      ? `every ${others.visibility === 'all' ? '' : 'private '}repo of the org can read the org secret`
-      : undefined;
-
 const appLabel = (app: HostApp): string =>
   app.environment === 'production'
     ? `${app.name} (production)`
@@ -203,23 +196,22 @@ const appLabel = (app: HostApp): string =>
 
 export async function planDeploy(
   ctx: Context,
-  given: { identityId?: string; paste: boolean; othersRedeployed: boolean }
+  given: { identityId?: string; paste: boolean }
 ) {
   const identityId = await identityOf(ctx, given.identityId);
 
-  const visibility = await ctx.ui
-    .task(`Reading the org secret ${ORG_SECRET}`, async () => {
-      await readOrgPublicKey(ctx.root, DEPLOY_ROTATION.org);
-      return readOrgSecret(ctx.root, DEPLOY_ROTATION.org, KEY);
-    })
+  const present = await ctx.ui
+    .task(`Reading the secret names of ${REPO}`, () =>
+      listRepoSecretNames(ctx.root, REPO)
+    )
     .catch((error: unknown) => {
       throw new CliError(
-        `GitHub refused to read the org secret ${KEY}: ${messageOf(error)}`,
+        `GitHub refused to list the secrets of ${REPO}: ${messageOf(error)}`,
         EXIT.failed,
-        'Writing it needs the admin:org scope: run `gh auth refresh -h github.com -s admin:org`, then this again'
+        `Setting them needs admin access to ${REPO} and the repo scope; check the login with \`gh auth status\``
       );
     });
-  const others = otherUsers(visibility, DEPLOY_ROTATION.repo);
+  const writes = repoSecretWrites(present);
 
   const listed = await ctx.ui.task("Reading the identity's secrets", () =>
     readSecrets(identityId)
@@ -287,16 +279,10 @@ export async function planDeploy(
     keep: '',
     protect
   });
-  const othersNote = othersText(others);
   const hold = [
     ...(platform.state === 'unknown'
       ? [
           `the agent host's ${INFISICAL_ROTATIONS.platform.clientSecret} could not be checked (${platform.why})`
-        ]
-      : []),
-    ...(othersNote && !given.othersRedeployed
-      ? [
-          `${othersNote}; redeploy what uses it there, then run this again with --others-redeployed`
         ]
       : []),
     ...(left.length
@@ -316,8 +302,7 @@ export async function planDeploy(
     identityId,
     clientId,
     source,
-    visibility,
-    others,
+    writes,
     protect,
     apps,
     revoke: hold.length ? [] : revoke.map((s) => s.id),
@@ -330,17 +315,18 @@ export async function planDeploy(
           `The agent host's ${INFISICAL_ROTATIONS.platform.clientSecret} logs in as this identity: its secret is kept`
         ]
       : []),
-    ...(othersNote && given.othersRedeployed
-      ? [`${othersNote}; you said they are redeployed`]
-      : []),
     ...(apps.length ? [] : ['No host app was found; nothing is redeployed']),
     ...hold.map((why) => `Nothing is revoked: ${why}`)
   ];
 
-  const visibleTo =
-    visibility.visibility === 'selected'
-      ? `selected repos: ${visibility.repositories.join(', ')}`
-      : `${visibility.visibility} repos`;
+  // The dry run shows the ids it sets, never the secret
+  const idValues: Record<Exclude<RepoSecretKey, typeof KEY>, string> = {
+    [DEPLOY_ROTATION.clientId]: `client id ${clientId}`,
+    [DEPLOY_ROTATION.projectId]: `Infisical project ${DEPLOY_ROTATION.project} (${PROJECT_ID})`
+  };
+  const idWrites = writes.flatMap((key) =>
+    key === KEY ? [] : [`${key} as ${idValues[key]}`]
+  );
   return {
     steps: [
       source === 'api'
@@ -353,8 +339,8 @@ export async function planDeploy(
             detail: 'a hidden prompt'
           },
       {
-        label: `Log in with it, then set the org secret ${ORG_SECRET}`,
-        detail: `visible to ${visibleTo}, as now; the value on stdin`
+        label: `Log in with it, then set the repo secrets ${writes.join(', ')} of ${REPO}`,
+        detail: [...idWrites, 'the values on stdin'].join('; ')
       },
       ...apps.map((app) => ({
         label: `Redeploy ${appLabel(app)} from ${app.ref}`,
@@ -419,20 +405,26 @@ export async function applyDeploy(ctx: Context, plan: DeployPlanned) {
   });
   const bothWork = `both the old secret and the new one (${fresh.id}) still work, and nothing was revoked`;
 
-  try {
-    await ctx.ui.task(`Setting the org secret ${ORG_SECRET}`, () =>
-      setOrgSecret(
-        ctx.root,
-        orgSecretSetArgs(KEY, DEPLOY_ROTATION.org, plan.visibility),
-        fresh.value
-      )
-    );
-  } catch (error) {
-    throw new CliError(
-      `${KEY} could not be set: ${messageOf(error)}`,
-      EXIT.failed,
-      `GitHub holds the old or the new secret; ${bothWork}. Run this again`
-    );
+  const values: Record<RepoSecretKey, string> = {
+    [DEPLOY_ROTATION.clientId]: plan.clientId,
+    [DEPLOY_ROTATION.projectId]: PROJECT_ID,
+    [KEY]: fresh.value
+  };
+  // The ids go first, so the new secret never lands beside another identity's client id
+  for (const key of plan.writes) {
+    try {
+      await ctx.ui.task(`Setting the repo secret ${key}`, () =>
+        setRepoSecret(ctx.root, repoSecretSetArgs(REPO, key), values[key])
+      );
+    } catch (error) {
+      throw new CliError(
+        `${key} could not be set: ${messageOf(error)}`,
+        EXIT.failed,
+        key === KEY
+          ? `GitHub holds the old or the new secret; ${bothWork}. Run this again`
+          : `The client secret was not set yet, so GitHub still holds the old one; the new one (${fresh.id}) works but is unused. Run this again: it revokes that one`
+      );
+    }
   }
 
   const rerun = `GitHub holds the new secret; ${bothWork}. Fix that, then run this again: the rerun makes another secret and revokes this one`;
