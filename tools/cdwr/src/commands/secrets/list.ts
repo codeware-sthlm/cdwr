@@ -35,7 +35,7 @@ const flyTokens = async (): Promise<FlyTokens> => {
 export default defineCommand({
   summary: 'Every secret, redacted, with its purpose, expiry and rotation',
   description:
-    'Reads both Infisical projects through your own `infisical login` and lists every key in every folder, with what it is for, when it expires and how to rotate it. Values are never shown: only `set · <n> chars` or `empty`. Expiry comes from Fly tokens by name. Keys the catalog does not know read `not in the catalog`. Without `--project` or `--env`, the GitHub org secrets the catalog names are listed too, under `github · <org>`: they are not read, so their value shows as unread.',
+    'Reads both Infisical projects through your own `infisical login` and lists every key in every folder, with what it is for, when it expires and how to rotate it. Values are never shown: only `set · <n> chars` or `empty`. Expiry comes from Fly tokens by name. Keys the catalog does not know read `not in the catalog`. Without `--project` or `--env`, the GitHub repo secrets the catalog names are listed too, under `github · <repo>`: they are not read, so their value shows as unread.',
   danger: 'read',
   inputs: {
     project: input.enum(PROJECT_NAMES, {
@@ -57,7 +57,7 @@ export default defineCommand({
 
   async plan(ctx, { project, environment }) {
     const pairs = scope(project, environment);
-    // GitHub org secrets belong to no Infisical project or environment: a filter on either leaves them out
+    // GitHub repo secrets belong to no Infisical project or environment: a filter on either leaves them out
     const github = !project && !environment;
     if (pairs.length === 0) {
       return {
@@ -183,15 +183,15 @@ export default defineCommand({
     };
     // One table per folder keeps the columns narrow; -v adds what wraps
     for (const [heading, folder] of groupByFolder(rows)) show(heading, folder);
-    for (const org of new Set(githubSecrets.map((secret) => secret.org))) {
+    for (const repo of new Set(githubSecrets.map((secret) => secret.repo))) {
       show(
-        githubHeading(org),
-        githubSecrets.filter((secret) => secret.org === org)
+        githubHeading(repo),
+        githubSecrets.filter((secret) => secret.repo === repo)
       );
     }
     const unknown = rows.filter((row) => !row.known);
     return {
-      summary: `${rows.length} secret(s), ${unknown.length} not in the catalog${githubSecrets.length ? `, ${githubSecrets.length} GitHub org secret(s)` : ''}`,
+      summary: `${rows.length} secret(s), ${unknown.length} not in the catalog${githubSecrets.length ? `, ${githubSecrets.length} GitHub repo secret(s)` : ''}`,
       json: { rows, githubSecrets, failed, flyError }
     };
   }

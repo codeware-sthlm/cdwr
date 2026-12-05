@@ -1,17 +1,17 @@
-import type { OrgSecretVisibility, WorkflowRun } from '../../services/github';
+import type { WorkflowRun } from '../../services/github';
 import type { ClientSecret } from '../../services/infisical-identity';
 
 import { type Probed, healthy } from './deploy-health.logic';
 import { DEPLOY_SECRET_KEY, descriptionOf } from './rotate-infisical.logic';
 
-export type { OrgSecretVisibility };
-
-/** Where the deploy workflow's read identity is kept */
+/** Where the deploy workflow's read identity is kept: repo Actions secrets */
 export const DEPLOY_ROTATION = {
-  org: 'codeware-sthlm',
   repo: 'codeware-sthlm/cdwr',
   clientId: 'INFISICAL_READ_CLIENT_ID',
   clientSecret: DEPLOY_SECRET_KEY,
+  projectId: 'INFISICAL_PROJECT_ID',
+  /** The Infisical project the deploy reads its folders from */
+  project: 'codeware',
   /** The Fly secret a host app gets the client secret as */
   flyKey: 'INFISICAL_CLIENT_SECRET'
 } as const;
@@ -61,43 +61,32 @@ export function hostApps(
   ];
 }
 
-export type Others =
-  | { kind: 'none' }
-  | { kind: 'repos'; repos: string[] }
-  | { kind: 'org'; visibility: 'all' | 'private' };
+export type RepoSecretKey = (typeof DEPLOY_ROTATION)[
+  'clientId' | 'projectId' | 'clientSecret'];
 
-/** Who else can read an org secret besides the repo that uses it */
-export function otherUsers(v: OrgSecretVisibility, self: string): Others {
-  if (v.visibility !== 'selected') {
-    return { kind: 'org', visibility: v.visibility };
-  }
-  const repos = v.repositories.filter((repo) => repo !== self).sort();
-  return repos.length === 0 ? { kind: 'none' } : { kind: 'repos', repos };
-}
-
-/** The `gh secret set` arguments that keep the secret's visibility; the value goes on stdin */
-export function orgSecretSetArgs(
-  name: string,
-  org: string,
-  v: OrgSecretVisibility
-): string[] {
-  const args = [
-    'secret',
-    'set',
-    name,
-    '--org',
-    org,
-    '--visibility',
-    v.visibility
+/**
+ * The repo secrets a rotation sets, in order: the client id always, so it
+ * names the identity the new secret belongs to; the project id only when the
+ * repo lacks it; then the client secret
+ */
+export function repoSecretWrites(present: readonly string[]): RepoSecretKey[] {
+  return [
+    DEPLOY_ROTATION.clientId,
+    ...(present.includes(DEPLOY_ROTATION.projectId)
+      ? []
+      : [DEPLOY_ROTATION.projectId]),
+    DEPLOY_ROTATION.clientSecret
   ];
-  if (v.visibility !== 'selected') return args;
-  if (v.repositories.length === 0) {
-    throw new Error(
-      `Org secret ${name} is visible to selected repositories but none are selected; setting it would hide it from every repo`
-    );
-  }
-  return [...args, '--repos', v.repositories.join(',')];
 }
+
+/** The `gh secret set` arguments for a repo secret; the value goes on stdin, never here */
+export const repoSecretSetArgs = (repo: string, name: string): string[] => [
+  'secret',
+  'set',
+  name,
+  '--repo',
+  repo
+];
 
 /**
  * The client secrets to revoke after a rotation. Leftovers of an earlier run

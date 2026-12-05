@@ -6,8 +6,8 @@ import {
   chooseRevokes,
   digestChanges,
   hostApps,
-  orgSecretSetArgs,
-  otherUsers,
+  repoSecretSetArgs,
+  repoSecretWrites,
   runOutcome,
   sharedSecretApps,
   unhealthy
@@ -83,79 +83,33 @@ describe('hostApps', () => {
   });
 });
 
-describe('otherUsers', () => {
-  it('treats all and private as the whole org', () => {
-    expect(otherUsers({ visibility: 'all', repositories: [] }, 'o/a')).toEqual({
-      kind: 'org',
-      visibility: 'all'
-    });
-    expect(
-      otherUsers({ visibility: 'private', repositories: [] }, 'o/a')
-    ).toEqual({ kind: 'org', visibility: 'private' });
+describe('repoSecretWrites', () => {
+  it('sets the client id, the project id the repo lacks, then the client secret', () => {
+    expect(repoSecretWrites([])).toEqual([
+      'INFISICAL_READ_CLIENT_ID',
+      'INFISICAL_PROJECT_ID',
+      'INFISICAL_READ_CLIENT_SECRET'
+    ]);
   });
 
-  it('lists the other selected repos, sorted', () => {
+  it('always sets the client id and secret, even when the repo has them', () => {
     expect(
-      otherUsers(
-        { visibility: 'selected', repositories: ['o/z', 'o/a', 'o/self'] },
-        'o/self'
-      )
-    ).toEqual({ kind: 'repos', repos: ['o/a', 'o/z'] });
-  });
-
-  it('is none when only self is selected', () => {
-    expect(
-      otherUsers({ visibility: 'selected', repositories: ['o/self'] }, 'o/self')
-    ).toEqual({ kind: 'none' });
-    expect(
-      otherUsers({ visibility: 'selected', repositories: [] }, 'o/self')
-    ).toEqual({ kind: 'none' });
+      repoSecretWrites([
+        'INFISICAL_READ_CLIENT_ID',
+        'INFISICAL_PROJECT_ID',
+        'INFISICAL_READ_CLIENT_SECRET',
+        'OTHER'
+      ])
+    ).toEqual(['INFISICAL_READ_CLIENT_ID', 'INFISICAL_READ_CLIENT_SECRET']);
   });
 });
 
-describe('orgSecretSetArgs', () => {
-  it('keeps all and private visibility', () => {
-    expect(
-      orgSecretSetArgs('S', 'org', { visibility: 'private', repositories: [] })
-    ).toEqual([
-      'secret',
-      'set',
-      'S',
-      '--org',
-      'org',
-      '--visibility',
-      'private'
-    ]);
-  });
-
-  it('keeps the selected repos', () => {
-    expect(
-      orgSecretSetArgs('S', 'org', {
-        visibility: 'selected',
-        repositories: ['o/a', 'o/b']
-      })
-    ).toEqual([
-      'secret',
-      'set',
-      'S',
-      '--org',
-      'org',
-      '--visibility',
-      'selected',
-      '--repos',
-      'o/a,o/b'
-    ]);
-  });
-
-  it('never passes the value, and refuses selected with no repos', () => {
-    const args = orgSecretSetArgs('S', 'org', {
-      visibility: 'all',
-      repositories: []
-    });
+describe('repoSecretSetArgs', () => {
+  it('names the repo and never passes the value', () => {
+    const args = repoSecretSetArgs('o/r', 'S');
+    expect(args).toEqual(['secret', 'set', 'S', '--repo', 'o/r']);
     expect(args).not.toContain('--body');
-    expect(() =>
-      orgSecretSetArgs('S', 'org', { visibility: 'selected', repositories: [] })
-    ).toThrow(/none are selected/);
+    expect(args).not.toContain('-b');
   });
 });
 
