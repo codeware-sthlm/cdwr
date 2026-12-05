@@ -48,6 +48,16 @@ export type ExpirySource =
   | { source: 'none' }
   | { source: 'unknown' };
 
+/** What makes a credential one: how it is rotated and when it expires */
+export interface CredentialFields {
+  kind: CredentialKind;
+  rotation: Rotation;
+  expiry: ExpirySource;
+}
+
+/** The part of an entry the expiry and rotation columns read */
+export type Described = { kind: 'setting' } | CredentialFields;
+
 interface Base {
   project: ProjectName;
   /** Folder path; a `<tenant>` segment matches any tenant folder */
@@ -59,12 +69,26 @@ interface Base {
 }
 
 export type CatalogEntry =
-  | (Base & { kind: 'setting' })
-  | (Base & {
-      kind: CredentialKind;
-      rotation: Rotation;
-      expiry: ExpirySource;
-    });
+  (Base & { kind: 'setting' }) | (Base & CredentialFields);
+
+/** A secret kept only as a GitHub org Actions secret, so no Infisical read finds it */
+export interface GithubOrgSecret extends CredentialFields {
+  org: string;
+  key: string;
+  purpose: string;
+}
+
+export const GITHUB_ORG_SECRETS: readonly GithubOrgSecret[] = [
+  {
+    org: 'codeware-sthlm',
+    key: 'INFISICAL_READ_CLIENT_SECRET',
+    kind: 'identity',
+    purpose:
+      'Client secret of the read-everything Infisical identity the deploy workflow reads with',
+    rotation: { command: ['agent', 'rotate', 'infisical'] },
+    expiry: { source: 'unknown' }
+  }
+];
 
 export const CATALOG: readonly CatalogEntry[] = [
   {
