@@ -1127,8 +1127,8 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(10);
-    expect(code.match(/commentCreate\b/g)).toHaveLength(7);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(11);
+    expect(code.match(/commentCreate\b/g)).toHaveLength(9);
   });
 
   it.each([
@@ -1144,9 +1144,10 @@ describe('run.sh without Linear documents', () => {
   });
 
   // drop_write holds comments, which `code` leaves out, so only the count is compared
-  it('uses "$UNLABEL" only inside drop_write', () => {
+  it('uses "$UNLABEL" only inside drop_write and clear_labels', () => {
     expect(fn('drop_write')).toContain('linear "$UNLABEL" "$vars"');
-    expect(code.split('"$UNLABEL"')).toHaveLength(2);
+    expect(fn('clear_labels')).toContain('linear "$UNLABEL" "$vars"');
+    expect(code.split('"$UNLABEL"')).toHaveLength(3);
   });
 
   it('uses "$COMMENT_UPDATE" only inside apply_tick and drop_write', () => {
@@ -1165,20 +1166,31 @@ describe('run.sh without Linear documents', () => {
     expect(code.match(/\bdrop_pass "/g)).toHaveLength(1);
   });
 
-  it('uses "$CLOSE_COMMENT" only inside close_parents, label_parts and promote_plans', () => {
-    const owners = ['close_parents', 'label_parts', 'promote_plans'];
+  it('uses "$CLOSE_COMMENT" only inside close_parents, clear_labels, label_parts and promote_plans', () => {
+    const owners = [
+      'close_parents',
+      'clear_labels',
+      'label_parts',
+      'promote_plans'
+    ];
     for (const owner of owners) {
       expect(fn(owner)).toContain('linear "$CLOSE_COMMENT" "$vars"');
     }
-    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(5);
+    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(7);
+    // `code` has no comment lines, so the owners are compared without theirs
+    const bare = (text: string) =>
+      text
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('#'))
+        .join('\n');
     expect(
-      owners.reduce((rest, owner) => rest.replace(fn(owner), ''), code)
+      owners.reduce((rest, owner) => rest.replace(bare(fn(owner)), ''), code)
     ).not.toContain('$CLOSE_COMMENT');
   });
 
-  it('closes parents then labels parts after the watches, never on --check', () => {
+  it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -2407,6 +2419,184 @@ describe('run.sh close_parents', () => {
   it('asks Linear whether the page is full', () => {
     expect(source).toContain('pageInfo { hasNextPage }\n    nodes {');
     expect(source).toContain('page_check close ');
+  });
+});
+
+describe('run.sh clear_labels', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  // The query, the pending file and the function as written in run.sh
+  const source = SCRIPT.slice(
+    SCRIPT.indexOf("read -r -d '' CLOSED_LABELLED"),
+    SCRIPT.indexOf('\n}\n', SCRIPT.indexOf('clear_labels() {')) + 3
+  );
+  requireTools('zsh', 'jq');
+  let root: string;
+
+  const APP = 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841';
+  const ticket = (
+    n: number,
+    label: string,
+    over: Record<string, unknown> = {}
+  ) => ({
+    id: `uuid-${n}`,
+    identifier: `COD-${n}`,
+    completedAt: '2026-10-01T00:00:00Z',
+    state: { type: 'completed' },
+    team: { key: 'COD' },
+    labels: {
+      nodes: [
+        { id: `id-${label}`, name: label },
+        { id: 'id-bug', name: 'bug' }
+      ]
+    },
+    comments: { nodes: [], pageInfo: { hasNextPage: false } },
+    relations: { nodes: [], pageInfo: { hasNextPage: false } },
+    ...over
+  });
+  const page = (nodes: unknown[], next: string | null = null) => ({
+    data: {
+      issues: {
+        pageInfo: { hasNextPage: next !== null, endCursor: next },
+        nodes
+      }
+    }
+  });
+  const OK = { data: { issueUpdate: { success: true } } };
+  const POSTED = { data: { commentCreate: { success: true } } };
+
+  // Runs clear_labels with a fake Linear: the query answers pages[after], keyed by cursor (null
+  // for the first); `update` and `comment` are what the unlabel and the comment answer
+  const run = (
+    pages: Record<string, unknown>,
+    update: unknown = OK,
+    comment: unknown = POSTED
+  ) => {
+    writeFileSync(join(root, 'pages.json'), JSON.stringify(pages));
+    writeFileSync(join(root, 'update.json'), JSON.stringify(update));
+    writeFileSync(join(root, 'comment.json'), JSON.stringify(comment));
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; check=false`,
+      `UNLABEL='mutation issueUpdate'; CLOSE_COMMENT='mutation commentCreate'`,
+      `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+      `record() { print -r -- "$*" >> "$ROOT/records"; }`,
+      `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
+      `watch() { jq -L "${DIR}" "$@"; }`,
+      'watch_err() { :; }',
+      PAGE_CHECK,
+      'linear() {',
+      '  case "$1" in',
+      '    *issueUpdate*) print -r -- "unlabel $2" >> "$ROOT/calls"; cat "$ROOT/update.json" ;;',
+      '    *commentCreate*) print -r -- "comment $2" >> "$ROOT/calls"; cat "$ROOT/comment.json" ;;',
+      '    *) jq -c --argjson v "$2" \'.[$v.after | tostring]\' "$ROOT/pages.json" ;;',
+      '  esac',
+      '}',
+      source,
+      'clear_labels; print -r -- "rc=$?"'
+    ].join('\n');
+    return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+  };
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const calls = () => read('calls').trim().split('\n').filter(Boolean);
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'clear-labels-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('is found in run.sh', () => {
+    expect(source).toContain('clear_labels() {');
+    expect(source).toContain(
+      'labels: { some: { name: { startsWith: "agent:" } } }'
+    );
+    expect(source).toContain(
+      'state: { type: { in: ["completed", "canceled", "duplicate"] } }'
+    );
+  });
+
+  it('removes only the agent label, then comments', () => {
+    const result = run({ null: page([ticket(1, 'agent:ready')]) });
+    expect(result.stdout).toContain('rc=0');
+    expect(calls()).toEqual([
+      'unlabel {"id":"uuid-1","remove":["id-agent:ready"]}',
+      `comment ${JSON.stringify({ id: 'uuid-1', body: '**Agent: label cleared** agent:ready (the ticket is Done).' })}`
+    ]);
+    expect(read('records')).toBe('cleared  labels cleared from COD-1\n');
+    expect(read('notices')).toBe('');
+  });
+
+  it('reads every page up to 4 and warns when a fifth is left', () => {
+    const result = run({
+      null: page([ticket(1, 'agent:ready')], 'c1'),
+      c1: page([ticket(2, 'agent:planned')], 'c2'),
+      c2: page([ticket(3, 'agent:working')], 'c3'),
+      c3: page([ticket(4, 'agent:needs-input')], 'c4'),
+      c4: page([ticket(5, 'agent:ready')])
+    });
+    expect(result.stdout).toContain('rc=0');
+    expect(calls().filter((c) => c.startsWith('unlabel'))).toHaveLength(4);
+    expect(read('calls')).not.toContain('uuid-5');
+    expect(read('notes')).toContain(
+      'warn: clear: the closed tickets with an agent label filled a page'
+    );
+  });
+
+  it('leaves a ticket the clear keeps alone', () => {
+    const open = ticket(1, 'agent:review', {
+      comments: {
+        nodes: [
+          {
+            body: '**Agent: PR ready** x\n\nHand-off checklist:\n- [ ] check',
+            createdAt: '2026-10-01T00:00:00Z',
+            user: { id: APP, app: true }
+          }
+        ],
+        pageInfo: { hasNextPage: false }
+      }
+    });
+    const result = run({ null: page([open]) });
+    expect(result.stdout).toContain('rc=0');
+    expect(read('calls')).toBe('');
+    expect(read('records')).toBe('');
+  });
+
+  it('only warns when the unlabel fails, and posts no comment', () => {
+    const result = run(
+      { null: page([ticket(1, 'agent:ready')]) },
+      { errors: [{ message: 'nope' }] }
+    );
+    expect(result.stdout).toContain('rc=0');
+    expect(read('calls')).not.toContain('comment');
+    expect(read('records')).toBe('warn COD-1 clear: label not cleared\n');
+    expect(read('notes')).toContain('warn: clear: COD-1 failed ("nope")');
+    expect(read('label-cleared-comments')).toBe('');
+  });
+
+  it('keeps a refused comment and posts it on the next run', () => {
+    const pages = { null: page([ticket(1, 'agent:ready')]) };
+    run(pages, OK, { errors: [{ message: 'nope' }] });
+    expect(read('records')).toContain(
+      'warn COD-1 clear: cleared without its comment'
+    );
+    const vars = {
+      id: 'uuid-1',
+      body: '**Agent: label cleared** agent:ready (the ticket is Done).'
+    };
+    expect(read('label-cleared-comments')).toBe(`${JSON.stringify(vars)}\n`);
+
+    // The label is gone now, so the next read has nothing to clear
+    rmSync(join(root, 'calls'));
+    const result = run({ null: page([]) });
+    expect(result.stdout).toContain('rc=0');
+    expect(calls()).toEqual([`comment ${JSON.stringify(vars)}`]);
+    expect(existsSync(join(root, 'label-cleared-comments'))).toBe(false);
+  });
+
+  it('fails with Linear’s error when the read fails', () => {
+    const result = run({ null: { errors: [{ message: 'down' }] } });
+    expect(result.stdout).toContain('Linear error "down"');
+    expect(result.stdout).toContain('rc=1');
+    expect(existsSync(join(root, 'closed-labelled-pages.jsonl'))).toBe(false);
   });
 });
 

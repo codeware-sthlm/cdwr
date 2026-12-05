@@ -2653,6 +2653,95 @@ close_parents() {
   return 0
 }
 
+# Label clear: the agent labels of the audit's label-on-closed gap come off here, since no session
+# may come by after a merge (the watch merges on its own, and an implement-only run stops before
+# the skill's clean-up). Read from the closed COD tickets that still carry an agent label, each with
+# its comments and the issues it blocks; watch.jq `labels_to_clear` decides. Updated within 14 days
+# covers every ticket the audit reads for the gap, and keeps the read from growing with the Done
+# tickets whose hand-offs stay open.
+read -r -d '' CLOSED_LABELLED <<'GQL' || true
+query($after: String) {
+  issues(first: 50, after: $after, filter: {
+    team: { key: { eq: "COD" } }
+    state: { type: { in: ["completed", "canceled", "duplicate"] } }
+    labels: { some: { name: { startsWith: "agent:" } } }
+    updatedAt: { gt: "-P14D" }
+  }) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id identifier completedAt
+      state { type }
+      team { key }
+      labels(first: 20) { nodes { id name } }
+      comments(first: 50, orderBy: createdAt) { pageInfo { hasNextPage } nodes { body createdAt user { id app } } }
+      relations(first: 20) {
+        pageInfo { hasNextPage }
+        nodes { type relatedIssue { identifier state { type } labels(first: 20) { nodes { name } } } }
+      }
+    }
+  }
+}
+GQL
+# Comments on labels cleared here that Linear refused, one CLOSE_COMMENT variables object a line,
+# posted again next run
+LABEL_CLEARED_COMMENTS="$HOME_DIR/label-cleared-comments"
+
+# clear_labels: removes each label labels_to_clear names, then posts its **Agent: label cleared**
+# comment. A failed unlabel is a warn, and the next run reads the ticket again; the comment follows
+# only an unlabel Linear took, and one it refused waits in label-cleared-comments. Up to 4 pages:
+# many Done tickets keep agent:review for their hand-offs, so one page is not enough; only the last
+# page read can have a next one. The deploy hold reads this host's own watch.json, as drop_write
+# does, which watch_prs just wrote; labels_to_clear keeps agent:review on a recent merge it lacks.
+clear_labels() {
+  setopt local_options no_err_exit
+  local pages="$HOME_DIR/closed-labelled-pages.jsonl" after=null page resp w todo c id vars left=() cleared=()
+  if [[ -s "$LABEL_CLEARED_COMMENTS" ]]; then
+    for vars in ${(f)"$(<"$LABEL_CLEARED_COMMENTS")"}; do
+      jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$(linear "$CLOSE_COMMENT" "$vars")" || left+=("$vars")
+    done
+    if (( ${#left} )); then print -rl -- "${left[@]}" > "$LABEL_CLEARED_COMMENTS"; else rm -f "$LABEL_CLEARED_COMMENTS"; fi
+  fi
+  : > "$pages"
+  for page in {1..4}; do
+    resp="$(linear "$CLOSED_LABELLED" "$(jq -nc --argjson a "$after" '{after: $a}')")" ||
+      { rm -f "$pages"; print -r -- "Linear did not answer"; return 1; }
+    jq -e '.data.issues.nodes' >/dev/null <<<"$resp" 2>/dev/null ||
+      { rm -f "$pages"; print -r -- "Linear error $(jq -c '.errors[0].message' <<<"$resp" 2>/dev/null)"; return 1; }
+    jq -c '.data.issues.nodes' <<<"$resp" >> "$pages"
+    [[ "$(jq -r '.data.issues.pageInfo.hasNextPage' <<<"$resp")" == true ]] || break
+    after="$(jq -c '.data.issues.pageInfo.endCursor' <<<"$resp")"
+  done
+  page_check clear "the closed tickets with an agent label" <<<"$resp"
+  w='{}'
+  [[ -r "$HOME_DIR/watch.json" ]] && w="$(jq -c 'if type == "object" then . else {} end' "$HOME_DIR/watch.json" 2>/dev/null)"
+  [[ -n "$w" ]] || w='{}'
+  todo="$(jq -cs '{data: {issues: {nodes: (add | unique_by(.identifier))}}}' "$pages" |
+    watch -c --argjson w "$w" --argjson now "$(date +%s)" 'include "watch"; include "guard"; labels_to_clear($now; $w)')" ||
+    { rm -f "$pages"; print -r -- "watch.jq failed$(watch_err)"; return 1; }
+  rm -f "$pages"
+  for c in ${(f)"$(jq -c '.[]' <<<"$todo")"}; do
+    id="$(jq -r '.identifier' <<<"$c")"
+    vars="$(jq -c '{id, remove}' <<<"$c")"
+    resp="$(linear "$UNLABEL" "$vars")"
+    if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$resp"; then
+      note "warn: clear: $id failed ($(jq -c '.errors[0].message // "no answer"' <<<"$resp" 2>/dev/null))"
+      record warn "$id" "clear: label not cleared"
+      continue
+    fi
+    vars="$(jq -c '{id, body: .comment}' <<<"$c")"
+    if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$(linear "$CLOSE_COMMENT" "$vars")"; then
+      print -r -- "$vars" >> "$LABEL_CLEARED_COMMENTS"
+      note "warn: clear: $id cleared, its comment tried again next run"
+      record warn "$id" "clear: cleared without its comment"
+    fi
+    note "clear: $id: $(jq -r '.labels | join(", ")' <<<"$c") cleared"
+    cleared+=("$id")
+  done
+  # One row a run: runs.jsonl keeps 20, and a backlog of clears would push out the real outcomes
+  (( ${#cleared} )) && record cleared "" "labels cleared from ${(j:, :)cleared}"
+  return 0
+}
+
 # Part labels: a split's next part, a sub-issue whose blockers are all closed or, with none, whose
 # parent's split is approved, gets agent:ready from the scheduler unless its report asks Håkan first; watch.jq `parts_to_label_list` decides.
 read -r -d '' PARTS <<'GQL' || true
@@ -2915,6 +3004,7 @@ if ! $check; then
   err="$(watch_renovate)" || { note "warn: renovate watch failed (${err:-unknown})"; record warn "" "renovate watch failed: ${err:-unknown}"; }
   # Same rule: a failure is a warn, never a stop
   err="$(close_parents)" || { note "warn: parent close failed (${err:-unknown})"; record warn "" "parent close failed: ${err:-unknown}"; }
+  err="$(clear_labels)" || { note "warn: label clear failed (${err:-unknown})"; record warn "" "label clear failed: ${err:-unknown}"; }
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
   err="$(promote_plans)" || { note "warn: plan promotion failed (${err:-unknown})"; record warn "" "plan promotion failed: ${err:-unknown}"; }
 fi
