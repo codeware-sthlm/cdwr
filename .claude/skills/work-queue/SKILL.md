@@ -355,7 +355,8 @@ to **What to take next**.
    under a line `Code review:` (one finding per line, `fixed in <sha>` or `dismissed: <reason>`,
    or `Code review: no findings` written out, so it never reads as skipped), the `Merge:` line
    from `review-diff.sh` (step 5): `Merge: merging on its own: no hold path`, or
-   `Merge: held: <path> matches <glob> (<reason>)`, or `Merge: held: widens the agent's
+   `Merge: merging on its own once Håkan approves on GitHub: <path>` (main's ruleset asks his
+   review there), or `Merge: held: <path> matches <glob> (<reason>)`, or `Merge: held: widens the agent's
 capabilities`, followed by its `Capabilities:` line as printed. When the report has a line
    `**Ask me before merging**`, write `Merge: held: Ask me before merging` whatever the script
    printed, and when the apply list has a `secret-*` item that isn't struck through,
@@ -365,7 +366,7 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    preview urls from the workflow's PR comment in `gh pr view <n> --comments`), what the
    agent checked on the preview, anything left open for Håkan, the checks the agent makes
    after the merge, the **hand-off checklist** and the **apply list**. Notify `info` when the
-   Merge line says it merges on its own, else `action`: PR ready for review.
+   Merge line says it merges on its own with nothing to approve, else `action`: PR ready for review.
 
    **The watch merges on its own.** The Merge line is the session's prediction and its consent,
    never authority: the watch enqueues the merge, as the desk's Merge button does, only when its
