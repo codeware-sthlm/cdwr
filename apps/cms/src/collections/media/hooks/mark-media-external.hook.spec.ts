@@ -37,13 +37,24 @@ const run = ({
 
 describe('markMediaExternal', () => {
   it('marks referenced media external in the same request', async () => {
-    const doc = { _status: 'published', img: 3 };
+    const doc = { _status: 'published', img: 3, tenant: 7 };
     const { result, update, args } = run({ publishedOnly: true, doc });
 
     await expect(result).resolves.toBe(doc);
     expect(update).toHaveBeenCalledWith({
       collection: 'media',
-      where: { and: [{ id: { in: [3] } }, { external: { not_equals: true } }] },
+      where: {
+        and: [
+          { id: { in: [3] } },
+          {
+            or: [
+              { external: { equals: false } },
+              { external: { exists: false } }
+            ]
+          },
+          { tenant: { equals: 7 } }
+        ]
+      },
       data: { external: true },
       depth: 0,
       select: { external: true },
@@ -52,26 +63,29 @@ describe('markMediaExternal', () => {
     });
   });
 
-  it('only marks media of the document tenant', async () => {
+  it('only marks media of the document tenant, populated or an id', async () => {
     const { result, update } = run({
       publishedOnly: false,
       doc: { img: 3, tenant: { id: 7 } }
     });
 
     await result;
-    expect(update.mock.calls[0][0].where).toEqual({
-      and: [
-        { id: { in: [3] } },
-        { external: { not_equals: true } },
-        { tenant: { equals: 7 } }
-      ]
+    expect(update.mock.calls[0][0].where.and[2]).toEqual({
+      tenant: { equals: 7 }
     });
+  });
+
+  it('marks nothing for a document without a tenant', async () => {
+    const { result, update } = run({ publishedOnly: false, doc: { img: 3 } });
+
+    await result;
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('skips drafts when publishedOnly', async () => {
     const { result, update } = run({
       publishedOnly: true,
-      doc: { _status: 'draft', img: 3 }
+      doc: { _status: 'draft', img: 3, tenant: 7 }
     });
 
     await result;
@@ -79,7 +93,10 @@ describe('markMediaExternal', () => {
   });
 
   it('marks drafts when not publishedOnly', async () => {
-    const { result, update } = run({ publishedOnly: false, doc: { img: 3 } });
+    const { result, update } = run({
+      publishedOnly: false,
+      doc: { img: 3, tenant: 7 }
+    });
 
     await result;
     expect(update).toHaveBeenCalledTimes(1);
@@ -88,7 +105,7 @@ describe('markMediaExternal', () => {
   it('does not write when nothing points at media', async () => {
     const { result, update } = run({
       publishedOnly: false,
-      doc: { img: null }
+      doc: { img: null, tenant: 7 }
     });
 
     await result;
@@ -103,7 +120,7 @@ describe('markMediaExternal', () => {
       );
     const { result, update, args } = run({
       publishedOnly: true,
-      doc: { id: 9, _status: 'published', img: 1 },
+      doc: { id: 9, _status: 'published', img: 1, tenant: 7 },
       localeCodes: ['en', 'sv'],
       findByID
     });
@@ -127,7 +144,7 @@ describe('markMediaExternal', () => {
   it('lets a failed write fail the save', async () => {
     const { result } = run({
       publishedOnly: false,
-      doc: { img: 3 },
+      doc: { img: 3, tenant: 7 },
       update: jest.fn().mockRejectedValue(new Error('db down'))
     });
 
@@ -137,7 +154,7 @@ describe('markMediaExternal', () => {
   it('fails the save when a document could not be updated', async () => {
     const { result } = run({
       publishedOnly: false,
-      doc: { img: 3 },
+      doc: { img: 3, tenant: 7 },
       update: jest.fn().mockResolvedValue({
         docs: [],
         errors: [{ id: 3, message: 'locked' }]

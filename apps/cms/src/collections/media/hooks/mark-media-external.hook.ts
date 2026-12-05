@@ -52,17 +52,27 @@ export const markMediaExternal =
       return doc;
     }
 
-    // Populated or an id
+    // Populated or an id. A document without a tenant marks nothing, since the update would reach
+    // every tenant's media
     const tenantId =
       doc.tenant && typeof doc.tenant === 'object' ? doc.tenant.id : doc.tenant;
+    if (!tenantId) {
+      return doc;
+    }
 
     const { errors } = await payload.update({
       collection: 'media',
       where: {
         and: [
           { id: { in: ids } },
-          { external: { not_equals: true } },
-          ...(tenantId ? [{ tenant: { equals: tenantId } }] : [])
+          // `not_equals` is SQL `!=`, which skips a NULL flag
+          {
+            or: [
+              { external: { equals: false } },
+              { external: { exists: false } }
+            ]
+          },
+          { tenant: { equals: tenantId } }
         ]
       },
       data: { external: true },
