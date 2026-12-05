@@ -207,8 +207,8 @@ const media: CollectionConfig = {
       label: { en: 'External access', sv: 'Extern åtkomst' },
       admin: {
         description: {
-          en: 'Allow external access to the file without authentication. For example, this is required for file areas and document images.',
-          sv: 'Tillåt extern åtkomst till filen utan autentisering. Detta krävs till exempel för filytor och bilder i dokument.'
+          en: 'Allow external access to the file without authentication. Needed for anything visitors load. Ticked automatically once a published page, post, tour, site settings or reusable content uses the item; files a file area picks by tag need it ticked by hand.',
+          sv: 'Tillåt extern åtkomst till filen utan autentisering. Behövs för allt som besökare laddar. Kryssas i automatiskt när en publicerad sida, ett publicerat inlägg, en publicerad resa, webbplatsinställningarna eller ett återanvändbart element använder objektet. Filer som en filyta väljer med etiketter måste kryssas i för hand.'
         }
       },
       defaultValue: false

@@ -31,8 +31,8 @@ export const fileAreaBlock: Block = {
       hasMany: true,
       admin: {
         description: {
-          en: 'Select tags that represent the files to show in the file area.',
-          sv: 'Välj etiketter som representerar de filer som ska visas i filområdet.'
+          en: 'Select tags that represent the files to show in the file area. The tagged files need External access ticked to reach visitors.',
+          sv: 'Välj etiketter som representerar de filer som ska visas i filytan. Filerna behöver ha Extern åtkomst ikryssad för att nå besökare.'
         }
       }
     },

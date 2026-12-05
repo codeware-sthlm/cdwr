@@ -8,6 +8,7 @@ import type { CollectionConfig } from 'payload';
 
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
+import { markMediaExternal } from '../media/hooks/mark-media-external.hook';
 
 /**
  * Define which blocks are available for the layout builder.
@@ -59,6 +60,9 @@ const reusableContent: CollectionConfig = {
       en: 'Reusable content is created so that the same content can be reused in multiple places in pages and posts.',
       sv: 'Återanvändbara element skapas för att samma innehåll ska kunna återanvändas på flera olika ställen i sidor och inlägg.'
     }
+  },
+  hooks: {
+    afterChange: [markMediaExternal({ publishedOnly: false })]
   },
   labels: {
     plural: { en: 'Reusable Contents', sv: 'Återanvändbara element' },
