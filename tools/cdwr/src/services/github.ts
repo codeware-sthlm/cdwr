@@ -1,4 +1,74 @@
-import { run } from './shell';
+import { z } from 'zod';
+
+import { CommandError, run } from './shell';
+
+export interface OrgSecretVisibility {
+  visibility: 'all' | 'private' | 'selected';
+  /** `owner/name`; only meaningful for `selected` */
+  repositories: string[];
+}
+
+const orgSecretSchema = z.object({
+  visibility: z.enum(['all', 'private', 'selected'])
+});
+
+/** Who an org Actions secret is visible to; never its value */
+export async function readOrgSecret(
+  cwd: string,
+  org: string,
+  name: string
+): Promise<OrgSecretVisibility> {
+  const path = `orgs/${org}/actions/secrets/${name}`;
+  const { stdout } = await run('gh', ['api', path], { cwd });
+  const parsed = orgSecretSchema.safeParse(JSON.parse(stdout));
+  if (!parsed.success) {
+    throw new Error(`GitHub org secret ${name} answered in an unknown shape`);
+  }
+  const { visibility } = parsed.data;
+  if (visibility !== 'selected') return { visibility, repositories: [] };
+  const repos = await run(
+    'gh',
+    [
+      'api',
+      '--paginate',
+      `${path}/repositories`,
+      '--jq',
+      '.repositories[].full_name'
+    ],
+    { cwd }
+  );
+  return {
+    visibility,
+    repositories: repos.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+  };
+}
+
+/** Resolves when GitHub answers the org's secret public key; a throw means no permission */
+export async function readOrgPublicKey(
+  cwd: string,
+  org: string
+): Promise<void> {
+  await run('gh', ['api', `orgs/${org}/actions/secrets/public-key`], { cwd });
+}
+
+/** Sets an org secret with the value on stdin; an error holds gh's stderr only */
+export async function setOrgSecret(
+  cwd: string,
+  args: string[],
+  value: string
+): Promise<void> {
+  try {
+    await run('gh', args, { cwd, input: value });
+  } catch (error) {
+    if (error instanceof CommandError) {
+      throw new Error(error.stderr.trim() || 'gh secret set failed');
+    }
+    throw new Error('gh secret set failed');
+  }
+}
 
 /** The pull request of the current branch, if the branch has one */
 export async function currentPullRequest(
