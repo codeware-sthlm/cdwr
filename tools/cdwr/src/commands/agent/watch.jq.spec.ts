@@ -7993,6 +7993,21 @@ describe('audit and tree', () => {
       ]);
     });
 
+    it('keeps agent:review when the watch failed this run, clearing the rest', () => {
+      const n = closed(['agent:review', 'agent:working'], {
+        ...old,
+        comments: { nodes: [prReady(false)] }
+      });
+      const stale = (fresh: boolean) =>
+        run(`labels_to_clear(${NOW}; {}; ${fresh})`, {
+          data: { issues: { nodes: [n] } }
+        }) as Array<{ labels: string[] }>;
+      expect(stale(false).map((c) => c.labels)).toEqual([['agent:working']]);
+      expect(stale(true).map((c) => c.labels)).toEqual([
+        ['agent:working', 'agent:review']
+      ]);
+    });
+
     it.each([
       ['Done with agent:planned', closed('agent:planned'), ['agent:planned']],
       [

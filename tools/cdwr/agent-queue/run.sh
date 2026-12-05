@@ -2692,8 +2692,10 @@ LABEL_CLEARED_COMMENTS="$HOME_DIR/label-cleared-comments"
 # many Done tickets keep agent:review for their hand-offs, so one page is not enough; only the last
 # page read can have a next one. The deploy hold reads this host's own watch.json, as drop_write
 # does, which watch_prs just wrote; labels_to_clear keeps agent:review on a recent merge it lacks.
+# $1 false means the watch failed this run, so watch.json may be stale and agent:review stays.
 clear_labels() {
   setopt local_options no_err_exit
+  local fresh="${1:-true}"
   local pages="$HOME_DIR/closed-labelled-pages.jsonl" after=null page resp w todo c id vars left=() cleared=()
   if [[ -s "$LABEL_CLEARED_COMMENTS" ]]; then
     for vars in ${(f)"$(<"$LABEL_CLEARED_COMMENTS")"}; do
@@ -2716,7 +2718,7 @@ clear_labels() {
   [[ -r "$HOME_DIR/watch.json" ]] && w="$(jq -c 'if type == "object" then . else {} end' "$HOME_DIR/watch.json" 2>/dev/null)"
   [[ -n "$w" ]] || w='{}'
   todo="$(jq -cs '{data: {issues: {nodes: (add | unique_by(.identifier))}}}' "$pages" |
-    watch -c --argjson w "$w" --argjson now "$(date +%s)" 'include "watch"; include "guard"; labels_to_clear($now; $w)')" ||
+    watch -c --argjson w "$w" --argjson now "$(date +%s)" --argjson fresh "$fresh" 'include "watch"; include "guard"; labels_to_clear($now; $w; $fresh)')" ||
     { rm -f "$pages"; print -r -- "watch.jq failed$(watch_err)"; return 1; }
   rm -f "$pages"
   for c in ${(f)"$(jq -c '.[]' <<<"$todo")"}; do
@@ -2998,13 +3000,14 @@ fi
 
 # Watching sends notices, so --check leaves it out; a failure never stops planning.
 if ! $check; then
-  err="$(watch_prs)" || { note "warn: watch failed (${err:-unknown})"; record warn "" "watch failed: ${err:-unknown}"; }
+  watched=true
+  err="$(watch_prs)" || { watched=false; note "warn: watch failed (${err:-unknown})"; record warn "" "watch failed: ${err:-unknown}"; }
   # After the watch, which stores each list at its merge
   apply_lists
   err="$(watch_renovate)" || { note "warn: renovate watch failed (${err:-unknown})"; record warn "" "renovate watch failed: ${err:-unknown}"; }
   # Same rule: a failure is a warn, never a stop
   err="$(close_parents)" || { note "warn: parent close failed (${err:-unknown})"; record warn "" "parent close failed: ${err:-unknown}"; }
-  err="$(clear_labels)" || { note "warn: label clear failed (${err:-unknown})"; record warn "" "label clear failed: ${err:-unknown}"; }
+  err="$(clear_labels "$watched")" || { note "warn: label clear failed (${err:-unknown})"; record warn "" "label clear failed: ${err:-unknown}"; }
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
   err="$(promote_plans)" || { note "warn: plan promotion failed (${err:-unknown})"; record warn "" "plan promotion failed: ${err:-unknown}"; }
 fi
