@@ -238,13 +238,20 @@ claude_pid=
 
 jq -r '.result // empty, (.errors // [])[]' "$result" >> "$log" 2>/dev/null || cat "$result" >> "$log"
 cost="$(jq -r '.total_cost_usd // empty' "$result" 2>/dev/null || true)"
-# No result (a crash or a kill) keeps the full reservation, so failing launches still meet the cap
-[[ "$cost" == <->(|.<->) ]] || cost="$BUDGET_USD"
+turns="$(jq -r '.num_turns // empty' "$result" 2>/dev/null || true)"
+[[ "$turns" == <-> ]] || turns='?'
+# The run's own cost when the result has one; the reservation isn't what it spent
+if [[ "$cost" == <->(|.<->) ]]; then
+  spent=" · \$$(printf '%.2f' "$cost") in $turns turns"
+else
+  spent=" · cost unknown"
+  # No result (a crash or a kill) keeps the full reservation, so failing launches still meet the cap
+  cost="$BUDGET_USD"
+fi
 # Settle the reservation to the actual cost. The daily cap reads this ledger, not the hourly usage
 # rows, so two launches can't slip through.
 settle="$(jq -n --argjson c "$cost" --argjson b "$BUDGET_USD" '$c - $b')"
 [[ "$settle" == 0 ]] || ledger "$settle" settle 2>/dev/null || note "warn: could not settle the spend ledger"
-spent=" · \$$(printf '%.2f' "$cost") in $(jq -r '.num_turns // "?"' "$result" 2>/dev/null || print '?') turns"
 
 # A session that could not take its key ends with `not tried: <key> · <reason>`; one whose code
 # review could not run ends with `review failed: <key> · <reason>` and opened no PR
@@ -309,6 +316,6 @@ elif [[ "$(jq -r '.subtype // empty' "$result" 2>/dev/null)" == error_max_budget
 else
   note "fail: claude exited $rc (see $log)"
   notify urgent "Agent queue: an implementing session on $TICKET failed (exit $rc). Log: $log"
-  record failed "$KEY · claude exited $rc, log $log$spent"
-  telemetry failed "$KEY · claude exited $rc, log $log$spent"
+  record failed "$KEY · claude exited $rc$spent · log $log"
+  telemetry failed "$KEY · claude exited $rc$spent · log $log"
 fi
