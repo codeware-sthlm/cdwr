@@ -565,11 +565,13 @@ Fly secret `INFISICAL_CLIENT_SECRET`. `--host` and `--wait` apply only to platfo
 from `--identity-id`, or a prompt that starts on the remembered one. In order: the new secret is made (API or `--paste`)
 and proven by a login; the org secret is set with the visibility it has now, the value on stdin; each host app that gets
 shared secrets is redeployed through Fly Deployment, one at a time, production from main and each open preview from its
-PR branch; every app is probed twice and its `INFISICAL_CLIENT_SECRET` digest checked to have changed; then the old
-secrets are revoked. Nothing is revoked while the agent host's platform identity can't be checked (a platform secret that
-logs in as this identity is kept), while another repo can read the org secret until `--others-redeployed`, or while a live
-secret is not known to be old (more than one beside the new, or one beside an earlier run's); the run names what to
-delete by hand. A preview whose pull request is closed is left out. Setting the org secret needs the
+PR branch; every app is probed (a failed probe is retried once after a minute) and its `INFISICAL_CLIENT_SECRET` digest
+checked to have changed; then the old secrets are revoked. Nothing is revoked while the agent host's platform identity
+can't be checked (a platform secret that logs in as this identity is kept), while another repo can read the org secret
+until `--others-redeployed`, while a preview can't be redeployed (its pull request is closed, or comes from a fork) until
+it is torn down, or while a live secret is not known to be old (more than one beside the new, or one beside an earlier
+run's); the run names what to delete by hand. An `apps/*/github.json` or `fly.toml` that can't be read stops the run.
+Setting the org secret needs the
 `admin:org` scope: `gh auth refresh -h github.com -s admin:org`. A run that stops after the org secret is set leaves
 both secrets working; run it again, it makes another and revokes this one.
 
