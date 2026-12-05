@@ -4,79 +4,46 @@ import {
   setSecretFromFile
 } from '@codeware/shared/util/infisical-cli';
 
-import { defineCommand } from '../../cli/command';
+import { type Plan, defineCommand } from '../../cli/command';
 import type { Context } from '../../cli/context';
 import { CliError, EXIT, UsageError, messageOf } from '../../cli/errors';
 import { input } from '../../cli/inputs';
 import {
-  type ClientSecret,
-  InfisicalApiError,
-  createClientSecret,
-  listClientSecrets,
-  login,
   readVaultValues,
-  revokeClientSecret,
-  userToken
+  revokeClientSecret
 } from '../../services/infisical-identity';
 import { probeSession } from '../infisical/session.logic';
-import { PROJECTS } from '../secrets/catalog';
 
 import { CONTAINER, DEFAULT_WAIT_MINUTES, assertHost } from './deploy.logic';
 import { containerProblem, lockHost, restartIdleLocked } from './host';
 import { hostInput } from './remote';
 import { VAULT_FILE, sha256Hex } from './rotate-fly.logic';
 import {
+  type DeployPlanned,
+  applyDeploy,
+  planDeploy
+} from './rotate-infisical-deploy';
+import { DEPLOY_ROTATION } from './rotate-infisical-deploy.logic';
+import {
   IDENTITY_TARGETS,
   INFISICAL_ROTATIONS,
   type IdentityTarget,
-  claimsOf,
   describeSecret,
   descriptionOf,
   toRevoke
 } from './rotate-infisical.logic';
+import {
+  type Source,
+  VAULT,
+  currentClaims,
+  newSecret,
+  readSecrets
+} from './rotate-infisical.secret';
 
-const VAULT = {
-  path: '/agent-queue',
-  environment: 'production',
-  projectId: PROJECTS['agent-host'].id
-} as const;
-
-type Source = 'api' | 'paste';
-
-/** The current secret's login: the identity and the secret's own id */
-async function currentClaims(clientId: string, secret: string | undefined) {
-  if (!secret) return undefined;
-  try {
-    return claimsOf(await login(clientId, secret));
-  } catch (error) {
-    const refused =
-      error instanceof InfisicalApiError &&
-      (error.status === 401 || error.status === 403);
-    if (refused) return undefined;
-    throw error;
-  }
-}
-
-/** Your own token and the identity's secrets, or why the API can't be used */
-async function readSecrets(
-  identityId: string
-): Promise<
-  | { kind: 'ok'; token: string; secrets: ClientSecret[] }
-  | { kind: 'refused'; why: string }
-> {
-  try {
-    const token = userToken();
-    return {
-      kind: 'ok',
-      token,
-      secrets: await listClientSecrets(token, identityId)
-    };
-  } catch (error) {
-    return { kind: 'refused', why: messageOf(error) };
-  }
-}
+const TARGETS = [...IDENTITY_TARGETS, 'deploy'] as const;
 
 interface Planned {
+  kind: 'identity';
   host: string;
   wait: number;
   target: IdentityTarget;
@@ -89,68 +56,6 @@ interface Planned {
   revoke: string[];
 }
 
-/** A new secret, from the API or pasted; proven with a login on the identity before it goes anywhere */
-async function newSecret(
-  ctx: Context,
-  plan: Planned
-): Promise<{ value: string; id: string; created: boolean }> {
-  const key = INFISICAL_ROTATIONS[plan.target].clientSecret;
-  let value: string | undefined;
-  let createdId: string | undefined;
-  if (plan.source === 'api') {
-    try {
-      const created = await ctx.ui.task(
-        `Creating a client secret "${descriptionOf(key)}"`,
-        async () =>
-          createClientSecret(userToken(), plan.identityId, {
-            description: descriptionOf(key),
-            ttl: 0
-          })
-      );
-      value = created.value;
-      createdId = created.id;
-    } catch (error) {
-      if (!(error instanceof InfisicalApiError) || !ctx.ui.interactive) {
-        throw new CliError(
-          `The client secret could not be created: ${messageOf(error)}`,
-          EXIT.failed,
-          'Nothing was written or revoked. Create one in the Infisical UI and run this again with --paste'
-        );
-      }
-      ctx.ui.warn(
-        `The API refused the create (${messageOf(error)}); paste one made in the Infisical UI instead`
-      );
-    }
-  }
-  value ??= (
-    await ctx.ui.password({
-      message: `New client secret for the ${plan.target} identity (created in the Infisical UI)`,
-      validate: (v) => (v.trim() ? undefined : 'Paste the client secret')
-    })
-  ).trim();
-
-  const proven = await ctx.ui
-    .task(`Logging in with the new ${key}`, async () =>
-      claimsOf(await login(plan.clientId, value))
-    )
-    .catch(() => undefined);
-  if (proven?.identityId !== plan.identityId) {
-    if (createdId) {
-      await revokeClientSecret(userToken(), plan.identityId, createdId).catch(
-        () => undefined
-      );
-    }
-    throw new CliError(
-      proven
-        ? `The new secret logs in as another identity (${proven.identityId})`
-        : 'The new secret does not log in',
-      EXIT.failed,
-      `Nothing was written${createdId ? ' and the new secret was revoked' : ''}; the old secret still works`
-    );
-  }
-  return { value, id: proven.clientSecretId, created: !!createdId };
-}
-
 /** Everything the run does under the host deploy lock */
 async function rotate(ctx: Context, plan: Planned) {
   const key = INFISICAL_ROTATIONS[plan.target].clientSecret;
@@ -159,7 +64,13 @@ async function rotate(ctx: Context, plan: Planned) {
     async () => probeWrite(VAULT)
   );
 
-  const fresh = await newSecret(ctx, plan);
+  const fresh = await newSecret(ctx, {
+    key,
+    label: plan.target,
+    clientId: plan.clientId,
+    identityId: plan.identityId,
+    source: plan.source
+  });
 
   try {
     await ctx.ui.task(
@@ -287,33 +198,54 @@ function done(
   };
 }
 
+const isDeploy = (r: Record<string, unknown>) => r['target'] === 'deploy';
+
 /**
- * The whole run holds the host deploy lock. The new client secret is proven
- * with a login before it reaches the vault, and the old one is revoked only
- * once the restarted container holds the new value. Universal auth keeps
- * several secrets live at once, so a stop anywhere leaves a working one in
- * the vault, and a rerun revokes the earlier runs' leftovers.
+ * For platform and desk, the whole run holds the host deploy lock. The new
+ * client secret is proven with a login before it reaches the vault, and the
+ * old one is revoked only once the restarted container holds the new value.
+ * Universal auth keeps several secrets live at once, so a stop anywhere
+ * leaves a working one in the vault, and a rerun revokes the earlier runs'
+ * leftovers. The deploy target follows the same order with GitHub and the
+ * redeployed host apps in place of the vault and the container.
  */
 export default defineCommand({
-  summary: 'New client secrets for the platform and desk identities',
-  description: `Makes a new universal-auth client secret for the Infisical identity the agent container reads with (${IDENTITY_TARGETS.map((t) => `${t}: ${INFISICAL_ROTATIONS[t].clientSecret}`).join(', ')}), through the API with your own \`infisical login\`, or pasted into a hidden prompt (--paste, or when the API refuses). It proves the secret with a login, writes it to agent-host Infisical ${VAULT.path}, restarts the agent container with the queue idle, all under the host deploy lock held for the whole run, checks that the container holds the new value (by hash), and only then revokes the old secret and any earlier run's leftover ("cdwr: <KEY>"). No value is ever printed.`,
+  summary:
+    'New client secrets for the platform, desk and deploy workflow identities',
+  description: `Makes a new universal-auth client secret for an Infisical identity, through the API with your own \`infisical login\`, or pasted into a hidden prompt (--paste, or when the API refuses), and proves it with a login before it goes anywhere. platform and desk are the identities the agent container reads with (${IDENTITY_TARGETS.map((t) => `${t}: ${INFISICAL_ROTATIONS[t].clientSecret}`).join(', ')}): the secret is written to agent-host Infisical ${VAULT.path}, the agent container restarts with the queue idle, all under the host deploy lock held for the whole run, and the container is checked to hold the new value (by hash). deploy is the read identity of the deploy workflow: the secret is set as the GitHub org secret ${DEPLOY_ROTATION.org} ${DEPLOY_ROTATION.clientSecret}, keeping who can see it, and every host app that gets it (production and preview) is redeployed through Fly Deployment, probed and checked to hold a new ${DEPLOY_ROTATION.flyKey} digest. Only then is the old secret revoked with any earlier run's leftover ("cdwr: <KEY>"). For deploy, nothing is revoked while the agent host's platform identity can't be checked, while another repo can read the org secret (until --others-redeployed), or while more than one live secret could be the old one. No value is ever printed.`,
   danger: 'destructive',
-  needs: ['infisical'],
+  needs: ['infisical', 'gh', 'fly'],
   inputs: {
-    host: hostInput('The host whose agent container uses the identity'),
-    target: input.enum(IDENTITY_TARGETS, {
+    target: input.enum(TARGETS, {
       prompt: 'Which identity?',
       positional: true,
       description: 'The identity, named by what uses it'
     }),
+    host: input.optional(
+      hostInput('The host whose agent container uses the identity'),
+      (r) => !isDeploy(r),
+      'applies only to platform and desk'
+    ),
     identityId: input.string({
       prompt: 'Identity id?',
       short: 'I',
       description:
-        "The identity's id, when the current secret no longer logs in",
+        "The identity's id: for deploy, prompted for and remembered; for platform and desk, when the current secret no longer logs in",
       optional: true,
       flagOnly: true
     }),
+    othersRedeployed: input.optional(
+      input.boolean({
+        prompt: 'Are the other repos that read the org secret redeployed?',
+        short: 'o',
+        description:
+          'Revoke the old deploy secret although other repos can read the org secret: you have redeployed what uses it there',
+        default: false,
+        flagOnly: true
+      }),
+      isDeploy,
+      'applies only to deploy'
+    ),
     paste: input.boolean({
       prompt: 'Paste the new secret?',
       short: 'p',
@@ -322,16 +254,30 @@ export default defineCommand({
       default: false,
       flagOnly: true
     }),
-    wait: input.number({
-      prompt: 'Minutes to wait for the queue to be idle?',
-      short: 'w',
-      description: 'Minutes to wait for a running job before giving up',
-      default: DEFAULT_WAIT_MINUTES
-    })
+    wait: input.optional(
+      input.number({
+        prompt: 'Minutes to wait for the queue to be idle?',
+        short: 'w',
+        description: 'Minutes to wait for a running job before giving up',
+        default: DEFAULT_WAIT_MINUTES
+      }),
+      (r) => !isDeploy(r),
+      'applies only to platform and desk'
+    )
   },
 
-  async plan(ctx, { host, target, identityId, paste, wait }) {
-    if (!host) {
+  async plan(
+    ctx,
+    { host, target, identityId, othersRedeployed, paste, wait }
+  ): Promise<Plan<Planned | DeployPlanned>> {
+    if (target === 'deploy') {
+      return planDeploy(ctx, {
+        identityId,
+        paste,
+        othersRedeployed: othersRedeployed ?? false
+      });
+    }
+    if (!host || wait === undefined) {
       throw new UsageError(
         'Missing --host',
         'Name the host that runs the agent container, such as --host agent-host'
@@ -417,6 +363,7 @@ export default defineCommand({
     ];
 
     const data: Planned = {
+      kind: 'identity',
       host,
       wait,
       target,
@@ -472,12 +419,13 @@ export default defineCommand({
         }
       ],
       notes,
-      target: { environment: 'production', name: host },
+      target: { environment: 'production' as const, name: host },
       data
     };
   },
 
   async apply(ctx, plan) {
+    if (plan.kind === 'deploy') return applyDeploy(ctx, plan);
     const release = await lockHost(ctx, plan.host, plan.wait);
     try {
       return await rotate(ctx, plan);
