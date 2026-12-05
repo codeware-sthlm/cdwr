@@ -140,7 +140,10 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    dropped, and the merge is 15 minutes old. The limit never holds it. See **Merge checks**.
 9. **Clean up.** `pnpm cdwr agent worktree prune --dry-run`, then without `--dry-run` when it
    removes anything. It only removes ticket worktrees whose PR merged or closed and that
-   have nothing uncommitted. Clear `agent:planned`, `agent:working` or `agent:needs-input` from a Done,
+   have nothing uncommitted. The scheduler clears agent labels from closed tickets on every run
+   (`clear_labels` in `run.sh`, deciding by `labels_to_clear` in `watch.jq`), and closes finished
+   parents the same way (`close_parents`). A session clears a label or closes a parent itself only
+   while the scheduler is paused, by the rules below. Clear `agent:planned`, `agent:working` or `agent:needs-input` from a Done,
    Canceled or Duplicate ticket (`list_issues` with that label in those states; pass the full label list
    without it) and post `**Agent: label cleared**` naming the label. Skip a ticket that blocks
    an open issue with no agent label: `split_ready` needs the blocker's agent label before the
