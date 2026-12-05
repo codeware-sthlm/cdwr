@@ -1127,14 +1127,16 @@ def blocks_unlabelled:
 # hide a newer PR-ready comment, on a Canceled or Duplicate ticket (the watch drops those, so it
 # can't tell whether the PR is open), and on a ticket Done within 7 days that this host's watch.json
 # doesn't hold, since another host's watch may hold its deploy: those stay gaps for Håkan. `remove`
-# is the label ids, so every other label stays.
-def labels_to_clear($now; $watch):
+# is the label ids, so every other label stays. With $fresh false (this run's watch failed, so
+# watch.json may be stale) agent:review stays everywhere, since its deploy hold can't be read.
+def labels_to_clear($now; $watch; $fresh):
   [ (.data.issues.nodes // [])[]
     | select(((.team.key // "COD") == "COD") and (other_repo | not) and is_closed and (blocks_unlabelled | not))
     | closed_label($now; $watch) as $c
     | select($c != null)
     | (.identifier as $id | ($watch // {}) | has($id)) as $watched
-    | ((.comments.pageInfo.hasNextPage // false)
+    | (($fresh | not)
+       or (.comments.pageInfo.hasNextPage // false)
        or .state.type != "completed"
        or (($watched | not) and .completedAt != null
            and ($now - (.completedAt | epoch)) <= 604800)) as $keep_review
@@ -1144,6 +1146,7 @@ def labels_to_clear($now; $watch):
         remove: [ (.labels.nodes // [])[] | select(.name as $x | any($names[]; . == $x)) | .id ],
         comment: ("**Agent: label cleared** \($names | join(", ")) (the ticket is \(state_word)"
           + (if $names == ["agent:review"] then " with no hand-offs left" else "" end) + ").") } ];
+def labels_to_clear($now; $watch): labels_to_clear($now; $watch; true);
 
 # --- Part labels: the scheduler's third Linear write (run.sh `label_parts`) ---
 

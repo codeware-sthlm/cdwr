@@ -1190,7 +1190,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -2469,7 +2469,8 @@ describe('run.sh clear_labels', () => {
   const run = (
     pages: Record<string, unknown>,
     update: unknown = OK,
-    comment: unknown = POSTED
+    comment: unknown = POSTED,
+    fresh = ''
   ) => {
     writeFileSync(join(root, 'pages.json'), JSON.stringify(pages));
     writeFileSync(join(root, 'update.json'), JSON.stringify(update));
@@ -2491,7 +2492,7 @@ describe('run.sh clear_labels', () => {
       '  esac',
       '}',
       source,
-      'clear_labels; print -r -- "rc=$?"'
+      `clear_labels ${fresh}; print -r -- "rc=$?"`
     ].join('\n');
     return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
   };
@@ -2558,6 +2559,29 @@ describe('run.sh clear_labels', () => {
     expect(result.stdout).toContain('rc=0');
     expect(read('calls')).toBe('');
     expect(read('records')).toBe('');
+  });
+
+  it('keeps agent:review after a failed watch, which may have left watch.json stale', () => {
+    const merged = ticket(1, 'agent:review', {
+      comments: {
+        nodes: [
+          {
+            body: '**Agent: PR ready** x\n\nHand-off checklist:\n- [x] check',
+            createdAt: '2026-10-01T00:00:00Z',
+            user: { id: APP, app: true }
+          }
+        ],
+        pageInfo: { hasNextPage: false }
+      }
+    });
+    const stale = run({ null: page([merged]) }, OK, POSTED, 'false');
+    expect(stale.stdout).toContain('rc=0');
+    expect(read('calls')).toBe('');
+    const fresh = run({ null: page([merged]) }, OK, POSTED, 'true');
+    expect(fresh.stdout).toContain('rc=0');
+    expect(calls()[0]).toBe(
+      'unlabel {"id":"uuid-1","remove":["id-agent:review"]}'
+    );
   });
 
   it('only warns when the unlabel fails, and posts no comment', () => {
@@ -5202,7 +5226,7 @@ describe('run.sh watch_renovate', () => {
   it('runs after watch_prs and before close_parents, never on --check', () => {
     const block =
       SCRIPT.match(
-        /if ! \$check; then\n {2}err="\$\(watch_prs\)"[\s\S]*?\nfi\n/
+        /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[\s\S]*?\nfi\n/
       )?.[0] ?? '';
     const prs = block.indexOf('watch_prs)');
     const ren = block.indexOf('watch_renovate)');
