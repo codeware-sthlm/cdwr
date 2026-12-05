@@ -36,6 +36,20 @@ const cases: {
     expected: []
   },
   {
+    name: 'a virtual field filled on read',
+    fields: [
+      {
+        name: 'files',
+        type: 'relationship',
+        relationTo: 'media',
+        hasMany: true,
+        virtual: true
+      }
+    ],
+    data: { files: [4, 5] },
+    expected: []
+  },
+  {
     name: 'relationship to another collection',
     fields: [{ name: 'p', type: 'relationship', relationTo: 'pages' }],
     data: { p: 5 },

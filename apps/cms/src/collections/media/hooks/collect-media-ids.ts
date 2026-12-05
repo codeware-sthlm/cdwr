@@ -101,6 +101,10 @@ const walkFields = (
   }
 
   for (const field of fields) {
+    // A virtual field is filled on read, not chosen: the file area's `files` come from its tags
+    if ('virtual' in field && field.virtual) {
+      continue;
+    }
     switch (field.type) {
       case 'row':
       case 'collapsible':
