@@ -65,6 +65,10 @@ const PROJECT_ID = PROJECTS[DEPLOY_ROTATION.project].id;
 /** The prefs key the identity id is remembered under */
 const IDENTITY_PREF = 'deployIdentityId';
 
+/** Where the identity id is found, and what it is not mixed up with */
+const IDENTITY_PLACE =
+  "Infisical → Organization → Access Control → Identities → the read identity: its id, not its client ID (that's INFISICAL_READ_CLIENT_ID)";
+
 /** How long one deployment run may take before the run gives up on it */
 const RUN_TIMEOUT_MS = 60 * 60_000;
 const RUN_POLL_MS = 30_000;
@@ -109,10 +113,9 @@ async function identityOf(ctx: Context, given: string | undefined) {
   if (!id) {
     throw new UsageError(
       'Missing --identity-id',
-      `Pass the read identity's id from the Infisical UI${known ? `; the last one used was ${known}` : ''}, or add -i`
+      `Pass --identity-id from ${IDENTITY_PLACE}${known ? `; the last one used was ${known}` : ''}${ctx.ui.interactive ? '. Or add -i to be asked' : ''}`
     );
   }
-  ctx.prefs.set(IDENTITY_PREF, id);
   return id;
 }
 
@@ -231,9 +234,11 @@ export async function planDeploy(
       throw new CliError(
         `Identity ${identityId} has no universal auth that can be read: ${messageOf(error)}`,
         EXIT.failed,
-        'Check the id in the Infisical UI and pass it with --identity-id'
+        `Check the id in ${IDENTITY_PLACE}, and pass it with --identity-id`
       );
     });
+  // Remembered only once it reads, so a wrong id is never offered back
+  ctx.prefs.set(IDENTITY_PREF, identityId);
   const source: Source = given.paste ? 'paste' : 'api';
   if (source === 'paste' && !ctx.ui.interactive) {
     throw new UsageError(
