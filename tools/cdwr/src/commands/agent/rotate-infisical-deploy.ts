@@ -111,9 +111,14 @@ async function identityOf(ctx: Context, given: string | undefined) {
         ).trim()
       : undefined);
   if (!id) {
+    // -i prompts only in a terminal without --json
+    const iCanAsk =
+      !ctx.flags.json &&
+      Boolean(process.stdin.isTTY) &&
+      Boolean(process.stdout.isTTY);
     throw new UsageError(
       'Missing --identity-id',
-      `Pass --identity-id from ${IDENTITY_PLACE}${known ? `; the last one used was ${known}` : ''}${ctx.ui.interactive ? '. Or add -i to be asked' : ''}`
+      `Pass --identity-id from ${IDENTITY_PLACE}${known ? `; the last one used was ${known}` : ''}${iCanAsk ? '. Or add -i to be asked' : ''}`
     );
   }
   return id;
