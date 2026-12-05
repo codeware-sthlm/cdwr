@@ -7898,6 +7898,275 @@ describe('audit and tree', () => {
     ])('is no gap for %s', (_name, issue) => {
       expect(kinds([issue])).toEqual([]);
     });
+
+    it('says the scheduler clears it', () => {
+      const [g] = audit([node('COD-1', 'agent:ready', done)]);
+      expect(g?.fix).toBe(
+        'The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it'
+      );
+    });
+
+    it.each(['canceled', 'duplicate'])(
+      'tells Håkan to close the PR first for a %s ticket with agent:review',
+      (type) => {
+        const [g] = audit([
+          node('COD-1', ['agent:review', 'agent:ready'], {
+            state: { type }
+          })
+        ]);
+        expect(g?.fix).toBe(
+          'Close its PR if it is still open, then remove the label'
+        );
+      }
+    );
+
+    it('says the scheduler clears a Canceled ticket without agent:review', () => {
+      const [g] = audit([
+        node('COD-1', 'agent:ready', { state: { type: 'canceled' } })
+      ]);
+      expect(g?.fix).toMatch(/^The scheduler clears it on its next run/);
+    });
+  });
+
+  describe('labels_to_clear', () => {
+    const done = { state: { type: 'completed' }, completedAt: iso(DAY) };
+    // Done over 7 days ago, so agent:review no longer waits on another host's watch
+    const old = { completedAt: iso(8 * DAY) };
+    // A CLOSED_LABELLED node: label ids, the issue id and the team
+    const closed = (
+      label: string | string[] | null,
+      over: Record<string, unknown> = {}
+    ) => {
+      const n = node('COD-1', label, {
+        id: 'uuid-1',
+        team: { key: 'COD' },
+        ...done,
+        ...over
+      });
+      return {
+        ...n,
+        labels: {
+          nodes: n.labels.nodes.map((l) => ({ ...l, id: `id-${l.name}` }))
+        }
+      };
+    };
+    const clear = (nodes: unknown[], watch: Record<string, unknown> = {}) =>
+      run(`labels_to_clear(${NOW}; ${JSON.stringify(watch)})`, {
+        data: { issues: { nodes } }
+      }) as Array<{
+        id: string;
+        identifier: string;
+        labels: string[];
+        remove: string[];
+        comment: string;
+      }>;
+    const blocks = (type: string, label: string | null) => ({
+      nodes: [
+        {
+          type: 'blocks',
+          relatedIssue: {
+            identifier: 'COD-2',
+            state: { type },
+            labels: { nodes: label ? [{ name: label }] : [] }
+          }
+        }
+      ]
+    });
+
+    it('clears agent:review from a Done ticket with no hand-offs left, keeping other labels', () => {
+      expect(
+        clear([
+          closed(['agent:review', 'bug'], {
+            ...old,
+            comments: { nodes: [prReady(false)] }
+          })
+        ])
+      ).toEqual([
+        {
+          id: 'uuid-1',
+          identifier: 'COD-1',
+          labels: ['agent:review'],
+          remove: ['id-agent:review'],
+          comment:
+            '**Agent: label cleared** agent:review (the ticket is Done with no hand-offs left).'
+        }
+      ]);
+    });
+
+    it.each([
+      ['Done with agent:planned', closed('agent:planned'), ['agent:planned']],
+      [
+        'Canceled with agent:working',
+        closed('agent:working', { state: { type: 'canceled' } }),
+        ['agent:working']
+      ],
+      [
+        'Duplicate with agent:ready',
+        closed('agent:ready', { state: { type: 'duplicate' } }),
+        ['agent:ready']
+      ]
+    ])('clears %s', (_name, issue, labels) => {
+      expect(clear([issue]).map((c) => c.labels)).toEqual([labels]);
+    });
+
+    it('takes agent:review along when it is due too', () => {
+      expect(
+        clear([
+          closed(['agent:needs-input', 'agent:review'], {
+            ...old,
+            comments: { nodes: [prReady(false)] }
+          })
+        ])[0]?.remove
+      ).toEqual(['id-agent:needs-input', 'id-agent:review']);
+    });
+
+    it('says the audit’s words in the comment', () => {
+      expect(
+        clear([closed('agent:ready', { state: { type: 'canceled' } })])[0]
+          ?.comment
+      ).toBe('**Agent: label cleared** agent:ready (the ticket is Canceled).');
+    });
+
+    it('joins the cleared labels in the comment', () => {
+      expect(
+        clear([
+          closed(['agent:ready', 'agent:planned'], {
+            state: { type: 'duplicate' }
+          })
+        ])[0]?.comment
+      ).toBe(
+        '**Agent: label cleared** agent:ready, agent:planned (the ticket is Duplicate).'
+      );
+    });
+
+    it.each([
+      [
+        'an open hand-off',
+        closed('agent:review', { comments: { nodes: [prReady(true)] } })
+      ],
+      ['no PR-ready comment', closed('agent:review')],
+      [
+        'a comment page cut short',
+        closed('agent:review', {
+          comments: { nodes: [prReady(false)], pageInfo: { hasNextPage: true } }
+        })
+      ],
+      ['an open ticket', closed('agent:ready', { state: { type: 'started' } })],
+      ['no agent label', closed('bug')],
+      ['another repo', closed(['agent:ready', 'nx-plugins'])],
+      ['another team', closed('agent:ready', { team: { key: 'ENG' } })],
+      [
+        'a ticket that blocks an unlabelled open issue',
+        closed('agent:ready', { relations: blocks('backlog', null) })
+      ],
+      [
+        'a relation page cut short',
+        closed('agent:ready', {
+          relations: { nodes: [], pageInfo: { hasNextPage: true } }
+        })
+      ]
+    ])('keeps the label with %s', (_name, issue) => {
+      expect(clear([issue])).toEqual([]);
+    });
+
+    it.each([
+      ['a labelled open issue', blocks('backlog', 'agent:ready')],
+      ['a closed one', blocks('completed', null)]
+    ])('clears a ticket that blocks %s', (_name, relations) => {
+      expect(clear([closed('agent:ready', { relations })])).toHaveLength(1);
+    });
+
+    it.each(['canceled', 'duplicate'])(
+      'always keeps agent:review on a %s ticket, clearing the rest',
+      (type) => {
+        const issue = closed(['agent:review', 'agent:ready'], {
+          state: { type }
+        });
+        expect(clear([issue])[0]?.labels).toEqual(['agent:ready']);
+        expect(
+          clear([issue], { 'COD-1': { pr: 1, state: 'open' } })[0]?.labels
+        ).toEqual(['agent:ready']);
+        expect(
+          clear([issue], { 'COD-1': { pr: 1, state: 'closed' } })[0]?.labels
+        ).toEqual(['agent:ready']);
+      }
+    );
+
+    it('clears nothing from a Canceled ticket whose only label is agent:review', () => {
+      expect(
+        clear([closed('agent:review', { state: { type: 'canceled' } })])
+      ).toEqual([]);
+    });
+
+    it('keeps agent:review on a Done ticket merged within 7 days that this host does not watch', () => {
+      const issue = closed('agent:review', {
+        comments: { nodes: [prReady(false)] }
+      });
+      expect(clear([issue])).toEqual([]);
+      expect(
+        clear([closed('agent:review', { ...done, completedAt: iso(6 * DAY) })])
+      ).toEqual([]);
+    });
+
+    it('still clears the other labels on a recent Done ticket that is not watched', () => {
+      const issue = closed(['agent:review', 'agent:ready'], {
+        comments: { nodes: [prReady(false)] }
+      });
+      expect(clear([issue])[0]?.labels).toEqual(['agent:ready']);
+    });
+
+    it('clears agent:review once the Done ticket is over 7 days old and not watched', () => {
+      const issue = closed('agent:review', {
+        ...old,
+        comments: { nodes: [prReady(false)] }
+      });
+      expect(clear([issue]).map((c) => c.labels)).toEqual([['agent:review']]);
+    });
+
+    it('clears agent:review from a recent Done ticket this host watches, deploy not holding', () => {
+      const issue = closed('agent:review', {
+        comments: { nodes: [prReady(false)] }
+      });
+      const watch = {
+        'COD-1': { pr: 1, state: 'merged', mergedAt: iso(2 * DAY) }
+      };
+      expect(clear([issue], watch).map((c) => c.labels)).toEqual([
+        ['agent:review']
+      ]);
+    });
+
+    it('keeps agent:review on a Done ticket while its deploy holds', () => {
+      const issue = closed('agent:review', {
+        comments: { nodes: [prReady(false)] }
+      });
+      const held = {
+        'COD-1': {
+          pr: 1,
+          state: 'merged',
+          mergedAt: iso(HOUR),
+          autoMerge: { tries: 1 }
+        }
+      };
+      expect(clear([issue], held)).toEqual([]);
+    });
+
+    it('agrees with the audit on every ticket it clears', () => {
+      const issues = [
+        closed('agent:review', {
+          ...old,
+          comments: { nodes: [prReady(false)] }
+        }),
+        closed('agent:planned', { identifier: 'COD-3' }),
+        closed('agent:review', {
+          identifier: 'COD-4',
+          comments: { nodes: [prReady(true)] }
+        })
+      ];
+      const gaps = audit(issues as Node[])
+        .filter((g) => g.kind === 'label-on-closed')
+        .map((g) => g.ticket);
+      expect(clear(issues).map((c) => c.identifier)).toEqual(gaps);
+    });
   });
 
   describe('two-labels', () => {

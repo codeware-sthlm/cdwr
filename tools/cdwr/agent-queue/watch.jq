@@ -1092,6 +1092,59 @@ def parents_to_close($closed):
                     | select(parent_to_close)
                     | { id, identifier, comment: close_comment })) };
 
+# --- Label clear: the scheduler's write after the parent close (run.sh `clear_labels`) ---
+
+# The agent labels a closed ticket keeps for no reason, as { labels, what }, else null: agent:ready,
+# agent:planned, agent:working or agent:needs-input on a Done ticket, agent:review on a Done one
+# with a PR-ready comment, no hand-offs left and no deploy hold, and any agent label on a Canceled
+# or Duplicate one. The audit's label-on-closed gap and labels_to_clear both read it, so the gap
+# and the clear never disagree. `what` is the gap's wording after the identifier.
+def closed_label($now; $watch):
+  [ (.labels.nodes // [])[].name | select(startswith("agent:")) ] as $labels
+  | if (.state.type // "") == "completed" then
+      [ $labels[] | select(IN("agent:ready", "agent:planned", "agent:working", "agent:needs-input")) ] as $early
+      | (any($labels[]; . == "agent:review")
+         and any((.comments.nodes // [])[]; agent_kind("**Agent: PR ready**"))
+         and (handoffs | length) == 0 and (deploy_hold($now; $watch) | not)) as $review
+      | if ($early | length) > 0
+        then { labels: ($early + (if $review then ["agent:review"] else [] end)),
+               what: "is Done but still \(agent_label)" }
+        elif $review then { labels: ["agent:review"], what: "is Done with agent:review and no hand-offs left" }
+        else null end
+    elif is_closed and ($labels | length) > 0
+    then { labels: $labels, what: "is \(state_word) but still \($labels | join(", "))" }
+    else null end;
+
+# True when the ticket blocks an open issue with no agent label: split_ready reads a blocker's agent
+# label before that part is labelled, so the blocker keeps its own. A page cut short counts as one.
+def blocks_unlabelled:
+  (.relations.pageInfo.hasNextPage // false)
+  or any((.relations.nodes // [])[]; .type == "blocks" and (.relatedIssue | is_open and agent_label == null));
+
+# From the CLOSED_LABELLED response (closed tickets with an agent label): [{ id, identifier, labels,
+# remove, comment }] for each ticket closed_label names, less the exceptions. One that blocks an
+# unlabelled open issue keeps every label. agent:review stays while a comment page cut short could
+# hide a newer PR-ready comment, on a Canceled or Duplicate ticket (the watch drops those, so it
+# can't tell whether the PR is open), and on a ticket Done within 7 days that this host's watch.json
+# doesn't hold, since another host's watch may hold its deploy: those stay gaps for Håkan. `remove`
+# is the label ids, so every other label stays.
+def labels_to_clear($now; $watch):
+  [ (.data.issues.nodes // [])[]
+    | select(((.team.key // "COD") == "COD") and (other_repo | not) and is_closed and (blocks_unlabelled | not))
+    | closed_label($now; $watch) as $c
+    | select($c != null)
+    | (.identifier as $id | ($watch // {}) | has($id)) as $watched
+    | ((.comments.pageInfo.hasNextPage // false)
+       or .state.type != "completed"
+       or (($watched | not) and .completedAt != null
+           and ($now - (.completedAt | epoch)) <= 604800)) as $keep_review
+    | [ $c.labels[] | select(. != "agent:review" or ($keep_review | not)) ] as $names
+    | select(($names | length) > 0)
+    | { id, identifier, labels: $names,
+        remove: [ (.labels.nodes // [])[] | select(.name as $x | any($names[]; . == $x)) | .id ],
+        comment: ("**Agent: label cleared** \($names | join(", ")) (the ticket is \(state_word)"
+          + (if $names == ["agent:review"] then " with no hand-offs left" else "" end) + ").") } ];
+
 # --- Part labels: the scheduler's third Linear write (run.sh `label_parts`) ---
 
 # The comment that goes with the label, blockers in number order
@@ -1470,18 +1523,8 @@ def ticket_gaps($now; $watch):
   | [ (.labels.nodes // [])[].name | select(startswith("agent:")) ] as $labels
   | is_open as $open
   | ((($watch // {})[$t]) // {}) as $w
-  | (.state.type // "") as $type
   | ([ open_blockers[] | .identifier // "unknown" ] | join(", ")) as $open_names
-  | (if $type == "completed" then
-       (if ($labels | any(.[]; IN("agent:ready", "agent:planned", "agent:working", "agent:needs-input")))
-        then "is Done but still \($lab)"
-        elif $lab == "agent:review" and any((.comments.nodes // [])[]; agent_kind("**Agent: PR ready**"))
-             and (handoffs | length) == 0 and (deploy_hold($now; $watch) | not)
-        then "is Done with agent:review and no hand-offs left"
-        else null end)
-     elif is_closed and ($labels | length) > 0
-     then "is \(state_word) but still \($labels | join(", "))"
-     else null end) as $closed
+  | closed_label($now; $watch) as $closed
   | [ if $lab == "agent:needs-input" and $open and answered and blocked and plan_unstarted
       then gap($t; "held"; "\($t) is answered but its plan waits on \($open_names)";
                "Close or unlink \($open_names)") else empty end,
@@ -1519,8 +1562,11 @@ def ticket_gaps($now; $watch):
       then gap($t; "closed-pr"; "\($t) is agent:review but its PR was closed without merging";
                "Reopen the PR, or relabel \($t)") else empty end,
       if $closed != null
-      then gap($t; "label-on-closed"; "\($t) \($closed)";
-               "An attended session cleans it up, or remove the label") else empty end,
+      then gap($t; "label-on-closed"; "\($t) \($closed.what)";
+               if is_closed and (.state.type // "") != "completed" and any($closed.labels[]; . == "agent:review")
+               then "Close its PR if it is still open, then remove the label"
+               else "The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it"
+               end) else empty end,
       if ($labels | length) > 1
       then gap($t; "two-labels"; "\($t) carries \($labels | join(", "))";
                "Keep one of \($labels | join(", "))") else empty end,
