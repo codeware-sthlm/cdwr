@@ -559,6 +559,19 @@ then the old secret and any earlier run's `cdwr: <KEY>` leftover are revoked; ot
 identity are listed and left alone. Universal auth keeps several secrets live at once, so a run that
 stops part way leaves a working secret in the vault.
 
+`cdwr agent rotate infisical deploy` rotates the read-everything identity the deploy workflow logs in with. Its secret
+lives only as the org Actions secret `INFISICAL_READ_CLIENT_SECRET` of `codeware-sthlm`, and reaches host apps as the
+Fly secret `INFISICAL_CLIENT_SECRET`. `--host` and `--wait` apply only to platform and desk. The identity id comes
+from `--identity-id`, or a prompt that starts on the remembered one. In order: the new secret is made (API or `--paste`)
+and proven by a login; the org secret is set with the visibility it has now, the value on stdin; each host app that gets
+shared secrets is redeployed through Fly Deployment, one at a time, production from main and each open preview from its
+PR branch; every app is probed twice and its `INFISICAL_CLIENT_SECRET` digest checked to have changed; then the old
+secrets are revoked. Nothing is revoked while the agent host's platform identity can't be checked (a platform secret that
+logs in as this identity is kept), while another repo can read the org secret until `--others-redeployed`, or while more
+than one live secret could be the old one; the run names what to delete by hand. Setting the org secret needs the
+`admin:org` scope: `gh auth refresh -h github.com -s admin:org`. A run that stops after the org secret is set leaves
+both secrets working; run it again, it makes another and revokes this one.
+
 `cdwr agent rotate db-role <platform|backup|desk> --host agent-host` sets a new password on the role behind
 `PLATFORM_DATABASE_URL`, `PLATFORM_BACKUP_DATABASE_URL` or `DESK_SUPABASE_DB_URL`. The role is read from the url's user
 (a Supabase pooler's `.<project ref>` suffix stripped). It runs on the Mac with your own Infisical login and `psql`, every
