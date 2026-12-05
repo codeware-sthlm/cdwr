@@ -607,7 +607,8 @@ export async function readReleases(
   if (Object.keys(shas).length === 0) return { fetchError: null, projects };
   const fetchError = await run(
     'git',
-    ['-C', root, 'fetch', '--tags', '-q', 'origin'],
+    // Origin owns the release tags, so a differing local tag is overwritten
+    ['-C', root, 'fetch', '--tags', '--force', '-q', 'origin'],
     { timeout: FETCH_TIMEOUT_MS }
   ).then(
     () => null,

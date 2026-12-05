@@ -172,6 +172,17 @@ describe('readReleases', () => {
     });
   });
 
+  it('moves a local tag that differs from origin to where origin has it', async () => {
+    git(work, 'tag', 'builder-0.0.2', sha['newer'] ?? '');
+    git(work, 'push', 'origin', 'builder-0.0.2');
+    git(work, 'tag', '-f', 'builder-0.0.2', sha['first'] ?? '');
+    const { fetchError } = await readReleases(work, {
+      builder: [sha['newer'] ?? '']
+    });
+    expect(fetchError).toBeNull();
+    expect(git(work, 'rev-parse', 'builder-0.0.2^{commit}')).toBe(sha['newer']);
+  });
+
   it('names a failed fetch and still uses the local tags', async () => {
     git(work, 'remote', 'set-url', 'origin', join(dir, 'missing.git'));
     const { fetchError, projects } = await readReleases(work, {
