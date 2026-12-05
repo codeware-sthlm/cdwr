@@ -40,7 +40,7 @@ A host app reads `/apps/<app>` itself at boot, so the deploy pushes no folder se
 
 ### Shared secrets
 
-The deploy workflow's shared secrets are the read-everything Infisical identity (`INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`). Only a host deploy gets them, so it can read its folder at boot. A tenant deploy never does: its app is public and per tenant, so it gets its config pushed from `/tenants/<tenant>/apps/<app>`, with that folder's imports and references resolved. An app that runs third-party code sets `"sharedSecrets": "none"` in its `github.json` and gets none on its host deploy either (umami). `SENTRY_AUTH_TOKEN` is a build argument only and never reaches a machine.
+The deploy workflow's shared secrets are the read-everything Infisical identity (`INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`). Only a host deploy gets them, so it can read its folder at boot. A tenant deploy never does: its app is public and per tenant, so it gets its config pushed from `/tenants/<tenant>/apps/<app>`, with that folder's imports and references resolved. An app that runs third-party code sets `"sharedSecrets": "none"` in its `github.json` and gets none on its host deploy either (umami). `SENTRY_AUTH_TOKEN` is a build argument only and never reaches a machine. The identity's secret is kept only as the GitHub org secret `INFISICAL_READ_CLIENT_SECRET` (the client id is `INFISICAL_READ_CLIENT_ID`) and is handed to the host apps as `INFISICAL_CLIENT_SECRET`; `cdwr agent rotate infisical deploy` rotates it and redeploys every host app that gets it.
 
 A pushed value changes on the app's next deploy, not on a restart: after rotating a value a tenant app imports, dispatch `Fly Deployment` for that app.
 
