@@ -197,6 +197,9 @@ function sharedSecretBases(root: string) {
   });
 }
 
+/** gh's stderr when GitHub refused the call; a missing scope reads as 403 or 404 */
+const REFUSED = /\(HTTP 40[134]\)/;
+
 /** A gh call GitHub refused; the reason is gh's own first stderr line */
 class Refused extends Error {
   readonly reason: string;
@@ -227,7 +230,8 @@ export async function planDeploy(
       try {
         return await listRepoSecretNames(ctx.root, REPO);
       } catch (error) {
-        if (error instanceof CommandError) throw new Refused(error);
+        if (error instanceof CommandError && REFUSED.test(error.stderr))
+          throw new Refused(error);
         throw error;
       }
     })
