@@ -19,7 +19,7 @@ import {
   revokeClientSecret,
   universalAuthClientId
 } from '../../services/infisical-identity';
-import { sleep } from '../../services/shell';
+import { CommandError, sleep } from '../../services/shell';
 import {
   DEPLOY_WORKFLOW,
   PRODUCTION_REF,
@@ -192,6 +192,19 @@ function sharedSecretBases(root: string) {
   });
 }
 
+/** A gh call GitHub refused; the reason is gh's own first stderr line */
+class Refused extends Error {
+  readonly reason: string;
+  constructor(error: CommandError) {
+    super('refused', { cause: error });
+    this.reason =
+      error.stderr
+        .split('\n')
+        .find((line) => line.trim())
+        ?.trim() ?? messageOf(error);
+  }
+}
+
 const appLabel = (app: HostApp): string =>
   app.environment === 'production'
     ? `${app.name} (production)`
@@ -203,13 +216,20 @@ export async function planDeploy(
 ) {
   const identityId = await identityOf(ctx, given.identityId);
 
+  // gh's refusal is printed once, in the error; the task line only says refused
   const present = await ctx.ui
-    .task(`Reading the secret names of ${REPO}`, () =>
-      listRepoSecretNames(ctx.root, REPO)
-    )
+    .task(`Reading the secret names of ${REPO}`, async () => {
+      try {
+        return await listRepoSecretNames(ctx.root, REPO);
+      } catch (error) {
+        if (error instanceof CommandError) throw new Refused(error);
+        throw error;
+      }
+    })
     .catch((error: unknown) => {
+      if (!(error instanceof Refused)) throw error;
       throw new CliError(
-        `GitHub refused to list the secrets of ${REPO}: ${messageOf(error)}`,
+        `GitHub refused to list the secrets of ${REPO}: ${error.reason}`,
         EXIT.failed,
         `Setting them needs admin access to ${REPO} and the repo scope; check the login with \`gh auth status\``
       );
