@@ -70,9 +70,17 @@ describe('review-diff.sh', () => {
   const run = (...args: string[]) =>
     spawnSync('zsh', [SCRIPT_PATH, ...args], { encoding: 'utf8' });
 
-  // An origin with main holding one file, cloned into a ticket worktree on the ticket's branch
+  // An origin with main holding one file, cloned into a ticket worktree on the ticket's branch. gh
+  // is a fake that prints main's branch rules from FAKE_RULES, none by default, or fails with FAKE_RULES_FAIL
   beforeEach(() => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'review-diff-sh-')));
+    mkdirSync(join(dir, 'fake-gh'));
+    writeFileSync(
+      join(dir, 'fake-gh', 'gh'),
+      '#!/bin/sh\n[ -n "$FAKE_RULES_FAIL" ] && exit 1\nprintf \'%s\' "${FAKE_RULES:-[]}"\n',
+      { mode: 0o755 }
+    );
+    vi.stubEnv('PATH', `${join(dir, 'fake-gh')}:${process.env['PATH']}`);
     const seed = join(dir, 'seed');
     mkdirSync(seed);
     git(seed, 'init', '-q', '-b', 'main');
@@ -91,6 +99,7 @@ describe('review-diff.sh', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -163,6 +172,58 @@ describe('review-diff.sh', () => {
         'Merge: merging on its own: no hold path',
         'Capabilities: unchanged'
       ]);
+    });
+
+    describe("main's ruleset", () => {
+      const rules = (...patterns: string[]) =>
+        vi.stubEnv(
+          'FAKE_RULES',
+          JSON.stringify([
+            {
+              type: 'pull_request',
+              parameters: { required_reviewers: [{ file_patterns: patterns }] }
+            }
+          ])
+        );
+
+      it('names the files that wait for Håkan on GitHub, the first and a count', () => {
+        rules('docs/**');
+        mkdirSync(join(wt, 'docs'));
+        writeFileSync(join(wt, 'docs/x.md'), 'x\n');
+        writeFileSync(join(wt, 'docs/y.md'), 'y\n');
+        writeFileSync(join(wt, 'a.txt'), 'two\n');
+        expect(mergeLine(run(wt).stdout)).toEqual([
+          'Merge: merging on its own once Håkan approves on GitHub: docs/x.md, +1 more'
+        ]);
+      });
+
+      it('keeps the line when no pattern matches a changed file', () => {
+        rules('docs/**');
+        writeFileSync(join(wt, 'a.txt'), 'two\n');
+        expect(mergeLine(run(wt).stdout)).toEqual([
+          'Merge: merging on its own: no hold path'
+        ]);
+      });
+
+      it('says so when the rules were not read', () => {
+        vi.stubEnv('FAKE_RULES_FAIL', '1');
+        writeFileSync(join(wt, 'a.txt'), 'two\n');
+        expect(mergeLine(run(wt).stdout)).toEqual([
+          "Merge: merging on its own: no hold path (main's review rules not read)"
+        ]);
+        vi.stubEnv('FAKE_RULES_FAIL', '');
+        vi.stubEnv('FAKE_RULES', '{"message":"Not Found"}');
+        expect(mergeLine(run(wt).stdout)).toEqual([
+          "Merge: merging on its own: no hold path (main's review rules not read)"
+        ]);
+      });
+
+      it('leaves a held line as it is', () => {
+        rules('**');
+        mkdirSync(join(wt, 'apps/cms/src/migrations'), { recursive: true });
+        writeFileSync(join(wt, 'apps/cms/src/migrations/x.ts'), 'x\n');
+        expect(mergeLine(run(wt).stdout)[0]).toMatch(/^Merge: held: /);
+      });
     });
 
     it('holds a change under a hold path', () => {

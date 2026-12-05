@@ -56,6 +56,22 @@ else
   merge="$({ print -r -- "$list"; cat "$out" } | jq -nrR -L "$here" 'include "guard"; hold_check_lines([inputs])')" ||
     merge="Merge: held: the hold list could not be read"
 fi
+# Main's ruleset: a file under a required_reviewers pattern waits for Håkan's approval on GitHub
+# before the watch merges it (guard.jq `ruleset_gate`). Read best effort; the watch decides
+if [[ "$merge" == "Merge: merging on its own"* ]]; then
+  if rules="$(gh api 'repos/codeware-sthlm/cdwr/rules/branches/main?per_page=100' 2>/dev/null)" &&
+    line="$(jq -nrR -L "$here" --argjson rules "$rules" 'include "guard";
+      if ($rules | type) != "array" then error("no rules") else . end
+      | [ inputs | select(startswith("diff --git ")) | capture("^diff --git a/(?<a>.*) b/(?<b>.*)$") | .a, .b ]
+      | { files: { nodes: [ unique[] | { path: . } ] } } | (review_paths($rules) // []) as $p
+      | if ($p | length) == 0 then ""
+        else "Merge: merging on its own once Håkan approves on GitHub: \($p[0])"
+             + (if ($p | length) > 1 then ", +\(($p | length) - 1) more" else "" end) end' < "$out" 2>/dev/null)"; then
+    [[ -n "$line" ]] && merge="$line"
+  else
+    merge="$merge (main's review rules not read)"
+  fi
+fi
 # The capability diff, from the capabilities.sh installed beside this script, against the merge base.
 # Read from commits: what is uncommitted is not in HEAD, which is acceptable, the session runs this
 # after its last commit. Fails closed: no read is a held merge.
