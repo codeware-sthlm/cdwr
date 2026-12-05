@@ -156,23 +156,35 @@ async function platformCheck(
   }
 }
 
-/** The apps whose `github.json` lets them get the shared secrets, with their base Fly names */
+const isMissing = (error: unknown): boolean =>
+  (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+
+/**
+ * The apps whose `github.json` lets them get the shared secrets, with their
+ * base Fly names. Only a missing file leaves an app out: an unreadable one
+ * could hide a host app that would keep the old secret.
+ */
 function sharedSecretBases(root: string) {
   const configs: Record<string, unknown> = {};
   for (const app of readdirSync(join(root, 'apps'))) {
+    const file = join(root, 'apps', app, 'github.json');
     try {
-      configs[app] = JSON.parse(
-        readFileSync(join(root, 'apps', app, 'github.json'), 'utf8')
-      );
-    } catch {
+      configs[app] = JSON.parse(readFileSync(file, 'utf8'));
+    } catch (error) {
       // No github.json: the deploy workflow never deploys it
+      if (isMissing(error)) continue;
+      throw new Error(`${file} can't be read: ${messageOf(error)}`);
     }
   }
   return sharedSecretApps(configs).flatMap((app) => {
     try {
       return [{ app, flyName: configAppName(root, app) }];
-    } catch {
-      return [];
+    } catch (error) {
+      // No fly.toml: nothing to deploy to Fly
+      if (isMissing(error)) return [];
+      throw new Error(
+        `apps/${app}/fly.toml has no app name that can be read: ${messageOf(error)}`
+      );
     }
   });
 }
@@ -246,15 +258,19 @@ export async function planDeploy(
   const found = await ctx.ui.task('Finding the host apps', async () => {
     const hosts = hostApps(sharedSecretBases(ctx.root), await listAppNames());
     return Promise.all(
-      hosts.map(async (app): Promise<App | { closed: string }> => {
+      hosts.map(async (app): Promise<App | { left: string }> => {
         let ref: string = PRODUCTION_REF;
         if (app.pr !== undefined) {
           const head = await pullRequestHead(ctx.root, app.pr);
           // A preview that outlived its pull request has no branch to deploy from
           if (head.state !== 'OPEN') {
             return {
-              closed: `${app.name} (PR #${app.pr} ${head.state.toLowerCase()})`
+              left: `${app.name} (PR #${app.pr} ${head.state.toLowerCase()})`
             };
+          }
+          // A fork's branch name would dispatch this repo's branch of that name
+          if (head.fork) {
+            return { left: `${app.name} (PR #${app.pr} from a fork)` };
           }
           ref = head.branch;
         }
@@ -263,8 +279,8 @@ export async function planDeploy(
       })
     );
   });
-  const apps = found.filter((app): app is App => !('closed' in app));
-  const closed = found.flatMap((app) => ('closed' in app ? [app.closed] : []));
+  const apps = found.filter((app): app is App => !('left' in app));
+  const left = found.flatMap((app) => ('left' in app ? [app.left] : []));
 
   const protect = platform.state === 'same' ? [platform.secretId] : [];
   const { revoke, unsure } = chooseRevokes(listed.secrets, {
@@ -281,6 +297,11 @@ export async function planDeploy(
     ...(othersNote && !given.othersRedeployed
       ? [
           `${othersNote}; redeploy what uses it there, then run this again with --others-redeployed`
+        ]
+      : []),
+    ...(left.length
+      ? [
+          `previews this run can't redeploy still use the old secret: ${left.join(', ')}; tear them down (fly apps destroy <app>), then run this again`
         ]
       : []),
     ...(unsure.length
@@ -313,11 +334,6 @@ export async function planDeploy(
       ? [`${othersNote}; you said they are redeployed`]
       : []),
     ...(apps.length ? [] : ['No host app was found; nothing is redeployed']),
-    ...(closed.length
-      ? [
-          `Left out, their pull request is closed: ${closed.join(', ')}. They keep the old secret until they are torn down`
-        ]
-      : []),
     ...hold.map((why) => `Nothing is revoked: ${why}`)
   ];
 
