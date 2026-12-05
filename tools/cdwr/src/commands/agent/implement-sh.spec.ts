@@ -492,7 +492,18 @@ describe('implement.sh', () => {
         'launched',
         'implemented'
       ]);
+      expect(rows('runs.jsonl').at(-1)?.['detail']).toContain(
+        ' · $1.50 in 3 turns · '
+      );
       expect(existsSync(join(queueHome, 'implement.lock'))).toBe(false);
+    });
+
+    it('reads ? turns when the result has a cost and no turn count', () => {
+      fakeClaude(0, '{"total_cost_usd":1.5,"result":"ok"}');
+      expect(start().status).toBe(0);
+      expect(rows('runs.jsonl').at(-1)?.['detail']).toContain(
+        ' · $1.50 in ? turns · '
+      );
     });
 
     it('writes the launch key beside the pid while the session runs', () => {
@@ -555,9 +566,12 @@ describe('implement.sh', () => {
         'launched',
         'interrupted'
       ]);
-      expect(rows('runs.jsonl').at(-1)?.['detail']).toContain(
-        'stopped by a container stop or deploy'
+      const detail = rows('runs.jsonl').at(-1)?.['detail'];
+      expect(detail).toContain(
+        'stopped by a container stop or deploy · cost unknown · log '
       );
+      // The reservation isn't shown as spent
+      expect(detail).not.toContain('$15.00');
       expect(
         JSON.parse(readFileSync(join(queueHome, 'launch.json'), 'utf8'))
       ).toEqual({ key: 'COD-1 answered', launches: 0, refunded: true });
@@ -1145,6 +1159,12 @@ describe('implement.sh', () => {
       expect(rows('implement-spend.jsonl')).toEqual([
         { day: today(), ticket: 'COD-1', cost: 15, kind: 'reserve' }
       ]);
+      // ...but the row doesn't show it as spent
+      const detail = rows('runs.jsonl').at(-1)?.['detail'];
+      expect(detail).toMatch(
+        /^COD-1 answered · claude exited \d+ · cost unknown · log /
+      );
+      expect(detail).not.toContain('$15.00');
     });
   });
 });
