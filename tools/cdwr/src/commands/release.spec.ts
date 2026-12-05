@@ -84,9 +84,9 @@ describe('release', () => {
         : onMain(binary, args)
     );
 
-    expect(await run(['--mode', 'release', '--postpone-publish'])).toBe(
-      EXIT.failed
-    );
+    expect(
+      await run(['--mode', 'release', '--postpone-publish', '--yes'])
+    ).toBe(EXIT.failed);
     expect(releaseVersion).not.toHaveBeenCalled();
   });
 
@@ -98,7 +98,12 @@ describe('release', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
-    const exit = await run(['--mode', 'release', '--postpone-publish']);
+    const exit = await run([
+      '--mode',
+      'release',
+      '--postpone-publish',
+      '--yes'
+    ]);
 
     expect(exit).toBe(0);
     expect(releaseChangelog).not.toHaveBeenCalled();

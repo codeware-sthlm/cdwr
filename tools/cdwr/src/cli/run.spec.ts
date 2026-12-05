@@ -334,7 +334,7 @@ describe('runCommand', () => {
           throw new Error('must not run');
         }
       }),
-      argv: ['--json'],
+      argv: ['--yes', '--json'],
       root: '/repo',
       env: {},
       prefs: memoryPrefs(),
@@ -349,6 +349,154 @@ describe('runCommand', () => {
       command: 'noop',
       nothing: 'Already done'
     });
+  });
+});
+
+describe('runCommand stops before the plan', () => {
+  const stopCommand = (
+    danger: Danger,
+    plan: () => void,
+    applied: string[],
+    options: { confirm?: 'production'; planDanger?: Danger } = {}
+  ) =>
+    defineCommand({
+      summary: 'Test command',
+      description: 'Test command',
+      danger,
+      confirm: options.confirm,
+      inputs: {
+        environment: input.enum(['preview', 'production'], {
+          prompt: 'Which environment?',
+          description: 'Test input',
+          short: 'a'
+        })
+      },
+      plan: async (_ctx, inputs) => {
+        plan();
+        return {
+          steps: ['Do the thing'],
+          target: { environment: inputs.environment, name: 'demo' },
+          danger: options.planDanger,
+          data: { env: inputs.environment }
+        };
+      },
+      apply: async (_ctx, data) => {
+        applied.push(data.env);
+        return { summary: `Did it on ${data.env}` };
+      }
+    });
+
+  const runStop = (
+    danger: Danger,
+    argv: string[],
+    options: {
+      confirm?: 'production';
+      planDanger?: Danger;
+      answers?: Answer[];
+      interactive?: boolean;
+    } = {}
+  ) => {
+    const interactive = options.interactive ?? false;
+    const plan = vi.fn();
+    const applied: string[] = [];
+    const ui = fakeUi(options.answers ?? [], interactive);
+    const exit = runCommand({
+      name: 'test stop',
+      command: stopCommand(danger, plan, applied, options),
+      argv,
+      root: '/repo',
+      env: {},
+      prefs: memoryPrefs(),
+      interactive,
+      ui,
+      history: () => undefined,
+      stdout: () => undefined
+    });
+    return { exit, plan, applied, ui };
+  };
+
+  it('stops a mutating command run without a terminal and without --yes', async () => {
+    const r = runStop('mutate', ['--environment', 'preview']);
+    expect(await r.exit).toBe(EXIT.usage);
+    expect(r.plan).not.toHaveBeenCalled();
+    expect(r.applied).toEqual([]);
+  });
+
+  it('stops a mutating command given arguments on a terminal without -i', async () => {
+    const r = runStop('mutate', ['--environment', 'preview'], {
+      interactive: true,
+      answers: [true]
+    });
+    expect(await r.exit).toBe(EXIT.usage);
+    expect(r.plan).not.toHaveBeenCalled();
+    expect(r.ui.asked).toEqual([]);
+  });
+
+  it('stops a confirm: production command only for production', async () => {
+    const production = runStop('mutate', ['--environment', 'production'], {
+      confirm: 'production'
+    });
+    expect(await production.exit).toBe(EXIT.usage);
+    expect(production.plan).not.toHaveBeenCalled();
+
+    const preview = runStop('mutate', ['--environment', 'preview'], {
+      confirm: 'production'
+    });
+    expect(await preview.exit).toBe(EXIT.ok);
+    expect(preview.plan).toHaveBeenCalled();
+    expect(preview.applied).toEqual(['preview']);
+  });
+
+  it('does not stop with --dry-run', async () => {
+    const r = runStop('mutate', ['--environment', 'preview', '--dry-run']);
+    expect(await r.exit).toBe(EXIT.ok);
+    expect(r.plan).toHaveBeenCalled();
+    expect(r.applied).toEqual([]);
+  });
+
+  it('does not stop with --yes', async () => {
+    const r = runStop('mutate', ['--environment', 'production', '--yes']);
+    expect(await r.exit).toBe(EXIT.ok);
+    expect(r.applied).toEqual(['production']);
+  });
+
+  it('does not stop with -i on a terminal', async () => {
+    const r = runStop('mutate', ['--environment', 'preview', '-i'], {
+      interactive: true,
+      answers: [true]
+    });
+    expect(await r.exit).toBe(EXIT.ok);
+    expect(r.applied).toEqual(['preview']);
+  });
+
+  it('offers -i only where it can prompt', async () => {
+    const terminal = run('mutate', ['--environment', 'preview']);
+    expect(await terminal.exit).toBe(EXIT.usage);
+    expect(terminal.ui.printed.info).toEqual([
+      'Add -i to be asked here, or pass --yes to confirm it up front'
+    ]);
+
+    for (const interactive of [true, false]) {
+      const json = run(
+        'mutate',
+        ['--environment', 'preview', '--json'],
+        [],
+        interactive
+      );
+      expect(await json.exit).toBe(EXIT.usage);
+      expect(JSON.parse(json.stdout[0] ?? '')).toMatchObject({
+        error: { hint: 'Pass --yes to confirm it up front' }
+      });
+    }
+  });
+
+  it('leaves danger a plan raises to the check after the plan', async () => {
+    const r = runStop('read', ['--environment', 'preview'], {
+      planDanger: 'mutate'
+    });
+    expect(await r.exit).toBe(EXIT.usage);
+    expect(r.plan).toHaveBeenCalled();
+    expect(r.applied).toEqual([]);
   });
 });
 
