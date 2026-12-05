@@ -3276,11 +3276,9 @@ describe('run.sh watch_prs', () => {
     it('checks the drift once a run, with a PR or without', () => {
       run('feature/cod-5', [tickets(5, 6)]);
       expect(read('drift').split('\n').filter(Boolean)).toHaveLength(1);
-      expect(JSON.parse(read('drift'))).toMatchObject({ extra: [] });
       // Only the ruleset lines, never a hold glob without the mark
       expect(JSON.parse(read('drift')).missing).toEqual([
         '.claude/settings*.json',
-        '.mcp.json',
         'tools/cdwr/agent-queue/guard.jq',
         'tools/cdwr/agent-queue/hold-paths.txt',
         'tools/cdwr/agent-queue/implement.sh'
@@ -7241,7 +7239,7 @@ describe('run.sh apply_commands', () => {
   });
 });
 
-// ruleset_drift_note: one notice per distinct drift of main's ruleset from the ruleset lines of the hold list
+// ruleset_drift_note: one notice per distinct set of ruleset lines of the hold list main's ruleset doesn't cover
 describe('run.sh ruleset_drift_note', () => {
   requireTools('zsh', 'jq');
   const FN =
@@ -7268,8 +7266,8 @@ describe('run.sh ruleset_drift_note', () => {
     existsSync(join(home, name)) ? readFileSync(join(home, name), 'utf8') : '';
   const notices = () => read('notices').split('\n').filter(Boolean);
 
-  const drift = { missing: ['a/**', 'b'], extra: ['c'] };
-  const clear = { missing: [], extra: [] };
+  const drift = { missing: ['a/**', 'b'] };
+  const clear = { missing: [] };
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'drift-note-'));
@@ -7288,24 +7286,26 @@ describe('run.sh ruleset_drift_note', () => {
     expect(existsSync(join(home, 'ruleset-drift.json.tmp'))).toBe(false);
   });
 
-  it('notices a drift once, naming both sides', () => {
+  it('notices a drift once, naming the globs', () => {
     run([drift, drift, drift]);
     expect(notices()).toEqual([
-      "action watch main's ruleset differs from the ruleset lines of the hold list: missing a/**, b; extra c"
+      "action watch main's ruleset does not cover these ruleset lines of the hold list: a/**, b"
     ]);
     expect(read('notes')).toContain('watch: ruleset drift');
   });
 
-  it('says none for an empty side', () => {
-    run([{ missing: [], extra: ['c'] }]);
-    expect(notices()).toEqual([
-      "action watch main's ruleset differs from the ruleset lines of the hold list: missing none; extra c"
-    ]);
+  it('notices a changed drift', () => {
+    run([drift, { missing: ['a/**'] }]);
+    expect(notices()).toHaveLength(2);
   });
 
-  it('notices a changed drift', () => {
-    run([drift, { missing: ['a/**'], extra: [] }]);
-    expect(notices()).toHaveLength(2);
+  it('reads a stamp an older run wrote with extra as the same drift', () => {
+    writeFileSync(
+      join(home, 'ruleset-drift-notified'),
+      JSON.stringify({ missing: ['a/**', 'b'], extra: ['c'] })
+    );
+    run([drift]);
+    expect(notices()).toEqual([]);
   });
 
   it('notices again after it cleared and returned', () => {
@@ -7313,7 +7313,7 @@ describe('run.sh ruleset_drift_note', () => {
     expect(notices()).toHaveLength(2);
   });
 
-  it('says nothing when equal, and still writes the file', () => {
+  it('says nothing when covered, and still writes the file', () => {
     run([clear, clear]);
     expect(notices()).toEqual([]);
     expect(read('notes')).toBe('');

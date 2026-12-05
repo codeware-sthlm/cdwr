@@ -438,15 +438,27 @@ def revert_verdict($revert; $holds; $rules; $config):
 # the files that decide what the agent may do, which main's ruleset also holds
 def ruleset_globs($holds): [ $holds[] | select(.reason | startswith("kernel, ruleset:")) | .glob ] | unique;
 
-# How main's ruleset differs from the hold list's ruleset lines: { missing, extra }, sorted. missing
-# are ruleset globs no required_reviewers file pattern names, extra are patterns that are no ruleset
-# glob. null when the rules were not read. Both empty when GitHub asks Håkan's review for exactly
-# those globs, so a self-merged change that skips merge_verdict still can't loosen the guard.
+# Two paths a hold glob matches, its wildcards filled shortest and longest with a character no
+# pattern names literally
+def glob_samples:
+  . as $g
+  | [ ["", "", "", "\u0001"], ["\u0001/\u0001/", "\u0001/\u0001", "\u0001\u0001", "\u0001"] ][] as $f
+  | [ $g | scan("\\*\\*/|\\*\\*|\\*|\\?|[^*?]+")
+      | if . == "**/" then $f[0] elif . == "**" then $f[1] elif . == "*" then $f[2]
+        elif . == "?" then $f[3] else . end ] | join("");
+
+# Whether the file pattern covers the hold glob: it matches both samples, so `a/**` covers `a/b.sh`
+# and `a/*.json`, while `a/*` does not cover `a/**`
+def ruleset_covers($pattern): ($pattern | glob_re) as $re | all(glob_samples; test($re));
+
+# The hold list's ruleset globs no required_reviewers file pattern of main's ruleset covers:
+# { missing }, sorted. null when the rules were not read. Empty when GitHub asks Håkan's review for
+# every one, so a self-merged change that skips merge_verdict still can't loosen the guard. A broad
+# pattern covering more is intended.
 def ruleset_drift($rules; $holds):
   if ($rules | type) != "array" then null
   else
-    ruleset_globs($holds) as $k
-    | ([ $rules[] | select(.type == "pull_request") | (.parameters.required_reviewers // [])[]
-         | (.file_patterns // [])[] | select(type == "string") ] | unique) as $p
-    | { missing: ($k - $p), extra: ($p - $k) }
+    [ $rules[] | select(.type == "pull_request") | (.parameters.required_reviewers // [])[]
+      | (.file_patterns // [])[] | select(type == "string") ] as $p
+    | { missing: [ ruleset_globs($holds)[] | select(. as $g | any($p[]; . as $q | $g | ruleset_covers($q)) | not) ] }
   end;
