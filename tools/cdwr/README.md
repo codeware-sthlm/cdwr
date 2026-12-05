@@ -53,6 +53,10 @@ asked, and a missing input is a usage error naming the flag. Exit codes: 0 ok, 1
 Confirmation follows the command's danger level: read-only commands never ask, everything else
 asks wherever it runs, and destructive ones also make you type the target's name on production.
 A command prints its plan before asking, so the question is about what you have just read.
+A run that is bound to ask but can't (inputs given without `-i`, or no terminal) and has neither
+`--yes` nor `--dry-run` stops before it resolves its inputs or plans, with a usage error. That
+includes a run that would have found nothing to do, so a script passes `--yes`. A run whose plan
+raises the danger is still stopped only after the plan.
 Commands that change something append to `~/.cdwr/history.jsonl`; `cdwr history` shows it. A command a script runs on a schedule sets `history: false` in its definition and stays out of it.
 Remembered inputs (environment, app) live in `~/.cdwr/prefs.json`.
 
