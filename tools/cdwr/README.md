@@ -567,8 +567,9 @@ and proven by a login; the org secret is set with the visibility it has now, the
 shared secrets is redeployed through Fly Deployment, one at a time, production from main and each open preview from its
 PR branch; every app is probed twice and its `INFISICAL_CLIENT_SECRET` digest checked to have changed; then the old
 secrets are revoked. Nothing is revoked while the agent host's platform identity can't be checked (a platform secret that
-logs in as this identity is kept), while another repo can read the org secret until `--others-redeployed`, or while more
-than one live secret could be the old one; the run names what to delete by hand. Setting the org secret needs the
+logs in as this identity is kept), while another repo can read the org secret until `--others-redeployed`, or while a live
+secret is not known to be old (more than one beside the new, or one beside an earlier run's); the run names what to
+delete by hand. A preview whose pull request is closed is left out. Setting the org secret needs the
 `admin:org` scope: `gh auth refresh -h github.com -s admin:org`. A run that stops after the org secret is set leaves
 both secrets working; run it again, it makes another and revokes this one.
 

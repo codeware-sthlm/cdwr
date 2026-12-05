@@ -85,6 +85,23 @@ export async function currentPullRequest(
   }
 }
 
+/** The branch a pull request comes from, and whether it is OPEN, CLOSED or MERGED */
+export async function pullRequestHead(
+  cwd: string,
+  pullRequest: number
+): Promise<{ branch: string; state: string }> {
+  const { stdout } = await run(
+    'gh',
+    ['pr', 'view', String(pullRequest), '--json', 'headRefName,state'],
+    { cwd }
+  );
+  const { headRefName, state } = JSON.parse(stdout) as {
+    headRefName: string;
+    state: string;
+  };
+  return { branch: headRefName, state };
+}
+
 /** The branch a pull request comes from */
 export async function pullRequestBranch(
   cwd: string,

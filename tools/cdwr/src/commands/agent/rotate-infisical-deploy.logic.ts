@@ -101,8 +101,8 @@ export function orgSecretSetArgs(
 
 /**
  * The client secrets to revoke after a rotation. Leftovers of an earlier run
- * always go; a single other live secret is the old one; several are unsure and
- * stay.
+ * always go; a single other live secret is the old one only when there are no
+ * leftovers; any other is unsure and stays.
  */
 export function chooseRevokes(
   secrets: ClientSecret[],
@@ -118,9 +118,10 @@ export function chooseRevokes(
     secret.description === descriptionOf(DEPLOY_SECRET_KEY);
   const leftovers = live.filter(isLeftover);
   const rest = live.filter((secret) => !isLeftover(secret));
-  return rest.length === 1
-    ? { revoke: [...leftovers, ...rest], unsure: [] }
-    : { revoke: leftovers, unsure: rest.length > 1 ? rest : [] };
+  // After a first rotation the secret in use carries the description, so a lone other one is no longer known to be old
+  return rest.length === 1 && leftovers.length === 0
+    ? { revoke: rest, unsure: [] }
+    : { revoke: leftovers, unsure: rest };
 }
 
 /** How each app's secret digest moved; `missing` when the app no longer shows it */

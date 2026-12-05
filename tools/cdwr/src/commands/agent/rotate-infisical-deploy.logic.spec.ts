@@ -172,13 +172,26 @@ describe('chooseRevokes', () => {
     expect(result.unsure).toEqual([]);
   });
 
-  it('revokes the old secret and a leftover', () => {
+  it('revokes a leftover, the one in use after a first rotation', () => {
     const result = chooseRevokes(
-      [secret('new'), secret('old'), secret('left', { description: leftover })],
+      [secret('new'), secret('left', { description: leftover })],
       { keep: 'new', protect: [] }
     );
-    expect(ids(result.revoke).sort()).toEqual(['left', 'old']);
+    expect(ids(result.revoke)).toEqual(['left']);
     expect(result.unsure).toEqual([]);
+  });
+
+  it('leaves a lone other secret unsure beside a leftover', () => {
+    const result = chooseRevokes(
+      [
+        secret('new'),
+        secret('other'),
+        secret('left', { description: leftover })
+      ],
+      { keep: 'new', protect: [] }
+    );
+    expect(ids(result.revoke)).toEqual(['left']);
+    expect(ids(result.unsure)).toEqual(['other']);
   });
 
   it('leaves two unknown secrets unsure but still revokes a leftover', () => {
