@@ -84,7 +84,7 @@ export const Overview = ({
       {m.problems.length ? (
         <Alert m={m} onSeeProblems={actions.onSeeProblems} />
       ) : null}
-      <section className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section className="grid gap-4 lg:grid-cols-5">
         <NeedsYou
           m={m}
           state={state}

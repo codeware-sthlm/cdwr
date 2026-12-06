@@ -3,7 +3,6 @@ import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle
@@ -24,6 +23,8 @@ import type { Model } from '../model';
 import type { DeskState } from '../state';
 import { type Press, type RowButton, rowButtons } from '../view/needs-buttons';
 import type { NeedsKind, NeedsRow } from '../view/overview';
+
+import { MoreMenu } from './more-menu';
 
 /** The rows the card shows on a desktop and on a phone; the rest are behind "open all" */
 export const DESKTOP_ROWS = 6;
@@ -73,19 +74,17 @@ const rowStyle = cva('rounded-none border-0 border-t px-4 py-2.5', {
 const PressButton = ({
   button,
   primary,
-  className,
   onPress
 }: {
   button: RowButton;
   primary: boolean;
-  className?: string;
   onPress: (press: Press) => void;
 }) => (
   <Button
     type="button"
     size="sm"
     variant={primary ? 'default' : 'outline'}
-    className={className}
+    className="text-sm"
     disabled={button.disabled}
     title={button.title}
     data-press={button.press.kind}
@@ -107,7 +106,7 @@ type Props = {
   onAll: () => void;
 };
 
-/** The card of what waits on you, furthest along first, each row with the buttons to settle it */
+/** The card of what waits on you, each row with its button to settle it and a menu for the rest */
 export const NeedsYou = ({
   m,
   state,
@@ -125,17 +124,17 @@ export const NeedsYou = ({
   const phoneMore = awake.length - PHONE_ROWS;
   const deskMore = awake.length - DESKTOP_ROWS;
   return (
-    <Card className="gap-0 py-0" aria-label="Needs you">
-      <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5">
+    <Card
+      className="ring-border gap-0 py-0 lg:col-span-3"
+      aria-label="Needs you"
+    >
+      <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
         <h2 className="text-sm font-semibold">Needs you</h2>
         {m.runs && count ? (
           <Badge variant="warning" className="bg-warn/12">
             {count}
           </Badge>
         ) : null}
-        <span className="text-muted-foreground text-xs max-md:hidden">
-          furthest along first
-        </span>
         {snoozed ? (
           <Button
             type="button"
@@ -185,9 +184,6 @@ export const NeedsYou = ({
               + {deskMore} more · open all
             </Button>
           ) : null}
-          <p className="text-muted-foreground mt-auto border-t px-4 py-2.5 text-[11.5px] max-md:hidden">
-            Answering unblocks the next run · wait age from activity gate events
-          </p>
         </>
       ) : (
         <Empty className="border-t py-8">
@@ -196,9 +192,6 @@ export const NeedsYou = ({
               <Inbox />
             </EmptyMedia>
             <EmptyTitle>Nothing waits on you</EmptyTitle>
-            <EmptyDescription>
-              A plan, a question or a PR for you shows up here.
-            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}
@@ -221,20 +214,20 @@ const NeedsItem = ({
   late: boolean;
   onPress: (press: Press) => void;
 }) => {
-  const { primary, secondary } = rowButtons(m, state, r, now.getTime());
+  const { primary, menu, note } = rowButtons(m, state, r, now.getTime());
   return (
     <Item
       size="sm"
       className={rowStyle({ kind: r.kind === 'idea' ? 'idea' : 'other', late })}
       data-kind={r.kind}
     >
-      <ItemMedia className="w-[76px] justify-start max-md:w-auto">
+      <ItemMedia className="w-20 justify-start max-md:w-auto">
         <Badge variant="muted" className={kindBadge({ kind: r.kind })}>
           {KIND_TEXT[r.kind]}
         </Badge>
       </ItemMedia>
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="w-full min-w-0 gap-0 truncate text-[13.5px] font-normal">
+        <ItemTitle className="w-full min-w-0 gap-0 truncate text-sm font-normal">
           <span className="truncate">
             <span className="font-mono font-semibold">{r.ticket}</span>
             {r.title ? ` · ${r.title}` : ''}
@@ -245,13 +238,21 @@ const NeedsItem = ({
             {r.sub}
           </ItemDescription>
         ) : null}
+        {note ? (
+          <ItemDescription
+            className="text-muted-foreground truncate text-xs"
+            role="status"
+          >
+            {note}
+          </ItemDescription>
+        ) : null}
       </ItemContent>
       {r.ageMs === null ? null : (
         <span className="text-muted-foreground font-mono text-xs">
           {shortAge(r.ageMs / 6e4)}
         </span>
       )}
-      <ItemActions className="gap-1.5">
+      <ItemActions className="gap-2">
         <PressButton
           button={primary}
           primary={
@@ -261,12 +262,16 @@ const NeedsItem = ({
           }
           onPress={onPress}
         />
-        {secondary ? (
-          <PressButton
-            button={secondary}
-            primary={false}
-            className="max-md:hidden"
-            onPress={onPress}
+        {menu.length ? (
+          <MoreMenu
+            label={`More actions for ${r.ticket}`}
+            items={menu.map((i) => ({
+              label: i.label,
+              title: i.title,
+              disabled: i.disabled,
+              separated: i.separated,
+              onSelect: () => onPress(i.press)
+            }))}
           />
         ) : null}
       </ItemActions>

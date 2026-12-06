@@ -105,7 +105,7 @@ export const Shell = ({
           onRefresh={actions.onRefresh}
           onPause={actions.onPause}
         />
-        <div className="flex flex-1 flex-col gap-4 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-6">
+        <div className="pb-above-bar flex flex-1 flex-col gap-4 px-4 pt-4 md:px-6 md:pt-5 md:pb-6">
           {children}
         </div>
         <BottomBar view={state.ui.view} counts={counts} onPage={goKeep} />

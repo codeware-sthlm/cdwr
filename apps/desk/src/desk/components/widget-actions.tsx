@@ -7,7 +7,7 @@ import {
   DialogTitle
 } from '@codeware/shared/ui/shadcn/components/dialog';
 import type { TenantApp } from '@codeware/shared/util/platform-problems';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   NO_HOST_TITLE,
@@ -20,6 +20,8 @@ import type { TenantsView } from '../../tenants/status';
 import { platformCommandKey } from '../commands';
 import type { Page } from '../view/nav';
 import type { StateWidget } from '../view/overview';
+
+import { MoreMenu } from './more-menu';
 
 type Ask = 'restart' | 'rollback';
 
@@ -45,12 +47,16 @@ type Props = {
 };
 
 /**
- * A widget's buttons. Restart and Revert send through the platform commands, after the same
+ * A widget's buttons: the first as a button, the rest in a ⋯ menu. Restart and Revert send through the platform commands, after the same
  * confirmation as the Sites page: the tenant's slug typed. Open goes to the page.
  */
 export const WidgetActions = ({ widget, tenants, platform, onPage }: Props) => {
   const [asking, setAsking] = useState<Ask | null>(null);
   const { busy, failed, send, clear } = useSend(platform);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  // Chosen in the menu, opened once the menu has closed so the dialog keeps focus
+  const chosen = useRef<Ask | null>(null);
+  const fromMenu = useRef(false);
   const action = widget.action;
   if (!action) return null;
 
@@ -63,7 +69,7 @@ export const WidgetActions = ({ widget, tenants, platform, onPage }: Props) => {
         type="button"
         variant="outline"
         size="sm"
-        className="relative z-10"
+        className="relative z-10 text-sm"
         onClick={() => onPage(page)}
       >
         Open
@@ -85,32 +91,56 @@ export const WidgetActions = ({ widget, tenants, platform, onPage }: Props) => {
   const off = !platform.can || platform.host === null;
   const error = asks.map((ask) => failed[keyOf(ask)]).find(Boolean);
 
+  const title =
+    platform.host === null
+      ? NO_HOST_TITLE
+      : platform.can
+        ? undefined
+        : 'No control token';
+  const ask = (a: Ask) => () => {
+    setAsking(a);
+    clear(keyOf(a));
+  };
+  const [first, ...rest] = asks;
+
   return (
     <>
-      {asks.map((ask, n) => (
+      {first ? (
         <Button
-          key={ask}
           type="button"
-          variant={n === 0 ? 'default' : 'outline'}
           size="sm"
-          className="relative z-10"
-          data-platform={`${ask} ${app.app}`}
-          disabled={off || sending(ask)}
-          title={
-            platform.host === null
-              ? NO_HOST_TITLE
-              : platform.can
-                ? undefined
-                : 'No control token'
-          }
-          onClick={() => {
-            setAsking(ask);
-            clear(keyOf(ask));
-          }}
+          className="relative z-10 text-sm"
+          data-platform={`${first} ${app.app}`}
+          disabled={off || sending(first)}
+          title={title}
+          onClick={ask(first)}
         >
-          {sending(ask) ? `${TEXT[ask]}…` : TEXT[ask]}
+          {sending(first) ? `${TEXT[first]}…` : TEXT[first]}
         </Button>
-      ))}
+      ) : null}
+      {rest.length ? (
+        <MoreMenu
+          label={`More actions for ${app.app}`}
+          className="relative z-10"
+          triggerRef={moreRef}
+          onCloseAutoFocus={(e) => {
+            const a = chosen.current;
+            if (!a) return;
+            e.preventDefault();
+            chosen.current = null;
+            fromMenu.current = true;
+            ask(a)();
+          }}
+          items={rest.map((a) => ({
+            label: sending(a) ? `${TEXT[a]}…` : TEXT[a],
+            title,
+            disabled: off || sending(a),
+            onSelect: () => {
+              chosen.current = a;
+            }
+          }))}
+        />
+      ) : null}
       {error ? (
         <span className="text-bad-text text-xs" role="status">
           {error}
@@ -120,7 +150,14 @@ export const WidgetActions = ({ widget, tenants, platform, onPage }: Props) => {
         open={asking !== null}
         onOpenChange={(o) => !o && setAsking(null)}
       >
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(e) => {
+            if (!fromMenu.current) return;
+            e.preventDefault();
+            fromMenu.current = false;
+            moreRef.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>
               {asking ? `${TEXT[asking]} ${app.app}` : ''}

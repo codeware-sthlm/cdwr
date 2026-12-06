@@ -39,7 +39,7 @@ type Props = {
   view: View;
   counts: Partial<Record<Page, NavCount>>;
   connection: Connection;
-  /** What the connection line says beside the dot: Refreshing…, Updated 14:02 */
+  /** What the sidebar says under the connection line: Refreshing…, Updated 14:02 while not live; empty when there is nothing to add */
   fresh: string;
   now: Date;
   onPage: (page: Page) => void;
@@ -68,7 +68,7 @@ export const AppSidebar = ({
           <div className="bg-primary text-primary-foreground flex size-7 flex-none items-center justify-center rounded-lg font-mono text-xs font-bold">
             C
           </div>
-          <div className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
+          <div className="sidebar-icon:hidden flex min-w-0 flex-col leading-tight">
             <span className="truncate text-sm font-semibold">CDWR Desk</span>
             <span className="text-muted-foreground truncate text-xs">
               cdwr · production
@@ -127,7 +127,7 @@ export const AppSidebar = ({
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="flex flex-col gap-1 px-2 group-data-[collapsible=icon]:hidden">
+        <div className="sidebar-icon:hidden flex flex-col gap-1 px-2">
           <SlackButton m={m} now={now} onSheet={onSheet} />
           <div
             id="status"
@@ -136,9 +136,11 @@ export const AppSidebar = ({
           >
             <ConnectionLine m={m} connection={connection} />
           </div>
-          <span id="fresh" className="text-muted-foreground truncate text-xs">
-            {fresh}
-          </span>
+          {fresh ? (
+            <span id="fresh" className="text-muted-foreground truncate text-xs">
+              {fresh}
+            </span>
+          ) : null}
           <a
             className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-xs"
             href="https://github.com/apps/codeware-agent"

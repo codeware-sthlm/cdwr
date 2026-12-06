@@ -76,17 +76,17 @@ describe('ConnectionLine', () => {
       <ConnectionLine m={model(filled(), NOW)} connection={connection(false)} />
     );
     expect(container.querySelector('.conn.off')).not.toBeNull();
-    expect(container.textContent).toContain('POLLING');
+    expect(container.textContent).toContain('Polling');
     expect(container.textContent).toContain('every 5 min');
   });
 
-  it('shows OFFLINE once the channel is down', () => {
+  it('shows Offline once the channel is down', () => {
     const s = down(filled());
     const { container } = render(
       <ConnectionLine m={model(s, NOW)} connection={s.data.connection} />
     );
     expect(container.querySelector('.conn.offline')).not.toBeNull();
-    expect(screen.getByText('OFFLINE')).toBeTruthy();
+    expect(screen.getByText('Offline')).toBeTruthy();
     expect(container.querySelector('.long')?.textContent).toContain(
       'down since '
     );
@@ -111,7 +111,7 @@ describe('ConnectionLine', () => {
     expect(container.textContent).not.toContain('down since');
   });
 
-  it('shows POLLING, not OFFLINE, within the grace', () => {
+  it('shows Polling, not Offline, within the grace', () => {
     const grace = down(filled(), {
       retries: 0,
       downSince: NOW.getTime() - 2000
@@ -122,16 +122,16 @@ describe('ConnectionLine', () => {
         connection={grace.data.connection}
       />
     );
-    expect(container.textContent).toContain('POLLING');
-    expect(container.textContent).not.toContain('OFFLINE');
+    expect(container.textContent).toContain('Polling');
+    expect(container.textContent).not.toContain('Offline');
   });
 
-  it('shows LIVE and the time of the last event once the channel is up', () => {
+  it('shows Live and the time of the last event once the channel is up', () => {
     const on = live(filled());
     const { container } = render(
       <ConnectionLine m={model(on, NOW)} connection={on.data.connection} />
     );
-    expect(screen.getByText('LIVE')).toBeTruthy();
-    expect(container.textContent).toContain('realtime ·');
+    expect(screen.getByText('Live')).toBeTruthy();
+    expect(container.textContent).toMatch(/^Live · \d/);
   });
 });
