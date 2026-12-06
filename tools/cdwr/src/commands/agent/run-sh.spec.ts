@@ -10102,10 +10102,90 @@ describe('run.sh triage session', () => {
         gate({
           'platform-alerts.json': JSON.stringify(alerts),
           'sentry-triage.json': JSON.stringify({
-            'CMS-2': { at: iso(20), verdict: 'tried' }
+            'CMS-2': { at: iso(20), verdict: 'tried', attempts: 1 }
           })
         })
       ).toBe('due CMS-3');
+    });
+
+    it('is due again for a retry and for a legacy tried with no attempts, not for a gave-up or a counted tried, one at a time', () => {
+      const alerts = Object.fromEntries(
+        [1, 2, 3, 4, 5].map((n) => [`new-issue:CMS-${n}`, told(60 - n)])
+      );
+      expect(
+        gate({
+          'platform-alerts.json': JSON.stringify(alerts),
+          'sentry-triage.json': JSON.stringify({
+            'CMS-1': { at: iso(50), verdict: 'retry', attempts: 1 },
+            'CMS-2': { at: iso(50), verdict: 'tried' },
+            'CMS-3': { at: iso(50), verdict: 'gave-up', attempts: 3 },
+            'CMS-4': { at: iso(50), verdict: 'tried', attempts: 2 },
+            'CMS-5': { at: iso(50), verdict: 'bug', ticket: 'COD-9' }
+          })
+        })
+      ).toBe('due CMS-1');
+      expect(
+        gate({
+          'platform-alerts.json': JSON.stringify(alerts),
+          'sentry-triage.json': JSON.stringify({
+            'CMS-1': { at: iso(50), verdict: 'gave-up', attempts: 3 },
+            'CMS-2': { at: iso(40), verdict: 'tried' },
+            'CMS-3': { at: iso(50), verdict: 'gave-up', attempts: 3 },
+            'CMS-4': { at: iso(50), verdict: 'tried', attempts: 2 },
+            'CMS-5': { at: iso(50), verdict: 'bug', ticket: 'COD-9' }
+          })
+        })
+      ).toBe('due CMS-2');
+    });
+
+    it('is due for a retry whose alert key is gone, with no alerts file at all', () => {
+      expect(
+        gate({
+          'sentry-triage.json': JSON.stringify({
+            'CMS-7': { at: iso(90), verdict: 'retry', attempts: 1 }
+          })
+        })
+      ).toBe('due CMS-7');
+    });
+
+    it('is due for a crashed tried an hour old with attempts left, not a fresh one or a third attempt', () => {
+      const triaged = (at: number, attempts: number) =>
+        JSON.stringify({
+          'CMS-7': { at: iso(at), verdict: 'tried', attempts }
+        });
+      expect(gate({ 'sentry-triage.json': triaged(90, 2) })).toBe('due CMS-7');
+      expect(gate({ 'sentry-triage.json': triaged(30, 1) })).toBe('none new');
+      expect(gate({ 'sentry-triage.json': triaged(90, 3) })).toBe('none new');
+    });
+
+    it('runs a retry alone, the oldest, ahead of new issues', () => {
+      expect(
+        gate({
+          'platform-alerts.json': JSON.stringify({
+            'new-issue:CMS-1': told(300),
+            'new-issue:CMS-2': told(200)
+          }),
+          'sentry-triage.json': JSON.stringify({
+            'CMS-8': { at: iso(100), verdict: 'retry', attempts: 1 },
+            'CMS-9': { at: iso(120), verdict: 'retry', attempts: 1 }
+          })
+        })
+      ).toBe('due CMS-9');
+    });
+
+    it('still holds the hour for a retry', () => {
+      const now = Math.floor(Date.now() / 1000);
+      expect(
+        gate({
+          'platform-alerts.json': JSON.stringify({
+            'new-issue:CMS-2': told(30)
+          }),
+          'sentry-triage.json': JSON.stringify({
+            'CMS-2': { at: iso(20), verdict: 'retry', attempts: 1 }
+          }),
+          'triage-ran-at': `${now - 600}\n`
+        })
+      ).toBe('held, 1 new, ran 10 min ago');
     });
 
     it('takes at most 5 issues a run', () => {
@@ -10153,18 +10233,47 @@ describe('run.sh triage session', () => {
   });
 
   describe('the run', () => {
-    // claude is a script that keeps its arguments and the state file it saw, then prints the result
+    // claude is a script that keeps its arguments and the state file it saw, then prints the result;
+    // cdwr is a node script that answers for the ids it is not told to fail
     const triage = (
       result: string,
       outcome = 'ok',
       state?: object,
       // a shell line the session runs before it answers
-      during = ''
+      during = '',
+      fetch: {
+        ids?: string;
+        fail?: string[];
+        // what the command says an issue failed with, by id; 404 otherwise
+        errors?: Record<string, string>;
+        crash?: boolean;
+        usage?: boolean;
+        hang?: boolean;
+      } = {}
     ) => {
       if (state) {
         writeFileSync(join(home, 'sentry-triage.json'), JSON.stringify(state));
       }
       writeFileSync(join(home, 'result.json'), result);
+      mkdirSync(join(home, 'tools/cdwr/bin'), { recursive: true });
+      writeFileSync(
+        join(home, 'tools/cdwr/bin/cdwr.mjs'),
+        [
+          "import { writeFileSync } from 'node:fs';",
+          'const a = process.argv;',
+          'const val = (f) => a[a.indexOf(f) + 1];',
+          `writeFileSync("${home}/fetch-env", [process.env.PLATFORM_SENTRY_AUTH_TOKEN, process.env.PLATFORM_SENTRY_ORG, a.slice(2).join(' ')].join('|'));`,
+          `if (${fetch.hang === true}) setTimeout(() => {}, 60000);`,
+          `if (${fetch.usage === true}) { console.log(JSON.stringify({ ok: false, error: { message: 'PLATFORM_SENTRY_AUTH_TOKEN not set' } })); process.exit(2); }`,
+          `if (${fetch.crash === true}) { console.error('token tok leaked'); process.exit(1); }`,
+          `const errors = ${JSON.stringify(fetch.errors ?? {})};`,
+          `const fail = ${JSON.stringify(fetch.fail ?? [])};`,
+          "const ids = val('--ids').split(',');",
+          'const issues = Object.fromEntries(ids.map((id) => [id, fail.includes(id) ? { ok: false, error: errors[id] ?? "Sentry answered 404" } : { ok: true }]));',
+          "writeFileSync(val('--out'), JSON.stringify({ issues }));",
+          "console.log(JSON.stringify({ ok: true, command: 'agent sentry-issues', result: { written: val('--out'), ok: ids.filter((id) => !fail.includes(id)), failed: fail.filter((id) => ids.includes(id)) } }));"
+        ].join('\n')
+      );
       writeFileSync(
         join(home, 'claude'),
         [
@@ -10182,7 +10291,8 @@ describe('run.sh triage session', () => {
           '-c',
           [
             'set -euo pipefail',
-            `HOME_DIR="${home}" REPO="${home}" LOGS="${home}" TRIAGE_BUDGET_USD=2 L=mcp__linear`,
+            `HOME_DIR="${home}" REPO="${home}" LOGS="${home}" TRIAGE_BUDGET_USD=2 L=mcp__linear AGENT_QUEUE_TRIAGE_FETCH_DEADLINE=1`,
+            'PLATFORM_SENTRY_AUTH_TOKEN=tok PLATFORM_SENTRY_ORG=cdwr',
             `claude_env=(env) claude_launch=("${home}/claude") LINEAR_MCP_ARGS=()`,
             'linear_ok() { return 0; }',
             'to_main() { :; }',
@@ -10191,8 +10301,11 @@ describe('run.sh triage session', () => {
             `notice() { print -r -- "notice $*" >> "${home}/out"; }`,
             `run_outcome() { outcome=${outcome}; spent=""; }`,
             fn('triage_save'),
+            fn('triage_unstamp'),
+            fn('triage_fetch'),
+            fn('triage_miss'),
             fn('triage_run'),
-            'triage_run CMS-2,CMS-3'
+            `triage_run ${fetch.ids ?? 'CMS-2,CMS-3'}`
           ].join('\n')
         ],
         { encoding: 'utf8' }
@@ -10201,7 +10314,13 @@ describe('run.sh triage session', () => {
     };
     const state = (): Record<
       string,
-      { at: string; verdict: string; ticket?: string }
+      {
+        at: string;
+        verdict: string;
+        ticket?: string;
+        attempts?: number;
+        note?: string;
+      }
     > => JSON.parse(read('sentry-triage.json'));
 
     it('stamps the hour and each issue as tried before the launch', () => {
@@ -10209,8 +10328,250 @@ describe('run.sh triage session', () => {
       expect(read('triage-ran-at').trim()).toMatch(/^\d+$/);
       const seen = JSON.parse(read('seen'));
       expect(Object.keys(seen)).toEqual(['CMS-2', 'CMS-3']);
-      expect(seen['CMS-2'].verdict).toBe('tried');
-      expect(read('args')).toContain('/triage-sentry keys=CMS-2,CMS-3\n');
+      expect(seen['CMS-2']).toMatchObject({ verdict: 'tried', attempts: 1 });
+      expect(read('args')).toContain(
+        `/triage-sentry keys=CMS-2,CMS-3 file=${home}/triage-in/issues.json\n`
+      );
+    });
+
+    it('reads Sentry before the launch, with the credentials on that command only', () => {
+      triage(JSON.stringify({ result: 'nothing' }));
+      expect(read('fetch-env')).toBe(
+        'tok|cdwr|agent sentry-issues --ids CMS-2,CMS-3 --out ' +
+          `${home}/triage-in/issues.json --json`
+      );
+      expect(read('args')).not.toMatch(/\btok\b/);
+    });
+
+    it('counts one more attempt for each issue it is given, a legacy tried as one already made', () => {
+      triage(JSON.stringify({ result: 'nothing' }), 'ok', {
+        'CMS-2': { at: iso(90), verdict: 'retry', attempts: 1 },
+        'CMS-3': { at: iso(90), verdict: 'tried' }
+      });
+      const seen = JSON.parse(read('seen'));
+      expect(seen['CMS-2'].attempts).toBe(2);
+      expect(seen['CMS-3'].attempts).toBe(2);
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'retry',
+        attempts: 2
+      });
+    });
+
+    it('gives up on the third attempt without a verdict, with one notice', () => {
+      const out = triage(JSON.stringify({ result: 'nothing' }), 'ok', {
+        'CMS-2': { at: iso(90), verdict: 'retry', attempts: 2 }
+      });
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'gave-up',
+        attempts: 3,
+        note: expect.stringContaining('no verdict')
+      });
+      expect(state()['CMS-3']).toMatchObject({
+        verdict: 'retry',
+        attempts: 1
+      });
+      expect(out.match(/^notice /gm)).toHaveLength(1);
+      expect(out).toMatch(
+        /^notice action triage Sentry triage gave up on CMS-2 after 3 attempts: the session gave no verdict/m
+      );
+      expect(out).toMatch(/^record warn {2}triage: gave up on CMS-2/m);
+    });
+
+    it('keeps a verdict from the third attempt, with no gave-up', () => {
+      const out = triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' }),
+        'ok',
+        { 'CMS-2': { at: iso(90), verdict: 'retry', attempts: 2 } }
+      );
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'bug',
+        ticket: 'COD-930',
+        attempts: 3
+      });
+      expect(out).not.toContain('gave up');
+    });
+
+    it('does not give an issue it could not read to the session, and counts the attempt', () => {
+      const out = triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' }),
+        'ok',
+        undefined,
+        '',
+        { fail: ['CMS-3'] }
+      );
+      expect(read('args')).toContain(
+        `/triage-sentry keys=CMS-2 file=${home}/triage-in/issues.json\n`
+      );
+      expect(Object.keys(JSON.parse(read('seen')))).toEqual(['CMS-2', 'CMS-3']);
+      expect(state()['CMS-3']).toMatchObject({
+        verdict: 'retry',
+        attempts: 1
+      });
+      expect(state()['CMS-2'].verdict).toBe('bug');
+      expect(out).not.toContain('notice action');
+    });
+
+    it('gives up on an issue it could not read three times, naming the status', () => {
+      const out = triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' }),
+        'ok',
+        { 'CMS-3': { at: iso(90), verdict: 'retry', attempts: 2 } },
+        '',
+        { fail: ['CMS-3'] }
+      );
+      expect(state()['CMS-3']).toMatchObject({
+        verdict: 'gave-up',
+        note: 'Sentry answered 404'
+      });
+      expect(out).toMatch(
+        /^notice action triage Sentry triage gave up on CMS-3 after 3 attempts: Sentry answered 404$/m
+      );
+    });
+
+    it('launches nothing when no issue could be read', () => {
+      const out = triage(JSON.stringify({ result: '' }), 'ok', undefined, '', {
+        fail: ['CMS-2', 'CMS-3']
+      });
+      expect(existsSync(join(home, 'args'))).toBe(false);
+      expect(Object.values(state()).map((e) => e.verdict)).toEqual([
+        'retry',
+        'retry'
+      ]);
+      expect(existsSync(join(home, 'triage-ran-at'))).toBe(true);
+      expect(out).toMatch(/^record warn {2}triage: nothing read from Sentry/m);
+    });
+
+    it('charges only the issue that answered 404 when the rest were read', () => {
+      triage(JSON.stringify({ result: 'nothing' }), 'ok', undefined, '', {
+        fail: ['CMS-3']
+      });
+      expect(state()['CMS-3']).toMatchObject({ verdict: 'retry', attempts: 1 });
+    });
+
+    describe('when Sentry could not be read at all', () => {
+      const notices = (out: string) => out.match(/^notice /gm) ?? [];
+      const cases: Array<[string, Parameters<typeof triage>[4], string]> = [
+        [
+          'a 401 for every id',
+          {
+            errors: {
+              'CMS-2': 'Sentry answered 401',
+              'CMS-3': 'Sentry answered 401'
+            },
+            fail: ['CMS-2', 'CMS-3']
+          },
+          'Sentry answered 401'
+        ],
+        [
+          'a 503 for every id',
+          {
+            errors: {
+              'CMS-2': 'Sentry answered 503',
+              'CMS-3': 'Sentry answered 503'
+            },
+            fail: ['CMS-2', 'CMS-3']
+          },
+          'Sentry answered 503'
+        ],
+        [
+          'a network error',
+          {
+            errors: {
+              'CMS-2': 'Sentry could not be read',
+              'CMS-3': 'Sentry could not be read'
+            },
+            fail: ['CMS-2', 'CMS-3']
+          },
+          'Sentry could not be read'
+        ],
+        [
+          'a command that crashed',
+          { crash: true },
+          'the Sentry read command failed (rc 1)'
+        ],
+        [
+          'a usage error',
+          { usage: true },
+          'PLATFORM_SENTRY_AUTH_TOKEN not set'
+        ],
+        ['a command that timed out', { hang: true }, 'timed out after 1s']
+      ];
+
+      it.each(cases)(
+        'charges no attempt after %s, and says so once',
+        (_n, fetch, reason) => {
+          const out = triage(
+            JSON.stringify({ result: '' }),
+            'ok',
+            {
+              'CMS-2': { at: iso(90), verdict: 'retry', attempts: 2 }
+            },
+            '',
+            fetch
+          );
+          expect(existsSync(join(home, 'args'))).toBe(false);
+          // A retry goes back to what it was, a new issue is forgotten
+          expect(state()).toEqual({
+            'CMS-2': { at: expect.any(String), verdict: 'retry', attempts: 2 }
+          });
+          // The hour stays stamped
+          expect(existsSync(join(home, 'triage-ran-at'))).toBe(true);
+          expect(out).toMatch(
+            new RegExp(
+              `^record warn {2}triage: could not read Sentry for CMS-2,CMS-3: ${reason.replace(/[()]/g, '\\$&')}`,
+              'm'
+            )
+          );
+          expect(notices(out)).toHaveLength(1);
+          expect(out).toContain(
+            `notice action triage Sentry triage could not read Sentry: ${reason}`
+          );
+          expect(out).not.toContain('tok');
+          expect(read('triage-fetch-failed').trim()).toBe(reason);
+        }
+      );
+
+      it('sends no second notice for the same failure, and clears the stamp after a read', () => {
+        const fetch = { crash: true };
+        triage(JSON.stringify({ result: '' }), 'ok', undefined, '', fetch);
+        rmSync(join(home, 'out'));
+        const again = triage(
+          JSON.stringify({ result: '' }),
+          'ok',
+          undefined,
+          '',
+          fetch
+        );
+        expect(notices(again)).toHaveLength(0);
+        expect(again).toMatch(/^record warn {2}triage: could not read Sentry/m);
+        expect(existsSync(join(home, 'triage-fetch-failed'))).toBe(true);
+        // A different reason is news
+        rmSync(join(home, 'out'));
+        const other = triage(
+          JSON.stringify({ result: '' }),
+          'ok',
+          undefined,
+          '',
+          { usage: true }
+        );
+        expect(notices(other)).toHaveLength(1);
+        triage(JSON.stringify({ result: 'nothing' }));
+        expect(existsSync(join(home, 'triage-fetch-failed'))).toBe(false);
+      });
+
+      it('charges the attempt when the ids failed one by one, a 404 among them', () => {
+        triage(JSON.stringify({ result: '' }), 'ok', undefined, '', {
+          fail: ['CMS-2', 'CMS-3'],
+          errors: { 'CMS-2': 'Sentry answered 503' }
+        });
+        expect(
+          Object.values(state()).map((e) => [e.verdict, e.attempts])
+        ).toEqual([
+          ['retry', 1],
+          ['retry', 1]
+        ]);
+        expect(existsSync(join(home, 'triage-fetch-failed'))).toBe(false);
+      });
     });
 
     it('reads a verdict and ticket per issue it was given, nothing else', () => {
@@ -10230,8 +10591,8 @@ describe('run.sh triage session', () => {
         ticket: 'COD-930'
       });
       expect(next['CMS-2'].at).toEqual(expect.any(String));
-      // Given but without a line: tried, and never retried
-      expect(next['CMS-3']).toMatchObject({ verdict: 'tried' });
+      // Given but without a line: back for another attempt
+      expect(next['CMS-3']).toMatchObject({ verdict: 'retry', attempts: 1 });
       expect(next['CMS-9']).toBeUndefined();
       expect(out).toContain(
         'record triaged  triage: CMS-2 transient COD-930; untriaged CMS-3'
@@ -10275,12 +10636,49 @@ describe('run.sh triage session', () => {
       });
     });
 
-    it('keeps the issues tried after a failure or a cap', () => {
+    it('takes the attempts back on a session limit, to what they were before the run', () => {
+      triage(JSON.stringify({ result: '' }), 'limited', {
+        'CMS-2': { at: iso(90), verdict: 'retry', attempts: 2 },
+        'CMS-3': { at: iso(90), verdict: 'tried' }
+      });
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'retry',
+        attempts: 2
+      });
+      // A legacy tried is a retry that has made its one attempt
+      expect(state()['CMS-3']).toMatchObject({
+        verdict: 'retry',
+        attempts: 1
+      });
+    });
+
+    it('takes the attempts back on a limit for the issues that could not be read too', () => {
+      triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' }),
+        'limited',
+        {
+          'CMS-3': { at: iso(90), verdict: 'retry', attempts: 2 },
+          'CMS-4': { at: iso(90), verdict: 'retry', attempts: 1 }
+        },
+        '',
+        { ids: 'CMS-2,CMS-3,CMS-4', fail: ['CMS-3', 'CMS-4'] }
+      );
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'bug',
+        ticket: 'COD-930'
+      });
+      expect(state()['CMS-3']).toMatchObject({ verdict: 'retry', attempts: 2 });
+      expect(state()['CMS-4']).toMatchObject({ verdict: 'retry', attempts: 1 });
+    });
+
+    it('sends the issues back for another attempt after a failure or a cap', () => {
       for (const outcome of ['failed', 'cap']) {
-        triage(JSON.stringify({ result: '' }), outcome);
-        expect(Object.values(state()).map((e) => e.verdict)).toEqual([
-          'tried',
-          'tried'
+        triage(JSON.stringify({ result: '' }), outcome, {});
+        expect(
+          Object.values(state()).map((e) => [e.verdict, e.attempts])
+        ).toEqual([
+          ['retry', 1],
+          ['retry', 1]
         ]);
         expect(existsSync(join(home, 'triage-ran-at'))).toBe(true);
       }
@@ -10293,7 +10691,7 @@ describe('run.sh triage session', () => {
         verdict: 'bug',
         ticket: 'COD-930'
       });
-      expect(state()['CMS-3']).toMatchObject({ verdict: 'tried' });
+      expect(state()['CMS-3']).toMatchObject({ verdict: 'retry' });
       expect(out).not.toMatch(/^(record|notice) /m);
 
       rmSync(join(home, 'sentry-triage.json'));
@@ -10325,12 +10723,12 @@ describe('run.sh triage session', () => {
       expect(allowed).not.toContain('save_issue_label');
     });
 
-    it('only reads Sentry', () => {
-      const sentry = allowed.match(/"\$S"__\w+/g) ?? [];
-      expect(sentry).toContain('"$S"__get_issue_details');
-      expect(sentry.filter((t) => /__(create|update|delete)_/.test(t))).toEqual(
-        []
-      );
+    it('has no Sentry tool, the connector denied, and no credentials', () => {
+      expect(allowed).not.toMatch(/Sentry|\$S\b|sentry/);
+      expect(run).not.toMatch(/\bS=mcp__/);
+      expect(run).toContain('mcp__sentry mcp__claude_ai_Sentry ');
+      expect(run).not.toContain('PLATFORM_SENTRY');
+      expect(fn('triage_fetch')).toContain('PLATFORM_SENTRY_AUTH_TOKEN="${');
     });
 
     it('denies the secret paths', () => {
