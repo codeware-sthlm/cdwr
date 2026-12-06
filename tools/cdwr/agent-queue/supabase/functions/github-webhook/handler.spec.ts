@@ -3,6 +3,7 @@ import {
   createHandler,
   sign,
   toBuild,
+  toDeployRow,
   toNotice,
   toRow,
   verifySignature
@@ -631,16 +632,19 @@ describe('createHandler', () => {
       const res = await harness.handle(
         await post(deployEvent(run), { event: 'workflow_run' })
       );
-      const writes = harness.fetch.mock.calls.filter(([url]) =>
+      const all = harness.fetch.mock.calls.filter(([url]) =>
         url.includes('/rest/v1/')
       );
-      return { ...harness, res, writes };
+      // The deploy run row has its own tests below
+      const writes = all.filter(([url]) => !url.includes('/deploy_runs'));
+      const rows = all.filter(([url]) => url.includes('/deploy_runs'));
+      return { ...harness, res, writes, rows };
     };
 
     it('writes a failure to notices without reading the jobs', async () => {
       const { res, writes, fetch } = await deploy({ conclusion: 'failure' });
       expect(res.status).toBe(200);
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
       const [url, init] = writes[0];
       expect(url).toBe('https://x.supabase.co/rest/v1/notices?on_conflict=id');
       expect(init.method).toBe('POST');
@@ -693,7 +697,6 @@ describe('createHandler', () => {
         { jobs: 403 }
       );
       expect(res.status).toBe(200);
-      expect(await res.text()).toBe('Ignored');
       expect(writes).toHaveLength(0);
       expect(log).toHaveBeenCalledWith(
         expect.objectContaining({ event: 'notice skipped' })
@@ -717,10 +720,192 @@ describe('createHandler', () => {
       expect(writes).toHaveLength(2);
     });
 
-    it('answers 200 without writing for a cancelled run', async () => {
-      const { res, fetch } = await deploy({ conclusion: 'cancelled' });
-      expect(await res.text()).toBe('Ignored');
-      expect(fetch).not.toHaveBeenCalled();
+    it('stores a cancelled run as its deploy run only', async () => {
+      const { res, writes, rows } = await deploy({ conclusion: 'cancelled' });
+      expect(res.status).toBe(200);
+      expect(writes).toHaveLength(0);
+      expect(rows).toHaveLength(1);
+      expect(JSON.parse(String(rows[0][1].body))).toMatchObject({
+        status: 'completed',
+        conclusion: 'cancelled'
+      });
     });
+  });
+
+  describe('deploy runs', () => {
+    const requested = async (options: Parameters<typeof setup>[0] = {}) => {
+      const harness = setup(options);
+      const res = await harness.handle(
+        await post(
+          { ...deployEvent({ conclusion: null }), action: 'requested' },
+          { event: 'workflow_run' }
+        )
+      );
+      return { ...harness, res };
+    };
+
+    it('upserts a requested run on run_id, with nothing of the payload', async () => {
+      const { res, fetch } = await requested();
+      expect(res.status).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [url, init] = fetch.mock.calls[0];
+      expect(url).toBe(
+        'https://x.supabase.co/rest/v1/deploy_runs?on_conflict=run_id'
+      );
+      expect(String(init.body)).not.toContain('Secret title');
+      expect(String(init.body)).not.toContain('html_url');
+      expect(JSON.parse(String(init.body))).toEqual({
+        run_id: 9001,
+        run_attempt: 1,
+        status: 'requested',
+        conclusion: null,
+        sha: SHA,
+        branch: 'main',
+        event: 'push',
+        started_at: '2026-10-29T15:58:00.000Z',
+        updated_at: '2026-10-29T15:59:00.000Z'
+      });
+    });
+
+    it('never writes github_events for a deploy run', async () => {
+      const { fetch } = await requested();
+      expect(
+        fetch.mock.calls.some(([url]) => url.includes('/github_events'))
+      ).toBe(false);
+    });
+
+    it('answers 200 with a note when deploy_runs does not exist', async () => {
+      const harness = setup();
+      harness.fetch.mockImplementation(async () =>
+        Response.json({ code: 'PGRST205' }, { status: 404 })
+      );
+      const res = await harness.handle(
+        await post(
+          { ...deployEvent({ conclusion: null }), action: 'requested' },
+          { event: 'workflow_run' }
+        )
+      );
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain('deploy_runs table missing');
+      expect(harness.log).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'deploy run skipped' })
+      );
+    });
+
+    it('still answers 500 for any other database failure', async () => {
+      const { res } = await requested({ status: 500 });
+      expect(res.status).toBe(500);
+    });
+  });
+});
+
+describe('toDeployRow', () => {
+  const deploy = (action: string, run: Record<string, unknown> = {}) => ({
+    ...deployEvent(run),
+    action
+  });
+
+  const base = {
+    run_id: 9001,
+    run_attempt: 1,
+    sha: SHA,
+    branch: 'main',
+    event: 'push',
+    started_at: '2026-10-29T15:58:00.000Z',
+    updated_at: '2026-10-29T15:59:00.000Z'
+  };
+
+  it.each([
+    ['requested', { conclusion: null }, 'requested', null],
+    ['in_progress', { conclusion: null }, 'in_progress', null],
+    ['completed', { conclusion: 'success' }, 'completed', 'success'],
+    ['completed', { conclusion: 'failure' }, 'completed', 'failure'],
+    ['completed', { conclusion: 'cancelled' }, 'completed', 'cancelled']
+  ])('maps %s with %j', (verb, run, status, conclusion) => {
+    expect(toDeployRow('workflow_run', deploy(verb, run), AT)).toEqual({
+      ...base,
+      status,
+      conclusion
+    });
+  });
+
+  it('leaves the conclusion out until the run is completed', () => {
+    expect(
+      toDeployRow(
+        'workflow_run',
+        deploy('in_progress', { conclusion: 'success' }),
+        AT
+      )
+    ).toMatchObject({ conclusion: null });
+  });
+
+  it('carries the attempt of a re-run', () => {
+    expect(
+      toDeployRow('workflow_run', deploy('requested', { run_attempt: 2 }), AT)
+    ).toMatchObject({ run_attempt: 2 });
+  });
+
+  it('stores a preview run with its branch and event', () => {
+    expect(
+      toDeployRow(
+        'workflow_run',
+        deploy('requested', { head_branch: 'cod-1-x', event: 'pull_request' }),
+        AT
+      )
+    ).toMatchObject({ branch: 'cod-1-x', event: 'pull_request' });
+  });
+
+  it('stores a malformed sha as null', () => {
+    expect(
+      toDeployRow('workflow_run', deploy('requested', { head_sha: 'abc' }), AT)
+    ).toMatchObject({ sha: null });
+  });
+
+  it('caps the branch and the event', () => {
+    const row = toDeployRow(
+      'workflow_run',
+      deploy('requested', {
+        head_branch: 'b'.repeat(400),
+        event: 'e'.repeat(400)
+      }),
+      AT
+    );
+    expect(row?.branch).toHaveLength(255);
+    expect(row?.event).toHaveLength(255);
+  });
+
+  it('takes the times of the run, and the receive time only without updated_at', () => {
+    const row = toDeployRow(
+      'workflow_run',
+      deploy('requested', { updated_at: undefined, run_started_at: 'nope' }),
+      AT
+    );
+    expect(row).toMatchObject({
+      started_at: null,
+      updated_at: AT.toISOString()
+    });
+  });
+
+  it.each([
+    [
+      'another workflow',
+      'workflow_run',
+      deploy('requested', { path: '.github/workflows/ci.yml' })
+    ],
+    ['another event', 'check_suite', deploy('requested')],
+    ['another action', 'workflow_run', deploy('rerequested')],
+    ['no run id', 'workflow_run', deploy('requested', { id: null })]
+  ])('ignores %s', (_name, event, payload) => {
+    expect(toDeployRow(event, payload, AT)).toBeNull();
+  });
+
+  it('leaves the build of a successful main run as it was', () => {
+    expect(
+      toBuild(
+        'workflow_run',
+        deploy('completed', { conclusion: 'success' }),
+        AT
+      )
+    ).toMatchObject({ workflow: 'fly-deployment.yml', sha: SHA });
   });
 });

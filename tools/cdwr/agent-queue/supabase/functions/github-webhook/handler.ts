@@ -11,6 +11,20 @@ export type GithubEventRow = {
   updated_at: string;
 };
 
+export type DeployStatus = 'requested' | 'in_progress' | 'completed';
+
+export type DeployRunRow = {
+  run_id: number;
+  run_attempt: number;
+  status: DeployStatus;
+  conclusion: string | null;
+  sha: string | null;
+  branch: string | null;
+  event: string | null;
+  started_at: string | null;
+  updated_at: string;
+};
+
 export type BuildRow = {
   workflow: string;
   sha: string;
@@ -185,6 +199,52 @@ const workflowOf = (run: Record<string, unknown>): string | null =>
     text(run['path']) ?? ''
   )?.[1] ?? null;
 
+/** The run events stored for `fly-deployment.yml`, so a deploy shows as in motion while it runs */
+const DEPLOY_STATUSES = ['requested', 'in_progress', 'completed'] as const;
+
+const TEXT_MAX = 255;
+
+/** An ISO timestamp from a GitHub date string, or null when absent or invalid */
+const isoOf = (value: unknown): string | null => {
+  const raw = text(value);
+  if (raw === null) return null;
+  const ms = Date.parse(raw);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
+
+/**
+ * The `deploy_runs` row of a `fly-deployment.yml` run, one row per run id. Which of two
+ * events for the same run is newer is the table's trigger to decide, not the webhook's.
+ * Null for any other event or workflow.
+ */
+export const toDeployRow = (
+  event: string | null,
+  payload: Record<string, unknown>,
+  at: Date
+): DeployRunRow | null => {
+  const status = DEPLOY_STATUSES.find((name) => name === payload['action']);
+  if (event !== 'workflow_run' || !status) return null;
+  const run = isRecord(payload['workflow_run']) ? payload['workflow_run'] : {};
+  const id = number(run['id']);
+  if (workflowOf(run) !== 'fly-deployment.yml' || id === null) return null;
+
+  const sha = text(run['head_sha']);
+  const branch = text(run['head_branch']);
+  const kind = text(run['event']);
+
+  return {
+    run_id: id,
+    run_attempt: number(run['run_attempt']) ?? 1,
+    status,
+    conclusion: status === 'completed' ? text(run['conclusion']) : null,
+    sha: sha && /^[0-9a-f]{40}$/.test(sha) ? sha : null,
+    branch: branch ? branch.slice(0, TEXT_MAX) : null,
+    event: kind ? kind.slice(0, TEXT_MAX) : null,
+    started_at: isoOf(run['run_started_at']),
+    updated_at: isoOf(run['updated_at']) ?? at.toISOString()
+  };
+};
+
 /** The build row for a successful workflow run on main of a built workflow, or null for anything else */
 export const toBuild = (
   event: string | null,
@@ -318,9 +378,9 @@ export const createHandler = ({
   log = (line) => console.log(JSON.stringify(line))
 }: HandlerOptions) => {
   const upsert = async (
-    table: 'github_events' | 'builds' | 'notices',
+    table: 'github_events' | 'builds' | 'notices' | 'deploy_runs',
     key: string,
-    row: GithubEventRow | BuildRow | NoticeRow,
+    row: GithubEventRow | BuildRow | NoticeRow | DeployRunRow,
     resolution: 'merge' | 'ignore' = 'merge'
   ): Promise<Response> => {
     const url = `${(supabaseUrl ?? '').replace(/\/$/, '')}/rest/v1/${table}?on_conflict=${key}`;
@@ -333,6 +393,17 @@ export const createHandler = ({
       },
       body: JSON.stringify(row)
     });
+  };
+
+  /** Whether PostgREST answered that the table is not in its schema cache */
+  const tableMissing = async (res: Response): Promise<boolean> => {
+    if (res.status !== 404) return false;
+    try {
+      const body: unknown = await res.json();
+      return isRecord(body) && body['code'] === 'PGRST205';
+    } catch {
+      return false;
+    }
   };
 
   /** Whether the run's build job succeeded, or null when GitHub could not be read */
@@ -399,6 +470,7 @@ export const createHandler = ({
     const build = toBuild(event, payload, at);
     const notice = toNotice(event, payload, at);
     const row = toRow(event, payload, at);
+    const deploy = toDeployRow(event, payload, at);
 
     // Each write is idempotent, so a failed one answers 500: the delivery shows as failed
     // in the webhook settings and can be redelivered by hand
@@ -415,6 +487,24 @@ export const createHandler = ({
       writes.push({
         write: () => upsert('github_events', 'subject', row),
         stored: { event: 'stored', action: row.action, subject: row.subject }
+      });
+    let deployTableMissing = false;
+    if (deploy)
+      writes.push({
+        // A missing table must not fail the delivery: GitHub retries nothing, and the
+        // desk falls back on its guess until the table exists
+        write: async () => {
+          const res = await upsert('deploy_runs', 'run_id', deploy);
+          if (res.ok || !(await tableMissing(res))) return res;
+          deployTableMissing = true;
+          log({ event: 'deploy run skipped', reason: 'no deploy_runs table' });
+          return new Response(null, { status: 200 });
+        },
+        stored: {
+          event: 'stored',
+          status: deploy.status,
+          run: deploy.run_id
+        }
       });
     if (notice) {
       const built =
@@ -450,6 +540,10 @@ export const createHandler = ({
         failed = true;
       }
     });
-    return failed ? reply(500, 'Write failed') : reply(200, 'Stored');
+    if (failed) return reply(500, 'Write failed');
+    return reply(
+      200,
+      deployTableMissing ? 'Stored, deploy_runs table missing' : 'Stored'
+    );
   };
 };
