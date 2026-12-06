@@ -447,6 +447,8 @@ export const dropCommandStates = (
 /** Where a tenant's restart, rollback or gate command stands; a gate carries the `action` of its newest row */
 export type PlatformCommandState = PrCommandState & {
   action?: 'open' | 'close';
+  /** When a pending command was asked for, in ms */
+  since?: number;
 };
 
 const isPlatformKind = (value: string): value is PlatformCommandKind =>
@@ -494,7 +496,11 @@ export const platformCommandStates = (
           : {};
     if (row.status === 'pending') {
       if (age <= PENDING_MAX_MS)
-        states.set(key, { state: 'pending', ...extra });
+        states.set(key, {
+          state: 'pending',
+          since: Date.parse(row.at),
+          ...extra
+        });
     } else if (row.status === 'refused') {
       if (age <= REFUSED_SHOW_MS)
         states.set(key, {

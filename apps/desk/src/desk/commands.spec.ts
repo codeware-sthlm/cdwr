@@ -566,7 +566,7 @@ describe('platformCommandStates', () => {
     const rows = [row(1, 'restart', 'pending', restart)];
     expect(
       platformCommandStates(rows, NOW).get('restart cdwr-cms-acme')
-    ).toEqual({ state: 'pending' });
+    ).toEqual({ state: 'pending', since: Date.parse(AT) });
     expect(platformCommandStates(rows, NOW + PENDING_MAX_MS + 1000).size).toBe(
       0
     );
@@ -616,8 +616,9 @@ describe('platformCommandStates', () => {
       ],
       NOW
     );
-    expect(states.get('restart cdwr-cms-acme')).toEqual({ state: 'pending' });
-    expect(states.get('restart cdwr-cms-zed')).toEqual({ state: 'pending' });
+    const pending = { state: 'pending', since: Date.parse(AT) };
+    expect(states.get('restart cdwr-cms-acme')).toEqual(pending);
+    expect(states.get('restart cdwr-cms-zed')).toEqual(pending);
   });
 
   it('keeps a rollback apart from a restart of the same app', () => {
@@ -639,14 +640,13 @@ describe('platformCommandStates', () => {
     expect(platformCommandKey('rollback', 'cdwr-cms-acme')).toBe(
       'rollback cdwr-cms-acme'
     );
-    expect(states.get('restart cdwr-cms-acme')).toEqual({ state: 'pending' });
+    const pending = { state: 'pending', since: Date.parse(AT) };
+    expect(states.get('restart cdwr-cms-acme')).toEqual(pending);
     expect(states.get('rollback cdwr-cms-acme')).toEqual({
       state: 'refused',
       note: 'no previous release'
     });
-    expect(states.get('rollback cdwr-headless-acme')).toEqual({
-      state: 'pending'
-    });
+    expect(states.get('rollback cdwr-headless-acme')).toEqual(pending);
   });
 
   it('ignores other kinds and rows without an app or tenant', () => {
