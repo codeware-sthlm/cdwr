@@ -1,12 +1,13 @@
 import {
   SHARED_KEY,
   type TenantRow,
-  parseTenantRow
+  type TenantStatus,
+  parseTenantRow,
+  statusOf
 } from '@codeware/shared/util/platform-problems';
 import {
   type Problem,
-  allProblems,
-  problemsOf
+  allProblems
 } from '@codeware/shared/util/platform-problems';
 import {
   DB_CONNECTIONS_WARN_SHARE,
@@ -19,13 +20,17 @@ import type { TenantsPayload } from '../supabase';
 
 // What a tenant's row says: its status, and the state of the view as a whole. Pure; the page draws it.
 
-export { DB_CONNECTIONS_WARN_SHARE, certPending, certReady, connectionsWarnAt };
+export {
+  DB_CONNECTIONS_WARN_SHARE,
+  certPending,
+  certReady,
+  connectionsWarnAt,
+  statusOf,
+  type TenantStatus
+};
 
 /** The rows are stale once the newest was written longer ago than this, in minutes; the NUC writes every 10 */
 export const TENANTS_STALE_MIN = 30;
-
-/** `down` when an app's health check fails, `warn` when something is behind or not ready, `off` when the tenant has no deploy switch on, else `ok` */
-export type TenantStatus = 'ok' | 'warn' | 'down' | 'off';
 
 /** The worse of two statuses; an `off` tenant is switched off on purpose, so it ranks below `ok` */
 const RANK: Record<TenantStatus, number> = { off: 0, ok: 1, warn: 2, down: 3 };
@@ -39,24 +44,6 @@ export const isBehind = (sha: string | null, main: string | null): boolean =>
   main !== null &&
   !sha.startsWith(main) &&
   !main.startsWith(sha);
-
-/** `down` and `warn` come from the row's problems; `main` is no longer compared, the apps' `behind` says it */
-export const statusOf = (
-  row: TenantRow,
-  now: number = Date.now()
-): TenantStatus => {
-  const found = problemsOf(row, null, now);
-  if (found.some((p) => p.severity === 'down')) return 'down';
-  if (found.length) return 'warn';
-  // A switch that was not read says nothing: the tenant is not off for it
-  if (
-    row.key !== SHARED_KEY &&
-    !row.errors['switches'] &&
-    !row.switches.some((s) => s.flag === 'on')
-  )
-    return 'off';
-  return 'ok';
-};
 
 export type TenantEntry = { row: TenantRow; status: TenantStatus };
 

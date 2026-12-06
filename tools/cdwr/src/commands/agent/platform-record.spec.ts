@@ -95,11 +95,20 @@ const deployed = ok({
 describe('agent platform-record', () => {
   let ui: ReturnType<typeof fakeUi>;
   const fetchMock = vi.fn<typeof fetch>();
+  // The read of the stored rows answers `stored`; every write goes to `write`
+  let stored: unknown[] = [];
+  const answer = (write: (init?: RequestInit) => Response) =>
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'GET' ? Response.json(stored) : write(init)
+    );
+  // The calls that write, in order; the read of the stored rows is not one
+  const sent = () => fetchMock.mock.calls.filter((c) => c[1]?.method !== 'GET');
 
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
-    fetchMock.mockResolvedValue(new Response(null, { status: 201 }));
+    stored = [];
+    answer(() => new Response(null, { status: 201 }));
     collect.readDatabase.mockReset().mockResolvedValue(database);
     collect.readFly.mockReset().mockResolvedValue(ok([]));
     collect.readSwitches.mockReset().mockResolvedValue(ok([]));
@@ -173,7 +182,7 @@ describe('agent platform-record', () => {
   it('records the connections against the usable limit, and keeps the peak once sent', async () => {
     const { exit } = await record(['--yes', '--json'], env);
     expect(exit).toBe(EXIT.ok);
-    const rows = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as {
       key: string;
       db: Record<string, unknown>;
     }[];
@@ -190,6 +199,136 @@ describe('agent platform-record', () => {
       env,
       expect.objectContaining({ connections: 30, sessionsOpened: 1040 })
     );
+  });
+
+  const upserted = () =>
+    JSON.parse(String(sent()[0]?.[1]?.body)) as {
+      key: string;
+      changed_at?: {
+        status: string;
+        value: string;
+        problems: Record<string, string>;
+      };
+    }[];
+
+  it('writes changed_at on every row', async () => {
+    await record(['--yes', '--json'], env);
+    const rows = upserted();
+    expect(rows.map((r) => r.key).sort()).toEqual(['_shared', 'acme']);
+    for (const r of rows) {
+      expect(Date.parse(r.changed_at?.status ?? '')).not.toBeNaN();
+    }
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('GET');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      'tenant_state?select=key,changed_at'
+    );
+  });
+
+  it('carries a time forward from the stored row', async () => {
+    stored = [
+      {
+        key: 'acme',
+        changed_at: {
+          status: '2026-01-01T00:00:00.000Z',
+          value: 'off',
+          problems: {}
+        }
+      }
+    ];
+    await record(['--yes', '--json'], env);
+    // No switch on in this fixture, so acme is `off` as the stored row says
+    expect(upserted().find((r) => r.key === 'acme')?.changed_at?.status).toBe(
+      '2026-01-01T00:00:00.000Z'
+    );
+  });
+
+  it('keeps the times of a row whose source failed', async () => {
+    stored = [
+      {
+        key: 'acme',
+        changed_at: {
+          status: '2026-01-01T00:00:00.000Z',
+          value: 'down',
+          problems: { 'acme:down:cdwr-cms-acme': '2026-01-01T00:00:00.000Z' }
+        }
+      }
+    ];
+    collect.readFly.mockResolvedValue(failed('fly offline'));
+    await record(['--yes', '--json'], env);
+    expect(upserted().find((r) => r.key === 'acme')?.changed_at).toEqual({
+      status: '2026-01-01T00:00:00.000Z',
+      value: 'down',
+      problems: { 'acme:down:cdwr-cms-acme': '2026-01-01T00:00:00.000Z' }
+    });
+  });
+
+  it('warns and stamps the run when the stored rows cannot be read, never failing the run', async () => {
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'GET'
+        ? new Response('no', { status: 500 })
+        : new Response(null, { status: 201 })
+    );
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    expect(
+      ui.printed.warn.filter((w) => w.includes('changed_at not carried'))
+    ).toHaveLength(1);
+    expect(upserted().every((r) => r.changed_at !== undefined)).toBe(true);
+  });
+
+  it('retries once without changed_at when the column is missing, and warns', async () => {
+    let first = true;
+    answer(() => {
+      if (!first) return new Response(null, { status: 201 });
+      first = false;
+      return Response.json(
+        {
+          code: 'PGRST204',
+          message: "Could not find the 'changed_at' column of 'tenant_state'"
+        },
+        { status: 400 }
+      );
+    });
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    expect(sent().map((c) => c[1]?.method)).toEqual(['POST', 'POST', 'DELETE']);
+    const [, retry] = sent()[1] ?? [];
+    expect(String(retry?.body)).not.toContain('changed_at');
+    expect(String(sent()[0]?.[1]?.body)).toContain('changed_at');
+    expect(
+      ui.printed.warn.some((w) => w.includes('no changed_at column'))
+    ).toBe(true);
+  });
+
+  it('fails when the retry is refused too', async () => {
+    answer(() => Response.json({ message: 'changed_at' }, { status: 400 }));
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.failed);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('does not retry for another refusal', async () => {
+    answer(() => new Response('no', { status: 400 }));
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.failed);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('records a failed tenants read on the shared row only', async () => {
+    collect.readDatabase.mockResolvedValue(failed('psql failed'));
+    stored = [
+      {
+        key: 'acme',
+        changed_at: { status: '2026-01-01T00:00:00.000Z', problems: {} }
+      }
+    ];
+    await record(['--yes', '--json'], env);
+    expect(upserted().map((r) => r.key)).toEqual(['_shared']);
+  });
+
+  it('reads nothing on a dry run', async () => {
+    await record(['--dry-run'], env);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('keeps the last peak when the database was not read', async () => {
@@ -210,7 +349,7 @@ describe('agent platform-record', () => {
       env,
       expect.objectContaining({ connections: null, sessionsOpened: 1040 })
     );
-    const rows = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as {
       key: string;
       db: Record<string, unknown>;
       errors: Record<string, string>;
@@ -229,11 +368,8 @@ describe('agent platform-record', () => {
   it('upserts the tenant rows and the shared row, then deletes the vanished', async () => {
     const { exit } = await record(['--yes', '--json'], env);
     expect(exit).toBe(EXIT.ok);
-    expect(fetchMock.mock.calls.map((c) => c[1]?.method)).toEqual([
-      'POST',
-      'DELETE'
-    ]);
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(sent().map((c) => c[1]?.method)).toEqual(['POST', 'DELETE']);
+    const [url, init] = sent()[0] ?? [];
     expect(url).toBe(`${URL}/rest/v1/tenant_state?on_conflict=key`);
     expect(init?.headers).toMatchObject({
       apikey: KEY,
@@ -242,7 +378,7 @@ describe('agent platform-record', () => {
     expect(init?.headers).not.toHaveProperty('Authorization');
     const rows = JSON.parse(String(init?.body)) as { key: string }[];
     expect(rows.map((r) => r.key)).toEqual(['acme', '_shared']);
-    const [delUrl] = fetchMock.mock.calls[1] ?? [];
+    const [delUrl] = sent()[1] ?? [];
     expect(decodeURIComponent(String(delUrl))).toBe(
       `${URL}/rest/v1/tenant_state?key=not.in.("acme","_shared")`
     );
@@ -253,8 +389,8 @@ describe('agent platform-record', () => {
     collect.readDatabase.mockResolvedValue(failed('psql failed'));
     const { exit } = await record(['--yes', '--json'], env);
     expect(exit).toBe(EXIT.ok);
-    expect(fetchMock.mock.calls.map((c) => c[1]?.method)).toEqual(['POST']);
-    const rows = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+    expect(sent().map((c) => c[1]?.method)).toEqual(['POST']);
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as {
       key: string;
       errors: Record<string, string>;
     }[];
@@ -299,7 +435,7 @@ describe('agent platform-record', () => {
     expect(collect.readReleases).toHaveBeenCalledWith('/ws/codeware', {
       cms: [stale]
     });
-    const rows = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as {
       key: string;
       apps: { behind: boolean | null }[];
       deploy: { sha?: string };
@@ -394,9 +530,11 @@ describe('agent platform-record', () => {
 
     it('still sends the notices when the prune fails, then fails the command', async () => {
       collect.readPlatformAlerts.mockReturnValue(pendingDown);
-      fetchMock
-        .mockResolvedValueOnce(new Response(null, { status: 201 }))
-        .mockResolvedValueOnce(new Response('no', { status: 500 }));
+      answer((init) =>
+        init?.method === 'DELETE'
+          ? new Response('no', { status: 500 })
+          : new Response(null, { status: 201 })
+      );
       const { exit } = await record(['--yes', '--json'], withHome);
       expect(collect.sendNotice).toHaveBeenCalledTimes(1);
       expect(collect.writePlatformAlerts).toHaveBeenLastCalledWith(
@@ -407,7 +545,7 @@ describe('agent platform-record', () => {
     });
 
     it('sends and writes nothing when the upsert fails', async () => {
-      fetchMock.mockResolvedValue(new Response('no', { status: 500 }));
+      answer(() => new Response('no', { status: 500 }));
       const { exit } = await record(['--yes', '--json'], withHome);
       expect(exit).not.toBe(EXIT.ok);
       expect(collect.sendNotice).not.toHaveBeenCalled();
@@ -432,11 +570,11 @@ describe('agent platform-record', () => {
   });
 
   it('fails, without printing the key, when Supabase refuses', async () => {
-    fetchMock.mockResolvedValue(new Response('nope', { status: 401 }));
+    answer(() => new Response('nope', { status: 401 }));
     const { exit } = await record(['--yes'], env);
     expect(exit).toBe(EXIT.failed);
     expect(JSON.stringify(ui.printed)).not.toContain(KEY);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sent()).toHaveLength(1);
     expect(collect.writeDbPeak).not.toHaveBeenCalled();
   });
 });
