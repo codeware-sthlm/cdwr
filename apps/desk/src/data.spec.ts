@@ -383,6 +383,18 @@ describe('createAdapter', () => {
     expect(supabase.read).toHaveBeenCalledTimes(1);
   });
 
+  it('rereads a watched guard every 5 minutes while Realtime is healthy, since its record ages', async () => {
+    const { adapter, supabase, fireStatus } = setup();
+    fireStatus(true);
+    adapter.watchTool('Supabase', 'guard', {}, () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(supabase.readGuard).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(300000);
+    expect(supabase.readGuard).toHaveBeenCalledTimes(2);
+    expect(supabase.read).toHaveBeenCalledTimes(0);
+  });
+
   it('refetches Supabase when the subscription fires', async () => {
     const { adapter, linear, supabase, fireChange } = setup();
     watchOpen(adapter);
