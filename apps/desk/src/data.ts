@@ -541,7 +541,8 @@ export const createAdapter = ({
     });
   };
 
-  // Realtime refetches on its own while healthy; the timer covers only the gaps.
+  // Realtime refetches on its own while healthy; the timer covers only the gaps. The guard is read
+  // on every tick anyway, since its 30-day record ages without any row changing.
   let subscribed = false;
   let backoffStep = 0;
   let backoffTimer: ReturnType<typeof setTimeout> | undefined;
@@ -549,6 +550,7 @@ export const createAdapter = ({
   const timer = setInterval(() => {
     refreshLinear();
     if (!subscribed) refreshSupabase();
+    else refreshGuard();
   }, REFRESH_MS);
   stopFns.push(() => clearInterval(timer));
   stopFns.push(() => clearTimeout(backoffTimer));
