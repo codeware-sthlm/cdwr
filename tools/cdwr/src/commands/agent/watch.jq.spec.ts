@@ -11171,3 +11171,173 @@ describe('requests', () => {
     });
   });
 });
+
+describe('pr_areas', () => {
+  it.each([
+    [['.claude/skills/x/SKILL.md'], ['skills']],
+    [
+      ['apps/cms/src/a.ts', 'apps/desk/b.ts'],
+      ['desk', 'cms']
+    ],
+    [['tools/cdwr/src/commands/agent/x.ts'], ['queue']],
+    [['README.md'], ['other']],
+    [[], ['other']]
+  ])('%j -> %j', (files, areas) => {
+    expect(run(`pr_areas(${JSON.stringify(files)})`, null)).toEqual(areas);
+  });
+
+  it('adds no other for a file outside every area next to one inside', () => {
+    expect(run('pr_areas(["README.md", "apps/desk/a.ts"])')).toEqual(['desk']);
+  });
+});
+
+describe('pr_files', () => {
+  it('lists the paths', () => {
+    expect(
+      run('pr_files', {
+        files: {
+          pageInfo: { hasNextPage: false },
+          nodes: [{ path: 'a.ts' }, { path: 'b/c.ts' }]
+        }
+      })
+    ).toEqual(['a.ts', 'b/c.ts']);
+  });
+
+  it('is null when GitHub has a next page', () => {
+    expect(
+      run('pr_files', {
+        files: { pageInfo: { hasNextPage: true }, nodes: [{ path: 'a.ts' }] }
+      })
+    ).toBeNull();
+  });
+});
+
+describe('copilot_opened', () => {
+  const thread = (id: string, opener: string, replier?: string) => ({
+    id,
+    opener: { nodes: [{ author: { login: opener } }] },
+    comments: {
+      nodes: [
+        { author: { login: opener } },
+        ...(replier ? [{ author: { login: replier } }] : [])
+      ]
+    }
+  });
+
+  it('counts the threads Copilot opened only', () => {
+    expect(
+      run('copilot_opened', {
+        reviewThreads: {
+          nodes: [
+            thread('T1', 'copilot-pull-request-reviewer'),
+            thread('T2', 'hakan', 'copilot-pull-request-reviewer'),
+            thread('T3', 'someone')
+          ]
+        }
+      })
+    ).toEqual(['T1']);
+  });
+
+  it('is empty without threads', () => {
+    expect(run('copilot_opened', {})).toEqual([]);
+  });
+});
+
+describe('step area events', () => {
+  const step = (over: Record<string, unknown>) =>
+    run('step', {
+      id: 'COD-9',
+      pr: 5,
+      now: { state: 'merged', removedAt: null, removedReason: null },
+      prev: { pr: 5, state: 'open', removedAt: null },
+      handoffs: [],
+      at: '2026-05-01T00:00:00Z',
+      ...over
+    }) as {
+      entry: Record<string, unknown>;
+      area: Array<Record<string, unknown>>;
+    };
+
+  it('a merge with files stores the areas and sends merge and copilot events', () => {
+    const r = step({
+      files: ['apps/cms/a.ts'],
+      copilotOpened: ['T1']
+    });
+    expect(r.entry['areas']).toEqual(['cms']);
+    expect(r.area).toEqual([
+      {
+        event_id: 'merge:COD-9:5',
+        kind: 'merge',
+        ticket: 'COD-9',
+        pr: 5,
+        areas: ['cms'],
+        detail: { self: false },
+        at: '2026-05-01T00:00:00Z'
+      },
+      {
+        event_id: 'copilot:T1',
+        kind: 'copilot',
+        ticket: 'COD-9',
+        pr: 5,
+        areas: ['cms'],
+        detail: { thread: 'T1' },
+        at: '2026-05-01T00:00:00Z'
+      }
+    ]);
+  });
+
+  it('the events are at the merge time', () => {
+    const r = step({
+      now: {
+        state: 'merged',
+        removedAt: null,
+        removedReason: null,
+        mergedAt: '2026-04-30T12:00:00Z'
+      },
+      files: ['apps/cms/a.ts'],
+      copilotOpened: ['T1']
+    });
+    expect(r.area.map((e) => e['at'])).toEqual([
+      '2026-04-30T12:00:00Z',
+      '2026-04-30T12:00:00Z'
+    ]);
+  });
+
+  it('the watch merge is self', () => {
+    const r = step({
+      files: ['README.md'],
+      prev: {
+        pr: 5,
+        state: 'queued',
+        removedAt: null,
+        autoMerge: { tries: 1, held: null }
+      }
+    });
+    expect(r.area[0]?.['detail']).toEqual({ self: true });
+    expect(r.area[0]?.['areas']).toEqual(['other']);
+  });
+
+  it('a merge without files has no areas yet', () => {
+    const r = step({ files: null });
+    expect(r.entry['areas']).toBeUndefined();
+    expect(r.area).toEqual([]);
+  });
+
+  it('a later tick with files sends the events once', () => {
+    const first = step({ files: null });
+    const second = step({ files: ['apps/desk/a.ts'], prev: first.entry });
+    expect(second.area).toHaveLength(1);
+    const third = step({ files: ['apps/desk/a.ts'], prev: second.entry });
+    expect(third.area).toEqual([]);
+    expect(third.entry['areas']).toEqual(['desk']);
+  });
+
+  it('an open PR has no areas', () => {
+    const r = step({
+      now: { state: 'open', removedAt: null, removedReason: null },
+      files: ['apps/cms/a.ts']
+    });
+    expect(r.entry['areas']).toBeUndefined();
+    expect(r.area).toEqual([]);
+  });
+});
