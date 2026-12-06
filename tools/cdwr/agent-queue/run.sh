@@ -1147,6 +1147,16 @@ activity_warn() {
   date +%s > "$stamp"
   record warn "" "activity: $1"
 }
+# The area read's own warn, with its own hourly stamp
+area_warn() {
+  local stamp="$HOME_DIR/area-warned-at" last
+  note "warn: area history: $1"
+  last="$(cat "$stamp" 2>/dev/null)"
+  [[ "$last" == <-> ]] || last=0
+  (( $(date +%s) - last > 3600 )) || return 0
+  date +%s > "$stamp"
+  record warn "" "area history: $1"
+}
 record_activity() {
   $check && return 0
   telemetry_on || return 0
@@ -1182,6 +1192,61 @@ record_activity() {
   [[ "$rows_json" == "[]" ]] && return 0
   # Duplicates are ignored. Never waited for.
   ( supabase_upsert activity event_id "$rows_json" merge ) &!
+  return 0
+}
+
+# Reopens and cancels for the area record, from the history of every Codeware ticket touched in the
+# last 7 days, made by `cdwr agent area-events`. The ticket must have had an agent: label, which the
+# CLI checks. Event ids are stable, so a repeated read is ignored by the table.
+read -r -d '' AREA_HISTORY_QUERY <<'GQL' || true
+query($after: String) {
+  issues(first: 25, after: $after, filter: {
+    team: { key: { eq: "COD" } }
+    updatedAt: { gt: "-P7D" }
+  }) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      identifier
+      history(first: 100) {
+        nodes {
+          id createdAt actor { id name app } botActor { name type }
+          fromState { name type } toState { name type }
+          addedLabels { name }
+        }
+      }
+      labels { nodes { name } }
+    }
+  }
+}
+GQL
+record_area_history() {
+  $check && return 0
+  telemetry_on || return 0
+  setopt local_options no_err_exit
+  local pages="$HOME_DIR/area-history-pages.jsonl" stamp="$HOME_DIR/area-history-read-at"
+  local resp after=null page out rows_json last row
+  # At most one read per 10 min, woken or not
+  last="$(cat "$stamp" 2>/dev/null)"
+  [[ "$last" == <-> ]] || last=0
+  (( $(date +%s) - last >= 600 )) || return 0
+  : > "$pages"
+  for page in {1..8}; do
+    resp="$(linear "$AREA_HISTORY_QUERY" "$(jq -nc --argjson a "$after" '{after: $a}')")"
+    if ! jq -e '.data.issues.nodes' >/dev/null <<<"$resp" 2>/dev/null; then
+      area_warn "Linear error $(jq -c '.errors[0].message' <<<"$resp" 2>/dev/null)"; return 0
+    fi
+    jq -c '.data.issues.nodes' <<<"$resp" >> "$pages"
+    [[ "$(jq -r '.data.issues.pageInfo.hasNextPage' <<<"$resp")" == true ]] || break
+    after="$(jq -c '.data.issues.pageInfo.endCursor' <<<"$resp")"
+    (( page == 8 )) && note "warn: area history: more than 8 pages of tickets, the rest left out"
+  done
+  resp="$(jq -cs '{data: {issues: {nodes: add}}}' "$pages")"
+  out="$(cd "$REPO" && node tools/cdwr/bin/cdwr.mjs agent area-events --tickets "$AREA_TICKETS" --json 2>/dev/null <<<"$resp")"
+  rows_json="$(jq -ce '.result.rows' <<<"$out" 2>/dev/null)" || { area_warn "cdwr agent area-events failed"; return 0; }
+  date +%s > "$stamp"
+  jq -c '.[]' <<<"$rows_json" | while IFS= read -r row; do
+    area_event "$row"
+  done
   return 0
 }
 
@@ -1358,6 +1423,7 @@ on_exit() {
   # Activity first: its warn row belongs in this run's history
   record_usage
   record_activity
+  record_area_history
   own_self_deploy
   own_send
   area_send

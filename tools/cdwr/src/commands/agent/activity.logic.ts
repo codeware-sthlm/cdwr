@@ -1,6 +1,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type Named = { name?: string | null } | null | undefined;
+export type Named =
+  { name?: string | null; type?: string | null } | null | undefined;
 
 /** A Linear user; `app` is true for an app user such as the queue's own */
 export type Person =
@@ -37,6 +38,7 @@ export interface CommentNode {
 export interface IssueNode {
   identifier: string;
   history?: { nodes?: HistoryNode[] | null } | null;
+  labels?: { nodes?: Named[] | null } | null;
   comments?: { nodes?: CommentNode[] | null } | null;
 }
 
@@ -219,6 +221,88 @@ export const activityRows = (events: ActivityEvent[]): ActivityRow[] => {
   }
   return [...byId.values()];
 };
+
+export const AREA_KINDS = ['reopen', 'cancel'] as const;
+
+/** One row of the telemetry `area_events` table, as the queue's `area_event` takes it */
+export interface AreaEventRow {
+  event_id: string;
+  kind: (typeof AREA_KINDS)[number];
+  at: string;
+  ticket: string;
+  pr: number | null;
+  areas: string[];
+  detail: { history: string };
+}
+
+/** A ticket's merged PR and areas, one entry of the queue's area-tickets.json */
+export interface AreaTicket {
+  pr: number | null;
+  areas: string[];
+  at?: string;
+}
+
+/** A person made it: not the agent app user, another app or a bot */
+const byPerson = (node: HistoryNode): boolean =>
+  node.actor != null &&
+  node.actor.app !== true &&
+  !node.botActor &&
+  actorOf(node) !== 'agent';
+
+const AREA_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * A reopen (a person moving a done ticket to a status that is neither done nor
+ * canceled) or a cancel (a person moving a ticket to Canceled, not Duplicate) in the
+ * last 7 days, on a ticket that ever had an `agent:` label: in its history, now, or a
+ * merged agent PR in `areasByTicket`. The ids are stable, so a repeated read sends
+ * nothing new.
+ */
+export const areaHistoryEvents = (
+  response: LinearActivityResponse,
+  areasByTicket: Record<string, AreaTicket>,
+  now: number
+): AreaEventRow[] =>
+  (response.data?.issues?.nodes ?? []).flatMap((issue) => {
+    const nodes = issue.history?.nodes ?? [];
+    const known = areasByTicket[issue.identifier];
+    const hadAgent =
+      known !== undefined ||
+      names(issue.labels?.nodes).some((name) => name.startsWith('agent:')) ||
+      nodes.some((n) =>
+        names(n.addedLabels).some((name) => name.startsWith('agent:'))
+      );
+    if (!hadAgent) return [];
+    return nodes.flatMap((node): AreaEventRow[] => {
+      if (!node.id || Date.parse(node.createdAt) < now - AREA_WINDOW_MS) {
+        return [];
+      }
+      const kind: AreaEventRow['kind'] | undefined =
+        node.fromState?.type === 'completed' &&
+        node.toState &&
+        node.toState.type !== 'completed' &&
+        node.toState.type !== 'canceled' &&
+        byPerson(node)
+          ? 'reopen'
+          : node.toState?.type === 'canceled' &&
+              node.toState.name === 'Canceled' &&
+              byPerson(node)
+            ? 'cancel'
+            : undefined;
+      if (!kind) return [];
+      return [
+        {
+          event_id: `${kind}:${node.id}`,
+          kind,
+          at: node.createdAt,
+          ticket: issue.identifier,
+          pr: known?.pr ?? null,
+          areas: known?.areas.length ? known.areas : ['other'],
+          detail: { history: node.id }
+        }
+      ];
+    });
+  });
 
 /** `1 event`, `2 events` */
 export const plural = (n: number, noun: string): string =>

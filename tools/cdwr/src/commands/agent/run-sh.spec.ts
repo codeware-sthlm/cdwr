@@ -411,6 +411,23 @@ describe('run.sh', () => {
     );
   });
 
+  it('reads the area history right after the activity', () => {
+    const exit = SCRIPT.slice(SCRIPT.indexOf('on_exit() {'));
+    const at = (call: string) => exit.indexOf(`  ${call}\n`);
+    expect(at('record_area_history')).toBeGreaterThan(at('record_activity'));
+    expect(at('record_area_history')).toBeLessThan(at('own_self_deploy'));
+  });
+
+  it('asks Linear for the states and labels a reopen or cancel needs', () => {
+    const query = SCRIPT.slice(
+      SCRIPT.indexOf("read -r -d '' AREA_HISTORY_QUERY"),
+      SCRIPT.indexOf('record_area_history() {')
+    );
+    expect(query).toContain('fromState { name type }');
+    expect(query).toContain('toState { name type }');
+    expect(query).toContain('addedLabels { name }');
+  });
+
   // The own events keep what the activity row says about the run apart from them
   it('keeps and sends the own events after the activity and before the queue state', () => {
     const exit = SCRIPT.slice(SCRIPT.indexOf('on_exit() {'));
