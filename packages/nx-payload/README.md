@@ -358,12 +358,21 @@ See [`create-nx-payload`](https://github.com/codeware-sthlm/cdwr/tree/main/packa
 
 ## Versions Compatibility
 
-The Nx column is the supported range. Plugin 4.x is tested on Nx 23 only. Nx 22 and 24 are in range, but not tested.
+<!--
+Maintainers: one row per plugin major, newest first.
+The PR with a `BREAKING CHANGE:` footer, in nx-payload or create-nx-payload (one fixed release group), adds the row for the next major, published major + 1. The release derives the version from the commits after the PR, so no PR sees its own version.
+Minor and patch releases add no row. A non-breaking change to a peer range edits the top row in place.
+The notes name no plugin version.
+readme-compatibility.spec.ts checks the top row against package.json and the notes against src/utils/versions.ts.
+-->
 
-Plugin 4.x installs Payload 3.90.2 and, when the workspace has no Next.js, Next.js `^16.3.6`. The table lists the peer ranges, not every working combination: Next.js 16 needs Payload 3.90 or later, and Next.js 15.5 is not supported. See [Next.js Version](#nextjs-version).
+The Nx column is the supported range. The plugin is tested on Nx 23 only. Nx 22 and 24 are in range, but not tested.
+
+The plugin installs Payload 3.90.2 and, when the workspace has no Next.js, Next.js `^16.3.6`. The table lists the peer ranges, not every working combination: Next.js 16 needs Payload 3.90 or later, and Next.js 15.5 is not supported. See [Next.js Version](#nextjs-version).
 
 | Plugin    | Nx                                               | Payload          | React     | Next.js            |
 | --------- | ------------------------------------------------ | ---------------- | --------- | ------------------ |
+| `^5.0.0`  | `^22.0.0 \|\| ^23.0.0 \|\| ^24.0.0`              | `>=3.0.0 <4.0.0` | `^19.0.0` | `>=15.0.0 <17.0.0` |
 | `^4.0.0`  | `^22.0.0 \|\| ^23.0.0 \|\| ^24.0.0`              | `>=3.0.0 <4.0.0` | `^19.0.0` | `>=15.0.0 <17.0.0` |
 | `^3.0.0`  | `^20.4.2 \|\| ^21.0.0 \|\| ^22.0.0 \|\| ^23.0.0` | `>=3.0.0 <4.0.0` | `^19.0.0` | `>=15.0.0 <17.0.0` |
 | `^2.2.1`  | `22.x`                                           | `3.84.1`         | `^19.0.0` | `^15.0.0`          |
