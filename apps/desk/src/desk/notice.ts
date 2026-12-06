@@ -18,6 +18,7 @@ const SUPABASE_ERRORS: readonly string[] = [
   'planUsage',
   'usageHours',
   'githubEvents',
+  'deployRuns',
   'sessions',
   'deskCommands',
   'snoozes',

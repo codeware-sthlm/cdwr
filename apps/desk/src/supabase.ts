@@ -35,6 +35,7 @@ export type ActivityRow = Tables['activity']['Row'];
 export type IssueEventRow = Tables['issue_events']['Row'];
 export type HostMetricRow = Tables['host_metrics']['Row'];
 export type BuildRow = Tables['builds']['Row'];
+export type DeployRunRow = Tables['deploy_runs']['Row'];
 export type PlanUsageRow = Tables['plan_usage']['Row'];
 export type UsageHourRow = Tables['usage_hours']['Row'];
 export type GithubEventRow = Tables['github_events']['Row'];
@@ -94,6 +95,7 @@ const WINDOW_DAYS = 30;
 const RUNS_LIMIT = 500;
 const ACTIVITY_LIMIT = 300;
 export const GITHUB_EVENTS_LIMIT = 200;
+export const DEPLOY_RUNS_LIMIT = 20;
 const DEBOUNCE_MS = 500;
 const PAGE_SIZE = 1000;
 /** The newest applied abandons read past the 24 h window */
@@ -184,6 +186,8 @@ export type Payloads = QueuePayloads & {
   usageHours: UsageHourRow[];
   /** The newest 200 GitHub events, newest first */
   githubEvents: GithubEventRow[];
+  /** Null when the table does not exist (yet) */
+  deployRuns: DeployRunRow[] | null;
   /** The sessions seen in the last 24 hours, newest first */
   sessions: SessionRow[];
   /** The desk commands of the last 24 hours, oldest first */
@@ -716,6 +720,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       )
     );
 
+  // The table is applied by hand after merge: a missing one reads as null, which the desk does not take for "no deploy"
+  const readDeployRuns = (): Promise<DeployRunRow[] | null> =>
+    attempt(async () => {
+      const result = await client
+        .from('deploy_runs')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .limit(DEPLOY_RUNS_LIMIT);
+      return result.error && MISSING_TABLE.includes(result.error.code ?? '')
+        ? null
+        : settle(result);
+    });
+
   // The table is never pruned, so only the last 24 h are read; paged by id, since heartbeats move last_seen between pages
   const readSessions = (): Promise<SessionRow[]> =>
     attempt(async () => {
@@ -1038,6 +1055,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         onStatus?.(false, status);
       }
     });
+    // Its own channel, so a deploy_runs table not yet applied costs the deploy motion only
+    let deployRuns = client.channel('desk-deploy-runs');
+    for (const event of ['INSERT', 'UPDATE'] as const) {
+      deployRuns = deployRuns.on(
+        'postgres_changes',
+        { event, schema: 'public', table: 'deploy_runs' },
+        changed
+      );
+    }
+    // A (re)join catches up on a run that moved while it was away
+    deployRuns.subscribe((status) => {
+      if (status === 'SUBSCRIBED') changed();
+    });
     // Its own channel too, so a github_events table missing from the publication costs the PR states only
     let github = client.channel('desk-github');
     for (const event of ['INSERT', 'UPDATE'] as const) {
@@ -1233,6 +1263,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           github,
           hostChannel,
           builds,
+          deployRuns,
           commands,
           snoozes,
           reviews,
@@ -1259,6 +1290,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readPlanUsage,
     readUsageHours,
     readGithubEvents,
+    readDeployRuns,
     readSessions,
     readDeskCommands,
     readSnoozes,

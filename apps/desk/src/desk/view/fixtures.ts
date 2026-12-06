@@ -1,6 +1,7 @@
 import type { Issue } from '../../linear';
 import type {
   ActivityPayload,
+  DeployRunRow,
   GithubEventRow,
   HostMetricRow,
   PlanUsageRow,
@@ -652,6 +653,24 @@ export const githubEvent = (
   pr: subject.startsWith('pr/') ? Number(subject.slice(3)) : null,
   action,
   updated_at: new Date(now.getTime() - ago * 6e4).toISOString()
+});
+
+/** A `fly-deployment.yml` run of main's push, `ago` minutes since its last update; override what a case changes */
+export const deployRun = (
+  ago: number,
+  over: Partial<DeployRunRow> = {},
+  now: Date = NOW
+): DeployRunRow => ({
+  run_id: 9001,
+  run_attempt: 1,
+  status: 'in_progress',
+  conclusion: null,
+  sha: '0123456789abcdef0123456789abcdef01234567',
+  branch: 'main',
+  event: 'push',
+  started_at: null,
+  updated_at: new Date(now.getTime() - ago * 6e4).toISOString(),
+  ...over
 });
 
 /** The wait rows of a state, as the app works them out once a render */

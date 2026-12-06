@@ -120,6 +120,7 @@ const setup = () => {
     readPlanUsage: supabaseReadPlan,
     readUsageHours: supabaseReadHours,
     readGithubEvents: supabaseReadGithub,
+    readDeployRuns: vi.fn(() => Promise.resolve(null)),
     readSessions: supabaseReadSessions,
     readDeskCommands: supabaseReadDeskCommands,
     readSnoozes: supabaseReadSnoozes,
@@ -1200,6 +1201,18 @@ describe('createAdapter', () => {
       expect(rows).toHaveLength(200);
       expect(rows[0].subject).toBe('new');
       expect(rows.at(-1)?.subject).toBe('pr-198');
+    });
+
+    it('reads the deploy runs as a payload, null when the table is missing', async () => {
+      const { adapter, supabase } = setup();
+      const events: WatchEvent[] = [];
+      adapter.watchTool('Supabase', 'deployRuns', {}, (e) => events.push(e));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(supabase.readDeployRuns).toHaveBeenCalledTimes(1);
+      expect(events.at(-1)).toMatchObject({
+        type: 'data',
+        result: { payload: null }
+      });
     });
 
     it('does nothing for a github event before the first load', () => {

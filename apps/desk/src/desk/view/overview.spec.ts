@@ -1,6 +1,7 @@
 import { SHARED_KEY } from '@codeware/shared/util/platform-problems';
 import { describe, expect, it } from 'vitest';
 
+import type { DeployRunRow } from '../../supabase';
 import type { Json } from '../../supabase.types';
 import {
   NOW as TENANTS_NOW,
@@ -20,6 +21,7 @@ import { model } from '../model';
 import {
   NOW,
   activity,
+  deployRun,
   filled,
   githubEvent,
   planSample,
@@ -58,13 +60,16 @@ describe('inMotion', () => {
     githubEvent('pr/1026', 'pull_request:merged', ago, TENANTS_NOW);
   const main = (ago: number) =>
     githubEvent('ref/main', 'check_suite:success', ago, TENANTS_NOW);
+  const run = (ago: number, over: Partial<DeployRunRow> = {}) =>
+    deployRun(ago, over, TENANTS_NOW);
   const none = { platformCommands: new Map() };
 
   it('is empty without events or commands', () => {
-    expect(inMotion(none, null, TENANTS_NOW)).toEqual([]);
-    expect(inMotion(none, [], TENANTS_NOW)).toEqual([]);
+    expect(inMotion(none, null, null, TENANTS_NOW)).toEqual([]);
+    expect(inMotion(none, [], [], TENANTS_NOW)).toEqual([]);
   });
 
+  // The guess: the table has never been read
   it.each([
     ['a PR merged just now, main not checked since', [pr(2)], 1],
     ['a PR merged before main last checked', [pr(10), main(2)], 0],
@@ -80,8 +85,100 @@ describe('inMotion', () => {
       [githubEvent('ref/main', 'push', 1, TENANTS_NOW)],
       0
     ]
-  ])('counts a deploy for %s', (_, events, count) => {
-    expect(inMotion(none, events, TENANTS_NOW)).toHaveLength(count);
+  ])(
+    'guesses a deploy for %s while deploy runs are unread',
+    (_, events, count) => {
+      expect(inMotion(none, events, null, TENANTS_NOW)).toHaveLength(count);
+    }
+  );
+
+  describe('deploy runs', () => {
+    it.each(['requested', 'in_progress'] as const)(
+      "counts a %s run of main's push, with the commit",
+      (status) => {
+        expect(inMotion(none, null, [run(3, { status })], TENANTS_NOW)).toEqual(
+          [
+            {
+              kind: 'deploy',
+              label: 'Deploying 0123456',
+              since: TENANTS_NOW.getTime() - 3 * 6e4,
+              sha: '0123456'
+            }
+          ]
+        );
+      }
+    );
+
+    it('counts from the start of a run that was queued long', () => {
+      const started = TENANTS_NOW.getTime() - 40 * 6e4;
+      expect(
+        inMotion(
+          none,
+          null,
+          [
+            run(3, {
+              status: 'requested',
+              started_at: new Date(started).toISOString()
+            })
+          ],
+          TENANTS_NOW
+        )[0]?.since
+      ).toBe(started);
+    });
+
+    it('labels a run without a commit by main', () => {
+      expect(
+        inMotion(none, null, [run(3, { sha: null })], TENANTS_NOW)[0]?.label
+      ).toBe('Deploying main');
+    });
+
+    it.each([
+      ['a dispatch run on main', run(3, { event: 'workflow_dispatch' })],
+      ['a run without an event', run(3, { event: null })],
+      ['a preview branch', run(3, { branch: 'cod-1-x' })],
+      ['a run without a branch', run(3, { branch: null })],
+      [
+        'a completed run',
+        run(3, { status: 'completed', conclusion: 'success' })
+      ],
+      ['a run last updated 3 hours ago', run(180)],
+      ['a run last updated 2 hours and a minute ago', run(121)]
+    ])('has no motion for %s', (_name, row) => {
+      expect(inMotion(none, null, [row], TENANTS_NOW)).toEqual([]);
+    });
+
+    it('names the newest of two open runs once', () => {
+      const [first, ...rest] = inMotion(
+        none,
+        null,
+        [
+          run(9, { run_id: 1, sha: 'a'.repeat(40) }),
+          run(2, { run_id: 2, sha: 'b'.repeat(40) })
+        ],
+        TENANTS_NOW
+      );
+      expect(rest).toEqual([]);
+      expect(first?.label).toBe('Deploying bbbbbbb');
+    });
+
+    it('drops the merged-PR guess once the table has been read, even empty', () => {
+      expect(inMotion(none, [pr(2)], [], TENANTS_NOW)).toEqual([]);
+      expect(
+        inMotion(
+          none,
+          [pr(2)],
+          [run(5, { status: 'completed', conclusion: 'success' })],
+          TENANTS_NOW
+        )
+      ).toEqual([]);
+    });
+
+    it('lists an open deploy among the commands, newest first', () => {
+      const m = { platformCommands: restartCommands('pending') };
+      expect(
+        inMotion(m, null, [run(5)], TENANTS_NOW).map((x) => x.kind)
+      ).toEqual(['restart', 'deploy']);
+    });
   });
 
   it('names the newest merged PR once', () => {
@@ -91,6 +188,7 @@ describe('inMotion', () => {
         githubEvent('pr/1', 'pull_request:merged', 9, TENANTS_NOW),
         githubEvent('pr/2', 'pull_request:merged', 3, TENANTS_NOW)
       ],
+      null,
       TENANTS_NOW
     );
     expect(rest).toEqual([]);
@@ -116,7 +214,7 @@ describe('inMotion', () => {
         ]
       ])
     };
-    expect(inMotion(m, null, TENANTS_NOW)).toEqual([
+    expect(inMotion(m, null, null, TENANTS_NOW)).toEqual([
       {
         kind: 'revert',
         label: 'Reverting cdwr-headless-acme',
@@ -134,6 +232,7 @@ describe('inMotion', () => {
       inMotion(
         { platformCommands: restartCommands('applied') },
         null,
+        null,
         TENANTS_NOW
       )
     ).toEqual([]);
@@ -141,7 +240,7 @@ describe('inMotion', () => {
 
   it('lists the newest first, a deploy among the commands', () => {
     const m = { platformCommands: restartCommands('pending') };
-    const kinds = inMotion(m, [pr(5)], TENANTS_NOW).map((x) => x.kind);
+    const kinds = inMotion(m, [pr(5)], null, TENANTS_NOW).map((x) => x.kind);
     expect(kinds).toEqual(['restart', 'deploy']);
   });
 });
@@ -247,6 +346,64 @@ describe('sitesWidget', () => {
       tone: 'warn'
     });
     expect(w.facts.find((f) => f.label === 'up')?.value).toBe('1');
+  });
+
+  describe('since', () => {
+    const STATUS = '2026-11-01T09:00:00.000Z';
+    const PROBLEM = '2026-11-01T09:30:00.000Z';
+    const changedAt = (problems: Record<string, string>) => ({
+      status: STATUS,
+      problems
+    });
+
+    it('reads when the down problem began', () => {
+      const w = sitesWidget(
+        tenants(
+          tenant('zed', {
+            ...downTenant,
+            changed_at: changedAt({ 'zed:down:cdwr-cms-zed': PROBLEM })
+          })
+        ),
+        [],
+        TENANTS_NOW
+      );
+      expect(w.since).toBe(Date.parse(PROBLEM));
+    });
+
+    it('falls back on the status time when the problem has none', () => {
+      const w = sitesWidget(
+        tenants(tenant('zed', { ...downTenant, changed_at: changedAt({}) })),
+        [],
+        TENANTS_NOW
+      );
+      expect(w.since).toBe(Date.parse(STATUS));
+    });
+
+    it('reads when a behind tenant changed status', () => {
+      const w = sitesWidget(
+        tenants(tenant('bee', { ...behindTenant, changed_at: changedAt({}) })),
+        [],
+        TENANTS_NOW
+      );
+      expect(w.since).toBe(Date.parse(STATUS));
+    });
+
+    it.each([
+      ['a row from before the column', undefined],
+      ['an empty column', {}],
+      ['a column of another shape', 'x']
+    ])('is null for %s', (_name, value) => {
+      const w = sitesWidget(
+        tenants(tenant('zed', { ...downTenant, changed_at: value })),
+        [],
+        TENANTS_NOW
+      );
+      expect(w.since).toBeNull();
+    });
+
+    it('is null when all is up', () => {
+      expect(sitesWidget(tenants(up), [], TENANTS_NOW).since).toBeNull();
+    });
   });
 
   it('restarts the failing app of the tenant that is down', () => {
