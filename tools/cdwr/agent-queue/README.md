@@ -131,6 +131,22 @@ insert into guard_private.writer (token_sha256) values (encode(sha256(convert_to
 
 Rotate it the same way.
 
+### The record per area
+
+The scheduler records what happens to the agent's work in each area, in `area_events`: evidence for a level change, never a level itself. A row names the areas a merged PR touched, `other` when none, and holds ids only, since anon can read it. `guard_record` counts the last 30 days per area.
+
+| Kind               | Written when                                                                                                            | From                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `merge`            | the watch first knows a merged agent PR's files; `self` is true when the watch enqueued it and never handed it over     | `watch.jq` `step` (`pr_areas`)                  |
+| `copilot`          | the same tick, one per review thread Copilot opened                                                                     | `step` (`copilot_opened`)                       |
+| `revert`           | the watch opened its own revert PR                                                                                      | `deploy_followup`                               |
+| `health-failed`    | the deploy of the merge commit failed its health check                                                                  | `deploy_followup`                               |
+| `sentry`           | a new Sentry issue in that release, one per key                                                                         | `deploy_followup`                               |
+| `drop`             | a hand-off was dropped, from the desk or by a `drop:` reply                                                             | `drop_pass`                                     |
+| `reopen`, `cancel` | a Done ticket moved back, or a person moved it to Canceled (not Duplicate), on a ticket that once had an `agent:` label | `record_area_history`, `cdwr agent area-events` |
+
+A PR's file list past one page is read again over REST; the merge waits until it is known. `area-tickets.json` keeps each ticket's merged PR and areas for 90 days, so an event long after the merge still has its areas. Events are spooled in `area.jsonl` for 7 days and sent each run, after the own events; the table ignores a resend by `event_id`. The Linear history is read at most once per 10 minutes, for every ticket of the team updated in the last 7 days.
+
 ## Apply list
 
 A PR that needs production steps after it merges lists them in its `**Agent: PR ready**` comment, under the hand-off checklist, as an `Apply list:` block. The scheduler applies them after the merge, so Håkan doesn't. The block is checkbox lines:
