@@ -369,6 +369,14 @@ describe('listComments', () => {
     const { comments } = await linear.listComments('COD-1');
     expect(comments.map((c) => c.body)).toEqual(['a', 'b', 'c']);
   });
+
+  it('asks for the newest 100, so a long thread keeps its latest comments', async () => {
+    const { linear, sent } = setup(
+      json({ data: { issue: { comments: { nodes: [] } } } })
+    );
+    await linear.listComments('COD-1');
+    expect(String(sent[0].body.query)).toContain('comments(last: 100)');
+  });
 });
 
 describe('addLabel', () => {

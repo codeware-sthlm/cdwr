@@ -305,7 +305,9 @@ export function openTicket(id: string, focus = true): void {
   if (frame.settings) return;
   if (state.ui.openSheet) hideSheet();
   const onQueue = PAGE_TARGET[state.ui.view].surface === 'queue';
-  showQueue(onQueue ? state.ui.queueTab : 'all', id, focus);
+  showQueue(onQueue ? state.ui.queueTab : 'all', id, false);
+  // Opened from search or another page, focus goes to the ticket, not the Queue heading
+  if (focus) document.getElementById(PANE_TITLE)?.focus();
 }
 
 /** Opens the Ticket sheet on a ticket, for the sheets' own links; from inside the sheet it switches ticket and keeps the first opener */
