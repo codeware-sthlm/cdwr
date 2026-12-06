@@ -1756,15 +1756,18 @@ describe('flyDeployment', () => {
       });
     });
 
-    it('should set failed error message', async () => {
+    it('should set failed error message when throwOnError is false', async () => {
       const config = setupTest();
-      try {
-        await flyDeployment(config);
-      } catch {
-        // Expected to throw by default
-      }
+      await flyDeployment(config, false);
 
       expect(core.setFailed).toHaveBeenCalledWith('error message');
+    });
+
+    it('should leave the report to the caller when it throws', async () => {
+      const config = setupTest();
+      await expect(flyDeployment(config)).rejects.toThrow('error message');
+
+      expect(core.setFailed).not.toHaveBeenCalled();
     });
 
     it('should return empty properties when throwOnError is false', async () => {

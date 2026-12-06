@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import * as core from '@actions/core';
-import { maskSecretsIn, redactConfig } from '@codeware/shared/util/github';
+import {
+  failureTail,
+  maskSecretsIn,
+  redactConfig,
+  reportFailure
+} from '@codeware/shared/util/github';
 
 import { flyDeployment } from './fly-deployment';
 import {
@@ -128,12 +133,14 @@ export async function run(): Promise<void> {
       await core.summary.write();
     }
 
+    // Each project's full error is already in the log, and its own annotation;
+    // the summary keeps the tail of each
     const failedProjects = projects.filter((p) => p.action === 'failed');
     if (failedProjects.length > 0) {
       const failedList = failedProjects
         .map(
           (p) =>
-            `${p.appOrProject}: ${'error' in p ? p.error : 'Unknown error'}`
+            `${p.appOrProject}: ${'error' in p ? failureTail(p.error) : 'Unknown error'}`
         )
         .join('\n');
       core.setFailed(
@@ -142,7 +149,7 @@ export async function run(): Promise<void> {
     }
   } catch (error) {
     if (error instanceof Error) {
-      core.setFailed(error.message);
+      reportFailure(error.message);
     }
   }
 }

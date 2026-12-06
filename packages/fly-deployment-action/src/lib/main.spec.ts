@@ -19,6 +19,15 @@ vi.mock('@homebridge/node-pty-prebuilt-multiarch', () => ({
 vi.mock('@actions/core');
 vi.mock('./fly-deployment');
 
+/** A long flyctl log whose own Error line comes last */
+const flyError =
+  'Error: failed to fetch an image or build from source: error building: exit code 1';
+const buildLog = [
+  'Command failed: flyctl deploy',
+  ...Array.from({ length: 200 }, (_, i) => `#5 extracting layer ${i}`),
+  flyError
+].join('\n');
+
 describe('main', () => {
   const getBooleanInputMock = vi.spyOn(core, 'getBooleanInput');
   const getInputMock = vi.spyOn(core, 'getInput');
@@ -244,5 +253,29 @@ describe('main', () => {
 
     await main.run();
     expect(setFailedMock).toHaveBeenCalledWith('error message');
+  });
+
+  it('logs a long error in full and annotates its last Error line', async () => {
+    flyDeploymentMock.mockRejectedValue(new Error(buildLog));
+
+    await main.run();
+
+    expect(core.info).toHaveBeenCalledWith(buildLog);
+    expect(setFailedMock).toHaveBeenCalledWith(
+      `Command failed: flyctl deploy\n…\n${flyError}`
+    );
+  });
+
+  it('annotates the Error line of each failed project', async () => {
+    flyDeploymentMock.mockResolvedValue({
+      environment: 'preview',
+      projects: [{ action: 'failed', appOrProject: 'cms', error: buildLog }]
+    } satisfies ActionOutputs);
+
+    await main.run();
+
+    expect(setFailedMock).toHaveBeenCalledWith(
+      `Deployment failed for 1 project(s):\ncms: Command failed: flyctl deploy\n…\n${flyError}`
+    );
   });
 });
