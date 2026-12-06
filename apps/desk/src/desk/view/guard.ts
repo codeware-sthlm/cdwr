@@ -1,5 +1,11 @@
-import type { GuardAreaRow, GuardHoldRow } from '../../supabase';
+import type {
+  GuardAreaRow,
+  GuardHoldRow,
+  GuardRecordRow,
+  GuardSuggestionRow
+} from '../../supabase';
 import type { CommandArgs } from '../commands';
+import { plural } from '../format';
 import type { GuardHold } from '../types';
 
 // What the Guard page shares between its renderer and its actions: the rules the guard commands
@@ -51,18 +57,24 @@ export const reasonError = (reason: string): string | null => {
   return null;
 };
 
-/** The key a guard request is tracked under: `hold-add`, `hold-remove <glob>` or `area <area>` */
+/**
+ * The key a guard request is tracked under: `hold-add`, `hold-remove <glob>`, `area <area>` (a
+ * suggestion's Accept too, since it sets the area), or `suggest-decline <id>`
+ */
 export const guardKey = (
-  op: NonNullable<CommandArgs['op']>,
+  op: NonNullable<CommandArgs['op']> | 'suggest-decline',
   on = ''
 ): string => (on ? `${op} ${on}` : op);
+
+/** A stored level as one the guard knows; anything but `hold` reads as the default */
+export const asLevel = (level: string | undefined): GuardLevel =>
+  level === 'hold' ? 'hold' : DEFAULT_LEVEL;
 
 /** The level an area is at: its row's, else the default */
 export const levelOf = (
   rows: readonly GuardAreaRow[] | undefined,
   area: string
-): GuardLevel =>
-  rows?.find((r) => r.area === area)?.level === 'hold' ? 'hold' : DEFAULT_LEVEL;
+): GuardLevel => asLevel(rows?.find((r) => r.area === area)?.level);
 
 /** The holds the file lists beyond the kernel's, which the desk does not edit */
 export const fileHolds = (holds: readonly GuardHold[]): GuardHold[] =>
@@ -77,6 +89,112 @@ export const deskHolds = (
   rows: readonly GuardHoldRow[] | undefined
 ): GuardHoldRow[] =>
   [...(rows ?? [])].sort((a, b) => a.glob.localeCompare(b.glob));
+
+const record = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((x): x is string => typeof x === 'string')
+    : [];
+
+// ---------- The record and the suggestions ----------
+
+/** The area that collects a change in none of the guard's areas; it has a record but no level */
+export const OTHER_AREA = 'other';
+
+type Count = Exclude<keyof GuardRecordRow, 'area'>;
+
+/** Each count of the record as the line words it; `self_merged` is part of `merged`'s */
+const COUNTS: readonly { key: Count; text: (r: GuardRecordRow) => string }[] = [
+  {
+    key: 'merged',
+    text: (r) =>
+      `${r.merged} merged${r.self_merged ? ` (${r.self_merged} on its own)` : ''}`
+  },
+  { key: 'self_merged', text: () => '' },
+  { key: 'reverts', text: (r) => plural(r.reverts, 'revert', 'reverts') },
+  {
+    key: 'health_failed',
+    text: (r) =>
+      plural(r.health_failed, 'failed health check', 'failed health checks')
+  },
+  {
+    key: 'sentry',
+    text: (r) => plural(r.sentry, 'Sentry notice', 'Sentry notices')
+  },
+  { key: 'drops', text: (r) => plural(r.drops, 'drop', 'drops') },
+  {
+    key: 'copilot',
+    text: (r) => plural(r.copilot, 'Copilot thread', 'Copilot threads')
+  },
+  { key: 'reopened', text: (r) => `${r.reopened} reopened` },
+  { key: 'cancelled', text: (r) => `${r.cancelled} cancelled` }
+];
+
+/** An area's 30-day record; zeros when the view has no row for it */
+export const recordOf = (
+  rows: readonly GuardRecordRow[] | undefined,
+  area: string
+): GuardRecordRow =>
+  rows?.find((r) => r.area === area) ?? {
+    area,
+    ...(Object.fromEntries(COUNTS.map(({ key }) => [key, 0])) as Record<
+      Count,
+      number
+    >)
+  };
+
+const recordParts = (r: GuardRecordRow): string[] =>
+  COUNTS.filter(({ key }) => r[key] > 0)
+    .map(({ text }) => text(r))
+    .filter(Boolean);
+
+/** Whether anything counted toward the record */
+export const hasEvents = (r: GuardRecordRow): boolean =>
+  recordParts(r).length > 0;
+
+/** The record's non-zero counts as one short line */
+export const recordLine = (r: GuardRecordRow): string => {
+  const parts = recordParts(r);
+  return parts.length ? parts.join(' · ') : 'no agent PRs in 30 days';
+};
+
+/**
+ * The suggestions still waiting for an answer, oldest first. Declined ones are out, and so is one
+ * the area has answered: a level set on it after the suggestion (accepted, or Håkan chose
+ * otherwise since), or the area already at the suggested level.
+ */
+export const openSuggestions = (
+  rows: readonly GuardSuggestionRow[] | undefined,
+  areas: readonly GuardAreaRow[] | undefined
+): GuardSuggestionRow[] =>
+  (rows ?? [])
+    .filter(
+      (s) =>
+        s.declined_at === null &&
+        levelOf(areas, s.area) !== asLevel(s.level) &&
+        !(areas ?? []).some(
+          (a) => a.area === s.area && Date.parse(a.at) > Date.parse(s.at)
+        )
+    )
+    .sort((a, b) => a.at.localeCompare(b.at));
+
+/**
+ * A suggestion's evidence as lines: a text, a list of texts, or an object's text and number
+ * values as `key: value`. Anything else is left out, since the scheduler decides the shape.
+ */
+export const evidenceLines = (evidence: unknown): string[] => {
+  if (typeof evidence === 'string') return evidence ? [evidence] : [];
+  if (Array.isArray(evidence)) return strings(evidence).filter(Boolean);
+  return Object.entries(record(evidence)).flatMap(([key, value]) =>
+    typeof value === 'number' || (typeof value === 'string' && value)
+      ? [`${key}: ${value}`]
+      : []
+  );
+};
 
 // ---------- Capabilities ----------
 
@@ -95,16 +213,6 @@ export type CapView = {
   /** Sources the guard could not read; it treats each as a widening */
   unreadable: string[];
 };
-
-const record = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : {};
-
-const strings = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.filter((x): x is string => typeof x === 'string')
-    : [];
 
 /** `scope level` for each entry of a permissions map; null for a job without its own */
 const permissions = (value: unknown): string[] =>

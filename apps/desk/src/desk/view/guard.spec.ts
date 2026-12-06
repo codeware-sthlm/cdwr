@@ -5,13 +5,150 @@ import { validateQueueView } from '../parsers';
 import {
   capabilityView,
   deskHolds,
+  evidenceLines,
   fileHolds,
   globError,
   guardKey,
+  hasEvents,
   kernelHolds,
   levelOf,
-  reasonError
+  openSuggestions,
+  reasonError,
+  recordLine,
+  recordOf
 } from './guard';
+
+describe('the area record', () => {
+  const row = { ...recordOf([], 'cms'), merged: 5, self_merged: 3 };
+
+  it('reads zeros for an area the view has no row for', () => {
+    const r = recordOf([row], 'desk');
+    expect(r.area).toBe('desk');
+    expect(hasEvents(r)).toBe(false);
+    expect(recordLine(r)).toBe('no agent PRs in 30 days');
+    expect(recordOf(undefined, 'cms').merged).toBe(0);
+    expect(recordOf([row], 'cms')).toBe(row);
+  });
+
+  it('lists the non-zero counts in one line', () => {
+    expect(recordLine(row)).toBe('5 merged (3 on its own)');
+    expect(
+      recordLine({
+        ...row,
+        self_merged: 0,
+        reverts: 1,
+        health_failed: 2,
+        sentry: 1,
+        drops: 3,
+        copilot: 2,
+        reopened: 1,
+        cancelled: 4
+      })
+    ).toBe(
+      '5 merged · 1 revert · 2 failed health checks · 1 Sentry notice · 3 drops · 2 Copilot threads · 1 reopened · 4 cancelled'
+    );
+  });
+
+  it('counts an event without a merge', () => {
+    const r = { ...recordOf([], 'other'), reopened: 1 };
+    expect(hasEvents(r)).toBe(true);
+    expect(recordLine(r)).toBe('1 reopened');
+  });
+});
+
+describe('openSuggestions', () => {
+  const s = (id: number, at: string, over = {}) => ({
+    id,
+    at,
+    area: 'cms',
+    level: 'hold',
+    evidence: {},
+    declined_at: null,
+    actor: null,
+    ...over
+  });
+
+  it('keeps the open ones, oldest first', () => {
+    const rows = [
+      s(2, '2026-12-02T00:00:00Z', { area: 'desk' }),
+      s(1, '2026-12-01T00:00:00Z')
+    ];
+    expect(openSuggestions(rows, []).map((x) => x.id)).toEqual([1, 2]);
+    expect(openSuggestions(undefined, undefined)).toEqual([]);
+  });
+
+  it('drops a declined one', () => {
+    const rows = [
+      s(1, '2026-12-01T00:00:00Z', {
+        declined_at: '2026-12-02T00:00:00Z',
+        actor: 'desk'
+      })
+    ];
+    expect(openSuggestions(rows, [])).toEqual([]);
+  });
+
+  it('drops one the area answered: a level set on it after the suggestion', () => {
+    const rows = [s(1, '2026-12-01T00:00:00Z')];
+    const at = (iso: string, level: string) => [
+      { area: 'cms', level, actor: 'desk', at: iso }
+    ];
+    // Accepted, or set back to the other level since: answered either way
+    expect(openSuggestions(rows, at('2026-12-02T00:00:00Z', 'hold'))).toEqual(
+      []
+    );
+    expect(
+      openSuggestions(rows, at('2026-12-03T00:00:00Z', 'self-merge'))
+    ).toEqual([]);
+    // Set before the suggestion to another level, or on another area: still open
+    expect(
+      openSuggestions(rows, at('2026-11-30T00:00:00Z', 'self-merge'))
+    ).toHaveLength(1);
+    expect(
+      openSuggestions(rows, [
+        { area: 'desk', level: 'hold', actor: 'desk', at: '2026-12-02' }
+      ])
+    ).toHaveLength(1);
+  });
+
+  it('drops one for the level the area is already at', () => {
+    // No row reads as self-merge
+    expect(
+      openSuggestions(
+        [s(1, '2026-12-01T00:00:00Z', { level: 'self-merge' })],
+        []
+      )
+    ).toEqual([]);
+    expect(
+      openSuggestions(
+        [s(1, '2026-12-01T00:00:00Z')],
+        [{ area: 'cms', level: 'hold', actor: 'desk', at: '2026-11-30' }]
+      )
+    ).toEqual([]);
+  });
+});
+
+describe('evidenceLines', () => {
+  it('reads a text, a list of texts, and an object of texts and numbers', () => {
+    expect(evidenceLines('12 merged, no revert')).toEqual([
+      '12 merged, no revert'
+    ]);
+    expect(evidenceLines(['a', 1, 'b', ''])).toEqual(['a', 'b']);
+    expect(evidenceLines({ merged: 12, reverts: 0, why: 'clean' })).toEqual([
+      'merged: 12',
+      'reverts: 0',
+      'why: clean'
+    ]);
+  });
+
+  it('leaves out what it does not know', () => {
+    expect(evidenceLines(null)).toEqual([]);
+    expect(evidenceLines(3)).toEqual([]);
+    expect(evidenceLines('')).toEqual([]);
+    expect(evidenceLines({ nested: { a: 1 }, list: [1], flag: true })).toEqual(
+      []
+    );
+  });
+});
 
 describe('globError', () => {
   it('takes the globs the scheduler takes', () => {
