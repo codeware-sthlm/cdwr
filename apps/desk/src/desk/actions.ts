@@ -437,11 +437,13 @@ export const healthActions: HealthActions = {
 };
 
 /**
- * Sends one guard request (a hold added or removed, an area's level); true when the function took
- * it. Realtime then delivers the rows, and the page shows them at once meanwhile.
+ * Sends one guard request (a hold added or removed, an area's level, a suggestion declined); true
+ * when the function took it. Realtime then delivers the rows, and the page shows them at once
+ * meanwhile.
  */
 async function sendGuard(
-  args: CommandArgs & { op: NonNullable<CommandArgs['op']> },
+  args: CommandArgs &
+    ({ op: NonNullable<CommandArgs['op']> } | { op?: never; id: number }),
   key: string
 ): Promise<boolean> {
   const c = state.controls;
@@ -451,7 +453,12 @@ async function sendGuard(
   c.guardNotes.delete(key);
   render();
   try {
-    const reply = await sendCommand(c.target, host, 'guard', args);
+    const reply = await sendCommand(
+      c.target,
+      host,
+      args.op ? 'guard' : 'guard-decline',
+      args
+    );
     if (reply.status === 'refused') {
       c.guardNotes.set(key, reply.note ?? 'refused');
       return false;
@@ -460,33 +467,40 @@ async function sendGuard(
     if (rows) {
       const at = new Date().toISOString();
       state.data.guard =
-        args.op === 'hold-add' && args.glob && args.reason
+        !args.op && args.id !== undefined
           ? {
               ...rows,
-              holds: [
-                ...rows.holds.filter((h) => h.glob !== args.glob),
-                { glob: args.glob, reason: args.reason, actor: 'desk', at }
-              ]
+              suggestions: rows.suggestions.map((s) =>
+                s.id === args.id ? { ...s, declined_at: at, actor: 'desk' } : s
+              )
             }
-          : args.op === 'hold-remove'
+          : args.op === 'hold-add' && args.glob && args.reason
             ? {
                 ...rows,
-                holds: rows.holds.filter((h) => h.glob !== args.glob)
+                holds: [
+                  ...rows.holds.filter((h) => h.glob !== args.glob),
+                  { glob: args.glob, reason: args.reason, actor: 'desk', at }
+                ]
               }
-            : args.op === 'area' && args.area && args.level
+            : args.op === 'hold-remove'
               ? {
                   ...rows,
-                  areas: [
-                    ...rows.areas.filter((a) => a.area !== args.area),
-                    {
-                      area: args.area,
-                      level: args.level,
-                      actor: 'desk',
-                      at
-                    }
-                  ]
+                  holds: rows.holds.filter((h) => h.glob !== args.glob)
                 }
-              : rows;
+              : args.op === 'area' && args.area && args.level
+                ? {
+                    ...rows,
+                    areas: [
+                      ...rows.areas.filter((a) => a.area !== args.area),
+                      {
+                        area: args.area,
+                        level: args.level,
+                        actor: 'desk',
+                        at
+                      }
+                    ]
+                  }
+                : rows;
     }
     return true;
   } catch (error) {
@@ -510,6 +524,13 @@ export const guardActions: GuardActions = {
     sendGuard({ op: 'hold-remove', glob }, guardKey('hold-remove', glob)),
   area: (area, level) =>
     sendGuard({ op: 'area', area, level }, guardKey('area', area)),
+  // The area's own key, so the toggle and every suggestion for the area wait for it
+  accept: (s) =>
+    sendGuard(
+      { op: 'area', area: s.area, level: s.level },
+      guardKey('area', s.area)
+    ),
+  decline: (id) => sendGuard({ id }, guardKey('suggest-decline', String(id))),
   step: stepDraft,
   apply: applyDraft
 };
