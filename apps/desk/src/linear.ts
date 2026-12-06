@@ -234,7 +234,7 @@ const SUMMARY_QUERY = `
 const COMMENTS_QUERY = `
   query Comments($id: String!) {
     issue(id: $id) {
-      comments(first: 100) { nodes { body createdAt } }
+      comments(last: 100) { nodes { body createdAt } }
     }
   }
 `;
@@ -478,7 +478,7 @@ export const createLinear = ({
       };
     },
 
-    /** Up to 100 comments, oldest first. */
+    /** The newest 100 comments, oldest first. */
     async listComments(identifier: string): Promise<{ comments: Comment[] }> {
       const { issue } = await request(
         COMMENTS_QUERY,

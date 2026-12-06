@@ -85,6 +85,14 @@ describe('parsePlanSteps', () => {
       ]
     ],
     [
+      'dropped and skipped, settled as the scheduler reads them',
+      ['| 1 | Parse it | Dropped: not needed |', '| 2 | Draw it | Skipped |'],
+      [
+        ['Parse it', 'done'],
+        ['Draw it', 'done']
+      ]
+    ],
+    [
       'done in a PR',
       ['| 1 | Parse it | done in a PR |'],
       [['Parse it', 'done']]

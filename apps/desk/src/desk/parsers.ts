@@ -141,7 +141,7 @@ export function parsePlanSteps(desc: string | null | undefined): PlanStep[] {
     ).join(' · ');
     steps.push({
       text,
-      mark: /^done\b/i.test(status)
+      mark: /^(done|dropped|skipped)\b/i.test(status)
         ? 'done'
         : UNDER_WAY.test(status)
           ? 'now'
