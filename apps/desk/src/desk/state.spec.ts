@@ -90,12 +90,8 @@ describe('onDesk and ESCAPE_TO', () => {
     expect(desk).toEqual(['overview', 'needs', 'agent', 'sentry', 'activity']);
   });
 
-  it('goes back from Agent health to Agent, and from the tree and the Guard to the Overview', () => {
-    expect(ESCAPE_TO).toEqual({
-      health: 'agent',
-      tree: 'overview',
-      guard: 'overview'
-    });
+  it('goes back from Agent health to Agent only; the Guard and the Queue stay put', () => {
+    expect(ESCAPE_TO).toEqual({ health: 'agent' });
   });
 });
 

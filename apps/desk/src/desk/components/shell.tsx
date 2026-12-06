@@ -1,0 +1,124 @@
+import {
+  SidebarInset,
+  SidebarProvider
+} from '@codeware/shared/ui/shadcn/components/sidebar';
+import { type ReactNode, useEffect, useState } from 'react';
+
+import type { TenantsView } from '../../tenants/status';
+import type { Model } from '../model';
+import type { DeskState, SheetId, View } from '../state';
+import { type Page, navCounts } from '../view/nav';
+import type { WaitRow } from '../view/waiting';
+
+import { AppSidebar } from './app-sidebar';
+import { BottomBar } from './bottom-bar';
+import { CommandSearch } from './command-search';
+import { ShellHeader } from './shell-header';
+
+/** What the shell's controls do; the page sends the commands and renders again */
+export type ShellActions = {
+  /** `keep` leaves focus on the sidebar row or the bottom tab that was clicked */
+  onPage: (view: View, focus?: 'keep') => void;
+  onSettings: () => void;
+  onRefresh: () => void;
+  onPause: (kind: 'pause' | 'resume') => void;
+  onSheet: (id: SheetId) => void;
+  onTicket: (id: string) => void;
+};
+
+type Props = {
+  m: Model;
+  state: DeskState;
+  now: Date;
+  /** What the sidebar's counts and the search read: the platform's state and what waits on you */
+  tenants: TenantsView;
+  waits: readonly WaitRow[];
+  /** The connection line's text: Refreshing…, Updated 14:02 */
+  fresh: string;
+  actions: ShellActions;
+  children: ReactNode;
+};
+
+/** Whether typing goes to the target already, so a shortcut must leave it alone */
+const typingIn = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  target.closest(
+    'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
+  ) !== null;
+
+/** The frame around every page: the sidebar, the header, the search and the phone's bottom bar */
+export const Shell = ({
+  m,
+  state,
+  now,
+  tenants,
+  waits,
+  fresh,
+  actions,
+  children
+}: Props) => {
+  const [searching, setSearching] = useState(false);
+  const counts = navCounts(m, waits, tenants);
+  const sites =
+    tenants.kind === 'ready' ? tenants.tenants.map((t) => t.row.key) : [];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const slash = e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey;
+      const k = e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey);
+      if ((!slash && !k) || e.defaultPrevented) return;
+      // `/` leaves a field and an open dialog alone; ⌘K opens or closes the search from anywhere
+      if (
+        slash &&
+        (typingIn(e.target) || document.querySelector('[role="dialog"]'))
+      )
+        return;
+      e.preventDefault();
+      setSearching((open) => (k ? !open : true));
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  // A click on the sidebar or the bottom bar leaves focus on what was clicked
+  const goKeep = (page: Page) => actions.onPage(page, 'keep');
+  const go = (page: Page) => actions.onPage(page);
+  return (
+    <SidebarProvider>
+      <AppSidebar
+        m={m}
+        view={state.ui.view}
+        counts={counts}
+        connection={state.data.connection}
+        fresh={fresh}
+        now={now}
+        onPage={goKeep}
+        onSettings={actions.onSettings}
+        onSheet={actions.onSheet}
+      />
+      <SidebarInset className="min-w-0">
+        <ShellHeader
+          m={m}
+          view={state.ui.view}
+          onPage={go}
+          onSearch={() => setSearching(true)}
+          onRefresh={actions.onRefresh}
+          onPause={actions.onPause}
+        />
+        <div className="flex flex-1 flex-col gap-4 px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-6">
+          {children}
+        </div>
+        <BottomBar view={state.ui.view} counts={counts} onPage={goKeep} />
+      </SidebarInset>
+      <CommandSearch
+        m={m}
+        state={state}
+        sites={sites}
+        open={searching}
+        onOpenChange={setSearching}
+        onTicket={actions.onTicket}
+        onPage={go}
+      />
+    </SidebarProvider>
+  );
+};

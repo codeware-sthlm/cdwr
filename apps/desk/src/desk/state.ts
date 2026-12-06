@@ -167,9 +167,7 @@ export const onDesk = (view: View): boolean => {
 
 /** Where Escape goes back to; the other views have nowhere to go */
 export const ESCAPE_TO: Partial<Record<View, View>> = {
-  health: 'agent',
-  tree: 'overview',
-  guard: 'overview'
+  health: 'agent'
 };
 
 export const isView = (value: unknown): value is View =>

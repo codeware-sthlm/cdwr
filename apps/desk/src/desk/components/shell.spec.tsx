@@ -1,0 +1,298 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { tenantsView } from '../../tenants/status';
+import { model } from '../model';
+import { type DeskState, PAGES, type View } from '../state';
+import { NOW, filled } from '../view/fixtures';
+import { waitRows } from '../view/waiting';
+
+import { stubDom } from './dom-stubs';
+import { Shell, type ShellActions } from './shell';
+
+beforeEach(() => stubDom());
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const actions = (): ShellActions => ({
+  onPage: vi.fn(),
+  onSettings: vi.fn(),
+  onRefresh: vi.fn(),
+  onPause: vi.fn(),
+  onSheet: vi.fn(),
+  onTicket: vi.fn()
+});
+
+const withControls = (s: DeskState, paused = false): DeskState => {
+  s.controls.target = {
+    supabaseUrl: 'https://x.supabase.co',
+    controlToken: 't'
+  };
+  const r = s.data.runs;
+  if (r?.job && paused) r.job = { ...r.job, paused: true };
+  return s;
+};
+
+const mount = (
+  s: DeskState = filled(),
+  view: View = 'overview',
+  a = actions()
+) => {
+  s.ui.view = view;
+  const m = model(s, NOW);
+  const utils = render(
+    <Shell
+      m={m}
+      state={s}
+      now={NOW}
+      tenants={tenantsView(s.data.tenants, NOW)}
+      waits={m.runs ? waitRows(m, s.details, NOW) : []}
+      fresh="Updated 14:02"
+      actions={a}
+    >
+      <p>content</p>
+    </Shell>
+  );
+  return { ...utils, a };
+};
+
+const row = (c: HTMLElement, page: string) =>
+  c.querySelector<HTMLElement>(
+    `[data-sidebar="menu-button"][data-view="${page}"]`
+  );
+
+describe('Shell sidebar', () => {
+  it('has a row for each page, in order, with the brand and the content beside it', () => {
+    const { container } = mount();
+    const rows = [
+      ...container.querySelectorAll<HTMLElement>(
+        '[data-sidebar="menu-button"][data-view]'
+      )
+    ];
+    expect(rows.map((r) => r.dataset.view)).toEqual([...PAGES]);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Overview',
+      'Needs you',
+      'Queue',
+      'Sites',
+      'Agent',
+      'Database',
+      'Sentry',
+      'Guard',
+      'Activity'
+    ]);
+    expect(screen.getByText('CDWR Desk')).toBeTruthy();
+    expect(screen.getByText('cdwr · production')).toBeTruthy();
+    expect(screen.getByText('content')).toBeTruthy();
+  });
+
+  it.each([
+    ['overview', 'overview'],
+    ['sites', 'sites'],
+    ['tree', 'queue'],
+    ['health', 'agent']
+  ] as const)('lights the %s view on the %s row only', (view, page) => {
+    const { container } = mount(filled(), view);
+    const active = [
+      ...container.querySelectorAll<HTMLElement>(
+        '[data-sidebar="menu-button"][data-active="true"]'
+      )
+    ].filter((r) => r.dataset.view);
+    expect(active.map((r) => r.dataset.view)).toEqual([page]);
+    expect(row(container, page)?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('goes to the page a row names, leaving focus on the row', () => {
+    const { container, a } = mount();
+    fireEvent.click(row(container, 'sentry') as HTMLElement);
+    expect(a.onPage).toHaveBeenCalledWith('sentry', 'keep');
+  });
+
+  it('counts what waits on you, the open tickets and the Sentry tickets, once the queue is known', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const { container } = mount(s);
+    const count = (page: string) =>
+      container.querySelector(`[data-count="${page}"]`)?.textContent;
+    expect(count('queue')).toBe(String(m.all.length));
+    expect(count('sentry')).toBe('0');
+    expect(count('needs')).toMatch(/^[1-9]/);
+    // No tenants arrived: no count on Sites
+    expect(count('sites')).toBeUndefined();
+  });
+
+  it('shows no count before the runs arrive', () => {
+    const s = filled();
+    s.data.runs = null;
+    const { container } = mount(s);
+    expect(container.querySelector('[data-count]')).toBeNull();
+  });
+
+  it('opens Settings from the footer, and keeps the connection and the bot link there', () => {
+    const { container, a } = mount();
+    fireEvent.click(container.querySelector('#settings') as HTMLElement);
+    expect(a.onSettings).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('#fresh')?.textContent).toBe(
+      'Updated 14:02'
+    );
+    expect(container.querySelector('#status')).not.toBeNull();
+    expect(
+      container.querySelector('a[href$="/apps/codeware-agent"]')
+    ).not.toBeNull();
+  });
+});
+
+describe('Shell header', () => {
+  it('names the page in the breadcrumb, also for one that opens a sheet', () => {
+    expect(
+      mount(filled(), 'needs').container.querySelector(
+        '[data-slot="breadcrumb-page"]'
+      )?.textContent
+    ).toBe('Needs you');
+  });
+
+  it('says Agent › Health on Agent health, and Agent links back', () => {
+    const { container, a } = mount(filled(), 'health');
+    expect(
+      container.querySelector('[data-slot="breadcrumb-page"]')?.textContent
+    ).toBe('Health');
+    fireEvent.click(
+      container.querySelector('[data-slot="breadcrumb-link"]') as HTMLElement
+    );
+    expect(a.onPage).toHaveBeenCalledWith('agent');
+  });
+
+  it('refreshes', () => {
+    const { container, a } = mount();
+    fireEvent.click(container.querySelector('#refresh') as HTMLElement);
+    expect(a.onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Pause queue without a control token', () => {
+    const { container } = mount();
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-cmd="pause"]')?.disabled
+    ).toBe(true);
+  });
+
+  it('pauses with controls, and resumes while the queue is paused', () => {
+    const on = mount(withControls(filled()));
+    const pause =
+      on.container.querySelector<HTMLButtonElement>('[data-cmd="pause"]');
+    expect(pause?.textContent).toBe('Pause queue');
+    fireEvent.click(pause as HTMLElement);
+    expect(on.a.onPause).toHaveBeenCalledWith('pause');
+    cleanup();
+    const off = mount(withControls(filled(), true));
+    const resume = off.container.querySelector<HTMLButtonElement>(
+      '[data-cmd="resume"]'
+    );
+    expect(resume?.textContent).toBe('Resume queue');
+    fireEvent.click(resume as HTMLElement);
+    expect(off.a.onPause).toHaveBeenCalledWith('resume');
+  });
+});
+
+describe('Shell search', () => {
+  it('opens the command dialog from the field, Cmd+K and Ctrl+K, and closes it again on the same key', () => {
+    const { container } = mount();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(container.querySelector('#search') as HTMLElement);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search tickets, sites…')).toBeTruthy();
+    cleanup();
+    for (const init of [
+      { key: 'k', metaKey: true },
+      { key: 'K', ctrlKey: true }
+    ]) {
+      mount();
+      const ev = createEvent.keyDown(document.body, init);
+      act(() => {
+        fireEvent(document.body, ev);
+      });
+      expect(ev.defaultPrevented).toBe(true);
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      act(() => {
+        fireEvent.keyDown(document.body, init);
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('opens from / unless a field is being typed in', () => {
+    mount();
+    const input = document.createElement('input');
+    document.body.append(input);
+    fireEvent.keyDown(input, { key: '/' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    input.remove();
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('opens a ticket from the dialog and goes to a page once the dialog is gone', async () => {
+    const { a } = mount();
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.change(screen.getByPlaceholderText('Search tickets, sites…'), {
+      target: { value: 'cod-5' }
+    });
+    fireEvent.click(screen.getAllByRole('option')[0]);
+    expect(a.onTicket).toHaveBeenCalledWith('COD-5');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    fireEvent.click(screen.getByRole('option', { name: 'Guard' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(a.onPage).toHaveBeenCalledWith('guard'));
+  });
+});
+
+describe('Shell on a phone', () => {
+  beforeEach(() => stubDom(true));
+
+  it('has the bottom bar with the four pages and More, and Needs you carries its count', () => {
+    const { container, a } = mount();
+    const bar = screen.getByRole('navigation', { name: 'Sections' });
+    expect(
+      [...bar.querySelectorAll('button')].map((b) => b.dataset.tab)
+    ).toEqual(['overview', 'needs', 'queue', 'sites', 'more']);
+    expect(bar.querySelector('[data-count="needs"]')).not.toBeNull();
+    fireEvent.click(bar.querySelector('[data-tab="queue"]') as HTMLElement);
+    expect(a.onPage).toHaveBeenCalledWith('queue', 'keep');
+    expect(container.querySelector('[data-mobile="true"]')).toBeNull();
+  });
+
+  it('opens the sidebar from More', () => {
+    const { a } = mount();
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.click(more);
+    const side = document.querySelector(
+      '[data-sidebar="sidebar"][data-mobile="true"]'
+    );
+    expect(side).not.toBeNull();
+    fireEvent.click(
+      side?.querySelector('[data-view="database"]') as HTMLElement
+    );
+    expect(a.onPage).toHaveBeenCalledWith('database', 'keep');
+  });
+
+  it('marks the tab of the current page', () => {
+    mount(filled(), 'tree');
+    const bar = screen.getByRole('navigation', { name: 'Sections' });
+    expect(
+      bar.querySelector('[aria-current="page"]')?.getAttribute('data-tab')
+    ).toBe('queue');
+  });
+});

@@ -2,16 +2,17 @@ import type {
   TenantApp,
   TenantRow
 } from '@codeware/shared/util/platform-problems';
-import { type FormEvent, useState } from 'react';
+import { useState } from 'react';
 
 import {
   type CommandArgs,
-  CommandError,
   type CommandReply,
   type PlatformCommandKind,
   type PlatformCommandState,
   platformCommandKey
 } from '../desk/commands';
+
+import { SlugConfirm, useSend } from './confirm';
 
 // A tenant's actions on its sheet: restart or revert an app, close or open the site. The commands go to the
 // host that writes `tenant_state` and the NUC's scheduler applies them; each asks for the tenant's
@@ -39,8 +40,6 @@ const BUTTON_QUIET = `${BUTTON} border-[color:var(--line)] bg-transparent text-[
 const BUTTON_DANGER = `${BUTTON} border-[color:var(--block)] bg-transparent text-[color:var(--block)]`;
 const NOTE =
   'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] text-[color:var(--desk-muted)] [overflow-wrap:anywhere]';
-const INPUT =
-  'min-h-8 rounded-[10px] border border-[color:var(--line)] bg-transparent px-2.5 text-[12px] text-[color:var(--fg)]';
 
 /** An app reads as down when its health check failed or none of its machines is started */
 export const appDown = (app: TenantApp): boolean =>
@@ -126,36 +125,14 @@ export const TenantActions = ({
   api: PlatformApi;
 }) => {
   const [asking, setAsking] = useState<string | null>(null);
-  const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failed, setFailed] = useState<Record<string, string>>({});
+  const { busy, failed, send, clear } = useSend(api);
   const { restarts, rollbacks, gates } = items(row);
   const appItems = [...restarts, ...rollbacks];
   const slug = row.key;
 
   const pick = (item: Item) => {
     setAsking(item.id);
-    setTyped('');
-    setFailed((all) => ({ ...all, [item.key]: '' }));
-  };
-
-  const confirm = (event: FormEvent, item: Item) => {
-    event.preventDefault();
-    if (typed !== slug || api.host === null) return;
-    setAsking(null);
-    setBusy(item.key);
-    api
-      .send(api.host, item.kind, item.args)
-      .catch((error: unknown) => {
-        setFailed((all) => ({
-          ...all,
-          [item.key]:
-            error instanceof CommandError
-              ? error.message
-              : 'The command failed.'
-        }));
-      })
-      .finally(() => setBusy(null));
+    clear(item.key);
   };
 
   const button = (item: Item) => {
@@ -217,40 +194,20 @@ export const TenantActions = ({
         {gates.length ? status(gates[0]) : null}
       </div>
       {asked ? (
-        <form
+        <SlugConfirm
+          key={asked.id}
           className="flex flex-wrap items-center gap-2"
-          onSubmit={(event) => confirm(event, asked)}
-        >
-          {asked.explain?.map((line) => (
-            <p key={line} className={`${NOTE} basis-full`}>
-              {line}
-            </p>
-          ))}
-          <label className={NOTE} htmlFor="tn-confirm">
-            Type {slug} to confirm
-          </label>
-          <input
-            id="tn-confirm"
-            className={INPUT}
-            value={typed}
-            autoComplete="off"
-            onChange={(event) => setTyped(event.target.value)}
-          />
-          <button
-            type="submit"
-            className={asked.danger ? BUTTON_DANGER : BUTTON_QUIET}
-            disabled={typed !== slug}
-          >
-            {`Confirm: ${asked.text}`}
-          </button>
-          <button
-            type="button"
-            className={BUTTON_QUIET}
-            onClick={() => setAsking(null)}
-          >
-            Cancel
-          </button>
-        </form>
+          id="tn-confirm"
+          slug={slug}
+          text={asked.text}
+          explain={asked.explain}
+          danger={asked.danger}
+          onConfirm={() => {
+            setAsking(null);
+            send(asked.key, asked.kind, asked.args);
+          }}
+          onCancel={() => setAsking(null)}
+        />
       ) : null}
       {gateState?.state === 'applied' && gateState.action === 'close' ? (
         <div className="grid gap-0.5" data-platform-password>

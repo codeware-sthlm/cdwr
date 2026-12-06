@@ -123,8 +123,8 @@ describe('TreePage', () => {
   it('goes back to Agent from the back button', () => {
     const onAgent = vi.fn();
     const c = mount([node('COD-10')], onAgent);
-    const back = c.querySelector('button[data-view="agent"]') as HTMLElement;
-    expect(text(back)).toBe('‹ Agent');
+    const back = c.querySelector('button[data-back="overview"]') as HTMLElement;
+    expect(text(back)).toBe('‹ Overview');
     fireEvent.click(back);
     expect(onAgent).toHaveBeenCalledOnce();
   });

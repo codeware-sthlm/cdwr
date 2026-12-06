@@ -1,3 +1,9 @@
+import {
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Alert as UiAlert
+} from '@codeware/shared/ui/shadcn/components/alert';
 import { type ReactNode, type RefObject, useRef } from 'react';
 
 import { QUEUE_WRITER_MIN } from '../constants';
@@ -55,7 +61,6 @@ const Both = ({ long, short }: { long: ReactNode; short: ReactNode }) => (
 
 const Warning = () => (
   <svg
-    className="max-[600px]:hidden"
     aria-hidden="true"
     width="18"
     height="18"
@@ -166,21 +171,15 @@ export const Alert = ({
       />
     );
   return (
-    <div
-      className="alert border-b border-[color:var(--alert-line)] bg-[color:var(--alert-bg)] text-[color:var(--block)] max-[600px]:rounded-[var(--r-card)] max-[600px]:border"
-      role="alert"
-    >
-      {/* The band runs edge to edge; its content stays out of the status bar and the notch */}
-      <div className="alert-in mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-4 gap-y-3 pt-[max(12px,env(safe-area-inset-top))] pr-[var(--pad-right)] pb-3 pl-[var(--pad-left)] max-[600px]:flex-col max-[600px]:items-start max-[600px]:gap-1 max-[600px]:pt-3 max-[600px]:pr-3.5 max-[600px]:pb-3 max-[600px]:pl-3.5">
-        <Warning />
-        <b className="alert-t text-[14px] font-semibold text-[color:var(--alert-fg)]">
-          <Both long={title} short={count} />
-        </b>
-        <span className="alert-s text-[12px] text-[color:var(--alert-sub)]">
-          {sub}
-        </span>
+    <UiAlert variant="destructive" className="alert border-bad/40 bg-bad/10">
+      <Warning />
+      <AlertTitle className="text-[14px] font-semibold">
+        <Both long={title} short={count} />
+      </AlertTitle>
+      <AlertDescription className="alert-s text-[12px]">{sub}</AlertDescription>
+      <AlertAction className="max-md:hidden">
         <a
-          className="alert-link ml-auto inline-flex min-h-[var(--tap)] items-center text-[13px] font-semibold text-[color:var(--alert-fg)] underline max-[600px]:hidden"
+          className="alert-link text-[13px] font-semibold underline"
           href="#problems"
           onClick={(e) => {
             e.preventDefault();
@@ -189,8 +188,8 @@ export const Alert = ({
         >
           See problems
         </a>
-      </div>
-    </div>
+      </AlertAction>
+    </UiAlert>
   );
 };
 

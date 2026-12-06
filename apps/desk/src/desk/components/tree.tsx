@@ -266,10 +266,10 @@ export const TreePage = ({
         <button
           type="button"
           className="pf-back min-h-[var(--tap)] px-3.5"
-          data-view="agent"
+          data-back="overview"
           onClick={onAgent}
         >
-          ‹ Agent
+          ‹ Overview
         </button>
         <div className="pf-title mr-auto flex min-w-0 flex-col gap-0.5">
           <h1

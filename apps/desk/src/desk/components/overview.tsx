@@ -1,0 +1,105 @@
+import type { PlatformApi } from '../../tenants/actions';
+import type { TenantsView } from '../../tenants/status';
+import type { Model } from '../model';
+import type { DeskState, View } from '../state';
+import type { Page } from '../view/nav';
+import type { Press } from '../view/needs-buttons';
+import {
+  type NeedsRow,
+  activityRows,
+  agentWidget,
+  databaseWidget,
+  inMotion,
+  sentryWidget,
+  sitesWidget
+} from '../view/overview';
+
+import { ActivityFeed, DESKTOP_ACTIVITY } from './activity-feed';
+import { NeedsYou } from './needs-you';
+import { Alert } from './problems';
+import { StateWidgetCard } from './state-widget';
+import { WidgetActions } from './widget-actions';
+
+/** What the Overview's buttons do */
+export type OverviewActions = {
+  onPage: (view: View) => void;
+  onPress: (press: Press) => void;
+  /** Opens the Waiting sheet with its snoozed fold open */
+  onSnoozed: () => void;
+  onSeeProblems: () => void;
+};
+
+type Props = {
+  m: Model;
+  state: DeskState;
+  now: Date;
+  platform: PlatformApi;
+  tenants: TenantsView;
+  needs: readonly NeedsRow[];
+  actions: OverviewActions;
+};
+
+/** The Overview: the four state cards, the problems, what needs you beside the latest activity */
+export const Overview = ({
+  m,
+  state,
+  now,
+  platform,
+  tenants,
+  needs,
+  actions
+}: Props) => {
+  const motions = inMotion(m, state.data.githubEvents, now);
+  const widgets = [
+    sitesWidget(tenants, motions, now),
+    databaseWidget(tenants, now),
+    sentryWidget(m, tenants, now),
+    agentWidget(m, state.details, now)
+  ];
+  const go = (page: Page) => actions.onPage(page);
+  return (
+    <div className="flex flex-col gap-4">
+      <section
+        aria-label="State"
+        className="grid grid-cols-2 gap-2 md:gap-3 xl:grid-cols-4"
+      >
+        {widgets.map((w) => (
+          <StateWidgetCard
+            key={w.part}
+            widget={w}
+            onPage={go}
+            actions={
+              w.action ? (
+                <WidgetActions
+                  widget={w}
+                  tenants={tenants}
+                  platform={platform}
+                  onPage={go}
+                />
+              ) : null
+            }
+          />
+        ))}
+      </section>
+      {m.problems.length ? (
+        <Alert m={m} onSeeProblems={actions.onSeeProblems} />
+      ) : null}
+      <section className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <NeedsYou
+          m={m}
+          state={state}
+          now={now}
+          rows={needs}
+          onPress={actions.onPress}
+          onSnoozed={actions.onSnoozed}
+          onAll={() => go('needs')}
+        />
+        <ActivityFeed
+          rows={activityRows(state.data.activity, DESKTOP_ACTIVITY)}
+          loaded={state.data.activity !== null}
+          onAll={() => go('activity')}
+        />
+      </section>
+    </div>
+  );
+};
