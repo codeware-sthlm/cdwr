@@ -40,6 +40,7 @@ const suggestion = (id: number, over = {}) => ({
   level: 'self-merge',
   evidence: { merged: 12, reverts: 0 },
   declined_at: null,
+  accepted_at: null,
   actor: null,
   ...over
 });

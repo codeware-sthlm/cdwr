@@ -557,6 +557,7 @@ export type Database = {
           evidence: Json;
           declined_at: string | null;
           actor: string | null;
+          accepted_at: string | null;
         };
         Insert: {
           id?: never;
@@ -566,6 +567,7 @@ export type Database = {
           evidence: Json;
           declined_at?: string | null;
           actor?: string | null;
+          accepted_at?: string | null;
         };
         Update: {
           id?: never;
@@ -575,6 +577,7 @@ export type Database = {
           evidence?: Json;
           declined_at?: string | null;
           actor?: string | null;
+          accepted_at?: string | null;
         };
         Relationships: [];
       };

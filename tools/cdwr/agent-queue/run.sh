@@ -1351,6 +1351,53 @@ area_send() {
   ( supabase_upsert area_events event_id "$rows" ignore ) &!
   return 0
 }
+# Once a day: close the guard suggestions the desk no longer shows (the area is at the level, or got
+# one after), and suggest a level change for each area the 30-day record calls for (watch.jq
+# guard_proposals). A lasting read or jq failure retries in about an hour, not every tick; a failed
+# insert (a race on the open-suggestion index) waits a day.
+guard_propose() {
+  $check && return 0
+  telemetry_on || return 0
+  setopt local_options no_err_exit
+  local stamp="$HOME_DIR/guard-proposed-at" last record areas sugs done_rows closed proposals now row id out
+  last="$(cat "$stamp" 2>/dev/null)"
+  [[ "$last" == <-> ]] || last=0
+  now="$(date +%s)"
+  (( now - last >= 86400 )) || return 0
+  record="$(supabase_select_checked guard_record 'select=*')" &&
+    areas="$(supabase_select_checked guard_areas 'select=area,level,at')" &&
+    sugs="$(supabase_select_checked guard_suggestions "select=id,at,area,level,declined_at,accepted_at&accepted_at=is.null&or=(declined_at.is.null,declined_at.gte.$(jq -rn --argjson n "$now" '$n - 2592000 | todate'))&order=at.desc")" ||
+    { note "warn: guard: a read failed, tried again in an hour"; print -r -- $(( now - 86400 + 3600 )) > "$stamp"; return 0; }
+  done_rows="$(watch -c --argjson areas "$areas" --argjson sugs "$sugs" --argjson now "$now" -n \
+    'include "watch"; include "guard"; guard_accepted($areas; $sugs; $now)')" ||
+    { note "warn: guard: accepted rows not worked out, tried again in an hour"; print -r -- $(( now - 86400 + 3600 )) > "$stamp"; return 0; }
+  closed='[]'
+  for row in ${(f)"$(jq -c '.[]' <<<"$done_rows")"}; do
+    id="$(jq -r '.id' <<<"$row")"
+    out="$(supabase_patch guard_suggestions "id=eq.$id&accepted_at=is.null&declined_at=is.null" \
+      "$(jq -c '{accepted_at: .at}' <<<"$row")")"
+    if [[ "$(jq -r 'if type == "array" then length else 0 end' <<<"$out" 2>/dev/null)" == 1 ]]; then
+      closed="$(jq -c --argjson id "$id" '. + [$id]' <<<"$closed")"
+    else
+      note "warn: guard: suggestion $id not closed"
+    fi
+  done
+  proposals="$(watch -c --argjson record "$record" --argjson areas "$areas" --argjson sugs "$sugs" --argjson closed "$closed" --argjson now "$now" -n \
+    'include "watch"; include "guard"; guard_proposals($record; $areas; $sugs; $closed; $now)')" ||
+    { note "warn: guard: proposals not worked out, tried again in an hour"; print -r -- $(( now - 86400 + 3600 )) > "$stamp"; return 0; }
+  if [[ "$proposals" != "[]" ]]; then
+    if supabase_insert_checked guard_suggestions "$proposals"; then
+      for row in ${(f)"$(jq -r '.[] | .evidence.text' <<<"$proposals")"}; do
+        notice action guard "guard: $row"
+        note "guard: $row"
+      done
+    else
+      note "warn: guard: suggestions not saved, tried again tomorrow"
+    fi
+  fi
+  print -r -- "$now" > "$stamp"
+  return 0
+}
 # area_remember <ticket> <pr> <areas json>: the ticket's merged PR and its areas in area-tickets.json,
 # entries older than 90 days pruned
 area_remember() {
@@ -1427,6 +1474,7 @@ on_exit() {
   own_self_deploy
   own_send
   area_send
+  guard_propose
   keep_state
   job_state
   record_queue_state

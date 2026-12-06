@@ -20,7 +20,8 @@ export const KINDS = [
   'notify',
   'drop',
   'guard',
-  'rollback'
+  'rollback',
+  'guard-decline'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -98,7 +99,7 @@ export type Command = {
    * and an optional `note` for drop; `tenant`, `app`
    * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
-   * `level` for guard
+   * `level` for guard; `id`, the suggestion's, for guard-decline
    */
   args: {
     op?: 'hold-add' | 'hold-remove' | 'area';
@@ -120,6 +121,7 @@ export type Command = {
     eventAt?: string | null;
     level?: NotifyLevel | GuardLevel;
     muteUntil?: string | null;
+    id?: number;
   };
 };
 
@@ -376,6 +378,18 @@ export const parseCommand = (payload: unknown): Command | string => {
     }
     return message;
   }
+  if (kind === 'guard-decline') {
+    const id = isRecord(args) ? args['id'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 1 ||
+      typeof id !== 'number' ||
+      !Number.isSafeInteger(id) ||
+      id < 1
+    )
+      return 'guard-decline takes only a suggestion id';
+    return { host, kind, args: { id } };
+  }
   if (kind === 'snooze') {
     const message = 'snooze takes a ticket, a row kind and a gate time or null';
     if (!isRecord(args)) return message;
@@ -493,7 +507,9 @@ export const changeText = (
                         ? `drop of an item on ${ticket} asked from the desk (${device})`
                         : command.kind === 'guard'
                           ? `${guardText(command)} from the desk (${device})`
-                          : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                          : command.kind === 'guard-decline'
+                            ? `guard suggestion ${command.args.id} declined from the desk (${device})`
+                            : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -569,7 +585,8 @@ export const createHandler = ({
   /**
    * Applies a command and stores its row in one transaction: `desk_abandon` ends the session,
    * `desk_snooze` and `desk_wake` set and remove the ticket's snooze, `desk_dismiss` records a
-   * dismissed finding, `desk_guard` writes the guard config
+   * dismissed finding, `desk_guard` writes the guard config, `desk_guard_decline` declines a
+   * guard suggestion
    */
   const rpc = async (
     name:
@@ -577,7 +594,8 @@ export const createHandler = ({
       | 'desk_snooze'
       | 'desk_wake'
       | 'desk_dismiss'
-      | 'desk_guard',
+      | 'desk_guard'
+      | 'desk_guard_decline',
     body: Record<string, unknown>
   ): Promise<{ id: number; status: Status; note: string | null }> => {
     const res = await rest(`rpc/${name}`, { method: 'POST', body });
@@ -675,6 +693,15 @@ export const createHandler = ({
             p_args: args
           }));
         }
+      } else if (command.kind === 'guard-decline') {
+        // A decline belongs to the repo, as the guard config does, and needs no token: it only
+        // stops a proposal and never changes a level
+        ({ id, status, note } = await rpc('desk_guard_decline', {
+          p_host: command.host,
+          p_actor: device,
+          p_at: at,
+          p_id: command.args.id
+        }));
       } else if (command.kind === 'snooze' || command.kind === 'wake') {
         // A snooze belongs to a ticket, not a host: no scheduler applies it, so a silent host
         // doesn't refuse it
