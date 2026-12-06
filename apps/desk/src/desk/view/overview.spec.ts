@@ -414,6 +414,28 @@ describe('sitesWidget leaves other parts to their widgets', () => {
   });
 });
 
+describe('sentryWidget and an error spike', () => {
+  it('warns on a spike with nothing fresh, while Sites stays green', () => {
+    const v = tenants(
+      tenant('acme', {
+        sentry: sentry({ count24h: 40, open24h: 40, count7d: 46 })
+      })
+    );
+    expect(
+      v.kind === 'ready' && v.problems.some((p) => p.kind === 'errors')
+    ).toBe(true);
+    const w = sentryWidget({ sentry: [] }, v, TENANTS_NOW);
+    expect(w.tone).toBe('warn');
+    expect(w.headline).toBe('Error spike · acme');
+    expect(w.facts.map((f) => f.label)).toEqual([
+      'untriaged',
+      'in the queue',
+      'last event'
+    ]);
+    expect(sitesWidget(v, [], TENANTS_NOW).tone).toBe('ok');
+  });
+});
+
 describe('databaseWidget', () => {
   const base = shared().db;
   const db = (over: { [key: string]: Json } = {}): Json => ({

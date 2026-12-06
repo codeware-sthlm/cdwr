@@ -399,6 +399,18 @@ export const sentryWidget = (
       value: newest ? ageText((now.getTime() - newest.at) / 6e4) : NONE
     }
   ];
+  // An error spike can come from older issues, with nothing fresh: it warns here, never on Sites
+  const spike = v.problems.find((p) => p.kind === 'errors');
+  if (!untriaged.length && spike)
+    return {
+      part: 'sentry',
+      tone: 'warn',
+      headline: `Error spike · ${spike.row}`,
+      facts,
+      since: null,
+      detail: spike.title,
+      action: { kind: 'open', label: 'Open', page: 'sentry' }
+    };
   return untriaged.length
     ? {
         part: 'sentry',
