@@ -64,6 +64,7 @@ describe('openSuggestions', () => {
     level: 'hold',
     evidence: {},
     declined_at: null,
+    accepted_at: null,
     actor: null,
     ...over
   });
