@@ -54,8 +54,8 @@ const LABEL =
 
 const Both = ({ long, short }: { long: ReactNode; short: ReactNode }) => (
   <>
-    <span className="long max-[600px]:hidden">{long}</span>
-    <span className="short hidden max-[600px]:inline">{short}</span>
+    <span className="long max-md:hidden">{long}</span>
+    <span className="short md:hidden">{short}</span>
   </>
 );
 
@@ -173,13 +173,13 @@ export const Alert = ({
   return (
     <UiAlert variant="destructive" className="alert border-bad/40 bg-bad/10">
       <Warning />
-      <AlertTitle className="text-[14px] font-semibold">
+      <AlertTitle className="text-sm font-semibold">
         <Both long={title} short={count} />
       </AlertTitle>
-      <AlertDescription className="alert-s text-[12px]">{sub}</AlertDescription>
+      <AlertDescription className="alert-s text-xs">{sub}</AlertDescription>
       <AlertAction className="max-md:hidden">
         <a
-          className="alert-link text-[13px] font-semibold underline"
+          className="alert-link text-sm font-semibold underline"
           href="#problems"
           onClick={(e) => {
             e.preventDefault();

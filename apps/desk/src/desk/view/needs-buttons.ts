@@ -1,17 +1,29 @@
 import { prCommandKey } from '../commands';
-import { CONFIRM_MS } from '../constants';
+import { CONFIRM_MS, GH_PR } from '../constants';
 import type { Model } from '../model';
 import type { DeskState } from '../state';
 
 import { isTicketId } from './ids';
 import type { NeedsAction, NeedsRow } from './overview';
-import { awaitsWatch, labelState, mergeBlocker } from './waiting';
+import {
+  awaitsWatch,
+  copilotView,
+  labelState,
+  mergeBlocker,
+  whyNot
+} from './waiting';
 
-// What a Needs you row's two buttons say and do, from the same state the Waiting on you sheet's buttons read. Pure.
+// What a Needs you row's button and menu say and do, from the same state the Waiting on you sheet's buttons read. Pure.
 
-/** What a press does: send the PR's merge, label the ticket, open a URL in a new tab, or open the ticket's sheet */
+/** What a press does: send the PR's merge or Copilot request, snooze or label the ticket, open a URL in a new tab, or open the ticket's sheet */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
+  | { kind: 'copilot'; ticket: string; host: string; pr: number }
+  | {
+      kind: 'snooze';
+      ticket: string;
+      snooze: { kind: string; eventAt: string | null };
+    }
   | { kind: 'label'; ticket: string }
   | { kind: 'url'; url: string }
   | { kind: 'ticket'; ticket: string };
@@ -139,22 +151,117 @@ const buttonOf = (
   }
 };
 
-/** A row's primary and secondary buttons; a primary that has become Open leaves no second Open beside it */
+/** A menu item: a button's label and press, with a rule above it when it starts the last group */
+export type MenuItem = RowButton & { separated?: boolean };
+
+/** The Request Copilot review item and the note on its last refusal; for a review row whose PR the watch holds, live, and nobody has asked yet */
+const copilotItem = (
+  m: Model,
+  state: DeskState,
+  row: NeedsRow
+): { item: MenuItem | null; note: string } => {
+  const none = { item: null, note: '' };
+  const watched = m.watch.get(row.ticket);
+  if (
+    m.controls === null ||
+    row.kind !== 'review' ||
+    row.pr === null ||
+    !watched ||
+    String(watched.entry.pr) !== String(row.pr) ||
+    watched.entry.state === 'merged' ||
+    watched.entry.state === 'closed' ||
+    copilotView(watched.entry) !== 'button'
+  )
+    return none;
+  const { host, entry } = watched;
+  const key = prCommandKey(row.ticket, entry.pr, 'copilot');
+  const sent = m.prCommands.get(key);
+  const press: Press = {
+    kind: 'copilot',
+    ticket: row.ticket,
+    host,
+    pr: entry.pr
+  };
+  if (state.controls.prSending.has(key) || sent?.state === 'pending')
+    return { item: { label: 'Copilot…', press, disabled: true }, note: '' };
+  if (awaitsWatch(sent, entry)) return none;
+  const ui = {
+    watch: m.watch,
+    commands: m.prCommands,
+    controls: state.controls
+  };
+  return {
+    item: { label: 'Request Copilot review', press, disabled: false },
+    note: whyNot(key, ui, sent)
+  };
+};
+
+/** The second open item, named by what it opens; null where the PR or the primary button already opens it */
+const secondItem = (
+  row: NeedsRow,
+  primary: RowButton,
+  second: RowButton | null
+): MenuItem | null => {
+  if (!second) return null;
+  const { press } = second;
+  if (press.kind === 'url' && row.pr !== null && press.url === GH_PR + row.pr)
+    return null;
+  if (JSON.stringify(press) === JSON.stringify(primary.press)) return null;
+  if (second.label !== 'Open') return second;
+  if (press.kind === 'ticket') return { ...second, label: 'Open ticket' };
+  if (primary.label === 'Open') return null;
+  return {
+    ...second,
+    label:
+      press.kind === 'url' && press.url.includes('linear.app')
+        ? 'Open in Linear'
+        : 'Open link'
+  };
+};
+
+/**
+ * A row's primary button, the menu behind its ⋯ and a note on what a menu item was refused: the PR,
+ * the ticket, a Copilot review, Discard for an idea, and Snooze last. A second Open that opens what
+ * the primary or the PR item already does is left out
+ */
 export const rowButtons = (
   m: Model,
   state: DeskState,
   row: NeedsRow,
   now: number
-): { primary: RowButton; secondary: RowButton | null } => {
+): { primary: RowButton; menu: MenuItem[]; note: string } => {
   const primary = buttonOf(m, state, row, row.action, now);
-  const secondary = row.secondary
+  const second = row.secondary
     ? buttonOf(m, state, row, row.secondary, now)
     : null;
+  const copilot = copilotItem(m, state, row);
+  const snoozing = state.controls.snoozing.has(row.ticket);
+  const menu: (MenuItem | null)[] = [
+    row.pr === null
+      ? null
+      : {
+          label: `Open PR #${row.pr}`,
+          press: { kind: 'url', url: GH_PR + row.pr },
+          disabled: false
+        },
+    secondItem(row, primary, second),
+    copilot.item,
+    row.snooze === null || m.controls === null
+      ? null
+      : {
+          label: 'Snooze',
+          press: { kind: 'snooze', ticket: row.ticket, snooze: row.snooze },
+          disabled: snoozing,
+          title: 'Until it changes',
+          separated: true
+        }
+  ];
+  const note = [state.controls.snoozeNotes.get(row.ticket) ?? '', copilot.note]
+    .filter(Boolean)
+    .join(' · ');
   return {
     primary,
-    secondary:
-      secondary && primary.label === 'Open' && secondary.label === 'Open'
-        ? null
-        : secondary
+    menu: menu.filter((i): i is MenuItem => i !== null),
+    note
   };
 };

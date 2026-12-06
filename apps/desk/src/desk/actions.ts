@@ -607,7 +607,7 @@ export const problemActions: ProblemActions = {
 };
 
 /** A Snooze or Wake click on a waiting row: `snooze` says what to snooze it on, null wakes it */
-function clickSnooze(
+export function clickSnooze(
   ticket: string,
   snooze: { kind: string; eventAt: string | null } | null
 ): void {

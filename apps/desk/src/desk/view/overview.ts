@@ -13,6 +13,7 @@ import type { TenantEntry, TenantsView } from '../../tenants/status';
 import { ageText, bytes, elapsed, runTime, span } from '../format';
 import type { Model, PlanWindow } from '../model';
 import type { Detail } from '../state';
+import type { PrRef } from '../types';
 
 import { isTicketId } from './ids';
 import type { Page } from './nav';
@@ -536,6 +537,10 @@ export type NeedsRow = {
   action: NeedsAction;
   /** The quiet second button: Open for most rows, Discard for an idea; null when the primary is Open already */
   secondary: NeedsAction | null;
+  /** The ticket's pull request; null without one */
+  pr: PrRef | null;
+  /** What Snooze sends: the row's wait kind and the event it counts from; null for a row that cannot snooze */
+  snooze: { kind: string; eventAt: string | null } | null;
   snoozed: boolean;
 };
 
@@ -618,6 +623,11 @@ export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
           : action.kind === 'open'
             ? null
             : { kind: 'open', label: 'Open', target: r.url },
+      pr: r.pr,
+      snooze:
+        r.kind === 'gap' || r.kind === 'cleanup'
+          ? null
+          : { kind: r.kind, eventAt: r.gateAt },
       snoozed: r.snoozed
     };
   });

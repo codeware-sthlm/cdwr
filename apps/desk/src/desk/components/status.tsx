@@ -8,20 +8,18 @@ import { muteEndText } from '../view/controls';
 
 // The sidebar footer's live part: the LIVE dot and the Slack button. The rest of the old header is the shell's.
 
-// The LIVE dot and its label: the tone (on, off, offline) picks the colours; the phone keeps the short time
-const CONN =
-  'inline-flex items-center gap-[7px] font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal';
-const DOT = 'size-2 flex-none rounded-[var(--r-pill)]';
-const B = 'font-normal tracking-[0.1em]';
-const LONG = 'long max-[600px]:hidden';
-const SHORT = 'short hidden max-[600px]:inline';
+// The connection dot and its label: the tone (live, polling, offline) picks the colours; the phone keeps the short time
+const CONN = 'inline-flex items-center gap-2 text-xs text-muted-foreground';
+const DOT = 'size-2 flex-none rounded-full';
+const LONG = 'long max-md:hidden';
+const SHORT = 'short md:hidden';
 
 type ConnectionProps = {
   m: Model;
   connection: Connection;
 };
 
-/** The connection: LIVE, POLLING while the channel is not up, OFFLINE once it is down */
+/** The connection: Live, Polling while the channel is not up, Offline once it is down */
 export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
   const at = m.pulse?.at ?? connection.upSince;
   const down = ofKind(m.problems, 'connection')[0];
@@ -36,13 +34,16 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
         title="Live updates are down. The desk polls instead, so numbers may lag."
       >
         <i
-          className={`dot ${DOT} bg-[color:var(--block)] motion-safe:animate-[blink_1s_ease-in-out_infinite]`}
+          className={`dot ${DOT} bg-bad motion-safe:animate-blink`}
           aria-hidden="true"
         ></i>
-        <b className={`${B} text-[color:var(--block)]`}>OFFLINE</b>
-        <span className="at text-[color:var(--desk-muted)]">
-          <span className={LONG}>{longText}</span>
-          <span className={SHORT}>since {hhmm(last)}</span>
+        <span>
+          <b className="text-bad-text font-normal">Offline</b>
+          <span className="at">
+            {' · '}
+            <span className={LONG}>{longText}</span>
+            <span className={SHORT}>since {hhmm(last)}</span>
+          </span>
         </span>
       </span>
     );
@@ -53,29 +54,28 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
       title="Linear and the queue push changes as they happen. Focus and Refresh still reload everything."
     >
       <i
-        className={`dot ${DOT} bg-[color:var(--live)] motion-safe:animate-[beat_2s_ease-in-out_infinite]`}
+        className={`dot ${DOT} bg-ok motion-safe:animate-beat`}
         aria-hidden="true"
       ></i>
-      <b className={`${B} text-[color:var(--live)]`}>LIVE</b>
-      {at ? (
-        <span className="at">
-          <span className={LONG}>realtime · {hhmmss(at)}</span>
-          <span className={SHORT}>{hhmm(at)}</span>
-        </span>
-      ) : null}
+      <span>
+        <b className="text-ok-text font-normal">Live</b>
+        {at ? <span className="at"> · {hhmm(at)}</span> : null}
+      </span>
     </span>
   ) : (
     <span
       className={`conn off ${CONN}`}
       title="Live updates are not connected. The desk reloads every 5 minutes, on focus and on Refresh."
     >
-      {/* Not connected: the unknown state, dashed and striped */}
+      {/* Not connected: the unknown state, a dashed ring */}
       <i
-        className={`dot ${DOT} bg-transparent bg-[image:var(--unknown)] outline-1 outline-offset-1 outline-[color:var(--faint)] outline-dashed`}
+        className={`dot ${DOT} border-muted-foreground border border-dashed bg-transparent`}
         aria-hidden="true"
       ></i>
-      <b className={B}>POLLING</b>
-      <span className="at">every 5 min</span>
+      <span>
+        <b className="font-normal">Polling</b>
+        <span className="at"> · every 5 min</span>
+      </span>
     </span>
   );
 };

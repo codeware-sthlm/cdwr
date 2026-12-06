@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { CONFIRM_MS } from '../constants';
+import { CONFIRM_MS, GH_PR } from '../constants';
 import { model } from '../model';
 import type { DeskState } from '../state';
 
 import { NOW, filled } from './fixtures';
 import { rowButtons } from './needs-buttons';
-import { needsRows } from './overview';
+import { type NeedsRow, needsRows } from './overview';
 
 const WATCH = {
   'COD-3': {
@@ -46,16 +46,18 @@ const buttons = (s: DeskState, ticket: string) => {
 describe('rowButtons', () => {
   it('merges a watched review, asking to confirm first', () => {
     const s = desk();
-    const { primary, secondary } = buttons(s, 'COD-3');
+    const { primary, menu } = buttons(s, 'COD-3');
     expect(primary).toMatchObject({
       label: 'Merge',
       disabled: false,
       press: { kind: 'merge', ticket: 'COD-3', host: 'nuc', pr: 7 }
     });
-    expect(secondary).toMatchObject({
-      label: 'Open',
-      press: { kind: 'ticket', ticket: 'COD-3' }
-    });
+    expect(menu).toContainEqual(
+      expect.objectContaining({
+        label: 'Open ticket',
+        press: { kind: 'ticket', ticket: 'COD-3' }
+      })
+    );
     s.controls.mergeConfirm.set('COD-3', NOW.getTime() - 100);
     expect(buttons(s, 'COD-3').primary.label).toBe('Confirm merge');
     s.controls.mergeConfirm.set('COD-3', NOW.getTime() - CONFIRM_MS - 1);
@@ -99,9 +101,9 @@ describe('rowButtons', () => {
   it('shows one Open, not two, once the primary has become Open', () => {
     // A review without a host that watches it, or without controls
     for (const s of [desk(false), desk(true, false)]) {
-      const { primary, secondary } = buttons(s, 'COD-3');
+      const { primary, menu } = buttons(s, 'COD-3');
       expect(primary.label).toBe('Open');
-      expect(secondary).toBeNull();
+      expect(menu.map((i) => i.label)).not.toContain('Open ticket');
     }
     // A PR the watch has merged or closed
     for (const state of ['merged', 'closed']) {
@@ -118,18 +120,17 @@ describe('rowButtons', () => {
             }
           ]
         };
-      const { primary, secondary } = buttons(s, 'COD-3');
+      const { primary, menu } = buttons(s, 'COD-3');
       expect(primary.label).toBe('Open');
-      expect(secondary).toBeNull();
+      expect(menu.map((i) => i.label)).not.toContain('Open ticket');
     }
     // A ticket to label, without controls; an idea keeps its Discard
-    expect(buttons(desk(true, false), 'COD-6')).toMatchObject({
-      primary: { label: 'Open' },
-      secondary: null
-    });
-    expect(buttons(desk(true, false), 'COD-50').secondary).toMatchObject({
-      label: 'Discard'
-    });
+    const ready = buttons(desk(true, false), 'COD-6');
+    expect(ready.primary.label).toBe('Open');
+    expect(ready.menu.map((i) => i.label)).not.toContain('Open ticket');
+    expect(buttons(desk(true, false), 'COD-50').menu).toContainEqual(
+      expect.objectContaining({ label: 'Discard' })
+    );
   });
 
   it('opens the plan to approve it, in the ticket page', () => {
@@ -157,12 +158,131 @@ describe('rowButtons', () => {
   });
 
   it('accepts an idea by labelling it, and discards it in Linear', () => {
-    const { primary, secondary } = buttons(desk(), 'COD-50');
+    const { primary, menu } = buttons(desk(), 'COD-50');
     expect(primary).toMatchObject({
       label: 'Accept',
       press: { kind: 'label', ticket: 'COD-50' }
     });
-    expect(secondary).toMatchObject({ label: 'Discard' });
-    expect(secondary?.press.kind).toBe('url');
+    expect(menu).toContainEqual(
+      expect.objectContaining({
+        label: 'Discard',
+        press: expect.objectContaining({ kind: 'url' })
+      })
+    );
+  });
+
+  it('keeps Snooze last, behind a rule, and only with controls', () => {
+    const { menu } = buttons(desk(), 'COD-4');
+    expect(menu.at(-1)).toMatchObject({
+      label: 'Snooze',
+      separated: true,
+      press: { kind: 'snooze', ticket: 'COD-4' }
+    });
+    expect(menu.filter((i) => i.separated)).toHaveLength(1);
+    expect(
+      buttons(desk(true, false), 'COD-4').menu.map((i) => i.label)
+    ).not.toContain('Snooze');
+  });
+
+  it('offers a Copilot review where the watch has not had one asked', () => {
+    const s = desk();
+    expect(buttons(s, 'COD-3').menu).toContainEqual(
+      expect.objectContaining({
+        label: 'Request Copilot review',
+        press: { kind: 'copilot', ticket: 'COD-3', host: 'nuc', pr: 7 }
+      })
+    );
+    s.controls.prSending.add('COD-3 7 copilot');
+    expect(buttons(s, 'COD-3').menu).toContainEqual(
+      expect.objectContaining({ label: 'Copilot…', disabled: true })
+    );
+    expect(
+      buttons(desk(false), 'COD-3').menu.map((i) => i.label)
+    ).not.toContain('Request Copilot review');
+  });
+
+  it('offers no Copilot review off a review row, nor for a PR the watch does not hold', () => {
+    const s = desk();
+    if (s.data.runs)
+      s.data.runs = {
+        ...s.data.runs,
+        watches: [
+          {
+            host: 'nuc',
+            at: NOW.toISOString(),
+            watch: {
+              ...WATCH,
+              'COD-4': WATCH['COD-3'],
+              'COD-50': WATCH['COD-3']
+            }
+          }
+        ]
+      };
+    for (const ticket of ['COD-4', 'COD-50'])
+      expect(buttons(s, ticket).menu.map((i) => i.label)).not.toContain(
+        'Request Copilot review'
+      );
+    const other = desk();
+    if (other.data.runs)
+      other.data.runs = {
+        ...other.data.runs,
+        watches: [
+          {
+            host: 'nuc',
+            at: NOW.toISOString(),
+            watch: { 'COD-3': { ...WATCH['COD-3'], pr: 8 } }
+          }
+        ]
+      };
+    expect(buttons(other, 'COD-3').menu.map((i) => i.label)).not.toContain(
+      'Request Copilot review'
+    );
+  });
+
+  it('carries the notes of a refused snooze and Copilot request', () => {
+    const s = desk();
+    s.controls.snoozeNotes.set('COD-3', 'not snoozed');
+    s.controls.prNotes.set('COD-3 7 copilot', 'no seat');
+    expect(buttons(s, 'COD-3').note).toBe('not snoozed · no seat');
+    expect(buttons(desk(), 'COD-3').note).toBe('');
+  });
+
+  it('names the second open item by what it opens, and drops one the PR already opens', () => {
+    const row: NeedsRow = {
+      ticket: 'renovate',
+      title: 'Bump x',
+      sub: '',
+      kind: 'plan',
+      ageMs: null,
+      action: { kind: 'approve', label: 'Approve', target: GH_PR + 9 },
+      secondary: { kind: 'open', label: 'Open', target: GH_PR + 9 },
+      pr: 9,
+      snooze: null,
+      snoozed: false
+    };
+    const s = desk();
+    const m = model(s, NOW);
+    const labels = (r: NeedsRow) =>
+      rowButtons(m, s, r, NOW.getTime()).menu.map((i) => i.label);
+    expect(labels(row)).toEqual(['Open PR #9']);
+    const linear = 'https://linear.app/x/issue/COD-1';
+    expect(
+      labels({
+        ...row,
+        pr: null,
+        action: { ...row.action, target: linear },
+        secondary: { kind: 'open', label: 'Open', target: linear }
+      })
+    ).toEqual([]);
+    expect(
+      labels({
+        ...row,
+        pr: null,
+        secondary: { kind: 'open', label: 'Open', target: linear }
+      })
+    ).toEqual(['Open in Linear']);
+    expect(labels({ ...row, ticket: 'COD-4', pr: null })).toEqual([
+      'Open ticket'
+    ]);
   });
 });

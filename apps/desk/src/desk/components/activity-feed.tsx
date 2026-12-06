@@ -6,7 +6,6 @@ import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyTitle
 } from '@codeware/shared/ui/shadcn/components/empty';
@@ -19,24 +18,18 @@ import type { ActivityRow } from '../view/overview';
 export const DESKTOP_ACTIVITY = 10;
 export const PHONE_ACTIVITY = 4;
 
-const who = cva(
-  'size-4 text-[9px] font-semibold md:size-[18px] md:text-[9.5px]',
-  {
-    variants: {
-      who: {
-        agent: 'bg-secondary text-secondary-foreground',
-        you: 'bg-primary text-primary-foreground'
-      }
+const who = cva('text-xs font-semibold', {
+  variants: {
+    who: {
+      agent: 'bg-secondary text-secondary-foreground',
+      you: 'bg-primary text-primary-foreground'
     }
   }
-);
+});
 
-const line = cva(
-  'grid grid-cols-[40px_1fr] gap-2.5 border-t px-4 py-2 text-[12.5px] md:grid-cols-[44px_1fr] md:gap-3',
-  {
-    variants: { late: { true: 'max-md:hidden', false: '' } }
-  }
-);
+const line = cva('flex gap-3 border-t px-4 py-2 text-xs', {
+  variants: { late: { true: 'max-md:hidden', false: '' } }
+});
 
 type Props = {
   /** Newest first, at most the desktop's rows */
@@ -48,8 +41,8 @@ type Props = {
 
 /** The card of the latest activity: when, who, which ticket, what */
 export const ActivityFeed = ({ rows, loaded, onAll }: Props) => (
-  <Card className="gap-0 py-0" aria-label="Activity">
-    <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5">
+  <Card className="ring-border gap-0 py-0 lg:col-span-2" aria-label="Activity">
+    <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
       <h2 className="text-sm font-semibold">Activity</h2>
       <Button
         type="button"
@@ -67,9 +60,11 @@ export const ActivityFeed = ({ rows, loaded, onAll }: Props) => (
           key={`${r.at}-${n}`}
           className={line({ late: n >= PHONE_ACTIVITY })}
         >
-          <time className="text-muted-foreground font-mono">{hhmm(r.at)}</time>
-          <span className="truncate">
-            <Avatar className="mr-1.5 inline-flex size-4 align-[-4px] md:size-[18px]">
+          <time className="text-muted-foreground w-10 flex-none font-mono md:w-11">
+            {hhmm(r.at)}
+          </time>
+          <span className="min-w-0 flex-1 truncate">
+            <Avatar className="mr-1.5 inline-flex size-5 align-middle">
               <AvatarFallback className={who({ who: r.who })}>
                 {r.who === 'agent' ? 'A' : 'H'}
               </AvatarFallback>
@@ -85,11 +80,6 @@ export const ActivityFeed = ({ rows, loaded, onAll }: Props) => (
       <Empty className="border-t py-8">
         <EmptyHeader>
           <EmptyTitle>{loaded ? 'No activity yet' : 'Loading…'}</EmptyTitle>
-          {loaded ? (
-            <EmptyDescription>
-              What the agent and you do shows up here.
-            </EmptyDescription>
-          ) : null}
         </EmptyHeader>
       </Empty>
     )}

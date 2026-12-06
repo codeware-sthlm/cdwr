@@ -6,6 +6,7 @@ import { tenantsView } from '../tenants/status';
 
 import {
   clickSettings,
+  clickSnooze,
   closeSettings,
   focusOpener,
   frame,
@@ -84,11 +85,13 @@ const fresh = (state: DeskState): string =>
   frame.refreshing
     ? 'Refreshing…'
     : bucketsLoaded(state.data)
-      ? 'Updated ' +
-        new Date(state.data.storedAt || Date.now()).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit'
-        })
+      ? state.data.connection.live
+        ? ''
+        : 'Updated ' +
+          new Date(state.data.storedAt || Date.now()).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit'
+          })
       : hasAdapter()
         ? 'Loading…'
         : 'Waiting for settings';
@@ -132,11 +135,17 @@ const SheetFrame = ({ m, state, now }: Props) => {
 
 type Props = { m: Model; state: DeskState; now: Date };
 
-/** What a Needs you button does: the PR's merge or the label go through the sheet's own commands */
+/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze and the label go through the sheet's own commands */
 const press = (p: Press): void => {
   switch (p.kind) {
     case 'merge':
       sheetActions.wait.pr(p.ticket, 'merge', p.host, p.pr);
+      return;
+    case 'copilot':
+      sheetActions.wait.pr(p.ticket, 'copilot', p.host, p.pr);
+      return;
+    case 'snooze':
+      clickSnooze(p.ticket, p.snooze);
       return;
     case 'label':
       sheetActions.wait.label(p.ticket);
@@ -204,7 +213,7 @@ export const App = () => {
         fresh={fresh(state)}
         actions={shell}
       >
-        <div className="wrap mx-auto flex w-full max-w-[1360px] flex-col gap-[var(--gap)]">
+        <div className="wrap mx-auto flex w-full max-w-7xl flex-col gap-3 md:gap-6">
           {problems && surface !== 'overview' ? (
             <div id="alert">
               <Alert m={m} onSeeProblems={problemActions.seeProblems} />
@@ -216,8 +225,8 @@ export const App = () => {
               id="notice"
               className={
                 note.severe
-                  ? 'rounded-[10px] bg-[color:var(--block-soft)] px-4 py-3 text-[0.9rem] text-[color:var(--block)]'
-                  : 'rounded-[10px] bg-[color:var(--wait-soft)] px-4 py-3 text-[0.9rem] text-[color:var(--wait)]'
+                  ? 'bg-bad-soft text-bad-text rounded-lg px-4 py-3 text-sm'
+                  : 'bg-warn-soft text-warn-text rounded-lg px-4 py-3 text-sm'
               }
             >
               {note.text}
@@ -257,7 +266,7 @@ export const App = () => {
           ) : surface === 'health' ? (
             <main
               id="health"
-              className="health-view flex flex-col gap-[var(--gap-card)]"
+              className="health-view flex flex-col gap-3 md:gap-4"
               aria-labelledby="health-title"
             >
               <AgentHealth m={m} now={now} actions={healthActions} />
@@ -265,7 +274,7 @@ export const App = () => {
           ) : surface === 'guard' ? (
             <main
               id="guard"
-              className="guard-view flex flex-col gap-[var(--gap-card)]"
+              className="guard-view flex flex-col gap-3 md:gap-4"
               aria-labelledby="guard-title"
             >
               <GuardPage
@@ -279,7 +288,7 @@ export const App = () => {
           ) : surface === 'platform' ? (
             <main
               id="platform"
-              className="platform-view flex flex-col gap-[var(--gap-card)]"
+              className="platform-view flex flex-col gap-3 md:gap-4"
               aria-labelledby="platform-title"
             >
               <TenantsPage
@@ -291,7 +300,7 @@ export const App = () => {
           ) : surface === 'tree' ? (
             <main
               id="tree"
-              className="tree-view flex flex-col gap-[var(--gap-card)]"
+              className="tree-view flex flex-col gap-3 md:gap-4"
               aria-labelledby="tree-title"
             >
               <TreePage
@@ -327,7 +336,7 @@ export const App = () => {
                 Agent
               </h1>
               <section
-                className="cards flex flex-wrap gap-[var(--gap-card)]"
+                className="cards flex flex-wrap gap-3 md:gap-4"
                 id="cards"
                 aria-label="Session and what waits on you"
               >
@@ -351,16 +360,14 @@ export const App = () => {
               ) : null}
               {label ? (
                 <h2
-                  className="frozen-label font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.14em] text-[color:var(--desk-muted)]"
+                  className="frozen-label text-muted-foreground font-mono text-xs font-medium tracking-widest"
                   id="frozen-label"
                 >
                   <FrozenLabel m={m} />
                 </h2>
               ) : null}
               <section
-                className={
-                  label ? 'capacity frozen opacity-[0.45]' : 'capacity'
-                }
+                className={label ? 'capacity frozen opacity-45' : 'capacity'}
                 id="capacity"
                 aria-label="Capacity: limits and hosts"
               >
@@ -375,7 +382,7 @@ export const App = () => {
               <nav
                 className={
                   label
-                    ? 'more frozen flex flex-col gap-3 opacity-[0.45]'
+                    ? 'more frozen flex flex-col gap-3 opacity-45'
                     : 'more flex flex-col gap-3'
                 }
                 id="more"
