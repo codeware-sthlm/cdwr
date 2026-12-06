@@ -105,7 +105,8 @@ export const ReleasesSchema = z.array(
   z.object({
     version: z.string(),
     dateCreated: z.string().nullish(),
-    dateReleased: z.string().nullish()
+    dateReleased: z.string().nullish(),
+    projects: z.array(z.object({ slug: z.string() })).nullish()
   })
 );
 
@@ -278,14 +279,16 @@ export function eventOut(event: Event, group: Group): EventOut {
 const releaseTime = (r: Release): number =>
   Date.parse(r.dateReleased ?? r.dateCreated ?? '');
 
-/** The releases dated within a day either side of the first event, oldest first */
+/** The issue's own project's releases dated within a day either side of its first event, oldest first; none when the project is unknown, since the read is org-wide */
 export function releasesNear(
   releases: Release[],
-  firstSeen: string | null
+  firstSeen: string | null,
+  project: string | null
 ): ReleaseOut[] {
   const at = Date.parse(firstSeen ?? '');
-  if (!Number.isFinite(at)) return [];
+  if (!Number.isFinite(at) || project === null) return [];
   return releases
+    .filter((r) => (r.projects ?? []).some((p) => p.slug === project))
     .filter((r) => Math.abs(releaseTime(r) - at) <= RELEASE_WINDOW_MS)
     .sort((a, b) => releaseTime(a) - releaseTime(b))
     .map((r) => ({
@@ -303,7 +306,10 @@ export function failureText(error: unknown): string {
     : 'Sentry could not be read';
 }
 
-/** The file as written: compact, and cut down in two steps when over MAX_FILE_BYTES */
+/** What an issue left out of an oversized file says */
+export const TOO_LARGE = 'too large to hand over';
+
+/** The file as written: compact, and cut down when over MAX_FILE_BYTES: the context lines, then the frames, then the largest issues, until it fits */
 export function serializeFile(file: IssuesFile): string {
   const size = (f: IssuesFile) => JSON.stringify(f);
   const each = (f: IssuesFile, change: (e: ExceptionOut) => ExceptionOut) => ({
@@ -336,6 +342,20 @@ export function serializeFile(file: IssuesFile): string {
       ...e,
       frames: e.frames.slice(-TRIMMED_FRAMES)
     }));
+    text = size(next);
+  }
+  // The last resort keeps the bound: the largest issues leave the file, each as a failure of its own
+  while (Buffer.byteLength(text) > MAX_FILE_BYTES) {
+    const largest = Object.entries(next.issues)
+      .filter(([, r]) => r.ok)
+      .sort(
+        ([, a], [, b]) => JSON.stringify(b).length - JSON.stringify(a).length
+      )[0];
+    if (!largest) break;
+    next = {
+      ...next,
+      issues: { ...next.issues, [largest[0]]: { ok: false, error: TOO_LARGE } }
+    };
     text = size(next);
   }
   return `${text}\n`;
