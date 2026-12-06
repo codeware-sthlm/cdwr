@@ -629,6 +629,26 @@ describe('parseCommand', () => {
     );
   });
 
+  it('accepts guard-decline with a suggestion id', () => {
+    expect(
+      parseCommand({ host: 'nuc', kind: 'guard-decline', args: { id: 12 } })
+    ).toEqual({ host: 'nuc', kind: 'guard-decline', args: { id: 12 } });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no id', {}],
+    ['a zero id', { id: 0 }],
+    ['a negative id', { id: -3 }],
+    ['a fractional id', { id: 1.5 }],
+    ['an id as text', { id: '12' }],
+    ['another key', { id: 12, area: 'cms' }]
+  ])('refuses guard-decline with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'guard-decline', args })).toBe(
+      'guard-decline takes only a suggestion id'
+    );
+  });
+
   it('accepts a guard reason of 200 characters', () => {
     const reason = 'a'.repeat(200);
     expect(
@@ -1232,6 +1252,46 @@ describe('createHandler', () => {
     });
     expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
       change: 'guard refused from the desk (mac): bad token'
+    });
+  });
+
+  it('declines a guard suggestion through desk_guard_decline, without a token', async () => {
+    const { handle, fetch } = await setup({ queue: [], guardToken: undefined });
+    const res = await handle(
+      post({ host: 'nuc', kind: 'guard-decline', args: { id: 12 } })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+    const [call] = callsTo(fetch, 'rpc/desk_guard_decline', 'POST');
+    expect(bodyOf(call)).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_id: 12
+    });
+    expect(callsTo(fetch, 'queue_state')).toHaveLength(0);
+    expect(callsTo(fetch, 'desk_commands', 'POST')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      ticket: null,
+      change: 'guard suggestion 12 declined from the desk (mac)'
+    });
+  });
+
+  it('answers a guard-decline the function refused, with its note', async () => {
+    const { handle, fetch } = await setup({
+      rpc: [{ id: 7, status: 'refused', note: 'no open suggestion to decline' }]
+    });
+    const res = await handle(
+      post({ host: 'nuc', kind: 'guard-decline', args: { id: 12 } })
+    );
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'no open suggestion to decline'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      change:
+        'guard-decline refused from the desk (mac): no open suggestion to decline'
     });
   });
 
