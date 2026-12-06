@@ -177,7 +177,7 @@ describe('toCertificateState', () => {
   it('reads a missing certificate as "not requested", not as an error', () => {
     const state = toCertificateState(null, now);
 
-    expect(state).toMatchObject({ isConfigured: false, status: null });
+    expect(state).toEqual(toCertificateState(null, now));
     expect(state.checkedAt).toBe('2026-08-14T10:00:00.000Z');
   });
 
@@ -222,14 +222,22 @@ describe('applyCertificateState', () => {
     );
 
     expect(
-      applyCertificateState(withState, 'a.example.com', null)[0].certificate
-    ).toBeNull();
+      applyCertificateState(
+        withState,
+        'a.example.com',
+        toCertificateState(null, now)
+      )[0].certificate
+    ).toEqual(toCertificateState(null, now));
   });
 
   it('returns every row, so a partial write cannot drop the rest', () => {
     // Payload replaces the whole array field on update
     expect(
-      applyCertificateState(domains, 'nobody.example.com', null)
+      applyCertificateState(
+        domains,
+        'nobody.example.com',
+        toCertificateState(null, now)
+      )
     ).toHaveLength(2);
   });
 

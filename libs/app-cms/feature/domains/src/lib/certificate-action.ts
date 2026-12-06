@@ -8,7 +8,7 @@ export const CERTIFICATE_ACTIONS = ['request', 'check', 'remove'] as const;
 export type CertificateAction = (typeof CERTIFICATE_ACTIONS)[number];
 
 export type CertificateResult = {
-  certificate: CertificateState | null;
+  certificate: CertificateState;
   /** Live dns resolution, and whatever Fly objects to about it */
   check: HostnameCheck | null;
 };
@@ -31,7 +31,9 @@ export const runCertificateAction = async (
 ): Promise<CertificateResult> => {
   if (action === 'remove') {
     await fly.certs.remove(app, hostname);
-    return { certificate: null, check: null };
+    // The empty state, never null: Payload's field hooks read a null group's
+    // fields and throw before the write
+    return { certificate: toCertificateState(null, now), check: null };
   }
 
   const [certificate, check] =

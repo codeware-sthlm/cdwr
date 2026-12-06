@@ -141,12 +141,12 @@ export const toCertificateState = (
  * rebuilding it from anything less than every row would quietly drop the
  * others.
  *
- * @param state - Fresh state, or `null` to forget a removed certificate
+ * @param state - Fresh state; a removed certificate is the empty state
  */
 export const applyCertificateState = <T extends TenantDomain>(
   domains: Array<T>,
   hostname: string,
-  state: CertificateState | null
+  state: CertificateState
 ): Array<T> =>
   domains.map((domain) =>
     domain.hostname === hostname
