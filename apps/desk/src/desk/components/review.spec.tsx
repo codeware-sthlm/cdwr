@@ -232,7 +232,7 @@ describe('AI chips on the tree', () => {
     );
     expect(text(c.querySelector('.chip.ai-note'))).toBe('AI · thin plan');
     expect(c.querySelector('.chip.ai-note')?.className).toContain(
-      'var(--muted)'
+      'var(--desk-muted)'
     );
   });
 

@@ -20,12 +20,12 @@ import { Chip, StatusChip } from './ui';
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 const HEADING =
-  'text-[0.72rem] font-semibold tracking-[0.08em] text-[color:var(--muted)] uppercase';
+  'text-[0.72rem] font-semibold tracking-[0.08em] text-[color:var(--desk-muted)] uppercase';
 const BOX =
   'flex min-w-0 flex-col gap-1.5 rounded-[var(--r-row)] border border-[color:var(--line)] px-3.5 py-3';
 const MONO_LINE =
-  'font-[family-name:var(--font-mono)] text-[12px] leading-[normal] text-[color:var(--muted)] [overflow-wrap:anywhere]';
-const NOTE = 'text-[0.85rem] text-[color:var(--muted)]';
+  'font-[family-name:var(--font-mono)] text-[12px] leading-[normal] text-[color:var(--desk-muted)] [overflow-wrap:anywhere]';
+const NOTE = 'text-[0.85rem] text-[color:var(--desk-muted)]';
 
 const Section = ({
   title,

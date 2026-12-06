@@ -44,7 +44,7 @@ const OPEN_TONE: Record<Status['tone'], string> = {
   live: 'text-[color:var(--live)]',
   wait: 'text-[color:var(--wait)]',
   block: 'text-[color:var(--block)]',
-  idle: 'text-[color:var(--muted)]'
+  idle: 'text-[color:var(--desk-muted)]'
 };
 const PILL_DOT_TONE: Record<Status['tone'], string> = {
   live: 'bg-[color:var(--live)] motion-safe:animate-[beat_2s_ease-in-out_infinite]',
@@ -60,12 +60,12 @@ const FEED_DOT_TONE: Record<string, string> = {
 
 /** The mono line under the headline: the plan step, what it waits on, what is next, the plan window, the other sessions */
 const CT_LINE =
-  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--muted)]';
+  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--desk-muted)]';
 /** A ticket link inside a line that takes the line's colour */
 const ID_INHERIT = '[&_a.id]:text-inherit';
 /** The sub line under the headline */
 const CT_SUB =
-  'ct-sub overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-[color:var(--muted)] max-[600px]:text-[12px] [&_a.id]:text-inherit [&_a.id]:no-underline [&_a.id:hover]:underline';
+  'ct-sub overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-[color:var(--desk-muted)] max-[600px]:text-[12px] [&_a.id]:text-inherit [&_a.id]:no-underline [&_a.id:hover]:underline';
 /** A feed row; one row on a phone */
 const FEED_LI =
   'flex min-w-0 items-center gap-2.5 max-[600px]:nth-[n+2]:hidden';
@@ -255,7 +255,7 @@ export const SessionCard = ({ m, details, now, onClick }: Props) => {
           {st.label}
         </button>
         {where || seen ? (
-          <span className="who-runs overflow-hidden text-[12px] text-ellipsis whitespace-nowrap text-[color:var(--muted)]">
+          <span className="who-runs overflow-hidden text-[12px] text-ellipsis whitespace-nowrap text-[color:var(--desk-muted)]">
             {where ? (
               <b
                 className={
@@ -299,7 +299,7 @@ export const SessionCard = ({ m, details, now, onClick }: Props) => {
           <WaitLine m={m} ticket={ticket} now={now} />
         </>
       ) : null}
-      <h4 className="feed-h text-[0.7rem] font-semibold tracking-[0.08em] text-[color:var(--muted)] uppercase max-[600px]:hidden">
+      <h4 className="feed-h text-[0.7rem] font-semibold tracking-[0.08em] text-[color:var(--desk-muted)] uppercase max-[600px]:hidden">
         Latest events
       </h4>
       <ul className="feed flex flex-col gap-2 max-[600px]:border-t max-[600px]:border-[color:var(--line)] max-[600px]:pt-2">
@@ -368,7 +368,7 @@ export const UnknownSession = ({ m }: { m: Model }) => {
             'with a session open'
           )}
         </b>
-        <span className="su-sub wide text-[13px] text-[color:var(--muted)] max-[600px]:hidden">
+        <span className="su-sub wide text-[13px] text-[color:var(--desk-muted)] max-[600px]:hidden">
           Shown greyed until a heartbeat or a fresh snapshot confirms it.
           Nothing here is assumed to be running.
         </span>

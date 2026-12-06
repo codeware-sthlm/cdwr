@@ -12,7 +12,7 @@ import { Icon } from './icon';
 const Sliders = () => (
   <svg
     aria-hidden="true"
-    className="flex-none text-[color:var(--muted)]"
+    className="flex-none text-[color:var(--desk-muted)]"
     width="16"
     height="16"
     viewBox="0 0 24 24"
@@ -68,7 +68,7 @@ export const TreePill = ({ m, view, onView }: TreePillProps) => {
     >
       <Icon
         name="ticket"
-        className="size-4 flex-none stroke-[color:var(--muted)]"
+        className="size-4 flex-none stroke-[color:var(--desk-muted)]"
       />
       <span className="name max-[600px]:hidden">Tree</span>
       <span className="roots max-[600px]:hidden">{loading ? '–' : roots}</span>
@@ -108,7 +108,7 @@ export const GuardPill = ({ m, view, onView }: GuardPillProps) => {
     >
       <Icon
         name="shield"
-        className="size-4 flex-none stroke-[color:var(--muted)]"
+        className="size-4 flex-none stroke-[color:var(--desk-muted)]"
       />
       <span className="name max-[600px]:hidden">Guard</span>
       {broken ? (
@@ -233,7 +233,7 @@ export const Status = ({
             aria-hidden="true"
           ></i>
           <b className={`${B} text-[color:var(--block)]`}>OFFLINE</b>
-          <span className="at text-[color:var(--muted)]">
+          <span className="at text-[color:var(--desk-muted)]">
             <span className={LONG}>{longText}</span>
             <span className={SHORT}>since {hhmm(last)}</span>
           </span>

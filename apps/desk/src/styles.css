@@ -1,4 +1,4 @@
-/* Tailwind beside desk.css, which holds the desk's own look. Preflight is on, in `base`, below
+/* Tailwind beside desk.css, which holds the page and bare-element rules. Preflight is on, in `base`, below
    the `desk` layer: a desk.css rule still wins over it, so only what desk.css leaves unset is
    reset (margins, list markers, link colour and underline, replaced elements as blocks).
 
@@ -32,13 +32,133 @@
 @custom-variant data-vertical (&[data-orientation=vertical]);
 @custom-variant data-inset (&[data-inset]);
 
-/* The shadcn variables the components read with var() directly, on the desk's palette. Only
-   names the desk does not use itself: --accent and --muted stay the desk's blue and text colour,
-   which is why the colours below map Tailwind's names straight onto the palette instead. */
+/* The tokens: shadcn's zinc dark values, the source of truth. Every shadcn component reads these
+   through the @theme inline block below, and the desk's status colours sit beside them. */
 :root {
-  --foreground: var(--fg);
-  --secondary: var(--control);
-  --radius: var(--r-row);
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #171717;
+  --card-foreground: #fafafa;
+  --popover: #171717;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #171717;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #262626;
+  --muted-foreground: #a1a1a1;
+  --accent: #262626;
+  --accent-foreground: #fafafa;
+  --destructive: #ef4444;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.15);
+  --ring: #737373;
+  --radius: 0.625rem;
+
+  --sidebar: #171717;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #262626;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #737373;
+
+  /* Status: the colour, its lighter text variant on a tinted ground, and a soft ground */
+  --ok: #22c55e;
+  --ok-text: #4ade80;
+  --warn: #f59e0b;
+  --warn-text: #fbbf24;
+  --bad: #ef4444;
+  --bad-text: #f87171;
+  --info: #60a5fa;
+  --info-text: #93c5fd;
+  --review: #a78bfa;
+  --review-text: #c4b5fd;
+  --off: #52525b;
+  --ok-soft: color-mix(in srgb, var(--ok) 14%, var(--card));
+  --warn-soft: color-mix(in srgb, var(--warn) 14%, var(--card));
+  --bad-soft: color-mix(in srgb, var(--bad) 14%, var(--card));
+  --info-soft: color-mix(in srgb, var(--info) 14%, var(--card));
+  --review-soft: color-mix(in srgb, var(--review) 14%, var(--card));
+
+  /* The subtle text variants the shadcn components read */
+  --destructive-subtle: var(--bad-text);
+  --warning-subtle: var(--warn-text);
+  --success-subtle: var(--ok-text);
+}
+
+/* Compatibility: aliases for the views not yet rebuilt, which still read the desk's old names.
+   The last desk part deletes this block. --muted and --accent are shadcn's backgrounds now, so the
+   desk's text colour and blue live on as --desk-muted and --desk-accent. */
+:root {
+  /* Surfaces */
+  --bg: var(--background);
+  --surface: var(--card);
+  --raised: var(--secondary);
+  --control: var(--secondary);
+  --sunk: var(--background);
+  --line: var(--border);
+  --line-strong: var(--input);
+  /* Text */
+  --fg: var(--foreground);
+  --desk-muted: var(--muted-foreground);
+  --faint: #71717a;
+  /* Status */
+  --live: var(--ok);
+  --attended: var(--info);
+  --work: var(--info);
+  --work-soft: var(--info-soft);
+  --wait: var(--warn);
+  --wait-soft: var(--warn-soft);
+  --wait-card: color-mix(in srgb, var(--warn) 10%, var(--card));
+  --wait-line: color-mix(in srgb, var(--warn) 30%, var(--card));
+  --wait-dash: color-mix(in srgb, var(--warn) 55%, var(--card));
+  --planned: #14b8a6;
+  --planned-soft: color-mix(in srgb, var(--planned) 14%, var(--card));
+  --block: var(--bad-text);
+  --block-soft: var(--bad-soft);
+  --alert-bg: color-mix(in srgb, var(--bad) 16%, var(--background));
+  --alert-line: color-mix(in srgb, var(--bad) 40%, var(--background));
+  --alert-fg: #fecaca;
+  --alert-sub: #fca5a5;
+  --problem-bg: color-mix(in srgb, var(--bad) 8%, var(--background));
+  --problem-line: color-mix(in srgb, var(--bad) 30%, var(--background));
+  --unknown-line: var(--off);
+  --unknown: repeating-linear-gradient(
+    135deg,
+    var(--faint) 0 2px,
+    transparent 2px 4px
+  );
+  --desk-accent: var(--info-text);
+  --desk-accent-soft: var(--info-soft);
+  --bar: var(--info-text);
+  /* Spend roles: dataviz categorical slots 1-3 */
+  --r-planning: #3987e5;
+  --r-orchestrating: #d95926;
+  --r-implementing: #199e70;
+  /* Radii: card, tile, row, pill */
+  --r-card: 12px;
+  --r-tile: 11px;
+  --r-row: 10px;
+  --r-pill: 999px;
+  /* Spacing: page block and inline padding, section and card gaps; the phone's below */
+  --pad-block: 24px;
+  --pad-inline: 32px;
+  --gap: 22px;
+  --gap-card: 16px;
+  --tap: 44px;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --font-ui: var(--font-sans);
+}
+@media (max-width: 600px) {
+  :root {
+    --pad-block: 16px;
+    --pad-inline: 16px;
+    --gap: 12px;
+    --gap-card: 12px;
+  }
 }
 
 /* The sheet frame's overlay is the desk's scrim, without the drawer's blur, and the side sheet
@@ -52,28 +172,55 @@
   box-shadow: var(--shadow);
 }
 
-@theme inline {
-  --color-background: var(--bg);
-  --color-foreground: var(--fg);
-  --color-card: var(--surface);
-  --color-card-foreground: var(--fg);
-  --color-popover: var(--raised);
-  --color-popover-foreground: var(--fg);
-  --color-primary: var(--accent);
-  --color-primary-foreground: var(--bg);
-  --color-secondary: var(--control);
-  --color-secondary-foreground: var(--fg);
-  --color-muted: var(--sunk);
-  --color-muted-foreground: var(--muted);
-  --color-accent: var(--control);
-  --color-accent-foreground: var(--fg);
-  --color-destructive: var(--block);
-  --color-destructive-foreground: var(--alert-fg);
-  --color-border: var(--line);
-  --color-input: var(--line-strong);
-  --color-ring: var(--accent);
+/* Static, so the families are always emitted for the var(--font-mono) the desk's classes read */
+@theme static {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono:
+    'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+}
 
-  /* The rounding scale shadcn's components reach for, from the desk's row radius */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-ok: var(--ok);
+  --color-ok-text: var(--ok-text);
+  --color-warn: var(--warn);
+  --color-warn-text: var(--warn-text);
+  --color-bad: var(--bad);
+  --color-bad-text: var(--bad-text);
+  --color-info: var(--info);
+  --color-info-text: var(--info-text);
+  --color-review: var(--review);
+  --color-review-text: var(--review-text);
+  --color-off: var(--off);
+
+  /* The rounding scale shadcn's components reach for */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

@@ -170,10 +170,10 @@ export const App = () => {
       ) : null}
       <div className="wrap mx-auto flex max-w-[1360px] flex-col gap-[var(--gap)]">
         <header className="top flex flex-col gap-2">
-          <div className="flex min-w-0 items-center gap-x-[14px] text-[12px] text-[color:var(--muted)] max-[600px]:gap-x-[8px] max-[600px]:text-[11px]">
+          <div className="flex min-w-0 items-center gap-x-[14px] text-[12px] text-[color:var(--desk-muted)] max-[600px]:gap-x-[8px] max-[600px]:text-[11px]">
             <span
               id="status"
-              className="status flex min-w-0 items-center gap-[14px] text-[12px] text-[color:var(--muted)] max-[600px]:gap-[6px]"
+              className="status flex min-w-0 items-center gap-[14px] text-[12px] text-[color:var(--desk-muted)] max-[600px]:gap-[6px]"
               aria-live="polite"
             >
               <Status
@@ -211,7 +211,7 @@ export const App = () => {
               <h1 className="truncate font-[family-name:var(--font-mono)] text-[13px] leading-[normal] font-semibold tracking-[0.18em] uppercase">
                 CDWR Desk
               </h1>
-              <span className="sub text-[12px] text-[color:var(--muted)] max-[900px]:hidden">
+              <span className="sub text-[12px] text-[color:var(--desk-muted)] max-[900px]:hidden">
                 {onAgent
                   ? 'cdwr · what the work queue does next, and what waits on you'
                   : 'cdwr · production: tenants, health and problems'}
@@ -387,7 +387,7 @@ export const App = () => {
             ) : null}
             {label ? (
               <h2
-                className="frozen-label font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.14em] text-[color:var(--muted)]"
+                className="frozen-label font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.14em] text-[color:var(--desk-muted)]"
                 id="frozen-label"
               >
                 <FrozenLabel m={m} />

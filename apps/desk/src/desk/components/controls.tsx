@@ -14,7 +14,7 @@ export const ControlStatus = ({ view }: { view: ControlView }) => {
   const text = statusText(view);
   return text ? (
     <small
-      className={`ctl-status ${view.state} text-[12px] ${view.state === 'refused' ? 'text-[color:var(--wait)]' : 'text-[color:var(--muted)]'}`}
+      className={`ctl-status ${view.state} text-[12px] ${view.state === 'refused' ? 'text-[color:var(--wait)]' : 'text-[color:var(--desk-muted)]'}`}
       role="status"
     >
       {text}
@@ -137,7 +137,7 @@ export const ChoiceGroup = <K extends string>({
       <button
         key={choice.key}
         type="button"
-        className={`pf-mini ${MINI} aria-[pressed=false]:border-[color:var(--line)] aria-[pressed=false]:bg-transparent aria-[pressed=false]:text-[color:var(--muted)]`}
+        className={`pf-mini ${MINI} aria-[pressed=false]:border-[color:var(--line)] aria-[pressed=false]:bg-transparent aria-[pressed=false]:text-[color:var(--desk-muted)]`}
         aria-pressed={choice.pressed}
         disabled={disabled}
         onClick={() => onPick(choice.key)}

@@ -5,7 +5,7 @@ import { HEAD, PANEL } from './card-ui';
 // The Sentry card, on the Agent health card's plain frame: the open `sentry` tickets with the triage run's verdict, each with what is left to do. None of it counts as waiting on you
 
 const LINK =
-  'flex-none text-[11px] text-[color:var(--muted)] underline hover:text-[color:var(--fg)]';
+  'flex-none text-[11px] text-[color:var(--desk-muted)] underline hover:text-[color:var(--fg)]';
 
 /** One line per ticket: the verdict, where it fails, and the links to the ticket and to Sentry */
 const Row = ({ r }: { r: SentryRow }) => (
@@ -13,20 +13,20 @@ const Row = ({ r }: { r: SentryRow }) => (
     <span className="verdict flex-none font-[family-name:var(--font-mono)] text-[11px] font-semibold uppercase">
       {r.verdict === null ? '–' : r.verdict}
     </span>
-    <span className="short-id flex-none font-[family-name:var(--font-mono)] text-[12px] font-semibold text-[color:var(--muted)]">
+    <span className="short-id flex-none font-[family-name:var(--font-mono)] text-[12px] font-semibold text-[color:var(--desk-muted)]">
       {r.shortId ?? '–'}
     </span>
-    <span className="tenant flex-none text-[color:var(--muted)]">
+    <span className="tenant flex-none text-[color:var(--desk-muted)]">
       {r.tenant ?? '–'}
     </span>
-    <span className="release flex-none font-[family-name:var(--font-mono)] text-[11px] text-[color:var(--muted)]">
+    <span className="release flex-none font-[family-name:var(--font-mono)] text-[11px] text-[color:var(--desk-muted)]">
       {r.release ?? '–'}
     </span>
     {/* What fails, from the title without its short id */}
     <span className="what min-w-0 basis-full overflow-hidden text-ellipsis whitespace-nowrap">
       {r.shortId ? r.title.slice(r.shortId.length + 1).trim() : r.title}
     </span>
-    <span className="todo min-w-0 flex-[1_1_auto] text-[color:var(--muted)]">
+    <span className="todo min-w-0 flex-[1_1_auto] text-[color:var(--desk-muted)]">
       {r.todo}
     </span>
     <a className={LINK} href={r.url} target="_blank" rel="noopener noreferrer">
@@ -50,7 +50,7 @@ export const SentryCard = ({ m }: { m: Model }) =>
   m.sentry.length ? (
     <article className={`${PANEL} sentry-card`}>
       <div className={HEAD}>
-        <h2 className="font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.12em] text-[color:var(--muted)] uppercase">
+        <h2 className="font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.12em] text-[color:var(--desk-muted)] uppercase">
           Sentry · {m.sentry.length}
         </h2>
       </div>

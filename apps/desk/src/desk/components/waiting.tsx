@@ -76,20 +76,20 @@ const Row = ({
     : 'wrow flex min-h-[var(--tap)] min-w-0 flex-1 items-center gap-2.5 rounded-[var(--r-row)] border border-[color:var(--wait-line)] bg-[color:var(--wait-soft)] px-3.5 py-2 text-[color:var(--fg)] hover:border-[color:var(--wait-dash)] max-[600px]:gap-2 max-[600px]:px-3';
   // An approved row's label carries the blocker list, so it shrinks to an ellipsis instead of pushing the age off a phone
   const kind = approved
-    ? 'kind ml-auto min-w-0 flex-[0_1_auto] overflow-hidden text-[11px] text-ellipsis whitespace-nowrap text-[color:var(--muted)]'
+    ? 'kind ml-auto min-w-0 flex-[0_1_auto] overflow-hidden text-[11px] text-ellipsis whitespace-nowrap text-[color:var(--desk-muted)]'
     : quiet
-      ? 'kind ml-auto flex-none text-[11px] text-[color:var(--muted)]'
+      ? 'kind ml-auto flex-none text-[11px] text-[color:var(--desk-muted)]'
       : 'kind ml-auto flex-none text-[11px] text-[color:var(--wait)]';
   return (
     <li className={approved ? `${li} approved` : li}>
       {/* The cleanup row covers several tickets: it links to none, and a click opens the sheet that lists them */}
       <Line className={row} href={r.url} link={!cleanup}>
         {cleanup ? null : (
-          <span className="id mr-1.5 flex-none font-[family-name:var(--font-mono)] text-[12px] leading-[normal] font-semibold text-[color:var(--muted)]">
+          <span className="id mr-1.5 flex-none font-[family-name:var(--font-mono)] text-[12px] leading-[normal] font-semibold text-[color:var(--desk-muted)]">
             {r.id}
           </span>
         )}
-        <span className="t min-w-0 flex-[1_1_auto] overflow-hidden text-[12px] text-ellipsis whitespace-nowrap text-[color:var(--muted)]">
+        <span className="t min-w-0 flex-[1_1_auto] overflow-hidden text-[12px] text-ellipsis whitespace-nowrap text-[color:var(--desk-muted)]">
           {r.title}
         </span>
         <span className={kind} title={approved ? rowLabel(r) : undefined}>
@@ -147,7 +147,7 @@ export const WaitingCard = ({
           className={
             count
               ? `${OPEN} text-[color:var(--wait)]`
-              : `${OPEN} text-[color:var(--muted)]`
+              : `${OPEN} text-[color:var(--desk-muted)]`
           }
           aria-haspopup="dialog"
         >
@@ -157,7 +157,7 @@ export const WaitingCard = ({
           className={
             count
               ? 'count font-[family-name:var(--font-mono)] text-[30px] leading-none font-semibold text-[color:var(--wait)] max-[600px]:text-[22px]'
-              : 'count font-[family-name:var(--font-mono)] text-[30px] leading-none font-semibold text-[color:var(--muted)] max-[600px]:text-[22px]'
+              : 'count font-[family-name:var(--font-mono)] text-[30px] leading-none font-semibold text-[color:var(--desk-muted)] max-[600px]:text-[22px]'
           }
         >
           {loading ? '–' : count}
@@ -210,7 +210,7 @@ export const WaitingCard = ({
           open={open}
           onOpenChange={onOpenChange}
         >
-          <CollapsibleTrigger className="snoozed-summary cursor-pointer border-0 bg-transparent p-0 text-left font-[family-name:inherit] text-[11px] text-[color:var(--muted)] before:content-['▸_'] data-[state=open]:mb-2 data-[state=open]:before:content-['▾_']">
+          <CollapsibleTrigger className="snoozed-summary cursor-pointer border-0 bg-transparent p-0 text-left font-[family-name:inherit] text-[11px] text-[color:var(--desk-muted)] before:content-['▸_'] data-[state=open]:mb-2 data-[state=open]:before:content-['▾_']">
             Snoozed · {snoozed.length}
           </CollapsibleTrigger>
           <CollapsibleContent>
@@ -223,7 +223,7 @@ export const WaitingCard = ({
         </Collapsible>
       ) : null}
       {rows.length ? (
-        <p className="foot text-[11px] text-[color:var(--muted)]">
+        <p className="foot text-[11px] text-[color:var(--desk-muted)]">
           wait age from activity gate events · answering unblocks the next run
         </p>
       ) : null}

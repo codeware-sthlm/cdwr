@@ -200,10 +200,10 @@ export const Tiles = ({ m, state, now, onSheet }: Props) => {
   return (
     <>
       <div className="grid-head flex items-baseline justify-between gap-3">
-        <h2 className="font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.14em] text-[color:var(--muted)] uppercase">
+        <h2 className="font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.14em] text-[color:var(--desk-muted)] uppercase">
           Everything else
         </h2>
-        <span className="text-[11px] text-[color:var(--muted)]">
+        <span className="text-[11px] text-[color:var(--desk-muted)]">
           each widget opens a sheet
         </span>
       </div>
@@ -220,7 +220,7 @@ export const Tiles = ({ m, state, now, onSheet }: Props) => {
             <span className="ico">
               <Icon
                 name={t.icon}
-                className="size-5 stroke-[color:var(--muted)] max-[600px]:size-[17px]"
+                className="size-5 stroke-[color:var(--desk-muted)] max-[600px]:size-[17px]"
               />
             </span>
             <b
@@ -232,7 +232,7 @@ export const Tiles = ({ m, state, now, onSheet }: Props) => {
             >
               {t.value}
             </b>
-            <span className="l text-[12px] text-[color:var(--muted)] max-[600px]:text-[10px]">
+            <span className="l text-[12px] text-[color:var(--desk-muted)] max-[600px]:text-[10px]">
               {t.label}
             </span>
             {t.sub ? (

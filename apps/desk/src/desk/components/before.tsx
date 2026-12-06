@@ -49,7 +49,7 @@ const WCARD =
 const WCARD_APPROVED = `${WCARD} approved opacity-70`;
 // The head: the ticket id, what it waits on, the PR number and how long; the ids and the time are small here
 const WC_HEAD =
-  'wc-head flex items-baseline gap-2 [&_.id]:mr-0 [&_.id]:font-[family-name:var(--font-mono)] [&_.id]:text-[12px] [&_.id]:leading-[normal] [&_.id]:font-semibold [&_.id]:text-[color:var(--fg)] [&_time]:ml-auto [&_time]:font-[family-name:var(--font-mono)] [&_time]:text-[10px] [&_time]:leading-[normal] [&_time]:font-normal [&_time]:text-[color:var(--muted)]';
+  'wc-head flex items-baseline gap-2 [&_.id]:mr-0 [&_.id]:font-[family-name:var(--font-mono)] [&_.id]:text-[12px] [&_.id]:leading-[normal] [&_.id]:font-semibold [&_.id]:text-[color:var(--fg)] [&_time]:ml-auto [&_time]:font-[family-name:var(--font-mono)] [&_time]:text-[10px] [&_time]:leading-[normal] [&_time]:font-normal [&_time]:text-[color:var(--desk-muted)]';
 // What the head's label says, the amber ones being the work that is yours to do
 const AMBER_KINDS: ReadonlySet<string> = new Set([
   'plan',
@@ -60,18 +60,18 @@ const AMBER_KINDS: ReadonlySet<string> = new Set([
   'idea'
 ]);
 const KIND = 'text-[11px] text-[color:var(--wait)]';
-const KIND_QUIET = 'text-[11px] text-[color:var(--muted)]';
+const KIND_QUIET = 'text-[11px] text-[color:var(--desk-muted)]';
 const WC_TITLE =
   'wc-title min-w-0 overflow-hidden text-[13px] font-normal text-ellipsis whitespace-nowrap text-[color:var(--fg)]';
 // The statuses above the buttons, and the PR line among them
 const WC_STATUS = 'wc-status flex flex-col gap-1.5';
 const WC_PR =
-  'wc-pr flex items-center gap-1.5 [&_time]:font-[family-name:var(--font-mono)] [&_time]:text-[10px] [&_time]:leading-[normal] [&_time]:font-normal [&_time]:text-[color:var(--muted)]';
+  'wc-pr flex items-center gap-1.5 [&_time]:font-[family-name:var(--font-mono)] [&_time]:text-[10px] [&_time]:leading-[normal] [&_time]:font-normal [&_time]:text-[color:var(--desk-muted)]';
 // A small note in the panel's mono: a card's own, and the one a button leaves
 const WC_NOTE =
-  'wc-note font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--muted)]';
+  'wc-note font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--desk-muted)]';
 export const WNOTE =
-  'wnote font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--muted)]';
+  'wnote font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--desk-muted)]';
 // The buttons share one compact row, and wrap only when it is too narrow
 const WC_ACTIONS = 'wc-actions flex flex-wrap items-center gap-2';
 const ACT =
@@ -80,7 +80,7 @@ const ACT_PRIMARY = `${ACT} primary bg-[color:var(--wait)] text-[#231803]`;
 const ACT_SECONDARY = `${ACT} secondary border border-[color:var(--wait-line)] bg-transparent text-[color:var(--wait)] disabled:opacity-50`;
 // The small quiet buttons: Snooze, Wake, Copilot review and Merge; in a card's button row, or alone under an idea
 const WSNOOZE_TONE =
-  'wsnooze border border-[color:var(--line)] bg-transparent text-[color:var(--muted)] hover:enabled:border-[color:var(--wait-dash)] hover:enabled:text-[color:var(--fg)] disabled:opacity-50';
+  'wsnooze border border-[color:var(--line)] bg-transparent text-[color:var(--desk-muted)] hover:enabled:border-[color:var(--wait-dash)] hover:enabled:text-[color:var(--fg)] disabled:opacity-50';
 const WSNOOZE = `${WSNOOZE_TONE} flex-none rounded-[var(--r-row)] px-2 py-0.5 text-[11px]`;
 export const WSNOOZE_CARD = `${WSNOOZE_TONE} inline-flex min-h-8 flex-none items-center self-auto rounded-[10px] px-3 py-0 text-[12px] max-[600px]:min-h-[var(--tap)]`;
 
@@ -538,13 +538,13 @@ const GapCard = ({
 
 /** A suggestion's card: the ticket's Evidence, What changes, Cost and Why now; its paragraphs, headings and bullets */
 const IDEA =
-  'idea grid min-w-0 gap-2.5 rounded-[10px] border border-l-4 border-[color:var(--line)] border-l-[color:var(--accent)] px-3.5 py-3';
+  'idea grid min-w-0 gap-2.5 rounded-[10px] border border-l-4 border-[color:var(--line)] border-l-[color:var(--desk-accent)] px-3.5 py-3';
 const IDEA_H4 =
-  'mb-[3px] text-[0.7rem] font-semibold tracking-[0.08em] text-[color:var(--muted)] uppercase';
+  'mb-[3px] text-[0.7rem] font-semibold tracking-[0.08em] text-[color:var(--desk-muted)] uppercase';
 const IDEA_P = 'text-[0.88rem] [overflow-wrap:anywhere]';
-const IDEA_RULE = `rule text-[color:var(--muted)] ${IDEA_P}`;
+const IDEA_RULE = `rule text-[color:var(--desk-muted)] ${IDEA_P}`;
 const IDEA_LI =
-  "relative pl-3.5 text-[0.85rem] [overflow-wrap:anywhere] before:absolute before:top-[0.55em] before:left-0 before:size-1.5 before:rounded-full before:bg-[color:var(--accent)] before:content-['']";
+  "relative pl-3.5 text-[0.85rem] [overflow-wrap:anywhere] before:absolute before:top-[0.55em] before:left-0 before:size-1.5 before:rounded-full before:bg-[color:var(--desk-accent)] before:content-['']";
 
 /** An idea with its evidence; `controls` is the Snooze button the sheet gives it */
 export const IdeaCard = ({

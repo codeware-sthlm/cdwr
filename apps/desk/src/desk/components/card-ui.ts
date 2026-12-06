@@ -15,12 +15,12 @@ export const HEAD = 'ct-head flex min-w-0 items-center justify-between gap-3';
 
 /** The pill, a button unboxed by the `all: unset` rule in desk.css that `open` names; the caller adds the colour */
 export const OPEN =
-  'open state -my-3 inline-flex min-h-[var(--tap)] cursor-pointer items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.12em] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent)]';
+  'open state -my-3 inline-flex min-h-[var(--tap)] cursor-pointer items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-medium tracking-[0.12em] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--desk-accent)]';
 
 /** A line of muted UI text where a card has nothing to list */
 export const NONE =
-  'none font-[family-name:var(--font-ui)] text-[13px] leading-[normal] font-normal text-[color:var(--muted)]';
+  'none font-[family-name:var(--font-ui)] text-[13px] leading-[normal] font-normal text-[color:var(--desk-muted)]';
 
 /** How long ago, at the end of a row */
 export const TIME =
-  'flex-none font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--muted)]';
+  'flex-none font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--desk-muted)]';

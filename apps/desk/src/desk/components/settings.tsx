@@ -26,7 +26,7 @@ export const SETTINGS_TITLE = 'Settings';
 export const SETTINGS_SUB =
   'Kept on this computer. The desk reads Linear and Supabase with them.';
 
-const NOTE = 'text-[0.85rem] text-[color:var(--muted)]';
+const NOTE = 'text-[0.85rem] text-[color:var(--desk-muted)]';
 
 type FieldSpec = {
   field: SettingsField;

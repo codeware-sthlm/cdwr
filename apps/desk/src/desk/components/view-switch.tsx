@@ -7,11 +7,11 @@ import { agentCount, platformCount } from '../view/header';
 // The header's two top-level views, Agent and Platform, each with what needs you in it.
 
 const BUTTON =
-  'relative inline-flex min-h-[var(--tap)] items-center gap-2 rounded-[var(--r-pill)] bg-[color:var(--surface)] px-4 py-0 font-[family-name:var(--font-ui)] text-[12px] leading-[normal] font-normal hover:bg-[color:var(--sunk)] aria-[current=page]:font-semibold aria-[current=page]:shadow-[inset_0_0_0_1px_var(--accent)] max-[600px]:gap-1.5 max-[600px]:px-3';
+  'relative inline-flex min-h-[var(--tap)] items-center gap-2 rounded-[var(--r-pill)] bg-[color:var(--surface)] px-4 py-0 font-[family-name:var(--font-ui)] text-[12px] leading-[normal] font-normal hover:bg-[color:var(--sunk)] aria-[current=page]:font-semibold aria-[current=page]:shadow-[inset_0_0_0_1px_var(--desk-accent)] max-[600px]:gap-1.5 max-[600px]:px-3';
 
 // A stale count is grey and dashed, the unknown state's look
 const COUNT =
-  'count rounded-[var(--r-pill)] px-1.5 font-[family-name:var(--font-mono)] text-[11px] tabular-nums data-[stale=true]:text-[color:var(--muted)] data-[stale=true]:outline-1 data-[stale=true]:outline-offset-1 data-[stale=true]:outline-[color:var(--faint)] data-[stale=true]:outline-dashed';
+  'count rounded-[var(--r-pill)] px-1.5 font-[family-name:var(--font-mono)] text-[11px] tabular-nums data-[stale=true]:text-[color:var(--desk-muted)] data-[stale=true]:outline-1 data-[stale=true]:outline-offset-1 data-[stale=true]:outline-[color:var(--faint)] data-[stale=true]:outline-dashed';
 
 type Props = {
   m: Model;

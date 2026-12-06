@@ -38,7 +38,7 @@ const BUTTON =
 const BUTTON_QUIET = `${BUTTON} border-[color:var(--line)] bg-transparent text-[color:var(--fg)]`;
 const BUTTON_DANGER = `${BUTTON} border-[color:var(--block)] bg-transparent text-[color:var(--block)]`;
 const NOTE =
-  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] text-[color:var(--muted)] [overflow-wrap:anywhere]';
+  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] text-[color:var(--desk-muted)] [overflow-wrap:anywhere]';
 const INPUT =
   'min-h-8 rounded-[10px] border border-[color:var(--line)] bg-transparent px-2.5 text-[12px] text-[color:var(--fg)]';
 
