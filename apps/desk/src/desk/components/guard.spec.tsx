@@ -36,7 +36,9 @@ const desk = (
     ],
     areas: [
       { area: 'cms', level: 'hold', actor: 'desk', at: '2026-10-29T09:00:00' }
-    ]
+    ],
+    record: [],
+    suggestions: []
   };
   if (token) s.controls.target = target;
   return s;

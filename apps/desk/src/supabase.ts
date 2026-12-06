@@ -45,11 +45,18 @@ export type DismissalRow = Tables['review_dismissals']['Row'];
 export type NoticeRow = Tables['notices']['Row'];
 export type GuardHoldRow = Tables['guard_holds']['Row'];
 export type GuardAreaRow = Tables['guard_areas']['Row'];
+export type GuardRecordRow = Database['public']['Views']['guard_record']['Row'];
+export type GuardSuggestionRow = Tables['guard_suggestions']['Row'];
 
-/** The guard's live rows: the holds the desk added and the levels it set per area */
+/**
+ * The guard's live rows: the holds the desk added, the levels it set per area, each area's 30-day
+ * record and the level changes the agent suggested
+ */
 export type GuardConfig = {
   holds: GuardHoldRow[];
   areas: GuardAreaRow[];
+  record: GuardRecordRow[];
+  suggestions: GuardSuggestionRow[];
 };
 export type TenantStateRow = Tables['tenant_state']['Row'];
 
@@ -836,7 +843,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         result.error && MISSING_TABLE.includes(result.error.code ?? '')
           ? []
           : settle(result);
-      const [holds, areas] = await Promise.all([
+      const [holds, areas, record, suggestions] = await Promise.all([
         client
           .from('guard_holds')
           .select('*')
@@ -844,9 +851,27 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         client
           .from('guard_areas')
           .select('*')
-          .order('area', { ascending: true })
+          .order('area', { ascending: true }),
+        client
+          .from('guard_record')
+          .select('*')
+          .order('area', { ascending: true }),
+        // Declined ones stay out: the unique index allows one open suggestion per area and level
+        client
+          .from('guard_suggestions')
+          .select('*')
+          .is('declined_at', null)
+          .order('at', { ascending: false })
+          .limit(50)
       ]);
-      return { holds: orEmpty(holds), areas: orEmpty(areas) };
+      // The record and the suggestions are extras on the page, so any failure of theirs reads as
+      // none rather than costing the holds and levels
+      return {
+        holds: orEmpty(holds),
+        areas: orEmpty(areas),
+        record: record.error ? [] : (record.data ?? []),
+        suggestions: suggestions.error ? [] : (suggestions.data ?? [])
+      };
     });
 
   // The tenant_state table is applied by hand after merge, so a missing one reads as no rows; the newest fly-deployment build is the commit a tenant's machines should run
@@ -889,7 +914,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
    * `onSnoozes` likewise on a new, updated or deleted `snoozes` row; `onReviews` on a new
    * `reviews` row and `onDismissals` on a new, updated or deleted `review_dismissals` row;
    * `onTenants` likewise on a new, updated or deleted `tenant_state` row; `onNotices` on a new or updated `notices` row;
-   * `onGuard` on a new, updated or deleted `guard_holds` or `guard_areas` row.
+   * `onGuard` on a new, updated or deleted `guard_holds` or `guard_areas` row, a new `area_events`
+   * row, or a new or updated `guard_suggestions` row.
    */
   const subscribe = (
     onChange: () => void,
@@ -1138,6 +1164,27 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     guard.subscribe((status) => {
       if (status === 'SUBSCRIBED') guardChanged();
     });
+    // The record's own channel, so before the area record migration is applied a refused subscription costs the record only, never the hold and level updates
+    const record = client
+      .channel('desk-record')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'area_events' },
+        guardChanged
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'guard_suggestions' },
+        guardChanged
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'guard_suggestions' },
+        guardChanged
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') guardChanged();
+      });
     // One channel per plan usage table too, so a missing one fails only its own data
     const planChannel = client
       .channel('desk-plan')
@@ -1192,6 +1239,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           tenants,
           notices,
           guard,
+          record,
           planChannel,
           hoursChannel
         ].map((c) => client.removeChannel(c))

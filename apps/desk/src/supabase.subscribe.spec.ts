@@ -123,6 +123,35 @@ describe('createSupabase subscribe', () => {
     expect(onGuard).toHaveBeenCalledTimes(1);
   });
 
+  it('listens to the area record on a channel apart from the guard', () => {
+    const onGuard = vi.fn();
+    open().subscribe(
+      () => undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onGuard
+    );
+    const record = made.find((c) => c.name === 'desk-record');
+    expect(record).toBeDefined();
+    expect(record).not.toBe(made.find((c) => c.name === 'desk-guard'));
+    vi.useFakeTimers();
+    record?.join('SUBSCRIBED');
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
+    expect(onGuard).toHaveBeenCalledTimes(1);
+  });
+
   const withTenantsAndNotices = (
     onTenants: () => void,
     onNotices: () => void
