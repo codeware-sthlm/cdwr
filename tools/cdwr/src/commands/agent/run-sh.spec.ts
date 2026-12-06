@@ -450,7 +450,9 @@ describe('run.sh', () => {
 
   it('sends the area events right after the own events', () => {
     const exit = SCRIPT.slice(SCRIPT.indexOf('on_exit() {'));
-    expect(exit).toMatch(/\n {2}own_send\n {2}area_send\n {2}keep_state/);
+    expect(exit).toMatch(
+      /\n {2}own_send\n {2}area_send\n {2}guard_propose\n {2}keep_state/
+    );
   });
 });
 
@@ -1074,6 +1076,183 @@ describe('run.sh area events', () => {
       expect(Object.keys(map).sort()).toEqual(['COD-2', 'COD-7']);
       expect(map['COD-7']).toMatchObject({ pr: 9, areas: ['queue', 'skills'] });
     });
+  });
+});
+
+// guard_propose closes the suggestions guard_areas carried out and files the day's proposals
+describe('run.sh guard_propose', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const file = (name: string) =>
+    existsSync(join(home, name))
+      ? readFileSync(join(home, name), 'utf8')
+      : null;
+  const lines = (name: string) =>
+    (file(name) ?? '').split('\n').filter(Boolean);
+  const table = (name: string, rows: unknown[]) =>
+    writeFileSync(join(home, `sel-${name}`), JSON.stringify(rows));
+  const sh = (telemetry = true) =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          `HOME_DIR="${home}"; LOGS="${home}"; check=false; WATCH_DIR="${fileURLToPath(new URL('../../../agent-queue', import.meta.url))}"`,
+          `telemetry_on() { ${telemetry ? 'return 0' : 'return 1'}; }`,
+          `supabase_select_checked() { print -r -- "$1" >> "${home}/reads"; [[ -e "${home}/fail-$1" ]] && return 1; cat "${home}/sel-$1"; }`,
+          `supabase_patch() { print -r -- "$1|$2|$3" >> "${home}/patches"; if [[ -e "${home}/nomatch" ]]; then print -r -- '[]'; else print -r -- '[{}]'; fi }`,
+          `supabase_insert_checked() { [[ -e "${home}/fail-insert" ]] && return 1; print -r -- "$1|$2" >> "${home}/inserts"; }`,
+          `notice() { print -r -- "$*" >> "${home}/notices"; }`,
+          `note() { print -r -- "$*" >> "${home}/notes"; }`,
+          fn('watch'),
+          fn('guard_propose'),
+          'guard_propose'
+        ].join('\n')
+      ],
+      { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', HOME: home } }
+    );
+  const rec = (area: string, over: Record<string, unknown> = {}) => ({
+    area,
+    merged: 0,
+    reverts: 0,
+    health_failed: 0,
+    reopened: 0,
+    ...over
+  });
+  const stamp = () => file('guard-proposed-at');
+  const stale = () =>
+    writeFileSync(
+      join(home, 'guard-proposed-at'),
+      String(Math.floor(Date.now() / 1000) - 90000)
+    );
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'guard-propose-'));
+    table('guard_record', [rec('queue', { merged: 4, reverts: 1 })]);
+    table('guard_areas', []);
+    table('guard_suggestions', []);
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it('does nothing within 24 hours of the last run', () => {
+    writeFileSync(
+      join(home, 'guard-proposed-at'),
+      String(Math.floor(Date.now() / 1000) - 3600)
+    );
+    sh();
+    expect(file('reads')).toBeNull();
+    expect(file('inserts')).toBeNull();
+  });
+
+  it('does nothing without telemetry', () => {
+    sh(false);
+    expect(file('reads')).toBeNull();
+    expect(stamp()).toBeNull();
+  });
+
+  it('files the proposal, notices it and stamps', () => {
+    stale();
+    sh();
+    const [ins] = lines('inserts');
+    const [t, body] = (ins ?? '').split('|');
+    expect(t).toBe('guard_suggestions');
+    expect(JSON.parse(body ?? '[]')).toEqual([
+      expect.objectContaining({ area: 'queue', level: 'hold' })
+    ]);
+    expect(lines('notices')).toEqual([
+      'action guard guard: tighten queue to hold: 1 revert, 0 failed health checks in 30 days'
+    ]);
+    expect(file('notes')).toContain('guard: tighten queue to hold');
+    expect(Number(stamp())).toBeGreaterThan(Date.now() / 1000 - 60);
+  });
+
+  it('a failed read backs off to about an hour', () => {
+    stale();
+    writeFileSync(join(home, 'fail-guard_areas'), '');
+    sh();
+    expect(file('notes')).toContain('warn: guard:');
+    expect(file('inserts')).toBeNull();
+    // retries when the stamp is 24 hours old: about 1 hour from now
+    const retryIn = Number(stamp()) + 86400 - Date.now() / 1000;
+    expect(retryIn).toBeGreaterThan(3500);
+    expect(retryIn).toBeLessThanOrEqual(3600);
+  });
+
+  it('closes the suggestions guard_areas has carried out', () => {
+    stale();
+    table('guard_record', []);
+    table('guard_areas', [
+      {
+        area: 'queue',
+        level: 'hold',
+        actor: 'h',
+        at: '2026-12-02T08:00:00.5+00:00'
+      }
+    ]);
+    table('guard_suggestions', [
+      {
+        id: 7,
+        at: '2026-12-01T10:00:00.123456+00:00',
+        area: 'queue',
+        level: 'hold',
+        declined_at: null,
+        accepted_at: null
+      }
+    ]);
+    sh();
+    expect(lines('patches')).toEqual([
+      'guard_suggestions|id=eq.7&accepted_at=is.null&declined_at=is.null|{"accepted_at":"2026-12-02T08:00:00.5+00:00"}'
+    ]);
+    expect(file('inserts')).toBeNull();
+  });
+
+  describe('an area at the suggested level', () => {
+    // queue is at self-merge, so the open self-merge suggestion is closed and the revert proposes hold
+    const open = () =>
+      table('guard_suggestions', [
+        {
+          id: 7,
+          at: '2026-12-01T10:00:00.123456+00:00',
+          area: 'queue',
+          level: 'self-merge',
+          declined_at: null,
+          accepted_at: null
+        }
+      ]);
+
+    it('closes the suggestion, which then no longer blocks a proposal', () => {
+      stale();
+      open();
+      sh();
+      expect(lines('patches')).toHaveLength(1);
+      expect(lines('patches')[0]).toMatch(
+        /^guard_suggestions\|id=eq\.7&accepted_at=is\.null&declined_at=is\.null\|\{"accepted_at":"/
+      );
+      expect(lines('inserts')).toHaveLength(1);
+    });
+
+    it('a patch that matched no row is not closed and still blocks', () => {
+      stale();
+      open();
+      writeFileSync(join(home, 'nomatch'), '');
+      sh();
+      expect(file('notes')).toContain('warn: guard: suggestion 7 not closed');
+      expect(file('inserts')).toBeNull();
+    });
+  });
+
+  it('a failed insert warns and still stamps', () => {
+    stale();
+    writeFileSync(join(home, 'fail-insert'), '');
+    sh();
+    expect(file('notes')).toContain('warn: guard: suggestions not saved');
+    expect(file('notices')).toBeNull();
+    expect(Number(stamp())).toBeGreaterThan(Date.now() / 1000 - 60);
   });
 });
 
