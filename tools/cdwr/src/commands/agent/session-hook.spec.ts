@@ -275,7 +275,9 @@ describe('session-hook.sh', () => {
       [
         'git fetch -q; tools/cdwr/agent-queue/session.sh ticket COD-7 || true',
         ''
-      ]
+      ],
+      ['tools/cdwr/agent-queue/session.sh ticket COD-7</dev/null', ''],
+      ['tools/cdwr/agent-queue/session.sh ticket COD-7>/dev/null', '']
     ])('records the ticket from %s', (command, stdout) => {
       bash(command, stdout);
       expect(read()).toMatchObject({ ticket: 'COD-7', state: 'working' });

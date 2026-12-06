@@ -187,8 +187,8 @@ main() {
       local bare="${${cmd//\'[^\']#\'/}//\"[^\"]#\"/}" seg
       for seg in "${(@s:;:)${bare//(\&\&|\|\|)/;}}"; do
         seg="${seg##[[:space:]]#}"
-        [[ "$seg" == (([^[:space:]\;\&\|\`\$\(\)\<\>]##/|))tools/cdwr/agent-queue/session.sh\ ticket\ (COD-<->|-)(|[[:space:]\>\|\&]*) ]] &&
-          ticket="${${seg#*session.sh ticket }%%[[:space:]\>\|\&]*}"
+        [[ "$seg" == (([^[:space:]\;\&\|\`\$\(\)\<\>]##/|))tools/cdwr/agent-queue/session.sh\ ticket\ (COD-<->|-)(|[[:space:]\<\>\|\&]*) ]] &&
+          ticket="${${seg#*session.sh ticket }%%[[:space:]\<\>\|\&]*}"
       done
     fi
   fi
