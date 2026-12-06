@@ -321,6 +321,7 @@ export type Database = {
           deploy: Json;
           backup: Json;
           drift: Json;
+          changed_at: Json;
         };
         Insert: {
           key: string;
@@ -338,6 +339,7 @@ export type Database = {
           deploy?: Json;
           backup?: Json;
           drift?: Json;
+          changed_at?: Json;
         };
         Update: {
           key?: string;
@@ -355,6 +357,7 @@ export type Database = {
           deploy?: Json;
           backup?: Json;
           drift?: Json;
+          changed_at?: Json;
         };
         Relationships: [];
       };
@@ -375,6 +378,42 @@ export type Database = {
           workflow?: string;
           sha?: string;
           run_created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      deploy_runs: {
+        Row: {
+          run_id: number;
+          run_attempt: number;
+          status: string;
+          conclusion: string | null;
+          sha: string | null;
+          branch: string | null;
+          event: string | null;
+          started_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          run_id: number;
+          run_attempt?: number;
+          status: string;
+          conclusion?: string | null;
+          sha?: string | null;
+          branch?: string | null;
+          event?: string | null;
+          started_at?: string | null;
+          updated_at: string;
+        };
+        Update: {
+          run_id?: number;
+          run_attempt?: number;
+          status?: string;
+          conclusion?: string | null;
+          sha?: string | null;
+          branch?: string | null;
+          event?: string | null;
+          started_at?: string | null;
           updated_at?: string;
         };
         Relationships: [];
