@@ -18,7 +18,7 @@ import type { PrRef } from '../types';
 import { isTicketId } from './ids';
 import type { Page } from './nav';
 import { whereText } from './session';
-import { type WaitRow, waitRows } from './waiting';
+import { type WaitRow, isRulesetHeld, waitRows } from './waiting';
 
 // The Overview's data: the four state widgets, the Needs you rows and the Activity rows. Pure; the page draws them.
 
@@ -561,8 +561,10 @@ const needsAction = (r: WaitRow): NeedsAction => {
   const open = { kind: 'open', label: 'Open', target: r.url } as const;
   switch (r.kind) {
     case 'review':
-      // A PR the watch holds for a missing review or a failing check is opened, not merged
-      return r.pr !== null && r.held === null
+      // A held PR is Håkan's to merge once he approved it on GitHub, unless the hold is that missing
+      // review itself; a failing check or a conflict still disables the button (mergeBlocker)
+      return r.pr !== null &&
+        (r.held === null || (r.approved && !isRulesetHeld(r.held)))
         ? { kind: 'merge', label: 'Merge', target: r.id }
         : open;
     case 'plan':

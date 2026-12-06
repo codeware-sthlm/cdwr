@@ -771,6 +771,29 @@ describe('needsRows', () => {
     expect(r.find((x) => x.kind === 'hand-offs')?.secondary).toBeNull();
   });
 
+  it.each([
+    ['an approved hold', "widens the agent's capabilities", true, 'merge'],
+    [
+      "the ruleset's missing review",
+      "needs Håkan's approval on GitHub (tools/x.sh)",
+      true,
+      'open'
+    ],
+    ['a hold not approved', "widens the agent's capabilities", false, 'open'],
+    ['no hold', null, false, 'merge']
+  ] as const)(
+    'gives a review row with %s the action it can take',
+    (_, held, approved, kind) => {
+      const m = model(filled(), NOW);
+      const prs = m.prs.map((p) => ({ ...p, held, approved }));
+      expect(
+        needsRows({ ...m, prs }, new Map(), NOW).find(
+          (x) => x.kind === 'review'
+        )?.action.kind
+      ).toBe(kind);
+    }
+  );
+
   it('opens a review the watch holds instead of merging it', () => {
     const m = model(filled(), NOW);
     const held = {
