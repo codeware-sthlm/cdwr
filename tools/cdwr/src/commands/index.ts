@@ -320,6 +320,13 @@ export const ENTRIES: Entry[] = [
     load: () => import('./agent/deploy-health').then((m) => m.default)
   },
   {
+    path: ['agent', 'sentry-issues'],
+    summary:
+      'Fetch Sentry issues, their latest event and nearby releases into a file',
+    danger: 'read',
+    load: () => import('./agent/sentry-issues').then((m) => m.default)
+  },
+  {
     path: ['agent', 'backup'],
     summary: 'Dump the production CMS database into the agent-queue home',
     danger: 'mutate',
