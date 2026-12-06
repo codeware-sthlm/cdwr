@@ -175,10 +175,21 @@ describe('toCertificateState', () => {
   });
 
   it('reads a missing certificate as "not requested", not as an error', () => {
-    const state = toCertificateState(null, now);
-
-    expect(state).toEqual(toCertificateState(null, now));
-    expect(state.checkedAt).toBe('2026-08-14T10:00:00.000Z');
+    // The arrays stay empty, never null: Payload throws on a null array
+    expect(toCertificateState(null, now)).toEqual({
+      isConfigured: false,
+      isApex: false,
+      status: null,
+      checkedAt: '2026-08-14T10:00:00.000Z',
+      dnsValidationHostname: null,
+      dnsValidationTarget: null,
+      dnsValidationInstructions: null,
+      rateLimitedUntil: null,
+      validationErrors: null,
+      certificateAuthority: null,
+      issuedCertificates: [],
+      addresses: []
+    });
   });
 
   it('stamps when it was true, so a stale answer stays honest', () => {
