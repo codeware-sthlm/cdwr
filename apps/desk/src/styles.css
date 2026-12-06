@@ -31,6 +31,9 @@
 @custom-variant data-horizontal (&[data-orientation=horizontal]);
 @custom-variant data-vertical (&[data-orientation=vertical]);
 @custom-variant data-inset (&[data-inset]);
+/* The sidebar collapsed to its icons, and the bar of a Progress */
+@custom-variant sidebar-icon (&:is(:where(.group)[data-collapsible=icon] *));
+@custom-variant indicator (& > [data-slot=progress-indicator]);
 
 /* The tokens: shadcn's zinc dark values, the source of truth. Every shadcn component reads these
    through the @theme inline block below, and the desk's status colours sit beside them. */
@@ -49,9 +52,9 @@
   --muted-foreground: #a1a1a1;
   --accent: #262626;
   --accent-foreground: #fafafa;
-  --destructive: #ef4444;
-  --border: rgba(255, 255, 255, 0.1);
-  --input: rgba(255, 255, 255, 0.15);
+  --destructive: var(--bad);
+  --border: rgba(255, 255, 255, 0.06);
+  --input: rgba(255, 255, 255, 0.09);
   --ring: #737373;
   --radius: 0.625rem;
 
@@ -61,20 +64,20 @@
   --sidebar-primary-foreground: #fafafa;
   --sidebar-accent: #262626;
   --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-border: rgba(255, 255, 255, 0.06);
   --sidebar-ring: #737373;
 
   /* Status: the colour, its lighter text variant on a tinted ground, and a soft ground */
-  --ok: #22c55e;
-  --ok-text: #4ade80;
-  --warn: #f59e0b;
-  --warn-text: #fbbf24;
-  --bad: #ef4444;
-  --bad-text: #f87171;
-  --info: #60a5fa;
-  --info-text: #93c5fd;
-  --review: #a78bfa;
-  --review-text: #c4b5fd;
+  --ok: #7fc98f;
+  --ok-text: #7fc98f;
+  --warn: #e8a33d;
+  --warn-text: #e8a33d;
+  --bad: #f08a7e;
+  --bad-text: #f08a7e;
+  --info: #8fb8e8;
+  --info-text: #8fb8e8;
+  --review: #c99bec;
+  --review-text: #c99bec;
   --off: #52525b;
   --ok-soft: color-mix(in srgb, var(--ok) 14%, var(--card));
   --warn-soft: color-mix(in srgb, var(--warn) 14%, var(--card));
@@ -161,6 +164,17 @@
   }
 }
 
+/* Borders default to the token's line, not to the text colour Tailwind's reset leaves them */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border);
+  }
+}
+
 /* The sheet frame's overlay is the desk's scrim, without the drawer's blur, and the side sheet
    takes the desk's shadow. Unlayered, so they win over the components' own utilities. */
 [data-slot='sheet-overlay'],
@@ -177,6 +191,20 @@
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --animate-beat: beat 2s ease-in-out infinite;
+  --animate-blink: blink 1s ease-in-out infinite;
+}
+
+/* The safe areas of a phone: the notch above the header, the home bar below the content, and the
+   room the bottom bar (h-16) takes with a gap above it */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pb-above-bar {
+  padding-bottom: calc(var(--spacing) * 20 + env(safe-area-inset-bottom));
 }
 
 @theme inline {
@@ -219,6 +247,11 @@
   --color-review: var(--review);
   --color-review-text: var(--review-text);
   --color-off: var(--off);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad-soft: var(--bad-soft);
+  --color-info-soft: var(--info-soft);
+  --color-review-soft: var(--review-soft);
 
   /* The rounding scale shadcn's components reach for */
   --radius-sm: calc(var(--radius) - 4px);
