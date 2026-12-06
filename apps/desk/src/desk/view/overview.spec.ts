@@ -254,9 +254,106 @@ describe('sitesWidget', () => {
     expect(w.action).toEqual({
       kind: 'restart',
       label: 'Restart',
-      target: 'cdwr-cms-zed'
+      tenant: 'zed',
+      app: 'cdwr-cms-zed'
     });
     expect(w.detail).toBe('Health check answered 503');
+  });
+
+  it('reverts a headless app that is down, which has no restart', () => {
+    const w = sitesWidget(
+      tenants(
+        tenant('hed', {
+          apps: [
+            flyApp('cdwr-headless-hed', 'headless', {
+              health: { ok: false, status: 502, ms: 90 }
+            })
+          ]
+        })
+      ),
+      [],
+      TENANTS_NOW
+    );
+    expect(w.action).toEqual({
+      kind: 'revert',
+      label: 'Revert',
+      tenant: 'hed',
+      app: 'cdwr-headless-hed'
+    });
+  });
+
+  it('targets the app of the tenant the headline names when two tenants are down', () => {
+    const other = tenant('yak', {
+      apps: [
+        flyApp('cdwr-cms-yak', 'cms', {
+          health: { ok: false, status: 500, ms: 90 }
+        })
+      ]
+    });
+    const w = sitesWidget(tenants(other, downTenant), [], TENANTS_NOW);
+    expect(w.headline).toBe('yak is down');
+    expect(w.detail).toBe('Health check answered 500');
+    expect(w.action).toEqual({
+      kind: 'restart',
+      label: 'Restart',
+      tenant: 'yak',
+      app: 'cdwr-cms-yak'
+    });
+    expect(w.facts.find((f) => f.label === 'down')?.value).toBe('2');
+  });
+
+  it('is bad when only a shared app is down, and opens Sites rather than restart it', () => {
+    const builder = shared({
+      apps: [
+        flyApp('cdwr-builder', 'builder', {
+          health: { ok: false, status: 503, ms: 90 }
+        })
+      ]
+    });
+    const w = sitesWidget(tenants(up, builder), [], TENANTS_NOW);
+    expect(w.tone).toBe('bad');
+    expect(w.headline).toBe('cdwr-builder is down');
+    expect(w.detail).toBe('Health check answered 503');
+    expect(w.action).toEqual({ kind: 'open', label: 'Open', page: 'sites' });
+    expect(w.facts.find((f) => f.label === 'down')).toMatchObject({
+      value: '1',
+      tone: 'bad'
+    });
+    expect(w.facts.find((f) => f.label === 'up')?.value).toBe('1');
+  });
+
+  it('names several shared apps down together', () => {
+    const w = sitesWidget(
+      tenants(
+        shared({
+          apps: [
+            flyApp('cdwr-builder', 'builder', {
+              health: { ok: false, status: 503, ms: 90 }
+            }),
+            flyApp('cdwr-cms', 'cms', {
+              health: { ok: false, status: 503, ms: 90 }
+            })
+          ]
+        })
+      ),
+      [],
+      TENANTS_NOW
+    );
+    expect(w.headline).toBe('Shared apps down');
+  });
+
+  it('puts a tenant down before a shared app down', () => {
+    const builder = shared({
+      apps: [
+        flyApp('cdwr-builder', 'builder', {
+          health: { ok: false, status: 503, ms: 90 }
+        })
+      ]
+    });
+    const w = sitesWidget(tenants(downTenant, builder), [], TENANTS_NOW);
+    expect(w.headline).toBe('zed is down');
+    expect(w.action).toMatchObject({ kind: 'restart', tenant: 'zed' });
+    expect(w.facts.find((f) => f.label === 'down')?.value).toBe('2');
   });
 
   it('is unknown while loading, empty or stale, with the same slots', () => {
@@ -447,7 +544,7 @@ describe('sentryWidget', () => {
     const w = sentryWidget(m(), tenants(row), TENANTS_NOW);
     expect(w.facts[2]?.value).toBe('30 min ago');
     expect(w.since).toBe(Date.parse(minutesAgo(180)));
-    expect(w.action).toEqual({ kind: 'open', label: 'Open', target: 'sentry' });
+    expect(w.action).toEqual({ kind: 'open', label: 'Open', page: 'sentry' });
   });
 
   it('is unknown without fresh rows, but still counts the queue', () => {

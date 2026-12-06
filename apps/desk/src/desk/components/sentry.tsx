@@ -1,3 +1,10 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle
+} from '@codeware/shared/ui/shadcn/components/empty';
+
 import type { Model, SentryRow } from '../model';
 
 import { HEAD, PANEL } from './card-ui';
@@ -61,3 +68,20 @@ export const SentryCard = ({ m }: { m: Model }) =>
       </ul>
     </article>
   ) : null;
+
+/** The Sentry page: the card, or an empty state while no `sentry` ticket is open */
+export const SentryPage = ({ m }: { m: Model }) =>
+  m.sentry.length ? (
+    <SentryCard m={m} />
+  ) : (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyTitle>No Sentry tickets</EmptyTitle>
+        <EmptyDescription>
+          {m.runs
+            ? 'The triage run opens one for each new production issue.'
+            : 'Loading…'}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );

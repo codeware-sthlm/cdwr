@@ -1,0 +1,27 @@
+import {
+  Activity,
+  Cpu,
+  Database,
+  Globe,
+  House,
+  Inbox,
+  ListTodo,
+  type LucideIcon,
+  Shield,
+  TriangleAlert
+} from 'lucide-react';
+
+import type { Page } from '../view/nav';
+
+/** The icon of each sidebar row, as the page's mockup draws them */
+export const PAGE_ICON: Record<Page, LucideIcon> = {
+  overview: House,
+  needs: Inbox,
+  queue: ListTodo,
+  sites: Globe,
+  agent: Cpu,
+  database: Database,
+  sentry: TriangleAlert,
+  guard: Shield,
+  activity: Activity
+};

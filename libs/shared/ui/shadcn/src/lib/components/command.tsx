@@ -36,12 +36,17 @@ function CommandDialog({
   children,
   className,
   showCloseButton = false,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string;
   description?: string;
   className?: string;
   showCloseButton?: boolean;
+  /** Runs as the dialog has closed and focus would go back to what opened it; preventing it keeps focus where it is */
+  onCloseAutoFocus?: React.ComponentProps<
+    typeof DialogContent
+  >['onCloseAutoFocus'];
 }) {
   return (
     <Dialog {...props}>
@@ -51,6 +56,7 @@ function CommandDialog({
           className
         )}
         showCloseButton={showCloseButton}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         {/* Inside the portaled content so Radix and screen readers find it */}
         <DialogHeader className="sr-only">

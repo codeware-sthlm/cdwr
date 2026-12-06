@@ -1,18 +1,20 @@
 import {
   BACKUP_STALE_HOURS,
   type Problem,
+  SHARED_KEY,
   certPending,
   connectionsWarnAt,
   utcClock
 } from '@codeware/shared/util/platform-problems';
 
 import type { ActivityPayload, GithubEventRow } from '../../supabase';
-import type { TenantsView } from '../../tenants/status';
+import type { TenantEntry, TenantsView } from '../../tenants/status';
 import { ageText, bytes, elapsed, runTime, span } from '../format';
 import type { Model, PlanWindow } from '../model';
 import type { Detail } from '../state';
 
 import { isTicketId } from './ids';
+import type { Page } from './nav';
 import { whereText } from './session';
 import { type WaitRow, waitRows } from './waiting';
 
@@ -23,12 +25,10 @@ export type Tone = 'ok' | 'motion' | 'warn' | 'bad' | 'unknown';
 /** One of a widget's fixed slots: the same labels in the same order whatever the state; `–` for a value not known */
 export type Fact = { label: string; value: string; tone?: Tone };
 
-/** The one button a widget offers: restart an app, revert it, deploy, or open the page; `target` is the app, or the page */
-export type WidgetAction = {
-  kind: 'restart' | 'revert' | 'deploy' | 'open';
-  label: string;
-  target?: string;
-};
+/** The one button a widget offers: open a page, or restart or revert an app of a tenant */
+export type WidgetAction =
+  | { kind: 'open'; label: string; page: Page }
+  | { kind: 'restart' | 'revert'; label: string; tenant: string; app: string };
 
 export type StateWidget = {
   part: 'sites' | 'database' | 'sentry' | 'agent';
@@ -138,6 +138,8 @@ export const inMotion = (
 
 // ---------- Sites ----------
 
+const OPEN_SITES: WidgetAction = { kind: 'open', label: 'Open', page: 'sites' };
+
 const SITES_LABELS = [
   'up',
   'down',
@@ -151,6 +153,32 @@ const SITES_LABELS = [
 const downApp = (problem: Problem): string | undefined =>
   problem.key.split(':')[2];
 
+/** The open `down` problems of one row */
+const downOf = (problems: readonly Problem[], key: string): Problem[] =>
+  problems.filter((p) => p.severity === 'down' && p.row === key);
+
+/** The restart or revert of the app a row's `down` problem names; none when the row does not hold a cms or headless app by that name */
+const fixOf = (entry: TenantEntry, failing: Problem | undefined) => {
+  const name = failing ? downApp(failing) : undefined;
+  const app = entry.row.apps.find((a) => a.app === name);
+  if (!app || entry.row.key === SHARED_KEY) return null;
+  if (app.kind === 'cms')
+    return {
+      kind: 'restart',
+      label: 'Restart',
+      tenant: entry.row.key,
+      app: app.app
+    } as const;
+  if (app.kind === 'headless')
+    return {
+      kind: 'revert',
+      label: 'Revert',
+      tenant: entry.row.key,
+      app: app.app
+    } as const;
+  return null;
+};
+
 export const sitesWidget = (
   view: TenantsView,
   motions: readonly Motion[],
@@ -160,6 +188,7 @@ export const sitesWidget = (
   if (!v) return unknown('sites', SITES_LABELS, 'No data');
   const live = v.tenants.filter((t) => t.status !== 'off');
   const down = v.tenants.filter((t) => t.status === 'down');
+  const sharedDown = v.shared?.status === 'down' ? v.shared : null;
   const behind = v.tenants.filter((t) => t.row.apps.some((a) => a.behind));
   const gated = v.tenants.filter((t) => t.row.apps.some((a) => a.gated));
   const pending = v.tenants
@@ -170,8 +199,8 @@ export const sitesWidget = (
     { label: 'up', value: String(up) },
     {
       label: 'down',
-      value: String(down.length),
-      tone: down.length ? 'bad' : undefined
+      value: String(down.length + (sharedDown ? 1 : 0)),
+      tone: down.length || sharedDown ? 'bad' : undefined
     },
     {
       label: 'behind main',
@@ -191,15 +220,26 @@ export const sitesWidget = (
     }
   ];
   const base = { part: 'sites', facts, since: null } as const;
-  const failing = v.problems.find((p) => p.severity === 'down');
   if (down.length) {
-    const app = failing ? downApp(failing) : undefined;
+    const failing = downOf(v.problems, down[0].row.key)[0];
     return {
       ...base,
       tone: 'bad',
       headline: `${down[0].row.key} is down`,
       detail: failing?.evidence[0] ?? null,
-      action: app ? { kind: 'restart', label: 'Restart', target: app } : null
+      action: fixOf(down[0], failing) ?? OPEN_SITES
+    };
+  }
+  if (sharedDown) {
+    const failing = downOf(v.problems, SHARED_KEY);
+    const apps = new Set(failing.map(downApp));
+    return {
+      ...base,
+      tone: 'bad',
+      headline:
+        apps.size === 1 ? `${[...apps][0]} is down` : 'Shared apps down',
+      detail: failing[0]?.evidence[0] ?? null,
+      action: OPEN_SITES
     };
   }
   const motion = motions[0];
@@ -220,7 +260,7 @@ export const sitesWidget = (
         ? `${behind[0].row.key} behind main`
         : (warning?.title ?? ''),
       detail: warning?.evidence[0] ?? null,
-      action: { kind: 'open', label: 'Open', target: 'sites' }
+      action: OPEN_SITES
     };
   return {
     ...base,
@@ -353,7 +393,7 @@ export const sentryWidget = (
         facts,
         since: untriaged[untriaged.length - 1]?.at ?? null,
         detail: newest ? `${newest.shortId} · ${newest.title}` : null,
-        action: { kind: 'open', label: 'Open', target: 'sentry' }
+        action: { kind: 'open', label: 'Open', page: 'sentry' }
       }
     : {
         part: 'sentry',
@@ -533,8 +573,11 @@ export const needsRows = (
   m: Model,
   details: ReadonlyMap<string, Detail>,
   now: Date
-): NeedsRow[] =>
-  waitRows(m, details, now).map((r) => {
+): NeedsRow[] => needsRowsOf(waitRows(m, details, now));
+
+/** The Needs you rows of wait rows already worked out */
+export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
+  waits.map((r) => {
     const action = needsAction(r);
     return {
       ticket: r.id,

@@ -38,7 +38,6 @@ import {
   emptyControls,
   hashOfView,
   isFilter,
-  onDesk,
   sheetIdOf,
   treeFilterOf,
   viewOf
@@ -53,6 +52,7 @@ import {
 } from './view/controls';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
+import { type Page, pageOf } from './view/nav';
 import {
   closedRoot,
   filterTree,
@@ -98,6 +98,8 @@ export const frame = {
 };
 // The sheet that just closed, whose tile or card takes focus back
 let closedSheet: SheetId | null = null;
+// The page that closed with its sheet, whose sidebar row takes focus back
+let closedPage: Page | null = null;
 // What had focus when the Ticket sheet opened, which takes it back
 let ticketOpener: HTMLElement | null = null;
 // The tree row Show in tree asked for, revealed once the sheet has closed
@@ -134,9 +136,12 @@ const VIEW_KEY = 'aq-view';
 /** Pages kept for the next visit; only Sites is restored, so the others clear it. Agent health, the tree and the rest follow from a link */
 const REMEMBERED: readonly View[] = ['overview', 'agent', 'sites'];
 
-/** Shows a page: its surface, and its sheet over it when it has one */
-export function showPage(view: View, focus = true): void {
-  const left = state.ui.view;
+/**
+ * Shows a page: its surface, and its sheet over it when it has one. The new page's title takes
+ * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
+ * row keeps it.
+ */
+export function showPage(view: View, focus: boolean | 'keep' = true): void {
   state.ui.view = view;
   if (REMEMBERED.includes(view))
     try {
@@ -149,14 +154,16 @@ export function showPage(view: View, focus = true): void {
   flushSync(render);
   setHash();
   if (sheet) {
-    showSheet(sheet, focus);
+    showSheet(sheet, focus !== false);
     return;
   }
-  if (!focus) return;
-  // Back on the desk, focus goes to the header button of the view just left
-  if (onDesk(view))
-    document.querySelector<HTMLElement>(`[data-view="${left}"]`)?.focus();
-  else document.getElementById(`${surface}-title`)?.focus();
+  if (focus !== true) return;
+  // The page's title, else its main region
+  const target =
+    document.getElementById(`${surface}-title`) ??
+    document.querySelector<HTMLElement>('main');
+  if (target && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+  target?.focus();
 }
 
 // ---------- Sheet ----------
@@ -200,6 +207,7 @@ export function showSheet(value: string, focus = true): void {
   // The Ticket sheet has nothing to show until a ticket is chosen
   if (id === 'ticket' && !state.ui.ticket) return;
   frame.settingsShown = false;
+  closedPage = null;
   state.ui.openSheet = id;
   frame.shownSheet = id;
   frame.sheetFocus = focus;
@@ -210,6 +218,12 @@ export function showSheet(value: string, focus = true): void {
 export function hideSheet(): void {
   closedSheet = state.ui.openSheet;
   state.ui.openSheet = null;
+  // A page that is its sheet ends with it: back on the Overview, which the sheet covered
+  const view = state.ui.view;
+  if (closedSheet !== null && PAGE_TARGET[view].sheet === closedSheet) {
+    closedPage = pageOf(view);
+    state.ui.view = 'overview';
+  }
   render();
   setHash();
 }
@@ -236,6 +250,15 @@ export function focusOpener(): void {
   }
   // Radix can report the close twice; the second has nothing left to focus
   if (sheet === null) return;
+  if (closedPage !== null) {
+    // The row that opened the page, else the Overview's title: a phone has no sidebar row
+    const row = document.querySelector<HTMLElement>(
+      `[data-view="${closedPage}"]`
+    );
+    closedPage = null;
+    (row ?? document.getElementById('overview-title'))?.focus();
+    return;
+  }
   if (sheet === 'ticket') {
     // The element that opened the ticket (a search result, a tree row), else the search field
     const opener = ticketOpener?.isConnected
@@ -569,8 +592,9 @@ function abandonRun(): void {
 /** What the alert's link and the problem cards' buttons do */
 export const problemActions: ProblemActions = {
   seeProblems: () => {
-    // The alert shows on the other views too, where the problems are hidden
-    if (!onDesk(state.ui.view)) showPage('agent', false);
+    // The alert shows on the other views too, where the problems are hidden: only Agent draws them
+    if (PAGE_TARGET[state.ui.view].surface !== 'agent')
+      showPage('agent', false);
     document.getElementById('problems')?.scrollIntoView({
       behavior: reducedMotion() ? 'auto' : 'smooth'
     });

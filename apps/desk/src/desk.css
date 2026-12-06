@@ -8,17 +8,13 @@ body {
   color: var(--foreground);
   font: 15px/1.45 var(--font-sans);
 }
-/* The page padding, grown to the phone's safe areas when standalone; the alert band cancels it.
+/* The shell is full height and pads itself: the header takes the top safe area, the bottom bar the bottom one; #root keeps the sides (a notch in landscape).
    On #root, not body: a sheet's scroll lock rewrites body's padding with an unlayered rule */
 #root {
-  --pad-top: max(var(--pad-block), env(safe-area-inset-top));
-  --pad-bottom: max(calc(var(--pad-block) + 8px), env(safe-area-inset-bottom));
-  --pad-left: max(var(--pad-inline), env(safe-area-inset-left));
-  --pad-right: max(var(--pad-inline), env(safe-area-inset-right));
-  padding: var(--pad-top) var(--pad-right) var(--pad-bottom) var(--pad-left);
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-/* The bare elements: a button looks like the desk's unless a utility says otherwise, and so do code and lists */
-button {
+/* The bare elements: a button looks like the desk's unless a utility says otherwise, and so do code and lists. A shadcn button carries data-slot and keeps its own look */
+button:not([data-slot]) {
   font: 500 0.85rem var(--font-ui);
   color: var(--fg);
   background: var(--control);
@@ -27,10 +23,10 @@ button {
   padding: 6px 12px;
   cursor: pointer;
 }
-button:hover {
+button:not([data-slot]):hover {
   border-color: var(--desk-muted);
 }
-button:disabled {
+button:not([data-slot]):disabled {
   opacity: 0.6;
   cursor: default;
 }
