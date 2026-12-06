@@ -159,6 +159,54 @@ def drop_replies($handled):
       | map(select(.id | IN($handled[]) | not))
     end;
 
+# Seconds since epoch from a timestamp such as 2026-12-06T15:33:07.123456+00:00, any offset
+def ts_epoch:
+  sub("\\.[0-9]+"; "")
+  | capture("^(?<t>.*?)(?:Z|(?<sign>[+-])(?<h>[0-9]{2}):(?<m>[0-9]{2}))$")
+  | ((.t + "Z") | epoch)
+    - (if .sign == null then 0 else (if .sign == "-" then -1 else 1 end) * ((.h | tonumber) * 3600 + (.m | tonumber) * 60) end);
+
+# --- Guard proposals: when an area's guard level should change (guard_areas, guard_suggestions) ---
+# The area's level from the guard_areas rows; an area without a row is at self-merge.
+def guard_level($areas; $area):
+  ([ $areas[] | select(.area == $area) ] | first | .level) // "self-merge";
+
+# { id, at } of each open suggestion the desk no longer shows: its area is already at the suggested
+# level, or a guard_areas row of the area is later than the suggestion (carried out or overtaken on
+# the desk). `at` is that row's, else now.
+def guard_accepted($areas; $suggestions; $now):
+  [ $suggestions[] | select(.declined_at == null and .accepted_at == null)
+    | . as $s
+    | ([ $areas[] | select(.area == $s.area and (.at | ts_epoch) > ($s.at | ts_epoch)) ] | first) as $a
+    | select($a != null or guard_level($areas; $s.area) == $s.level)
+    | { id: $s.id, at: ($a.at // ($now | todate)) } ];
+
+# [{ area, level, evidence }] for the areas whose guard should change, from the 30-day guard_record.
+# Loosen a held area after 5 clean merges, tighten a self-merge area on a revert or a failed health
+# check. An area with an open suggestion, or one declined at that level in the last 30 days, waits.
+# $closed lists the ids of the suggestions closed in this pass, which no longer block.
+def guard_proposals($record; $areas; $suggestions; $closed; $now):
+  [ $record[] | select(.area != "other")
+      | . as $r
+      | guard_level($areas; $r.area) as $level
+      | (if $level == "hold" and $r.merged >= 5 and $r.reverts == 0 and $r.health_failed == 0 and $r.reopened == 0
+         then "self-merge"
+         elif $level == "self-merge" and ($r.reverts > 0 or $r.health_failed > 0) then "hold"
+         else null end) as $to
+      | select($to != null)
+      | select(any($suggestions[]; .area == $r.area
+                   and .declined_at == null and .accepted_at == null
+                   and (.id as $i | $closed | index($i) == null)) | not)
+      | select(any($suggestions[]; .area == $r.area and .level == $to and .declined_at != null
+                   and ($now - (.declined_at | ts_epoch)) < 2592000) | not)
+      | { area: $r.area, level: $to,
+          evidence: {
+            text: (if $to == "self-merge"
+                   then "loosen \($r.area) to self-merge: \($r.merged) PRs, 0 reverts in 30 days"
+                   else "tighten \($r.area) to hold: \($r.reverts) \(if $r.reverts == 1 then "revert" else "reverts" end), \($r.health_failed) failed health \(if $r.health_failed == 1 then "check" else "checks" end) in 30 days"
+                   end),
+            merged: $r.merged, reverts: $r.reverts, health_failed: $r.health_failed, reopened: $r.reopened } } ];
+
 # The areas (guard_areas) a PR's changed files touch, in guard_areas order; ["other"] when none do.
 # A PR counts in every area it touches, and `other` only stands in when nothing matched.
 def pr_areas($files):
