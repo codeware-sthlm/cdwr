@@ -1,6 +1,6 @@
 {
   "name": "@cdwr/nx-payload",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "private": false,
   "description": "Nx plugin for Payload: generate Payload apps on Next.js with Postgres or MongoDB, a Dockerfile and Docker Compose, with inferred targets for the Payload CLI.",
   "homepage": "https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-payload#readme",

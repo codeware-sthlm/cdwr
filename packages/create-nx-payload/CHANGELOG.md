@@ -1,3 +1,7 @@
+## 5.0.1 (2026-12-06)
+
+This was a version bump only for create-nx-payload to align it with other projects, there were no code changes.
+
 # 5.0.0 (2026-12-04)
 
 This was a version bump only for create-nx-payload to align it with other projects, there were no code changes.

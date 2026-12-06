@@ -1,3 +1,13 @@
+## 5.0.1 (2026-12-06)
+
+### 📄 Documentation
+
+- **nx-payload:** description and compatibility table match 5.0 ([a1c9e0107](https://github.com/codeware-sthlm/cdwr/commit/a1c9e0107))
+
+### ✅ Tests
+
+- **nx-payload:** the compatibility guard checks every @nx range ([a61b6bdeb](https://github.com/codeware-sthlm/cdwr/commit/a61b6bdeb))
+
 # 5.0.0 (2026-12-04)
 
 ### ✨ Features
