@@ -48,8 +48,10 @@ The file also names the ticket in hand. Run `tools/cdwr/agent-queue/session.sh t
 when a ticket is claimed or resumed (**Per ticket** step 1, **What to take next** steps 1–8 and 11),
 and `tools/cdwr/agent-queue/session.sh ticket -` before going back to **What to take next**.
 
-Run both markers on their own or chained with commands that succeed: a Bash call that exits
-non-zero ends in `PostToolUseFailure`, which the hook doesn't see, so nothing is recorded.
+A marker may be redirected or chained, also with the background `wait.sh`: the hook reads its
+output line, else the marker that starts a segment of the command (at its start, or after `&&`, `||`
+or `;`), never one in quotes. A Bash call that exits non-zero still records nothing: it ends in
+`PostToolUseFailure`, which the hook doesn't see.
 
 ### The GitHub identity
 
