@@ -10,4 +10,9 @@ export {
   redactConfig,
   SENSITIVE_KEY_PATTERN
 } from './lib/redact';
+export {
+  ANNOTATION_MAX_LENGTH,
+  failureTail,
+  reportFailure
+} from './lib/report-failure';
 export { withGitHub } from './lib/with-github';
