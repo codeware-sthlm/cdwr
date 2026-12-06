@@ -1366,7 +1366,7 @@ guard_propose() {
   (( now - last >= 86400 )) || return 0
   record="$(supabase_select_checked guard_record 'select=*')" &&
     areas="$(supabase_select_checked guard_areas 'select=area,level,at')" &&
-    sugs="$(supabase_select_checked guard_suggestions 'select=id,at,area,level,declined_at,accepted_at&accepted_at=is.null&order=at.desc&limit=500')" ||
+    sugs="$(supabase_select_checked guard_suggestions "select=id,at,area,level,declined_at,accepted_at&accepted_at=is.null&or=(declined_at.is.null,declined_at.gte.$(jq -rn --argjson n "$now" '$n - 2592000 | todate'))&order=at.desc")" ||
     { note "warn: guard: a read failed, tried again in an hour"; print -r -- $(( now - 86400 + 3600 )) > "$stamp"; return 0; }
   done_rows="$(watch -c --argjson areas "$areas" --argjson sugs "$sugs" --argjson now "$now" -n \
     'include "watch"; include "guard"; guard_accepted($areas; $sugs; $now)')" ||
