@@ -75,7 +75,9 @@ const setup = (
     readDismissals: vi.fn(() => Promise.resolve([])),
     readTenants: vi.fn(() => Promise.resolve({ rows: [], main: null })),
     readNotices: vi.fn(() => Promise.resolve([])),
-    readGuard: vi.fn(() => Promise.resolve({ holds: [], areas: [] })),
+    readGuard: vi.fn(() =>
+      Promise.resolve({ holds: [], areas: [], record: [], suggestions: [] })
+    ),
     subscribe: vi.fn(() => () => Promise.resolve())
   };
   const adapter = createAdapter({

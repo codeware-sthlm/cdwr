@@ -512,6 +512,72 @@ export type Database = {
         };
         Relationships: [];
       };
+      area_events: {
+        Row: {
+          event_id: string;
+          at: string;
+          host: string;
+          kind: string;
+          areas: string[];
+          ticket: string | null;
+          pr: number | null;
+          detail: Json;
+          received_at: string;
+        };
+        Insert: {
+          event_id: string;
+          at: string;
+          host: string;
+          kind: string;
+          areas: string[];
+          ticket?: string | null;
+          pr?: number | null;
+          detail?: Json;
+          received_at?: string;
+        };
+        Update: {
+          event_id?: string;
+          at?: string;
+          host?: string;
+          kind?: string;
+          areas?: string[];
+          ticket?: string | null;
+          pr?: number | null;
+          detail?: Json;
+          received_at?: string;
+        };
+        Relationships: [];
+      };
+      guard_suggestions: {
+        Row: {
+          id: number;
+          at: string;
+          area: string;
+          level: string;
+          evidence: Json;
+          declined_at: string | null;
+          actor: string | null;
+        };
+        Insert: {
+          id?: never;
+          at?: string;
+          area: string;
+          level: string;
+          evidence: Json;
+          declined_at?: string | null;
+          actor?: string | null;
+        };
+        Update: {
+          id?: never;
+          at?: string;
+          area?: string;
+          level?: string;
+          evidence?: Json;
+          declined_at?: string | null;
+          actor?: string | null;
+        };
+        Relationships: [];
+      };
       notices: {
         Row: {
           id: string;
@@ -686,6 +752,21 @@ export type Database = {
         Row: {
           last_run: Json | null;
           hosts: Json | null;
+        };
+        Relationships: [];
+      };
+      guard_record: {
+        Row: {
+          area: string;
+          merged: number;
+          self_merged: number;
+          reverts: number;
+          health_failed: number;
+          sentry: number;
+          drops: number;
+          copilot: number;
+          reopened: number;
+          cancelled: number;
         };
         Relationships: [];
       };

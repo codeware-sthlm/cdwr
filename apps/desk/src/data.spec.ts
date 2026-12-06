@@ -127,7 +127,9 @@ const setup = () => {
     readDismissals: vi.fn(() => Promise.resolve([])),
     readTenants: vi.fn(() => Promise.resolve({ rows: [], main: null })),
     readNotices: supabaseReadNotices,
-    readGuard: vi.fn(() => Promise.resolve({ holds: [], areas: [] })),
+    readGuard: vi.fn(() =>
+      Promise.resolve({ holds: [], areas: [], record: [], suggestions: [] })
+    ),
     subscribe: vi.fn(
       (
         onChange: () => void,
