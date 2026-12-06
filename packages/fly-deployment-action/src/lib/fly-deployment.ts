@@ -1,7 +1,10 @@
 import * as core from '@actions/core';
 import * as github from '@actions/github';
 import { Fly } from '@cdwr/fly-node';
-import { printGitHubContext } from '@codeware/shared/util/github';
+import {
+  printGitHubContext,
+  reportFailure
+} from '@codeware/shared/util/github';
 import type {
   PullRequestEvent,
   WebhookEventName
@@ -132,11 +135,11 @@ export async function flyDeployment(
     return ActionOutputsSchema.parse(results);
   } catch (error) {
     if (error instanceof Error) {
-      core.setFailed(error.message);
-
+      // The caller reports a thrown error, so it gets one annotation, not two
       if (throwOnError) {
         throw error;
       }
+      reportFailure(error.message);
     }
 
     return ActionOutputsSchema.parse({

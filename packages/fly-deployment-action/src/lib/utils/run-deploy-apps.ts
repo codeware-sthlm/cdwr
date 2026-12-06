@@ -1,5 +1,6 @@
 import * as core from '@actions/core';
 import { Fly } from '@cdwr/fly-node';
+import { reportFailure } from '@codeware/shared/util/github';
 import { type Environment, getAppName } from '@codeware/shared/util/nx-deploy';
 
 import type { ActionOutputs } from '../schemas/action-outputs.schema';
@@ -273,7 +274,9 @@ export const runDeployApps = async (options: {
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
 
-        core.error(`❌ Failed to deploy project${tenantLabel}: ${msg}`);
+        reportFailure(`❌ Failed to deploy project${tenantLabel}: ${msg}`, {
+          annotate: core.error
+        });
 
         projects.push({
           appOrProject: tenantId ? `${projectName} (${tenantId})` : projectName,
