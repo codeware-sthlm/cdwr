@@ -856,11 +856,12 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           .from('guard_record')
           .select('*')
           .order('area', { ascending: true }),
-        // Declined ones stay out: the unique index allows one open suggestion per area and level
+        // Declined and accepted ones stay out: the unique index allows one open suggestion per area and level
         client
           .from('guard_suggestions')
           .select('*')
           .is('declined_at', null)
+          .is('accepted_at', null)
           .order('at', { ascending: false })
           .limit(50)
       ]);
