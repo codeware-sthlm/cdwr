@@ -6,7 +6,6 @@ import { tenantsView } from '../tenants/status';
 
 import {
   clickSettings,
-  clickSnooze,
   closeSettings,
   focusOpener,
   frame,
@@ -56,9 +55,9 @@ import { Tiles } from './components/tiles';
 import { TreePage } from './components/tree';
 import type { Model } from './model';
 import { notice } from './notice';
+import { press } from './press';
 import { type DeskState, ESCAPE_TO, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
-import type { Press } from './view/needs-buttons';
 import { needsRowsOf } from './view/overview';
 import { findingsByTicket } from './view/review';
 import { forgetLabelled, waitRows } from './view/waiting';
@@ -134,30 +133,6 @@ const SheetFrame = ({ m, state, now }: Props) => {
 };
 
 type Props = { m: Model; state: DeskState; now: Date };
-
-/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze and the label go through the sheet's own commands */
-const press = (p: Press): void => {
-  switch (p.kind) {
-    case 'merge':
-      sheetActions.wait.pr(p.ticket, 'merge', p.host, p.pr);
-      return;
-    case 'copilot':
-      sheetActions.wait.pr(p.ticket, 'copilot', p.host, p.pr);
-      return;
-    case 'snooze':
-      clickSnooze(p.ticket, p.snooze);
-      return;
-    case 'label':
-      sheetActions.wait.label(p.ticket);
-      return;
-    case 'url':
-      window.open(p.url, '_blank', 'noopener,noreferrer');
-      return;
-    case 'ticket':
-      openTicket(p.ticket);
-      return;
-  }
-};
 
 const shell: ShellActions = {
   onPage: (view, focus) => showPage(view, focus ?? true),
