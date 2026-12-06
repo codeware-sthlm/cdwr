@@ -453,6 +453,53 @@ describe('the guard config', () => {
         }
       }
     });
+
+    describe('the area record migration', () => {
+      const MIGRATIONS = `${DIR}/supabase/migrations`;
+      const SQL = readFileSync(
+        `${MIGRATIONS}/20261206120000_area_record.sql`,
+        'utf8'
+      );
+      const names = areas.map((a) => a.area);
+      // The quoted strings of the first match of `re`'s first group in `sql`
+      const quoted = (re: RegExp, sql = SQL) => {
+        const m = sql.match(re);
+        if (!m) throw new Error(`no match for ${re}`);
+        return [...m[1].matchAll(/'([^']+)'/g)].map((q) => q[1]);
+      };
+      const kinds = (sql: string) =>
+        quoted(/desk_commands_kind_check[\s\S]*?kind in \(([^)]*)\)/, sql);
+
+      it('lets area_events name the areas and other', () => {
+        expect(quoted(/areas <@ array\[([^\]]*)\]/)).toEqual([
+          ...names,
+          'other'
+        ]);
+      });
+
+      it('lists the areas and other in guard_record', () => {
+        expect(quoted(/from \(values ([\s\S]*?)\) as a \(area\)/)).toEqual([
+          ...names,
+          'other'
+        ]);
+      });
+
+      it('lets a guard suggestion name the areas only', () => {
+        expect(
+          quoted(/guard_suggestions \([\s\S]*?area in \(([^)]*)\)/)
+        ).toEqual(names);
+      });
+
+      it('keeps every desk command kind and adds guard-decline', () => {
+        const before = kinds(
+          readFileSync(
+            `${MIGRATIONS}/20261204200000_desk_commands_rollback.sql`,
+            'utf8'
+          )
+        );
+        expect(kinds(SQL)).toEqual([...before, 'guard-decline']);
+      });
+    });
   });
 
   describe('guard_glob_ok', () => {
