@@ -3,6 +3,7 @@ import type { Issue, OpenStatusType } from '../linear';
 import type {
   ActivityPayload,
   ChannelStatus,
+  DeployRunRow,
   DeskCommandRow,
   DismissalRow,
   GithubEventRow,
@@ -290,6 +291,8 @@ export type DeskData = {
   usageHours: UsageHourRow[] | null;
   /** One row per PR or branch, newest first */
   githubEvents: GithubEventRow[] | null;
+  /** The newest deploy runs; null until the table has been read, which a missing one never is */
+  deployRuns: DeployRunRow[] | null;
   /** The sessions seen in the last 24 hours, newest first */
   sessions: SessionRow[] | null;
   /** The desk commands of the last 24 hours, oldest first */
@@ -446,6 +449,7 @@ export const createState = (): DeskState => ({
     planUsage: null,
     usageHours: null,
     githubEvents: null,
+    deployRuns: null,
     sessions: null,
     deskCommands: null,
     snoozes: null,

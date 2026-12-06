@@ -78,6 +78,7 @@ export const tenant = (
   deploy: {},
   backup: {},
   drift: {},
+  changed_at: {},
   errors: {},
   ...over
 });
@@ -166,6 +167,7 @@ export const shared = (over: Partial<TenantStateRow> = {}): TenantStateRow => ({
   deploy: {},
   backup: {},
   drift: {},
+  changed_at: {},
   errors: {},
   ...over
 });

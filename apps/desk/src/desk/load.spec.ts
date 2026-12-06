@@ -68,6 +68,7 @@ const setup = (
     readPlanUsage: vi.fn(() => Promise.resolve([])),
     readUsageHours: vi.fn(() => Promise.resolve([])),
     readGithubEvents: vi.fn(() => Promise.resolve([])),
+    readDeployRuns: vi.fn(() => Promise.resolve(null)),
     readSessions: vi.fn(() => Promise.resolve([])),
     readDeskCommands: vi.fn(() => Promise.resolve([])),
     readSnoozes: vi.fn(() => Promise.resolve([])),

@@ -8,7 +8,11 @@ import {
   utcClock
 } from '@codeware/shared/util/platform-problems';
 
-import type { ActivityPayload, GithubEventRow } from '../../supabase';
+import type {
+  ActivityPayload,
+  DeployRunRow,
+  GithubEventRow
+} from '../../supabase';
 import type { TenantEntry, TenantsView } from '../../tenants/status';
 import { ageText, bytes, elapsed, runTime, span } from '../format';
 import type { Model, PlanWindow } from '../model';
@@ -83,19 +87,27 @@ export type Motion = {
   /** When it began, in ms */
   since: number;
   pr?: number;
+  /** The commit a deploy runs, abbreviated */
+  sha?: string;
   app?: string;
 };
 
 /** How long a merged PR counts as deploying while main's checks have not reported */
 export const DEPLOY_WINDOW_MS = 30 * 60 * 1000;
 
+/** A deploy run of main not updated for this long never reported back, so it is not open */
+export const DEPLOY_OPEN_MS = 2 * 60 * 60 * 1000;
+
 /**
  * What is happening to the sites now, newest first: an app's restart or rollback still pending, and
- * the newest PR merged in the last 30 minutes before main's checks have completed since
+ * the newest production deploy in motion (a run of main's push, requested or in progress, updated in
+ * the last 2 hours). Only while `deployRuns` has never been read (null: the table is missing or not
+ * loaded), the newest PR merged in the last 30 minutes before main's checks have completed since
  */
 export const inMotion = (
   m: Pick<Model, 'platformCommands'>,
   githubEvents: readonly GithubEventRow[] | null,
+  deployRuns: readonly DeployRunRow[] | null,
   now: Date
 ): Motion[] => {
   const motions: Motion[] = [];
@@ -113,6 +125,27 @@ export const inMotion = (
       since: state.since ?? now.getTime(),
       app
     });
+  }
+  if (deployRuns !== null) {
+    const open = deployRuns
+      .filter(
+        (r) =>
+          r.branch === 'main' &&
+          r.event === 'push' &&
+          (r.status === 'requested' || r.status === 'in_progress') &&
+          now.getTime() - Date.parse(r.updated_at) <= DEPLOY_OPEN_MS
+      )
+      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
+    if (open) {
+      const sha = open.sha?.slice(0, 7);
+      motions.push({
+        kind: 'deploy',
+        label: `Deploying ${sha ?? 'main'}`,
+        since: Date.parse(open.started_at ?? open.updated_at),
+        ...(sha ? { sha } : {})
+      });
+    }
+    return motions.sort((a, b) => b.since - a.since);
   }
   const events = githubEvents ?? [];
   const checked = Math.max(
@@ -171,6 +204,15 @@ const downApp = (problem: Problem): string | undefined =>
 /** The open `down` problems of one row */
 const downOf = (problems: readonly Problem[], key: string): Problem[] =>
   problems.filter((p) => p.severity === 'down' && p.row === key);
+
+/** When a row's problem began, else when its status last changed, in ms; null on a row the NUC wrote before it kept them */
+const sinceOf = (
+  entry: TenantEntry | null | undefined,
+  problem: Problem | undefined
+): number | null => {
+  const changed = entry?.row.changedAt;
+  return (problem && changed?.problems[problem.key]) ?? changed?.status ?? null;
+};
 
 /** The restart or revert of the app a row's `down` problem names; none when the row does not hold a cms or headless app by that name */
 const fixOf = (entry: TenantEntry, failing: Problem | undefined) => {
@@ -234,11 +276,12 @@ export const sitesWidget = (
       tone: motions.length ? 'motion' : undefined
     }
   ];
-  const base = { part: 'sites', facts, since: null } as const;
+  const base = { part: 'sites', facts } as const;
   if (down.length) {
     const failing = downOf(v.problems, down[0].row.key)[0];
     return {
       ...base,
+      since: sinceOf(down[0], failing),
       tone: 'bad',
       headline: `${down[0].row.key} is down`,
       detail: failing?.evidence[0] ?? null,
@@ -250,6 +293,7 @@ export const sitesWidget = (
     const apps = new Set(failing.map(downApp));
     return {
       ...base,
+      since: sinceOf(sharedDown, failing[0]),
       tone: 'bad',
       headline:
         apps.size === 1 ? `${[...apps][0]} is down` : 'Shared apps down',
@@ -261,15 +305,27 @@ export const sitesWidget = (
   if (motion)
     return {
       ...base,
+      since: null,
       tone: 'motion',
       headline: motion.label,
-      detail: `${motion.kind === 'deploy' ? `PR #${motion.pr} merged` : 'asked'} · ${elapsed(now.getTime() - motion.since)}`,
+      detail: `${motion.kind === 'deploy' ? (motion.pr === undefined ? 'on main' : `PR #${motion.pr} merged`) : 'asked'} · ${elapsed(now.getTime() - motion.since)}`,
       action: null
     };
   const warning = v.problems.find((p) => SITE_KIND[p.kind]);
   if (behind.length || warning)
     return {
       ...base,
+      since: behind.length
+        ? sinceOf(
+            behind[0],
+            v.problems.find(
+              (p) => p.kind === 'behind' && p.row === behind[0].row.key
+            )
+          )
+        : sinceOf(
+            [...v.tenants, v.shared].find((t) => t?.row.key === warning?.row),
+            warning
+          ),
       tone: 'warn',
       headline: behind.length
         ? `${behind[0].row.key} behind main`
@@ -279,6 +335,7 @@ export const sitesWidget = (
     };
   return {
     ...base,
+    since: null,
     tone: 'ok',
     headline: `All ${up} up`,
     detail: null,

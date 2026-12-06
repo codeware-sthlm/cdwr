@@ -336,6 +336,55 @@ describe('parseTenantRow', () => {
     expect(parseTenantRow(shared({ backup: [1] })).backup).toBeNull();
   });
 
+  it('parses changed_at into ms, and reads a row without it as null', () => {
+    expect(parseTenantRow(tenant('acme')).changedAt).toBeNull();
+    expect(
+      parseTenantRow(
+        tenant('acme', {
+          changed_at: {
+            status: '2026-12-06T10:00:00.000Z',
+            problems: { 'acme:down:cdwr-cms-acme': '2026-12-06T10:05:00.000Z' }
+          }
+        })
+      ).changedAt
+    ).toEqual({
+      status: Date.parse('2026-12-06T10:00:00.000Z'),
+      problems: {
+        'acme:down:cdwr-cms-acme': Date.parse('2026-12-06T10:05:00.000Z')
+      }
+    });
+  });
+
+  it.each([
+    ['the empty default', {}, { status: null, problems: {} }],
+    [
+      'times that do not parse',
+      {
+        status: 'soon',
+        problems: { a: 'later', b: 5, c: '2026-12-06T10:00:00Z' }
+      },
+      { status: null, problems: { c: Date.parse('2026-12-06T10:00:00Z') } }
+    ],
+    [
+      'problems of another shape',
+      { problems: [1] },
+      { status: null, problems: {} }
+    ]
+  ])('reads changed_at with %s defensively', (_name, value, expected) => {
+    expect(
+      parseTenantRow(tenant('acme', { changed_at: value })).changedAt
+    ).toEqual(expected);
+  });
+
+  it.each([['text'], [3], [[1]], [null]])(
+    'reads a changed_at of %j as null',
+    (value) => {
+      expect(
+        parseTenantRow(tenant('acme', { changed_at: value })).changedAt
+      ).toBeNull();
+    }
+  );
+
   it('parses the drift column; empty or malformed reads as absent', () => {
     expect(parseTenantRow(tenant('acme')).drift).toBeNull();
     expect(parseTenantRow(shared()).drift).toBeNull();

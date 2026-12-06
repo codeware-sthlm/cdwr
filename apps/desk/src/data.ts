@@ -85,6 +85,7 @@ export type AdapterOptions = {
     | 'readPlanUsage'
     | 'readUsageHours'
     | 'readGithubEvents'
+    | 'readDeployRuns'
     | 'readSessions'
     | 'readDeskCommands'
     | 'readSnoozes'
@@ -305,6 +306,7 @@ export const createAdapter = ({
   const planUsage = track(SUPABASE, () => supabase.readPlanUsage());
   const usageHours = track(SUPABASE, () => supabase.readUsageHours());
   const githubEvents = track(SUPABASE, () => supabase.readGithubEvents());
+  const deployRuns = track(SUPABASE, () => supabase.readDeployRuns());
   const sessions = track(SUPABASE, () => supabase.readSessions());
   const deskCommands = track(SUPABASE, () => supabase.readDeskCommands());
   const snoozes = track(SUPABASE, () => supabase.readSnoozes());
@@ -364,6 +366,7 @@ export const createAdapter = ({
       if (tool === 'planUsage') return bind(planUsage, (rows) => rows);
       if (tool === 'usageHours') return bind(usageHours, (rows) => rows);
       if (tool === 'githubEvents') return bind(githubEvents, (rows) => rows);
+      if (tool === 'deployRuns') return bind(deployRuns, (rows) => rows);
       if (tool === 'sessions') return bind(sessions, (rows) => rows);
       if (tool === 'deskCommands') return bind(deskCommands, (rows) => rows);
       if (tool === 'snoozes') return bind(snoozes, (rows) => rows);

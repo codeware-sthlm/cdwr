@@ -289,6 +289,17 @@ export const createLoader = ({
       }
       render();
     });
+    adapter.watchTool('Supabase', 'deployRuns', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.deployRuns = ev.result.payload;
+        state.errors.delete('deployRuns');
+      } else {
+        state.errors.set('deployRuns', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.deployRuns = null;
+      }
+      render();
+    });
     adapter.watchTool('Supabase', 'sessions', {}, (ev) => {
       if (stopped) return;
       if (ev.type === 'data') {

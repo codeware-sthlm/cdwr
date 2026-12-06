@@ -49,7 +49,12 @@ export const Overview = ({
   needs,
   actions
 }: Props) => {
-  const motions = inMotion(m, state.data.githubEvents, now);
+  const motions = inMotion(
+    m,
+    state.data.githubEvents,
+    state.data.deployRuns,
+    now
+  );
   const widgets = [
     sitesWidget(tenants, motions, now),
     databaseWidget(tenants, now),
