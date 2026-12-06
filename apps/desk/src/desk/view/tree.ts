@@ -2,6 +2,8 @@ import { isClosed } from '../../linear';
 import type { TreeFilter } from '../state';
 import type { QueueTreeNode } from '../types';
 
+import type { StatusTone } from './queue';
+
 // The Ticket tree's filters and roll-ups: which roots the page lists, and what a closed root shows
 
 /** Done, canceled or a duplicate: nothing left to do on the ticket */
@@ -74,3 +76,39 @@ export const worstChild = (root: QueueTreeNode): Worst | null => {
   const blocker = kids.flatMap((c) => c.blockers)[0];
   return blocker ? { kind: 'blocked', text: `blocked by ${blocker}` } : null;
 };
+
+/** A Linear state type and the name a row shows for it */
+const STATE_NAME: ReadonlyMap<string, string> = new Map([
+  ['triage', 'triage'],
+  ['backlog', 'backlog'],
+  ['unstarted', 'todo'],
+  ['started', 'in progress'],
+  ['completed', 'done'],
+  ['canceled', 'canceled']
+]);
+
+/** The name of a state type; an unknown one raw, none for a ticket without one */
+export const stateName = (state: string | null): string | null =>
+  state ? (STATE_NAME.get(state) ?? state) : null;
+
+/** The tone of a state's badge: done is ok, in progress info, the rest muted */
+export const stateTone = (state: string | null): StatusTone =>
+  state === 'completed' ? 'ok' : state === 'started' ? 'info' : 'muted';
+
+/** Where the queue puts an open ticket: `#n`, `waiting`, or `not queued`; none for a finished one */
+export const placeText = (node: QueueTreeNode): string | null =>
+  node.position !== null
+    ? `#${node.position}`
+    : finished(node)
+      ? null
+      : node.waiting
+        ? 'waiting'
+        : 'not queued';
+
+/** A gap's tone: a real one is bad, a candidate to check is warn */
+export const gapTone = (candidate: boolean): StatusTone =>
+  candidate ? 'warn' : 'bad';
+
+/** The tone of a collapsed root's worst child */
+export const worstTone = (worst: Worst): StatusTone =>
+  worst.kind === 'conflict' ? 'bad' : 'warn';

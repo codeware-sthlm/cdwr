@@ -8,8 +8,8 @@ import type { QueueTreeNode } from '../types';
 import { NOW, reviewRecord, runs, view } from '../view/fixtures';
 import { findingsByTicket } from '../view/review';
 
+import { QueueTree } from './queue-tree';
 import { FindingsPart, ReviewPanel } from './review';
-import { TreePage } from './tree';
 
 const text = (el: Element | null): string => el?.textContent ?? '';
 
@@ -183,7 +183,7 @@ describe('FindingsPart', () => {
   });
 });
 
-describe('AI chips on the tree', () => {
+describe('AI badges on the tree', () => {
   const node = (ticket: string): QueueTreeNode => ({
     ticket,
     title: `Tree ${ticket}`,
@@ -201,7 +201,7 @@ describe('AI chips on the tree', () => {
     const state = createState();
     state.data.runs = runs(view({ tree: [node('COD-2'), node('COD-3')] }));
     return render(
-      <TreePage
+      <QueueTree
         m={model(state, NOW)}
         details={state.details}
         now={NOW}
@@ -209,8 +209,8 @@ describe('AI chips on the tree', () => {
         onFilter={vi.fn()}
         open={{}}
         onOpen={vi.fn()}
-        onAgent={vi.fn()}
-        onTicket={vi.fn()}
+        selected={null}
+        onSelect={vi.fn()}
         findings={findingsByTicket(
           reviewRecord(),
           dismissed.map((finding_id) => ({
@@ -224,21 +224,27 @@ describe('AI chips on the tree', () => {
     ).container;
   };
 
-  it('puts a chip on the row of its ticket, coloured by severity', () => {
+  const badge = (c: HTMLElement, words: string) =>
+    [...c.querySelectorAll('[data-slot="badge"]')].find(
+      (b) => text(b) === words
+    );
+
+  it('puts a badge on the row of its ticket, coloured by severity', () => {
     const c = tree([]);
-    expect(text(c.querySelector('.chip.ai-blocks'))).toBe('AI · stale PR');
-    expect(c.querySelector('.chip.ai-blocks')?.className).toContain(
-      'var(--wait)'
+    expect(badge(c, 'AI · stale PR')?.className).toContain('text-warn-text');
+    expect(badge(c, 'AI · thin plan')?.className).toContain(
+      'text-muted-foreground'
     );
-    expect(text(c.querySelector('.chip.ai-note'))).toBe('AI · thin plan');
-    expect(c.querySelector('.chip.ai-note')?.className).toContain(
-      'var(--desk-muted)'
-    );
+    expect(
+      c
+        .querySelector('#tree-row-COD-2')
+        ?.contains(badge(c, 'AI · stale PR') ?? null)
+    ).toBe(true);
   });
 
   it('leaves a dismissed finding off its row', () => {
     const c = tree(['stale-pr:COD-2:0a1b2c3d']);
-    expect(c.querySelector('.chip.ai-blocks')).toBeNull();
-    expect(c.querySelector('.chip.ai-note')).not.toBeNull();
+    expect(badge(c, 'AI · stale PR')).toBeUndefined();
+    expect(badge(c, 'AI · thin plan')).not.toBeUndefined();
   });
 });

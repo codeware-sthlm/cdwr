@@ -35,7 +35,6 @@ const KNOWN_EXCEPTIONS: readonly string[] = [
   'desk/components/sheet.tsx',
   'desk/components/ticket-body.tsx',
   'desk/components/tiles.tsx',
-  'desk/components/tree.tsx',
   'desk/components/waiting.tsx',
   'tenants/actions.tsx',
   'tenants/body.tsx',

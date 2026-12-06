@@ -346,8 +346,8 @@ describe('App', () => {
     expect(store.state.ui.openSheet).toBeNull();
   });
 
-  it('stays on the tree and on the Guard at Escape, and the tree back button goes to the Overview', () => {
-    const { container } = render(<App />);
+  it('stays on the tree and on the Guard at Escape', () => {
+    render(<App />);
     for (const [view, shown] of [
       ['tree', 'queue'],
       ['guard', 'guard']
@@ -358,15 +358,6 @@ describe('App', () => {
       });
       expect(store.state.ui.view).toBe(shown);
     }
-    act(() => showPage('tree', false));
-    act(() => {
-      fireEvent.click(
-        container.querySelector('button[data-back="overview"]') as HTMLElement
-      );
-    });
-    expect(store.state.ui.view).toBe('overview');
-    expect(container.querySelector('main#overview')).not.toBeNull();
-    expect(container.querySelector('main#queue')).toBeNull();
   });
 
   it('focuses the title of the page it goes to, desk pages too', () => {
@@ -766,14 +757,11 @@ describe('App Show in tree', () => {
     expect(store.state.ui.openSheet).toBeNull();
     expect(store.state.ui.view).toBe('queue');
     expect(store.state.ui.queueTab).toBe('tree');
-    expect(container.querySelector('#tree-title')).not.toBeNull();
     expect(store.state.ui.treeOpen['COD-10']).toBe(true);
     expect(
       container.querySelector('button[aria-label="Collapse COD-10 sub-issues"]')
     ).not.toBeNull();
-    expect(
-      container.querySelector('#tree-COD-10')?.hasAttribute('hidden')
-    ).toBe(false);
+    expect(container.querySelector('#tree-row-COD-1')).not.toBeNull();
     await waitFor(() => {
       const row = container.querySelector('#tree-row-COD-1');
       expect(row).not.toBeNull();
@@ -809,9 +797,7 @@ describe('App Show in tree', () => {
       fireEvent.click(showButton());
     });
     expect(store.state.ui.treeOpen['COD-10']).toBe(true);
-    expect(
-      container.querySelector('#tree-COD-10')?.hasAttribute('hidden')
-    ).toBe(false);
+    expect(container.querySelector('#tree-row-COD-1')).not.toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(
         container.querySelector('#tree-row-COD-1')
@@ -854,7 +840,6 @@ describe('App Show in tree', () => {
     act(() => sheetActions.wait.showInTree('COD-1'));
     expect(store.state.ui.view).toBe('queue');
     expect(store.state.ui.queueTab).toBe('tree');
-    expect(container.querySelector('#tree-title')).not.toBeNull();
     const row = container.querySelector('#tree-row-COD-1');
     expect(document.activeElement).toBe(row);
     expect(row?.hasAttribute('data-shown')).toBe(true);
