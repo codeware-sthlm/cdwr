@@ -172,7 +172,8 @@ const isMissing = (error: unknown): boolean =>
  * base Fly names. Only a missing file leaves an app out: an unreadable one
  * could hide a host app that would keep the old secret. Stray files beside
  * the app folders, such as macOS's `.DS_Store`, are not apps. A symlink is
- * kept and read through, so a linked app folder is never left out.
+ * kept and read through, so a linked app folder is never left out, while a
+ * link to a file is skipped like any other stray file.
  */
 export function sharedSecretBases(root: string) {
   const configs: Record<string, unknown> = {};
@@ -186,6 +187,8 @@ export function sharedSecretBases(root: string) {
     } catch (error) {
       // No github.json: the deploy workflow never deploys it
       if (isMissing(error)) continue;
+      // A symlink to a file, not an app folder
+      if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') continue;
       throw new Error(`${file} can't be read: ${messageOf(error)}`);
     }
   }

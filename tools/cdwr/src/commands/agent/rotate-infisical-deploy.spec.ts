@@ -53,6 +53,16 @@ describe('sharedSecretBases', () => {
     }
   });
 
+  it('skips a symlink to a file', () => {
+    app('cms', {}, 'cdwr-cms');
+    writeFileSync(join(root, 'notes.txt'), '');
+    symlinkSync(join(root, 'notes.txt'), join(root, 'apps', 'notes'));
+
+    expect(sharedSecretBases(root)).toEqual([
+      { app: 'cms', flyName: 'cdwr-cms' }
+    ]);
+  });
+
   it('leaves out a folder without github.json or fly.toml', () => {
     app('cms', {}, 'cdwr-cms');
     app('builder', {});
