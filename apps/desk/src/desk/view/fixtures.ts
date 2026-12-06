@@ -1,6 +1,7 @@
 import type { Issue } from '../../linear';
 import type {
   ActivityPayload,
+  GithubEventRow,
   HostMetricRow,
   PlanUsageRow,
   RunsPayload,
@@ -637,3 +638,16 @@ export const carries = (el: Element | null, classes: string): boolean =>
     .trim()
     .split(/\s+/)
     .every((c) => el?.classList.contains(c) ?? false);
+
+/** A GitHub event row `ago` minutes before `now`; a PR's subject is `pr/<n>`, main's is `ref/main` */
+export const githubEvent = (
+  subject: string,
+  action: string,
+  ago: number,
+  now: Date = NOW
+): GithubEventRow => ({
+  subject,
+  pr: subject.startsWith('pr/') ? Number(subject.slice(3)) : null,
+  action,
+  updated_at: new Date(now.getTime() - ago * 6e4).toISOString()
+});

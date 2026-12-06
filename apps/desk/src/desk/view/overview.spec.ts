@@ -1,0 +1,723 @@
+import { SHARED_KEY } from '@codeware/shared/util/platform-problems';
+import { describe, expect, it } from 'vitest';
+
+import type { Json } from '../../supabase.types';
+import {
+  NOW as TENANTS_NOW,
+  backupState,
+  domain,
+  flyApp,
+  freshIssue,
+  minutesAgo,
+  payload,
+  sentry,
+  shared,
+  tenant
+} from '../../tenants/fixtures';
+import { tenantsView } from '../../tenants/status';
+import { model } from '../model';
+
+import {
+  NOW,
+  activity,
+  filled,
+  githubEvent,
+  planSample,
+  runs,
+  sentryIssue,
+  view
+} from './fixtures';
+import {
+  activityRows,
+  agentWidget,
+  databaseWidget,
+  inMotion,
+  needsRows,
+  sentryWidget,
+  sitesWidget
+} from './overview';
+
+const tenants = (...rows: Parameters<typeof payload>[0]) =>
+  tenantsView(payload(rows), TENANTS_NOW);
+
+const labels = (w: { facts: { label: string }[] }) =>
+  w.facts.map((f) => f.label);
+
+const restartCommands = (state: 'pending' | 'applied') =>
+  new Map([
+    [
+      'restart cdwr-cms-acme',
+      state === 'pending'
+        ? { state, since: TENANTS_NOW.getTime() - 40_000 }
+        : { state, at: null }
+    ]
+  ]);
+
+describe('inMotion', () => {
+  const pr = (ago: number) =>
+    githubEvent('pr/1026', 'pull_request:merged', ago, TENANTS_NOW);
+  const main = (ago: number) =>
+    githubEvent('ref/main', 'check_suite:success', ago, TENANTS_NOW);
+  const none = { platformCommands: new Map() };
+
+  it('is empty without events or commands', () => {
+    expect(inMotion(none, null, TENANTS_NOW)).toEqual([]);
+    expect(inMotion(none, [], TENANTS_NOW)).toEqual([]);
+  });
+
+  it.each([
+    ['a PR merged just now, main not checked since', [pr(2)], 1],
+    ['a PR merged before main last checked', [pr(10), main(2)], 0],
+    ['a PR merged after main last checked', [main(10), pr(2)], 1],
+    ['a PR merged 31 minutes ago', [pr(31)], 0],
+    [
+      'a PR closed unmerged',
+      [githubEvent('pr/7', 'pull_request:closed', 1, TENANTS_NOW)],
+      0
+    ],
+    [
+      'main checks that have not completed',
+      [githubEvent('ref/main', 'push', 1, TENANTS_NOW)],
+      0
+    ]
+  ])('counts a deploy for %s', (_, events, count) => {
+    expect(inMotion(none, events, TENANTS_NOW)).toHaveLength(count);
+  });
+
+  it('names the newest merged PR once', () => {
+    const [deploy, ...rest] = inMotion(
+      none,
+      [
+        githubEvent('pr/1', 'pull_request:merged', 9, TENANTS_NOW),
+        githubEvent('pr/2', 'pull_request:merged', 3, TENANTS_NOW)
+      ],
+      TENANTS_NOW
+    );
+    expect(rest).toEqual([]);
+    expect(deploy).toMatchObject({
+      kind: 'deploy',
+      pr: 2,
+      label: 'Deploying PR #2'
+    });
+  });
+
+  it('counts a pending restart or rollback, once per app, and not one that has been applied', () => {
+    const m = {
+      platformCommands: new Map([
+        ['restart cdwr-cms-acme', { state: 'pending' as const, since: 5 }],
+        [
+          'rollback cdwr-headless-acme',
+          { state: 'pending' as const, since: 9 }
+        ],
+        ['restart cdwr-cms-zed', { state: 'applied' as const, at: null }],
+        [
+          'gate acme',
+          { state: 'pending' as const, since: 1, action: 'open' as const }
+        ]
+      ])
+    };
+    expect(inMotion(m, null, TENANTS_NOW)).toEqual([
+      {
+        kind: 'revert',
+        label: 'Reverting cdwr-headless-acme',
+        since: 9,
+        app: 'cdwr-headless-acme'
+      },
+      {
+        kind: 'restart',
+        label: 'Restarting cdwr-cms-acme',
+        since: 5,
+        app: 'cdwr-cms-acme'
+      }
+    ]);
+    expect(
+      inMotion(
+        { platformCommands: restartCommands('applied') },
+        null,
+        TENANTS_NOW
+      )
+    ).toEqual([]);
+  });
+
+  it('lists the newest first, a deploy among the commands', () => {
+    const m = { platformCommands: restartCommands('pending') };
+    const kinds = inMotion(m, [pr(5)], TENANTS_NOW).map((x) => x.kind);
+    expect(kinds).toEqual(['restart', 'deploy']);
+  });
+});
+
+describe('sitesWidget', () => {
+  const up = tenant('acme');
+  const downTenant = tenant('zed', {
+    apps: [
+      flyApp('cdwr-cms-zed', 'cms', {
+        health: { ok: false, status: 503, ms: 90 }
+      }),
+      flyApp('cdwr-headless-zed', 'headless')
+    ]
+  });
+  const behindTenant = tenant('bee', {
+    apps: [
+      flyApp('cdwr-cms-bee', 'cms', { behind: true, latest: 'cms-1.65.4' })
+    ]
+  });
+  const gatedTenant = tenant('gee', {
+    apps: [flyApp('cdwr-cms-gee', 'cms', { gated: true })]
+  });
+  const motion = [
+    {
+      kind: 'deploy' as const,
+      label: 'Deploying PR #1026',
+      since: TENANTS_NOW.getTime() - 100_000,
+      pr: 1026
+    }
+  ];
+  const LABELS = [
+    'up',
+    'down',
+    'behind main',
+    'gated',
+    'certificates',
+    'in motion'
+  ];
+
+  it.each([
+    ['all up', tenants(up, gatedTenant), [], 'ok', 'All 2 up', null],
+    [
+      'in motion',
+      tenants(up),
+      motion,
+      'motion',
+      'Deploying PR #1026',
+      'PR #1026 merged · 1 m 40 s'
+    ],
+    [
+      'behind main',
+      tenants(up, behindTenant),
+      [],
+      'warn',
+      'bee behind main',
+      'open'
+    ],
+    ['down', tenants(up, downTenant), [], 'bad', 'zed is down', 'restart'],
+    [
+      'down while in motion',
+      tenants(downTenant),
+      motion,
+      'bad',
+      'zed is down',
+      'restart'
+    ]
+  ] as const)('is %s', (_, v, motions, tone, headline, action) => {
+    const w = sitesWidget(v, motions, TENANTS_NOW);
+    expect(w.tone).toBe(tone);
+    expect(w.headline).toBe(headline);
+    expect(labels(w)).toEqual(LABELS);
+    if (action === 'open' || action === 'restart')
+      expect(w.action?.kind).toBe(action);
+    else expect(w.action).toBeNull();
+    if (action !== null && action !== 'open' && action !== 'restart')
+      expect(w.detail).toBe(action);
+  });
+
+  it('counts each slot', () => {
+    const w = sitesWidget(
+      tenants(up, downTenant, behindTenant, gatedTenant),
+      [],
+      TENANTS_NOW
+    );
+    expect(Object.fromEntries(w.facts.map((f) => [f.label, f.value]))).toEqual({
+      up: '3',
+      down: '1',
+      'behind main': '1',
+      gated: '1',
+      certificates: 'ok',
+      'in motion': '0'
+    });
+  });
+
+  it('counts the domains whose certificate is not ready, leaving off tenants out of up', () => {
+    const pending = tenant('pee', {
+      domains: [domain('a.example.com', { certificate: 'Awaiting' })]
+    });
+    const off = tenant('off', { switches: [] });
+    const w = sitesWidget(tenants(pending, off), [], TENANTS_NOW);
+    expect(w.facts.find((f) => f.label === 'certificates')).toMatchObject({
+      value: '1',
+      tone: 'warn'
+    });
+    expect(w.facts.find((f) => f.label === 'up')?.value).toBe('1');
+  });
+
+  it('restarts the failing app of the tenant that is down', () => {
+    const w = sitesWidget(tenants(downTenant), [], TENANTS_NOW);
+    expect(w.action).toEqual({
+      kind: 'restart',
+      label: 'Restart',
+      target: 'cdwr-cms-zed'
+    });
+    expect(w.detail).toBe('Health check answered 503');
+  });
+
+  it('is unknown while loading, empty or stale, with the same slots', () => {
+    const stale = tenantsView(
+      payload([tenant('acme', { at: minutesAgo(40) })]),
+      TENANTS_NOW
+    );
+    for (const v of [
+      tenantsView(null, TENANTS_NOW),
+      tenantsView(payload([]), TENANTS_NOW),
+      stale
+    ]) {
+      const w = sitesWidget(v, [], TENANTS_NOW);
+      expect(w.tone).toBe('unknown');
+      expect(labels(w)).toEqual(LABELS);
+      expect(w.facts.every((f) => f.value === '–')).toBe(true);
+    }
+  });
+});
+
+describe('databaseWidget', () => {
+  const base = shared().db;
+  const db = (over: { [key: string]: Json } = {}): Json => ({
+    ...(typeof base === 'object' && base !== null && !Array.isArray(base)
+      ? base
+      : {}),
+    ...over
+  });
+  const of = (row = shared()) => databaseWidget(tenants(row), TENANTS_NOW);
+  const LABELS = ['sessions', 'disk', 'backup'];
+
+  it.each([
+    ['healthy', shared({ backup: backupState(10) }), 'ok', 'Healthy'],
+    [
+      'the backup failed',
+      shared({
+        backup: backupState(10, {
+          lastRun: {
+            at: minutesAgo(600),
+            ok: false,
+            error: 'pg_dump: connection refused'
+          }
+        })
+      }),
+      'bad',
+      'Backup failed'
+    ],
+    [
+      'connections high',
+      shared({
+        db: db({ connections: 46, limit: 57 }),
+        backup: backupState(10)
+      }),
+      'warn',
+      'Connections high'
+    ],
+    [
+      'the backup late',
+      shared({
+        backup: backupState(30, {
+          lastRun: { at: minutesAgo(30 * 60), ok: true, error: null }
+        })
+      }),
+      'warn',
+      'Backup late'
+    ]
+  ] as const)('is %s', (_, row, tone, headline) => {
+    const w = of(row);
+    expect(w.tone).toBe(tone);
+    expect(w.headline).toBe(headline);
+    expect(labels(w)).toEqual(LABELS);
+  });
+
+  it('reads the slots', () => {
+    const w = of(shared({ backup: backupState(10) }));
+    expect(w.facts.map((f) => f.value)).toEqual([
+      '3/57',
+      '120 MiB',
+      `${minutesAgo(600).slice(11, 16)} ok`
+    ]);
+  });
+
+  it('shows the failed run as its since and detail', () => {
+    const at = minutesAgo(600);
+    const w = of(
+      shared({
+        backup: backupState(10, {
+          lastRun: { at, ok: false, error: 'disk full' }
+        })
+      })
+    );
+    expect(w.since).toBe(Date.parse(at));
+    expect(w.detail).toBe('disk full');
+    expect(w.facts[2]).toMatchObject({ tone: 'bad' });
+  });
+
+  it('falls back to the session count without a limit, and shows no backup as –', () => {
+    const w = of(
+      shared({
+        db: db({ connections: null, limit: null, sessions: 12 }),
+        backup: {}
+      })
+    );
+    expect(w.facts.map((f) => f.value)).toEqual(['12', '120 MiB', '–']);
+    expect(w.tone).toBe('ok');
+  });
+
+  it('is unknown without a shared row, a database, or fresh rows', () => {
+    const stale = tenantsView(
+      payload([shared({ at: minutesAgo(40) })]),
+      TENANTS_NOW
+    );
+    for (const v of [
+      tenantsView(null, TENANTS_NOW),
+      tenants(tenant('acme')),
+      stale
+    ]) {
+      const w = databaseWidget(v, TENANTS_NOW);
+      expect(w.tone).toBe('unknown');
+      expect(labels(w)).toEqual(LABELS);
+    }
+    expect(SHARED_KEY).toBe('_shared');
+  });
+});
+
+describe('sentryWidget', () => {
+  const LABELS = ['untriaged', 'in the queue', 'last event'];
+  const fresh = (shortId: string, ago: number) =>
+    freshIssue({
+      shortId,
+      firstSeen: minutesAgo(ago),
+      title: `${shortId} broke`
+    });
+  const m = (...tickets: (readonly [string, string])[]) => ({
+    sentry: model(
+      (() => {
+        const s = filled();
+        s.data.buckets.set(
+          'unstarted',
+          tickets.map(([id, shortId]) => sentryIssue(id, shortId))
+        );
+        return s;
+      })(),
+      NOW
+    ).sentry
+  });
+
+  it.each([
+    ['nothing fresh', [], [], 'ok', 'Nothing new', '0'],
+    [
+      'fresh issues a ticket names',
+      [fresh('CMS-1', 90)],
+      [['COD-1', 'CMS-1']],
+      'ok',
+      'Nothing new',
+      '0'
+    ],
+    [
+      'a fresh issue no ticket names',
+      [fresh('CMS-2', 180)],
+      [],
+      'warn',
+      '1 untriaged',
+      '1'
+    ],
+    [
+      'two, one named',
+      [fresh('CMS-1', 10), fresh('CMS-2', 20)],
+      [['COD-1', 'CMS-1']],
+      'warn',
+      '1 untriaged',
+      '1'
+    ]
+  ] as const)('is %s', (_, issues, tickets, tone, headline, untriaged) => {
+    const row = tenant('acme', { sentry: sentry({ fresh: [...issues] }) });
+    const w = sentryWidget(m(...tickets), tenants(row), TENANTS_NOW);
+    expect(w.tone).toBe(tone);
+    expect(w.headline).toBe(headline);
+    expect(labels(w)).toEqual(LABELS);
+    expect(w.facts[0]?.value).toBe(untriaged);
+    expect(w.facts[1]?.value).toBe(String(tickets.length));
+  });
+
+  it('says how long ago the newest untriaged issue was first seen', () => {
+    const row = tenant('acme', {
+      sentry: sentry({ fresh: [fresh('CMS-2', 180), fresh('CMS-3', 30)] })
+    });
+    const w = sentryWidget(m(), tenants(row), TENANTS_NOW);
+    expect(w.facts[2]?.value).toBe('30 min ago');
+    expect(w.since).toBe(Date.parse(minutesAgo(180)));
+    expect(w.action).toEqual({ kind: 'open', label: 'Open', target: 'sentry' });
+  });
+
+  it('is unknown without fresh rows, but still counts the queue', () => {
+    const w = sentryWidget(
+      m(['COD-1', 'CMS-1']),
+      tenantsView(null, TENANTS_NOW),
+      TENANTS_NOW
+    );
+    expect(w.tone).toBe('unknown');
+    expect(labels(w)).toEqual(LABELS);
+    expect(w.facts.map((f) => f.value)).toEqual(['–', '1', '–']);
+  });
+});
+
+describe('agentWidget', () => {
+  const LABELS = ['step', 'host', 'time', 'limit', 'plan'];
+  const on = (
+    session: Parameters<typeof filled>[0],
+    over: (s: ReturnType<typeof filled>) => void = () => undefined
+  ) => {
+    const s = filled(session);
+    over(s);
+    return model(s, NOW);
+  };
+  const details = new Map([
+    [
+      'COD-1',
+      {
+        steps: 5,
+        done: 2,
+        next: null,
+        idea: null,
+        sentry: null,
+        blockedBy: [],
+        pr: null,
+        prAt: null
+      }
+    ]
+  ]);
+
+  it.each([
+    [
+      'working',
+      { state: 'alive', detail: 'working', ticket: 'COD-1' },
+      {},
+      'ok',
+      'Working · COD-1'
+    ],
+    ['idle', { state: 'none' }, {}, 'ok', 'Idle'],
+    ['paused', { state: 'none' }, { paused: true }, 'warn', 'Paused'],
+    [
+      'at the limit',
+      { state: 'none' },
+      { limit: { used: 5, max: 5 } },
+      'warn',
+      'Idle'
+    ],
+    [
+      'stuck',
+      { state: 'alive', detail: 'polling', ticket: 'COD-1' },
+      { stuck: 12 },
+      'bad',
+      'Stuck · COD-1'
+    ]
+  ] as const)('is %s', (_, session, over, tone, headline) => {
+    const base = on(session);
+    const m = {
+      ...base,
+      ...('stuck' in over ? { stuck: over.stuck } : {}),
+      ...('limit' in over ? { limit: over.limit } : {}),
+      limits: { ...base.limits, paused: 'paused' in over }
+    };
+    const w = agentWidget(m, details, NOW);
+    expect(w.tone).toBe(tone);
+    expect(w.headline).toBe(headline);
+    expect(labels(w)).toEqual(LABELS);
+  });
+
+  it('reads the slots and the bars of a working session', () => {
+    const w = agentWidget(
+      on({ state: 'alive', detail: 'working', ticket: 'COD-1' }),
+      details,
+      NOW
+    );
+    expect(w.facts.map((f) => f.value)).toEqual([
+      'step 3 of 5',
+      'nuc',
+      '10 m 0 s',
+      '2/5',
+      '30 % · 18 %'
+    ]);
+    expect(w.bars.limit).toEqual({ used: 2, max: 5 });
+  });
+
+  it('gives the plan windows as numbers and as text', () => {
+    const w = agentWidget(
+      on({ state: 'none' }, (s) => {
+        s.data.planUsage = [
+          planSample('five_hour', 2, 38),
+          planSample('seven_day', 100, 61)
+        ];
+      }),
+      details,
+      NOW
+    );
+    expect(w.bars.plan).toEqual([
+      { kind: 'five_hour', pct: 38 },
+      { kind: 'seven_day', pct: 61 }
+    ]);
+    expect(w.facts[4]?.value).toBe('38 % · 61 %');
+  });
+
+  it('is unknown before the runs load, with the same slots', () => {
+    const w = agentWidget(
+      on({ state: 'none' }, (s) => {
+        s.data.runs = null;
+      }),
+      details,
+      NOW
+    );
+    expect(w.tone).toBe('unknown');
+    expect(labels(w)).toEqual(LABELS);
+  });
+});
+
+describe('needsRows', () => {
+  const rows = () => needsRows(model(filled(), NOW), new Map(), NOW);
+
+  it('keeps the order waitRows gives, one row per item', () => {
+    const r = rows();
+    expect(r.map((x) => x.ticket)).toEqual([
+      'COD-3',
+      'COD-5',
+      'COD-4',
+      'COD-6',
+      'COD-50'
+    ]);
+  });
+
+  it('maps each kind onto its button', () => {
+    const byKind = Object.fromEntries(rows().map((r) => [r.kind, r.action]));
+    expect(byKind['review']).toMatchObject({
+      kind: 'merge',
+      label: 'Merge',
+      target: 'COD-3'
+    });
+    expect(byKind['plan']).toMatchObject({ kind: 'approve', label: 'Approve' });
+    expect(byKind['hand-offs']).toMatchObject({ kind: 'open' });
+    expect(byKind['label']).toMatchObject({
+      kind: 'label',
+      label: 'agent:ready',
+      target: 'COD-6'
+    });
+  });
+
+  it('gives a review row an Open beside Merge, and an Open row no second button', () => {
+    const r = rows();
+    expect(r.find((x) => x.kind === 'review')?.secondary).toMatchObject({
+      kind: 'open',
+      label: 'Open'
+    });
+    expect(r.find((x) => x.kind === 'hand-offs')?.secondary).toBeNull();
+  });
+
+  it('opens a review the watch holds instead of merging it', () => {
+    const m = model(filled(), NOW);
+    const held = {
+      ...m,
+      prs: m.prs.map((p) => ({ ...p, held: 'checks failure' }))
+    };
+    expect(
+      needsRows(held, new Map(), NOW).find((x) => x.kind === 'review')?.action
+        .kind
+    ).toBe('open');
+  });
+
+  it('turns a question into Answer and the day suggestion into Accept and Discard', () => {
+    const s = filled();
+    s.data.runs = runs(
+      view({
+        table: {
+          before: [{ ticket: 'COD-4', kind: 'question' }],
+          label: [],
+          after: []
+        }
+      })
+    );
+    const q = needsRows(model(s, NOW), new Map(), NOW).find(
+      (x) => x.kind === 'question'
+    );
+    expect(q?.action).toMatchObject({ kind: 'answer', label: 'Answer' });
+    const m = model(filled(), NOW);
+    const idea50 = needsRows(m, new Map(), NOW).find((x) => x.kind === 'idea');
+    expect(idea50?.action).toMatchObject({
+      kind: 'accept',
+      label: 'Accept',
+      target: 'COD-50'
+    });
+    expect(idea50?.secondary).toMatchObject({ kind: 'open', label: 'Discard' });
+  });
+
+  it('carries the wait as milliseconds and the PR in the line under the title', () => {
+    const s = filled();
+    s.data.activity = {
+      ...activity,
+      rows: [
+        {
+          when: '2026-10-29 10:00',
+          ticket: 'COD-3',
+          actor: 'agent',
+          change: 'added the label <b>agent:review</b>'
+        }
+      ]
+    };
+    const row = needsRows(model(s, NOW), new Map(), NOW).find(
+      (x) => x.ticket === 'COD-3'
+    );
+    expect(row?.ageMs).toBe(120 * 6e4);
+    expect(row?.sub).toContain('PR #7');
+  });
+});
+
+describe('activityRows', () => {
+  const feed = {
+    ...activity,
+    rows: [
+      {
+        when: '2026-10-29 10:00',
+        ticket: 'COD-1',
+        actor: 'agent',
+        change: '**moved** it'
+      },
+      {
+        when: '2026-10-29 11:50',
+        ticket: 'COD-2',
+        actor: 'Håkan',
+        change: 'commented'
+      },
+      {
+        when: '2026-10-29 11:00',
+        ticket: 'scheduler',
+        actor: 'scheduler',
+        change: 'run 2 m'
+      }
+    ]
+  };
+
+  it('is newest first, cut to the limit', () => {
+    expect(activityRows(feed, 2).map((r) => r.text)).toEqual([
+      'commented',
+      'run 2 m'
+    ]);
+    expect(activityRows(feed, 10)).toHaveLength(3);
+  });
+
+  it('names who acted: the agent and the scheduler are the agent, anyone else is you', () => {
+    expect(activityRows(feed, 3).map((r) => r.who)).toEqual([
+      'you',
+      'agent',
+      'agent'
+    ]);
+  });
+
+  it('keeps a ticket id, drops anything else, and strips bold marks', () => {
+    const all = activityRows(feed, 3);
+    expect(all.map((r) => r.ticket)).toEqual(['COD-2', null, 'COD-1']);
+    expect(all[2]?.text).toBe('moved it');
+  });
+
+  it('is empty before the table loads', () => {
+    expect(activityRows(null, 5)).toEqual([]);
+  });
+});
