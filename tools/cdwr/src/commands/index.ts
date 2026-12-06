@@ -345,6 +345,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./agent/activity').then((m) => m.default)
   },
   {
+    path: ['agent', 'area-events'],
+    summary: "Reopened and cancelled tickets, from Linear's history",
+    danger: 'read',
+    load: () => import('./agent/area-events').then((m) => m.default)
+  },
+  {
     path: ['agent', 'review-check'],
     summary: 'Check a review file and print the reviews row for it',
     danger: 'read',

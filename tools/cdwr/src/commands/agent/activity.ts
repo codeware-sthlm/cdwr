@@ -3,17 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
 
 import { defineCommand, readOnly } from '../../cli/command';
-import { CliError } from '../../cli/errors';
 import { input } from '../../cli/inputs';
 
 import {
-  type LinearActivityResponse,
   type RunRow,
   activityRows,
   collectEvents,
   plural
 } from './activity.logic';
 import { hostId } from './host-id';
+import { readLinearResponse } from './stdin';
 import { localMinute } from './usage.logic';
 
 const SHOWN = 20;
@@ -33,12 +32,6 @@ const parseRun = (line: string): RunRow | undefined => {
   } catch {
     return undefined;
   }
-};
-
-const readStdin = async (): Promise<string> => {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString('utf8');
 };
 
 export default defineCommand({
@@ -75,19 +68,7 @@ export default defineCommand({
   },
 
   async plan(_ctx, { runs }) {
-    if (process.stdin.isTTY) {
-      throw new CliError(
-        'Expected a Linear GraphQL response on stdin',
-        undefined,
-        'Pipe it in: curl … | cdwr agent activity --json'
-      );
-    }
-    let response: LinearActivityResponse;
-    try {
-      response = JSON.parse(await readStdin());
-    } catch {
-      throw new CliError('Stdin is not valid JSON');
-    }
+    const response = await readLinearResponse('activity');
 
     const rows: RunRow[] = [];
     let skippedLines = 0;

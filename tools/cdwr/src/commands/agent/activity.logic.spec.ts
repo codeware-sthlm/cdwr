@@ -8,6 +8,7 @@ import {
   type RunRow,
   activityRows,
   actorOf,
+  areaHistoryEvents,
   collectEvents,
   commentEvents,
   historyEvents,
@@ -417,5 +418,160 @@ describe('event ids', () => {
     expect(runEvents([row], 'mac')[0]?.id).toMatch(
       /^run:mac:.*:COD-1:run: planned — d$/
     );
+  });
+});
+
+describe('areaHistoryEvents', () => {
+  const NOW = Date.parse('2026-10-12T10:00:00.000Z');
+  const labelled = { addedLabels: [{ name: 'agent:ready' }] };
+  const person = { id: 'u1', name: 'Håkan' };
+  const events = (
+    nodes: Partial<HistoryNode>[],
+    map: Parameters<typeof areaHistoryEvents>[1] = {}
+  ) =>
+    areaHistoryEvents(
+      {
+        data: {
+          issues: {
+            nodes: [
+              history(
+                nodes.map((n, i) => ({ id: `h${i}`, ...n })) // ids are per node
+              )
+            ]
+          }
+        }
+      },
+      map,
+      NOW
+    );
+  const reopen = {
+    fromState: { name: 'Done', type: 'completed' },
+    toState: { name: 'Todo', type: 'unstarted' },
+    actor: person
+  };
+  const cancel = {
+    toState: { name: 'Canceled', type: 'canceled' },
+    actor: person
+  };
+
+  it('counts a reopen', () => {
+    expect(events([labelled, reopen])).toEqual([
+      {
+        event_id: 'reopen:h1',
+        kind: 'reopen',
+        at: '2026-10-10T10:00:00.000Z',
+        ticket: 'COD-1',
+        pr: null,
+        areas: ['other'],
+        detail: { history: 'h1' }
+      }
+    ]);
+  });
+
+  it('does not count completed to completed', () => {
+    expect(
+      events([
+        labelled,
+        {
+          fromState: { name: 'Done', type: 'completed' },
+          toState: { name: 'Shipped', type: 'completed' }
+        }
+      ])
+    ).toEqual([]);
+  });
+
+  it('does not count Done to Canceled as a reopen', () => {
+    const toCanceled = {
+      fromState: { name: 'Done', type: 'completed' },
+      toState: { name: 'Canceled', type: 'canceled' }
+    };
+    expect(
+      events([labelled, { ...toCanceled, actor: person }]).map((e) => e.kind)
+    ).toEqual(['cancel']);
+    expect(
+      events([
+        labelled,
+        {
+          ...toCanceled,
+          toState: { name: 'Duplicate', type: 'canceled' },
+          actor: person
+        }
+      ])
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['the agent app user', { actor: { id: AGENT_USER_ID, name: 'Agent' } }],
+    ['a bot', { actor: null, botActor: { name: 'GitHub', type: 'github' } }]
+  ])('does not count a reopen by %s', (_name, who) => {
+    expect(events([labelled, { ...reopen, ...who }])).toEqual([]);
+  });
+
+  it('counts an agent: label on the ticket now or a merged agent PR', () => {
+    const nodes = [{ addedLabels: [{ name: 'bug' }] }, reopen];
+    const now = (map: Parameters<typeof areaHistoryEvents>[1]) =>
+      areaHistoryEvents(
+        {
+          data: {
+            issues: {
+              nodes: [
+                {
+                  ...history(nodes.map((n, i) => ({ id: `h${i}`, ...n }))),
+                  labels: { nodes: [{ name: 'agent:planned' }] }
+                }
+              ]
+            }
+          }
+        },
+        map,
+        NOW
+      );
+    expect(now({})).toHaveLength(1);
+    expect(events(nodes, { 'COD-1': { pr: 3, areas: ['cms'] } })).toHaveLength(
+      1
+    );
+  });
+
+  it('counts only the last 7 days', () => {
+    const old = { ...reopen, createdAt: '2026-10-04T10:00:00.000Z' };
+    expect(events([labelled, old])).toEqual([]);
+    const edge = { ...reopen, createdAt: '2026-10-05T10:00:00.000Z' };
+    expect(events([labelled, edge])).toHaveLength(1);
+  });
+
+  it('counts a cancel by a person', () => {
+    expect(events([labelled, cancel]).map((e) => e.kind)).toEqual(['cancel']);
+  });
+
+  it.each([
+    ['the agent app user', { actor: { id: AGENT_USER_ID, name: 'Agent' } }],
+    ['another app', { actor: { id: 'a1', name: 'Bot', app: true } }],
+    ['a bot', { actor: null, botActor: { name: 'GitHub', type: 'github' } }]
+  ])('does not count a cancel by %s', (_name, who) => {
+    expect(events([labelled, { ...cancel, ...who }])).toEqual([]);
+  });
+
+  it('does not count Duplicate', () => {
+    expect(
+      events([
+        labelled,
+        { ...cancel, toState: { name: 'Duplicate', type: 'canceled' } }
+      ])
+    ).toEqual([]);
+  });
+
+  it('skips a ticket that never had an agent: label', () => {
+    expect(events([{ addedLabels: [{ name: 'bug' }] }, reopen])).toEqual([]);
+  });
+
+  it('takes pr and areas from the map, else other', () => {
+    const [known] = events([labelled, reopen], {
+      'COD-1': { pr: 42, areas: ['cms', 'queue'], at: '2026-10-01T00:00:00Z' }
+    });
+    expect(known).toMatchObject({ pr: 42, areas: ['cms', 'queue'] });
+    const [empty] = events([labelled, reopen], {
+      'COD-1': { pr: 42, areas: [] }
+    });
+    expect(empty).toMatchObject({ pr: 42, areas: ['other'] });
   });
 });
