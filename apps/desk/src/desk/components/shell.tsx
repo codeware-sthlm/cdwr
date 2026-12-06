@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import type { DeskState, SheetId, View } from '../state';
+import type { DeskState, QueueTab, SheetId, View } from '../state';
 import { type Page, navCounts } from '../view/nav';
 import type { WaitRow } from '../view/waiting';
 
@@ -24,6 +24,8 @@ export type ShellActions = {
   onPause: (kind: 'pause' | 'resume') => void;
   onSheet: (id: SheetId) => void;
   onTicket: (id: string) => void;
+  /** Shows a tab of the Queue page, without its pane */
+  onQueue: (tab: QueueTab) => void;
 };
 
 type Props = {
@@ -100,7 +102,9 @@ export const Shell = ({
         <ShellHeader
           m={m}
           view={state.ui.view}
+          queue={{ tab: state.ui.queueTab, ticket: state.ui.queueTicket }}
           onPage={go}
+          onQueue={actions.onQueue}
           onSearch={() => setSearching(true)}
           onRefresh={actions.onRefresh}
           onPause={actions.onPause}

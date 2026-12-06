@@ -15,6 +15,12 @@ export type ReviewRecord = Review & {
 /** A path a queue_state view fails to parse at; `missing` when the field is absent rather than mistyped */
 export type ViewIssue = { path: string; missing: boolean };
 
+/** One row of a plan's Status table: its words and where it stands */
+export type PlanStep = { text: string; mark: 'done' | 'now' | 'next' };
+
+/** The newest comment the agent wrote on a ticket, as the pane quotes it */
+export type AgentNote = { body: string; at: string };
+
 /** What `parsePlan` reads from a ticket description's Status table */
 export type PlanProgress = {
   steps: number;

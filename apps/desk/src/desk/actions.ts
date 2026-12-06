@@ -25,22 +25,27 @@ import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
 import type { SettingsOptions } from './components/settings';
 import type { SheetActions } from './components/sheets';
-import { CONFIRM_MS, SEARCH_ID } from './constants';
+import { CONFIRM_MS, PANE_TITLE, SEARCH_ID } from './constants';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import {
   type Connection,
   PAGE_TARGET,
+  type QueueTab,
+  type QueueTarget,
   type SheetId,
   type TreeFilter,
   type View,
   createState,
   emptyControls,
+  hashOfQueue,
   hashOfView,
   isFilter,
+  queueOf,
   sheetIdOf,
   treeFilterOf,
-  viewOf
+  viewOf,
+  viewOfQueue
 } from './state';
 import { createStore } from './store';
 import type { NotifyLevel } from './types';
@@ -115,11 +120,14 @@ function render(): void {
 
 /** The URL hash that names what is open: a sheet, else the view, else nothing */
 function setHash(): void {
-  const { openSheet, ticket } = state.ui;
+  const { openSheet, ticket, view, queueTab, queueTicket } = state.ui;
   const hash =
     openSheet === 'ticket' && ticket
       ? `ticket/${ticket}`
-      : (openSheet ?? hashOfView(state.ui.view));
+      : (openSheet ??
+        (PAGE_TARGET[view].surface === 'queue'
+          ? hashOfQueue({ tab: queueTab, ticket: queueTicket })
+          : hashOfView(view)));
   try {
     window.history.replaceState(
       null,
@@ -136,12 +144,35 @@ const VIEW_KEY = 'aq-view';
 /** Pages kept for the next visit; only Sites is restored, so the others clear it. Agent health, the tree and the rest follow from a link */
 const REMEMBERED: readonly View[] = ['overview', 'agent', 'sites'];
 
+/** The tab and pane a Queue view opens on: Needs you and the tree have theirs, Queue keeps its last tab */
+const queueTargetOf = (view: View): QueueTarget =>
+  view === 'needs'
+    ? { tab: 'needs', ticket: null }
+    : view === 'tree'
+      ? { tab: 'tree', ticket: null }
+      : {
+          tab: state.ui.queueTab === 'needs' ? 'all' : state.ui.queueTab,
+          ticket: null
+        };
+
 /**
  * Shows a page: its surface, and its sheet over it when it has one. The new page's title takes
  * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
- * row keeps it.
+ * row keeps it. The Queue page opens on `queue` when given, else on its default tab.
  */
-export function showPage(view: View, focus: boolean | 'keep' = true): void {
+export function showPage(
+  view: View,
+  focus: boolean | 'keep' = true,
+  queue?: QueueTarget
+): void {
+  if (PAGE_TARGET[view].surface === 'queue') {
+    const target = queue ?? queueTargetOf(view);
+    state.ui.queueTab = target.tab;
+    state.ui.queueTicket = target.ticket;
+    view = viewOfQueue(target.tab);
+    // The pane quotes the agent's latest comment, which no list carries
+    if (target.ticket) loadNote(target.ticket);
+  }
   state.ui.view = view;
   if (REMEMBERED.includes(view))
     try {
@@ -164,6 +195,47 @@ export function showPage(view: View, focus: boolean | 'keep' = true): void {
     document.querySelector<HTMLElement>('main');
   if (target && !target.hasAttribute('tabindex')) target.tabIndex = -1;
   target?.focus();
+}
+
+/** Shows a tab of the Queue page, with the pane of `ticket` beside it when given */
+export function showQueue(
+  tab: QueueTab,
+  ticket: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage(viewOfQueue(tab), focus, { tab, ticket });
+}
+
+/** Shows the Activity sheet filtered on one ticket */
+export function showActivityFor(ticket: string): void {
+  state.ui.actFilter = ticket;
+  showSheet('activity');
+}
+
+/** Whether the viewport holds the table and the pane side by side (Tailwind's xl) */
+const wide = (): boolean => window.matchMedia('(min-width: 80rem)').matches;
+
+/** Opens the pane of a ticket on the tab on show, or closes the pane with null; focus stays where it is, except that a narrow screen, where the pane replaces the table, moves it to the pane's heading */
+export function selectTicket(ticket: string | null): void {
+  showQueue(state.ui.queueTab, ticket, false);
+  if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Closes the pane and gives focus back to the row that opened it, else to the tab strip */
+export function closePane(): void {
+  const ticket = state.ui.queueTicket;
+  selectTicket(null);
+  if (ticket === null) return;
+  const tab = state.ui.queueTab;
+  const row = document.getElementById(
+    tab === 'tree' ? `tree-row-${ticket}` : `queue-row-${ticket}`
+  );
+  (row ?? document.querySelector<HTMLElement>(`[data-tab="${tab}"]`))?.focus();
+}
+
+/** Reads the agent's latest comment on a ticket, for its pane; Retry calls it again */
+export function loadNote(ticket: string): void {
+  void loader?.loadNote(ticket);
 }
 
 // ---------- Sheet ----------
@@ -228,8 +300,16 @@ export function hideSheet(): void {
   setHash();
 }
 
-/** Opens the Ticket sheet on a ticket; from inside the sheet it switches ticket and keeps the first opener */
+/** Opens the ticket's pane on the Queue page, on the tab on show there, else All open; a sheet that is open closes */
 export function openTicket(id: string, focus = true): void {
+  if (frame.settings) return;
+  if (state.ui.openSheet) hideSheet();
+  const onQueue = PAGE_TARGET[state.ui.view].surface === 'queue';
+  showQueue(onQueue ? state.ui.queueTab : 'all', id, focus);
+}
+
+/** Opens the Ticket sheet on a ticket, for the sheets' own links; from inside the sheet it switches ticket and keeps the first opener */
+export function openTicketSheet(id: string, focus = true): void {
   if (frame.settings) return;
   const active = document.activeElement;
   if (state.ui.openSheet !== 'ticket')
@@ -288,12 +368,14 @@ function rememberedView(): 'sites' | null {
 /** Opens what the URL hash names at start: a view or a sheet, without taking focus; with none, the view kept last */
 export function openStartHash(): void {
   const startHash = (window.location.hash || '').slice(1);
+  const queue = queueOf(startHash);
   const view = viewOf(startHash);
-  if (view) showPage(view, false);
+  if (queue) showQueue(queue.tab, queue.ticket, false);
+  else if (view) showPage(view, false);
   else {
     const raw = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
     const ticket = isTicketId(raw) ? raw : canonicalId(raw);
-    if (ticket) openTicket(ticket, false);
+    if (ticket) showQueue('all', ticket, false);
     else if (sheetIdOf(startHash)) showSheet(startHash, false);
     else if (rememberedView()) showPage('sites', false);
   }
@@ -713,7 +795,7 @@ export function setSnoozedOpen(open: boolean): void {
 /** What the sheets' controls do */
 export const sheetActions: SheetActions = {
   wait: waitActions,
-  onTicket: (id) => openTicket(id),
+  onTicket: (id) => openTicketSheet(id),
   onDismiss: dismissFinding,
   onDrop: dropItem,
   onSnoozedOpen: setSnoozedOpen,
@@ -806,6 +888,14 @@ export function start(next: Adapter | null): void {
   loader?.stop();
   loader = next ? createLoader({ adapter: next, state, render }) : null;
   loader?.watchAll();
+  // A deep link opened its pane before there was a loader to read the note
+  const open = state.ui.queueTicket;
+  if (
+    open !== null &&
+    PAGE_TARGET[state.ui.view].surface === 'queue' &&
+    !state.agentNotes.has(open)
+  )
+    loadNote(open);
   render();
 }
 

@@ -19,6 +19,21 @@ describe('notice', () => {
     expect(notice(new Map(), true)).toEqual({ hidden: true });
   });
 
+  it('leaves a failed note read to the pane', () => {
+    expect(notice(new Map([['note:COD-1', fail('network')]]), true)).toEqual({
+      hidden: true
+    });
+    expect(
+      notice(
+        new Map([
+          ['note:COD-1', fail('unauthorized')],
+          ['list:started', fail('network')]
+        ]),
+        true
+      )
+    ).toMatchObject({ severe: false });
+  });
+
   it('is not severe for a failure that keeps the last data', () => {
     expect(notice(new Map([['list:started', fail('network')]]), true)).toEqual({
       hidden: false,

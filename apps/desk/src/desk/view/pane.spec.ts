@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+
+import { model } from '../model';
+
+import { NOW, filled, ticketDesk, waitsOf } from './fixtures';
+import { NOTE_CHARS, paneOf, trimNote } from './pane';
+
+const pane = (id: string, s = ticketDesk()) =>
+  paneOf(model(s, NOW), s, id, NOW, waitsOf(s));
+
+const stand = (id: string, label: string, s = ticketDesk()) =>
+  pane(id, s).stands.find((x) => x.label === label);
+
+describe('paneOf', () => {
+  it('names the ticket, its status and its PR', () => {
+    expect(pane('COD-3')).toMatchObject({
+      id: 'COD-3',
+      known: true,
+      title: 'Title of COD-3',
+      status: { label: 'Todo', tone: 'muted' },
+      pr: { number: 7 }
+    });
+  });
+
+  it('says where the PR stands: checks, Copilot, threads and whether it merges', () => {
+    expect(stand('COD-3', 'Checks')).toEqual({
+      label: 'Checks',
+      value: 'passing',
+      tone: 'ok'
+    });
+    expect(stand('COD-3', 'Copilot')?.value).toBe('reviewed');
+    expect(stand('COD-3', 'Threads')).toMatchObject({
+      value: '1 unresolved',
+      tone: 'warn'
+    });
+    expect(stand('COD-3', 'Merge')?.value).toBe('1 unresolved thread');
+  });
+
+  it('says whom it waits on, and what the session does', () => {
+    expect(stand('COD-3', 'Waits on')).toMatchObject({
+      value: 'you · Merge',
+      tone: 'warn'
+    });
+    expect(stand('COD-3', 'Session')?.value).toBe('nuc · alive · working');
+    expect(stand('COD-1', 'Waits on')?.value).toBe('the agent · next, ready');
+  });
+
+  it('lists the gap and the snooze, and no blockers as none', () => {
+    expect(stand('COD-3', 'Gap')?.value).toContain('stale');
+    expect(stand('COD-3', 'Snoozed')?.value).toContain('on review');
+    expect(stand('COD-3', 'Blockers')).toEqual({
+      label: 'Blockers',
+      value: 'none',
+      tone: 'muted'
+    });
+  });
+
+  it('names the open blockers of a ticket', () => {
+    const s = filled();
+    s.details.set('COD-4', {
+      steps: 0,
+      done: 0,
+      next: null,
+      idea: null,
+      sentry: null,
+      blockedBy: ['COD-2'],
+      pr: null,
+      prAt: null
+    });
+    expect(stand('COD-4', 'Blockers', s)).toEqual({
+      label: 'Blockers',
+      value: 'COD-2',
+      tone: 'warn'
+    });
+    expect(stand('COD-6', 'Waits on', s)?.value).toBe('you · agent:ready');
+  });
+
+  it('has no PR lines for a ticket without a PR', () => {
+    const labels = pane('COD-1').stands.map((x) => x.label);
+    expect(labels).not.toContain('Checks');
+    expect(pane('COD-1').pr).toBeNull();
+  });
+
+  it('carries the plan rows, and the note once it has been read', () => {
+    const s = ticketDesk();
+    s.details.set('COD-3', {
+      ...(s.details.get('COD-3') ?? {
+        steps: 0,
+        done: 0,
+        next: null,
+        idea: null,
+        sentry: null,
+        blockedBy: [],
+        pr: null,
+        prAt: null
+      }),
+      stepList: [
+        { text: 'One', mark: 'done' },
+        { text: 'Two', mark: 'now' }
+      ]
+    });
+    expect(pane('COD-3', s).steps).toHaveLength(2);
+    expect(pane('COD-3', s)).toMatchObject({ note: null, noteRead: false });
+    s.agentNotes.set('COD-3', { body: '**Agent: PR ready**\nDone.', at: 'x' });
+    expect(pane('COD-3', s)).toMatchObject({
+      note: { text: 'Agent: PR ready Done.', at: 'x' },
+      noteRead: true
+    });
+    s.agentNotes.set('COD-3', null);
+    expect(pane('COD-3', s)).toMatchObject({ note: null, noteRead: true });
+  });
+
+  it('holds only the id for a ticket the desk does not know', () => {
+    expect(pane('COD-999')).toMatchObject({
+      known: false,
+      status: null,
+      pr: null,
+      needs: null
+    });
+  });
+});
+
+describe('trimNote', () => {
+  it('flattens the bold and the line breaks', () => {
+    expect(trimNote('**Agent: PR ready**\n\nSteps 1–3\nlanded.')).toBe(
+      'Agent: PR ready Steps 1–3 landed.'
+    );
+  });
+
+  it('cuts a long comment at a word with an ellipsis', () => {
+    const out = trimNote('word '.repeat(200));
+    expect(out.endsWith('…')).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(NOTE_CHARS + 1);
+    expect(out).not.toMatch(/wor…$/);
+  });
+
+  it('leaves a short comment whole', () => {
+    expect(trimNote('Short.')).toBe('Short.');
+  });
+});

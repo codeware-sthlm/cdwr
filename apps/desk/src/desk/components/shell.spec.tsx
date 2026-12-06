@@ -32,7 +32,8 @@ const actions = (): ShellActions => ({
   onRefresh: vi.fn(),
   onPause: vi.fn(),
   onSheet: vi.fn(),
-  onTicket: vi.fn()
+  onTicket: vi.fn(),
+  onQueue: vi.fn()
 });
 
 const withControls = (s: DeskState, paused = false): DeskState => {
@@ -157,10 +158,34 @@ describe('Shell sidebar', () => {
 describe('Shell header', () => {
   it('names the page in the breadcrumb, also for one that opens a sheet', () => {
     expect(
-      mount(filled(), 'needs').container.querySelector(
+      mount(filled(), 'activity').container.querySelector(
         '[data-slot="breadcrumb-page"]'
       )?.textContent
-    ).toBe('Needs you');
+    ).toBe('Activity');
+  });
+
+  it('says Queue / tab on the Queue page, and Queue / tab / ticket with a pane', () => {
+    const s = filled();
+    s.ui.queueTab = 'needs';
+    const bare = mount(s, 'needs');
+    const crumbs = (c: HTMLElement) =>
+      [...c.querySelectorAll('[data-slot^="breadcrumb-"]')]
+        .filter((e) => /link|page/.test(e.getAttribute('data-slot') ?? ''))
+        .map((e) => e.textContent);
+    expect(crumbs(bare.container)).toEqual(['Queue', 'Needs you']);
+    cleanup();
+    const t = filled();
+    t.ui.queueTab = 'next';
+    t.ui.queueTicket = 'COD-3';
+    const open = mount(t, 'queue');
+    expect(crumbs(open.container)).toEqual(['Queue', 'Up next', 'COD-3']);
+    const links = open.container.querySelectorAll<HTMLElement>(
+      '[data-slot="breadcrumb-link"]'
+    );
+    fireEvent.click(links[0] as HTMLElement);
+    expect(open.a.onQueue).toHaveBeenLastCalledWith('all');
+    fireEvent.click(links[1] as HTMLElement);
+    expect(open.a.onQueue).toHaveBeenLastCalledWith('next');
   });
 
   it('says Agent › Health on Agent health, and Agent links back', () => {

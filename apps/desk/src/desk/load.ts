@@ -9,6 +9,7 @@ import {
   parseHandoffs,
   parseIdea,
   parsePlan,
+  parsePlanSteps,
   parseSentry
 } from './parsers';
 import type { DeskState } from './state';
@@ -32,6 +33,8 @@ export type Loader = {
   stop: () => void;
   /** Drops the cached details and reads them again */
   refresh: () => Promise<void>;
+  /** Reads the newest comment the agent wrote on a ticket, for its pane */
+  loadNote: (ticket: string) => Promise<void>;
 };
 
 const failure = (error: unknown): DataFailure =>
@@ -125,6 +128,7 @@ export const createLoader = ({
           const { pr, at } = prAttachment(p.attachments);
           state.details.set(id, {
             ...parsePlan(p.description),
+            stepList: parsePlanSteps(p.description),
             idea: parseIdea(p.description),
             sentry: sentryIds.has(id)
               ? parseSentry(p.description, p.attachments)
@@ -434,6 +438,11 @@ export const createLoader = ({
     dropErrors('detail:');
     dropErrors('handoffs:');
     dropErrors('reason:');
+    // The pane of the open ticket reads its note again
+    dropErrors('note:');
+    state.agentNotes.clear();
+    const open = state.ui.queueTicket;
+    if (open !== null) void loadNote(open);
     await loadDetails();
   };
 
@@ -442,5 +451,31 @@ export const createLoader = ({
     clearTimeout(detailTimer);
   };
 
-  return { watchAll, refresh, stop };
+  // A comment the agent wrote starts with its bold name, as `parseHandoffs` reads
+  const loadNote = async (ticket: string): Promise<void> => {
+    try {
+      const r = await adapter.callTool(
+        SERVER,
+        'list_comments',
+        { issueId: ticket },
+        { cache: { staleTime: HANDOFF_STALE_MS } }
+      );
+      if (stopped) return;
+      const newest = r.payload.comments
+        .filter((c) => String(c.body || '').startsWith('**Agent'))
+        .sort(byCreated)
+        .pop();
+      state.agentNotes.set(
+        ticket,
+        newest ? { body: newest.body, at: newest.createdAt } : null
+      );
+      state.errors.delete('note:' + ticket);
+    } catch (e) {
+      if (stopped) return;
+      state.errors.set('note:' + ticket, failure(e));
+    }
+    render();
+  };
+
+  return { watchAll, refresh, stop, loadNote };
 };

@@ -64,6 +64,12 @@ describe('rowButtons', () => {
     expect(buttons(s, 'COD-3').primary.label).toBe('Merge');
   });
 
+  it('draws the button that settles a row filled, and the others plain', () => {
+    const s = desk();
+    expect(buttons(s, 'COD-3').emphasis).toBe(true);
+    expect(buttons(s, 'COD-6').emphasis).toBe(false);
+  });
+
   it('shows a merge in flight, and why one cannot be pressed', () => {
     const sending = desk();
     sending.controls.prSending.add('COD-3 7 merge');

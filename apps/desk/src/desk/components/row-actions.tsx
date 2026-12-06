@@ -1,0 +1,51 @@
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
+
+import type { MenuItem, Press, RowButton } from '../view/needs-buttons';
+
+import { MoreMenu } from './more-menu';
+
+type ButtonProps = {
+  button: RowButton;
+  /** The filled button, for the action that settles the row */
+  primary: boolean;
+  onPress: (press: Press) => void;
+};
+
+/** A row's button: what it says and whether it can be pressed come from the row's buttons */
+export const PressButton = ({ button, primary, onPress }: ButtonProps) => (
+  <Button
+    type="button"
+    size="sm"
+    variant={primary ? 'default' : 'outline'}
+    className="text-sm"
+    disabled={button.disabled}
+    title={button.title}
+    data-press={button.press.kind}
+    onClick={() => onPress(button.press)}
+  >
+    {button.label}
+  </Button>
+);
+
+/** The ⋯ menu of a row's other actions; nothing when it has none */
+export const RowMenu = ({
+  ticket,
+  menu,
+  onPress
+}: {
+  ticket: string;
+  menu: readonly MenuItem[];
+  onPress: (press: Press) => void;
+}) =>
+  menu.length ? (
+    <MoreMenu
+      label={`More actions for ${ticket}`}
+      items={menu.map((i) => ({
+        label: i.label,
+        title: i.title,
+        disabled: i.disabled,
+        separated: i.separated,
+        onSelect: () => onPress(i.press)
+      }))}
+    />
+  ) : null;

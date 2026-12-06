@@ -21,10 +21,11 @@ import { Inbox } from 'lucide-react';
 
 import type { Model } from '../model';
 import type { DeskState } from '../state';
-import { type Press, type RowButton, rowButtons } from '../view/needs-buttons';
-import type { NeedsKind, NeedsRow } from '../view/overview';
+import { type Press, rowButtons } from '../view/needs-buttons';
+import type { NeedsRow } from '../view/overview';
+import { NEEDS_KIND_TEXT } from '../view/queue';
 
-import { MoreMenu } from './more-menu';
+import { PressButton, RowMenu } from './row-actions';
 
 /** The rows the card shows on a desktop and on a phone; the rest are behind "open all" */
 export const DESKTOP_ROWS = 6;
@@ -47,19 +48,6 @@ const kindBadge = cva('', {
   }
 });
 
-const KIND_TEXT: Record<NeedsKind, string> = {
-  review: 'Review',
-  plan: 'Plan',
-  question: 'Question',
-  idea: 'Idea',
-  request: 'Request',
-  'hand-offs': 'Hand-offs',
-  label: 'Label',
-  approved: 'Approved',
-  gap: 'Gap',
-  cleanup: 'Cleanup'
-};
-
 const rowStyle = cva('rounded-none border-0 border-t px-4 py-2.5', {
   variants: {
     kind: {
@@ -70,29 +58,6 @@ const rowStyle = cva('rounded-none border-0 border-t px-4 py-2.5', {
     late: { true: 'max-md:hidden', false: '' }
   }
 });
-
-const PressButton = ({
-  button,
-  primary,
-  onPress
-}: {
-  button: RowButton;
-  primary: boolean;
-  onPress: (press: Press) => void;
-}) => (
-  <Button
-    type="button"
-    size="sm"
-    variant={primary ? 'default' : 'outline'}
-    className="text-sm"
-    disabled={button.disabled}
-    title={button.title}
-    data-press={button.press.kind}
-    onClick={() => onPress(button.press)}
-  >
-    {button.label}
-  </Button>
-);
 
 type Props = {
   m: Model;
@@ -214,7 +179,12 @@ const NeedsItem = ({
   late: boolean;
   onPress: (press: Press) => void;
 }) => {
-  const { primary, menu, note } = rowButtons(m, state, r, now.getTime());
+  const { primary, emphasis, menu, note } = rowButtons(
+    m,
+    state,
+    r,
+    now.getTime()
+  );
   return (
     <Item
       size="sm"
@@ -223,7 +193,7 @@ const NeedsItem = ({
     >
       <ItemMedia className="w-20 justify-start max-md:w-auto">
         <Badge variant="muted" className={kindBadge({ kind: r.kind })}>
-          {KIND_TEXT[r.kind]}
+          {NEEDS_KIND_TEXT[r.kind]}
         </Badge>
       </ItemMedia>
       <ItemContent className="min-w-0 gap-0.5">
@@ -253,27 +223,8 @@ const NeedsItem = ({
         </span>
       )}
       <ItemActions className="gap-2">
-        <PressButton
-          button={primary}
-          primary={
-            r.action.kind === 'merge' ||
-            r.action.kind === 'approve' ||
-            r.action.kind === 'accept'
-          }
-          onPress={onPress}
-        />
-        {menu.length ? (
-          <MoreMenu
-            label={`More actions for ${r.ticket}`}
-            items={menu.map((i) => ({
-              label: i.label,
-              title: i.title,
-              disabled: i.disabled,
-              separated: i.separated,
-              onSelect: () => onPress(i.press)
-            }))}
-          />
-        ) : null}
+        <PressButton button={primary} primary={emphasis} onPress={onPress} />
+        <RowMenu ticket={r.ticket} menu={menu} onPress={onPress} />
       </ItemActions>
     </Item>
   );

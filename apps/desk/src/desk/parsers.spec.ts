@@ -13,6 +13,7 @@ import {
   parseJob,
   parseNotify,
   parsePlan,
+  parsePlanSteps,
   parseReviewRow,
   parseSentry,
   parseSuggested,
@@ -62,6 +63,85 @@ describe('parsePlan', () => {
     ['takes an empty description', '', { steps: 0, done: 0, next: null }]
   ])('%s', (_name, desc, expected) => {
     expect(parsePlan(desc)).toEqual(expected);
+  });
+});
+
+describe('parsePlanSteps', () => {
+  const table = (rows: string[]): string =>
+    ['| Step | What | Status |', '| --- | --- | --- |', ...rows].join('\n');
+
+  it.each([
+    [
+      'done, under way and to come',
+      [
+        '| 1 | Parse it | Done |',
+        '| 2 | Draw it | In progress |',
+        '| 3 | Ship it | Todo |'
+      ],
+      [
+        ['Parse it', 'done'],
+        ['Draw it', 'now'],
+        ['Ship it', 'next']
+      ]
+    ],
+    [
+      'done in a PR',
+      ['| 1 | Parse it | done in a PR |'],
+      [['Parse it', 'done']]
+    ],
+    [
+      'running and implementing',
+      ['| a | b | running |', '| c | d | Implementing step 2 |'],
+      [
+        ['a · b', 'now'],
+        ['c · d', 'now']
+      ]
+    ],
+    ['a Step cell with words', ['| Parse it | Todo |'], [['Parse it', 'next']]]
+  ] as const)('reads %s', (_name, rows, expected) => {
+    const desc =
+      rows[0]?.split('|').length === 4
+        ? ['| Step | Status |', '| --- | --- |', ...rows].join('\n')
+        : table([...rows]);
+    expect(parsePlanSteps(desc).map((s) => [s.text, s.mark])).toEqual(expected);
+  });
+
+  it('reads the status from the Status column, and the words from Step and What only', () => {
+    const steps = (header: string, row: string) =>
+      parsePlanSteps([header, '| - | - | - |', row].join('\n')).map((s) => [
+        s.text,
+        s.mark
+      ]);
+    expect(
+      steps('| Step | Status | PR |', '| Parse it | Done | #12 |')
+    ).toEqual([['Parse it', 'done']]);
+    expect(
+      steps('| Step | What | Status |', '| 1 | Parse it | In progress |')
+    ).toEqual([['Parse it', 'now']]);
+    expect(
+      steps('| Step | Status | Notes |', '| Parse it | Todo | Done soon |')
+    ).toEqual([['Parse it', 'next']]);
+  });
+
+  it('reads nothing without a Step and Status table, or from a table of other columns', () => {
+    expect(parsePlanSteps(null)).toEqual([]);
+    expect(parsePlanSteps('no table')).toEqual([]);
+    expect(parsePlanSteps('| Name | Value |\n| - | - |\n| a | b |')).toEqual(
+      []
+    );
+  });
+
+  it('counts as many steps and done rows as parsePlan does', () => {
+    const desc = table([
+      '| 1 | A | Done |',
+      '| 2 | B | Todo |',
+      '| 3 | C | done |'
+    ]);
+    const steps = parsePlanSteps(desc);
+    expect(steps).toHaveLength(parsePlan(desc).steps);
+    expect(steps.filter((s) => s.mark === 'done')).toHaveLength(
+      parsePlan(desc).done
+    );
   });
 });
 

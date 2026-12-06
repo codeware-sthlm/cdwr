@@ -206,6 +206,10 @@
 @utility pb-above-bar {
   padding-bottom: calc(var(--spacing) * 20 + env(safe-area-inset-bottom));
 }
+/* A pane that sticks below the header scrolls within what is left of the screen */
+@utility max-h-pane {
+  max-height: calc(100dvh - var(--spacing) * 22);
+}
 
 @theme inline {
   --color-background: var(--background);
