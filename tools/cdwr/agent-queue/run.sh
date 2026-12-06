@@ -239,7 +239,12 @@ query($n: Int!) {
       commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } }
       reviewThreads(first: 100) {
         pageInfo { hasNextPage }
-        nodes { isResolved comments(last: 1) { nodes { author { __typename login } body } } }
+        nodes {
+          id
+          isResolved
+          opener: comments(first: 1) { nodes { author { login } } }
+          comments(last: 1) { nodes { author { __typename login } body } }
+        }
       }
       reviewRequests(first: 20) {
         nodes { requestedReviewer { __typename ... on Bot { login } ... on User { login } } }
@@ -1242,6 +1247,92 @@ own_send() {
   return 0
 }
 
+# Where a merged PR's work sat (skills, queue, cms ...), one event per line in area.jsonl, kept 7
+# days and sent to area_events each tick, as the own events are. The rows are public: ids and
+# numbers only, never a title or free text.
+AREA="$HOME_DIR/area.jsonl"
+# The ticket -> {pr, areas, at} map, so a drop or a revert long after the merge still has its areas
+AREA_TICKETS="$HOME_DIR/area-tickets.json"
+# area_event <event json>: the event with host and at filled in when missing; only the table's columns stay
+area_event() {
+  $check && return 0
+  jq -c --arg host "$(telemetry_host)" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    {event_id, at: (.at // $at), host: (.host // $host), kind, areas, ticket: (.ticket // null), pr: (.pr // null),
+     detail: (.detail // {})}' <<<"$1" >> "$AREA" 2>/dev/null && return 0
+  # False, so a caller that stamps what it recorded tries again next tick
+  note "warn: area: an event was not kept"
+  return 1
+}
+# area.jsonl trimmed to its last 7 days, one line per event, and those sent; a row already in the
+# table is ignored. Detached, never waited for.
+area_send() {
+  $check && return 0
+  setopt local_options no_err_exit
+  [[ -s "$AREA" ]] || return 0
+  local rows
+  # A row the table would refuse is dropped here, since one would fail the whole batch every tick
+  rows="$(jq -Rnc --argjson cut "$(( $(date +%s) - 7 * 86400 ))" '
+    ["skills", "agents", "queue", "desk", "cms", "headless", "other"] as $names
+    | [inputs | fromjson? | objects
+    | select((.event_id | type) == "string" and (.host | type) == "string"
+             and (.kind | IN("merge", "revert", "health-failed", "sentry", "drop", "copilot", "reopen", "cancel")))
+    | select((.areas | type) == "array" and (.areas | length) > 0 and all(.areas[]; . as $a | $names | index($a) != null))
+    | select(.kind != "merge" or ((.pr | type) == "number" and .pr == (.pr | floor)))
+    | select((.at // "" | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // 0) >= $cut)] | unique_by(.event_id)' "$AREA")" ||
+    { note "warn: area: area.jsonl not read"; return 0; }
+  jq -c '.[]' <<<"$rows" > "$AREA.tmp" && mv "$AREA.tmp" "$AREA"
+  telemetry_on || return 0
+  [[ "$rows" == "[]" ]] && return 0
+  ( supabase_upsert area_events event_id "$rows" ignore ) &!
+  return 0
+}
+# area_remember <ticket> <pr> <areas json>: the ticket's merged PR and its areas in area-tickets.json,
+# entries older than 90 days pruned
+area_remember() {
+  $check && return 0
+  setopt local_options no_err_exit
+  local cur='{}'
+  [[ -r "$AREA_TICKETS" ]] && cur="$(jq -c 'if type == "object" then . else {} end' "$AREA_TICKETS" 2>/dev/null)"
+  [[ -n "$cur" ]] || cur='{}'
+  jq -c --arg t "$1" --argjson pr "${2:-null}" --argjson areas "$3" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --argjson cut "$(( $(date +%s) - 90 * 86400 ))" '
+    .[$t] = {pr: $pr, areas: $areas, at: $at}
+    | with_entries(select((.value.at // "" | fromdateiso8601? // 0) >= $cut))' <<<"$cur" > "$AREA_TICKETS.tmp" &&
+    mv "$AREA_TICKETS.tmp" "$AREA_TICKETS" ||
+    note "warn: area: $1 not remembered"
+  return 0
+}
+# area_of <ticket>: the areas of the ticket's merged PR as a JSON array, from the map, else the
+# watch entry, else ["other"]
+area_of() {
+  setopt local_options no_err_exit
+  local a="" f
+  for f in "$AREA_TICKETS" "$HOME_DIR/watch.json"; do
+    [[ -z "$a" && -r "$f" ]] &&
+      a="$(jq -c --arg t "$1" '.[$t].areas | select(type == "array" and length > 0)' "$f" 2>/dev/null)"
+  done
+  [[ -n "$a" ]] || a='["other"]'
+  print -r -- "$a"
+}
+# area_note <entry> <ticket> <kind> <event_id> <detail json>: an event for the entry's PR, with its areas
+area_note() {
+  setopt local_options no_err_exit
+  local entry="$1" id="$2" areas pr
+  areas="$(jq -c '.areas // empty' <<<"$entry" 2>/dev/null)"
+  [[ -n "$areas" ]] || areas="$(area_of "$id")"
+  pr="$(jq -c '.pr // null' <<<"$entry" 2>/dev/null)"
+  area_event "$(jq -nc --arg id "$id" --arg kind "$3" --arg eid "$4" --argjson pr "${pr:-null}" --argjson areas "$areas" \
+    --argjson detail "$5" '{event_id: $eid, kind: $kind, ticket: $id, pr: $pr, areas: $areas, detail: $detail}')"
+}
+# area_drop <ticket> <event_id> <detail json>: a drop, with the ticket's merged PR when it is known
+area_drop() {
+  setopt local_options no_err_exit
+  local pr
+  pr="$(jq -c --arg t "$1" '.[$t].pr // null' "$AREA_TICKETS" 2>/dev/null)"
+  area_event "$(jq -nc --arg id "$1" --arg eid "$2" --argjson pr "${pr:-null}" --argjson areas "$(area_of "$1")" \
+    --argjson detail "$3" '{event_id: $eid, kind: "drop", ticket: $id, pr: $pr, areas: $areas, detail: $detail}')"
+}
+
 # One row for this run in the telemetry database, detached so it can't slow the exit.
 # --check starts nothing and sends nothing.
 record_run() {
@@ -1269,6 +1360,7 @@ on_exit() {
   record_activity
   own_self_deploy
   own_send
+  area_send
   keep_state
   job_state
   record_queue_state
@@ -1696,12 +1788,15 @@ deploy_followup() {
     case "$hstate" in
       failed)
         note "watch: $id deploy of PR #$pr failed its health check ($failed)"
+        area_note "$entry" "$id" health-failed "health-failed:$id:$pr" "$(jq -nc --arg s "${sha[1,7]}" '{sha: $s}')"
         if watch -e 'include "watch"; include "guard"; revert_due' >/dev/null 2>&1 <<<"$entry"; then
           revert="$(open_revert "$id" "$entry")"
           if [[ -n "$revert" ]] && jq -e 'type == "object"' >/dev/null 2>&1 <<<"$revert"; then
             entry="$(jq -c --argjson r "$revert" '.revert = $r' <<<"$entry")"
             if [[ "$(jq -r '.outcome' <<<"$revert")" == opened ]]; then
               notice action watch "$id: PR $pr failed its health check after the deploy ($failed), revert PR $(jq -r '.pr' <<<"$revert") opened"
+              area_note "$entry" "$id" revert "revert:$id:$pr:$(jq -r '.pr' <<<"$revert")" \
+                "$(jq -nc --argjson r "$(jq -c '.pr' <<<"$revert")" '{revert: $r}')"
               record warn "$id" "watch: health check failed, revert PR $(jq -r '.pr' <<<"$revert") opened"
             else
               notice action watch "$id: PR $pr failed its health check after the deploy ($failed), no revert PR: $(jq -r '.outcome' <<<"$revert")"
@@ -1726,6 +1821,7 @@ deploy_followup() {
           [[ -z "$key" ]] && continue
           note "watch: $id new Sentry issue $key in the release of PR #$pr"
           notice action watch "$id: new Sentry issue $key in the release of PR $pr: $url"
+          area_note "$entry" "$id" sentry "sentry:$id:$pr:$key" "$(jq -nc --arg k "$key" '{key: $k}')"
         done <<<"$(jq -r '(.new // [])[] | "\(.key)\t\(.url)"' <<<"$sentry")"
         entry="$(jq -c --argjson s "$sentry" --arg at "$(date -u +%FT%TZ)" '.deploy.sentry = {
           seen: ((((.deploy.sentry | objects | .seen) // []) + [ ($s.new // [])[].key ]) | unique),
@@ -1909,7 +2005,7 @@ watch_prs() {
   # One PR failing to read skips that PR, not the rest.
   setopt local_options no_err_exit
   local file="$HOME_DIR/watch.json" pages="$HOME_DIR/watch-pages.jsonl" after=null page
-  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift config entry
+  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift config entry filesRest list kept
   # Main's branch rules, read once a run on the first PR, whatever its reviewDecision says: GitHub
   # reads null for a required_reviewers rule (ruleset_gate)
   local rules=null rules_read=false
@@ -1989,11 +2085,23 @@ watch_prs() {
     if [[ "$label" == agent:review && "$(jq -r '.state' <<<"$now")" == OPEN ]]; then
       caps="$(pr_capabilities "$pr" "$(jq -r '.headRefOid // ""' <<<"$now")")" || caps=null
     fi
+    # A merged PR with more files than one page holds, areas not yet known: the full list over REST,
+    # or null when unread (tried again next tick)
+    filesRest=null
+    if [[ "$(jq -r '.state' <<<"$now")" == MERGED ]] && jq -e '.files.pageInfo.hasNextPage == true' >/dev/null 2>&1 <<<"$now" &&
+       jq -e --arg id "$id" '.[$id].areas == null' >/dev/null 2>&1 <<<"$state"; then
+      # A pagination failing partway leaves a partial list: only a whole read counts
+      if list="$(gh_read gh api --paginate "repos/codeware-sthlm/cdwr/pulls/$pr/files?per_page=100" --jq '.[].filename')"; then
+        filesRest="$(jq -Rsc 'split("\n") | map(select(. != ""))' <<<"$list" 2>/dev/null)"
+      fi
+      [[ "$filesRest" == \[\"* ]] || { filesRest=null; note "warn: watch: the files of PR #$pr were not read"; }
+    fi
     out="$(watch -cn --arg id "$id" --arg agentLabel "$label" --argjson pr "$pr" --argjson node "$node" --argjson now "$now" \
-      --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --argjson config "$config" --arg at "$(date -u +%FT%TZ)" '
+      --argjson filesRest "$filesRest" --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --argjson config "$config" --arg at "$(date -u +%FT%TZ)" '
       include "watch"; include "guard";
       {id: $id, agentLabel: $agentLabel, pr: $pr, title: ($now.title // null), now: ($now | pr_state), prev: $state[$id],
        handoffs: ($node | handoffs), parked: ($node | parked), at: $at,
+       files: (($now | pr_files) // $filesRest), copilotOpened: ($now | copilot_opened),
        apply: ($node | apply_input), left: ($node | checklist_handoffs), mergedAt: ($now.mergedAt // null),
        reviewPaths: ($now | review_paths($rules)), reviewNeeded: ($now | review_needed($rules)),
        reviewApproved: ($now | ruleset_gate($rules).approved), reviewWhy: ($now | ruleset_gate($rules).verdict),
@@ -2007,6 +2115,17 @@ watch_prs() {
       notice "$level" watch "$msg"
     done <<<"$(jq -r '.notices[] | "\(.level)\t\(.message)"' <<<"$out")"
     for ev in ${(f)"$(jq -c '.own[]?' <<<"$out")"}; do own_event "$ev"; done
+    # A failed event leaves the entry without its areas, so the next tick sends them all again
+    # (the table ignores the ones that landed); the ticket is remembered once its merge event is kept
+    kept=true
+    for ev in ${(f)"$(jq -c '.area[]?' <<<"$out")"}; do
+      if ! area_event "$ev"; then
+        kept=false
+        continue
+      fi
+      [[ "$(jq -r '.kind' <<<"$ev")" == merge ]] && area_remember "$id" "$pr" "$(jq -c '.areas' <<<"$ev")"
+    done
+    $kept || out="$(jq -c 'del(.entry.areas)' <<<"$out")"
     # GitHub's automatic review skips a PR the app opened, so a ticket parked on Copilot gets one
     # request per PR from here (step's askCopilot). The outcome stays on the entry and a failed try
     # is never repeated: Håkan has the desk's Copilot button for it.
@@ -2572,7 +2691,9 @@ drop_pass() {
         note "desk command $id (drop): $why, tried again next tick"
         continue
       fi
-      if [[ "$verdict" == applied ]]; then change="dropped \"${item[1,120]}\" on $ticket from the desk ($actor)"
+      if [[ "$verdict" == applied ]]; then
+        change="dropped \"${item[1,120]}\" on $ticket from the desk ($actor)"
+        area_drop "$ticket" "drop:$ticket:desk-$id" "$(jq -nc --argjson c "$id" '{command: $c}')"
       else change="drop refused from the desk ($actor): $why"; fi
       note "desk command $id (drop): $verdict${why:+ ($why)}"
       [[ "$ticket" == COD-<-> ]] || ticket=""
@@ -2616,7 +2737,9 @@ drop_pass() {
     fi
     # Kept before the answer, so an answer Linear refuses never drops the item twice
     print -r -- "$id" >> "$DROP_HANDLED"
-    if [[ -z "$why" ]]; then body="**Agent: dropped** $text"
+    if [[ -z "$why" ]]; then
+      body="**Agent: dropped** $text"
+      area_drop "$ticket" "drop:$ticket:$id" "$(jq -nc --arg c "$id" '{comment: $c}')"
     else body="**Agent: not dropped** $why"; fi
     note "drop: $ticket reply $id: ${body#\*\*Agent: }"
     vars="$(jq -nc --arg id "$issue" --arg p "$parent" --arg b "$body" '{id: $id, parent: $p, body: $b}')"

@@ -419,6 +419,22 @@ describe('run.sh', () => {
     expect(at('own_send')).toBeGreaterThan(at('own_self_deploy'));
     expect(at('own_send')).toBeLessThan(at('record_queue_state'));
   });
+
+  it('reads the id and the opener of each review thread', () => {
+    const query = SCRIPT.slice(
+      SCRIPT.indexOf("read -r -d '' PR_QUERY"),
+      SCRIPT.indexOf('GQL\n', SCRIPT.indexOf("read -r -d '' PR_QUERY") + 40)
+    );
+    expect(query).toMatch(/reviewThreads[\s\S]*\n\s+id\n\s+isResolved/);
+    expect(query).toContain(
+      'opener: comments(first: 1) { nodes { author { login } } }'
+    );
+  });
+
+  it('sends the area events right after the own events', () => {
+    const exit = SCRIPT.slice(SCRIPT.indexOf('on_exit() {'));
+    expect(exit).toMatch(/\n {2}own_send\n {2}area_send\n {2}keep_state/);
+  });
 });
 
 // Linear closes a ticket as Done, Canceled or Duplicate: a state filter that names canceled must
@@ -858,6 +874,188 @@ describe('run.sh own events', () => {
       sh(['own_send']);
       expect(upsert()?.rows.map((r) => r['event_id'])).toEqual(['good']);
       expect(events().map((e) => e['event_id'])).toEqual(['good']);
+    });
+  });
+});
+
+describe('run.sh area events', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const sleep = (ms: number) =>
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const file = (name: string) =>
+    existsSync(join(home, name))
+      ? readFileSync(join(home, name), 'utf8')
+      : null;
+  const spooled = () =>
+    (file('area.jsonl') ?? '')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+  const put = (rows: Record<string, unknown>[]) =>
+    writeFileSync(
+      join(home, 'area.jsonl'),
+      rows.map((r) => JSON.stringify(r)).join('\n') + '\n'
+    );
+  const sh = (body: string[]) =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          `HOME_DIR="${home}"; AREA="${home}/area.jsonl"; AREA_TICKETS="${home}/area-tickets.json"; check=false`,
+          'telemetry_host() { print -r -- nuc; }',
+          'telemetry_on() { return 0; }',
+          `supabase_upsert() { print -r -- "$1|$2|$3|$4" >> "${home}/upsert"; }`,
+          'note() { print -r -- "$*" >> "$HOME_DIR/notes"; }',
+          fn('area_event'),
+          fn('area_send'),
+          fn('area_remember'),
+          fn('area_of'),
+          ...body
+        ].join('\n')
+      ],
+      { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', HOME: home } }
+    );
+  const upsert = () => {
+    for (let i = 0; i < 50 && !existsSync(join(home, 'upsert')); i++)
+      sleep(100);
+    const line = file('upsert');
+    if (line === null) return null;
+    const [table, key, rows, mode] = line.trim().split('|');
+    return {
+      table,
+      key,
+      mode,
+      rows: JSON.parse(rows as string) as Record<string, unknown>[]
+    };
+  };
+  const ago = (days: number) =>
+    new Date(Date.now() - days * 86_400_000)
+      .toISOString()
+      .replace(/\.\d+Z$/, 'Z');
+  const row = (id: string, at: string, over: Record<string, unknown> = {}) => ({
+    event_id: id,
+    at,
+    host: 'nuc',
+    kind: 'merge',
+    areas: ['queue'],
+    ticket: 'COD-1',
+    pr: 5,
+    detail: {},
+    ...over
+  });
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'area-events-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it('keeps only the table columns, with host, time and detail filled in', () => {
+    sh([
+      `area_event '{"event_id":"e1","kind":"drop","areas":["skills"],"ticket":"COD-1","title":"secret","extra":1}'`
+    ]);
+    const [ev] = spooled();
+    expect(Object.keys(ev ?? {}).sort()).toEqual(
+      [
+        'areas',
+        'at',
+        'detail',
+        'event_id',
+        'host',
+        'kind',
+        'pr',
+        'ticket'
+      ].sort()
+    );
+    expect(ev).toMatchObject({ host: 'nuc', detail: {}, pr: null });
+    expect(String(ev?.['at'])).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  describe('area_send', () => {
+    it('trims old rows, dedupes, and upserts with ignore', () => {
+      put([
+        row('old', ago(8)),
+        row('b', ago(1)),
+        row('a', ago(2)),
+        row('b', ago(1))
+      ]);
+      sh(['area_send']);
+      const sent = upsert();
+      expect(sent).toMatchObject({
+        table: 'area_events',
+        key: 'event_id',
+        mode: 'ignore'
+      });
+      expect(sent?.rows.map((r) => r['event_id']).sort()).toEqual(['a', 'b']);
+      expect(
+        spooled()
+          .map((e) => e['event_id'])
+          .sort()
+      ).toEqual(['a', 'b']);
+    });
+
+    it('drops rows the table would refuse: bad kind, bad or empty areas, merge without a pr, no host or id', () => {
+      put([
+        row('good', ago(1)),
+        row('revert-no-pr', ago(1), { kind: 'revert', pr: null }),
+        row('kind', ago(1), { kind: 'deploy' }),
+        row('area', ago(1), { areas: ['queue', 'nope'] }),
+        row('none', ago(1), { areas: [] }),
+        row('strpr', ago(1), { pr: '5' }),
+        row('nopr', ago(1), { pr: null }),
+        row('nohost', ago(1), { host: undefined }),
+        row('noid', ago(1), { event_id: undefined })
+      ]);
+      sh(['area_send']);
+      expect(
+        upsert()
+          ?.rows.map((r) => r['event_id'])
+          .sort()
+      ).toEqual(['good', 'revert-no-pr']);
+    });
+  });
+
+  describe('area_of', () => {
+    const of = () => sh(['area_of COD-7']).stdout.trim();
+    const writeWatch = () =>
+      writeFileSync(
+        join(home, 'watch.json'),
+        JSON.stringify({ 'COD-7': { areas: ['cms'] } })
+      );
+    const writeMap = () =>
+      writeFileSync(
+        join(home, 'area-tickets.json'),
+        JSON.stringify({ 'COD-7': { pr: 3, areas: ['skills'], at: ago(1) } })
+      );
+
+    it('reads the map first, then the watch entry, then other', () => {
+      expect(of()).toBe('["other"]');
+      writeWatch();
+      expect(of()).toBe('["cms"]');
+      writeMap();
+      expect(of()).toBe('["skills"]');
+    });
+  });
+
+  describe('area_remember', () => {
+    it('stores the ticket and prunes entries older than 90 days', () => {
+      writeFileSync(
+        join(home, 'area-tickets.json'),
+        JSON.stringify({
+          'COD-1': { pr: 1, areas: ['cms'], at: ago(91) },
+          'COD-2': { pr: 2, areas: ['desk'], at: ago(10) }
+        })
+      );
+      sh([`area_remember COD-7 9 '["queue","skills"]'`]);
+      const map = JSON.parse(file('area-tickets.json') ?? '{}');
+      expect(Object.keys(map).sort()).toEqual(['COD-2', 'COD-7']);
+      expect(map['COD-7']).toMatchObject({ pr: 9, areas: ['queue', 'skills'] });
     });
   });
 });
@@ -3116,10 +3314,13 @@ describe('run.sh watch_prs', () => {
       'watch_err() { :; }',
       'gh_identity_or_note() { :; }',
       // Main's branch rules from rules.json, one line per read; every other read is the PR
-      'gh_read() { if [[ "$*" == *rules/branches/main* ]]; then print read >> "$ROOT/rules-reads"; cat "$ROOT/rules.json"; else cat "$ROOT/pr.json"; fi; }',
+      'gh_read() { if [[ "$*" == *rules/branches/main* ]]; then print read >> "$ROOT/rules-reads"; cat "$ROOT/rules.json"; elif [[ "$*" == *pulls/*/files* ]]; then cat "$ROOT/files-out"; [[ ! -f "$ROOT/files-fail" ]]; else cat "$ROOT/pr.json"; fi; }',
       'relabel_merged() { print -r -- "$*" >> "$ROOT/relabels"; }',
       // The drops have their own spec
       'drop_pass() { :; }',
+      // The area events: one JSON line per call
+      'area_event() { print -r -- "$1" >> "$ROOT/area-events"; [[ ! -f "$ROOT/area-fail" ]]; }',
+      'area_remember() { print -r -- "$*" >> "$ROOT/area-remembered"; }',
       // The drift note has its own spec; here it records the drift it was given
       'ruleset_drift_note() { print -r -- "$1" >> "$ROOT/drift"; }',
       // The request: one line per call; it fails with a reason while copilot-fail exists
@@ -3422,6 +3623,47 @@ describe('run.sh watch_prs', () => {
       files: { pageInfo: { hasNextPage: false }, nodes: [{ path }] }
     });
     const entry = () => JSON.parse(read('watch.json'))['COD-5'];
+
+    describe('the areas of a merged PR', () => {
+      const merged = (more = false) => ({
+        ...greenPr(),
+        state: 'MERGED',
+        mergedAt: '2026-12-01T00:00:00Z',
+        files: {
+          pageInfo: { hasNextPage: more },
+          nodes: [{ path: 'apps/cms/a.ts' }]
+        }
+      });
+
+      it('reads the files over REST when GitHub has more pages', () => {
+        writeFileSync(join(root, 'files-out'), 'apps/desk/a.ts\nREADME.md\n');
+        run('feature/cod-5', [[readyTicket]], false, { pr: merged(true) });
+        expect(entry().areas).toEqual(['desk']);
+      });
+
+      it('leaves the areas unread when the REST pagination fails partway', () => {
+        writeFileSync(join(root, 'files-out'), 'apps/desk/a.ts\n');
+        writeFileSync(join(root, 'files-fail'), '');
+        run('feature/cod-5', [[readyTicket]], false, { pr: merged(true) });
+        expect(entry()).not.toHaveProperty('areas');
+        expect(read('area-events')).toBe('');
+        expect(read('notes')).toContain('the files of PR #754 were not read');
+      });
+
+      it('keeps the areas when every event was kept', () => {
+        run('feature/cod-5', [[readyTicket]], false, { pr: merged() });
+        expect(entry().areas).toEqual(['cms']);
+        expect(read('area-remembered')).toBe('COD-5 754 ["cms"]\n');
+      });
+
+      it('drops the areas when an event was not kept, so the next tick sends them again', () => {
+        writeFileSync(join(root, 'area-fail'), '');
+        run('feature/cod-5', [[readyTicket]], false, { pr: merged() });
+        expect(entry()).not.toHaveProperty('areas');
+        expect(read('area-events')).not.toBe('');
+        expect(read('area-remembered')).toBe('');
+      });
+    });
 
     it('enqueues with the node id and head oid it read, and records it', () => {
       const result = run('feature/cod-5', [[readyTicket]], false, {
@@ -4744,6 +4986,7 @@ describe('run.sh deploy_followup', () => {
       `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
       `watch() { jq -L "${DIR}" "$@"; }`,
       'watch_err() { :; }',
+      'area_note() { print -r -- "$3 $4 $5" >> "$ROOT/area-notes"; }',
       source,
       // The health read: one line per call, its answer from a file
       'deploy_health() { print -r -- "$*" >> "$ROOT/health-calls"; cat "$ROOT/health-$2.json"; }',
@@ -4821,6 +5064,16 @@ describe('run.sh deploy_followup', () => {
       expect(notices[0]).toMatch(/^action watch COD-5: /);
       expect(notices[0]).toContain('cms, headless');
       expect(notices[0]).toContain('revert PR 901');
+    });
+
+    it('notes the health failure and the revert as area events', () => {
+      read1('failed', { failed: ['cms'] });
+      put('revert.json', REVERT);
+      run(settled());
+      expect(lines('area-notes')).toEqual([
+        'health-failed health-failed:COD-5:754 {"sha":"cafe123"}',
+        'revert revert:COD-5:754:901 {"revert":901}'
+      ]);
     });
 
     it('tells why no revert PR was opened', () => {
@@ -6550,6 +6803,7 @@ describe('run.sh drop_pass', () => {
       `    REPLY) print -r -- "reply $2" >> "${home}/calls"; [[ -e "${home}/fail-reply" ]] && print '{}' || print -r -- '{"data":{"commentCreate":{"success":true}}}' ;;`,
       '  esac',
       '}',
+      'area_drop() { print -r -- "$*" >> "${HOME_DIR}/area-drops"; }',
       fn('drop_answer'),
       fn('drop_edit'),
       fn('drop_write'),
