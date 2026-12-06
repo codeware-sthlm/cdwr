@@ -170,11 +170,16 @@ const isMissing = (error: unknown): boolean =>
 /**
  * The apps whose `github.json` lets them get the shared secrets, with their
  * base Fly names. Only a missing file leaves an app out: an unreadable one
- * could hide a host app that would keep the old secret.
+ * could hide a host app that would keep the old secret. Stray files beside
+ * the app folders, such as macOS's `.DS_Store`, are not apps. A symlink is
+ * kept and read through, so a linked app folder is never left out.
  */
-function sharedSecretBases(root: string) {
+export function sharedSecretBases(root: string) {
   const configs: Record<string, unknown> = {};
-  for (const app of readdirSync(join(root, 'apps'))) {
+  const folders = readdirSync(join(root, 'apps'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+    .map((entry) => entry.name);
+  for (const app of folders) {
     const file = join(root, 'apps', app, 'github.json');
     try {
       configs[app] = JSON.parse(readFileSync(file, 'utf8'));
