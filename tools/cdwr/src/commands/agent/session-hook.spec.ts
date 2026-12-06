@@ -262,7 +262,20 @@ describe('session-hook.sh', () => {
         'cd /work/codeware-cod-7 && tools/cdwr/agent-queue/session.sh ticket COD-7',
         'work-queue ticket COD-7\n'
       ],
-      ['./tools/cdwr/agent-queue/session.sh ticket COD-7', undefined]
+      ['./tools/cdwr/agent-queue/session.sh ticket COD-7', undefined],
+      // The output thrown away by a redirect: the command names the ticket
+      [
+        'tools/cdwr/agent-queue/session.sh ticket COD-7 >/dev/null && pnpm cdwr agent worktree add COD-7 --yes',
+        'ready\n'
+      ],
+      [
+        'cd /work/queue && /work/queue/tools/cdwr/agent-queue/session.sh ticket COD-7 2>&1 | tail -1',
+        undefined
+      ],
+      [
+        'git fetch -q; tools/cdwr/agent-queue/session.sh ticket COD-7 || true',
+        ''
+      ]
     ])('records the ticket from %s', (command, stdout) => {
       bash(command, stdout);
       expect(read()).toMatchObject({ ticket: 'COD-7', state: 'working' });
@@ -282,6 +295,34 @@ describe('session-hook.sh', () => {
       expect(read().ticket).toBeNull();
     });
 
+    it('clears the ticket on a background call chained with the wait, before its output exists', () => {
+      bash(
+        'tools/cdwr/agent-queue/session.sh ticket COD-7',
+        'work-queue ticket COD-7\n'
+      );
+      bash(
+        'tools/cdwr/agent-queue/session.sh ticket - && tools/cdwr/agent-queue/wait.sh',
+        undefined
+      );
+      expect(read().ticket).toBeNull();
+    });
+
+    it('lets a marker in the output win over one read from the command', () => {
+      bash(
+        'tools/cdwr/agent-queue/session.sh ticket COD-7 && other',
+        'work-queue ticket COD-8\n'
+      );
+      expect(read().ticket).toBe('COD-8');
+    });
+
+    it('takes the last marker of a command whose output holds none', () => {
+      bash(
+        'tools/cdwr/agent-queue/session.sh ticket COD-7 >/dev/null; tools/cdwr/agent-queue/session.sh ticket COD-8 >/dev/null',
+        ''
+      );
+      expect(read().ticket).toBe('COD-8');
+    });
+
     it('takes the last ticket line of a chained call', () => {
       bash(
         'session.sh ticket COD-7; session.sh ticket COD-8',
@@ -296,7 +337,12 @@ describe('session-hook.sh', () => {
         '10:      COD-<->|-) print -r -- "work-queue ticket $2" ;;\n'
       ],
       ['echo tools/cdwr/agent-queue/session.sh ticket COD-7', undefined],
-      ['tools/cdwr/agent-queue/session.sh ticket COD-x', '']
+      ['tools/cdwr/agent-queue/session.sh ticket COD-x', ''],
+      // Quoted, or not starting a command segment: never a marker
+      ['echo "x && tools/cdwr/agent-queue/session.sh ticket COD-7"', ''],
+      ["git commit -m 'tools/cdwr/agent-queue/session.sh ticket COD-7'", ''],
+      ['grep -rn tools/cdwr/agent-queue/session.sh ticket COD-7 .', ''],
+      ['ls | tools/cdwr/agent-queue/session.sh ticket COD-7', '']
     ])('records no ticket from %s', (command, stdout) => {
       bash(command, stdout);
       expect(read().ticket).toBeNull();

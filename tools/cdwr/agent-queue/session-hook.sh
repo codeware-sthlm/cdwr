@@ -180,8 +180,17 @@ main() {
     for line in "${(@f)out}"; do
       [[ "$line" == work-queue\ ticket\ (COD-<->|-) ]] && ticket="${line#work-queue ticket }"
     done
-    [[ -z "$ticket" && "$cmd" == (([^[:space:]\;\&\|\`\$\(\)\<\>]##/|))tools/cdwr/agent-queue/session.sh\ ticket\ (COD-<->|-) ]] &&
-      ticket="${cmd##* }"
+    # No marker in the output (thrown away by a redirect, or not there yet for a background call): the
+    # command itself, its last marker that starts a segment (the start, or after &&, || or ;), quotes
+    # left out so a quoted or echoed marker never counts
+    if [[ -z "$ticket" ]]; then
+      local bare="${${cmd//\'[^\']#\'/}//\"[^\"]#\"/}" seg
+      for seg in "${(@s:;:)${bare//(\&\&|\|\|)/;}}"; do
+        seg="${seg##[[:space:]]#}"
+        [[ "$seg" == (([^[:space:]\;\&\|\`\$\(\)\<\>]##/|))tools/cdwr/agent-queue/session.sh\ ticket\ (COD-<->|-)(|[[:space:]\>\|\&]*) ]] &&
+          ticket="${${seg#*session.sh ticket }%%[[:space:]\>\|\&]*}"
+      done
+    fi
   fi
 
   [[ -f "$file" ]] || return 0
