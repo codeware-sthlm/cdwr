@@ -2,6 +2,7 @@
 
 import type { HostnameCheck } from '@cdwr/fly-node/api';
 import type {
+  CertificateResult,
   CertificateState,
   RecordJudgement,
   RecordSet,
@@ -505,29 +506,28 @@ export const DomainsPanel: React.FC<{
               : { hostname, action }
         });
 
-        const body = (await response.json()) as {
-          certificate?: CertificateState | null;
-          check?: HostnameCheck | null;
-          error?: string;
-        };
+        const body = (await response.json()) as
+          CertificateResult | { error?: string };
 
-        if (!response.ok) {
+        if (!response.ok || !('certificate' in body)) {
           // Fly's own wording names rate limits, unknown apps and permission
           // problems far better than anything generic
-          setError(body.error || t('domains:actionFailed'));
+          setError(
+            ('error' in body && body.error) || t('domains:actionFailed')
+          );
           return;
         }
 
         setFresh((current) => ({
           ...current,
-          [hostname]: body.certificate ?? null
+          [hostname]: body.certificate
         }));
         // Every action answers this one: a request and a check both resolve
         // the domain, and a removal makes whatever was resolved before
         // irrelevant
         setChecks((current) => ({
           ...current,
-          [hostname]: body.check ?? null
+          [hostname]: body.check
         }));
         // The comparison was judged against the certificate as it was; the
         // action may have changed what the domain should answer, so it would

@@ -2,6 +2,7 @@ import type { Certificate, FlyApi, HostnameCheck } from '@cdwr/fly-node/api';
 import { describe, expect, it, vi } from 'vitest';
 
 import { runCertificateAction } from './certificate-action';
+import { toCertificateState } from './certificate-state';
 
 const now = new Date('2026-08-14T10:00:00.000Z');
 
@@ -117,18 +118,22 @@ describe('runCertificateAction', () => {
     ).rejects.toThrow('Fly is down');
   });
 
-  it('removes the certificate and answers with nothing', async () => {
+  it('removes the certificate and answers with the empty state', async () => {
     const { fly, list } = stubFly();
 
     const result = await runCertificateAction(
       fly,
       'cdwr-cms',
       'cdwr.io',
-      'remove'
+      'remove',
+      now
     );
 
     expect(fly.certs.remove).toHaveBeenCalledWith('cdwr-cms', 'cdwr.io');
     expect(list).not.toHaveBeenCalled();
-    expect(result).toEqual({ certificate: null, check: null });
+    expect(result).toEqual({
+      certificate: toCertificateState(null, now),
+      check: null
+    });
   });
 });
