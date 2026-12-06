@@ -4210,6 +4210,47 @@ describe('run.sh read_deploy', () => {
     });
   });
 
+  describe('a run list past the 128 KiB of one argument', () => {
+    // 98 other push runs, each carrying a commit message as a real run does
+    const padding = Array.from({ length: 98 }, (_, i) =>
+      build(`ci ${i}`, 'success', {
+        head_commit: { message: 'x'.repeat(2048) }
+      })
+    );
+
+    it('still reads the deploy, with no warn', () => {
+      const r = run(
+        merged,
+        [newest],
+        [],
+        [build('Desk image', 'success'), ...padding]
+      );
+      expect(read('allruns.json').length).toBeGreaterThan(128 * 1024);
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'success',
+        run: newest.html_url,
+        failed: [],
+        pending: []
+      });
+      expect(read('notes')).toBe('');
+      expect(read('records')).toBe('');
+    });
+
+    it('names a failed image build and its run', () => {
+      const r = run(
+        merged,
+        [newest],
+        [],
+        [build('Desk image', 'failure'), ...padding]
+      );
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'failure',
+        run: ref('Desk image').url,
+        failed: [ref('Desk image')]
+      });
+    });
+  });
+
   describe('a settled deploy read again', () => {
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     const failed = (over: Record<string, unknown> = {}) => ({

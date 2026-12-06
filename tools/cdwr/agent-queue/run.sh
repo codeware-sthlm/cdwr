@@ -1409,16 +1409,19 @@ page_check() {
 # deploy_of <sha> <mergedAt> <id> [builds]: the production deploy of one commit, from its Fly
 # Deployment push runs and the annotations of the newest run's jobs, with its image builds unless
 # builds is false. Prints { state, run, failed, pending, settled } (settled: the newest run is
-# completed), or nothing after a warn when a read failed
+# completed), or nothing after a warn when a read failed. The runs reach jq cut to the push runs and
+# the fields the checks read: a full list of 100 runs passes the 128 KiB a single argument may hold
 deploy_of() {
   setopt local_options no_err_exit
   local sha="$1" merged="$2" id="$3" builds="${4:-true}" runs allruns newest rid jobs job notes="$HOME_DIR/watch-notes.jsonl" state
-  # Only push runs: a manual dispatch may deploy a preview, one app or one tenant, and the runs list
-  # doesn't say which, so it never counts as the commit's deploy
   allruns="$(gh_read gh api "repos/codeware-sthlm/cdwr/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null)" ||
     { note "warn: watch: could not read the workflow runs of $sha ($id)"; deploy_warn "$id"; return 1; }
-  runs="$(jq -c '{workflow_runs: [.workflow_runs[]? | select((.path // "") | endswith("fly-deployment.yml"))
-    | select(.event == "push")]}' <<<"$allruns" 2>/dev/null)" &&
+  # Only push runs: a manual dispatch may deploy a preview, one app or one tenant, and the runs list
+  # doesn't say which, so it never counts as the commit's deploy
+  allruns="$(jq -c '{workflow_runs: [.workflow_runs[]? | select(.event == "push")
+    | {id, path, event, created_at, status, conclusion, name, html_url}]}' <<<"$allruns" 2>/dev/null)" &&
+  runs="$(jq -c '{workflow_runs: [.workflow_runs[]? | select((.path // "") | endswith("fly-deployment.yml"))]}' \
+    <<<"$allruns" 2>/dev/null)" &&
     newest="$(jq -c '[.workflow_runs[]?] | sort_by(.created_at // "") | last' <<<"$runs" 2>/dev/null)" ||
     { note "warn: watch: unreadable workflow runs for $sha ($id)"; deploy_warn "$id"; return 1; }
   : > "$notes"

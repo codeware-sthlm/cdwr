@@ -757,6 +757,9 @@ def review_feedback_detail($watch):
 
 # The merge rule (hold_globs through merge_verdict, run.sh watch_prs) lives in guard.jq.
 
+# deploy_state and builds_state get runs cut by run.sh deploy_of to id, path, event, created_at,
+# status, conclusion, name and html_url: a field read here that the cut drops reads as null.
+
 # The settled outcome of the production deploy after a self-merge, from the Fly Deployment push
 # runs for the merge commit and the annotations of that run's jobs: success, failure, skipped (the
 # deploy guard's "is older than" warning, COD-845), superseded (cancelled: the push concurrency
