@@ -1,28 +1,101 @@
 import { describe, expect, it } from 'vitest';
 
-import { NO_TREE_FILTER, treeFilterOf, viewOf } from './state';
+import {
+  ESCAPE_TO,
+  NO_TREE_FILTER,
+  PAGES,
+  PAGE_TARGET,
+  type View,
+  hashOfView,
+  onDesk,
+  treeFilterOf,
+  viewOf
+} from './state';
 
 describe('viewOf', () => {
-  it('names Platform from its hash, and from the old tenants link', () => {
-    expect(viewOf('platform')).toBe('platform');
-    expect(viewOf('tenants')).toBe('platform');
+  it.each([
+    ['/overview', 'overview'],
+    ['/needs', 'needs'],
+    ['/queue', 'queue'],
+    ['/sites', 'sites'],
+    ['/agent', 'agent'],
+    ['/database', 'database'],
+    ['/sentry', 'sentry'],
+    ['/guard', 'guard'],
+    ['/activity', 'activity'],
+    ['/health', 'health'],
+    ['/tree', 'tree']
+  ] as const)('names %s from its page hash', (hash, view) => {
+    expect(viewOf(hash)).toBe(view);
   });
 
-  it('names Agent health from its hash, and from the old nuc link', () => {
-    expect(viewOf('health')).toBe('health');
-    expect(viewOf('nuc')).toBe('health');
+  it.each([
+    ['platform', 'sites'],
+    ['tenants', 'sites'],
+    ['health', 'health'],
+    ['nuc', 'health'],
+    ['tree', 'tree'],
+    ['guard', 'guard']
+  ] as const)('names %s from the older hash', (hash, view) => {
+    expect(viewOf(hash)).toBe(view);
   });
 
-  it('names the Guard from its hash', () => {
-    expect(viewOf('guard')).toBe('guard');
+  it('names nothing for anything else, which opens the Overview', () => {
+    for (const hash of ['agent', 'scheduler', 'before', '/nope', '/', '', null])
+      expect(viewOf(hash)).toBeNull();
+  });
+});
+
+describe('hashOfView', () => {
+  it('round-trips every view through the hash it writes', () => {
+    for (const view of [...PAGES, 'health', 'tree'] as const)
+      expect(view === 'overview' ? '' : viewOf(hashOfView(view))).toBe(
+        view === 'overview' ? '' : view
+      );
   });
 
-  it('names the tree, and nothing for anything else, which opens Agent', () => {
-    expect(viewOf('tree')).toBe('tree');
-    expect(viewOf('agent')).toBeNull();
-    expect(viewOf('scheduler')).toBeNull();
-    expect(viewOf('')).toBeNull();
-    expect(viewOf(null)).toBeNull();
+  it('writes none for the Overview, and the bare names for health and the tree', () => {
+    expect(hashOfView('overview')).toBe('');
+    expect(hashOfView('health')).toBe('health');
+    expect(hashOfView('tree')).toBe('tree');
+    expect(hashOfView('sites')).toBe('/sites');
+  });
+});
+
+describe('PAGE_TARGET', () => {
+  it('maps the pages onto what draws them', () => {
+    expect(PAGE_TARGET.needs).toEqual({ surface: 'overview', sheet: 'before' });
+    expect(PAGE_TARGET.activity).toEqual({
+      surface: 'overview',
+      sheet: 'activity'
+    });
+    expect(PAGE_TARGET.queue.surface).toBe('tree');
+    expect(PAGE_TARGET.sites.surface).toBe('platform');
+    expect(PAGE_TARGET.database.surface).toBe('platform');
+    expect(PAGE_TARGET.agent.surface).toBe('agent');
+  });
+
+  it('opens a sheet only for the pages that are one', () => {
+    const sheets = Object.entries(PAGE_TARGET)
+      .filter(([, t]) => t.sheet !== null)
+      .map(([view]) => view);
+    expect(sheets).toEqual(['needs', 'activity']);
+  });
+});
+
+describe('onDesk and ESCAPE_TO', () => {
+  it('draws the cards on the Overview, Agent and Sentry only', () => {
+    const all: View[] = [...PAGES, 'health', 'tree'];
+    const desk = all.filter(onDesk);
+    expect(desk).toEqual(['overview', 'needs', 'agent', 'sentry', 'activity']);
+  });
+
+  it('goes back from Agent health to Agent, and from the tree and the Guard to the Overview', () => {
+    expect(ESCAPE_TO).toEqual({
+      health: 'agent',
+      tree: 'overview',
+      guard: 'overview'
+    });
   });
 });
 

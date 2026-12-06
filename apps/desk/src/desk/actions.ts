@@ -30,12 +30,15 @@ import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import {
   type Connection,
+  PAGE_TARGET,
   type SheetId,
   type TreeFilter,
   type View,
   createState,
   emptyControls,
+  hashOfView,
   isFilter,
+  onDesk,
   sheetIdOf,
   treeFilterOf,
   viewOf
@@ -114,7 +117,7 @@ function setHash(): void {
   const hash =
     openSheet === 'ticket' && ticket
       ? `ticket/${ticket}`
-      : (openSheet ?? (state.ui.view === 'agent' ? '' : state.ui.view));
+      : (openSheet ?? hashOfView(state.ui.view));
   try {
     window.history.replaceState(
       null,
@@ -128,24 +131,32 @@ function setHash(): void {
 
 const VIEW_KEY = 'aq-view';
 
-/** Shows a view; Agent and Platform are kept for the next visit */
-export function showView(view: View, focus = true): void {
+/** Pages kept for the next visit; only Sites is restored, so the others clear it. Agent health, the tree and the rest follow from a link */
+const REMEMBERED: readonly View[] = ['overview', 'agent', 'sites'];
+
+/** Shows a page: its surface, and its sheet over it when it has one */
+export function showPage(view: View, focus = true): void {
   const left = state.ui.view;
   state.ui.view = view;
-  if (view === 'agent' || view === 'platform')
+  if (REMEMBERED.includes(view))
     try {
       localStorage.setItem(VIEW_KEY, view);
     } catch {
       // Storage is unavailable: the view lasts until the page closes
     }
+  const { surface, sheet } = PAGE_TARGET[view];
   // A render is asynchronous: flushed here, the view's title exists before it takes focus
   flushSync(render);
   setHash();
+  if (sheet) {
+    showSheet(sheet, focus);
+    return;
+  }
   if (!focus) return;
-  // Back on Agent, focus goes to the header button of the view just left
-  if (view === 'agent')
+  // Back on the desk, focus goes to the header button of the view just left
+  if (onDesk(view))
     document.querySelector<HTMLElement>(`[data-view="${left}"]`)?.focus();
-  else document.getElementById(`${view}-title`)?.focus();
+  else document.getElementById(`${surface}-title`)?.focus();
 }
 
 // ---------- Sheet ----------
@@ -241,10 +252,11 @@ export function focusOpener(): void {
   )?.focus();
 }
 
-/** The view kept for this device, when it is Platform; Agent is the default anyway */
-function rememberedView(): 'platform' | null {
+/** The view kept for this device, when it is Sites (stored as `platform` before the pages); the Overview is the default anyway */
+function rememberedView(): 'sites' | null {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'platform' ? 'platform' : null;
+    const kept = localStorage.getItem(VIEW_KEY);
+    return kept === 'sites' || kept === 'platform' ? 'sites' : null;
   } catch {
     return null;
   }
@@ -254,13 +266,13 @@ function rememberedView(): 'platform' | null {
 export function openStartHash(): void {
   const startHash = (window.location.hash || '').slice(1);
   const view = viewOf(startHash);
-  if (view) showView(view, false);
+  if (view) showPage(view, false);
   else {
     const raw = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
     const ticket = isTicketId(raw) ? raw : canonicalId(raw);
     if (ticket) openTicket(ticket, false);
     else if (sheetIdOf(startHash)) showSheet(startHash, false);
-    else if (rememberedView()) showView('platform', false);
+    else if (rememberedView()) showPage('sites', false);
   }
 }
 
@@ -338,10 +350,10 @@ function showInTree(ticket: string): void {
     // its scroll lock has let go, so the scroll holds
     pendingRow = ticket;
     hideSheet();
-    showView('tree', false);
+    showPage('tree', false);
     return;
   }
-  showView('tree', false);
+  showPage('tree', false);
   revealRow(ticket);
 }
 
@@ -416,7 +428,7 @@ function applyNotify(): void {
 
 /** Scrolls to a problem's card on Agent */
 function showProblem(id: string): void {
-  showView('agent', false);
+  showPage('agent', false);
   const card = document.getElementById(id);
   card?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
   card?.focus({ preventScroll: true });
@@ -424,7 +436,7 @@ function showProblem(id: string): void {
 
 /** What the Agent health view's buttons do */
 export const healthActions: HealthActions = {
-  agent: () => showView('agent'),
+  agent: () => showPage('agent'),
   problem: showProblem,
   sheet: (id) => showSheet(id),
   pause: pauseQueue,
@@ -517,7 +529,7 @@ async function sendGuard(
 
 /** What the Guard page's buttons do; the limit and cap steppers are the Agent health view's own */
 export const guardActions: GuardActions = {
-  agent: () => showView('agent'),
+  agent: () => showPage('agent'),
   holdAdd: (glob, reason) =>
     sendGuard({ op: 'hold-add', glob, reason }, guardKey('hold-add')),
   holdRemove: (glob) =>
@@ -558,7 +570,7 @@ function abandonRun(): void {
 export const problemActions: ProblemActions = {
   seeProblems: () => {
     // The alert shows on the other views too, where the problems are hidden
-    if (state.ui.view !== 'agent') showView('agent', false);
+    if (!onDesk(state.ui.view)) showPage('agent', false);
     document.getElementById('problems')?.scrollIntoView({
       behavior: reducedMotion() ? 'auto' : 'smooth'
     });
@@ -566,7 +578,7 @@ export const problemActions: ProblemActions = {
   reconnect: () => void adapter?.reconnect(),
   reload: () => window.location.reload(),
   copyRow,
-  health: () => showView('health'),
+  health: () => showPage('health'),
   abandon: abandonRun
 };
 

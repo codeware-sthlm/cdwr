@@ -25,8 +25,8 @@ import {
   setTreeOpen,
   settingsClosed,
   sheetActions,
+  showPage,
   showSheet,
-  showView,
   store
 } from './actions';
 import { Capacity } from './components/capacity';
@@ -57,7 +57,7 @@ import { ViewSwitch } from './components/view-switch';
 import { AGENT_AVATAR } from './constants';
 import type { Model } from './model';
 import { notice } from './notice';
-import { type DeskState, bucketsLoaded } from './state';
+import { type DeskState, ESCAPE_TO, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { findingsByTicket } from './view/review';
 import { forgetLabelled } from './view/waiting';
@@ -145,17 +145,16 @@ export const App = () => {
     const onKey = (e: KeyboardEvent) => {
       // An open sheet closes on its own Escape, which marks the event handled
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      // Agent health, the tree and the Guard are pages of Agent; Platform and Agent have nowhere to go back to
-      const view = store.state.ui.view;
-      if (view === 'health' || view === 'tree' || view === 'guard')
-        showView('agent');
+      const back = ESCAPE_TO[store.state.ui.view];
+      if (back) showPage(back);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
   const view = state.ui.view;
-  const onAgent = view !== 'platform';
+  const surface = PAGE_TARGET[view].surface;
+  const onAgent = surface !== 'platform';
   const label = frozenLabel(m);
   const note = notice(state.errors, hasAdapter());
   return (
@@ -180,7 +179,7 @@ export const App = () => {
                 m={m}
                 connection={state.data.connection}
                 view={state.ui.view}
-                onView={(view) => showView(view)}
+                onView={(view) => showPage(view)}
                 onSheet={(id) => showSheet(id)}
                 pill={onAgent}
                 now={now}
@@ -223,19 +222,19 @@ export const App = () => {
               tenants={state.data.tenants}
               now={now}
               view={view}
-              onView={(next) => showView(next)}
+              onView={(next) => showPage(next)}
             />
             {onAgent ? (
               <>
                 <TreePill
                   m={m}
                   view={state.ui.view}
-                  onView={(view) => showView(view)}
+                  onView={(view) => showPage(view)}
                 />
                 <GuardPill
                   m={m}
                   view={state.ui.view}
-                  onView={(view) => showView(view)}
+                  onView={(view) => showPage(view)}
                 />
                 <Search m={m} state={state} onOpen={(id) => openTicket(id)} />
               </>
@@ -276,7 +275,7 @@ export const App = () => {
           </div>
         )}
 
-        {view === 'health' ? (
+        {surface === 'health' ? (
           <main
             id="health"
             className="health-view flex flex-col gap-[var(--gap-card)]"
@@ -284,7 +283,7 @@ export const App = () => {
           >
             <AgentHealth m={m} now={now} actions={healthActions} />
           </main>
-        ) : view === 'guard' ? (
+        ) : surface === 'guard' ? (
           <main
             id="guard"
             className="guard-view flex flex-col gap-[var(--gap-card)]"
@@ -298,7 +297,7 @@ export const App = () => {
               notes={state.controls.guardNotes}
             />
           </main>
-        ) : view === 'platform' ? (
+        ) : surface === 'platform' ? (
           <main
             id="platform"
             className="platform-view flex flex-col gap-[var(--gap-card)]"
@@ -318,7 +317,7 @@ export const App = () => {
               }}
             />
           </main>
-        ) : view === 'tree' ? (
+        ) : surface === 'tree' ? (
           <main
             id="tree"
             className="tree-view flex flex-col gap-[var(--gap-card)]"
@@ -332,7 +331,7 @@ export const App = () => {
               onFilter={setTreeFilter}
               open={state.ui.treeOpen}
               onOpen={setTreeOpen}
-              onAgent={() => showView('agent')}
+              onAgent={() => showPage('agent')}
               onTicket={(id) => openTicket(id)}
               findings={findingsByTicket(
                 state.data.reviews,
@@ -401,7 +400,7 @@ export const App = () => {
               <Capacity
                 m={m}
                 onSheet={(id) => showSheet(id)}
-                onView={(view) => showView(view)}
+                onView={(view) => showPage(view)}
                 pause={pauseQueue}
                 run={runNow}
               />

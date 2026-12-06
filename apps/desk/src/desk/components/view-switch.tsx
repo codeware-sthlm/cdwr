@@ -1,7 +1,7 @@
 import type { TenantsPayload } from '../../supabase';
 import { plural } from '../format';
 import type { Model } from '../model';
-import type { Detail, View } from '../state';
+import { type Detail, PAGE_TARGET, type View } from '../state';
 import { agentCount, platformCount } from '../view/header';
 
 // The header's two top-level views, Agent and Platform, each with what needs you in it.
@@ -20,7 +20,7 @@ type Props = {
   now: Date;
   /** The view on show; Agent is current on its pages too */
   view: View;
-  onView: (view: 'agent' | 'platform') => void;
+  onView: (view: 'agent' | 'sites') => void;
 };
 
 export const ViewSwitch = ({
@@ -31,6 +31,7 @@ export const ViewSwitch = ({
   view,
   onView
 }: Props) => {
+  const onPlatform = PAGE_TARGET[view].surface === 'platform';
   const agent = agentCount(m, details, now);
   // The queue's snapshot is as old as the scheduler's last run
   const agentStale = agent !== null && m.schedulerStale;
@@ -53,7 +54,7 @@ export const ViewSwitch = ({
         data-view="agent"
         onClick={() => onView('agent')}
         aria-label={agentLabel}
-        aria-current={view !== 'platform' ? 'page' : undefined}
+        aria-current={!onPlatform ? 'page' : undefined}
       >
         <span className="name">Agent</span>
         <span
@@ -66,10 +67,10 @@ export const ViewSwitch = ({
       <button
         type="button"
         className={`${BUTTON} view-platform`}
-        data-view="platform"
-        onClick={() => onView('platform')}
+        data-view="sites"
+        onClick={() => onView('sites')}
         aria-label={platformLabel}
-        aria-current={view === 'platform' ? 'page' : undefined}
+        aria-current={onPlatform ? 'page' : undefined}
       >
         <span className="name">Platform</span>
         <span
