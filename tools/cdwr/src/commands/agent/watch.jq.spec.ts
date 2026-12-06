@@ -11341,3 +11341,232 @@ describe('step area events', () => {
     expect(r.area).toEqual([]);
   });
 });
+
+describe('guard proposals', () => {
+  const NOW = Date.parse('2026-12-06T12:00:00Z') / 1000;
+  const iso = (daysAgo: number) =>
+    new Date((NOW - daysAgo * 86400) * 1000).toISOString();
+  const rec = (area: string, over: Record<string, unknown> = {}) => ({
+    area,
+    merged: 0,
+    self_merged: 0,
+    reverts: 0,
+    health_failed: 0,
+    sentry: 0,
+    drops: 0,
+    copilot: 0,
+    reopened: 0,
+    cancelled: 0,
+    ...over
+  });
+  const held = (area: string, at = '2026-11-01T00:00:00+00:00') => ({
+    area,
+    level: 'hold',
+    actor: 'hakan',
+    at
+  });
+  const sug = (over: Record<string, unknown> = {}) => ({
+    id: 1,
+    at: '2026-12-01T10:00:00.123456+00:00',
+    area: 'queue',
+    level: 'self-merge',
+    evidence: {},
+    declined_at: null,
+    actor: null,
+    accepted_at: null,
+    ...over
+  });
+  const propose = (
+    record: unknown[],
+    areas: unknown[] = [],
+    suggestions: unknown[] = [],
+    closed: number[] = []
+  ) =>
+    run(`guard_proposals(.record; .areas; .suggestions; .closed; ${NOW})`, {
+      record,
+      areas,
+      suggestions,
+      closed
+    }) as Array<{
+      area: string;
+      level: string;
+      evidence: Record<string, unknown>;
+    }>;
+
+  describe('guard_level', () => {
+    it('is the row level, self-merge without a row', () => {
+      const input = { areas: [held('cms')] };
+      expect(run('guard_level(.areas; "cms")', input)).toBe('hold');
+      expect(run('guard_level(.areas; "desk")', input)).toBe('self-merge');
+    });
+  });
+
+  describe('ts_epoch', () => {
+    it.each([
+      ['2026-12-06T12:00:00Z', 1796558400],
+      ['2026-12-06T12:00:00+00:00', 1796558400],
+      ['2026-12-06T13:00:00+01:00', 1796558400],
+      ['2026-12-06T06:30:00-05:30', 1796558400],
+      ['2026-12-06T12:00:00.123456+00:00', 1796558400],
+      ['2026-12-06T13:00:00.5+01:00', 1796558400]
+    ])('%s', (ts, epoch) => {
+      expect(run('ts_epoch', ts)).toBe(epoch);
+    });
+  });
+
+  describe('guard_accepted', () => {
+    const NOW_ISO = new Date(NOW * 1000).toISOString().replace('.000Z', 'Z');
+    const accepted = (areas: unknown[], suggestions: unknown[]) =>
+      run(`guard_accepted(.areas; .suggestions; ${NOW})`, {
+        areas,
+        suggestions
+      });
+    const row = (level: string, at: string, area = 'queue') => ({
+      area,
+      level,
+      actor: 'h',
+      at
+    });
+
+    it('closes an open suggestion carried out later, with the row time', () => {
+      expect(
+        accepted(
+          [row('self-merge', '2026-12-02T08:00:00+00:00')],
+          [sug({ id: 7 })]
+        )
+      ).toEqual([{ id: 7, at: '2026-12-02T08:00:00+00:00' }]);
+    });
+
+    it('closes when a different level was set after the suggestion', () => {
+      expect(
+        accepted([row('hold', '2026-12-02T08:00:00+00:00')], [sug({ id: 7 })])
+      ).toEqual([{ id: 7, at: '2026-12-02T08:00:00+00:00' }]);
+    });
+
+    it('closes when the area is already at the level, without a newer row', () => {
+      expect(
+        accepted(
+          [row('hold', '2026-11-01T00:00:00+00:00')],
+          [sug({ id: 7, level: 'hold' })]
+        )
+      ).toEqual([{ id: 7, at: NOW_ISO }]);
+      // no row: the area is at self-merge
+      expect(accepted([], [sug({ id: 8 })])).toEqual([{ id: 8, at: NOW_ISO }]);
+    });
+
+    it('does not close for a row older than the suggestion at another level', () => {
+      expect(
+        accepted([row('hold', '2026-12-01T09:00:00+00:00')], [sug()])
+      ).toEqual([]);
+    });
+
+    it('does not close for another area', () => {
+      expect(
+        accepted(
+          [row('hold', '2026-12-02T08:00:00+00:00', 'desk')],
+          [sug({ level: 'hold' })]
+        )
+      ).toEqual([]);
+    });
+
+    it('skips suggestions already declined or accepted', () => {
+      const areas = [row('self-merge', '2026-12-02T08:00:00+00:00')];
+      expect(accepted(areas, [sug({ declined_at: iso(1) })])).toEqual([]);
+      expect(accepted(areas, [sug({ accepted_at: iso(1) })])).toEqual([]);
+    });
+  });
+
+  describe('loosening', () => {
+    it('proposes self-merge at 5 merges and not at 4', () => {
+      expect(propose([rec('cms', { merged: 5 })], [held('cms')])).toEqual([
+        {
+          area: 'cms',
+          level: 'self-merge',
+          evidence: {
+            text: 'loosen cms to self-merge: 5 PRs, 0 reverts in 30 days',
+            merged: 5,
+            reverts: 0,
+            health_failed: 0,
+            reopened: 0
+          }
+        }
+      ]);
+      expect(propose([rec('cms', { merged: 4 })], [held('cms')])).toEqual([]);
+    });
+
+    it.each([['reverts'], ['health_failed'], ['reopened']])(
+      'is blocked by any %s',
+      (key) => {
+        expect(
+          propose([rec('cms', { merged: 9, [key]: 1 })], [held('cms')])
+        ).toEqual([]);
+      }
+    );
+
+    it('does not loosen an area without a row', () => {
+      expect(propose([rec('cms', { merged: 9 })])).toEqual([]);
+    });
+  });
+
+  describe('tightening', () => {
+    it('proposes hold on a revert', () => {
+      const [p] = propose([rec('queue', { merged: 3, reverts: 1 })]);
+      expect(p).toMatchObject({ area: 'queue', level: 'hold' });
+      expect(p?.evidence).toEqual({
+        text: 'tighten queue to hold: 1 revert, 0 failed health checks in 30 days',
+        merged: 3,
+        reverts: 1,
+        health_failed: 0,
+        reopened: 0
+      });
+    });
+
+    it('proposes hold on a failed health check', () => {
+      const [p] = propose([rec('desk', { health_failed: 2 })]);
+      expect(p).toMatchObject({ area: 'desk', level: 'hold' });
+      expect(p?.evidence['text']).toBe(
+        'tighten desk to hold: 0 reverts, 2 failed health checks in 30 days'
+      );
+    });
+
+    it('does not tighten an area already held', () => {
+      expect(propose([rec('queue', { reverts: 1 })], [held('queue')])).toEqual(
+        []
+      );
+    });
+  });
+
+  it('never proposes for other', () => {
+    expect(propose([rec('other', { reverts: 3, merged: 9 })])).toEqual([]);
+  });
+
+  describe('suppression', () => {
+    const tighten = [rec('queue', { reverts: 1 })];
+
+    it('an open suggestion blocks any proposal for the area', () => {
+      expect(propose(tighten, [], [sug({ level: 'self-merge' })])).toEqual([]);
+    });
+
+    it('a suggestion closed in this pass does not block', () => {
+      expect(propose(tighten, [], [sug({ id: 7 })], [7])).toHaveLength(1);
+      expect(propose(tighten, [], [sug({ id: 7 })], [8])).toEqual([]);
+    });
+
+    it('a decline 29 days ago blocks, 31 days ago does not', () => {
+      const declined = (d: number) =>
+        sug({ level: 'hold', declined_at: iso(d) });
+      expect(propose(tighten, [], [declined(29)])).toEqual([]);
+      expect(propose(tighten, [], [declined(31)])).toHaveLength(1);
+    });
+
+    it('a decline of the other level does not block', () => {
+      expect(
+        propose(
+          tighten,
+          [],
+          [sug({ level: 'self-merge', declined_at: iso(1) })]
+        )
+      ).toHaveLength(1);
+    });
+  });
+});
