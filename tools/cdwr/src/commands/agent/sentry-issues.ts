@@ -105,7 +105,9 @@ export default defineCommand({
           issue,
           latestEvent: eventOut(event, group),
           releases:
-            'found' in read ? releasesNear(read.found, issue.firstSeen) : [],
+            'found' in read
+              ? releasesNear(read.found, issue.firstSeen, issue.project)
+              : [],
           ...('error' in read ? { releasesError: read.error } : {})
         };
       } catch (error) {

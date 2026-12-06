@@ -13,6 +13,8 @@ import { memoryPrefs } from '../../cli/prefs';
 import { runCommand } from '../../cli/run';
 import { fakeUi } from '../../testing/fake-ui';
 
+import type { IssueResult } from './sentry-issues.logic';
+
 vi.mock('../../cli/preflight', () => ({ preflight: vi.fn() }));
 
 const TOKEN = 'sntrys_secret_token_value';
@@ -92,9 +94,20 @@ const releases = [
   {
     version: 'cms@1.2.3',
     dateCreated: '2026-12-01T09:30:00Z',
-    dateReleased: '2026-12-01T09:40:00Z'
+    dateReleased: '2026-12-01T09:40:00Z',
+    projects: [{ slug: 'cms' }]
   },
-  { version: 'cms@1.0.0', dateCreated: '2026-11-01T09:30:00Z' }
+  // Another project's release the same hour, never the issue's
+  {
+    version: 'headless@0.4.0',
+    dateCreated: '2026-12-01T09:50:00Z',
+    projects: [{ slug: 'headless' }]
+  },
+  {
+    version: 'cms@1.0.0',
+    dateCreated: '2026-11-01T09:30:00Z',
+    projects: [{ slug: 'cms' }]
+  }
 ];
 
 const json = (body: unknown, status = 200) =>
@@ -196,7 +209,7 @@ describe('agent sentry-issues', () => {
       lineNo: 10,
       inApp: true
     });
-    // Only the release within a day of the first event
+    // Only the issue's own project's release within a day of the first event
     expect(entry.releases.map((r: { version: string }) => r.version)).toEqual([
       'cms@1.2.3'
     ]);
@@ -444,5 +457,63 @@ describe('agent sentry-issues', () => {
       join(dir, 'blocker', 'issues.json')
     ]);
     expect(exit).toBe(EXIT.failed);
+  });
+});
+
+describe('serializeFile', () => {
+  const issue = (n: number): IssueResult => ({
+    ok: true,
+    issue: {
+      id: String(n),
+      shortId: `CMS-${n}`,
+      title: 'x'.repeat(400),
+      culprit: null,
+      level: 'error',
+      status: 'unresolved',
+      firstSeen: null,
+      lastSeen: null,
+      count: null,
+      userCount: null,
+      permalink: null,
+      project: 'cms'
+    },
+    latestEvent: {
+      eventId: null,
+      title: 'x'.repeat(400),
+      message: null,
+      culprit: null,
+      platform: null,
+      release: null,
+      environment: null,
+      level: null,
+      dateCreated: null,
+      tags: Array.from({ length: 40 }, (_, i) => ({
+        key: `k${i}`,
+        value: 'v'.repeat(400)
+      })),
+      exceptions: []
+    },
+    releases: []
+  });
+
+  it('keeps several large issues under the bound, the largest leaving first', async () => {
+    const { serializeFile, MAX_FILE_BYTES, TOO_LARGE } =
+      await import('./sentry-issues.logic');
+    const issues = Object.fromEntries(
+      Array.from({ length: 20 }, (_, n) => [`CMS-${n}`, issue(n)])
+    );
+    const text = serializeFile({
+      fetchedAt: '2026-12-06T00:00:00Z',
+      org: 'cdwr',
+      issues
+    });
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_FILE_BYTES + 1);
+    const out = JSON.parse(text);
+    const dropped = Object.values(out.issues).filter(
+      (r) => (r as { error?: string }).error === TOO_LARGE
+    );
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(dropped.length).toBeLessThan(20);
+    expect(out.trimmed).toBe(true);
   });
 });

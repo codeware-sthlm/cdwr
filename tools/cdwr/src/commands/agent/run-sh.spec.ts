@@ -10518,7 +10518,7 @@ describe('run.sh triage session', () => {
           expect(existsSync(join(home, 'triage-ran-at'))).toBe(true);
           expect(out).toMatch(
             new RegExp(
-              `^record warn {2}triage: could not read Sentry for CMS-2,CMS-3: ${reason.replace(/[()]/g, '\\$&')}`,
+              `^record warn {2}triage: could not read Sentry for CMS-2,CMS-3: ${reason.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
               'm'
             )
           );
