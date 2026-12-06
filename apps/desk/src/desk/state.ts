@@ -122,15 +122,78 @@ export const OLD_SHEET_IDS: ReadonlyMap<string, SheetId> = new Map([
   ['ticketcost', 'effort']
 ]);
 
-/** The views: Agent (the desk, the default, with no hash) and Platform (production) at the top, Agent health, the Ticket tree and the Guard as pages of Agent */
-export type View = 'agent' | 'platform' | 'health' | 'tree' | 'guard';
+/** The sidebar's pages, in its order */
+export const PAGES = [
+  'overview',
+  'needs',
+  'queue',
+  'sites',
+  'agent',
+  'database',
+  'sentry',
+  'guard',
+  'activity'
+] as const;
 
-/** The view a URL hash names: `platform` (or `tenants` from older links), `health` (or `nuc`), `tree`, `guard`; null for anything else, which opens Agent */
-export const viewOf = (
-  value: unknown
-): 'platform' | 'health' | 'tree' | 'guard' | null =>
-  value === 'platform' || value === 'tenants'
-    ? 'platform'
+/** The pages, and Agent health and the Ticket tree, which have no sidebar entry */
+export type View = (typeof PAGES)[number] | 'health' | 'tree';
+
+/** What draws a page; Overview and Sentry have no page of their own until the shell does */
+export type Surface =
+  'overview' | 'agent' | 'platform' | 'sentry' | 'health' | 'tree' | 'guard';
+
+/** A page draws a surface, and may open a sheet over it */
+export type PageTarget = { surface: Surface; sheet: SheetId | null };
+
+export const PAGE_TARGET: Record<View, PageTarget> = {
+  overview: { surface: 'overview', sheet: null },
+  needs: { surface: 'overview', sheet: 'before' },
+  queue: { surface: 'tree', sheet: null },
+  sites: { surface: 'platform', sheet: null },
+  agent: { surface: 'agent', sheet: null },
+  database: { surface: 'platform', sheet: null },
+  sentry: { surface: 'sentry', sheet: null },
+  guard: { surface: 'guard', sheet: null },
+  activity: { surface: 'overview', sheet: 'activity' },
+  health: { surface: 'health', sheet: null },
+  tree: { surface: 'tree', sheet: null }
+};
+
+/** Whether a view draws the desk's cards, where the problems and the header's pills are */
+export const onDesk = (view: View): boolean => {
+  const { surface } = PAGE_TARGET[view];
+  return surface === 'overview' || surface === 'agent' || surface === 'sentry';
+};
+
+/** Where Escape goes back to; the other views have nowhere to go */
+export const ESCAPE_TO: Partial<Record<View, View>> = {
+  health: 'agent',
+  tree: 'overview',
+  guard: 'overview'
+};
+
+export const isView = (value: unknown): value is View =>
+  value === 'health' ||
+  value === 'tree' ||
+  PAGES.some((page) => page === value);
+
+/** The URL hash of a view, without the `#`: none for the Overview, the older bare names for Agent health and the tree */
+export const hashOfView = (view: View): string =>
+  view === 'overview'
+    ? ''
+    : view === 'health' || view === 'tree'
+      ? view
+      : `/${view}`;
+
+/** The view a URL hash names: `/<page>`, or an older hash (`platform`, `tenants`, `health`, `nuc`, `tree`, `guard`); null for anything else, which opens the Overview */
+export const viewOf = (value: unknown): View | null => {
+  if (typeof value !== 'string') return null;
+  if (value.startsWith('/')) {
+    const id = value.slice(1);
+    return isView(id) ? id : null;
+  }
+  return value === 'platform' || value === 'tenants'
+    ? 'sites'
     : value === 'health' || value === 'nuc'
       ? 'health'
       : value === 'tree'
@@ -138,6 +201,7 @@ export const viewOf = (
         : value === 'guard'
           ? 'guard'
           : null;
+};
 
 /** A current sheet id, or the sheet an old id moved to; null for anything else */
 export const sheetIdOf = (value: unknown): SheetId | null =>
@@ -348,7 +412,7 @@ export const createState = (): DeskState => ({
     noticeFilter: 'all',
     openSheet: null,
     ticket: null,
-    view: 'agent',
+    view: 'overview',
     snoozedOpen: false
   },
   controls: emptyControls(null)

@@ -11,7 +11,7 @@ import {
   tenant
 } from '../../tenants/fixtures';
 import { model } from '../model';
-import { type DeskState, createState } from '../state';
+import { type DeskState, type View, createState } from '../state';
 import { NOW, filled, runs, view } from '../view/fixtures';
 
 import { ViewSwitch } from './view-switch';
@@ -51,7 +51,7 @@ const down = (): TenantsPayload =>
 const mount = (
   state: DeskState,
   tenants: TenantsPayload | null,
-  current: 'agent' | 'platform' | 'health' | 'tree' = 'agent',
+  current: View = 'agent',
   onView = vi.fn()
 ) => {
   const { container } = render(
@@ -67,7 +67,7 @@ const mount = (
   return {
     onView,
     agent: container.querySelector('[data-view="agent"]') as HTMLElement,
-    platform: container.querySelector('[data-view="platform"]') as HTMLElement
+    platform: container.querySelector('[data-view="sites"]') as HTMLElement
   };
 };
 
@@ -142,22 +142,29 @@ describe('ViewSwitch', () => {
   });
 
   it('marks Agent current, also on its pages, and Platform on Platform', () => {
-    for (const page of ['agent', 'health', 'tree'] as const) {
+    for (const page of [
+      'overview',
+      'agent',
+      'health',
+      'tree',
+      'queue',
+      'guard'
+    ] as const) {
       const { agent, platform } = mount(waiting(1), down(), page);
       expect(agent.getAttribute('aria-current')).toBe('page');
       expect(platform.hasAttribute('aria-current')).toBe(false);
       cleanup();
     }
-    const { agent, platform } = mount(waiting(1), down(), 'platform');
+    const { agent, platform } = mount(waiting(1), down(), 'sites');
     expect(agent.hasAttribute('aria-current')).toBe(false);
     expect(platform.getAttribute('aria-current')).toBe('page');
   });
 
   it('opens the view of the button pressed', () => {
-    const { agent, platform, onView } = mount(waiting(1), down(), 'platform');
+    const { agent, platform, onView } = mount(waiting(1), down(), 'sites');
     fireEvent.click(agent);
     expect(onView).toHaveBeenLastCalledWith('agent');
     fireEvent.click(platform);
-    expect(onView).toHaveBeenLastCalledWith('platform');
+    expect(onView).toHaveBeenLastCalledWith('sites');
   });
 });
