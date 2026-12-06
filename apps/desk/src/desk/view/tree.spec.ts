@@ -6,10 +6,15 @@ import type { QueueTreeNode } from '../types';
 import {
   filterTree,
   finished,
+  gapTone,
   hasGap,
   hasPosition,
+  placeText,
+  stateName,
+  stateTone,
   treePath,
-  worstChild
+  worstChild,
+  worstTone
 } from './tree';
 
 const node = (
@@ -204,5 +209,45 @@ describe('worstChild', () => {
     expect(
       worstChild(node('R', 'started', { gaps: [real('stale')] }))
     ).toBeNull();
+  });
+});
+
+describe('stateName and stateTone', () => {
+  it.each([
+    ['unstarted', 'todo', 'muted'],
+    ['started', 'in progress', 'info'],
+    ['completed', 'done', 'ok'],
+    ['canceled', 'canceled', 'muted'],
+    ['backlog', 'backlog', 'muted'],
+    ['triage', 'triage', 'muted'],
+    ['weird', 'weird', 'muted']
+  ])('%s is %s in the %s tone', (state, name, tone) => {
+    expect(stateName(state)).toBe(name);
+    expect(stateTone(state)).toBe(tone);
+  });
+
+  it('names none for a ticket without a state', () => {
+    expect(stateName(null)).toBeNull();
+  });
+});
+
+describe('placeText', () => {
+  it('is the position, waiting, not queued, or none for a finished ticket', () => {
+    expect(placeText(node('COD-1', 'started', { position: 3 }))).toBe('#3');
+    expect(placeText(node('COD-1', 'started', { waiting: true }))).toBe(
+      'waiting'
+    );
+    expect(placeText(node('COD-1', 'started'))).toBe('not queued');
+    expect(placeText(node('COD-1', 'completed'))).toBeNull();
+  });
+});
+
+describe('gapTone and worstTone', () => {
+  it('marks a real gap bad and a candidate or blocker warn', () => {
+    expect(gapTone(false)).toBe('bad');
+    expect(gapTone(true)).toBe('warn');
+    expect(worstTone({ kind: 'conflict', text: 'x' })).toBe('bad');
+    expect(worstTone({ kind: 'held', text: 'x' })).toBe('warn');
+    expect(worstTone({ kind: 'blocked', text: 'x' })).toBe('warn');
   });
 });

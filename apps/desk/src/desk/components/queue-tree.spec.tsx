@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
 import {
@@ -12,7 +12,11 @@ import {
 import type { QueueGap, QueueTreeNode, SessionState } from '../types';
 import { NOW, filled, gap, runs, view } from '../view/fixtures';
 
-import { TreePage } from './tree';
+import { stubDom } from './dom-stubs';
+import { QueueTree } from './queue-tree';
+
+beforeEach(() => stubDom());
+afterEach(cleanup);
 
 const node = (
   ticket: string,
@@ -33,28 +37,30 @@ const node = (
 
 const ALL: TreeFilter = { ...NO_TREE_FILTER, closed: true };
 
-/** The page over `tree`; `prepare` adjusts the state (details, session, watches) first */
+/** The tab over `tree`; `prepare` adjusts the state (details, session, watches) first */
 const mountWith = (
   tree: QueueTreeNode[],
   {
-    onAgent = vi.fn(),
     onFilter = vi.fn(),
-    onTicket = vi.fn(),
+    onSelect = vi.fn(),
     filter = ALL,
     open = {},
     onOpen = vi.fn(),
+    selected = null,
     session = { state: 'none' },
     audit = [],
+    review,
     prepare = () => undefined
   }: {
-    onAgent?: () => void;
     onFilter?: (filter: TreeFilter) => void;
-    onTicket?: (id: string) => void;
+    onSelect?: (id: string) => void;
     filter?: TreeFilter;
     open?: Record<string, boolean>;
     onOpen?: (ticket: string, open: boolean) => void;
+    selected?: string | null;
     session?: SessionState;
     audit?: QueueGap[];
+    review?: React.ReactNode;
     prepare?: (state: DeskState) => void;
   } = {}
 ): HTMLElement => {
@@ -62,7 +68,7 @@ const mountWith = (
   state.data.runs = runs(view({ tree, session, audit }));
   prepare(state);
   return render(
-    <TreePage
+    <QueueTree
       m={model(state, NOW)}
       details={state.details}
       now={NOW}
@@ -70,14 +76,14 @@ const mountWith = (
       onFilter={onFilter}
       open={open}
       onOpen={onOpen}
-      onAgent={onAgent}
-      onTicket={onTicket}
+      selected={selected}
+      onSelect={onSelect}
+      review={review}
     />
   ).container;
 };
 
-const mount = (tree: QueueTreeNode[], onAgent = vi.fn()): HTMLElement =>
-  mountWith(tree, { onAgent });
+const mount = (tree: QueueTreeNode[]): HTMLElement => mountWith(tree);
 
 const watching = (state: DeskState, over: Record<string, unknown> = {}) => {
   const base = state.data.runs;
@@ -106,41 +112,44 @@ const watching = (state: DeskState, over: Record<string, unknown> = {}) => {
   };
 };
 
-const ids = (c: HTMLElement): string[] =>
-  [...c.querySelectorAll('a.id')].map((a) => text(a));
-
 const text = (el: Element | null): string => el?.textContent ?? '';
 
-describe('TreePage', () => {
-  it('titles the view and takes focus-by-script on the title', () => {
+const row = (c: HTMLElement, id: string): HTMLElement =>
+  c.querySelector(`#tree-row-${id}`) as HTMLElement;
+
+/** The badge column of a row */
+const badges = (c: HTMLElement, id: string): HTMLElement =>
+  row(c, id).querySelector('[data-badges]') as HTMLElement;
+
+const toggle = (c: HTMLElement, id: string) =>
+  c.querySelector(
+    `#tree-row-${id} button[aria-expanded]`
+  ) as HTMLElement | null;
+
+describe('QueueTree', () => {
+  it('has no title and no back button of its own', () => {
     const c = mount([node('COD-10')]);
-    const h1 = c.querySelector('h1#tree-title') as HTMLElement;
-    expect(text(h1)).toBe('Ticket tree');
-    expect(h1.tabIndex).toBe(-1);
-    expect(text(c)).toContain('the whole backlog in the queue');
+    expect(c.querySelector('h1')).toBeNull();
+    expect(c.querySelector('button[data-back]')).toBeNull();
   });
 
-  it('goes back to Agent from the back button', () => {
-    const onAgent = vi.fn();
-    const c = mount([node('COD-10')], onAgent);
-    const back = c.querySelector('button[data-back="overview"]') as HTMLElement;
-    expect(text(back)).toBe('‹ Overview');
-    fireEvent.click(back);
-    expect(onAgent).toHaveBeenCalledOnce();
-  });
-
-  it('opens the Ticket sheet from a row title, and keeps the id a link to Linear', () => {
-    const onTicket = vi.fn();
+  it('selects the ticket from a click on its row or its title', () => {
+    const onSelect = vi.fn();
     const c = mountWith([node('COD-10', { children: [node('COD-11')] })], {
-      onTicket
+      onSelect
     });
-    const titles = [...c.querySelectorAll('button.title')];
-    expect(titles.map(text)).toEqual(['Tree COD-10', 'Tree COD-11']);
-    fireEvent.click(titles[1]);
-    expect(onTicket).toHaveBeenCalledWith('COD-11');
-    expect(c.querySelector('a.id[href$="/issue/COD-11"]')?.textContent).toBe(
-      'COD-11'
-    );
+    fireEvent.click(row(c, 'COD-10'));
+    expect(onSelect).toHaveBeenLastCalledWith('COD-10');
+    fireEvent.click(screen.getByText('Tree COD-11'));
+    expect(onSelect).toHaveBeenLastCalledWith('COD-11');
+  });
+
+  it('marks the selected row', () => {
+    const c = mountWith([node('COD-10'), node('COD-20')], {
+      selected: 'COD-20'
+    });
+    expect(row(c, 'COD-20').getAttribute('aria-current')).toBe('true');
+    expect(row(c, 'COD-10').hasAttribute('aria-current')).toBe(false);
   });
 
   it('nests the children of a root under it', () => {
@@ -149,45 +158,46 @@ describe('TreePage', () => {
         children: [node('COD-11'), node('COD-12', { state: 'unstarted' })]
       })
     ]);
-    const root = c.querySelector(':scope > ul > li') as HTMLElement;
-    expect(text(root.querySelector('a.id'))).toBe('COD-10');
+    const root = c.querySelector(':scope ul > li') as HTMLElement;
+    expect(text(root.querySelector('span.font-mono'))).toBe('COD-10');
     const kids = [...root.querySelectorAll(':scope > ul > li')];
-    expect(kids.map((k) => text(k.querySelector('a.id')))).toEqual([
+    expect(kids.map((k) => text(k.querySelector('span.font-mono')))).toEqual([
       'COD-11',
       'COD-12'
     ]);
-    expect(text(root)).toContain('Tree COD-11');
   });
 
-  it('shows the state as plain text by its type name, and an unknown one raw', () => {
+  it('keeps chips and gaps out of the title and in the badge column', () => {
+    const c = mount([
+      node('COD-10', {
+        label: 'agent:review',
+        blockers: ['COD-9'],
+        gaps: [{ kind: 'stale', candidate: false }]
+      })
+    ]);
+    const title = row(c, 'COD-10').querySelector(
+      'button[data-title]'
+    ) as HTMLElement;
+    expect(text(title)).toBe('Tree COD-10');
+    expect(title.querySelector('[data-slot="badge"]')).toBeNull();
+    const col = badges(c, 'COD-10');
+    expect(text(col)).toContain('stale');
+    expect(text(col)).toContain('blocked by COD-9');
+    expect(text(col)).toContain('review');
+    expect(text(col)).toContain('in progress');
+  });
+
+  it('shows the state by its type name, and an unknown one raw', () => {
     const c = mount([
       node('COD-10', { state: 'unstarted' }),
       node('COD-20', { state: 'started' }),
       node('COD-30', { state: 'weird' }),
-      node('COD-40', { state: 'completed' }),
-      node('COD-50', { state: 'canceled' }),
-      node('COD-60', { state: 'backlog' }),
-      node('COD-70', { state: 'triage' })
+      node('COD-40', { state: 'completed' })
     ]);
-    const row = (id: string) =>
-      c.querySelector(`#tree-row-${id}`) as HTMLElement;
-    const states = [
-      ['COD-10', 'todo'],
-      ['COD-20', 'in progress'],
-      ['COD-30', 'weird'],
-      ['COD-40', 'done'],
-      ['COD-50', 'canceled'],
-      ['COD-60', 'backlog'],
-      ['COD-70', 'triage']
-    ] as const;
-    for (const [id, name] of states) {
-      const span = [...row(id).querySelectorAll('span')].find(
-        (s) => text(s) === name
-      );
-      expect(span).toBeDefined();
-      expect(span?.classList.contains('chip')).toBe(false);
-    }
-    expect(c.querySelector('.chip')).toBeNull();
+    expect(text(badges(c, 'COD-10'))).toContain('todo');
+    expect(text(badges(c, 'COD-20'))).toContain('in progress');
+    expect(text(badges(c, 'COD-30'))).toContain('weird');
+    expect(text(badges(c, 'COD-40'))).toContain('done');
   });
 
   it('shows the pick position, or not queued for an open ticket without one', () => {
@@ -196,46 +206,39 @@ describe('TreePage', () => {
       node('COD-20'),
       node('COD-30', { state: 'completed' })
     ]);
-    expect([...c.querySelectorAll('.pos')].map(text)).toEqual(['#1']);
-    expect(c.querySelector('.chip')).toBeNull();
-    expect(text(c.querySelector('#tree-row-COD-20'))).toContain('not queued');
-    expect(text(c.querySelector('#tree-row-COD-30'))).not.toContain(
-      'not queued'
-    );
+    expect(text(badges(c, 'COD-10'))).toContain('#1');
+    expect(text(badges(c, 'COD-20'))).toContain('not queued');
+    expect(text(badges(c, 'COD-30'))).not.toContain('not queued');
   });
 
-  it('shows waiting as plain text for an open agent ticket the queue waits on', () => {
+  it('shows waiting for an open agent ticket the queue waits on', () => {
     const c = mount([
       node('COD-10', { label: 'agent:review', waiting: true }),
       node('COD-20')
     ]);
-    expect(text(c.querySelector('#tree-row-COD-10'))).toContain('waiting');
-    expect(text(c.querySelector('#tree-row-COD-20'))).toContain('not queued');
-    expect(c.querySelector('.chip')).toBeNull();
+    expect(text(badges(c, 'COD-10'))).toContain('waiting');
+    expect(text(badges(c, 'COD-20'))).toContain('not queued');
   });
 
-  it('shows the agent label as plain text without its prefix', () => {
-    const c = mount([node('COD-10', { label: 'agent:review' })]);
-    expect(text(c.querySelector('#tree-row-COD-10'))).toContain('review');
-    expect(c.querySelector('.chip')).toBeNull();
-  });
-
-  it('keeps needs-input as a chip', () => {
-    const c = mount([node('COD-10', { label: 'agent:needs-input' })]);
-    expect(c.querySelector('.chip.needs-input')?.textContent).toBe(
-      'needs-input'
-    );
+  it('shows the agent label without its prefix, and needs-input as a warning', () => {
+    const c = mount([
+      node('COD-10', { label: 'agent:review' }),
+      node('COD-20', { label: 'agent:needs-input' })
+    ]);
+    expect(text(badges(c, 'COD-10'))).toContain('review');
+    expect(text(badges(c, 'COD-10'))).not.toContain('agent:');
+    expect(text(badges(c, 'COD-20'))).toContain('needs-input');
   });
 
   it('gives each row a focusable id', () => {
     const c = mount([node('COD-10', { children: [node('COD-11')] })]);
-    const row = c.querySelector('#tree-row-COD-11') as HTMLElement;
-    expect(row.tagName).toBe('DIV');
-    expect(row.tabIndex).toBe(-1);
-    expect(text(row.querySelector('a.id'))).toBe('COD-11');
+    const r = row(c, 'COD-11');
+    expect(r.tagName).toBe('DIV');
+    expect(r.tabIndex).toBe(-1);
+    expect(text(r)).toContain('COD-11');
   });
 
-  it('carries the audit’s fix as the title of a gap chip', () => {
+  it('carries the audit’s fix as the title of a gap, real or candidate', () => {
     const c = mountWith(
       [
         node('COD-10', {
@@ -247,41 +250,40 @@ describe('TreePage', () => {
       ],
       { audit: [gap('COD-10', 'stale'), gap('COD-99', 'untouched')] }
     );
-    const chip = (kind: string) =>
-      c.querySelector(`.chip.${kind}`)?.closest('[title], li') as HTMLElement;
-    expect(chip('conflict').getAttribute('title')).toBe(
+    const g = (kind: string) =>
+      c.querySelector(`[data-gap="${kind}"]`) as HTMLElement;
+    expect(g('stale').getAttribute('title')).toBe(
       'The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it'
     );
-    expect(chip('held').hasAttribute('title')).toBe(false);
+    expect(g('untouched').hasAttribute('title')).toBe(false);
+    expect(text(g('stale'))).toBe('stale');
+    expect(text(g('untouched'))).toBe('untouched');
   });
 
-  it('links the PR, a blocker and a gap', () => {
+  it('shows the PR and a gap', () => {
     const c = mount([
       node('COD-10', {
         pr: 42,
-        blockers: ['COD-9'],
         gaps: [{ kind: 'label-on-closed', candidate: false }]
       })
     ]);
-    expect(c.querySelector('a.prn[href$="/pull/42"]')?.textContent).toBe('#42');
-    expect(text(c.querySelector('.chip.blocked'))).toBe('blocked by COD-9');
-    expect(
-      c.querySelector('.chip.blocked a.id[href$="/issue/COD-9"]')
-    ).not.toBeNull();
-    expect(text(c.querySelector('.chip.conflict'))).toBe('label-on-closed');
+    expect(text(badges(c, 'COD-10'))).toContain('#42');
+    expect(text(badges(c, 'COD-10'))).toContain('label-on-closed');
   });
 
   it('falls back to the index title, and to none', () => {
     const c = mount([node('COD-1', { title: null })]);
     expect(text(c)).toContain('Title of COD-1');
-    const none = mount([node('COD-404', { title: null })]);
-    expect(text(none)).not.toContain('undefined');
+    expect(text(mount([node('COD-404', { title: null })]))).not.toContain(
+      'undefined'
+    );
   });
 
   it('notes a root whose children were cut short', () => {
     expect(text(mount([node('COD-10', { truncated: true })]))).toContain(
       'more sub-issues than the query reads'
     );
+    cleanup();
     expect(text(mount([node('COD-10')]))).not.toContain(
       'more sub-issues than the query reads'
     );
@@ -297,20 +299,17 @@ describe('TreePage', () => {
         ]
       })
     ]);
-    const muted = (id: string) =>
-      c
-        .querySelector(`a.id[href$="/issue/${id}"]`)
-        ?.parentElement?.classList.contains('opacity-60');
+    const muted = (id: string) => row(c, id).classList.contains('opacity-60');
     expect(muted('COD-11')).toBe(true);
     expect(muted('COD-12')).toBe(true);
     expect(muted('COD-13')).toBe(false);
     expect(muted('COD-10')).toBe(false);
   });
 
-  it('says so with no tree, and always ends on the rule', () => {
+  it('says so with no tree, and always ends on the legend', () => {
     const state = createState();
     const c = render(
-      <TreePage
+      <QueueTree
         m={model(state, NOW)}
         details={state.details}
         now={NOW}
@@ -318,12 +317,13 @@ describe('TreePage', () => {
         onFilter={vi.fn()}
         open={{}}
         onOpen={vi.fn()}
-        onAgent={vi.fn()}
-        onTicket={vi.fn()}
+        selected={null}
+        onSelect={vi.fn()}
       />
     ).container;
     expect(text(c)).toContain('No open ticket.');
     expect(text(c)).toContain('Done ones for 14 days');
+    cleanup();
     expect(text(mount([node('COD-10')]))).toContain('Done ones for 14 days');
   });
 
@@ -346,9 +346,8 @@ describe('TreePage', () => {
   });
 
   it('shows a live session on the ticket it holds, with its host', () => {
-    const session = { state: 'alive', ticket: 'COD-10', id: 's1' };
     const c = mountWith([node('COD-10'), node('COD-20')], {
-      session,
+      session: { state: 'alive', ticket: 'COD-10', id: 's1' },
       prepare: (s) => {
         s.data.sessions = [
           {
@@ -362,63 +361,60 @@ describe('TreePage', () => {
         ];
       }
     });
-    const chips = [...c.querySelectorAll('.chip.working')];
-    expect(chips.map(text)).toEqual(['session · mac']);
+    expect(text(badges(c, 'COD-10'))).toContain('session · mac');
+    expect(text(badges(c, 'COD-20'))).not.toContain('session');
   });
 
   it('shows a session that waits, and none for another ticket or an ended one', () => {
     const waits = mountWith([node('COD-10')], {
       session: { state: 'waiting', ticket: 'COD-10' }
     });
-    expect(text(waits.querySelector('.chip.needs-input'))).toBe('session');
+    expect(text(badges(waits, 'COD-10'))).toContain('session');
+    cleanup();
     const other = mountWith([node('COD-10')], {
       session: { state: 'alive', ticket: 'COD-99' }
     });
-    expect(other.querySelector('.chip.working')).toBeNull();
+    expect(text(badges(other, 'COD-10'))).not.toContain('session');
+    cleanup();
     const ended = mountWith([node('COD-10')], {
       session: { state: 'ended', ticket: 'COD-10' }
     });
-    expect(text(ended.querySelector('#tree-row-COD-10'))).not.toContain(
-      'session'
-    );
+    expect(text(badges(ended, 'COD-10'))).not.toContain('session');
   });
 
   it.each([
-    ['conflicts', { conflicting: true }, 'conflicts with main', 'review'],
-    ['failing checks', { ci: 'FAILURE' }, 'checks failure', 'review'],
-    ['open threads', { threads: 2 }, '2 unresolved threads', 'review'],
-    ['all clear', {}, 'mergeable', 'ready']
-  ])('shows the PR watch: %s', (_name, over, words, kind) => {
+    ['conflicts', { conflicting: true }, 'conflicts with main'],
+    ['failing checks', { ci: 'FAILURE' }, 'checks failure'],
+    ['open threads', { threads: 2 }, '2 unresolved threads'],
+    ['all clear', {}, 'mergeable']
+  ])('shows the PR watch: %s', (_name, over, words) => {
     const c = mountWith([node('COD-10', { pr: 42 })], {
       prepare: (s) => watching(s, over)
     });
-    expect(text(c.querySelector(`.chip.${kind}`))).toBe(words);
+    expect(text(badges(c, 'COD-10'))).toContain(words);
   });
 
   it('shows no watch for a ticket without one, or for another PR', () => {
     const none = mountWith([node('COD-20', { pr: 42 })], {
       prepare: (s) => watching(s)
     });
-    expect(none.querySelector('.chip.ready, .chip.review')).toBeNull();
+    expect(text(badges(none, 'COD-20'))).not.toContain('mergeable');
+    cleanup();
     const other = mountWith([node('COD-10', { pr: 43 })], {
       prepare: (s) => watching(s)
     });
-    expect(other.querySelector('.chip.ready, .chip.review')).toBeNull();
+    expect(text(badges(other, 'COD-10'))).not.toContain('mergeable');
   });
 
-  it('shows when the ticket was last updated, and nothing for one the desk lacks', () => {
-    const c = mount([node('COD-1'), node('COD-404')]);
-    expect(text(c)).toContain('updated 28 days ago');
-    expect(c.textContent?.match(/updated /g)).toHaveLength(1);
-  });
-
-  it('lists the three toggles as one group, and calls back on a press', () => {
+  it('shows the filters as one group, and calls back on a press', () => {
     const onFilter = vi.fn();
     const c = mountWith([node('COD-10')], {
       onFilter,
       filter: { closed: false, gaps: true, unqueued: false }
     });
-    const buttons = [...c.querySelectorAll('.filters button')];
+    const buttons = [
+      ...c.querySelectorAll('[data-slot="toggle-group"] button')
+    ];
     expect(buttons.map(text)).toEqual(['Closed', 'Gaps', 'Not queued']);
     expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual([
       'false',
@@ -446,21 +442,23 @@ describe('TreePage', () => {
   });
 
   it('collapses a finished root by default and expands an open one', () => {
-    const kids = [node('COD-11', { state: 'completed' })];
     const c = mount([
-      node('COD-10', { state: 'completed', children: kids }),
+      node('COD-10', {
+        state: 'completed',
+        children: [node('COD-11', { state: 'completed' })]
+      }),
       node('COD-20', { children: [node('COD-21')] })
     ]);
-    const toggle = (id: string) =>
-      c.querySelector(`button[aria-controls="tree-${id}"]`) as HTMLElement;
-    expect(toggle('COD-10').getAttribute('aria-expanded')).toBe('false');
-    expect(toggle('COD-20').getAttribute('aria-expanded')).toBe('true');
-    expect(c.querySelector('#tree-COD-10')?.hasAttribute('hidden')).toBe(true);
-    expect(c.querySelector('#tree-COD-20')?.hasAttribute('hidden')).toBe(false);
+    expect(toggle(c, 'COD-10')?.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle(c, 'COD-20')?.getAttribute('aria-expanded')).toBe('true');
+    // A closed root's children are not drawn
+    expect(c.querySelector('#tree-row-COD-11')).toBeNull();
+    expect(c.querySelector('#tree-row-COD-21')).not.toBeNull();
   });
 
   it('takes the viewer’s choice over the default, and reports a toggle', () => {
     const onOpen = vi.fn();
+    const onSelect = vi.fn();
     const c = mountWith(
       [
         node('COD-10', {
@@ -469,16 +467,16 @@ describe('TreePage', () => {
         }),
         node('COD-20', { children: [node('COD-21')] })
       ],
-      { open: { 'COD-10': true, 'COD-20': false }, onOpen }
+      { open: { 'COD-10': true, 'COD-20': false }, onOpen, onSelect }
     );
-    const toggle = (id: string) =>
-      c.querySelector(`button[aria-controls="tree-${id}"]`) as HTMLElement;
-    expect(toggle('COD-10').getAttribute('aria-expanded')).toBe('true');
-    expect(toggle('COD-20').getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(toggle('COD-20'));
+    expect(toggle(c, 'COD-10')?.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle(c, 'COD-20')?.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle(c, 'COD-20') as HTMLElement);
     expect(onOpen).toHaveBeenLastCalledWith('COD-20', true);
-    fireEvent.click(toggle('COD-10'));
+    fireEvent.click(toggle(c, 'COD-10') as HTMLElement);
     expect(onOpen).toHaveBeenLastCalledWith('COD-10', false);
+    // The chevron does not select the row
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('has no toggle on a root without children', () => {
@@ -487,27 +485,25 @@ describe('TreePage', () => {
     ).toBeNull();
   });
 
-  it('summarises a collapsed root: the child count and its worst chip', () => {
+  it('summarises a collapsed root: the child count and its worst gap', () => {
     const c = mountWith(
       [
         node('COD-10', {
           children: [
-            node('COD-11', {
-              gaps: [{ kind: 'untouched', candidate: true }]
-            }),
+            node('COD-11', { gaps: [{ kind: 'untouched', candidate: true }] }),
             node('COD-12', { gaps: [{ kind: 'stale', candidate: false }] })
           ]
         })
       ],
       { open: { 'COD-10': false } }
     );
-    const row = c.querySelector('li > div') as HTMLElement;
-    expect(text(row)).toContain('2');
-    expect(text(row.querySelector('.chip.conflict'))).toBe('stale');
-    expect(row.querySelector('.chip.held')).toBeNull();
+    const col = badges(c, 'COD-10');
+    expect(text(col)).toContain('2');
+    expect(text(col)).toContain('stale');
+    expect(text(col)).not.toContain('untouched');
   });
 
-  it('shows a candidate gap as a soft chip', () => {
+  it('draws a candidate gap and a real one as separate badges', () => {
     const c = mount([
       node('COD-10', {
         gaps: [
@@ -516,18 +512,25 @@ describe('TreePage', () => {
         ]
       })
     ]);
-    expect(text(c.querySelector('.chip.held'))).toBe('untouched');
-    expect(text(c.querySelector('.chip.conflict'))).toBe('stale');
+    const gaps = [...c.querySelectorAll('[data-gap]')];
+    expect(gaps.map(text)).toEqual(['untouched', 'stale']);
   });
 
   it('lists the roots the filter keeps and says so when it keeps none', () => {
     const done = node('COD-10', { state: 'completed' });
-    const c = mountWith([done], {
-      filter: NO_TREE_FILTER
-    });
-    expect(ids(c)).toEqual([]);
-    expect(text(c)).toContain('No ticket matches the filter.');
-    expect(text(c)).toContain('Done ones for 14 days');
-    expect(ids(mountWith([done], { filter: ALL }))).toEqual(['COD-10']);
+    const none = mountWith([done], { filter: NO_TREE_FILTER });
+    expect(none.querySelector('#tree-row-COD-10')).toBeNull();
+    expect(text(none)).toContain('No ticket matches the filter.');
+    expect(text(none)).toContain('Done ones for 14 days');
+    cleanup();
+    expect(
+      mountWith([done], { filter: ALL }).querySelector('#tree-row-COD-10')
+    ).not.toBeNull();
+  });
+
+  it('hosts the review panel above the list', () => {
+    const c = mountWith([node('COD-10')], { review: <p>the review</p> });
+    expect(text(c)).toContain('the review');
+    expect(mount([node('COD-10')]).textContent).not.toContain('the review');
   });
 });

@@ -48,6 +48,7 @@ import {
   frozenLabel
 } from './components/problems';
 import { QueuePage } from './components/queue-page';
+import { QueueTree } from './components/queue-tree';
 import { ReviewPanel } from './components/review';
 import { SentryPage } from './components/sentry';
 import {
@@ -60,7 +61,6 @@ import { SHEETS, sheetTitle } from './components/sheets';
 import { Shell, type ShellActions } from './components/shell';
 import { TicketPane } from './components/ticket-pane';
 import { Tiles } from './components/tiles';
-import { TreePage } from './components/tree';
 import type { Model } from './model';
 import { notice } from './notice';
 import { press } from './press';
@@ -321,7 +321,7 @@ export const App = () => {
                   )
                 }
                 tree={
-                  <TreePage
+                  <QueueTree
                     m={m}
                     details={state.details}
                     now={now}
@@ -329,8 +329,8 @@ export const App = () => {
                     onFilter={setTreeFilter}
                     open={state.ui.treeOpen}
                     onOpen={setTreeOpen}
-                    onAgent={() => showPage('overview')}
-                    onTicket={(id) => openTicket(id)}
+                    selected={state.ui.queueTicket}
+                    onSelect={selectTicket}
                     findings={findingsByTicket(
                       state.data.reviews,
                       state.data.dismissals
