@@ -45,8 +45,15 @@ describe('README versions compatibility', () => {
 
   it('the top row has the ranges of package.json', () => {
     const { nx, payload, next } = topRow();
+    const nxRanges = Object.entries({
+      ...pkg.dependencies,
+      ...pkg.peerDependencies
+    }).filter(([name]) => name.startsWith('@nx/'));
 
-    expect(nx).toBe(pkg.dependencies['@nx/devkit']);
+    expect(nxRanges.length).toBeGreaterThan(0);
+    for (const [, range] of nxRanges) {
+      expect(nx).toBe(range);
+    }
     expect(payload).toBe(pkg.peerDependencies['payload']);
     expect(next).toBe(pkg.peerDependencies['next']);
   });
