@@ -43,11 +43,11 @@ const PR_ROW =
 const PR_ROW_BLOCKED =
   'pr-row blocked flex min-w-0 flex-col gap-2.5 rounded-[var(--r-tile)] border border-[color:color-mix(in_srgb,var(--block)_40%,var(--line-strong))] bg-[color:var(--raised)] px-4 py-3.5 [&_.id]:mr-0 [&_.id]:shrink-0 [&_.id]:text-[11px]';
 const PR_RANK =
-  'rank min-w-[1.4em] shrink-0 font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--muted)] tabular-nums';
+  'rank min-w-[1.4em] shrink-0 font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--desk-muted)] tabular-nums';
 const PR_TITLE =
   'title min-w-0 overflow-hidden text-[13px] font-normal text-ellipsis whitespace-nowrap text-[color:var(--fg)] [overflow-wrap:anywhere] hover:underline';
 const PR_META =
-  'meta flex flex-wrap items-center gap-2.5 text-[0.78rem] text-[color:var(--muted)] [&_time]:ml-auto [&_time]:font-[family-name:var(--font-mono)] [&_time]:text-[11px] [&_time]:leading-[normal] [&_time]:font-normal';
+  'meta flex flex-wrap items-center gap-2.5 text-[0.78rem] text-[color:var(--desk-muted)] [&_time]:ml-auto [&_time]:font-[family-name:var(--font-mono)] [&_time]:text-[11px] [&_time]:leading-[normal] [&_time]:font-normal';
 
 type BodyProps = { m: Model; state: DeskState; now: Date };
 

@@ -45,7 +45,7 @@ const NO_ACTIVITY =
   'No activity yet. The scheduler publishes it after its next run.';
 
 /** A discarded idea's reason; the spec reads the class */
-const REASON = 'reason text-[0.8rem] text-[color:var(--muted)] italic';
+const REASON = 'reason text-[0.8rem] text-[color:var(--desk-muted)] italic';
 
 /** An actor's pill; the caller adds the colours */
 const TAG =
@@ -54,14 +54,14 @@ const TAG =
 /** The activity table's cells: the Change column wraps, the rest stay on one line; its ticket links show the underline on hover only */
 const ACT_CELL =
   'border-b border-[color:var(--line)] px-1.5 py-[5px] text-left align-baseline [&_a.id]:no-underline [&_a.id:hover]:underline';
-const ACT_TH = `${ACT_CELL} font-semibold text-[color:var(--muted)]`;
+const ACT_TH = `${ACT_CELL} font-semibold text-[color:var(--desk-muted)]`;
 const ACT_TD = `${ACT_CELL} whitespace-nowrap`;
 const ACT_TD_LAST = `${ACT_CELL} w-full [overflow-wrap:anywhere]`;
 
 const Actor = ({ a }: { a: string }) =>
   a === 'agent' ? (
     <span
-      className={`${TAG} bg-[color:var(--accent-soft)] text-[color:var(--accent)]`}
+      className={`${TAG} bg-[color:var(--desk-accent-soft)] text-[color:var(--desk-accent)]`}
     >
       <img
         className="-mt-0.5 mr-1 -ml-1 inline-block size-3.5 flex-none rounded-full"
@@ -77,7 +77,7 @@ const Actor = ({ a }: { a: string }) =>
       {a}
     </span>
   ) : a === 'unknown' ? (
-    <span className="text-[color:var(--muted)]">unknown</span>
+    <span className="text-[color:var(--desk-muted)]">unknown</span>
   ) : (
     a
   );
@@ -122,7 +122,7 @@ export const ActivityBody = ({
       : activity.rows.filter((r) => r.ticket === picked);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[0.85rem] text-[color:var(--muted)]">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[0.85rem] text-[color:var(--desk-muted)]">
         <label>
           Ticket{' '}
           <select
@@ -157,7 +157,7 @@ export const ActivityBody = ({
               {rows.map((r, n) => (
                 <tr key={n}>
                   <td className={ACT_TD}>
-                    <time className="font-[family-name:var(--font-mono)] text-[0.76rem] leading-[normal] text-[color:var(--muted)] tabular-nums">
+                    <time className="font-[family-name:var(--font-mono)] text-[0.76rem] leading-[normal] text-[color:var(--desk-muted)] tabular-nums">
                       {r.when}
                     </time>
                   </td>
@@ -236,7 +236,7 @@ export const ShippedBody = ({
 };
 
 const Legend = () => (
-  <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[0.78rem] text-[color:var(--muted)]">
+  <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[0.78rem] text-[color:var(--desk-muted)]">
     {ROLES.map((r) => (
       <span key={r} className="inline-flex items-center gap-1.5">
         <i
@@ -530,7 +530,7 @@ export const AllBody = ({
           <button
             key={f}
             type="button"
-            className="aria-[pressed=false]:border-[color:var(--line)] aria-[pressed=false]:bg-transparent aria-[pressed=false]:text-[color:var(--muted)]"
+            className="aria-[pressed=false]:border-[color:var(--line)] aria-[pressed=false]:bg-transparent aria-[pressed=false]:text-[color:var(--desk-muted)]"
             aria-pressed={filter === f}
             onClick={() => onFilter(f)}
           >
@@ -635,7 +635,7 @@ export const NoticesBody = ({
                 <tr key={n.id}>
                   <td className={ACT_TD}>
                     <time
-                      className="font-[family-name:var(--font-mono)] text-[0.76rem] leading-[normal] text-[color:var(--muted)] tabular-nums"
+                      className="font-[family-name:var(--font-mono)] text-[0.76rem] leading-[normal] text-[color:var(--desk-muted)] tabular-nums"
                       dateTime={n.at}
                     >
                       {dayTime(Date.parse(n.at), now.getTime())}

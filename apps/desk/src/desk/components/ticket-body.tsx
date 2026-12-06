@@ -24,7 +24,7 @@ import type { SheetProps } from './sheets';
 
 const ROW =
   'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-[0.88rem]';
-const LABEL = 'min-w-[5.5em] text-[0.78rem] text-[color:var(--muted)]';
+const LABEL = 'min-w-[5.5em] text-[0.78rem] text-[color:var(--desk-muted)]';
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className={GROUP}>

@@ -51,7 +51,7 @@ const COLUMNS = [
 const GRID =
   'grid grid-cols-[minmax(150px,1.6fr)_64px_repeat(7,minmax(76px,1fr))] items-center gap-x-3';
 const ROW_BOX =
-  'tn-row w-full min-h-[var(--tap)] cursor-pointer rounded-[var(--r-row)] border border-[color:var(--line)] bg-[color:var(--surface)] px-4 py-2.5 text-left font-[family-name:var(--font-ui)] text-[13px] font-normal hover:border-[color:var(--line-strong)] data-[problem=true]:border-l-[3px] data-[problem=true]:border-l-[color:var(--block)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent)]';
+  'tn-row w-full min-h-[var(--tap)] cursor-pointer rounded-[var(--r-row)] border border-[color:var(--line)] bg-[color:var(--surface)] px-4 py-2.5 text-left font-[family-name:var(--font-ui)] text-[13px] font-normal hover:border-[color:var(--line-strong)] data-[problem=true]:border-l-[3px] data-[problem=true]:border-l-[color:var(--block)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--desk-accent)]';
 const MONO =
   'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal';
 
@@ -104,7 +104,7 @@ const TenantLine = ({
               <StatusChip status={status} />
             </span>
             <span
-              className={`${MONO} min-w-0 truncate text-[color:var(--muted)]`}
+              className={`${MONO} min-w-0 truncate text-[color:var(--desk-muted)]`}
             >
               {compactLine(row, main) ||
                 (shared ? 'host apps and database' : 'no app')}
@@ -185,7 +185,7 @@ const Rows = ({
       />
       {phone ? null : (
         <div
-          className={`${GRID} tn-head px-4 text-[10px] font-medium tracking-[0.1em] text-[color:var(--muted)] uppercase`}
+          className={`${GRID} tn-head px-4 text-[10px] font-medium tracking-[0.1em] text-[color:var(--desk-muted)] uppercase`}
           aria-hidden="true"
         >
           {COLUMNS.map((c) => (
@@ -209,7 +209,7 @@ const Rows = ({
         ))}
       </ul>
       {view.tenants.length ? null : (
-        <p className="text-[0.9rem] text-[color:var(--muted)]">
+        <p className="text-[0.9rem] text-[color:var(--desk-muted)]">
           No tenant is recorded yet.
         </p>
       )}
@@ -275,7 +275,7 @@ export const TenantsPage = ({ data, now, platform }: Props) => {
           <h1
             id="platform-title"
             tabIndex={-1}
-            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]"
+            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--desk-accent)]"
           >
             Platform
           </h1>
@@ -286,12 +286,14 @@ export const TenantsPage = ({ data, now, platform }: Props) => {
         </div>
       </div>
       {view.kind === 'loading' ? (
-        <div className={`${PANEL} text-[0.9rem] text-[color:var(--muted)]`}>
+        <div
+          className={`${PANEL} text-[0.9rem] text-[color:var(--desk-muted)]`}
+        >
           Loading…
         </div>
       ) : view.kind === 'empty' ? (
         <div
-          className={`${PANEL} tn-empty text-[0.9rem] text-[color:var(--muted)]`}
+          className={`${PANEL} tn-empty text-[0.9rem] text-[color:var(--desk-muted)]`}
         >
           {EMPTY_TEXT}
         </div>

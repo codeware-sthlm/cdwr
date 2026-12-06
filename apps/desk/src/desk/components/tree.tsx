@@ -39,7 +39,7 @@ const TOGGLES: readonly (readonly [keyof TreeFilter, string])[] = [
   ['unqueued', 'Not queued']
 ];
 const UNPRESSED =
-  'aria-[pressed=false]:border-[color:var(--line)] aria-[pressed=false]:bg-transparent aria-[pressed=false]:text-[color:var(--muted)]';
+  'aria-[pressed=false]:border-[color:var(--line)] aria-[pressed=false]:bg-transparent aria-[pressed=false]:text-[color:var(--desk-muted)]';
 // One group: the buttons share their borders and only the ends are rounded
 const JOINED =
   'rounded-none first:rounded-l-[var(--r-row)] last:rounded-r-[var(--r-row)] [&:not(:first-child)]:-ml-px focus-visible:relative aria-pressed:relative';
@@ -106,7 +106,7 @@ const Node = ({
         id={`tree-row-${node.ticket}`}
         tabIndex={-1}
         // Show in tree marks the row it focuses until it loses focus; a plain click on a row draws no outline
-        className={`${done ? `${ROW} ${DIM}` : ROW} rounded-[var(--r-row)] outline-none data-shown:outline-2 data-shown:outline-offset-2 data-shown:outline-[color:var(--accent)]`}
+        className={`${done ? `${ROW} ${DIM}` : ROW} rounded-[var(--r-row)] outline-none data-shown:outline-2 data-shown:outline-offset-2 data-shown:outline-[color:var(--desk-accent)]`}
       >
         {node.children.length ? (
           <button
@@ -275,7 +275,7 @@ export const TreePage = ({
           <h1
             id="tree-title"
             tabIndex={-1}
-            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]"
+            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--desk-accent)]"
           >
             Ticket tree
           </h1>

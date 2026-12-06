@@ -17,7 +17,7 @@ const MIN_WIDTH = 240;
 
 // An axis label and the tooltip; only the hit bands take the pointer (the rule in desk.css)
 const AX =
-  'ax fill-[color:var(--muted)] font-[family-name:var(--font-mono)] text-[10px]';
+  'ax fill-[color:var(--desk-muted)] font-[family-name:var(--font-mono)] text-[10px]';
 const TIP =
   'tip pointer-events-none absolute z-[2] rounded-lg border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-1.5 text-[0.78rem] whitespace-nowrap text-[color:var(--fg)] [box-shadow:var(--shadow)] [transform:translate(-50%,calc(-100%_-_8px))] [&_b]:tabular-nums';
 
@@ -210,7 +210,7 @@ const DayChart = ({
               <line
                 className={
                   t === 0
-                    ? 'stroke-[color:var(--muted)] [stroke-width:1] opacity-50'
+                    ? 'stroke-[color:var(--desk-muted)] [stroke-width:1] opacity-50'
                     : 'stroke-[color:var(--line)] [stroke-width:1]'
                 }
                 x1={PAD.l}
@@ -317,7 +317,7 @@ export const ShippedChart = ({
             <>
               <b>{d.items.length}</b> closed · {dayLabel(d.key)}
               {ids ? (
-                <div className="text-[color:var(--muted)]">{ids}</div>
+                <div className="text-[color:var(--desk-muted)]">{ids}</div>
               ) : null}
             </>
           )
@@ -373,7 +373,7 @@ export const SpendChart = ({
             <>
               <b>{usd(d.total, 2)}</b> · {dayLabel(d.key)}
               {ROLES.map((r) => (
-                <div key={r} className="text-[color:var(--muted)]">
+                <div key={r} className="text-[color:var(--desk-muted)]">
                   <i
                     className={`mr-1.5 inline-block size-2 rounded-[2px] ${ROLE_BG[r]}`}
                   ></i>

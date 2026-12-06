@@ -35,10 +35,10 @@ export type ProblemActions = {
 // The phone keeps the short text and drops what carries `wide`
 const WIDE = 'wide max-[600px]:hidden';
 const MONO =
-  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--muted)]';
+  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--desk-muted)]';
 const BTN =
   'p-btn min-h-[var(--tap)] cursor-pointer rounded-[9px] px-4 py-0 text-[13px] disabled:cursor-default disabled:opacity-50';
-const BTN_PLAIN = `${BTN} border border-[color:var(--problem-line)] bg-transparent text-[color:var(--fg)] hover:border-[color:var(--muted)]`;
+const BTN_PLAIN = `${BTN} border border-[color:var(--problem-line)] bg-transparent text-[color:var(--fg)] hover:border-[color:var(--desk-muted)]`;
 const BTN_PRIMARY = `${BTN} primary border-0 bg-[color:var(--block)] font-semibold text-[#2a0d09]`;
 const RAW =
   'overflow-x-auto border border-[#3a2420] bg-[#151110] px-3 py-2.5 font-[family-name:var(--font-mono)] text-[12px] leading-[normal] font-normal text-[#c8c3ba]';
@@ -365,14 +365,18 @@ const AbandonControl = ({
   const c = m.controls;
   if (!c)
     return (
-      <span className={`p-note ${WIDE} text-[12px] text-[color:var(--muted)]`}>
+      <span
+        className={`p-note ${WIDE} text-[12px] text-[color:var(--desk-muted)]`}
+      >
         Check the host first, then mark the run abandoned from the CLI or with a
         control token in Settings.
       </span>
     );
   return (
     <>
-      <span className={`p-note ${WIDE} text-[12px] text-[color:var(--muted)]`}>
+      <span
+        className={`p-note ${WIDE} text-[12px] text-[color:var(--desk-muted)]`}
+      >
         Check the host first.
       </span>{' '}
       <span className="p-ctl flex flex-wrap items-center gap-x-2.5 gap-y-1.5">

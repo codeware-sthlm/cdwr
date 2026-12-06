@@ -46,7 +46,7 @@ type Props = {
   run: () => void;
 };
 
-const MUTED = 'text-[color:var(--muted)]';
+const MUTED = 'text-[color:var(--desk-muted)]';
 const MONO = 'font-[family-name:var(--font-mono)] leading-[normal]';
 
 // Shared with the Agent health view, which draws the same host heads
@@ -127,7 +127,7 @@ const PrsMeter = ({
   return (
     <button
       type="button"
-      className={`cap-meter cap-btn ${tone} ${METER} box-border cursor-pointer rounded-[var(--r-row)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]`}
+      className={`cap-meter cap-btn ${tone} ${METER} box-border cursor-pointer rounded-[var(--r-row)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--desk-accent)]`}
       data-w="limit"
       aria-haspopup="dialog"
       onClick={() => onSheet('limit')}
@@ -388,7 +388,7 @@ const Hosts = ({ m, onView, run }: Pick<Props, 'm' | 'onView' | 'run'>) => (
         host_metrics · live
         <button
           type="button"
-          className="cap-link -my-3 min-h-[var(--tap)] border-0 bg-transparent px-1 py-0 font-[family-name:var(--font-ui)] text-[12px] leading-[normal] font-medium text-[color:var(--accent)]"
+          className="cap-link -my-3 min-h-[var(--tap)] border-0 bg-transparent px-1 py-0 font-[family-name:var(--font-ui)] text-[12px] leading-[normal] font-medium text-[color:var(--desk-accent)]"
           data-view="health"
           onClick={() => onView('health')}
         >

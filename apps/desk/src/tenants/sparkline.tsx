@@ -32,7 +32,7 @@ export const Sparkline = ({
   if (!points) return null;
   return (
     <svg
-      className="tn-spark text-[color:var(--accent)]"
+      className="tn-spark text-[color:var(--desk-accent)]"
       role="img"
       aria-label={label}
       width={W}

@@ -48,7 +48,7 @@ export type GuardActions = Pick<HealthActions, 'agent' | 'step' | 'apply'> & {
   decline: (id: number) => Promise<boolean>;
 };
 
-const MUTED = 'text-[color:var(--muted)]';
+const MUTED = 'text-[color:var(--desk-muted)]';
 const MONO = 'font-[family-name:var(--font-mono)] leading-[normal]';
 const ROW =
   'pf-row flex items-start justify-between gap-4 border-t border-[color:var(--line)] py-3 first:border-t-0 first:pt-0';
@@ -574,7 +574,7 @@ export const GuardPage = ({ m, now, actions, sending, notes }: Props) => {
           <h1
             id="guard-title"
             tabIndex={-1}
-            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]"
+            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--desk-accent)]"
           >
             Guard
           </h1>

@@ -1,84 +1,12 @@
 /* Layout: one screen. A header, then the session and what waits on you as two cards that wrap to one column on a phone; small tiles open the rest as side sheets. Dark only, as the design's boards. */
-/* What stays here is what cannot be a utility on one component: the palette and spacing tokens, the page, and the rules for bare elements. Every component draws itself with utilities, its shared strings in components/*-ui.ts. */
+/* What stays here is what cannot be a utility on one component: the page and the rules for bare elements. The tokens are in styles.css. Every component draws itself with utilities, its shared strings in components/*-ui.ts. */
 :root {
-  /* Surfaces */
-  --bg: #121110;
-  --surface: #1b1917;
-  --raised: #201e1b;
-  --control: #24211d;
-  --sunk: #171513;
-  --line: #2c2925;
-  --line-strong: #38342e;
-  /* Text */
-  --fg: #edeae3;
-  --muted: #a6a299;
-  --faint: #938e84;
-  /* Status */
-  --live: #7fc98f;
-  --attended: #8fb8e8;
-  --ok: #7fc98f;
-  --ok-soft: #17261a;
-  --work: #8fb8e8;
-  --work-soft: #15202b;
-  --wait: #e8a33d;
-  --wait-soft: #2a2212;
-  --wait-card: #241d10;
-  --wait-line: #4a3a16;
-  --wait-dash: #8a6a28;
-  --review: #c99bec;
-  --review-soft: #2f1f3d;
-  --planned: #14b8a6;
-  --planned-soft: #11302d;
-  --block: #f08a7e;
-  --block-soft: #3a1c18;
-  --alert-bg: #3a1714;
-  --alert-line: #6b2a23;
-  --alert-fg: #fbd5cf;
-  --alert-sub: #f0b3aa;
-  --problem-bg: #1f1513;
-  --problem-line: #5a2a24;
-  --unknown-line: #6b6358;
-  --unknown: repeating-linear-gradient(
-    135deg,
-    var(--faint) 0 2px,
-    transparent 2px 4px
-  );
-  --accent: #8fb8e8;
-  --accent-soft: #15202b;
-  --bar: #8fb8e8;
-  /* Spend roles: dataviz categorical slots 1-3, validated dark on #1c1924 */
-  --r-planning: #3987e5;
-  --r-orchestrating: #d95926;
-  --r-implementing: #199e70;
-  /* Radii: card, tile, row, pill */
-  --r-card: 12px;
-  --r-tile: 11px;
-  --r-row: 10px;
-  --r-pill: 999px;
-  /* Spacing: page block and inline padding, section and card gaps; the phone's below */
-  --pad-block: 24px;
-  --pad-inline: 32px;
-  --gap: 22px;
-  --gap-card: 16px;
-  --tap: 44px;
-  --scrim: rgba(12, 11, 10, 0.6);
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-  --font-ui: 'Space Grotesk', 'Avenir Next', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   color-scheme: dark;
 }
-@media (max-width: 600px) {
-  :root {
-    --pad-block: 16px;
-    --pad-inline: 16px;
-    --gap: 12px;
-    --gap-card: 12px;
-  }
-}
 body {
-  background: var(--bg);
-  color: var(--fg);
-  font: 15px/1.45 var(--font-ui);
+  background: var(--background);
+  color: var(--foreground);
+  font: 15px/1.45 var(--font-sans);
 }
 /* The page padding, grown to the phone's safe areas when standalone; the alert band cancels it.
    On #root, not body: a sheet's scroll lock rewrites body's padding with an unlayered rule */
@@ -100,7 +28,7 @@ button {
   cursor: pointer;
 }
 button:hover {
-  border-color: var(--muted);
+  border-color: var(--desk-muted);
 }
 button:disabled {
   opacity: 0.6;
@@ -108,7 +36,7 @@ button:disabled {
 }
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--desk-accent);
   outline-offset: 2px;
 }
 /* Buttons drawn entirely with utilities start from nothing, not from the button rules above: the

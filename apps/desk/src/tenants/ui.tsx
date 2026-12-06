@@ -9,14 +9,14 @@ const CHIP_TONE: Record<Tone, string> = {
   ok: 'bg-[color:var(--ok-soft)] text-[color:var(--ok)]',
   wait: 'bg-[color:var(--wait-soft)] text-[color:var(--wait)]',
   bad: 'bg-[color:var(--block-soft)] text-[color:var(--block)]',
-  muted: 'bg-[color:var(--sunk)] text-[color:var(--muted)]'
+  muted: 'bg-[color:var(--sunk)] text-[color:var(--desk-muted)]'
 };
 
 export const TEXT_TONE: Record<Tone, string> = {
   ok: 'text-[color:var(--ok)]',
   wait: 'text-[color:var(--wait)]',
   bad: 'text-[color:var(--block)]',
-  muted: 'text-[color:var(--muted)]'
+  muted: 'text-[color:var(--desk-muted)]'
 };
 
 /** The dot colour of a status: the pill's worst-status mark */
