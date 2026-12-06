@@ -720,12 +720,15 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       )
     );
 
-  // The table is applied by hand after merge: a missing one reads as null, which the desk does not take for "no deploy"
+  // The table is applied by hand after merge: a missing one reads as null, which the desk does not take for "no deploy".
+  // Production runs only, so preview runs can never crowd an open one out of the newest
   const readDeployRuns = (): Promise<DeployRunRow[] | null> =>
     attempt(async () => {
       const result = await client
         .from('deploy_runs')
         .select('*')
+        .eq('branch', 'main')
+        .eq('event', 'push')
         .order('updated_at', { ascending: false })
         .limit(DEPLOY_RUNS_LIMIT);
       return result.error && MISSING_TABLE.includes(result.error.code ?? '')

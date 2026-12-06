@@ -155,6 +155,48 @@ describe('createSupabase read of builds', () => {
   });
 });
 
+describe('createSupabase readDeployRuns', () => {
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' }
+    });
+
+  const readWith = (runs: Response) => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        urls.push(url);
+        return url.includes('/rest/v1/deploy_runs') ? runs.clone() : reply([]);
+      })
+    );
+    const read = createSupabase({
+      url: 'https://x.supabase.co',
+      anonKey: 'anon'
+    })
+      .readDeployRuns()
+      .finally(() => vi.unstubAllGlobals());
+    return { read, urls };
+  };
+
+  it('asks for production pushes on main only, so preview runs never crowd one out', async () => {
+    const { read, urls } = readWith(reply([]));
+    expect(await read).toEqual([]);
+    const url = urls.find((u) => u.includes('/rest/v1/deploy_runs')) ?? '';
+    expect(url).toContain('branch=eq.main');
+    expect(url).toContain('event=eq.push');
+  });
+
+  it('reads a missing table as null', async () => {
+    const { read } = readWith(
+      reply({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    );
+    expect(await read).toBeNull();
+  });
+});
+
 describe('isPausedRow', () => {
   it.each([
     ['2026-10-28 09:50 · paused', null, true],
