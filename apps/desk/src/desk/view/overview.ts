@@ -1,0 +1,578 @@
+import {
+  BACKUP_STALE_HOURS,
+  type Problem,
+  certPending,
+  connectionsWarnAt,
+  utcClock
+} from '@codeware/shared/util/platform-problems';
+
+import type { ActivityPayload, GithubEventRow } from '../../supabase';
+import type { TenantsView } from '../../tenants/status';
+import { ageText, bytes, elapsed, runTime, span } from '../format';
+import type { Model, PlanWindow } from '../model';
+import type { Detail } from '../state';
+
+import { isTicketId } from './ids';
+import { whereText } from './session';
+import { type WaitRow, waitRows } from './waiting';
+
+// The Overview's data: the four state widgets, the Needs you rows and the Activity rows. Pure; the page draws them.
+
+export type Tone = 'ok' | 'motion' | 'warn' | 'bad' | 'unknown';
+
+/** One of a widget's fixed slots: the same labels in the same order whatever the state; `–` for a value not known */
+export type Fact = { label: string; value: string; tone?: Tone };
+
+/** The one button a widget offers: restart an app, revert it, deploy, or open the page; `target` is the app, or the page */
+export type WidgetAction = {
+  kind: 'restart' | 'revert' | 'deploy' | 'open';
+  label: string;
+  target?: string;
+};
+
+export type StateWidget = {
+  part: 'sites' | 'database' | 'sentry' | 'agent';
+  tone: Tone;
+  headline: string;
+  facts: Fact[];
+  /** When the state began, in ms; null when the source does not say */
+  since: number | null;
+  /** A short line under the facts for a state that is not ok */
+  detail: string | null;
+  action: WidgetAction | null;
+};
+
+/** The Agent widget also carries the two numbers the page draws as bars */
+export type AgentWidget = StateWidget & {
+  part: 'agent';
+  bars: {
+    limit: { used: number; max: number };
+    /** The plan's windows, in percent; null where there is no sample */
+    plan: { kind: PlanWindow['kind']; pct: number | null }[];
+  };
+};
+
+const NONE = '–';
+
+/** A widget with nothing to show: every slot `–` */
+const unknown = (
+  part: StateWidget['part'],
+  labels: readonly string[],
+  headline: string
+): StateWidget => ({
+  part,
+  tone: 'unknown',
+  headline,
+  facts: labels.map((label) => ({ label, value: NONE })),
+  since: null,
+  detail: null,
+  action: null
+});
+
+const ready = (view: TenantsView) =>
+  view.kind === 'ready' && !view.stale ? view : null;
+
+// ---------- In motion ----------
+
+export type Motion = {
+  kind: 'deploy' | 'restart' | 'revert';
+  /** The widget headline for it */
+  label: string;
+  /** When it began, in ms */
+  since: number;
+  pr?: number;
+  app?: string;
+};
+
+/** How long a merged PR counts as deploying while main's checks have not reported */
+export const DEPLOY_WINDOW_MS = 30 * 60 * 1000;
+
+/**
+ * What is happening to the sites now, newest first: an app's restart or rollback still pending, and
+ * the newest PR merged in the last 30 minutes before main's checks have completed since
+ */
+export const inMotion = (
+  m: Pick<Model, 'platformCommands'>,
+  githubEvents: readonly GithubEventRow[] | null,
+  now: Date
+): Motion[] => {
+  const motions: Motion[] = [];
+  for (const [key, state] of m.platformCommands) {
+    if (state.state !== 'pending') continue;
+    // The key is `<kind> <app>`
+    const [verb, app] = [
+      key.slice(0, key.indexOf(' ')),
+      key.slice(key.indexOf(' ') + 1)
+    ];
+    if (verb !== 'restart' && verb !== 'rollback') continue;
+    motions.push({
+      kind: verb === 'restart' ? 'restart' : 'revert',
+      label: `${verb === 'restart' ? 'Restarting' : 'Reverting'} ${app}`,
+      since: state.since ?? now.getTime(),
+      app
+    });
+  }
+  const events = githubEvents ?? [];
+  const checked = Math.max(
+    -Infinity,
+    ...events
+      .filter(
+        (e) => e.subject === 'ref/main' && e.action.startsWith('check_suite:')
+      )
+      .map((e) => Date.parse(e.updated_at))
+  );
+  const merged = events
+    .filter((e) => e.action === 'pull_request:merged' && e.pr !== null)
+    .map((e) => ({ pr: e.pr, at: Date.parse(e.updated_at) }))
+    .filter((e) => now.getTime() - e.at <= DEPLOY_WINDOW_MS && e.at > checked)
+    .sort((a, b) => b.at - a.at)[0];
+  if (merged?.pr != null)
+    motions.push({
+      kind: 'deploy',
+      label: `Deploying PR #${merged.pr}`,
+      since: merged.at,
+      pr: merged.pr
+    });
+  return motions.sort((a, b) => b.since - a.since);
+};
+
+// ---------- Sites ----------
+
+const SITES_LABELS = [
+  'up',
+  'down',
+  'behind main',
+  'gated',
+  'certificates',
+  'in motion'
+] as const;
+
+/** The app a `down` problem is about, from its key `<row>:down:<app>` */
+const downApp = (problem: Problem): string | undefined =>
+  problem.key.split(':')[2];
+
+export const sitesWidget = (
+  view: TenantsView,
+  motions: readonly Motion[],
+  now: Date
+): StateWidget => {
+  const v = ready(view);
+  if (!v) return unknown('sites', SITES_LABELS, 'No data');
+  const live = v.tenants.filter((t) => t.status !== 'off');
+  const down = v.tenants.filter((t) => t.status === 'down');
+  const behind = v.tenants.filter((t) => t.row.apps.some((a) => a.behind));
+  const gated = v.tenants.filter((t) => t.row.apps.some((a) => a.gated));
+  const pending = v.tenants
+    .flatMap((t) => t.row.domains)
+    .filter((d) => certPending(d.certificate)).length;
+  const up = live.length - down.length;
+  const facts: Fact[] = [
+    { label: 'up', value: String(up) },
+    {
+      label: 'down',
+      value: String(down.length),
+      tone: down.length ? 'bad' : undefined
+    },
+    {
+      label: 'behind main',
+      value: String(behind.length),
+      tone: behind.length ? 'warn' : undefined
+    },
+    { label: 'gated', value: String(gated.length) },
+    {
+      label: 'certificates',
+      value: pending ? String(pending) : 'ok',
+      tone: pending ? 'warn' : undefined
+    },
+    {
+      label: 'in motion',
+      value: String(motions.length),
+      tone: motions.length ? 'motion' : undefined
+    }
+  ];
+  const base = { part: 'sites', facts, since: null } as const;
+  const failing = v.problems.find((p) => p.severity === 'down');
+  if (down.length) {
+    const app = failing ? downApp(failing) : undefined;
+    return {
+      ...base,
+      tone: 'bad',
+      headline: `${down[0].row.key} is down`,
+      detail: failing?.evidence[0] ?? null,
+      action: app ? { kind: 'restart', label: 'Restart', target: app } : null
+    };
+  }
+  const motion = motions[0];
+  if (motion)
+    return {
+      ...base,
+      tone: 'motion',
+      headline: motion.label,
+      detail: `${motion.kind === 'deploy' ? `PR #${motion.pr} merged` : 'asked'} · ${elapsed(now.getTime() - motion.since)}`,
+      action: null
+    };
+  const warning = v.problems[0];
+  if (behind.length || warning)
+    return {
+      ...base,
+      tone: 'warn',
+      headline: behind.length
+        ? `${behind[0].row.key} behind main`
+        : (warning?.title ?? ''),
+      detail: warning?.evidence[0] ?? null,
+      action: { kind: 'open', label: 'Open', target: 'sites' }
+    };
+  return {
+    ...base,
+    tone: 'ok',
+    headline: `All ${up} up`,
+    detail: null,
+    action: null
+  };
+};
+
+// ---------- Database ----------
+
+const DATABASE_LABELS = ['sessions', 'disk', 'backup'] as const;
+
+export const databaseWidget = (view: TenantsView, now: Date): StateWidget => {
+  const row = ready(view)?.shared?.row;
+  if (!row?.db) return unknown('database', DATABASE_LABELS, 'No data');
+  const { db, backup } = row;
+  // Connections against the usable limit are what warns, so they show when both are known
+  const sessions =
+    db.connections !== null && db.limit !== null
+      ? `${db.connections}/${db.limit}`
+      : String(db.sessions);
+  const failed = backup?.lastRun?.ok === false;
+  const high =
+    db.connections !== null &&
+    db.limit !== null &&
+    db.connections >= connectionsWarnAt(db.limit);
+  const newestAt = backup?.newestAt ? Date.parse(backup.newestAt) : null;
+  const late =
+    newestAt !== null && (now.getTime() - newestAt) / 36e5 > BACKUP_STALE_HOURS;
+  const lastRun = backup?.lastRun ?? null;
+  const facts: Fact[] = [
+    {
+      label: 'sessions',
+      value: sessions,
+      tone: high ? 'warn' : undefined
+    },
+    {
+      label: 'disk',
+      value: db.sizeBytes === null ? NONE : bytes(db.sizeBytes)
+    },
+    {
+      label: 'backup',
+      value: lastRun
+        ? `${utcClock(lastRun.at)} ${lastRun.ok ? 'ok' : 'failed'}`
+        : NONE,
+      tone: failed ? 'bad' : late ? 'warn' : undefined
+    }
+  ];
+  const base = { part: 'database', facts, action: null } as const;
+  if (failed)
+    return {
+      ...base,
+      tone: 'bad',
+      headline: 'Backup failed',
+      since: lastRun ? Date.parse(lastRun.at) : null,
+      detail: lastRun?.error ?? 'the last backup run failed'
+    };
+  if (high)
+    return {
+      ...base,
+      tone: 'warn',
+      headline: 'Connections high',
+      since: null,
+      detail: `${db.connections} of ${db.limit} connections`
+    };
+  if (late)
+    return {
+      ...base,
+      tone: 'warn',
+      headline: 'Backup late',
+      since: null,
+      detail: `newest dump ${ageText((now.getTime() - (newestAt ?? 0)) / 6e4)}`
+    };
+  return {
+    ...base,
+    tone: 'ok',
+    headline: 'Healthy',
+    since: null,
+    detail: null
+  };
+};
+
+// ---------- Sentry ----------
+
+const SENTRY_LABELS = ['untriaged', 'in the queue', 'last event'] as const;
+
+export const sentryWidget = (
+  m: Pick<Model, 'sentry'>,
+  view: TenantsView,
+  now: Date
+): StateWidget => {
+  const inQueue = String(m.sentry.length);
+  const v = ready(view);
+  if (!v)
+    return {
+      ...unknown('sentry', SENTRY_LABELS, 'No data'),
+      facts: [
+        { label: 'untriaged', value: NONE },
+        { label: 'in the queue', value: inQueue },
+        { label: 'last event', value: NONE }
+      ]
+    };
+  // A fresh issue is untriaged while no open `sentry` ticket carries its short id
+  const triaged = new Set(m.sentry.map((s) => s.shortId));
+  const untriaged = [...v.tenants, ...(v.shared ? [v.shared] : [])]
+    .flatMap((t) => t.row.sentry?.fresh ?? [])
+    .filter((i) => !triaged.has(i.shortId))
+    .map((i) => ({ ...i, at: Date.parse(i.firstSeen) }))
+    .sort((a, b) => b.at - a.at);
+  const newest = untriaged[0] ?? null;
+  const facts: Fact[] = [
+    {
+      label: 'untriaged',
+      value: String(untriaged.length),
+      tone: untriaged.length ? 'warn' : undefined
+    },
+    { label: 'in the queue', value: inQueue },
+    {
+      label: 'last event',
+      value: newest ? ageText((now.getTime() - newest.at) / 6e4) : NONE
+    }
+  ];
+  return untriaged.length
+    ? {
+        part: 'sentry',
+        tone: 'warn',
+        headline: `${untriaged.length} untriaged`,
+        facts,
+        since: untriaged[untriaged.length - 1]?.at ?? null,
+        detail: newest ? `${newest.shortId} · ${newest.title}` : null,
+        action: { kind: 'open', label: 'Open', target: 'sentry' }
+      }
+    : {
+        part: 'sentry',
+        tone: 'ok',
+        headline: 'Nothing new',
+        facts,
+        since: null,
+        detail: null,
+        action: null
+      };
+};
+
+// ---------- Agent ----------
+
+const AGENT_LABELS = ['step', 'host', 'time', 'limit', 'plan'] as const;
+
+const pct = (w: PlanWindow | null): number | null =>
+  w && !w.reset ? Math.round(w.used) : null;
+
+export const agentWidget = (
+  m: Model,
+  details: ReadonlyMap<string, Detail>,
+  now: Date
+): AgentWidget => {
+  const bars: AgentWidget['bars'] = {
+    limit: m.limit,
+    plan: [
+      { kind: 'five_hour', pct: pct(m.plan.five_hour) },
+      { kind: 'seven_day', pct: pct(m.plan.seven_day) }
+    ]
+  };
+  if (!m.runs)
+    return {
+      ...unknown('agent', AGENT_LABELS, 'No data'),
+      part: 'agent',
+      bars
+    };
+  const s = m.session;
+  const ticket = s?.ticket ?? m.next[0]?.ticket ?? null;
+  const working = s?.state === 'alive' || s?.state === 'waiting';
+  const stuck = m.stuck !== null && m.next[0] !== undefined;
+  const paused = m.limits.paused;
+  const full = m.limit.max > 0 && m.limit.used >= m.limit.max;
+  const progress = ticket ? details.get(ticket) : undefined;
+  const run = m.runs.rows.find(
+    (r) => r.finished === null && r.ticket === s?.ticket
+  );
+  const host = whereText(m).split(' on ')[1] ?? m.runs.host;
+  const planText = bars.plan.map((p) => (p.pct === null ? NONE : `${p.pct} %`));
+  const facts: Fact[] = [
+    {
+      label: 'step',
+      value:
+        working && progress && progress.steps > 0
+          ? `step ${Math.min(progress.done + 1, progress.steps)} of ${progress.steps}`
+          : NONE
+    },
+    { label: 'host', value: working ? host : NONE },
+    {
+      label: 'time',
+      value: run ? elapsed(now.getTime() - Date.parse(run.started)) : NONE
+    },
+    {
+      label: 'limit',
+      value: `${m.limit.used}/${m.limit.max}`,
+      tone: full ? 'warn' : undefined
+    },
+    { label: 'plan', value: planText.join(' · ') }
+  ];
+  const headline = stuck
+    ? `Stuck · ${m.next[0]?.ticket}`
+    : working
+      ? `Working${ticket ? ` · ${ticket}` : ''}`
+      : paused
+        ? 'Paused'
+        : 'Idle';
+  return {
+    part: 'agent',
+    tone: stuck ? 'bad' : paused || full ? 'warn' : 'ok',
+    headline,
+    facts,
+    since: run ? Date.parse(run.started) : null,
+    detail: stuck
+      ? `polled for ${span(m.stuck ?? 0)} while work waits`
+      : paused
+        ? 'the queue is paused'
+        : full
+          ? `${m.limit.used} of ${m.limit.max} PRs in flight`
+          : null,
+    action: null,
+    bars
+  };
+};
+
+// ---------- Needs you ----------
+
+export type NeedsKind = Exclude<WaitRow['kind'], 'ready to label'> | 'label';
+
+/** The primary button a row offers; `target` is the ticket for a command the desk sends, else the URL to open */
+export type NeedsAction = {
+  kind: 'merge' | 'approve' | 'answer' | 'label' | 'accept' | 'open';
+  label: string;
+  target: string;
+};
+
+export type NeedsRow = {
+  ticket: string;
+  title: string;
+  /** The line under the title */
+  sub: string;
+  kind: NeedsKind;
+  /** How long it has waited, in ms; null without activity to tell */
+  ageMs: number | null;
+  action: NeedsAction;
+  /** The quiet second button: Open for most rows, Discard for an idea; null when the primary is Open already */
+  secondary: NeedsAction | null;
+  snoozed: boolean;
+};
+
+const NEEDS_KIND: Record<WaitRow['kind'], NeedsKind> = {
+  review: 'review',
+  'hand-offs': 'hand-offs',
+  request: 'request',
+  question: 'question',
+  plan: 'plan',
+  'ready to label': 'label',
+  idea: 'idea',
+  approved: 'approved',
+  gap: 'gap',
+  cleanup: 'cleanup'
+};
+
+const needsAction = (r: WaitRow): NeedsAction => {
+  const open = { kind: 'open', label: 'Open', target: r.url } as const;
+  switch (r.kind) {
+    case 'review':
+      // A PR the watch holds for a missing review or a failing check is opened, not merged
+      return r.pr !== null && r.held === null
+        ? { kind: 'merge', label: 'Merge', target: r.id }
+        : open;
+    case 'plan':
+      return { kind: 'approve', label: 'Approve', target: r.url };
+    case 'question':
+      return { kind: 'answer', label: 'Answer', target: r.url };
+    case 'ready to label':
+      return { kind: 'label', label: 'agent:ready', target: r.id };
+    case 'idea':
+      // Accept sets `agent:ready` on the ticket
+      return { kind: 'accept', label: 'Accept', target: r.id };
+    case 'hand-offs':
+    case 'request':
+    case 'approved':
+    case 'gap':
+    case 'cleanup':
+      return open;
+  }
+};
+
+/** The line under a row's title: its PR and what holds it, its blockers, its wait, its count */
+const needsSub = (r: WaitRow): string =>
+  [
+    r.pr !== null ? `PR #${r.pr}` : '',
+    r.kind === 'review' && r.held !== null ? `held: ${r.held}` : '',
+    r.kind === 'review' && r.approved ? 'approved on GitHub' : '',
+    r.blockers ? `after ${r.blockers}` : '',
+    r.wait,
+    r.kind === 'hand-offs' || r.kind === 'cleanup'
+      ? `${r.count ?? 0} open`
+      : '',
+    r.gap?.what ?? ''
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+/** What waits on you, as the Waiting on you card orders it, with the button each row offers */
+export const needsRows = (
+  m: Model,
+  details: ReadonlyMap<string, Detail>,
+  now: Date
+): NeedsRow[] =>
+  waitRows(m, details, now).map((r) => {
+    const action = needsAction(r);
+    return {
+      ticket: r.id,
+      title: r.title,
+      sub: needsSub(r),
+      kind: NEEDS_KIND[r.kind],
+      ageMs: r.age === null ? null : r.age * 6e4,
+      action,
+      secondary:
+        r.kind === 'idea'
+          ? { kind: 'open', label: 'Discard', target: r.url }
+          : action.kind === 'open'
+            ? null
+            : { kind: 'open', label: 'Open', target: r.url },
+      snoozed: r.snoozed
+    };
+  });
+
+// ---------- Activity ----------
+
+export type ActivityRow = {
+  at: number;
+  who: 'agent' | 'you';
+  ticket: string | null;
+  text: string;
+};
+
+/** The Activity sheet's feed, newest first and cut to `limit`; the agent and the scheduler are `agent`, anyone else is you */
+export const activityRows = (
+  activity: ActivityPayload | null,
+  limit: number
+): ActivityRow[] =>
+  (activity?.rows ?? [])
+    .map((r): ActivityRow => ({
+      at: runTime(r.when),
+      who: r.actor === 'agent' || r.actor === 'scheduler' ? 'agent' : 'you',
+      ticket: isTicketId(r.ticket) ? r.ticket : null,
+      text: r.change.replace(/\*\*/g, '')
+    }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, limit);
