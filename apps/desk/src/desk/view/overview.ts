@@ -1,6 +1,7 @@
 import {
   BACKUP_STALE_HOURS,
   type Problem,
+  type ProblemKind,
   SHARED_KEY,
   certPending,
   connectionsWarnAt,
@@ -149,6 +150,19 @@ const SITES_LABELS = [
   'in motion'
 ] as const;
 
+/** Whether the Sites widget answers for a kind; Sentry and the database have widgets of their own */
+const SITE_KIND: Record<ProblemKind, boolean> = {
+  backup: false,
+  behind: true,
+  cert: true,
+  connections: false,
+  deploy: true,
+  down: true,
+  drift: true,
+  errors: false,
+  'new-issue': false
+};
+
 /** The app a `down` problem is about, from its key `<row>:down:<app>` */
 const downApp = (problem: Problem): string | undefined =>
   problem.key.split(':')[2];
@@ -251,7 +265,7 @@ export const sitesWidget = (
       detail: `${motion.kind === 'deploy' ? `PR #${motion.pr} merged` : 'asked'} · ${elapsed(now.getTime() - motion.since)}`,
       action: null
     };
-  const warning = v.problems[0];
+  const warning = v.problems.find((p) => SITE_KIND[p.kind]);
   if (behind.length || warning)
     return {
       ...base,

@@ -374,6 +374,46 @@ describe('sitesWidget', () => {
   });
 });
 
+describe('sitesWidget leaves other parts to their widgets', () => {
+  it('stays green on a fresh Sentry issue', () => {
+    const v = tenants(
+      tenant('acme', {
+        sentry: sentry({
+          fresh: [freshIssue({ shortId: 'CMS-9', firstSeen: minutesAgo(10) })]
+        })
+      })
+    );
+    expect(
+      v.kind === 'ready' && v.problems.some((p) => p.kind === 'new-issue')
+    ).toBe(true);
+    const w = sitesWidget(v, [], TENANTS_NOW);
+    expect(w.tone).toBe('ok');
+    expect(w.headline).toBe('All 1 up');
+  });
+
+  it('stays green on high connections, which turn Database amber', () => {
+    const base = shared().db;
+    const v = tenants(
+      tenant('acme'),
+      shared({
+        db: {
+          ...(typeof base === 'object' && base !== null && !Array.isArray(base)
+            ? base
+            : {}),
+          connections: 46,
+          limit: 57
+        },
+        backup: backupState(10)
+      })
+    );
+    expect(
+      v.kind === 'ready' && v.problems.some((p) => p.kind === 'connections')
+    ).toBe(true);
+    expect(sitesWidget(v, [], TENANTS_NOW).tone).toBe('ok');
+    expect(databaseWidget(v, TENANTS_NOW).tone).toBe('warn');
+  });
+});
+
 describe('databaseWidget', () => {
   const base = shared().db;
   const db = (over: { [key: string]: Json } = {}): Json => ({
