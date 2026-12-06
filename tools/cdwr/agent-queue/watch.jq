@@ -159,6 +159,23 @@ def drop_replies($handled):
       | map(select(.id | IN($handled[]) | not))
     end;
 
+# The areas (guard_areas) a PR's changed files touch, in guard_areas order; ["other"] when none do.
+# A PR counts in every area it touches, and `other` only stands in when nothing matched.
+def pr_areas($files):
+  hold_matches($files; [ guard_areas[] | .area as $a | .globs[] | { glob: ., reason: $a } ]) as $hits
+  | ([ guard_areas[].area ] | map(select(. as $a | any($hits[]; .reason == $a)))) as $found
+  | if ($found | length) == 0 then ["other"] else $found end;
+
+# The paths a raw pullRequest node changed, or null when GitHub gave only the first page of files
+def pr_files:
+  if .files.pageInfo.hasNextPage == true then null
+  else [ (.files.nodes // [])[] | .path ] end;
+
+# The ids of a raw pullRequest node's review threads that Copilot opened, resolved or not
+def copilot_opened:
+  [ (.reviewThreads.nodes // [])[]
+    | select((.opener.nodes // [])[0].author.login == copilot_login) | .id ];
+
 # One watch step: notices to send, whether to relabel, and the entry to store for the ticket.
 # Leaving the queue by merging is also a removal event (reason "merged"); that is no notice.
 # $in.agentLabel is the ticket's agent label (agent:review when absent or empty). Outside review
@@ -179,6 +196,10 @@ def drop_replies($handled):
 # and $in.reviewNeeded is review_needed: true while those files wait for his approval. $in.reviewApproved
 # is ruleset_gate's approved: a person approved the head on GitHub. $in.reviewWhy is its verdict,
 # so the desk refuses a merge for the same reason before sending it.
+# $in.files is the PR's changed paths (pr_files, null when not known yet) and $in.copilotOpened the
+# ids of the threads Copilot opened (copilot_opened). The step that first knows a merged PR's areas
+# stores them in entry.areas and sends the merge and copilot area events in `area`; later steps keep
+# the areas and send none, so each event goes out once.
 def step:
   . as $in
   | $in.id as $id | $in.pr as $pr
@@ -192,6 +213,9 @@ def step:
   | ($now.state == "merged" and $prev.state != "merged" and $prev.apply == null
      and (($in.apply.items // []) | length) > 0) as $snap
   | ($prev.autoMerge // null) as $am0
+  | (if $prev.areas != null then $prev.areas
+     elif $now.state == "merged" and ($in.files | type) == "array" then pr_areas($in.files)
+     else null end) as $areas
   | ($review and $now.removedAt != null
      and ($prev.removedAt == null or $now.removedAt > $prev.removedAt)
      and ($now.state != "merged" and $now.state != "closed")
@@ -286,11 +310,20 @@ def step:
               + (if $enqueue then { autoMerge: (($am // {}) + { at: $in.at, tries: (($am.tries // 0) + 1), oid: $now.oid })
                                                 | del(.removed, .failed) }
                  elif $am != null then { autoMerge: $am } else {} end)
+              + (if $areas != null then { areas: $areas } else {} end)
               + (if $prev.deploy != null then { deploy: $prev.deploy } else {} end)
               + (if $prev.revert != null then { revert: $prev.revert } else {} end)
               + (if $heldNow then { mergeHeld: ($now.oid // "") }
                  elif $prev.mergeHeld != null then { mergeHeld: $prev.mergeHeld } else {} end)),
-      autoMergeFailed: (if $enqueue then (($am // { tries: 0 }) + { at: $in.at, oid: $now.oid, failed: true }) else null end)
+      autoMergeFailed: (if $enqueue then (($am // { tries: 0 }) + { at: $in.at, oid: $now.oid, failed: true }) else null end),
+      # Area events (the cloud's area_events), once, on the step that first knows the PR's areas
+      area: (if $areas != null and $prev.areas == null
+             then [ { event_id: "merge:\($id):\($pr)", kind: "merge", ticket: $id, pr: $pr, areas: $areas,
+                      detail: { self: (($am0.tries // 0) >= 1 and $am0.held == null) }, at: ($now.mergedAt // $prev.mergedAt // $in.at) } ]
+                  + [ ($in.copilotOpened // [])[]
+                      | { event_id: "copilot:\(.)", kind: "copilot", ticket: $id, pr: $pr, areas: $areas,
+                          detail: { thread: . }, at: ($now.mergedAt // $prev.mergedAt // $in.at) } ]
+             else [] end)
     }
   # The scheduler asks Copilot once per PR, while the ticket is parked on Copilot for this open PR
   # and nobody has asked yet: GitHub's automatic review skips a PR the app opened
