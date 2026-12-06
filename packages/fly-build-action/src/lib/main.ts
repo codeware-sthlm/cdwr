@@ -2,7 +2,11 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as core from '@actions/core';
-import { maskSecretsIn, redactConfig } from '@codeware/shared/util/github';
+import {
+  maskSecretsIn,
+  redactConfig,
+  reportFailure
+} from '@codeware/shared/util/github';
 
 import { flyBuild } from './fly-build';
 import {
@@ -66,7 +70,7 @@ export async function run(): Promise<void> {
     core.setOutput('images-path', imagesFilePath);
   } catch (error) {
     if (error instanceof Error) {
-      core.setFailed(error.message);
+      reportFailure(error.message);
     }
   }
 }
