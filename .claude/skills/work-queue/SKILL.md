@@ -385,7 +385,9 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    config, read through `guard-config.sh`; unread, nothing merges on its own). `review-diff.sh`
    counts the desk's holds when it can read them; an implement run can't, so its Merge line may
    promise a merge the watch then holds. The agent never writes the guard config: a change to it
-   is Håkan's, on the desk. A claimed merge refused for a lasting reason gets one
+   is Håkan's, on the desk. Area levels are proposed only by the scheduler's daily pass
+   (`guard_propose`); a session never writes `guard_areas` or `guard_suggestions`, nor asks for a
+   level change in a ticket. A claimed merge refused for a lasting reason gets one
    `action` notice per head (`held: <why>`), and the PR waits for Håkan as before. A comment by
    Håkan after the PR-ready comment holds the merge for good, `review addressed` or not: once he
    engages, the merge is his. When the merge queue drops an enqueued PR for a cause a session
