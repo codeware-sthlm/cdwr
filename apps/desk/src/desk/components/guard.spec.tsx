@@ -16,7 +16,32 @@ const actions = () => ({
   apply: vi.fn(),
   holdAdd: vi.fn(() => Promise.resolve(true)),
   holdRemove: vi.fn(() => Promise.resolve(true)),
-  area: vi.fn(() => Promise.resolve(true))
+  area: vi.fn(() => Promise.resolve(true)),
+  accept: vi.fn(() => Promise.resolve(true)),
+  decline: vi.fn(() => Promise.resolve(true))
+});
+
+const zero = {
+  merged: 0,
+  self_merged: 0,
+  reverts: 0,
+  health_failed: 0,
+  sentry: 0,
+  drops: 0,
+  copilot: 0,
+  reopened: 0,
+  cancelled: 0
+};
+
+const suggestion = (id: number, over = {}) => ({
+  id,
+  at: '2026-10-29T10:00:00',
+  area: 'cms',
+  level: 'self-merge',
+  evidence: { merged: 12, reverts: 0 },
+  declined_at: null,
+  actor: null,
+  ...over
 });
 
 const desk = (
@@ -243,6 +268,93 @@ describe('GuardPage', () => {
     ).toBe(true);
     expect(c.q('[data-area="cms"] small[role="status"]')?.textContent).toBe(
       'unknown area'
+    );
+  });
+
+  it('shows each area its record, and other only once it has events', () => {
+    const s = desk();
+    if (s.data.guard)
+      s.data.guard.record = [
+        { area: 'cms', ...zero, merged: 5, self_merged: 3, reverts: 1 },
+        { area: 'other', ...zero }
+      ];
+    const c = mount(s);
+    expect(c.q('[data-record="cms"]')?.textContent).toBe(
+      '5 merged (3 on its own) · 1 revert'
+    );
+    expect(c.q('[data-record="desk"]')?.textContent).toBe(
+      'no agent PRs in 30 days'
+    );
+    expect(c.q('[data-area="other"]')).toBeNull();
+
+    if (s.data.guard)
+      s.data.guard.record[1] = { area: 'other', ...zero, drops: 2 };
+    const o = mount(s).q('[data-area="other"]') as HTMLElement;
+    expect(o.textContent).toContain('2 drops');
+    expect(o.querySelector('button')).toBeNull();
+  });
+
+  it('shows no record line before the record is read', () => {
+    const c = mount(desk());
+    expect(c.q('[data-record]')).toBeNull();
+  });
+
+  it('shows an open suggestion with its evidence and sends Accept and Decline', () => {
+    const s = desk();
+    if (s.data.guard) s.data.guard.suggestions = [suggestion(4)];
+    const c = mount(s);
+    const card = c.q('[data-suggestion="4"]') as HTMLElement;
+    expect(card.textContent).toContain('Hold → Self-merge');
+    expect(card.textContent).toContain('merged: 12');
+    expect(card.textContent).toContain('reverts: 0');
+    fireEvent.click(c.q('[data-cmd="guard-suggest-accept"]') as HTMLElement);
+    expect(c.a.accept).toHaveBeenCalledWith({
+      id: 4,
+      area: 'cms',
+      level: 'self-merge'
+    });
+    fireEvent.click(c.q('[data-cmd="guard-suggest-decline"]') as HTMLElement);
+    expect(c.a.decline).toHaveBeenCalledWith(4);
+  });
+
+  it('holds Accept while the area has a request in flight', () => {
+    const s = desk();
+    if (s.data.guard) s.data.guard.suggestions = [suggestion(4)];
+    const c = mount(s, actions(), new Set(['area cms']));
+    expect(
+      c.q<HTMLButtonElement>('[data-cmd="guard-suggest-accept"]')?.disabled
+    ).toBe(true);
+  });
+
+  it('hides a declined suggestion and one accepted after it', () => {
+    const s = desk();
+    if (s.data.guard) {
+      s.data.guard.suggestions = [
+        suggestion(1, { declined_at: '2026-10-29T11:00:00', actor: 'desk' }),
+        suggestion(2, { area: 'cms', level: 'hold', at: '2026-10-29T08:00:00' })
+      ];
+    }
+    const c = mount(s);
+    expect(c.q('[data-suggestion]')).toBeNull();
+    expect(c.q('.guard-suggestions')).toBeNull();
+  });
+
+  it('disables the suggestion buttons without a control token, and shows a refused note', () => {
+    const s = desk({}, false);
+    if (s.data.guard) s.data.guard.suggestions = [suggestion(4)];
+    const c = mount(
+      s,
+      actions(),
+      new Set(),
+      new Map([['suggest-decline 4', 'unknown kind']])
+    );
+    expect(
+      c
+        .all('[data-suggestion="4"] button')
+        .every((b) => (b as HTMLButtonElement).disabled)
+    ).toBe(true);
+    expect(c.q('[data-suggestion="4"] small[role="status"]')?.textContent).toBe(
+      'unknown kind'
     );
   });
 

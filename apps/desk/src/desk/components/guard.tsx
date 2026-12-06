@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import type { GuardSuggestionRow } from '../../supabase';
 import { dayTime, plural } from '../format';
 import type { Model } from '../model';
 import type { GuardArea } from '../types';
@@ -7,14 +8,21 @@ import {
   DEFAULT_LEVEL,
   GUARD_AREAS,
   type GuardLevel,
+  OTHER_AREA,
+  asLevel,
   capabilityView,
   deskHolds,
+  evidenceLines,
   fileHolds,
   globError,
   guardKey,
+  hasEvents,
   kernelHolds,
   levelOf,
-  reasonError
+  openSuggestions,
+  reasonError,
+  recordLine,
+  recordOf
 } from '../view/guard';
 
 import { CAP_SUB } from './capacity';
@@ -31,6 +39,13 @@ export type GuardActions = Pick<HealthActions, 'agent' | 'step' | 'apply'> & {
   holdAdd: (glob: string, reason: string) => Promise<boolean>;
   holdRemove: (glob: string) => Promise<boolean>;
   area: (area: string, level: GuardLevel) => Promise<boolean>;
+  /** Sets the area to the suggested level, as the area's own toggle does */
+  accept: (s: {
+    id: number;
+    area: string;
+    level: GuardLevel;
+  }) => Promise<boolean>;
+  decline: (id: number) => Promise<boolean>;
 };
 
 const MUTED = 'text-[color:var(--muted)]';
@@ -261,26 +276,122 @@ const Holds = ({
 
 // ---------- Areas ----------
 
-const Areas = ({
+const levelLabel = (level: GuardLevel): string =>
+  LEVELS.find((l) => l.key === level)?.label ?? level;
+
+const Suggestion = ({
   m,
+  s,
+  now,
   edit,
   actions
 }: {
   m: Model;
+  s: GuardSuggestionRow;
+  now: Date;
+  edit: Edit;
+  actions: GuardActions;
+}) => {
+  const level = asLevel(s.level);
+  // Accept sets the area, so it shares the area toggle's key
+  const accept = guardKey('area', s.area);
+  const decline = guardKey('suggest-decline', String(s.id));
+  const off =
+    !edit.can || edit.sending.has(accept) || edit.sending.has(decline);
+  return (
+    <div className={ROW} data-suggestion={s.id}>
+      <div className={MAIN}>
+        <span className="flex flex-wrap items-center gap-2">
+          <b>{s.area}</b>
+          <span>
+            {levelLabel(levelOf(m.guardRows?.areas, s.area))} →{' '}
+            {levelLabel(level)}
+          </span>
+          <Chip text="suggested" tone="work" />
+        </span>
+        {evidenceLines(s.evidence).map((line, i) => (
+          <span key={`${i} ${line}`} className={LINE}>
+            {line}
+          </span>
+        ))}
+        {when(s.at, now) ? (
+          <span className={LINE}>the agent · {when(s.at, now)}</span>
+        ) : null}
+        <Note text={edit.notes.get(accept)} />
+        <Note text={edit.notes.get(decline)} />
+      </div>
+      <span className="flex flex-none gap-2">
+        <button
+          type="button"
+          className={`pf-mini ${MINI}`}
+          data-cmd="guard-suggest-accept"
+          aria-label={`Accept ${levelLabel(level)} for ${s.area}`}
+          disabled={off}
+          onClick={() => void actions.accept({ id: s.id, area: s.area, level })}
+        >
+          Accept
+        </button>
+        <button
+          type="button"
+          className={`pf-mini ${MINI}`}
+          data-cmd="guard-suggest-decline"
+          aria-label={`Decline ${levelLabel(level)} for ${s.area}`}
+          disabled={off}
+          onClick={() => void actions.decline(s.id)}
+        >
+          Decline
+        </button>
+      </span>
+    </div>
+  );
+};
+
+const Areas = ({
+  m,
+  now,
+  edit,
+  actions
+}: {
+  m: Model;
+  now: Date;
   edit: Edit;
   actions: GuardActions;
 }) => {
   const areas: readonly GuardArea[] =
     m.guard?.areas ?? GUARD_AREAS.map((area) => ({ area, globs: [] }));
+  const record = m.guardRows?.record;
+  const other = recordOf(record, OTHER_AREA);
+  const suggestions = openSuggestions(
+    m.guardRows?.suggestions,
+    m.guardRows?.areas
+  );
   return (
-    <Section label="AREAS" src="guard_areas">
+    <Section label="AREAS" src="guard_areas + guard_record">
       <p className={LINE}>
         Self-merge lets the agent merge a PR that touches only that area once it
         is green and reviewed. Hold keeps every PR in it for you. Self-merge
         never releases the file&apos;s holds: a PR that matches a kernel or file
         hold still waits, whatever its area is set to. An area with no row
-        defaults to {DEFAULT_LEVEL}.
+        defaults to {DEFAULT_LEVEL}. Each area shows what became of the
+        agent&apos;s work in it over the last 30 days.
       </p>
+      {suggestions.length ? (
+        <div className="guard-suggestions flex flex-col gap-1.5">
+          <h3 className={SUB}>suggested by the agent</h3>
+          <div className="pf-rows flex flex-col">
+            {suggestions.map((s) => (
+              <Suggestion
+                key={s.id}
+                m={m}
+                s={s}
+                now={now}
+                edit={edit}
+                actions={actions}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="pf-rows flex flex-col">
         {areas.map(({ area, globs }) => {
           const level = levelOf(m.guardRows?.areas, area);
@@ -290,6 +401,11 @@ const Areas = ({
               <div className={MAIN}>
                 <b>{area}</b>
                 <Globs globs={globs} />
+                {record?.length ? (
+                  <span className={LINE} data-record={area}>
+                    {recordLine(recordOf(record, area))}
+                  </span>
+                ) : null}
                 <Note text={edit.notes.get(key)} />
               </div>
               <ChoiceGroup
@@ -307,6 +423,19 @@ const Areas = ({
             </div>
           );
         })}
+        {hasEvents(other) ? (
+          <div className={ROW} data-area={OTHER_AREA}>
+            <div className={MAIN}>
+              <b>{OTHER_AREA}</b>
+              <span className={LINE}>
+                a file in none of the areas; it has no level
+              </span>
+              <span className={LINE} data-record={OTHER_AREA}>
+                {recordLine(other)}
+              </span>
+            </div>
+          </div>
+        ) : null}
       </div>
     </Section>
   );
@@ -464,7 +593,7 @@ export const GuardPage = ({ m, now, actions, sending, notes }: Props) => {
       <div className="pf-grid grid grid-cols-[repeat(auto-fit,minmax(min(580px,100%),1fr))] items-start gap-4">
         <Kernel m={m} />
         <Holds m={m} now={now} edit={edit} actions={actions} />
-        <Areas m={m} edit={edit} actions={actions} />
+        <Areas m={m} now={now} edit={edit} actions={actions} />
         <Budgets m={m} actions={actions} />
         <Capabilities m={m} />
         <Held m={m} now={now} />
