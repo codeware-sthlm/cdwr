@@ -6,6 +6,7 @@ import { tenantsView } from '../tenants/status';
 
 import {
   clickSettings,
+  closePane,
   closeSettings,
   focusOpener,
   frame,
@@ -13,20 +14,25 @@ import {
   hasAdapter,
   healthActions,
   hideSheet,
+  loadNote,
   modelAt,
   openTicket,
+  openTicketSheet,
   pauseQueue,
   problemActions,
   refresh,
   reviewNow,
   runNow,
+  selectTicket,
   sendPlatform,
   setSnoozedOpen,
   setTreeFilter,
   setTreeOpen,
   settingsClosed,
   sheetActions,
+  showActivityFor,
   showPage,
+  showQueue,
   showSheet,
   store
 } from './actions';
@@ -41,6 +47,7 @@ import {
   Problems,
   frozenLabel
 } from './components/problems';
+import { QueuePage } from './components/queue-page';
 import { ReviewPanel } from './components/review';
 import { SentryPage } from './components/sentry';
 import {
@@ -51,6 +58,7 @@ import {
 import { Sheet } from './components/sheet';
 import { SHEETS, sheetTitle } from './components/sheets';
 import { Shell, type ShellActions } from './components/shell';
+import { TicketPane } from './components/ticket-pane';
 import { Tiles } from './components/tiles';
 import { TreePage } from './components/tree';
 import type { Model } from './model';
@@ -140,7 +148,8 @@ const shell: ShellActions = {
   onRefresh: refresh,
   onPause: pauseQueue,
   onSheet: (id) => showSheet(id),
-  onTicket: (id) => openTicket(id)
+  onTicket: (id) => openTicket(id),
+  onQueue: (tab) => showQueue(tab, null, 'keep')
 };
 
 /** The page: the shell around the desk or a full-page view, and the sheet frame */
@@ -156,8 +165,14 @@ export const App = () => {
     const onKey = (e: KeyboardEvent) => {
       // An open sheet closes on its own Escape, which marks the event handled
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const back = ESCAPE_TO[store.state.ui.view];
-      if (back) showPage(back);
+      const { view, queueTicket } = store.state.ui;
+      // The pane of a ticket closes first; a pane left over on another page is not Escape's
+      if (PAGE_TARGET[view].surface === 'queue' && queueTicket !== null)
+        closePane();
+      else {
+        const back = ESCAPE_TO[view];
+        if (back) showPage(back);
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -272,35 +287,65 @@ export const App = () => {
                 platform={platform}
               />
             </main>
-          ) : surface === 'tree' ? (
+          ) : surface === 'queue' ? (
             <main
-              id="tree"
-              className="tree-view flex flex-col gap-3 md:gap-4"
-              aria-labelledby="tree-title"
+              id="queue"
+              className="flex flex-col gap-3 md:gap-4"
+              aria-labelledby="queue-title"
             >
-              <TreePage
+              <h1 id="queue-title" tabIndex={-1} className="sr-only">
+                Queue
+              </h1>
+              <QueuePage
                 m={m}
-                details={state.details}
+                state={state}
                 now={now}
-                filter={state.ui.tree}
-                onFilter={setTreeFilter}
-                open={state.ui.treeOpen}
-                onOpen={setTreeOpen}
-                onAgent={() => showPage('overview')}
-                onTicket={(id) => openTicket(id)}
-                findings={findingsByTicket(
-                  state.data.reviews,
-                  state.data.dismissals
-                )}
-                review={
-                  <ReviewPanel
-                    review={state.data.reviews}
+                onTab={(tab) => showQueue(tab, null, false)}
+                onSelect={selectTicket}
+                onPress={press}
+                waits={waits}
+                pane={
+                  state.ui.queueTicket === null ? null : (
+                    <TicketPane
+                      m={m}
+                      state={state}
+                      now={now}
+                      ticket={state.ui.queueTicket}
+                      onClose={closePane}
+                      onNote={loadNote}
+                      waits={waits}
+                      onPress={press}
+                      onActivity={showActivityFor}
+                      onDetails={(id) => openTicketSheet(id)}
+                    />
+                  )
+                }
+                tree={
+                  <TreePage
+                    m={m}
+                    details={state.details}
                     now={now}
-                    can={state.controls.target !== null}
-                    busy={state.controls.reviewing}
-                    note={state.controls.reviewNote}
-                    onReview={reviewNow}
+                    filter={state.ui.tree}
+                    onFilter={setTreeFilter}
+                    open={state.ui.treeOpen}
+                    onOpen={setTreeOpen}
+                    onAgent={() => showPage('overview')}
                     onTicket={(id) => openTicket(id)}
+                    findings={findingsByTicket(
+                      state.data.reviews,
+                      state.data.dismissals
+                    )}
+                    review={
+                      <ReviewPanel
+                        review={state.data.reviews}
+                        now={now}
+                        can={state.controls.target !== null}
+                        busy={state.controls.reviewing}
+                        note={state.controls.reviewNote}
+                        onReview={reviewNow}
+                        onTicket={(id) => openTicket(id)}
+                      />
+                    }
                   />
                 }
               />

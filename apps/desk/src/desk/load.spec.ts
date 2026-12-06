@@ -112,6 +112,57 @@ describe('createLoader', () => {
     loader.stop();
   });
 
+  it('keeps the rows of the plan table in the details', async () => {
+    const { loader, state } = setup(() =>
+      Promise.resolve({
+        ...detail,
+        description:
+          '| Step | Status |\n| - | - |\n| One | Done |\n| Two | Todo |'
+      })
+    );
+    loader.watchAll();
+    await settle();
+    expect(state.details.get('COD-1')?.stepList).toEqual([
+      { text: 'One', mark: 'done' },
+      { text: 'Two', mark: 'next' }
+    ]);
+    loader.stop();
+  });
+
+  it('reads the newest comment the agent wrote on a ticket, and none when it wrote none', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    linear.listComments.mockResolvedValueOnce({
+      comments: [
+        {
+          body: '**Agent: plan**\nFirst',
+          createdAt: '2026-10-01T10:00:00.000Z'
+        },
+        { body: 'A human reply', createdAt: '2026-10-01T11:00:00.000Z' },
+        {
+          body: '**Agent: PR ready**\nLast',
+          createdAt: '2026-10-01T12:00:00.000Z'
+        }
+      ]
+    });
+    await loader.loadNote('COD-1');
+    expect(state.agentNotes.get('COD-1')).toEqual({
+      body: '**Agent: PR ready**\nLast',
+      at: '2026-10-01T12:00:00.000Z'
+    });
+    await loader.loadNote('COD-2');
+    expect(state.agentNotes.get('COD-2')).toBeNull();
+    loader.stop();
+  });
+
+  it('keeps a failed comment read as an error, not as none', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    linear.listComments.mockRejectedValueOnce(new Error('boom'));
+    await loader.loadNote('COD-1');
+    expect(state.agentNotes.has('COD-1')).toBe(false);
+    expect(state.errors.has('note:COD-1')).toBe(true);
+    loader.stop();
+  });
+
   it('reads a sentry ticket without an Agent label, and its report', async () => {
     const { loader, state, linear } = setup(
       () =>
@@ -300,6 +351,44 @@ describe('createLoader', () => {
     state.errors.set('other', failure);
     await loader.refresh();
     expect([...state.errors.keys()]).toEqual(['other']);
+    loader.stop();
+  });
+});
+
+describe('createLoader refresh and notes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('refresh drops the note errors and the cached notes, and reads the open pane again', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    loader.watchAll();
+    await settle();
+    state.errors.set('note:COD-1', { code: 'network', message: 'x' });
+    state.agentNotes.set('COD-1', null);
+    state.agentNotes.set('COD-2', null);
+    state.ui.queueTicket = 'COD-1';
+    linear.listComments.mockClear();
+    await loader.refresh();
+    await settle();
+    expect(state.errors.has('note:COD-1')).toBe(false);
+    expect(state.agentNotes.has('COD-2')).toBe(false);
+    expect(linear.listComments).toHaveBeenCalledTimes(1);
+    expect(state.agentNotes.get('COD-1')).toBeNull();
+    loader.stop();
+  });
+
+  it('refresh leaves the notes unread without an open pane', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    state.agentNotes.set('COD-2', null);
+    linear.listComments.mockClear();
+    await loader.refresh();
+    expect(state.agentNotes.size).toBe(0);
+    expect(linear.listComments).not.toHaveBeenCalled();
     loader.stop();
   });
 });

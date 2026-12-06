@@ -53,6 +53,9 @@ export const CONFIRM_MS = 4000; // a confirmation button waits this long for its
 
 /** The header search field's id, which the Ticket sheet's focus falls back to */
 export const SEARCH_ID = 'search';
+
+/** The id of a ticket pane's heading, which takes focus when the pane replaces the table */
+export const PANE_TITLE = 'pane-title';
 export const PLAN_STALE_MIN = 60; // a plan sample older than this is shown with its age (it ages while no interactive session runs)
 export const PLAN_WARN_PCT = 100; // a window projected to reach this share by its reset is a warning
 export const PLAN_PROJECT_AFTER = 0.1; // the share of a window that must have passed at the sample before a projection counts

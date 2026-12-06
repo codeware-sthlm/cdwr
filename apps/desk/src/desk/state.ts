@@ -29,18 +29,23 @@ import type {
 import { STATES } from './constants';
 import type { ApplyItem } from './parsers';
 import type {
+  AgentNote,
   Idea,
   NoticeLevel,
   NotifyLevel,
   PlanProgress,
+  PlanStep,
   ReviewRecord,
   SentryReport
 } from './types';
 import type { MuteChoice } from './view/controls';
+import { canonicalId, isTicketId } from './view/ids';
 
 /** What the page keeps of a ticket's description and relations */
 export type Detail = PlanProgress & {
   idea: Idea | null;
+  /** The rows of the plan's Status table, each with how far it is; absent for a detail read before they were kept */
+  stepList?: PlanStep[];
   /** The triage-sentry report of a `sentry` ticket; null when the description carries none */
   sentry: SentryReport | null;
   blockedBy: string[];
@@ -140,15 +145,15 @@ export type View = (typeof PAGES)[number] | 'health' | 'tree';
 
 /** What draws a page; Overview and Sentry have no page of their own until the shell does */
 export type Surface =
-  'overview' | 'agent' | 'platform' | 'sentry' | 'health' | 'tree' | 'guard';
+  'overview' | 'agent' | 'platform' | 'sentry' | 'health' | 'queue' | 'guard';
 
 /** A page draws a surface, and may open a sheet over it */
 export type PageTarget = { surface: Surface; sheet: SheetId | null };
 
 export const PAGE_TARGET: Record<View, PageTarget> = {
   overview: { surface: 'overview', sheet: null },
-  needs: { surface: 'overview', sheet: 'before' },
-  queue: { surface: 'tree', sheet: null },
+  needs: { surface: 'queue', sheet: null },
+  queue: { surface: 'queue', sheet: null },
   sites: { surface: 'platform', sheet: null },
   agent: { surface: 'agent', sheet: null },
   database: { surface: 'platform', sheet: null },
@@ -156,7 +161,7 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   guard: { surface: 'guard', sheet: null },
   activity: { surface: 'overview', sheet: 'activity' },
   health: { surface: 'health', sheet: null },
-  tree: { surface: 'tree', sheet: null }
+  tree: { surface: 'queue', sheet: null }
 };
 
 /** Whether a view draws the desk's cards, where the problems and the header's pills are */
@@ -199,6 +204,63 @@ export const viewOf = (value: unknown): View | null => {
         : value === 'guard'
           ? 'guard'
           : null;
+};
+
+/** The Queue page's tabs, in order */
+export const QUEUE_TABS = [
+  'needs',
+  'next',
+  'flight',
+  'handoffs',
+  'all',
+  'tree',
+  'ideas'
+] as const;
+
+export type QueueTab = (typeof QUEUE_TABS)[number];
+
+export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
+  needs: 'Needs you',
+  next: 'Up next',
+  flight: 'In flight',
+  handoffs: 'Hand-offs',
+  all: 'All open',
+  tree: 'Tree',
+  ideas: 'Suggestions'
+};
+
+export const isQueueTab = (value: unknown): value is QueueTab =>
+  QUEUE_TABS.some((tab) => tab === value);
+
+/** A tab and the ticket whose pane is open on it */
+export type QueueTarget = { tab: QueueTab; ticket: string | null };
+
+/** The view that shows a tab: Needs you has its own sidebar row, every other tab is Queue */
+export const viewOfQueue = (tab: QueueTab): View =>
+  tab === 'needs' ? 'needs' : 'queue';
+
+/** The URL hash of a tab, without the `#`: `/needs` and `/queue` for the two defaults, else `/queue/<tab>`, and `/queue/<tab>/<COD-n>` with a pane */
+export const hashOfQueue = ({ tab, ticket }: QueueTarget): string =>
+  ticket
+    ? `/queue/${tab}/${ticket}`
+    : tab === 'needs'
+      ? '/needs'
+      : tab === 'all'
+        ? '/queue'
+        : `/queue/${tab}`;
+
+/** The tab and pane a URL hash names: the hashes `hashOfQueue` writes, and the older `tree`; null for anything else */
+export const queueOf = (value: unknown): QueueTarget | null => {
+  if (typeof value !== 'string') return null;
+  if (value === 'tree') return { tab: 'tree', ticket: null };
+  if (value === '/needs') return { tab: 'needs', ticket: null };
+  if (value === '/queue') return { tab: 'all', ticket: null };
+  const [, root, tab, raw, ...rest] = value.split('/');
+  if (value[0] !== '/' || root !== 'queue' || !isQueueTab(tab)) return null;
+  if (rest.length) return null;
+  const ticket =
+    raw === undefined ? null : isTicketId(raw) ? raw : canonicalId(raw);
+  return { tab, ticket };
 };
 
 /** A current sheet id, or the sheet an old id moved to; null for anything else */
@@ -281,6 +343,10 @@ export type DeskUi = {
   ticket: string | null;
   /** The view on show */
   view: View;
+  /** The Queue page's tab; Needs you when the view is `needs` */
+  queueTab: QueueTab;
+  /** The ticket whose pane the Queue page shows; null with none open */
+  queueTicket: string | null;
   /** The Snoozed fold is open, kept so a render doesn't close it */
   snoozedOpen: boolean;
 };
@@ -354,6 +420,8 @@ export type DeskState = {
   liveHandoffs: Map<string, string[]>;
   /** Ticket id -> the apply list items read from the same comment */
   liveApply: Map<string, ApplyItem[]>;
+  /** Ticket id -> the newest comment the agent wrote on it, read when its pane opens; null when it wrote none */
+  agentNotes: Map<string, AgentNote | null>;
   /** Idea id -> the discard word: the cancelled ticket's last comment */
   ideaReasons: Map<string, string>;
   /** Source -> its latest error */
@@ -400,6 +468,7 @@ export const createState = (): DeskState => ({
   details: new Map(),
   liveHandoffs: new Map(),
   liveApply: new Map(),
+  agentNotes: new Map(),
   ideaReasons: new Map(),
   errors: new Map(),
   ui: {
@@ -411,6 +480,8 @@ export const createState = (): DeskState => ({
     openSheet: null,
     ticket: null,
     view: 'overview',
+    queueTab: 'all',
+    queueTicket: null,
     snoozedOpen: false
   },
   controls: emptyControls(null)

@@ -219,6 +219,8 @@ const secondItem = (
   };
 };
 
+const EMPHASIS: readonly NeedsAction['kind'][] = ['merge', 'approve', 'accept'];
+
 /**
  * A row's primary button, the menu behind its ⋯ and a note on what a menu item was refused: the PR,
  * the ticket, a Copilot review, Discard for an idea, and Snooze last. A second Open that opens what
@@ -229,7 +231,12 @@ export const rowButtons = (
   state: DeskState,
   row: NeedsRow,
   now: number
-): { primary: RowButton; menu: MenuItem[]; note: string } => {
+): {
+  primary: RowButton;
+  emphasis: boolean;
+  menu: MenuItem[];
+  note: string;
+} => {
   const primary = buttonOf(m, state, row, row.action, now);
   const second = row.secondary
     ? buttonOf(m, state, row, row.secondary, now)
@@ -261,6 +268,8 @@ export const rowButtons = (
     .join(' · ');
   return {
     primary,
+    // The button that settles the row is drawn filled
+    emphasis: EMPHASIS.includes(row.action.kind),
     menu: menu.filter((i): i is MenuItem => i !== null),
     note
   };

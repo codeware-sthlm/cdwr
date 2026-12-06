@@ -2,6 +2,9 @@ import type { DataFailure } from '../data';
 
 import { RETRACT } from './constants';
 
+/** The prefix of an error key whose failure the pane shows */
+const PANE_ERROR = 'note:';
+
 // The banner under the header: what is wrong with the sources, or that settings are missing
 
 export type Notice =
@@ -70,17 +73,17 @@ export const errorCopy = (e: DataFailure, key: string): string => {
 
 /** `connected` is whether the data adapter has been started with settings */
 export const notice = (
-  errors: ReadonlyMap<string, DataFailure>,
+  allErrors: ReadonlyMap<string, DataFailure>,
   connected: boolean
 ): Notice => {
   if (!connected)
     return { hidden: false, severe: false, text: 'Waiting for settings.' };
-  if (!errors.size) return { hidden: true };
+  // A failed note read is the pane's to show, not the page's
+  const errors = [...allErrors].filter(([key]) => !key.startsWith(PANE_ERROR));
+  if (!errors.length) return { hidden: true };
   return {
     hidden: false,
-    severe: [...errors.values()].some((e) => RETRACT.includes(e.code)),
-    text: [...new Set([...errors].map(([key, e]) => errorCopy(e, key)))].join(
-      ' '
-    )
+    severe: errors.some(([, e]) => RETRACT.includes(e.code)),
+    text: [...new Set(errors.map(([key, e]) => errorCopy(e, key)))].join(' ')
   };
 };

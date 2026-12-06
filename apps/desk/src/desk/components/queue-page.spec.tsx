@@ -1,0 +1,270 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { model } from '../model';
+import type { DeskState, QueueTab } from '../state';
+import { NOW, filled, waitsOf } from '../view/fixtures';
+
+import { stubDom } from './dom-stubs';
+import { QueuePage } from './queue-page';
+
+beforeEach(() => stubDom());
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const WATCH = {
+  'COD-3': {
+    pr: 7,
+    state: 'open',
+    threads: 0,
+    conflicting: false,
+    mergeable: 'MERGEABLE',
+    ci: 'SUCCESS',
+    copilot: 'none'
+  }
+};
+
+/** The filled desk with COD-3's PR watched by `nuc` and the controls on */
+const desk = (tab: QueueTab = 'all', ticket: string | null = null) => {
+  const s = filled();
+  if (s.data.runs)
+    s.data.runs = {
+      ...s.data.runs,
+      watches: [{ host: 'nuc', at: NOW.toISOString(), watch: WATCH }]
+    };
+  s.controls.target = {
+    supabaseUrl: 'https://x.supabase.co',
+    controlToken: 't'
+  };
+  s.ui.queueTab = tab;
+  s.ui.queueTicket = ticket;
+  return s;
+};
+
+const mount = (s: DeskState, pane: boolean | null = null) => {
+  const on = {
+    onTab: vi.fn(),
+    onSelect: vi.fn(),
+    onPress: vi.fn()
+  };
+  const utils = render(
+    <QueuePage
+      m={model(s, NOW)}
+      state={s}
+      now={NOW}
+      {...on}
+      waits={waitsOf(s)}
+      tree={<p>the tree</p>}
+      pane={pane ? <aside aria-label="Pane">pane</aside> : null}
+    />
+  );
+  return { ...utils, ...on };
+};
+
+const rowOf = (c: HTMLElement, ticket: string) =>
+  c.querySelector<HTMLElement>(`tr[data-ticket="${ticket}"]`);
+
+describe('QueuePage tabs', () => {
+  it('has a tab per view, with the counts, and the current one selected', () => {
+    mount(desk('next'));
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('data-tab'))).toEqual([
+      'needs',
+      'next',
+      'flight',
+      'handoffs',
+      'all',
+      'tree',
+      'ideas'
+    ]);
+    expect(
+      tabs.find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
+    ).toContain('Up next');
+    expect(screen.getByRole('tab', { name: /All open/ }).textContent).toContain(
+      '4'
+    );
+    // The tree has no count
+    expect(screen.getByRole('tab', { name: 'Tree' }).textContent).toBe('Tree');
+  });
+
+  it('asks for the tab that was pressed', () => {
+    const { onTab } = mount(desk('all'));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /In flight/ }), {
+      button: 0
+    });
+    expect(onTab).toHaveBeenCalledWith('flight');
+  });
+
+  it('draws the tree on its tab and no table', () => {
+    const { container } = mount(desk('tree'));
+    expect(screen.getByText('the tree')).not.toBeNull();
+    expect(container.querySelector('table')).toBeNull();
+  });
+});
+
+describe('QueuePage table', () => {
+  it('lists the tickets of the tab, the ticket, title, status, PR, host and age', () => {
+    const { container } = mount(desk('flight'));
+    const cells = [...(rowOf(container, 'COD-3')?.cells ?? [])].map(
+      (c) => c.textContent
+    );
+    expect(cells).toEqual([
+      'COD-3',
+      'Title of COD-3',
+      'queued',
+      '#7',
+      'nuc',
+      '28 d'
+    ]);
+    expect(
+      [...container.querySelectorAll('thead th')].map((h) => h.textContent)
+    ).toEqual(['Ticket', 'Title', 'Status', 'PR', 'Host', 'Age']);
+  });
+
+  it('selects a row on a click and on Enter, and marks the selected one', () => {
+    const { container, onSelect } = mount(desk('all', 'COD-2'));
+    fireEvent.click(rowOf(container, 'COD-1') as HTMLElement);
+    expect(onSelect).toHaveBeenLastCalledWith('COD-1');
+    fireEvent.keyDown(rowOf(container, 'COD-3') as HTMLElement, {
+      key: 'Enter'
+    });
+    expect(onSelect).toHaveBeenLastCalledWith('COD-3');
+    expect(rowOf(container, 'COD-2')?.getAttribute('data-state')).toBe(
+      'selected'
+    );
+    expect(rowOf(container, 'COD-1')?.hasAttribute('data-state')).toBe(false);
+  });
+
+  it('filters by title or id, by status and by host', () => {
+    const { container } = mount(desk('all'));
+    const shown = () =>
+      [...container.querySelectorAll('tbody tr')].map((r) =>
+        r.getAttribute('data-ticket')
+      );
+    expect(shown()).toEqual(['COD-1', 'COD-2', 'COD-3', 'COD-4']);
+    fireEvent.change(screen.getByLabelText('Filter by title or id'), {
+      target: { value: 'cod-3' }
+    });
+    expect(shown()).toEqual(['COD-3']);
+    fireEvent.change(screen.getByLabelText('Filter by title or id'), {
+      target: { value: 'nothing like it' }
+    });
+    expect(screen.getByText('No ticket matches the filter')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the filter' }));
+    expect(shown()).toHaveLength(4);
+  });
+
+  it('picks a host and a status from the selects', () => {
+    const { container } = mount(desk('all'));
+    const shown = () =>
+      [...container.querySelectorAll('tbody tr')].map((r) =>
+        r.getAttribute('data-ticket')
+      );
+    const pick = (label: string, option: string) => {
+      fireEvent.keyDown(screen.getByRole('combobox', { name: label }), {
+        key: 'Enter'
+      });
+      fireEvent.click(screen.getByRole('option', { name: option }));
+    };
+    pick('Host', 'nuc');
+    expect(shown()).toEqual(['COD-3']);
+    pick('Host', 'Host: any');
+    pick('Status', 'Todo');
+    expect(shown()).toHaveLength(4);
+  });
+
+  it.each([
+    ['needs', 'Nothing waits on you'],
+    ['flight', 'No open pull request'],
+    ['handoffs', 'No hand-off left']
+  ] as const)('says so on the %s tab with nothing in it', (tab, text) => {
+    const s = desk(tab);
+    s.data.runs = s.data.runs && {
+      ...s.data.runs,
+      qv: s.data.runs.qv && {
+        ...s.data.runs.qv,
+        table: { before: [], label: [], after: [] }
+      }
+    };
+    s.data.ideas = [];
+    mount(s);
+    expect(screen.getByText(text)).not.toBeNull();
+  });
+
+  it('waits for the queue view before it says anything', () => {
+    const s = desk('next');
+    s.data.runs = null;
+    mount(s);
+    expect(screen.getByText('Loading…')).not.toBeNull();
+  });
+});
+
+describe('QueuePage Needs you', () => {
+  it('shows each row’s button and its menu, and presses them without selecting the row', () => {
+    const { container, onPress, onSelect } = mount(desk('needs'));
+    const row = rowOf(container, 'COD-3') as HTMLElement;
+    expect(row.textContent).toContain('Review');
+    fireEvent.click(within(row).getByRole('button', { name: 'Merge' }));
+    expect(onPress).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'merge', ticket: 'COD-3', pr: 7 })
+    );
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(
+      within(row).getByRole('button', { name: 'More actions for COD-3' })
+    ).not.toBeNull();
+  });
+
+  it('has an actions column only on this tab', () => {
+    const { container } = mount(desk('needs'));
+    expect(container.querySelectorAll('thead th')).toHaveLength(7);
+  });
+});
+
+describe('QueuePage loading', () => {
+  it('loads the Suggestions tab from the ideas, not from the open tickets', () => {
+    const s = desk('ideas');
+    s.data.ideas = null;
+    mount(s);
+    expect(screen.getByText('Loading…')).not.toBeNull();
+    cleanup();
+    s.data.ideas = [];
+    s.data.buckets.clear();
+    mount(s);
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.getByText('No suggestion')).not.toBeNull();
+  });
+});
+
+describe('QueuePage rows', () => {
+  it('gives each row a stable id for focus to return to', () => {
+    const { container } = mount(desk('all'));
+    expect(rowOf(container, 'COD-1')?.id).toBe('queue-row-COD-1');
+  });
+});
+
+describe('QueuePage pane', () => {
+  it('draws the pane beside the table, and keeps the table off a narrow screen', () => {
+    const { container } = mount(desk('all', 'COD-1'), true);
+    expect(screen.getByLabelText('Pane')).not.toBeNull();
+    expect(
+      container
+        .querySelector('[data-slot="tabs"]')
+        ?.parentElement?.className.includes('max-xl:hidden')
+    ).toBe(true);
+  });
+
+  it('draws no pane without a selection', () => {
+    mount(desk('all', null), true);
+    expect(screen.queryByLabelText('Pane')).toBeNull();
+  });
+});

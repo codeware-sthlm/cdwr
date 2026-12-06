@@ -8,6 +8,7 @@ import type {
   UsageHourRow,
   UsagePayload
 } from '../../supabase';
+import { model } from '../model';
 import { type DeskState, createState } from '../state';
 import type {
   QueueGap,
@@ -19,6 +20,7 @@ import type {
 } from '../types';
 
 import { ACTIVITY_MAX } from './ticket';
+import { type WaitRow, waitRows } from './waiting';
 
 /** A review of two findings (COD-2 blocks, COD-3 is a note), an action, a stale ticket and a suggestion, run 30 minutes before NOW */
 export const reviewRecord = (
@@ -651,3 +653,9 @@ export const githubEvent = (
   action,
   updated_at: new Date(now.getTime() - ago * 6e4).toISOString()
 });
+
+/** The wait rows of a state, as the app works them out once a render */
+export const waitsOf = (s: DeskState, now: Date = NOW): WaitRow[] => {
+  const m = model(s, now);
+  return m.runs ? waitRows(m, s.details, now) : [];
+};

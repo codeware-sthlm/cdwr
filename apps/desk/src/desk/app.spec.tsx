@@ -9,14 +9,20 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Adapter } from '../data';
+
 import {
+  closePane,
   hideSheet,
   openStartHash,
   openTicket,
+  openTicketSheet,
   setSettingsOpener,
   sheetActions,
   showPage,
+  showQueue,
   showSheet,
+  start,
   store
 } from './actions';
 import { App } from './app';
@@ -33,10 +39,26 @@ import {
   view
 } from './view/fixtures';
 
+const note = vi.hoisted(() => ({ loadNote: vi.fn() }));
+
+// The loader's reads are not this file's to make; its calls are
+vi.mock('./load', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./load')>()),
+  createLoader: () => ({
+    watchAll: vi.fn(),
+    refresh: vi.fn(),
+    stop: vi.fn(),
+    loadNote: note.loadNote
+  })
+}));
+
 beforeEach(() => {
+  note.loadNote.mockClear();
   // jsdom has no matchMedia, ResizeObserver or scrollIntoView: the sheet, the sidebar and the search read them
   stubDom();
   store.state.ui.view = 'overview';
+  store.state.ui.queueTab = 'all';
+  store.state.ui.queueTicket = null;
   store.state.ui.openSheet = null;
   store.state.ui.ticket = null;
   window.history.replaceState(null, '', '/');
@@ -97,7 +119,7 @@ describe('App', () => {
     expect(container.querySelector('main#platform')).not.toBeNull();
   });
 
-  it('opens the Needs you page on its sidebar row, with the Waiting sheet over the Overview', () => {
+  it('opens the Needs you page on its sidebar row, on the Queue page and its Needs you tab', () => {
     const { container } = render(<App />);
     act(() => {
       fireEvent.click(
@@ -105,14 +127,18 @@ describe('App', () => {
       );
     });
     expect(store.state.ui.view).toBe('needs');
-    expect(store.state.ui.openSheet).toBe('before');
-    expect(container.querySelector('main#overview')).not.toBeNull();
+    expect(store.state.ui.queueTab).toBe('needs');
+    expect(store.state.ui.openSheet).toBeNull();
+    expect(window.location.hash).toBe('#/needs');
+    expect(container.querySelector('main#queue')).not.toBeNull();
+    expect(
+      container
+        .querySelector('[data-view][aria-current="page"]')
+        ?.getAttribute('data-view')
+    ).toBe('needs');
   });
 
-  it.each([
-    ['needs', 'before'],
-    ['activity', 'activity']
-  ] as const)(
+  it.each([['activity', 'activity']] as const)(
     'goes back to the Overview when the %s sheet closes, and focuses the row that opened it',
     async (page, sheet) => {
       const { container } = render(<App />);
@@ -211,10 +237,10 @@ describe('App', () => {
 
   it('opens the page named by #/<page>, with the sheet of a page that opens one', () => {
     const cases = [
-      ['#/queue', 'queue', null, 'main#tree'],
+      ['#/queue', 'queue', null, 'main#queue'],
       ['#/database', 'database', null, 'main#platform'],
       ['#/guard', 'guard', null, 'main#guard'],
-      ['#/needs', 'needs', 'before', 'main#overview'],
+      ['#/needs', 'needs', null, 'main#queue'],
       ['#/activity', 'activity', 'activity', 'main#overview'],
       ['#/sentry', 'sentry', null, 'main#sentry'],
       ['#/agent', 'agent', null, '#cards']
@@ -232,6 +258,51 @@ describe('App', () => {
       });
       cleanup();
     }
+  });
+
+  it.each([
+    ['#/queue', 'queue', 'all', null, '#/queue'],
+    ['#/queue/next', 'queue', 'next', null, '#/queue/next'],
+    ['#/queue/needs', 'needs', 'needs', null, '#/needs'],
+    [
+      '#/queue/flight/COD-3',
+      'queue',
+      'flight',
+      'COD-3',
+      '#/queue/flight/COD-3'
+    ],
+    ['#/queue/needs/COD-3', 'needs', 'needs', 'COD-3', '#/queue/needs/COD-3'],
+    [
+      '#/queue/ideas/cod-50',
+      'queue',
+      'ideas',
+      'COD-50',
+      '#/queue/ideas/COD-50'
+    ],
+    ['#tree', 'queue', 'tree', null, '#/queue/tree'],
+    ['#ticket/COD-1', 'queue', 'all', 'COD-1', '#/queue/all/COD-1'],
+    ['#ticket/cod-12', 'queue', 'all', 'COD-12', '#/queue/all/COD-12']
+  ] as const)(
+    'opens %s on the %s view, tab %s and pane %s, and writes %s',
+    (hash, view, tab, ticket, written) => {
+      window.history.replaceState(null, '', '/' + hash);
+      const { container } = render(<App />);
+      act(() => openStartHash());
+      expect(store.state.ui.view).toBe(view);
+      expect(store.state.ui.queueTab).toBe(tab);
+      expect(store.state.ui.queueTicket).toBe(ticket);
+      expect(store.state.ui.openSheet).toBeNull();
+      expect(window.location.hash).toBe(written);
+      expect(container.querySelector('main#queue')).not.toBeNull();
+    }
+  );
+
+  it('opens nothing for a bare #ticket', () => {
+    window.history.replaceState(null, '', '/#ticket');
+    render(<App />);
+    act(() => openStartHash());
+    expect(store.state.ui.view).toBe('overview');
+    expect(store.state.ui.queueTicket).toBeNull();
   });
 
   it('opens the old #guard link on the Guard page', () => {
@@ -270,19 +341,22 @@ describe('App', () => {
     window.history.replaceState(null, '', '/#tree');
     const { container } = render(<App />);
     act(() => openStartHash());
-    expect(container.querySelector('main#tree')).not.toBeNull();
+    expect(container.querySelector('main#queue')).not.toBeNull();
     expect(container.querySelector('main#overview')).toBeNull();
     expect(store.state.ui.openSheet).toBeNull();
   });
 
   it('stays on the tree and on the Guard at Escape, and the tree back button goes to the Overview', () => {
     const { container } = render(<App />);
-    for (const view of ['tree', 'guard'] as const) {
+    for (const [view, shown] of [
+      ['tree', 'queue'],
+      ['guard', 'guard']
+    ] as const) {
       act(() => showPage(view, false));
       act(() => {
         fireEvent.keyDown(document, { key: 'Escape' });
       });
-      expect(store.state.ui.view).toBe(view);
+      expect(store.state.ui.view).toBe(shown);
     }
     act(() => showPage('tree', false));
     act(() => {
@@ -292,13 +366,13 @@ describe('App', () => {
     });
     expect(store.state.ui.view).toBe('overview');
     expect(container.querySelector('main#overview')).not.toBeNull();
-    expect(container.querySelector('main#tree')).toBeNull();
+    expect(container.querySelector('main#queue')).toBeNull();
   });
 
   it('focuses the title of the page it goes to, desk pages too', () => {
     render(<App />);
     act(() => showPage('tree'));
-    expect(document.activeElement?.id).toBe('tree-title');
+    expect(document.activeElement?.id).toBe('queue-title');
     act(() => showPage('overview'));
     expect(document.activeElement?.id).toBe('overview-title');
     act(() => showPage('sentry'));
@@ -316,7 +390,7 @@ describe('App', () => {
     });
     expect(store.state.ui.view).toBe('queue');
     expect(window.location.hash).toBe('#/queue');
-    expect(container.querySelector('main#tree')).not.toBeNull();
+    expect(container.querySelector('main#queue')).not.toBeNull();
   });
 
   it('opens Sites from the sidebar and leaves focus on the row, which then jumps to no other row', () => {
@@ -377,31 +451,48 @@ describe('App', () => {
     ).not.toBeNull();
   });
 
-  it('opens the Ticket sheet named by a #ticket/ start hash, titled with the id', () => {
-    window.history.replaceState(null, '', '/#ticket/COD-1');
-    render(<App />);
-    act(() => openStartHash());
-    expect(store.state.ui.openSheet).toBe('ticket');
-    expect(store.state.ui.ticket).toBe('COD-1');
-    expect(screen.getByRole('dialog', { name: 'COD-1' })).not.toBeNull();
-    expect(window.location.hash).toBe('#ticket/COD-1');
-  });
-
-  it('takes a lower-case or bare number in a #ticket/ hash, and opens nothing for a bare #ticket', () => {
-    window.history.replaceState(null, '', '/#ticket/cod-12');
-    render(<App />);
-    act(() => openStartHash());
-    expect(store.state.ui.ticket).toBe('COD-12');
-    act(() => hideSheet());
-    store.state.ui.ticket = null;
-    window.history.replaceState(null, '', '/#ticket');
-    act(() => openStartHash());
-    expect(store.state.ui.openSheet).toBeNull();
-  });
-
-  it('writes #ticket/COD-n when a ticket is opened', () => {
+  it('writes the pane of a ticket into the hash, on the tab on show', () => {
     render(<App />);
     act(() => openTicket('COD-5'));
+    expect(window.location.hash).toBe('#/queue/all/COD-5');
+    expect(store.state.ui.openSheet).toBeNull();
+    act(() => showPage('queue', false, { tab: 'next', ticket: null }));
+    act(() => openTicket('COD-6'));
+    expect(window.location.hash).toBe('#/queue/next/COD-6');
+    act(() => showPage('overview', false));
+    expect(window.location.hash).toBe('');
+  });
+
+  it('opens a ticket from a sheet in the pane, closing the sheet', () => {
+    render(<App />);
+    act(() => showSheet('activity'));
+    act(() => openTicket('COD-5'));
+    expect(store.state.ui.openSheet).toBeNull();
+    expect(store.state.ui.queueTicket).toBe('COD-5');
+  });
+
+  it('leaves no stale opener when a ticket opens in the pane over the Ticket sheet', async () => {
+    const { container } = render(<App />);
+    const refresh = container.querySelector('#refresh') as HTMLElement;
+    act(() => refresh.focus());
+    act(() => openTicketSheet('COD-5'));
+    act(() => openTicket('COD-6'));
+    expect(store.state.ui.openSheet).toBeNull();
+    expect(window.location.hash).toBe('#/queue/all/COD-6');
+    await waitFor(() => expect(document.activeElement).toBe(refresh));
+    // The next one, opened without focus, has no opener to go back to
+    act(() => openTicketSheet('COD-7', false));
+    act(() => hideSheet());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(container.querySelector('#search'))
+    );
+  });
+
+  it('keeps the Ticket sheet for the links inside the sheets, written as #ticket/COD-n', () => {
+    render(<App />);
+    act(() => sheetActions.onTicket('COD-5'));
+    expect(store.state.ui.openSheet).toBe('ticket');
+    expect(screen.getByRole('dialog', { name: 'COD-5' })).not.toBeNull();
     expect(window.location.hash).toBe('#ticket/COD-5');
     act(() => hideSheet());
     expect(window.location.hash).toBe('');
@@ -411,11 +502,11 @@ describe('App', () => {
     const { container } = render(<App />);
     const refresh = container.querySelector('#refresh') as HTMLElement;
     act(() => refresh.focus());
-    act(() => openTicket('COD-5'));
+    act(() => openTicketSheet('COD-5'));
     act(() => hideSheet());
     await waitFor(() => expect(document.activeElement).toBe(refresh));
     // One opened without focus, as a start hash does, has no opener
-    act(() => openTicket('COD-6', false));
+    act(() => openTicketSheet('COD-6', false));
     act(() => hideSheet());
     await waitFor(() =>
       expect(document.activeElement).toBe(container.querySelector('#search'))
@@ -430,7 +521,7 @@ describe('App', () => {
     fireEvent.change(field, { target: { value: 'COD-1' } });
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(container.querySelector('main#tree')).not.toBeNull();
+    expect(container.querySelector('main#queue')).not.toBeNull();
   });
 
   it('returns to Agent on Escape from Agent health', () => {
@@ -673,7 +764,8 @@ describe('App Show in tree', () => {
       fireEvent.click(showButton());
     });
     expect(store.state.ui.openSheet).toBeNull();
-    expect(store.state.ui.view).toBe('tree');
+    expect(store.state.ui.view).toBe('queue');
+    expect(store.state.ui.queueTab).toBe('tree');
     expect(container.querySelector('#tree-title')).not.toBeNull();
     expect(store.state.ui.treeOpen['COD-10']).toBe(true);
     expect(
@@ -760,10 +852,222 @@ describe('App Show in tree', () => {
     const { container } = render(<App />);
     expect(store.state.ui.openSheet).toBeNull();
     act(() => sheetActions.wait.showInTree('COD-1'));
-    expect(store.state.ui.view).toBe('tree');
+    expect(store.state.ui.view).toBe('queue');
+    expect(store.state.ui.queueTab).toBe('tree');
     expect(container.querySelector('#tree-title')).not.toBeNull();
     const row = container.querySelector('#tree-row-COD-1');
     expect(document.activeElement).toBe(row);
     expect(row?.hasAttribute('data-shown')).toBe(true);
+  });
+});
+
+describe('App Queue page', () => {
+  beforeEach(() => {
+    Object.assign(store.state, filled());
+    store.state.ui.view = 'overview';
+  });
+
+  afterEach(() => {
+    Object.assign(store.state, createState());
+  });
+
+  const row = (c: HTMLElement, ticket: string): HTMLElement =>
+    c.querySelector(`tr[data-ticket="${ticket}"]`) as HTMLElement;
+
+  it('selects a ticket from its row into the hash, and shows its pane', () => {
+    const { container } = render(<App />);
+    act(() => showPage('queue', false));
+    expect(window.location.hash).toBe('#/queue');
+    act(() => {
+      fireEvent.click(row(container, 'COD-2'));
+    });
+    expect(store.state.ui.queueTicket).toBe('COD-2');
+    expect(window.location.hash).toBe('#/queue/all/COD-2');
+    expect(
+      screen.getByRole('complementary', { name: 'Ticket COD-2' })
+    ).not.toBeNull();
+    expect(
+      container.querySelector('header [data-slot="breadcrumb-page"]')
+        ?.textContent
+    ).toBe('COD-2');
+  });
+
+  it('clears the pane from its close button, its back button and Escape', () => {
+    const { container } = render(<App />);
+    act(() => showQueue('all', 'COD-1', false));
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close pane' }));
+    });
+    expect(store.state.ui.queueTicket).toBeNull();
+    expect(window.location.hash).toBe('#/queue');
+    expect(screen.queryByRole('complementary')).toBeNull();
+    act(() => showQueue('next', 'COD-1', false));
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
+    });
+    expect(store.state.ui.queueTicket).toBeNull();
+    expect(window.location.hash).toBe('#/queue/next');
+    act(() => showQueue('next', 'COD-1', false));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(store.state.ui.queueTicket).toBeNull();
+    expect(store.state.ui.view).toBe('queue');
+    expect(row(container, 'COD-1')).not.toBeNull();
+  });
+
+  it('closes only the pane at Escape, and leaves a pane left over on another page alone', () => {
+    render(<App />);
+    act(() => showQueue('all', 'COD-1', false));
+    act(() => showPage('guard', false));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(store.state.ui.view).toBe('guard');
+    expect(store.state.ui.queueTicket).toBe('COD-1');
+    act(() => showQueue('all', 'COD-1', false));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(store.state.ui.view).toBe('queue');
+    expect(store.state.ui.queueTicket).toBeNull();
+  });
+
+  it('gives focus back to the row that opened the pane when it closes, from the close button, the back button and Escape', () => {
+    const { container } = render(<App />);
+    act(() => showPage('queue', false));
+    for (const close of [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Close pane' })),
+      () =>
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Back to the list' })
+        ),
+      () => fireEvent.keyDown(document, { key: 'Escape' })
+    ]) {
+      act(() => {
+        fireEvent.click(row(container, 'COD-2'));
+      });
+      act(() => {
+        close();
+      });
+      expect(store.state.ui.queueTicket).toBeNull();
+      expect(document.activeElement).toBe(row(container, 'COD-2'));
+    }
+  });
+
+  it('falls back to the tab strip when the row is not in the table', () => {
+    const { container } = render(<App />);
+    act(() => showQueue('all', 'COD-99', false));
+    act(() => closePane());
+    expect(document.activeElement).toBe(
+      container.querySelector('[data-tab="all"]')
+    );
+  });
+
+  it('moves focus to the pane heading when the pane replaces the table, but not beside it', () => {
+    const { container } = render(<App />);
+    act(() => showPage('queue', false));
+    act(() => {
+      fireEvent.click(row(container, 'COD-2'));
+    });
+    expect(document.activeElement).toBe(document.getElementById('pane-title'));
+    act(() => closePane());
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined
+        }) as unknown as MediaQueryList
+    );
+    act(() => {
+      fireEvent.click(row(container, 'COD-2'));
+    });
+    expect(document.activeElement).not.toBe(
+      document.getElementById('pane-title')
+    );
+  });
+
+  it('reads the note of a pane a start hash opened once the loader exists, and again when settings recreate it', () => {
+    window.history.replaceState(null, '', '/#/queue/all/COD-3');
+    render(<App />);
+    act(() => openStartHash());
+    expect(note.loadNote).not.toHaveBeenCalled();
+    act(() => start({} as Adapter));
+    expect(note.loadNote).toHaveBeenCalledTimes(1);
+    expect(note.loadNote).toHaveBeenLastCalledWith('COD-3');
+    // Once read, the note is kept
+    store.state.agentNotes.set('COD-3', null);
+    act(() => start({} as Adapter));
+    expect(note.loadNote).toHaveBeenCalledTimes(1);
+    store.state.agentNotes.clear();
+    act(() => start({} as Adapter));
+    expect(note.loadNote).toHaveBeenCalledTimes(2);
+    act(() => start(null));
+  });
+
+  it('opens a ticket in the pane from a #ticket/ start hash', () => {
+    window.history.replaceState(null, '', '/#ticket/COD-3');
+    render(<App />);
+    act(() => openStartHash());
+    expect(store.state.ui.queueTab).toBe('all');
+    expect(
+      screen.getByRole('complementary', { name: 'Ticket COD-3' })
+    ).not.toBeNull();
+    expect(window.location.hash).toBe('#/queue/all/COD-3');
+  });
+
+  it('opens the pane of a ticket named by a tab hash', () => {
+    window.history.replaceState(null, '', '/#/queue/flight/COD-3');
+    render(<App />);
+    act(() => openStartHash());
+    expect(
+      screen.getByRole('complementary', { name: 'Ticket COD-3' })
+    ).not.toBeNull();
+    expect(
+      screen
+        .getByRole('tab', { name: /In flight/ })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+  });
+
+  it('keeps Needs you highlighted on its tab and Queue on the others', () => {
+    const { container } = render(<App />);
+    const current = () =>
+      container
+        .querySelector('[data-view][aria-current="page"]')
+        ?.getAttribute('data-view');
+    act(() => showQueue('needs', null, false));
+    expect(current()).toBe('needs');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Up next/ }), {
+      button: 0
+    });
+    expect(store.state.ui.queueTab).toBe('next');
+    expect(store.state.ui.view).toBe('queue');
+    expect(current()).toBe('queue');
+    expect(window.location.hash).toBe('#/queue/next');
+  });
+
+  it('opens the Activity sheet filtered on the pane’s ticket', () => {
+    render(<App />);
+    act(() => showQueue('all', 'COD-3', false));
+    act(() => {
+      fireEvent.click(
+        screen.getByRole('button', { name: /Activity for this ticket/ })
+      );
+    });
+    expect(store.state.ui.openSheet).toBe('activity');
+    expect(store.state.ui.actFilter).toBe('COD-3');
+  });
+
+  it('opens a ticket from the Overview in the pane, on All open', () => {
+    const { container } = render(<App />);
+    act(() => showPage('overview', false));
+    act(() => openTicket('COD-4'));
+    expect(store.state.ui.view).toBe('queue');
+    expect(store.state.ui.queueTicket).toBe('COD-4');
+    expect(container.querySelector('main#queue')).not.toBeNull();
   });
 });

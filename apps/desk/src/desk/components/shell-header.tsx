@@ -14,14 +14,24 @@ import { Pause, Play, RefreshCw, Search } from 'lucide-react';
 
 import { SEARCH_ID } from '../constants';
 import type { Model } from '../model';
-import type { View } from '../state';
+import {
+  PAGE_TARGET,
+  QUEUE_TAB_TITLE,
+  type QueueTab,
+  type QueueTarget,
+  type View,
+  hashOfQueue
+} from '../state';
 import { busy } from '../view/controls';
 import { PAGE_TITLE, type Page, pageOf } from '../view/nav';
 
 type Props = {
   m: Model;
   view: View;
+  /** The tab and pane the Queue page shows */
+  queue: QueueTarget;
   onPage: (page: Page) => void;
+  onQueue: (tab: QueueTab) => void;
   onSearch: () => void;
   onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
@@ -31,7 +41,9 @@ type Props = {
 export const ShellHeader = ({
   m,
   view,
+  queue,
   onPage,
+  onQueue,
   onSearch,
   onRefresh,
   onPause
@@ -64,6 +76,48 @@ export const ShellHeader = ({
                 <BreadcrumbItem>
                   <BreadcrumbPage>Health</BreadcrumbPage>
                 </BreadcrumbItem>
+              </>
+            ) : PAGE_TARGET[view].surface === 'queue' ? (
+              <>
+                <BreadcrumbItem>
+                  <BreadcrumbLink
+                    href="#/queue"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onQueue('all');
+                    }}
+                  >
+                    {PAGE_TITLE.queue}
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  {queue.ticket ? (
+                    <BreadcrumbLink
+                      href={`#${hashOfQueue({ tab: queue.tab, ticket: null })}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onQueue(queue.tab);
+                      }}
+                    >
+                      {QUEUE_TAB_TITLE[queue.tab]}
+                    </BreadcrumbLink>
+                  ) : (
+                    <BreadcrumbPage>
+                      {QUEUE_TAB_TITLE[queue.tab]}
+                    </BreadcrumbPage>
+                  )}
+                </BreadcrumbItem>
+                {queue.ticket ? (
+                  <>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage className="font-mono">
+                        {queue.ticket}
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </>
+                ) : null}
               </>
             ) : (
               <BreadcrumbItem>

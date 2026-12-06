@@ -16,6 +16,7 @@ import type {
   NotifyDial,
   NotifyLevel,
   PlanProgress,
+  PlanStep,
   QueueTreeNode,
   QueueView,
   ReviewRecord,
@@ -103,6 +104,51 @@ export function parsePlan(desc: string | null | undefined): PlanProgress {
   const next =
     (desc || '').match(/^\s*\*\*Next:?\*\*:?\s*(.+)/im)?.[1]?.trim() || null;
   return { steps, done, next };
+}
+
+/** A step's Status cell that says it is under way */
+const UNDER_WAY = /^(in progress|working|running|now|implementing|started)\b/i;
+
+/** The rows of a description's Status table with how far each is: done, under way, or still to come */
+export function parsePlanSteps(desc: string | null | undefined): PlanStep[] {
+  const steps: PlanStep[] = [];
+  let inTable = false;
+  // The header's Status column, and the Step and What columns that hold the words
+  let statusAt = -1;
+  let wordsAt: number[] = [];
+  for (const raw of String(desc || '').split('\n')) {
+    const line = raw.trim();
+    if (!line.startsWith('|')) {
+      inTable = false;
+      continue;
+    }
+    const cells = line
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim());
+    if (!inTable) {
+      statusAt = cells.findIndex((c) => /^status$/i.test(c));
+      inTable = /^step$/i.test(cells[0] || '') && statusAt >= 0;
+      wordsAt = cells.flatMap((c, n) => (/^(step|what)$/i.test(c) ? [n] : []));
+      continue;
+    }
+    if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
+    const status = cells[statusAt] || '';
+    // A numbered first column is the step's number, not its words
+    const words = wordsAt.map((n) => cells[n] || '').filter(Boolean);
+    const text = (
+      /^\d+\.?$/.test(words[0] || '') ? words.slice(1) : words
+    ).join(' · ');
+    steps.push({
+      text,
+      mark: /^done\b/i.test(status)
+        ? 'done'
+        : UNDER_WAY.test(status)
+          ? 'now'
+          : 'next'
+    });
+  }
+  return steps;
 }
 
 // The rest of the first line that starts with `prefix`, trimmed, or null. Lines are split on fixed

@@ -5,11 +5,15 @@ import {
   NO_TREE_FILTER,
   PAGES,
   PAGE_TARGET,
+  QUEUE_TABS,
   type View,
+  hashOfQueue,
   hashOfView,
   onDesk,
+  queueOf,
   treeFilterOf,
-  viewOf
+  viewOf,
+  viewOfQueue
 } from './state';
 
 describe('viewOf', () => {
@@ -62,14 +66,76 @@ describe('hashOfView', () => {
   });
 });
 
+describe('queueOf', () => {
+  it.each([
+    ['/needs', 'needs', null],
+    ['/queue', 'all', null],
+    ['tree', 'tree', null],
+    ['/queue/needs', 'needs', null],
+    ['/queue/next', 'next', null],
+    ['/queue/flight', 'flight', null],
+    ['/queue/handoffs', 'handoffs', null],
+    ['/queue/all', 'all', null],
+    ['/queue/tree', 'tree', null],
+    ['/queue/ideas', 'ideas', null],
+    ['/queue/all/COD-12', 'all', 'COD-12'],
+    ['/queue/needs/COD-3', 'needs', 'COD-3'],
+    ['/queue/next/cod-7', 'next', 'COD-7'],
+    ['/queue/next/7', 'next', 'COD-7'],
+    ['/queue/all/', 'all', null],
+    ['/queue/all/nope', 'all', null]
+  ] as const)('names %s as tab %s and ticket %s', (hash, tab, ticket) => {
+    expect(queueOf(hash)).toEqual({ tab, ticket });
+  });
+
+  it('names nothing for anything else', () => {
+    for (const hash of [
+      '/queue/nope',
+      '/queue/all/COD-1/more',
+      'queue/all',
+      '/sites',
+      '/tree',
+      '',
+      null
+    ])
+      expect(queueOf(hash)).toBeNull();
+  });
+});
+
+describe('hashOfQueue', () => {
+  it('writes the two defaults short, and the rest in full', () => {
+    expect(hashOfQueue({ tab: 'needs', ticket: null })).toBe('/needs');
+    expect(hashOfQueue({ tab: 'all', ticket: null })).toBe('/queue');
+    expect(hashOfQueue({ tab: 'next', ticket: null })).toBe('/queue/next');
+    expect(hashOfQueue({ tab: 'tree', ticket: 'COD-4' })).toBe(
+      '/queue/tree/COD-4'
+    );
+  });
+
+  it('round-trips every tab, with and without a pane', () => {
+    for (const tab of QUEUE_TABS)
+      for (const ticket of [null, 'COD-9'])
+        expect(queueOf(hashOfQueue({ tab, ticket }))).toEqual({ tab, ticket });
+  });
+});
+
+describe('viewOfQueue', () => {
+  it('lights Needs you for its tab and Queue for the others', () => {
+    expect(viewOfQueue('needs')).toBe('needs');
+    for (const tab of QUEUE_TABS.filter((t) => t !== 'needs'))
+      expect(viewOfQueue(tab)).toBe('queue');
+  });
+});
+
 describe('PAGE_TARGET', () => {
   it('maps the pages onto what draws them', () => {
-    expect(PAGE_TARGET.needs).toEqual({ surface: 'overview', sheet: 'before' });
+    expect(PAGE_TARGET.needs).toEqual({ surface: 'queue', sheet: null });
     expect(PAGE_TARGET.activity).toEqual({
       surface: 'overview',
       sheet: 'activity'
     });
-    expect(PAGE_TARGET.queue.surface).toBe('tree');
+    expect(PAGE_TARGET.queue.surface).toBe('queue');
+    expect(PAGE_TARGET.tree.surface).toBe('queue');
     expect(PAGE_TARGET.sites.surface).toBe('platform');
     expect(PAGE_TARGET.database.surface).toBe('platform');
     expect(PAGE_TARGET.agent.surface).toBe('agent');
@@ -79,7 +145,7 @@ describe('PAGE_TARGET', () => {
     const sheets = Object.entries(PAGE_TARGET)
       .filter(([, t]) => t.sheet !== null)
       .map(([view]) => view);
-    expect(sheets).toEqual(['needs', 'activity']);
+    expect(sheets).toEqual(['activity']);
   });
 });
 
@@ -87,7 +153,7 @@ describe('onDesk and ESCAPE_TO', () => {
   it('draws the cards on the Overview, Agent and Sentry only', () => {
     const all: View[] = [...PAGES, 'health', 'tree'];
     const desk = all.filter(onDesk);
-    expect(desk).toEqual(['overview', 'needs', 'agent', 'sentry', 'activity']);
+    expect(desk).toEqual(['overview', 'agent', 'sentry', 'activity']);
   });
 
   it('goes back from Agent health to Agent only; the Guard and the Queue stay put', () => {
