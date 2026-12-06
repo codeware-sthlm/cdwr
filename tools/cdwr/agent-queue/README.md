@@ -109,7 +109,7 @@ Each day the tick also sweeps the platform for silent drift. Right after the bac
 
 The config is two tables in the queue's Supabase project: `guard_holds` (a glob and a reason) and `guard_areas` (an area and its level). The kernel defines six areas, in `guard_areas` of `guard.jq`: `skills` (`.claude/skills/**`), `agents` (`.claude/agents/**`), `queue` (the queue directory and `src/commands/agent/**`), `desk` (`apps/desk/**`), `cms` (`apps/cms/**`, `libs/app-cms/**`) and `headless` (`apps/headless/**`, `libs/app-headless/**`). An area's level is `self-merge` (the default, adds nothing) or `hold` (every glob of the area is held). A hold's glob uses the file's syntax, and its reason is 1 to 200 characters. `merge_verdict` names a desk hold as `desk: <reason>`.
 
-Only the `desk_guard` function writes it. It checks `GUARD_WRITE_TOKEN` against the sha-256 stored in `guard_private.writer`, a schema `service_role` can't read, so the agent host's service key can't write the config. The agent never writes it either. It can propose a change in a ticket, and Håkan applies it from the desk (COD-930 adds desk suggestions). The tables are readable with the anon key and are on Realtime.
+Only the `desk_guard` function writes it. It checks `GUARD_WRITE_TOKEN` against the sha-256 stored in `guard_private.writer`, a schema `service_role` can't read, so the agent host's service key can't write the config. The agent never writes it either. The scheduler proposes area levels from the record (Guard record, below), and Håkan applies or declines each one on the desk. The tables are readable with the anon key and are on Realtime.
 
 The config fails closed. When the watch can't read it, or a row is invalid (an unknown area or level, a glob or reason that doesn't read), `merge_verdict` holds every PR that would merge on its own, as transient: no notice, and the next run tries again. A PR held for another reason keeps that reason.
 
@@ -131,7 +131,7 @@ insert into guard_private.writer (token_sha256) values (encode(sha256(convert_to
 
 Rotate it the same way.
 
-### The record per area
+### Guard record
 
 The scheduler records what happens to the agent's work in each area, in `area_events`: evidence for a level change, never a level itself. A row names the areas a merged PR touched, `other` when none, and holds ids only, since anon can read it. `guard_record` counts the last 30 days per area.
 
@@ -146,6 +146,14 @@ The scheduler records what happens to the agent's work in each area, in `area_ev
 | `reopen`, `cancel` | a Done ticket moved back, or a person moved it to Canceled (not Duplicate), on a ticket that once had an `agent:` label | `record_area_history`, `cdwr agent area-events` |
 
 A PR's file list past one page is read again over REST; the merge waits until it is known. `area-tickets.json` keeps each ticket's merged PR and areas for 90 days, so an event long after the merge still has its areas. Events are spooled in `area.jsonl` for 7 days and sent each run, after the own events; the table ignores a resend by `event_id`. The Linear history is read at most once per 10 minutes, for every ticket of the team updated in the last 7 days.
+
+Once a day, `guard_propose` in `run.sh` reads `guard_record`, `guard_areas` and `guard_suggestions` and inserts what `guard_proposals` in `watch.jq` finds, each with its evidence and one `action` notice. An area without a `guard_areas` row is at `self-merge`; `other` has no level and gets none.
+
+- **Loosen** a `hold` area to `self-merge`: at least 5 merged in 30 days, with no revert, failed health check or reopen.
+- **Tighten** a `self-merge` area to `hold`: any revert or failed health check in 30 days.
+- Nothing while the area has an open suggestion, or within 30 days of a decline of the same area and level.
+
+A suggestion closes when the desk no longer shows it, the area at its level or given one after it: the same pass sets `accepted_at` (`guard_accepted`), the only column of a suggestion the service key may change, so the area and level can be proposed again later. The desk's Decline sends the `desk-command` kind `guard-decline`, `{id}`, which calls `desk_guard_decline`; it needs no token, since a decline only stops a proposal. The scheduler never writes a level: only `desk_guard` does.
 
 ## Apply list
 
