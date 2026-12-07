@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "outDir": "../../dist/out-tsc",
+    "sourceMap": false,
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "playwright.config.ts",
+    "vite.config.mts",
+    "src/**/*.ts",
+    "harness/**/*.tsx"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "desk-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/desk-e2e/src",
+  "tags": ["scope:desk", "type:e2e"],
+  "// targets": "e2e is inferred; it serves its own harness page, so it builds nothing first",
+  "targets": {
+    "typecheck": {
+      "metadata": {
+        "description": "Type check the specs and the harness — Playwright and Vite strip types without checking them"
+      },
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc --noEmit -p tsconfig.json",
+        "cwd": "apps/desk-e2e"
+      }
+    }
+  },
+  "implicitDependencies": ["desk"]
+}
