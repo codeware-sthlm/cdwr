@@ -1,0 +1,3 @@
+/* The desk's own styles; the harness sits outside the desk, so its sources are named */
+@import '../../desk/src/styles.css';
+@source '../../desk/src';
