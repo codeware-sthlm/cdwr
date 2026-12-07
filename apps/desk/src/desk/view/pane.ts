@@ -133,9 +133,13 @@ const relativeRow = (r: TicketRelative): RelativeRow => {
   };
 };
 
-/** Null too for a root without sub-issues: there is nobody to name */
+/** Null too for a root without sub-issues, unless the scheduler cut them short: there is nobody to name */
 const relativesOf = (tree: TicketTree | null): Relatives | null =>
-  tree && (tree.parent || tree.children.length || tree.siblings.length)
+  tree &&
+  (tree.parent ||
+    tree.children.length ||
+    tree.siblings.length ||
+    tree.truncated)
     ? {
         parent: tree.parent ? relativeRow(tree.parent) : null,
         children: tree.children.map(relativeRow),
