@@ -1,5 +1,6 @@
 'use client';
 
+import { useThemeStudioCopy } from '@codeware/app-cms/ui/fields/theme-studio/use-theme-studio-copy';
 import type {
   TranslationsKeys,
   TranslationsObject
@@ -66,6 +67,7 @@ export function ThemeLibrary({
   grantedFonts?: string;
 }) {
   const { t } = useTranslation<TranslationsObject, TranslationsKeys>();
+  const studioCopy = useThemeStudioCopy();
   const [open, setOpen] = useState<BuiltInTheme | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -257,6 +259,7 @@ export function ThemeLibrary({
             onKeyDown={(event) => event.stopPropagation()}
           >
             <ThemeStudio
+              copy={studioCopy}
               // Only a system admin reaches this view at all, so both
               // capabilities are already decided by the time it renders
               canExport

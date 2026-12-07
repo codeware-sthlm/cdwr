@@ -1,5 +1,6 @@
 import type { ThemeRecipe, ThemeTokens } from '@codeware/shared/util/color';
 
+import type { RecipeCause } from './copy';
 import type { ThemeOverrides } from './OverridePanel';
 
 const SCHEMES = ['light', 'dark'] as const;
@@ -79,8 +80,8 @@ export function dropDerivedOverrides(
 
 /** What a recipe change took from the author, kept so it can be given back. */
 export type DroppedOverrides = {
-  /** The subject of the notice, e.g. "Changing the base" */
-  cause: string;
+  /** Which text names the subject of the notice, e.g. the base changing */
+  cause: RecipeCause;
   tokens: ThemeOverrides;
 };
 
@@ -104,7 +105,7 @@ export function mergeDropped(
   if (!earlier) return later;
 
   return {
-    cause: 'Changes to the recipe',
+    cause: 'causeChanges',
     tokens: {
       light: { ...earlier.tokens.light, ...later.tokens.light },
       dark: { ...earlier.tokens.dark, ...later.tokens.dark }
@@ -113,37 +114,37 @@ export function mergeDropped(
 }
 
 // Exhaustive, so a recipe field added later has to say what it is called
-const FIELD_LABEL: Record<keyof ThemeRecipe, string> = {
-  baseFamily: 'the base',
-  brandFamily: 'the brand',
-  surface: 'the surface',
-  radius: 'the recipe',
-  linkShade: 'the recipe',
-  fontBody: 'the recipe',
-  fontHeading: 'the recipe',
-  primarySource: 'the recipe',
-  chartSource: 'the recipe',
-  linkSource: 'the recipe'
+const FIELD_CAUSE: Record<keyof ThemeRecipe, RecipeCause> = {
+  baseFamily: 'causeBase',
+  brandFamily: 'causeBrand',
+  surface: 'causeSurface',
+  radius: 'causeRecipe',
+  linkShade: 'causeRecipe',
+  fontBody: 'causeRecipe',
+  fontHeading: 'causeRecipe',
+  primarySource: 'causeRecipe',
+  chartSource: 'causeRecipe',
+  linkSource: 'causeRecipe'
 };
 
 /** The subject of the notice: one named field, or the recipe as a whole. */
 export function describeRecipeChange(
   current: ThemeRecipe,
   next: ThemeRecipe
-): string {
+): RecipeCause {
   const was = new Map(Object.entries(current));
-  const names = new Map(Object.entries(FIELD_LABEL));
+  const names = new Map(Object.entries(FIELD_CAUSE));
   const labels = new Set(
     Object.entries(next)
       .filter(
         ([field, value]) =>
           JSON.stringify(value) !== JSON.stringify(was.get(field))
       )
-      .map(([field]) => names.get(field) ?? 'the recipe')
+      .map(([field]) => names.get(field) ?? 'causeRecipe')
   );
   const [only] = labels;
 
-  return `Changing ${labels.size === 1 && only ? only : 'the recipe'}`;
+  return labels.size === 1 && only ? only : 'causeRecipe';
 }
 
 /**

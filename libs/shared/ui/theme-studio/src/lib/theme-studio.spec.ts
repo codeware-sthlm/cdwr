@@ -24,7 +24,7 @@ describe('ThemeStudio', () => {
   // Exporting writes platform theme files, which is a system-admin action —
   // a tenant admin authoring their own site's theme must not be offered it
   it('gates the export behind canExport', () => {
-    const trigger = source.indexOf('Export theme files');
+    const trigger = source.indexOf('copy.exportFiles');
     const guard = source.indexOf('{canExport && (');
 
     expect(trigger).toBeGreaterThan(-1);

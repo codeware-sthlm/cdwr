@@ -17,6 +17,12 @@ const allowlist = new Set<string>([
   'totpTrust:rememberDevice'
 ]);
 
+/** Groups read by building the key from the copy's own, not by naming each */
+const builtGroups = [
+  // `useThemeStudioCopy` maps every ThemeStudioCopy key; its spec covers them
+  'themeStudio:'
+];
+
 const workspaceRoot = resolve(__dirname, '../../..');
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -55,6 +61,7 @@ describe('custom translations', () => {
       .filter(
         (key) =>
           !allowlist.has(key) &&
+          !builtGroups.some((group) => key.startsWith(group)) &&
           !new RegExp(`(?<![\\w:])${escape(key)}(?![\\w])`).test(source)
       );
 

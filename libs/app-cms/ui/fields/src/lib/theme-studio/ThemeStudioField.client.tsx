@@ -22,6 +22,8 @@ import type { JSONFieldClientProps } from 'payload';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { useThemeStudioCopy } from './use-theme-studio-copy';
+
 type Overrides = { light: ThemeTokens; dark: ThemeTokens };
 
 const NO_OVERRIDES: Overrides = { light: {}, dark: {} };
@@ -58,6 +60,7 @@ export const ThemeStudioField: React.FC<
 
   const { user } = useAuth<User>();
   const { t } = useTranslation<TranslationsObject, TranslationsKeys>();
+  const copy = useThemeStudioCopy();
   const [open, setOpen] = useState(false);
 
   // Exporting produces committed theme files that ship to every tenant, so it
@@ -120,6 +123,7 @@ export const ThemeStudioField: React.FC<
             onKeyDown={(event) => event.stopPropagation()}
           >
             <ThemeStudio
+              copy={copy}
               canExport={isSystemUser}
               canUseRestrictedFonts={isSystemUser}
               fontAssetsBaseUrl={fontAssetsBaseUrl}
