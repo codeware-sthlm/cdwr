@@ -481,7 +481,8 @@ export function showSheet(value: string, focus = true): void {
   if (frame.settings) return;
   // The Activity and Notices sheets are the Activity page's tabs now
   if (id === 'activity' || id === 'notices') {
-    if (state.ui.openSheet) hideSheet();
+    // Closed without hideSheet, whose close hands focus back to the sheet's opener after the page took it
+    state.ui.openSheet = null;
     showActivity(id, null, focus);
     return;
   }
