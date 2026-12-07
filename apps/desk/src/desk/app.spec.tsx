@@ -353,15 +353,11 @@ describe('App', () => {
 
   it.each([
     ['#/queue', 'queue', 'all', null, '#/queue'],
-    ['#/queue/next', 'queue', 'next', null, '#/queue/next'],
+    ['#/queue/table', 'queue', 'table', null, '#/queue/table'],
+    ['#/queue/next', 'queue', 'table', null, '#/queue/table'],
     ['#/queue/needs', 'needs', 'needs', null, '#/needs'],
-    [
-      '#/queue/flight/COD-3',
-      'queue',
-      'flight',
-      'COD-3',
-      '#/queue/flight/COD-3'
-    ],
+    ['#/queue/prs/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
+    ['#/queue/flight/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
     ['#/queue/needs/COD-3', 'needs', 'needs', 'COD-3', '#/queue/needs/COD-3'],
     [
       '#/queue/ideas/cod-50',
@@ -543,7 +539,7 @@ describe('App', () => {
 
   it.each([
     ['before', 'needs', 'main#queue', '#/needs'],
-    ['limit', 'queue', 'main#queue', '#/queue/flight'],
+    ['limit', 'queue', 'main#queue', '#/queue/prs'],
     ['session', 'agent', 'main#agent', '#/agent'],
     ['effort', 'agent', 'main#agent', '#/agent/effort'],
     ['notices', 'activity', 'main#activity', '#/activity/notices'],
@@ -592,9 +588,9 @@ describe('App', () => {
     render(<App />);
     act(() => openTicket('COD-5'));
     expect(window.location.hash).toBe('#/queue/all/COD-5');
-    act(() => showPage('queue', false, { tab: 'next', ticket: null }));
+    act(() => showPage('queue', false, { tab: 'table', ticket: null }));
     act(() => openTicket('COD-6'));
-    expect(window.location.hash).toBe('#/queue/next/COD-6');
+    expect(window.location.hash).toBe('#/queue/table/COD-6');
     act(() => showPage('overview', false));
     expect(window.location.hash).toBe('');
   });
@@ -806,13 +802,13 @@ describe('App Queue page', () => {
     expect(store.state.ui.queueTicket).toBeNull();
     expect(window.location.hash).toBe('#/queue');
     expect(screen.queryByRole('complementary')).toBeNull();
-    act(() => showQueue('next', 'COD-1', false));
+    act(() => showQueue('table', 'COD-1', false));
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
     });
     expect(store.state.ui.queueTicket).toBeNull();
-    expect(window.location.hash).toBe('#/queue/next');
-    act(() => showQueue('next', 'COD-1', false));
+    expect(window.location.hash).toBe('#/queue/table');
+    act(() => showQueue('table', 'COD-1', false));
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape' });
     });
@@ -925,7 +921,7 @@ describe('App Queue page', () => {
   });
 
   it('opens the pane of a ticket named by a tab hash', () => {
-    window.history.replaceState(null, '', '/#/queue/flight/COD-3');
+    window.history.replaceState(null, '', '/#/queue/prs/COD-3');
     render(<App />);
     act(() => openStartHash());
     expect(
@@ -933,7 +929,7 @@ describe('App Queue page', () => {
     ).not.toBeNull();
     expect(
       screen
-        .getByRole('tab', { name: /In flight/ })
+        .getByRole('tab', { name: /Open PRs/ })
         .getAttribute('aria-selected')
     ).toBe('true');
   });
@@ -946,13 +942,13 @@ describe('App Queue page', () => {
         ?.getAttribute('data-view');
     act(() => showQueue('needs', null, false));
     expect(current()).toBe('needs');
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /Up next/ }), {
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /On the table/ }), {
       button: 0
     });
-    expect(store.state.ui.queueTab).toBe('next');
+    expect(store.state.ui.queueTab).toBe('table');
     expect(store.state.ui.view).toBe('queue');
     expect(current()).toBe('queue');
-    expect(window.location.hash).toBe('#/queue/next');
+    expect(window.location.hash).toBe('#/queue/table');
   });
 
   it('opens the Activity page filtered on the pane’s ticket', () => {

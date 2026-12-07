@@ -1461,7 +1461,12 @@ export const model = (
     ),
     next,
     parked,
-    liveSessions: v ? v.sessions : [],
+    // The session the desk already knows ended leaves at once, as `session` does
+    liveSessions: v
+      ? v.sessions.filter(
+          (s) => !(session?.state === 'ended' && s.id === v.session.id)
+        )
+      : [],
     renovate: v ? v.renovate : [],
     gaps: v ? v.audit : [],
     tree: v ? v.tree : [],

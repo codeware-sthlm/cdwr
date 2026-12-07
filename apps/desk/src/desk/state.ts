@@ -93,10 +93,10 @@ export const treeFilterOf = (value: unknown): TreeFilter | null => {
 /** The hashes of the sheets the desk had before its pages, and the route that took each one's place; `ticket/<COD-n>` is read apart */
 export const OLD_SHEET_IDS: ReadonlyMap<string, string> = new Map([
   ['before', '/needs'],
-  ['next', '/queue/next'],
-  ['review', '/queue/flight'],
-  ['after', '/queue/flight'],
-  ['limit', '/queue/flight'],
+  ['next', '/queue/table'],
+  ['review', '/queue/prs'],
+  ['after', '/queue/prs'],
+  ['limit', '/queue/prs'],
   ['handoffs', '/queue/handoffs'],
   ['all', '/queue'],
   ['ideas', '/queue/ideas'],
@@ -189,8 +189,8 @@ export const viewOf = (value: unknown): View | null => {
 /** The Queue page's tabs, in order */
 export const QUEUE_TABS = [
   'needs',
-  'next',
-  'flight',
+  'table',
+  'prs',
   'handoffs',
   'all',
   'tree',
@@ -201,8 +201,8 @@ export type QueueTab = (typeof QUEUE_TABS)[number];
 
 export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
   needs: 'Needs you',
-  next: 'Up next',
-  flight: 'In flight',
+  table: 'On the table',
+  prs: 'Open PRs',
   handoffs: 'Hand-offs',
   all: 'All open',
   tree: 'Tree',
@@ -229,13 +229,23 @@ export const hashOfQueue = ({ tab, ticket }: QueueTarget): string =>
         ? '/queue'
         : `/queue/${tab}`;
 
-/** The tab and pane a URL hash names: the hashes `hashOfQueue` writes, and the older `tree`; null for anything else */
+/** The tabs' older ids: Up next became On the table, In flight became Open PRs */
+const OLD_QUEUE_TABS: Readonly<Record<string, QueueTab>> = {
+  next: 'table',
+  flight: 'prs'
+};
+
+/** The tab and pane a URL hash names: the hashes `hashOfQueue` writes, the older `tree`, and the older tab ids `next` and `flight`; null for anything else */
 export const queueOf = (value: unknown): QueueTarget | null => {
   if (typeof value !== 'string') return null;
   if (value === 'tree') return { tab: 'tree', ticket: null };
   if (value === '/needs') return { tab: 'needs', ticket: null };
   if (value === '/queue') return { tab: 'all', ticket: null };
-  const [, root, tab, raw, ...rest] = value.split('/');
+  const [, root, id, raw, ...rest] = value.split('/');
+  const tab =
+    id !== undefined && Object.hasOwn(OLD_QUEUE_TABS, id)
+      ? OLD_QUEUE_TABS[id]
+      : id;
   if (value[0] !== '/' || root !== 'queue' || !isQueueTab(tab)) return null;
   if (rest.length) return null;
   const ticket =

@@ -31,7 +31,7 @@ import {
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { Inbox } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useState } from 'react';
+import { Fragment, type KeyboardEvent, type ReactNode, useState } from 'react';
 
 import type { Model } from '../model';
 import {
@@ -47,6 +47,7 @@ import {
   NO_ROW_FILTER,
   type QueueRow,
   type RowFilter,
+  TABLE_GROUP_TEXT,
   filterRows,
   hostOptions,
   queueCounts,
@@ -67,6 +68,8 @@ type Props = {
   onTab: (tab: QueueTab) => void;
   /** Opens the pane of a ticket; the pane's own close sends null */
   onSelect: (ticket: string) => void;
+  /** Opens Open PRs with the pane of a ticket */
+  onPrs: (ticket: string) => void;
   onPress: (press: Press) => void;
   /** Opens or closes the fold of snoozed rows under the Needs you tab */
   onSnoozedOpen: (open: boolean) => void;
@@ -83,8 +86,8 @@ const ANY = 'any';
 
 const EMPTY_TEXT: Record<Exclude<QueueTab, 'tree'>, string> = {
   needs: 'Nothing waits on you',
-  next: 'Nothing to take',
-  flight: 'No open pull request',
+  table: 'Nothing on the table',
+  prs: 'No open PR',
   handoffs: 'No hand-off left',
   all: 'No open ticket',
   ideas: 'No suggestion'
@@ -92,7 +95,7 @@ const EMPTY_TEXT: Record<Exclude<QueueTab, 'tree'>, string> = {
 
 /** The tabs whose rows come from the queue view, which has not loaded until the scheduler has published it */
 const needsView = (tab: QueueTab): boolean =>
-  tab === 'needs' || tab === 'next' || tab === 'flight' || tab === 'handoffs';
+  tab === 'needs' || tab === 'table' || tab === 'prs' || tab === 'handoffs';
 
 const Filters = ({
   filter,
@@ -156,7 +159,9 @@ const Row = ({
   now,
   selected,
   first,
+  table,
   onSelect,
+  onPrs,
   onPress
 }: {
   r: QueueRow;
@@ -166,7 +171,10 @@ const Row = ({
   selected: boolean;
   /** The first row of its ticket in the table, which carries the id that focus returns to */
   first: boolean;
+  /** The row is On the table's: it shows what it waits on, and links its PR to Open PRs when that tab lists it */
+  table: boolean;
   onSelect: (ticket: string) => void;
+  onPrs: (ticket: string) => void;
   onPress: (press: Press) => void;
 }) => {
   const buttons = r.needs ? rowButtons(m, state, r.needs, now.getTime()) : null;
@@ -205,8 +213,26 @@ const Row = ({
       <TableCell>
         <StatusBadge tone={r.status.tone}>{r.status.label}</StatusBadge>
       </TableCell>
+      {table ? (
+        <TableCell className="text-muted-foreground text-xs">
+          {r.waits ?? '—'}
+        </TableCell>
+      ) : null}
       <TableCell>
-        {r.pr ? (
+        {r.pr && table && m.prs.some((x) => x.ticket === r.ticket) ? (
+          <button
+            type="button"
+            className="hover:underline"
+            aria-label={`Open PR ${r.pr.number} of ${r.ticket}`}
+            onClick={(e) => {
+              // The link does not select the row
+              e.stopPropagation();
+              onPrs(r.ticket);
+            }}
+          >
+            <PrMark number={r.pr.number} tone={r.pr.tone} />
+          </button>
+        ) : r.pr ? (
           <PrMark number={r.pr.number} tone={r.pr.tone} />
         ) : (
           <span className="text-muted-foreground">–</span>
@@ -261,11 +287,19 @@ const TabTable = ({
   now,
   waits,
   onSelect,
+  onPrs,
   onPress,
   onSnoozedOpen
 }: Pick<
   Props,
-  'm' | 'state' | 'now' | 'waits' | 'onSelect' | 'onPress' | 'onSnoozedOpen'
+  | 'm'
+  | 'state'
+  | 'now'
+  | 'waits'
+  | 'onSelect'
+  | 'onPrs'
+  | 'onPress'
+  | 'onSnoozedOpen'
 > & {
   tab: Exclude<QueueTab, 'tree'>;
 }) => {
@@ -278,6 +312,8 @@ const TabTable = ({
       ? state.data.ideas === null
       : !bucketsLoaded(state.data);
   const actions = tab === 'needs';
+  const table = tab === 'table';
+  const columns = 6 + (table ? 1 : 0) + (actions ? 1 : 0);
   return (
     <>
       <Filters filter={filter} rows={rows} onFilter={setFilter} />
@@ -291,6 +327,7 @@ const TabTable = ({
                 <TableHead>Ticket</TableHead>
                 <TableHead>Title</TableHead>
                 <TableHead>Status</TableHead>
+                {table ? <TableHead>Waits on</TableHead> : null}
                 <TableHead>PR</TableHead>
                 <TableHead className="max-lg:hidden">Host</TableHead>
                 <TableHead>Age</TableHead>
@@ -303,17 +340,33 @@ const TabTable = ({
             </TableHeader>
             <TableBody>
               {shown.map((r, n) => (
-                <Row
-                  key={r.ticket + (r.kind ?? '')}
-                  r={r}
-                  m={m}
-                  state={state}
-                  now={now}
-                  selected={state.ui.queueTicket === r.ticket}
-                  first={shown.findIndex((x) => x.ticket === r.ticket) === n}
-                  onSelect={onSelect}
-                  onPress={onPress}
-                />
+                <Fragment key={r.ticket + (r.kind ?? '')}>
+                  {table && r.group && shown[n - 1]?.group !== r.group ? (
+                    <TableRow
+                      data-group={r.group}
+                      className="bg-muted/40 hover:bg-muted/40"
+                    >
+                      <TableCell
+                        colSpan={columns}
+                        className="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
+                      >
+                        {TABLE_GROUP_TEXT[r.group]}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                  <Row
+                    r={r}
+                    m={m}
+                    state={state}
+                    now={now}
+                    selected={state.ui.queueTicket === r.ticket}
+                    first={shown.findIndex((x) => x.ticket === r.ticket) === n}
+                    table={table}
+                    onSelect={onSelect}
+                    onPrs={onPrs}
+                    onPress={onPress}
+                  />
+                </Fragment>
               ))}
             </TableBody>
           </Table>
@@ -353,6 +406,7 @@ export const QueuePage = ({
   now,
   onTab,
   onSelect,
+  onPrs,
   onPress,
   onSnoozedOpen,
   waits,
@@ -384,7 +438,12 @@ export const QueuePage = ({
               {QUEUE_TABS.map((t) => (
                 <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
                   {QUEUE_TAB_TITLE[t]}
-                  {counts[t] ? (
+                  {t === 'prs' && m.runs ? (
+                    // Against the limit as the scheduler counts it, parked PRs included, like the PR meter
+                    <span className="text-muted-foreground font-mono text-xs">
+                      {`${m.limit.used}/${m.limit.max}`}
+                    </span>
+                  ) : counts[t] ? (
                     <span className="text-muted-foreground font-mono text-xs">
                       {counts[t]}
                     </span>
@@ -405,6 +464,7 @@ export const QueuePage = ({
             now={now}
             waits={waits}
             onSelect={onSelect}
+            onPrs={onPrs}
             onPress={onPress}
             onSnoozedOpen={onSnoozedOpen}
           />

@@ -55,6 +55,7 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
   const on = {
     onTab: vi.fn(),
     onSelect: vi.fn(),
+    onPrs: vi.fn(),
     onPress: vi.fn(),
     onSnoozedOpen: vi.fn()
   };
@@ -77,12 +78,12 @@ const rowOf = (c: HTMLElement, ticket: string) =>
 
 describe('QueuePage tabs', () => {
   it('has a tab per view, with the counts, and the current one selected', () => {
-    mount(desk('next'));
+    mount(desk('table'));
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.getAttribute('data-tab'))).toEqual([
       'needs',
-      'next',
-      'flight',
+      'table',
+      'prs',
       'handoffs',
       'all',
       'tree',
@@ -90,7 +91,11 @@ describe('QueuePage tabs', () => {
     ]);
     expect(
       tabs.find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
-    ).toContain('Up next');
+    ).toContain('On the table');
+    // Open PRs counts against the limit as the scheduler does, parked PRs included
+    expect(screen.getByRole('tab', { name: /Open PRs/ }).textContent).toBe(
+      'Open PRs2/5'
+    );
     expect(screen.getByRole('tab', { name: /All open/ }).textContent).toContain(
       '4'
     );
@@ -100,10 +105,10 @@ describe('QueuePage tabs', () => {
 
   it('asks for the tab that was pressed', () => {
     const { onTab } = mount(desk('all'));
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /In flight/ }), {
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Open PRs/ }), {
       button: 0
     });
-    expect(onTab).toHaveBeenCalledWith('flight');
+    expect(onTab).toHaveBeenCalledWith('prs');
   });
 
   it('draws the tree on its tab and no table', () => {
@@ -115,7 +120,7 @@ describe('QueuePage tabs', () => {
 
 describe('QueuePage table', () => {
   it('lists the tickets of the tab, the ticket, title, status, PR, host and age', () => {
-    const { container } = mount(desk('flight'));
+    const { container } = mount(desk('prs'));
     const cells = [...(rowOf(container, 'COD-3')?.cells ?? [])].map(
       (c) => c.textContent
     );
@@ -186,7 +191,8 @@ describe('QueuePage table', () => {
 
   it.each([
     ['needs', 'Nothing waits on you'],
-    ['flight', 'No open pull request'],
+    ['table', 'Nothing on the table'],
+    ['prs', 'No open PR'],
     ['handoffs', 'No hand-off left']
   ] as const)('says so on the %s tab with nothing in it', (tab, text) => {
     const s = desk(tab);
@@ -194,6 +200,9 @@ describe('QueuePage table', () => {
       ...s.data.runs,
       qv: s.data.runs.qv && {
         ...s.data.runs.qv,
+        next: [],
+        parked: [],
+        sessions: [],
         table: { before: [], label: [], after: [] }
       }
     };
@@ -203,10 +212,46 @@ describe('QueuePage table', () => {
   });
 
   it('waits for the queue view before it says anything', () => {
-    const s = desk('next');
+    const s = desk('table');
     s.data.runs = null;
     mount(s);
     expect(screen.getByText('Loading…')).not.toBeNull();
+  });
+});
+
+describe('QueuePage On the table', () => {
+  it('heads each group, and says what each row waits on', () => {
+    const { container } = mount(desk('table'));
+    expect(
+      [...container.querySelectorAll('tbody tr')].map(
+        (r) => r.getAttribute('data-group') ?? r.getAttribute('data-ticket')
+      )
+    ).toEqual(['waiting', 'COD-2', 'COD-3', 'next', 'COD-1']);
+    expect(
+      [...container.querySelectorAll('tr[data-group]')].map(
+        (r) => r.textContent
+      )
+    ).toEqual(['Waiting', 'Next']);
+    expect(
+      [...container.querySelectorAll('thead th')].map((h) => h.textContent)
+    ).toEqual(['Ticket', 'Title', 'Status', 'Waits on', 'PR', 'Host', 'Age']);
+    expect(rowOf(container, 'COD-2')?.textContent).toContain('CI');
+    expect(rowOf(container, 'COD-3')?.textContent).toContain('Håkan’s review');
+  });
+
+  it('opens Open PRs with the ticket from its PR, without selecting the row', () => {
+    const { container, onPrs, onSelect } = mount(desk('table'));
+    const row = rowOf(container, 'COD-3') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: /PR 7/ }));
+    expect(onPrs).toHaveBeenCalledWith('COD-3');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('links no PR that Open PRs does not list', () => {
+    const { container } = mount(desk('table'));
+    const row = rowOf(container, 'COD-2') as HTMLElement;
+    expect(row.textContent).toContain('5');
+    expect(within(row).queryByRole('button', { name: /PR 5/ })).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { model } from '../model';
 import { QUEUE_TABS } from '../state';
+import type { QueueView } from '../types';
 
 import { NOW, filled, issue, waitsOf } from './fixtures';
 import {
@@ -48,8 +49,8 @@ const ids = (rows: readonly QueueRow[]) => rows.map((r) => r.ticket);
 describe('queueRows', () => {
   it.each([
     ['needs', ['COD-3', 'COD-5', 'COD-4', 'COD-6', 'COD-50']],
-    ['next', ['COD-1', 'COD-2']],
-    ['flight', ['COD-3']],
+    ['table', ['COD-2', 'COD-3', 'COD-1']],
+    ['prs', ['COD-3']],
     ['handoffs', ['COD-5']],
     ['all', ['COD-1', 'COD-2', 'COD-3', 'COD-4']],
     ['ideas', ['COD-50', 'COD-51']],
@@ -78,19 +79,117 @@ describe('queueRows', () => {
     expect(review?.needs?.action.kind).toBe('merge');
   });
 
-  it('names why a ticket is next, and the wait of a parked one', () => {
-    const rows = rowsOf('next');
+  it('groups On the table into waiting, then next, with what each waits for', () => {
+    const rows = rowsOf('table');
+    expect(rows.map((r) => r.group)).toEqual(['waiting', 'waiting', 'next']);
     expect(rows.find((r) => r.ticket === 'COD-1')).toMatchObject({
-      status: { label: 'ready', tone: 'ok' }
+      status: { label: 'ready', tone: 'ok' },
+      group: 'next',
+      waits: '—'
     });
     expect(rows.find((r) => r.ticket === 'COD-2')).toMatchObject({
       kind: 'parked',
+      group: 'waiting',
+      waits: 'CI',
       pr: { number: 5 }
+    });
+    expect(rows.find((r) => r.ticket === 'COD-3')).toMatchObject({
+      status: { label: 'In Review' },
+      waits: 'Håkan’s review'
     });
   });
 
-  it('reads an open PR in flight by its state', () => {
-    expect(rowsOf('flight')).toEqual([
+  describe('On the table with a running session', () => {
+    const SINCE = '2026-10-29T10:00:00';
+    const withSession = (next: QueueView['next']) => {
+      const s = desk();
+      const qv = s.data.runs?.qv;
+      if (s.data.runs && qv)
+        s.data.runs = {
+          ...s.data.runs,
+          qv: {
+            ...qv,
+            sessions: [
+              {
+                id: 'abc',
+                host: 'agent-host',
+                kind: 'implement',
+                ticket: 'COD-996',
+                startedAt: SINCE,
+                lastSeen: SINCE,
+                state: 'alive'
+              }
+            ],
+            next
+          }
+        };
+      return queueRows('table', model(s, NOW), s.details, NOW, waitsOf(s));
+    };
+
+    it('lists the running session before what waits for it', () => {
+      const rows = withSession([
+        {
+          ticket: 'COD-978',
+          reason: 'answered',
+          waitsFor: { kind: 'session', host: 'agent-host', ticket: 'COD-996' }
+        }
+      ]);
+      const running = rows.findIndex((r) => r.ticket === 'COD-996');
+      const next = rows.findIndex((r) => r.ticket === 'COD-978');
+      expect(running).toBe(0);
+      expect(running).toBeLessThan(next);
+      expect(rows[running]).toMatchObject({
+        group: 'running',
+        status: { label: 'implement' },
+        waits: 'running on agent-host',
+        host: 'agent-host',
+        ageMs: 2 * 36e5
+      });
+      expect(rows[next]).toMatchObject({
+        group: 'next',
+        waits: 'after the session on agent-host (COD-996) ends'
+      });
+    });
+
+    it('lists a ticket that runs and is next once, as running', () => {
+      const rows = withSession([{ ticket: 'COD-996', reason: 'ready' }]);
+      expect(rows.filter((r) => r.ticket === 'COD-996')).toEqual([
+        expect.objectContaining({ group: 'running' })
+      ]);
+    });
+  });
+
+  it('lists a resolved park as next, with or without an open PR', () => {
+    const s = desk();
+    const qv = s.data.runs?.qv;
+    if (s.data.runs && qv)
+      s.data.runs = {
+        ...s.data.runs,
+        qv: {
+          ...qv,
+          parked: [
+            { ticket: 'COD-2', wait: 'ci', pr: 5, resolved: true },
+            { ticket: 'COD-3', wait: 'ci', pr: 7, resolved: true }
+          ],
+          next: [
+            { ticket: 'COD-2', reason: 'parked wait resolved' },
+            { ticket: 'COD-3', reason: 'parked wait resolved' },
+            ...qv.next
+          ]
+        }
+      };
+    const rows = queueRows('table', model(s, NOW), s.details, NOW, waitsOf(s));
+    for (const ticket of ['COD-2', 'COD-3'])
+      expect(rows.filter((r) => r.ticket === ticket)).toEqual([
+        expect.objectContaining({
+          group: 'next',
+          status: expect.objectContaining({ label: 'parked wait resolved' })
+        })
+      ]);
+  });
+
+  it('reads an open PR by its state', () => {
+    expect(rowsOf('prs')).toEqual([
       expect.objectContaining({
         ticket: 'COD-3',
         status: { label: 'queued', tone: 'muted' },
@@ -127,9 +226,9 @@ describe('queueRows', () => {
     expect(
       queueRows('needs', model(s, NOW), s.details, NOW, waitsOf(s))
     ).toEqual([]);
-    expect(
-      queueRows('flight', model(s, NOW), s.details, NOW, waitsOf(s))
-    ).toEqual([]);
+    expect(queueRows('prs', model(s, NOW), s.details, NOW, waitsOf(s))).toEqual(
+      []
+    );
   });
 
   it('measures the age from the ticket’s last change', () => {
@@ -193,14 +292,14 @@ describe('queueCounts', () => {
     const s = desk();
     const counts = queueCounts(model(s, NOW), waitsOf(s));
     expect(counts).toMatchObject({
-      flight: 1,
+      prs: 1,
       handoffs: 1,
       all: 4,
       ideas: 1,
       tree: null
     });
     expect(counts.needs).toBeGreaterThan(0);
-    expect(counts.next).toBe(rowsOf('next').length);
+    expect(counts.table).toBe(rowsOf('table').length);
   });
 
   it('counts a Needs you row only once the view is in', () => {

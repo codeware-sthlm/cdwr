@@ -24,6 +24,97 @@ export type QueueRow = {
   kind?: string;
   /** The row of a Needs you tab, with the button it offers */
   needs?: NeedsRow;
+  /** On the table's group of the row */
+  group?: TableGroup;
+  /** On the table's Waits on text: the host a session runs on, or what the ticket waits for */
+  waits?: string;
+};
+
+/** On the table's groups, in order */
+export const TABLE_GROUPS = ['running', 'waiting', 'next'] as const;
+
+export type TableGroup = (typeof TABLE_GROUPS)[number];
+
+export const TABLE_GROUP_TEXT: Record<TableGroup, string> = {
+  running: 'Running',
+  waiting: 'Waiting',
+  next: 'Next'
+};
+
+/** One ticket On the table, before the parts every tab shares are added */
+type TableItem = {
+  ticket: string;
+  group: TableGroup;
+  status: QueueRow['status'];
+  waits: string;
+  pr?: PrRef | null;
+  /** The row's kind, `parked` for a parked wait */
+  kind?: string;
+  /** A running session's host and start, in place of the watch's host and the ticket's age */
+  host?: string | null;
+  since?: string | null;
+};
+
+/** Every ticket involved in something now, each once, in its first group: the live sessions, what waits on them or on Håkan, then the queue's pick-up order */
+const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
+  const running = m.liveSessions.flatMap((s): TableItem[] =>
+    s.ticket
+      ? [
+          {
+            ticket: s.ticket,
+            group: 'running',
+            status: { label: s.kind, tone: 'info' },
+            waits: s.host ? `running on ${s.host}` : 'running',
+            host: s.host,
+            since: s.startedAt
+          }
+        ]
+      : []
+  );
+  const parked = [...m.parked, ...m.prWaits.values()]
+    .filter((p) => p.resolved !== true)
+    .map((p): TableItem => ({
+      ticket: p.ticket,
+      group: 'waiting',
+      status: { label: 'parked', tone: 'info' },
+      waits: waitName(p.wait) || p.wait || '—',
+      pr: p.pr,
+      kind: 'parked'
+    }));
+  // A resolved park is next: `m.next` lists one without an open PR, and the model kept one with a PR out of it
+  const resolved = [...m.prWaits.values()]
+    .filter((p) => p.resolved === true)
+    .map((p): TableItem => ({
+      ticket: p.ticket,
+      group: 'next',
+      status: { label: 'parked wait resolved', tone: 'info' },
+      waits: '—',
+      pr: p.pr
+    }));
+  const reviews = (m.runs ? needsRowsOf(waits) : [])
+    .filter((r) => r.kind === 'review' && !r.snoozed)
+    .map((r): TableItem => ({
+      ticket: r.ticket,
+      group: 'waiting',
+      status: { label: 'In Review', tone: 'review' },
+      waits: 'Håkan’s review',
+      pr: r.pr
+    }));
+  const next = m.next.map((x): TableItem => ({
+    ticket: x.ticket,
+    group: 'next',
+    status: { label: x.reason ?? 'queued', tone: reasonTone(x.reason) },
+    waits: x.waitsFor
+      ? `after the session on ${x.waitsFor.host ?? 'another host'}${x.waitsFor.ticket ? ` (${x.waitsFor.ticket})` : ''} ends`
+      : '—'
+  }));
+  const seen = new Set<string>();
+  // A resolved park outranks the review its PR waits on, since the agent picks it up first; then the groups go in order
+  return [...running, ...parked, ...resolved, ...reviews, ...next]
+    .filter((x) => !seen.has(x.ticket) && !!seen.add(x.ticket))
+    .sort(
+      (a, b) => TABLE_GROUPS.indexOf(a.group) - TABLE_GROUPS.indexOf(b.group)
+    );
 };
 
 /** The text of a Needs you row's kind */
@@ -154,19 +245,21 @@ export const queueRows = (
             .filter((r) => !r.snoozed)
             .map((r) => needsRowOf(ctx, r))
         : [];
-    case 'next': {
-      const next = m.next.map((x): QueueRow => ({
-        ...base(ctx, x.ticket),
-        status: { label: x.reason ?? 'queued', tone: reasonTone(x.reason) }
-      }));
-      const parked = m.parked.map((p): QueueRow => ({
-        ...base(ctx, p.ticket, p),
-        status: { label: waitName(p.wait) || p.wait || 'parked', tone: 'info' },
-        kind: 'parked'
-      }));
-      return [...next, ...parked];
-    }
-    case 'flight':
+    case 'table':
+      return tableItems(m, waits).map((x): QueueRow => {
+        const b = base(ctx, x.ticket, { pr: x.pr });
+        return {
+          ...b,
+          ...(x.group === 'running'
+            ? { host: x.host ?? null, ageMs: ageOf(x.since ?? null, now) }
+            : {}),
+          status: x.status,
+          ...(x.kind ? { kind: x.kind } : {}),
+          group: x.group,
+          waits: x.waits
+        };
+      });
+    case 'prs':
       return m.prs.map((x): QueueRow => {
         const pill = prPillData(m, details, x, now);
         return {
@@ -263,8 +356,8 @@ export const queueCounts = (
     ? needsRowsOf(waits).filter((r) => !r.snoozed && r.kind !== 'approved')
         .length
     : 0,
-  next: m.next.length + m.parked.length,
-  flight: m.prs.length,
+  table: tableItems(m, waits).length,
+  prs: m.prs.length,
   handoffs: m.handoffs.length,
   all: m.all.length,
   tree: null,

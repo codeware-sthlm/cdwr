@@ -454,6 +454,7 @@ export const App = () => {
                 now={now}
                 onTab={(tab) => showQueue(tab, null, false)}
                 onSelect={selectTicket}
+                onPrs={(ticket) => showQueue('prs', ticket, false)}
                 onPress={press}
                 onSnoozedOpen={setSnoozedOpen}
                 waits={waits}
@@ -503,7 +504,7 @@ export const App = () => {
                 now={now}
                 onTab={(tab) => showAgent(tab, null, false)}
                 onSelect={selectAgentItem}
-                onFlight={() => showQueue('flight')}
+                onFlight={() => showQueue('prs')}
                 actions={healthActions}
                 frozen={Boolean(label)}
                 problems={
