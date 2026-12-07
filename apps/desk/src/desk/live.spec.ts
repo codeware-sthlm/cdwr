@@ -74,6 +74,8 @@ const session = (over: Partial<SessionRow> = {}): SessionRow => ({
   last_seen: ago(1),
   state: null,
   detail: null,
+  ticket: null,
+  started_at: null,
   ...over
 });
 

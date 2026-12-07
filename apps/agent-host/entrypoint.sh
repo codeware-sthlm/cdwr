@@ -234,17 +234,17 @@ source "$AGENT_QUEUE_HOME/telemetry.sh"
 # (the sessions', run.sh's, its own) into `notices`, then forwards the pending rows the dial lets
 # through and marks each forwarded or held, so turning the dial up later replays nothing.
 relay_sessions() {
-  local file stamp id host state detail
+  local file stamp id host state detail ticket started
   for file in "$AGENT_QUEUE_HOME"/sessions/*.json(N); do
     stamp="$file.relayed"
     [[ -f "$stamp" && ! "$file" -nt "$stamp" ]] && continue
     # The stamp takes the file's time before the read, so a change during the send is seen next,
     # and replaces the old one only once the row is sent: a failed send is tried again
     touch -r "$file" "$stamp.new"
-    IFS=$'\x1f' read -r id host state detail <<<"$(jq -r '[.id, .host, .state, .detail] | map(. // "") | join("\u001f")' "$file" 2>/dev/null)" || { rm -f "$stamp.new"; continue; }
+    IFS=$'\x1f' read -r id host state detail ticket started <<<"$(jq -r '[.id, .host, .state, .detail, .ticket, .startedAt] | map(. // "") | join("\u001f")' "$file" 2>/dev/null)" || { rm -f "$stamp.new"; continue; }
     # A file mirrored from another host is that host's session, which sends its own row
     if [[ -z "$id" ]] || [[ -n "$host" && "$host" != "$(hostname -s)" ]] ||
-        telemetry_session "$id" implement "$state" "$detail" strict; then
+        telemetry_session "$id" implement "$state" "$detail" strict "$ticket" "$started"; then
       mv -f "$stamp.new" "$stamp"
     else
       rm -f "$stamp.new"
