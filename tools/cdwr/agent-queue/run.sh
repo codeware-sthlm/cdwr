@@ -3507,6 +3507,14 @@ attended() {
   local SESSIONS="$HOME_DIR/sessions" f w pid wpid sessions_json="[]" session sstate=none
   if [[ -d "$SESSIONS" ]]; then
     local -a items=()
+    # While implement.sh holds implement.lock, the implement session started since it took the lock
+    # is alive (lockHeld), as for the hold-back: the pid in its file need not answer this user's ps,
+    # and a long tool call leaves its heartbeat old (COD-1004)
+    local lock_since=0
+    if implement_live && zmodload -F zsh/stat b:zstat 2>/dev/null; then
+      lock_since="$(zstat +mtime "$HOME_DIR/implement.lock/pid" 2>/dev/null || print 0)"
+      [[ "$lock_since" == <-> ]] || lock_since=0
+    fi
     for f in "$SESSIONS"/*.json(N); do
       pid="$(jq -r '.pid // empty' "$f" 2>/dev/null)"
       wpid="$(cat "${f%.json}.watcher" 2>/dev/null)"
@@ -3528,7 +3536,10 @@ attended() {
       if $remote; then
         items+=("$(jq -c '. + {pidAlive: null, watcherAlive: null}' "$f" 2>/dev/null)")
       else
-        items+=("$(jq -c --argjson pa "$pa" --argjson wa "$wa" '. + {pidAlive: $pa, watcherAlive: $wa}' "$f" 2>/dev/null)")
+        items+=("$(jq -c --argjson pa "$pa" --argjson wa "$wa" --argjson ls "${lock_since:-0}" '. + {pidAlive: $pa, watcherAlive: $wa}
+          + (if $ls > 0 and .kind == "implement" and .state != "ended"
+                and ((.startedAt // "" | try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch 0) >= $ls)
+             then {lockHeld: true} else {} end)' "$f" 2>/dev/null)")
       fi
     done
     # A watcher file whose pid is dead, with or without a session file

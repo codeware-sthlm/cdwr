@@ -1406,15 +1406,24 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
              kind: (if ((.comments.nodes // []) | sort_by(.createdAt) | last // {}
                         | agent_kind("**Agent: plan ready**")) then "plan" else "question" end) })) as $before
   | ($all | map({ key: .identifier, value: . }) | from_entries) as $by
+  # One implement session runs at a time and nothing launches while it holds implement.lock, so
+  # every item but a live session's own waits for it; an attended session holds no launch back
+  | ([ ($session.sessions // [])[] | select(.kind == "implement") ] | first) as $impl
   | {
       at: ($now | todateiso8601),
       limit: { used: $lu.used, max: $limit },
-      session: $session,
+      session: ($session | if type == "object" then del(.sessions) else . end),
+      sessions: ($session.sessions // []),
       holders: $holders,
       next: ($resolved + $fresh + $unclaimed + $stale + $ans + $fb + $conf + $mqf + $mc + $mck
              + (if $full then []
                 else ($pa | map({ ticket: ., reason: "plan approved", detail: null })) + $renNext
-                     + ($rdy | map({ ticket: ., reason: "ready", detail: null })) end)),
+                     + ($rdy | map({ ticket: ., reason: "ready", detail: null })) end)
+             # Without a live implement session nothing waits, and the field is left out
+             | if $impl == null then .
+               else map(. + { waitsFor: (if .ticket | IN($sessionTickets[]) then null
+                                         else { kind: "session", host: $impl.host, ticket: $impl.ticket } end) })
+               end),
       held: {
         tickets: (if $full then $pa + ($renNext | map(.ticket)) + $rdy else [] end),
         free: (if $full and (($pa | length) + ($rdy | length) + ($renNext | length)) > 0
@@ -1469,7 +1478,9 @@ def attended($now; $limit; $watch; $waits; $renovate; $session):
        | ($q.holders[.ticket] // null) as $holder
        | select(($session != null
                  and ((.ticket | IN(($session.tickets // [ $session.ticket ])[]))
-                      or ($holder | type) == "string" and (($session.id // "") | startswith($holder)))) | not) ]) as $runnable
+                      or ($holder | type) == "string" and (($session.id // "") | startswith($holder)))) | not)
+       # launch compares an item with the top pick as a whole
+       | del(.waitsFor) ]) as $runnable
   | { used: $q.limit.used, limit: $limit, waiting: ($inputs + $after + $labels), runnable: $runnable,
       resuming: [ $q.next[] | select(.reason == "resume") | { ticket, detail, holder: ($q.holders[.ticket] // null) } ] }
     + ($q.next[0] as $n
@@ -1514,30 +1525,38 @@ def attended_line:
 # mirrored from another host, or read by wait.sh) has no pid to check: alive at a prompt or while
 # polling for three hours (a polling session re-mirrors whenever its watcher restarts, at most 110
 # minutes apart), so a host that died there holds the queue no longer; otherwise while its heartbeat
-# is fresh
+# is fresh. A local implement session run.sh marked lockHeld is alive while implement.lock is held,
+# whatever its pid or heartbeat: its recorded pid need not answer the queue user's ps (COD-1004)
 def session_alive($now):
-  if .pidAlive == null then ((.state == "waiting" or .state == "polling") and ($now - (.lastSeen | epoch)) < 10800)
+  if .lockHeld == true then true
+  elif .pidAlive == null then ((.state == "waiting" or .state == "polling") and ($now - (.lastSeen | epoch)) < 10800)
                             or (.state != "stopped" and ($now - (.lastSeen | epoch)) < 900)
   else .pidAlive
        and (.watcherAlive or .state == "waiting"
             or (.state != "stopped" and ($now - (.lastSeen | epoch)) < 900))
   end;
 
-# { state: alive|waiting|stopped|none, detail, id, ticket, lastSeen } from the session files
+# { state: alive|waiting|stopped|none, detail, id, ticket, lastSeen, sessions } from the session
+# files. `sessions` is every live session, newest first, as { id, host, kind, ticket, startedAt,
+# lastSeen, state }; the rest describes the newest one only.
 def session_state($now):
   [ .[] | select(.state != "ended") ] as $open
   | [ $open[] | select(session_alive($now)) ] as $alive
   | ($alive | sort_by(.lastSeen | epoch)) as $sorted
   | ($sorted | last) as $s
+  | ($sorted | reverse
+     | map({ id, host: (.host // null), kind: (.kind // "attended"), ticket: (.ticket // null),
+             startedAt: (.startedAt // null), lastSeen: (.lastSeen // null),
+             state: (if .watcherAlive == true then "polling" else .state end) })) as $sessions
   | if $s != null then
       { id: $s.id, ticket: ($s.ticket // null),
         tickets: ([ $sorted[] | .ticket // empty ] | reduce .[] as $t ([]; if index([$t]) then . else . + [$t] end)),
-        lastSeen: ($s.lastSeen // null) }
+        lastSeen: ($s.lastSeen // null), sessions: $sessions }
       + if $s.state == "waiting" then { state: "waiting", detail: $s.detail }
         else { state: "alive", detail: (if $s.watcherAlive then "polling" else $s.state end) }
         end
-    elif any($open[]; .pidAlive) then { state: "stopped", detail: null, id: null, ticket: null, tickets: [], lastSeen: null }
-    else { state: "none", detail: null, id: null, ticket: null, tickets: [], lastSeen: null }
+    elif any($open[]; .pidAlive) then { state: "stopped", detail: null, id: null, ticket: null, tickets: [], lastSeen: null, sessions: [] }
+    else { state: "none", detail: null, id: null, ticket: null, tickets: [], lastSeen: null, sessions: [] }
     end;
 
 # Short text for the session_state object
@@ -1578,11 +1597,12 @@ def launch($guards):
      then ($prev.launches // 0) else 0 end) as $done
   | { key: $key, pick: $item }
     + if ($runnable | length) == 0 then { action: "skip", reason: "nothing to implement" }
+      # Before the session check: the launched session now reads as alive too (lockHeld)
+      elif $guards.locked then { action: "skip", reason: "a launched session is still running" }
       elif $item == null then { action: "skip", reason: "a session is alive" }
       # An implement-only run files a ticket for a failing Renovate PR; a conflict on a modified
       # branch is attended work
       elif $item.reason == "renovate" and $item.detail != "failing" then { action: "skip", reason: "a Renovate conflict waits for an attended session" }
-      elif $guards.locked then { action: "skip", reason: "a launched session is still running" }
       # The plan's session limit: nothing starts before the reset (lib.sh limit_held)
       elif ($guards.limitedUntil | type) == "string"
         then { action: "notify", reason: "session limit, resets \($guards.limitedUntil)" }
