@@ -3051,7 +3051,7 @@ close_parents() {
 # Label clear: the agent labels of the audit's label-on-closed gap come off here, since no session
 # may come by after a merge (the watch merges on its own, and an implement-only run stops before
 # the skill's clean-up). Read from the closed COD tickets that still carry an agent label, each with
-# its comments and the issues it blocks; watch.jq `labels_to_clear` decides. Updated within 14 days
+# its comments; watch.jq `labels_to_clear` decides. Updated within 14 days
 # covers every ticket the audit reads for the gap, and keeps the read from growing with the Done
 # tickets whose hand-offs stay open.
 read -r -d '' CLOSED_LABELLED <<'GQL' || true
@@ -3069,10 +3069,6 @@ query($after: String) {
       team { key }
       labels(first: 20) { nodes { id name } }
       comments(first: 50, orderBy: createdAt) { pageInfo { hasNextPage } nodes { body createdAt user { id app } } }
-      relations(first: 20) {
-        pageInfo { hasNextPage }
-        nodes { type relatedIssue { identifier state { type } labels(first: 20) { nodes { name } } } }
-      }
     }
   }
 }
@@ -3161,7 +3157,14 @@ query {
       state { type }
       labels(first: 20) { nodes { name } }
       inverseRelations(first: 20) {
-        nodes { type issue { identifier completedAt state { type } labels(first: 20) { nodes { name } } } }
+        nodes {
+          type
+          issue {
+            identifier completedAt state { type } labels(first: 20) { nodes { name } }
+            children(first: 1) { nodes { id } }
+            agentComments: comments(first: 1, filter: { body: { startsWith: "**Agent" } }) { nodes { body } }
+          }
+        }
         pageInfo { hasNextPage }
       }
     }

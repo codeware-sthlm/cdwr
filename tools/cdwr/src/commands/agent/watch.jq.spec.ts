@@ -7457,6 +7457,68 @@ describe('parents to close', () => {
       ]);
     });
 
+    // A Done blocker with no agent label now, and what else makes it agent work
+    const unlabelled = (over: Record<string, unknown>) => ({
+      type: 'blocks',
+      issue: {
+        identifier: 'COD-3',
+        state: { type: 'completed' },
+        labels: { nodes: [] },
+        ...over
+      }
+    });
+
+    it.each([
+      ['a split parent', { children: { nodes: [{ id: 'uuid-COD-31' }] } }],
+      [
+        'one whose label was cleared',
+        {
+          agentComments: {
+            nodes: [
+              {
+                body: '**Agent: label cleared** agent:review (the ticket is Done with no hand-offs left).'
+              }
+            ]
+          }
+        }
+      ]
+    ])('labels a part whose blocker was %s', (_name, over) => {
+      expect(
+        list([
+          part('COD-5', { inverseRelations: { nodes: [unlabelled(over)] } })
+        ])
+      ).toEqual([
+        {
+          id: 'uuid-COD-5',
+          identifier: 'COD-5',
+          comment:
+            '**Agent: labelled ready** every blocker is closed: COD-3 (Done).',
+          reason: 'every blocker is closed'
+        }
+      ]);
+    });
+
+    it.each([
+      ['nothing else', {}],
+      [
+        'empty pages',
+        { children: { nodes: [] }, agentComments: { nodes: [] } }
+      ],
+      [
+        'a comment without the marker',
+        { agentComments: { nodes: [{ body: 'Agent work, said a person' }] } }
+      ]
+    ])(
+      'skips a part whose only blocker never was agent work: %s',
+      (_name, over) => {
+        expect(
+          list([
+            part('COD-5', { inverseRelations: { nodes: [unlabelled(over)] } })
+          ])
+        ).toEqual([]);
+      }
+    );
+
     it('labels a part with no blockers, naming the parent', () => {
       const first = part('COD-5', {
         creator: { id: 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841' },
@@ -7902,7 +7964,7 @@ describe('audit and tree', () => {
     it('says the scheduler clears it', () => {
       const [g] = audit([node('COD-1', 'agent:ready', done)]);
       expect(g?.fix).toBe(
-        'The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it'
+        'The scheduler clears it on its next run; if it stays, remove it'
       );
     });
 
@@ -8069,22 +8131,14 @@ describe('audit and tree', () => {
       ['an open ticket', closed('agent:ready', { state: { type: 'started' } })],
       ['no agent label', closed('bug')],
       ['another repo', closed(['agent:ready', 'nx-plugins'])],
-      ['another team', closed('agent:ready', { team: { key: 'ENG' } })],
-      [
-        'a ticket that blocks an unlabelled open issue',
-        closed('agent:ready', { relations: blocks('backlog', null) })
-      ],
-      [
-        'a relation page cut short',
-        closed('agent:ready', {
-          relations: { nodes: [], pageInfo: { hasNextPage: true } }
-        })
-      ]
+      ['another team', closed('agent:ready', { team: { key: 'ENG' } })]
     ])('keeps the label with %s', (_name, issue) => {
       expect(clear([issue])).toEqual([]);
     });
 
+    // Its cleared comment keeps it agent work for the part it blocks (split_ready)
     it.each([
+      ['an unlabelled open issue', blocks('backlog', null)],
       ['a labelled open issue', blocks('backlog', 'agent:ready')],
       ['a closed one', blocks('completed', null)]
     ])('clears a ticket that blocks %s', (_name, relations) => {

@@ -2846,7 +2846,6 @@ describe('run.sh clear_labels', () => {
       ]
     },
     comments: { nodes: [], pageInfo: { hasNextPage: false } },
-    relations: { nodes: [], pageInfo: { hasNextPage: false } },
     ...over
   });
   const page = (nodes: unknown[], next: string | null = null) => ({

@@ -690,8 +690,8 @@ def label_added($name):
 # True when an app added the ticket's agent:ready: the newest history entry adding it has an app
 # user as its actor, the queue's own or any other integration. Only Håkan makes a ticket ready, with
 # one exception: the queue's own label on a sub-issue that carries its `**Agent: labelled ready**`
-# comment, with or without blockers, and asks nothing first (run.sh `label_parts`). Not split_ready: a blocker's label cleared
-# after the part was labelled would refuse it. No such entry in the page read counts as his: a guard that hides real
+# comment, with or without blockers, and asks nothing first (run.sh `label_parts`). Not split_ready: a blocker reopened or
+# relinked after the part was labelled would refuse it. No such entry in the page read counts as his: a guard that hides real
 # work is worse than one that misses.
 def ready_by_app:
   label_added("agent:ready") as $h
@@ -753,6 +753,15 @@ def parent_approved_at:
 # True when the split this part belongs to is approved
 def parent_approved: parent_approved_at != null;
 
+# True for a blocker that was ever agent work: an agent label now, any sub-issue (a split parent,
+# whose split removed its label), or a comment starting `**Agent` (`agentComments`, filtered on the
+# server; a cleared label leaves `**Agent: label cleared**`). The prefix alone, not the author:
+# older agent comments were posted through Håkan's account.
+def agent_work:
+  agent_label != null
+  or ((.children.nodes // []) | length) > 0
+  or any((.agentComments.nodes // [])[]; agent_prefixed);
+
 # True for an open sub-issue whose split is ready for it: not started, this repo, and every blocker
 # done. With blockers, at least one of them is agent work. Without, the parent's split is approved
 # and the queue itself created the part around that approval. Whether it carries an agent label is left to the caller.
@@ -767,7 +776,7 @@ def split_ready:
     and (.inverseRelations.pageInfo.hasNextPage // false | not)
     and all($b[]; is_closed)
     and (if ($b | length) > 0
-         then any($b[]; agent_label != null)
+         then any($b[]; agent_work)
          # Parts are made right around the approval; a follow-up filed later is not part of it
          else (((.parent | parent_approved_at) as $t
                 | $t != null and (.creator.id // null) == agent_user_id
@@ -1199,15 +1208,10 @@ def closed_label($now; $watch):
     then { labels: $labels, what: "is \(state_word) but still \($labels | join(", "))" }
     else null end;
 
-# True when the ticket blocks an open issue with no agent label: split_ready reads a blocker's agent
-# label before that part is labelled, so the blocker keeps its own. A page cut short counts as one.
-def blocks_unlabelled:
-  (.relations.pageInfo.hasNextPage // false)
-  or any((.relations.nodes // [])[]; .type == "blocks" and (.relatedIssue | is_open and agent_label == null));
-
 # From the CLOSED_LABELLED response (closed tickets with an agent label): [{ id, identifier, labels,
-# remove, comment }] for each ticket closed_label names, less the exceptions. One that blocks an
-# unlabelled open issue keeps every label. agent:review stays while a comment page cut short could
+# remove, comment }] for each ticket closed_label names, less the exceptions. A blocker cleared here
+# still counts as agent work for split_ready through its `**Agent: label cleared**` comment.
+# agent:review stays while a comment page cut short could
 # hide a newer PR-ready comment, on a Canceled or Duplicate ticket (the watch drops those, so it
 # can't tell whether the PR is open), and on a ticket Done within 7 days that this host's watch.json
 # doesn't hold, since another host's watch may hold its deploy: those stay gaps for Håkan. `remove`
@@ -1215,7 +1219,7 @@ def blocks_unlabelled:
 # watch.json may be stale) agent:review stays everywhere, since its deploy hold can't be read.
 def labels_to_clear($now; $watch; $fresh):
   [ (.data.issues.nodes // [])[]
-    | select(((.team.key // "COD") == "COD") and (other_repo | not) and is_closed and (blocks_unlabelled | not))
+    | select(((.team.key // "COD") == "COD") and (other_repo | not) and is_closed)
     | closed_label($now; $watch) as $c
     | select($c != null)
     | (.identifier as $id | ($watch // {}) | has($id)) as $watched
@@ -1652,7 +1656,7 @@ def ticket_gaps($now; $watch):
       then gap($t; "label-on-closed"; "\($t) \($closed.what)";
                if is_closed and (.state.type // "") != "completed" and any($closed.labels[]; . == "agent:review")
                then "Close its PR if it is still open, then remove the label"
-               else "The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it"
+               else "The scheduler clears it on its next run; if it stays, remove it"
                end) else empty end,
       if ($labels | length) > 1
       then gap($t; "two-labels"; "\($t) carries \($labels | join(", "))";
