@@ -40,17 +40,22 @@ import {
   runRows
 } from '../view/agent';
 
-import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
-import { CmdButton, ControlStatus } from './controls';
-import { EffortBody, ShippedBody } from './data-bodies';
-import { AgentControls, type HealthActions, HealthStats } from './health';
 import {
   PlanBody,
   RunsFigures,
   SchedulerBody,
   SessionBody,
   TimersBody
-} from './scheduler-bodies';
+} from './agent-tabs';
+import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
+import { CmdButton, ControlStatus } from './controls';
+import { EffortBody, ShippedBody } from './effort-tabs';
+import {
+  AgentControls,
+  CONTROL_BUTTON,
+  type HealthActions,
+  HealthStats
+} from './health';
 import { StatusBadge } from './status-badge';
 
 type Props = {
@@ -98,12 +103,14 @@ export const AgentHeader = ({
               label={c.paused ? 'Resume' : 'Pause'}
               view={c.states.pause}
               onClick={() => actions.pause(c.paused ? 'resume' : 'pause')}
+              className={CONTROL_BUTTON}
             />
             <CmdButton
               cmd="run"
               label="Run now"
               view={c.states.run}
               onClick={actions.run}
+              className={CONTROL_BUTTON}
             />
             <ControlStatus view={c.states.pause} />
             <ControlStatus view={c.states.run} />

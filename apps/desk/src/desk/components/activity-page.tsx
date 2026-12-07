@@ -22,7 +22,8 @@ import {
 import { cn } from '@codeware/shared/util/ui';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
-import { dayTime, plural } from '../format';
+import { ACTIVITY_STALE_MIN, AGENT_AVATAR } from '../constants';
+import { ageText, dayTime, plural } from '../format';
 import { type Model, activityMissing } from '../model';
 import {
   ACTIVITY_TABS,
@@ -31,17 +32,66 @@ import {
   type DeskState,
   type NoticeFilter
 } from '../state';
+import type { NoticeLevel } from '../types';
 import { isTicketId } from '../view/ids';
 
-import {
-  ActivityHead,
-  Actor,
-  NOTICE_FILTERS,
-  NOTICE_STATE,
-  NO_ACTIVITY,
-  noticeLevel
-} from './data-bodies';
 import { IdLink, Inline } from './links';
+import { StatusBadge } from './status-badge';
+
+const NO_ACTIVITY =
+  'No activity yet. The scheduler publishes it after its next run.';
+
+const NOTICE_FILTERS: readonly (readonly [NoticeFilter, string])[] = [
+  ['all', 'All'],
+  ['urgent', 'Urgent'],
+  ['action', 'Action'],
+  ['info', 'Info']
+];
+
+const NOTICE_STATE: Record<string, string> = {
+  forwarded: 'sent',
+  held: 'held',
+  pending: 'pending'
+};
+
+const noticeLevel = (level: string): NoticeLevel | null =>
+  level === 'urgent' || level === 'action' || level === 'info' ? level : null;
+
+/** Who made a change: the agent and the scheduler as pills, anyone else as their name */
+const Actor = ({ a }: { a: string }) =>
+  a === 'agent' ? (
+    <StatusBadge tone="info">
+      <img
+        className="-ml-1 inline-block size-3.5 flex-none rounded-full"
+        src={AGENT_AVATAR}
+        alt=""
+      />
+      agent
+    </StatusBadge>
+  ) : a === 'scheduler' ? (
+    <StatusBadge tone="review">{a}</StatusBadge>
+  ) : a === 'unknown' ? (
+    <span className="text-muted-foreground">unknown</span>
+  ) : (
+    a
+  );
+
+/** The Updated line, in the warning colour once it's older than ACTIVITY_STALE_MIN: the scheduler stops while the Mac sleeps */
+const ActivityHead = ({ m, header }: { m: Model; header: string }) => {
+  const age = m.activityAge;
+  const warning =
+    age !== null && age > ACTIVITY_STALE_MIN
+      ? `The scheduler hasn't published for ${ageText(age)}. It stops while the Mac sleeps.`
+      : '';
+  return (
+    <span
+      className={warning ? 'text-warn-text font-semibold' : ''}
+      title={warning}
+    >
+      {header}
+    </span>
+  );
+};
 
 type Props = {
   m: Model;

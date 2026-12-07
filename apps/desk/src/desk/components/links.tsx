@@ -7,18 +7,36 @@ import type { Detail } from '../state';
 import type { PrRef } from '../types';
 import { isTicketId } from '../view/ids';
 import { type PrTone, prPillData } from '../view/pr';
+import type { StatusTone } from '../view/queue';
 
-import {
-  ID,
-  ID_LINK,
-  PILL,
-  PILL_TONE,
-  PRN,
-  PRN_TONE,
-  TITLE_BUTTON
-} from './items-ui';
+import { StatusBadge } from './status-badge';
 
 // The desk's links, pills and chips: ticket ids, pull requests and Linear text
+
+/** A ticket or PR id: small and muted, with its gap to the text that follows */
+const ID = 'id mr-1.5 font-mono text-xs font-normal text-muted-foreground';
+/** An id link: Preflight takes the underline off links, and an id keeps it */
+const ID_LINK = `${ID} underline`;
+
+/** A PR number in the accent colour of its live state */
+const PRN = 'prn font-mono text-xs font-medium tabular-nums hover:underline';
+const PRN_TONE: Record<PrTone, string> = {
+  neutral: 'text-info-text',
+  ok: 'text-ok-text',
+  wait: 'text-warn-text',
+  bad: 'text-bad-text'
+};
+
+/** A title that is a button, not a link: the title's look without the button's frame */
+const TITLE_BUTTON =
+  'title cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-foreground wrap-anywhere hover:underline';
+
+const PILL_TONE: Record<PrTone, StatusTone> = {
+  wait: 'warn',
+  ok: 'ok',
+  bad: 'bad',
+  neutral: 'muted'
+};
 
 /** A ticket id as a link to Linear; anything else as a plain id, a dash when empty */
 export const IdLink = ({ id = '' }: { id?: string }) =>
@@ -132,7 +150,7 @@ export const PrPill = ({
   const { tone, text, age } = prPillData(m, details, x, now);
   return (
     <>
-      <span className={`${PILL} ${tone} ${PILL_TONE[tone]}`}>{text}</span>
+      <StatusBadge tone={PILL_TONE[tone]}>{text}</StatusBadge>
       {children}
       {age === null ? null : <time>{age}</time>}
     </>

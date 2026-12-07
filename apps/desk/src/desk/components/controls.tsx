@@ -1,20 +1,24 @@
+import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
+
 import type { ControlView } from '../model';
 import { busy, statusText } from '../view/controls';
 
 // The desk's control buttons as components; shown only with a control token
 
-const MINI_BASE =
-  'min-h-[var(--tap)] text-[12px] disabled:cursor-default disabled:opacity-50';
-/** The compact control button's utilities, after its `pf-mini` class */
-export const MINI = `${MINI_BASE} px-3 py-0`;
-const STEP = `${MINI_BASE} min-w-[var(--tap)] p-0`;
+/** The compact control button's utilities, after its `pf-mini` class: shadcn's small outline button */
+export const MINI = buttonVariants({ variant: 'outline', size: 'sm' });
+const STEP = buttonVariants({ variant: 'outline', size: 'icon-sm' });
 
 /** What the state says next to its button; nothing when idle */
 export const ControlStatus = ({ view }: { view: ControlView }) => {
   const text = statusText(view);
   return text ? (
     <small
-      className={`ctl-status ${view.state} text-[12px] ${view.state === 'refused' ? 'text-[color:var(--wait)]' : 'text-[color:var(--desk-muted)]'}`}
+      className={
+        view.state === 'refused'
+          ? `ctl-status ${view.state} text-warn-text text-xs`
+          : `ctl-status ${view.state} text-muted-foreground text-xs`
+      }
       role="status"
     >
       {text}
@@ -86,7 +90,7 @@ export const Stepper = ({
         >
           −
         </button>
-        <b className="ctl-draft min-w-[3ch] text-center font-[family-name:var(--font-mono)] text-[13px] leading-[normal] font-semibold tabular-nums">
+        <b className="ctl-draft min-w-8 text-center font-mono text-sm font-semibold tabular-nums">
           {draft === null ? '–' : fmt(draft)}
         </b>
         <button
@@ -137,7 +141,7 @@ export const ChoiceGroup = <K extends string>({
       <button
         key={choice.key}
         type="button"
-        className={`pf-mini ${MINI} aria-[pressed=false]:border-[color:var(--line)] aria-[pressed=false]:bg-transparent aria-[pressed=false]:text-[color:var(--desk-muted)]`}
+        className={`pf-mini ${MINI} text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground`}
         aria-pressed={choice.pressed}
         disabled={disabled}
         onClick={() => onPick(choice.key)}

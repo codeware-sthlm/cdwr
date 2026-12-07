@@ -1,4 +1,5 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import { Card, CardContent } from '@codeware/shared/ui/shadcn/components/card';
 import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import {
   OWN_TROUBLE,
@@ -12,19 +13,31 @@ import { dayKey, dayLabel, seenAgo, usd } from '../format';
 import type { ReviewRecord } from '../types';
 import { NOTE_MAX, findingChip } from '../view/review';
 
-import { WNOTE, WSNOOZE_CARD } from './before';
-import { Empty } from './items';
-import { GROUP, ID, META } from './items-ui';
 import { IdLink, Inline, TicketButton } from './links';
-import { STALE } from './sheet-ui';
 import { StatusBadge } from './status-badge';
 
 // The review the scheduler's review run wrote: on the tree page as a panel, and its findings as AI chips on the rows and in the Ticket sheet
 
-const PANEL =
-  'review-panel flex min-w-0 flex-col gap-3 rounded-[var(--r-card)] border border-[color:var(--line-strong)] bg-[color:var(--raised)] px-3.5 py-[13px]';
-const ROW =
-  'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-[0.88rem]';
+const ROW = 'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm';
+const META = 'text-xs text-muted-foreground';
+
+/** The line standing in for a brief with nothing in it */
+const Empty = ({ children }: { children: ReactNode }) => (
+  <div className="empty text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+    {children}
+  </div>
+);
+
+/** The panel's frame: a bordered card in a labelled region */
+const Panel = ({ children }: { children: ReactNode }) => (
+  <section aria-label="Review" className="review-panel min-w-0">
+    <Card variant="bordered" size="sm">
+      <CardContent className="flex min-w-0 flex-col gap-3">
+        {children}
+      </CardContent>
+    </Card>
+  </section>
+);
 
 /** The Review now button and the note a refusal left; nothing without a control token */
 const ReviewNow = ({
@@ -35,16 +48,19 @@ const ReviewNow = ({
 }: Pick<PanelProps, 'can' | 'busy' | 'note' | 'onReview'>) =>
   can ? (
     <span className="flex flex-wrap items-center gap-2">
-      <button
+      <Button
         type="button"
-        className={WSNOOZE_CARD}
+        variant="outline"
+        size="sm"
         data-review-now
         disabled={busy}
         onClick={onReview}
       >
         {busy ? 'Reviewing…' : 'Review now'}
-      </button>
-      {note ? <span className={WNOTE}>{note}</span> : null}
+      </Button>
+      {note ? (
+        <span className="text-muted-foreground font-mono text-xs">{note}</span>
+      ) : null}
     </span>
   ) : null;
 
@@ -55,8 +71,10 @@ const Section = ({
   title: string;
   children: ReactNode;
 }) => (
-  <div className={GROUP}>
-    <h3>{title}</h3>
+  <div className="grid gap-2">
+    <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+      {title}
+    </h3>
     {children}
   </div>
 );
@@ -107,9 +125,9 @@ const OwnPart = ({ own }: { own: ReviewOwn | null }) => {
                 {o.ticket ? (
                   <IdLink id={o.ticket} />
                 ) : o.target ? (
-                  <span className={ID}>{o.target}</span>
+                  <IdLink id={o.target} />
                 ) : null}
-                <span className={trouble ? STALE : ''}>
+                <span className={trouble ? 'text-warn-text font-semibold' : ''}>
                   {trouble ? '! ' : ''}
                   {ownWording(o)}
                 </span>
@@ -148,20 +166,20 @@ export const ReviewPanel = ({
 }: PanelProps) => {
   if (!review)
     return (
-      <section className={PANEL} aria-label="Review">
+      <Panel>
         <Empty>
           <span className="flex flex-wrap items-center gap-3">
             <span>No review yet.</span>
             <ReviewNow can={can} busy={busy} note={note} onReview={onReview} />
           </span>
         </Empty>
-      </section>
+      </Panel>
     );
   const ran = seenAgo(review.at, now);
   return (
-    <section className={PANEL} aria-label="Review">
+    <Panel>
       <OwnPart own={review.own} />
-      <p className="text-[0.92rem]">{review.brief}</p>
+      <p className="text-sm">{review.brief}</p>
       {review.actions.length ? (
         <Section title="Do next">
           <ol className="grid gap-1.5 pl-5">
@@ -217,7 +235,7 @@ export const ReviewPanel = ({
         </span>
         <ReviewNow can={can} busy={busy} note={note} onReview={onReview} />
       </div>
-    </section>
+    </Panel>
   );
 };
 

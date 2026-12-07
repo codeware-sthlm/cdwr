@@ -4,6 +4,7 @@ import {
   AlertTitle,
   Alert as UiAlert
 } from '@codeware/shared/ui/shadcn/components/alert';
+import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
 import { type ReactNode, type RefObject, useRef } from 'react';
 
 import { QUEUE_WRITER_MIN } from '../constants';
@@ -40,15 +41,13 @@ export type ProblemActions = {
 
 // The phone keeps the short text and drops what carries `wide`
 const WIDE = 'wide max-[600px]:hidden';
-const MONO =
-  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] font-normal text-[color:var(--desk-muted)]';
-const BTN =
-  'p-btn min-h-[var(--tap)] cursor-pointer rounded-[9px] px-4 py-0 text-[13px] disabled:cursor-default disabled:opacity-50';
-const BTN_PLAIN = `${BTN} border border-[color:var(--problem-line)] bg-transparent text-[color:var(--fg)] hover:border-[color:var(--desk-muted)]`;
-const BTN_PRIMARY = `${BTN} primary border-0 bg-[color:var(--block)] font-semibold text-[#2a0d09]`;
+const MONO = 'font-mono text-xs font-normal text-muted-foreground';
+const BTN = 'p-btn';
+const BTN_PLAIN = `${BTN} ${buttonVariants({ variant: 'outline' })} border-bad/30`;
+const BTN_PRIMARY = `${BTN} primary ${buttonVariants({ variant: 'destructive' })}`;
 const RAW =
   'overflow-x-auto border border-[#3a2420] bg-[#151110] px-3 py-2.5 font-[family-name:var(--font-mono)] text-[12px] leading-[normal] font-normal text-[#c8c3ba]';
-const MARK = 'bg-transparent text-[color:var(--block)]';
+const MARK = 'bg-transparent text-bad-text';
 const LABEL =
   'text-[11px] leading-[normal] font-medium font-[family-name:var(--font-mono)] tracking-[0.14em]';
 
@@ -364,18 +363,14 @@ const AbandonControl = ({
   const c = m.controls;
   if (!c)
     return (
-      <span
-        className={`p-note ${WIDE} text-[12px] text-[color:var(--desk-muted)]`}
-      >
+      <span className={`p-note ${WIDE} text-muted-foreground text-xs`}>
         Check the host first, then mark the run abandoned from the CLI or with a
         control token in Settings.
       </span>
     );
   return (
     <>
-      <span
-        className={`p-note ${WIDE} text-[12px] text-[color:var(--desk-muted)]`}
-      >
+      <span className={`p-note ${WIDE} text-muted-foreground text-xs`}>
         Check the host first.
       </span>{' '}
       <span className="p-ctl flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -477,14 +472,14 @@ const ProblemCard = ({
   const c = card(p, { ...rest, raw });
   return (
     <div
-      className="problem flex flex-wrap items-start gap-x-6 gap-y-[14px] rounded-[var(--r-card)] border border-[color:var(--problem-line)] bg-[color:var(--problem-bg)] px-5 py-[18px] max-[600px]:gap-2 max-[600px]:px-3.5 max-[600px]:py-3"
+      className="problem border-bad/30 bg-bad/8 flex flex-wrap items-start gap-x-6 gap-y-[14px] rounded-xl border px-5 py-[18px] max-[600px]:gap-2 max-[600px]:px-3.5 max-[600px]:py-3"
       id={id}
       data-kind={p.kind}
       tabIndex={-1}
     >
       <div className="p-main flex min-w-0 flex-[1_1_520px] flex-col gap-1.5 max-[600px]:basis-full">
         <div className="p-head flex flex-wrap items-center gap-2.5 max-[600px]:gap-2">
-          <span className="p-pill rounded-[var(--r-pill)] border border-[color:var(--alert-line)] px-[9px] py-[3px] font-[family-name:var(--font-mono)] text-[10px] leading-[normal] font-normal tracking-[0.1em] text-[color:var(--block)] max-[600px]:order-1 max-[600px]:px-[7px] max-[600px]:py-[2px] max-[600px]:text-[9px]">
+          <span className="p-pill border-bad/40 text-bad-text rounded-full border px-[9px] py-[3px] font-mono text-[10px] leading-[normal] font-normal tracking-[0.1em] max-[600px]:order-1 max-[600px]:px-[7px] max-[600px]:py-[2px] max-[600px]:text-[9px]">
             {c.pill}
           </span>
           <b className="p-title text-[15px] font-semibold max-[600px]:order-3 max-[600px]:basis-full max-[600px]:text-[13px]">
@@ -524,7 +519,7 @@ export const Problems = ({
   const seen = new Set<ProblemKey>();
   return (
     <>
-      <h2 className={`problems-h ${LABEL} text-[color:var(--block)]`}>
+      <h2 className={`problems-h ${LABEL} text-bad-text`}>
         PROBLEMS · {m.problems.length}
       </h2>
       {m.problems.map((p, n) => {

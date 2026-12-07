@@ -55,13 +55,8 @@ export type Detail = PlanProgress & {
   prAt: number | null;
 };
 
-export type Filter = 'all' | 'todo' | 'agent';
-
-/** The Notices sheet's filter: every notice, or one level */
+/** The Notices tab's filter: every notice, or one level */
 export type NoticeFilter = 'all' | NoticeLevel;
-
-export const isFilter = (value: unknown): value is Filter =>
-  value === 'all' || value === 'todo' || value === 'agent';
 
 /**
  * The Ticket tree's filters, each a toggle over the open roots: `closed` adds the roots finished in
@@ -475,8 +470,6 @@ export type Connection = {
 
 /** What the viewer has chosen */
 export type DeskUi = {
-  /** The Open tickets sheet's filter */
-  filter: Filter;
   /** The Ticket tree's filters */
   tree: TreeFilter;
   /** The roots the viewer opened (true) or closed (false) by hand, over the default of their state */
@@ -633,7 +626,6 @@ export const createState = (): DeskState => ({
   ideaReasons: new Map(),
   errors: new Map(),
   ui: {
-    filter: 'all',
     tree: NO_TREE_FILTER,
     treeOpen: {},
     actFilter: 'all',

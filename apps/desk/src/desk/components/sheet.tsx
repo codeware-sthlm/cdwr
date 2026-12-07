@@ -1,3 +1,4 @@
+import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
 import {
   Drawer,
   DrawerContent,
@@ -73,7 +74,7 @@ export const Sheet = ({
   // The title and description take their utilities as props, so they are merged over the shadcn ones
   const parts = (
     <>
-      <div className="flex items-start justify-between gap-3 border-b border-[color:var(--line)] px-6 pt-[22px] pb-4 max-[600px]:px-5 max-[600px]:pt-2 max-[600px]:pb-3.5">
+      <div className="border-border flex items-start justify-between gap-3 border-b px-6 pt-[22px] pb-4 max-[600px]:px-5 max-[600px]:pt-2 max-[600px]:pb-3.5">
         <div>
           <Title asChild>
             <h2>{title}</h2>
@@ -85,7 +86,7 @@ export const Sheet = ({
         <button
           type="button"
           id="sheet-close"
-          className="min-h-[var(--tap)] min-w-[var(--tap)] flex-none"
+          className={`${buttonVariants({ variant: 'outline' })} min-h-11 min-w-11 flex-none`}
           ref={close}
           onClick={onClose}
         >
@@ -105,7 +106,7 @@ export const Sheet = ({
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerContent
-          className="bg-[var(--surface)] pt-[env(safe-area-inset-top,0px)] text-[length:inherit] data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:h-[100dvh] data-[vaul-drawer-direction=bottom]:max-h-none data-[vaul-drawer-direction=bottom]:rounded-none data-[vaul-drawer-direction=bottom]:border-0"
+          className="bg-card pt-[env(safe-area-inset-top,0px)] text-[length:inherit] data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:h-[100dvh] data-[vaul-drawer-direction=bottom]:max-h-none data-[vaul-drawer-direction=bottom]:rounded-none data-[vaul-drawer-direction=bottom]:border-0"
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
         >
@@ -118,7 +119,7 @@ export const Sheet = ({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="gap-0 border-[var(--line-strong)] bg-[var(--surface)] pt-[env(safe-area-inset-top,0px)] text-[length:inherit] data-[side=right]:sm:w-full data-[side=right]:sm:max-w-[640px]"
+        className="border-input bg-card gap-0 pt-[env(safe-area-inset-top,0px)] text-[length:inherit] data-[side=right]:sm:w-full data-[side=right]:sm:max-w-[640px]"
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >

@@ -126,9 +126,9 @@ describe('PrPill', () => {
     const { container } = render(
       <PrPill m={model(state, NOW)} details={state.details} x={x} now={NOW} />
     );
-    expect(container.querySelector('.pill.neutral')?.textContent).toBe(
-      'queued'
-    );
+    const badge = container.querySelector('[data-slot="badge"]');
+    expect(badge?.textContent).toBe('queued');
+    expect(badge?.className).toContain('text-muted-foreground');
     expect(container.querySelector('time')).toBeNull();
   });
 
@@ -145,9 +145,9 @@ describe('PrPill', () => {
     const { container } = render(
       <PrPill m={model(state, NOW)} details={state.details} x={x} now={NOW} />
     );
-    expect(container.querySelector('.pill.ok')?.textContent).toBe(
-      'checks passed'
-    );
+    const badge = container.querySelector('[data-slot="badge"]');
+    expect(badge?.textContent).toBe('checks passed');
+    expect(badge?.className).toContain('text-ok-text');
     expect(container.querySelector('time')?.textContent).toBe('4 m ago');
   });
 });

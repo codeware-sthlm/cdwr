@@ -122,8 +122,8 @@ describe('TenantActions', () => {
     );
     const down = screen.getByRole('button', { name: 'Restart cdwr-cms-acme' });
     const up = screen.getByRole('button', { name: 'Restart cdwr-cms-extra' });
-    expect(down.className).toContain('--block');
-    expect(up.className).not.toContain('--block');
+    expect(down.className).toContain('text-bad-text');
+    expect(up.className).not.toContain('text-bad-text');
     expect(screen.queryByText('Restart cdwr-headless-acme')).toBeNull();
   });
 
