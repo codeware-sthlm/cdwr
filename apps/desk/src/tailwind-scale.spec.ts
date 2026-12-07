@@ -13,23 +13,9 @@ import { describe, expect, it } from 'vitest';
  * a file that no longer has any is removed from it, and none is added.
  */
 const KNOWN_EXCEPTIONS: readonly string[] = [
-  'desk/components/before.tsx',
-  'desk/components/capacity.tsx',
-  'desk/components/card-ui.ts',
-  'desk/components/charts.tsx',
-  'desk/components/controls.tsx',
-  'desk/components/data-bodies.tsx',
-  'desk/components/health.tsx',
-  'desk/components/items-ui.ts',
-  'desk/components/items.tsx',
   'desk/components/problems.tsx',
-  'desk/components/review.tsx',
-  'desk/components/scheduler-bodies.tsx',
-  'desk/components/session.tsx',
   'desk/components/settings.tsx',
-  'desk/components/sheet-ui.ts',
-  'desk/components/sheet.tsx',
-  'tenants/actions.tsx'
+  'desk/components/sheet.tsx'
 ];
 
 const ROOT = import.meta.dirname;

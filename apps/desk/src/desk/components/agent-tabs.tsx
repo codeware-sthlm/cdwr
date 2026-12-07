@@ -1,53 +1,124 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader
+} from '@codeware/shared/ui/shadcn/components/empty';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@codeware/shared/ui/shadcn/components/table';
 import { shortAge } from '@codeware/shared/util/platform-problems';
+import { cn } from '@codeware/shared/util/ui';
+import type { ReactNode } from 'react';
 
 import { REFRESH_MS } from '../../data';
 import { CLOSED_WINDOW_DAYS, IDEA_WINDOW_DAYS } from '../../linear';
 import { ACTIVITY_STALE_MIN, GH_COMMIT, LIMIT, STUCK_MIN } from '../constants';
 import { ageText, hhmm, planWhen, plural, seenAgo, usd } from '../format';
 import { DETAIL_STALE_MS, HANDOFF_STALE_MS, REASON_STALE_MS } from '../load';
-import {
-  BURN_ROLES,
-  type Model,
-  type PlanWindow,
-  isLimited,
-  isProblem
-} from '../model';
+import { BURN_ROLES, type Model, type PlanWindow } from '../model';
 import type { DeskState } from '../state';
 import type { Job } from '../types';
 import { hostName, sessionLabel } from '../view/labels';
-import { headline } from '../view/session';
+import { type Part, headline } from '../view/session';
 
 import { Gauge, Sparkline } from './charts';
-import { Empty, Table } from './items';
-import {
-  EMPTY,
-  GROUP,
-  MAIN,
-  META,
-  PRN,
-  PRN_TONE,
-  RANK,
-  RULE,
-  SIDE,
-  itemClass
-} from './items-ui';
-import { IdLink, Inline } from './links';
-import { Parts } from './session';
-import { FIG, FIGH, FIGS, KNOBS, KV, PV_STATS, STALE } from './sheet-ui';
+import { IdLink, Inline, PrLink, Prn } from './links';
 
-// The scheduler sheets: the session, the scheduled runs, their timers and the plan's usage
+// The Agent page's session, scheduler, timers and plan usage bodies
 
 type BodyProps = { m: Model; state: DeskState; now: Date };
 
 const MINUTE_MS = 60 * 1000;
-const RUNS_WINDOW_DAYS = 30; // the runs payload reaches back this far (see the Runs table history timer)
 
 const DEPLOY = <code>cdwr agent deploy --host agent-host</code>;
+
+/** A headline's parts: text, ticket ids, PRs and code */
+export const Parts = ({ parts }: { parts: Part[] }) => (
+  <>
+    {parts.map((p, i) =>
+      typeof p === 'string' ? (
+        p
+      ) : 'id' in p ? (
+        <IdLink key={i} id={p.id} />
+      ) : 'prn' in p ? (
+        <Prn key={i} n={p.prn} tone={p.tone} />
+      ) : 'pr' in p ? (
+        <PrLink key={i} n={p.pr} />
+      ) : (
+        <code key={i}>{p.code}</code>
+      )
+    )}
+  </>
+);
+
+/** A titled block of a body */
+const Group = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="flex flex-col gap-2">
+    <h3 className="text-sm font-semibold">{title}</h3>
+    {children}
+  </section>
+);
+
+/** A muted note under a block */
+const Rule = ({ children }: { children: ReactNode }) => (
+  <p className="text-muted-foreground text-xs">{children}</p>
+);
+
+/** A line that asks for something to be done */
+const Warning = ({ children }: { children: ReactNode }) => (
+  <p className="text-warn-text text-sm">{children}</p>
+);
+
+/** A line standing in for a list with nothing in it */
+const Nothing = ({ children }: { children: ReactNode }) => (
+  <Empty className="border py-6">
+    <EmptyHeader>
+      <EmptyDescription>{children}</EmptyDescription>
+    </EmptyHeader>
+  </Empty>
+);
+
+/** A list of bold terms, each over a muted explanation */
+const Terms = ({ children }: { children: ReactNode }) => (
+  <ul className="flex flex-col gap-2">{children}</ul>
+);
+
+const Term = ({ name, children }: { name: string; children: ReactNode }) => (
+  <li className="grid gap-0.5">
+    <b className="text-sm font-semibold">{name}</b>
+    <span className="text-muted-foreground text-xs">{children}</span>
+  </li>
+);
+
+/** A term and its value per line */
+const Facts = ({ rows }: { rows: readonly [string, ReactNode][] }) => (
+  <dl className="grid grid-cols-3 gap-x-4 gap-y-1.5 text-sm">
+    {rows.map(([label, value]) => (
+      <div key={label} className="col-span-3 grid grid-cols-subgrid">
+        <dt className="text-muted-foreground">{label}</dt>
+        <dd className="col-span-2 min-w-0 wrap-anywhere">{value}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/** A number over a muted label */
+const Figure = ({ value, label }: { value: string; label: string }) => (
+  <div className="grid gap-0.5">
+    <b className="text-lg leading-none font-semibold tabular-nums">{value}</b>
+    <span className="text-muted-foreground text-xs">{label}</span>
+  </div>
+);
 
 /** A `sha-abc1234` linked to its commit on GitHub */
 const ShaLink = ({ sha }: { sha: string }) => (
   <a
-    className={`${PRN} ${PRN_TONE.neutral}`}
+    className="text-muted-foreground hover:text-foreground font-mono text-xs underline-offset-2 hover:underline"
     href={GH_COMMIT + sha.slice(4)}
     target="_blank"
     rel="noopener noreferrer"
@@ -59,112 +130,91 @@ const ShaLink = ({ sha }: { sha: string }) => (
 export const SessionBody = ({ m, state, now }: BodyProps) => {
   const s = m.session;
   const h = headline(m, state.details, now);
+  const facts: [string, ReactNode][] = s
+    ? [
+        [
+          'State',
+          <>
+            {sessionLabel(s.state)}
+            {s.detail ? ' · ' + s.detail : ''}
+          </>
+        ],
+        ['Ticket', s.ticket ? <IdLink id={s.ticket} /> : 'none claimed'],
+        [
+          'Last seen',
+          s.lastSeen
+            ? new Date(s.lastSeen).toLocaleString([], {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              }) +
+              ' · ' +
+              seenAgo(s.lastSeen, now)
+            : '–'
+        ]
+      ]
+    : [];
+  if (s?.id) facts.push(['Session', <code key="id">{s.id.slice(0, 8)}</code>]);
   return (
     <>
-      <div className={GROUP}>
-        <h3>Hosts</h3>
+      <Group title="Hosts">
         {m.hostSessions.length ? (
-          <ul className={KNOBS}>
+          <Terms>
             {m.hostSessions.map((x) => (
-              <li key={x.host}>
-                <b>{x.host}</b>
-                <span>{`${plural(x.sessions.length, 'session', 'sessions')} · ${[...new Set(x.sessions.map((y) => y.kind))].join(', ')} · newest heartbeat ${shortAge(x.ageMin)} ago`}</span>
-              </li>
+              <Term key={x.host} name={x.host}>
+                {`${plural(x.sessions.length, 'session', 'sessions')} · ${[...new Set(x.sessions.map((y) => y.kind))].join(', ')} · newest heartbeat ${shortAge(x.ageMin)} ago`}
+              </Term>
             ))}
-          </ul>
+          </Terms>
         ) : (
-          <Empty>No live session on any host.</Empty>
+          <Nothing>No live session on any host.</Nothing>
         )}
-      </div>
-      <div className={GROUP}>
-        <h3>Now</h3>
-        <div className="font-[family-name:var(--font-ui)] text-[1.05rem] leading-[1.35] font-semibold [overflow-wrap:anywhere] [&_a.id]:text-[0.9rem] [&_a.id]:no-underline [&_a.id:hover]:underline">
+      </Group>
+      <Group title="Now">
+        <div className="text-base font-semibold wrap-anywhere">
           <Parts parts={h.text} />
         </div>
         {h.note.length ? (
-          <p className={RULE}>
+          <Rule>
             <Parts parts={h.note} />
-          </p>
+          </Rule>
         ) : null}
-      </div>
+      </Group>
       {s ? (
-        <div className={GROUP}>
-          <h3>Heartbeat</h3>
-          <dl className={KV}>
-            <dt>State</dt>
-            <dd>
-              {sessionLabel(s.state)}
-              {s.detail ? ' · ' + s.detail : ''}
-            </dd>
-            <dt>Ticket</dt>
-            <dd>{s.ticket ? <IdLink id={s.ticket} /> : 'none claimed'}</dd>
-            <dt>Last seen</dt>
-            <dd>
-              {s.lastSeen
-                ? new Date(s.lastSeen).toLocaleString([], {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  }) +
-                  ' · ' +
-                  seenAgo(s.lastSeen, now)
-                : '–'}
-            </dd>
-            {s.id ? (
-              <>
-                <dt>Session</dt>
-                <dd>
-                  <code>{s.id.slice(0, 8)}</code>
-                </dd>
-              </>
-            ) : null}
-          </dl>
-        </div>
+        <Group title="Heartbeat">
+          <Facts rows={facts} />
+        </Group>
       ) : null}
-      <div className={GROUP}>
-        <h3>What the states mean</h3>
-        <ul className={KNOBS}>
-          <li>
-            <b>Live</b>
-            <span>
-              Hooks stamped the session recently. <i>working</i> runs tools,{' '}
-              <i>polling</i> waits in <code>wait.sh</code> for the queue to
-              change, which costs no turns.
-            </span>
-          </li>
-          <li>
-            <b>Stuck</b>
-            <span>
-              Polling for {STUCK_MIN} min or more while the queue has work for
-              it: its wait missed the change. Type anything in its terminal.
-            </span>
-          </li>
-          <li>
-            <b>Waits on you</b>
-            <span>
-              A permission prompt or an idle prompt in the terminal. Nothing
-              moves until you answer it.
-            </span>
-          </li>
-          <li>
-            <b>Stopped</b>
-            <span>
-              The session ended its turn or exited. With work waiting, the
-              scheduler starts an implementing session on its next run.
-            </span>
-          </li>
-          <li>
-            <b>No session</b>
-            <span>No work-queue session registered on this Mac.</span>
-          </li>
-        </ul>
-      </div>
-      <p className={RULE}>
+      <Group title="What the states mean">
+        <Terms>
+          <Term name="Live">
+            Hooks stamped the session recently. <i>working</i> runs tools,{' '}
+            <i>polling</i> waits in <code>wait.sh</code> for the queue to
+            change, which costs no turns.
+          </Term>
+          <Term name="Stuck">
+            Polling for {STUCK_MIN} min or more while the queue has work for it:
+            its wait missed the change. Type anything in its terminal.
+          </Term>
+          <Term name="Waits on you">
+            A permission prompt or an idle prompt in the terminal. Nothing moves
+            until you answer it.
+          </Term>
+          <Term name="Stopped">
+            The session ended its turn or exited. With work waiting, the
+            scheduler starts an implementing session on its next run.
+          </Term>
+          <Term name="No session">
+            No work-queue session registered on this Mac.
+          </Term>
+        </Terms>
+      </Group>
+      <Rule>
         From the queue view the scheduler publishes on every run that changes
         it, so it is as fresh as the last run and stops while the Mac sleeps.{' '}
         <code>cdwr agent status</code> shows the same.
-      </p>
+      </Rule>
     </>
   );
 };
@@ -214,19 +264,35 @@ const JobText = ({ job }: { job: Job | null | undefined }) =>
 export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
   if (!m.runs)
     return (
-      <Empty>
+      <Nothing>
         The runs haven&apos;t loaded yet. The scheduled planner records them in
         Supabase after every run.
-      </Empty>
+      </Nothing>
     );
   const last = m.runs.last;
   const job = m.runs.job;
+  const jobLine = (
+    <p
+      className={cn(
+        'text-sm',
+        !job || job.install === 'stale'
+          ? 'text-warn-text'
+          : 'text-muted-foreground'
+      )}
+    >
+      <JobText job={job} />
+    </p>
+  );
   return (
     <>
       {last ? (
-        <div className={GROUP}>
-          <h3>Last run</h3>
-          <div className={m.schedulerStale ? EMPTY : RULE}>
+        <Group title="Last run">
+          <p
+            className={cn(
+              'text-sm',
+              m.schedulerStale ? 'text-warn-text' : 'text-muted-foreground'
+            )}
+          >
             {`${last.when} · ${last.outcome}`}
             {m.schedulerStale ? (
               <>
@@ -235,42 +301,40 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
                 paused or unloaded job.
               </>
             ) : null}
-          </div>
-        </div>
+          </p>
+        </Group>
       ) : null}
-      <div className={GROUP}>
-        <h3>Job</h3>
+      <Group title="Job">
         {job?.host ? (
-          <dl className={KV}>
-            <dt>Runs on</dt>
-            <dd>
-              <HostName job={job} />
-            </dd>
-            {job.host === 'container' && !job.rev ? (
-              <>
-                <dt>Image</dt>
-                <dd>
-                  No commit on the Job line: a local build, or an image built
-                  before it reported one. {DEPLOY} installs main&apos;s.
-                </dd>
-              </>
-            ) : null}
-          </dl>
+          <Facts
+            rows={[
+              ['Runs on', <HostName key="host" job={job} />],
+              ...(job.host === 'container' && !job.rev
+                ? [
+                    [
+                      'Image',
+                      <>
+                        No commit on the Job line: a local build, or an image
+                        built before it reported one. {DEPLOY} installs
+                        main&apos;s.
+                      </>
+                    ] as [string, ReactNode]
+                  ]
+                : [])
+            ]}
+          />
         ) : null}
-        <div className={!job || job.install === 'stale' ? EMPTY : RULE}>
-          <JobText job={job} />
-        </div>
+        {jobLine}
         {m.imageBehind ? (
-          <div className={EMPTY}>
+          <Warning>
             agent-host runs <ShaLink sha={m.imageBehind.runs} />, main has{' '}
             <ShaLink sha={m.imageBehind.main} />: run {DEPLOY}.
-          </div>
+          </Warning>
         ) : null}
-      </div>
+      </Group>
       {m.deskBehind ? (
-        <div className={GROUP}>
-          <h3>Desk</h3>
-          <div className={EMPTY}>
+        <Group title="Desk">
+          <Warning>
             This desk is <ShaLink sha={m.deskBehind.runs} />, main has{' '}
             <ShaLink sha={m.deskBehind.main} />:{' '}
             {m.web ? (
@@ -281,10 +345,10 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
               </>
             )}
             .
-          </div>
-        </div>
+          </Warning>
+        </Group>
       ) : null}
-      <p className={RULE}>
+      <Rule>
         Idle runs update the last-run and job lines at most once an hour. The
         scheduler plans new tickets itself. For answers, reviews and parked work
         it starts an implementing session when none is alive (
@@ -298,7 +362,7 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
         session limit: no claude run starts until it resets, and the pill and
         the run row turn amber meanwhile. The runs themselves are on the Runs
         today sheet. Full logs: <code>cdwr agent logs</code>.
-      </p>
+      </Rule>
     </>
   );
 };
@@ -307,81 +371,14 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
 export const RunsFigures = ({ m }: Pick<BodyProps, 'm'>) => {
   const t = m.runsToday;
   return (
-    <div className={PV_STATS}>
-      <div>
-        <b>{t.count}</b>
-        <span>runs today</span>
-      </div>
-      <div>
-        <b>{t.medianMs === null ? '–' : shortAge(t.medianMs / 6e4)}</b>
-        <span>median duration</span>
-      </div>
-      <div>
-        <b>{t.failed}</b>
-        <span>failed</span>
-      </div>
+    <div className="flex flex-wrap gap-x-6 gap-y-2">
+      <Figure value={String(t.count)} label="runs today" />
+      <Figure
+        value={t.medianMs === null ? '–' : shortAge(t.medianMs / 6e4)}
+        label="median duration"
+      />
+      <Figure value={String(t.failed)} label="failed" />
     </div>
-  );
-};
-
-export const RunsBody = ({ m }: Pick<BodyProps, 'm'>) => {
-  if (!m.runs)
-    return (
-      <Empty>
-        The runs haven&apos;t loaded yet. The scheduled planner records them in
-        Supabase after every run.
-      </Empty>
-    );
-  return (
-    <>
-      <RunsFigures m={m} />
-      <div className={GROUP}>
-        <h3>{`Recent runs that did something, last ${RUNS_WINDOW_DAYS} days`}</h3>
-        {m.runs.rows.length ? (
-          <ul>
-            {m.runs.rows.map((r, n) => (
-              <li
-                key={n}
-                className={itemClass(
-                  isProblem(r.outcome)
-                    ? 'blocked'
-                    : isLimited(r.outcome)
-                      ? 'needs-input'
-                      : 'ready'
-                )}
-              >
-                <span className={RANK}></span>
-                <div className={MAIN}>
-                  <div>
-                    <b>{r.outcome}</b>
-                    {r.ticket ? (
-                      <>
-                        {' '}
-                        <IdLink id={r.ticket} />
-                      </>
-                    ) : null}
-                  </div>
-                  <div className={META}>
-                    <Inline text={r.detail} />
-                  </div>
-                </div>
-                <span className={SIDE}>{r.when}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Empty>None yet.</Empty>
-        )}
-      </div>
-      <p className={RULE}>
-        The figures above count the runs that did something since local
-        midnight; idle runs are left out of them and of the list. The list
-        reaches back {RUNS_WINDOW_DAYS} days. A failed run is any outcome other
-        than planned, idle, launched, implemented, untried, interrupted,
-        limited, suggested, nothing or skip. A limited run, which hit the
-        plan&apos;s session limit, shows amber.
-      </p>
-    </>
   );
 };
 
@@ -551,46 +548,79 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
 export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
   <>
     {timerGroups(m).map(([h, rows]) => (
-      <div className={GROUP} key={h}>
-        <h3>{h}</h3>
-        <ul>
-          {rows.map(([what, value, src]) => (
-            <li className={itemClass('plain')} key={what}>
-              <span className={RANK}></span>
-              <div className={MAIN}>
-                <div>
-                  <b>{what}</b>
-                </div>
-                <div className={META}>
+      <Group title={h} key={h}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>What</TableHead>
+              <TableHead>Value</TableHead>
+              <TableHead>Source</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(([what, value, src]) => (
+              <TableRow key={what}>
+                <TableCell className="align-top font-medium whitespace-normal">
+                  {what}
+                </TableCell>
+                <TableCell className="align-top font-mono text-xs whitespace-normal">
+                  {value}
+                </TableCell>
+                <TableCell className="text-muted-foreground align-top text-xs whitespace-normal">
                   <Inline text={src} />
-                </div>
-              </div>
-              <span className={SIDE}>{value}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Group>
     ))}
   </>
 );
 
 const WINDOW_TITLE = { five_hour: '5-hour window', seven_day: '7-day window' };
 
+/** A figure's head: the title on its own line, then the number and a muted label */
+const FigureHead = ({
+  title,
+  value,
+  label,
+  bad = false
+}: {
+  title: string;
+  value: string;
+  label: string;
+  bad?: boolean;
+}) => (
+  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+    <h3 className="basis-full text-sm font-semibold">{title}</h3>
+    <b
+      className={cn(
+        'text-lg leading-none font-semibold tabular-nums',
+        bad && 'text-bad-text'
+      )}
+    >
+      {value}
+    </b>
+    <span className="text-muted-foreground text-xs">{label}</span>
+  </div>
+);
+
 const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
   const title = WINDOW_TITLE[w.kind];
   if (w.reset)
     return (
-      <div className={FIG}>
-        <div className={FIGH}>
-          <h3>{title}</h3>
-          <b>–</b>
-          <span>{`reset ${planWhen(w.resetsAt, now)}`}</span>
-        </div>
+      <div className="grid content-start gap-1.5">
+        <FigureHead
+          title={title}
+          value="–"
+          label={`reset ${planWhen(w.resetsAt, now)}`}
+        />
         <Gauge share={0} bad={false} />
-        <p className={RULE}>
+        <Rule>
           The window has reset. The next sample from an interactive session
           starts a new one.
-        </p>
+        </Rule>
       </div>
     );
   const bad = w.verdict !== 'ok';
@@ -601,19 +631,20 @@ const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
         ? `Runs out ~${planWhen(w.runsOutAt, now)}, before the ${planWhen(w.resetsAt, now)} reset`
         : `At this rate ${Math.round(w.projected)}% at reset`;
   return (
-    <div className={FIG}>
-      <div className={FIGH}>
-        <h3>{title}</h3>
-        <b className={bad ? 'bad' : ''}>{`${Math.round(w.used)}%`}</b>
-        <span>{`resets ${planWhen(w.resetsAt, now)}`}</span>
-      </div>
+    <div className="grid content-start gap-1.5">
+      <FigureHead
+        title={title}
+        value={`${Math.round(w.used)}%`}
+        label={`resets ${planWhen(w.resetsAt, now)}`}
+        bad={bad}
+      />
       <Gauge share={w.used / 100} bad={bad} />
-      <p className={RULE}>
+      <Rule>
         {`${projection}. `}
-        <span className={w.stale ? STALE : ''}>
+        <span className={w.stale ? 'text-warn-text font-semibold' : undefined}>
           {`Sample ${ageText(w.ageMin)}.`}
         </span>
-      </p>
+      </Rule>
     </div>
   );
 };
@@ -621,24 +652,24 @@ const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
 const PlanWindows = ({ m, state, now }: BodyProps) => {
   if (!state.data.planUsage)
     return (
-      <Empty>
+      <Nothing>
         {state.errors.has('planUsage')
           ? "The plan_usage table couldn't load from Supabase."
           : 'Loading the plan samples…'}
-      </Empty>
+      </Nothing>
     );
   const windows = [m.plan.five_hour, m.plan.seven_day].flatMap((w) =>
     w ? [w] : []
   );
   if (!windows.length)
     return (
-      <Empty>
+      <Nothing>
         No plan sample yet. Run <code>cdwr agent statusline install</code> on
         the Mac, then use an interactive session.
-      </Empty>
+      </Nothing>
     );
   return (
-    <div className={FIGS}>
+    <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
       {windows.map((w) => (
         <PlanWindowFigure key={w.kind} w={w} now={now} />
       ))}
@@ -649,18 +680,18 @@ const PlanWindows = ({ m, state, now }: BodyProps) => {
 const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
   if (!state.data.usageHours)
     return (
-      <Empty>
+      <Nothing>
         {state.errors.has('usageHours')
           ? "The usage_hours table couldn't load from Supabase."
           : 'Loading the hourly usage…'}
-      </Empty>
+      </Nothing>
     );
   if (!state.data.usageHours.length)
     return (
-      <Empty>
+      <Nothing>
         No hourly usage yet. The hosts write the <code>usage_hours</code> table
         as their sessions run.
-      </Empty>
+      </Nothing>
     );
   const { hourly, fiveHour, sevenDay } = m.burn;
   const day = hourly.reduce((n, h) => n + h.cost, 0);
@@ -668,12 +699,12 @@ const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
   const max = Math.max(1, peak); // the chart's scale keeps a floor of 1
   return (
     <>
-      <div className={FIG}>
-        <div className={FIGH}>
-          <h3>Last 24 hours</h3>
-          <b>{usd(day, 2)}</b>
-          <span>{`per hour, peak ${usd(peak, 2)}`}</span>
-        </div>
+      <div className="grid content-start gap-1.5">
+        <FigureHead
+          title="Last 24 hours"
+          value={usd(day, 2)}
+          label={`per hour, peak ${usd(peak, 2)}`}
+        />
         <Sparkline
           points={hourly.map((h) => ({ at: h.hour, value: h.cost }))}
           from={hourly[0].hour}
@@ -683,14 +714,28 @@ const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
           label="API-equivalent dollars per hour, last 24 hours"
         />
       </div>
-      <Table
-        head={['Role', '5-hour window', '7 days']}
-        rows={[...BURN_ROLES, 'total' as const].map((r) => [
-          r,
-          usd(fiveHour[r], 2),
-          usd(sevenDay[r], 2)
-        ])}
-      />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Role</TableHead>
+            <TableHead className="text-right">5-hour window</TableHead>
+            <TableHead className="text-right">7 days</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {[...BURN_ROLES, 'total' as const].map((r) => (
+            <TableRow key={r}>
+              <TableCell>{r}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {usd(fiveHour[r], 2)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {usd(sevenDay[r], 2)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 };
@@ -699,11 +744,11 @@ export const PlanBody = ({ m, state, now }: BodyProps) => (
   <>
     <PlanWindows m={m} state={state} now={now} />
     <PlanBurn m={m} state={state} />
-    <p className={RULE}>
+    <Rule>
       Hourly figures are API-equivalent dollars across every Claude project on
       the hosts, a proxy for what the plan counts. The percentages come from
       Claude Code&apos;s status line on an interactive session, so they age
       while only the NUC runs.
-    </p>
+    </Rule>
   </>
 );

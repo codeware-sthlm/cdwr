@@ -53,7 +53,6 @@ import {
   hashOfSentry,
   hashOfSites,
   hashOfView,
-  isFilter,
   queueOf,
   sentryOf,
   sitesOf,
@@ -875,8 +874,6 @@ export function refresh(): void {
 }
 
 try {
-  const f = localStorage.getItem('aq-filter');
-  if (isFilter(f)) state.ui.filter = f;
   const t: unknown = JSON.parse(localStorage.getItem('aq-tree') ?? 'null');
   state.ui.tree = treeFilterOf(t) ?? state.ui.tree;
   const o: unknown = JSON.parse(localStorage.getItem(TREE_OPEN_KEY) ?? 'null');

@@ -1,3 +1,4 @@
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import {
   Field,
   FieldError,
@@ -26,7 +27,7 @@ export const SETTINGS_TITLE = 'Settings';
 export const SETTINGS_SUB =
   'Kept on this computer. The desk reads Linear and Supabase with them.';
 
-const NOTE = 'text-[0.85rem] text-[color:var(--desk-muted)]';
+const NOTE = 'text-sm text-muted-foreground';
 
 type FieldSpec = {
   field: SettingsField;
@@ -168,10 +169,10 @@ export const SettingsForm = ({
               autoCapitalize="off"
               spellCheck={false}
               aria-invalid={issue ? true : undefined}
-              className="h-auto rounded-[8px] border-[var(--line)] bg-[var(--sunk)] px-2.5 py-2 font-[family-name:var(--font-mono)] text-[0.85rem] md:text-[0.85rem]"
+              className="bg-background h-auto px-2.5 py-2 font-mono text-sm md:text-sm"
             />
             {issue && (
-              <FieldError className="text-[0.82rem] text-[var(--block)]">
+              <FieldError className="text-bad-text text-sm">
                 {issue.message}
               </FieldError>
             )}
@@ -179,16 +180,17 @@ export const SettingsForm = ({
         );
       })}
       <div className="settings-actions flex gap-[10px]">
-        <button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           Save
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
           aria-pressed={shown}
           onClick={() => setShown((s) => !s)}
         >
           {shown ? 'Hide keys' : 'Show keys'}
-        </button>
+        </Button>
       </div>
       <p className={`settings-status ${NOTE}`} role="status">
         {status}

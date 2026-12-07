@@ -5,7 +5,17 @@ import { dayLabel, niceCeil, usd } from '../format';
 import type { CpuDay as CpuDayData, ShippedDay } from '../model';
 import type { SpendDay } from '../spend';
 
-import { ROLE_BG, ROLE_FILL } from './sheet-ui';
+/** The spend roles' colours, as a background and as an SVG fill */
+export const ROLE_BG: Record<(typeof ROLES)[number], string> = {
+  planning: 'bg-planning',
+  orchestrating: 'bg-orchestrating',
+  implementing: 'bg-implementing'
+};
+const ROLE_FILL: Record<(typeof ROLES)[number], string> = {
+  planning: 'fill-planning',
+  orchestrating: 'fill-orchestrating',
+  implementing: 'fill-implementing'
+};
 
 // The two day charts and the CPU line as SVG components. A day chart measures its own box, so text
 // stays at its real size at every width; the geometry is plain functions that read no DOM.
@@ -16,10 +26,9 @@ const PAD = { l: 38, r: 4, t: 8, b: 20 };
 const MIN_WIDTH = 240;
 
 // An axis label and the tooltip; only the hit bands take the pointer (the rule in desk.css)
-const AX =
-  'ax fill-[color:var(--desk-muted)] font-[family-name:var(--font-mono)] text-[10px]';
+const AX = 'ax fill-muted-foreground font-mono';
 const TIP =
-  'tip pointer-events-none absolute z-[2] rounded-lg border border-[color:var(--line)] bg-[color:var(--surface)] px-2.5 py-1.5 text-[0.78rem] whitespace-nowrap text-[color:var(--fg)] [box-shadow:var(--shadow)] [transform:translate(-50%,calc(-100%_-_8px))] [&_b]:tabular-nums';
+  'tip pointer-events-none absolute z-10 -mt-2 -translate-x-1/2 -translate-y-full rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap text-popover-foreground tabular-nums shadow-md';
 
 /** The plot of a day chart at a width: its viewBox, the band per day and the value scale */
 export type Frame = {
@@ -171,7 +180,13 @@ const WeekLabel = ({
   height: number;
 }) =>
   (count - 1 - n) % 7 === 0 ? (
-    <text className={AX} x={cx} y={height - 5} textAnchor="middle">
+    <text
+      className={AX}
+      fontSize="10"
+      x={cx}
+      y={height - 5}
+      textAnchor="middle"
+    >
       {dayLabel(dayKey)}
     </text>
   ) : null;
@@ -210,9 +225,10 @@ const DayChart = ({
               <line
                 className={
                   t === 0
-                    ? 'stroke-[color:var(--desk-muted)] [stroke-width:1] opacity-50'
-                    : 'stroke-[color:var(--line)] [stroke-width:1]'
+                    ? 'stroke-muted-foreground opacity-50'
+                    : 'stroke-border'
                 }
+                strokeWidth="1"
                 x1={PAD.l}
                 x2={f.W - PAD.r}
                 y1={f.y(t)}
@@ -220,6 +236,7 @@ const DayChart = ({
               />
               <text
                 className={AX}
+                fontSize="10"
                 x={PAD.l - 6}
                 y={f.y(t) + 3}
                 textAnchor="end"
@@ -245,8 +262,8 @@ const DayChart = ({
                 <rect
                   className={
                     day === n
-                      ? 'hl on fill-[color:var(--sunk)]'
-                      : 'hl fill-transparent peer-hover:fill-[color:var(--sunk)]'
+                      ? 'hl on fill-muted'
+                      : 'hl peer-hover:fill-muted fill-transparent'
                   }
                   x={x0}
                   y={PAD.t}
@@ -303,7 +320,7 @@ export const ShippedChart = ({
         const v = days[n].items.length;
         return v ? (
           <path
-            className="barm fill-[color:var(--bar)]"
+            className="barm fill-info-text"
             d={barPath(x, f.bw, f.y(v), f.bottom)}
           />
         ) : null;
@@ -316,9 +333,7 @@ export const ShippedChart = ({
           content: (
             <>
               <b>{d.items.length}</b> closed · {dayLabel(d.key)}
-              {ids ? (
-                <div className="text-[color:var(--desk-muted)]">{ids}</div>
-              ) : null}
+              {ids ? <div className="text-muted-foreground">{ids}</div> : null}
             </>
           )
         };
@@ -373,9 +388,9 @@ export const SpendChart = ({
             <>
               <b>{usd(d.total, 2)}</b> · {dayLabel(d.key)}
               {ROLES.map((r) => (
-                <div key={r} className="text-[color:var(--desk-muted)]">
+                <div key={r} className="text-muted-foreground">
                   <i
-                    className={`mr-1.5 inline-block size-2 rounded-[2px] ${ROLE_BG[r]}`}
+                    className={`mr-1.5 inline-block size-2 rounded-xs ${ROLE_BG[r]}`}
                   ></i>
                   {r} {usd(d[r], 2)}
                 </div>
@@ -403,18 +418,9 @@ export const Gauge = ({ share, bad }: { share: number; bad: boolean }) => (
     preserveAspectRatio="none"
     aria-hidden="true"
   >
+    <rect className="fill-muted" width={GAUGE.w} height={GAUGE.h} rx="4" />
     <rect
-      className="fill-[color:var(--sunk)]"
-      width={GAUGE.w}
-      height={GAUGE.h}
-      rx="4"
-    />
-    <rect
-      className={
-        bad
-          ? 'fill bad fill-[color:var(--block)]'
-          : 'fill fill-[color:var(--ok)]'
-      }
+      className={bad ? 'fill bad fill-bad' : 'fill fill-ok'}
       width={Math.max(0, Math.min(1, share)) * GAUGE.w}
       height={GAUGE.h}
       rx="4"
@@ -454,7 +460,10 @@ export const Sparkline = ({
     >
       {limit === null ? null : (
         <line
-          className="limit stroke-[color:var(--block)] [stroke-width:1] opacity-60 [stroke-dasharray:3_3] [vector-effect:non-scaling-stroke]"
+          className="limit stroke-bad opacity-60"
+          strokeWidth="1"
+          strokeDasharray="3 3"
+          vectorEffect="non-scaling-stroke"
           x1="0"
           x2={SPARK.w}
           y1={y(limit)}
@@ -463,7 +472,10 @@ export const Sparkline = ({
       )}
       {points.length > 1 ? (
         <polyline
-          className="fill-none stroke-[color:var(--bar)] [stroke-width:1.5] [vector-effect:non-scaling-stroke]"
+          className="stroke-info-text"
+          fill="none"
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
           points={points
             .map((p) => `${x(p.at).toFixed(1)},${y(p.value).toFixed(1)}`)
             .join(' ')}
@@ -499,7 +511,7 @@ export const CpuChart = ({ day }: { day: CpuDayData }) => {
       {day.bands.map((b) => (
         <rect
           key={`${b.start}-${b.end}`}
-          className="cpu-band fill-[color:var(--line-strong)]"
+          className="cpu-band fill-muted"
           x={x(b.start)}
           y="0"
           width={Math.max(1, ((b.end - b.start) / span) * CPU.w).toFixed(1)}
@@ -507,7 +519,7 @@ export const CpuChart = ({ day }: { day: CpuDayData }) => {
         />
       ))}
       <polyline
-        className="cpu-line stroke-[color:var(--bar)]"
+        className="cpu-line stroke-info-text"
         fill="none"
         vectorEffect="non-scaling-stroke"
         strokeWidth="1.5"
@@ -515,7 +527,7 @@ export const CpuChart = ({ day }: { day: CpuDayData }) => {
       />
       {day.peak ? (
         <circle
-          className="cpu-peak fill-[color:var(--wait)]"
+          className="cpu-peak fill-warn"
           cx={x(day.peak.at)}
           cy={y(day.peak.cpu)}
           r="3"

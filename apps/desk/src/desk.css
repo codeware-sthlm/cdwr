@@ -1,54 +1,8 @@
-/* Layout: one screen. A header, then the session and what waits on you as two cards that wrap to one column on a phone; small tiles open the rest as side sheets. Dark only, as the design's boards. */
-/* What stays here is what cannot be a utility on one component: the page and the rules for bare elements. The tokens are in styles.css. Every component draws itself with utilities, its shared strings in components/*-ui.ts. */
-:root {
-  color-scheme: dark;
-}
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font: 15px/1.45 var(--font-sans);
-}
+/* What stays here cannot be a utility on one component. The tokens and base styles are in styles.css; every component draws itself with utilities. */
 /* The shell is full height and pads itself: the header takes the top safe area, the bottom bar the bottom one; #root keeps the sides (a notch in landscape).
    On #root, not body: a sheet's scroll lock rewrites body's padding with an unlayered rule */
 #root {
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
-}
-/* The bare elements: a button looks like the desk's unless a utility says otherwise, and so do code and lists. A shadcn button carries data-slot and keeps its own look */
-button:not([data-slot]) {
-  font: 500 0.85rem var(--font-ui);
-  color: var(--fg);
-  background: var(--control);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-row);
-  padding: 6px 12px;
-  cursor: pointer;
-}
-button:not([data-slot]):hover {
-  border-color: var(--desk-muted);
-}
-button:not([data-slot]):disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--desk-accent);
-  outline-offset: 2px;
-}
-/* Buttons drawn entirely with utilities start from nothing, not from the button rules above: the
-   card's pill (`open`), the limits meter (`cap-btn`) and the health check's problem link. The
-   utilities on them win over this reset. */
-.card-top .open,
-.cap-btn,
-.pf-problem {
-  all: unset;
-}
-code {
-  font: 0.82rem var(--font-mono);
-  background: var(--raised);
-  color: var(--fg);
-  padding: 1px 6px;
-  border-radius: 4px;
 }
 /* iOS zooms the page when a field under 16px takes focus */
 @media (max-width: 600px), (pointer: coarse) {
@@ -58,11 +12,6 @@ code {
     font-size: 16px;
   }
 }
-ol,
-ul {
-  display: grid;
-  gap: 6px;
-}
 
 /* The chart sits in an SVG, which a utility cannot reach per child: only the hit bands take the pointer; the highlight and the bars drawn over them would swallow the hover */
 .chart svg * {
@@ -70,20 +19,4 @@ ul {
 }
 .chart svg .hit {
   pointer-events: all;
-}
-
-/* The pulses of the session card and the alert band's frozen label */
-@keyframes beat {
-  50% {
-    opacity: 0.3;
-  }
-}
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +12,6 @@ import {
   NOW,
   OLD,
   at,
-  carries,
   down,
   filled,
   hostSample,
@@ -20,7 +20,6 @@ import {
   view
 } from '../view/fixtures';
 
-import { HEAD, PANEL } from './card-ui';
 import {
   AgentControls,
   type HealthActions,
@@ -29,7 +28,6 @@ import {
   MacPanel,
   MacToday,
   NucRow,
-  Section,
   Versions
 } from './health';
 import { Problems } from './problems';
@@ -47,15 +45,19 @@ const Parts = ({
   <div>
     <HealthStats m={m} />
     <AgentControls m={m} a={a} now={now} />
-    <Section label="HOSTS & HEARTBEAT">
+    <Card className="gap-3 px-4 py-4">
+      <h2 className="cap-label">HOSTS & HEARTBEAT</h2>
       <MacPanel m={m} />
       <NucRow m={m} />
       <MacToday m={m} />
-    </Section>
+    </Card>
     <Versions m={m} />
     <HealthChecks m={m} now={now} onProblem={a.problem} />
   </div>
 );
+
+/** A chip, as the status badge draws it */
+const BADGE = '[data-slot="badge"]';
 
 const actions = () =>
   ({
@@ -160,12 +162,9 @@ const mount = (
 describe('the health parts', () => {
   it('frames each section as a card', () => {
     const c = mount(base());
-    const sections = c.all('section.pf-card');
+    const sections = c.all('[data-slot="card"]');
     expect(sections).toHaveLength(4);
-    for (const el of sections) {
-      expect(carries(el, PANEL)).toBe(true);
-      expect(carries(el.querySelector(':scope > .ct-head'), HEAD)).toBe(true);
-    }
+    for (const el of sections) expect(el.querySelector('h2')).not.toBeNull();
   });
 
   it('draws the four sections and the head counts', () => {
@@ -184,7 +183,7 @@ describe('the health parts', () => {
 
   it('says whether the queue runs or is paused, and the limits it sets', () => {
     const p = mount(filled());
-    expect(p.withText('.pf-val', 'Running')?.classList.contains('wait')).toBe(
+    expect(p.withText('.pf-val', 'Running')?.classList.contains('warn')).toBe(
       false
     );
     expect(p.text).toContain(
@@ -194,17 +193,17 @@ describe('the health parts', () => {
     expect(
       mount(jobWith({ paused: true }))
         .withText('.pf-val', 'Paused')
-        ?.classList.contains('wait')
+        ?.classList.contains('warn')
     ).toBe(true);
     expect(mount(jobWith({ live: true })).text).toContain('on events');
   });
 
   it('shows the effort cap, and a dash when it is not published', () => {
     expect(
-      mount(filled()).withText('.pf-val', '–')?.classList.contains('wait')
+      mount(filled()).withText('.pf-val', '–')?.classList.contains('warn')
     ).toBe(false);
     const p = mount(jobWith({ effort: { spent: 32, cap: 40 } }));
-    expect(p.withText('.pf-val', '$40')?.classList.contains('wait')).toBe(
+    expect(p.withText('.pf-val', '$40')?.classList.contains('warn')).toBe(
       false
     );
     expect(p.text).toContain('80% used today');
@@ -233,7 +232,7 @@ describe('the health parts', () => {
     expect(current.text).not.toContain('update available');
     expect(current.text).not.toContain('reload the desk');
     expect(current.text).toContain('matches main');
-    expect(mount(filled()).withText('.pf-chip.muted', 'unknown')).toBeDefined();
+    expect(mount(filled()).withText(BADGE, 'unknown')).toBeDefined();
   });
 
   it('says the scripts are out of date with their items, or unknown', () => {
@@ -340,7 +339,7 @@ describe('the health parts', () => {
     const p = mount(s);
     expect(p.q('.pf-box.mac')).not.toBeNull();
     expect(p.withText('b.cap-name', 'mac')).toBeDefined();
-    expect(p.withText('.pf-chip.work.on', 'ATTENDED')).toBeDefined();
+    expect(p.withText(BADGE, 'ATTENDED')).toBeDefined();
     expect(p.text).toContain(
       'you are on COD-1 · the queue schedules nothing here'
     );
@@ -351,24 +350,24 @@ describe('the health parts', () => {
     back.data.sessions = [session('mac', 'attended', 10)];
     const handing = mount(back);
     expect(handing.text).not.toContain('ATTENDED');
-    expect(handing.withText('.pf-chip.muted', 'HANDING BACK')).toBeDefined();
+    expect(handing.withText(BADGE, 'HANDING BACK')).toBeDefined();
     expect(handing.text).toContain('seen 10 m ago');
   });
 
   it('gives the NUC a verdict chip and its heartbeat line', () => {
     const busy = mount(filled());
-    expect(busy.withText('.pf-chip.ok', 'BUSY')).toBeDefined();
+    expect(busy.withText(BADGE, 'BUSY')).toBeDefined();
     expect(busy.text).toContain('heartbeat 0 s ago · every 10 min · CPU 25%');
     const idle = jobWith({});
     idle.data.runs = runs(view());
     idle.data.runs.rows = [];
-    expect(mount(idle).withText('.pf-chip.ok', 'IDLE')).toBeDefined();
+    expect(mount(idle).withText(BADGE, 'IDLE')).toBeDefined();
     const stale = filled();
     stale.data.hostMetrics = [hostSample(30)];
-    expect(mount(stale).withText('.pf-chip.muted', 'STALE')).toBeDefined();
+    expect(mount(stale).withText(BADGE, 'STALE')).toBeDefined();
     const bad = filled();
     bad.data.hostMetrics = [hostSample(0, { mem_available: 0.2 * 2 ** 30 })];
-    expect(mount(bad).withText('.pf-chip.bad', 'BAD')).toBeDefined();
+    expect(mount(bad).withText(BADGE, 'BAD')).toBeDefined();
     const empty = filled();
     empty.data.hostMetrics = [];
     expect(mount(empty).text).toContain('no samples yet');

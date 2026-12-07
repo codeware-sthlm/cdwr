@@ -1,4 +1,7 @@
+import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
+import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { shortAge } from '@codeware/shared/util/platform-problems';
+import { cn } from '@codeware/shared/util/ui';
 import type { ReactNode } from 'react';
 
 import { SESSION_ATTENDED_MIN, SESSION_HANDBACK_MIN } from '../constants';
@@ -21,25 +24,11 @@ import {
   muteEndText
 } from '../view/controls';
 import { health } from '../view/header';
+import type { StatusTone } from '../view/queue';
 
-import {
-  CAP_HH,
-  CAP_LABEL,
-  CAP_NAME,
-  CAP_SRC,
-  CAP_SUB,
-  STEPS,
-  capDot,
-  percent
-} from './capacity';
-import { HEAD, PANEL } from './card-ui';
-import {
-  ChoiceGroup,
-  CmdButton,
-  ControlStatus,
-  MINI,
-  Stepper
-} from './controls';
+import { percent } from './capacity';
+import { ChoiceGroup, CmdButton, ControlStatus, Stepper } from './controls';
+import { StatusBadge } from './status-badge';
 
 // The Agent page's controls, hosts, versions and health checks; the queue's controls show when the
 // desk has a control token. The Scheduler tab and the host pane draw them.
@@ -59,43 +48,66 @@ export type HealthActions = {
   notify: () => void;
 };
 
-export type Tone = 'ok' | 'wait' | 'bad' | 'muted' | 'work';
+/** The classes of a control button: the shadcn outline button, for the buttons the controls draw */
+export const CONTROL_BUTTON = buttonVariants({
+  variant: 'outline',
+  size: 'sm'
+});
 
-const MUTED = 'text-[color:var(--desk-muted)]';
-const MONO = 'font-[family-name:var(--font-mono)] leading-[normal]';
+const LABEL =
+  'text-muted-foreground font-mono text-xs font-medium tracking-widest uppercase';
 const ROW =
-  'pf-row flex items-start justify-between gap-4 border-t border-[color:var(--line)] py-3 first:border-t-0 first:pt-0';
-const MAIN = 'pf-main flex min-w-0 flex-col gap-0.5 text-[13px]';
-const PF_T = `pf-t ${MONO} text-[12px] font-medium text-[color:var(--fg)]`;
-const VER =
-  'pf-ver flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1';
-const BTNS = 'pf-btns mt-1.5 flex flex-wrap gap-1.5';
-const LINE = `pf-line text-[12px] ${MUTED}`;
-const VAL = `pf-val flex-none ${MONO} text-[13px] font-semibold tabular-nums`;
-const MONO_TEXT = `pf-mono ${MONO} bg-transparent p-0 text-[12px] font-normal [overflow-wrap:anywhere] ${MUTED}`;
-const BOX =
-  'pf-box flex flex-col gap-2 rounded-[var(--r-row)] border px-4 py-3.5';
-const BOX_PLAIN = `${BOX} border-[color:var(--line)] bg-[color:var(--sunk)]`;
-const BOX_MAC = `${BOX} mac border-[color:var(--work-soft)] bg-[color:var(--work-soft)]`;
+  'border-border flex items-start justify-between gap-4 border-t py-3 first:border-t-0 first:pt-0';
+const MAIN = 'flex min-w-0 flex-col gap-0.5 text-sm';
+const LINE = 'text-muted-foreground text-xs';
+const MONO_TEXT =
+  'text-muted-foreground font-mono text-xs wrap-anywhere bg-transparent p-0';
+const BOX = 'flex flex-col gap-2 rounded-lg border px-4 py-3';
 
-const CHIP: Record<string, string> = {
-  ok: 'bg-[color:var(--ok-soft)] text-[color:var(--ok)]',
-  wait: 'bg-[color:var(--wait-soft)] text-[color:var(--wait)]',
-  bad: 'bg-[color:var(--block-soft)] text-[color:var(--block)]',
-  muted: 'bg-[color:var(--sunk)] text-[color:var(--desk-muted)]',
-  work: 'bg-[color:var(--work-soft)] text-[color:var(--attended)]',
-  'work on': 'bg-[color:var(--attended)] text-[color:var(--bg)]'
-};
-
-/** A chip's classes; `tone` may carry `on` after `work` */
-const chip = (tone: string): string =>
-  `pf-chip ${tone} ${MONO} rounded-[var(--r-pill)] px-2 py-px text-[10px] font-medium tracking-[0.1em] whitespace-nowrap ${CHIP[tone]}`;
-
-export const Chip = ({ text, tone }: { text: string; tone: Tone }) => (
-  <span className={chip(tone)}>{text}</span>
+const Chip = ({ text, tone }: { text: string; tone: StatusTone }) => (
+  <StatusBadge tone={tone}>{text}</StatusBadge>
 );
 
-export const Section = ({
+/** A host's dot; `kind` is a verdict or `mac`, anything else is the healthy green */
+const DOT: Record<string, string> = {
+  bad: 'bg-bad',
+  stale: 'bg-off',
+  mac: 'bg-info'
+};
+
+const HostDot = ({ kind, className }: { kind: string; className?: string }) => (
+  <i
+    className={cn(
+      'cap-dot size-2 flex-none rounded-full',
+      kind,
+      DOT[kind] ?? 'bg-ok',
+      className
+    )}
+    aria-hidden="true"
+  ></i>
+);
+
+const HostHead = ({
+  kind,
+  name,
+  children
+}: {
+  kind: string;
+  name: string;
+  children?: ReactNode;
+}) => (
+  <div className="flex min-w-0 items-center gap-2">
+    <HostDot kind={kind} />
+    <b className="cap-name font-mono text-sm font-semibold">{name}</b>
+    {children}
+  </div>
+);
+
+const Sub = ({ children }: { children: ReactNode }) => (
+  <p className="text-muted-foreground text-xs">{children}</p>
+);
+
+const Section = ({
   label,
   src,
   children
@@ -104,45 +116,52 @@ export const Section = ({
   src?: string;
   children: ReactNode;
 }) => (
-  <section className={`${PANEL} pf-card`}>
-    <div className={HEAD}>
-      <h2 className={`cap-label ${CAP_LABEL}`}>{label}</h2>
-      {src ? <span className={`cap-src ${CAP_SRC}`}>{src}</span> : null}
+  <Card className="ring-border gap-3 px-4 py-4" data-section={label}>
+    <div className="flex items-center justify-between gap-2">
+      <h2 className={cn('cap-label', LABEL)}>{label}</h2>
+      {src ? <span className={LABEL}>{src}</span> : null}
     </div>
     {children}
-  </section>
+  </Card>
 );
 
 // ---------- Controls ----------
 
-export const ControlRow = ({
+const ControlRow = ({
   title,
   line,
   value,
-  tone = '',
+  warn = false,
   actions
 }: {
   title: string;
   line: string;
   value: string;
-  tone?: string;
+  warn?: boolean;
   actions?: ReactNode;
 }) => (
   <div className={ROW}>
     <div className={MAIN}>
       <b>{title}</b>
       <span className={LINE}>{line}</span>
-      {actions ? <span className={BTNS}>{actions}</span> : null}
+      {actions ? (
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {actions}
+        </span>
+      ) : null}
     </div>
     <b
-      className={`${VAL} ${tone} ${tone === 'wait' ? 'text-[color:var(--wait)]' : ''}`}
+      className={cn(
+        'pf-val flex-none font-mono text-sm font-semibold tabular-nums',
+        warn && 'warn text-warn-text'
+      )}
     >
       {value}
     </b>
   </div>
 );
 
-const SCHEDULER_SHEETS = [
+const SCHEDULER_TABS = [
   ['scheduler', 'details'],
   ['timers', 'timers'],
   ['runs', 'runs']
@@ -159,20 +178,21 @@ const SchedulerRow = ({ m, a }: { m: Model; a: HealthActions }) => {
       <div className={MAIN}>
         <b>Scheduler</b>
         <span className={LINE}>{last}</span>
-        <span className={BTNS}>
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {c ? (
             <CmdButton
               cmd="run"
               label="Run now"
               view={c.states.run}
               onClick={a.run}
+              className={CONTROL_BUTTON}
             />
           ) : null}
-          {SCHEDULER_SHEETS.map(([id, label]) => (
+          {SCHEDULER_TABS.map(([id, label]) => (
             <button
               key={id}
               type="button"
-              className={`pf-mini ${MINI}`}
+              className={CONTROL_BUTTON}
               data-w={id}
               onClick={() => a.tab(id)}
             >
@@ -182,7 +202,9 @@ const SchedulerRow = ({ m, a }: { m: Model; a: HealthActions }) => {
         </span>
         {c ? <ControlStatus view={c.states.run} /> : null}
       </div>
-      <b className={VAL}>{value}</b>
+      <b className="pf-val flex-none font-mono text-sm font-semibold tabular-nums">
+        {value}
+      </b>
     </div>
   );
 };
@@ -215,7 +237,7 @@ const NotifyRow = ({
           : 'what the host forwards to Slack; the rest stays on Activity › Notices'
       }
       value={value}
-      tone={muted ? 'wait' : ''}
+      warn={Boolean(muted)}
       actions={
         c ? (
           <>
@@ -241,7 +263,7 @@ const NotifyRow = ({
             />
             <button
               type="button"
-              className={`pf-mini ctl-apply ${MINI}`}
+              className={cn('ctl-apply', CONTROL_BUTTON)}
               data-apply="notify"
               disabled={
                 busy(c.states.notify) ||
@@ -331,7 +353,7 @@ export const AgentControls = ({
   const c = m.controls;
   return (
     <Section label="CONTROLS" src={c ? '' : 'read-only'}>
-      <div className="pf-rows flex flex-col">
+      <div className="flex flex-col">
         <ControlRow
           title="Queue"
           line={
@@ -340,7 +362,7 @@ export const AgentControls = ({
               : 'cdwr agent pause · cdwr agent resume'
           }
           value={queue}
-          tone={m.limits.paused ? 'wait' : ''}
+          warn={m.limits.paused}
           actions={
             c ? (
               <>
@@ -349,6 +371,7 @@ export const AgentControls = ({
                   label={c.paused ? 'Resume' : 'Pause'}
                   view={c.states.pause}
                   onClick={() => a.pause(c.paused ? 'resume' : 'pause')}
+                  className={CONTROL_BUTTON}
                 />
                 <ControlStatus view={c.states.pause} />
               </>
@@ -359,7 +382,7 @@ export const AgentControls = ({
         <NotifyRow m={m} a={a} now={now} />
         <SchedulerRow m={m} a={a} />
       </div>
-      <p className={`pf-foot text-[12px] ${MUTED}`}>
+      <p className="text-muted-foreground text-xs">
         {c
           ? `Commands go to ${c.host}, which applies them at its next tick.`
           : 'Read-only here: add a control token in Settings to steer from the desk. The CLI steers the queue meanwhile.'}
@@ -369,6 +392,13 @@ export const AgentControls = ({
 };
 
 // ---------- Hosts & heartbeat ----------
+
+const STEPS: readonly HandBackState[] = [
+  'attended',
+  'handing back',
+  'handed back',
+  'idle'
+];
 
 const STEP_RULE: Record<HandBackState, { label: string; sub: string }> = {
   attended: {
@@ -398,38 +428,42 @@ export const MacPanel = ({ m }: { m: Model }) => {
         ? ''
         : `seen ${shortAge(h.ageMin)} ago`;
   return (
-    <div className={BOX_MAC}>
-      <div className={`cap-hh ${CAP_HH}`}>
-        <i className={capDot('mac')} aria-hidden="true"></i>
-        <b className={`cap-name ${CAP_NAME}`}>{h.host}</b>
+    <div className={cn('pf-box mac border-info/25 bg-info/12', BOX)}>
+      <HostHead kind="mac" name={h.host}>
         {attended ? (
-          <span className={chip('work on')}>ATTENDED</span>
+          <Chip text="ATTENDED" tone="info" />
         ) : (
-          <span className={chip('muted')}>{h.state.toUpperCase()}</span>
+          <Chip text={h.state.toUpperCase()} tone="muted" />
         )}
-      </div>
-      {text ? <p className={`cap-sub ${CAP_SUB}`}>{text}</p> : null}
+      </HostHead>
+      {text ? <Sub>{text}</Sub> : null}
       <div
-        className="pf-strip mt-1 flex gap-2 max-[600px]:flex-wrap"
+        className="pf-strip mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4"
         role="img"
         aria-label={`Hand-back to the NUC: ${h.state}, one of ${STEPS.join(', ')}`}
       >
         {STEPS.map((s) => (
           <span
             key={s}
-            className={`${s === h.state ? 'on text-[color:var(--attended)]' : 'text-[color:var(--faint)]'} flex min-w-0 flex-[1_1_0] flex-col gap-1 max-[600px]:basis-[calc(50%-4px)]`}
+            className={cn(
+              'flex min-w-0 flex-col gap-1',
+              s === h.state ? 'on text-info-text' : 'text-muted-foreground'
+            )}
           >
             <i
-              className={`block h-[5px] rounded-[var(--r-pill)] ${s === h.state ? 'bg-[color:var(--attended)]' : 'bg-[color:var(--line-strong)]'}`}
+              className={cn(
+                'block h-1 rounded-full',
+                s === h.state ? 'bg-info' : 'bg-border'
+              )}
             ></i>
-            <b className="text-[12px]">{STEP_RULE[s].label}</b>
-            <small className="text-[11px] text-[color:var(--faint)]">
+            <b className="text-xs">{STEP_RULE[s].label}</b>
+            <small className="text-muted-foreground text-xs">
               {STEP_RULE[s].sub}
             </small>
           </span>
         ))}
       </div>
-      <p className={`pf-rule text-[11px] ${MUTED}`}>
+      <p className="text-muted-foreground text-xs">
         Computed from sessions alone: the Mac's newest attended heartbeat within{' '}
         {SESSION_ATTENDED_MIN} min is attended, within {SESSION_HANDBACK_MIN}{' '}
         min it is handing back; after that the NUC's heartbeat decides between
@@ -439,7 +473,7 @@ export const MacPanel = ({ m }: { m: Model }) => {
   );
 };
 
-const VERDICT: Record<string, { text: string; tone: Tone }> = {
+const VERDICT: Record<string, { text: string; tone: StatusTone }> = {
   idle: { text: 'IDLE', tone: 'ok' },
   busy: { text: 'BUSY', tone: 'ok' },
   stale: { text: 'STALE', tone: 'muted' },
@@ -449,28 +483,24 @@ const VERDICT: Record<string, { text: string; tone: Tone }> = {
 export const NucRow = ({ m }: { m: Model }) => {
   const n = m.nuc;
   const host = m.host;
+  const box = cn('border-border bg-background', BOX);
   if (!n || !host)
     return (
-      <div className={BOX_PLAIN}>
-        <div className={`cap-hh ${CAP_HH}`}>
-          <i className={capDot('stale')} aria-hidden="true"></i>
-          <b className={`cap-name ${CAP_NAME}`}>nuc</b>
-        </div>
-        <p className={`cap-sub ${CAP_SUB}`}>no samples yet</p>
+      <div className={box}>
+        <HostHead kind="stale" name="nuc" />
+        <Sub>no samples yet</Sub>
       </div>
     );
   const v =
     VERDICT[n.verdict === 'ok' ? (n.busy ? 'busy' : 'idle') : n.verdict];
   return (
-    <div className={BOX_PLAIN}>
-      <div className={`cap-hh ${CAP_HH}`}>
-        <i className={capDot(n.verdict)} aria-hidden="true"></i>
-        <b className={`cap-name ${CAP_NAME}`}>{n.host}</b>
+    <div className={box}>
+      <HostHead kind={n.verdict} name={n.host}>
         <Chip text={v.text} tone={v.tone} />
-      </div>
-      <p className={`cap-sub ${CAP_SUB}`}>
+      </HostHead>
+      <Sub>
         {`heartbeat ${shortAge(n.ageMin)} ago · every ${Math.round(host.intervalMin)} min · CPU ${percent(n.cpu)}`}
-      </p>
+      </Sub>
     </div>
   );
 };
@@ -478,32 +508,29 @@ export const NucRow = ({ m }: { m: Model }) => {
 export const MacToday = ({ m }: { m: Model }) => {
   if (!m.handBack.host && !m.macToday.length) return null;
   const attended = m.handBack.state === 'attended';
+  const time = 'pf-t text-foreground font-mono font-medium';
   return (
-    <div className="pf-today">
-      <h3
-        className={`pf-sub mb-1.5 ${MONO} text-[11px] font-medium tracking-[0.12em] uppercase ${MUTED}`}
-      >
-        mac today
-      </h3>
+    <div>
+      <h3 className={cn('mb-1.5', LABEL)}>mac today</h3>
       {m.macToday.length || attended ? (
-        <div
-          className={`pf-times grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1 text-[12px] ${MUTED}`}
-        >
+        <div className="text-muted-foreground grid grid-cols-5 gap-x-3 gap-y-1 text-xs">
           {m.macToday.map((e, i) => [
-            <span key={`t${i}`} className={PF_T}>
+            <span key={`t${i}`} className={time}>
               {hhmm(e.lastSeen)}
             </span>,
-            <span key={`k${i}`}>{e.kind} session · last seen</span>
+            <span key={`k${i}`} className="col-span-4">
+              {e.kind} session · last seen
+            </span>
           ])}
           {attended ? (
             <>
-              <span className={PF_T}>now</span>
-              <span>attended</span>
+              <span className={time}>now</span>
+              <span className="col-span-4">attended</span>
             </>
           ) : null}
         </div>
       ) : (
-        <p className={`cap-sub ${CAP_SUB}`}>no sessions today</p>
+        <Sub>no sessions today</Sub>
       )}
     </div>
   );
@@ -522,9 +549,9 @@ const VersionRow = ({
   behindText: string;
   extra?: string;
 }) => {
-  const [text, tone, mono]: [string, Tone, string] =
+  const [text, tone, mono]: [string, StatusTone, string] =
     v.state === 'behind'
-      ? [behindText, 'wait', `${v.runs} → ${v.main}`]
+      ? [behindText, 'warn', `${v.runs} → ${v.main}`]
       : v.state === 'current'
         ? ['up to date', 'ok', v.runs ?? '–']
         : ['unknown', 'muted', v.runs ?? '–'];
@@ -534,7 +561,7 @@ const VersionRow = ({
         <b>{title}</b>
         {extra ? <span className={LINE}>{extra}</span> : null}
       </div>
-      <div className={VER}>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
         <Chip text={text} tone={tone} />
         <code className={MONO_TEXT}>{mono}</code>
       </div>
@@ -545,18 +572,18 @@ const VersionRow = ({
 const InstallRow = ({ m }: { m: Model }) => {
   const install = m.versions.install;
   const items = m.runs?.job?.items ?? '';
-  const [chipText, tone, line]: [string, Tone, string] =
+  const [chipText, tone, line]: [string, StatusTone, string] =
     install === 'current'
       ? ['current', 'ok', 'matches main']
       : install === 'stale'
-        ? ['stale', 'wait', `out of date${items ? ` (${items})` : ''}`]
+        ? ['stale', 'warn', `out of date${items ? ` (${items})` : ''}`]
         : ['unknown', 'muted', 'unknown'];
   return (
     <div className={ROW}>
       <div className={MAIN}>
         <b>Scheduler scripts</b>
       </div>
-      <div className={VER}>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
         <Chip text={chipText} tone={tone} />
         <span className={MONO_TEXT}>{line}</span>
       </div>
@@ -566,7 +593,7 @@ const InstallRow = ({ m }: { m: Model }) => {
 
 export const Versions = ({ m }: { m: Model }) => (
   <Section label="VERSIONS & UPDATES">
-    <div className="pf-rows flex flex-col">
+    <div className="flex flex-col">
       <VersionRow
         title="nuc image"
         v={m.versions.image}
@@ -591,9 +618,6 @@ export const Versions = ({ m }: { m: Model }) => (
 
 // ---------- Health ----------
 
-const STAT = `${MONO} text-[12px] font-medium`;
-const WHY = 'pf-why text-[11px] text-[color:var(--block)]';
-
 /** A failing row links to the problem card that explains it */
 const Why = ({
   m,
@@ -606,13 +630,13 @@ const Why = ({
 }) => {
   const problem = problemOf(m.problems, c.name);
   const text = problem?.text || c.note || 'failing';
-  if (!problem) return <small className={WHY}>{text}</small>;
+  if (!problem) return <small className="text-bad-text text-xs">{text}</small>;
   const id = problemId(problem);
   return (
-    <small className={WHY}>
+    <small className="text-bad-text text-xs">
       <button
         type="button"
-        className="pf-problem cursor-pointer underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--block)]"
+        className="pf-problem focus-visible:outline-bad cursor-pointer underline focus-visible:outline-2 focus-visible:outline-offset-2"
         data-problem={id}
         onClick={() => onProblem(id)}
       >
@@ -633,38 +657,35 @@ export const HealthChecks = ({
 }) => (
   <Section label="HEALTH CHECKS">
     {m.health.length ? (
-      <div className="pf-health grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2.5 text-[13px]">
-        {m.health.map((c) => [
-          <i
-            key={`d-${c.name}`}
-            className={`${capDot(c.ok ? '' : 'bad')} mt-1.5`}
-            aria-hidden="true"
-          ></i>,
-          <span key={`n-${c.name}`} className="pf-hname flex min-w-0 flex-col">
-            <span>{c.name}</span>
-            {c.ok ? (
-              c.note ? (
-                <small className={`pf-note text-[11px] ${MUTED}`}>
-                  {c.note}
-                </small>
-              ) : null
-            ) : (
-              <Why m={m} c={c} onProblem={onProblem} />
-            )}
-          </span>,
-          <code
-            key={`a-${c.name}`}
-            className={`${MONO_TEXT} text-right whitespace-nowrap`}
-          >
-            {c.at === null ? 'never' : ageText((now.getTime() - c.at) / 6e4)}
-          </code>
-        ])}
-      </div>
+      <ul className="flex flex-col gap-2.5 text-sm">
+        {m.health.map((c) => (
+          <li key={c.name} className="flex items-start gap-3">
+            <HostDot kind={c.ok ? '' : 'bad'} className="mt-1.5" />
+            <span className="pf-hname flex min-w-0 flex-1 flex-col">
+              <span>{c.name}</span>
+              {c.ok ? (
+                c.note ? (
+                  <small className="pf-note text-muted-foreground text-xs">
+                    {c.note}
+                  </small>
+                ) : null
+              ) : (
+                <Why m={m} c={c} onProblem={onProblem} />
+              )}
+            </span>
+            <code className={cn(MONO_TEXT, 'text-right whitespace-nowrap')}>
+              {c.at === null ? 'never' : ageText((now.getTime() - c.at) / 6e4)}
+            </code>
+          </li>
+        ))}
+      </ul>
     ) : (
-      <p className={`cap-sub ${CAP_SUB}`}>no checks yet</p>
+      <Sub>no checks yet</Sub>
     )}
   </Section>
 );
+
+const STAT = 'pf-stat font-mono text-xs font-medium';
 
 /** How many checks pass or fail, and how many updates wait */
 export const HealthStats = ({ m }: { m: Model }) => {
@@ -673,18 +694,18 @@ export const HealthStats = ({ m }: { m: Model }) => {
   return (
     <div className="pf-stats flex flex-wrap gap-2">
       {!m.runs ? (
-        <span className={`pf-stat ${STAT} ${MUTED}`}>checks –</span>
+        <span className={cn(STAT, 'text-muted-foreground')}>checks –</span>
       ) : p.failing.length ? (
-        <span className={`pf-stat bad ${STAT} text-[color:var(--block)]`}>
+        <span className={cn(STAT, 'bad text-bad-text')}>
           {p.failing.length} failing
         </span>
       ) : (
-        <span className={`pf-stat ok ${STAT} text-[color:var(--ok)]`}>
+        <span className={cn(STAT, 'ok text-ok-text')}>
           {ok} of {m.health.length} checks ok
         </span>
       )}
       {p.updates ? (
-        <span className={`pf-stat wait ${STAT} text-[color:var(--wait)]`}>
+        <span className={cn(STAT, 'warn text-warn-text')}>
           {plural(p.updates, 'update', 'updates')}
         </span>
       ) : null}

@@ -1,6 +1,5 @@
-/* Tailwind beside desk.css, which holds the page and bare-element rules. Preflight is on, in `base`, below
-   the `desk` layer: a desk.css rule still wins over it, so only what desk.css leaves unset is
-   reset (margins, list markers, link colour and underline, replaced elements as blocks).
+/* Tailwind beside desk.css, which holds the few rules no utility can be. Preflight is on, in
+   `base`, below the `desk` layer.
 
    desk.css sits in its own cascade layer, below the utilities: a utility on a component wins
    over a desk.css rule that reaches it, whatever the selectors. */
@@ -38,6 +37,7 @@
 /* The tokens: shadcn's zinc dark values, the source of truth. Every shadcn component reads these
    through the @theme inline block below, and the desk's status colours sit beside them. */
 :root {
+  color-scheme: dark;
   --background: #0a0a0a;
   --foreground: #fafafa;
   --card: #171717;
@@ -85,83 +85,15 @@
   --info-soft: color-mix(in srgb, var(--info) 14%, var(--card));
   --review-soft: color-mix(in srgb, var(--review) 14%, var(--card));
 
+  /* Spend roles: dataviz categorical slots 1-3 */
+  --planning: #3987e5;
+  --orchestrating: #d95926;
+  --implementing: #199e70;
+
   /* The subtle text variants the shadcn components read */
   --destructive-subtle: var(--bad-text);
   --warning-subtle: var(--warn-text);
   --success-subtle: var(--ok-text);
-}
-
-/* Compatibility: aliases for the views not yet rebuilt, which still read the desk's old names.
-   The last desk part deletes this block. --muted and --accent are shadcn's backgrounds now, so the
-   desk's text colour and blue live on as --desk-muted and --desk-accent. */
-:root {
-  /* Surfaces */
-  --bg: var(--background);
-  --surface: var(--card);
-  --raised: var(--secondary);
-  --control: var(--secondary);
-  --sunk: var(--background);
-  --line: var(--border);
-  --line-strong: var(--input);
-  /* Text */
-  --fg: var(--foreground);
-  --desk-muted: var(--muted-foreground);
-  --faint: #71717a;
-  /* Status */
-  --live: var(--ok);
-  --attended: var(--info);
-  --work: var(--info);
-  --work-soft: var(--info-soft);
-  --wait: var(--warn);
-  --wait-soft: var(--warn-soft);
-  --wait-card: color-mix(in srgb, var(--warn) 10%, var(--card));
-  --wait-line: color-mix(in srgb, var(--warn) 30%, var(--card));
-  --wait-dash: color-mix(in srgb, var(--warn) 55%, var(--card));
-  --planned: #14b8a6;
-  --planned-soft: color-mix(in srgb, var(--planned) 14%, var(--card));
-  --block: var(--bad-text);
-  --block-soft: var(--bad-soft);
-  --alert-bg: color-mix(in srgb, var(--bad) 16%, var(--background));
-  --alert-line: color-mix(in srgb, var(--bad) 40%, var(--background));
-  --alert-fg: #fecaca;
-  --alert-sub: #fca5a5;
-  --problem-bg: color-mix(in srgb, var(--bad) 8%, var(--background));
-  --problem-line: color-mix(in srgb, var(--bad) 30%, var(--background));
-  --unknown-line: var(--off);
-  --unknown: repeating-linear-gradient(
-    135deg,
-    var(--faint) 0 2px,
-    transparent 2px 4px
-  );
-  --desk-accent: var(--info-text);
-  --desk-accent-soft: var(--info-soft);
-  --bar: var(--info-text);
-  /* Spend roles: dataviz categorical slots 1-3 */
-  --r-planning: #3987e5;
-  --r-orchestrating: #d95926;
-  --r-implementing: #199e70;
-  /* Radii: card, tile, row, pill */
-  --r-card: 12px;
-  --r-tile: 11px;
-  --r-row: 10px;
-  --r-pill: 999px;
-  /* Spacing: page block and inline padding, section and card gaps; the phone's below */
-  --pad-block: 24px;
-  --pad-inline: 32px;
-  --gap: 22px;
-  --gap-card: 16px;
-  --tap: 44px;
-  --scrim: rgba(0, 0, 0, 0.6);
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-  --font-ui: var(--font-sans);
-}
-@media (max-width: 600px) {
-  :root {
-    --pad-block: 16px;
-    --pad-inline: 16px;
-    --gap: 12px;
-    --gap-card: 12px;
-  }
 }
 
 /* Borders default to the token's line, not to the text colour Tailwind's reset leaves them */
@@ -173,26 +105,35 @@
   ::file-selector-button {
     border-color: var(--border);
   }
+  /* Dark only, as the design's boards */
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font: 15px/1.45 var(--font-sans);
+  }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 /* The sheet frame's overlay is the desk's scrim, without the drawer's blur, and the side sheet
    takes the desk's shadow. Unlayered, so they win over the components' own utilities. */
 [data-slot='sheet-overlay'],
 [data-slot='drawer-overlay'] {
-  background: var(--scrim);
+  background: rgba(0, 0, 0, 0.6);
   backdrop-filter: none;
 }
 [data-slot='sheet-content'] {
-  box-shadow: var(--shadow);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
 }
 
-/* Static, so the families are always emitted for the var(--font-mono) the desk's classes read */
+/* Static, so the families are always emitted for the body's var(--font-sans) */
 @theme static {
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
-  --animate-beat: beat 2s ease-in-out infinite;
-  --animate-blink: blink 1s ease-in-out infinite;
 }
 
 /* The safe areas of a phone: the notch above the header, the home bar below the content, and the
@@ -256,6 +197,9 @@
   --color-bad-soft: var(--bad-soft);
   --color-info-soft: var(--info-soft);
   --color-review-soft: var(--review-soft);
+  --color-planning: var(--planning);
+  --color-orchestrating: var(--orchestrating);
+  --color-implementing: var(--implementing);
 
   /* The rounding scale shadcn's components reach for */
   --radius-sm: calc(var(--radius) - 4px);

@@ -34,7 +34,7 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
         title="Live updates are down. The desk polls instead, so numbers may lag."
       >
         <i
-          className={`dot ${DOT} bg-bad motion-safe:animate-blink`}
+          className={`dot ${DOT} bg-bad motion-safe:animate-pulse`}
           aria-hidden="true"
         ></i>
         <span>
@@ -54,7 +54,7 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
       title="Linear and the queue push changes as they happen. Focus and Refresh still reload everything."
     >
       <i
-        className={`dot ${DOT} bg-ok motion-safe:animate-beat`}
+        className={`dot ${DOT} bg-ok motion-safe:animate-pulse`}
         aria-hidden="true"
       ></i>
       <span>

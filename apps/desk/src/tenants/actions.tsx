@@ -1,3 +1,4 @@
+import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
 import type {
   TenantApp,
   TenantRow
@@ -34,12 +35,9 @@ export type PlatformApi = {
 
 export const NO_HOST_TITLE = 'No host applies platform commands.';
 
-const BUTTON =
-  'inline-flex min-h-8 items-center rounded-[10px] border px-3.5 py-0 text-[12px] font-semibold disabled:opacity-50 max-[600px]:min-h-[var(--tap)]';
-const BUTTON_QUIET = `${BUTTON} border-[color:var(--line)] bg-transparent text-[color:var(--fg)]`;
-const BUTTON_DANGER = `${BUTTON} border-[color:var(--block)] bg-transparent text-[color:var(--block)]`;
-const NOTE =
-  'font-[family-name:var(--font-mono)] text-[11px] leading-[normal] text-[color:var(--desk-muted)] [overflow-wrap:anywhere]';
+const BUTTON_QUIET = buttonVariants({ variant: 'outline', size: 'sm' });
+const BUTTON_DANGER = `${BUTTON_QUIET} border-bad text-bad-text`;
+const NOTE = 'font-mono text-xs text-muted-foreground wrap-anywhere';
 
 /** An app reads as down when its health check failed or none of its machines is started */
 export const appDown = (app: TenantApp): boolean =>
