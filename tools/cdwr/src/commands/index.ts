@@ -314,6 +314,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./agent/platform-record').then((m) => m.default)
   },
   {
+    path: ['agent', 'platform-machines'],
+    summary: 'Refresh the Fly machine states of the stored platform rows',
+    danger: 'mutate',
+    load: () => import('./agent/platform-machines').then((m) => m.default)
+  },
+  {
     path: ['agent', 'deploy-health'],
     summary: 'Check a deployed commit: production health or new Sentry issues',
     danger: 'read',
