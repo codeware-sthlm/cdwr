@@ -18,6 +18,7 @@ import { cn } from '@codeware/shared/util/ui';
 import { RotateCcwIcon, TriangleAlertIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { type OverridePanelCopy, defaultThemeStudioCopy } from './copy';
 import { type DroppedOverrides, droppedNames } from './derived-overrides';
 
 export type ThemeOverrides = { light: ThemeTokens; dark: ThemeTokens };
@@ -67,6 +68,8 @@ type OverridePanelProps = {
   issues?: TokenIssues;
   /** Where the colour popovers portal to, when the studio is itself portalled */
   container?: HTMLElement | null;
+  /** The studio's copy; every text the panel shows comes from it */
+  copy?: OverridePanelCopy;
   /** Edits a recipe change took away, offered back until cleared */
   dropped?: DroppedOverrides | null;
   onRestore?: () => void;
@@ -93,6 +96,7 @@ export function OverridePanel({
   overrides,
   issues,
   container,
+  copy = defaultThemeStudioCopy,
   dropped,
   onRestore,
   onDismiss,
@@ -131,25 +135,34 @@ export function OverridePanel({
 
   const dropNames = dropped ? droppedNames(dropped.tokens) : [];
   const droppedCount = dropNames.length;
+  const shown = dropNames.slice(0, LISTED_DROPPED).join(', ');
+  const listed =
+    droppedCount > LISTED_DROPPED
+      ? copy.droppedMore({ names: shown, count: droppedCount - LISTED_DROPPED })
+      : shown;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {dropped && droppedCount > 0 && (
         <Alert>
           <AlertDescription>
-            {dropped.cause} dropped {droppedCount} fine-tuned{' '}
-            {droppedCount === 1 ? 'token' : 'tokens'}:{' '}
-            {dropNames.slice(0, LISTED_DROPPED).join(', ')}
-            {dropNames.length > LISTED_DROPPED &&
-              ` and ${dropNames.length - LISTED_DROPPED} more`}
-            .
+            {droppedCount === 1
+              ? copy.droppedAlertOne({
+                  cause: copy[dropped.cause],
+                  names: listed
+                })
+              : copy.droppedAlertMany({
+                  cause: copy[dropped.cause],
+                  count: droppedCount,
+                  names: listed
+                })}
           </AlertDescription>
           <div className="mt-1.5 flex gap-2">
             <Button size="sm" variant="outline" onClick={onRestore}>
-              Restore
+              {copy.restore}
             </Button>
             <Button size="sm" variant="ghost" onClick={onDismiss}>
-              Dismiss
+              {copy.dismiss}
             </Button>
           </div>
         </Alert>
@@ -161,10 +174,10 @@ export function OverridePanel({
       >
         <TabsList className="w-full">
           <TabsTrigger value="light" className="flex-1">
-            Light
+            {copy.light}
           </TabsTrigger>
           <TabsTrigger value="dark" className="flex-1">
-            Dark
+            {copy.dark}
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -173,7 +186,7 @@ export function OverridePanel({
         <Input
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          placeholder="Filter tokens"
+          placeholder={copy.filterTokens}
           className="h-8 text-xs"
         />
         {overriddenCount > 0 && (
@@ -183,7 +196,7 @@ export function OverridePanel({
             className="shrink-0"
             onClick={() => onChange({ ...overrides, [scheme]: {} })}
           >
-            Reset {overriddenCount}
+            {copy.resetCount({ count: overriddenCount })}
           </Button>
         )}
       </div>
@@ -199,7 +212,9 @@ export function OverridePanel({
           onClick={() => setOnlyIssues((shown) => !shown)}
         >
           <TriangleAlertIcon className="size-3.5" />
-          {onlyIssues ? 'Showing' : 'Show'} {issueCount} with issues
+          {onlyIssues
+            ? copy.showingIssues({ count: issueCount })
+            : copy.showIssues({ count: issueCount })}
         </Button>
       )}
 
@@ -249,12 +264,14 @@ export function OverridePanel({
                       title={tokenIssues.join('\n')}
                     >
                       <TriangleAlertIcon className="size-3" />
-                      {tokenIssues.length > 1 ? tokenIssues.length : 'Issue'}
+                      {tokenIssues.length > 1
+                        ? tokenIssues.length
+                        : copy.issueBadge}
                     </span>
                   )}
                   {overridden && (
                     <span className="bg-primary/10 text-primary shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-medium">
-                      Edited
+                      {copy.edited}
                     </span>
                   )}
                   <Button
@@ -262,7 +279,7 @@ export function OverridePanel({
                     variant="ghost"
                     className="size-6 shrink-0"
                     disabled={!overridden}
-                    aria-label={`Reset ${name}`}
+                    aria-label={copy.resetToken({ name })}
                     onClick={() => setToken(name, '')}
                   >
                     <RotateCcwIcon className="size-3" />
@@ -295,8 +312,8 @@ export function OverridePanel({
           {names.length === 0 && (
             <p className="text-muted-foreground py-4 text-center text-xs">
               {onlyIssues && !filter.trim()
-                ? 'Nothing flagged in this scheme.'
-                : `No token matches “${filter}”.`}
+                ? copy.noneFlagged
+                : copy.noTokenMatches({ filter })}
             </p>
           )}
         </div>

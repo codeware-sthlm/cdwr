@@ -133,7 +133,7 @@ describe('describeRecipeChange', () => {
         ...DEFAULT_RECIPE,
         surface: DEFAULT_RECIPE.surface === 'flat' ? 'layered' : 'flat'
       })
-    ).toBe('Changing the surface');
+    ).toBe('causeSurface');
   });
 
   it('falls back to the recipe for several fields or an unnamed one', () => {
@@ -143,13 +143,13 @@ describe('describeRecipeChange', () => {
         radius: '0rem',
         brandFamily: 'rose'
       })
-    ).toBe('Changing the recipe');
+    ).toBe('causeRecipe');
     expect(
       describeRecipeChange(DEFAULT_RECIPE, {
         ...DEFAULT_RECIPE,
         radius: '0rem'
       })
-    ).toBe('Changing the recipe');
+    ).toBe('causeRecipe');
   });
 });
 
@@ -183,7 +183,7 @@ describe('droppedNames', () => {
 
 describe('mergeDropped', () => {
   const first = {
-    cause: 'Changing the base',
+    cause: 'causeBase' as const,
     tokens: { light: { '--border': '#eee' }, dark: { '--card': '#111' } }
   };
 
@@ -193,11 +193,11 @@ describe('mergeDropped', () => {
 
   it('keeps an earlier drop restorable after a later one', () => {
     const merged = mergeDropped(first, {
-      cause: 'Changing the brand',
+      cause: 'causeBrand' as const,
       tokens: { light: { '--border': '#ddd' }, dark: { '--links': '#0af' } }
     });
     expect(merged).toEqual({
-      cause: 'Changes to the recipe',
+      cause: 'causeChanges',
       tokens: {
         light: { '--border': '#ddd' },
         dark: { '--card': '#111', '--links': '#0af' }

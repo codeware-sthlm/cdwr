@@ -4,9 +4,12 @@ import type { ContrastResult } from '@codeware/shared/util/color';
 import { cn } from '@codeware/shared/util/ui';
 import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
 
+import { type ContrastReportCopy, defaultThemeStudioCopy } from './copy';
+
 type ContrastReportProps = {
   scheme: string;
   results: Array<ContrastResult>;
+  copy?: ContrastReportCopy;
 };
 
 /**
@@ -15,7 +18,11 @@ type ContrastReportProps = {
  * Failures first and always visible; the passes collapse behind a count, since
  * a wall of green hides the one row that matters.
  */
-export function ContrastReport({ scheme, results }: ContrastReportProps) {
+export function ContrastReport({
+  scheme,
+  results,
+  copy = defaultThemeStudioCopy
+}: ContrastReportProps) {
   const failures = results.filter(({ passes }) => !passes);
   const passed = results.length - failures.length;
 
@@ -34,12 +41,12 @@ export function ContrastReport({ scheme, results }: ContrastReportProps) {
           {failures.length ? (
             <>
               <TriangleAlertIcon className="size-3.5" />
-              {failures.length} below WCAG AA
+              {copy.contrastBelowAa({ count: failures.length })}
             </>
           ) : (
             <>
               <CheckIcon className="size-3.5" />
-              {passed} pairs pass
+              {copy.contrastPairsPass({ count: passed })}
             </>
           )}
         </span>
@@ -47,22 +54,22 @@ export function ContrastReport({ scheme, results }: ContrastReportProps) {
 
       {failures.length > 0 && (
         <ul className="space-y-1">
-          {failures.map(({ usage, ratio, minimum, foreground, background }) => (
+          {failures.map(({ id, ratio, minimum, foreground, background }) => (
             <li
               key={`${foreground}-${background}`}
               className="border-destructive/40 bg-destructive/5 rounded-md border px-2.5 py-1.5 text-xs"
             >
               <div className="flex items-baseline justify-between gap-3">
-                <span className="font-medium">{usage}</span>
+                <span className="font-medium">{copy.contrastUsage[id]}</span>
                 <span className="tabular-nums">
                   {ratio.toFixed(2)}:1{' '}
                   <span className="text-muted-foreground">
-                    needs {minimum}:1
+                    {copy.contrastNeeds({ minimum })}
                   </span>
                 </span>
               </div>
               <p className="text-muted-foreground mt-0.5 font-mono text-[11px]">
-                {foreground} on {background}
+                {copy.contrastPair({ foreground, background })}
               </p>
             </li>
           ))}

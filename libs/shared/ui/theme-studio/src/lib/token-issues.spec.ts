@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { tokenIssues } from './token-issues';
 
 const pair = (overrides: Partial<ContrastResult> = {}): ContrastResult => ({
+  id: 'bodyText',
   foreground: '--foreground',
   background: '--background',
   usage: 'Body text',
@@ -44,11 +45,13 @@ describe('tokenIssues', () => {
 
   it('carries the ratio and the threshold, not just a verdict', () => {
     const issues = tokenIssues(
-      [pair({ usage: 'Captions', ratio: 4.34, minimum: 4.5 })],
+      [pair({ id: 'mutedText', ratio: 4.34, minimum: 4.5 })],
       []
     );
 
-    expect(issues['--foreground'][0]).toBe('Captions: 4.34:1, needs 4.5:1');
+    expect(issues['--foreground'][0]).toBe(
+      'Captions and secondary text: 4.34:1, needs 4.5:1'
+    );
   });
 
   it('names the token a dangling alias points at', () => {
@@ -74,13 +77,13 @@ describe('tokenIssues', () => {
   // other sends the author back for a second pass
   it('collects every issue a token has', () => {
     const issues = tokenIssues(
-      [pair(), pair({ usage: 'Captions', ratio: 3.1 })],
+      [pair(), pair({ id: 'mutedText', ratio: 3.1 })],
       [dangling({ token: '--foreground', reference: '--nope' })]
     );
 
     expect(issues['--foreground']).toEqual([
       'Body text: 2.59:1, needs 4.5:1',
-      'Captions: 3.10:1, needs 4.5:1',
+      'Captions and secondary text: 3.10:1, needs 4.5:1',
       '--nope is not defined'
     ]);
   });

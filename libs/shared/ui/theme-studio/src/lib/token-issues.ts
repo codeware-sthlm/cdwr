@@ -3,6 +3,8 @@ import type {
   ContrastResult
 } from '@codeware/shared/util/color';
 
+import { type TokenIssueCopy, defaultThemeStudioCopy } from './copy';
+
 /** What is wrong with a token, keyed by token name. */
 export type SchemeIssues = Record<string, Array<string>>;
 
@@ -19,11 +21,13 @@ export type SchemeIssues = Record<string, Array<string>>;
  *
  * @param contrast - Every checked pair, passing ones included
  * @param broken - Aliases that lead nowhere, for this scheme
+ * @param copy - The words each issue is written in; the token names stay
  * @returns Issue descriptions by token, in the order they were found
  */
 export function tokenIssues(
   contrast: ReadonlyArray<ContrastResult>,
-  broken: ReadonlyArray<BrokenReference>
+  broken: ReadonlyArray<BrokenReference>,
+  copy: TokenIssueCopy = defaultThemeStudioCopy
 ): SchemeIssues {
   const issues: SchemeIssues = {};
 
@@ -36,7 +40,11 @@ export function tokenIssues(
       continue;
     }
 
-    const issue = `${result.usage}: ${result.ratio.toFixed(2)}:1, needs ${result.minimum}:1`;
+    const issue = copy.issueContrast({
+      usage: copy.contrastUsage[result.id],
+      ratio: result.ratio.toFixed(2),
+      minimum: result.minimum
+    });
     add(result.foreground, issue);
     add(result.background, issue);
   }
@@ -45,8 +53,8 @@ export function tokenIssues(
     add(
       token,
       reason === 'cycle'
-        ? `${reference} refers back to itself`
-        : `${reference} is not defined`
+        ? copy.issueCycle({ reference })
+        : copy.issueUndefined({ reference })
     );
   }
 

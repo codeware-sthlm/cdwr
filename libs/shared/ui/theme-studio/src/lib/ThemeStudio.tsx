@@ -58,6 +58,11 @@ import { createContext, useContext, useId, useMemo, useState } from 'react';
 
 import { ContrastReport } from './ContrastReport';
 import {
+  type RecipeCause,
+  type ThemeStudioCopy,
+  resolveThemeStudioCopy
+} from './copy';
+import {
   type DroppedOverrides,
   countOverrides,
   describeRecipeChange,
@@ -104,10 +109,17 @@ const TAILWIND_HUES = [
  * Codeware blue is hard to tell from `blue`, `sky` and `indigo` by eye.
  */
 const BRAND_FAMILY_GROUPS = [
-  { label: 'Tailwind', families: TAILWIND_HUES },
-  { label: 'Codeware', families: CODEWARE_FAMILIES },
-  { label: 'Neutral', families: NEUTRAL_FAMILIES }
-] as const;
+  { name: 'Tailwind', families: TAILWIND_HUES },
+  { name: 'Codeware', families: CODEWARE_FAMILIES },
+  { label: 'groupNeutral', families: NEUTRAL_FAMILIES }
+] as const satisfies ReadonlyArray<SwatchGroup>;
+
+/** The copy keys that hold a plain text, which an option names its label by */
+type TextKey = {
+  [Key in keyof ThemeStudioCopy]: ThemeStudioCopy[Key] extends string
+    ? Key
+    : never;
+}[keyof ThemeStudioCopy];
 
 /**
  * Offered as base colours.
@@ -118,9 +130,9 @@ const BRAND_FAMILY_GROUPS = [
  * which the contrast report below will say plainly if it goes too far.
  */
 const BASE_FAMILY_GROUPS = [
-  { label: 'Neutral', families: NEUTRAL_FAMILIES },
-  { label: 'Codeware', families: CODEWARE_FAMILIES }
-] as const;
+  { label: 'groupNeutral', families: NEUTRAL_FAMILIES },
+  { name: 'Codeware', families: CODEWARE_FAMILIES }
+] as const satisfies ReadonlyArray<SwatchGroup>;
 
 /**
  * Every family the brand picker offers, which is what it is measured against.
@@ -133,10 +145,10 @@ export const BRAND_FAMILIES: ReadonlyArray<ColorFamily> =
   BRAND_FAMILY_GROUPS.flatMap((group) => [...group.families]);
 
 const SURFACE_OPTIONS = [
-  { label: 'Layered', value: 'layered' },
-  { label: 'Flat', value: 'flat' }
+  { label: 'surfaceLayered', value: 'layered' },
+  { label: 'surfaceFlat', value: 'flat' }
 ] as const satisfies ReadonlyArray<{
-  label: string;
+  label: TextKey;
   value: ThemeRecipe['surface'];
 }>;
 
@@ -148,36 +160,36 @@ const SURFACE_OPTIONS = [
  * says nothing to anyone who has not read the template.
  */
 const PRIMARY_OPTIONS = [
-  { label: 'Brand', value: 'brand' },
-  { label: 'Neutral', value: 'base' }
+  { label: 'primaryBrand', value: 'brand' },
+  { label: 'primaryNeutral', value: 'base' }
 ] as const satisfies ReadonlyArray<{
-  label: string;
+  label: TextKey;
   value: ThemeRecipe['primarySource'];
 }>;
 
 const CHART_OPTIONS = [
-  { label: 'From the brand', value: 'brand' },
-  { label: 'shadcn', value: 'shadcn' },
-  { label: 'Greyscale', value: 'base' }
+  { label: 'chartBrand', value: 'brand' },
+  { label: 'chartShadcn', value: 'shadcn' },
+  { label: 'chartGreyscale', value: 'base' }
 ] as const satisfies ReadonlyArray<{
-  label: string;
+  label: TextKey;
   value: ThemeRecipe['chartSource'];
 }>;
 
 const LINK_OPTIONS = [
-  { label: 'Its own step', value: 'brand' },
-  { label: 'Follows the primary', value: 'primary' }
+  { label: 'linkOwnStep', value: 'brand' },
+  { label: 'linkFollowsPrimary', value: 'primary' }
 ] as const satisfies ReadonlyArray<{
-  label: string;
+  label: TextKey;
   value: ThemeRecipe['linkSource'];
 }>;
 
 const RADIUS_OPTIONS = [
-  { label: 'Square', value: '0' },
-  { label: 'Small', value: '0.35rem' },
-  { label: 'Medium', value: '0.625rem' },
-  { label: 'Large', value: '1rem' }
-];
+  { label: 'radiusSquare', value: '0' },
+  { label: 'radiusSmall', value: '0.35rem' },
+  { label: 'radiusMedium', value: '0.625rem' },
+  { label: 'radiusLarge', value: '1rem' }
+] as const satisfies ReadonlyArray<{ label: TextKey; value: string }>;
 
 /** Link shades outside this range are either invisible or lost against body text. */
 const LINK_SHADES: Array<ColorShade> = ['400', '500', '600', '700', '800'];
@@ -216,6 +228,19 @@ function Hint({
       <TooltipContent container={container}>{label}</TooltipContent>
     </Tooltip>
   );
+}
+
+/** A text with code between backticks and a stressed word between asterisks */
+function WithCode({ text }: { text: string }) {
+  return text.split(/(`[^`]*`|\*[^*]*\*)/).map((part, index) => {
+    if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    if (part.length > 2 && part.startsWith('*') && part.endsWith('*')) {
+      return <em key={index}>{part.slice(1, -1)}</em>;
+    }
+    return part;
+  });
 }
 
 export type ThemeStudioResult = {
@@ -339,6 +364,11 @@ type ThemeStudioProps = {
    */
   themeSlug?: string;
   /**
+   * Every text the studio shows, English where the host passes nothing.
+   * Anything left out keeps its English text.
+   */
+  copy?: Partial<ThemeStudioCopy>;
+  /**
    * What the confirm button says.
    *
    * "Use this theme" is right when the studio is editing the theme it will
@@ -360,6 +390,14 @@ type ThemeStudioProps = {
 const NO_OVERRIDES: ThemeOverrides = { light: {}, dark: {} };
 
 /**
+ * A caption over a row of swatches: a copy key where the caption is a word to
+ * translate, a name where it is a brand's own.
+ */
+type SwatchGroup = { families: ReadonlyArray<ColorFamily> } & (
+  { label: TextKey; name?: never } | { name: string; label?: never }
+);
+
+/**
  * Swatches under a caption naming what they are.
  *
  * The caption is the separation: a rule between groups read as clutter, and a
@@ -368,35 +406,39 @@ const NO_OVERRIDES: ThemeOverrides = { light: {}, dark: {} };
  */
 function SwatchGroups({
   groups,
+  copy,
   selected,
   onSelect
 }: {
-  groups: ReadonlyArray<{
-    label: string;
-    families: ReadonlyArray<ColorFamily>;
-  }>;
+  groups: ReadonlyArray<SwatchGroup>;
+  copy: ThemeStudioCopy;
   selected: ColorFamily;
   onSelect: (family: ColorFamily) => void;
 }) {
   return (
     <div className="space-y-2">
-      {groups.map(({ label, families }) => (
-        <div key={label} className="space-y-1">
-          <p className="text-muted-foreground text-[10px] tracking-wide uppercase">
-            {label}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {families.map((family) => (
-              <Swatch
-                key={family}
-                family={family}
-                selected={selected === family}
-                onSelect={() => onSelect(family)}
-              />
-            ))}
+      {groups.map((group) => {
+        const caption =
+          group.label === undefined ? group.name : copy[group.label];
+
+        return (
+          <div key={caption} className="space-y-1">
+            <p className="text-muted-foreground text-[10px] tracking-wide uppercase">
+              {caption}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {group.families.map((family) => (
+                <Swatch
+                  key={family}
+                  family={family}
+                  selected={selected === family}
+                  onSelect={() => onSelect(family)}
+                />
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -502,7 +544,8 @@ export function ThemeStudio({
   grantedFonts,
   themeName,
   themeSlug,
-  selectLabel = 'Use this theme',
+  copy: hostCopy,
+  selectLabel,
   recipe: initialRecipe,
   overrides: initialOverrides,
   initialScheme = 'both',
@@ -510,6 +553,7 @@ export function ThemeStudio({
   onClose
 }: ThemeStudioProps = {}) {
   const scope = useId().replace(/:/g, '');
+  const copy = useMemo(() => resolveThemeStudioCopy(hostCopy), [hostCopy]);
   // On a page the studio is not the view: the page owns the one `main` and
   // the `complementary` landmark, so the studio's panes are plain containers
   const Main = fit === 'content' ? 'div' : 'main';
@@ -586,14 +630,16 @@ export function ThemeStudio({
     () => ({
       light: tokenIssues(
         contrast.light,
-        broken.filter(({ scheme: on }) => on === 'Light')
+        broken.filter(({ scheme: on }) => on === 'Light'),
+        copy
       ),
       dark: tokenIssues(
         contrast.dark,
-        broken.filter(({ scheme: on }) => on === 'Dark')
+        broken.filter(({ scheme: on }) => on === 'Dark'),
+        copy
       )
     }),
-    [contrast, broken]
+    [contrast, broken, copy]
   );
 
   const failures =
@@ -701,7 +747,7 @@ export function ThemeStudio({
   // The one way the recipe changes: an override whose token the new recipe
   // derives differently would otherwise keep pinning it, and the change would
   // not show
-  const changeRecipe = (next: ThemeRecipe, cause?: string) => {
+  const changeRecipe = (next: ThemeRecipe, cause?: RecipeCause) => {
     const { kept, dropped: taken } = dropDerivedOverrides(
       overrides,
       generated,
@@ -740,11 +786,11 @@ export function ThemeStudio({
             <Aside className="border-border bg-muted/30 flex min-h-0 w-72 shrink-0 flex-col border-r">
               <div className="flex h-12 shrink-0 flex-col justify-center border-b px-4">
                 <h2 className="text-sm font-semibold">
-                  {themeName ?? 'Theme studio'}
+                  {themeName ?? copy.title}
                 </h2>
                 {themeName && (
                   <span className="text-muted-foreground text-[11px]">
-                    Theme studio
+                    {copy.title}
                   </span>
                 )}
               </div>
@@ -757,39 +803,39 @@ export function ThemeStudio({
                   {...(fit === 'content' && {
                     tabIndex: 0,
                     role: 'group',
-                    'aria-label': 'Theme options'
+                    'aria-label': copy.themeOptions
                   })}
                 >
                   <div className="space-y-2">
-                    <Label className="text-xs">Base colour</Label>
+                    <Label className="text-xs">{copy.baseColour}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Every surface, border and neutral text.
+                      {copy.baseColourHint}
                     </p>
                     <SwatchGroups
                       groups={BASE_FAMILY_GROUPS}
+                      copy={copy}
                       selected={recipe.baseFamily}
                       onSelect={(family) => update({ baseFamily: family })}
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Brand colour</Label>
+                    <Label className="text-xs">{copy.brandColour}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Primary buttons, focus rings, links, active navigation and
-                      the chart series.
+                      {copy.brandColourHint}
                     </p>
                     <SwatchGroups
                       groups={BRAND_FAMILY_GROUPS}
+                      copy={copy}
                       selected={recipe.brandFamily}
                       onSelect={(family) => update({ brandFamily: family })}
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Headings</Label>
+                    <Label className="text-xs">{copy.headings}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Pairs a display face with a readable body one. Match the
-                      body font to keep the page quiet.
+                      {copy.headingsHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {offeredFonts.heading.map((font) => (
@@ -807,9 +853,9 @@ export function ThemeStudio({
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Body text</Label>
+                    <Label className="text-xs">{copy.bodyText}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Everything a visitor reads at length.
+                      {copy.bodyTextHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {offeredFonts.body.map((font) => (
@@ -827,10 +873,9 @@ export function ThemeStudio({
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Page surface</Label>
+                    <Label className="text-xs">{copy.pageSurface}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Whether the content sits on its own surface, framed by the
-                      margins and footer, or shares one with them.
+                      {copy.pageSurfaceHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {SURFACE_OPTIONS.map(({ label, value }) => (
@@ -839,17 +884,16 @@ export function ThemeStudio({
                           active={recipe.surface === value}
                           onClick={() => update({ surface: value })}
                         >
-                          {label}
+                          {copy[label]}
                         </Pill>
                       ))}
                     </div>
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Buttons and rings</Label>
+                    <Label className="text-xs">{copy.buttonsAndRings}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Whether the primary button, focus ring and active sidebar
-                      carry the brand colour or stay neutral.
+                      {copy.buttonsAndRingsHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {PRIMARY_OPTIONS.map(({ label, value }) => (
@@ -858,17 +902,16 @@ export function ThemeStudio({
                           active={recipe.primarySource === value}
                           onClick={() => update({ primarySource: value })}
                         >
-                          {label}
+                          {copy[label]}
                         </Pill>
                       ))}
                     </div>
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Chart series</Label>
+                    <Label className="text-xs">{copy.chartSeries}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Five colours spaced off the brand, shadcn&apos;s published
-                      set, or a greyscale ramp.
+                      {copy.chartSeriesHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {CHART_OPTIONS.map(({ label, value }) => (
@@ -877,7 +920,7 @@ export function ThemeStudio({
                           active={recipe.chartSource === value}
                           onClick={() => update({ chartSource: value })}
                         >
-                          {label}
+                          {copy[label]}
                         </Pill>
                       ))}
                     </div>
@@ -886,7 +929,7 @@ export function ThemeStudio({
                   <Separator />
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Corner radius</Label>
+                    <Label className="text-xs">{copy.cornerRadius}</Label>
                     <div className="flex flex-wrap gap-1.5">
                       {RADIUS_OPTIONS.map(({ label, value }) => (
                         <Pill
@@ -894,17 +937,16 @@ export function ThemeStudio({
                           active={recipe.radius === value}
                           onClick={() => update({ radius: value })}
                         >
-                          {label}
+                          {copy[label]}
                         </Pill>
                       ))}
                     </div>
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs">Link colour</Label>
+                    <Label className="text-xs">{copy.linkColour}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      A link can take its own step of the brand ramp, or simply
-                      be the primary colour.
+                      {copy.linkColourHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {LINK_OPTIONS.map(({ label, value }) => (
@@ -913,7 +955,7 @@ export function ThemeStudio({
                           active={recipe.linkSource === value}
                           onClick={() => update({ linkSource: value })}
                         >
-                          {label}
+                          {copy[label]}
                         </Pill>
                       ))}
                     </div>
@@ -925,14 +967,14 @@ export function ThemeStudio({
                     className="space-y-2"
                     hidden={recipe.linkSource === 'primary'}
                   >
-                    <Label className="text-xs">Link strength</Label>
+                    <Label className="text-xs">{copy.linkStrength}</Label>
                     <p className="text-muted-foreground text-[11px]">
-                      Which step of the brand ramp links take.
+                      {copy.linkStrengthHint}
                     </p>
                     {(['light', 'dark'] as const).map((forScheme) => (
                       <div key={forScheme} className="space-y-1">
-                        <span className="text-muted-foreground text-[11px] capitalize">
-                          {forScheme}
+                        <span className="text-muted-foreground text-[11px]">
+                          {forScheme === 'light' ? copy.light : copy.dark}
                         </span>
                         <div className="flex flex-wrap gap-1.5">
                           {LINK_SHADES.map((step) => (
@@ -959,9 +1001,17 @@ export function ThemeStudio({
                   <Separator />
 
                   <div className="space-y-3">
-                    <Label className="text-xs">Readability</Label>
-                    <ContrastReport scheme="Light" results={contrast.light} />
-                    <ContrastReport scheme="Dark" results={contrast.dark} />
+                    <Label className="text-xs">{copy.readability}</Label>
+                    <ContrastReport
+                      scheme={copy.light}
+                      results={contrast.light}
+                      copy={copy}
+                    />
+                    <ContrastReport
+                      scheme={copy.dark}
+                      results={contrast.dark}
+                      copy={copy}
+                    />
                   </div>
 
                   <Separator />
@@ -970,11 +1020,13 @@ export function ThemeStudio({
                     <Sheet>
                       <SheetTrigger asChild>
                         <Button variant="outline" size="sm" className="w-full">
-                          Fine-tune tokens
+                          {copy.fineTuneTokens}
                           {overrideCount > 0 && ` (${overrideCount})`}
                           {dropped && (
                             <Badge variant="warning">
-                              {droppedNames(dropped.tokens).length} dropped
+                              {copy.droppedCount({
+                                count: droppedNames(dropped.tokens).length
+                              })}
                             </Badge>
                           )}
                         </Button>
@@ -986,16 +1038,15 @@ export function ThemeStudio({
                         className="flex flex-col gap-4 p-4"
                       >
                         <SheetHeader className="p-0">
-                          <SheetTitle>Fine-tune tokens</SheetTitle>
+                          <SheetTitle>{copy.fineTuneTokens}</SheetTitle>
                           <SheetDescription>
-                            An edited token stops following the recipe until a
-                            change to the recipe derives it again, which drops
-                            the edit. Restore brings it back.
+                            {copy.fineTuneDescription}
                           </SheetDescription>
                         </SheetHeader>
                         <OverridePanel
                           generated={generated}
                           container={root}
+                          copy={copy}
                           overrides={overrides}
                           issues={issues}
                           dropped={dropped}
@@ -1021,7 +1072,7 @@ export function ThemeStudio({
                             size="sm"
                             className="w-full"
                           >
-                            Export theme files
+                            {copy.exportFiles}
                           </Button>
                         </SheetTrigger>
                         <SheetContent
@@ -1031,28 +1082,25 @@ export function ThemeStudio({
                           className="flex flex-col gap-4 p-4"
                         >
                           <SheetHeader className="p-0">
-                            <SheetTitle>Export theme files</SheetTitle>
+                            <SheetTitle>{copy.exportFiles}</SheetTitle>
                             <SheetDescription>
-                              A committed theme rather than one injected at
-                              runtime. Palette colours are written as aliases
-                              here, because these files are compiled.
+                              {copy.exportDescription}
                             </SheetDescription>
                           </SheetHeader>
 
                           <div className="space-y-1">
-                            <Label className="text-xs">Theme name</Label>
+                            <Label className="text-xs">{copy.themeName}</Label>
                             <Input
                               value={exportName}
                               onChange={(event) =>
                                 setExportName(event.target.value)
                               }
-                              aria-label="Theme name"
+                              aria-label={copy.themeName}
                               placeholder="my-theme"
                               className="h-8 font-mono text-xs"
                             />
                             <p className="text-muted-foreground text-[11px]">
-                              The folder this theme lives in. Everything below
-                              uses it.
+                              {copy.themeNameHint}
                             </p>
                           </div>
 
@@ -1065,11 +1113,10 @@ export function ThemeStudio({
                             <div className="flex items-start justify-between gap-2">
                               <div className="space-y-0.5">
                                 <Label className="text-xs">
-                                  1. Take the files away
+                                  {copy.exportTakeAway}
                                 </Label>
                                 <p className="text-muted-foreground text-[11px]">
-                                  All three files as an archive, to inspect or
-                                  keep.
+                                  {copy.exportTakeAwayHint}
                                 </p>
                               </div>
                               <Button
@@ -1087,17 +1134,14 @@ export function ThemeStudio({
                           <Separator />
 
                           <div className="space-y-2">
-                            <Label className="text-xs">
-                              2. Add it as a new platform theme
-                            </Label>
+                            <Label className="text-xs">{copy.exportNew}</Label>
                             <p className="text-muted-foreground text-[11px]">
-                              Ships in the CSS bundle to every tenant, and every
-                              site may then select it.
+                              {copy.exportNewHint}
                             </p>
                             <ol className="text-muted-foreground space-y-2 text-xs">
                               <li>
                                 <span className="text-foreground font-medium">
-                                  Unpack into the theme library
+                                  {copy.exportUnpack}
                                 </span>
                                 <pre className="bg-muted mt-1 overflow-x-auto rounded-md p-2 font-mono text-[11px]">
                                   {`unzip ~/Downloads/${folder}.zip -d libs/shared/theme/src/lib/`}
@@ -1105,28 +1149,23 @@ export function ThemeStudio({
                               </li>
                               <li>
                                 <span className="text-foreground font-medium">
-                                  Register it
+                                  {copy.exportRegister}
                                 </span>
                                 <p className="mt-1">
-                                  Add <code>&apos;{folder}&apos;</code> to{' '}
-                                  <code>SITE_THEMES</code> in{' '}
-                                  <code>themes.ts</code>, and a display name in{' '}
-                                  <code>theme-labels.ts</code>.
+                                  <WithCode
+                                    text={copy.exportRegisterBody({ folder })}
+                                  />
                                 </p>
                               </li>
                               <li>
                                 <span className="text-foreground font-medium">
-                                  Regenerate
+                                  {copy.exportRegenerate}
                                 </span>
                                 <pre className="bg-muted mt-1 overflow-x-auto rounded-md p-2 font-mono text-[11px]">
                                   {'nx daemon --stop && nx sync'}
                                 </pre>
                                 <p className="mt-1">
-                                  The stop is needed <em>here</em> because
-                                  registering the theme edits the generator
-                                  itself, and the daemon caches the compiled
-                                  copy — skipping it reports everything already
-                                  up to date.
+                                  <WithCode text={copy.exportRegenerateHint} />
                                 </p>
                               </li>
                             </ol>
@@ -1138,12 +1177,14 @@ export function ThemeStudio({
                             <div className="flex items-start justify-between gap-2">
                               <div className="space-y-0.5">
                                 <Label className="text-xs">
-                                  3. Replace an existing platform theme
+                                  {copy.exportReplace}
                                 </Label>
                                 <p className="text-muted-foreground text-[11px]">
                                   {themeSlug
-                                    ? `Overwrites ${themeSlug}'s two token files in place and leaves the rest of its folder alone.`
-                                    : 'Open a platform theme from the theme library to replace one — this studio does not know which theme it would be writing over.'}
+                                    ? copy.exportReplaceHint({
+                                        theme: themeSlug
+                                      })
+                                    : copy.exportReplaceUnknown}
                                 </p>
                               </div>
                               {themeSlug && (
@@ -1164,9 +1205,7 @@ export function ThemeStudio({
                                   {`nx g dev-plugin:theme-write --from=~/Downloads/${folder}.theme.json`}
                                 </pre>
                                 <p className="text-muted-foreground text-[11px]">
-                                  Then <code>nx sync</code> to regenerate the
-                                  stylesheets and check the result against the
-                                  token contract.
+                                  <WithCode text={copy.exportReplaceAfter} />
                                 </p>
                               </>
                             )}
@@ -1178,7 +1217,7 @@ export function ThemeStudio({
                     <Sheet>
                       <SheetTrigger asChild>
                         <Button variant="outline" size="sm" className="w-full">
-                          View theme JSON
+                          {copy.viewJson}
                         </Button>
                       </SheetTrigger>
                       <SheetContent
@@ -1188,17 +1227,13 @@ export function ThemeStudio({
                         className="flex flex-col gap-4 p-4"
                       >
                         <SheetHeader className="p-0">
-                          <SheetTitle>Theme JSON</SheetTitle>
+                          <SheetTitle>{copy.jsonTitle}</SheetTitle>
                           <SheetDescription>
-                            The recipe and both token maps, exactly as they are
-                            stored.
+                            {copy.jsonDescription}
                           </SheetDescription>
                         </SheetHeader>
                         <div className="relative min-h-0 flex-1">
-                          <CopyButton
-                            code={themeJson}
-                            label="Copy theme JSON"
-                          />
+                          <CopyButton code={themeJson} label={copy.copyJson} />
                           <div className="h-full overflow-auto">
                             <pre className="bg-muted rounded-md p-3 pr-12 font-mono text-[11px] leading-relaxed">
                               {themeJson}
@@ -1216,13 +1251,15 @@ export function ThemeStudio({
           <Main className="flex min-h-0 min-w-0 flex-1 flex-col">
             <header className="border-border flex h-12 shrink-0 items-center justify-between gap-3 border-b px-5">
               <div className="flex items-center gap-3">
-                <Hint label={optionsOpen ? 'Hide options' : 'Show options'}>
+                <Hint label={optionsOpen ? copy.hideOptions : copy.showOptions}>
                   <Button
                     size="icon"
                     variant="ghost"
                     className="size-8"
                     aria-label={
-                      optionsOpen ? 'Hide theme options' : 'Show theme options'
+                      optionsOpen
+                        ? copy.hideOptionsLabel
+                        : copy.showOptionsLabel
                     }
                     aria-expanded={optionsOpen}
                     onClick={() => setOptionsOpen((open) => !open)}
@@ -1232,13 +1269,13 @@ export function ThemeStudio({
                 </Hint>
 
                 {/* Lives here rather than in the panel, so it survives collapsing */}
-                <Hint label="Feeling lucky — rolls a recipe that passes contrast. Fine-tuned tokens the new recipe derives are dropped.">
+                <Hint label={copy.shuffleHint}>
                   <Button
                     size="icon"
                     variant="ghost"
                     className="size-8"
-                    onClick={() => changeRecipe(randomRecipe(), 'The shuffle')}
-                    aria-label="Shuffle the theme"
+                    onClick={() => changeRecipe(randomRecipe(), 'causeShuffle')}
+                    aria-label={copy.shuffleLabel}
                   >
                     <DicesIcon className="size-4" />
                   </Button>
@@ -1255,11 +1292,11 @@ export function ThemeStudio({
                   variant="outline"
                   size="sm"
                   spacing={0}
-                  aria-label="Preview scheme"
+                  aria-label={copy.previewScheme}
                 >
-                  <ToggleGroupItem value="light">Light</ToggleGroupItem>
-                  <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-                  <ToggleGroupItem value="both">Both</ToggleGroupItem>
+                  <ToggleGroupItem value="light">{copy.light}</ToggleGroupItem>
+                  <ToggleGroupItem value="dark">{copy.dark}</ToggleGroupItem>
+                  <ToggleGroupItem value="both">{copy.both}</ToggleGroupItem>
                 </ToggleGroup>
               </div>
 
@@ -1267,7 +1304,9 @@ export function ThemeStudio({
                 {failures > 0 && (
                   <span className="border-destructive/40 bg-destructive/10 text-destructive-subtle flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium">
                     <TriangleAlertIcon className="size-3.5" />
-                    {failures} contrast {failures === 1 ? 'issue' : 'issues'}
+                    {failures === 1
+                      ? copy.contrastIssueOne
+                      : copy.contrastIssueMany({ count: failures })}
                   </span>
                 )}
                 {onSelect && (
@@ -1278,11 +1317,7 @@ export function ThemeStudio({
                     // server-side regardless; keeping the button live would
                     // only trade a disabled control for a rejected write
                     disabled={failures > 0}
-                    title={
-                      failures > 0
-                        ? 'Fix the contrast issues before using this theme'
-                        : undefined
-                    }
+                    title={failures > 0 ? copy.fixContrast : undefined}
                     onClick={() =>
                       onSelect({
                         recipe,
@@ -1292,12 +1327,12 @@ export function ThemeStudio({
                       })
                     }
                   >
-                    {selectLabel}
+                    {selectLabel ?? copy.selectTheme}
                   </Button>
                 )}
                 {onClose && (
                   <Button size="sm" variant="ghost" onClick={onClose}>
-                    Close
+                    {copy.close}
                   </Button>
                 )}
               </div>

@@ -6,7 +6,42 @@ import { resolveToken } from './references';
 export const WCAG_AA_NORMAL = 4.5;
 export const WCAG_AA_LARGE = 3;
 
+/** Names a pair stably, so a label for it can be looked up in any language */
+export const CONTRAST_PAIR_IDS = [
+  'bodyText',
+  'mutedText',
+  'textOnMuted',
+  'cardText',
+  'popoverText',
+  'primaryButton',
+  'secondaryButton',
+  'menuItemHover',
+  'destructiveButton',
+  'errorOnTint',
+  'bodyLink',
+  'bandTextLight',
+  'bandTextDark',
+  'bandMutedLight',
+  'bandMutedDark',
+  'primaryOnCard',
+  'headline',
+  'navLink',
+  'navLinkFlat',
+  'headerControl',
+  'headerControlHover',
+  'headerSegment',
+  'headerSegmentHover',
+  'menuButtonFlat',
+  'menuButtonFlatHover',
+  'sidebarText',
+  'focusRing'
+] as const;
+
+export type ContrastPairId = (typeof CONTRAST_PAIR_IDS)[number];
+
 export type ContrastPair = {
+  /** Which pair this is, independent of how `usage` is worded */
+  id: ContrastPairId;
   /** Token holding the text or mark colour */
   foreground: string;
   /** Token holding the surface behind it */
@@ -32,162 +67,189 @@ export const THEME_CONTRAST_PAIRS: Array<ContrastPair> = [
   {
     foreground: '--foreground',
     background: '--background',
+    id: 'bodyText',
     usage: 'Body text',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--muted-foreground',
     background: '--background',
+    id: 'mutedText',
     usage: 'Captions and secondary text',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--muted-foreground',
     background: '--muted',
+    id: 'textOnMuted',
     usage: 'Text on muted surfaces',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--card-foreground',
     background: '--card',
+    id: 'cardText',
     usage: 'Text on cards',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--popover-foreground',
     background: '--popover',
+    id: 'popoverText',
     usage: 'Text in popovers and dropdowns',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--primary-foreground',
     background: '--primary',
+    id: 'primaryButton',
     usage: 'Primary button label',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--secondary-foreground',
     background: '--secondary',
+    id: 'secondaryButton',
     usage: 'Secondary button label',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--accent-foreground',
     background: '--accent',
+    id: 'menuItemHover',
     usage: 'Hovered menu and list items',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--destructive-foreground',
     background: '--destructive',
+    id: 'destructiveButton',
     usage: 'Destructive button label',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--destructive-subtle',
     background: '--muted',
+    id: 'errorOnTint',
     usage: 'Error text on a tinted surface',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-link',
     background: '--core-background-content',
+    id: 'bodyLink',
     usage: 'Links in body copy',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-band-gradient-text',
     background: '--core-band-gradient-from',
+    id: 'bandTextLight',
     usage: 'Text on a gradient band, at its light end',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-band-gradient-text',
     background: '--core-band-gradient-to',
+    id: 'bandTextDark',
     usage: 'Text on a gradient band, at its dark end',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-band-gradient-muted',
     background: '--core-band-gradient-from',
+    id: 'bandMutedLight',
     usage: 'Secondary text on a gradient band, at its light end',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-band-gradient-muted',
     background: '--core-band-gradient-to',
+    id: 'bandMutedDark',
     usage: 'Secondary text on a gradient band, at its dark end',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--primary',
     background: '--card',
+    id: 'primaryOnCard',
     usage: 'Primary-coloured text on a card',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-headline',
     background: '--core-background-body',
+    id: 'headline',
     usage: 'Page headline',
     minimum: WCAG_AA_LARGE
   },
   {
     foreground: '--core-nav-link',
     background: '--core-navbar',
+    id: 'navLink',
     usage: 'Navigation links',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-nav-link',
     background: '--core-background-content',
+    id: 'navLinkFlat',
     usage: 'Navigation links in a flat header, which has no bar',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-action-btn-foreground',
     background: '--core-action-btn-background',
+    id: 'headerControl',
     usage: 'Header control labels and icons',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-action-btn-foreground-hover',
     background: '--core-action-btn-background',
+    id: 'headerControlHover',
     usage: 'Header control, hovered or selected',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-action-btn-foreground',
     background: '--core-action-btn-track',
+    id: 'headerSegment',
     usage: 'Unselected segment in a flat header control',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-action-btn-foreground-hover',
     background: '--core-action-btn-track',
+    id: 'headerSegmentHover',
     usage: 'Hovered segment in a flat header control',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-nav-link',
     background: '--core-action-btn-track',
+    id: 'menuButtonFlat',
     usage: 'Menu button in a flat header',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--core-nav-link',
     background: '--core-action-btn-background',
+    id: 'menuButtonFlatHover',
     usage: 'Menu button in a flat header, hovered',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--sidebar-foreground',
     background: '--sidebar',
+    id: 'sidebarText',
     usage: 'Sidebar text',
     minimum: WCAG_AA_NORMAL
   },
   {
     foreground: '--ring',
     background: '--background',
+    id: 'focusRing',
     usage: 'Focus ring',
     minimum: WCAG_AA_LARGE
   }
