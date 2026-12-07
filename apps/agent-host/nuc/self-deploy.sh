@@ -9,6 +9,12 @@
 #   - otherwise: when the newest green agent-host-image.yml build on main is not the running tag,
 #     not a tag that was rolled back and not held by `cdwr agent deploy --tag`, pause the queue,
 #     wait up to 30 minutes for it to be quiet, pull, `up -d agent`, resume, and start checking.
+# Then, apart from the agent and whatever it did, the desk: when the newest green desk-image.yml
+# build on main is not image.env's DESK_IMAGE_TAG and not a desk tag that was rolled back, pin it
+# there, pull, `up -d desk`, and roll back to the previous desk tag (or `main`) when the desk does
+# not answer within a minute. The desk carries no queue work, so it neither pauses the queue nor
+# waits for it. Its state is `desk` in the state file and in every deploy.json record.
+# Each part writes only its own line of image.env.
 # A tick holds deploy.lock (flock) throughout, the lock `cdwr agent deploy` holds too, and skips
 # itself while a deploy by hand has it.
 # GitHub's REST reads sign with the read-only token in /etc/cdwr-agent/github-read.token when it is
@@ -37,6 +43,12 @@ WAIT_SECONDS="${SELF_DEPLOY_WAIT_SECONDS:-1800}"
 POLL_SECONDS="${SELF_DEPLOY_POLL_SECONDS:-10}"
 CHECK_SECONDS="${SELF_DEPLOY_CHECK_SECONDS:-1200}"
 STALL_SECONDS="${SELF_DEPLOY_STALL_SECONDS:-1800}"
+DESK_CONTAINER=cdwr-desk
+DESK_SERVICE=desk
+DESK_WORKFLOW=desk-image.yml
+# The desk's port on the host's loopback (compose.yaml), and how long a restarted desk has to answer
+DESK_URL="${SELF_DEPLOY_DESK_URL:-http://127.0.0.1:8787/}"
+DESK_CHECK_SECONDS="${SELF_DEPLOY_DESK_CHECK_SECONDS:-60}"
 TOKEN_FILE="${SELF_DEPLOY_TOKEN_FILE:-/etc/cdwr-agent/github-read.token}"
 # The token file's mtime once GitHub refused it, shared with nuc-sync.sh: neither signs with it again
 # until the file is replaced
@@ -51,25 +63,60 @@ compose() {
 }
 gate() { docker exec "$CONTAINER" "$GATE" "$@"; }
 notice() { docker exec "$CONTAINER" "$SECRETS" "$GATE" notify "$*" >/dev/null 2>&1 && return 0; log "the notice failed: $*"; return 1; }
-running() { [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" == true ]]; }
-current_tag() { sed -n 's/^AGENT_IMAGE_TAG=//p' "$DIR/image.env" 2>/dev/null | head -n 1; }
+running() { [[ "$(docker inspect -f '{{.State.Running}}' "${1:-$CONTAINER}" 2>/dev/null)" == true ]]; }
+# tag_of <key> [file]: the tag a line of image.env names, empty when there is none
+tag_of() { sed -n "s/^$1=//p" "${2:-$DIR/image.env}" 2>/dev/null | head -n 1; }
+current_tag() { tag_of AGENT_IMAGE_TAG; }
 
-# The state file's field, empty when unset
+# set_tag <key> <tag>: replaces that line of image.env, or adds it, and keeps the other lines
+set_tag() {
+  awk -v k="$1" -v v="$2" '
+    index($0, k "=") == 1 { if (!done) print k "=" v; done = 1; next }
+    { print }
+    END { if (!done) print k "=" v }' "$DIR/image.env" > "$DIR/image.env.tmp" 2>/dev/null &&
+    mv -f "$DIR/image.env.tmp" "$DIR/image.env"
+}
+
+# Puts back the agent's line of image.env.previous; the desk's line is the desk's own
+restore_tag() {
+  local tag
+  tag="$(tag_of AGENT_IMAGE_TAG "$DIR/image.env.previous")"
+  [[ -n "$tag" ]] && set_tag AGENT_IMAGE_TAG "$tag"
+}
+
+# The state file's field, empty when unset; desk_field reads the desk's object
 field() { jq -r --arg k "$1" '.[$k] // empty | if type == "array" then join(" ") else . end' "$STATE" 2>/dev/null; }
+desk_field() { jq -r --arg k "$1" '.desk[$k] // empty | if type == "array" then join(" ") else . end' "$STATE" 2>/dev/null; }
 
-# Writes the state file, merging the given JSON object into what is there
+# Writes the state file, merging the given JSON object into what is there; save_desk into its desk
 save() {
   local old='{}'
   [[ -f "$STATE" ]] && old="$(cat "$STATE")"
   jq -c --argjson new "$1" '(. // {}) + $new' <<<"$old" > "$STATE.tmp" 2>/dev/null && mv -f "$STATE.tmp" "$STATE"
 }
+save_desk() {
+  local old='{}'
+  [[ -f "$STATE" ]] && old="$(cat "$STATE")"
+  jq -c --argjson new "$1" '(. // {}) | .desk = ((.desk // {}) + $new)' <<<"$old" > "$STATE.tmp" 2>/dev/null &&
+    mv -f "$STATE.tmp" "$STATE"
+}
+
+# The desk's part of a record, null before the self-deploy first moved it
+desk_json() {
+  local desk
+  desk="$(jq -c '.desk // null | if . == null then . else
+    {tag, previous, at: (if .at == null then null else (.at | todate) end), phase, reason, failed} end' "$STATE" 2>/dev/null)"
+  printf '%s' "${desk:-null}"
+}
 
 # What the desk reads: deploy.json in the queue home, written through the gate
 record_body() {
-  jq -nc --arg tag "$1" --arg previous "$2" --arg at "$3" --arg phase "$4" --arg reason "${5:-}" --arg failed "${6:-}" '
+  jq -nc --arg tag "$1" --arg previous "$2" --arg at "$3" --arg phase "$4" --arg reason "${5:-}" --arg failed "${6:-}" \
+    --argjson desk "$(desk_json)" '
     def orNull: if . == "" then null else . end;
     {tag: $tag, previous: ($previous | orNull), at: $at, by: "self", phase: $phase,
-     reason: ($reason | orNull), failed: ($failed | orNull)}'
+     reason: ($reason | orNull), failed: ($failed | orNull)}
+    + (if $desk == null then {} else {desk: $desk} end)'
 }
 send_record() {
   printf '%s\n' "$1" | docker exec -i "$CONTAINER" "$GATE" record >/dev/null 2>&1 || log "could not record the deploy in the container"
@@ -238,7 +285,7 @@ read_ok() {
 rollback() {
   local tag=$1 previous=$2 reason=$3 failed at
   log "rolling back $tag to $previous: $reason"
-  cp -f "$DIR/image.env.previous" "$DIR/image.env" && cp -f "$DIR/compose.yaml.previous" "$DIR/compose.yaml" || {
+  restore_tag && cp -f "$DIR/compose.yaml.previous" "$DIR/compose.yaml" || {
     log "no previous files to roll back to"
     save "$(jq -nc --arg t "$tag" --arg r "$reason" '{phase: "stuck", tag: $t, reason: $r}')"
     record "$tag" "$previous" "$(iso "$(now)")" stuck "$reason; there are no previous files" "$tag"
@@ -362,7 +409,7 @@ deploy() {
     rm -f "$compose_tmp"; return 1
   fi
   unpause() { [[ "$created" == created ]] && gate unpause >/dev/null 2>&1; return 0; }
-  restore() { cp -f "$DIR/image.env.previous" "$DIR/image.env"; cp -f "$DIR/compose.yaml.previous" "$DIR/compose.yaml"; }
+  restore() { restore_tag; cp -f "$DIR/compose.yaml.previous" "$DIR/compose.yaml"; }
   # systemd's stop or timeout: leave the files and the queue as they were before this tick
   swapped=false
   stop() { log "stopped while deploying $tag"; $swapped && restore; rm -f "$compose_tmp"; unpause; exit 143; }
@@ -377,7 +424,7 @@ deploy() {
   }
   swapped=true
   mv -f "$compose_tmp" "$DIR/compose.yaml"
-  printf 'AGENT_IMAGE_TAG=%s\n' "$tag" > "$DIR/image.env"
+  set_tag AGENT_IMAGE_TAG "$tag" || { log "could not write $DIR/image.env"; restore; unpause; return 1; }
   if ! compose pull "$SERVICE"; then
     log "pull of $tag failed: trying on the next tick"
     restore; unpause; return 1
@@ -404,14 +451,8 @@ deploy() {
   log "deployed $tag (was $previous), checking its first run"
 }
 
-main() {
+agent_tick() {
   local sha tag held
-  [[ -f "$DIR/image.env" && -f "$DIR/compose.yaml" ]] || { log "no deploy in $DIR yet: run cdwr agent deploy once"; return 0; }
-  # Read-only, so a lock file the Mac's ssh user created still opens; flock(2) needs no write
-  [[ -e "$LOCK" ]] || : >> "$LOCK"
-  exec 9<"$LOCK" || { log "could not open $LOCK"; return 1; }
-  # Checked, rolled back or deployed under it: a deploy by hand never runs beside any of them
-  if ! flock -n 9; then log "a deploy by hand holds $LOCK: trying on the next tick"; return 0; fi
   if [[ "$(field phase)" == checking ]]; then
     check || return 0
   fi
@@ -428,6 +469,107 @@ main() {
     rm -f "$HOLD"
   fi
   deploy "$sha" "$tag"
+}
+
+# Sends the newest record with the desk's state in it, the agent's part as it was
+desk_record() {
+  local body
+  # A read stall's stuck record stays until GitHub reads again; that record carries the desk then
+  if [[ "$(field readNoticed)" == true ]]; then return 0; fi
+  body="$(jq -c --arg t "$(current_tag)" '.record // empty | select(.tag == $t)' "$STATE" 2>/dev/null)"
+  [[ -n "$body" ]] || body="$(record_body "$(current_tag)" "" "$(iso "$(now)")" ok)"
+  body="$(jq -c --argjson d "$(desk_json)" '. + {desk: $d}' <<<"$body")" || return 0
+  save "$(jq -nc --argjson r "$body" '{record: $r}')"
+  send_record "$body"
+}
+
+# Polls until the desk container runs and answers 200; false once DESK_CHECK_SECONDS have passed
+desk_healthy() {
+  local start=$SECONDS
+  while :; do
+    running "$DESK_CONTAINER" &&
+      [[ "$(curl -sS -o /dev/null --max-time 5 -w '%{http_code}' "$DESK_URL" 2>/dev/null)" == 200 ]] && return 0
+    (( SECONDS - start >= DESK_CHECK_SECONDS )) && return 1
+    sleep "$POLL_SECONDS"
+  done
+}
+
+desk_rollback() {
+  local tag=$1 previous=$2 reason=$3 skip at
+  log "rolling the desk back from $tag to $previous: $reason"
+  skip="$(desk_field skip) $tag"
+  set_tag DESK_IMAGE_TAG "$previous" || log "could not write $DIR/image.env"
+  at="$(now)"
+  if ! compose up -d "$DESK_SERVICE"; then
+    log "up -d $DESK_SERVICE failed on the rollback to $previous"
+    save_desk "$(jq -nc --arg t "$tag" --arg p "$previous" --arg at "$at" --arg r "$reason; the rollback to $previous did not start" --arg s "$skip" \
+      '{phase: "stuck", tag: $t, previous: $p, at: ($at | tonumber), reason: $r, failed: $t,
+        skip: ($s | split(" ") | map(select(. != "")) | unique)}')"
+    desk_record
+    notice "agent-host: the desk $tag failed its check ($reason) and the rollback to $previous did not start. Deploy by hand with cdwr agent deploy --host agent-host"
+    return 1
+  fi
+  save_desk "$(jq -nc --arg t "$previous" --arg p "$tag" --arg at "$at" --arg r "$reason" --arg s "$skip" \
+    '{phase: "rolled-back", tag: $t, previous: $p, at: ($at | tonumber), reason: $r, failed: $p,
+      skip: ($s | split(" ") | map(select(. != "")) | unique)}')"
+  desk_record
+  notice "agent-host rolled the desk back from $tag to $previous: $reason"
+}
+
+# Moves the desk to its newest green build. A failed read only logs: the agent's reads own the
+# stall notice, and the desk's read is the tick's second
+desk_tick() {
+  local sha tag previous at rc=0
+  if ! get "$API/repos/$REPO/actions/workflows/$DESK_WORKFLOW/runs?branch=main&per_page=20" > "$http/desk-runs"; then
+    token_refused
+    log "could not read the desk builds on main: $(cat "$http/why" 2>/dev/null)"
+    return 0
+  fi
+  token_refused
+  sha="$(jq -r '[.workflow_runs[] | select(.conclusion == "success")][0].head_sha // ""' "$http/desk-runs" 2>/dev/null)"
+  if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then log "no green desk build in the newest 20 runs on main"; return 0; fi
+  tag="sha-${sha:0:7}"
+  previous="$(tag_of DESK_IMAGE_TAG)"
+  [[ "$tag" == "$previous" ]] && return 0
+  if [[ " $(desk_field skip) " == *" $tag "* ]]; then log "desk $tag was rolled back once: waiting for a newer build"; return 0; fi
+  # Unpinned, the desk runs :main, so that is what a failure goes back to
+  previous="${previous:-main}"
+
+  # systemd's stop or timeout: the old desk still runs, so image.env names it again
+  trap 'log "stopped while deploying desk $tag"; set_tag DESK_IMAGE_TAG "$previous"; exit 143' TERM INT
+  set_tag DESK_IMAGE_TAG "$tag" || { log "could not write $DIR/image.env"; trap - TERM INT; return 1; }
+  if ! compose pull "$DESK_SERVICE"; then
+    log "pull of desk $tag failed: trying on the next tick"
+    set_tag DESK_IMAGE_TAG "$previous"
+    trap - TERM INT
+    return 1
+  fi
+  if ! compose up -d "$DESK_SERVICE"; then
+    desk_rollback "$tag" "$previous" "up -d $DESK_SERVICE failed" || rc=1
+  elif ! desk_healthy; then
+    desk_rollback "$tag" "$previous" "it did not answer on $DESK_URL within $DESK_CHECK_SECONDS seconds" || rc=1
+  else
+    at="$(now)"
+    save_desk "$(jq -nc --arg t "$tag" --arg p "$previous" --arg at "$at" \
+      '{phase: "ok", tag: $t, previous: $p, at: ($at | tonumber), reason: null, failed: null}')"
+    desk_record
+    log "deployed desk $tag (was $previous)"
+  fi
+  trap - TERM INT
+  return "$rc"
+}
+
+main() {
+  [[ -f "$DIR/image.env" && -f "$DIR/compose.yaml" ]] || { log "no deploy in $DIR yet: run cdwr agent deploy once"; return 0; }
+  # Read-only, so a lock file the Mac's ssh user created still opens; flock(2) needs no write
+  [[ -e "$LOCK" ]] || : >> "$LOCK"
+  exec 9<"$LOCK" || { log "could not open $LOCK"; return 1; }
+  # Checked, rolled back or deployed under it: a deploy by hand never runs beside any of them
+  if ! flock -n 9; then log "a deploy by hand holds $LOCK: trying on the next tick"; return 0; fi
+  local rc=0
+  agent_tick || rc=$?
+  desk_tick || rc=1
+  return "$rc"
 }
 
 main

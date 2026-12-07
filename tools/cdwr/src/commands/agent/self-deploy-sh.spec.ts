@@ -32,7 +32,12 @@ const FAKE_DOCKER = `#!/bin/bash
 d="$FAKE_DIR"
 echo "$*" >> "$d/docker.log"
 case "$1" in
-  inspect) cat "$d/running" 2>/dev/null || echo true ;;
+  inspect)
+    case "$*" in
+      *cdwr-desk*) cat "$d/desk-running" 2>/dev/null || echo true ;;
+      *) cat "$d/running" 2>/dev/null || echo true ;;
+    esac
+    ;;
   compose)
     shift
     env=""
@@ -43,6 +48,14 @@ case "$1" in
         *) shift ;;
       esac
     done
+    case " $* " in
+      *" desk "*)
+        echo "desk-compose-$1 tag=$(sed -n 's/^DESK_IMAGE_TAG=//p' "$env")" >> "$d/docker.log"
+        if [ "$1" = pull ] && [ -e "$d/desk-pull-fail" ]; then exit 1; fi
+        if [ "$1" = up ] && [ -e "$d/desk-up-fail" ]; then exit 1; fi
+        exit 0
+        ;;
+    esac
     echo "compose-$1 tag=$(sed -n 's/^AGENT_IMAGE_TAG=//p' "$env")" >> "$d/docker.log"
     if [ "$1" = pull ] && [ -e "$d/pull-fail" ]; then exit 1; fi
     if [ "$1" = up ] && [ -e "$d/up-fail" ]; then exit 1; fi
@@ -91,8 +104,20 @@ while [ $# -gt 0 ]; do
     *) url="$1"; shift ;;
   esac
 done
-echo "$url" >> "$d/curl.log"
-echo "$url $auth" >> "$d/auth.log"
+# The desk's reads go to their own log, so the agent's cases count only the agent's
+case "$url" in
+  *desk-image.yml*)
+    echo "$url $auth" >> "$d/desk-curl.log"
+    if [ ! -e "$d/desk-runs.json" ]; then echo '{"workflow_runs":[]}' > "$d/desk-runs.json"; fi
+    ;;
+  http://desk.test/)
+    echo "$url" >> "$d/desk-curl.log"
+    if [ -e "$d/desk-down" ]; then printf 000; exit 7; fi
+    printf 200
+    exit 0
+    ;;
+  *) echo "$url" >> "$d/curl.log"; echo "$url $auth" >> "$d/auth.log" ;;
+esac
 rest() {
   status=200
   [ -e "$d/$1-fail" ] && status=500
@@ -105,6 +130,7 @@ rest() {
   exit 0
 }
 case "$url" in
+  *desk-image.yml*) rest desk-runs ;;
   *actions/workflows*) rest runs ;;
   *compose.yaml)
     [ -e "$d/compose-fail" ] && exit 22
@@ -227,6 +253,8 @@ describe.skipIf(!hasBash || !hasGnuDate)(
           SELF_DEPLOY_TOKEN_FILE: path('github-read.token'),
           SELF_DEPLOY_WAIT_SECONDS: '0',
           SELF_DEPLOY_POLL_SECONDS: '0',
+          SELF_DEPLOY_DESK_URL: 'http://desk.test/',
+          SELF_DEPLOY_DESK_CHECK_SECONDS: '0',
           ...env
         },
         encoding: 'utf8'
@@ -1214,6 +1242,275 @@ describe.skipIf(!hasBash || !hasGnuDate)(
         expect(records()).toEqual([]);
         expect(notices()).toEqual([]);
         expect(existsSync(path('self-deploy.json'))).toBe(false);
+      });
+    });
+
+    describe('the desk', () => {
+      const DESK = 'd'.repeat(40);
+      const DESK_TAG = 'sha-ddddddd';
+      const PINNED_TAG = 'sha-1111111';
+      const notices = () => lines(fakePath('notify.log'));
+      const deskLog = () => dockerLog().filter((l) => l.startsWith('desk-'));
+      const deskState = () => selfState()['desk'] as Record<string, unknown>;
+      const deskRuns = (newest: string) =>
+        writeFileSync(
+          fakePath('desk-runs.json'),
+          JSON.stringify({
+            workflow_runs: [
+              {
+                status: 'in_progress',
+                conclusion: null,
+                head_sha: 'f'.repeat(40)
+              },
+              { status: 'completed', conclusion: 'success', head_sha: newest }
+            ]
+          })
+        );
+      const pinned = (agent = OLD_TAG) =>
+        writeFileSync(
+          path('image.env'),
+          `AGENT_IMAGE_TAG=${agent}\nDESK_IMAGE_TAG=${PINNED_TAG}\n`
+        );
+
+      it('pins the newest green build, pulls and restarts only the desk', () => {
+        deskRuns(DESK);
+        const result = tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(`deployed desk ${DESK_TAG} (was main)`);
+        expect(read(path('image.env'))).toBe(
+          `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=${DESK_TAG}\n`
+        );
+        expect(deskLog()).toEqual([
+          `desk-compose-pull tag=${DESK_TAG}`,
+          `desk-compose-up tag=${DESK_TAG}`
+        ]);
+        expect(dockerLog().some((l) => l.includes('up -d desk'))).toBe(true);
+        expect(deployed()).toBe(false);
+        expect(gateCalls('pause')).toEqual([]);
+        expect(deskState()).toMatchObject({
+          phase: 'ok',
+          tag: DESK_TAG,
+          previous: 'main',
+          at
+        });
+        expect(records().at(-1)).toEqual({
+          tag: OLD_TAG,
+          previous: null,
+          at: iso(at),
+          by: 'self',
+          phase: 'ok',
+          reason: null,
+          failed: null,
+          desk: {
+            tag: DESK_TAG,
+            previous: 'main',
+            at: iso(at),
+            phase: 'ok',
+            reason: null,
+            failed: null
+          }
+        });
+        expect(notices()).toEqual([]);
+      });
+
+      it('does not wait for a busy queue', () => {
+        deskRuns(DESK);
+        writeFileSync(fakePath('state'), 'working\n');
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(deskLog()).toContain(`desk-compose-up tag=${DESK_TAG}`);
+        expect(gateCalls('pause')).toEqual([]);
+      });
+
+      it('does nothing when the newest build is the pinned tag, or there is none', () => {
+        tick();
+        expect(dockerLog()).toEqual([]);
+        deskRuns('1'.repeat(40));
+        pinned();
+        tick();
+        expect(dockerLog()).toEqual([]);
+        expect(records()).toEqual([]);
+      });
+
+      it('rolls back to the pinned tag when the desk does not answer, and skips that build after', () => {
+        pinned();
+        deskRuns(DESK);
+        writeFileSync(fakePath('desk-down'), '');
+        const result = tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(result.stdout).toContain(
+          `rolling the desk back from ${DESK_TAG} to ${PINNED_TAG}`
+        );
+        expect(read(path('image.env'))).toBe(
+          `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=${PINNED_TAG}\n`
+        );
+        expect(deskLog()).toEqual([
+          `desk-compose-pull tag=${DESK_TAG}`,
+          `desk-compose-up tag=${DESK_TAG}`,
+          `desk-compose-up tag=${PINNED_TAG}`
+        ]);
+        expect(deskState()).toMatchObject({
+          phase: 'rolled-back',
+          tag: PINNED_TAG,
+          previous: DESK_TAG,
+          failed: DESK_TAG,
+          skip: [DESK_TAG]
+        });
+        expect(records().at(-1)?.['desk']).toMatchObject({
+          phase: 'rolled-back',
+          tag: PINNED_TAG,
+          failed: DESK_TAG
+        });
+        expect(notices()).toHaveLength(1);
+        expect(notices()[0]).toContain(
+          `agent-host rolled the desk back from ${DESK_TAG} to ${PINNED_TAG}`
+        );
+
+        const before = dockerLog().length;
+        expect(tick({ SELF_DEPLOY_NOW: String(at + 300) }).stdout).toContain(
+          `desk ${DESK_TAG} was rolled back once`
+        );
+        expect(dockerLog()).toHaveLength(before);
+        expect(notices()).toHaveLength(1);
+
+        deskRuns('e'.repeat(40));
+        rmSync(fakePath('desk-down'));
+        tick({ SELF_DEPLOY_NOW: String(at + 600) });
+        expect(deskState()).toMatchObject({ phase: 'ok', tag: 'sha-eeeeeee' });
+      });
+
+      it('rolls back when the desk container is not running', () => {
+        deskRuns(DESK);
+        writeFileSync(fakePath('desk-running'), 'false\n');
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(deskState()).toMatchObject({
+          phase: 'rolled-back',
+          tag: 'main'
+        });
+        expect(read(path('image.env'))).toBe(
+          `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=main\n`
+        );
+      });
+
+      it('goes stuck when the desk does not start, and says so once', () => {
+        pinned();
+        deskRuns(DESK);
+        writeFileSync(fakePath('desk-up-fail'), '');
+        const result = tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(result.status).toBe(1);
+        expect(deskState()).toMatchObject({
+          phase: 'stuck',
+          tag: DESK_TAG,
+          failed: DESK_TAG,
+          skip: [DESK_TAG]
+        });
+        expect(String(deskState()['reason'])).toContain(
+          `the rollback to ${PINNED_TAG} did not start`
+        );
+        expect(notices()).toHaveLength(1);
+        expect(notices()[0]).toContain('did not start');
+        tick({ SELF_DEPLOY_NOW: String(at + 300) });
+        expect(notices()).toHaveLength(1);
+      });
+
+      it('keeps the pinned tag when the pull fails, and tries again next tick', () => {
+        pinned();
+        deskRuns(DESK);
+        writeFileSync(fakePath('desk-pull-fail'), '');
+        const result = tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(result.stdout).toContain(`pull of desk ${DESK_TAG} failed`);
+        expect(read(path('image.env'))).toBe(
+          `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=${PINNED_TAG}\n`
+        );
+        expect(deskLog()).toEqual([`desk-compose-pull tag=${DESK_TAG}`]);
+        rmSync(fakePath('desk-pull-fail'));
+        tick({ SELF_DEPLOY_NOW: String(at + 300) });
+        expect(deskState()).toMatchObject({ phase: 'ok', tag: DESK_TAG });
+      });
+
+      it('moves beside an agent deploy, each on its own line of image.env', () => {
+        pinned();
+        runs(NEW);
+        deskRuns(DESK);
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(read(path('image.env'))).toBe(
+          `AGENT_IMAGE_TAG=${NEW_TAG}\nDESK_IMAGE_TAG=${DESK_TAG}\n`
+        );
+        expect(read(path('image.env.previous'))).toBe(
+          `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=${PINNED_TAG}\n`
+        );
+        expect(records().at(-1)).toMatchObject({
+          tag: NEW_TAG,
+          previous: OLD_TAG,
+          phase: 'checking',
+          desk: { tag: DESK_TAG, phase: 'ok' }
+        });
+      });
+
+      it('moves while the agent waits for its first run', () => {
+        checking();
+        deskRuns(DESK);
+        tick({ SELF_DEPLOY_NOW: String(at + 300) });
+        expect(selfState()).toMatchObject({ phase: 'checking' });
+        expect(deskState()).toMatchObject({ phase: 'ok', tag: DESK_TAG });
+      });
+
+      it('keeps its line when the agent rolls back', () => {
+        checking();
+        pinned();
+        tick({ SELF_DEPLOY_NOW: String(at + 1300) });
+        expect(selfState()).toMatchObject({ phase: 'rolled-back' });
+        expect(read(path('image.env'))).toBe(
+          `AGENT_IMAGE_TAG=${PREV_TAG}\nDESK_IMAGE_TAG=${PINNED_TAG}\n`
+        );
+      });
+
+      it('carries its state in the agent’s records', () => {
+        deskRuns(DESK);
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        runs(NEW);
+        tick({ SELF_DEPLOY_NOW: String(at + 300) });
+        expect(records().at(-1)).toMatchObject({
+          tag: NEW_TAG,
+          phase: 'checking',
+          desk: { tag: DESK_TAG, phase: 'ok', at: iso(at) }
+        });
+      });
+
+      it('only logs a failed read, and never stalls the agent', () => {
+        writeFileSync(fakePath('desk-runs-fail'), '');
+        const result = tick({
+          SELF_DEPLOY_NOW: String(at),
+          SELF_DEPLOY_STALL_SECONDS: '0'
+        });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          'could not read the desk builds on main: GitHub answered 500'
+        );
+        expect(notices()).toEqual([]);
+        expect(records()).toEqual([]);
+        expect(existsSync(path('self-deploy.json'))).toBe(false);
+      });
+
+      it('does not move while a deploy by hand holds the lock', () => {
+        deskRuns(DESK);
+        const result = spawnSync(
+          'flock',
+          [path('deploy.lock'), 'bash', SCRIPT],
+          {
+            env: {
+              PATH: `${join(root, 'bin')}:${process.env['PATH'] ?? ''}`,
+              HOME: root,
+              FAKE_DIR: fake,
+              SELF_DEPLOY_DIR: dir,
+              SELF_DEPLOY_API: 'https://api.test',
+              SELF_DEPLOY_TOKEN_FILE: path('github-read.token'),
+              SELF_DEPLOY_DESK_URL: 'http://desk.test/',
+              SELF_DEPLOY_DESK_CHECK_SECONDS: '0'
+            },
+            encoding: 'utf8'
+          }
+        );
+        expect(result.stdout).toContain('a deploy by hand holds');
+        expect(dockerLog()).toEqual([]);
       });
     });
   }
