@@ -50,12 +50,17 @@ pause() {
 
 record() {
   local body
-  # Only the known fields, each a string or null, so the desk never reads anything else
+  # Only the known fields, each a string or null, so the desk never reads anything else. The desk's
+  # own deploy (self-deploy.sh desk_tick) rides along as `desk`, kept only when it is an object
   body="$(jq -c '
     def s: if type == "string" then . else null end;
     if type != "object" then error("not an object") else . end
     | {tag: (.tag | s), previous: (.previous | s), at: (.at | s), by: (.by | s),
-       phase: (.phase | s), reason: (.reason | s), failed: (.failed | s)}')" && [[ -n "$body" ]] || {
+       phase: (.phase | s), reason: (.reason | s), failed: (.failed | s)}
+      + (if (.desk | type) == "object" then
+           {desk: (.desk | {tag: (.tag | s), previous: (.previous | s), at: (.at | s),
+                            phase: (.phase | s), reason: (.reason | s), failed: (.failed | s)})}
+         else {} end)')" && [[ -n "$body" ]] || {
     print -ru2 -- "deploy-gate: record takes a JSON object on stdin"
     return 2
   }
