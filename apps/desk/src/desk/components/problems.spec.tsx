@@ -112,7 +112,9 @@ const crashed = (s: DeskState) => {
       kind: 'attended',
       last_seen: new Date(at(42)).toISOString(),
       state: 'working',
-      detail: null
+      detail: null,
+      ticket: null,
+      started_at: null
     }
   ];
   return s;
@@ -146,7 +148,9 @@ describe('Problems', () => {
         kind: 'attended',
         last_seen: new Date(at(42)).toISOString(),
         state: 'ended',
-        detail: null
+        detail: null,
+        ticket: null,
+        started_at: null
       }
     ];
     expect(model(s, NOW).problems).toEqual([]);
