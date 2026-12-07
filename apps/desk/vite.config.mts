@@ -2,6 +2,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
 // The shape @nx/react:application writes, plus what Tauri needs: the dev server on the port
 // tauri.conf.json's devUrl names, and only that port; no screen clearing, so Tauri's own
@@ -21,7 +22,7 @@ export default defineConfig(() => ({
     strictPort: true,
     host: 'localhost'
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), nxReadySignal()],
   // Vite's own tsconfig paths, as every Vite config in the repo: the Docker build runs vite
   // without nx and without a project graph, which Nx's own paths plugin asks for
   resolve: { tsconfigPaths: true },
