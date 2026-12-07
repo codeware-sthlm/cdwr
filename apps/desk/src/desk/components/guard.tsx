@@ -1,12 +1,33 @@
-import { useState } from 'react';
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import {
+  Card,
+  CardContent,
+  CardHeader
+} from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@codeware/shared/ui/shadcn/components/dialog';
+import { Input } from '@codeware/shared/ui/shadcn/components/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@codeware/shared/ui/shadcn/components/table';
+import { cn } from '@codeware/shared/util/ui';
+import { type KeyboardEvent, type ReactNode, useState } from 'react';
 
-import type { GuardSuggestionRow } from '../../supabase';
 import { dayTime, plural } from '../format';
 import type { Model } from '../model';
-import type { GuardArea } from '../types';
 import {
   DEFAULT_LEVEL,
-  GUARD_AREAS,
   type GuardLevel,
   OTHER_AREA,
   asLevel,
@@ -15,29 +36,28 @@ import {
   evidenceLines,
   fileHolds,
   globError,
+  guardAreaPane,
+  guardAreas,
   guardKey,
   hasEvents,
   kernelHolds,
   levelOf,
-  openSuggestions,
   reasonError,
   recordLine,
   recordOf
 } from '../view/guard';
 
-import { CAP_SUB } from './capacity';
-import { ChoiceGroup, MINI } from './controls';
-import { BudgetRows, Chip, type HealthActions, Section } from './health';
+import { DetailPane } from './detail-pane';
+import { BudgetRows, type HealthActions } from './health';
 import { IdLink, Prn } from './links';
+import { StatusBadge } from './status-badge';
 
-// The Guard page: what keeps a PR from merging itself, and the few knobs the desk may turn. It fills
-// `#guard` in place of the Agent cards. Writes go through the desk-command function, so without a
-// control token the edit controls are shown disabled.
+// The Guard page: what keeps a PR from merging itself, and the few knobs the desk may turn. Its
+// sections are cards; the areas are a table, and an area's row opens its pane beside it. Writes go
+// through the desk-command function, so without a control token the edit controls are shown disabled.
 
 /** What the page's buttons do; each request resolves to whether the function took it */
 export type GuardActions = Pick<HealthActions, 'step' | 'apply'> & {
-  /** Back to Agent */
-  agent: () => void;
   holdAdd: (glob: string, reason: string) => Promise<boolean>;
   holdRemove: (glob: string) => Promise<boolean>;
   area: (area: string, level: GuardLevel) => Promise<boolean>;
@@ -50,22 +70,19 @@ export type GuardActions = Pick<HealthActions, 'step' | 'apply'> & {
   decline: (id: number) => Promise<boolean>;
 };
 
-const MUTED = 'text-[color:var(--desk-muted)]';
-const MONO = 'font-[family-name:var(--font-mono)] leading-[normal]';
-const ROW =
-  'pf-row flex items-start justify-between gap-4 border-t border-[color:var(--line)] py-3 first:border-t-0 first:pt-0';
-const MAIN = 'pf-main flex min-w-0 flex-col gap-0.5 text-[13px]';
-const LINE = `pf-line text-[12px] ${MUTED}`;
-const CODE = `pf-mono ${MONO} bg-transparent p-0 text-[12px] font-normal [overflow-wrap:anywhere]`;
-const NOTE = 'text-[12px] text-[color:var(--wait)]';
-const FIELD =
-  'min-h-[var(--tap)] min-w-0 rounded-[var(--r-row)] border border-[color:var(--line)] bg-[color:var(--sunk)] px-2.5 text-[13px] text-[color:var(--fg)] disabled:opacity-50';
-const SUB = `pf-sub ${MONO} text-[11px] font-medium tracking-[0.12em] uppercase ${MUTED}`;
-
 const LEVELS: readonly { key: GuardLevel; label: string }[] = [
   { key: 'self-merge', label: 'Self-merge' },
   { key: 'hold', label: 'Hold' }
 ];
+
+const levelLabel = (level: GuardLevel): string =>
+  LEVELS.find((l) => l.key === level)?.label ?? level;
+
+const LevelBadge = ({ level }: { level: GuardLevel }) => (
+  <StatusBadge tone={level === 'hold' ? 'warn' : 'ok'}>
+    {levelLabel(level)}
+  </StatusBadge>
+);
 
 type Edit = {
   /** The desk can send: it has a control token and a host to send to */
@@ -79,28 +96,66 @@ const when = (iso: string | null, now: Date): string => {
   return Number.isNaN(t) ? '' : dayTime(t, now.getTime());
 };
 
+const Code = ({ children }: { children: ReactNode }) => (
+  <code className="font-mono text-xs wrap-anywhere">{children}</code>
+);
+
 const Globs = ({ globs }: { globs: readonly string[] }) => (
-  <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
+  <span className="text-muted-foreground flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
     {globs.map((g) => (
-      <code key={g} className={`${CODE} ${MUTED}`}>
-        {g}
-      </code>
+      <Code key={g}>{g}</Code>
     ))}
   </span>
 );
 
 const Note = ({ text }: { text: string | undefined }) =>
   text ? (
-    <small className={NOTE} role="status">
+    <small className="text-warn-text text-xs" role="status">
       {text}
     </small>
   ) : null;
+
+const Line = ({ children }: { children: ReactNode }) => (
+  <p className="text-muted-foreground text-xs">{children}</p>
+);
+
+const Empty = ({ children }: { children: ReactNode }) => (
+  <p className="text-muted-foreground font-mono text-xs">{children}</p>
+);
+
+const ROW =
+  'flex items-start justify-between gap-4 border-t py-3 first:border-t-0 first:pt-0';
+
+/** A section of the page: a titled card, and the file or table it is read from */
+const GuardCard = ({
+  title,
+  src,
+  children
+}: {
+  title: string;
+  src?: string;
+  children: ReactNode;
+}) => (
+  <Card className="ring-border gap-3 py-3" data-section={title}>
+    <CardHeader className="flex items-center gap-2 px-4">
+      <h2 className="text-muted-foreground text-xs font-semibold">{title}</h2>
+      {src ? (
+        <span className="text-muted-foreground ml-auto font-mono text-xs">
+          {src}
+        </span>
+      ) : null}
+    </CardHeader>
+    <CardContent className="flex flex-col gap-3 px-4 text-sm">
+      {children}
+    </CardContent>
+  </Card>
+);
 
 // ---------- The warning ----------
 
 const ConfigError = ({ error }: { error: string }) => (
   <div
-    className="guard-config-error rounded-[10px] bg-[color:var(--wait-soft)] px-4 py-3 text-[0.9rem] text-[color:var(--wait)]"
+    className="guard-config-error bg-warn/12 text-warn-text rounded-lg px-4 py-3 text-sm"
     role="alert"
   >
     <b>{error}.</b> No PR merges on its own until it reads cleanly.
@@ -112,28 +167,26 @@ const ConfigError = ({ error }: { error: string }) => (
 const Kernel = ({ m }: { m: Model }) => {
   const rules = kernelHolds(m.guard?.holds ?? []);
   return (
-    <Section label="KERNEL RULES" src="hold-paths.txt">
-      <p className={LINE}>
+    <GuardCard title="KERNEL RULES" src="hold-paths.txt">
+      <Line>
         A change to any of these always waits for you. The desk cannot edit
         them.
-      </p>
+      </Line>
       {rules.length ? (
-        <div className="pf-rows flex flex-col">
+        <div className="flex flex-col">
           {rules.map((h) => (
             <div key={h.glob} className={ROW}>
-              <div className={MAIN}>
-                <code className={CODE}>{h.glob}</code>
-                <span className={LINE}>{h.reason}</span>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <Code>{h.glob}</Code>
+                <Line>{h.reason}</Line>
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <p className={`cap-sub ${CAP_SUB}`}>
-          {m.guard ? 'no kernel rules' : 'not read'}
-        </p>
+        <Empty>{m.guard ? 'no kernel rules' : 'not read'}</Empty>
       )}
-    </Section>
+    </GuardCard>
   );
 };
 
@@ -169,37 +222,39 @@ const HoldForm = ({
         submit();
       }}
     >
-      <h3 className={SUB}>add a hold</h3>
+      <h3 className="text-muted-foreground text-xs font-semibold">
+        Add a hold
+      </h3>
       <div className="flex flex-wrap items-start gap-2">
-        <input
+        <Input
           type="text"
-          className={`${FIELD} w-[220px] max-[600px]:w-full`}
+          className="w-full sm:w-56"
           aria-label="Glob to hold"
           placeholder="apps/cms/src/**"
           value={glob}
           disabled={off}
           onChange={(e) => setGlob(e.target.value)}
         />
-        <input
+        <Input
           type="text"
-          className={`${FIELD} flex-1 basis-[220px]`}
+          className="min-w-48 flex-1"
           aria-label="Reason for the hold"
           placeholder="Why it waits for you"
           value={reason}
           disabled={off}
           onChange={(e) => setReason(e.target.value)}
         />
-        <button
+        <Button
           type="submit"
-          className={`pf-mini ${MINI}`}
+          variant="outline"
           data-cmd="guard-hold-add"
           disabled={off}
         >
           Add hold
-        </button>
+        </Button>
       </div>
-      {asked && gError ? <small className={NOTE}>{gError}</small> : null}
-      {asked && rError ? <small className={NOTE}>{rError}</small> : null}
+      {asked && gError ? <Note text={gError} /> : null}
+      {asked && rError ? <Note text={rError} /> : null}
       <Note text={edit.notes.get(key)} />
     </form>
   );
@@ -219,20 +274,20 @@ const Holds = ({
   const file = fileHolds(m.guard?.holds ?? []);
   const rows = deskHolds(m.guardRows?.holds);
   return (
-    <Section label="HOLD RULES" src="hold-paths.txt + guard_holds">
-      <p className={LINE}>
+    <GuardCard title="HOLD RULES" src="hold-paths.txt + guard_holds">
+      <Line>
         A change that touches one of these waits for you, whatever its area is
         set to.
-      </p>
-      <div className="pf-rows flex flex-col">
+      </Line>
+      <div className="flex flex-col">
         {file.map((h) => (
           <div key={`file ${h.glob}`} className={ROW}>
-            <div className={MAIN}>
+            <div className="flex min-w-0 flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-2">
-                <code className={CODE}>{h.glob}</code>
-                <Chip text="file" tone="muted" />
+                <Code>{h.glob}</Code>
+                <StatusBadge tone="muted">file</StatusBadge>
               </span>
-              <span className={LINE}>{h.reason}</span>
+              <Line>{h.reason}</Line>
             </div>
           </div>
         ))}
@@ -240,206 +295,353 @@ const Holds = ({
           const key = guardKey('hold-remove', h.glob);
           return (
             <div key={`desk ${h.glob}`} className={ROW}>
-              <div className={MAIN}>
+              <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
-                  <code className={CODE}>{h.glob}</code>
-                  <Chip text="desk" tone="work" />
+                  <Code>{h.glob}</Code>
+                  <StatusBadge tone="info">desk</StatusBadge>
                 </span>
-                <span className={LINE}>{h.reason}</span>
-                <span className={LINE}>
+                <Line>{h.reason}</Line>
+                <Line>
                   {h.actor}
                   {when(h.at, now) ? ` · ${when(h.at, now)}` : ''}
-                </span>
+                </Line>
                 <Note text={edit.notes.get(key)} />
               </div>
-              <button
+              <Button
                 type="button"
-                className={`pf-mini ${MINI}`}
+                variant="outline"
+                size="sm"
                 data-cmd="guard-hold-remove"
                 aria-label={`Remove ${h.glob}`}
                 disabled={!edit.can || edit.sending.has(key)}
                 onClick={() => void actions.holdRemove(h.glob)}
               >
                 Remove
-              </button>
+              </Button>
             </div>
           );
         })}
       </div>
       {!file.length && !rows.length ? (
-        <p className={`cap-sub ${CAP_SUB}`}>
-          {m.guard || m.guardRows ? 'no hold rules' : 'not read'}
-        </p>
+        <Empty>{m.guard || m.guardRows ? 'no hold rules' : 'not read'}</Empty>
       ) : null}
       <HoldForm edit={edit} onAdd={actions.holdAdd} />
-    </Section>
+    </GuardCard>
   );
 };
 
 // ---------- Areas ----------
 
-const levelLabel = (level: GuardLevel): string =>
-  LEVELS.find((l) => l.key === level)?.label ?? level;
-
-const Suggestion = ({
+const AreaLine = ({
   m,
-  s,
-  now,
+  area,
+  globs,
+  selected,
   edit,
-  actions
+  onSelect
 }: {
   m: Model;
-  s: GuardSuggestionRow;
-  now: Date;
+  area: string;
+  globs: readonly string[];
+  selected: boolean;
   edit: Edit;
-  actions: GuardActions;
+  onSelect: (area: string) => void;
 }) => {
-  const level = asLevel(s.level);
-  // Accept sets the area, so it shares the area toggle's key
-  const accept = guardKey('area', s.area);
-  const decline = guardKey('suggest-decline', String(s.id));
-  const off =
-    !edit.can || edit.sending.has(accept) || edit.sending.has(decline);
+  const level = levelOf(m.guardRows?.areas, area);
+  const record = m.guardRows?.record;
+  const suggested = guardAreaPane(m, area)?.suggestions.length;
+  const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onSelect(area);
+    }
+  };
   return (
-    <div className={ROW} data-suggestion={s.id}>
-      <div className={MAIN}>
-        <span className="flex flex-wrap items-center gap-2">
-          <b>{s.area}</b>
-          <span>
-            {levelLabel(levelOf(m.guardRows?.areas, s.area))} →{' '}
-            {levelLabel(level)}
-          </span>
-          <Chip text="suggested" tone="work" />
+    <TableRow
+      id={`guard-row-${area}`}
+      tabIndex={0}
+      className="cursor-pointer"
+      data-area={area}
+      data-state={selected ? 'selected' : undefined}
+      aria-current={selected ? 'true' : undefined}
+      onClick={() => onSelect(area)}
+      onKeyDown={key}
+    >
+      <TableCell className="whitespace-normal">
+        <div className="font-semibold">{area}</div>
+        <Globs globs={globs} />
+        <Note text={edit.notes.get(guardKey('area', area))} />
+      </TableCell>
+      <TableCell>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <LevelBadge level={level} />
+          {suggested ? <StatusBadge tone="info">suggested</StatusBadge> : null}
         </span>
-        {evidenceLines(s.evidence).map((line, i) => (
-          <span key={`${i} ${line}`} className={LINE}>
-            {line}
-          </span>
-        ))}
-        {when(s.at, now) ? (
-          <span className={LINE}>the agent · {when(s.at, now)}</span>
-        ) : null}
-        <Note text={edit.notes.get(accept)} />
-        <Note text={edit.notes.get(decline)} />
-      </div>
-      <span className="flex flex-none gap-2">
-        <button
-          type="button"
-          className={`pf-mini ${MINI}`}
-          data-cmd="guard-suggest-accept"
-          aria-label={`Accept ${levelLabel(level)} for ${s.area}`}
-          disabled={off}
-          onClick={() => void actions.accept({ id: s.id, area: s.area, level })}
-        >
-          Accept
-        </button>
-        <button
-          type="button"
-          className={`pf-mini ${MINI}`}
-          data-cmd="guard-suggest-decline"
-          aria-label={`Decline ${levelLabel(level)} for ${s.area}`}
-          disabled={off}
-          onClick={() => void actions.decline(s.id)}
-        >
-          Decline
-        </button>
-      </span>
-    </div>
+      </TableCell>
+      <TableCell
+        className="text-muted-foreground text-xs max-lg:hidden"
+        data-record={record?.length ? area : undefined}
+      >
+        {record?.length ? recordLine(recordOf(record, area)) : ''}
+      </TableCell>
+    </TableRow>
   );
 };
 
 const Areas = ({
   m,
-  now,
+  selected,
   edit,
-  actions
+  onSelect
 }: {
   m: Model;
-  now: Date;
+  selected: string | null;
   edit: Edit;
-  actions: GuardActions;
+  onSelect: (area: string) => void;
 }) => {
-  const areas: readonly GuardArea[] =
-    m.guard?.areas ?? GUARD_AREAS.map((area) => ({ area, globs: [] }));
-  const record = m.guardRows?.record;
-  const other = recordOf(record, OTHER_AREA);
-  const suggestions = openSuggestions(
-    m.guardRows?.suggestions,
-    m.guardRows?.areas
-  );
+  const other = recordOf(m.guardRows?.record, OTHER_AREA);
   return (
-    <Section label="AREAS" src="guard_areas + guard_record">
-      <p className={LINE}>
-        Self-merge lets the agent merge a PR that touches only that area once it
-        is green and reviewed. Hold keeps every PR in it for you. Self-merge
-        never releases the file&apos;s holds: a PR that matches a kernel or file
-        hold still waits, whatever its area is set to. An area with no row
-        defaults to {DEFAULT_LEVEL}. Each area shows what became of the
-        agent&apos;s work in it over the last 30 days.
-      </p>
-      {suggestions.length ? (
-        <div className="guard-suggestions flex flex-col gap-1.5">
-          <h3 className={SUB}>suggested by the agent</h3>
-          <div className="pf-rows flex flex-col">
-            {suggestions.map((s) => (
-              <Suggestion
-                key={s.id}
-                m={m}
-                s={s}
-                now={now}
-                edit={edit}
-                actions={actions}
-              />
-            ))}
-          </div>
-        </div>
-      ) : null}
-      <div className="pf-rows flex flex-col">
-        {areas.map(({ area, globs }) => {
-          const level = levelOf(m.guardRows?.areas, area);
-          const key = guardKey('area', area);
-          return (
-            <div key={area} className={ROW} data-area={area}>
-              <div className={MAIN}>
-                <b>{area}</b>
-                <Globs globs={globs} />
-                {record?.length ? (
-                  <span className={LINE} data-record={area}>
-                    {recordLine(recordOf(record, area))}
-                  </span>
-                ) : null}
-                <Note text={edit.notes.get(key)} />
-              </div>
-              <ChoiceGroup
-                label={`Level of ${area}`}
-                choices={LEVELS.map(({ key: k, label }) => ({
-                  key: k,
-                  label,
-                  pressed: level === k
-                }))}
-                disabled={!edit.can || edit.sending.has(key)}
-                onPick={(next) => {
-                  if (next !== level) void actions.area(area, next);
-                }}
-              />
-            </div>
-          );
-        })}
-        {hasEvents(other) ? (
-          <div className={ROW} data-area={OTHER_AREA}>
-            <div className={MAIN}>
-              <b>{OTHER_AREA}</b>
-              <span className={LINE}>
-                a file in none of the areas; it has no level
-              </span>
-              <span className={LINE} data-record={OTHER_AREA}>
+    <Card className="ring-border gap-3 py-3" data-section="AREAS">
+      <CardHeader className="flex items-center gap-2 px-4">
+        <h2 className="text-muted-foreground text-xs font-semibold">AREAS</h2>
+        <span className="text-muted-foreground ml-auto font-mono text-xs">
+          guard_areas + guard_record
+        </span>
+      </CardHeader>
+      <CardContent className="px-4">
+        <Line>
+          Self-merge lets the agent merge a PR that touches only that area once
+          it is green and reviewed. Hold keeps every PR in it for you.
+          Self-merge never releases the file&apos;s holds: a PR that matches a
+          kernel or file hold still waits, whatever its area is set to. An area
+          with no row defaults to {DEFAULT_LEVEL}. Each area shows what became
+          of the agent&apos;s work in it over the last 30 days. Open an area to
+          change its level.
+        </Line>
+      </CardContent>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Area</TableHead>
+            <TableHead>Level</TableHead>
+            <TableHead className="max-lg:hidden">Last 30 days</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {guardAreas(m).map(({ area, globs }) => (
+            <AreaLine
+              key={area}
+              m={m}
+              area={area}
+              globs={globs}
+              selected={selected === area}
+              edit={edit}
+              onSelect={onSelect}
+            />
+          ))}
+          {hasEvents(other) ? (
+            <TableRow data-area={OTHER_AREA}>
+              <TableCell className="whitespace-normal">
+                <div className="font-semibold">{OTHER_AREA}</div>
+                <Line>a file in none of the areas; it has no level</Line>
+              </TableCell>
+              <TableCell className="text-muted-foreground">–</TableCell>
+              <TableCell
+                className="text-muted-foreground text-xs max-lg:hidden"
+                data-record={OTHER_AREA}
+              >
                 {recordLine(other)}
+              </TableCell>
+            </TableRow>
+          ) : null}
+        </TableBody>
+      </Table>
+    </Card>
+  );
+};
+
+// ---------- The area pane ----------
+
+type Ask = { kind: 'accept' | 'decline'; id: number } | null;
+
+type PaneProps = {
+  m: Model;
+  now: Date;
+  area: string;
+  actions: GuardActions;
+  /** `guardKey`s whose request is in flight */
+  sending: ReadonlySet<string>;
+  /** `guardKey` -> why the last request failed or was refused */
+  notes: ReadonlyMap<string, string>;
+  onClose: () => void;
+};
+
+/** The pane of an area: its level, globs, 30-day record and open suggestions; Accept and Decline ask first */
+export const GuardAreaPane = ({
+  m,
+  now,
+  area,
+  actions,
+  sending,
+  notes,
+  onClose
+}: PaneProps) => {
+  const [ask, setAsk] = useState<Ask>(null);
+  const p = guardAreaPane(m, area);
+  if (p === null) return null;
+  const edit: Edit = { can: m.controls !== null, sending, notes };
+  const key = guardKey('area', area);
+  const asked =
+    ask === null ? null : (p.suggestions.find((s) => s.id === ask.id) ?? null);
+  const askedLevel = asked ? asLevel(asked.level) : DEFAULT_LEVEL;
+  const confirm = (): void => {
+    if (ask === null || asked === null) return;
+    setAsk(null);
+    if (ask.kind === 'accept')
+      void actions.accept({ id: asked.id, area, level: askedLevel });
+    else void actions.decline(asked.id);
+  };
+  return (
+    <DetailPane
+      label={`Area ${area}`}
+      header={<LevelBadge level={p.level} />}
+      title={area}
+      actions={
+        <>
+          <span
+            className="inline-flex flex-wrap gap-1.5"
+            role="group"
+            aria-label={`Level of ${area}`}
+          >
+            {LEVELS.map(({ key: k, label }) => (
+              <Button
+                key={k}
+                type="button"
+                size="sm"
+                variant={p.level === k ? 'default' : 'outline'}
+                aria-pressed={p.level === k}
+                disabled={!edit.can || sending.has(key)}
+                onClick={() => {
+                  if (k !== p.level) void actions.area(area, k);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </span>
+          <Note text={notes.get(key)} />
+        </>
+      }
+      onClose={onClose}
+    >
+      <Card className="ring-border gap-2 py-3" data-section="globs">
+        <CardHeader className="px-4">
+          <h3 className="text-muted-foreground text-xs font-semibold">Globs</h3>
+        </CardHeader>
+        <CardContent className="px-4">
+          {p.globs.length ? <Globs globs={p.globs} /> : <Empty>not read</Empty>}
+        </CardContent>
+      </Card>
+      <Card className="ring-border gap-2 py-3" data-section="record">
+        <CardHeader className="px-4">
+          <h3 className="text-muted-foreground text-xs font-semibold">
+            Last 30 days
+          </h3>
+        </CardHeader>
+        <CardContent className="px-4 text-xs" data-pane-record={area}>
+          {p.hasRecord ? recordLine(p.record) : 'not read'}
+        </CardContent>
+      </Card>
+      {p.suggestions.map((s) => {
+        const level = asLevel(s.level);
+        const accept = guardKey('area', s.area);
+        const decline = guardKey('suggest-decline', String(s.id));
+        const off = !edit.can || sending.has(accept) || sending.has(decline);
+        return (
+          <Card
+            key={s.id}
+            className="ring-border gap-2 py-3"
+            data-suggestion={s.id}
+          >
+            <CardHeader className="flex items-center gap-2 px-4">
+              <h3 className="text-muted-foreground text-xs font-semibold">
+                Suggested by the agent
+              </h3>
+              <StatusBadge tone="info">suggested</StatusBadge>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2 px-4 text-sm">
+              <span>
+                {levelLabel(p.level)} → {levelLabel(level)}
               </span>
-            </div>
-          </div>
-        ) : null}
-      </div>
-    </Section>
+              {evidenceLines(s.evidence).map((line, i) => (
+                <Line key={`${i} ${line}`}>{line}</Line>
+              ))}
+              {when(s.at, now) ? (
+                <Line>the agent · {when(s.at, now)}</Line>
+              ) : null}
+              <Note text={notes.get(accept)} />
+              <Note text={notes.get(decline)} />
+              <span className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  data-cmd="guard-suggest-accept"
+                  aria-label={`Accept ${levelLabel(level)} for ${s.area}`}
+                  disabled={off}
+                  onClick={() => setAsk({ kind: 'accept', id: s.id })}
+                >
+                  Accept
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-cmd="guard-suggest-decline"
+                  aria-label={`Decline ${levelLabel(level)} for ${s.area}`}
+                  disabled={off}
+                  onClick={() => setAsk({ kind: 'decline', id: s.id })}
+                >
+                  Decline
+                </Button>
+              </span>
+            </CardContent>
+          </Card>
+        );
+      })}
+      <Dialog open={asked !== null} onOpenChange={(o) => !o && setAsk(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {ask?.kind === 'decline'
+                ? `Decline the suggestion for ${area}?`
+                : `Set ${area} to ${levelLabel(askedLevel)}?`}
+            </DialogTitle>
+            <DialogDescription>
+              {ask?.kind === 'decline'
+                ? `The agent's suggestion is dropped and ${area} stays at ${levelLabel(p.level)}.`
+                : `${area} goes from ${levelLabel(p.level)} to ${levelLabel(askedLevel)}.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              data-confirm="cancel"
+              onClick={() => setAsk(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              data-confirm={ask?.kind ?? 'accept'}
+              onClick={confirm}
+            >
+              {ask?.kind === 'decline' ? 'Decline' : 'Accept'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </DetailPane>
   );
 };
 
@@ -449,32 +651,32 @@ const Capabilities = ({ m }: { m: Model }) => {
   const caps = m.guard?.capabilities ?? null;
   const view = caps ? capabilityView(caps) : null;
   return (
-    <Section label="CAPABILITIES" src="origin/main">
+    <GuardCard title="CAPABILITIES" src="origin/main">
       {!view ? (
-        <p className={`cap-sub ${CAP_SUB}`}>not read</p>
+        <Empty>not read</Empty>
       ) : (
         <>
-          <p className={LINE}>
+          <Line>
             What the agent&apos;s sessions and workflows are granted on main, by
             file. A change that widens any of this waits for you.
-          </p>
+          </Line>
           {view.unreadable.length ? (
-            <p className={NOTE}>
+            <p className="text-warn-text text-xs">
               Not read, so treated as widening: {view.unreadable.join(', ')}
             </p>
           ) : null}
           {view.groups.map((g) => (
-            <div key={g.source} className="pf-cap flex flex-col gap-1.5">
-              <h3 className={SUB}>{g.source}</h3>
-              <div className="pf-rows flex flex-col">
+            <div key={g.source} className="flex flex-col gap-1.5">
+              <h3 className="text-muted-foreground font-mono text-xs font-medium">
+                {g.source}
+              </h3>
+              <div className="flex flex-col">
                 {g.lines.map((l, i) => (
                   <div key={`${l.label} ${i}`} className={ROW}>
-                    <div className={MAIN}>
+                    <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-2">
                         <b>{l.label}</b>
-                        {l.credential ? (
-                          <span className={LINE}>as {l.credential}</span>
-                        ) : null}
+                        {l.credential ? <Line>as {l.credential}</Line> : null}
                       </span>
                       <Globs globs={l.items} />
                     </div>
@@ -484,26 +686,26 @@ const Capabilities = ({ m }: { m: Model }) => {
             </div>
           ))}
           {!view.groups.length && !view.unreadable.length ? (
-            <p className={`cap-sub ${CAP_SUB}`}>nothing granted</p>
+            <Empty>nothing granted</Empty>
           ) : null}
         </>
       )}
-    </Section>
+    </GuardCard>
   );
 };
 
 // ---------- Budgets and caps ----------
 
 const Budgets = ({ m, actions }: { m: Model; actions: GuardActions }) => (
-  <Section label="BUDGETS & CAPS">
-    <div className="pf-rows flex flex-col">
+  <GuardCard title="BUDGETS & CAPS">
+    <div className="flex flex-col">
       <BudgetRows m={m} a={actions} />
     </div>
-    <p className={LINE}>
+    <Line>
       The same limits as on Agent health; a change goes to the host at its next
       tick.
-    </p>
-  </Section>
+    </Line>
+  </GuardCard>
 );
 
 // ---------- Held PRs ----------
@@ -513,36 +715,38 @@ const Held = ({ m, now }: { m: Model; now: Date }) => {
     (b.at ?? '').localeCompare(a.at ?? '')
   );
   return (
-    <Section label="RECENT HELD PRS" src="queue view">
+    <GuardCard title="RECENT HELD PRS" src="queue view">
       {held.length ? (
-        <div className="pf-rows flex flex-col">
+        <div className="flex flex-col">
           {held.map((h) => (
-            <div key={`${h.ticket} ${h.pr}`} className={ROW}>
-              <div className={MAIN}>
+            <div
+              key={`${h.ticket} ${h.pr}`}
+              className={ROW}
+              data-held={h.ticket}
+            >
+              <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex flex-wrap items-baseline gap-2">
                   <IdLink id={h.ticket} />
                   <Prn n={h.pr} />
                   {h.title ? <span>{h.title}</span> : null}
                 </span>
-                <span className={LINE}>{h.reason}</span>
+                <Line>{h.reason}</Line>
                 {h.widened.length ? (
-                  <span className={LINE}>
+                  <span className="text-muted-foreground text-xs">
                     widened: <Globs globs={h.widened} />
                   </span>
                 ) : null}
               </div>
-              <code className={`${CODE} ${MUTED} flex-none`}>
+              <span className="text-muted-foreground flex-none font-mono text-xs">
                 {when(h.at, now)}
-              </code>
+              </span>
             </div>
           ))}
         </div>
       ) : (
-        <p className={`cap-sub ${CAP_SUB}`}>
-          {m.guard ? 'no PR held lately' : 'not read'}
-        </p>
+        <Empty>{m.guard ? 'no PR held lately' : 'not read'}</Empty>
       )}
-    </Section>
+    </GuardCard>
   );
 };
 
@@ -556,50 +760,58 @@ type Props = {
   sending: ReadonlySet<string>;
   /** `guardKey` -> why the last request failed or was refused */
   notes: ReadonlyMap<string, string>;
+  /** The area whose pane is open */
+  area: string | null;
+  /** Opens the pane of an area; the pane's own close clears it */
+  onSelect: (area: string) => void;
+  /** The pane of the selected area; drawn beside the sections, or instead of them on a narrow screen */
+  pane: ReactNode | null;
 };
 
-export const GuardPage = ({ m, now, actions, sending, notes }: Props) => {
+export const GuardPage = ({
+  m,
+  actions,
+  sending,
+  notes,
+  now,
+  area,
+  onSelect,
+  pane
+}: Props) => {
   const edit: Edit = { can: m.controls !== null, sending, notes };
   const heads = m.guard ? plural(m.guard.holds.length, 'hold', 'holds') : '';
   return (
-    <>
-      <div className="pf-head flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          className="pf-back min-h-[var(--tap)] px-3.5"
-          data-view="agent"
-          onClick={actions.agent}
-        >
-          ‹ Agent
-        </button>
-        <div className="pf-title mr-auto flex min-w-0 flex-col gap-0.5">
-          <h1
-            id="guard-title"
-            tabIndex={-1}
-            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--desk-accent)]"
-          >
+    <div className="flex min-w-0 gap-4 xl:items-start">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-4',
+          // A pane takes the whole page on a screen too narrow to hold both
+          pane !== null && 'max-xl:hidden'
+        )}
+      >
+        <div className="flex flex-col gap-0.5">
+          <h1 id="guard-title" tabIndex={-1} className="sr-only">
             Guard
           </h1>
-          <span className={`cap-sub ${CAP_SUB}`}>
+          <p className="text-muted-foreground text-xs">
             what keeps a PR from merging itself
             {heads ? ` · ${heads} in the file` : ''}
             {edit.can
               ? ''
               : ' — read-only; editing needs a control token in Settings'}
-          </span>
+          </p>
         </div>
-      </div>
-      {m.guard?.configError ? (
-        <ConfigError error={m.guard.configError} />
-      ) : null}
-      <div className="pf-grid grid grid-cols-[repeat(auto-fit,minmax(min(580px,100%),1fr))] items-start gap-4">
+        {m.guard?.configError ? (
+          <ConfigError error={m.guard.configError} />
+        ) : null}
         <Kernel m={m} />
         <Holds m={m} now={now} edit={edit} actions={actions} />
-        <Areas m={m} now={now} edit={edit} actions={actions} />
+        <Areas m={m} selected={area} edit={edit} onSelect={onSelect} />
         <Budgets m={m} actions={actions} />
         <Capabilities m={m} />
         <Held m={m} now={now} />
       </div>
-    </>
+      {pane}
+    </div>
   );
 };

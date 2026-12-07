@@ -6,7 +6,8 @@ import type {
 } from '../../supabase';
 import type { CommandArgs } from '../commands';
 import { plural } from '../format';
-import type { GuardHold } from '../types';
+import type { Model } from '../model';
+import type { GuardArea, GuardHold } from '../types';
 
 // What the Guard page shares between its renderer and its actions: the rules the guard commands
 // are checked with (the same as the scheduler's and the function's), and the capability set read
@@ -181,6 +182,39 @@ export const openSuggestions = (
         )
     )
     .sort((a, b) => a.at.localeCompare(b.at));
+
+/** The areas the page lists: the ones the guard read, else the ones it knows, with no globs */
+export const guardAreas = (m: Model): readonly GuardArea[] =>
+  m.guard?.areas ?? GUARD_AREAS.map((area) => ({ area, globs: [] }));
+
+/** What an area's pane shows */
+export type GuardAreaPane = {
+  area: string;
+  globs: readonly string[];
+  level: GuardLevel;
+  /** Whether the view carries a record at all; without one the pane says nothing of the 30 days */
+  hasRecord: boolean;
+  record: GuardRecordRow;
+  /** The suggestions still waiting for an answer on this area */
+  suggestions: GuardSuggestionRow[];
+};
+
+/** The pane of an area; null for one the page does not list */
+export const guardAreaPane = (m: Model, area: string): GuardAreaPane | null => {
+  const found = guardAreas(m).find((a) => a.area === area);
+  if (!found) return null;
+  const rows = m.guardRows;
+  return {
+    area,
+    globs: found.globs,
+    level: levelOf(rows?.areas, area),
+    hasRecord: Boolean(rows?.record?.length),
+    record: recordOf(rows?.record, area),
+    suggestions: openSuggestions(rows?.suggestions, rows?.areas).filter(
+      (s) => s.area === area
+    )
+  };
+};
 
 /**
  * A suggestion's evidence as lines: a text, a list of texts, or an object's text and number

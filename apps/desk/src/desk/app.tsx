@@ -1,7 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react';
 
 import { platformHost } from '../tenants/host';
-import { TenantsPage } from '../tenants/page';
 import { tenantsView } from '../tenants/status';
 
 import {
@@ -22,7 +21,10 @@ import {
   problemActions,
   refresh,
   reviewNow,
+  selectActivityTicket,
   selectAgentItem,
+  selectGuardArea,
+  selectSentryTicket,
   selectSite,
   selectTicket,
   sendPlatform,
@@ -31,6 +33,7 @@ import {
   setTreeOpen,
   settingsClosed,
   sheetActions,
+  showActivity,
   showActivityFor,
   showAgent,
   showPage,
@@ -39,9 +42,11 @@ import {
   showSites,
   store
 } from './actions';
+import { ActivityPage } from './components/activity-page';
 import { AgentPage } from './components/agent-page';
 import { HostPane, RunPane } from './components/agent-panes';
-import { GuardPage } from './components/guard';
+import { DatabasePage } from './components/database-page';
+import { GuardAreaPane, GuardPage } from './components/guard';
 import { Overview } from './components/overview';
 import {
   Alert,
@@ -70,6 +75,7 @@ import { press } from './press';
 import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
+import { guardAreaPane } from './view/guard';
 import { inMotion, needsRowsOf } from './view/overview';
 import { findingsByTicket } from './view/review';
 import { sitePane } from './view/sites';
@@ -172,6 +178,8 @@ export const App = () => {
   const siteShown = useRef(false);
   // Whether a run or host pane is drawn: an id that names no row is no pane
   const agentShown = useRef(false);
+  // Whether an area pane is drawn: an area that names no row is no pane
+  const guardShown = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -183,7 +191,10 @@ export const App = () => {
       if (
         (surface === 'queue' && queueTicket !== null) ||
         (surface === 'sites' && siteShown.current) ||
-        (surface === 'agent' && agentShown.current)
+        (surface === 'agent' && agentShown.current) ||
+        (surface === 'sentry' && store.state.ui.sentryTicket !== null) ||
+        (surface === 'guard' && guardShown.current) ||
+        (surface === 'activity' && store.state.ui.activityTicket !== null)
       )
         closePane();
     };
@@ -223,6 +234,29 @@ export const App = () => {
   const hostPaneView =
     agentPane && agentTab === 'hosts' ? hostPane(m, agentId) : null;
   agentShown.current = runPaneView !== null || hostPaneView !== null;
+  const guardArea =
+    surface === 'guard' &&
+    state.ui.guardArea !== null &&
+    guardAreaPane(m, state.ui.guardArea) !== null
+      ? state.ui.guardArea
+      : null;
+  guardShown.current = guardArea !== null;
+  // The ticket pane of the Sentry or Activity page, the Queue's own
+  const ticketPane = (ticket: string | null) =>
+    ticket === null ? null : (
+      <TicketPane
+        m={m}
+        state={state}
+        now={now}
+        ticket={ticket}
+        onClose={closePane}
+        onNote={loadNote}
+        waits={waits}
+        onPress={press}
+        onActivity={showActivityFor}
+        onDetails={(id) => openTicketSheet(id)}
+      />
+    );
   const label = frozenLabel(m);
   const note = notice(state.errors, hasAdapter());
   const platform = {
@@ -295,11 +329,20 @@ export const App = () => {
               />
             </main>
           ) : surface === 'sentry' ? (
-            <main id="sentry" aria-label="Sentry tickets">
+            <main
+              id="sentry"
+              className="flex flex-col gap-3 md:gap-4"
+              aria-labelledby="sentry-title"
+            >
               <h1 id="sentry-title" tabIndex={-1} className="sr-only">
                 Sentry
               </h1>
-              <SentryPage m={m} />
+              <SentryPage
+                m={m}
+                selected={state.ui.sentryTicket}
+                onSelect={selectSentryTicket}
+                pane={ticketPane(state.ui.sentryTicket)}
+              />
             </main>
           ) : surface === 'guard' ? (
             <main
@@ -313,7 +356,55 @@ export const App = () => {
                 actions={guardActions}
                 sending={state.controls.guardSending}
                 notes={state.controls.guardNotes}
+                area={guardArea}
+                onSelect={selectGuardArea}
+                pane={
+                  guardArea === null ? null : (
+                    <GuardAreaPane
+                      m={m}
+                      now={now}
+                      area={guardArea}
+                      actions={guardActions}
+                      sending={state.controls.guardSending}
+                      notes={state.controls.guardNotes}
+                      onClose={closePane}
+                    />
+                  )
+                }
               />
+            </main>
+          ) : surface === 'activity' ? (
+            <main
+              id="activity"
+              className="flex flex-col gap-3 md:gap-4"
+              aria-labelledby="activity-title"
+            >
+              <h1 id="activity-title" tabIndex={-1} className="sr-only">
+                Activity
+              </h1>
+              <ActivityPage
+                m={m}
+                state={state}
+                now={now}
+                tab={state.ui.activityTab}
+                onTab={(tab) => showActivity(tab, null, false)}
+                onFilter={sheetActions.onActFilter}
+                onNoticeFilter={sheetActions.onNoticeFilter}
+                selected={state.ui.activityTicket}
+                onSelect={selectActivityTicket}
+                pane={ticketPane(state.ui.activityTicket)}
+              />
+            </main>
+          ) : surface === 'database' ? (
+            <main
+              id="database"
+              className="flex flex-col gap-3 md:gap-4"
+              aria-labelledby="database-title"
+            >
+              <h1 id="database-title" tabIndex={-1} className="sr-only">
+                Database
+              </h1>
+              <DatabasePage tenants={tenants} now={now} />
             </main>
           ) : surface === 'sites' ? (
             <main
@@ -346,18 +437,6 @@ export const App = () => {
                 }
               />
             </main>
-          ) : surface === 'platform' ? (
-            <main
-              id="platform"
-              className="platform-view flex flex-col gap-3 md:gap-4"
-              aria-labelledby="platform-title"
-            >
-              <TenantsPage
-                data={state.data.tenants}
-                now={now}
-                platform={platform}
-              />
-            </main>
           ) : surface === 'queue' ? (
             <main
               id="queue"
@@ -375,22 +454,7 @@ export const App = () => {
                 onSelect={selectTicket}
                 onPress={press}
                 waits={waits}
-                pane={
-                  state.ui.queueTicket === null ? null : (
-                    <TicketPane
-                      m={m}
-                      state={state}
-                      now={now}
-                      ticket={state.ui.queueTicket}
-                      onClose={closePane}
-                      onNote={loadNote}
-                      waits={waits}
-                      onPress={press}
-                      onActivity={showActivityFor}
-                      onDetails={(id) => openTicketSheet(id)}
-                    />
-                  )
-                }
+                pane={ticketPane(state.ui.queueTicket)}
                 tree={
                   <QueueTree
                     m={m}

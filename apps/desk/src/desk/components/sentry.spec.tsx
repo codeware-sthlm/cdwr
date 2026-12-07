@@ -1,16 +1,27 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
 import { type DeskState, createState } from '../state';
-import { NOW, carries, sentryIssue, sentryReport } from '../view/fixtures';
+import { NOW, sentryIssue, sentryReport } from '../view/fixtures';
 
-import { PANEL } from './card-ui';
-import { SentryCard } from './sentry';
+import { SentryPage } from './sentry';
 
-const card = (s: DeskState) =>
-  render(<SentryCard m={model(s, NOW)} />).container;
+afterEach(cleanup);
+
+const mount = (s: DeskState, selected: string | null = null, pane = false) => {
+  const onSelect = vi.fn();
+  const { container } = render(
+    <SentryPage
+      m={model(s, NOW)}
+      selected={selected}
+      onSelect={onSelect}
+      pane={pane ? <aside aria-label="Pane">pane</aside> : null}
+    />
+  );
+  return { container, onSelect };
+};
 
 /** A desk whose open tickets are the given sentry tickets */
 const desk = (...read: [string, ReturnType<typeof sentryReport>][]) => {
@@ -34,39 +45,42 @@ const desk = (...read: [string, ReturnType<typeof sentryReport>][]) => {
   return s;
 };
 
-describe('SentryCard', () => {
-  it('draws nothing without a sentry ticket', () => {
-    expect(card(createState()).firstElementChild).toBeNull();
+describe('SentryPage', () => {
+  it('shows an empty state without a sentry ticket', () => {
+    const { container } = mount(createState());
+    expect(container.querySelector('table')).toBeNull();
+    expect(container.textContent).toContain('No Sentry tickets');
   });
 
-  it('counts the tickets in its heading, on the plain frame', () => {
-    const c = card(
+  it('draws a row per ticket', () => {
+    const { container } = mount(
       desk(
         ['COD-1', sentryReport()],
         ['COD-2', sentryReport({ verdict: 'noise' })]
       )
     );
-    expect(c.querySelector('h2')?.textContent).toBe('Sentry · 2');
-    expect(carries(c.querySelector('article'), PANEL)).toBe(true);
-    expect(c.querySelectorAll('li')).toHaveLength(2);
+    expect(
+      [...container.querySelectorAll('tbody tr')].map((r) => r.id)
+    ).toEqual(['sentry-row-COD-1', 'sentry-row-COD-2']);
   });
 
   it('shows the verdict, short id, tenant, release and todo of a row', () => {
-    const li = card(desk(['COD-1', sentryReport()])).querySelector('li');
-    expect(li?.querySelector('.verdict')?.textContent).toBe('bug');
-    expect(li?.querySelector('.short-id')?.textContent).toBe('CMS-1');
-    expect(li?.querySelector('.tenant')?.textContent).toBe('acme');
-    expect(li?.querySelector('.release')?.textContent).toBe('cdwr-cms@1.2.3');
-    expect(li?.querySelector('.what')?.textContent).toBe('page query fails');
-    expect(li?.querySelector('.todo')?.textContent).toBe(
+    const tr = mount(desk(['COD-1', sentryReport()])).container.querySelector(
+      'tbody tr'
+    );
+    expect(tr?.querySelector('.verdict')?.textContent).toBe('bug');
+    expect(tr?.querySelector('.short-id')?.textContent).toBe('CMS-1');
+    expect(tr?.querySelector('.tenant')?.textContent).toBe('acme');
+    expect(tr?.querySelector('.release')?.textContent).toBe('cdwr-cms@1.2.3');
+    expect(tr?.querySelector('.what')?.textContent).toBe('page query fails');
+    expect(tr?.querySelector('.todo')?.textContent).toBe(
       'Ready it (agent:ready) or cancel it'
     );
   });
 
-  it('links to the ticket and to Sentry in new tabs', () => {
-    const links = Array.from(
-      card(desk(['COD-1', sentryReport()])).querySelectorAll('li a')
-    );
+  it('links to the ticket and to Sentry in new tabs, without opening the pane', () => {
+    const { container, onSelect } = mount(desk(['COD-1', sentryReport()]));
+    const links = Array.from(container.querySelectorAll('tbody a'));
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['COD-1', 'https://linear.app/codeware/issue/COD-1'],
       ['Sentry', 'https://codeware.sentry.io/issues/123/']
@@ -74,27 +88,46 @@ describe('SentryCard', () => {
     for (const a of links) {
       expect(a.getAttribute('target')).toBe('_blank');
       expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+      fireEvent.click(a);
     }
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('shows a dash for what a row lacks, and no Sentry link', () => {
-    const li = card(
+    const tr = mount(
       desk([
         'COD-1',
         sentryReport({ verdict: null, release: null, tenant: null, url: null })
       ])
-    ).querySelector('li');
-    expect(li?.querySelector('.verdict')?.textContent).toBe('unread');
-    expect(li?.querySelector('.tenant')?.textContent).toBe('–');
-    expect(li?.querySelector('.release')?.textContent).toBe('–');
-    expect(li?.querySelectorAll('a')).toHaveLength(1);
+    ).container.querySelector('tbody tr');
+    expect(tr?.querySelector('.verdict')?.textContent).toBe('unread');
+    expect(tr?.querySelector('.tenant')?.textContent).toBe('–');
+    expect(tr?.querySelector('.release')?.textContent).toBe('–');
+    expect(tr?.querySelectorAll('a')).toHaveLength(1);
   });
 
   it('shows a dash as the verdict of a ticket not read yet', () => {
     const s = desk();
     s.data.buckets.set('unstarted', [sentryIssue('COD-1', 'CMS-1')]);
-    const li = card(s).querySelector('li');
-    expect(li?.querySelector('.verdict')?.textContent).toBe('–');
-    expect(li?.querySelector('.todo')?.textContent).toBe('Reading the ticket…');
+    const tr = mount(s).container.querySelector('tbody tr');
+    expect(tr?.querySelector('.verdict')?.textContent).toBe('–');
+    expect(tr?.querySelector('.todo')?.textContent).toBe('Reading the ticket…');
+  });
+
+  it('opens the pane of a row on click, Enter and Space', () => {
+    const { container, onSelect } = mount(desk(['COD-1', sentryReport()]));
+    const tr = container.querySelector('tbody tr') as HTMLElement;
+    fireEvent.click(tr);
+    fireEvent.keyDown(tr, { key: 'Enter' });
+    fireEvent.keyDown(tr, { key: ' ' });
+    expect(onSelect.mock.calls).toEqual([['COD-1'], ['COD-1'], ['COD-1']]);
+  });
+
+  it('marks the selected row and draws the pane beside the list', () => {
+    const { container } = mount(desk(['COD-1', sentryReport()]), 'COD-1', true);
+    const tr = container.querySelector('tbody tr');
+    expect(tr?.getAttribute('data-state')).toBe('selected');
+    expect(tr?.getAttribute('aria-current')).toBe('true');
+    expect(container.querySelector('aside')).not.toBeNull();
   });
 });
