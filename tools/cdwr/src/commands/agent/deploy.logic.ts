@@ -120,9 +120,15 @@ export const uploadCompose = (host: string, content: string): Remote => ({
   input: content
 });
 
-export const writeTag = (host: string, tag: string): Remote => ({
+/**
+ * Writes the agent's tag, and keeps the desk's: the host's self-deploy pins the
+ * desk in the same file, and a deploy by hand never moves it
+ */
+export const writeTag = (host: string, tag: string, desk?: string): Remote => ({
   ...ssh(host, 'tee', REMOTE_IMAGE_ENV),
-  input: `AGENT_IMAGE_TAG=${assertTag(tag)}\n`
+  input:
+    `AGENT_IMAGE_TAG=${assertTag(tag)}\n` +
+    (desk ? `DESK_IMAGE_TAG=${assertTag(desk)}\n` : '')
 });
 
 /** Prints image.env; exits 1 when it is absent, as before a first deploy */
@@ -132,6 +138,12 @@ export const readImageEnv = (host: string): Remote =>
 /** The tag image.env names, undefined when it names none */
 export const parseImageEnv = (text: string): string | undefined => {
   const tag = /^AGENT_IMAGE_TAG=(\S+)\s*$/m.exec(text)?.[1];
+  return tag && isTag(tag) ? tag : undefined;
+};
+
+/** The desk tag image.env pins, undefined when it pins none */
+export const parseDeskTag = (text: string): string | undefined => {
+  const tag = /^DESK_IMAGE_TAG=(\S+)\s*$/m.exec(text)?.[1];
   return tag && isTag(tag) ? tag : undefined;
 };
 

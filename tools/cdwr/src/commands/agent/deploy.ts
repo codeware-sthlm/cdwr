@@ -25,6 +25,7 @@ import {
   holdFor,
   isExecutable,
   keepPrevious,
+  parseDeskTag,
   parseImageEnv,
   parseReport,
   pathExists,
@@ -249,10 +250,14 @@ async function deployHeld(
   const hold = holdFor(tag, newest);
   // The old tag, for the record; image.env is absent before a first deploy
   let previous: string | null = null;
+  // The desk tag the host's self-deploy pinned, kept as it is
+  let desk: string | undefined;
   try {
     let first = false;
     try {
-      previous = parseImageEnv((await ssh(readImageEnv(host))).stdout) ?? null;
+      const imageEnv = (await ssh(readImageEnv(host))).stdout;
+      previous = parseImageEnv(imageEnv) ?? null;
+      desk = parseDeskTag(imageEnv);
     } catch (error) {
       if (!(error instanceof CommandError && error.code === 1)) throw error;
       first = true;
@@ -267,7 +272,7 @@ async function deployHeld(
       () => ssh(uploadCompose(host, compose)),
       () => 'Compose file uploaded'
     );
-    await ssh(writeTag(host, tag));
+    await ssh(writeTag(host, tag, desk));
     await ctx.ui.task(
       `Pulling ${tag}`,
       () => ssh(pull(host)),
