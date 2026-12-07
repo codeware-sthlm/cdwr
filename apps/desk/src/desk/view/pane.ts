@@ -14,7 +14,7 @@ import { findingsByTicket } from './review';
 import { ticketState } from './ticket';
 import { type WaitRow, mergeBlocker } from './waiting';
 
-// What the Queue page's pane says of one ticket, from the state the Ticket sheet reads. Pure.
+// What the Queue page's pane says of one ticket, from what the desk holds of it (`ticketState`). Pure.
 
 /** One line of "Where it stands"; `tone` colours a state that is good, wanting attention or failing */
 export type Stand = { label: string; value: string; tone?: StatusTone };
@@ -227,6 +227,9 @@ export const paneOf = (
       value: `on ${t.snooze.kind}, ${seenAgo(t.snooze.at, now)}`,
       tone: 'muted'
     });
+  // A discarded idea's last comment says why
+  const reason = state.ideaReasons.get(id);
+  if (reason) stands.push({ label: 'Discarded', value: reason, tone: 'muted' });
   if (t.session)
     stands.push({
       label: 'Session',

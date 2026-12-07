@@ -64,6 +64,16 @@ describe('paneOf', () => {
     });
   });
 
+  it('says why an idea was discarded, and nothing for one that was not', () => {
+    const s = filled();
+    expect(stand('COD-51', 'Discarded', s)).toEqual({
+      label: 'Discarded',
+      value: 'not worth it',
+      tone: 'muted'
+    });
+    expect(stand('COD-50', 'Discarded', s)).toBeUndefined();
+  });
+
   it('names the open blockers of a ticket', () => {
     const s = filled();
     s.details.set('COD-4', {
