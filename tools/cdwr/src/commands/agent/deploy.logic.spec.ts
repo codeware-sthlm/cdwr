@@ -15,6 +15,7 @@ import {
   lockFile,
   lockOld,
   lockPid,
+  parseDeskTag,
   parseImageEnv,
   parseReport,
   parseRunning,
@@ -48,6 +49,27 @@ describe('previous files and hold', () => {
     expect(parseImageEnv('# x\nAGENT_IMAGE_TAG=main\nOTHER=1\n')).toBe('main');
     expect(parseImageEnv('AGENT_IMAGE_TAG=latest\n')).toBeUndefined();
     expect(parseImageEnv('')).toBeUndefined();
+  });
+
+  it('parses the desk tag the self-deploy pinned', () => {
+    const env = 'AGENT_IMAGE_TAG=sha-abcdef0\nDESK_IMAGE_TAG=sha-1234567\n';
+    expect(parseDeskTag(env)).toBe('sha-1234567');
+    expect(parseImageEnv(env)).toBe('sha-abcdef0');
+    expect(parseDeskTag('DESK_IMAGE_TAG=main\n')).toBe('main');
+    expect(parseDeskTag('AGENT_IMAGE_TAG=sha-abcdef0\n')).toBeUndefined();
+    expect(parseDeskTag('DESK_IMAGE_TAG=latest\n')).toBeUndefined();
+  });
+
+  it('writes the agent tag and keeps a pinned desk tag', () => {
+    expect(writeTag('nuc', 'sha-7a1466a', 'sha-1234567').input).toBe(
+      'AGENT_IMAGE_TAG=sha-7a1466a\nDESK_IMAGE_TAG=sha-1234567\n'
+    );
+    expect(writeTag('nuc', 'sha-7a1466a', undefined).input).toBe(
+      'AGENT_IMAGE_TAG=sha-7a1466a\n'
+    );
+    expect(() => writeTag('nuc', 'sha-7a1466a', 'latest')).toThrow(
+      'Not an image tag'
+    );
   });
 
   it('copies both files beside themselves', () => {

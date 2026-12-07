@@ -545,6 +545,16 @@ describe('agent deploy', () => {
       ).toBeLessThan(at(`tee ${base}/image.env`));
     });
 
+    it('keeps the desk tag the self-deploy pinned', async () => {
+      host({
+        env: 'AGENT_IMAGE_TAG=sha-1111111\nDESK_IMAGE_TAG=sha-2222222\n'
+      });
+      expect(await deploy(args)).toBe(EXIT.ok);
+      expect(inputOf('tee /opt/cdwr-agent/image.env')).toMatch(
+        /^AGENT_IMAGE_TAG=\S+\nDESK_IMAGE_TAG=sha-2222222\n$/
+      );
+    });
+
     it('skips the copies on a first deploy', async () => {
       host({});
       expect(await deploy(args)).toBe(EXIT.ok);
