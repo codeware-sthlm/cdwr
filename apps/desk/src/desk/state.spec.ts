@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ESCAPE_TO,
+  AGENT_TABS,
   NO_TREE_FILTER,
   PAGES,
   PAGE_TARGET,
   QUEUE_TABS,
   SITES_TABS,
   type View,
+  agentOf,
+  hashOfAgent,
   hashOfQueue,
   hashOfSites,
   hashOfView,
@@ -30,7 +32,6 @@ describe('viewOf', () => {
     ['/sentry', 'sentry'],
     ['/guard', 'guard'],
     ['/activity', 'activity'],
-    ['/health', 'health'],
     ['/tree', 'tree']
   ] as const)('names %s from its page hash', (hash, view) => {
     expect(viewOf(hash)).toBe(view);
@@ -39,31 +40,39 @@ describe('viewOf', () => {
   it.each([
     ['platform', 'sites'],
     ['tenants', 'sites'],
-    ['health', 'health'],
-    ['nuc', 'health'],
     ['tree', 'tree'],
     ['guard', 'guard']
   ] as const)('names %s from the older hash', (hash, view) => {
     expect(viewOf(hash)).toBe(view);
   });
 
-  it('names nothing for anything else, which opens the Overview', () => {
-    for (const hash of ['agent', 'scheduler', 'before', '/nope', '/', '', null])
+  it('names nothing for anything else, which opens the Overview; agentOf reads health and nuc', () => {
+    for (const hash of [
+      'agent',
+      'scheduler',
+      'before',
+      'health',
+      'nuc',
+      '/health',
+      '/nope',
+      '/',
+      '',
+      null
+    ])
       expect(viewOf(hash)).toBeNull();
   });
 });
 
 describe('hashOfView', () => {
   it('round-trips every view through the hash it writes', () => {
-    for (const view of [...PAGES, 'health', 'tree'] as const)
+    for (const view of [...PAGES, 'tree'] as const)
       expect(view === 'overview' ? '' : viewOf(hashOfView(view))).toBe(
         view === 'overview' ? '' : view
       );
   });
 
-  it('writes none for the Overview, and the bare names for health and the tree', () => {
+  it('writes none for the Overview, and the bare name for the tree', () => {
     expect(hashOfView('overview')).toBe('');
-    expect(hashOfView('health')).toBe('health');
     expect(hashOfView('tree')).toBe('tree');
     expect(hashOfView('sites')).toBe('/sites');
   });
@@ -164,6 +173,51 @@ describe('hashOfSites', () => {
   });
 });
 
+describe('agentOf', () => {
+  it.each([
+    ['/agent', { tab: 'session', id: null }],
+    ['/agent/runs', { tab: 'runs', id: null }],
+    ['/agent/hosts', { tab: 'hosts', id: null }],
+    ['/agent/hosts/nuc', { tab: 'hosts', id: 'nuc' }],
+    [
+      '/agent/runs/2026-12-07T10%3A00%3A00Z',
+      { tab: 'runs', id: '2026-12-07T10:00:00Z' }
+    ],
+    ['health', { tab: 'hosts', id: null }],
+    ['nuc', { tab: 'hosts', id: null }],
+    ['/health', { tab: 'hosts', id: null }]
+  ])('reads %s', (hash, target) => {
+    expect(agentOf(hash)).toEqual(target);
+  });
+
+  it.each([
+    null,
+    '',
+    'agent',
+    '/sites',
+    '/agent/nope',
+    '/agent/runs/',
+    '/agent/runs/a/b',
+    '/agent/runs/%E0'
+  ])('has no target in %j', (hash) => {
+    expect(agentOf(hash)).toBeNull();
+  });
+});
+
+describe('hashOfAgent', () => {
+  it('writes the default tab short, and the rest in full', () => {
+    expect(hashOfAgent({ tab: 'session', id: null })).toBe('/agent');
+    expect(hashOfAgent({ tab: 'plan', id: null })).toBe('/agent/plan');
+    expect(hashOfAgent({ tab: 'hosts', id: 'nuc' })).toBe('/agent/hosts/nuc');
+  });
+
+  it('round-trips every tab, with and without a pane', () => {
+    for (const tab of AGENT_TABS)
+      for (const id of [null, 'nuc', '2026-12-07T10:00:00.000Z'])
+        expect(agentOf(hashOfAgent({ tab, id }))).toEqual({ tab, id });
+  });
+});
+
 describe('viewOfQueue', () => {
   it('lights Needs you for its tab and Queue for the others', () => {
     expect(viewOfQueue('needs')).toBe('needs');
@@ -194,15 +248,11 @@ describe('PAGE_TARGET', () => {
   });
 });
 
-describe('onDesk and ESCAPE_TO', () => {
+describe('onDesk', () => {
   it('draws the cards on the Overview, Agent and Sentry only', () => {
-    const all: View[] = [...PAGES, 'health', 'tree'];
+    const all: View[] = [...PAGES, 'tree'];
     const desk = all.filter(onDesk);
     expect(desk).toEqual(['overview', 'agent', 'sentry', 'activity']);
-  });
-
-  it('goes back from Agent health to Agent only; the Guard and the Queue stay put', () => {
-    expect(ESCAPE_TO).toEqual({ health: 'agent' });
   });
 });
 

@@ -5,9 +5,8 @@ import { PAGES } from '../state';
 import { PAGE_TITLE, pageOf } from './nav';
 
 describe('pageOf', () => {
-  it('lights the Queue row for the tree and Agent for its health', () => {
+  it('lights the Queue row for the tree', () => {
     expect(pageOf('tree')).toBe('queue');
-    expect(pageOf('health')).toBe('agent');
   });
 
   it.each(PAGES)('keeps %s as itself', (page) => {

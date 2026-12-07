@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { DeskCommandRow, RunsPayload } from '../../supabase';
 import { dayTime } from '../format';
-import { model } from '../model';
+import { type Model, model } from '../model';
 import type { DeskState } from '../state';
 import {
   NEW,
@@ -21,12 +21,44 @@ import {
 } from '../view/fixtures';
 
 import { HEAD, PANEL } from './card-ui';
-import { AgentHealth, type HealthActions } from './health';
+import {
+  AgentControls,
+  type HealthActions,
+  HealthChecks,
+  HealthStats,
+  MacPanel,
+  MacToday,
+  NucRow,
+  Section,
+  Versions
+} from './health';
 import { Problems } from './problems';
+
+/** The pieces the Scheduler tab and the host pane draw, as the page they once made up */
+const Parts = ({
+  m,
+  now,
+  actions: a
+}: {
+  m: Model;
+  now: Date;
+  actions: HealthActions;
+}) => (
+  <div>
+    <HealthStats m={m} />
+    <AgentControls m={m} a={a} now={now} />
+    <Section label="HOSTS & HEARTBEAT">
+      <MacPanel m={m} />
+      <NucRow m={m} />
+      <MacToday m={m} />
+    </Section>
+    <Versions m={m} />
+    <HealthChecks m={m} now={now} onProblem={a.problem} />
+  </div>
+);
 
 const actions = () =>
   ({
-    agent: vi.fn(),
     problem: vi.fn(),
     sheet: vi.fn(),
     pause: vi.fn(),
@@ -110,7 +142,7 @@ const mount = (
   a: ReturnType<typeof actions> = actions()
 ) => {
   const m = model(s, NOW, desk);
-  const { container } = render(<AgentHealth m={m} now={NOW} actions={a} />);
+  const { container } = render(<Parts m={m} now={NOW} actions={a} />);
   const all = (sel: string) =>
     Array.from(container.querySelectorAll<HTMLElement>(sel));
   const text = container.textContent ?? '';
@@ -125,7 +157,7 @@ const mount = (
   return { container, a, text, all, withText, check, q };
 };
 
-describe('AgentHealth', () => {
+describe('the health parts', () => {
   it('frames each section as a card', () => {
     const c = mount(base());
     const sections = c.all('section.pf-card');
@@ -136,7 +168,7 @@ describe('AgentHealth', () => {
     }
   });
 
-  it('draws the four sections with a back link and the head counts', () => {
+  it('draws the four sections and the head counts', () => {
     const p = mount(filled());
     expect(p.all('h2.cap-label').map((e) => e.textContent)).toEqual([
       'CONTROLS',
@@ -144,9 +176,6 @@ describe('AgentHealth', () => {
       'VERSIONS & UPDATES',
       'HEALTH CHECKS'
     ]);
-    expect(p.q('[data-view="agent"]')?.textContent).toBe('‹ Agent');
-    expect(p.q('h1#health-title')?.textContent).toBe('Agent health');
-    expect(p.text).toContain('controls need a control token in Settings');
     expect(p.text).toContain('Read-only here: add a control token');
     expect(p.q('[data-cmd]')).toBeNull();
     // Realtime is not connected in the fixture
@@ -426,12 +455,6 @@ describe('AgentHealth', () => {
   });
 
   describe('buttons', () => {
-    it('goes back to Agent', () => {
-      const p = mount(filled());
-      fireEvent.click(p.q('.pf-back') as HTMLElement);
-      expect(p.a.agent).toHaveBeenCalledTimes(1);
-    });
-
     it("opens the scheduler row's sheets", () => {
       const p = mount(filled());
       for (const [id, label] of [
@@ -449,7 +472,7 @@ describe('AgentHealth', () => {
   });
 });
 
-describe('AgentHealth with controls', () => {
+describe('the health parts with controls', () => {
   const target = { supabaseUrl: 'https://x.supabase.co', controlToken: 't' };
   const row = (
     id: number,

@@ -22,7 +22,7 @@ import {
   problemActions,
   refresh,
   reviewNow,
-  runNow,
+  selectAgentItem,
   selectSite,
   selectTicket,
   sendPlatform,
@@ -32,16 +32,16 @@ import {
   settingsClosed,
   sheetActions,
   showActivityFor,
+  showAgent,
   showPage,
   showQueue,
   showSheet,
   showSites,
   store
 } from './actions';
-import { Capacity } from './components/capacity';
-import { Cards } from './components/cards';
+import { AgentPage } from './components/agent-page';
+import { HostPane, RunPane } from './components/agent-panes';
 import { GuardPage } from './components/guard';
-import { AgentHealth } from './components/health';
 import { Overview } from './components/overview';
 import {
   Alert,
@@ -64,12 +64,12 @@ import { Shell, type ShellActions } from './components/shell';
 import { SitePane } from './components/site-pane';
 import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
-import { Tiles } from './components/tiles';
 import type { Model } from './model';
 import { notice } from './notice';
 import { press } from './press';
-import { type DeskState, ESCAPE_TO, PAGE_TARGET, bucketsLoaded } from './state';
+import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
+import { hostPane, runPane } from './view/agent';
 import { inMotion, needsRowsOf } from './view/overview';
 import { findingsByTicket } from './view/review';
 import { sitePane } from './view/sites';
@@ -155,7 +155,8 @@ const shell: ShellActions = {
   onSheet: (id) => showSheet(id),
   onTicket: (id) => openTicket(id),
   onQueue: (tab) => showQueue(tab, null, 'keep'),
-  onSites: (tab) => showSites(tab, null, 'keep')
+  onSites: (tab) => showSites(tab, null, 'keep'),
+  onAgent: (tab) => showAgent(tab, null, 'keep')
 };
 
 /** The page: the shell around the desk or a full-page view, and the sheet frame */
@@ -169,6 +170,8 @@ export const App = () => {
 
   // Whether a site pane is drawn: a key that names no row (a removed tenant, tenants not loaded) is no pane
   const siteShown = useRef(false);
+  // Whether a run or host pane is drawn: an id that names no row is no pane
+  const agentShown = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -179,13 +182,10 @@ export const App = () => {
       // A pane closes first; one left over on another page is not Escape's
       if (
         (surface === 'queue' && queueTicket !== null) ||
-        (surface === 'sites' && siteShown.current)
+        (surface === 'sites' && siteShown.current) ||
+        (surface === 'agent' && agentShown.current)
       )
         closePane();
-      else {
-        const back = ESCAPE_TO[view];
-        if (back) showPage(back);
-      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -214,6 +214,15 @@ export const App = () => {
         )
       : null;
   siteShown.current = sitePaneView !== null;
+  const { agentTab, agentId } = state.ui;
+  const agentPane = surface === 'agent' && agentId !== null;
+  const runPaneView =
+    agentPane && agentTab === 'runs'
+      ? runPane(m, state.details, state.data.usage, agentId)
+      : null;
+  const hostPaneView =
+    agentPane && agentTab === 'hosts' ? hostPane(m, agentId) : null;
+  agentShown.current = runPaneView !== null || hostPaneView !== null;
   const label = frozenLabel(m);
   const note = notice(state.errors, hasAdapter());
   const platform = {
@@ -230,6 +239,13 @@ export const App = () => {
         now={now}
         tenants={tenants}
         siteKey={sitePaneView === null ? null : state.ui.sitesKey}
+        agentItem={
+          runPaneView
+            ? { id: runPaneView.run.id, label: runPaneView.run.when }
+            : hostPaneView
+              ? { id: hostPaneView.host.id }
+              : { id: null }
+        }
         waits={waits}
         fresh={fresh(state)}
         actions={shell}
@@ -284,14 +300,6 @@ export const App = () => {
                 Sentry
               </h1>
               <SentryPage m={m} />
-            </main>
-          ) : surface === 'health' ? (
-            <main
-              id="health"
-              className="health-view flex flex-col gap-3 md:gap-4"
-              aria-labelledby="health-title"
-            >
-              <AgentHealth m={m} now={now} actions={healthActions} />
             </main>
           ) : surface === 'guard' ? (
             <main
@@ -414,71 +422,66 @@ export const App = () => {
               />
             </main>
           ) : (
-            <>
+            <main
+              id="agent"
+              className="flex flex-col gap-3 md:gap-4"
+              aria-labelledby="agent-title"
+            >
               <h1 id="agent-title" tabIndex={-1} className="sr-only">
                 Agent
               </h1>
-              <section
-                className="cards flex flex-wrap gap-3 md:gap-4"
-                id="cards"
-                aria-label="Session and what waits on you"
-              >
-                <Cards
-                  m={m}
-                  details={state.details}
-                  now={now}
-                  snoozedOpen={state.ui.snoozedOpen}
-                  onSnoozedOpen={setSnoozedOpen}
-                  onSheet={(id) => showSheet(id)}
-                />
-              </section>
-              {problems ? (
-                <section
-                  className="problems flex flex-col gap-3"
-                  id="problems"
-                  aria-label="Problems"
-                >
-                  <Problems m={m} now={now} actions={problemActions} />
-                </section>
-              ) : null}
-              {label ? (
-                <h2
-                  className="frozen-label text-muted-foreground font-mono text-xs font-medium tracking-widest"
-                  id="frozen-label"
-                >
-                  <FrozenLabel m={m} />
-                </h2>
-              ) : null}
-              <section
-                className={label ? 'capacity frozen opacity-45' : 'capacity'}
-                id="capacity"
-                aria-label="Capacity: limits and hosts"
-              >
-                <Capacity
-                  m={m}
-                  onSheet={(id) => showSheet(id)}
-                  onView={(next) => showPage(next)}
-                  pause={pauseQueue}
-                  run={runNow}
-                />
-              </section>
-              <nav
-                className={
-                  label
-                    ? 'more frozen flex flex-col gap-3 opacity-45'
-                    : 'more flex flex-col gap-3'
+              <AgentPage
+                m={m}
+                state={state}
+                now={now}
+                onTab={(tab) => showAgent(tab, null, false)}
+                onSelect={selectAgentItem}
+                onSheet={(id) => showSheet(id)}
+                actions={healthActions}
+                frozen={Boolean(label)}
+                problems={
+                  problems || label ? (
+                    <>
+                      {problems ? (
+                        <section
+                          className="problems flex flex-col gap-3"
+                          id="problems"
+                          aria-label="Problems"
+                        >
+                          <Problems m={m} now={now} actions={problemActions} />
+                        </section>
+                      ) : null}
+                      {label ? (
+                        <h2
+                          className="frozen-label text-muted-foreground font-mono text-xs font-medium tracking-widest"
+                          id="frozen-label"
+                        >
+                          <FrozenLabel m={m} />
+                        </h2>
+                      ) : null}
+                    </>
+                  ) : null
                 }
-                id="more"
-                aria-label="More detail"
-              >
-                <Tiles
-                  m={m}
-                  state={state}
-                  now={now}
-                  onSheet={(id) => showSheet(id)}
-                />
-              </nav>
-            </>
+                pane={
+                  runPaneView ? (
+                    <RunPane
+                      pane={runPaneView}
+                      now={now}
+                      onClose={closePane}
+                      onTicket={(id) => openTicket(id)}
+                    />
+                  ) : hostPaneView ? (
+                    <HostPane
+                      pane={hostPaneView}
+                      m={m}
+                      now={now}
+                      onClose={closePane}
+                      onProblem={healthActions.problem}
+                    />
+                  ) : null
+                }
+              />
+            </main>
           )}
         </div>
       </Shell>

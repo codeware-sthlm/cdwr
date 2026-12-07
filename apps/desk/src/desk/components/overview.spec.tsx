@@ -109,6 +109,32 @@ describe('Overview', () => {
     }
   });
 
+  it('draws none of what the Agent page took: runs today, shipped, effort, plan usage', () => {
+    const { container } = mount();
+    for (const sheet of [
+      'runs',
+      'shipped',
+      'effort',
+      'plan',
+      'limit',
+      'scheduler',
+      'timers',
+      'session',
+      'before'
+    ])
+      expect(container.querySelector(`[data-w="${sheet}"]`), sheet).toBeNull();
+    expect(container.querySelector('[data-agent-header]')).toBeNull();
+    expect(container.querySelector('table')).toBeNull();
+    for (const text of [
+      /runs today/i,
+      /median duration/i,
+      /shipped/i,
+      /effort/i,
+      /plan usage/i
+    ])
+      expect(screen.queryByText(text), String(text)).toBeNull();
+  });
+
   it('draws the problems between the widgets and the rows', () => {
     const s = down(filled());
     const { container, a } = mount(s);

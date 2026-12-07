@@ -15,6 +15,9 @@ import { Pause, Play, RefreshCw, Search } from 'lucide-react';
 import { SEARCH_ID } from '../constants';
 import type { Model } from '../model';
 import {
+  AGENT_TAB_TITLE,
+  type AgentTab,
+  type AgentTarget,
   PAGE_TARGET,
   QUEUE_TAB_TITLE,
   type QueueTab,
@@ -23,11 +26,12 @@ import {
   type SitesTab,
   type SitesTarget,
   type View,
+  hashOfAgent,
   hashOfQueue,
   hashOfSites
 } from '../state';
 import { busy } from '../view/controls';
-import { PAGE_TITLE, type Page, pageOf } from '../view/nav';
+import { PAGE_TITLE, pageOf } from '../view/nav';
 
 type Props = {
   m: Model;
@@ -36,9 +40,11 @@ type Props = {
   queue: QueueTarget;
   /** The tab and pane the Sites page shows */
   sites: SitesTarget;
-  onPage: (page: Page) => void;
+  /** The tab and pane the Agent page shows, with what the pane's crumb says */
+  agent: AgentTarget & { label?: string };
   onQueue: (tab: QueueTab) => void;
   onSites: (tab: SitesTab) => void;
+  onAgent: (tab: AgentTab) => void;
   onSearch: () => void;
   onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
@@ -50,9 +56,10 @@ export const ShellHeader = ({
   view,
   queue,
   sites,
-  onPage,
+  agent,
   onQueue,
   onSites,
+  onAgent,
   onSearch,
   onRefresh,
   onPause
@@ -68,14 +75,14 @@ export const ShellHeader = ({
         <Separator orientation="vertical" className="h-4" />
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap">
-            {view === 'health' ? (
+            {PAGE_TARGET[view].surface === 'agent' ? (
               <>
                 <BreadcrumbItem>
                   <BreadcrumbLink
                     href="#/agent"
                     onClick={(e) => {
                       e.preventDefault();
-                      onPage('agent');
+                      onAgent('session');
                     }}
                   >
                     {PAGE_TITLE.agent}
@@ -83,8 +90,32 @@ export const ShellHeader = ({
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>
-                  <BreadcrumbPage>Health</BreadcrumbPage>
+                  {agent.id ? (
+                    <BreadcrumbLink
+                      href={`#${hashOfAgent({ tab: agent.tab, id: null })}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onAgent(agent.tab);
+                      }}
+                    >
+                      {AGENT_TAB_TITLE[agent.tab]}
+                    </BreadcrumbLink>
+                  ) : (
+                    <BreadcrumbPage>
+                      {AGENT_TAB_TITLE[agent.tab]}
+                    </BreadcrumbPage>
+                  )}
                 </BreadcrumbItem>
+                {agent.id ? (
+                  <>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage className="font-mono">
+                        {agent.label ?? agent.id}
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </>
+                ) : null}
               </>
             ) : PAGE_TARGET[view].surface === 'queue' ? (
               <>

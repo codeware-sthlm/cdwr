@@ -1,0 +1,447 @@
+import { Card } from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@codeware/shared/ui/shadcn/components/empty';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@codeware/shared/ui/shadcn/components/table';
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger
+} from '@codeware/shared/ui/shadcn/components/tabs';
+import { shortAge } from '@codeware/shared/util/platform-problems';
+import { cn } from '@codeware/shared/util/ui';
+import { Bot } from 'lucide-react';
+import type { KeyboardEvent, ReactNode } from 'react';
+
+import { elapsed } from '../format';
+import type { Model } from '../model';
+import {
+  AGENT_TABS,
+  AGENT_TAB_TITLE,
+  type AgentTab,
+  type DeskState
+} from '../state';
+import {
+  type HostRow,
+  type RunRow,
+  hostRows,
+  runOpen,
+  runRows
+} from '../view/agent';
+
+import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
+import { CmdButton, ControlStatus } from './controls';
+import { EffortBody, ShippedBody } from './data-bodies';
+import { AgentControls, type HealthActions, HealthStats } from './health';
+import {
+  PlanBody,
+  RunsFigures,
+  SchedulerBody,
+  SessionBody,
+  TimersBody
+} from './scheduler-bodies';
+import { StatusBadge } from './status-badge';
+
+type Props = {
+  m: Model;
+  state: DeskState;
+  now: Date;
+  onTab: (tab: AgentTab) => void;
+  /** Opens the pane of a run or a host; the pane's own close sends null */
+  onSelect: (id: string) => void;
+  /** Opens a sheet: the limit meter's */
+  onSheet: (id: string) => void;
+  /** The controls of the header and the Scheduler tab */
+  actions: HealthActions;
+  /** The problems and the frozen label, drawn above the tabs */
+  problems: ReactNode;
+  /** The desk is frozen: the header and the tabs are dimmed, as their figures may be stale */
+  frozen: boolean;
+  /** The pane of the selected run or host; drawn beside the table, or instead of it on a narrow screen */
+  pane: ReactNode | null;
+};
+
+/** The page's header: the PR limit and the effort meters, and Pause and Run now when the desk can send */
+export const AgentHeader = ({
+  m,
+  onSheet,
+  actions
+}: Pick<Props, 'm' | 'onSheet' | 'actions'>) => {
+  const c = m.controls;
+  return (
+    <Card
+      className="ring-border gap-4 px-4 py-3 md:flex-row md:items-center"
+      data-agent-header=""
+    >
+      <div className="md:flex-1">
+        <PrsMeter m={m} onSheet={onSheet} />
+      </div>
+      <div className="md:flex-1">
+        <EffortMeter m={m} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 md:justify-end">
+        {c && m.runs ? (
+          <>
+            <CmdButton
+              cmd={c.paused ? 'resume' : 'pause'}
+              label={c.paused ? 'Resume' : 'Pause'}
+              view={c.states.pause}
+              onClick={() => actions.pause(c.paused ? 'resume' : 'pause')}
+            />
+            <CmdButton
+              cmd="run"
+              label="Run now"
+              view={c.states.run}
+              onClick={actions.run}
+            />
+            <ControlStatus view={c.states.pause} />
+            <ControlStatus view={c.states.run} />
+          </>
+        ) : m.runs ? (
+          <span className="text-muted-foreground text-xs">
+            {m.limits.paused ? 'Queue paused' : 'Queue running'} · read-only
+          </span>
+        ) : null}
+      </div>
+    </Card>
+  );
+};
+
+const Nothing = ({ title }: { title: string }) => (
+  <Empty className="py-10">
+    <EmptyHeader>
+      <EmptyMedia variant="icon">
+        <Bot />
+      </EmptyMedia>
+      <EmptyTitle>{title}</EmptyTitle>
+    </EmptyHeader>
+  </Empty>
+);
+
+/** A row that opens its pane on a click, Enter or Space */
+const PaneRow = ({
+  id,
+  selected,
+  onSelect,
+  data,
+  children
+}: {
+  id: string;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  data: Record<string, string>;
+  children: ReactNode;
+}) => {
+  const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onSelect(id);
+    }
+  };
+  return (
+    <TableRow
+      id={`agent-row-${id}`}
+      tabIndex={0}
+      className="cursor-pointer"
+      data-state={selected ? 'selected' : undefined}
+      aria-current={selected ? 'true' : undefined}
+      onClick={() => onSelect(id)}
+      onKeyDown={key}
+      {...data}
+    >
+      {children}
+    </TableRow>
+  );
+};
+
+const RunsTable = ({
+  rows,
+  now,
+  selected,
+  onSelect
+}: {
+  rows: readonly RunRow[];
+  now: Date;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>When</TableHead>
+        <TableHead>Outcome</TableHead>
+        <TableHead>Ticket</TableHead>
+        <TableHead>Took</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {rows.map((r) => (
+        <PaneRow
+          key={r.id}
+          id={r.id}
+          selected={selected === r.id}
+          onSelect={onSelect}
+          data={{ 'data-run': r.id }}
+        >
+          <TableCell className="text-muted-foreground font-mono text-xs">
+            {r.when}
+          </TableCell>
+          <TableCell className="max-w-0 whitespace-normal">
+            <StatusBadge tone={r.tone}>{r.outcome}</StatusBadge>
+            {r.detail ? (
+              <div className="text-muted-foreground mt-1 truncate text-xs">
+                {r.detail}
+              </div>
+            ) : null}
+          </TableCell>
+          <TableCell className="font-mono text-xs">{r.ticket ?? '–'}</TableCell>
+          <TableCell className="text-muted-foreground font-mono text-xs">
+            {r.durationMs !== null
+              ? elapsed(r.durationMs)
+              : runOpen(r, now)
+                ? 'running'
+                : '–'}
+          </TableCell>
+        </PaneRow>
+      ))}
+    </TableBody>
+  </Table>
+);
+
+const share = (x: number | null): string => (x === null ? '–' : percent(x));
+
+const HostsTable = ({
+  rows,
+  selected,
+  onSelect
+}: {
+  rows: readonly HostRow[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>Host</TableHead>
+        <TableHead>State</TableHead>
+        <TableHead>Heartbeat</TableHead>
+        <TableHead>CPU</TableHead>
+        <TableHead className="max-lg:hidden">Memory</TableHead>
+        <TableHead className="max-lg:hidden">Disk</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {rows.map((h) => (
+        <PaneRow
+          key={h.id}
+          id={h.id}
+          selected={selected === h.id}
+          onSelect={onSelect}
+          data={{ 'data-host': h.id }}
+        >
+          <TableCell>
+            <div className="font-mono font-semibold">{h.id}</div>
+            <div className="text-muted-foreground text-xs">
+              {h.kind === 'nuc' ? 'runs the queue' : 'attended sessions'}
+            </div>
+          </TableCell>
+          <TableCell>
+            <StatusBadge tone={h.tone}>{h.state}</StatusBadge>
+          </TableCell>
+          <TableCell className="text-muted-foreground font-mono text-xs">
+            {h.ageMin === null ? '–' : `${shortAge(h.ageMin)} ago`}
+          </TableCell>
+          <TableCell className="font-mono text-xs">{share(h.cpu)}</TableCell>
+          <TableCell className="font-mono text-xs max-lg:hidden">
+            {share(h.memory)}
+          </TableCell>
+          <TableCell className="font-mono text-xs max-lg:hidden">
+            {share(h.disk)}
+          </TableCell>
+        </PaneRow>
+      ))}
+    </TableBody>
+  </Table>
+);
+
+/** A sheet body as a tab: today's body, unchanged, in a card */
+const BodyCard = ({ children }: { children: ReactNode }) => (
+  <Card className="ring-border gap-3 px-4 py-4" data-agent-body="">
+    {children}
+  </Card>
+);
+
+const TabBody = ({
+  tab,
+  m,
+  state,
+  now,
+  onSelect,
+  actions
+}: Pick<Props, 'm' | 'state' | 'now' | 'onSelect' | 'actions'> & {
+  tab: AgentTab;
+}) => {
+  const selected = state.ui.agentId;
+  switch (tab) {
+    case 'session':
+      return (
+        <BodyCard>
+          <SessionBody m={m} state={state} now={now} />
+        </BodyCard>
+      );
+    case 'runs': {
+      const rows = runRows(m);
+      return (
+        <>
+          {m.runs ? <RunsFigures m={m} /> : null}
+          <Card className="ring-border gap-0 py-0">
+            {!m.runs ? (
+              <p className="text-muted-foreground px-4 py-6 text-sm">
+                Loading…
+              </p>
+            ) : rows.length ? (
+              <RunsTable
+                rows={rows}
+                now={now}
+                selected={selected}
+                onSelect={onSelect}
+              />
+            ) : (
+              <Nothing title="No run did anything yet" />
+            )}
+          </Card>
+        </>
+      );
+    }
+    case 'scheduler':
+      return (
+        <>
+          <BodyCard>
+            <SchedulerBody m={m} />
+          </BodyCard>
+          <AgentControls m={m} a={actions} now={now} />
+        </>
+      );
+    case 'timers':
+      return (
+        <BodyCard>
+          <TimersBody m={m} />
+        </BodyCard>
+      );
+    case 'plan':
+      return (
+        <BodyCard>
+          <PlanBody m={m} state={state} now={now} />
+        </BodyCard>
+      );
+    case 'effort':
+      return (
+        <BodyCard>
+          <EffortBody state={state} now={now} />
+        </BodyCard>
+      );
+    case 'shipped':
+      return (
+        <BodyCard>
+          <ShippedBody state={state} now={now} />
+        </BodyCard>
+      );
+    case 'hosts': {
+      const rows = hostRows(m);
+      return (
+        <>
+          <HealthStats m={m} />
+          {/* CpuDay draws nothing below two samples, and its card neither */}
+          {m.cpuDay && m.cpuDay.points.length >= 2 ? (
+            <Card className="ring-border px-4 py-3">
+              <CpuDay m={m} />
+            </Card>
+          ) : null}
+          <Card className="ring-border gap-0 py-0">
+            {rows.length ? (
+              <HostsTable rows={rows} selected={selected} onSelect={onSelect} />
+            ) : (
+              <Nothing title="No host has reported yet" />
+            )}
+          </Card>
+        </>
+      );
+    }
+  }
+};
+
+/** The Agent page: the limit and effort in the header, a tab per view of the agent, and the pane of the selected run or host beside it */
+export const AgentPage = ({
+  m,
+  state,
+  now,
+  onTab,
+  onSelect,
+  onSheet,
+  actions,
+  problems,
+  frozen,
+  pane
+}: Props) => {
+  const tab = state.ui.agentTab;
+  const selected = state.ui.agentId !== null && pane !== null;
+  return (
+    <div className="flex min-w-0 flex-col gap-3 md:gap-4">
+      {problems}
+      <div className={cn(frozen && 'frozen opacity-45')}>
+        <AgentHeader m={m} onSheet={onSheet} actions={actions} />
+      </div>
+      <div
+        className={cn(
+          'flex min-w-0 gap-4 xl:items-start',
+          frozen && 'frozen opacity-45'
+        )}
+      >
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-col gap-3',
+            // A pane takes the whole page on a screen too narrow to hold both
+            selected && 'max-xl:hidden'
+          )}
+        >
+          <Tabs
+            value={tab}
+            onValueChange={(v) => {
+              const next = AGENT_TABS.find((t) => t === v);
+              if (next) onTab(next);
+            }}
+          >
+            <div className="max-w-full overflow-x-auto">
+              <TabsList>
+                {AGENT_TABS.map((t) => (
+                  <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+                    {AGENT_TAB_TITLE[t]}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+          </Tabs>
+          <TabBody
+            tab={tab}
+            m={m}
+            state={state}
+            now={now}
+            onSelect={onSelect}
+            actions={actions}
+          />
+        </div>
+        {selected ? pane : null}
+      </div>
+    </div>
+  );
+};

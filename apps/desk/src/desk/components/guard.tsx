@@ -35,7 +35,9 @@ import { IdLink, Prn } from './links';
 // control token the edit controls are shown disabled.
 
 /** What the page's buttons do; each request resolves to whether the function took it */
-export type GuardActions = Pick<HealthActions, 'agent' | 'step' | 'apply'> & {
+export type GuardActions = Pick<HealthActions, 'step' | 'apply'> & {
+  /** Back to Agent */
+  agent: () => void;
   holdAdd: (glob: string, reason: string) => Promise<boolean>;
   holdRemove: (glob: string) => Promise<boolean>;
   area: (area: string, level: GuardLevel) => Promise<boolean>;
