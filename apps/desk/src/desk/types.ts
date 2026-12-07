@@ -273,6 +273,20 @@ export type DeployState = {
   phase: 'checking' | 'ok' | 'rolled-back' | 'stuck';
   reason: string | null;
   failed: string | null;
+  /** The desk container's own deploy, moved by the same self-deploy; absent on records written before it did */
+  desk?: DeskDeploy;
+};
+
+/** The deploy.json `desk` entry: the desk container's tag, and how its check went */
+export type DeskDeploy = {
+  tag: string;
+  previous: string | null;
+  /** When the host recorded it, ISO; null when it says none */
+  at: string | null;
+  phase: 'ok' | 'rolled-back' | 'stuck';
+  reason: string | null;
+  /** The desk tag that failed its check */
+  failed: string | null;
 };
 
 /** How much of the host's notices reach Slack: urgent only, urgent and action, or everything */

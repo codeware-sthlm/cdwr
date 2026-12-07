@@ -20,7 +20,7 @@ import {
 } from './constants';
 import { dayTime, hhmm } from './format';
 import type { Connection } from './state';
-import type { DeployState, ViewIssue } from './types';
+import type { DeployState, DeskDeploy, ViewIssue } from './types';
 
 // What the desk derives from the live tables: PR states, sessions per host, the pulse, problems and health.
 
@@ -656,6 +656,28 @@ export const deployCheck = (
   };
 };
 
+/** The desk container's deploy as a check, failing like the host's own: on a rollback or when stuck */
+export const deskDeployCheck = (
+  host: string,
+  d: DeskDeploy
+): HealthCheck & { name: `${string} deploy` } => {
+  const at = d.at === null ? null : Date.parse(d.at);
+  const base = { name: `${host} desk deploy` as const, at };
+  if (d.phase === 'rolled-back')
+    return {
+      ...base,
+      ok: false,
+      note: `Desk rolled back from ${d.failed ?? d.previous ?? 'the new tag'} to ${d.tag}${d.reason ? `: ${d.reason}` : ''}`
+    };
+  if (d.phase === 'stuck')
+    return {
+      ...base,
+      ok: false,
+      note: `Desk stuck on ${d.tag}${d.reason ? `: ${d.reason}` : ''}`
+    };
+  return { ...base, ok: true, note: d.tag };
+};
+
 /** The container's exposure check from its newest sample: a missing report fails, as the NUC always sends one */
 const credentialsCheck = (nuc: {
   host: string;
@@ -763,7 +785,10 @@ export const health = ({
       ...heartbeatOk(h),
       at: nowMs - h.ageMin * 6e4
     })),
-    ...deploys.map((d) => deployCheck(d.host, d.deploy)),
+    ...deploys.flatMap((d) => [
+      deployCheck(d.host, d.deploy),
+      ...(d.deploy.desk ? [deskDeployCheck(d.host, d.deploy.desk)] : [])
+    ]),
     {
       name: 'github_events last event',
       ...(events === null

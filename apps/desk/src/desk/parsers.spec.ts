@@ -1487,6 +1487,45 @@ describe('parseDeploy', () => {
     });
   });
 
+  describe('desk', () => {
+    const desk = {
+      tag: 'sha-d',
+      previous: 'sha-c',
+      at: '2026-11-19T10:01:00Z',
+      phase: 'rolled-back',
+      reason: 'unhealthy',
+      failed: 'sha-e'
+    };
+
+    it('keeps a desk deploy', () => {
+      expect(parseDeploy({ ...full, desk })?.desk).toEqual(desk);
+    });
+
+    it('reads a record without a desk with none', () => {
+      const parsed = parseDeploy(full);
+      expect(parsed).toBeDefined();
+      expect(parsed?.desk).toBeUndefined();
+    });
+
+    it.each([
+      ['null', null],
+      ['a string', 'sha-d'],
+      ['an array', []],
+      ['no tag', { ...desk, tag: undefined }],
+      ['an unknown phase', { ...desk, phase: 'checking' }]
+    ])('reads a malformed desk (%s) as none, keeping the record', (_n, bad) => {
+      const parsed = parseDeploy({ ...full, desk: bad });
+      expect(parsed).toMatchObject({ tag: 'sha-b', phase: 'checking' });
+      expect(parsed?.desk).toBeUndefined();
+    });
+
+    it('reads a desk time that is no date as none', () => {
+      expect(
+        parseDeploy({ ...full, desk: { ...desk, at: 'x' } })?.desk?.at
+      ).toBeNull();
+    });
+  });
+
   it.each([
     ['null', null],
     ['an array', []],

@@ -39,7 +39,7 @@ import {
   silentAfter
 } from './live';
 import type { Connection } from './state';
-import type { DeployState, QueueView, SessionState } from './types';
+import type { DeployState, DeskDeploy, QueueView, SessionState } from './types';
 
 const NOW = new Date('2026-10-29T12:00:00.000Z');
 const MIN = 6e4;
@@ -1051,6 +1051,62 @@ describe('health', () => {
       expect(c?.note).toBe(
         'sha-b failed its check and was not rolled back: not running'
       );
+    });
+
+    describe('desk', () => {
+      const withDesk = (desk: DeskDeploy) =>
+        health({
+          ...fresh(),
+          deploys: [{ host: 'nuc', deploy: deploy({ desk }) }]
+        }).find((c) => c.name === 'nuc desk deploy');
+      const deskState = (over: Partial<DeskDeploy> = {}): DeskDeploy => ({
+        tag: 'sha-d',
+        previous: 'sha-c',
+        at: ago(5),
+        phase: 'ok',
+        reason: null,
+        failed: null,
+        ...over
+      });
+
+      it('adds no check without a desk', () => {
+        expect(find(deploy())).toBeDefined();
+        const names = health({
+          ...fresh(),
+          deploys: [{ host: 'nuc', deploy: deploy() }]
+        }).map((c) => c.name);
+        expect(names).not.toContain('nuc desk deploy');
+      });
+
+      it('is ok with just the desk tag', () => {
+        expect(withDesk(deskState())).toEqual({
+          name: 'nuc desk deploy',
+          ok: true,
+          at: Date.parse(ago(5)),
+          note: 'sha-d'
+        });
+      });
+
+      it('fails on a rollback, naming both tags and the reason', () => {
+        const c = withDesk(
+          deskState({
+            phase: 'rolled-back',
+            tag: 'sha-c',
+            failed: 'sha-d',
+            reason: 'health check failed'
+          })
+        );
+        expect(c?.ok).toBe(false);
+        expect(c?.note).toBe(
+          'Desk rolled back from sha-d to sha-c: health check failed'
+        );
+      });
+
+      it('fails when it is stuck', () => {
+        const c = withDesk(deskState({ phase: 'stuck', reason: 'not up' }));
+        expect(c?.ok).toBe(false);
+        expect(c?.note).toBe('Desk stuck on sha-d: not up');
+      });
     });
   });
 
