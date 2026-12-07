@@ -1138,6 +1138,37 @@ describe('telemetry.sh', () => {
       expect(body.detail).toBeNull();
     });
 
+    it('leaves ticket and started_at out when not passed', async () => {
+      await zsh(
+        configured(),
+        `telemetry_session abc attended working '' strict`
+      );
+      const body = JSON.parse(hits[0]?.body ?? '');
+      expect(body).not.toHaveProperty('ticket');
+      expect(body).not.toHaveProperty('started_at');
+    });
+
+    it('sends the ticket and started_at when passed', async () => {
+      await zsh(
+        configured(),
+        `telemetry_session abc implement working '' '' COD-12 2026-12-07T10:00:00Z`
+      );
+      expect(JSON.parse(hits[0]?.body ?? '')).toMatchObject({
+        ticket: 'COD-12',
+        started_at: '2026-12-07T10:00:00Z'
+      });
+    });
+
+    it('sends a null ticket when passed empty', async () => {
+      await zsh(
+        configured(),
+        `telemetry_session abc implement working '' '' '' 2026-12-07T10:00:00Z`
+      );
+      const body = JSON.parse(hits[0]?.body ?? '');
+      expect(body.ticket).toBeNull();
+      expect(body.started_at).toBe('2026-12-07T10:00:00Z');
+    });
+
     it('fails a failed send only when strict', async () => {
       status = 500;
       const lax = await zsh(configured(), `telemetry_session abc implement`);

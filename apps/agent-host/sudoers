@@ -7,7 +7,7 @@
 Defaults!/opt/agent-host/session-launch.sh env_reset
 Defaults!/opt/agent-host/session-launch.sh env_keep += "CLAUDE_CODE_OAUTH_TOKEN GH_TOKEN GITHUB_TOKEN"
 Defaults!/opt/agent-host/session-launch.sh env_keep += "GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL"
-Defaults!/opt/agent-host/session-launch.sh env_keep += "AGENT_QUEUE_SESSION_KIND AGENT_QUEUE_HOST AGENT_QUEUE_HOME AGENT_QUEUE_REPO"
+Defaults!/opt/agent-host/session-launch.sh env_keep += "AGENT_QUEUE_SESSION_KIND AGENT_QUEUE_SESSION_TICKET AGENT_QUEUE_HOST AGENT_QUEUE_HOME AGENT_QUEUE_REPO"
 Defaults!/opt/agent-host/session-launch.sh env_keep += "AGENT_QUEUE_LINEAR_PROXY_PORT AGENT_QUEUE_LINEAR_MCP ENABLE_TOOL_SEARCH"
 Defaults!/opt/agent-host/session-launch.sh env_keep += "AGENT_SUPABASE_URL AGENT_SUPABASE_ANON_KEY"
 agent ALL=(session) NOPASSWD: /opt/agent-host/session-launch.sh

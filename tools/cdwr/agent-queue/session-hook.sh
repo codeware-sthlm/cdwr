@@ -84,14 +84,14 @@ mirror_send() {
 # never lands after a newer one. A busy sender is told by a pending mark and sends again. The lock
 # is a directory, stale after a minute.
 beat_send() {
-  local lock="$file.beating" sstate sdetail
+  local lock="$file.beating" sstate sdetail sticket sstarted
   [[ -d "$lock" && "$(zstat +mtime "$lock" 2>/dev/null)" == <-> ]] &&
     (( $(date +%s) - $(zstat +mtime "$lock") > 60 )) && rmdir "$lock" 2>/dev/null
   if ! mkdir "$lock" 2>/dev/null; then : > "$file.beatpending"; return 0; fi
   while :; do
     rm -f "$file.beatpending"
-    IFS=$'\x1f' read -r sstate sdetail <<<"$(jq -r '[.state, .detail] | map(. // "") | join("\u001f")' "$file" 2>/dev/null)"
-    telemetry_session "$id" "${AGENT_QUEUE_SESSION_KIND:-attended}" "$sstate" "$sdetail"
+    IFS=$'\x1f' read -r sstate sdetail sticket sstarted <<<"$(jq -r '[.state, .detail, .ticket, .startedAt] | map(. // "") | join("\u001f")' "$file" 2>/dev/null)"
+    telemetry_session "$id" "${AGENT_QUEUE_SESSION_KIND:-attended}" "$sstate" "$sdetail" "" "$sticket" "$sstarted"
     [[ -e "$file.beatpending" ]] || break
   done
   rmdir "$lock" 2>/dev/null
@@ -164,6 +164,8 @@ main() {
       # A live session registering again keeps its ticket; one resumed after it ended starts clean
       held=
       [[ "$state" != ended ]] && held="$(jq -r '.ticket // empty' "$file" 2>/dev/null)"
+      # A launched session starts on the ticket it was launched for
+      [[ -z "$held" ]] && held="${AGENT_QUEUE_SESSION_TICKET:-}"
       # kind tells the scheduler a launched session, which never claims new work, from an attended one
       jq -n --arg id "$id" --argjson pid "$(claude_pid)" --arg now "$(now)" \
         --arg cwd "$(jq -r '.cwd // empty' <<<"$payload")" --arg host "$(host_id)" --arg held "$held" \

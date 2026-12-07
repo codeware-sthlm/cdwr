@@ -510,7 +510,9 @@ export const ticketDesk = (): DeskState => {
       kind: 'implement',
       last_seen: '2026-10-29T11:58:00Z',
       state: 'alive',
-      detail: null
+      detail: null,
+      ticket: null,
+      started_at: null
     }
   ];
   s.details.set('COD-3', {

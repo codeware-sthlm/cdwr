@@ -34,12 +34,18 @@ describe('session-hook.sh', () => {
 
   let dir: string;
 
-  const run = (payload: unknown, sessions = dir) =>
+  const run = (
+    payload: unknown,
+    sessions = dir,
+    extraEnv: Record<string, string> = {}
+  ) =>
     spawnSync('zsh', [SCRIPT], {
       input: typeof payload === 'string' ? payload : JSON.stringify(payload),
       env: {
         ...process.env,
         AGENT_QUEUE_SESSION_KIND: '',
+        AGENT_QUEUE_SESSION_TICKET: '',
+        ...extraEnv,
         AGENT_QUEUE_SESSIONS: sessions,
         AGENT_QUEUE_ENV_FILE: '/dev/null',
         CLAUDE_PROJECT_DIR: sessions
@@ -75,6 +81,23 @@ describe('session-hook.sh', () => {
     );
     expect(run(REGISTER).status).toBe(0);
     expect(read()).toMatchObject({ ticket: 'COD-7', state: 'working' });
+  });
+
+  it('starts on the ticket a launched session was launched for', () => {
+    const launched = { AGENT_QUEUE_SESSION_TICKET: 'COD-12' };
+    expect(run(REGISTER, dir, launched).status).toBe(0);
+    expect(read().ticket).toBe('COD-12');
+  });
+
+  it('keeps a held ticket over the launch one', () => {
+    const launched = { AGENT_QUEUE_SESSION_TICKET: 'COD-12' };
+    expect(run(REGISTER).status).toBe(0);
+    writeFileSync(
+      join(dir, 'abc.json'),
+      JSON.stringify({ ...read(), ticket: 'COD-7' })
+    );
+    expect(run(REGISTER, dir, launched).status).toBe(0);
+    expect(read().ticket).toBe('COD-7');
   });
 
   it('starts clean when it registers over an ended file', () => {

@@ -384,8 +384,11 @@ describe('implement.sh', () => {
       );
     };
 
-    const start = (extraEnv: Record<string, string> = {}) =>
-      spawnSync('zsh', [join(scripts, 'implement.sh'), 'COD-1 answered'], {
+    const start = (
+      extraEnv: Record<string, string> = {},
+      key = 'COD-1 answered'
+    ) =>
+      spawnSync('zsh', [join(scripts, 'implement.sh'), key], {
         encoding: 'utf8',
         env: {
           // Prints nothing: Linear tools are there
@@ -740,6 +743,20 @@ describe('implement.sh', () => {
       expect(readFileSync(argv, 'utf8').split('\n')).toContain(
         '/work-queue implement-only once key="COD-1 answered"'
       );
+    });
+
+    it.each([
+      ['COD-1 answered', 'COD-1'],
+      ['PR 754 renovate', '']
+    ])('hands the session the ticket of the key %j: %j', (key, ticket) => {
+      const seen = join(dir, 'ticket');
+      writeFileSync(
+        join(bin, 'claude'),
+        `#!/bin/sh\nprintf '%s' "\${AGENT_QUEUE_SESSION_TICKET:-}" > "${seen}"\nprintf '%s' '{}'\n`
+      );
+      chmodSync(join(bin, 'claude'), 0o755);
+      expect(start({}, key).status).toBe(0);
+      expect(readFileSync(seen, 'utf8')).toBe(ticket);
     });
 
     it('settles on the reservation day when the session ends after midnight', () => {

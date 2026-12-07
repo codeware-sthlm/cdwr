@@ -278,15 +278,19 @@ notices_drain() {
   return 0
 }
 
-# telemetry_session <id> <kind> [state] [detail] [strict]: an empty or missing state or detail is
-# null; with strict, a failed send returns 1 (the container's relay tries it again)
+# telemetry_session <id> <kind> [state] [detail] [strict] [ticket] [started_at]: an empty or missing
+# state or detail is null; with strict, a failed send returns 1 (the container's relay tries it again).
+# ticket is sent when passed, empty as null (a cleared ticket); started_at only when not empty
 telemetry_session() {
   telemetry_on || return 0
   local body
   body="$(jq -nc --arg id "$1" --arg kind "$2" --arg state "${3:-}" --arg detail "${4:-}" \
-    --arg host "$(telemetry_host)" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    --arg host "$(telemetry_host)" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --arg ticket "${6:-}" --arg started "${7:-}" --argjson has_ticket "$(( $# >= 6 ? 1 : 0 ))" '
     def orNull: if . == "" then null else . end;
-    {id: $id, host: $host, kind: $kind, last_seen: $now, state: ($state | orNull), detail: ($detail | orNull)}')" || return 0
+    {id: $id, host: $host, kind: $kind, last_seen: $now, state: ($state | orNull), detail: ($detail | orNull)}
+    + (if $has_ticket == 1 then {ticket: ($ticket | orNull)} else {} end)
+    + (if $started != "" then {started_at: $started} else {} end)')" || return 0
   supabase_upsert sessions id "$body" merge "${5:-}"
 }
 
