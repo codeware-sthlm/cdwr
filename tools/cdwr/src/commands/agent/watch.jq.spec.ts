@@ -3485,6 +3485,38 @@ describe('attended picks', () => {
       expect(r.reason).toBe('merged comment');
     });
 
+    it.each([
+      '**Agent: label cleared** agent:review (the ticket is Done with no hand-offs left).',
+      '**Agent: closed** COD-5',
+      '**Agent: took over** the Copilot wait',
+      '**Agent: checks** all passed'
+    ])('a yes followed by housekeeping is still a pick: %s', (body) => {
+      const r = attended([
+        doneRev(null, [
+          prReady(false),
+          suggestion,
+          human('yes', '2026-09-04T00:00:00Z'),
+          { body, createdAt: '2026-09-04T00:00:30Z' }
+        ])
+      ]);
+      expect(r.reason).toBe('merged comment');
+    });
+
+    it('housekeeping after the agent answered is no pick', () => {
+      const r = attended([
+        doneRev(null, [
+          prReady(false),
+          human('yes', '2026-09-02T00:00:00Z'),
+          suggestion,
+          {
+            body: '**Agent: label cleared** agent:review',
+            createdAt: '2026-09-04T00:00:00Z'
+          }
+        ])
+      ]);
+      expect(r.verdict).toBe('idle');
+    });
+
     it('the agent having the last word is no pick', () => {
       const r = attended([
         doneRev('agent:review', [
