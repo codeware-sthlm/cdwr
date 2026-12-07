@@ -29,12 +29,7 @@ const KNOWN_EXCEPTIONS: readonly string[] = [
   'desk/components/settings.tsx',
   'desk/components/sheet-ui.ts',
   'desk/components/sheet.tsx',
-  'tenants/actions.tsx',
-  'tenants/body.tsx',
-  'tenants/page.tsx',
-  'tenants/problem-cards.tsx',
-  'tenants/sparkline.tsx',
-  'tenants/ui.tsx'
+  'tenants/actions.tsx'
 ];
 
 const ROOT = import.meta.dirname;

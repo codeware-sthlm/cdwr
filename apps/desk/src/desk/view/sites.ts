@@ -1,12 +1,13 @@
 import {
+  type Problem,
   SHARED_KEY,
   type TenantApp,
-  type TenantRow
+  type TenantRow,
+  sentryIssueUrl
 } from '@codeware/shared/util/platform-problems';
 
 import type { DeployRunRow } from '../../supabase';
 import { type Item, appDown, items } from '../../tenants/actions';
-import { problemLink } from '../../tenants/problem-cards';
 import {
   type TenantEntry,
   type TenantsView,
@@ -21,6 +22,24 @@ import type { StatusTone } from './queue';
 
 // The Sites page's tables and the site pane: one row per tenant and the shared one, from the platform rows the
 // NUC writes, the deploy runs and the commands in flight. Pure.
+
+/** The link a problem offers: the top Sentry issue, or the deploy run; null when there is none or it is not https */
+export const problemLink = (
+  p: Problem,
+  row: TenantRow | undefined
+): { href: string; text: string } | null => {
+  if (!row) return null;
+  if (p.kind === 'errors' && row.sentry?.top)
+    return {
+      href: sentryIssueUrl(row.sentry.org, row.sentry.top.shortId),
+      text: `Open ${row.sentry.top.shortId} in Sentry`
+    };
+  if (p.kind === 'new-issue' && p.ref)
+    return { href: p.ref.url, text: `Open ${p.ref.shortId} in Sentry` };
+  if (p.kind === 'deploy' && row.deploy?.url.startsWith('https://'))
+    return { href: row.deploy.url, text: `Open run ${row.deploy.runId}` };
+  return null;
+};
 
 export type SiteState = 'up' | 'motion' | 'degraded' | 'down' | 'off';
 
