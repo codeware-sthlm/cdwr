@@ -2430,7 +2430,7 @@ Du kan tilldela flera etiketter till en fil.`,
       chartGreyscale: 'Gråskala',
       chartSeries: 'Diagramserier',
       chartSeriesHint:
-        'Fem färger med jämna steg utifrån varumärkesfärgen, shadcns publicerade uppsättning eller en gråskala.',
+        'Fem färger med jämna steg utifrån varumärkesfärgen, shadcn:s publicerade uppsättning eller en gråskala.',
       chartShadcn: 'shadcn',
       close: 'Stäng',
       contrastBelowAa: '{{count}} under WCAG AA',
