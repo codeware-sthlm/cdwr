@@ -34,7 +34,8 @@ const actions = (): ShellActions => ({
   onSheet: vi.fn(),
   onTicket: vi.fn(),
   onQueue: vi.fn(),
-  onSites: vi.fn()
+  onSites: vi.fn(),
+  onAgent: vi.fn()
 });
 
 const withControls = (s: DeskState, paused = false): DeskState => {
@@ -50,7 +51,8 @@ const withControls = (s: DeskState, paused = false): DeskState => {
 const mount = (
   s: DeskState = filled(),
   view: View = 'overview',
-  a = actions()
+  a = actions(),
+  agentItem: { id: string | null; label?: string } = { id: null }
 ) => {
   s.ui.view = view;
   const m = model(s, NOW);
@@ -61,6 +63,7 @@ const mount = (
       now={NOW}
       tenants={tenantsView(s.data.tenants, NOW)}
       siteKey={s.ui.sitesKey}
+      agentItem={agentItem}
       waits={m.runs ? waitRows(m, s.details, NOW) : []}
       fresh="Updated 14:02"
       actions={a}
@@ -105,7 +108,7 @@ describe('Shell sidebar', () => {
     ['overview', 'overview'],
     ['sites', 'sites'],
     ['tree', 'queue'],
-    ['health', 'agent']
+    ['agent', 'agent']
   ] as const)('lights the %s view on the %s row only', (view, page) => {
     const { container } = mount(filled(), view);
     const active = [
@@ -190,15 +193,41 @@ describe('Shell header', () => {
     expect(open.a.onQueue).toHaveBeenLastCalledWith('next');
   });
 
-  it('says Agent › Health on Agent health, and Agent links back', () => {
-    const { container, a } = mount(filled(), 'health');
+  it('says Agent / tab on the Agent page, and Agent / tab / item with a pane', () => {
+    const crumbs = (c: HTMLElement) =>
+      [...c.querySelectorAll('[data-slot^="breadcrumb-"]')]
+        .filter((e) => /link|page/.test(e.getAttribute('data-slot') ?? ''))
+        .map((e) => e.textContent);
+    const s = filled();
+    s.ui.agentTab = 'hosts';
+    const bare = mount(s, 'agent');
+    expect(crumbs(bare.container)).toEqual(['Agent', 'Hosts']);
+    cleanup();
+    const t = filled();
+    t.ui.agentTab = 'runs';
+    t.ui.agentId = '2026-05-01T10:00:00Z';
+    const open = mount(t, 'agent', actions(), {
+      id: '2026-05-01T10:00:00Z',
+      label: 'Run 10:00'
+    });
+    expect(crumbs(open.container)).toEqual(['Agent', 'Runs', 'Run 10:00']);
+    const links = open.container.querySelectorAll<HTMLElement>(
+      '[data-slot="breadcrumb-link"]'
+    );
+    fireEvent.click(links[0] as HTMLElement);
+    expect(open.a.onAgent).toHaveBeenLastCalledWith('session');
+    fireEvent.click(links[1] as HTMLElement);
+    expect(open.a.onAgent).toHaveBeenLastCalledWith('runs');
+  });
+
+  it('falls back to the id for an item with no label', () => {
+    const t = filled();
+    t.ui.agentTab = 'hosts';
+    t.ui.agentId = 'nuc';
+    const { container } = mount(t, 'agent', actions(), { id: 'nuc' });
     expect(
       container.querySelector('[data-slot="breadcrumb-page"]')?.textContent
-    ).toBe('Health');
-    fireEvent.click(
-      container.querySelector('[data-slot="breadcrumb-link"]') as HTMLElement
-    );
-    expect(a.onPage).toHaveBeenCalledWith('agent');
+    ).toBe('nuc');
   });
 
   it('refreshes', () => {

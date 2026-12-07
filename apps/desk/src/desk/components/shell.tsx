@@ -6,7 +6,14 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import type { DeskState, QueueTab, SheetId, SitesTab, View } from '../state';
+import type {
+  AgentTab,
+  DeskState,
+  QueueTab,
+  SheetId,
+  SitesTab,
+  View
+} from '../state';
 import { type Page, navCounts } from '../view/nav';
 import type { WaitRow } from '../view/waiting';
 
@@ -28,6 +35,8 @@ export type ShellActions = {
   onQueue: (tab: QueueTab) => void;
   /** Shows a tab of the Sites page, without its pane */
   onSites: (tab: SitesTab) => void;
+  /** Shows a tab of the Agent page, without its pane */
+  onAgent: (tab: AgentTab) => void;
 };
 
 type Props = {
@@ -38,6 +47,8 @@ type Props = {
   tenants: TenantsView;
   /** The site whose pane is drawn; null when none is, even if the page names one that has no row */
   siteKey: string | null;
+  /** The run or host whose pane is drawn, with its crumb; a null id when none is */
+  agentItem: { id: string | null; label?: string };
   waits: readonly WaitRow[];
   /** The connection line's text: Refreshing…, Updated 14:02 */
   fresh: string;
@@ -59,6 +70,7 @@ export const Shell = ({
   now,
   tenants,
   siteKey,
+  agentItem,
   waits,
   fresh,
   actions,
@@ -108,10 +120,11 @@ export const Shell = ({
           m={m}
           view={state.ui.view}
           queue={{ tab: state.ui.queueTab, ticket: state.ui.queueTicket }}
-          onPage={go}
           sites={{ tab: state.ui.sitesTab, key: siteKey }}
+          agent={{ tab: state.ui.agentTab, ...agentItem }}
           onQueue={actions.onQueue}
           onSites={actions.onSites}
+          onAgent={actions.onAgent}
           onSearch={() => setSearching(true)}
           onRefresh={actions.onRefresh}
           onPause={actions.onPause}

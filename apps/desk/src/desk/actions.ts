@@ -29,6 +29,8 @@ import { CONFIRM_MS, PANE_TITLE, SEARCH_ID } from './constants';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import {
+  type AgentTab,
+  type AgentTarget,
   type Connection,
   PAGE_TARGET,
   type QueueTab,
@@ -38,8 +40,10 @@ import {
   type SitesTarget,
   type TreeFilter,
   type View,
+  agentOf,
   createState,
   emptyControls,
+  hashOfAgent,
   hashOfQueue,
   hashOfSites,
   hashOfView,
@@ -125,16 +129,19 @@ function render(): void {
 /** The URL hash that names what is open: a sheet, else the view, else nothing */
 function setHash(): void {
   const { openSheet, ticket, view, queueTab, queueTicket } = state.ui;
-  const { sitesTab, sitesKey } = state.ui;
+  const { sitesTab, sitesKey, agentTab, agentId } = state.ui;
+  const { surface } = PAGE_TARGET[view];
   const hash =
     openSheet === 'ticket' && ticket
       ? `ticket/${ticket}`
       : (openSheet ??
-        (PAGE_TARGET[view].surface === 'queue'
+        (surface === 'queue'
           ? hashOfQueue({ tab: queueTab, ticket: queueTicket })
-          : PAGE_TARGET[view].surface === 'sites'
+          : surface === 'sites'
             ? hashOfSites({ tab: sitesTab, key: sitesKey })
-            : hashOfView(view)));
+            : surface === 'agent'
+              ? hashOfAgent({ tab: agentTab, id: agentId })
+              : hashOfView(view)));
   try {
     window.history.replaceState(
       null,
@@ -148,7 +155,7 @@ function setHash(): void {
 
 const VIEW_KEY = 'aq-view';
 
-/** Pages kept for the next visit; only Sites is restored, so the others clear it. Agent health, the tree and the rest follow from a link */
+/** Pages kept for the next visit; only Sites is restored, so the others clear it. The tree and the rest follow from a link */
 const REMEMBERED: readonly View[] = ['overview', 'agent', 'sites'];
 
 /** The tab and pane a Queue view opens on: Needs you and the tree have theirs, Queue keeps its last tab */
@@ -166,13 +173,14 @@ const queueTargetOf = (view: View): QueueTarget =>
  * Shows a page: its surface, and its sheet over it when it has one. The new page's title takes
  * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
  * row keeps it. The Queue page opens on `queue` when given, else on its default tab; the Sites
- * page on `sites` when given, else on its last tab without a pane.
+ * page on `sites` and the Agent page on `agent` when given, else on their last tab without a pane.
  */
 export function showPage(
   view: View,
   focus: boolean | 'keep' = true,
   queue?: QueueTarget,
-  sites?: SitesTarget
+  sites?: SitesTarget,
+  agent?: AgentTarget
 ): void {
   if (PAGE_TARGET[view].surface === 'queue') {
     const target = queue ?? queueTargetOf(view);
@@ -186,6 +194,13 @@ export function showPage(
     const target = sites ?? { tab: state.ui.sitesTab, key: null };
     state.ui.sitesTab = target.tab;
     state.ui.sitesKey = target.key;
+  }
+  if (PAGE_TARGET[view].surface === 'agent') {
+    const target = agent ?? { tab: state.ui.agentTab, id: null };
+    state.ui.agentTab = target.tab;
+    // Only Runs and Hosts have panes: an id on another tab, from a hand-typed link, is dropped
+    state.ui.agentId =
+      target.tab === 'runs' || target.tab === 'hosts' ? target.id : null;
   }
   state.ui.view = view;
   if (REMEMBERED.includes(view))
@@ -229,6 +244,15 @@ export function showSites(
   showPage('sites', focus, undefined, { tab, key });
 }
 
+/** Shows a tab of the Agent page, with the pane of the run or host `id` beside it when given */
+export function showAgent(
+  tab: AgentTab,
+  id: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('agent', focus, undefined, undefined, { tab, id });
+}
+
 /** Shows the Activity sheet filtered on one ticket */
 export function showActivityFor(ticket: string): void {
   state.ui.actFilter = ticket;
@@ -250,6 +274,12 @@ export function selectSite(key: string | null): void {
   if (key !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
 }
 
+/** Opens the pane of a run or host on the Agent tab on show, or closes the pane with null; focus as `selectTicket` leaves it */
+export function selectAgentItem(id: string | null): void {
+  showAgent(state.ui.agentTab, id, false);
+  if (id !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
 /** Closes the pane of the Sites page and gives focus back to its row, else to the tab strip */
 function closeSitePane(): void {
   const key = state.ui.sitesKey;
@@ -260,10 +290,25 @@ function closeSitePane(): void {
   (row ?? document.querySelector<HTMLElement>(`[data-tab="${tab}"]`))?.focus();
 }
 
+/** Closes the pane of the Agent page and gives focus back to its row, else to the tab strip */
+function closeAgentPane(): void {
+  const id = state.ui.agentId;
+  selectAgentItem(null);
+  if (id === null) return;
+  const tab = state.ui.agentTab;
+  const row = document.getElementById(`agent-row-${id}`);
+  (row ?? document.querySelector<HTMLElement>(`[data-tab="${tab}"]`))?.focus();
+}
+
 /** Closes the pane of the page on show and gives focus back to the row that opened it, else to the tab strip */
 export function closePane(): void {
-  if (PAGE_TARGET[state.ui.view].surface === 'sites') {
+  const { surface } = PAGE_TARGET[state.ui.view];
+  if (surface === 'sites') {
     closeSitePane();
+    return;
+  }
+  if (surface === 'agent') {
+    closeAgentPane();
     return;
   }
   const ticket = state.ui.queueTicket;
@@ -415,9 +460,11 @@ export function openStartHash(): void {
   const startHash = (window.location.hash || '').slice(1);
   const queue = queueOf(startHash);
   const sites = sitesOf(startHash);
+  const agent = agentOf(startHash);
   const view = viewOf(startHash);
   if (queue) showQueue(queue.tab, queue.ticket, false);
   else if (sites) showSites(sites.tab, sites.key, false);
+  else if (agent) showAgent(agent.tab, agent.id, false);
   else if (view) showPage(view, false);
   else {
     const raw = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
@@ -514,7 +561,7 @@ function controlsNow(): ControlsModel | null {
   return state.controls.target ? modelAt(new Date()).controls : null;
 }
 
-// The controls' actions, shared by the capacity row and the Agent health view
+// The controls' actions, shared by the Agent page's header and its Scheduler tab
 
 export function pauseQueue(kind: 'pause' | 'resume'): void {
   const m = controlsNow();
@@ -580,15 +627,14 @@ function applyNotify(): void {
 
 /** Scrolls to a problem's card on Agent */
 function showProblem(id: string): void {
-  showPage('agent', false);
+  if (PAGE_TARGET[state.ui.view].surface !== 'agent') showPage('agent', false);
   const card = document.getElementById(id);
   card?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
   card?.focus({ preventScroll: true });
 }
 
-/** What the Agent health view's buttons do */
+/** What the controls and health checks on the Agent page do */
 export const healthActions: HealthActions = {
-  agent: () => showPage('agent'),
   problem: showProblem,
   sheet: (id) => showSheet(id),
   pause: pauseQueue,
@@ -731,7 +777,7 @@ export const problemActions: ProblemActions = {
   reconnect: () => void adapter?.reconnect(),
   reload: () => window.location.reload(),
   copyRow,
-  health: () => showPage('health'),
+  health: () => showAgent('hosts'),
   abandon: abandonRun
 };
 

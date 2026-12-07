@@ -21,6 +21,7 @@ import {
   selectSite,
   setSettingsOpener,
   sheetActions,
+  showAgent,
   showPage,
   showQueue,
   showSheet,
@@ -59,11 +60,15 @@ beforeEach(() => {
   note.loadNote.mockClear();
   // jsdom has no matchMedia, ResizeObserver or scrollIntoView: the sheet, the sidebar and the search read them
   stubDom();
+  // A test that loads the filled desk leaves it behind
+  if (store.state.data.runs) Object.assign(store.state, createState());
   store.state.ui.view = 'overview';
   store.state.ui.queueTab = 'all';
   store.state.ui.queueTicket = null;
   store.state.ui.sitesTab = 'sites';
   store.state.ui.sitesKey = null;
+  store.state.ui.agentTab = 'session';
+  store.state.ui.agentId = null;
   store.state.data.tenants = null;
   store.state.ui.openSheet = null;
   store.state.ui.ticket = null;
@@ -76,6 +81,12 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+/** The store holds the filled desk, and the start time of its one run */
+const loaded = (): string => {
+  Object.assign(store.state, createState(), filled());
+  return store.state.data.runs?.rows[0]?.started ?? '';
+};
 
 describe('App', () => {
   it('waits for settings without an adapter, with the header buttons', () => {
@@ -204,17 +215,106 @@ describe('App', () => {
     }
   });
 
-  it('opens Agent health from #health and from an old #nuc link', () => {
+  it('opens the Hosts tab of Agent from #health and from an old #nuc link', () => {
     for (const hash of ['#health', '#nuc']) {
       window.history.replaceState(null, '', '/' + hash);
       const { container } = render(<App />);
       act(() => openStartHash());
-      expect(store.state.ui.view).toBe('health');
-      expect(container.querySelector('main#health')).not.toBeNull();
-      expect(container.querySelector('#cards')).toBeNull();
+      expect(store.state.ui.view).toBe('agent');
+      expect(store.state.ui.agentTab).toBe('hosts');
+      expect(store.state.ui.agentId).toBeNull();
+      expect(container.querySelector('main#agent')).not.toBeNull();
+      expect(
+        container
+          .querySelector('[data-tab="hosts"]')
+          ?.getAttribute('data-state')
+      ).toBe('active');
       cleanup();
-      act(() => showPage('agent', false));
+      act(() => showPage('overview', false));
     }
+  });
+
+  it('opens the pane of the run a start hash names, and writes the hash back', () => {
+    const started = loaded();
+    const hash = `#/agent/runs/${encodeURIComponent(started)}`;
+    window.history.replaceState(null, '', '/' + hash);
+    const { container } = render(<App />);
+    act(() => openStartHash());
+    expect(store.state.ui.view).toBe('agent');
+    expect(store.state.ui.agentTab).toBe('runs');
+    expect(store.state.ui.agentId).toBe(started);
+    expect(container.querySelector('[aria-label^="Run "]')).not.toBeNull();
+    expect(window.location.hash).toBe(hash);
+    expect(
+      container.querySelector('[data-slot="breadcrumb-page"]')?.textContent
+    ).toBe('2026-10-29 11:50');
+  });
+
+  it('opens the pane of the host a start hash names', () => {
+    loaded();
+    window.history.replaceState(null, '', '/#/agent/hosts/nuc');
+    const { container } = render(<App />);
+    act(() => openStartHash());
+    expect(store.state.ui.agentTab).toBe('hosts');
+    expect(store.state.ui.agentId).toBe('nuc');
+    expect(container.querySelector('[aria-label="Host nuc"]')).not.toBeNull();
+  });
+
+  it('draws no pane for a run or host that is not there, and Escape leaves the page alone', () => {
+    loaded();
+    window.history.replaceState(null, '', '/#/agent/runs/nowhere');
+    const { container } = render(<App />);
+    act(() => openStartHash());
+    expect(container.querySelector('[aria-label^="Run "]')).toBeNull();
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(store.state.ui.view).toBe('agent');
+    expect(store.state.ui.agentId).toBe('nowhere');
+  });
+
+  it('closes a run pane on Escape and focuses its row again', () => {
+    const started = loaded();
+    const { container } = render(<App />);
+    act(() => showAgent('runs', started, false));
+    expect(container.querySelector('[aria-label^="Run "]')).not.toBeNull();
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(store.state.ui.view).toBe('agent');
+    expect(store.state.ui.agentTab).toBe('runs');
+    expect(store.state.ui.agentId).toBeNull();
+    expect(container.querySelector('[aria-label^="Run "]')).toBeNull();
+    expect(window.location.hash).toBe('#/agent/runs');
+    expect(document.activeElement?.id).toBe(`agent-row-${started}`);
+  });
+
+  it('opens a run from its row, and a host from its row', () => {
+    const started = loaded();
+    const { container } = render(<App />);
+    act(() => showAgent('runs', null, false));
+    act(() => {
+      fireEvent.click(container.querySelector('[data-run]') as HTMLElement);
+    });
+    expect(store.state.ui.agentId).toBe(started);
+    act(() => showAgent('hosts', null, false));
+    act(() => {
+      fireEvent.click(container.querySelector('[data-host]') as HTMLElement);
+    });
+    expect(store.state.ui.agentId).toBe('nuc');
+  });
+
+  it('goes to Queue from Open COD-n on a run pane', () => {
+    const started = loaded();
+    const { container } = render(<App />);
+    act(() => showAgent('runs', started, false));
+    act(() => {
+      fireEvent.click(
+        container.querySelector('[data-ticket="COD-1"]') as HTMLElement
+      );
+    });
+    expect(store.state.ui.view).toBe('queue');
+    expect(store.state.ui.queueTicket).toBe('COD-1');
   });
 
   it('opens the Sites page kept for this device when the start hash names none', () => {
@@ -249,7 +349,7 @@ describe('App', () => {
       ['#/needs', 'needs', null, 'main#queue'],
       ['#/activity', 'activity', 'activity', 'main#overview'],
       ['#/sentry', 'sentry', null, 'main#sentry'],
-      ['#/agent', 'agent', null, '#cards']
+      ['#/agent', 'agent', null, 'main#agent']
     ] as const;
     for (const [hash, view, sheet, selector] of cases) {
       window.history.replaceState(null, '', '/' + hash);
@@ -329,13 +429,13 @@ describe('App', () => {
     act(() => hideSheet());
     window.history.replaceState(null, '', '/#health');
     act(() => openStartHash());
-    expect(store.state.ui.view).toBe('health');
+    expect(store.state.ui.view).toBe('agent');
+    expect(store.state.ui.agentTab).toBe('hosts');
   });
 
-  it('keeps Agent and Platform for the next visit, but not Agent health or the tree', () => {
+  it('keeps Agent and Sites for the next visit, but not the tree', () => {
     render(<App />);
     act(() => showPage('sites', false));
-    act(() => showPage('health', false));
     expect(localStorage.getItem('aq-view')).toBe('sites');
     act(() => showPage('tree', false));
     expect(localStorage.getItem('aq-view')).toBe('sites');
@@ -411,7 +511,8 @@ describe('App', () => {
     expect(document.activeElement).toBe(agent);
     expect(store.state.ui.view).toBe('agent');
     expect(window.location.hash).toBe('#/agent');
-    expect(container.querySelector('#cards')).not.toBeNull();
+    expect(container.querySelector('main#agent')).not.toBeNull();
+    expect(container.querySelector('#cards')).toBeNull();
   });
 
   it('keeps the shell on Sites: the connection line, the search and the breadcrumb', () => {
@@ -447,13 +548,13 @@ describe('App', () => {
     expect(crumbs()).toEqual(['acme']);
   });
 
-  it('keeps the Agent row current on Agent health, and Queue on the tree', () => {
+  it('keeps the Agent row current on the Hosts tab, and Queue on the tree', () => {
     const { container } = render(<App />);
     const current = () =>
       container
         .querySelector('[data-view][aria-current="page"]')
         ?.getAttribute('data-view');
-    act(() => showPage('health', false));
+    act(() => showAgent('hosts', null, false));
     expect(current()).toBe('agent');
     act(() => showPage('tree', false));
     expect(current()).toBe('queue');
@@ -544,17 +645,6 @@ describe('App', () => {
     expect(container.querySelector('main#queue')).not.toBeNull();
   });
 
-  it('returns to Agent on Escape from Agent health', () => {
-    const { container } = render(<App />);
-    act(() => showPage('health', false));
-    expect(container.querySelector('#cards')).toBeNull();
-    act(() => {
-      fireEvent.keyDown(document, { key: 'Escape' });
-    });
-    expect(container.querySelector('#cards')).not.toBeNull();
-    expect(container.querySelector('main#health')).toBeNull();
-  });
-
   it('stays on Sites and on Agent at Escape', () => {
     const { container } = render(<App />);
     act(() => showPage('sites', false));
@@ -570,16 +660,9 @@ describe('App', () => {
     expect(store.state.ui.view).toBe('agent');
   });
 
-  it('focuses the Agent health title when the view opens', () => {
+  it('focuses the Agent title when a tab of it opens', () => {
     render(<App />);
-    act(() => showPage('health'));
-    expect(document.activeElement?.id).toBe('health-title');
-  });
-
-  it('focuses the Agent title when Agent health closes', () => {
-    render(<App />);
-    act(() => showPage('health'));
-    act(() => showPage('agent'));
+    act(() => showAgent('hosts'));
     expect(document.activeElement?.id).toBe('agent-title');
   });
 
@@ -593,16 +676,13 @@ describe('App', () => {
     expect(document.activeElement?.id).toBe('sites-title');
   });
 
-  it('opens the Waiting on you sheet from a click on its card', () => {
+  it('draws no cards on the Agent page, which has tabs instead', () => {
+    loaded();
     const { container } = render(<App />);
     act(() => showPage('agent', false));
-    act(() => {
-      fireEvent.click(
-        container.querySelector('article[data-w="before"]') as HTMLElement
-      );
-    });
-    expect(store.state.ui.openSheet).toBe('before');
-    expect(window.location.hash).toBe('#before');
+    expect(container.querySelector('#cards')).toBeNull();
+    expect(container.querySelector('article[data-w]')).toBeNull();
+    expect(container.querySelectorAll('main#agent [data-tab]')).toHaveLength(8);
   });
 });
 
@@ -690,17 +770,20 @@ describe('App Sentry', () => {
     expect(screen.getByText('No Sentry tickets')).not.toBeNull();
   });
 
-  it('keeps the Waiting on you count as it is with a sentry ticket', () => {
+  it('keeps the Needs you count as it is with a sentry ticket', () => {
     const count = (withSentry: boolean): string | null | undefined => {
       load(withSentry);
-      store.state.ui.view = 'agent';
+      store.state.ui.view = 'overview';
       const { container, unmount } = render(<App />);
-      const n = container.querySelector('.waiting b.count')?.textContent;
+      const n = container.querySelector(
+        '[aria-label="Needs you"] [data-slot="badge"]'
+      )?.textContent;
       unmount();
       return n;
     };
-    expect(count(false)).toBe('5');
-    expect(count(true)).toBe('5');
+    const without = count(false);
+    expect(without).toMatch(/^[1-9]/);
+    expect(count(true)).toBe(without);
   });
 
   it('opens no sheet from a click on the card', () => {

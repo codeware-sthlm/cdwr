@@ -21,9 +21,8 @@ export const PAGE_TITLE: Record<Page, string> = {
   activity: 'Activity'
 };
 
-/** The sidebar row a view lights: the Ticket tree is Queue, Agent health is Agent */
-export const pageOf = (view: View): Page =>
-  view === 'tree' ? 'queue' : view === 'health' ? 'agent' : view;
+/** The sidebar row a view lights: the Ticket tree is Queue */
+export const pageOf = (view: View): Page => (view === 'tree' ? 'queue' : view);
 
 /** A row's badge: `warn` for what waits on you, `bad` for a failure, `muted` for a plain count */
 export type NavCount = { text: string; tone: 'warn' | 'bad' | 'muted' };

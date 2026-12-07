@@ -41,13 +41,11 @@ import {
   Stepper
 } from './controls';
 
-// The Agent health view: hosts, versions and health, with the queue's controls when the desk has a
-// control token. It fills `#health` in place of the Agent cards, and handles its own clicks.
+// The Agent page's controls, hosts, versions and health checks; the queue's controls show when the
+// desk has a control token. The Scheduler tab and the host pane draw them.
 
-/** What the view's buttons do */
+/** What the controls' and checks' buttons do */
 export type HealthActions = {
-  /** Back to Agent */
-  agent: () => void;
   /** A failing check's link to the problem card that explains it */
   problem: (id: string) => void;
   /** The scheduler row's sheets */
@@ -320,7 +318,15 @@ export const BudgetRows = ({
   );
 };
 
-const Controls = ({ m, a, now }: { m: Model; a: HealthActions; now: Date }) => {
+export const AgentControls = ({
+  m,
+  a,
+  now
+}: {
+  m: Model;
+  a: HealthActions;
+  now: Date;
+}) => {
   const loaded = m.runs !== null;
   const queue = !loaded ? '–' : m.limits.paused ? 'Paused' : 'Running';
   const c = m.controls;
@@ -381,7 +387,7 @@ const STEP_RULE: Record<HandBackState, { label: string; sub: string }> = {
   idle: { label: 'idle', sub: 'the NUC is silent too; queue may schedule' }
 };
 
-const MacPanel = ({ m }: { m: Model }) => {
+export const MacPanel = ({ m }: { m: Model }) => {
   const h = m.handBack;
   if (!h.host) return null;
   const attended = h.state === 'attended';
@@ -441,7 +447,7 @@ const VERDICT: Record<string, { text: string; tone: Tone }> = {
   bad: { text: 'BAD', tone: 'bad' }
 };
 
-const NucRow = ({ m }: { m: Model }) => {
+export const NucRow = ({ m }: { m: Model }) => {
   const n = m.nuc;
   const host = m.host;
   if (!n || !host)
@@ -470,7 +476,7 @@ const NucRow = ({ m }: { m: Model }) => {
   );
 };
 
-const MacToday = ({ m }: { m: Model }) => {
+export const MacToday = ({ m }: { m: Model }) => {
   if (!m.handBack.host && !m.macToday.length) return null;
   const attended = m.handBack.state === 'attended';
   return (
@@ -503,14 +509,6 @@ const MacToday = ({ m }: { m: Model }) => {
     </div>
   );
 };
-
-const Hosts = ({ m }: { m: Model }) => (
-  <Section label="HOSTS & HEARTBEAT" src="sessions + host_metrics">
-    <MacPanel m={m} />
-    <NucRow m={m} />
-    <MacToday m={m} />
-  </Section>
-);
 
 // ---------- Versions ----------
 
@@ -567,7 +565,7 @@ const InstallRow = ({ m }: { m: Model }) => {
   );
 };
 
-const Versions = ({ m }: { m: Model }) => (
+export const Versions = ({ m }: { m: Model }) => (
   <Section label="VERSIONS & UPDATES">
     <div className="pf-rows flex flex-col">
       <VersionRow
@@ -625,7 +623,7 @@ const Why = ({
   );
 };
 
-const HealthChecks = ({
+export const HealthChecks = ({
   m,
   now,
   onProblem
@@ -669,64 +667,28 @@ const HealthChecks = ({
   </Section>
 );
 
-// ---------- The view ----------
-
-type Props = { m: Model; now: Date; actions: HealthActions };
-
-export const AgentHealth = ({ m, now, actions }: Props) => {
+/** How many checks pass or fail, and how many updates wait */
+export const HealthStats = ({ m }: { m: Model }) => {
   const p = health(m);
   const ok = m.health.filter((c) => c.ok).length;
   return (
-    <>
-      <div className="pf-head flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          className="pf-back min-h-[var(--tap)] px-3.5"
-          data-view="agent"
-          onClick={actions.agent}
-        >
-          ‹ Agent
-        </button>
-        <div className="pf-title mr-auto flex min-w-0 flex-col gap-0.5">
-          <h1
-            id="health-title"
-            tabIndex={-1}
-            className="font-[family-name:var(--font-ui)] text-[22px] leading-[1.2] font-semibold tracking-[0.18em] uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--desk-accent)]"
-          >
-            Agent health
-          </h1>
-          <span className={`cap-sub ${CAP_SUB}`}>
-            the agent&apos;s hosts, versions and health checks
-            {m.controls
-              ? ''
-              : ' — read-only; controls need a control token in Settings'}
-          </span>
-        </div>
-        <div className="pf-stats flex flex-wrap gap-2">
-          {!m.runs ? (
-            <span className={`pf-stat ${STAT} ${MUTED}`}>checks –</span>
-          ) : p.failing.length ? (
-            <span className={`pf-stat bad ${STAT} text-[color:var(--block)]`}>
-              {p.failing.length} failing
-            </span>
-          ) : (
-            <span className={`pf-stat ok ${STAT} text-[color:var(--ok)]`}>
-              {ok} of {m.health.length} checks ok
-            </span>
-          )}
-          {p.updates ? (
-            <span className={`pf-stat wait ${STAT} text-[color:var(--wait)]`}>
-              {plural(p.updates, 'update', 'updates')}
-            </span>
-          ) : null}
-        </div>
-      </div>
-      <div className="pf-grid grid grid-cols-[repeat(auto-fit,minmax(min(580px,100%),1fr))] items-start gap-4">
-        <Controls m={m} a={actions} now={now} />
-        <Hosts m={m} />
-        <Versions m={m} />
-        <HealthChecks m={m} now={now} onProblem={actions.problem} />
-      </div>
-    </>
+    <div className="pf-stats flex flex-wrap gap-2">
+      {!m.runs ? (
+        <span className={`pf-stat ${STAT} ${MUTED}`}>checks –</span>
+      ) : p.failing.length ? (
+        <span className={`pf-stat bad ${STAT} text-[color:var(--block)]`}>
+          {p.failing.length} failing
+        </span>
+      ) : (
+        <span className={`pf-stat ok ${STAT} text-[color:var(--ok)]`}>
+          {ok} of {m.health.length} checks ok
+        </span>
+      )}
+      {p.updates ? (
+        <span className={`pf-stat wait ${STAT} text-[color:var(--wait)]`}>
+          {plural(p.updates, 'update', 'updates')}
+        </span>
+      ) : null}
+    </div>
   );
 };

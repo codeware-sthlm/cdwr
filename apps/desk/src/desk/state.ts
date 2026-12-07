@@ -141,19 +141,12 @@ export const PAGES = [
   'activity'
 ] as const;
 
-/** The pages, and Agent health and the Ticket tree, which have no sidebar entry */
-export type View = (typeof PAGES)[number] | 'health' | 'tree';
+/** The pages, and the Ticket tree, which has no sidebar entry */
+export type View = (typeof PAGES)[number] | 'tree';
 
 /** What draws a page; Overview and Sentry have no page of their own until the shell does */
 export type Surface =
-  | 'overview'
-  | 'agent'
-  | 'platform'
-  | 'sentry'
-  | 'health'
-  | 'queue'
-  | 'sites'
-  | 'guard';
+  'overview' | 'agent' | 'platform' | 'sentry' | 'queue' | 'sites' | 'guard';
 
 /** A page draws a surface, and may open a sheet over it */
 export type PageTarget = { surface: Surface; sheet: SheetId | null };
@@ -168,7 +161,6 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   sentry: { surface: 'sentry', sheet: null },
   guard: { surface: 'guard', sheet: null },
   activity: { surface: 'overview', sheet: 'activity' },
-  health: { surface: 'health', sheet: null },
   tree: { surface: 'queue', sheet: null }
 };
 
@@ -178,25 +170,14 @@ export const onDesk = (view: View): boolean => {
   return surface === 'overview' || surface === 'agent' || surface === 'sentry';
 };
 
-/** Where Escape goes back to; the other views have nowhere to go */
-export const ESCAPE_TO: Partial<Record<View, View>> = {
-  health: 'agent'
-};
-
 export const isView = (value: unknown): value is View =>
-  value === 'health' ||
-  value === 'tree' ||
-  PAGES.some((page) => page === value);
+  value === 'tree' || PAGES.some((page) => page === value);
 
-/** The URL hash of a view, without the `#`: none for the Overview, the older bare names for Agent health and the tree */
+/** The URL hash of a view, without the `#`: none for the Overview, the older bare name for the tree */
 export const hashOfView = (view: View): string =>
-  view === 'overview'
-    ? ''
-    : view === 'health' || view === 'tree'
-      ? view
-      : `/${view}`;
+  view === 'overview' ? '' : view === 'tree' ? view : `/${view}`;
 
-/** The view a URL hash names: `/<page>`, or an older hash (`platform`, `tenants`, `health`, `nuc`, `tree`, `guard`); null for anything else, which opens the Overview */
+/** The view a URL hash names: `/<page>`, or an older hash (`platform`, `tenants`, `tree`, `guard`); null for anything else, which opens the Overview */
 export const viewOf = (value: unknown): View | null => {
   if (typeof value !== 'string') return null;
   if (value.startsWith('/')) {
@@ -205,13 +186,11 @@ export const viewOf = (value: unknown): View | null => {
   }
   return value === 'platform' || value === 'tenants'
     ? 'sites'
-    : value === 'health' || value === 'nuc'
-      ? 'health'
-      : value === 'tree'
-        ? 'tree'
-        : value === 'guard'
-          ? 'guard'
-          : null;
+    : value === 'tree'
+      ? 'tree'
+      : value === 'guard'
+        ? 'guard'
+        : null;
 };
 
 /** The Queue page's tabs, in order */
@@ -310,6 +289,62 @@ export const sitesOf = (value: unknown): SitesTarget | null => {
   return { tab, key: key ?? null };
 };
 
+/** The Agent page's tabs, in order */
+export const AGENT_TABS = [
+  'session',
+  'runs',
+  'scheduler',
+  'timers',
+  'plan',
+  'effort',
+  'shipped',
+  'hosts'
+] as const;
+
+export type AgentTab = (typeof AGENT_TABS)[number];
+
+export const AGENT_TAB_TITLE: Record<AgentTab, string> = {
+  session: 'Session',
+  runs: 'Runs',
+  scheduler: 'Scheduler',
+  timers: 'Timers',
+  plan: 'Plan usage',
+  effort: 'Effort',
+  shipped: 'Shipped',
+  hosts: 'Hosts'
+};
+
+export const isAgentTab = (value: unknown): value is AgentTab =>
+  AGENT_TABS.some((tab) => tab === value);
+
+/** A tab and the item whose pane is open on it: a run by its start time, a host by its name */
+export type AgentTarget = { tab: AgentTab; id: string | null };
+
+/** The URL hash of a tab, without the `#`: `/agent`, `/agent/<tab>`, and `/agent/<tab>/<id>` with a pane */
+export const hashOfAgent = ({ tab, id }: AgentTarget): string =>
+  id
+    ? `/agent/${tab}/${encodeURIComponent(id)}`
+    : tab === 'session'
+      ? '/agent'
+      : `/agent/${tab}`;
+
+/** The tab and pane a URL hash names: the hashes `hashOfAgent` writes, and the older `health` and `nuc`, which open Hosts; null for anything else */
+export const agentOf = (value: unknown): AgentTarget | null => {
+  if (typeof value !== 'string') return null;
+  if (value === 'health' || value === 'nuc' || value === '/health')
+    return { tab: 'hosts', id: null };
+  if (value === '/agent') return { tab: 'session', id: null };
+  const [, root, tab, id, ...rest] = value.split('/');
+  if (value[0] !== '/' || root !== 'agent' || !isAgentTab(tab)) return null;
+  if (rest.length || id === '') return null;
+  if (id === undefined) return { tab, id: null };
+  try {
+    return { tab, id: decodeURIComponent(id) };
+  } catch {
+    return null;
+  }
+};
+
 /** A current sheet id, or the sheet an old id moved to; null for anything else */
 export const sheetIdOf = (value: unknown): SheetId | null =>
   isSheetId(value)
@@ -400,6 +435,10 @@ export type DeskUi = {
   sitesTab: SitesTab;
   /** The site whose pane the Sites page shows; null with none open */
   sitesKey: string | null;
+  /** The Agent page's tab */
+  agentTab: AgentTab;
+  /** The run or host whose pane the Agent page shows; null with none open */
+  agentId: string | null;
   /** The Snoozed fold is open, kept so a render doesn't close it */
   snoozedOpen: boolean;
 };
@@ -538,6 +577,8 @@ export const createState = (): DeskState => ({
     queueTicket: null,
     sitesTab: 'sites',
     sitesKey: null,
+    agentTab: 'session',
+    agentId: null,
     snoozedOpen: false
   },
   controls: emptyControls(null)

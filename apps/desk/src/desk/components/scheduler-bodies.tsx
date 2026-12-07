@@ -303,6 +303,27 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
   );
 };
 
+/** Today's runs that did something: how many, their median duration and how many failed */
+export const RunsFigures = ({ m }: Pick<BodyProps, 'm'>) => {
+  const t = m.runsToday;
+  return (
+    <div className={PV_STATS}>
+      <div>
+        <b>{t.count}</b>
+        <span>runs today</span>
+      </div>
+      <div>
+        <b>{t.medianMs === null ? '–' : shortAge(t.medianMs / 6e4)}</b>
+        <span>median duration</span>
+      </div>
+      <div>
+        <b>{t.failed}</b>
+        <span>failed</span>
+      </div>
+    </div>
+  );
+};
+
 export const RunsBody = ({ m }: Pick<BodyProps, 'm'>) => {
   if (!m.runs)
     return (
@@ -311,23 +332,9 @@ export const RunsBody = ({ m }: Pick<BodyProps, 'm'>) => {
         Supabase after every run.
       </Empty>
     );
-  const t = m.runsToday;
   return (
     <>
-      <div className={PV_STATS}>
-        <div>
-          <b>{t.count}</b>
-          <span>runs today</span>
-        </div>
-        <div>
-          <b>{t.medianMs === null ? '–' : shortAge(t.medianMs / 6e4)}</b>
-          <span>median duration</span>
-        </div>
-        <div>
-          <b>{t.failed}</b>
-          <span>failed</span>
-        </div>
-      </div>
+      <RunsFigures m={m} />
       <div className={GROUP}>
         <h3>{`Recent runs that did something, last ${RUNS_WINDOW_DAYS} days`}</h3>
         {m.runs.rows.length ? (

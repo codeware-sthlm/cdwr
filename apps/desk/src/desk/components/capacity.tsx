@@ -14,7 +14,8 @@ import { FRAME, HEAD, PANEL } from './card-ui';
 import { CpuChart } from './charts';
 import { CmdButton, ControlStatus, MINI } from './controls';
 
-// The Capacity row between the cards and the tiles: limits and hosts on the desktop, one card on a phone
+// The Capacity row between the cards and the tiles: limits and hosts on the desktop, one card on a phone.
+// The Agent page's header takes its meters and its Hosts tab the CPU day; the row itself goes in part 6.
 
 export type Tone = 'neutral' | 'ok' | 'wait' | 'bad';
 
@@ -108,7 +109,7 @@ const Bar = ({
   </span>
 );
 
-const PrsMeter = ({
+export const PrsMeter = ({
   m,
   onSheet
 }: {
@@ -144,7 +145,7 @@ const PrsMeter = ({
   );
 };
 
-const EffortMeter = ({ m }: { m: Model }) => {
+export const EffortMeter = ({ m }: { m: Model }) => {
   const e = m.limits.effort;
   const tone = e ? effortTone(e.share) : 'ok';
   const note =
@@ -347,7 +348,7 @@ const MacHost = ({ m }: { m: Model }) => {
 };
 
 /** The 24 hour CPU line with the runs shaded behind it; nothing without two samples */
-const CpuDay = ({ m }: { m: Model }) => {
+export const CpuDay = ({ m }: { m: Model }) => {
   const day = m.cpuDay;
   if (!day || day.points.length < 2) return null;
   const stats = [
