@@ -288,6 +288,7 @@ const ATTENDED_ROWS: ReadonlySet<string> = new Set([
   'attended',
   'linear tools',
   'queue view',
+  'session',
   // wait.sh reads the machine's own limit file, so an attended session follows it
   'limit',
   // The PRs the watch state knows, and where that state comes from

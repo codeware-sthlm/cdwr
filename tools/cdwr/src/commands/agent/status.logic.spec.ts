@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { STALE_WATCH_MS } from './agent.logic';
+import {
+  STALE_WATCH_MS,
+  formatNext,
+  formatSessions,
+  parseQueueView
+} from './agent.logic';
 import {
   attendedSummary,
   checkRepoOf,
@@ -547,4 +552,77 @@ describe('parseReviewOwn', () => {
       expect(parseReviewOwn(input).text).toMatch(/^unreadable: /);
     }
   );
+});
+
+describe('queue view sessions', () => {
+  const view = (extra: Record<string, unknown>) =>
+    parseQueueView(
+      JSON.stringify({
+        at: '2026-12-07T10:00:00Z',
+        limit: { used: 0, max: 3 },
+        session: null,
+        next: [],
+        held: { tickets: [], free: [] },
+        table: { before: [], after: [] },
+        ...extra
+      })
+    )!;
+
+  it('prints one row per session, newest first', () => {
+    const sessions = [
+      {
+        id: 'a1b2c3d4e5',
+        host: 'agent-host',
+        kind: 'implement',
+        ticket: 'COD-996',
+        startedAt: '2026-12-07T09:30:00Z',
+        lastSeen: '2026-12-07T09:59:00Z',
+        state: 'working'
+      },
+      {
+        id: 'f6a7b8c9d0',
+        host: 'mac',
+        kind: 'attended',
+        ticket: null,
+        startedAt: '2026-12-07T08:05:00Z',
+        lastSeen: null,
+        state: 'waiting'
+      }
+    ];
+    expect(formatSessions(view({ sessions }))).toEqual([
+      'agent-host implement COD-996 · working since 09:30Z',
+      'mac attended no ticket · waiting since 08:05Z'
+    ]);
+  });
+
+  it('says no session holds the queue for an empty list', () => {
+    expect(formatSessions(view({ sessions: [] }))).toEqual([
+      'no session holds the queue'
+    ]);
+  });
+
+  it('prints nothing when an older view has no sessions', () => {
+    expect(formatSessions(view({}))).toEqual([]);
+  });
+
+  it('appends what a next item waits for', () => {
+    const next = [
+      {
+        ticket: 'COD-1',
+        reason: 'ready',
+        detail: null,
+        waitsFor: { kind: 'session', host: 'agent-host', ticket: 'COD-996' }
+      },
+      {
+        ticket: 'COD-2',
+        reason: 'resume',
+        detail: null,
+        waitsFor: { kind: 'session', host: 'mac', ticket: null }
+      },
+      { ticket: 'COD-3', reason: 'ready', detail: null, waitsFor: null }
+    ];
+    expect(formatNext(view({ next }))).toBe(
+      'COD-1 ready · after COD-996 on agent-host, COD-2 resume · after a session on mac, COD-3 ready'
+    );
+  });
 });

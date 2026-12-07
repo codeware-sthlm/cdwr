@@ -42,6 +42,7 @@ import {
   formatRefused,
   formatRenovate,
   formatRequests,
+  formatSessions,
   formatTable,
   formatWatching,
   lastSchedulerLine,
@@ -342,6 +343,9 @@ export default defineCommand({
         : report.queueView === 'malformed'
           ? [row('warn', 'queue view', 'malformed queue view from the script')]
           : [
+              ...formatSessions(report.queueView).map((s) =>
+                row(true, 'session', s)
+              ),
               row(true, 'next', formatNext(report.queueView)),
               row(
                 report.queueView.held.tickets.length > 0 ? 'warn' : true,
