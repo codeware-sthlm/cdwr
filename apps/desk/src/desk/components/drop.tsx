@@ -1,3 +1,5 @@
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import { type ReactNode, useState } from 'react';
 
 import {
@@ -11,9 +13,6 @@ import { type ApplyItem, parseDeploy } from '../parsers';
 import type { DeskState } from '../state';
 import type { DeployState } from '../types';
 import { NOTE_MAX } from '../view/review';
-
-import { WNOTE, WSNOOZE_CARD } from './before';
-import { META } from './items-ui';
 
 // Drop: strikes an open hand-off or Apply list line of a merged ticket, which the agent's comment holds and Håkan cannot edit
 
@@ -100,29 +99,33 @@ export const DropControl = ({
   const busy = c.dropSending.has(key) || sent?.state === 'pending';
   const note =
     c.dropNotes.get(key) ?? (sent?.state === 'refused' ? sent.note : '');
-  if (sent?.state === 'applied') return <span className={WNOTE}>dropped</span>;
+  if (sent?.state === 'applied')
+    return <span className="text-muted-foreground text-xs">dropped</span>;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <input
+      <Input
         type="text"
-        className="min-w-0 rounded-[8px] border border-[color:var(--line)] bg-[color:var(--sunk)] px-2.5 py-1.5 text-[0.85rem]"
+        className="h-7 min-w-0 flex-1 text-xs"
         aria-label={`Reason for dropping ${item}`}
         placeholder="Why (optional)"
         maxLength={NOTE_MAX}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
-      <button
+      <Button
         type="button"
-        className={WSNOOZE_CARD}
+        variant="outline"
+        size="sm"
         data-drop={ticket}
         aria-label={`Drop ${item}`}
         disabled={busy}
         onClick={() => ctx.onDrop(ticket, item, reason)}
       >
         {busy ? 'Dropping…' : 'Drop'}
-      </button>
-      {note ? <span className={WNOTE}>{note}</span> : null}
+      </Button>
+      {note ? (
+        <span className="text-muted-foreground text-xs">{note}</span>
+      ) : null}
     </span>
   );
 };
@@ -149,13 +152,13 @@ export const ApplyExtras = ({
   return (
     <>
       {isRefused(a) ? (
-        <span className={META} data-refused-hint="">
+        <span className="text-muted-foreground text-xs" data-refused-hint="">
           Refused items are never retried: drop it, or do it by hand:{' '}
           {byHand(a)}
         </span>
       ) : null}
       {since ? (
-        <span className={META} data-deployed-since="">
+        <span className="text-muted-foreground text-xs" data-deployed-since="">
           deployed since: {since.tag} at{' '}
           {dayTime(Date.parse(since.at), ctx.now.getTime())}, safe to drop
         </span>

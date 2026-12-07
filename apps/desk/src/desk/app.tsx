@@ -7,16 +7,15 @@ import {
   clickSettings,
   closePane,
   closeSettings,
-  focusOpener,
+  dismissFinding,
+  dropItem,
   frame,
   guardActions,
   hasAdapter,
   healthActions,
-  hideSheet,
   loadNote,
   modelAt,
   openTicket,
-  openTicketSheet,
   pauseQueue,
   problemActions,
   refresh,
@@ -28,17 +27,17 @@ import {
   selectSite,
   selectTicket,
   sendPlatform,
+  setActFilter,
+  setNoticeFilter,
   setSnoozedOpen,
   setTreeFilter,
   setTreeOpen,
   settingsClosed,
-  sheetActions,
   showActivity,
   showActivityFor,
   showAgent,
   showPage,
   showQueue,
-  showSheet,
   showSites,
   store
 } from './actions';
@@ -64,12 +63,10 @@ import {
   SettingsForm
 } from './components/settings';
 import { Sheet } from './components/sheet';
-import { SHEETS, sheetTitle } from './components/sheets';
 import { Shell, type ShellActions } from './components/shell';
 import { SitePane } from './components/site-pane';
 import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
-import type { Model } from './model';
 import { notice } from './notice';
 import { press } from './press';
 import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
@@ -114,51 +111,34 @@ const fresh = (state: DeskState): string =>
         ? 'Loading…'
         : 'Waiting for settings';
 
-/** The frame every sheet and the settings form open in */
-const SheetFrame = ({ m, state, now }: Props) => {
-  if (frame.settingsShown)
-    return (
-      <Sheet
-        open={frame.settings !== null}
-        title={SETTINGS_TITLE}
-        sub={SETTINGS_SUB}
-        // The form focuses its first field
-        focus={false}
-        onClose={closeSettings}
-        onClosed={settingsClosed}
-      >
-        {frame.settings ? (
-          <SettingsForm
-            key={frame.settingsForm}
-            {...frame.settings}
-            onDone={closeSettings}
-          />
-        ) : null}
-      </Sheet>
-    );
-  const def = SHEETS[frame.shownSheet];
-  return (
+/** The settings form, in a sheet of its own while it is shown */
+const SettingsFrame = () =>
+  frame.settingsShown ? (
     <Sheet
-      open={state.ui.openSheet !== null}
-      title={sheetTitle(def, m, state)}
-      sub={def.sub}
-      focus={frame.sheetFocus}
-      onClose={hideSheet}
-      onClosed={focusOpener}
+      open={frame.settings !== null}
+      title={SETTINGS_TITLE}
+      sub={SETTINGS_SUB}
+      // The form focuses its first field
+      focus={false}
+      onClose={closeSettings}
+      onClosed={settingsClosed}
     >
-      <def.Body m={m} state={state} now={now} actions={sheetActions} />
+      {frame.settings ? (
+        <SettingsForm
+          key={frame.settingsForm}
+          {...frame.settings}
+          onDone={closeSettings}
+        />
+      ) : null}
     </Sheet>
-  );
-};
-
-type Props = { m: Model; state: DeskState; now: Date };
+  ) : null;
 
 const shell: ShellActions = {
   onPage: (view, focus) => showPage(view, focus ?? true),
   onSettings: clickSettings,
   onRefresh: refresh,
   onPause: pauseQueue,
-  onSheet: (id) => showSheet(id),
+  onNotices: () => showActivity('notices'),
   onTicket: (id) => openTicket(id),
   onQueue: (tab) => showQueue(tab, null, 'keep'),
   onSites: (tab) => showSites(tab, null, 'keep'),
@@ -262,7 +242,8 @@ export const App = () => {
         waits={waits}
         onPress={press}
         onActivity={showActivityFor}
-        onDetails={(id) => openTicketSheet(id)}
+        onDismiss={dismissFinding}
+        onDrop={dropItem}
       />
     );
   const label = frozenLabel(m);
@@ -330,7 +311,8 @@ export const App = () => {
                   onPress: press,
                   onSnoozed: () => {
                     setSnoozedOpen(true);
-                    showSheet('before');
+                    showQueue('needs');
+                    document.getElementById('snoozed')?.focus();
                   },
                   onSeeProblems: problemActions.seeProblems
                 }}
@@ -396,8 +378,8 @@ export const App = () => {
                 now={now}
                 tab={state.ui.activityTab}
                 onTab={(tab) => showActivity(tab, null, false)}
-                onFilter={sheetActions.onActFilter}
-                onNoticeFilter={sheetActions.onNoticeFilter}
+                onFilter={setActFilter}
+                onNoticeFilter={setNoticeFilter}
                 selected={state.ui.activityTicket}
                 onSelect={selectActivityTicket}
                 pane={ticketPane(state.ui.activityTicket)}
@@ -461,6 +443,7 @@ export const App = () => {
                 onTab={(tab) => showQueue(tab, null, false)}
                 onSelect={selectTicket}
                 onPress={press}
+                onSnoozedOpen={setSnoozedOpen}
                 waits={waits}
                 pane={ticketPane(state.ui.queueTicket)}
                 tree={
@@ -508,7 +491,7 @@ export const App = () => {
                 now={now}
                 onTab={(tab) => showAgent(tab, null, false)}
                 onSelect={selectAgentItem}
-                onSheet={(id) => showSheet(id)}
+                onFlight={() => showQueue('flight')}
                 actions={healthActions}
                 frozen={Boolean(label)}
                 problems={
@@ -557,7 +540,7 @@ export const App = () => {
           )}
         </div>
       </Shell>
-      <SheetFrame m={m} state={state} now={now} />
+      <SettingsFrame />
     </>
   );
 };

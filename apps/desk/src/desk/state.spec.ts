@@ -4,11 +4,11 @@ import {
   ACTIVITY_TABS,
   AGENT_TABS,
   NO_TREE_FILTER,
+  OLD_SHEET_IDS,
   PAGES,
   PAGE_TARGET,
   QUEUE_TABS,
   SITES_TABS,
-  type View,
   activityOf,
   agentOf,
   guardOf,
@@ -19,7 +19,6 @@ import {
   hashOfSentry,
   hashOfSites,
   hashOfView,
-  onDesk,
   queueOf,
   sentryOf,
   sitesOf,
@@ -235,31 +234,63 @@ describe('viewOfQueue', () => {
 
 describe('PAGE_TARGET', () => {
   it('maps the pages onto what draws them', () => {
-    expect(PAGE_TARGET.needs).toEqual({ surface: 'queue', sheet: null });
-    expect(PAGE_TARGET.activity).toEqual({
-      surface: 'activity',
-      sheet: null
-    });
+    expect(PAGE_TARGET.needs).toEqual({ surface: 'queue' });
+    expect(PAGE_TARGET.activity).toEqual({ surface: 'activity' });
     expect(PAGE_TARGET.queue.surface).toBe('queue');
     expect(PAGE_TARGET.tree.surface).toBe('queue');
     expect(PAGE_TARGET.sites.surface).toBe('sites');
     expect(PAGE_TARGET.database.surface).toBe('database');
     expect(PAGE_TARGET.agent.surface).toBe('agent');
   });
-
-  it('opens a sheet over no page', () => {
-    const sheets = Object.entries(PAGE_TARGET)
-      .filter(([, t]) => t.sheet !== null)
-      .map(([view]) => view);
-    expect(sheets).toEqual([]);
-  });
 });
 
-describe('onDesk', () => {
-  it('draws the cards on the Overview, Agent and Sentry only', () => {
-    const all: View[] = [...PAGES, 'tree'];
-    const desk = all.filter(onDesk);
-    expect(desk).toEqual(['overview', 'agent', 'sentry']);
+describe('OLD_SHEET_IDS', () => {
+  const ROUTES: [string, string][] = [
+    ['before', '/needs'],
+    ['next', '/queue/next'],
+    ['review', '/queue/flight'],
+    ['after', '/queue/flight'],
+    ['limit', '/queue/flight'],
+    ['handoffs', '/queue/handoffs'],
+    ['all', '/queue'],
+    ['ideas', '/queue/ideas'],
+    ['tree', '/queue/tree'],
+    ['session', '/agent'],
+    ['scheduler', '/agent/scheduler'],
+    ['runs', '/agent/runs'],
+    ['timers', '/agent/timers'],
+    ['plan', '/agent/plan'],
+    ['shipped', '/agent/shipped'],
+    ['effort', '/agent/effort'],
+    ['spend', '/agent/effort'],
+    ['ticketcost', '/agent/effort'],
+    ['health', '/agent/hosts'],
+    ['nuc', '/agent/hosts'],
+    ['/health', '/agent/hosts'],
+    ['activity', '/activity'],
+    ['notices', '/activity/notices'],
+    ['platform', '/sites'],
+    ['tenants', '/sites'],
+    ['guard', '/guard']
+  ];
+
+  it.each(ROUTES)('maps the old hash %s onto %s', (old, route) => {
+    expect(OLD_SHEET_IDS.get(old)).toBe(route);
+  });
+
+  it('maps every old hash onto a route a page parser reads', () => {
+    expect([...OLD_SHEET_IDS.keys()].sort()).toEqual(
+      ROUTES.map(([old]) => old).sort()
+    );
+    for (const route of OLD_SHEET_IDS.values())
+      expect(
+        queueOf(route) ??
+          agentOf(route) ??
+          activityOf(route) ??
+          sitesOf(route) ??
+          (guardOf(route) === undefined ? null : route) ??
+          viewOf(route)
+      ).not.toBeNull();
   });
 });
 

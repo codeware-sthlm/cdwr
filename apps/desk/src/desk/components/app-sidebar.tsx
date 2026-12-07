@@ -18,7 +18,7 @@ import { flushSync } from 'react-dom';
 
 import { AGENT_AVATAR } from '../constants';
 import type { Model } from '../model';
-import { type Connection, PAGES, type SheetId, type View } from '../state';
+import { type Connection, PAGES, type View } from '../state';
 import { type NavCount, PAGE_TITLE, type Page, pageOf } from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
@@ -44,7 +44,7 @@ type Props = {
   now: Date;
   onPage: (page: Page) => void;
   onSettings: () => void;
-  onSheet: (id: SheetId) => void;
+  onNotices: () => void;
 };
 
 /** The sidebar: the pages with their counts, Settings, and the connection */
@@ -57,7 +57,7 @@ export const AppSidebar = ({
   now,
   onPage,
   onSettings,
-  onSheet
+  onNotices
 }: Props) => {
   const { setOpenMobile } = useSidebar();
   const current = pageOf(view);
@@ -128,7 +128,7 @@ export const AppSidebar = ({
           </SidebarMenuItem>
         </SidebarMenu>
         <div className="sidebar-icon:hidden flex flex-col gap-1 px-2">
-          <SlackButton m={m} now={now} onSheet={onSheet} />
+          <SlackButton m={m} now={now} onNotices={onNotices} />
           <div
             id="status"
             className="flex min-w-0 flex-wrap items-center gap-x-2"

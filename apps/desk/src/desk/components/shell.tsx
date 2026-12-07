@@ -6,14 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import type {
-  AgentTab,
-  DeskState,
-  QueueTab,
-  SheetId,
-  SitesTab,
-  View
-} from '../state';
+import type { AgentTab, DeskState, QueueTab, SitesTab, View } from '../state';
 import { type Page, navCounts } from '../view/nav';
 import type { WaitRow } from '../view/waiting';
 
@@ -29,7 +22,8 @@ export type ShellActions = {
   onSettings: () => void;
   onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
-  onSheet: (id: SheetId) => void;
+  /** Opens Activity › Notices: the sidebar's Slack button */
+  onNotices: () => void;
   onTicket: (id: string) => void;
   /** Shows a tab of the Queue page, without its pane */
   onQueue: (tab: QueueTab) => void;
@@ -113,7 +107,7 @@ export const Shell = ({
         now={now}
         onPage={goKeep}
         onSettings={actions.onSettings}
-        onSheet={actions.onSheet}
+        onNotices={actions.onNotices}
       />
       <SidebarInset className="min-w-0">
         <ShellHeader

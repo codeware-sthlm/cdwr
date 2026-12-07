@@ -55,7 +55,8 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
   const on = {
     onTab: vi.fn(),
     onSelect: vi.fn(),
-    onPress: vi.fn()
+    onPress: vi.fn(),
+    onSnoozedOpen: vi.fn()
   };
   const utils = render(
     <QueuePage

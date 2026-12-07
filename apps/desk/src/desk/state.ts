@@ -95,37 +95,34 @@ export const treeFilterOf = (value: unknown): TreeFilter | null => {
   return null;
 };
 
-/** The sheets, one per column, gauge and tile; also what `data-w` and the URL hash name */
-export const SHEET_IDS = [
-  'before',
-  'next',
-  'review',
-  'handoffs',
-  'session',
-  'limit',
-  'scheduler',
-  'runs',
-  'timers',
-  'plan',
-  'activity',
-  'shipped',
-  'effort',
-  'all',
-  'ideas',
-  'ticket',
-  'notices'
-] as const;
-
-export type SheetId = (typeof SHEET_IDS)[number];
-
-export const isSheetId = (value: unknown): value is SheetId =>
-  SHEET_IDS.some((id) => id === value);
-
-/** Sheet ids an older saved link may still carry, and the sheet that took their place */
-export const OLD_SHEET_IDS: ReadonlyMap<string, SheetId> = new Map([
-  ['after', 'review'],
-  ['spend', 'effort'],
-  ['ticketcost', 'effort']
+/** The hashes of the sheets the desk had before its pages, and the route that took each one's place; `ticket/<COD-n>` is read apart */
+export const OLD_SHEET_IDS: ReadonlyMap<string, string> = new Map([
+  ['before', '/needs'],
+  ['next', '/queue/next'],
+  ['review', '/queue/flight'],
+  ['after', '/queue/flight'],
+  ['limit', '/queue/flight'],
+  ['handoffs', '/queue/handoffs'],
+  ['all', '/queue'],
+  ['ideas', '/queue/ideas'],
+  ['tree', '/queue/tree'],
+  ['session', '/agent'],
+  ['scheduler', '/agent/scheduler'],
+  ['runs', '/agent/runs'],
+  ['timers', '/agent/timers'],
+  ['plan', '/agent/plan'],
+  ['shipped', '/agent/shipped'],
+  ['effort', '/agent/effort'],
+  ['spend', '/agent/effort'],
+  ['ticketcost', '/agent/effort'],
+  ['health', '/agent/hosts'],
+  ['nuc', '/agent/hosts'],
+  ['/health', '/agent/hosts'],
+  ['activity', '/activity'],
+  ['notices', '/activity/notices'],
+  ['platform', '/sites'],
+  ['tenants', '/sites'],
+  ['guard', '/guard']
 ]);
 
 /** The sidebar's pages, in its order */
@@ -155,26 +152,20 @@ export type Surface =
   | 'guard'
   | 'activity';
 
-/** A page draws a surface, and may open a sheet over it */
-export type PageTarget = { surface: Surface; sheet: SheetId | null };
+/** What a page draws */
+export type PageTarget = { surface: Surface };
 
 export const PAGE_TARGET: Record<View, PageTarget> = {
-  overview: { surface: 'overview', sheet: null },
-  needs: { surface: 'queue', sheet: null },
-  queue: { surface: 'queue', sheet: null },
-  sites: { surface: 'sites', sheet: null },
-  agent: { surface: 'agent', sheet: null },
-  database: { surface: 'database', sheet: null },
-  sentry: { surface: 'sentry', sheet: null },
-  guard: { surface: 'guard', sheet: null },
-  activity: { surface: 'activity', sheet: null },
-  tree: { surface: 'queue', sheet: null }
-};
-
-/** Whether a view draws the desk's cards, where the problems and the header's pills are */
-export const onDesk = (view: View): boolean => {
-  const { surface } = PAGE_TARGET[view];
-  return surface === 'overview' || surface === 'agent' || surface === 'sentry';
+  overview: { surface: 'overview' },
+  needs: { surface: 'queue' },
+  queue: { surface: 'queue' },
+  sites: { surface: 'sites' },
+  agent: { surface: 'agent' },
+  database: { surface: 'database' },
+  sentry: { surface: 'sentry' },
+  guard: { surface: 'guard' },
+  activity: { surface: 'activity' },
+  tree: { surface: 'queue' }
 };
 
 export const isView = (value: unknown): value is View =>
@@ -425,14 +416,6 @@ export const activityOf = (value: unknown): ActivityTarget | null => {
   return ticket ? { tab, ticket } : null;
 };
 
-/** A current sheet id, or the sheet an old id moved to; null for anything else */
-export const sheetIdOf = (value: unknown): SheetId | null =>
-  isSheetId(value)
-    ? value
-    : typeof value === 'string'
-      ? (OLD_SHEET_IDS.get(value) ?? null)
-      : null;
-
 /** What the sources have delivered; null until they have */
 export type DeskData = {
   /** State type -> issues */
@@ -502,9 +485,6 @@ export type DeskUi = {
   actFilter: string;
   /** The Notices sheet's filter */
   noticeFilter: NoticeFilter;
-  openSheet: SheetId | null;
-  /** The ticket the Ticket sheet shows; kept while the sheet animates out */
-  ticket: string | null;
   /** The view on show */
   view: View;
   /** The Queue page's tab; Needs you when the view is `needs` */
@@ -658,8 +638,6 @@ export const createState = (): DeskState => ({
     treeOpen: {},
     actFilter: 'all',
     noticeFilter: 'all',
-    openSheet: null,
-    ticket: null,
     view: 'overview',
     queueTab: 'all',
     queueTicket: null,

@@ -1,12 +1,16 @@
+import type { ReviewFinding } from '@codeware/shared/util/agent-review';
+
 import { waitName } from '../constants';
-import { seenAgo, tidy } from '../format';
+import { seenAgo, tidy, usd } from '../format';
 import { type Model, prOf } from '../model';
+import type { ApplyItem } from '../parsers';
 import type { DeskState } from '../state';
-import type { PlanStep, PrRef } from '../types';
+import type { PlanStep, PrRef, QueueGap } from '../types';
 
 import { type NeedsRow, needsRowsOf } from './overview';
 import { type PrTone, livePr, prTone, queuePr } from './pr';
 import { NEEDS_KIND_TEXT, type StatusTone, statusTone } from './queue';
+import { findingsByTicket } from './review';
 import { ticketState } from './ticket';
 import { type WaitRow, mergeBlocker } from './waiting';
 
@@ -34,7 +38,70 @@ export type PaneView = {
   noteRead: boolean;
   /** The last read of the note failed */
   noteFailed: boolean;
+  /** The ticket's Linear labels, without the `agent:` prefix */
+  labels: string[];
+  /** The review's findings on the ticket that nobody dismissed */
+  findings: ReviewFinding[];
+  /** The hand-off items still unticked */
+  handoffs: string[];
+  apply: ApplyRow[];
+  /** The ticket is Done: its PR merged, so an open hand-off or Apply line can be dropped */
+  done: boolean;
+  /** When Linear closed the ticket, ISO */
+  completedAt: string | null;
+  gaps: GapRow[];
+  candidates: GapRow[];
+  spend: { total: string; split: string } | null;
 };
+
+/** One Apply list line in its state: `label` and `tone` for the badge, `note` for the rest of its outcome */
+export type ApplyRow = {
+  item: ApplyItem;
+  label: string;
+  tone: StatusTone;
+  note: string | null;
+};
+
+/** A gap or a candidate of the audit, as the line it reads as */
+export type GapRow = { id: string; kind: string; text: string };
+
+/** Linear's priority values by name */
+const PRIORITY: ReadonlyMap<number, string> = new Map([
+  [1, 'Urgent'],
+  [2, 'High'],
+  [3, 'Medium'],
+  [4, 'Low'],
+  [0, 'None']
+]);
+
+/** An Apply item's badge text and tone, and the rest of its outcome */
+export const applyRow = (a: ApplyItem): ApplyRow => {
+  if (a.checked)
+    return { item: a, label: 'applied', tone: 'ok', note: a.outcome };
+  if (a.dropped)
+    return { item: a, label: 'dropped', tone: 'muted', note: a.outcome };
+  if (a.outcome?.startsWith('refused:'))
+    return {
+      item: a,
+      label: 'refused',
+      tone: 'bad',
+      note: a.outcome.slice('refused:'.length).trim()
+    };
+  if (a.afterDeploy)
+    return {
+      item: a,
+      label: 'waiting for deploy',
+      tone: 'muted',
+      note: a.outcome
+    };
+  return { item: a, label: 'pending', tone: 'warn', note: a.outcome };
+};
+
+const gapRow = (g: QueueGap): GapRow => ({
+  id: g.id,
+  kind: g.kind,
+  text: `${g.what}. ${g.fix}.`
+});
 
 /** How much of the agent's comment the pane quotes */
 export const NOTE_CHARS = 280;
@@ -142,8 +209,18 @@ export const paneOf = (
     value: blockers.length ? blockers.join(', ') : 'none',
     tone: blockers.length ? 'warn' : 'muted'
   });
-  for (const g of [...(t.gaps ?? []), ...(t.candidates ?? [])])
-    stands.push({ label: 'Gap', value: `${g.kind}: ${g.what}`, tone: 'warn' });
+  if (t.linear) {
+    stands.push({
+      label: 'Priority',
+      value: PRIORITY.get(t.linear.priority) ?? 'None',
+      tone: 'muted'
+    });
+    stands.push({
+      label: 'Updated',
+      value: seenAgo(t.linear.updatedAt, now),
+      tone: 'muted'
+    });
+  }
   if (t.snooze)
     stands.push({
       label: 'Snoozed',
@@ -182,6 +259,21 @@ export const paneOf = (
     steps: state.details.get(id)?.stepList ?? [],
     note: note ? { text: trimNote(note.body), at: note.at } : null,
     noteRead: note !== undefined,
-    noteFailed: state.errors.has('note:' + id)
+    noteFailed: state.errors.has('note:' + id),
+    labels: (t.linear?.labels ?? []).map((l) => l.replace(/^agent:/, '')),
+    findings:
+      findingsByTicket(state.data.reviews, state.data.dismissals).get(id) ?? [],
+    handoffs: t.queue?.handoffs ?? [],
+    apply: (t.queue?.apply ?? []).map(applyRow),
+    done: t.linear?.status.type === 'completed',
+    completedAt: t.linear?.completedAt ?? null,
+    gaps: (t.gaps ?? []).map(gapRow),
+    candidates: (t.candidates ?? []).map(gapRow),
+    spend: t.spend
+      ? {
+          total: usd(t.spend.total, 2),
+          split: `planning ${usd(t.spend.planning, 2)} · orchestrating ${usd(t.spend.orchestrating, 2)} · implementing ${usd(t.spend.implementing, 2)}`
+        }
+      : null
   };
 };

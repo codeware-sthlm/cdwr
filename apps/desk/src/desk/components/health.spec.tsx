@@ -60,7 +60,7 @@ const Parts = ({
 const actions = () =>
   ({
     problem: vi.fn(),
-    sheet: vi.fn(),
+    tab: vi.fn(),
     pause: vi.fn(),
     run: vi.fn(),
     step: vi.fn(),
@@ -455,7 +455,7 @@ describe('the health parts', () => {
   });
 
   describe('buttons', () => {
-    it("opens the scheduler row's sheets", () => {
+    it("opens the scheduler row's tabs", () => {
       const p = mount(filled());
       for (const [id, label] of [
         ['scheduler', 'details'],
@@ -465,9 +465,9 @@ describe('the health parts', () => {
         const b = p.q(`[data-w="${id}"]`);
         expect(b?.textContent).toBe(label);
         fireEvent.click(b as HTMLElement);
-        expect(p.a.sheet).toHaveBeenLastCalledWith(id);
+        expect(p.a.tab).toHaveBeenLastCalledWith(id);
       }
-      expect(p.a.sheet).toHaveBeenCalledTimes(3);
+      expect(p.a.tab).toHaveBeenCalledTimes(3);
     });
   });
 });

@@ -71,7 +71,6 @@ describe('Capacity', () => {
     expect(c.text).toContain('LIMITS');
     const meter = c.q('[data-w="limit"]');
     expect(meter).not.toBeNull();
-    expect(meter?.getAttribute('aria-haspopup')).toBe('dialog');
     expect(meter ? [...meter.classList].slice(0, 3) : []).toEqual([
       'cap-meter',
       'cap-btn',

@@ -16,11 +16,21 @@ import type { Model } from '../model';
 import type { DeskState } from '../state';
 import type { PlanStep } from '../types';
 import { type Press, rowButtons } from '../view/needs-buttons';
-import { type PaneView, type Stand, paneOf } from '../view/pane';
+import {
+  type ApplyRow,
+  type GapRow,
+  type PaneView,
+  type Stand,
+  paneOf
+} from '../view/pane';
+import type { StatusTone } from '../view/queue';
 import type { WaitRow } from '../view/waiting';
 
 import { DetailPane } from './detail-pane';
+import { ApplyExtras, DropControl, type DropCtx, dropCtx } from './drop';
+import { Inline } from './links';
 import { type MoreItem, MoreMenu } from './more-menu';
+import { FindingsPart } from './review';
 import { PressButton } from './row-actions';
 import { PrMark, StatusBadge } from './status-badge';
 
@@ -37,9 +47,101 @@ type Props = {
   onNote: (ticket: string) => void;
   /** Opens the Activity sheet filtered on the ticket */
   onActivity: (ticket: string) => void;
-  /** Opens the Ticket sheet, which holds what the pane does not */
-  onDetails: (ticket: string) => void;
+  /** Dismisses a finding of the review; the note may be empty */
+  onDismiss: (finding: string, note: string) => void;
+  /** Drops an open hand-off or Apply list line of a ticket; the reason may be empty */
+  onDrop: (ticket: string, item: string, note: string) => void;
 };
+
+/** A Linear label's tone, by its name without the `agent:` prefix */
+const LABEL_TONE: Readonly<Record<string, StatusTone>> = {
+  ready: 'ok',
+  working: 'info',
+  review: 'review',
+  'needs-input': 'warn',
+  blocked: 'bad'
+};
+
+const Labels = ({ labels }: { labels: readonly string[] }) => (
+  <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Labels">
+    {labels.map((l) => (
+      <StatusBadge key={l} tone={LABEL_TONE[l] ?? 'muted'}>
+        {l}
+      </StatusBadge>
+    ))}
+  </div>
+);
+
+/** The hand-offs still open, each with Drop once the ticket is merged */
+const Handoffs = ({
+  ticket,
+  items,
+  drop,
+  droppable
+}: {
+  ticket: string;
+  items: readonly string[];
+  drop: DropCtx;
+  droppable: boolean;
+}) => (
+  <ul className="grid gap-2 text-xs">
+    {items.map((h, n) => (
+      <li key={n} className="grid min-w-0 gap-1">
+        <span>
+          <Inline text={h} />
+        </span>
+        {droppable ? (
+          <DropControl key={h} ctx={drop} ticket={ticket} item={h} />
+        ) : null}
+      </li>
+    ))}
+  </ul>
+);
+
+/** The Apply list, each line in its state, with Drop on an open one of a merged ticket */
+const ApplyList = ({
+  ticket,
+  rows,
+  drop,
+  done,
+  completedAt
+}: {
+  ticket: string;
+  rows: readonly ApplyRow[];
+  drop: DropCtx;
+  done: boolean;
+  completedAt: string | null;
+}) => (
+  <ul className="grid gap-2 text-xs">
+    {rows.map(({ item, label, tone, note }, n) => (
+      <li key={n} className="grid min-w-0 gap-1">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <code>{item.spec}</code>
+          <StatusBadge tone={tone}>{label}</StatusBadge>
+          {note ? <span className="text-muted-foreground">{note}</span> : null}
+        </span>
+        <ApplyExtras
+          ctx={drop}
+          a={item}
+          ticket={ticket}
+          completedAt={completedAt}
+          droppable={done}
+        />
+      </li>
+    ))}
+  </ul>
+);
+
+const GapList = ({ rows }: { rows: readonly GapRow[] }) => (
+  <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs">
+    {rows.map((g) => (
+      <div key={g.id} className="col-span-3 grid grid-cols-subgrid">
+        <dt className="text-muted-foreground">{g.kind}</dt>
+        <dd className="col-span-2 min-w-0">{g.text}</dd>
+      </div>
+    ))}
+  </dl>
+);
 
 const standTone = cva('', {
   variants: {
@@ -133,9 +235,8 @@ const Actions = ({
   state,
   now,
   view,
-  onPress,
-  onDetails
-}: Pick<Props, 'm' | 'state' | 'now' | 'onPress' | 'onDetails'> & {
+  onPress
+}: Pick<Props, 'm' | 'state' | 'now' | 'onPress'> & {
   view: PaneView;
 }) => {
   const row = view.needs
@@ -165,10 +266,6 @@ const Actions = ({
             onSelect: () => onPress({ kind: 'url', url: view.url })
           }
         ]),
-    {
-      label: 'All details',
-      onSelect: () => onDetails(view.id)
-    },
     ...(row?.menu ?? [])
       .filter((i) => i.press.kind === 'snooze')
       .map((i) => ({
@@ -209,9 +306,12 @@ export const TicketPane = ({
   waits,
   onNote,
   onActivity,
-  onDetails
+  onDismiss,
+  onDrop
 }: Props) => {
   const view = paneOf(m, state, ticket, now, waits);
+  const drop = dropCtx(m, state, now, onDrop);
+  const { controls } = state;
   return (
     <DetailPane
       label={`Ticket ${ticket}`}
@@ -232,14 +332,7 @@ export const TicketPane = ({
       }
       title={view.title || ticket}
       actions={
-        <Actions
-          m={m}
-          state={state}
-          now={now}
-          view={view}
-          onPress={onPress}
-          onDetails={onDetails}
-        />
+        <Actions m={m} state={state} now={now} view={view} onPress={onPress} />
       }
       onClose={onClose}
     >
@@ -247,7 +340,57 @@ export const TicketPane = ({
         <>
           <Section title="Where it stands">
             <Stands stands={view.stands} />
+            {view.labels.length ? <Labels labels={view.labels} /> : null}
           </Section>
+          {view.findings.length ? (
+            <Section title="AI review">
+              <FindingsPart
+                findings={view.findings}
+                can={controls.target !== null}
+                dismissing={controls.dismissing}
+                notes={controls.dismissNotes}
+                onDismiss={onDismiss}
+              />
+            </Section>
+          ) : null}
+          {view.gaps.length ? (
+            <Section title="Gaps">
+              <GapList rows={view.gaps} />
+            </Section>
+          ) : null}
+          {view.candidates.length ? (
+            <Section title="Candidates to check">
+              <GapList rows={view.candidates} />
+            </Section>
+          ) : null}
+          {view.handoffs.length ? (
+            <Section title="Hand-offs">
+              <Handoffs
+                ticket={ticket}
+                items={view.handoffs}
+                drop={drop}
+                droppable={state.liveHandoffs.has(ticket)}
+              />
+            </Section>
+          ) : null}
+          {view.apply.length ? (
+            <Section title="Apply list">
+              <ApplyList
+                ticket={ticket}
+                rows={view.apply}
+                drop={drop}
+                done={view.done}
+                completedAt={view.completedAt}
+              />
+            </Section>
+          ) : null}
+          {view.spend ? (
+            <Section title="Spend" aside={view.spend.total}>
+              <p className="text-muted-foreground text-xs">
+                {view.spend.split}
+              </p>
+            </Section>
+          ) : null}
           {view.steps.length ? (
             <Section
               title="Plan"

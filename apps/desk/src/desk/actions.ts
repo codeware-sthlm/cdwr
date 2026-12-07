@@ -19,13 +19,11 @@ import {
   prCommandKey,
   sendCommand
 } from './commands';
-import type { WaitActions } from './components/before';
 import type { GuardActions } from './components/guard';
 import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
 import type { SettingsOptions } from './components/settings';
-import type { SheetActions } from './components/sheets';
-import { CONFIRM_MS, PANE_TITLE, SEARCH_ID } from './constants';
+import { CONFIRM_MS, PANE_TITLE } from './constants';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import {
@@ -34,10 +32,11 @@ import {
   type AgentTab,
   type AgentTarget,
   type Connection,
+  type NoticeFilter,
+  OLD_SHEET_IDS,
   PAGE_TARGET,
   type QueueTab,
   type QueueTarget,
-  type SheetId,
   type SitesTab,
   type SitesTarget,
   type TreeFilter,
@@ -57,7 +56,6 @@ import {
   isFilter,
   queueOf,
   sentryOf,
-  sheetIdOf,
   sitesOf,
   treeFilterOf,
   viewOf,
@@ -73,15 +71,6 @@ import {
 } from './view/controls';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
-import { type Page, pageOf } from './view/nav';
-import {
-  closedRoot,
-  filterTree,
-  finishedInFull,
-  hasGap,
-  hasPosition,
-  treePath
-} from './view/tree';
 
 // This build, and whether it is the web desk the NUC serves rather than the Mac app: that
 // decides which workflow's build main is compared with
@@ -102,13 +91,9 @@ let settingsOpener: (() => void) | null = null; // set by setSettingsOpener()
 /** A second press this soon after the first is a double-click, not a confirmation */
 const DOUBLE_CLICK_MS = 300;
 
-/** What the sheet frame and the header show beyond the state */
+/** What the settings frame and the header show beyond the state */
 export const frame = {
-  /** The sheet last opened: still drawn while it animates out */
-  shownSheet: 'before' as SheetId,
-  /** Whether the open sheet takes focus; false for one opened by the start hash */
-  sheetFocus: true,
-  /** The settings form, open in the same frame; it is no sheet and has no hash */
+  /** The settings form, in a sheet of its own; it has no hash */
   settings: null as SettingsOptions | null,
   /** The settings form is drawn while it animates out */
   settingsShown: false,
@@ -117,15 +102,6 @@ export const frame = {
   /** Refresh was pressed and nothing has changed since */
   refreshing: false
 };
-// The sheet that just closed, whose tile or card takes focus back
-let closedSheet: SheetId | null = null;
-// The page that closed with its sheet, whose sidebar row takes focus back
-let closedPage: Page | null = null;
-// What had focus when the Ticket sheet opened, which takes it back
-let ticketOpener: HTMLElement | null = null;
-// The tree row Show in tree asked for, revealed once the sheet has closed
-let pendingRow: string | null = null;
-
 /** Redraws the page after a change to the state */
 function render(): void {
   frame.refreshing = false;
@@ -134,32 +110,29 @@ function render(): void {
 
 // ---------- View ----------
 
-/** The URL hash that names what is open: a sheet, else the view, else nothing */
+/** The URL hash that names the page on show, its tab and its pane; nothing for the Overview */
 function setHash(): void {
-  const { openSheet, ticket, view, queueTab, queueTicket } = state.ui;
+  const { view, queueTab, queueTicket } = state.ui;
   const { sitesTab, sitesKey, agentTab, agentId } = state.ui;
   const { sentryTicket, guardArea, activityTab, activityTicket } = state.ui;
   const { surface } = PAGE_TARGET[view];
   const hash =
-    openSheet === 'ticket' && ticket
-      ? `ticket/${ticket}`
-      : (openSheet ??
-        (surface === 'queue'
-          ? hashOfQueue({ tab: queueTab, ticket: queueTicket })
-          : surface === 'sites'
-            ? hashOfSites({ tab: sitesTab, key: sitesKey })
-            : surface === 'agent'
-              ? hashOfAgent({ tab: agentTab, id: agentId })
-              : surface === 'sentry'
-                ? hashOfSentry(sentryTicket)
-                : surface === 'guard'
-                  ? hashOfGuard(guardArea)
-                  : surface === 'activity'
-                    ? hashOfActivity({
-                        tab: activityTab,
-                        ticket: activityTicket
-                      })
-                    : hashOfView(view)));
+    surface === 'queue'
+      ? hashOfQueue({ tab: queueTab, ticket: queueTicket })
+      : surface === 'sites'
+        ? hashOfSites({ tab: sitesTab, key: sitesKey })
+        : surface === 'agent'
+          ? hashOfAgent({ tab: agentTab, id: agentId })
+          : surface === 'sentry'
+            ? hashOfSentry(sentryTicket)
+            : surface === 'guard'
+              ? hashOfGuard(guardArea)
+              : surface === 'activity'
+                ? hashOfActivity({
+                    tab: activityTab,
+                    ticket: activityTicket
+                  })
+                : hashOfView(view);
   try {
     window.history.replaceState(
       null,
@@ -188,7 +161,7 @@ const queueTargetOf = (view: View): QueueTarget =>
         };
 
 /**
- * Shows a page: its surface, and its sheet over it when it has one. The new page's title takes
+ * Shows a page. The new page's title takes
  * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
  * row keeps it. The Queue page opens on `queue` when given, else on its default tab; the Sites
  * page on `sites` and the Agent page on `agent` when given, else on their last tab without a pane;
@@ -244,14 +217,10 @@ export function showPage(
     } catch {
       // Storage is unavailable: the view lasts until the page closes
     }
-  const { surface, sheet } = PAGE_TARGET[view];
+  const { surface } = PAGE_TARGET[view];
   // A render is asynchronous: flushed here, the view's title exists before it takes focus
   flushSync(render);
   setHash();
-  if (sheet) {
-    showSheet(sheet, focus !== false);
-    return;
-  }
   if (focus !== true) return;
   // The page's title, else its main region
   const target =
@@ -326,6 +295,18 @@ export function showActivity(
 export function showActivityFor(ticket: string): void {
   state.ui.actFilter = ticket;
   showActivity('activity');
+}
+
+/** Sets the Activity tab's ticket filter, `all` or a ticket id */
+export function setActFilter(ticket: string): void {
+  state.ui.actFilter = ticket;
+  render();
+}
+
+/** Sets the Notices tab's filter */
+export function setNoticeFilter(filter: NoticeFilter): void {
+  state.ui.noticeFilter = filter;
+  render();
 }
 
 /** Whether the viewport holds the table and the pane side by side (Tailwind's xl) */
@@ -454,12 +435,8 @@ export function settingsClosed(): void {
   document.getElementById('settings')?.focus();
 }
 
-/** Opens the settings form in the sheet frame, closing any sheet that is open */
+/** Opens the settings form in its sheet */
 export function openSettings(options: SettingsOptions): void {
-  if (state.ui.openSheet) {
-    state.ui.openSheet = null;
-    setHash();
-  }
   frame.settings = options;
   frame.settingsShown = true;
   frame.settingsForm += 1;
@@ -475,96 +452,13 @@ export function clickSettings(): void {
   settingsOpener?.();
 }
 
-export function showSheet(value: string, focus = true): void {
-  const id = sheetIdOf(value);
-  if (!id) return;
-  if (frame.settings) return;
-  // The Activity and Notices sheets are the Activity page's tabs now
-  if (id === 'activity' || id === 'notices') {
-    // Closed without hideSheet, whose close hands focus back to the sheet's opener after the page took it
-    state.ui.openSheet = null;
-    showActivity(id, null, focus);
-    return;
-  }
-  // The Ticket sheet has nothing to show until a ticket is chosen
-  if (id === 'ticket' && !state.ui.ticket) return;
-  frame.settingsShown = false;
-  closedPage = null;
-  state.ui.openSheet = id;
-  frame.shownSheet = id;
-  frame.sheetFocus = focus;
-  render();
-  setHash();
-}
-
-export function hideSheet(): void {
-  closedSheet = state.ui.openSheet;
-  state.ui.openSheet = null;
-  // A page that is its sheet ends with it: back on the Overview, which the sheet covered
-  const view = state.ui.view;
-  if (closedSheet !== null && PAGE_TARGET[view].sheet === closedSheet) {
-    closedPage = pageOf(view);
-    state.ui.view = 'overview';
-  }
-  render();
-  setHash();
-}
-
-/** Opens the ticket's pane on the Queue page, on the tab on show there, else All open; a sheet that is open closes */
+/** Opens the ticket's pane on the Queue page, on the tab on show there, else All open */
 export function openTicket(id: string, focus = true): void {
   if (frame.settings) return;
-  if (state.ui.openSheet) hideSheet();
   const onQueue = PAGE_TARGET[state.ui.view].surface === 'queue';
   showQueue(onQueue ? state.ui.queueTab : 'all', id, false);
   // Opened from search or another page, focus goes to the ticket, not the Queue heading
   if (focus) document.getElementById(PANE_TITLE)?.focus();
-}
-
-/** Opens the Ticket sheet on a ticket, for the sheets' own links; from inside the sheet it switches ticket and keeps the first opener */
-export function openTicketSheet(id: string, focus = true): void {
-  if (frame.settings) return;
-  const active = document.activeElement;
-  if (state.ui.openSheet !== 'ticket')
-    ticketOpener = focus && active instanceof HTMLElement ? active : null;
-  state.ui.ticket = id;
-  showSheet('ticket', focus);
-}
-
-/** Puts focus back on the tile or card that opened the sheet */
-export function focusOpener(): void {
-  const sheet = closedSheet;
-  closedSheet = null;
-  if (pendingRow !== null) {
-    const ticket = pendingRow;
-    pendingRow = null;
-    revealRow(ticket);
-    return;
-  }
-  // Radix can report the close twice; the second has nothing left to focus
-  if (sheet === null) return;
-  if (closedPage !== null) {
-    // The row that opened the page, else the Overview's title: a phone has no sidebar row
-    const row = document.querySelector<HTMLElement>(
-      `[data-view="${closedPage}"]`
-    );
-    closedPage = null;
-    (row ?? document.getElementById('overview-title'))?.focus();
-    return;
-  }
-  if (sheet === 'ticket') {
-    // The element that opened the ticket (a search result, a tree row), else the search field
-    const opener = ticketOpener?.isConnected
-      ? ticketOpener
-      : document.getElementById(SEARCH_ID);
-    ticketOpener = null;
-    opener?.focus();
-    return;
-  }
-  const el = document.querySelector<HTMLElement>(`[data-w="${sheet}"]`);
-  (el?.matches('button')
-    ? el
-    : el?.querySelector<HTMLElement>('.open')
-  )?.focus();
 }
 
 /** The view kept for this device, when it is Sites (stored as `platform` before the pages); the Overview is the default anyway */
@@ -577,9 +471,10 @@ function rememberedView(): 'sites' | null {
   }
 }
 
-/** Opens what the URL hash names at start: a view or a sheet, without taking focus; with none, the view kept last */
+/** Opens what the URL hash names at start, an old sheet hash through the route that took its place, without taking focus; with none, the view kept last */
 export function openStartHash(): void {
-  const startHash = (window.location.hash || '').slice(1);
+  const raw = (window.location.hash || '').slice(1);
+  const startHash = OLD_SHEET_IDS.get(raw) ?? raw;
   const queue = queueOf(startHash);
   const sites = sitesOf(startHash);
   const agent = agentOf(startHash);
@@ -595,10 +490,10 @@ export function openStartHash(): void {
   else if (activity) showActivity(activity.tab, activity.ticket, false);
   else if (view) showPage(view, false);
   else {
-    const raw = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
-    const ticket = isTicketId(raw) ? raw : canonicalId(raw);
+    // The old Ticket sheet's `ticket/<COD-n>` opens the ticket's pane
+    const id = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
+    const ticket = isTicketId(id) ? id : canonicalId(id);
     if (ticket) showQueue('all', ticket, false);
-    else if (sheetIdOf(startHash)) showSheet(startHash, false);
     else if (rememberedView()) showPage('sites', false);
   }
 }
@@ -626,62 +521,6 @@ function copyText(text: string, shown: HTMLElement): void {
 
 function copyRow(raw: HTMLElement): void {
   copyText(raw.textContent ?? '', raw);
-}
-
-/** Scrolls to a tree row and focuses it, marked until it loses focus so a plain click on a row draws no outline */
-function revealRow(ticket: string): void {
-  const row = document.getElementById(`tree-row-${ticket}`);
-  if (!row) return;
-  row.dataset.shown = '';
-  row.addEventListener('blur', () => delete row.dataset.shown, { once: true });
-  row.scrollIntoView({
-    behavior: reducedMotion() ? 'auto' : 'smooth',
-    block: 'center'
-  });
-  row.focus({ preventScroll: true });
-}
-
-/** Closes the sheet and shows the ticket's row in the tree: its ancestors open, the root past the filters, the row in view and focused */
-function showInTree(ticket: string): void {
-  const tree = modelAt(new Date()).tree;
-  const path = treePath(tree, ticket);
-  if (!path) return;
-  // Open the closed ancestors, in one write; one open by default is left to its default
-  let level = tree;
-  const opened: Record<string, boolean> = {};
-  for (const id of path.slice(0, -1)) {
-    const node = level.find((n) => n.ticket === id);
-    if (!node) break;
-    if (!(state.ui.treeOpen[id] ?? !finishedInFull(node))) opened[id] = true;
-    level = node.children;
-  }
-  if (Object.keys(opened).length) {
-    state.ui.treeOpen = { ...state.ui.treeOpen, ...opened };
-    try {
-      localStorage.setItem(TREE_OPEN_KEY, JSON.stringify(state.ui.treeOpen));
-    } catch {
-      // Storage is unavailable: the choice lasts until the page closes
-    }
-  }
-  // Turn off only the filters that hide the root
-  const root = tree.find((r) => r.ticket === path[0]);
-  const f = state.ui.tree;
-  if (root && !filterTree([root], f).length)
-    setTreeFilter({
-      closed: f.closed || closedRoot(root),
-      gaps: f.gaps && hasGap(root),
-      unqueued: f.unqueued && !hasPosition(root)
-    });
-  if (state.ui.openSheet) {
-    // The sheet's close hands focus to the row instead of the card that opened it, and after
-    // its scroll lock has let go, so the scroll holds
-    pendingRow = ticket;
-    hideSheet();
-    showPage('tree', false);
-    return;
-  }
-  showPage('tree', false);
-  revealRow(ticket);
 }
 
 /** The controls as the model sees them now; null when the desk cannot send */
@@ -764,7 +603,7 @@ function showProblem(id: string): void {
 /** What the controls and health checks on the Agent page do */
 export const healthActions: HealthActions = {
   problem: showProblem,
-  sheet: (id) => showSheet(id),
+  tab: (tab) => showAgent(tab),
   pause: pauseQueue,
   run: runNow,
   step: stepDraft,
@@ -919,7 +758,7 @@ export function clickSnooze(
 }
 
 /** A Label click: the first asks to confirm, a deliberate second one sends */
-function clickLabel(ticket: string): void {
+export function clickLabel(ticket: string): void {
   const c = state.controls;
   if (!labeller || c.labelling.has(ticket)) return;
   const asked = c.labelConfirm.get(ticket);
@@ -963,7 +802,7 @@ function clickLabel(ticket: string): void {
 }
 
 /** A Copilot review or Merge click: a merge asks to confirm first */
-function clickPr(
+export function clickPr(
   ticket: string,
   kind: PrCommandKind,
   host: string,
@@ -996,47 +835,11 @@ function clickPr(
   sendPr(ticket, kind, host, pr);
 }
 
-/** What the Waiting on you sheet's buttons do */
-const waitActions: WaitActions = {
-  snooze: (r) => clickSnooze(r.id, { kind: r.kind, eventAt: r.gateAt }),
-  wake: (ticket) => clickSnooze(ticket, null),
-  label: clickLabel,
-  pr: clickPr,
-  copy: copyText,
-  showInTree
-};
-
-/** Opens or closes the fold of snoozed rows, on the card and in its sheet alike */
+/** Opens or closes the Needs you tab's fold of snoozed rows */
 export function setSnoozedOpen(open: boolean): void {
   state.ui.snoozedOpen = open;
   render();
 }
-
-/** What the sheets' controls do */
-export const sheetActions: SheetActions = {
-  wait: waitActions,
-  onTicket: (id) => openTicketSheet(id),
-  onDismiss: dismissFinding,
-  onDrop: dropItem,
-  onSnoozedOpen: setSnoozedOpen,
-  onActFilter: (ticket) => {
-    state.ui.actFilter = ticket;
-    render();
-  },
-  onNoticeFilter: (filter) => {
-    state.ui.noticeFilter = filter;
-    render();
-  },
-  onFilter: (filter) => {
-    state.ui.filter = filter;
-    try {
-      localStorage.setItem('aq-filter', state.ui.filter);
-    } catch {
-      // Storage is unavailable: the filter lasts until the page closes
-    }
-    render();
-  }
-};
 
 const TREE_OPEN_KEY = 'aq-tree-open';
 

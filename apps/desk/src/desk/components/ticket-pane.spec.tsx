@@ -9,8 +9,17 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
+import type { ApplyItem } from '../parsers';
 import type { DeskState } from '../state';
-import { NOW, ticketDesk, waitsOf } from '../view/fixtures';
+import {
+  NOW,
+  issue,
+  reviewRecord,
+  runs,
+  ticketDesk,
+  view,
+  waitsOf
+} from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
 import { TicketPane } from './ticket-pane';
@@ -66,7 +75,8 @@ const mount = (s: DeskState = desk(), ticket = 'COD-3') => {
     onPress: vi.fn(),
     onNote: vi.fn(),
     onActivity: vi.fn(),
-    onDetails: vi.fn()
+    onDismiss: vi.fn(),
+    onDrop: vi.fn()
   };
   const utils = render(
     <TicketPane
@@ -173,7 +183,7 @@ describe('TicketPane', () => {
   });
 
   it('offers the button that settles the ticket, and the rest in a menu', () => {
-    const { onPress, onDetails } = mount();
+    const { onPress } = mount();
     const pane = screen.getByRole('complementary');
     fireEvent.click(within(pane).getByRole('button', { name: 'Merge' }));
     expect(onPress).toHaveBeenCalledWith(
@@ -189,17 +199,182 @@ describe('TicketPane', () => {
     );
     const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
     expect(items).toEqual(
-      expect.arrayContaining([
-        'Open PR #7',
-        'Open in Linear',
-        'All details',
-        'Snooze'
-      ])
+      expect.arrayContaining(['Open PR #7', 'Open in Linear', 'Snooze'])
     );
+    expect(items).not.toContain('All details');
     // Snooze comes last, below a rule
     expect(items.at(-1)).toBe('Snooze');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'All details' }));
-    expect(onDetails).toHaveBeenCalledWith('COD-3');
+  });
+
+  it('shows the Linear labels, the gaps and the spend of the ticket', () => {
+    mount();
+    expect(screen.getByLabelText('Labels').textContent).toBe('review');
+    const gaps = screen.getByText('Gaps').closest('[data-slot="card"]');
+    expect(gaps?.textContent).toContain('PR is stale. rebase it.');
+    const spend = screen.getByText('Spend').closest('[data-slot="card"]');
+    expect(spend?.textContent).toContain('$6.00');
+    expect(spend?.textContent).toContain('implementing');
+  });
+
+  it('lists the candidates to check apart from the gaps', () => {
+    const s = desk();
+    s.data.runs = runs(
+      view({
+        audit: [
+          {
+            id: 'g2',
+            ticket: 'COD-3',
+            kind: 'untouched',
+            what: 'COD-3 has not moved',
+            fix: 'Check it',
+            candidate: true
+          }
+        ]
+      })
+    );
+    mount(s);
+    const card = screen
+      .getByText('Candidates to check')
+      .closest('[data-slot="card"]');
+    expect(card?.textContent).toContain('COD-3 has not moved. Check it.');
+    expect(screen.queryByText('Gaps')).toBeNull();
+  });
+
+  describe('AI review', () => {
+    const reviewed = (): DeskState => {
+      const s = desk();
+      s.data.reviews = reviewRecord();
+      return s;
+    };
+
+    it('lists the open findings of the ticket', () => {
+      mount(reviewed());
+      const card = screen.getByText('AI review').closest('[data-slot="card"]');
+      expect(card?.textContent).toContain('AI · thin plan');
+      expect(card?.textContent).toContain('Add steps');
+    });
+
+    it('dismisses with the finding id and the note', () => {
+      const { onDismiss } = mount(reviewed());
+      fireEvent.change(
+        screen.getByLabelText('Note for dismissing thin-plan:COD-3:1b2c3d4e'),
+        { target: { value: 'not a problem' } }
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(onDismiss).toHaveBeenCalledWith(
+        'thin-plan:COD-3:1b2c3d4e',
+        'not a problem'
+      );
+    });
+
+    it('dismisses without a note, and has no button without the controls', () => {
+      const { onDismiss } = mount(reviewed());
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(onDismiss).toHaveBeenCalledWith('thin-plan:COD-3:1b2c3d4e', '');
+      cleanup();
+      const s = reviewed();
+      s.controls.target = null;
+      mount(s);
+      expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+    });
+
+    it('leaves the card out without findings', () => {
+      mount();
+      expect(screen.queryByText('AI review')).toBeNull();
+    });
+  });
+
+  describe('Hand-offs and the Apply list', () => {
+    const REFUSED = 'agent-deploy · refused: no self-deploy within 3 hours';
+    const apply = (text: string, over: Partial<ApplyItem> = {}): ApplyItem => {
+      const spec = text.split(' · ')[0];
+      const tokens = spec.split(' ');
+      return {
+        text,
+        spec,
+        kind: tokens[0],
+        args: tokens.slice(1),
+        afterDeploy: false,
+        checked: false,
+        dropped: false,
+        outcome: null,
+        ...over
+      };
+    };
+
+    /** COD-5 with a hand-off and an apply list, Done or not, the controls on */
+    const merged = (done = true): DeskState => {
+      const s = desk();
+      s.data.closed = [
+        ...(s.data.closed ?? []),
+        issue('COD-5', {
+          status: done ? 'Done' : 'In Review',
+          statusType: done ? 'completed' : 'started',
+          completedAt: done ? '2026-10-28T10:00:00' : null
+        })
+      ];
+      s.liveHandoffs.set('COD-5', ['check it']);
+      s.liveApply.set('COD-5', [
+        apply(REFUSED, { outcome: 'refused: no self-deploy within 3 hours' }),
+        apply('restart cdwr-cms'),
+        apply('restart cdwr-web', { checked: true }),
+        apply('restart cdwr-old', { dropped: true })
+      ]);
+      return s;
+    };
+
+    it('shows each apply line in its state', () => {
+      mount(merged(), 'COD-5');
+      const card = screen
+        .getByText('Apply list')
+        .closest('[data-slot="card"]') as HTMLElement;
+      const rows = [...card.querySelectorAll('li')].map(
+        (li) => li.textContent ?? ''
+      );
+      expect(rows.some((r) => r.startsWith('agent-deployrefused'))).toBe(true);
+      expect(rows).toContain('restart cdwr-cmspending');
+      expect(rows).toContain('restart cdwr-webapplied');
+      expect(rows).toContain('restart cdwr-olddropped');
+      expect(card.textContent).toContain(
+        'Refused items are never retried: drop it, or do it by hand: cdwr agent deploy --host agent-host'
+      );
+    });
+
+    it('drops an open apply line with the reason', () => {
+      const { onDrop } = mount(merged(), 'COD-5');
+      // The pending line is still applied from the merge snapshot: only the refused one drops
+      expect(document.querySelectorAll('[data-drop]')).toHaveLength(2);
+      fireEvent.change(
+        screen.getByLabelText(`Reason for dropping ${REFUSED}`),
+        { target: { value: ' done by hand ' } }
+      );
+      fireEvent.click(screen.getByRole('button', { name: `Drop ${REFUSED}` }));
+      expect(onDrop).toHaveBeenCalledWith('COD-5', REFUSED, ' done by hand ');
+    });
+
+    it('drops a hand-off without a reason', () => {
+      const { onDrop } = mount(merged(), 'COD-5');
+      const card = screen
+        .getByText('Hand-offs')
+        .closest('[data-slot="card"]') as HTMLElement;
+      expect(card.textContent).toContain('check it');
+      fireEvent.click(
+        within(card).getByRole('button', { name: 'Drop check it' })
+      );
+      expect(onDrop).toHaveBeenCalledWith('COD-5', 'check it', '');
+    });
+
+    it('offers no Drop on a ticket that is not Done, or without the controls', () => {
+      mount(merged(false), 'COD-5');
+      expect(
+        screen.queryByRole('button', { name: `Drop ${REFUSED}` })
+      ).toBeNull();
+      cleanup();
+      const s = merged();
+      s.controls.target = null;
+      mount(s, 'COD-5');
+      expect(document.querySelectorAll('[data-drop]')).toHaveLength(0);
+    });
   });
 
   it('has no button of its own for a ticket nothing waits on', () => {

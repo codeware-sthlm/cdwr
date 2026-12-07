@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { model } from '../model';
+import type { ApplyItem } from '../parsers';
 
-import { NOW, filled, ticketDesk, waitsOf } from './fixtures';
+import {
+  NOW,
+  filled,
+  issue,
+  reviewRecord,
+  ticketDesk,
+  waitsOf
+} from './fixtures';
 import { NOTE_CHARS, paneOf, trimNote } from './pane';
 
 const pane = (id: string, s = ticketDesk()) =>
@@ -45,9 +53,10 @@ describe('paneOf', () => {
     expect(stand('COD-1', 'Waits on')?.value).toBe('the agent · next, ready');
   });
 
-  it('lists the gap and the snooze, and no blockers as none', () => {
-    expect(stand('COD-3', 'Gap')?.value).toContain('stale');
+  it('lists the snooze, the priority and when Linear last changed it, and no blockers as none', () => {
     expect(stand('COD-3', 'Snoozed')?.value).toContain('on review');
+    expect(stand('COD-3', 'Priority')?.value).toBe('Medium');
+    expect(stand('COD-3', 'Updated')?.value).toContain('28 days ago');
     expect(stand('COD-3', 'Blockers')).toEqual({
       label: 'Blockers',
       value: 'none',
@@ -108,6 +117,82 @@ describe('paneOf', () => {
     });
     s.agentNotes.set('COD-3', null);
     expect(pane('COD-3', s)).toMatchObject({ note: null, noteRead: true });
+  });
+
+  it('carries the labels, the gap, the spend and no review, hand-offs or apply list', () => {
+    expect(pane('COD-3')).toMatchObject({
+      labels: ['review'],
+      gaps: [{ id: 'g1', kind: 'stale', text: 'PR is stale. rebase it.' }],
+      candidates: [],
+      findings: [],
+      handoffs: [],
+      apply: [],
+      done: false,
+      spend: { total: '$6.00' }
+    });
+    expect(pane('COD-3').spend?.split).toContain('implementing');
+  });
+
+  it('carries the open findings of the review, and not a dismissed one', () => {
+    const s = ticketDesk();
+    s.data.reviews = reviewRecord();
+    expect(pane('COD-3', s).findings.map((f) => f.id)).toEqual([
+      'thin-plan:COD-3:1b2c3d4e'
+    ]);
+    s.data.dismissals = [
+      {
+        finding_id: 'thin-plan:COD-3:1b2c3d4e',
+        at: NOW.toISOString(),
+        actor: 'desk',
+        note: null
+      }
+    ];
+    expect(pane('COD-3', s).findings).toEqual([]);
+  });
+
+  it('carries the hand-offs, and the apply list in its states', () => {
+    const s = ticketDesk();
+    s.data.closed = [
+      ...(s.data.closed ?? []),
+      issue('COD-5', {
+        status: 'Done',
+        statusType: 'completed',
+        completedAt: '2026-10-28T10:00:00'
+      })
+    ];
+    const item = (spec: string, over: Partial<ApplyItem> = {}): ApplyItem => ({
+      text: spec,
+      spec,
+      kind: spec.split(' ')[0],
+      args: spec.split(' ').slice(1),
+      afterDeploy: false,
+      checked: false,
+      dropped: false,
+      outcome: null,
+      ...over
+    });
+    s.liveApply.set('COD-5', [
+      item('restart a', { checked: true, outcome: 'applied 07:12Z' }),
+      item('restart b', { dropped: true }),
+      item('restart c', { outcome: 'refused: no token' }),
+      item('restart d', { afterDeploy: true }),
+      item('restart e')
+    ]);
+    const p = pane('COD-5', s);
+    expect(p).toMatchObject({
+      handoffs: ['check it'],
+      done: true,
+      completedAt: '2026-10-28T10:00:00'
+    });
+    expect(p.apply.map(({ label, tone, note }) => [label, tone, note])).toEqual(
+      [
+        ['applied', 'ok', 'applied 07:12Z'],
+        ['dropped', 'muted', null],
+        ['refused', 'bad', 'no token'],
+        ['waiting for deploy', 'muted', null],
+        ['pending', 'warn', null]
+      ]
+    );
   });
 
   it('holds only the id for a ticket the desk does not know', () => {

@@ -143,6 +143,11 @@ describe('FindingsPart', () => {
     expect(t).toContain('no push in 9 days');
   });
 
+  it('colours the badge by severity', () => {
+    const badge = part().c.querySelector('[data-slot="badge"]');
+    expect(badge?.className).toContain('text-warn-text');
+  });
+
   it('dismisses with the finding id and the note', () => {
     const { c, onDismiss } = part();
     fireEvent.change(c.querySelector('input') as HTMLElement, {

@@ -15,7 +15,7 @@ import {
 
 // What a Needs you row's button and menu say and do, from the same state the Waiting on you sheet's buttons read. Pure.
 
-/** What a press does: send the PR's merge or Copilot request, snooze or label the ticket, open a URL in a new tab, or open the ticket's sheet */
+/** What a press does: send the PR's merge or Copilot request, snooze, wake or label the ticket, open a URL in a new tab, or open the ticket's sheet */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'copilot'; ticket: string; host: string; pr: number }
@@ -24,6 +24,7 @@ export type Press =
       ticket: string;
       snooze: { kind: string; eventAt: string | null };
     }
+  | { kind: 'wake'; ticket: string }
   | { kind: 'label'; ticket: string }
   | { kind: 'url'; url: string }
   | { kind: 'ticket'; ticket: string };
