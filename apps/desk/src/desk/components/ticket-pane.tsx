@@ -6,10 +6,15 @@ import {
   CardHeader,
   CardTitle
 } from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@codeware/shared/ui/shadcn/components/collapsible';
 import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
-import { Check } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Check, ChevronRight } from 'lucide-react';
+import { Fragment, type ReactNode, useState } from 'react';
 
 import { dayTime } from '../format';
 import type { Model } from '../model';
@@ -19,7 +24,10 @@ import { type Press, rowButtons } from '../view/needs-buttons';
 import {
   type ApplyRow,
   type GapRow,
+  type HistoryRow,
   type PaneView,
+  type RelativeRow,
+  type Relatives,
   type Stand,
   paneOf
 } from '../view/pane';
@@ -169,28 +177,164 @@ const mark = cva(
   }
 );
 
+/**
+ * A card of the pane; a `collapsible` one folds from a chevron on its title and starts open.
+ * A folded card stays mounted, so what is typed in it survives; `footer` stays visible.
+ */
 export const Section = ({
   title,
   aside,
+  collapsible = false,
+  footer,
   children
 }: {
   title: string;
   aside?: string;
+  collapsible?: boolean;
+  footer?: ReactNode;
   children: ReactNode;
+}) => {
+  const [open, setOpen] = useState(true);
+  const shown = !collapsible || open;
+  return (
+    <Collapsible open={shown} onOpenChange={setOpen}>
+      <Card className="ring-border gap-2 py-3">
+        <CardHeader className="flex items-center gap-2 px-4">
+          {collapsible ? (
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground -mx-2 h-auto px-2 py-0 text-xs font-semibold"
+              >
+                <ChevronRight
+                  className={cn('transition-transform', open && 'rotate-90')}
+                />
+                {title}
+              </Button>
+            </CollapsibleTrigger>
+          ) : (
+            <CardTitle className="text-muted-foreground text-xs font-semibold">
+              {title}
+            </CardTitle>
+          )}
+          {aside ? (
+            <span className="text-muted-foreground ml-auto font-mono text-xs">
+              {aside}
+            </span>
+          ) : null}
+        </CardHeader>
+        {/* Mounted while folded, so `hidden` is ours to set */}
+        <CollapsibleContent forceMount hidden={!shown}>
+          <CardContent className="px-4 text-sm">{children}</CardContent>
+        </CollapsibleContent>
+        {footer ? <CardContent className="px-4">{footer}</CardContent> : null}
+      </Card>
+    </Collapsible>
+  );
+};
+
+/** One ticket next to this one: a button that opens its pane */
+const RelativeLine = ({
+  row,
+  onPress
+}: {
+  row: RelativeRow;
+  onPress: (press: Press) => void;
 }) => (
-  <Card className="ring-border gap-2 py-3">
-    <CardHeader className="flex items-center gap-2 px-4">
-      <CardTitle className="text-muted-foreground text-xs font-semibold">
-        {title}
-      </CardTitle>
-      {aside ? (
-        <span className="text-muted-foreground ml-auto font-mono text-xs">
-          {aside}
-        </span>
+  <li>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="-mx-2 h-auto w-full justify-start gap-2 px-2 py-1 text-left text-xs font-normal"
+      onClick={() => onPress({ kind: 'ticket', ticket: row.id })}
+    >
+      <span className="font-mono">{row.id}</span>
+      <span className="min-w-0 flex-1 truncate">{row.title}</span>
+      {row.state ? (
+        <StatusBadge tone={row.state.tone}>{row.state.label}</StatusBadge>
       ) : null}
-    </CardHeader>
-    <CardContent className="px-4 text-sm">{children}</CardContent>
-  </Card>
+    </Button>
+  </li>
+);
+
+/** The parent, then the sub-issues or the siblings, each opening its own pane */
+const RelativeList = ({
+  relatives,
+  onPress
+}: {
+  relatives: Relatives;
+  onPress: (press: Press) => void;
+}) => {
+  const groups: [string, readonly RelativeRow[]][] = [
+    ['Parent', relatives.parent ? [relatives.parent] : []],
+    ['Sub-issues', relatives.children],
+    ['Siblings', relatives.siblings]
+  ];
+  return (
+    <div className="grid gap-2">
+      {groups
+        .filter(([, rows]) => rows.length)
+        .map(([label, rows]) => (
+          <div key={label} className="grid gap-1">
+            <span className="text-muted-foreground text-xs">{label}</span>
+            <ul className="grid" aria-label={label}>
+              {rows.map((r) => (
+                <RelativeLine key={r.id} row={r} onPress={onPress} />
+              ))}
+            </ul>
+          </div>
+        ))}
+      {relatives.truncated ? (
+        <p className="text-muted-foreground text-xs">
+          The scheduler listed only part of the{' '}
+          {relatives.parent ? 'siblings' : 'sub-issues'}.
+        </p>
+      ) : null}
+    </div>
+  );
+};
+
+/** The newest events, newest first, each with its time and where it came from */
+const HistoryList = ({
+  rows,
+  now
+}: {
+  rows: readonly HistoryRow[];
+  now: Date;
+}) => (
+  <ol className="grid gap-1.5 text-xs" aria-label="History">
+    {rows.map((h, n) => (
+      <li key={n} className="flex min-w-0 items-baseline gap-2">
+        <span className="text-muted-foreground flex-none font-mono">
+          {dayTime(h.at, now.getTime())}
+        </span>
+        <span className="min-w-0 flex-1">{h.text}</span>
+        <span className="text-muted-foreground flex-none">{h.source}</span>
+      </li>
+    ))}
+  </ol>
+);
+
+/** The link to the Activity page filtered on the ticket */
+const ActivityLink = ({
+  ticket,
+  onActivity
+}: {
+  ticket: string;
+  onActivity: (ticket: string) => void;
+}) => (
+  <Button
+    type="button"
+    variant="link"
+    size="sm"
+    className="text-muted-foreground h-auto p-0 text-xs"
+    onClick={() => onActivity(ticket)}
+  >
+    Activity for this ticket →
+  </Button>
 );
 
 const Stands = ({ stands }: { stands: readonly Stand[] }) => (
@@ -337,13 +481,19 @@ export const TicketPane = ({
       onClose={onClose}
     >
       {view.known ? (
-        <>
+        // Keyed by the ticket, so another ticket's pane starts with every card open
+        <Fragment key={ticket}>
           <Section title="Where it stands">
             <Stands stands={view.stands} />
             {view.labels.length ? <Labels labels={view.labels} /> : null}
           </Section>
+          {view.relatives ? (
+            <Section title="Relatives" collapsible>
+              <RelativeList relatives={view.relatives} onPress={onPress} />
+            </Section>
+          ) : null}
           {view.findings.length ? (
-            <Section title="AI review">
+            <Section title="AI review" collapsible>
               <FindingsPart
                 findings={view.findings}
                 can={controls.target !== null}
@@ -385,7 +535,7 @@ export const TicketPane = ({
             </Section>
           ) : null}
           {view.spend ? (
-            <Section title="Spend" aside={view.spend.total}>
+            <Section title="Spend" aside={view.spend.total} collapsible>
               <p className="text-muted-foreground text-xs">
                 {view.spend.split}
               </p>
@@ -426,17 +576,20 @@ export const TicketPane = ({
                 Retry
               </Button>
             ) : null}
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className="text-muted-foreground h-auto p-0 text-xs"
-              onClick={() => onActivity(ticket)}
-            >
-              Activity for this ticket →
-            </Button>
+            {view.history.length ? null : (
+              <ActivityLink ticket={ticket} onActivity={onActivity} />
+            )}
           </Section>
-        </>
+          {view.history.length ? (
+            <Section
+              title="History"
+              collapsible
+              footer={<ActivityLink ticket={ticket} onActivity={onActivity} />}
+            >
+              <HistoryList rows={view.history} now={now} />
+            </Section>
+          ) : null}
+        </Fragment>
       ) : (
         <Section title="Where it stands">
           <p className="text-muted-foreground text-xs">
