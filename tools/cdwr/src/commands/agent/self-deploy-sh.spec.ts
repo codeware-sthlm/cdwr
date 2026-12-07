@@ -1430,6 +1430,31 @@ describe.skipIf(!hasBash || !hasGnuDate)(
         });
       });
 
+      it('sends the desk back once after a deploy by hand, with the desk tag current', () => {
+        deskRuns(DESK);
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        const sent = records().length;
+        // `cdwr agent deploy` uploads compose.yaml after the kept record, and records deploy.json
+        // without the desk
+        const changed = Math.floor(
+          statSync(path('compose.yaml')).mtimeMs / 1000
+        );
+        writeFileSync(
+          path('self-deploy.json'),
+          JSON.stringify({ ...selfState(), recordKept: changed - 10 })
+        );
+        tick({ SELF_DEPLOY_NOW: String(at + 300) });
+        expect(deskLog()).toHaveLength(2);
+        expect(records()).toHaveLength(sent + 1);
+        expect(records().at(-1)).toMatchObject({
+          by: 'mac',
+          at: iso(changed),
+          desk: { tag: DESK_TAG, phase: 'ok' }
+        });
+        tick({ SELF_DEPLOY_NOW: String(at + 600) });
+        expect(records()).toHaveLength(sent + 1);
+      });
+
       it('keeps the desk for the end of a read stall, sending nothing meanwhile', () => {
         writeFileSync(
           path('self-deploy.json'),
