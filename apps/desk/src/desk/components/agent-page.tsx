@@ -15,6 +15,7 @@ import {
 } from '@codeware/shared/ui/shadcn/components/table';
 import {
   Tabs,
+  TabsContent,
   TabsList,
   TabsTrigger
 } from '@codeware/shared/ui/shadcn/components/tabs';
@@ -430,15 +431,18 @@ export const AgentPage = ({
                 ))}
               </TabsList>
             </div>
+            {/* The selected body is the tab's panel, so its trigger's aria-controls names it */}
+            <TabsContent value={tab} className="flex min-w-0 flex-col gap-3">
+              <TabBody
+                tab={tab}
+                m={m}
+                state={state}
+                now={now}
+                onSelect={onSelect}
+                actions={actions}
+              />
+            </TabsContent>
           </Tabs>
-          <TabBody
-            tab={tab}
-            m={m}
-            state={state}
-            now={now}
-            onSelect={onSelect}
-            actions={actions}
-          />
         </div>
         {selected ? pane : null}
       </div>
