@@ -133,7 +133,7 @@ image is built and self-deployed too; that is harmless. A failed run is retried 
 
 ### GitHub reads and the read-only token
 
-The host reads GitHub's REST API: `self-deploy.sh` the image builds on main, `nuc-sync.sh` main's
+The host reads GitHub's REST API: `self-deploy.sh` the agent and desk image builds on main, `nuc-sync.sh` main's
 head and the newest commit under `nuc/`, `nuc-apply` the compare and contents calls. Anonymous,
 those draw on GitHub's 60 calls an hour per public IP, and the NUC shares its IP with the Mac, so
 anything anonymous on the Mac eats into it. On 2026-11-22 that stalled the self-deploy for four
@@ -152,13 +152,13 @@ Calls an hour, at the 5-minute ticks:
 
 | Reader                              | Calls an hour                                     | Signed with                      |
 | ----------------------------------- | ------------------------------------------------- | -------------------------------- |
-| `self-deploy.sh`                    | 12, up to 24 while checking a deploy that differs | the host token                   |
+| `self-deploy.sh`                    | 24, up to 36 while checking a deploy that differs | the host token                   |
 | `nuc-sync.sh`                       | 24                                                | the host token                   |
 | `nuc-apply`                         | 2 per run, only after a merge that changed `nuc/` | the host token                   |
 | the platform step, in the container | 2 a collection, every 5–10 minutes: 12–24         | a read-only App token (`run.sh`) |
 
-Anonymous, the host and the platform step alone make 48–72 calls an hour of the IP's 60, before
-the Mac makes any. With the token the host's 36 count against the token, and the platform step's
+Anonymous, the host and the platform step alone make 60–84 calls an hour of the IP's 60, before
+the Mac makes any. With the token the host's 48 count against the token, and the platform step's
 against the App's installation, so the IP's 60 are left to the Mac.
 
 A read that fails is logged each tick and tried again on the next. When GitHub says it is rate
@@ -172,7 +172,8 @@ until HH:MMZ`, and says so when the read was anonymous or the token was refused.
   take is sent again next tick. The bookkeeping is `readFailingSince` and `readNoticed` in
   `/opt/cdwr-agent/self-deploy.json`. While main cannot be read, a deploy being checked keeps its
   verdict open instead of rolling back at the deadline. A read that works but finds no green build
-  in the newest 20 runs is only logged: a failed image build is not a GitHub read failure.
+  in the newest 20 runs is only logged: a failed image build is not a GitHub read failure. The
+  desk's read (`desk-image.yml`) is only logged when it fails, and never counts toward the stall.
 - `nuc-sync.sh`: one notice once the failed reads have lasted 30 minutes (the self-deploy has
   already told a rate limit), kept in `/opt/cdwr-agent/nuc-sync-read.json`. It never touches
   `nuc-apply.json`. A rate-limited `nuc-apply` exits 75, and `nuc-sync` tries the same commit

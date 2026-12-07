@@ -1,7 +1,8 @@
 name: Desk image
 
 # The CDWR Desk as a static site, served on the tailnet by the NUC (apps/agent-host/compose.yaml,
-# the `desk` service). Built on main whenever the desk changes; `cdwr agent deploy` pulls it.
+# the `desk` service). Built on main whenever the desk changes; the NUC's self-deploy
+# (apps/agent-host/nuc/self-deploy.sh) moves the desk to the newest green build's sha-<7> tag.
 
 on:
   push:
