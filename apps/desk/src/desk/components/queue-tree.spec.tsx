@@ -253,7 +253,7 @@ describe('QueueTree', () => {
     const g = (kind: string) =>
       c.querySelector(`[data-gap="${kind}"]`) as HTMLElement;
     expect(g('stale').getAttribute('title')).toBe(
-      'The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it'
+      'The scheduler clears it on its next run; if it stays, remove it'
     );
     expect(g('untouched').hasAttribute('title')).toBe(false);
     expect(text(g('stale'))).toBe('stale');

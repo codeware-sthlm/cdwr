@@ -340,8 +340,16 @@ query {
       }
       state { type }
       labels(first: 20) { nodes { name } }
+      # A blocker's children and agent comments tell whether it was ever agent work (watch.jq `agent_work`)
       inverseRelations(first: 20) {
-        nodes { type issue { identifier completedAt state { type } labels(first: 20) { nodes { name } } } }
+        nodes {
+          type
+          issue {
+            identifier completedAt state { type } labels(first: 20) { nodes { name } }
+            children(first: 1) { nodes { id } }
+            agentComments: comments(first: 1, filter: { body: { startsWith: "**Agent" } }) { nodes { body } }
+          }
+        }
         pageInfo { hasNextPage }
       }
     }
@@ -488,7 +496,14 @@ query($after: String) {
       labels(first: 20) { nodes { name } }
       comments(first: 25, orderBy: createdAt) { nodes { body createdAt user { id app } } }
       inverseRelations(first: 20) {
-        nodes { type issue { identifier completedAt state { type } labels(first: 20) { nodes { name } } } }
+        nodes {
+          type
+          issue {
+            identifier completedAt state { type } labels(first: 20) { nodes { name } }
+            children(first: 1) { nodes { id } }
+            agentComments: comments(first: 1, filter: { body: { startsWith: "**Agent" } }) { nodes { body } }
+          }
+        }
         pageInfo { hasNextPage }
       }
     }

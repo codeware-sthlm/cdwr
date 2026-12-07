@@ -175,7 +175,7 @@ export const gap = (
   ticket,
   kind,
   what: `${ticket} is ${kind}`,
-  fix: 'The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it',
+  fix: 'The scheduler clears it on its next run; if it stays, remove it',
   ...over
 });
 

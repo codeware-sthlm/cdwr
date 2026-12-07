@@ -188,7 +188,7 @@ describe('gaps on the waiting rows', () => {
       'COD-802'
     ]);
     expect(cleanup.gap?.fix).toBe(
-      'The scheduler clears it on its next run; if it stays, keep it while an open issue it blocks has no agent label, else remove it'
+      'The scheduler clears it on its next run; if it stays, remove it'
     );
     // Each gap row counts, the cleanup row once
     expect(
