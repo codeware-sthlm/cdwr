@@ -216,6 +216,51 @@ describe('deploy-gate.sh', () => {
       });
     });
 
+    it("keeps the desk's own deploy, with only its known fields", () => {
+      const result = run(
+        ['record'],
+        JSON.stringify({
+          tag: 'sha-abc1234',
+          phase: 'ok',
+          desk: {
+            tag: 'sha-1111111',
+            previous: 'sha-2222222',
+            at: '2026-01-01T00:00:00Z',
+            phase: 'rolled-back',
+            reason: 'no answer',
+            failed: 5,
+            skip: ['sha-3333333']
+          }
+        })
+      );
+      expect(result.status).toBe(0);
+      expect(read()).toMatchObject({
+        tag: 'sha-abc1234',
+        desk: {
+          tag: 'sha-1111111',
+          previous: 'sha-2222222',
+          at: '2026-01-01T00:00:00Z',
+          phase: 'rolled-back',
+          reason: 'no answer',
+          failed: null
+        }
+      });
+      expect(Object.keys((read() as { desk: object }).desk).sort()).toEqual([
+        'at',
+        'failed',
+        'phase',
+        'previous',
+        'reason',
+        'tag'
+      ]);
+    });
+
+    it.each(['null', '"x"', '[]'])('leaves out a desk that is %s', (desk) => {
+      const result = run(['record'], `{"tag":"sha-abc1234","desk":${desk}}`);
+      expect(result.status).toBe(0);
+      expect(read()).not.toHaveProperty('desk');
+    });
+
     it.each(['[]', '"x"', '5', 'null', 'not json', ''])(
       'rejects %s with exit 2 and writes nothing',
       (input) => {
