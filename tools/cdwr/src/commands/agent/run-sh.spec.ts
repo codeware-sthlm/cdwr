@@ -11450,7 +11450,7 @@ describe('run.sh platform step', () => {
     );
     expect(SCRIPT).toContain('\n$platform || apply_commands\n');
     const block =
-      'if $platform; then\n  platform_due && record_platform move\n  exit 0\nfi\n';
+      'if $platform; then\n  platform_due && record_platform move\n  motion_watch\n  exit 0\nfi\n';
     const at = SCRIPT.indexOf(block);
     expect(at).toBeGreaterThan(SCRIPT.indexOf('\nrecord_platform() {\n'));
     expect(at).toBeLessThan(SCRIPT.indexOf('\npaused=false\n'));
@@ -11847,6 +11847,211 @@ describe('run.sh platform step', () => {
     utimesSync(join(root, 'platform.lock'), old, old);
     await tick(CREDS);
     expect(read('node.calls')).not.toBe('');
+  });
+});
+
+describe('run.sh motion watch', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  const CREDS = { FLY_API_TOKEN: 'fly-secret', PLATFORM_DATABASE_URL: 'db' };
+  const OPEN = '[{"run_id":1}]';
+  const READ = 'tools/cdwr/bin/cdwr.mjs agent platform-machines --yes --json\n';
+  let root: string;
+  let bin: string;
+
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // The Nth read of a table gets the Nth line of its answer file, the last line after that
+  const answer = (table: string, ...lines: string[]) =>
+    writeFileSync(join(root, `answer.${table}`), lines.join('\n') + '\n');
+  const calls = () => read('node.calls').split('\n').filter(Boolean);
+
+  // One tick's motion_watch; the detached loop is waited for through motion.lock
+  const tick = async (
+    env: Record<string, string> = {},
+    { check = false, wait = true } = {}
+  ) => {
+    const script = [
+      `exec 2>>"${root}/err"`,
+      'set -euo pipefail',
+      `HOME_DIR="${root}"; LOGS="${root}"; REPO="${root}"; ROOT="${root}"; check=${check}`,
+      `note() { print -r -- "$*" >> "${root}/notes"; }`,
+      `record() { print -r -- "$*" >> "${root}/records"; }`,
+      'telemetry_on() { return 0; }',
+      'telemetry_host() { print -r -- testhost; }',
+      'typeset +x AGENT_SUPABASE_URL=https://supabase.test AGENT_SUPABASE_SERVICE_KEY=svc',
+      'platform_on() { [[ -n "${PLATFORM_DATABASE_URL:-}" && -n "${FLY_API_TOKEN:-}" ]]; }',
+      // FAIL as an answer line is a read that failed
+      'supabase_select_checked() {',
+      '  local n out',
+      '  print -r -- "$1 $2" >> "$ROOT/selects"',
+      '  n=$(grep -c "^$1 " "$ROOT/selects")',
+      '  [[ -r "$ROOT/answer.$1" ]] || { print -r -- "[]"; return 0; }',
+      `  out="$(awk -v n=$n 'NR==n{print;f=1} {l=$0} END{if(!f)print l}' "$ROOT/answer.$1")"`,
+      '  [[ "$out" == FAIL ]] && return 1',
+      '  print -r -- "$out"',
+      '}',
+      fn('motion_now'),
+      fn('motion_read'),
+      fn('motion_watch'),
+      'motion_watch'
+    ].join('\n');
+    const res = spawnSync('zsh', ['-c', script], {
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env['PATH']}`,
+        AGENT_QUEUE_MOTION_INTERVAL: '0',
+        ...CREDS,
+        ...env
+      },
+      stdio: 'ignore'
+    });
+    expect(res.status).toBe(0);
+    for (
+      let i = 0;
+      wait && i < 300 && existsSync(join(root, 'motion.lock'));
+      i++
+    )
+      await sleep(50);
+    expect(read('err')).toBe('');
+  };
+  const selects = (table: string) =>
+    read('selects')
+      .split('\n')
+      .filter((l) => l.startsWith(`${table} `)).length;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'motion-'));
+    bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'node'),
+      `#!/bin/sh\necho "$@" >> "${root}/node.calls"\nenv > "${root}/node.env"\n`
+    );
+    chmodSync(join(bin, 'node'), 0o755);
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('reads every app while a deploy is open, then once more', async () => {
+    answer('deploy_runs', OPEN, '[]');
+    await tick();
+    expect(calls()).toEqual([READ.trim(), READ.trim()]);
+    // the tick's read is the loop's first
+    expect(selects('deploy_runs')).toBe(2);
+    // the platform's Fly token, named on its own, as FLY_ACCESS_TOKEN too
+    expect(read('node.env')).toContain('FLY_API_TOKEN=fly-secret');
+    expect(read('node.env')).toContain('FLY_ACCESS_TOKEN=fly-secret');
+    expect(read('notes')).toContain('motion: started');
+    expect(read('notes')).toContain('motion: ended');
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
+  });
+
+  it('reads the app of a pending restart', async () => {
+    answer('desk_commands', '[{"args":{"app":"cdwr-cms-acme"}}]', '[]');
+    await tick();
+    expect(calls()).toEqual([
+      'tools/cdwr/bin/cdwr.mjs agent platform-machines --app cdwr-cms-acme --yes --json',
+      'tools/cdwr/bin/cdwr.mjs agent platform-machines --app cdwr-cms-acme --yes --json'
+    ]);
+  });
+
+  it('ignores an app name that is not a cdwr app', async () => {
+    answer('desk_commands', '[{"args":{"app":"x; rm"}}]');
+    await tick();
+    expect(calls()).toEqual([]);
+    expect(read('notes')).not.toContain('motion: started');
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
+  });
+
+  it('waits after a recent merge without a read, and ends once it is old', async () => {
+    answer('github_events', '[{"subject":"x"}]', '[]');
+    await tick();
+    expect(read('notes')).toContain('motion: started');
+    expect(selects('github_events')).toBe(2);
+    expect(calls()).toEqual([]);
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
+  });
+
+  it('skips the read while platform.lock is held', async () => {
+    mkdirSync(join(root, 'platform.lock'));
+    answer('deploy_runs', OPEN, '[]');
+    await tick();
+    expect(selects('deploy_runs')).toBe(2);
+    expect(calls()).toEqual([]);
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
+  });
+
+  it('keeps reading through a failed read, and starts nothing on one', async () => {
+    answer('deploy_runs', OPEN, 'FAIL', '[]');
+    await tick();
+    expect(calls()).toEqual([READ.trim(), READ.trim(), READ.trim()]);
+    rmSync(join(root, 'node.calls'));
+    rmSync(join(root, 'selects'));
+    answer('deploy_runs', 'FAIL');
+    await tick();
+    expect(calls()).toEqual([]);
+    expect(selects('desk_commands')).toBe(0);
+  });
+
+  it('starts a restart read after the ceiling, but no deploy read', async () => {
+    writeFileSync(
+      join(root, 'motion-ceiling-at'),
+      `${Math.floor(Date.now() / 1000)}\n`
+    );
+    answer('deploy_runs', OPEN);
+    await tick({}, { wait: false });
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
+    answer('deploy_runs', '[]');
+    answer('desk_commands', '[{"args":{"app":"cdwr-cms-acme"}}]', '[]');
+    await tick();
+    expect(calls()).toHaveLength(2);
+  });
+
+  it('starts nothing when nothing is in motion', async () => {
+    await tick();
+    expect(selects('deploy_runs')).toBe(1);
+    expect(calls()).toEqual([]);
+    expect(read('notes')).toBe('');
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
+  });
+
+  it('stops at the ceiling, warns on the next tick and stays stopped', async () => {
+    answer('deploy_runs', OPEN);
+    await tick({
+      AGENT_QUEUE_MOTION_CEILING: '2',
+      AGENT_QUEUE_MOTION_INTERVAL: '1'
+    });
+    expect(calls().length).toBeGreaterThanOrEqual(2);
+    expect(read('motion-status')).toContain('still in motion after 0 minutes');
+    expect(read('notes')).toContain('warn: motion: still in motion');
+    expect(existsSync(join(root, 'motion-ceiling-at'))).toBe(true);
+    const before = calls().length;
+    await tick({ AGENT_QUEUE_MOTION_CEILING: '60' }, { wait: false });
+    expect(read('records')).toMatch(/^warn {2}motion: still in motion/);
+    expect(existsSync(join(root, 'motion-status'))).toBe(false);
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
+    await sleep(200);
+    expect(calls()).toHaveLength(before);
+  }, 20000);
+
+  it('runs every tick before the queue lock, and in the --platform step', () => {
+    const at = SCRIPT.indexOf('\nmotion_watch\n\n# A pause is deliberate');
+    expect(at).toBeGreaterThan(SCRIPT.indexOf('\nmotion_watch() {\n'));
+    expect(at).toBeLessThan(SCRIPT.indexOf('\npaused=false\n'));
+    expect(SCRIPT).toContain('record_platform move\n  motion_watch\n  exit 0');
+  });
+
+  it('never starts under --check', async () => {
+    answer('deploy_runs', OPEN);
+    await tick({}, { check: true, wait: false });
+    await sleep(200);
+    expect(read('selects')).toBe('');
+    expect(calls()).toEqual([]);
+    expect(existsSync(join(root, 'motion.lock'))).toBe(false);
   });
 });
 

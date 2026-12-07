@@ -729,9 +729,103 @@ record_platform() {
     rmdir "$lockdir" 2>/dev/null ) &!
   return 0
 }
+
+# While a site is in motion, its Fly machines are read every 30 s (AGENT_QUEUE_MOTION_INTERVAL, in
+# seconds) by `cdwr agent platform-machines`, which rewrites only their states in tenant_state, so
+# the desk's site pane moves machine by machine; the 10-minute read stays as it is. In motion is a
+# production deploy run open in deploy_runs (the desk's inMotion rule: requested or in_progress,
+# updated in the last 2 hours), which reads every stored app, or a restart or rollback desk command of
+# this host pending or applied under 10 minutes ago, which reads its own app. A merge under 5 minutes
+# old starts the loop too, without a read, so a deploy not yet requested is caught. Detached like
+# record_platform, one loop per host (motion.lock, touched each pass and taken over after 4
+# minutes); a pass skips its read while platform.lock is held, so the two reads never write a row at
+# once. Once nothing is in motion it reads once more and ends. At the ceiling
+# (AGENT_QUEUE_MOTION_CEILING, 30 minutes) it ends with a warn the next tick records, and a deploy
+# or merge doesn't start it again for as long. Runs every tick, a paused or busy one too, and in the --platform step.
+
+# motion_now: one line, `all` while a deploy is open, else the apps of the restarts and rollbacks
+# comma-joined, else `wait` after a recent merge, else nothing; returns 1 when a read failed, so a
+# failed read never ends the motion
+motion_now() {
+  setopt local_options no_err_exit extended_glob
+  local runs cmds merged app host
+  local -a apps
+  runs="$(supabase_select_checked deploy_runs "branch=eq.main&event=eq.push&status=in.(requested,in_progress)&updated_at=gte.$(jq -nr '(now - 7200) | floor | todate')&select=run_id&limit=1")" || return 1
+  [[ "$(jq 'length' <<<"$runs" 2>/dev/null)" == (0|) ]] || { print -r -- all; return 0; }
+  host="$(jq -nr --arg h "$(telemetry_host)" '$h | @uri')"
+  cmds="$(supabase_select_checked desk_commands "host=eq.$host&kind=in.(restart,rollback)&or=(status.eq.pending,and(status.eq.applied,applied_at.gte.$(jq -nr '(now - 600) | floor | todate')))&select=args")" || return 1
+  for app in ${(f)"$(jq -r '.[] | .args.app? // empty | strings' <<<"$cmds" 2>/dev/null)"}; do
+    [[ "$app" == cdwr-[a-z0-9][a-z0-9-]# ]] && (( ! ${apps[(Ie)$app]} )) && apps+=("$app")
+  done
+  (( $#apps )) && { print -r -- "${(j:,:)apps}"; return 0; }
+  merged="$(supabase_select_checked github_events "action=eq.pull_request:merged&updated_at=gte.$(jq -nr '(now - 300) | floor | todate')&select=subject&limit=1")" || return 1
+  [[ "$(jq 'length' <<<"$merged" 2>/dev/null)" == (0|) ]] || print -r -- wait
+  return 0
+}
+# motion_read <all|app,app>: one platform-machines read, the platform's Fly token named on its own
+# command line, as FLY_ACCESS_TOKEN too: flyctl reads that first, and naming it keeps dotenv from
+# filling another token in from tools/cdwr/.env
+motion_read() {
+  local -a only
+  [[ "$1" == all ]] || only=(--app "$1")
+  FLY_API_TOKEN="$FLY_API_TOKEN" FLY_ACCESS_TOKEN="$FLY_API_TOKEN" AGENT_QUEUE_HOME="$HOME_DIR" \
+    AGENT_SUPABASE_URL="$AGENT_SUPABASE_URL" AGENT_SUPABASE_SERVICE_KEY="$AGENT_SUPABASE_SERVICE_KEY" \
+    node tools/cdwr/bin/cdwr.mjs agent platform-machines "${only[@]}" --yes --json >/dev/null 2>&1 </dev/null ||
+    note "warn: motion: cdwr agent platform-machines failed ($?)"
+}
+motion_watch() {
+  $check && return 0
+  setopt local_options no_err_exit
+  platform_on && telemetry_on || return 0
+  local lockdir="$HOME_DIR/motion.lock" warned="$HOME_DIR/motion-status" ceiling="${AGENT_QUEUE_MOTION_CEILING:-1800}" stopped what
+  if [[ -r "$warned" ]]; then
+    record warn "" "motion: $(cat "$warned")"
+    rm -f "$warned"
+  fi
+  # A pass touches the lock twice and takes at most about 90 s (three 10-s reads, the command's
+  # 60-s deadline), so a lock untouched for over 4 minutes lost its loop
+  if [[ -d "$lockdir" && -n "$(find "$lockdir" -maxdepth 0 -mmin +4 2>/dev/null)" ]]; then
+    rm -rf "$lockdir" && note "warn: cleared motion.lock; its loop is gone"
+  fi
+  [[ -d "$lockdir" ]] && return 0
+  what="$(motion_now)" && [[ -n "$what" ]] || return 0
+  # After the ceiling, a deploy (or a merge) waits it out; a restart or rollback still starts
+  stopped="$(cat "$HOME_DIR/motion-ceiling-at" 2>/dev/null)"
+  [[ "$what" == (all|wait) && "$stopped" == <-> ]] && (( $(date +%s) - stopped < ceiling )) && return 0
+  mkdir "$lockdir" 2>/dev/null || return 0
+  note "motion: started"
+  ( cd "$REPO" || { rmdir "$lockdir"; exit 0; }
+    started=$(date +%s) prev="" last=false
+    while true; do
+      touch "$lockdir"
+      if [[ -z "$what" ]]; then
+        # Nothing in motion: one last read of what moved, none after a merge that opened no run
+        [[ -z "$prev" || "$prev" == wait ]] && break
+        what=$prev last=true
+      fi
+      prev=$what
+      if [[ "$what" != wait && ! -d "$HOME_DIR/platform.lock" ]]; then motion_read "$what"; fi
+      $last && break
+      if (( $(date +%s) - started >= ceiling )); then
+        date +%s > "$HOME_DIR/motion-ceiling-at"
+        print -r -- "still in motion after $(( ceiling / 60 )) minutes; the 30-s read stopped" > "$warned"
+        note "warn: motion: still in motion after $(( ceiling / 60 )) minutes; stopped"
+        break
+      fi
+      touch "$lockdir"
+      sleep "${AGENT_QUEUE_MOTION_INTERVAL:-30}"
+      # A failed read keeps what was in motion
+      what="$(motion_now)" || what=$prev
+    done
+    note "motion: ended"
+    rmdir "$lockdir" 2>/dev/null ) &!
+  return 0
+}
+
 # Between runs: no desk commands, no pause, no queue lock
 if $platform; then
   platform_due && record_platform move
+  motion_watch
   exit 0
 fi
 
@@ -861,6 +955,9 @@ record_sweep() {
     rmdir "$lockdir" 2>/dev/null ) &!
   return 0
 }
+
+# Before the queue lock, so a busy tick starts it too, right after a restart or rollback it applied
+motion_watch
 
 # A pause is deliberate: the tick takes no lock and still checks in ok, so the monitor does not
 # alert. It publishes its queue state below, once that can be written.
