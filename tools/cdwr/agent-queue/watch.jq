@@ -1407,7 +1407,8 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
                         | agent_kind("**Agent: plan ready**")) then "plan" else "question" end) })) as $before
   | ($all | map({ key: .identifier, value: . }) | from_entries) as $by
   # One implement session runs at a time and nothing launches while it holds implement.lock, so
-  # every item but a live session's own waits for it; an attended session holds no launch back
+  # every item but a live session's own waits for it; an attended session holds no launch back, and
+  # a ready item is planned by a plan-only run, which no implement session holds back
   | ([ ($session.sessions // [])[] | select(.kind == "implement") ] | first) as $impl
   | {
       at: ($now | todateiso8601),
@@ -1421,7 +1422,7 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
                      + ($rdy | map({ ticket: ., reason: "ready", detail: null })) end)
              # Without a live implement session nothing waits, and the field is left out
              | if $impl == null then .
-               else map(. + { waitsFor: (if .ticket | IN($sessionTickets[]) then null
+               else map(. + { waitsFor: (if (.ticket | IN($sessionTickets[])) or .reason == "ready" then null
                                          else { kind: "session", host: $impl.host, ticket: $impl.ticket } end) })
                end),
       held: {
@@ -1547,7 +1548,7 @@ def session_state($now):
   | ($sorted | reverse
      | map({ id, host: (.host // null), kind: (.kind // "attended"), ticket: (.ticket // null),
              startedAt: (.startedAt // null), lastSeen: (.lastSeen // null),
-             state: (if .watcherAlive == true then "polling" else .state end) })) as $sessions
+             state: (if .watcherAlive == true then "polling" else .state // "alive" end) })) as $sessions
   | if $s != null then
       { id: $s.id, ticket: ($s.ticket // null),
         tickets: ([ $sorted[] | .ticket // empty ] | reduce .[] as $t ([]; if index([$t]) then . else . + [$t] end)),

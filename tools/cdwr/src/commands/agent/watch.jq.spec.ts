@@ -5239,6 +5239,26 @@ describe('attended picks', () => {
         expect(next.find((i) => i.ticket === 'COD-996')?.waitsFor).toBeNull();
       });
 
+      it('a ready item waits for nothing: a plan-only run plans it beside the session', () => {
+        const r = view(
+          [node('COD-9', 'agent:ready')],
+          5,
+          {},
+          live([implement])
+        );
+        const item = (r.next as Waits[]).find((i) => i.ticket === 'COD-9');
+        expect(item?.reason).toBe('ready');
+        expect(item?.waitsFor).toBeNull();
+      });
+
+      it('a session file without a state lists as alive', () => {
+        const { state: _, ...bare } = implement;
+        const r = run(`session_state(${NOW})`, [
+          { ...bare, pidAlive: null, lockHeld: true, watcherAlive: null }
+        ]) as { sessions: { state: string }[] };
+        expect(r.sessions[0].state).toBe('alive');
+      });
+
       it('an attended session holds nothing back', () => {
         const r = view([needsInput('COD-978', human)], 5, {}, live([attended]));
         expect((r.next as Waits[])[0]).not.toHaveProperty('waitsFor');
