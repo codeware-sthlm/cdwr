@@ -16,6 +16,14 @@ state.data.buckets.set('unstarted', [
   ...(state.data.buckets.get('unstarted') ?? []),
   ...Array.from({ length: 60 }, (_, i) => issue(`COD-${100 + i}`))
 ]);
+state.data.activity?.rows.push(
+  ...Array.from({ length: 60 }, (_, i) => ({
+    when: '2026-10-29 09:00',
+    ticket: `COD-${100 + i}`,
+    actor: 'agent',
+    change: `change ${i}`
+  }))
+);
 state.data.tenants = payload([
   tenant('acme'),
   ...Array.from({ length: 30 }, (_, i) => tenant(`site${i}`)),
