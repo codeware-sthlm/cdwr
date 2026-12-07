@@ -147,9 +147,8 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    parents the same way (`close_parents`). A session clears a label or closes a parent itself only
    while the scheduler is paused, by the rules below. Clear `agent:planned`, `agent:working` or `agent:needs-input` from a Done,
    Canceled or Duplicate ticket (`list_issues` with that label in those states; pass the full label list
-   without it) and post `**Agent: label cleared**` naming the label. Skip a ticket that blocks
-   an open issue with no agent label: `split_ready` needs the blocker's agent label before the
-   scheduler labels that issue or lists it to label, so clear it once the issue is labelled. Clear `agent:review` the same
+   without it) and post `**Agent: label cleared**` naming the label: that comment keeps a
+   cleared blocker counting as the agent's for `split_ready`. Clear `agent:review` the same
    way from a Done ticket whose PR merged, that has a `**Agent: PR ready**` comment, and whose
    hand-offs are all ticked or dropped (none unticked and not struck through, see **Per ticket**
    step 6), so it leaves the Desk. Until then a merged ticket keeps `agent:review` for its
@@ -193,7 +192,8 @@ that blocker rather than on Håkan. An untended broken Renovate PR and an `agent
 new work, held by the limit like an `agent:ready` ticket. Merge checks are never held.
 
 The next part of a split is a sub-issue with no agent label, not started, and every issue
-blocking it Done, Canceled or Duplicate, at least one of them the agent's (`split_ready` in `watch.jq`). The
+blocking it Done, Canceled or Duplicate, at least one of them the agent's: an agent label now,
+sub-issues of its own, or a comment starting with `**Agent` (`split_ready` in `watch.jq`). The
 first part, with no blockers, counts once the parent's plan is approved (the agent's newest plan
 comment on it is `plan approved` with no reply by a person after it, or Håkan set `agent:planned`
 after the newest plan comment) and the queue itself created the part within a day of that approval.
