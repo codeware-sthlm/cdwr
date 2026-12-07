@@ -196,6 +196,8 @@ stop_session() {
 trap 'interrupted=true; stop_session' TERM INT
 # The session hook tells the sessions table what kind this is
 export AGENT_QUEUE_SESSION_KIND=implement
+# and which ticket it was launched for, so its row names it before it registers (a Renovate key has none)
+[[ "$TICKET" == COD-<-> ]] && export AGENT_QUEUE_SESSION_TICKET="$TICKET"
 prompt="/work-queue implement-only once"
 [[ -n "$KEY" ]] && prompt+=" key=\"$KEY\""
 # The session runs as its own user (claude_launch in lib.sh): sudo keeps only what the sudoers file

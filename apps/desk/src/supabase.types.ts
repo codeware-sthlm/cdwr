@@ -454,6 +454,8 @@ export type Database = {
           last_seen: string;
           state: string | null;
           detail: string | null;
+          ticket: string | null;
+          started_at: string | null;
         };
         Insert: {
           id: string;
@@ -462,6 +464,8 @@ export type Database = {
           last_seen: string;
           state?: string | null;
           detail?: string | null;
+          ticket?: string | null;
+          started_at?: string | null;
         };
         Update: {
           id?: string;
@@ -470,6 +474,8 @@ export type Database = {
           last_seen?: string;
           state?: string | null;
           detail?: string | null;
+          ticket?: string | null;
+          started_at?: string | null;
         };
         Relationships: [];
       };
