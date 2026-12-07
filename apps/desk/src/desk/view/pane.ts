@@ -11,7 +11,8 @@ import { type NeedsRow, needsRowsOf } from './overview';
 import { type PrTone, livePr, prTone, queuePr } from './pr';
 import { NEEDS_KIND_TEXT, type StatusTone, statusTone } from './queue';
 import { findingsByTicket } from './review';
-import { ticketState } from './ticket';
+import { type TicketRelative, type TicketTree, ticketState } from './ticket';
+import { stateName, stateTone } from './tree';
 import { type WaitRow, mergeBlocker } from './waiting';
 
 // What the Queue page's pane says of one ticket, from what the desk holds of it (`ticketState`). Pure.
@@ -52,6 +53,32 @@ export type PaneView = {
   gaps: GapRow[];
   candidates: GapRow[];
   spend: { total: string; split: string } | null;
+  /** The parent, sub-issues and siblings from the queue's tree; null when the ticket is in none */
+  relatives: Relatives | null;
+  /** The newest events from Linear and the PR, newest first */
+  history: HistoryRow[];
+};
+
+/** A ticket next to this one in the tree, with its state's badge when the tree says */
+export type RelativeRow = {
+  id: string;
+  title: string;
+  state: { label: string; tone: StatusTone } | null;
+};
+
+export type Relatives = {
+  parent: RelativeRow | null;
+  children: RelativeRow[];
+  siblings: RelativeRow[];
+  /** The scheduler cut the children short */
+  truncated: boolean;
+};
+
+/** One event of the ticket's history; `at` in ms */
+export type HistoryRow = {
+  at: number;
+  text: string;
+  source: 'Linear' | 'GitHub';
 };
 
 /** One Apply list line in its state: `label` and `tone` for the badge, `note` for the rest of its outcome */
@@ -96,6 +123,26 @@ export const applyRow = (a: ApplyItem): ApplyRow => {
     };
   return { item: a, label: 'pending', tone: 'warn', note: a.outcome };
 };
+
+const relativeRow = (r: TicketRelative): RelativeRow => {
+  const label = stateName(r.state);
+  return {
+    id: r.id,
+    title: r.title,
+    state: label ? { label, tone: stateTone(r.state) } : null
+  };
+};
+
+/** Null too for a root without sub-issues: there is nobody to name */
+const relativesOf = (tree: TicketTree | null): Relatives | null =>
+  tree && (tree.parent || tree.children.length || tree.siblings.length)
+    ? {
+        parent: tree.parent ? relativeRow(tree.parent) : null,
+        children: tree.children.map(relativeRow),
+        siblings: tree.siblings.map(relativeRow),
+        truncated: tree.truncated
+      }
+    : null;
 
 const gapRow = (g: QueueGap): GapRow => ({
   id: g.id,
@@ -277,6 +324,12 @@ export const paneOf = (
           total: usd(t.spend.total, 2),
           split: `planning ${usd(t.spend.planning, 2)} · orchestrating ${usd(t.spend.orchestrating, 2)} · implementing ${usd(t.spend.implementing, 2)}`
         }
-      : null
+      : null,
+    relatives: relativesOf(t.tree),
+    history: (t.activity ?? []).map((e) => ({
+      at: e.at,
+      text: e.text,
+      source: e.source === 'github' ? 'GitHub' : 'Linear'
+    }))
   };
 };
