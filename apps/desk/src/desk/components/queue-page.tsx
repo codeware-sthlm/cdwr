@@ -55,6 +55,7 @@ import {
 } from '../view/queue';
 import type { WaitRow } from '../view/waiting';
 
+import { PANE_LIST, PANE_ROW } from './detail-pane';
 import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
 import { PrMark, StatusBadge } from './status-badge';
@@ -362,10 +363,11 @@ export const QueuePage = ({
   const counts = queueCounts(m, waits);
   const selected = state.ui.queueTicket !== null && pane !== null;
   return (
-    <div className="flex min-w-0 gap-4 xl:items-start">
+    <div className={PANE_ROW}>
       <div
         className={cn(
-          'flex min-w-0 flex-1 flex-col gap-3',
+          PANE_LIST,
+          'gap-3',
           // A pane takes the whole page on a screen too narrow to hold both
           selected && 'max-xl:hidden'
         )}

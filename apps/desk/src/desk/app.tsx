@@ -1,3 +1,4 @@
+import { cn } from '@codeware/shared/util/ui';
 import { useEffect, useReducer, useRef } from 'react';
 
 import { platformHost } from '../tenants/host';
@@ -45,6 +46,7 @@ import { ActivityPage } from './components/activity-page';
 import { AgentPage } from './components/agent-page';
 import { HostPane, RunPane } from './components/agent-panes';
 import { DatabasePage } from './components/database-page';
+import { PANE_FILL, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
 import { Overview } from './components/overview';
 import {
@@ -273,7 +275,14 @@ export const App = () => {
         fresh={fresh(state)}
         actions={shell}
       >
-        <div className="wrap mx-auto flex w-full max-w-7xl flex-col gap-3 md:gap-6">
+        <div
+          className={cn(
+            'wrap mx-auto flex w-full max-w-7xl flex-col gap-3 md:gap-6',
+            // A page with a pane is bounded by the screen on a wide one, so the list and the
+            // pane each scroll on their own; any other page grows and scrolls as one
+            panePage(view) && PANE_FILL
+          )}
+        >
           {problems && surface !== 'overview' ? (
             <div id="alert">
               <Alert m={m} onSeeProblems={problemActions.seeProblems} />
@@ -321,7 +330,7 @@ export const App = () => {
           ) : surface === 'sentry' ? (
             <main
               id="sentry"
-              className="flex flex-col gap-3 md:gap-4"
+              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
               aria-labelledby="sentry-title"
             >
               <h1 id="sentry-title" tabIndex={-1} className="sr-only">
@@ -337,7 +346,10 @@ export const App = () => {
           ) : surface === 'guard' ? (
             <main
               id="guard"
-              className="guard-view flex flex-col gap-3 md:gap-4"
+              className={cn(
+                'guard-view flex flex-col gap-3 md:gap-4',
+                PANE_FILL
+              )}
               aria-labelledby="guard-title"
             >
               <GuardPage
@@ -366,7 +378,7 @@ export const App = () => {
           ) : surface === 'activity' ? (
             <main
               id="activity"
-              className="flex flex-col gap-3 md:gap-4"
+              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
               aria-labelledby="activity-title"
             >
               <h1 id="activity-title" tabIndex={-1} className="sr-only">
@@ -399,7 +411,7 @@ export const App = () => {
           ) : surface === 'sites' ? (
             <main
               id="sites"
-              className="flex flex-col gap-3 md:gap-4"
+              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
               aria-labelledby="sites-title"
             >
               <h1 id="sites-title" tabIndex={-1} className="sr-only">
@@ -430,7 +442,7 @@ export const App = () => {
           ) : surface === 'queue' ? (
             <main
               id="queue"
-              className="flex flex-col gap-3 md:gap-4"
+              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
               aria-labelledby="queue-title"
             >
               <h1 id="queue-title" tabIndex={-1} className="sr-only">
@@ -479,7 +491,7 @@ export const App = () => {
           ) : (
             <main
               id="agent"
-              className="flex flex-col gap-3 md:gap-4"
+              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
               aria-labelledby="agent-title"
             >
               <h1 id="agent-title" tabIndex={-1} className="sr-only">

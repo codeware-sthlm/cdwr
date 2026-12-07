@@ -2,6 +2,7 @@ import {
   SidebarInset,
   SidebarProvider
 } from '@codeware/shared/ui/shadcn/components/sidebar';
+import { cn } from '@codeware/shared/util/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { TenantsView } from '../../tenants/status';
@@ -13,6 +14,7 @@ import type { WaitRow } from '../view/waiting';
 import { AppSidebar } from './app-sidebar';
 import { BottomBar } from './bottom-bar';
 import { CommandSearch } from './command-search';
+import { panePage } from './detail-pane';
 import { ShellHeader } from './shell-header';
 
 /** What the shell's controls do; the page sends the commands and renders again */
@@ -72,6 +74,7 @@ export const Shell = ({
 }: Props) => {
   const [searching, setSearching] = useState(false);
   const counts = navCounts(m, waits, tenants);
+  const bounded = panePage(state.ui.view);
   const sites =
     tenants.kind === 'ready' ? tenants.tenants.map((t) => t.row.key) : [];
 
@@ -109,7 +112,11 @@ export const Shell = ({
         onSettings={actions.onSettings}
         onNotices={actions.onNotices}
       />
-      <SidebarInset className="min-w-0">
+      {/* On a wide screen a page with a pane is framed by the screen and the content area under
+          the header scrolls, so the list and the pane can each get a scroll of their own */}
+      <SidebarInset
+        className={cn('min-w-0', bounded && 'xl:h-dvh xl:overflow-hidden')}
+      >
         <ShellHeader
           m={m}
           view={state.ui.view}
@@ -123,7 +130,12 @@ export const Shell = ({
           onRefresh={actions.onRefresh}
           onPause={actions.onPause}
         />
-        <div className="pb-above-bar flex flex-1 flex-col gap-4 px-4 pt-4 md:px-6 md:pt-5 md:pb-6">
+        <div
+          className={cn(
+            'pb-above-bar flex flex-1 flex-col gap-4 px-4 pt-4 md:px-6 md:pt-5 md:pb-6',
+            bounded && 'xl:min-h-0 xl:overflow-y-auto'
+          )}
+        >
           {children}
         </div>
         <BottomBar view={state.ui.view} counts={counts} onPage={goKeep} />

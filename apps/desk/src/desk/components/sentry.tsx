@@ -19,6 +19,7 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import type { Model, SentryRow } from '../model';
 import type { StatusTone } from '../view/queue';
 
+import { PANE_LIST, PANE_ROW } from './detail-pane';
 import { StatusBadge } from './status-badge';
 
 // The open `sentry` tickets with the triage run's verdict, each with what is left to do. None of it counts as waiting on you
@@ -136,13 +137,8 @@ export const SentryPage = ({
     );
   const open = selected !== null && pane !== null;
   return (
-    <div className="flex min-w-0 gap-4 xl:items-start">
-      <div
-        className={cn(
-          'flex min-w-0 flex-1 flex-col gap-3',
-          open && 'max-xl:hidden'
-        )}
-      >
+    <div className={PANE_ROW}>
+      <div className={cn(PANE_LIST, 'gap-3', open && 'max-xl:hidden')}>
         <Card className="ring-border gap-0 py-0">
           <Table>
             <TableHeader>

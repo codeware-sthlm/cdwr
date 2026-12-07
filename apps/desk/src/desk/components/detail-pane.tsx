@@ -3,6 +3,7 @@ import { ArrowLeft, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { PANE_TITLE } from '../constants';
+import { PAGE_TARGET, type View } from '../state';
 
 type Props = {
   /** What the pane is, for assistive tech: `Ticket COD-3` */
@@ -19,8 +20,40 @@ type Props = {
 };
 
 /**
- * A detail beside a list: a column of its own on a wide screen, scrolling on its own, and the
- * whole page on a narrow one, with a button back to the list
+ * Whether a page lays out a list with a pane beside it. On a wide screen such a page is bounded
+ * by the screen whether a pane is open or not, so the list keeps its scroll when one opens; any
+ * other page grows and the document scrolls
+ */
+export const panePage = (view: View): boolean =>
+  ['queue', 'sites', 'agent', 'sentry', 'guard', 'activity'].includes(
+    PAGE_TARGET[view].surface
+  );
+
+/**
+ * A column between the shell's content area and a pane's row; on a wide screen it passes the
+ * height on, so the row fills what is left of the screen
+ */
+export const PANE_FILL = 'xl:min-h-0 xl:flex-1';
+
+/**
+ * The row of a list and its pane; on a wide screen as tall as what is left of the screen, but
+ * never so short that what sits above it squeezes the list and the pane away: the content area
+ * scrolls then
+ */
+export const PANE_ROW = 'flex min-w-0 gap-4 xl:min-h-96 xl:flex-1';
+
+/**
+ * Scrolling on its own on a wide screen; the inset keeps the rings and focus outlines of what
+ * touches the edges inside the clip
+ */
+const OWN_SCROLL = 'xl:-m-1 xl:overflow-y-auto xl:p-1';
+
+/** The list beside a pane; on a wide screen it scrolls on its own */
+export const PANE_LIST = `flex min-w-0 flex-1 flex-col ${OWN_SCROLL}`;
+
+/**
+ * A detail beside a list: a column of its own on a wide screen, as tall as the row and
+ * scrolling on its own, and the whole page on a narrow one, with a button back to the list
  */
 export const DetailPane = ({
   label,
@@ -32,7 +65,7 @@ export const DetailPane = ({
 }: Props) => (
   <aside
     aria-label={label}
-    className="xl:max-h-pane flex w-full min-w-0 flex-col gap-4 xl:sticky xl:top-18 xl:w-96 xl:flex-none xl:overflow-y-auto"
+    className={`flex w-full min-w-0 flex-col gap-4 xl:w-96 xl:flex-none ${OWN_SCROLL}`}
   >
     <div className="flex flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2">
