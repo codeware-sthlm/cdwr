@@ -356,7 +356,9 @@ describe('QueueTree', () => {
             kind: 'attended',
             state: 'alive',
             detail: null,
-            last_seen: NOW.toISOString()
+            last_seen: NOW.toISOString(),
+            ticket: null,
+            started_at: null
           }
         ];
       }
