@@ -210,8 +210,68 @@ describe('paneOf', () => {
       known: false,
       status: null,
       pr: null,
-      needs: null
+      needs: null,
+      relatives: null,
+      history: []
     });
+  });
+
+  it('names the parent and the siblings of a sub-issue, with their states', () => {
+    expect(pane('COD-3').relatives).toEqual({
+      parent: {
+        id: 'COD-10',
+        title: 'The root',
+        state: { label: 'in progress', tone: 'info' }
+      },
+      children: [],
+      siblings: [
+        {
+          id: 'COD-11',
+          title: 'The sibling',
+          state: { label: 'todo', tone: 'muted' }
+        }
+      ],
+      truncated: false
+    });
+  });
+
+  it('names the sub-issues of a parent, and when the scheduler cut them short', () => {
+    const s = ticketDesk();
+    const m = model(s, NOW);
+    expect(paneOf(m, s, 'COD-10', NOW, waitsOf(s)).relatives).toMatchObject({
+      parent: null,
+      children: [{ id: 'COD-3' }, { id: 'COD-11' }],
+      siblings: [],
+      truncated: false
+    });
+    const cut = { ...m, tree: m.tree.map((r) => ({ ...r, truncated: true })) };
+    expect(paneOf(cut, s, 'COD-10', NOW, waitsOf(s)).relatives?.truncated).toBe(
+      true
+    );
+  });
+
+  it('has no relatives for a ticket outside the tree, or a root without sub-issues', () => {
+    expect(pane('COD-4').relatives).toBeNull();
+    const s = ticketDesk();
+    const m = model(s, NOW);
+    const bare = { ...m, tree: m.tree.map((r) => ({ ...r, children: [] })) };
+    expect(paneOf(bare, s, 'COD-10', NOW, waitsOf(s)).relatives).toBeNull();
+  });
+
+  it('carries the history newest first, from Linear and from GitHub', () => {
+    const history = pane('COD-3').history;
+    expect(history).toHaveLength(10);
+    expect(history.map((h) => h.at)).toEqual(
+      [...history.map((h) => h.at)].sort((a, b) => b - a)
+    );
+    expect(history.filter((h) => h.source === 'GitHub')).toEqual([
+      {
+        at: Date.parse('2026-10-29T10:05:00'),
+        text: 'PR 7 check_suite:completed:success',
+        source: 'GitHub'
+      }
+    ]);
+    expect(history[0]).toMatchObject({ text: 'change 11', source: 'Linear' });
   });
 });
 
