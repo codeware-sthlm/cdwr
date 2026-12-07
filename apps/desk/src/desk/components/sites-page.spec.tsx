@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  NOW,
+  flyApp,
+  minutesAgo,
+  payload,
+  shared,
+  tenant
+} from '../../tenants/fixtures';
+import { tenantsView } from '../../tenants/status';
+import { type DeskState, type SitesTab, createState } from '../state';
+import { deployRun } from '../view/fixtures';
+import type { Motion } from '../view/overview';
+
+import { stubDom } from './dom-stubs';
+import { SitesPage } from './sites-page';
+
+beforeEach(() => stubDom());
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const down = tenant('zed', {
+  apps: [
+    flyApp('cdwr-cms-zed', 'cms', {
+      health: { ok: false, status: 503, ms: 90 }
+    }),
+    flyApp('cdwr-headless-zed', 'headless')
+  ],
+  changed_at: {
+    status: minutesAgo(30),
+    problems: { 'zed:down:cdwr-cms-zed': minutesAgo(20) }
+  }
+});
+
+const deploy: Motion = {
+  kind: 'deploy',
+  label: 'Deploying a164f2a',
+  since: NOW.getTime() - 100_000,
+  sha: 'a164f2a'
+};
+
+const desk = (
+  tab: SitesTab = 'sites',
+  key: string | null = null
+): DeskState => {
+  const s = createState();
+  s.data.tenants = payload([tenant('acme'), down, shared()]);
+  s.data.deployRuns = [
+    deployRun(
+      5,
+      {
+        run_id: 12,
+        status: 'completed',
+        conclusion: 'success',
+        started_at: minutesAgo(8),
+        updated_at: minutesAgo(5)
+      },
+      NOW
+    )
+  ];
+  s.ui.sitesTab = tab;
+  s.ui.sitesKey = key;
+  return s;
+};
+
+const mount = (s: DeskState, motions: Motion[] = [], pane = false) => {
+  const on = { onTab: vi.fn(), onSelect: vi.fn(), onPress: vi.fn() };
+  const utils = render(
+    <SitesPage
+      state={s}
+      tenants={tenantsView(s.data.tenants, NOW)}
+      now={NOW}
+      motions={motions}
+      {...on}
+      pane={pane ? <aside aria-label="Pane">pane</aside> : null}
+    />
+  );
+  return { ...utils, ...on };
+};
+
+const rowOf = (c: HTMLElement, key: string) =>
+  c.querySelector<HTMLElement>(`tr[data-site="${key}"]`);
+
+describe('SitesPage tabs', () => {
+  it('has a tab per view with counts, the current one selected', () => {
+    mount(desk('problems'));
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('data-tab'))).toEqual([
+      'sites',
+      'problems',
+      'drift',
+      'deploys',
+      'previews'
+    ]);
+    expect(tabs[0].textContent).toBe('Sites3');
+    expect(tabs[1].textContent).toBe('Problems1');
+    expect(tabs[3].textContent).toBe('Deploys');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('asks for a tab on its trigger', () => {
+    const { onTab } = mount(desk());
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Deploys/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Deploys/ }));
+    expect(onTab).toHaveBeenCalledWith('deploys');
+  });
+});
+
+describe('SitesPage sites table', () => {
+  it('draws a row per site with its state', () => {
+    const { container } = mount(desk());
+    expect(
+      [...container.querySelectorAll('tr[data-site]')].map((r) =>
+        r.getAttribute('data-site')
+      )
+    ).toEqual(['acme', 'zed', '_shared']);
+    const stateOf = (key: string) =>
+      rowOf(container, key)
+        ?.querySelector('[data-site-state]')
+        ?.getAttribute('data-site-state');
+    expect(stateOf('acme')).toBe('up');
+    expect(stateOf('zed')).toBe('down');
+  });
+
+  it('shows a site in motion as updating, with a turning mark', () => {
+    const { container } = mount(desk(), [deploy]);
+    const row = rowOf(container, 'acme') as HTMLElement;
+    expect(within(row).getAllByText('updating').length).toBeGreaterThan(0);
+    expect(row.querySelector('svg.motion-safe\\:animate-spin')).not.toBeNull();
+    expect(screen.getByText('1 change in motion')).toBeTruthy();
+  });
+
+  it('selects on a click and on Enter, not on a key inside', () => {
+    const { container, onSelect } = mount(desk());
+    const row = rowOf(container, 'acme') as HTMLElement;
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onSelect).toHaveBeenCalledWith('acme');
+  });
+
+  it('marks the selected row and hides the table on a narrow screen when a pane is open', () => {
+    const { container } = mount(desk('sites', 'acme'), [], true);
+    expect(rowOf(container, 'acme')?.getAttribute('aria-current')).toBe('true');
+    expect(screen.getByLabelText('Pane')).toBeTruthy();
+    expect(container.firstElementChild?.firstElementChild?.className).toContain(
+      'max-xl:hidden'
+    );
+  });
+
+  it('says so while loading and when the NUC wrote nothing', () => {
+    const s = desk();
+    s.data.tenants = null;
+    mount(s);
+    expect(screen.getByText('Loading…')).toBeTruthy();
+    cleanup();
+    const e = desk();
+    e.data.tenants = { rows: [], main: null };
+    mount(e);
+    expect(screen.getByText('No platform data yet')).toBeTruthy();
+  });
+});
+
+describe('SitesPage freshness line', () => {
+  it('keeps the age out of a live region, announcing only the stale warning', () => {
+    const { container } = mount(desk());
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(screen.getByText(/last written/)).toBeTruthy();
+    cleanup();
+    const s = desk();
+    s.data.tenants = payload([
+      tenant('acme', { at: minutesAgo(60) }),
+      shared({ at: minutesAgo(60) })
+    ]);
+    const stale = mount(s);
+    const live = stale.container.querySelector('[role="status"]');
+    expect(live?.textContent).toMatch(/NUC may be down/);
+  });
+});
+
+describe('SitesPage other tabs', () => {
+  it('lists the problems with what to do', () => {
+    mount(desk('problems'));
+    expect(screen.getByText('cdwr-cms-zed is down')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'ZED' })).toBeTruthy();
+  });
+
+  it('opens the site of a problem', () => {
+    const { onSelect } = mount(desk('problems'));
+    fireEvent.click(screen.getByRole('button', { name: 'ZED' }));
+    expect(onSelect).toHaveBeenCalledWith('zed');
+  });
+
+  it('says no drift when the sweep found none', () => {
+    mount(desk('drift'));
+    expect(screen.getByText('The last sweep found no drift')).toBeTruthy();
+  });
+
+  it('lists the deploys', () => {
+    const { container } = mount(desk('deploys'));
+    const row = container.querySelector('tr[data-run="12"]') as HTMLElement;
+    expect(within(row).getByText('success')).toBeTruthy();
+    expect(within(row).getByText('0123456')).toBeTruthy();
+  });
+
+  it('waits for the deploy runs', () => {
+    const s = desk('deploys');
+    s.data.deployRuns = null;
+    mount(s);
+    expect(screen.getByText('Loading…')).toBeTruthy();
+  });
+
+  it('says the platform step does not read previews yet', () => {
+    mount(desk('previews'));
+    expect(screen.getByText('No preview app')).toBeTruthy();
+    expect(
+      screen.getByText('The platform step does not read preview apps yet.')
+    ).toBeTruthy();
+  });
+});

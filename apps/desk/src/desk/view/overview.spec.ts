@@ -102,6 +102,7 @@ describe('inMotion', () => {
               kind: 'deploy',
               label: 'Deploying 0123456',
               since: TENANTS_NOW.getTime() - 3 * 6e4,
+              runId: 9001,
               sha: '0123456'
             }
           ]
@@ -159,6 +160,20 @@ describe('inMotion', () => {
       );
       expect(rest).toEqual([]);
       expect(first?.label).toBe('Deploying bbbbbbb');
+    });
+
+    it('carries the id of the run it chose, not a queued PR-branch or a stale one', () => {
+      const motions = inMotion(
+        none,
+        null,
+        [
+          run(1, { run_id: 31, status: 'requested', branch: 'cod-1-x' }),
+          run(180, { run_id: 32 }),
+          run(5, { run_id: 33, status: 'requested' })
+        ],
+        TENANTS_NOW
+      );
+      expect(motions.map((x) => x.runId)).toEqual([33]);
     });
 
     it('drops the merged-PR guess once the table has been read, even empty', () => {

@@ -6,11 +6,14 @@ import {
   PAGES,
   PAGE_TARGET,
   QUEUE_TABS,
+  SITES_TABS,
   type View,
   hashOfQueue,
+  hashOfSites,
   hashOfView,
   onDesk,
   queueOf,
+  sitesOf,
   treeFilterOf,
   viewOf,
   viewOfQueue
@@ -119,6 +122,48 @@ describe('hashOfQueue', () => {
   });
 });
 
+describe('sitesOf', () => {
+  it.each([
+    ['/sites', { tab: 'sites', key: null }],
+    ['/sites/problems', { tab: 'problems', key: null }],
+    ['/sites/deploys', { tab: 'deploys', key: null }],
+    ['/sites/sites/codeware', { tab: 'sites', key: 'codeware' }],
+    ['/sites/drift/_shared', { tab: 'drift', key: '_shared' }]
+  ])('reads %s', (hash, target) => {
+    expect(sitesOf(hash)).toEqual(target);
+  });
+
+  it.each([
+    null,
+    '',
+    'sites',
+    '/queue',
+    '/sites/nope',
+    '/sites/sites/',
+    '/sites/sites/a/b',
+    'platform',
+    'tenants'
+  ])('has no target in %j', (hash) => {
+    expect(sitesOf(hash)).toBeNull();
+  });
+});
+
+describe('hashOfSites', () => {
+  it('writes the default tab short, and the rest in full', () => {
+    expect(hashOfSites({ tab: 'sites', key: null })).toBe('/sites');
+    expect(hashOfSites({ tab: 'previews', key: null })).toBe('/sites/previews');
+    expect(hashOfSites({ tab: 'sites', key: 'acme' })).toBe(
+      '/sites/sites/acme'
+    );
+  });
+
+  it('round-trips every tab, with and without a pane', () => {
+    for (const tab of SITES_TABS)
+      for (const key of [null, 'acme'])
+        expect(sitesOf(hashOfSites({ tab, key }))).toEqual({ tab, key });
+  });
+});
+
 describe('viewOfQueue', () => {
   it('lights Needs you for its tab and Queue for the others', () => {
     expect(viewOfQueue('needs')).toBe('needs');
@@ -136,7 +181,7 @@ describe('PAGE_TARGET', () => {
     });
     expect(PAGE_TARGET.queue.surface).toBe('queue');
     expect(PAGE_TARGET.tree.surface).toBe('queue');
-    expect(PAGE_TARGET.sites.surface).toBe('platform');
+    expect(PAGE_TARGET.sites.surface).toBe('sites');
     expect(PAGE_TARGET.database.surface).toBe('platform');
     expect(PAGE_TARGET.agent.surface).toBe('agent');
   });

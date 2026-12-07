@@ -1,0 +1,613 @@
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import { Card } from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@codeware/shared/ui/shadcn/components/collapsible';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@codeware/shared/ui/shadcn/components/empty';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@codeware/shared/ui/shadcn/components/table';
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger
+} from '@codeware/shared/ui/shadcn/components/tabs';
+import { shortAge } from '@codeware/shared/util/platform-problems';
+import { cn } from '@codeware/shared/util/ui';
+import { cva } from 'class-variance-authority';
+import {
+  ChevronDown,
+  CircleX,
+  Globe,
+  LoaderCircle,
+  Minus,
+  TriangleAlert
+} from 'lucide-react';
+import { type KeyboardEvent, type ReactNode } from 'react';
+
+import { TENANTS_STALE_MIN, type TenantsView } from '../../tenants/status';
+import { ageText, dayTime, elapsed, plural } from '../format';
+import {
+  type DeskState,
+  SITES_TABS,
+  SITES_TAB_TITLE,
+  type SitesTab
+} from '../state';
+import type { Press } from '../view/needs-buttons';
+import type { Motion } from '../view/overview';
+import {
+  type DriftRow,
+  type PreviewRow,
+  type ProblemRow,
+  type SiteRow,
+  type SiteState,
+  deployRows,
+  driftRows,
+  previewRows,
+  problemRows,
+  siteRows,
+  sitesCounts
+} from '../view/sites';
+
+import { StatusBadge } from './status-badge';
+
+type Props = {
+  state: DeskState;
+  tenants: TenantsView;
+  now: Date;
+  /** What is happening to the sites now */
+  motions: readonly Motion[];
+  onTab: (tab: SitesTab) => void;
+  /** Opens the pane of a site; the pane's own close sends null */
+  onSelect: (key: string) => void;
+  onPress: (press: Press) => void;
+  /** The pane of the selected site; drawn beside the table, or instead of it on a narrow screen */
+  pane: ReactNode | null;
+};
+
+const STATE_TEXT: Record<SiteState, string> = {
+  up: 'up',
+  motion: 'updating',
+  degraded: 'degraded',
+  down: 'down',
+  off: 'off'
+};
+
+const stateText = cva('flex items-center gap-1.5 text-sm', {
+  variants: {
+    state: {
+      up: '',
+      motion: 'text-info-text',
+      degraded: 'text-warn-text',
+      down: 'text-bad-text',
+      off: 'text-muted-foreground'
+    } satisfies Record<SiteState, string>
+  }
+});
+
+/** The mark of a site's state: a dot, a turning ring, a triangle, a cross or a dash */
+export const StateMark = ({ state }: { state: SiteState }) => {
+  switch (state) {
+    case 'up':
+      return <span className="bg-ok size-2 rounded-full" aria-hidden="true" />;
+    case 'motion':
+      return (
+        <LoaderCircle
+          className="size-3.5 motion-safe:animate-spin"
+          aria-hidden="true"
+        />
+      );
+    case 'degraded':
+      return <TriangleAlert className="size-3.5" aria-hidden="true" />;
+    case 'down':
+      return <CircleX className="size-3.5" aria-hidden="true" />;
+    case 'off':
+      return <Minus className="size-3.5" aria-hidden="true" />;
+  }
+};
+
+/** A state as its mark and word */
+export const StateLabel = ({ state }: { state: SiteState }) => (
+  <span className={stateText({ state })} data-site-state={state}>
+    <StateMark state={state} />
+    {STATE_TEXT[state]}
+  </span>
+);
+
+const appTone = cva('text-xs', {
+  variants: {
+    tone: {
+      ok: 'text-muted-foreground',
+      warn: 'text-warn-text',
+      bad: 'text-bad-text',
+      info: 'text-info-text',
+      review: 'text-review-text',
+      muted: 'text-muted-foreground'
+    }
+  }
+});
+
+const versionText = (v: SiteRow['version']): string =>
+  v.sha === null
+    ? '–'
+    : v.to
+      ? `${v.sha} → ${v.to}`
+      : v.behind
+        ? `${v.sha} · behind`
+        : v.behind === false
+          ? `${v.sha} · current`
+          : v.sha;
+
+const certText = (c: SiteRow['cert']): string =>
+  c === null
+    ? '–'
+    : c.state === 'ok'
+      ? 'ok'
+      : c.state === 'pending'
+        ? `${c.pending} pending`
+        : 'unknown';
+
+const healthText = (h: SiteRow['health']): string =>
+  h === null
+    ? '–'
+    : h.failing
+      ? `${h.failing} failing`
+      : h.ms === null
+        ? 'ok'
+        : `ok · ${h.ms} ms`;
+
+const Nothing = ({
+  title,
+  children
+}: {
+  title: string;
+  children?: ReactNode;
+}) => (
+  <Empty className="py-10">
+    <EmptyHeader>
+      <EmptyMedia variant="icon">
+        <Globe />
+      </EmptyMedia>
+      <EmptyTitle>{title}</EmptyTitle>
+      {children ? <EmptyDescription>{children}</EmptyDescription> : null}
+    </EmptyHeader>
+  </Empty>
+);
+
+const AppCell = ({ app }: { app: SiteRow['cms'] }) =>
+  app ? (
+    <span className={appTone({ tone: app.tone })}>{app.text}</span>
+  ) : (
+    <span className="text-muted-foreground">–</span>
+  );
+
+const SiteLine = ({
+  r,
+  selected,
+  onSelect
+}: {
+  r: SiteRow;
+  selected: boolean;
+  onSelect: (key: string) => void;
+}) => {
+  const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onSelect(r.key);
+    }
+  };
+  return (
+    <TableRow
+      id={`sites-row-${r.key}`}
+      tabIndex={0}
+      className="cursor-pointer"
+      data-site={r.key}
+      data-state={selected ? 'selected' : undefined}
+      aria-current={selected ? 'true' : undefined}
+      onClick={() => onSelect(r.key)}
+      onKeyDown={key}
+    >
+      <TableCell>
+        <div className="font-semibold">{r.name}</div>
+        <div className="text-muted-foreground truncate font-mono text-xs">
+          {r.apps.join(' · ')}
+        </div>
+      </TableCell>
+      <TableCell>
+        <StateLabel state={r.state} />
+      </TableCell>
+      <TableCell className="max-lg:hidden">
+        <AppCell app={r.cms} />
+      </TableCell>
+      <TableCell className="max-lg:hidden">
+        <AppCell app={r.headless} />
+      </TableCell>
+      <TableCell className="font-mono text-xs">
+        {versionText(r.version)}
+      </TableCell>
+      <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+        {certText(r.cert)}
+      </TableCell>
+      <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+        {r.gate ?? '–'}
+      </TableCell>
+      <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+        {healthText(r.health)}
+      </TableCell>
+    </TableRow>
+  );
+};
+
+const SitesTable = ({
+  rows,
+  selected,
+  onSelect
+}: {
+  rows: readonly SiteRow[];
+  selected: string | null;
+  onSelect: (key: string) => void;
+}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>Site</TableHead>
+        <TableHead>State</TableHead>
+        <TableHead className="max-lg:hidden">cms</TableHead>
+        <TableHead className="max-lg:hidden">headless</TableHead>
+        <TableHead>Version</TableHead>
+        <TableHead className="max-lg:hidden">Cert</TableHead>
+        <TableHead className="max-lg:hidden">Gate</TableHead>
+        <TableHead className="max-lg:hidden">Health</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {rows.map((r) => (
+        <SiteLine
+          key={r.key}
+          r={r}
+          selected={selected === r.key}
+          onSelect={onSelect}
+        />
+      ))}
+    </TableBody>
+  </Table>
+);
+
+const Problems = ({
+  rows,
+  now,
+  onSelect,
+  onPress
+}: Pick<Props, 'now' | 'onSelect' | 'onPress'> & {
+  rows: readonly ProblemRow[];
+}) => {
+  if (!rows.length) return <Nothing title="No open problem" />;
+  return (
+    <div className="flex flex-col gap-2">
+      {rows.map((p) => (
+        <Collapsible key={p.key} asChild>
+          <Card
+            className="ring-border gap-2 px-4 py-3"
+            data-problem-key={p.key}
+            data-severity={p.severity}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge tone={p.severity === 'down' ? 'bad' : 'warn'}>
+                {p.severity}
+              </StatusBadge>
+              <span className="min-w-0 flex-1 font-semibold">{p.title}</span>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto p-0"
+                onClick={() => onSelect(p.row)}
+              >
+                {p.name}
+              </Button>
+              {p.since === null ? null : (
+                <span className="text-muted-foreground font-mono text-xs">
+                  {shortAge((now.getTime() - p.since) / 6e4)}
+                </span>
+              )}
+            </div>
+            {p.evidence[0] ? (
+              <p className="text-muted-foreground text-sm">{p.evidence[0]}</p>
+            ) : null}
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground w-fit"
+              >
+                Why and what to do
+                <ChevronDown />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="flex flex-col gap-2 text-sm">
+              <ul className="flex flex-col gap-1">
+                {p.evidence.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p className="text-muted-foreground text-xs">{p.threshold}</p>
+              <ul className="flex list-disc flex-col gap-1 pl-5">
+                {p.actions.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              {p.link ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-auto w-fit p-0"
+                  onClick={() =>
+                    onPress({ kind: 'url', url: p.link?.href ?? '' })
+                  }
+                >
+                  {p.link.text}
+                </Button>
+              ) : null}
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
+      ))}
+    </div>
+  );
+};
+
+const Drift = ({
+  rows,
+  now
+}: Pick<Props, 'now'> & { rows: readonly DriftRow[] }) => {
+  if (!rows.length) return <Nothing title="The last sweep found no drift" />;
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Finding</TableHead>
+          <TableHead className="max-lg:hidden">Rule</TableHead>
+          <TableHead>Fix</TableHead>
+          <TableHead className="max-lg:hidden">Swept</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((d) => (
+          <TableRow key={d.key} data-drift={d.key}>
+            <TableCell className="max-w-0 whitespace-normal">
+              <div>{d.message}</div>
+              {d.subject ? (
+                <div className="text-muted-foreground font-mono text-xs">
+                  {d.subject}
+                </div>
+              ) : null}
+            </TableCell>
+            <TableCell className="text-muted-foreground font-mono text-xs max-lg:hidden">
+              {d.rule}
+            </TableCell>
+            <TableCell className="font-mono text-xs whitespace-normal">
+              {d.fix}
+            </TableCell>
+            <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+              {ageText((now.getTime() - Date.parse(d.at)) / 6e4)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+};
+
+const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
+  if (state.data.deployRuns === null)
+    return <p className="text-muted-foreground px-4 py-6 text-sm">Loading…</p>;
+  const rows = deployRows(state.data.deployRuns, now);
+  if (!rows.length) return <Nothing title="No deploy run yet" />;
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Run</TableHead>
+          <TableHead>Commit</TableHead>
+          <TableHead>Result</TableHead>
+          <TableHead>Started</TableHead>
+          <TableHead className="max-lg:hidden">Took</TableHead>
+          <TableHead className="max-lg:hidden">Event</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={r.key} data-run={r.runId}>
+            <TableCell className="font-mono text-xs">#{r.runId}</TableCell>
+            <TableCell className="font-mono text-xs">{r.sha ?? '–'}</TableCell>
+            <TableCell>
+              <StatusBadge tone={r.tone}>{r.label}</StatusBadge>
+            </TableCell>
+            <TableCell className="text-muted-foreground text-xs">
+              {r.startedAt === null ? '–' : dayTime(r.startedAt, now.getTime())}
+            </TableCell>
+            <TableCell className="text-muted-foreground font-mono text-xs max-lg:hidden">
+              {r.durationMs === null ? '–' : elapsed(r.durationMs)}
+            </TableCell>
+            <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+              {[r.event, r.branch].filter(Boolean).join(' · ') || '–'}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+};
+
+const Previews = ({ rows }: { rows: readonly PreviewRow[] }) => {
+  if (!rows.length)
+    return (
+      <Nothing title="No preview app">
+        The platform step does not read preview apps yet.
+      </Nothing>
+    );
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>App</TableHead>
+          <TableHead>Pull request</TableHead>
+          <TableHead>State</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((p) => (
+          <TableRow key={p.app} data-preview={p.app}>
+            <TableCell className="font-mono text-xs">{p.app}</TableCell>
+            <TableCell className="font-mono text-xs">#{p.pr}</TableCell>
+            <TableCell className="text-muted-foreground text-xs">
+              {p.state ?? '–'}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+};
+
+/** The line above the tab: how fresh the facts are, and what is in motion */
+const Freshness = ({
+  tenants,
+  motions
+}: {
+  tenants: TenantsView;
+  motions: readonly Motion[];
+}) => {
+  const stale = tenants.kind === 'ready' && tenants.stale;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {stale ? (
+        <span className="text-warn-text text-xs" role="status">
+          {tenants.ageMin === null
+            ? 'The platform data carries no readable time, so it may be stale'
+            : `Last written ${ageText(tenants.ageMin)}, more than ${TENANTS_STALE_MIN} min ago: the NUC may be down`}
+        </span>
+      ) : (
+        <span className="text-muted-foreground text-xs">
+          {tenants.kind !== 'ready'
+            ? 'Facts from the NUC every 10 min'
+            : `Facts from the NUC every 10 min · last written ${ageText(tenants.ageMin ?? 0)}`}
+        </span>
+      )}
+      {motions.length ? (
+        <span className="ml-auto" data-motions={motions.length}>
+          <StatusBadge tone="info">
+            {plural(motions.length, 'change', 'changes')} in motion
+          </StatusBadge>
+        </span>
+      ) : null}
+    </div>
+  );
+};
+
+/** The Sites page: a tab per view of production, each a table, and the pane of the selected site beside it */
+export const SitesPage = ({
+  state,
+  tenants,
+  now,
+  motions,
+  onTab,
+  onSelect,
+  onPress,
+  pane
+}: Props) => {
+  const tab = state.ui.sitesTab;
+  const selected = state.ui.sitesKey !== null && pane !== null;
+  const rows = siteRows(tenants, motions);
+  const problems = problemRows(tenants);
+  const drift = driftRows(tenants);
+  const previews = previewRows(tenants);
+  const counts = sitesCounts({ sites: rows, problems, drift, previews });
+  return (
+    <div className="flex min-w-0 gap-4 xl:items-start">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-3',
+          // A pane takes the whole page on a screen too narrow to hold both
+          selected && 'max-xl:hidden'
+        )}
+      >
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            const next = SITES_TABS.find((t) => t === v);
+            if (next) onTab(next);
+          }}
+        >
+          <div className="max-w-full overflow-x-auto">
+            <TabsList>
+              {SITES_TABS.map((t) => (
+                <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+                  {SITES_TAB_TITLE[t]}
+                  {counts[t] !== null ? (
+                    <span className="text-muted-foreground font-mono text-xs">
+                      {counts[t]}
+                    </span>
+                  ) : null}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        </Tabs>
+        <Freshness tenants={tenants} motions={motions} />
+        {tenants.kind === 'ready' && tab === 'problems' ? (
+          <Problems
+            rows={problems}
+            now={now}
+            onSelect={onSelect}
+            onPress={onPress}
+          />
+        ) : (
+          <Card className="ring-border gap-0 py-0">
+            {tenants.kind === 'loading' ? (
+              <p className="text-muted-foreground px-4 py-6 text-sm">
+                Loading…
+              </p>
+            ) : tenants.kind === 'empty' ? (
+              <Nothing title="No platform data yet">
+                The NUC writes it every 10 minutes.
+              </Nothing>
+            ) : tab === 'sites' ? (
+              rows.length ? (
+                <SitesTable
+                  rows={rows}
+                  selected={state.ui.sitesKey}
+                  onSelect={onSelect}
+                />
+              ) : (
+                <Nothing title="No site is recorded yet" />
+              )
+            ) : tab === 'drift' ? (
+              <Drift rows={drift} now={now} />
+            ) : tab === 'deploys' ? (
+              <Deploys state={state} now={now} />
+            ) : (
+              <Previews rows={previews} />
+            )}
+          </Card>
+        )}
+      </div>
+      {selected ? pane : null}
+    </div>
+  );
+};

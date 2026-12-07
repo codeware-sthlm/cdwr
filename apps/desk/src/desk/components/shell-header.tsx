@@ -19,8 +19,12 @@ import {
   QUEUE_TAB_TITLE,
   type QueueTab,
   type QueueTarget,
+  SITES_TAB_TITLE,
+  type SitesTab,
+  type SitesTarget,
   type View,
-  hashOfQueue
+  hashOfQueue,
+  hashOfSites
 } from '../state';
 import { busy } from '../view/controls';
 import { PAGE_TITLE, type Page, pageOf } from '../view/nav';
@@ -30,8 +34,11 @@ type Props = {
   view: View;
   /** The tab and pane the Queue page shows */
   queue: QueueTarget;
+  /** The tab and pane the Sites page shows */
+  sites: SitesTarget;
   onPage: (page: Page) => void;
   onQueue: (tab: QueueTab) => void;
+  onSites: (tab: SitesTab) => void;
   onSearch: () => void;
   onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
@@ -42,8 +49,10 @@ export const ShellHeader = ({
   m,
   view,
   queue,
+  sites,
   onPage,
   onQueue,
+  onSites,
   onSearch,
   onRefresh,
   onPause
@@ -114,6 +123,48 @@ export const ShellHeader = ({
                     <BreadcrumbItem>
                       <BreadcrumbPage className="font-mono">
                         {queue.ticket}
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </>
+                ) : null}
+              </>
+            ) : PAGE_TARGET[view].surface === 'sites' ? (
+              <>
+                <BreadcrumbItem>
+                  <BreadcrumbLink
+                    href="#/sites"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onSites('sites');
+                    }}
+                  >
+                    {PAGE_TITLE.sites}
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  {sites.key ? (
+                    <BreadcrumbLink
+                      href={`#${hashOfSites({ tab: sites.tab, key: null })}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onSites(sites.tab);
+                      }}
+                    >
+                      {SITES_TAB_TITLE[sites.tab]}
+                    </BreadcrumbLink>
+                  ) : (
+                    <BreadcrumbPage>
+                      {SITES_TAB_TITLE[sites.tab]}
+                    </BreadcrumbPage>
+                  )}
+                </BreadcrumbItem>
+                {sites.key ? (
+                  <>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage className="font-mono">
+                        {sites.key}
                       </BreadcrumbPage>
                     </BreadcrumbItem>
                   </>

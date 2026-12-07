@@ -34,15 +34,19 @@ import {
   type QueueTab,
   type QueueTarget,
   type SheetId,
+  type SitesTab,
+  type SitesTarget,
   type TreeFilter,
   type View,
   createState,
   emptyControls,
   hashOfQueue,
+  hashOfSites,
   hashOfView,
   isFilter,
   queueOf,
   sheetIdOf,
+  sitesOf,
   treeFilterOf,
   viewOf,
   viewOfQueue
@@ -121,13 +125,16 @@ function render(): void {
 /** The URL hash that names what is open: a sheet, else the view, else nothing */
 function setHash(): void {
   const { openSheet, ticket, view, queueTab, queueTicket } = state.ui;
+  const { sitesTab, sitesKey } = state.ui;
   const hash =
     openSheet === 'ticket' && ticket
       ? `ticket/${ticket}`
       : (openSheet ??
         (PAGE_TARGET[view].surface === 'queue'
           ? hashOfQueue({ tab: queueTab, ticket: queueTicket })
-          : hashOfView(view)));
+          : PAGE_TARGET[view].surface === 'sites'
+            ? hashOfSites({ tab: sitesTab, key: sitesKey })
+            : hashOfView(view)));
   try {
     window.history.replaceState(
       null,
@@ -158,12 +165,14 @@ const queueTargetOf = (view: View): QueueTarget =>
 /**
  * Shows a page: its surface, and its sheet over it when it has one. The new page's title takes
  * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
- * row keeps it. The Queue page opens on `queue` when given, else on its default tab.
+ * row keeps it. The Queue page opens on `queue` when given, else on its default tab; the Sites
+ * page on `sites` when given, else on its last tab without a pane.
  */
 export function showPage(
   view: View,
   focus: boolean | 'keep' = true,
-  queue?: QueueTarget
+  queue?: QueueTarget,
+  sites?: SitesTarget
 ): void {
   if (PAGE_TARGET[view].surface === 'queue') {
     const target = queue ?? queueTargetOf(view);
@@ -172,6 +181,11 @@ export function showPage(
     view = viewOfQueue(target.tab);
     // The pane quotes the agent's latest comment, which no list carries
     if (target.ticket) loadNote(target.ticket);
+  }
+  if (PAGE_TARGET[view].surface === 'sites') {
+    const target = sites ?? { tab: state.ui.sitesTab, key: null };
+    state.ui.sitesTab = target.tab;
+    state.ui.sitesKey = target.key;
   }
   state.ui.view = view;
   if (REMEMBERED.includes(view))
@@ -206,6 +220,15 @@ export function showQueue(
   showPage(viewOfQueue(tab), focus, { tab, ticket });
 }
 
+/** Shows a tab of the Sites page, with the pane of `key` beside it when given */
+export function showSites(
+  tab: SitesTab,
+  key: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('sites', focus, undefined, { tab, key });
+}
+
 /** Shows the Activity sheet filtered on one ticket */
 export function showActivityFor(ticket: string): void {
   state.ui.actFilter = ticket;
@@ -221,8 +244,28 @@ export function selectTicket(ticket: string | null): void {
   if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
 }
 
-/** Closes the pane and gives focus back to the row that opened it, else to the tab strip */
+/** Opens the pane of a site on the tab on show, or closes the pane with null; focus as `selectTicket` leaves it */
+export function selectSite(key: string | null): void {
+  showSites(state.ui.sitesTab, key, false);
+  if (key !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Closes the pane of the Sites page and gives focus back to its row, else to the tab strip */
+function closeSitePane(): void {
+  const key = state.ui.sitesKey;
+  selectSite(null);
+  if (key === null) return;
+  const tab = state.ui.sitesTab;
+  const row = document.getElementById(`sites-row-${key}`);
+  (row ?? document.querySelector<HTMLElement>(`[data-tab="${tab}"]`))?.focus();
+}
+
+/** Closes the pane of the page on show and gives focus back to the row that opened it, else to the tab strip */
 export function closePane(): void {
+  if (PAGE_TARGET[state.ui.view].surface === 'sites') {
+    closeSitePane();
+    return;
+  }
   const ticket = state.ui.queueTicket;
   selectTicket(null);
   if (ticket === null) return;
@@ -371,8 +414,10 @@ function rememberedView(): 'sites' | null {
 export function openStartHash(): void {
   const startHash = (window.location.hash || '').slice(1);
   const queue = queueOf(startHash);
+  const sites = sitesOf(startHash);
   const view = viewOf(startHash);
   if (queue) showQueue(queue.tab, queue.ticket, false);
+  else if (sites) showSites(sites.tab, sites.key, false);
   else if (view) showPage(view, false);
   else {
     const raw = startHash.startsWith('ticket/') ? startHash.slice(7) : '';

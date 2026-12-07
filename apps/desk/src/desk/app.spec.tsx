@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Adapter } from '../data';
+import { payload, shared, tenant } from '../tenants/fixtures';
 
 import {
   closePane,
@@ -17,11 +18,13 @@ import {
   openStartHash,
   openTicket,
   openTicketSheet,
+  selectSite,
   setSettingsOpener,
   sheetActions,
   showPage,
   showQueue,
   showSheet,
+  showSites,
   start,
   store
 } from './actions';
@@ -59,6 +62,9 @@ beforeEach(() => {
   store.state.ui.view = 'overview';
   store.state.ui.queueTab = 'all';
   store.state.ui.queueTicket = null;
+  store.state.ui.sitesTab = 'sites';
+  store.state.ui.sitesKey = null;
+  store.state.data.tenants = null;
   store.state.ui.openSheet = null;
   store.state.ui.ticket = null;
   window.history.replaceState(null, '', '/');
@@ -116,7 +122,7 @@ describe('App', () => {
     });
     expect(store.state.ui.view).toBe('sites');
     expect(window.location.hash).toBe('#/sites');
-    expect(container.querySelector('main#platform')).not.toBeNull();
+    expect(container.querySelector('main#sites')).not.toBeNull();
   });
 
   it('opens the Needs you page on its sidebar row, on the Queue page and its Needs you tab', () => {
@@ -184,14 +190,14 @@ describe('App', () => {
     expect(opener).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the Platform view named by the start hash, and from an old #tenants link', () => {
+  it('opens the Sites page named by the start hash, and from an old #tenants link', () => {
     for (const hash of ['#/sites', '#platform', '#tenants']) {
       window.history.replaceState(null, '', '/' + hash);
       const { container } = render(<App />);
       expect(container.querySelector('main#overview')).not.toBeNull();
       act(() => openStartHash());
       expect(store.state.ui.view).toBe('sites');
-      expect(container.querySelector('main#platform')).not.toBeNull();
+      expect(container.querySelector('main#sites')).not.toBeNull();
       expect(container.querySelector('main#overview')).toBeNull();
       cleanup();
       act(() => showPage('overview', false));
@@ -211,7 +217,7 @@ describe('App', () => {
     }
   });
 
-  it('opens the Platform view kept for this device when the start hash names none', () => {
+  it('opens the Sites page kept for this device when the start hash names none', () => {
     const { container } = render(<App />);
     act(() => showPage('sites', false));
     expect(localStorage.getItem('aq-view')).toBe('sites');
@@ -221,7 +227,7 @@ describe('App', () => {
     window.history.replaceState(null, '', '/');
     act(() => openStartHash());
     expect(store.state.ui.view).toBe('sites');
-    expect(container.querySelector('main#platform')).not.toBeNull();
+    expect(container.querySelector('main#sites')).not.toBeNull();
   });
 
   it('opens Sites from the value stored before the pages, and ignores any other', () => {
@@ -393,7 +399,7 @@ describe('App', () => {
     });
     expect(store.state.ui.view).toBe('sites');
     expect(window.location.hash).toBe('#/sites');
-    expect(container.querySelector('main#platform')).not.toBeNull();
+    expect(container.querySelector('main#sites')).not.toBeNull();
     expect(container.querySelector('#cards')).toBeNull();
     expect(document.activeElement).toBe(sites);
     expect(sites.getAttribute('aria-current')).toBe('page');
@@ -416,6 +422,29 @@ describe('App', () => {
     expect(
       container.querySelector('[data-slot="breadcrumb-page"]')?.textContent
     ).toBe('Sites');
+  });
+
+  it('treats a site key that names no row as no pane, until the row loads', () => {
+    const { container } = render(<App />);
+    act(() => showPage('sites', false));
+    act(() => selectSite('acme'));
+    const crumbs = () =>
+      [...container.querySelectorAll('[data-slot="breadcrumb-page"]')].map(
+        (e) => e.textContent
+      );
+    expect(container.querySelector('[aria-label="Site ACME"]')).toBeNull();
+    expect(crumbs()).toEqual(['Sites']);
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(store.state.ui.view).toBe('sites');
+    expect(store.state.ui.sitesKey).toBe('acme');
+    act(() => {
+      store.state.data.tenants = payload([tenant('acme'), shared()]);
+      store.notify();
+    });
+    expect(container.querySelector('[aria-label="Site ACME"]')).not.toBeNull();
+    expect(crumbs()).toEqual(['acme']);
   });
 
   it('keeps the Agent row current on Agent health, and Queue on the tree', () => {
@@ -526,14 +555,14 @@ describe('App', () => {
     expect(container.querySelector('main#health')).toBeNull();
   });
 
-  it('stays on Platform and on Agent at Escape', () => {
+  it('stays on Sites and on Agent at Escape', () => {
     const { container } = render(<App />);
     act(() => showPage('sites', false));
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape' });
     });
     expect(store.state.ui.view).toBe('sites');
-    expect(container.querySelector('main#platform')).not.toBeNull();
+    expect(container.querySelector('main#sites')).not.toBeNull();
     act(() => showPage('agent', false));
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape' });
@@ -561,7 +590,7 @@ describe('App', () => {
         container.querySelector('[data-widget="sites"] a') as HTMLElement
       );
     });
-    expect(document.activeElement?.id).toBe('platform-title');
+    expect(document.activeElement?.id).toBe('sites-title');
   });
 
   it('opens the Waiting on you sheet from a click on its card', () => {
@@ -1054,5 +1083,66 @@ describe('App Queue page', () => {
     expect(store.state.ui.view).toBe('queue');
     expect(store.state.ui.queueTicket).toBe('COD-4');
     expect(container.querySelector('main#queue')).not.toBeNull();
+  });
+});
+
+describe('App Sites page', () => {
+  const withTenants = () => {
+    store.state.data.tenants = payload([tenant('acme'), shared()]);
+  };
+
+  it('opens a site pane from a deep link, with the breadcrumb Sites / Tab / key', () => {
+    withTenants();
+    window.history.replaceState(null, '', '/#/sites/sites/acme');
+    const { container } = render(<App />);
+    act(() => openStartHash());
+    expect(store.state.ui).toMatchObject({
+      view: 'sites',
+      sitesTab: 'sites',
+      sitesKey: 'acme'
+    });
+    expect(
+      screen.getByRole('complementary', { name: 'Site ACME' })
+    ).toBeTruthy();
+    const crumbs = container.querySelector('nav[aria-label="breadcrumb"]');
+    expect(crumbs?.textContent).toBe('SitesSitesacme');
+  });
+
+  it('selects a row, writes the hash, and Escape closes the pane and returns focus to the row', () => {
+    withTenants();
+    const { container } = render(<App />);
+    act(() => showSites('sites', null, false));
+    act(() => {
+      fireEvent.click(
+        container.querySelector('tr[data-site="acme"]') as HTMLElement
+      );
+    });
+    expect(window.location.hash).toBe('#/sites/sites/acme');
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(store.state.ui.sitesKey).toBeNull();
+    expect(window.location.hash).toBe('#/sites');
+    expect(document.activeElement?.id).toBe('sites-row-acme');
+  });
+
+  it('keeps the tab of the page when it is opened again from the sidebar', () => {
+    withTenants();
+    render(<App />);
+    act(() => showSites('deploys', null, false));
+    act(() => showPage('overview', false));
+    act(() => showPage('sites', false));
+    expect(store.state.ui.sitesTab).toBe('deploys');
+    expect(window.location.hash).toBe('#/sites/deploys');
+  });
+
+  it('closes the pane from its button', () => {
+    withTenants();
+    render(<App />);
+    act(() => showSites('sites', 'acme', false));
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close pane' }));
+    });
+    expect(store.state.ui.sitesKey).toBeNull();
   });
 });

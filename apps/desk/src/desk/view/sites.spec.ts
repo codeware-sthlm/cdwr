@@ -1,0 +1,572 @@
+import { SHARED_KEY } from '@codeware/shared/util/platform-problems';
+import { describe, expect, it } from 'vitest';
+
+import {
+  MAIN,
+  NOW,
+  domain,
+  flag,
+  flyApp,
+  machine,
+  minutesAgo,
+  payload,
+  shared,
+  tenant
+} from '../../tenants/fixtures';
+import { tenantsView } from '../../tenants/status';
+
+import { deployRun } from './fixtures';
+import type { Motion } from './overview';
+import {
+  deployRows,
+  driftRows,
+  previewRows,
+  problemRows,
+  sitePane,
+  siteRows,
+  sitesCounts
+} from './sites';
+
+const view = (...rows: Parameters<typeof payload>[0]) =>
+  tenantsView(payload(rows), NOW);
+
+const deploy: Motion = {
+  kind: 'deploy',
+  label: 'Deploying a164f2a',
+  since: NOW.getTime() - 100_000,
+  sha: 'a164f2a'
+};
+const restart: Motion = {
+  kind: 'restart',
+  label: 'Restarting cdwr-cms-acme',
+  since: NOW.getTime() - 40_000,
+  app: 'cdwr-cms-acme'
+};
+
+describe('siteRows', () => {
+  it('is empty before the rows arrive', () => {
+    expect(siteRows({ kind: 'loading' }, [])).toEqual([]);
+    expect(siteRows({ kind: 'empty' }, [])).toEqual([]);
+  });
+
+  it('lists the tenants by slug and the shared row last', () => {
+    const rows = siteRows(view(shared(), tenant('b'), tenant('a')), []);
+    expect(rows.map((r) => r.key)).toEqual(['a', 'b', SHARED_KEY]);
+    expect(rows[2].name).toBe('Shared');
+    expect(rows[0]).toMatchObject({
+      name: 'A',
+      apps: ['cdwr-cms-a', 'cdwr-headless-a'],
+      state: 'up',
+      cms: { text: '1 machine', tone: 'ok' },
+      headless: { text: '1 machine', tone: 'ok' },
+      cert: { state: 'ok', pending: 0 },
+      gate: null
+    });
+  });
+
+  it.each([
+    [
+      'down when a health check fails',
+      tenant('a', {
+        apps: [
+          flyApp('cdwr-cms-a', 'cms', {
+            health: { ok: false, status: 502, ms: 9 }
+          })
+        ]
+      }),
+      [],
+      'down'
+    ],
+    [
+      'degraded with a certificate not ready',
+      tenant('a', {
+        domains: [domain('a.example.com', { certificate: 'Awaiting' })]
+      }),
+      [],
+      'degraded'
+    ],
+    [
+      'off without a deploy switch on',
+      tenant('a', { switches: [flag('a', 'off')] }),
+      [deploy],
+      'off'
+    ],
+    ['motion while a deploy runs', tenant('a'), [deploy], 'motion'],
+    [
+      'motion for its own restart',
+      tenant('a'),
+      [{ ...restart, app: 'cdwr-cms-a' }],
+      'motion'
+    ],
+    ['up for another tenant restart', tenant('a'), [restart], 'up']
+  ] as const)('reads %s', (_, row, motions, state) => {
+    expect(siteRows(view(row), motions)[0].state).toBe(state);
+  });
+
+  it('keeps a down site down while a deploy is in motion', () => {
+    const down = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          health: { ok: false, status: 500, ms: 9 }
+        })
+      ]
+    });
+    expect(siteRows(view(down), [deploy])[0].state).toBe('down');
+  });
+
+  it('says updating for the app a motion touches', () => {
+    const [row] = siteRows(view(tenant('a')), [deploy]);
+    expect(row.cms?.text).toBe('updating');
+    expect(row.version).toMatchObject({ sha: 'aaaaaaa', to: 'a164f2a' });
+  });
+
+  it('marks an app updating only where its own deploy switch is on', () => {
+    const [row] = siteRows(view(tenant('a')), [deploy]);
+    expect(row.cms?.text).toBe('updating');
+    const both = tenant('a', {
+      switches: [flag('a', 'on', 'cms'), flag('a', 'off', 'headless')]
+    });
+    const [mixed] = siteRows(view(both), [deploy]);
+    expect(mixed.cms?.text).toBe('updating');
+    expect(mixed.headless?.text).toBe('1 machine');
+    expect(mixed.state).toBe('motion');
+    const headlessOnly = tenant('a', {
+      switches: [flag('a', 'off', 'cms'), flag('a', 'on', 'headless')]
+    });
+    const [other] = siteRows(view(headlessOnly), [deploy]);
+    expect(other.cms?.text).toBe('1 machine');
+    expect(other.headless?.text).toBe('updating');
+    expect(other.state).toBe('motion');
+  });
+
+  it('shows an outage on an app with no started machine while a deploy runs', () => {
+    const stopped = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          machines: [machine({ state: 'stopped' })]
+        })
+      ]
+    });
+    expect(siteRows(view(stopped), [deploy])[0].cms).toEqual({
+      text: 'down',
+      tone: 'bad'
+    });
+  });
+
+  it('reads the gate from the apps', () => {
+    const gated = (g: boolean | null) =>
+      siteRows(
+        view(
+          tenant('a', { apps: [flyApp('cdwr-cms-a', 'cms', { gated: g })] })
+        ),
+        []
+      )[0].gate;
+    expect(gated(true)).toBe('closed');
+    expect(gated(false)).toBe('open');
+    expect(gated(null)).toBeNull();
+  });
+
+  it('counts a certificate not ready', () => {
+    const [row] = siteRows(
+      view(
+        tenant('a', {
+          domains: [domain('a.example.com', { certificate: 'Awaiting' })]
+        })
+      ),
+      []
+    );
+    expect(row.cert).toEqual({ state: 'pending', pending: 1 });
+  });
+
+  it('flags a machine behind', () => {
+    const behind = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          behind: true,
+          machines: [machine({ sha: 'b'.repeat(40) })]
+        })
+      ]
+    });
+    expect(siteRows(view(behind), [])[0].version).toMatchObject({
+      sha: 'bbbbbbb',
+      behind: true
+    });
+  });
+
+  it('has no cms or headless where the site has none', () => {
+    const [row] = siteRows(view(shared()), []);
+    expect(row.headless).toBeNull();
+  });
+});
+
+describe('problemRows and driftRows', () => {
+  const down = tenant('a', {
+    apps: [
+      flyApp('cdwr-cms-a', 'cms', { health: { ok: false, status: 502, ms: 9 } })
+    ],
+    changed_at: {
+      status: minutesAgo(30),
+      problems: { 'a:down:cdwr-cms-a': minutesAgo(20) }
+    }
+  });
+  const swept = shared({
+    drift: {
+      at: minutesAgo(60),
+      findings: [
+        {
+          key: 'orphan-app:cdwr-cms-pr-12',
+          rule: 'orphan-app',
+          subject: 'cdwr-cms-pr-12',
+          message: 'Preview app outlived its PR',
+          fix: 'fly apps destroy cdwr-cms-pr-12 --yes'
+        }
+      ],
+      unchecked: []
+    }
+  });
+
+  it('lists the problems with when they began, leaving the findings to Drift', () => {
+    const rows = problemRows(view(down, swept));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      key: 'a:down:cdwr-cms-a',
+      name: 'A',
+      severity: 'down',
+      since: NOW.getTime() - 20 * 6e4
+    });
+  });
+
+  it('links a failed deploy to its run', () => {
+    const failed = shared({
+      deploy: {
+        runId: 4242,
+        sha: MAIN,
+        conclusion: 'failure',
+        url: 'https://github.com/codeware/cdwr/actions/runs/4242',
+        at: minutesAgo(10)
+      }
+    });
+    expect(problemRows(view(failed))[0].link).toEqual({
+      href: 'https://github.com/codeware/cdwr/actions/runs/4242',
+      text: 'Open run 4242'
+    });
+  });
+
+  it('lists the sweep findings', () => {
+    expect(driftRows(view(down, swept))).toEqual([
+      expect.objectContaining({
+        key: 'orphan-app:cdwr-cms-pr-12',
+        subject: 'cdwr-cms-pr-12',
+        fix: 'fly apps destroy cdwr-cms-pr-12 --yes'
+      })
+    ]);
+    expect(driftRows(view(down))).toEqual([]);
+  });
+
+  it('counts each tab', () => {
+    expect(
+      sitesCounts({
+        sites: siteRows(view(down, swept), []),
+        problems: problemRows(view(down, swept)),
+        drift: driftRows(view(down, swept)),
+        previews: previewRows(view(down, swept))
+      })
+    ).toEqual({
+      sites: 2,
+      problems: 1,
+      drift: 1,
+      deploys: null,
+      previews: 0
+    });
+  });
+});
+
+describe('deployRows', () => {
+  it('is empty without runs', () => {
+    expect(deployRows(null, NOW)).toEqual([]);
+  });
+
+  it('lists the newest first with duration and outcome', () => {
+    const rows = deployRows(
+      [
+        deployRun(
+          90,
+          {
+            run_id: 1,
+            status: 'completed',
+            conclusion: 'success',
+            started_at: minutesAgo(100),
+            updated_at: minutesAgo(97)
+          },
+          NOW
+        ),
+        deployRun(
+          2,
+          { run_id: 2, status: 'in_progress', started_at: minutesAgo(3) },
+          NOW
+        ),
+        deployRun(
+          50,
+          {
+            run_id: 3,
+            status: 'completed',
+            conclusion: 'failure',
+            started_at: minutesAgo(60),
+            updated_at: minutesAgo(55)
+          },
+          NOW
+        )
+      ],
+      NOW
+    );
+    expect(rows.map((r) => r.runId)).toEqual([2, 3, 1]);
+    expect(rows[0]).toMatchObject({
+      label: 'running',
+      tone: 'info',
+      open: true,
+      durationMs: 180_000,
+      sha: '0123456'
+    });
+    expect(rows[1]).toMatchObject({
+      label: 'failure',
+      tone: 'bad',
+      durationMs: 300_000
+    });
+    expect(rows[2]).toMatchObject({
+      label: 'success',
+      tone: 'ok',
+      branch: 'main',
+      event: 'push'
+    });
+  });
+});
+
+describe('previewRows', () => {
+  it('is empty while the platform step reads no preview app', () => {
+    expect(previewRows(view(tenant('a'), shared()))).toEqual([]);
+  });
+
+  it('lists an app named like a preview', () => {
+    const rows = previewRows(
+      view(
+        shared({
+          apps: [flyApp('cdwr-cms', 'cms'), flyApp('cdwr-cms-pr-12', 'cms')]
+        })
+      )
+    );
+    expect(rows).toEqual([
+      { app: 'cdwr-cms-pr-12', pr: 12, row: SHARED_KEY, state: 'started' }
+    ]);
+  });
+});
+
+describe('sitePane', () => {
+  const runs = [
+    deployRun(
+      2,
+      { run_id: 7, status: 'in_progress', started_at: minutesAgo(2) },
+      NOW
+    ),
+    deployRun(
+      60,
+      {
+        run_id: 6,
+        status: 'completed',
+        conclusion: 'success',
+        started_at: minutesAgo(70),
+        updated_at: minutesAgo(65)
+      },
+      NOW
+    )
+  ];
+
+  it('is null for a key without a row', () => {
+    expect(sitePane(view(tenant('a')), 'nope', [], null, NOW)).toBeNull();
+    expect(sitePane({ kind: 'loading' }, 'a', [], null, NOW)).toBeNull();
+  });
+
+  it('heads a quiet site: its state, domain and facts', () => {
+    const pane = sitePane(view(tenant('a')), 'a', [], runs, NOW);
+    expect(pane).toMatchObject({
+      name: 'A',
+      state: 'up',
+      url: 'https://a.example.com',
+      happening: []
+    });
+    expect(pane?.facts.map((f) => f.label)).toEqual([
+      'Certificate',
+      'Switches'
+    ]);
+    expect(pane?.apps.map((a) => a.app)).toEqual([
+      'cdwr-cms-a',
+      'cdwr-headless-a'
+    ]);
+    expect(pane?.apps[0]).toMatchObject({
+      machines: ['started'],
+      version: 'aaaaaaa',
+      region: 'arn',
+      memoryMb: 512,
+      moving: false
+    });
+    expect(pane?.earlier).toEqual([
+      { at: NOW.getTime() - 70 * 6e4, text: 'deploy #6 · 0123456 · success' }
+    ]);
+  });
+
+  it('shows a deploy in motion with the run it names', () => {
+    const both = tenant('a', {
+      switches: [flag('a', 'on', 'cms'), flag('a', 'on', 'headless')]
+    });
+    const pane = sitePane(
+      view(both),
+      'a',
+      [{ ...deploy, runId: 7 }],
+      runs,
+      NOW
+    );
+    expect(pane?.state).toBe('motion');
+    expect(pane?.happening).toHaveLength(1);
+    expect(pane?.happening[0].run?.runId).toBe(7);
+    expect(pane?.apps.every((a) => a.moving)).toBe(true);
+  });
+
+  it('shows no run for a deploy that names none, and moves only the apps switched on', () => {
+    const pane = sitePane(view(tenant('a')), 'a', [deploy], runs, NOW);
+    expect(pane?.happening[0].run).toBeNull();
+    expect(pane?.apps.map((a) => a.moving)).toEqual([true, false]);
+  });
+
+  it('shows a restart in motion on its app only', () => {
+    const pane = sitePane(view(tenant('acme')), 'acme', [restart], null, NOW);
+    expect(pane?.happening[0].motion).toBe(restart);
+    expect(pane?.happening[0].run).toBeNull();
+    expect(pane?.apps.map((a) => a.moving)).toEqual([true, false]);
+  });
+
+  it('marks the app of a revert in motion as moving', () => {
+    const revert: Motion = {
+      kind: 'revert',
+      label: 'Reverting cdwr-headless-a',
+      since: NOW.getTime(),
+      app: 'cdwr-headless-a'
+    };
+    const pane = sitePane(view(tenant('a')), 'a', [revert], null, NOW);
+    expect(pane?.apps.map((a) => a.moving)).toEqual([false, true]);
+  });
+
+  it('lists the commands with the Platform page wording', () => {
+    const pane = sitePane(view(tenant('a')), 'a', [], null, NOW);
+    expect(pane?.actions.map((a) => a.text)).toEqual([
+      'Close site',
+      'Open site',
+      'Restart cdwr-cms-a',
+      'Revert cdwr-cms-a',
+      'Revert cdwr-headless-a'
+    ]);
+  });
+
+  describe('earlier', () => {
+    const failed = (key: string) =>
+      tenant('a', {
+        changed_at: {
+          status: minutesAgo(30),
+          problems: { [key]: minutesAgo(20) }
+        }
+      });
+
+    it('names a problem by its title and an unknown key as it is', () => {
+      const down = tenant('a', {
+        apps: [
+          flyApp('cdwr-cms-a', 'cms', {
+            health: { ok: false, status: 502, ms: 9 }
+          })
+        ],
+        changed_at: {
+          status: minutesAgo(30),
+          problems: {
+            'a:down:cdwr-cms-a': minutesAgo(20),
+            'a:gone:thing': minutesAgo(25)
+          }
+        }
+      });
+      const texts = sitePane(view(down), 'a', [], null, NOW)?.earlier.map(
+        (e) => e.text
+      );
+      expect(texts).toEqual([
+        'cdwr-cms-a is down · first seen',
+        'a:gone:thing · first seen'
+      ]);
+      expect(
+        sitePane(view(failed('x:y')), 'a', [], null, NOW)?.earlier
+      ).toEqual([{ at: NOW.getTime() - 20 * 6e4, text: 'x:y · first seen' }]);
+    });
+
+    it('lists no deploy run for the shared row or a site switched off', () => {
+      const texts = (pane: ReturnType<typeof sitePane>) =>
+        pane?.earlier.map((e) => e.text) ?? [];
+      expect(
+        texts(sitePane(view(shared()), SHARED_KEY, [], runs, NOW))
+      ).toEqual([]);
+      const off = tenant('a', { switches: [flag('a', 'off')] });
+      expect(texts(sitePane(view(off), 'a', [], runs, NOW))).toEqual([]);
+      const headlessOff = tenant('a', {
+        switches: [flag('a', 'off', 'cms'), flag('a', 'on', 'headless')]
+      });
+      expect(texts(sitePane(view(headlessOff), 'a', [], runs, NOW))).toEqual([
+        'deploy #6 · 0123456 · success'
+      ]);
+    });
+  });
+
+  it('writes old → new where the machines differ', () => {
+    const mixed = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          machines: [
+            machine({ sha: MAIN }),
+            machine({ id: 'm2', sha: 'c'.repeat(40) })
+          ]
+        })
+      ]
+    });
+    expect(sitePane(view(mixed), 'a', [], null, NOW)?.apps[0].version).toBe(
+      'ccccccc → aaaaaaa'
+    );
+  });
+
+  it('dates a down site from its first sighting', () => {
+    const down = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          health: { ok: false, status: 502, ms: 9 }
+        })
+      ],
+      changed_at: {
+        status: minutesAgo(30),
+        problems: { 'a:down:cdwr-cms-a': minutesAgo(20) }
+      }
+    });
+    expect(sitePane(view(down), 'a', [], null, NOW)?.since).toBe(
+      NOW.getTime() - 20 * 6e4
+    );
+  });
+
+  it('dates a quiet site from its status, and has no date without the record', () => {
+    const kept = tenant('a', {
+      changed_at: { status: minutesAgo(30), problems: {} }
+    });
+    expect(sitePane(view(kept), 'a', [], null, NOW)?.since).toBe(
+      NOW.getTime() - 30 * 6e4
+    );
+    expect(sitePane(view(tenant('a')), 'a', [], null, NOW)?.since).toBeNull();
+  });
+
+  it('reads the shared row: database sessions, and no site to open', () => {
+    const pane = sitePane(view(shared()), SHARED_KEY, [], null, NOW);
+    expect(pane?.url).toBeNull();
+    expect(pane?.facts).toContainEqual({
+      label: 'DB sessions',
+      value: '3 of 57'
+    });
+  });
+});

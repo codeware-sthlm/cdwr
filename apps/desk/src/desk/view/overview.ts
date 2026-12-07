@@ -89,6 +89,8 @@ export type Motion = {
   pr?: number;
   /** The commit a deploy runs, abbreviated */
   sha?: string;
+  /** The deploy run the motion follows */
+  runId?: number;
   app?: string;
 };
 
@@ -142,6 +144,7 @@ export const inMotion = (
         kind: 'deploy',
         label: `Deploying ${sha ?? 'main'}`,
         since: Date.parse(open.started_at ?? open.updated_at),
+        runId: open.run_id,
         ...(sha ? { sha } : {})
       });
     }

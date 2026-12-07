@@ -1,0 +1,574 @@
+import {
+  SHARED_KEY,
+  type TenantApp,
+  type TenantRow
+} from '@codeware/shared/util/platform-problems';
+
+import type { DeployRunRow } from '../../supabase';
+import { type Item, appDown, items } from '../../tenants/actions';
+import { problemLink } from '../../tenants/problem-cards';
+import {
+  type TenantEntry,
+  type TenantsView,
+  certPending,
+  certReady,
+  isBehind
+} from '../../tenants/status';
+import type { SitesTab } from '../state';
+
+import type { Motion } from './overview';
+import type { StatusTone } from './queue';
+
+// The Sites page's tables and the site pane: one row per tenant and the shared one, from the platform rows the
+// NUC writes, the deploy runs and the commands in flight. Pure.
+
+export type SiteState = 'up' | 'motion' | 'degraded' | 'down' | 'off';
+
+export type AppState = { text: string; tone: StatusTone };
+
+export type SiteRow = {
+  /** The tenant's slug, or `_shared` */
+  key: string;
+  name: string;
+  /** The Fly apps, by name */
+  apps: string[];
+  state: SiteState;
+  /** The app of that kind; null when the site has none */
+  cms: AppState | null;
+  headless: AppState | null;
+  /** The machines' commit, short; `to` is the commit a deploy in motion brings */
+  version: { sha: string | null; to: string | null; behind: boolean | null };
+  cert: { state: 'ok' | 'pending' | 'unknown'; pending: number } | null;
+  gate: 'open' | 'closed' | null;
+  /** The last health checks; the NUC keeps no history */
+  health: { failing: number; total: number; ms: number | null } | null;
+};
+
+type Ready = Extract<TenantsView, { kind: 'ready' }>;
+
+const ready = (view: TenantsView): Ready | null =>
+  view.kind === 'ready' ? view : null;
+
+const entriesOf = (v: Ready): TenantEntry[] =>
+  v.shared ? [...v.tenants, v.shared] : v.tenants;
+
+export const siteName = (row: TenantRow): string =>
+  row.key === SHARED_KEY ? 'Shared' : (row.name ?? row.key);
+
+const short = (sha: string): string => sha.slice(0, 7);
+
+/** Whether the deploy switch of the app's kind (`cms`, `headless`) is on */
+const switchOn = (row: TenantRow, app: TenantApp): boolean =>
+  row.switches.some((s) => s.flag === 'on' && s.app === app.kind);
+
+/** Whether a production deploy reaches at least one app of the row */
+const deploysOn = (row: TenantRow): boolean =>
+  row.apps.some((a) => switchOn(row, a));
+
+/** Whether one of the motions touches the app: a deploy the apps whose switch is on, a restart or revert its own app */
+const moves = (
+  row: TenantRow,
+  app: TenantApp,
+  motions: readonly Motion[]
+): boolean =>
+  motions.some((m) =>
+    m.kind === 'deploy' ? switchOn(row, app) : m.app === app.app
+  );
+
+/** The motions that touch a row: a production deploy touches a row with an app whose switch is on, a restart or revert its app's row */
+export const motionsOn = (
+  row: TenantRow,
+  motions: readonly Motion[]
+): Motion[] =>
+  motions.filter((m) =>
+    m.kind === 'deploy' ? deploysOn(row) : row.apps.some((a) => a.app === m.app)
+  );
+
+const stateOf = (entry: TenantEntry, moving: boolean): SiteState =>
+  entry.status === 'off'
+    ? 'off'
+    : entry.status === 'down'
+      ? 'down'
+      : moving
+        ? 'motion'
+        : entry.status === 'warn'
+          ? 'degraded'
+          : 'up';
+
+/** The app of one kind: down, updating while a motion touches it, else its started machines; an outage shows even while it updates */
+const appState = (
+  row: TenantRow,
+  kind: 'cms' | 'headless',
+  motions: readonly Motion[]
+): AppState | null => {
+  const apps = row.apps.filter((a) => a.kind === kind);
+  if (!apps.length) return null;
+  const moving = apps.some((a) => moves(row, a, motions));
+  if (
+    apps.some((a) => a.health?.ok === false) ||
+    (moving && apps.some(appDown))
+  )
+    return { text: 'down', tone: 'bad' };
+  if (moving) return { text: 'updating', tone: 'info' };
+  const machines = apps.flatMap((a) => a.machines ?? []);
+  const started = machines.filter((m) => m.state === 'started').length;
+  if (started)
+    return {
+      text: `${started} ${started === 1 ? 'machine' : 'machines'}`,
+      tone: 'ok'
+    };
+  if (machines.length) return { text: machines[0].state, tone: 'muted' };
+  return apps.every((a) => a.health?.ok === true)
+    ? { text: 'ok', tone: 'ok' }
+    : { text: 'unknown', tone: 'muted' };
+};
+
+const shasOf = (row: TenantRow): string[] =>
+  row.apps.flatMap((a) =>
+    (a.machines ?? []).flatMap((m) => (m.sha ? [m.sha] : []))
+  );
+
+/** Whether the machines are not on the newest release: the NUC's `behind` of the apps, else main's commit */
+const behindOf = (row: TenantRow, main: string | null): boolean | null => {
+  if (row.apps.some((a) => a.behind === true)) return true;
+  const known = row.apps.filter((a) => a.machines?.some((m) => m.sha));
+  if (!known.length) return null;
+  if (known.every((a) => a.behind === false)) return false;
+  return main === null ? null : shasOf(row).some((s) => isBehind(s, main));
+};
+
+const certOf = (row: TenantRow): SiteRow['cert'] => {
+  if (!row.domains.length) return null;
+  const pending = row.domains.filter((d) => certPending(d.certificate)).length;
+  if (pending) return { state: 'pending', pending };
+  return {
+    state: row.domains.every((d) => certReady(d.certificate))
+      ? 'ok'
+      : 'unknown',
+    pending: 0
+  };
+};
+
+const gateOf = (apps: readonly TenantApp[]): SiteRow['gate'] => {
+  const known = apps.flatMap((a) => (a.gated === null ? [] : [a.gated]));
+  return known.includes(true) ? 'closed' : known.length ? 'open' : null;
+};
+
+const healthOf = (row: TenantRow): SiteRow['health'] => {
+  const checks = row.apps.flatMap((a) => (a.health ? [a.health] : []));
+  if (!checks.length) return null;
+  const times = checks.flatMap((c) => (c.ms === null ? [] : [c.ms]));
+  return {
+    failing: checks.filter((c) => !c.ok).length,
+    total: checks.length,
+    ms: times.length ? Math.max(...times) : null
+  };
+};
+
+/** The sha a deploy in motion brings, short */
+const deployTo = (motions: readonly Motion[]): string | null =>
+  motions.find((m) => m.kind === 'deploy')?.sha ?? null;
+
+/** One row per tenant, by slug, and the shared row last; none before the platform rows have arrived */
+export const siteRows = (
+  view: TenantsView,
+  motions: readonly Motion[]
+): SiteRow[] => {
+  const v = ready(view);
+  if (!v) return [];
+  return entriesOf(v).map((entry) => {
+    const { row } = entry;
+    const mine = motionsOn(row, motions);
+    const sha = shasOf(row)[0];
+    const to = deployTo(mine);
+    return {
+      key: row.key,
+      name: siteName(row),
+      apps: row.apps.map((a) => a.app),
+      state: stateOf(entry, mine.length > 0),
+      cms: appState(row, 'cms', mine),
+      headless: appState(row, 'headless', mine),
+      version: {
+        sha: sha ? short(sha) : null,
+        to: to !== null && to !== (sha ? short(sha) : null) ? to : null,
+        behind: behindOf(row, v.main)
+      },
+      cert: certOf(row),
+      gate: gateOf(row.apps),
+      health: healthOf(row)
+    };
+  });
+};
+
+// ---------- Problems, drift, deploys, previews ----------
+
+export type ProblemRow = {
+  key: string;
+  /** The row's key and name */
+  row: string;
+  name: string;
+  severity: 'down' | 'warn';
+  title: string;
+  evidence: string[];
+  threshold: string;
+  actions: string[];
+  /** When it was first seen, in ms; null on a row that does not keep it */
+  since: number | null;
+  /** The Sentry issue or deploy run it is about */
+  link: { href: string; text: string } | null;
+};
+
+const isFinding = (p: { kind: string; key: string }): boolean =>
+  p.kind === 'drift' && !p.key.endsWith(':drift:stale');
+
+/** The open problems, worst first; the sweep's findings are the Drift tab's */
+export const problemRows = (view: TenantsView): ProblemRow[] => {
+  const v = ready(view);
+  if (!v) return [];
+  const entries = entriesOf(v);
+  return v.problems
+    .filter((p) => !isFinding(p))
+    .map((p) => {
+      const row = entries.find((e) => e.row.key === p.row)?.row;
+      return {
+        key: p.key,
+        row: p.row,
+        name: row ? siteName(row) : p.row,
+        severity: p.severity,
+        title: p.title,
+        evidence: p.evidence,
+        threshold: p.threshold,
+        actions: p.actions,
+        since: row?.changedAt?.problems[p.key] ?? null,
+        link: problemLink(p, row)
+      };
+    });
+};
+
+export type DriftRow = {
+  key: string;
+  rule: string;
+  subject: string;
+  message: string;
+  fix: string;
+  /** When the sweep ran, ISO */
+  at: string;
+};
+
+/** What the last sweep found, from the shared row */
+export const driftRows = (view: TenantsView): DriftRow[] => {
+  const drift = ready(view)?.shared?.row.drift;
+  return (drift?.findings ?? []).map((f) => ({ ...f, at: drift?.at ?? '' }));
+};
+
+export type DeployRow = {
+  key: string;
+  runId: number;
+  sha: string | null;
+  /** The conclusion, else the status in words */
+  label: string;
+  tone: StatusTone;
+  /** In ms; null when the run has no start */
+  startedAt: number | null;
+  /** In ms; for an open run, up to now */
+  durationMs: number | null;
+  event: string | null;
+  branch: string | null;
+  open: boolean;
+};
+
+const RUN_LABEL: Record<string, string> = {
+  requested: 'queued',
+  queued: 'queued',
+  waiting: 'queued',
+  in_progress: 'running'
+};
+
+const runTone = (label: string): StatusTone =>
+  label === 'success'
+    ? 'ok'
+    : label === 'failure' || label === 'timed_out'
+      ? 'bad'
+      : label === 'running' || label === 'queued'
+        ? 'info'
+        : 'muted';
+
+const timeOf = (iso: string | null): number | null => {
+  const t = iso === null ? NaN : Date.parse(iso);
+  return Number.isFinite(t) ? t : null;
+};
+
+/** The deploy runs, newest first */
+export const deployRows = (
+  runs: readonly DeployRunRow[] | null,
+  now: Date
+): DeployRow[] =>
+  (runs ?? [])
+    .map((r): DeployRow => {
+      const open = r.conclusion === null && r.status !== 'completed';
+      const label = r.conclusion ?? RUN_LABEL[r.status] ?? r.status;
+      const startedAt = timeOf(r.started_at);
+      const end = open ? now.getTime() : timeOf(r.updated_at);
+      return {
+        key: `${r.run_id}-${r.run_attempt}`,
+        runId: r.run_id,
+        sha: r.sha ? short(r.sha) : null,
+        label,
+        tone: runTone(label),
+        startedAt,
+        durationMs:
+          startedAt === null || end === null
+            ? null
+            : Math.max(0, end - startedAt),
+        event: r.event,
+        branch: r.branch,
+        open
+      };
+    })
+    .sort(
+      (a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || b.runId - a.runId
+    );
+
+export type PreviewRow = {
+  app: string;
+  /** The pull request the app is for */
+  pr: number;
+  row: string;
+  state: string | null;
+};
+
+const PREVIEW_APP = /^cdwr-.+-pr-(\d+)$/;
+
+/** The preview apps among the apps the platform step reads; it reads none today, so this is empty until it does */
+export const previewRows = (view: TenantsView): PreviewRow[] => {
+  const v = ready(view);
+  if (!v) return [];
+  return entriesOf(v).flatMap(({ row }) =>
+    row.apps.flatMap((a) => {
+      const pr = PREVIEW_APP.exec(a.app)?.[1];
+      return pr
+        ? [
+            {
+              app: a.app,
+              pr: Number(pr),
+              row: row.key,
+              state: a.machines?.[0]?.state ?? null
+            }
+          ]
+        : [];
+    })
+  );
+};
+
+/** The tab strip's counts of the rows already worked out; null for a tab that has none */
+export const sitesCounts = (rows: {
+  sites: readonly SiteRow[];
+  problems: readonly ProblemRow[];
+  drift: readonly DriftRow[];
+  previews: readonly PreviewRow[];
+}): Record<SitesTab, number | null> => ({
+  sites: rows.sites.length,
+  problems: rows.problems.length,
+  drift: rows.drift.length,
+  deploys: null,
+  previews: rows.previews.length
+});
+
+// ---------- The site pane ----------
+
+export type PaneApp = {
+  app: string;
+  kind: string;
+  /** Machine states, e.g. `started`; empty when not read */
+  machines: string[];
+  /** The one commit the machines run, or `old → new` when they differ; null when unknown */
+  version: string | null;
+  tag: string | null;
+  region: string | null;
+  memoryMb: number | null;
+  health: { ok: boolean; status: number | null; ms: number | null } | null;
+  behind: boolean | null;
+  moving: boolean;
+};
+
+export type PaneFact = { label: string; value: string };
+
+export type EarlierRow = { at: number | null; text: string };
+
+export type HappeningNow = {
+  /** `Deploying a164f2a`, `Restarting cdwr-cms-acme` */
+  label: string;
+  since: number;
+  motion: Motion;
+  /** The run the deploy motion names, when the table holds it */
+  run: DeployRow | null;
+};
+
+/** A command the pane's ⋯ menu sends, after the tenant's slug is typed; the same items as the Platform page's actions */
+export type PaneAction = Item;
+
+export type SitePane = {
+  key: string;
+  name: string;
+  state: SiteState;
+  /** When the state last changed, in ms: the first sighting of the down problem, else the row's status */
+  since: number | null;
+  /** The primary domain's URL; null without a domain */
+  url: string | null;
+  happening: HappeningNow[];
+  /** Restart, Revert and the gate, where the site is a tenant; none on the shared row */
+  actions: PaneAction[];
+  apps: PaneApp[];
+  facts: PaneFact[];
+  earlier: EarlierRow[];
+};
+
+/** How many past deploy runs the pane lists */
+export const EARLIER_RUNS = 5;
+
+const primaryDomain = (row: TenantRow): string | null => {
+  const d = row.domains.find((x) => x.primary) ?? row.domains[0];
+  return d ? `https://${d.hostname}` : null;
+};
+
+const paneApp = (a: TenantApp, moving: boolean): PaneApp => {
+  const machines = a.machines ?? [];
+  const shas = [
+    ...new Set(machines.flatMap((m) => (m.sha ? [short(m.sha)] : [])))
+  ];
+  return {
+    app: a.app,
+    kind: a.kind,
+    machines: machines.map((m) => m.state),
+    version: shas.length > 1 ? `${shas[1]} → ${shas[0]}` : (shas[0] ?? null),
+    tag: machines.find((m) => m.version)?.version ?? null,
+    region: machines[0]?.region || null,
+    memoryMb: machines[0]?.memoryMb ?? null,
+    health: a.health,
+    behind: a.behind,
+    moving
+  };
+};
+
+const downSince = (row: TenantRow): number | null => {
+  const at = row.changedAt;
+  if (!at) return null;
+  const down = Object.entries(at.problems).find(([k]) =>
+    k.startsWith(`${row.key}:down:`)
+  );
+  return down?.[1] ?? at.status;
+};
+
+const factsOf = (row: TenantRow): PaneFact[] => {
+  const facts: PaneFact[] = [];
+  const cert = certOf(row);
+  if (cert)
+    facts.push({
+      label: 'Certificate',
+      value:
+        cert.state === 'ok'
+          ? 'ready'
+          : cert.state === 'pending'
+            ? `${cert.pending} not ready`
+            : 'unknown'
+    });
+  const gate = gateOf(row.apps);
+  if (gate) facts.push({ label: 'Gate', value: gate });
+  if (row.db) {
+    const { connections, limit, sessions } = row.db;
+    facts.push({
+      label: 'DB sessions',
+      value:
+        connections !== null && limit !== null
+          ? `${connections} of ${limit}`
+          : String(sessions)
+    });
+  }
+  if (row.switches.length)
+    facts.push({
+      label: 'Switches',
+      value: row.switches.map((s) => `${s.app} ${s.flag}`).join(' · ')
+    });
+  if (row.sentry)
+    facts.push({
+      label: 'Sentry',
+      value: `${row.sentry.open24h ?? row.sentry.count24h} open · ${row.sentry.count24h} events in 24 h · ${row.sentry.count7d} in 7 d`
+    });
+  if (row.visitors)
+    facts.push({
+      label: 'Umami',
+      value: `${row.visitors.today} visitors today`
+    });
+  return facts;
+};
+
+/** The commands of a tenant: the gate, restart a cms, revert a cms or headless; none for the shared row */
+const actionsOf = (row: TenantRow): PaneAction[] => {
+  if (row.key === SHARED_KEY) return [];
+  const { gates, restarts, rollbacks } = items(row);
+  return [...gates, ...restarts, ...rollbacks];
+};
+
+/** Everything the pane shows of a site; null when the key names no row */
+export const sitePane = (
+  view: TenantsView,
+  key: string,
+  motions: readonly Motion[],
+  deployRuns: readonly DeployRunRow[] | null,
+  now: Date
+): SitePane | null => {
+  const v = ready(view);
+  const entry = v ? entriesOf(v).find((e) => e.row.key === key) : undefined;
+  if (!v || !entry) return null;
+  const { row } = entry;
+  const mine = motionsOn(row, motions);
+  const runs = deployRows(deployRuns, now);
+  const runOf = (m: Motion): DeployRow | null =>
+    m.runId === undefined
+      ? null
+      : (runs.find((r) => r.runId === m.runId && r.open) ??
+        runs.find((r) => r.runId === m.runId) ??
+        null);
+  // A site that no production deploy reaches has no deploy runs to list
+  const listed = row.key !== SHARED_KEY && deploysOn(row) ? runs : [];
+  const problemText = (k: string): string =>
+    v.problems.find((p) => p.key === k)?.title ?? k;
+  const earlier: EarlierRow[] = [
+    ...listed
+      .filter((r) => !r.open)
+      .slice(0, EARLIER_RUNS)
+      .map((r) => ({
+        at: r.startedAt,
+        text: `deploy #${r.runId}${r.sha ? ` · ${r.sha}` : ''} · ${r.label}`
+      })),
+    ...(row.deploy && !listed.length
+      ? [
+          {
+            at: timeOf(row.deploy.at),
+            text: `deploy #${row.deploy.runId} · ${row.deploy.conclusion}`
+          }
+        ]
+      : []),
+    ...Object.entries(row.changedAt?.problems ?? {}).map(([k, at]) => ({
+      at,
+      text: `${problemText(k)} · first seen`
+    }))
+  ];
+  return {
+    key,
+    name: siteName(row),
+    state: stateOf(entry, mine.length > 0),
+    since: downSince(row),
+    url: primaryDomain(row),
+    happening: mine.map((m) => ({
+      label: m.label,
+      since: m.since,
+      motion: m,
+      run: runOf(m)
+    })),
+    actions: actionsOf(row),
+    apps: row.apps.map((a) => paneApp(a, moves(row, a, mine))),
+    facts: factsOf(row),
+    earlier: earlier.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+  };
+};
