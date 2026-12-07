@@ -66,7 +66,7 @@ type Props = {
   onTab: (tab: AgentTab) => void;
   /** Opens the pane of a run or a host; the pane's own close sends null */
   onSelect: (id: string) => void;
-  /** Opens Queue › In flight: the limit meter's */
+  /** Opens Queue › Open PRs: the limit meter's */
   onFlight: () => void;
   /** The controls of the header and the Scheduler tab */
   actions: HealthActions;

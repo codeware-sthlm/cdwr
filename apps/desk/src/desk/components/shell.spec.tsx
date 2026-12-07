@@ -180,17 +180,17 @@ describe('Shell header', () => {
     expect(crumbs(bare.container)).toEqual(['Queue', 'Needs you']);
     cleanup();
     const t = filled();
-    t.ui.queueTab = 'next';
+    t.ui.queueTab = 'table';
     t.ui.queueTicket = 'COD-3';
     const open = mount(t, 'queue');
-    expect(crumbs(open.container)).toEqual(['Queue', 'Up next', 'COD-3']);
+    expect(crumbs(open.container)).toEqual(['Queue', 'On the table', 'COD-3']);
     const links = open.container.querySelectorAll<HTMLElement>(
       '[data-slot="breadcrumb-link"]'
     );
     fireEvent.click(links[0] as HTMLElement);
     expect(open.a.onQueue).toHaveBeenLastCalledWith('all');
     fireEvent.click(links[1] as HTMLElement);
-    expect(open.a.onQueue).toHaveBeenLastCalledWith('next');
+    expect(open.a.onQueue).toHaveBeenLastCalledWith('table');
   });
 
   it('says Agent / tab on the Agent page, and Agent / tab / item with a pane', () => {

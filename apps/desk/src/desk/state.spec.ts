@@ -90,16 +90,20 @@ describe('queueOf', () => {
     ['/queue', 'all', null],
     ['tree', 'tree', null],
     ['/queue/needs', 'needs', null],
-    ['/queue/next', 'next', null],
-    ['/queue/flight', 'flight', null],
+    ['/queue/table', 'table', null],
+    ['/queue/prs', 'prs', null],
+    ['/queue/next', 'table', null],
+    ['/queue/flight', 'prs', null],
+    ['/queue/next/COD-3', 'table', 'COD-3'],
+    ['/queue/flight/COD-3', 'prs', 'COD-3'],
     ['/queue/handoffs', 'handoffs', null],
     ['/queue/all', 'all', null],
     ['/queue/tree', 'tree', null],
     ['/queue/ideas', 'ideas', null],
     ['/queue/all/COD-12', 'all', 'COD-12'],
     ['/queue/needs/COD-3', 'needs', 'COD-3'],
-    ['/queue/next/cod-7', 'next', 'COD-7'],
-    ['/queue/next/7', 'next', 'COD-7'],
+    ['/queue/table/cod-7', 'table', 'COD-7'],
+    ['/queue/table/7', 'table', 'COD-7'],
     ['/queue/all/', 'all', null],
     ['/queue/all/nope', 'all', null]
   ] as const)('names %s as tab %s and ticket %s', (hash, tab, ticket) => {
@@ -124,7 +128,7 @@ describe('hashOfQueue', () => {
   it('writes the two defaults short, and the rest in full', () => {
     expect(hashOfQueue({ tab: 'needs', ticket: null })).toBe('/needs');
     expect(hashOfQueue({ tab: 'all', ticket: null })).toBe('/queue');
-    expect(hashOfQueue({ tab: 'next', ticket: null })).toBe('/queue/next');
+    expect(hashOfQueue({ tab: 'table', ticket: null })).toBe('/queue/table');
     expect(hashOfQueue({ tab: 'tree', ticket: 'COD-4' })).toBe(
       '/queue/tree/COD-4'
     );
@@ -247,10 +251,10 @@ describe('PAGE_TARGET', () => {
 describe('OLD_SHEET_IDS', () => {
   const ROUTES: [string, string][] = [
     ['before', '/needs'],
-    ['next', '/queue/next'],
-    ['review', '/queue/flight'],
-    ['after', '/queue/flight'],
-    ['limit', '/queue/flight'],
+    ['next', '/queue/table'],
+    ['review', '/queue/prs'],
+    ['after', '/queue/prs'],
+    ['limit', '/queue/prs'],
     ['handoffs', '/queue/handoffs'],
     ['all', '/queue'],
     ['ideas', '/queue/ideas'],

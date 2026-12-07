@@ -255,7 +255,7 @@ describe('AgentPage header', () => {
     expect(h.getByText(/effort/i)).toBeTruthy();
   });
 
-  it('opens Queue › In flight from the PR meter', () => {
+  it('opens Queue › Open PRs from the PR meter', () => {
     const { container, onFlight } = mount(desk());
     fireEvent.click(container.querySelector('[data-w="limit"]') as HTMLElement);
     expect(onFlight).toHaveBeenCalledTimes(1);
