@@ -2986,7 +2986,9 @@ query {
         team { key }
         labels(first: 10) { nodes { name } }
         children(first: 25) {
-          nodes { identifier state { type } labels(first: 10) { nodes { name } } }
+          nodes { identifier state { type } labels(first: 10) { nodes { name } }
+            agentComments: comments(first: 1, filter: { body: { startsWith: "**Agent" } }) { nodes { body } }
+          }
           pageInfo { hasNextPage }
         }
       }
