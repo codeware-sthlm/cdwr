@@ -45,7 +45,7 @@ type Props = {
   waits: readonly WaitRow[];
   /** Reads the agent's latest comment again, after it failed */
   onNote: (ticket: string) => void;
-  /** Opens the Activity sheet filtered on the ticket */
+  /** Opens the Activity page filtered on the ticket */
   onActivity: (ticket: string) => void;
   /** Dismisses a finding of the review; the note may be empty */
   onDismiss: (finding: string, note: string) => void;

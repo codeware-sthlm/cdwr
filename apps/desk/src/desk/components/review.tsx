@@ -16,7 +16,7 @@ import { NOTE_MAX, findingChip } from '../view/review';
 import { IdLink, Inline, TicketButton } from './links';
 import { StatusBadge } from './status-badge';
 
-// The review the scheduler's review run wrote: on the tree page as a panel, and its findings as AI chips on the rows and in the Ticket sheet
+// The review the scheduler's review run wrote: on the tree page as a panel, and its findings as AI chips on the rows and in the ticket pane
 
 const ROW = 'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm';
 const META = 'text-xs text-muted-foreground';

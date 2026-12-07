@@ -19,7 +19,7 @@ import { NOTE_MAX } from '../view/review';
 /** The longest line the desk-command function takes as an item */
 export const ITEM_MAX = 500;
 
-/** What the Drop buttons need, built once per sheet */
+/** What the Drop buttons need, built once per pane */
 export type DropCtx = {
   state: DeskState;
   now: Date;

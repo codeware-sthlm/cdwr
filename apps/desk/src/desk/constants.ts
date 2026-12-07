@@ -51,7 +51,7 @@ export const WEBHOOK_QUIET_HOURS = 24; // with no github_events row this recent 
 
 export const CONFIRM_MS = 4000; // a confirmation button waits this long for its second click
 
-/** The header search field's id, which the Ticket sheet's focus falls back to */
+/** The header search field's id */
 export const SEARCH_ID = 'search';
 
 /** The id of a ticket pane's heading, which takes focus when the pane replaces the table */

@@ -1,4 +1,3 @@
-import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
@@ -27,7 +26,13 @@ import { health } from '../view/header';
 import type { StatusTone } from '../view/queue';
 
 import { percent } from './capacity';
-import { ChoiceGroup, CmdButton, ControlStatus, Stepper } from './controls';
+import {
+  ChoiceGroup,
+  CmdButton,
+  ControlStatus,
+  MINI,
+  Stepper
+} from './controls';
 import { StatusBadge } from './status-badge';
 
 // The Agent page's controls, hosts, versions and health checks; the queue's controls show when the
@@ -48,11 +53,8 @@ export type HealthActions = {
   notify: () => void;
 };
 
-/** The classes of a control button: the shadcn outline button, for the buttons the controls draw */
-export const CONTROL_BUTTON = buttonVariants({
-  variant: 'outline',
-  size: 'sm'
-});
+/** The classes of a control button: the controls' small outline button */
+export const CONTROL_BUTTON = MINI;
 
 const LABEL =
   'text-muted-foreground font-mono text-xs font-medium tracking-widest uppercase';

@@ -703,7 +703,7 @@ export type ActivityRow = {
   text: string;
 };
 
-/** The Activity sheet's feed, newest first and cut to `limit`; the agent and the scheduler are `agent`, anyone else is you */
+/** The Activity page's feed, newest first and cut to `limit`; the agent and the scheduler are `agent`, anyone else is you */
 export const activityRows = (
   activity: ActivityPayload | null,
   limit: number

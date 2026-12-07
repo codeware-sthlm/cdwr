@@ -474,9 +474,9 @@ export type DeskUi = {
   tree: TreeFilter;
   /** The roots the viewer opened (true) or closed (false) by hand, over the default of their state */
   treeOpen: Record<string, boolean>;
-  /** The Activity sheet's ticket filter, `all` or a ticket id */
+  /** The Activity page's ticket filter, `all` or a ticket id */
   actFilter: string;
-  /** The Notices sheet's filter */
+  /** The Notices tab's filter */
   noticeFilter: NoticeFilter;
   /** The view on show */
   view: View;

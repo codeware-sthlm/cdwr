@@ -191,9 +191,8 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
           tabIndex={-1}
           data-ticket={node.ticket}
           aria-current={selected === node.ticket ? 'true' : undefined}
-          // Show in tree marks the row it focuses until it loses focus; a plain click draws no outline
           className={cn(
-            'hover:bg-muted/50 data-shown:outline-ring flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 outline-none data-shown:outline-2 data-shown:outline-offset-2',
+            'hover:bg-muted/50 flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 outline-none',
             selected === node.ticket && 'bg-muted',
             finished(node) && 'opacity-60'
           )}

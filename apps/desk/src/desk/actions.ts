@@ -1033,7 +1033,7 @@ function sendPr(
 
 /**
  * Sends a tenant's restart or gate command to `host`. The reply stands in for its row until
- * Realtime delivers it, so the sheet shows it at once; a failure that stored no row throws.
+ * Realtime delivers it, so the pane shows it at once; a failure that stored no row throws.
  */
 export async function sendPlatform(
   host: string,
@@ -1087,7 +1087,7 @@ export function reviewNow(): void {
     });
 }
 
-/** Dismisses a finding for good; it leaves the tree and the sheet at once, Realtime then confirms */
+/** Dismisses a finding for good; it leaves the tree and the pane at once, Realtime then confirms */
 export function dismissFinding(finding: string, note: string): void {
   const c = state.controls;
   const host = modelAt(new Date()).controls?.host;

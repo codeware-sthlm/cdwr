@@ -53,7 +53,7 @@ export const IdLink = ({ id = '' }: { id?: string }) =>
     <span className={ID}>{id || '—'}</span>
   );
 
-/** A ticket's title as a button that opens the Ticket sheet for `id` */
+/** A ticket's title as a button that opens the ticket pane for `id` */
 export const TicketButton = ({
   id,
   children,

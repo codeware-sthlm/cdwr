@@ -76,7 +76,7 @@ export const statusTone = (status: string): StatusTone => {
   }
 };
 
-/** Why a ticket is next, by the same grouping the Up next sheet colours its rows by */
+/** Why a ticket is next, grouped by the kind of work it is */
 const reasonTone = (reason: string | undefined): StatusTone => {
   switch (reason) {
     case 'ready':
@@ -138,7 +138,7 @@ const needsRowOf = (ctx: Ctx, r: NeedsRow): QueueRow => {
   };
 };
 
-/** The rows of a tab, in the order its sheet lists them; none for the tree, which draws itself. `waits` are the wait rows already worked out */
+/** The rows of a tab, in the queue's order; none for the tree, which draws itself. `waits` are the wait rows already worked out */
 export const queueRows = (
   tab: QueueTab,
   m: Model,

@@ -13,9 +13,9 @@ import {
   whyNot
 } from './waiting';
 
-// What a Needs you row's button and menu say and do, from the same state the Waiting on you sheet's buttons read. Pure.
+// What a Needs you row's button and menu say and do, from the wait rows. Pure.
 
-/** What a press does: send the PR's merge or Copilot request, snooze, wake or label the ticket, open a URL in a new tab, or open the ticket's sheet */
+/** What a press does: send the PR's merge or Copilot request, snooze, wake or label the ticket, open a URL in a new tab, or open the ticket's pane */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'copilot'; ticket: string; host: string; pr: number }
@@ -37,7 +37,7 @@ export type RowButton = {
   title?: string;
 };
 
-/** The ticket's sheet where the row is one ticket; its Linear page for a row that covers several */
+/** The ticket's pane where the row is one ticket; its Linear page for a row that covers several */
 const openPress = (row: NeedsRow, target: string): Press =>
   isTicketId(row.ticket)
     ? { kind: 'ticket', ticket: row.ticket }
