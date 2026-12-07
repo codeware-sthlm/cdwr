@@ -3,7 +3,7 @@ import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { hhmm, hhmmss } from '../format';
 import { ofKind } from '../live';
 import type { Model } from '../model';
-import type { Connection, SheetId } from '../state';
+import type { Connection } from '../state';
 import { muteEndText } from '../view/controls';
 
 // The sidebar footer's live part: the LIVE dot and the Slack button. The rest of the old header is the shell's.
@@ -84,11 +84,11 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
 export const SlackButton = ({
   m,
   now = new Date(),
-  onSheet
+  onNotices
 }: {
   m: Model;
   now?: Date;
-  onSheet: (id: SheetId) => void;
+  onNotices: () => void;
 }) => {
   const dial = m.runs?.notify;
   if (!dial) return null;
@@ -99,8 +99,8 @@ export const SlackButton = ({
       variant="ghost"
       size="sm"
       className="slack h-8 justify-start px-2 text-xs"
-      data-sheet="notices"
-      onClick={() => onSheet('notices')}
+      data-w="notices"
+      onClick={onNotices}
     >
       {muted ? `Slack: urgent only until ${muted}` : `Slack: ${dial.level}`}
     </Button>

@@ -48,8 +48,8 @@ import {
 export type HealthActions = {
   /** A failing check's link to the problem card that explains it */
   problem: (id: string) => void;
-  /** The scheduler row's sheets */
-  sheet: (id: string) => void;
+  /** The scheduler row's buttons: open the Agent page's Scheduler, Timers or Runs tab */
+  tab: (tab: 'scheduler' | 'timers' | 'runs') => void;
   pause: (kind: 'pause' | 'resume') => void;
   run: () => void;
   step: (control: 'limit' | 'cap', delta: number) => void;
@@ -174,8 +174,7 @@ const SchedulerRow = ({ m, a }: { m: Model; a: HealthActions }) => {
               type="button"
               className={`pf-mini ${MINI}`}
               data-w={id}
-              aria-haspopup="dialog"
-              onClick={() => a.sheet(id)}
+              onClick={() => a.tab(id)}
             >
               {label}
             </button>
@@ -213,7 +212,7 @@ const NotifyRow = ({
       line={
         silent
           ? 'the host reports no dial yet'
-          : 'what the host forwards to Slack; the rest stays on the Notices sheet'
+          : 'what the host forwards to Slack; the rest stays on Activity › Notices'
       }
       value={value}
       tone={muted ? 'wait' : ''}

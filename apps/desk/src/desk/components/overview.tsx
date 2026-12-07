@@ -24,7 +24,7 @@ import { WidgetActions } from './widget-actions';
 export type OverviewActions = {
   onPage: (view: View) => void;
   onPress: (press: Press) => void;
-  /** Opens the Waiting sheet with its snoozed fold open */
+  /** Opens the Needs you tab with its snoozed fold open */
   onSnoozed: () => void;
   onSeeProblems: () => void;
 };

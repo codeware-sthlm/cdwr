@@ -2,6 +2,11 @@ import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@codeware/shared/ui/shadcn/components/collapsible';
+import {
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -16,8 +21,9 @@ import {
   ItemTitle
 } from '@codeware/shared/ui/shadcn/components/item';
 import { shortAge } from '@codeware/shared/util/platform-problems';
+import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
-import { Inbox } from 'lucide-react';
+import { ChevronRight, Inbox } from 'lucide-react';
 
 import type { Model } from '../model';
 import type { DeskState } from '../state';
@@ -65,7 +71,7 @@ type Props = {
   now: Date;
   rows: readonly NeedsRow[];
   onPress: (press: Press) => void;
-  /** Opens the Waiting sheet with its snoozed fold open */
+  /** Opens the Needs you tab with its snoozed fold open */
   onSnoozed: () => void;
   /** Goes to the Needs you page */
   onAll: () => void;
@@ -163,6 +169,102 @@ export const NeedsYou = ({
     </Card>
   );
 };
+
+/** The snoozed rows in a fold under the Needs you rows, each with its Wake button and the note a refusal left; nothing without a snoozed row */
+export const SnoozedFold = ({
+  m,
+  state,
+  rows,
+  open,
+  onOpen,
+  onPress
+}: {
+  m: Model;
+  state: DeskState;
+  rows: readonly NeedsRow[];
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onPress: (press: Press) => void;
+}) =>
+  rows.length ? (
+    <Collapsible open={open} onOpenChange={onOpen}>
+      <CollapsibleTrigger asChild>
+        <Button
+          id="snoozed"
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground"
+        >
+          <ChevronRight
+            className={cn('transition-transform', open && 'rotate-90')}
+          />
+          Snoozed · {rows.length}
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <Card className="ring-border gap-0 py-0" aria-label="Snoozed">
+          {rows.map((r) => {
+            const note = state.controls.snoozeNotes.get(r.ticket);
+            return (
+              <Item
+                key={r.ticket + r.kind}
+                size="sm"
+                className={rowStyle({ kind: 'other', late: false })}
+                data-kind={r.kind}
+                data-snoozed={r.ticket}
+              >
+                <ItemMedia className="w-20 justify-start max-md:w-auto">
+                  <Badge
+                    variant="muted"
+                    className={kindBadge({ kind: r.kind })}
+                  >
+                    {NEEDS_KIND_TEXT[r.kind]}
+                  </Badge>
+                </ItemMedia>
+                <ItemContent className="min-w-0 gap-0.5">
+                  <ItemTitle className="w-full min-w-0 gap-0 truncate text-sm font-normal">
+                    <span className="truncate">
+                      <span className="font-mono font-semibold">
+                        {r.ticket}
+                      </span>
+                      {r.title ? ` · ${r.title}` : ''}
+                    </span>
+                  </ItemTitle>
+                  {note ? (
+                    <ItemDescription
+                      className="text-muted-foreground truncate text-xs"
+                      role="status"
+                    >
+                      {note}
+                    </ItemDescription>
+                  ) : null}
+                </ItemContent>
+                {m.controls === null ? null : (
+                  <ItemActions>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="text-sm"
+                      aria-label={`Wake ${r.ticket}`}
+                      disabled={state.controls.snoozing.has(r.ticket)}
+                      data-press="wake"
+                      onClick={() =>
+                        onPress({ kind: 'wake', ticket: r.ticket })
+                      }
+                    >
+                      Wake
+                    </Button>
+                  </ItemActions>
+                )}
+              </Item>
+            );
+          })}
+        </Card>
+      </CollapsibleContent>
+    </Collapsible>
+  ) : null;
 
 const NeedsItem = ({
   m,

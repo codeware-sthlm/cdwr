@@ -1,3 +1,5 @@
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import {
   OWN_TROUBLE,
   type ReviewFinding,
@@ -11,10 +13,11 @@ import type { ReviewRecord } from '../types';
 import { NOTE_MAX, findingChip } from '../view/review';
 
 import { WNOTE, WSNOOZE_CARD } from './before';
-import { Chip, Empty } from './items';
+import { Empty } from './items';
 import { GROUP, ID, META } from './items-ui';
 import { IdLink, Inline, TicketButton } from './links';
 import { STALE } from './sheet-ui';
+import { StatusBadge } from './status-badge';
 
 // The review the scheduler's review run wrote: on the tree page as a panel, and its findings as AI chips on the rows and in the Ticket sheet
 
@@ -218,11 +221,12 @@ export const ReviewPanel = ({
   );
 };
 
-/** A finding's AI chip: its kind, coloured by severity */
-export const FindingChip = ({ f }: { f: ReviewFinding }) => {
-  const chip = findingChip(f);
-  return <Chip kind={chip.kind}>{chip.text}</Chip>;
-};
+/** A finding's AI badge: its kind, in the warn tone when it blocks and muted when it is a note */
+export const FindingChip = ({ f }: { f: ReviewFinding }) => (
+  <StatusBadge tone={f.severity === 'blocks' ? 'warn' : 'muted'}>
+    {findingChip(f).text}
+  </StatusBadge>
+);
 
 type FindingProps = {
   finding: ReviewFinding;
@@ -233,17 +237,17 @@ type FindingProps = {
   onDismiss: (finding: string, note: string) => void;
 };
 
-/** One finding in the Ticket sheet: kind, fix and evidence, and Dismiss with an optional note */
+/** One finding: kind, fix and evidence, and Dismiss with an optional note */
 const Finding = ({ finding, can, busy, note, onDismiss }: FindingProps) => {
   const [text, setText] = useState('');
   return (
     <li className="grid min-w-0 gap-1.5" data-finding={finding.id}>
-      <div className={ROW}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
         <FindingChip f={finding} />
         <span>{finding.fix}</span>
       </div>
       {finding.evidence.length ? (
-        <ul className={`${META} list-disc pl-5`}>
+        <ul className="text-muted-foreground list-disc pl-5 text-xs">
           {finding.evidence.map((e, n) => (
             <li key={n}>
               <Inline text={e} />
@@ -253,32 +257,35 @@ const Finding = ({ finding, can, busy, note, onDismiss }: FindingProps) => {
       ) : null}
       {can ? (
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <Input
             type="text"
-            className="min-w-0 flex-1 rounded-[8px] border border-[color:var(--line)] bg-[color:var(--sunk)] px-2.5 py-1.5 text-[0.85rem]"
+            className="h-7 min-w-0 flex-1 text-xs"
             aria-label={`Note for dismissing ${finding.id}`}
             placeholder="Why (optional)"
             maxLength={NOTE_MAX}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <button
+          <Button
             type="button"
-            className={WSNOOZE_CARD}
+            variant="outline"
+            size="sm"
             data-dismiss={finding.id}
             disabled={busy}
             onClick={() => onDismiss(finding.id, text)}
           >
             Dismiss
-          </button>
-          {note ? <span className={WNOTE}>{note}</span> : null}
+          </Button>
+          {note ? (
+            <span className="text-muted-foreground text-xs">{note}</span>
+          ) : null}
         </div>
       ) : null}
     </li>
   );
 };
 
-/** The Ticket sheet's AI findings for a ticket; nothing without any */
+/** The AI findings of a ticket as a list, for the pane's card; nothing without any */
 export const FindingsPart = ({
   findings,
   can,
@@ -293,18 +300,16 @@ export const FindingsPart = ({
   onDismiss: (finding: string, note: string) => void;
 }) =>
   findings.length ? (
-    <Section title="AI review">
-      <ul className="grid gap-3">
-        {findings.map((f) => (
-          <Finding
-            key={f.id}
-            finding={f}
-            can={can}
-            busy={dismissing.has(f.id)}
-            note={notes.get(f.id)}
-            onDismiss={onDismiss}
-          />
-        ))}
-      </ul>
-    </Section>
+    <ul className="grid gap-3">
+      {findings.map((f) => (
+        <Finding
+          key={f.id}
+          finding={f}
+          can={can}
+          busy={dismissing.has(f.id)}
+          note={notes.get(f.id)}
+          onDismiss={onDismiss}
+        />
+      ))}
+    </ul>
   ) : null;

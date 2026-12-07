@@ -31,7 +31,7 @@ const actions = (): ShellActions => ({
   onSettings: vi.fn(),
   onRefresh: vi.fn(),
   onPause: vi.fn(),
-  onSheet: vi.fn(),
+  onNotices: vi.fn(),
   onTicket: vi.fn(),
   onQueue: vi.fn(),
   onSites: vi.fn(),

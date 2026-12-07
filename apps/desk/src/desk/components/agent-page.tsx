@@ -60,8 +60,8 @@ type Props = {
   onTab: (tab: AgentTab) => void;
   /** Opens the pane of a run or a host; the pane's own close sends null */
   onSelect: (id: string) => void;
-  /** Opens a sheet: the limit meter's */
-  onSheet: (id: string) => void;
+  /** Opens Queue › In flight: the limit meter's */
+  onFlight: () => void;
   /** The controls of the header and the Scheduler tab */
   actions: HealthActions;
   /** The problems and the frozen label, drawn above the tabs */
@@ -75,9 +75,9 @@ type Props = {
 /** The page's header: the PR limit and the effort meters, and Pause and Run now when the desk can send */
 export const AgentHeader = ({
   m,
-  onSheet,
+  onFlight,
   actions
-}: Pick<Props, 'm' | 'onSheet' | 'actions'>) => {
+}: Pick<Props, 'm' | 'onFlight' | 'actions'>) => {
   const c = m.controls;
   return (
     <Card
@@ -85,7 +85,7 @@ export const AgentHeader = ({
       data-agent-header=""
     >
       <div className="md:flex-1">
-        <PrsMeter m={m} onSheet={onSheet} />
+        <PrsMeter m={m} onOpen={onFlight} />
       </div>
       <div className="md:flex-1">
         <EffortMeter m={m} />
@@ -388,7 +388,7 @@ export const AgentPage = ({
   now,
   onTab,
   onSelect,
-  onSheet,
+  onFlight,
   actions,
   problems,
   frozen,
@@ -400,7 +400,7 @@ export const AgentPage = ({
     <div className="flex min-w-0 flex-col gap-3 md:gap-4">
       {problems}
       <div className={cn(frozen && 'frozen opacity-45')}>
-        <AgentHeader m={m} onSheet={onSheet} actions={actions} />
+        <AgentHeader m={m} onFlight={onFlight} actions={actions} />
       </div>
       <div
         className={cn(

@@ -4,8 +4,7 @@ import {
   cleanup,
   fireEvent,
   render,
-  screen,
-  waitFor
+  screen
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,17 +13,13 @@ import { payload, shared, tenant } from '../tenants/fixtures';
 
 import {
   closePane,
-  hideSheet,
   openStartHash,
   openTicket,
-  openTicketSheet,
   selectSite,
   setSettingsOpener,
-  sheetActions,
   showAgent,
   showPage,
   showQueue,
-  showSheet,
   showSites,
   start,
   store
@@ -33,16 +28,7 @@ import { App } from './app';
 import { stubDom } from './components/dom-stubs';
 import { PANE_TITLE } from './constants';
 import { createState } from './state';
-import type { QueueTreeNode } from './types';
-import {
-  down,
-  filled,
-  gap,
-  runs,
-  sentryIssue,
-  sentryReport,
-  view
-} from './view/fixtures';
+import { down, filled, sentryIssue, sentryReport } from './view/fixtures';
 
 const note = vi.hoisted(() => ({ loadNote: vi.fn() }));
 
@@ -71,8 +57,7 @@ beforeEach(() => {
   store.state.ui.agentTab = 'session';
   store.state.ui.agentId = null;
   store.state.data.tenants = null;
-  store.state.ui.openSheet = null;
-  store.state.ui.ticket = null;
+  store.state.ui.snoozedOpen = false;
   window.history.replaceState(null, '', '/');
   localStorage.removeItem('aq-view');
 });
@@ -146,7 +131,6 @@ describe('App', () => {
     });
     expect(store.state.ui.view).toBe('needs');
     expect(store.state.ui.queueTab).toBe('needs');
-    expect(store.state.ui.openSheet).toBeNull();
     expect(window.location.hash).toBe('#/needs');
     expect(container.querySelector('main#queue')).not.toBeNull();
     expect(
@@ -156,7 +140,7 @@ describe('App', () => {
     ).toBe('needs');
   });
 
-  it('opens the Activity page from its sidebar row, with no sheet', () => {
+  it('opens the Activity page from its sidebar row', () => {
     const { container } = render(<App />);
     const row = container.querySelector(
       '[data-view="activity"]'
@@ -165,7 +149,6 @@ describe('App', () => {
       fireEvent.click(row);
     });
     expect(store.state.ui.view).toBe('activity');
-    expect(store.state.ui.openSheet).toBeNull();
     expect(window.location.hash).toBe('#/activity');
     expect(container.querySelector('main#activity')).not.toBeNull();
   });
@@ -174,11 +157,11 @@ describe('App', () => {
     ['activity', '#/activity'],
     ['notices', '#/activity/notices']
   ] as const)(
-    'opens the %s sheet id as a tab of the Activity page',
+    'opens the #%s hash as a tab of the Activity page',
     (id, hash) => {
+      window.history.replaceState(null, '', '/#' + id);
       render(<App />);
-      act(() => showSheet(id));
-      expect(store.state.ui.openSheet).toBeNull();
+      act(() => openStartHash());
       expect(store.state.ui.view).toBe('activity');
       expect(store.state.ui.activityTab).toBe(id);
       expect(window.location.hash).toBe(hash);
@@ -197,15 +180,6 @@ describe('App', () => {
     act(() => openStartHash());
     expect(store.state.ui.view).toBe(view);
     expect(store.state.ui[field]).toBe(value);
-    expect(store.state.ui.openSheet).toBeNull();
-  });
-
-  it('keeps the page when a sheet that is not its own closes', () => {
-    render(<App />);
-    act(() => showPage('agent', false));
-    act(() => showSheet('review'));
-    act(() => hideSheet());
-    expect(store.state.ui.view).toBe('agent');
   });
 
   it('calls the settings opener from the Settings button', () => {
@@ -356,27 +330,23 @@ describe('App', () => {
     expect(store.state.ui.view).toBe('overview');
   });
 
-  it('opens the page named by #/<page>, with the sheet of a page that opens one', () => {
+  it('opens the page named by #/<page>', () => {
     const cases = [
-      ['#/queue', 'queue', null, 'main#queue'],
-      ['#/database', 'database', null, 'main#database'],
-      ['#/guard', 'guard', null, 'main#guard'],
-      ['#/needs', 'needs', null, 'main#queue'],
-      ['#/activity', 'activity', null, 'main#activity'],
-      ['#/sentry', 'sentry', null, 'main#sentry'],
-      ['#/agent', 'agent', null, 'main#agent']
+      ['#/queue', 'queue', 'main#queue'],
+      ['#/database', 'database', 'main#database'],
+      ['#/guard', 'guard', 'main#guard'],
+      ['#/needs', 'needs', 'main#queue'],
+      ['#/activity', 'activity', 'main#activity'],
+      ['#/sentry', 'sentry', 'main#sentry'],
+      ['#/agent', 'agent', 'main#agent']
     ] as const;
-    for (const [hash, view, sheet, selector] of cases) {
+    for (const [hash, view, selector] of cases) {
       window.history.replaceState(null, '', '/' + hash);
       const { container } = render(<App />);
       act(() => openStartHash());
       expect(store.state.ui.view).toBe(view);
-      expect(store.state.ui.openSheet).toBe(sheet);
       expect(container.querySelector(selector)).not.toBeNull();
-      act(() => {
-        hideSheet();
-        showPage('overview', false);
-      });
+      act(() => showPage('overview', false));
       cleanup();
     }
   });
@@ -412,7 +382,6 @@ describe('App', () => {
       expect(store.state.ui.view).toBe(view);
       expect(store.state.ui.queueTab).toBe(tab);
       expect(store.state.ui.queueTicket).toBe(ticket);
-      expect(store.state.ui.openSheet).toBeNull();
       expect(window.location.hash).toBe(written);
       expect(container.querySelector('main#queue')).not.toBeNull();
     }
@@ -439,9 +408,7 @@ describe('App', () => {
     window.history.replaceState(null, '', '/#before');
     render(<App />);
     act(() => openStartHash());
-    expect(store.state.ui.view).toBe('overview');
-    expect(store.state.ui.openSheet).toBe('before');
-    act(() => hideSheet());
+    expect(store.state.ui.view).toBe('needs');
     window.history.replaceState(null, '', '/#health');
     act(() => openStartHash());
     expect(store.state.ui.view).toBe('agent');
@@ -464,7 +431,6 @@ describe('App', () => {
     act(() => openStartHash());
     expect(container.querySelector('main#queue')).not.toBeNull();
     expect(container.querySelector('main#overview')).toBeNull();
-    expect(store.state.ui.openSheet).toBeNull();
   });
 
   it('stays on the tree and on the Guard at Escape', () => {
@@ -575,78 +541,62 @@ describe('App', () => {
     expect(current()).toBe('queue');
   });
 
-  it('opens the sheet named by the start hash', () => {
-    window.history.replaceState(null, '', '/#before');
+  it.each([
+    ['before', 'needs', 'main#queue', '#/needs'],
+    ['limit', 'queue', 'main#queue', '#/queue/flight'],
+    ['session', 'agent', 'main#agent', '#/agent'],
+    ['effort', 'agent', 'main#agent', '#/agent/effort'],
+    ['notices', 'activity', 'main#activity', '#/activity/notices'],
+    ['health', 'agent', 'main#agent', '#/agent/hosts'],
+    ['platform', 'sites', 'main#sites', '#/sites']
+  ] as const)(
+    'opens the old #%s sheet link on the %s page, and writes %s',
+    (id, view, selector, written) => {
+      window.history.replaceState(null, '', '/#' + id);
+      const { container } = render(<App />);
+      act(() => openStartHash());
+      expect(store.state.ui.view).toBe(view);
+      expect(container.querySelector(selector)).not.toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(window.location.hash).toBe(written);
+    }
+  );
+
+  it("opens the Needs you tab with the snoozed fold open from the Overview's snoozed link", () => {
+    // With no activity to wake them, the snoozes of COD-3 and COD-50 hold
+    const s = filled();
+    s.data.activity = s.data.activity && { ...s.data.activity, rows: [] };
+    s.data.snoozes = [
+      {
+        ticket: 'COD-3',
+        kind: 'review',
+        event_at: null,
+        at: '',
+        actor: 'desk'
+      },
+      { ticket: 'COD-50', kind: 'idea', event_at: null, at: '', actor: 'desk' }
+    ];
+    Object.assign(store.state, createState(), s);
+    store.state.ui.view = 'overview';
     render(<App />);
-    act(() => openStartHash());
-    expect(store.state.ui.openSheet).toBe('before');
-    expect(
-      screen.getByRole('dialog', {
-        name: 'Waiting on you, furthest along first'
-      })
-    ).not.toBeNull();
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /Snoozed · \d+/ }));
+    });
+    expect(store.state.ui.view).toBe('needs');
+    expect(store.state.ui.queueTab).toBe('needs');
+    expect(store.state.ui.snoozedOpen).toBe(true);
+    expect(window.location.hash).toBe('#/needs');
   });
 
   it('writes the pane of a ticket into the hash, on the tab on show', () => {
     render(<App />);
     act(() => openTicket('COD-5'));
     expect(window.location.hash).toBe('#/queue/all/COD-5');
-    expect(store.state.ui.openSheet).toBeNull();
     act(() => showPage('queue', false, { tab: 'next', ticket: null }));
     act(() => openTicket('COD-6'));
     expect(window.location.hash).toBe('#/queue/next/COD-6');
     act(() => showPage('overview', false));
     expect(window.location.hash).toBe('');
-  });
-
-  it('opens a ticket from a sheet in the pane, closing the sheet', () => {
-    render(<App />);
-    act(() => showSheet('activity'));
-    act(() => openTicket('COD-5'));
-    expect(store.state.ui.openSheet).toBeNull();
-    expect(store.state.ui.queueTicket).toBe('COD-5');
-  });
-
-  it('leaves no stale opener when a ticket opens in the pane over the Ticket sheet', async () => {
-    const { container } = render(<App />);
-    const refresh = container.querySelector('#refresh') as HTMLElement;
-    act(() => refresh.focus());
-    act(() => openTicketSheet('COD-5'));
-    act(() => openTicket('COD-6'));
-    expect(store.state.ui.openSheet).toBeNull();
-    expect(window.location.hash).toBe('#/queue/all/COD-6');
-    await waitFor(() => expect(document.activeElement).toBe(refresh));
-    // The next one, opened without focus, has no opener to go back to
-    act(() => openTicketSheet('COD-7', false));
-    act(() => hideSheet());
-    await waitFor(() =>
-      expect(document.activeElement).toBe(container.querySelector('#search'))
-    );
-  });
-
-  it('keeps the Ticket sheet for the links inside the sheets, written as #ticket/COD-n', () => {
-    render(<App />);
-    act(() => sheetActions.onTicket('COD-5'));
-    expect(store.state.ui.openSheet).toBe('ticket');
-    expect(screen.getByRole('dialog', { name: 'COD-5' })).not.toBeNull();
-    expect(window.location.hash).toBe('#ticket/COD-5');
-    act(() => hideSheet());
-    expect(window.location.hash).toBe('');
-  });
-
-  it('gives focus back to what opened the Ticket sheet, else to the search field', async () => {
-    const { container } = render(<App />);
-    const refresh = container.querySelector('#refresh') as HTMLElement;
-    act(() => refresh.focus());
-    act(() => openTicketSheet('COD-5'));
-    act(() => hideSheet());
-    await waitFor(() => expect(document.activeElement).toBe(refresh));
-    // One opened without focus, as a start hash does, has no opener
-    act(() => openTicketSheet('COD-6', false));
-    act(() => hideSheet());
-    await waitFor(() =>
-      expect(document.activeElement).toBe(container.querySelector('#search'))
-    );
   });
 
   it('keeps the tree view on Escape in the search dialog', () => {
@@ -805,7 +755,6 @@ describe('App Sentry', () => {
         container.querySelector('#sentry-row-COD-9') as HTMLElement
       );
     });
-    expect(store.state.ui.openSheet).toBeNull();
     expect(store.state.ui.sentryTicket).toBe('COD-9');
     expect(window.location.hash).toBe('#/sentry/COD-9');
     expect(container.querySelector(`#${PANE_TITLE}`)).not.toBeNull();
@@ -814,168 +763,6 @@ describe('App Sentry', () => {
     });
     expect(store.state.ui.sentryTicket).toBeNull();
     expect(window.location.hash).toBe('#/sentry');
-  });
-});
-
-describe('App Show in tree', () => {
-  const node = (
-    ticket: string,
-    over: Partial<QueueTreeNode> = {}
-  ): QueueTreeNode => ({
-    ticket,
-    title: `Title of ${ticket}`,
-    state: 'started',
-    label: null,
-    pr: null,
-    position: null,
-    waiting: false,
-    blockers: [],
-    gaps: [],
-    children: [],
-    ...over
-  });
-
-  /** A root with a queued child that holds a gap, and the audit's stale-claim gap on the child */
-  const load = (): void => {
-    const s = filled();
-    s.data.runs = runs(
-      view({
-        audit: [gap('COD-1', 'stale-claim')],
-        tree: [
-          node('COD-10', {
-            position: 1,
-            children: [
-              node('COD-1', {
-                position: 1,
-                label: 'agent:ready',
-                gaps: [{ kind: 'stale-claim', candidate: false }]
-              }),
-              node('COD-11')
-            ]
-          })
-        ]
-      })
-    );
-    Object.assign(store.state, s);
-  };
-
-  const scrollIntoView = vi.fn();
-
-  beforeEach(() => {
-    // jsdom has no scrollIntoView, which a revealed row calls
-    Element.prototype.scrollIntoView = scrollIntoView;
-    scrollIntoView.mockClear();
-    Object.assign(store.state, createState());
-    store.state.ui.view = 'overview';
-    load();
-  });
-
-  afterEach(() => {
-    Object.assign(store.state, createState());
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
-  });
-
-  const showButton = (): HTMLElement =>
-    document.querySelector('[data-tree="COD-1"]') as HTMLElement;
-
-  it('closes the sheet, opens the closed root and focuses the ticket row once the sheet has closed', async () => {
-    // The viewer closed the root by hand
-    store.state.ui.treeOpen = { 'COD-10': false };
-    const { container } = render(<App />);
-    act(() => showSheet('before'));
-    expect(screen.getByRole('dialog')).not.toBeNull();
-    act(() => {
-      fireEvent.click(showButton());
-    });
-    expect(store.state.ui.openSheet).toBeNull();
-    expect(store.state.ui.view).toBe('queue');
-    expect(store.state.ui.queueTab).toBe('tree');
-    expect(store.state.ui.treeOpen['COD-10']).toBe(true);
-    expect(
-      container.querySelector('button[aria-label="Collapse COD-10 sub-issues"]')
-    ).not.toBeNull();
-    expect(container.querySelector('#tree-row-COD-1')).not.toBeNull();
-    await waitFor(() => {
-      const row = container.querySelector('#tree-row-COD-1');
-      expect(row).not.toBeNull();
-      expect(document.activeElement).toBe(row);
-    });
-    const row = container.querySelector('#tree-row-COD-1') as HTMLElement;
-    expect(row.hasAttribute('data-shown')).toBe(true);
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-    // The mark goes with the focus
-    act(() => row.blur());
-    expect(row.hasAttribute('data-shown')).toBe(false);
-  });
-
-  it('opens a root that starts collapsed because it is finished in full', async () => {
-    const s = filled();
-    s.data.runs = runs(
-      view({
-        audit: [gap('COD-1', 'stale-claim')],
-        tree: [
-          node('COD-10', {
-            state: 'completed',
-            children: [node('COD-1', { state: 'completed' })]
-          })
-        ]
-      })
-    );
-    Object.assign(store.state, s);
-    // Closed shows the finished root, so the filter does not hide it
-    store.state.ui.tree = { closed: true, gaps: false, unqueued: false };
-    const { container } = render(<App />);
-    act(() => showSheet('before'));
-    act(() => {
-      fireEvent.click(showButton());
-    });
-    expect(store.state.ui.treeOpen['COD-10']).toBe(true);
-    expect(container.querySelector('#tree-row-COD-1')).not.toBeNull();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        container.querySelector('#tree-row-COD-1')
-      )
-    );
-  });
-
-  it('turns off only the Not queued filter that hides the root, and keeps the others', async () => {
-    store.state.ui.tree = { closed: true, gaps: true, unqueued: true };
-    const { container } = render(<App />);
-    act(() => showSheet('before'));
-    act(() => {
-      fireEvent.click(showButton());
-    });
-    expect(store.state.ui.tree).toEqual({
-      closed: true,
-      gaps: true,
-      unqueued: false
-    });
-    expect(
-      container
-        .querySelector('[data-filter="unqueued"]')
-        ?.getAttribute('aria-pressed')
-    ).toBe('false');
-    expect(
-      container
-        .querySelector('[data-filter="gaps"]')
-        ?.getAttribute('aria-pressed')
-    ).toBe('true');
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        container.querySelector('#tree-row-COD-1')
-      )
-    );
-  });
-
-  it('focuses the row at once when no sheet is open', () => {
-    const { container } = render(<App />);
-    expect(store.state.ui.openSheet).toBeNull();
-    act(() => sheetActions.wait.showInTree('COD-1'));
-    expect(store.state.ui.view).toBe('queue');
-    expect(store.state.ui.queueTab).toBe('tree');
-    const row = container.querySelector('#tree-row-COD-1');
-    expect(document.activeElement).toBe(row);
-    expect(row?.hasAttribute('data-shown')).toBe(true);
   });
 });
 
@@ -1176,7 +963,6 @@ describe('App Queue page', () => {
         screen.getByRole('button', { name: /Activity for this ticket/ })
       );
     });
-    expect(store.state.ui.openSheet).toBeNull();
     expect(store.state.ui.view).toBe('activity');
     expect(store.state.ui.activityTab).toBe('activity');
     expect(store.state.ui.actFilter).toBe('COD-3');

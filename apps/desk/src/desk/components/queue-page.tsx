@@ -42,6 +42,7 @@ import {
   bucketsLoaded
 } from '../state';
 import { type Press, rowButtons } from '../view/needs-buttons';
+import { needsRowsOf } from '../view/overview';
 import {
   NO_ROW_FILTER,
   type QueueRow,
@@ -54,6 +55,7 @@ import {
 } from '../view/queue';
 import type { WaitRow } from '../view/waiting';
 
+import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
 import { PrMark, StatusBadge } from './status-badge';
 
@@ -65,6 +67,8 @@ type Props = {
   /** Opens the pane of a ticket; the pane's own close sends null */
   onSelect: (ticket: string) => void;
   onPress: (press: Press) => void;
+  /** Opens or closes the fold of snoozed rows under the Needs you tab */
+  onSnoozedOpen: (open: boolean) => void;
   /** The wait rows, worked out once a render */
   waits: readonly WaitRow[];
   /** What the Tree tab draws */
@@ -256,8 +260,12 @@ const TabTable = ({
   now,
   waits,
   onSelect,
-  onPress
-}: Pick<Props, 'm' | 'state' | 'now' | 'waits' | 'onSelect' | 'onPress'> & {
+  onPress,
+  onSnoozedOpen
+}: Pick<
+  Props,
+  'm' | 'state' | 'now' | 'waits' | 'onSelect' | 'onPress' | 'onSnoozedOpen'
+> & {
   tab: Exclude<QueueTab, 'tree'>;
 }) => {
   const [filter, setFilter] = useState<RowFilter>(NO_ROW_FILTER);
@@ -323,6 +331,16 @@ const TabTable = ({
           <Nothing title={EMPTY_TEXT[tab]} />
         )}
       </Card>
+      {actions && m.runs ? (
+        <SnoozedFold
+          m={m}
+          state={state}
+          rows={needsRowsOf(waits).filter((r) => r.snoozed)}
+          open={state.ui.snoozedOpen}
+          onOpen={onSnoozedOpen}
+          onPress={onPress}
+        />
+      ) : null}
     </>
   );
 };
@@ -335,6 +353,7 @@ export const QueuePage = ({
   onTab,
   onSelect,
   onPress,
+  onSnoozedOpen,
   waits,
   tree,
   pane
@@ -385,6 +404,7 @@ export const QueuePage = ({
             waits={waits}
             onSelect={onSelect}
             onPress={onPress}
+            onSnoozedOpen={onSnoozedOpen}
           />
         )}
       </div>

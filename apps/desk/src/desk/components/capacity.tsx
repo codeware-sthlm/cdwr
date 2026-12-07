@@ -109,13 +109,7 @@ const Bar = ({
   </span>
 );
 
-export const PrsMeter = ({
-  m,
-  onSheet
-}: {
-  m: Model;
-  onSheet: (id: string) => void;
-}) => {
+export const PrsMeter = ({ m, onOpen }: { m: Model; onOpen: () => void }) => {
   const loaded = m.runs !== null;
   const { used } = m.limits.prs;
   const max = m.limits.prs.max || LIMIT;
@@ -130,8 +124,7 @@ export const PrsMeter = ({
       type="button"
       className={`cap-meter cap-btn ${tone} ${METER} box-border cursor-pointer rounded-[var(--r-row)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--desk-accent)]`}
       data-w="limit"
-      aria-haspopup="dialog"
-      onClick={() => onSheet('limit')}
+      onClick={onOpen}
     >
       <span className={`${MH} text-[13px]`}>
         <span>Agent PRs in flight</span>
@@ -210,7 +203,7 @@ const Limits = ({ m, onSheet, pause }: Omit<Props, 'onView' | 'run'>) => (
     <div className={HEAD}>
       <span className={`cap-label ${CAP_LABEL}`}>LIMITS</span>
     </div>
-    <PrsMeter m={m} onSheet={onSheet} />
+    <PrsMeter m={m} onOpen={() => onSheet('limit')} />
     <EffortMeter m={m} />
     <Queue m={m} pause={pause} />
   </article>

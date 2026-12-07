@@ -18,24 +18,24 @@ import { ConnectionLine, SlackButton } from './status';
 describe('SlackButton', () => {
   const slack = (
     notify: NonNullable<ReturnType<typeof runs>['notify']> | undefined,
-    onSheet = vi.fn()
+    onNotices = vi.fn()
   ) => {
     const state = filled();
     if (state.data.runs) state.data.runs = { ...state.data.runs, notify };
     const { container } = render(
-      <SlackButton m={model(state, NOW)} now={NOW} onSheet={onSheet} />
+      <SlackButton m={model(state, NOW)} now={NOW} onNotices={onNotices} />
     );
     return {
-      onSheet,
+      onNotices,
       button: container.querySelector<HTMLElement>('button.slack')
     };
   };
 
   it('shows the level and opens the notices', () => {
-    const { button, onSheet } = slack({ level: 'action' });
+    const { button, onNotices } = slack({ level: 'action' });
     expect(button?.textContent).toBe('Slack: action');
     fireEvent.click(button as HTMLElement);
-    expect(onSheet).toHaveBeenCalledWith('notices');
+    expect(onNotices).toHaveBeenCalledTimes(1);
   });
 
   it('says urgent only until the time while a mute is ahead', () => {

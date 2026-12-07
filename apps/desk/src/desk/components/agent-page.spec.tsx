@@ -48,7 +48,7 @@ const session = (host: string, kind: string, ago: number) =>
 const mount = (s: DeskState, pane = false) => {
   const actions = {
     problem: vi.fn(),
-    sheet: vi.fn(),
+    tab: vi.fn(),
     pause: vi.fn(),
     run: vi.fn(),
     step: vi.fn(),
@@ -57,7 +57,7 @@ const mount = (s: DeskState, pane = false) => {
     notifyMute: vi.fn(),
     notify: vi.fn()
   } satisfies HealthActions;
-  const on = { onTab: vi.fn(), onSelect: vi.fn(), onSheet: vi.fn() };
+  const on = { onTab: vi.fn(), onSelect: vi.fn(), onFlight: vi.fn() };
   const utils = render(
     <AgentPage
       m={model(s, NOW)}
@@ -255,10 +255,10 @@ describe('AgentPage header', () => {
     expect(h.getByText(/effort/i)).toBeTruthy();
   });
 
-  it('opens the limit sheet from the PR meter', () => {
-    const { container, onSheet } = mount(desk());
+  it('opens Queue › In flight from the PR meter', () => {
+    const { container, onFlight } = mount(desk());
     fireEvent.click(container.querySelector('[data-w="limit"]') as HTMLElement);
-    expect(onSheet).toHaveBeenCalledWith('limit');
+    expect(onFlight).toHaveBeenCalledTimes(1);
   });
 
   it('draws Pause and Run now only with a control token', () => {
