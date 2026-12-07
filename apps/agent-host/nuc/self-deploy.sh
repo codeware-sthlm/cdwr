@@ -532,6 +532,14 @@ desk_tick() {
   local sha tag previous at rc=0 started=false
   # The agent's deploy leaves its own stop handler set
   trap - TERM INT
+  # A deploy by hand wrote deploy.json without the desk: send the desk back once, with no read
+  if [[ -n "$(desk_field tag)" ]]; then
+    local kept changed
+    kept="$(field recordKept)"
+    changed="$(mtime "$DIR/compose.yaml")"
+    [[ "$changed" =~ ^[0-9]+$ ]] || changed=0
+    if [[ ! "$kept" =~ ^[0-9]+$ ]] || (( changed > kept )); then desk_record; fi
+  fi
   # The agent's read this tick found the hourly limit used up: this one would fail too
   if [[ -e "$http/limited" ]]; then log "not reading the desk builds: GitHub's limit is used up"; return 0; fi
   if ! get "$API/repos/$REPO/actions/workflows/$DESK_WORKFLOW/runs?branch=main&per_page=20" > "$http/desk-runs"; then
