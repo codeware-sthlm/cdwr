@@ -43,10 +43,11 @@ export const PANE_FILL = 'xl:min-h-0 xl:flex-1';
 export const PANE_ROW = 'flex min-w-0 gap-4 xl:min-h-96 xl:flex-1';
 
 /**
- * Scrolling on its own on a wide screen; the inset keeps the rings and focus outlines of what
- * touches the edges inside the clip
+ * Scrolling on its own on a wide screen. Its children keep their height, or the column would
+ * squeeze its cards to fit instead of scrolling; the inset keeps the rings and focus outlines of
+ * what touches the edges inside the clip
  */
-const OWN_SCROLL = 'xl:-m-1 xl:overflow-y-auto xl:p-1';
+const OWN_SCROLL = 'xl:-m-1 xl:overflow-y-auto xl:p-1 xl:*:shrink-0';
 
 /** The list beside a pane; on a wide screen it scrolls on its own */
 export const PANE_LIST = `flex min-w-0 flex-1 flex-col ${OWN_SCROLL}`;
