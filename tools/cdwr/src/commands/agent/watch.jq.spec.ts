@@ -5180,6 +5180,81 @@ describe('attended picks', () => {
       expect(view([]).session).toBeNull();
     });
 
+    describe('sessions and waitsFor', () => {
+      const implement = {
+        id: 'impl',
+        host: 'agent-host',
+        kind: 'implement',
+        ticket: 'COD-996',
+        startedAt: '2026-10-11T11:30:00Z',
+        lastSeen: '2026-10-11T11:59:00Z',
+        state: 'working'
+      };
+      const attended = {
+        ...implement,
+        id: 'mac',
+        host: 'macbook',
+        kind: 'attended',
+        ticket: 'COD-20'
+      };
+      const live = (sessions: unknown[]) => ({
+        state: 'alive',
+        detail: 'working',
+        id: 'impl',
+        ticket: 'COD-996',
+        tickets: (sessions as { ticket: string | null }[])
+          .map((s) => s.ticket)
+          .filter(Boolean),
+        lastSeen: '2026-10-11T11:59:00Z',
+        sessions
+      });
+      type Waits = Item & { waitsFor: unknown };
+
+      it('lists the sessions beside session, which keeps its old shape', () => {
+        const r = view([], 5, {}, live([implement])) as View & {
+          sessions: unknown;
+        };
+        expect(r.sessions).toEqual([implement]);
+        expect(r.session).not.toHaveProperty('sessions');
+        expect((view([]) as View & { sessions: unknown }).sessions).toEqual([]);
+      });
+
+      // COD-1004: "COD-978 answered" as next also says COD-996's session on agent-host goes first
+      it('an item waits for the live implement session, never for its own', () => {
+        const r = view(
+          [
+            needsInput('COD-978', human),
+            node('COD-996', 'agent:working', { description: claimLine(HOUR) })
+          ],
+          5,
+          {},
+          live([implement])
+        );
+        const next = r.next as Waits[];
+        expect(next.find((i) => i.ticket === 'COD-978')?.waitsFor).toEqual({
+          kind: 'session',
+          host: 'agent-host',
+          ticket: 'COD-996'
+        });
+        expect(next.find((i) => i.ticket === 'COD-996')?.waitsFor).toBeNull();
+      });
+
+      it('an attended session holds nothing back', () => {
+        const r = view([needsInput('COD-978', human)], 5, {}, live([attended]));
+        expect((r.next as Waits[])[0]).not.toHaveProperty('waitsFor');
+      });
+
+      it('runnable items carry no waitsFor, so launch can compare them', () => {
+        const pick = run(
+          `attended(${NOW}; 5; {}; {}; {}; ${JSON.stringify(live([implement]))})`,
+          [needsInput('COD-978', human)]
+        ) as { runnable: unknown[] };
+        expect(pick.runnable).toEqual([
+          { ticket: 'COD-978', reason: 'answered', detail: null }
+        ]);
+      });
+    });
+
     it('orders next by what the skill takes first', () => {
       const r = view(
         [
@@ -6317,7 +6392,101 @@ describe('session_state and session_prefix', () => {
       }
     ]
   ])('session_state: %s', (_name, sessions, expected) => {
-    expect(state(sessions)).toEqual(expected);
+    // The list of live sessions has cases of its own below
+    const { sessions: _list, ...rest } = state(sessions) as Record<
+      string,
+      unknown
+    >;
+    expect(rest).toEqual(expected);
+  });
+
+  it('lists every live session newest first, with its kind and ticket', () => {
+    expect(
+      (
+        state([
+          sess({
+            id: 'impl',
+            host: 'agent-host',
+            kind: 'implement',
+            ticket: 'COD-996',
+            startedAt: iso(1800),
+            lastSeen: iso(600)
+          }),
+          sess({
+            id: 'mac',
+            host: 'macbook',
+            ticket: null,
+            startedAt: iso(900),
+            lastSeen: iso(30),
+            pidAlive: null,
+            watcherAlive: null
+          }),
+          sess({ id: 'gone', state: 'ended', kind: 'implement' }),
+          sess({ id: 'dead', pidAlive: false })
+        ]) as { sessions: unknown }
+      ).sessions
+    ).toEqual([
+      {
+        id: 'mac',
+        host: 'macbook',
+        kind: 'attended',
+        ticket: null,
+        startedAt: iso(900),
+        lastSeen: iso(30),
+        state: 'working'
+      },
+      {
+        id: 'impl',
+        host: 'agent-host',
+        kind: 'implement',
+        ticket: 'COD-996',
+        startedAt: iso(1800),
+        lastSeen: iso(600),
+        state: 'working'
+      }
+    ]);
+  });
+
+  it('reads a polling session as polling in the list', () => {
+    expect(
+      (
+        state([sess({ watcherAlive: true })]) as {
+          sessions: { state: string }[];
+        }
+      ).sessions[0].state
+    ).toBe('polling');
+  });
+
+  it('has an empty list when no session is alive', () => {
+    expect(
+      (state([sess({ pidAlive: false })]) as { sessions: unknown }).sessions
+    ).toEqual([]);
+  });
+
+  // COD-1004: the implement session's pid did not answer the queue user's ps, so a fresh file read as none
+  it.each([
+    ['a dead pid', { pidAlive: false }],
+    ['an old heartbeat', { lastSeen: iso(3600) }]
+  ])(
+    'an implement session holding implement.lock is alive despite %s',
+    (_name, over) => {
+      expect(
+        state([
+          sess({
+            kind: 'implement',
+            ticket: 'COD-996',
+            lockHeld: true,
+            ...over
+          })
+        ])
+      ).toMatchObject({ state: 'alive', id: 's1', ticket: 'COD-996' });
+    }
+  );
+
+  it('a dead implement session without the lock is none', () => {
+    expect(state([sess({ kind: 'implement', pidAlive: false })])).toMatchObject(
+      { state: 'none' }
+    );
   });
 
   it.each([
