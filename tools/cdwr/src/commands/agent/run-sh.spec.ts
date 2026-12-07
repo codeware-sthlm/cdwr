@@ -2627,6 +2627,29 @@ describe('run.sh page_check', () => {
     }
   });
 
+  it('gives each blocker of a part the fields agent_work reads', () => {
+    const heredoc = (source: string, name: string) => {
+      const start = source.indexOf(`read -r -d '' ${name}`);
+      return source.slice(start, source.indexOf('\nGQL\n', start));
+    };
+    const blocker = (query: string) =>
+      query.slice(query.indexOf('inverseRelations(first: 20)'));
+    const subissues = LIB.slice(
+      LIB.indexOf('subissues: issues('),
+      LIB.indexOf('\n}\nfragment queued')
+    );
+    for (const query of [
+      heredoc(SCRIPT, 'PARTS'),
+      subissues,
+      heredoc(LIB, 'TREE_QUERY')
+    ]) {
+      expect(blocker(query)).toContain('children(first: 1) { nodes { id } }');
+      expect(blocker(query)).toContain(
+        'agentComments: comments(first: 1, filter: { body: { startsWith: "**Agent" } }) { nodes { body } }'
+      );
+    }
+  });
+
   it('keeps MERGED_QUERY the merged alias of the attended query', () => {
     const heredoc = (name: string) => {
       const start = LIB.indexOf(`read -r -d '' ${name}`);
@@ -3176,6 +3199,68 @@ describe('run.sh label_parts', () => {
     expect(read('notices')).toBe(
       "info scheduler COD-102 labelled agent:ready: COD-100's split is approved\n"
     );
+  });
+
+  // A closed blocker with no agent label; `over` adds what makes it agent work
+  const unlabelledBlocker = (over: Record<string, unknown>) => ({
+    inverseRelations: {
+      nodes: [
+        {
+          type: 'blocks',
+          issue: {
+            identifier: 'COD-101',
+            completedAt: '2026-11-01T00:00:00Z',
+            state: { type: 'completed' },
+            labels: { nodes: [] },
+            children: { nodes: [] },
+            agentComments: { nodes: [] },
+            ...over
+          }
+        }
+      ],
+      pageInfo: { hasNextPage: false }
+    }
+  });
+
+  it('labels a part whose closed blocker was split', () => {
+    const result = run(
+      { data: { issueUpdate: { success: true } } },
+      undefined,
+      [],
+      [],
+      unlabelledBlocker({ children: { nodes: [{ id: 'uuid-103' }] } })
+    );
+    expect(result.stdout).toContain('rc=0');
+    expect(read('labelled-parts')).toBe('COD-102\n');
+  });
+
+  it('labels a part whose closed blocker had its label cleared', () => {
+    const result = run(
+      { data: { issueUpdate: { success: true } } },
+      undefined,
+      [],
+      [],
+      unlabelledBlocker({
+        agentComments: {
+          nodes: [{ body: '**Agent: label cleared** agent:review' }]
+        }
+      })
+    );
+    expect(result.stdout).toContain('rc=0');
+    expect(read('labelled-parts')).toBe('COD-102\n');
+  });
+
+  it('leaves a part whose closed blocker was never agent work', () => {
+    const result = run(
+      { data: { issueUpdate: { success: true } } },
+      undefined,
+      [],
+      [],
+      unlabelledBlocker({})
+    );
+    expect(result.stdout).toContain('rc=0');
+    expect(read('calls')).toBe('');
+    expect(read('labelled-parts')).toBe('');
   });
 
   it('leaves a part it labelled before alone', () => {
