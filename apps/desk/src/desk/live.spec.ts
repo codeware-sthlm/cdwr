@@ -119,6 +119,7 @@ const goodView = (
   at,
   limit: { used: 0, max: 5 },
   session,
+  sessions: [],
   next: [],
   held: { tickets: [], free: [] },
   parked: [],
