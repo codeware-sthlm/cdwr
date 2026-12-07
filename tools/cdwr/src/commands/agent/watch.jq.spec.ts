@@ -7252,6 +7252,18 @@ describe('parents to close', () => {
     ).toBe(true);
   });
 
+  it('closes a split whose sub-issues had their agent labels cleared', () => {
+    const cleared = {
+      ...child('COD-101', 'completed', ['improvement']),
+      agentComments: {
+        nodes: [{ body: '**Agent: label cleared** agent:review' }]
+      }
+    };
+    expect(
+      closes(parent([cleared, child('COD-102', 'completed', ['improvement'])]))
+    ).toBe(true);
+  });
+
   it('closes a split with Done and Canceled sub-issues', () => {
     expect(
       closes(

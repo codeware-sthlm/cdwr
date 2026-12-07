@@ -1160,7 +1160,7 @@ def parent_to_close:
     and (.children.pageInfo.hasNextPage // false | not)
     and all($c[]; is_closed)
     and any($c[]; .state.type == "completed")
-    and any($c[]; agent_label != null);
+    and any($c[]; agent_work);
 
 # The number at the end of an identifier, for sorting
 def id_num: ((capture("(?<n>[0-9]+)$").n | tonumber) // 0);
