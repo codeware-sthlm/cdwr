@@ -465,6 +465,29 @@ describe('sitePane', () => {
     ]);
   });
 
+  it('dates a site down since its first app went, whatever the key order', () => {
+    const down = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          health: { ok: false, status: 502, ms: 9 }
+        }),
+        flyApp('cdwr-headless-a', 'headless', {
+          health: { ok: false, status: 503, ms: 9 }
+        })
+      ],
+      changed_at: {
+        status: minutesAgo(5),
+        problems: {
+          'a:down:cdwr-cms-a': minutesAgo(10),
+          'a:down:cdwr-headless-a': minutesAgo(40)
+        }
+      }
+    });
+    expect(sitePane(view(down), 'a', [], null, NOW)?.since).toBe(
+      Date.parse(minutesAgo(40))
+    );
+  });
+
   describe('earlier', () => {
     const failed = (key: string) =>
       tenant('a', {

@@ -453,10 +453,11 @@ const paneApp = (a: TenantApp, moving: boolean): PaneApp => {
 const downSince = (row: TenantRow): number | null => {
   const at = row.changedAt;
   if (!at) return null;
-  const down = Object.entries(at.problems).find(([k]) =>
-    k.startsWith(`${row.key}:down:`)
-  );
-  return down?.[1] ?? at.status;
+  // The earliest of the down problems: the site has been down since its first app went
+  const down = Object.entries(at.problems)
+    .filter(([k]) => k.startsWith(`${row.key}:down:`))
+    .map(([, t]) => t);
+  return down.length ? Math.min(...down) : at.status;
 };
 
 const factsOf = (row: TenantRow): PaneFact[] => {

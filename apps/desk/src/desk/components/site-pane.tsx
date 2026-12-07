@@ -221,11 +221,12 @@ const Actions = ({
   );
 };
 
+// A failed health check wins over a deploy in motion, so an outage never reads as an update
 const appBadge = (a: PaneApp) =>
-  a.moving ? (
-    <StatusBadge tone="info">updating</StatusBadge>
-  ) : a.health?.ok === false ? (
+  a.health?.ok === false ? (
     <StatusBadge tone="bad">down</StatusBadge>
+  ) : a.moving ? (
+    <StatusBadge tone="info">updating</StatusBadge>
   ) : a.machines.includes('started') ? (
     <StatusBadge tone="ok">started</StatusBadge>
   ) : (
@@ -304,17 +305,19 @@ export const SitePane = ({
               ) : null}
             </li>
           ))}
-          {pane.apps.map((a) => (
-            <li
-              key={a.app}
-              className="text-muted-foreground flex items-center gap-2"
-            >
-              <span className="font-mono">{a.app}</span>
-              <span className="ml-auto">
-                {a.machines.length ? a.machines.join(', ') : 'not read'}
-              </span>
-            </li>
-          ))}
+          {pane.apps
+            .filter((a) => a.moving)
+            .map((a) => (
+              <li
+                key={a.app}
+                className="text-muted-foreground flex items-center gap-2"
+              >
+                <span className="font-mono">{a.app}</span>
+                <span className="ml-auto">
+                  {a.machines.length ? a.machines.join(', ') : 'not read'}
+                </span>
+              </li>
+            ))}
         </ul>
       </Section>
     ) : null}
