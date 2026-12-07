@@ -39,17 +39,6 @@ describe('DetailPane', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('is a column of its own from xl, and the whole page below', () => {
-    mount();
-    const cls = screen.getByRole('complementary').className;
-    expect(cls).toContain('xl:w-96');
-    expect(cls).toContain('w-full');
-    expect(cls).toContain('xl:overflow-y-auto');
-    expect(
-      screen.getByRole('button', { name: 'Back to the list' }).className
-    ).toContain('xl:hidden');
-    expect(
-      screen.getByRole('button', { name: 'Close pane' }).className
-    ).toContain('max-xl:hidden');
-  });
+  // Its layout, a column of its own from xl that scrolls inside itself and the whole page
+  // below, has no meaning in jsdom: apps/desk-e2e measures it in a browser
 });
