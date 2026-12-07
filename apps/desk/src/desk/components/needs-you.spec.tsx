@@ -44,6 +44,7 @@ const mount = (s: DeskState) => {
   const on = {
     onTab: vi.fn(),
     onSelect: vi.fn(),
+    onPrs: vi.fn(),
     onPress: vi.fn(),
     onSnoozedOpen: vi.fn()
   };

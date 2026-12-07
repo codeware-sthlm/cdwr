@@ -11,6 +11,7 @@ const view = (over: Partial<QueueView> = {}): QueueView => ({
   at: AT,
   limit: { used: 2, max: 5 },
   session: { state: 'none' },
+  sessions: [],
   next: [],
   held: { tickets: [], free: [] },
   parked: [],
