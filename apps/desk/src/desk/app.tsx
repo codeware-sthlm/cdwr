@@ -180,6 +180,8 @@ export const App = () => {
   const agentShown = useRef(false);
   // Whether an area pane is drawn: an area that names no row is no pane
   const guardShown = useRef(false);
+  // Whether a Sentry ticket pane is drawn
+  const sentryShown = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -192,7 +194,7 @@ export const App = () => {
         (surface === 'queue' && queueTicket !== null) ||
         (surface === 'sites' && siteShown.current) ||
         (surface === 'agent' && agentShown.current) ||
-        (surface === 'sentry' && store.state.ui.sentryTicket !== null) ||
+        (surface === 'sentry' && sentryShown.current) ||
         (surface === 'guard' && guardShown.current) ||
         (surface === 'activity' && store.state.ui.activityTicket !== null)
       )
@@ -241,6 +243,12 @@ export const App = () => {
       ? state.ui.guardArea
       : null;
   guardShown.current = guardArea !== null;
+  // A ticket that is no open sentry ticket (a hand-typed link, one closed meanwhile) is no pane
+  const sentryTicket =
+    surface === 'sentry' && m.sentry.some((r) => r.id === state.ui.sentryTicket)
+      ? state.ui.sentryTicket
+      : null;
+  sentryShown.current = sentryTicket !== null;
   // The ticket pane of the Sentry or Activity page, the Queue's own
   const ticketPane = (ticket: string | null) =>
     ticket === null ? null : (
@@ -339,9 +347,9 @@ export const App = () => {
               </h1>
               <SentryPage
                 m={m}
-                selected={state.ui.sentryTicket}
+                selected={sentryTicket}
                 onSelect={selectSentryTicket}
-                pane={ticketPane(state.ui.sentryTicket)}
+                pane={ticketPane(sentryTicket)}
               />
             </main>
           ) : surface === 'guard' ? (
