@@ -688,8 +688,8 @@ parent auto-close stays off, since it would also close epics no agent split star
 Right after, the scheduler clears the agent labels a closed ticket keeps for no reason, the audit's
 `label-on-closed` gap: `agent:ready`, `agent:planned`, `agent:working` or `agent:needs-input` on a
 closed ticket, and `agent:review` on a Done one whose PR-ready comment has no hand-offs left and
-whose deploy doesn't hold. Each clear gets an `**Agent: label cleared**` comment and no notice. A
-ticket that blocks an open issue with no agent label keeps its label, and so does `agent:review` on
+whose deploy doesn't hold. Each clear gets an `**Agent: label cleared**` comment and no notice;
+that comment keeps a cleared blocker agent work for the split part it blocks. `agent:review` stays on
 a Canceled or Duplicate ticket, or on a ticket merged within 7 days that this host's watch doesn't
 hold: those stay on the desk's Cleanup row for you.
 
