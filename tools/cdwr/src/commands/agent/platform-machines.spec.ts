@@ -77,6 +77,9 @@ describe('agent platform-machines', () => {
   it('patches only the apps of each touched row', async () => {
     const exit = await machines(['--yes', '--json'], env);
     expect(exit).toBe(EXIT.ok);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `${URL}/rest/v1/tenant_state?select=key,at,apps`
+    );
     // only while the row's at is the one read, so a platform-record write in between wins
     const at = encodeURIComponent(AT);
     expect(patched().map((c) => c[0])).toEqual([
