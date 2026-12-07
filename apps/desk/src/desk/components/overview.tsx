@@ -5,11 +5,11 @@ import type { DeskState, View } from '../state';
 import type { Page } from '../view/nav';
 import type { Press } from '../view/needs-buttons';
 import {
+  type Motion,
   type NeedsRow,
   activityRows,
   agentWidget,
   databaseWidget,
-  inMotion,
   sentryWidget,
   sitesWidget
 } from '../view/overview';
@@ -35,6 +35,8 @@ type Props = {
   now: Date;
   platform: PlatformApi;
   tenants: TenantsView;
+  /** What is happening to the sites now, worked out once by the page */
+  motions: readonly Motion[];
   needs: readonly NeedsRow[];
   actions: OverviewActions;
 };
@@ -46,15 +48,10 @@ export const Overview = ({
   now,
   platform,
   tenants,
+  motions,
   needs,
   actions
 }: Props) => {
-  const motions = inMotion(
-    m,
-    state.data.githubEvents,
-    state.data.deployRuns,
-    now
-  );
   const widgets = [
     sitesWidget(tenants, motions, now),
     databaseWidget(tenants, now),

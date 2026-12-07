@@ -63,7 +63,7 @@ export const gateActions = (
   return known.length ? ['close'] : ['close', 'open'];
 };
 
-type Item = {
+export type Item = {
   id: string;
   /** The `platformCommandKey` its state is kept under */
   key: string;
@@ -82,7 +82,8 @@ export const ROLLBACK_EXPLAIN = [
   "To undo, re-run the project's newest production deploy."
 ];
 
-const items = (
+/** The commands of a tenant row, by group: restart a cms, revert a cms or headless, close or open the site */
+export const items = (
   row: TenantRow
 ): { restarts: Item[]; rollbacks: Item[]; gates: Item[] } => {
   const restarts = row.apps
@@ -116,6 +117,31 @@ const items = (
   }));
   return { restarts, rollbacks, gates };
 };
+
+export const PENDING_NOTE = 'pending: the NUC applies it on its next tick';
+
+/** What a command's state says, else its last send failure; empty when there is nothing to say */
+export const commandNote = (
+  state: PlatformCommandState | undefined,
+  failure: string | undefined
+): string =>
+  failure ||
+  (state?.state === 'refused'
+    ? state.note
+    : state?.state === 'applied'
+      ? 'applied'
+      : state?.state === 'pending'
+        ? PENDING_NOTE
+        : '');
+
+/** Where the gate's password sits in Infisical, one path per cms or headless app */
+export const passwordPaths = (
+  slug: string,
+  apps: readonly { app: string; kind: string }[]
+): string[] =>
+  apps
+    .filter((app) => app.kind === 'cms' || app.kind === 'headless')
+    .map((app) => `/tenants/${slug}/apps/${app.kind} SITE_GATE_PASSWORD`);
 
 export const TenantActions = ({
   row,
@@ -155,15 +181,7 @@ export const TenantActions = ({
 
   const status = (item: Item) => {
     const state = api.commands.get(item.key);
-    const text =
-      failed[item.key] ||
-      (state?.state === 'refused'
-        ? state.note
-        : state?.state === 'applied'
-          ? 'applied'
-          : state?.state === 'pending'
-            ? 'pending: the NUC applies it on its next tick'
-            : '');
+    const text = commandNote(state, failed[item.key]);
     return text ? (
       <span className={NOTE} data-platform-status={item.key}>
         {text}
@@ -173,9 +191,6 @@ export const TenantActions = ({
 
   const asked = [...appItems, ...gates].find((item) => item.id === asking);
   const gateState = api.commands.get(platformCommandKey('gate', slug));
-  const passwordApps = row.apps.filter(
-    (app) => app.kind === 'cms' || app.kind === 'headless'
-  );
 
   return (
     <div className="tn-actions grid gap-2">
@@ -212,9 +227,9 @@ export const TenantActions = ({
       {gateState?.state === 'applied' && gateState.action === 'close' ? (
         <div className="grid gap-0.5" data-platform-password>
           <span className={NOTE}>The password is in Infisical:</span>
-          {passwordApps.map((app) => (
-            <span key={app.app} className={NOTE}>
-              {`/tenants/${slug}/apps/${app.kind} SITE_GATE_PASSWORD`}
+          {passwordPaths(slug, row.apps).map((path) => (
+            <span key={path} className={NOTE}>
+              {path}
             </span>
           ))}
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 
 import { platformHost } from '../tenants/host';
 import { TenantsPage } from '../tenants/page';
@@ -23,6 +23,7 @@ import {
   refresh,
   reviewNow,
   runNow,
+  selectSite,
   selectTicket,
   sendPlatform,
   setSnoozedOpen,
@@ -34,6 +35,7 @@ import {
   showPage,
   showQueue,
   showSheet,
+  showSites,
   store
 } from './actions';
 import { Capacity } from './components/capacity';
@@ -59,6 +61,8 @@ import {
 import { Sheet } from './components/sheet';
 import { SHEETS, sheetTitle } from './components/sheets';
 import { Shell, type ShellActions } from './components/shell';
+import { SitePane } from './components/site-pane';
+import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
 import { Tiles } from './components/tiles';
 import type { Model } from './model';
@@ -66,8 +70,9 @@ import { notice } from './notice';
 import { press } from './press';
 import { type DeskState, ESCAPE_TO, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
-import { needsRowsOf } from './view/overview';
+import { inMotion, needsRowsOf } from './view/overview';
 import { findingsByTicket } from './view/review';
+import { sitePane } from './view/sites';
 import { forgetLabelled, waitRows } from './view/waiting';
 
 // The timers and the connection's grace move without an event. A healthy page redraws every 15th second: a host can go silent without one.
@@ -149,7 +154,8 @@ const shell: ShellActions = {
   onPause: pauseQueue,
   onSheet: (id) => showSheet(id),
   onTicket: (id) => openTicket(id),
-  onQueue: (tab) => showQueue(tab, null, 'keep')
+  onQueue: (tab) => showQueue(tab, null, 'keep'),
+  onSites: (tab) => showSites(tab, null, 'keep')
 };
 
 /** The page: the shell around the desk or a full-page view, and the sheet frame */
@@ -161,13 +167,20 @@ export const App = () => {
   const problems = m.problems.length > 0;
   useRedraw(state.data.connection.live && !problems);
 
+  // Whether a site pane is drawn: a key that names no row (a removed tenant, tenants not loaded) is no pane
+  const siteShown = useRef(false);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // An open sheet closes on its own Escape, which marks the event handled
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const { view, queueTicket } = store.state.ui;
-      // The pane of a ticket closes first; a pane left over on another page is not Escape's
-      if (PAGE_TARGET[view].surface === 'queue' && queueTicket !== null)
+      const { surface } = PAGE_TARGET[view];
+      // A pane closes first; one left over on another page is not Escape's
+      if (
+        (surface === 'queue' && queueTicket !== null) ||
+        (surface === 'sites' && siteShown.current)
+      )
         closePane();
       else {
         const back = ESCAPE_TO[view];
@@ -184,6 +197,23 @@ export const App = () => {
   const waits = m.runs ? waitRows(m, state.details, now) : [];
   const needs = needsRowsOf(waits);
   const surface = PAGE_TARGET[view].surface;
+  const motions = inMotion(
+    m,
+    state.data.githubEvents,
+    state.data.deployRuns,
+    now
+  );
+  const sitePaneView =
+    surface === 'sites' && state.ui.sitesKey !== null
+      ? sitePane(
+          tenants,
+          state.ui.sitesKey,
+          motions,
+          state.data.deployRuns,
+          now
+        )
+      : null;
+  siteShown.current = sitePaneView !== null;
   const label = frozenLabel(m);
   const note = notice(state.errors, hasAdapter());
   const platform = {
@@ -199,6 +229,7 @@ export const App = () => {
         state={state}
         now={now}
         tenants={tenants}
+        siteKey={sitePaneView === null ? null : state.ui.sitesKey}
         waits={waits}
         fresh={fresh(state)}
         actions={shell}
@@ -234,6 +265,7 @@ export const App = () => {
                 now={now}
                 platform={platform}
                 tenants={tenants}
+                motions={motions}
                 needs={needs}
                 actions={{
                   onPage: (next) => showPage(next),
@@ -273,6 +305,37 @@ export const App = () => {
                 actions={guardActions}
                 sending={state.controls.guardSending}
                 notes={state.controls.guardNotes}
+              />
+            </main>
+          ) : surface === 'sites' ? (
+            <main
+              id="sites"
+              className="flex flex-col gap-3 md:gap-4"
+              aria-labelledby="sites-title"
+            >
+              <h1 id="sites-title" tabIndex={-1} className="sr-only">
+                Sites
+              </h1>
+              <SitesPage
+                state={state}
+                tenants={tenants}
+                now={now}
+                motions={motions}
+                onTab={(tab) => showSites(tab, null, false)}
+                onSelect={selectSite}
+                onPress={press}
+                pane={
+                  sitePaneView === null ? null : (
+                    <SitePane
+                      pane={sitePaneView}
+                      now={now}
+                      platform={platform}
+                      onClose={closePane}
+                      onPress={press}
+                      onDeploys={() => showSites('deploys', null, false)}
+                    />
+                  )
+                }
               />
             </main>
           ) : surface === 'platform' ? (

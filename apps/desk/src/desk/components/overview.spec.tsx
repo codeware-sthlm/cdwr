@@ -21,7 +21,7 @@ import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
 import { type DeskState } from '../state';
 import { NOW, down, filled } from '../view/fixtures';
-import { type NeedsRow, needsRows } from '../view/overview';
+import { type NeedsRow, inMotion, needsRows } from '../view/overview';
 
 import { stubDom } from './dom-stubs';
 import { Overview, type OverviewActions } from './overview';
@@ -63,6 +63,7 @@ const mount = (
       now={now}
       platform={p}
       tenants={tenantsView(s.data.tenants, now)}
+      motions={inMotion(m, s.data.githubEvents, s.data.deployRuns, now)}
       needs={rows ?? (m.runs ? needsRows(m, s.details, now) : [])}
       actions={a}
     />

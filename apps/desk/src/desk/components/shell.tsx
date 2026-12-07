@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import type { DeskState, QueueTab, SheetId, View } from '../state';
+import type { DeskState, QueueTab, SheetId, SitesTab, View } from '../state';
 import { type Page, navCounts } from '../view/nav';
 import type { WaitRow } from '../view/waiting';
 
@@ -26,6 +26,8 @@ export type ShellActions = {
   onTicket: (id: string) => void;
   /** Shows a tab of the Queue page, without its pane */
   onQueue: (tab: QueueTab) => void;
+  /** Shows a tab of the Sites page, without its pane */
+  onSites: (tab: SitesTab) => void;
 };
 
 type Props = {
@@ -34,6 +36,8 @@ type Props = {
   now: Date;
   /** What the sidebar's counts and the search read: the platform's state and what waits on you */
   tenants: TenantsView;
+  /** The site whose pane is drawn; null when none is, even if the page names one that has no row */
+  siteKey: string | null;
   waits: readonly WaitRow[];
   /** The connection line's text: Refreshing…, Updated 14:02 */
   fresh: string;
@@ -54,6 +58,7 @@ export const Shell = ({
   state,
   now,
   tenants,
+  siteKey,
   waits,
   fresh,
   actions,
@@ -104,7 +109,9 @@ export const Shell = ({
           view={state.ui.view}
           queue={{ tab: state.ui.queueTab, ticket: state.ui.queueTicket }}
           onPage={go}
+          sites={{ tab: state.ui.sitesTab, key: siteKey }}
           onQueue={actions.onQueue}
+          onSites={actions.onSites}
           onSearch={() => setSearching(true)}
           onRefresh={actions.onRefresh}
           onPause={actions.onPause}

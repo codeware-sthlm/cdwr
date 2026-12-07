@@ -146,7 +146,14 @@ export type View = (typeof PAGES)[number] | 'health' | 'tree';
 
 /** What draws a page; Overview and Sentry have no page of their own until the shell does */
 export type Surface =
-  'overview' | 'agent' | 'platform' | 'sentry' | 'health' | 'queue' | 'guard';
+  | 'overview'
+  | 'agent'
+  | 'platform'
+  | 'sentry'
+  | 'health'
+  | 'queue'
+  | 'sites'
+  | 'guard';
 
 /** A page draws a surface, and may open a sheet over it */
 export type PageTarget = { surface: Surface; sheet: SheetId | null };
@@ -155,7 +162,7 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   overview: { surface: 'overview', sheet: null },
   needs: { surface: 'queue', sheet: null },
   queue: { surface: 'queue', sheet: null },
-  sites: { surface: 'platform', sheet: null },
+  sites: { surface: 'sites', sheet: null },
   agent: { surface: 'agent', sheet: null },
   database: { surface: 'platform', sheet: null },
   sentry: { surface: 'sentry', sheet: null },
@@ -264,6 +271,45 @@ export const queueOf = (value: unknown): QueueTarget | null => {
   return { tab, ticket };
 };
 
+/** The Sites page's tabs, in order */
+export const SITES_TABS = [
+  'sites',
+  'problems',
+  'drift',
+  'deploys',
+  'previews'
+] as const;
+
+export type SitesTab = (typeof SITES_TABS)[number];
+
+export const SITES_TAB_TITLE: Record<SitesTab, string> = {
+  sites: 'Sites',
+  problems: 'Problems',
+  drift: 'Drift',
+  deploys: 'Deploys',
+  previews: 'Previews'
+};
+
+export const isSitesTab = (value: unknown): value is SitesTab =>
+  SITES_TABS.some((tab) => tab === value);
+
+/** A tab and the site whose pane is open on it, by the tenant's slug or `_shared` */
+export type SitesTarget = { tab: SitesTab; key: string | null };
+
+/** The URL hash of a tab, without the `#`: `/sites`, `/sites/<tab>`, and `/sites/<tab>/<key>` with a pane */
+export const hashOfSites = ({ tab, key }: SitesTarget): string =>
+  key ? `/sites/${tab}/${key}` : tab === 'sites' ? '/sites' : `/sites/${tab}`;
+
+/** The tab and pane a URL hash names: the hashes `hashOfSites` writes; null for anything else */
+export const sitesOf = (value: unknown): SitesTarget | null => {
+  if (typeof value !== 'string') return null;
+  if (value === '/sites') return { tab: 'sites', key: null };
+  const [, root, tab, key, ...rest] = value.split('/');
+  if (value[0] !== '/' || root !== 'sites' || !isSitesTab(tab)) return null;
+  if (rest.length || key === '') return null;
+  return { tab, key: key ?? null };
+};
+
 /** A current sheet id, or the sheet an old id moved to; null for anything else */
 export const sheetIdOf = (value: unknown): SheetId | null =>
   isSheetId(value)
@@ -350,6 +396,10 @@ export type DeskUi = {
   queueTab: QueueTab;
   /** The ticket whose pane the Queue page shows; null with none open */
   queueTicket: string | null;
+  /** The Sites page's tab */
+  sitesTab: SitesTab;
+  /** The site whose pane the Sites page shows; null with none open */
+  sitesKey: string | null;
   /** The Snoozed fold is open, kept so a render doesn't close it */
   snoozedOpen: boolean;
 };
@@ -486,6 +536,8 @@ export const createState = (): DeskState => ({
     view: 'overview',
     queueTab: 'all',
     queueTicket: null,
+    sitesTab: 'sites',
+    sitesKey: null,
     snoozedOpen: false
   },
   controls: emptyControls(null)

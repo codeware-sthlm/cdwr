@@ -67,7 +67,7 @@ const mark = cva(
   }
 );
 
-const Section = ({
+export const Section = ({
   title,
   aside,
   children
