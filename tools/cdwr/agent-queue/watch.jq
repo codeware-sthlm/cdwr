@@ -1105,19 +1105,25 @@ def requests($now; $wide):
           items: [ $groups[].items[] ] } ]
   | sort_by(.at | epoch);
 
+# True for the agent's housekeeping comment, which answers nobody: a clean-up or merge-check run may
+# post one between a person's comment and its answer
+def housekeeping:
+  any(agent_kind("**Agent: label cleared**", "**Agent: closed**", "**Agent: took over**",
+                 "**Agent: checks**"); .);
+
 # True for a merged ticket with a comment the agent hasn't answered: Done, the agent's work (a
-# PR-ready comment or agent:review), and the newest comment not the agent's and newer than the
-# merge, so a "merging" note or a gate answer before it is no pick. A first comment, a yes and a
-# correction read alike; the session tells them apart from its own last reply. An open ticket is
-# never one, so nothing here is listed twice.
+# PR-ready comment or agent:review), and the newest comment, housekeeping aside, not the agent's
+# and newer than the merge, so a "merging" note or a gate answer before it is no pick. A first
+# comment, a yes and a correction read alike; the session tells them apart from its own last reply.
+# An open ticket is never one, so nothing here is listed twice.
 def merged_comment:
   .state.type == "completed" and .completedAt != null
   and (agent_label == "agent:review"
        or any((.comments.nodes // [])[]; agent_kind("**Agent: PR ready**")))
-  and answered
   and (((.comments.nodes // []) | sort_by(.createdAt)) as $cs
-       | ($cs | last) as $c
-       | ($c.createdAt | epoch) > (.completedAt | epoch) and ($c | done_answer($cs) | not));
+       | ([ $cs[] | select(housekeeping | not) ] | last) as $c
+       | $c != null and ($c | is_agent | not)
+         and ($c.createdAt | epoch) > (.completedAt | epoch) and ($c | done_answer($cs) | not));
 
 # True for a merged ticket with checks left for the agent: Done within 14 days, unchecked items under
 # its PR-ready comment's "After the merge, the agent checks:", every hand-off ticked or dropped (a
