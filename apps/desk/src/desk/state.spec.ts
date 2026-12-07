@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ACTIVITY_TABS,
   AGENT_TABS,
   NO_TREE_FILTER,
   PAGES,
@@ -8,13 +9,19 @@ import {
   QUEUE_TABS,
   SITES_TABS,
   type View,
+  activityOf,
   agentOf,
+  guardOf,
+  hashOfActivity,
   hashOfAgent,
+  hashOfGuard,
   hashOfQueue,
+  hashOfSentry,
   hashOfSites,
   hashOfView,
   onDesk,
   queueOf,
+  sentryOf,
   sitesOf,
   treeFilterOf,
   viewOf,
@@ -230,21 +237,21 @@ describe('PAGE_TARGET', () => {
   it('maps the pages onto what draws them', () => {
     expect(PAGE_TARGET.needs).toEqual({ surface: 'queue', sheet: null });
     expect(PAGE_TARGET.activity).toEqual({
-      surface: 'overview',
-      sheet: 'activity'
+      surface: 'activity',
+      sheet: null
     });
     expect(PAGE_TARGET.queue.surface).toBe('queue');
     expect(PAGE_TARGET.tree.surface).toBe('queue');
     expect(PAGE_TARGET.sites.surface).toBe('sites');
-    expect(PAGE_TARGET.database.surface).toBe('platform');
+    expect(PAGE_TARGET.database.surface).toBe('database');
     expect(PAGE_TARGET.agent.surface).toBe('agent');
   });
 
-  it('opens a sheet only for the pages that are one', () => {
+  it('opens a sheet over no page', () => {
     const sheets = Object.entries(PAGE_TARGET)
       .filter(([, t]) => t.sheet !== null)
       .map(([view]) => view);
-    expect(sheets).toEqual(['activity']);
+    expect(sheets).toEqual([]);
   });
 });
 
@@ -252,7 +259,76 @@ describe('onDesk', () => {
   it('draws the cards on the Overview, Agent and Sentry only', () => {
     const all: View[] = [...PAGES, 'tree'];
     const desk = all.filter(onDesk);
-    expect(desk).toEqual(['overview', 'agent', 'sentry', 'activity']);
+    expect(desk).toEqual(['overview', 'agent', 'sentry']);
+  });
+});
+
+describe('sentryOf and hashOfSentry', () => {
+  it('round-trips the page and its pane', () => {
+    expect(hashOfSentry(null)).toBe('/sentry');
+    expect(hashOfSentry('COD-7')).toBe('/sentry/COD-7');
+    expect(sentryOf('/sentry')).toBeNull();
+    expect(sentryOf('/sentry/COD-7')).toBe('COD-7');
+    expect(sentryOf('/sentry/cod-7')).toBe('COD-7');
+  });
+
+  it.each(['sentry', '/sentry/nope', '/sentries', '/guard', 7])(
+    'is no Sentry hash for %j',
+    (value) => {
+      expect(sentryOf(value)).toBeUndefined();
+    }
+  );
+});
+
+describe('guardOf and hashOfGuard', () => {
+  it('round-trips the page and an area, encoded', () => {
+    expect(hashOfGuard(null)).toBe('/guard');
+    expect(hashOfGuard('ci workflows')).toBe('/guard/ci%20workflows');
+    expect(guardOf('/guard/ci%20workflows')).toBe('ci workflows');
+    expect(guardOf('/guard')).toBeNull();
+  });
+
+  it('opens the page for the older bare guard', () => {
+    expect(guardOf('guard')).toBeNull();
+  });
+
+  it.each(['/guard/', '/guard/a/b', '/guard/%E0', '/guards', null])(
+    'is no Guard hash for %j',
+    (value) => {
+      expect(guardOf(value)).toBeUndefined();
+    }
+  );
+});
+
+describe('activityOf and hashOfActivity', () => {
+  it.each(ACTIVITY_TABS)(
+    'round-trips the %s tab, with and without a pane',
+    (tab) => {
+      for (const ticket of [null, 'COD-12']) {
+        const hash = hashOfActivity({ tab, ticket });
+        expect(activityOf(hash)).toEqual({ tab, ticket });
+      }
+    }
+  );
+
+  it('writes the short hashes', () => {
+    expect(hashOfActivity({ tab: 'activity', ticket: null })).toBe('/activity');
+    expect(hashOfActivity({ tab: 'notices', ticket: null })).toBe(
+      '/activity/notices'
+    );
+  });
+
+  it('opens the older sheet hashes as tabs', () => {
+    expect(activityOf('activity')).toEqual({ tab: 'activity', ticket: null });
+    expect(activityOf('notices')).toEqual({ tab: 'notices', ticket: null });
+  });
+
+  it.each([
+    '/activity/nope',
+    '/activity/activity/x',
+    '/activity/notices/COD-1/x'
+  ])('rejects %j', (value) => {
+    expect(activityOf(value)).toBeNull();
   });
 });
 

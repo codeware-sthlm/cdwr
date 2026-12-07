@@ -144,9 +144,16 @@ export const PAGES = [
 /** The pages, and the Ticket tree, which has no sidebar entry */
 export type View = (typeof PAGES)[number] | 'tree';
 
-/** What draws a page; Overview and Sentry have no page of their own until the shell does */
+/** What draws a page */
 export type Surface =
-  'overview' | 'agent' | 'platform' | 'sentry' | 'queue' | 'sites' | 'guard';
+  | 'overview'
+  | 'agent'
+  | 'database'
+  | 'sentry'
+  | 'queue'
+  | 'sites'
+  | 'guard'
+  | 'activity';
 
 /** A page draws a surface, and may open a sheet over it */
 export type PageTarget = { surface: Surface; sheet: SheetId | null };
@@ -157,10 +164,10 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   queue: { surface: 'queue', sheet: null },
   sites: { surface: 'sites', sheet: null },
   agent: { surface: 'agent', sheet: null },
-  database: { surface: 'platform', sheet: null },
+  database: { surface: 'database', sheet: null },
   sentry: { surface: 'sentry', sheet: null },
   guard: { surface: 'guard', sheet: null },
-  activity: { surface: 'overview', sheet: 'activity' },
+  activity: { surface: 'activity', sheet: null },
   tree: { surface: 'queue', sheet: null }
 };
 
@@ -345,6 +352,79 @@ export const agentOf = (value: unknown): AgentTarget | null => {
   }
 };
 
+/** A ticket id from a hash part: the canonical form, else null */
+const ticketOf = (raw: string): string | null =>
+  isTicketId(raw) ? raw : canonicalId(raw);
+
+/** The URL hash of the Sentry page, without the `#`: `/sentry`, and `/sentry/<COD-n>` with a pane */
+export const hashOfSentry = (ticket: string | null): string =>
+  ticket ? `/sentry/${ticket}` : '/sentry';
+
+/** The pane a Sentry hash names, null for none; undefined when the hash is no Sentry hash */
+export const sentryOf = (value: unknown): string | null | undefined => {
+  if (value === '/sentry') return null;
+  if (typeof value !== 'string' || !value.startsWith('/sentry/'))
+    return undefined;
+  return ticketOf(value.slice('/sentry/'.length)) ?? undefined;
+};
+
+/** The URL hash of the Guard page, without the `#`: `/guard`, and `/guard/<area>` with a pane */
+export const hashOfGuard = (area: string | null): string =>
+  area ? `/guard/${encodeURIComponent(area)}` : '/guard';
+
+/** The pane a Guard hash names, null for none, the older bare `guard` included; undefined when the hash is no Guard hash */
+export const guardOf = (value: unknown): string | null | undefined => {
+  if (value === '/guard' || value === 'guard') return null;
+  if (typeof value !== 'string' || !value.startsWith('/guard/'))
+    return undefined;
+  const raw = value.slice('/guard/'.length);
+  if (!raw || raw.includes('/')) return undefined;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The Activity page's tabs, in order */
+export const ACTIVITY_TABS = ['activity', 'notices'] as const;
+
+export type ActivityTab = (typeof ACTIVITY_TABS)[number];
+
+export const ACTIVITY_TAB_TITLE: Record<ActivityTab, string> = {
+  activity: 'Activity',
+  notices: 'Notices'
+};
+
+export const isActivityTab = (value: unknown): value is ActivityTab =>
+  ACTIVITY_TABS.some((tab) => tab === value);
+
+/** A tab and the ticket whose pane is open on it */
+export type ActivityTarget = { tab: ActivityTab; ticket: string | null };
+
+/** The URL hash of a tab, without the `#`: `/activity`, `/activity/notices`, and `/activity/<tab>/<COD-n>` with a pane */
+export const hashOfActivity = ({ tab, ticket }: ActivityTarget): string =>
+  ticket
+    ? `/activity/${tab}/${ticket}`
+    : tab === 'activity'
+      ? '/activity'
+      : `/activity/${tab}`;
+
+/** The tab and pane a URL hash names: the hashes `hashOfActivity` writes, and the older sheet hashes `activity` and `notices`; null for anything else */
+export const activityOf = (value: unknown): ActivityTarget | null => {
+  if (typeof value !== 'string') return null;
+  if (value === 'activity' || value === '/activity')
+    return { tab: 'activity', ticket: null };
+  if (value === 'notices') return { tab: 'notices', ticket: null };
+  const [, root, tab, raw, ...rest] = value.split('/');
+  if (value[0] !== '/' || root !== 'activity' || !isActivityTab(tab))
+    return null;
+  if (rest.length) return null;
+  if (raw === undefined) return { tab, ticket: null };
+  const ticket = ticketOf(raw);
+  return ticket ? { tab, ticket } : null;
+};
+
 /** A current sheet id, or the sheet an old id moved to; null for anything else */
 export const sheetIdOf = (value: unknown): SheetId | null =>
   isSheetId(value)
@@ -439,6 +519,14 @@ export type DeskUi = {
   agentTab: AgentTab;
   /** The run or host whose pane the Agent page shows; null with none open */
   agentId: string | null;
+  /** The ticket whose pane the Sentry page shows; null with none open */
+  sentryTicket: string | null;
+  /** The area whose pane the Guard page shows; null with none open */
+  guardArea: string | null;
+  /** The Activity page's tab */
+  activityTab: ActivityTab;
+  /** The ticket whose pane the Activity page shows; null with none open */
+  activityTicket: string | null;
   /** The Snoozed fold is open, kept so a render doesn't close it */
   snoozedOpen: boolean;
 };
@@ -579,6 +667,10 @@ export const createState = (): DeskState => ({
     sitesKey: null,
     agentTab: 'session',
     agentId: null,
+    sentryTicket: null,
+    guardArea: null,
+    activityTab: 'activity',
+    activityTicket: null,
     snoozedOpen: false
   },
   controls: emptyControls(null)

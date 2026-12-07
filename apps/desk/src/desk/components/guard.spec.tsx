@@ -6,12 +6,11 @@ import { model } from '../model';
 import type { DeskState } from '../state';
 import { NOW, filled, guardView, runs, view } from '../view/fixtures';
 
-import { GuardPage } from './guard';
+import { GuardAreaPane, GuardPage } from './guard';
 
 const target = { supabaseUrl: 'https://x.supabase.co', controlToken: 't' };
 
 const actions = () => ({
-  agent: vi.fn(),
   step: vi.fn(),
   apply: vi.fn(),
   holdAdd: vi.fn(() => Promise.resolve(true)),
@@ -74,28 +73,63 @@ const mount = (
   s: DeskState,
   a = actions(),
   sending: ReadonlySet<string> = new Set(),
-  notes: ReadonlyMap<string, string> = new Map()
+  notes: ReadonlyMap<string, string> = new Map(),
+  /** The area whose pane is open */
+  area: string | null = null
 ) => {
   const m = model(s, NOW, null);
+  const onSelect = vi.fn();
+  const onClose = vi.fn();
   const { container } = render(
-    <GuardPage m={m} now={NOW} actions={a} sending={sending} notes={notes} />
+    <GuardPage
+      m={m}
+      now={NOW}
+      actions={a}
+      sending={sending}
+      notes={notes}
+      area={area}
+      onSelect={onSelect}
+      pane={
+        area === null ? null : (
+          <GuardAreaPane
+            m={m}
+            now={NOW}
+            area={area}
+            actions={a}
+            sending={sending}
+            notes={notes}
+            onClose={onClose}
+          />
+        )
+      }
+    />
   );
   const all = (sel: string) =>
     Array.from(container.querySelectorAll<HTMLElement>(sel));
   const q = <T extends HTMLElement = HTMLButtonElement>(sel: string) =>
     container.querySelector<T>(sel);
-  return { container, a, all, q, text: container.textContent ?? '' };
+  // The dialog is drawn in a portal, outside the container
+  const dialog = <T extends HTMLElement = HTMLButtonElement>(sel: string) =>
+    document.body.querySelector<T>(`[role="dialog"] ${sel}`);
+  return {
+    container,
+    a,
+    all,
+    q,
+    dialog,
+    onSelect,
+    onClose,
+    text: container.textContent ?? ''
+  };
 };
 
 const section = (c: ReturnType<typeof mount>, label: string) =>
-  c
-    .all('section')
-    .find((e) => e.querySelector('h2')?.textContent === label) as HTMLElement;
+  c.q<HTMLElement>(`[data-section="${label}"]`) as HTMLElement;
 
 describe('GuardPage', () => {
-  it('draws the six sections with a back link', () => {
+  it('draws the six sections, each a card, and no back button', () => {
     const c = mount(desk());
-    expect(c.all('h2.cap-label').map((e) => e.textContent)).toEqual([
+    expect(c.all('[data-section] h2').map((e) => e.textContent)).toEqual([
       'KERNEL RULES',
       'HOLD RULES',
       'AREAS',
@@ -104,8 +138,43 @@ describe('GuardPage', () => {
       'RECENT HELD PRS'
     ]);
     expect(c.q('h1#guard-title')?.textContent).toBe('Guard');
-    c.q('[data-view="agent"]')?.click();
-    expect(c.a.agent).toHaveBeenCalled();
+    expect(c.q('[data-view="agent"]')).toBeNull();
+  });
+
+  it('opens an area from its row, by click, Enter and Space', () => {
+    const c = mount(desk());
+    const row = c.q<HTMLElement>('#guard-row-cms') as HTMLElement;
+    expect(row.tabIndex).toBe(0);
+    fireEvent.click(row);
+    expect(c.onSelect).toHaveBeenLastCalledWith('cms');
+    fireEvent.keyDown(row, { key: 'Enter' });
+    fireEvent.keyDown(c.q<HTMLElement>('#guard-row-desk') as HTMLElement, {
+      key: ' '
+    });
+    expect(c.onSelect).toHaveBeenCalledTimes(3);
+    expect(c.onSelect).toHaveBeenLastCalledWith('desk');
+  });
+
+  it('marks the open area selected, and the page yields to the pane below xl', () => {
+    const c = mount(desk(), actions(), new Set(), new Map(), 'cms');
+    const row = c.q<HTMLElement>('#guard-row-cms') as HTMLElement;
+    expect(row.dataset.state).toBe('selected');
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(
+      (c.q<HTMLElement>('#guard-row-desk') as HTMLElement).dataset.state
+    ).toBeUndefined();
+    expect(c.q('aside')?.getAttribute('aria-label')).toBe('Area cms');
+    expect(c.q('#pane-title')?.textContent).toBe('cms');
+    expect(
+      c.q('[data-section="KERNEL RULES"]')?.parentElement?.className
+    ).toContain('max-xl:hidden');
+    c.q('[data-pane="close"]')?.click();
+    expect(c.onClose).toHaveBeenCalled();
+  });
+
+  it('draws no pane for an unknown area', () => {
+    const c = mount(desk(), actions(), new Set(), new Map(), 'nowhere');
+    expect(c.q('aside')).toBeNull();
   });
 
   it('lists the kernel rules read-only', () => {
@@ -168,30 +237,46 @@ describe('GuardPage', () => {
     expect(c.container.textContent).toContain('starts without a slash');
   });
 
-  it('shows each area with its globs and level, defaulting to self-merge', () => {
+  it('shows each area as a table row with its globs and level, defaulting to self-merge', () => {
     const c = mount(desk());
     const cms = c.q('[data-area="cms"]') as HTMLElement;
+    expect(cms.tagName).toBe('TR');
     expect(cms.textContent).toContain('apps/cms/**');
-    expect(cms.querySelector('[aria-pressed="true"]')?.textContent).toBe(
-      'Hold'
-    );
-    const d = c.q('[data-area="desk"]') as HTMLElement;
-    expect(d.querySelector('[aria-pressed="true"]')?.textContent).toBe(
+    expect(cms.textContent).toContain('Hold');
+    expect((c.q('[data-area="desk"]') as HTMLElement).textContent).toContain(
       'Self-merge'
     );
     expect(section(c, 'AREAS').textContent).toContain(
       "Self-merge never releases the file's holds"
     );
+    // The level is set in the pane, not in the row
+    expect(cms.querySelector('button')).toBeNull();
   });
 
-  it('sends the area toggle, and nothing for the level it is at', () => {
-    const c = mount(desk());
-    const d = c.q('[data-area="desk"]') as HTMLElement;
-    const buttons = Array.from(d.querySelectorAll('button'));
+  it('sends the area toggle from the pane, and nothing for the level it is at', () => {
+    const c = mount(desk(), actions(), new Set(), new Map(), 'desk');
+    const group = c.q('[aria-label="Level of desk"]') as HTMLElement;
+    expect(group.querySelector('[aria-pressed="true"]')?.textContent).toBe(
+      'Self-merge'
+    );
+    const buttons = Array.from(group.querySelectorAll('button'));
     fireEvent.click(buttons[0]);
     expect(c.a.area).not.toHaveBeenCalled();
     fireEvent.click(buttons[1]);
     expect(c.a.area).toHaveBeenCalledWith('desk', 'hold');
+  });
+
+  it('shows the pane its globs and its record', () => {
+    const s = desk();
+    if (s.data.guard)
+      s.data.guard.record = [
+        { area: 'cms', ...zero, merged: 5, self_merged: 3 }
+      ];
+    const c = mount(s, actions(), new Set(), new Map(), 'cms');
+    expect(c.q('[data-section="globs"]')?.textContent).toContain('apps/cms/**');
+    expect(c.q('[data-pane-record="cms"]')?.textContent).toBe(
+      '5 merged (3 on its own)'
+    );
   });
 
   it('shows the capabilities by source with the credential', () => {
@@ -212,7 +297,7 @@ describe('GuardPage', () => {
   it('lists the held PRs with their widened list, newest first', () => {
     const c = mount(desk());
     const held = section(c, 'RECENT HELD PRS');
-    const rows = Array.from(held.querySelectorAll('.pf-row'));
+    const rows = Array.from(held.querySelectorAll('[data-held]'));
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain('COD-5');
     expect(rows[1].textContent).toContain('COD-3');
@@ -253,7 +338,15 @@ describe('GuardPage', () => {
     expect(
       c.q<HTMLButtonElement>('[data-cmd="guard-hold-add"]')?.disabled
     ).toBe(true);
-    const buttons = c.all('[data-area="desk"] button');
+    const open = mount(
+      desk({}, false),
+      actions(),
+      new Set(),
+      new Map(),
+      'desk'
+    );
+    const buttons = open.all('[aria-label="Level of desk"] button');
+    expect(buttons).toHaveLength(2);
     expect(buttons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
@@ -300,28 +393,62 @@ describe('GuardPage', () => {
     expect(c.q('[data-record]')).toBeNull();
   });
 
-  it('shows an open suggestion with its evidence and sends Accept and Decline', () => {
+  it('marks a row with an open suggestion, and shows the suggestion in the area pane only', () => {
     const s = desk();
     if (s.data.guard) s.data.guard.suggestions = [suggestion(4)];
-    const c = mount(s);
+    const page = mount(s);
+    expect((page.q('[data-area="cms"]') as HTMLElement).textContent).toContain(
+      'suggested'
+    );
+    expect(
+      (page.q('[data-area="desk"]') as HTMLElement).textContent
+    ).not.toContain('suggested');
+    expect(page.q('[data-suggestion]')).toBeNull();
+    const c = mount(s, actions(), new Set(), new Map(), 'cms');
     const card = c.q('[data-suggestion="4"]') as HTMLElement;
     expect(card.textContent).toContain('Hold → Self-merge');
     expect(card.textContent).toContain('merged: 12');
     expect(card.textContent).toContain('reverts: 0');
+  });
+
+  it('asks in a dialog before it sends Accept, and sends nothing on Cancel', () => {
+    const s = desk();
+    if (s.data.guard) s.data.guard.suggestions = [suggestion(4)];
+    const c = mount(s, actions(), new Set(), new Map(), 'cms');
+    expect(c.dialog('')).toBeNull();
     fireEvent.click(c.q('[data-cmd="guard-suggest-accept"]') as HTMLElement);
+    expect(c.a.accept).not.toHaveBeenCalled();
+    expect(c.dialog('')?.textContent).toContain(
+      'cms goes from Hold to Self-merge'
+    );
+    fireEvent.click(c.dialog('[data-confirm="cancel"]') as HTMLElement);
+    expect(c.a.accept).not.toHaveBeenCalled();
+    fireEvent.click(c.q('[data-cmd="guard-suggest-accept"]') as HTMLElement);
+    fireEvent.click(c.dialog('[data-confirm="accept"]') as HTMLElement);
     expect(c.a.accept).toHaveBeenCalledWith({
       id: 4,
       area: 'cms',
       level: 'self-merge'
     });
+  });
+
+  it('asks in a dialog before it sends Decline', () => {
+    const s = desk();
+    if (s.data.guard) s.data.guard.suggestions = [suggestion(4)];
+    const c = mount(s, actions(), new Set(), new Map(), 'cms');
     fireEvent.click(c.q('[data-cmd="guard-suggest-decline"]') as HTMLElement);
+    expect(c.a.decline).not.toHaveBeenCalled();
+    expect(c.dialog('')?.textContent).toContain(
+      'Decline the suggestion for cms'
+    );
+    fireEvent.click(c.dialog('[data-confirm="decline"]') as HTMLElement);
     expect(c.a.decline).toHaveBeenCalledWith(4);
   });
 
   it('holds Accept while the area has a request in flight', () => {
     const s = desk();
     if (s.data.guard) s.data.guard.suggestions = [suggestion(4)];
-    const c = mount(s, actions(), new Set(['area cms']));
+    const c = mount(s, actions(), new Set(['area cms']), new Map(), 'cms');
     expect(
       c.q<HTMLButtonElement>('[data-cmd="guard-suggest-accept"]')?.disabled
     ).toBe(true);
@@ -335,9 +462,9 @@ describe('GuardPage', () => {
         suggestion(2, { area: 'cms', level: 'hold', at: '2026-10-29T08:00:00' })
       ];
     }
-    const c = mount(s);
+    const c = mount(s, actions(), new Set(), new Map(), 'cms');
     expect(c.q('[data-suggestion]')).toBeNull();
-    expect(c.q('.guard-suggestions')).toBeNull();
+    expect(c.text).not.toContain('suggested');
   });
 
   it('disables the suggestion buttons without a control token, and shows a refused note', () => {
@@ -347,7 +474,8 @@ describe('GuardPage', () => {
       s,
       actions(),
       new Set(),
-      new Map([['suggest-decline 4', 'unknown kind']])
+      new Map([['suggest-decline 4', 'unknown kind']]),
+      'cms'
     );
     expect(
       c

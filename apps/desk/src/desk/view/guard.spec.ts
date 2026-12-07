@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { type Model, model } from '../model';
 import { validateQueueView } from '../parsers';
 
+import { filled } from './fixtures';
 import {
   capabilityView,
   deskHolds,
   evidenceLines,
   fileHolds,
   globError,
+  guardAreaPane,
   guardKey,
   hasEvents,
   kernelHolds,
@@ -53,6 +56,67 @@ describe('the area record', () => {
     const r = { ...recordOf([], 'other'), reopened: 1 };
     expect(hasEvents(r)).toBe(true);
     expect(recordLine(r)).toBe('1 reopened');
+  });
+});
+
+describe('guardAreaPane', () => {
+  const NOW = new Date('2026-10-29T12:00:00Z');
+  const withRows = (rows: Partial<NonNullable<Model['guardRows']>>): Model => {
+    const s = filled();
+    s.data.guard = {
+      holds: [],
+      areas: [],
+      record: [],
+      suggestions: [],
+      ...rows
+    };
+    return model(s, NOW, null);
+  };
+
+  it('is null for an area the page does not list', () => {
+    expect(guardAreaPane(withRows({}), 'nowhere')).toBeNull();
+    expect(guardAreaPane(withRows({}), 'other')).toBeNull();
+  });
+
+  it('reads the level, the record and the open suggestions of an area', () => {
+    const m = withRows({
+      areas: [
+        {
+          area: 'cms',
+          level: 'hold',
+          actor: 'desk',
+          at: '2026-10-01T00:00:00Z'
+        }
+      ],
+      suggestions: [
+        {
+          id: 3,
+          at: '2026-10-20T00:00:00Z',
+          area: 'cms',
+          level: 'self-merge',
+          evidence: {},
+          declined_at: null,
+          accepted_at: null,
+          actor: null
+        },
+        {
+          id: 4,
+          at: '2026-10-20T00:00:00Z',
+          area: 'desk',
+          level: 'hold',
+          evidence: {},
+          declined_at: null,
+          accepted_at: null,
+          actor: null
+        }
+      ]
+    });
+    const p = guardAreaPane(m, 'cms');
+    expect(p?.level).toBe('hold');
+    expect(p?.suggestions.map((x) => x.id)).toEqual([3]);
+    expect(p?.hasRecord).toBe(false);
+    expect(p?.record.area).toBe('cms');
+    expect(guardAreaPane(m, 'desk')?.level).toBe('self-merge');
   });
 });
 

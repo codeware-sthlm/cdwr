@@ -29,6 +29,8 @@ import { CONFIRM_MS, PANE_TITLE, SEARCH_ID } from './constants';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import {
+  type ActivityTab,
+  type ActivityTarget,
   type AgentTab,
   type AgentTarget,
   type Connection,
@@ -40,15 +42,21 @@ import {
   type SitesTarget,
   type TreeFilter,
   type View,
+  activityOf,
   agentOf,
   createState,
   emptyControls,
+  guardOf,
+  hashOfActivity,
   hashOfAgent,
+  hashOfGuard,
   hashOfQueue,
+  hashOfSentry,
   hashOfSites,
   hashOfView,
   isFilter,
   queueOf,
+  sentryOf,
   sheetIdOf,
   sitesOf,
   treeFilterOf,
@@ -130,6 +138,7 @@ function render(): void {
 function setHash(): void {
   const { openSheet, ticket, view, queueTab, queueTicket } = state.ui;
   const { sitesTab, sitesKey, agentTab, agentId } = state.ui;
+  const { sentryTicket, guardArea, activityTab, activityTicket } = state.ui;
   const { surface } = PAGE_TARGET[view];
   const hash =
     openSheet === 'ticket' && ticket
@@ -141,7 +150,16 @@ function setHash(): void {
             ? hashOfSites({ tab: sitesTab, key: sitesKey })
             : surface === 'agent'
               ? hashOfAgent({ tab: agentTab, id: agentId })
-              : hashOfView(view)));
+              : surface === 'sentry'
+                ? hashOfSentry(sentryTicket)
+                : surface === 'guard'
+                  ? hashOfGuard(guardArea)
+                  : surface === 'activity'
+                    ? hashOfActivity({
+                        tab: activityTab,
+                        ticket: activityTicket
+                      })
+                    : hashOfView(view)));
   try {
     window.history.replaceState(
       null,
@@ -173,15 +191,32 @@ const queueTargetOf = (view: View): QueueTarget =>
  * Shows a page: its surface, and its sheet over it when it has one. The new page's title takes
  * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
  * row keeps it. The Queue page opens on `queue` when given, else on its default tab; the Sites
- * page on `sites` and the Agent page on `agent` when given, else on their last tab without a pane.
+ * page on `sites` and the Agent page on `agent` when given, else on their last tab without a pane;
+ * the Sentry, Guard and Activity pages likewise on the pane `panes` names.
  */
 export function showPage(
   view: View,
   focus: boolean | 'keep' = true,
   queue?: QueueTarget,
   sites?: SitesTarget,
-  agent?: AgentTarget
+  agent?: AgentTarget,
+  panes: Panes = {}
 ): void {
+  const page = PAGE_TARGET[view].surface;
+  if (page === 'sentry') {
+    state.ui.sentryTicket = panes.sentry ?? null;
+    if (panes.sentry) loadNote(panes.sentry);
+  }
+  if (page === 'guard') state.ui.guardArea = panes.guard ?? null;
+  if (page === 'activity') {
+    const target = panes.activity ?? {
+      tab: state.ui.activityTab,
+      ticket: null
+    };
+    state.ui.activityTab = target.tab;
+    state.ui.activityTicket = target.ticket;
+    if (target.ticket) loadNote(target.ticket);
+  }
   if (PAGE_TARGET[view].surface === 'queue') {
     const target = queue ?? queueTargetOf(view);
     state.ui.queueTab = target.tab;
@@ -253,10 +288,44 @@ export function showAgent(
   showPage('agent', focus, undefined, undefined, { tab, id });
 }
 
-/** Shows the Activity sheet filtered on one ticket */
+/** The panes of the Sentry, Guard and Activity pages `showPage` opens on */
+type Panes = { sentry?: string; guard?: string; activity?: ActivityTarget };
+
+/** Shows the Sentry page, with the pane of `ticket` beside it when given */
+export function showSentry(
+  ticket: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('sentry', focus, undefined, undefined, undefined, {
+    sentry: ticket ?? undefined
+  });
+}
+
+/** Shows the Guard page, with the pane of `area` beside it when given */
+export function showGuard(
+  area: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('guard', focus, undefined, undefined, undefined, {
+    guard: area ?? undefined
+  });
+}
+
+/** Shows a tab of the Activity page, with the pane of `ticket` beside it when given */
+export function showActivity(
+  tab: ActivityTab,
+  ticket: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('activity', focus, undefined, undefined, undefined, {
+    activity: { tab, ticket }
+  });
+}
+
+/** Shows the Activity page filtered on one ticket */
 export function showActivityFor(ticket: string): void {
   state.ui.actFilter = ticket;
-  showSheet('activity');
+  showActivity('activity');
 }
 
 /** Whether the viewport holds the table and the pane side by side (Tailwind's xl) */
@@ -278,6 +347,48 @@ export function selectSite(key: string | null): void {
 export function selectAgentItem(id: string | null): void {
   showAgent(state.ui.agentTab, id, false);
   if (id !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Opens the pane of a ticket on the Sentry page, or closes it with null; focus as `selectTicket` leaves it */
+export function selectSentryTicket(ticket: string | null): void {
+  showSentry(ticket, false);
+  if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Opens the pane of an area on the Guard page, or closes it with null; focus as `selectTicket` leaves it */
+export function selectGuardArea(area: string | null): void {
+  showGuard(area, false);
+  if (area !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Opens the pane of a ticket on the Activity tab on show, or closes it with null; focus as `selectTicket` leaves it */
+export function selectActivityTicket(ticket: string | null): void {
+  showActivity(state.ui.activityTab, ticket, false);
+  if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Closes the pane of the Sentry, Guard or Activity page and gives focus back to its row, else to the page's title or tab strip */
+function closeOtherPane(surface: 'sentry' | 'guard' | 'activity'): void {
+  const row =
+    surface === 'sentry'
+      ? state.ui.sentryTicket && `#sentry-row-${state.ui.sentryTicket}`
+      : surface === 'guard'
+        ? state.ui.guardArea &&
+          `[id="guard-row-${CSS.escape(state.ui.guardArea)}"]`
+        : state.ui.activityTicket &&
+          `#activity [data-ticket="${state.ui.activityTicket}"]`;
+  const fallback =
+    surface === 'activity'
+      ? `[data-tab="${state.ui.activityTab}"]`
+      : `#${surface}-title`;
+  if (surface === 'sentry') selectSentryTicket(null);
+  else if (surface === 'guard') selectGuardArea(null);
+  else selectActivityTicket(null);
+  if (!row) return;
+  (
+    document.querySelector<HTMLElement>(row) ??
+    document.querySelector<HTMLElement>(fallback)
+  )?.focus();
 }
 
 /** Closes the pane of the Sites page and gives focus back to its row, else to the tab strip */
@@ -309,6 +420,10 @@ export function closePane(): void {
   }
   if (surface === 'agent') {
     closeAgentPane();
+    return;
+  }
+  if (surface === 'sentry' || surface === 'guard' || surface === 'activity') {
+    closeOtherPane(surface);
     return;
   }
   const ticket = state.ui.queueTicket;
@@ -364,6 +479,12 @@ export function showSheet(value: string, focus = true): void {
   const id = sheetIdOf(value);
   if (!id) return;
   if (frame.settings) return;
+  // The Activity and Notices sheets are the Activity page's tabs now
+  if (id === 'activity' || id === 'notices') {
+    if (state.ui.openSheet) hideSheet();
+    showActivity(id, null, focus);
+    return;
+  }
   // The Ticket sheet has nothing to show until a ticket is chosen
   if (id === 'ticket' && !state.ui.ticket) return;
   frame.settingsShown = false;
@@ -461,10 +582,16 @@ export function openStartHash(): void {
   const queue = queueOf(startHash);
   const sites = sitesOf(startHash);
   const agent = agentOf(startHash);
+  const sentry = sentryOf(startHash);
+  const guard = guardOf(startHash);
+  const activity = activityOf(startHash);
   const view = viewOf(startHash);
   if (queue) showQueue(queue.tab, queue.ticket, false);
   else if (sites) showSites(sites.tab, sites.key, false);
   else if (agent) showAgent(agent.tab, agent.id, false);
+  else if (sentry !== undefined) showSentry(sentry, false);
+  else if (guard !== undefined) showGuard(guard, false);
+  else if (activity) showActivity(activity.tab, activity.ticket, false);
   else if (view) showPage(view, false);
   else {
     const raw = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
@@ -727,7 +854,6 @@ async function sendGuard(
 
 /** What the Guard page's buttons do; the limit and cap steppers are the Agent health view's own */
 export const guardActions: GuardActions = {
-  agent: () => showPage('agent'),
   holdAdd: (glob, reason) =>
     sendGuard({ op: 'hold-add', glob, reason }, guardKey('hold-add')),
   holdRemove: (glob) =>
@@ -982,13 +1108,16 @@ export function start(next: Adapter | null): void {
   loader = next ? createLoader({ adapter: next, state, render }) : null;
   loader?.watchAll();
   // A deep link opened its pane before there was a loader to read the note
-  const open = state.ui.queueTicket;
-  if (
-    open !== null &&
-    PAGE_TARGET[state.ui.view].surface === 'queue' &&
-    !state.agentNotes.has(open)
-  )
-    loadNote(open);
+  const surface = PAGE_TARGET[state.ui.view].surface;
+  const open =
+    surface === 'queue'
+      ? state.ui.queueTicket
+      : surface === 'sentry'
+        ? state.ui.sentryTicket
+        : surface === 'activity'
+          ? state.ui.activityTicket
+          : null;
+  if (open !== null && !state.agentNotes.has(open)) loadNote(open);
   render();
 }
 

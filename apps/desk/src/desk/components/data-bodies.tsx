@@ -41,7 +41,7 @@ const FILTERS: readonly (readonly [Filter, string])[] = [
 
 // ---------- Activity ----------
 
-const NO_ACTIVITY =
+export const NO_ACTIVITY =
   'No activity yet. The scheduler publishes it after its next run.';
 
 /** A discarded idea's reason; the spec reads the class */
@@ -58,7 +58,7 @@ const ACT_TH = `${ACT_CELL} font-semibold text-[color:var(--desk-muted)]`;
 const ACT_TD = `${ACT_CELL} whitespace-nowrap`;
 const ACT_TD_LAST = `${ACT_CELL} w-full [overflow-wrap:anywhere]`;
 
-const Actor = ({ a }: { a: string }) =>
+export const Actor = ({ a }: { a: string }) =>
   a === 'agent' ? (
     <span
       className={`${TAG} bg-[color:var(--desk-accent-soft)] text-[color:var(--desk-accent)]`}
@@ -83,7 +83,7 @@ const Actor = ({ a }: { a: string }) =>
   );
 
 /** The Updated line, in the warning colour once it's older than ACTIVITY_STALE_MIN: the scheduler stops while the Mac sleeps */
-const ActivityHead = ({ m, header }: { m: Model; header: string }) => {
+export const ActivityHead = ({ m, header }: { m: Model; header: string }) => {
   const age = m.activityAge;
   const warning =
     age !== null && age > ACTIVITY_STALE_MIN
@@ -574,20 +574,20 @@ export const AllBody = ({
 
 // ---------- Slack notices ----------
 
-const NOTICE_FILTERS: readonly (readonly [NoticeFilter, string])[] = [
+export const NOTICE_FILTERS: readonly (readonly [NoticeFilter, string])[] = [
   ['all', 'All'],
   ['urgent', 'Urgent'],
   ['action', 'Action'],
   ['info', 'Info']
 ];
 
-const NOTICE_STATE: Record<string, string> = {
+export const NOTICE_STATE: Record<string, string> = {
   forwarded: 'sent',
   held: 'held',
   pending: 'pending'
 };
 
-const noticeLevel = (level: string): NoticeLevel | null =>
+export const noticeLevel = (level: string): NoticeLevel | null =>
   level === 'urgent' || level === 'action' || level === 'info' ? level : null;
 
 export const NoticesBody = ({

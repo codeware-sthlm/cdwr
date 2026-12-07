@@ -1,0 +1,331 @@
+import { Card } from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@codeware/shared/ui/shadcn/components/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@codeware/shared/ui/shadcn/components/table';
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger
+} from '@codeware/shared/ui/shadcn/components/tabs';
+import { cn } from '@codeware/shared/util/ui';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+
+import { dayTime, plural } from '../format';
+import { type Model, activityMissing } from '../model';
+import {
+  ACTIVITY_TABS,
+  ACTIVITY_TAB_TITLE,
+  type ActivityTab,
+  type DeskState,
+  type NoticeFilter
+} from '../state';
+import { isTicketId } from '../view/ids';
+
+import {
+  ActivityHead,
+  Actor,
+  NOTICE_FILTERS,
+  NOTICE_STATE,
+  NO_ACTIVITY,
+  noticeLevel
+} from './data-bodies';
+import { IdLink, Inline } from './links';
+
+type Props = {
+  m: Model;
+  state: DeskState;
+  now: Date;
+  tab: ActivityTab;
+  onTab: (tab: ActivityTab) => void;
+  /** The ticket the activity is narrowed to, `all` or a COD id */
+  onFilter: (ticket: string) => void;
+  onNoticeFilter: (filter: NoticeFilter) => void;
+  selected: string | null;
+  /** Opens the pane of a ticket; the pane's own close sends null */
+  onSelect: (ticket: string) => void;
+  /** The pane of the selected ticket; drawn beside the table, or instead of it on a narrow screen */
+  pane: ReactNode | null;
+};
+
+const Note = ({ children }: { children: ReactNode }) => (
+  <p className="text-muted-foreground px-4 py-6 text-sm">{children}</p>
+);
+
+const WHEN = 'text-muted-foreground font-mono text-xs tabular-nums';
+
+/** A row that opens its ticket's pane; one without a ticket opens nothing */
+const rowProps = (
+  ticket: string | null,
+  selected: string | null,
+  onSelect: (ticket: string) => void
+) => {
+  if (ticket === null || !isTicketId(ticket)) return {};
+  return {
+    tabIndex: 0,
+    className: 'cursor-pointer',
+    'data-ticket': ticket,
+    'data-state': selected === ticket ? 'selected' : undefined,
+    'aria-current': selected === ticket ? ('true' as const) : undefined,
+    onClick: (e: MouseEvent) => {
+      // A link in the row goes where it points
+      if (!(e.target instanceof Element && e.target.closest('a')))
+        onSelect(ticket);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
+      if (
+        e.target === e.currentTarget &&
+        (e.key === 'Enter' || e.key === ' ')
+      ) {
+        e.preventDefault();
+        onSelect(ticket);
+      }
+    }
+  };
+};
+
+const ActivityTable = ({
+  m,
+  state,
+  selected,
+  onFilter,
+  onSelect
+}: Pick<Props, 'm' | 'state' | 'selected' | 'onFilter' | 'onSelect'>) => {
+  const { activity } = state.data;
+  if (!activity) return <Note>The activity table hasn&apos;t loaded yet.</Note>;
+  if (activityMissing(activity)) return <Note>{NO_ACTIVITY}</Note>;
+  const tickets = [
+    ...new Set(activity.rows.map((r) => r.ticket).filter(isTicketId))
+  ].sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  // A filter on a ticket that has left the window shows everything
+  const picked = tickets.includes(state.ui.actFilter)
+    ? state.ui.actFilter
+    : 'all';
+  const rows =
+    picked === 'all'
+      ? activity.rows
+      : activity.rows.filter((r) => r.ticket === picked);
+  return (
+    <>
+      <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-sm">
+        <Select value={picked} onValueChange={onFilter}>
+          <SelectTrigger aria-label="Filter by ticket">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Ticket: all</SelectItem>
+            {tickets.map((t) => (
+              <SelectItem key={t} value={t}>
+                {t}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span>{plural(rows.length, 'event', 'events')}</span>
+      </div>
+      {activity.dropped ? (
+        <p className="text-muted-foreground text-xs">{activity.dropped}</p>
+      ) : null}
+      <Card className="ring-border gap-0 py-0">
+        {rows.length ? (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Ticket</TableHead>
+                <TableHead>Actor</TableHead>
+                <TableHead>Change</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r, n) => (
+                <TableRow key={n} {...rowProps(r.ticket, selected, onSelect)}>
+                  <TableCell>
+                    <time className={WHEN}>{r.when}</time>
+                  </TableCell>
+                  <TableCell>
+                    <IdLink id={r.ticket} />
+                  </TableCell>
+                  <TableCell>
+                    <Actor a={r.actor} />
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    <Inline text={r.change.replace(/\*\*/g, '')} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <Note>No events for this ticket in the window.</Note>
+        )}
+      </Card>
+      <p className="text-muted-foreground text-xs">
+        From Linear&apos;s issue history of tickets that carried an{' '}
+        <code>agent:*</code> label, and the scheduler&apos;s own runs. The agent
+        writes as the queue&apos;s own Linear app user, and those changes say{' '}
+        <b>agent</b>; so do older comments starting <code>**Agent</code>, from
+        when it wrote as Håkan. Other changes carry their author&apos;s name.
+        Updated <ActivityHead m={m} header={activity.header} />.
+      </p>
+    </>
+  );
+};
+
+const NoticesTable = ({
+  state,
+  now,
+  selected,
+  onNoticeFilter,
+  onSelect
+}: Pick<
+  Props,
+  'state' | 'now' | 'selected' | 'onNoticeFilter' | 'onSelect'
+>) => {
+  const { notices } = state.data;
+  const { noticeFilter } = state.ui;
+  if (!notices) return <Note>The notices haven&apos;t loaded yet.</Note>;
+  const shown = notices.filter(
+    (n) => noticeFilter === 'all' || noticeLevel(n.level) === noticeFilter
+  );
+  return (
+    <>
+      <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-sm">
+        <Select
+          value={noticeFilter}
+          onValueChange={(v) => {
+            const next = NOTICE_FILTERS.find(([f]) => f === v);
+            if (next) onNoticeFilter(next[0]);
+          }}
+        >
+          <SelectTrigger aria-label="Filter by level">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {NOTICE_FILTERS.map(([f, label]) => (
+              <SelectItem key={f} value={f}>
+                {f === 'all' ? 'Level: all' : label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span>{plural(shown.length, 'notice', 'notices')}</span>
+      </div>
+      <Card className="ring-border gap-0 py-0">
+        {shown.length ? (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Level</TableHead>
+                <TableHead className="max-lg:hidden">Source</TableHead>
+                <TableHead>Ticket</TableHead>
+                <TableHead>Notice</TableHead>
+                <TableHead>State</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((n) => (
+                <TableRow
+                  key={n.id}
+                  {...rowProps(n.ticket, selected, onSelect)}
+                >
+                  <TableCell>
+                    <time className={WHEN} dateTime={n.at}>
+                      {dayTime(Date.parse(n.at), now.getTime())}
+                    </time>
+                  </TableCell>
+                  <TableCell>{n.level}</TableCell>
+                  <TableCell className="max-lg:hidden">
+                    {n.source ?? '—'}
+                  </TableCell>
+                  <TableCell>
+                    <IdLink id={n.ticket ?? ''} />
+                  </TableCell>
+                  <TableCell className="whitespace-normal">{n.text}</TableCell>
+                  <TableCell>{NOTICE_STATE[n.state] ?? n.state}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <Note>No notices match this filter.</Note>
+        )}
+      </Card>
+    </>
+  );
+};
+
+/** The Activity page: the agent's activity and the Slack notices on two tabs, and the pane of the selected ticket beside them */
+export const ActivityPage = ({
+  m,
+  state,
+  now,
+  tab,
+  onTab,
+  onFilter,
+  onNoticeFilter,
+  selected,
+  onSelect,
+  pane
+}: Props) => {
+  const open = selected !== null && pane !== null;
+  return (
+    <div className="flex min-w-0 gap-4 xl:items-start">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-3',
+          // A pane takes the whole page on a screen too narrow to hold both
+          open && 'max-xl:hidden'
+        )}
+      >
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            const next = ACTIVITY_TABS.find((t) => t === v);
+            if (next) onTab(next);
+          }}
+        >
+          <div className="max-w-full overflow-x-auto">
+            <TabsList>
+              {ACTIVITY_TABS.map((t) => (
+                <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+                  {ACTIVITY_TAB_TITLE[t]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        </Tabs>
+        {tab === 'activity' ? (
+          <ActivityTable
+            m={m}
+            state={state}
+            selected={selected}
+            onFilter={onFilter}
+            onSelect={onSelect}
+          />
+        ) : (
+          <NoticesTable
+            state={state}
+            now={now}
+            selected={selected}
+            onNoticeFilter={onNoticeFilter}
+            onSelect={onSelect}
+          />
+        )}
+      </div>
+      {open ? pane : null}
+    </div>
+  );
+};
