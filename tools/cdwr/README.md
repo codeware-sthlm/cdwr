@@ -845,7 +845,11 @@ The same CDWR Desk, with both views (Agent and Platform), runs as a web app, ser
 builds `ghcr.io/codeware-sthlm/cdwr-desk` on main whenever `apps/desk` changes (`apps/desk/Dockerfile`:
 the Vite build behind nginx, with the Tauri window's CSP plus Linear's API as a header), and the
 `desk` service in `apps/agent-host/compose.yaml` runs it on the host's loopback, `127.0.0.1:8787`,
-never on a routable address. `cdwr agent deploy` pulls and restarts it with the agent. The keys are
+never on a routable address. The NUC's self-deploy (`apps/agent-host/nuc/self-deploy.sh`) moves it
+within 5 minutes of a green build: it pins `DESK_IMAGE_TAG=sha-<7>` in `image.env`, restarts only
+`desk`, and rolls back to the previous desk tag when the desk doesn't answer on `127.0.0.1:8787`
+within a minute; Agent health shows a desk that rolled back or is stuck. It doesn't wait for a quiet
+queue. `cdwr agent deploy` keeps the pinned desk tag and never moves the desk itself. The keys are
 entered on the phone and stay there (`localStorage`), as they stay on the Mac; nothing in the image
 holds one. The page is live in the foreground only, as the Mac app is; Slack carries the notices.
 
