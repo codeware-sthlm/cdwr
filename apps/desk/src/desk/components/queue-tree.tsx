@@ -249,7 +249,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
         ) : null}
         {node.children.length ? (
           <CollapsibleContent asChild>
-            <ul className="border-border ml-4 border-l pl-2">
+            <ul className="border-border ml-4 grid gap-1.5 border-l pl-2">
               {node.children.map((c) => (
                 <Node key={c.ticket} node={c} {...rest} />
               ))}
@@ -307,7 +307,7 @@ export const QueueTree = ({
       <Filters filter={filter} onFilter={onFilter} />
       <Card className="ring-border gap-0 py-2">
         {roots.length ? (
-          <ul>
+          <ul className="grid gap-1.5">
             {roots.map((root) => (
               <Node
                 key={root.ticket}
