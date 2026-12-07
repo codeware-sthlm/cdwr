@@ -186,7 +186,7 @@ export type SwitchRecord = {
 /** A deployed commit; anything else in `GIT_SHA` is not taken */
 const SHA = /^[0-9a-f]{7,40}$/;
 
-const machineState = (m: MachineInput) => ({
+export const machineState = (m: MachineInput) => ({
   id: m.id,
   state: m.state,
   region: m.region,
