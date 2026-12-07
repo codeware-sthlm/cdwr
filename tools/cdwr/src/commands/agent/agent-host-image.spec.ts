@@ -482,7 +482,7 @@ describe('agent-host entrypoint', () => {
 
   it('relays the session rows and the spooled notices from the sampler, as the queue user', () => {
     expect(entrypoint).toContain(
-      'telemetry_session "$id" implement "$state" "$detail" strict; then'
+      'telemetry_session "$id" implement "$state" "$detail" strict "$ticket" "$started"; then'
     );
     expect(entrypoint).toContain('stamp="$file.relayed"');
     // Stamped with the time before the read, so a change during the send is relayed next time,
@@ -491,7 +491,7 @@ describe('agent-host entrypoint', () => {
       entrypoint.indexOf('telemetry_session "$id" implement')
     );
     expect(entrypoint).toMatch(
-      /"\$detail" strict; then\n\s+mv -f "\$stamp\.new" "\$stamp"\n\s+else\n\s+rm -f "\$stamp\.new"/
+      /"\$detail" strict "\$ticket" "\$started"; then\n\s+mv -f "\$stamp\.new" "\$stamp"\n\s+else\n\s+rm -f "\$stamp\.new"/
     );
     expect(entrypoint).toContain(
       '[[ -n "$host" && "$host" != "$(hostname -s)" ]]'

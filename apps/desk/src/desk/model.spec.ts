@@ -2251,7 +2251,9 @@ describe('limits, nuc and versions in the model', () => {
       kind,
       last_seen: lastSeen,
       state: null,
-      detail: null
+      detail: null,
+      ticket: null,
+      started_at: null
     });
 
     it('lists the Mac sessions seen since local midnight, oldest first', () => {
