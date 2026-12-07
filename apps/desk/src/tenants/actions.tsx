@@ -3,6 +3,7 @@ import type {
   TenantApp,
   TenantRow
 } from '@codeware/shared/util/platform-problems';
+import { cn } from '@codeware/shared/util/ui';
 import { useState } from 'react';
 
 import {
@@ -36,7 +37,7 @@ export type PlatformApi = {
 export const NO_HOST_TITLE = 'No host applies platform commands.';
 
 const BUTTON_QUIET = buttonVariants({ variant: 'outline', size: 'sm' });
-const BUTTON_DANGER = `${BUTTON_QUIET} border-bad text-bad-text`;
+const BUTTON_DANGER = cn(BUTTON_QUIET, 'border-bad text-bad-text');
 const NOTE = 'font-mono text-xs text-muted-foreground wrap-anywhere';
 
 /** An app reads as down when its health check failed or none of its machines is started */

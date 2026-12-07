@@ -5,6 +5,7 @@ import {
   Alert as UiAlert
 } from '@codeware/shared/ui/shadcn/components/alert';
 import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
+import { cn } from '@codeware/shared/util/ui';
 import { type ReactNode, type RefObject, useRef } from 'react';
 
 import { QUEUE_WRITER_MIN } from '../constants';
@@ -43,7 +44,7 @@ export type ProblemActions = {
 const WIDE = 'wide max-[600px]:hidden';
 const MONO = 'font-mono text-xs font-normal text-muted-foreground';
 const BTN = 'p-btn';
-const BTN_PLAIN = `${BTN} ${buttonVariants({ variant: 'outline' })} border-bad/30`;
+const BTN_PLAIN = `${BTN} ${cn(buttonVariants({ variant: 'outline' }), 'border-bad/30')}`;
 const BTN_PRIMARY = `${BTN} primary ${buttonVariants({ variant: 'destructive' })}`;
 const RAW =
   'overflow-x-auto border border-[#3a2420] bg-[#151110] px-3 py-2.5 font-[family-name:var(--font-mono)] text-[12px] leading-[normal] font-normal text-[#c8c3ba]';
