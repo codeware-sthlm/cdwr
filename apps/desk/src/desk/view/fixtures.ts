@@ -146,6 +146,7 @@ export const view = (over: Partial<QueueView> = {}): QueueView => ({
   at: '2026-10-29T11:55:00',
   limit: { used: 2, max: 5 },
   session: { state: 'none' },
+  sessions: [],
   next: [{ ticket: 'COD-1', reason: 'ready' }],
   held: { tickets: ['COD-9'], free: [{ action: 'review', ticket: 'COD-3' }] },
   parked: [{ ticket: 'COD-2', wait: 'ci', pr: 5 }],

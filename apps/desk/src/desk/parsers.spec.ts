@@ -836,6 +836,7 @@ describe('validateQueueView', () => {
       at: undefined,
       limit,
       session: { state: 'none' },
+      sessions: [],
       next: [],
       held: { tickets: [], free: [] },
       parked: [],
@@ -846,6 +847,66 @@ describe('validateQueueView', () => {
       tree: [],
       table: { before: [], label: [], after: [] }
     });
+  });
+
+  it('reads the live sessions, drops a malformed one alone, and defaults the kind', () => {
+    const live = {
+      id: 'abc',
+      host: 'agent-host',
+      kind: 'implement',
+      ticket: 'COD-996',
+      startedAt: '2026-10-29T10:00:00',
+      lastSeen: '2026-10-29T11:00:00',
+      state: 'alive'
+    };
+    expect(
+      validateQueueView({
+        limit,
+        table: {},
+        sessions: [live, { host: 'no id' }, 7, { id: 'x' }]
+      })?.sessions
+    ).toEqual([
+      live,
+      {
+        id: 'x',
+        host: null,
+        kind: 'attended',
+        ticket: null,
+        startedAt: null,
+        lastSeen: null,
+        state: null
+      }
+    ]);
+    expect(
+      validateQueueView({ limit, table: {}, sessions: 'nope' })?.sessions
+    ).toEqual([]);
+  });
+
+  it('reads what a next item waits for, and leaves it out when missing or mistyped', () => {
+    const next = validateQueueView({
+      limit,
+      table: {},
+      next: [
+        {
+          ticket: 'COD-978',
+          reason: 'answered',
+          waitsFor: { kind: 'session', host: 'agent-host', ticket: 'COD-996' }
+        },
+        { ticket: 'COD-1', waitsFor: null },
+        { ticket: 'COD-2', waitsFor: { kind: 'other' } },
+        { ticket: 'COD-3' }
+      ]
+    })?.next;
+    expect(next?.[0]?.waitsFor).toEqual({
+      kind: 'session',
+      host: 'agent-host',
+      ticket: 'COD-996'
+    });
+    expect(next?.slice(1).map((n) => n.waitsFor)).toEqual([
+      undefined,
+      undefined,
+      undefined
+    ]);
   });
 
   it('reads the tree and drops a malformed node alone', () => {
@@ -1066,7 +1127,25 @@ describe('validateQueueView', () => {
       at: '2026-10-28T10:00:00Z',
       limit,
       session: { state: 'alive', detail: 'polling', lastSeen: 'x' },
-      next: [{ ticket: 'COD-1', reason: 'ready', detail: null }],
+      sessions: [
+        {
+          id: 'abc',
+          host: 'agent-host',
+          kind: 'implement',
+          ticket: 'COD-1',
+          startedAt: 'a',
+          lastSeen: 'b',
+          state: 'alive'
+        }
+      ],
+      next: [
+        {
+          ticket: 'COD-1',
+          reason: 'ready',
+          detail: null,
+          waitsFor: { kind: 'session', host: 'agent-host', ticket: 'COD-1' }
+        }
+      ],
       held: {
         tickets: ['COD-2'],
         free: [{ action: 'review', ticket: 'COD-3', pr: 12 }]

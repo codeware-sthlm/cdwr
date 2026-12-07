@@ -107,10 +107,31 @@ export type SessionState = {
   lastSeen?: string | null;
 };
 
+/** What a next item waits for before it can start: the live implement session on a host, and its ticket */
+export type QueueWaitsFor = {
+  kind: 'session';
+  host: string | null;
+  ticket: string | null;
+};
+
 export type QueueNext = {
   ticket: string;
   reason?: string;
   detail?: string | null;
+  /** null when it can start now; absent on older views, and on every item while no implement session runs */
+  waitsFor?: QueueWaitsFor | null;
+};
+
+/** A live session in the queue view (watch.jq `session_state`), newest first */
+export type QueueSession = {
+  id: string;
+  host: string | null;
+  /** `implement`, `attended`, … */
+  kind: string;
+  ticket: string | null;
+  startedAt: string | null;
+  lastSeen: string | null;
+  state: string | null;
 };
 
 export type QueueFree = {
@@ -337,6 +358,8 @@ export type QueueView = {
   at: string | undefined;
   limit: { used: number; max: number };
   session: SessionState;
+  /** Every live session; older views have none */
+  sessions: QueueSession[];
   next: QueueNext[];
   held: { tickets: string[]; free: QueueFree[] };
   parked: QueueParked[];

@@ -96,6 +96,7 @@ import type {
   QueueParked,
   QueueRenovate,
   QueueRequest,
+  QueueSession,
   QueueTreeNode,
   QueueView,
   SentryVerdict,
@@ -258,6 +259,8 @@ export type Model = {
   handoffItems: number;
   next: QueueNext[];
   parked: QueueParked[];
+  /** Every live session the queue view lists, newest first; none on an older view */
+  liveSessions: QueueSession[];
   /** Renovate PRs that fail, conflict with main or are tended by a ticket, sorted by PR */
   renovate: QueueRenovate[];
   /** The audit's gaps: tickets stuck in a state only a person or a session can resolve */
@@ -1458,6 +1461,7 @@ export const model = (
     ),
     next,
     parked,
+    liveSessions: v ? v.sessions : [],
     renovate: v ? v.renovate : [],
     gaps: v ? v.audit : [],
     tree: v ? v.tree : [],

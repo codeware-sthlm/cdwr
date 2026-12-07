@@ -448,6 +448,7 @@ describe('toRuns', () => {
       at: '2026-10-28T10:00:00.000Z',
       limit: { used: 1, max: 3 },
       session: { state: 'none' },
+      sessions: [],
       next: [],
       held: { tickets: [], free: [] },
       parked: [],
