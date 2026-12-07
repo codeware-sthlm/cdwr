@@ -47,7 +47,7 @@ import {
   recordOf
 } from '../view/guard';
 
-import { DetailPane } from './detail-pane';
+import { DetailPane, PANE_LIST, PANE_ROW } from './detail-pane';
 import { BudgetRows, type HealthActions } from './health';
 import { IdLink, Prn } from './links';
 import { StatusBadge } from './status-badge';
@@ -781,10 +781,11 @@ export const GuardPage = ({
   const edit: Edit = { can: m.controls !== null, sending, notes };
   const heads = m.guard ? plural(m.guard.holds.length, 'hold', 'holds') : '';
   return (
-    <div className="flex min-w-0 gap-4 xl:items-start">
+    <div className={PANE_ROW}>
       <div
         className={cn(
-          'flex min-w-0 flex-1 flex-col gap-4',
+          PANE_LIST,
+          'gap-4',
           // A pane takes the whole page on a screen too narrow to hold both
           pane !== null && 'max-xl:hidden'
         )}

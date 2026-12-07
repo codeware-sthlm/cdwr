@@ -35,6 +35,7 @@ import {
 import type { NoticeLevel } from '../types';
 import { isTicketId } from '../view/ids';
 
+import { PANE_LIST, PANE_ROW } from './detail-pane';
 import { IdLink, Inline } from './links';
 import { StatusBadge } from './status-badge';
 
@@ -332,10 +333,11 @@ export const ActivityPage = ({
 }: Props) => {
   const open = selected !== null && pane !== null;
   return (
-    <div className="flex min-w-0 gap-4 xl:items-start">
+    <div className={PANE_ROW}>
       <div
         className={cn(
-          'flex min-w-0 flex-1 flex-col gap-3',
+          PANE_LIST,
+          'gap-3',
           // A pane takes the whole page on a screen too narrow to hold both
           open && 'max-xl:hidden'
         )}

@@ -49,6 +49,7 @@ import {
 } from './agent-tabs';
 import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
 import { CmdButton, ControlStatus } from './controls';
+import { PANE_FILL, PANE_LIST, PANE_ROW } from './detail-pane';
 import { EffortBody, ShippedBody } from './effort-tabs';
 import {
   AgentControls,
@@ -404,20 +405,16 @@ export const AgentPage = ({
   const tab = state.ui.agentTab;
   const selected = state.ui.agentId !== null && pane !== null;
   return (
-    <div className="flex min-w-0 flex-col gap-3 md:gap-4">
+    <div className={cn('flex min-w-0 flex-col gap-3 md:gap-4', PANE_FILL)}>
       {problems}
       <div className={cn(frozen && 'frozen opacity-45')}>
         <AgentHeader m={m} onFlight={onFlight} actions={actions} />
       </div>
-      <div
-        className={cn(
-          'flex min-w-0 gap-4 xl:items-start',
-          frozen && 'frozen opacity-45'
-        )}
-      >
+      <div className={cn(PANE_ROW, frozen && 'frozen opacity-45')}>
         <div
           className={cn(
-            'flex min-w-0 flex-1 flex-col gap-3',
+            PANE_LIST,
+            'gap-3',
             // A pane takes the whole page on a screen too narrow to hold both
             selected && 'max-xl:hidden'
           )}
