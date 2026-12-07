@@ -28,7 +28,12 @@ const listTop = (pane: Locator) =>
 
 const cases = [
   { page: 'Queue', hash: '#/queue/all/COD-3', pane: 'Ticket COD-3' },
-  { page: 'Sites', hash: '#/sites/sites/acme', pane: 'Site ACME' }
+  { page: 'Sites', hash: '#/sites/sites/acme', pane: 'Site ACME' },
+  {
+    page: 'Activity',
+    hash: '#/activity/activity/COD-3',
+    pane: 'Ticket COD-3'
+  }
 ];
 
 for (const c of cases) {
@@ -58,7 +63,10 @@ for (const c of cases) {
         (el) => el.previousElementSibling?.getBoundingClientRect() ?? null
       );
       expect(list).not.toBeNull();
-      await page.mouse.move((list?.left ?? 0) + 20, before.viewport - 40);
+      await page.mouse.move(
+        (list?.left ?? 0) + 20,
+        (list?.top ?? 0) + (list?.height ?? 0) / 2
+      );
       await page.mouse.wheel(0, 600);
       await expect
         .poll(() =>
