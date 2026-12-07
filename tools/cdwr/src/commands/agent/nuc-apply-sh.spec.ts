@@ -21,6 +21,10 @@ const SCRIPT = fileURLToPath(
 
 const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const isRoot = process.getuid?.() === 0;
+// The rate-limit reason prints its reset with GNU date, as on the NUC
+const hasGnuDate =
+  spawnSync('date', ['-u', '-d', '@0', '+%Y']).stdout?.toString().trim() ===
+  '1970';
 
 // Serves compare, contents and raw files from what the test writes. A REST read answers with the
 // status (<name>-status, 500 for <name>-fail, <name>-status-signed when the token signs it) and
@@ -509,23 +513,26 @@ describe.skipIf(!hasBash || isRoot)('nuc-apply.sh', { timeout: 20_000 }, () => {
         ]);
       });
 
-      it('words a failing read after it as refused, rate limits included', () => {
-        writeFileSync(tokenFile(), TOKEN);
-        writeFileSync(fakePath('compare-status-signed'), '401');
-        writeFileSync(fakePath('contents-status'), '500');
-        const failed = run();
-        expect(failed.status).toBe(1);
-        expect(failed.stderr).toContain(
-          `could not list apps/agent-host/nuc at aaaaaaa: GitHub answered 500; the token in ${tokenFile()} was refused`
-        );
+      it.skipIf(!hasGnuDate)(
+        'words a failing read after it as refused, rate limits included',
+        () => {
+          writeFileSync(tokenFile(), TOKEN);
+          writeFileSync(fakePath('compare-status-signed'), '401');
+          writeFileSync(fakePath('contents-status'), '500');
+          const failed = run();
+          expect(failed.status).toBe(1);
+          expect(failed.stderr).toContain(
+            `could not list apps/agent-host/nuc at aaaaaaa: GitHub answered 500; the token in ${tokenFile()} was refused`
+          );
 
-        answers('contents', '403', limited);
-        const limitedRun = run();
-        expect(limitedRun.status).toBe(75);
-        expect(limitedRun.stderr).toContain(
-          `rate limited until ${hhmm(reset)}; the token in ${tokenFile()} was refused`
-        );
-      });
+          answers('contents', '403', limited);
+          const limitedRun = run();
+          expect(limitedRun.status).toBe(75);
+          expect(limitedRun.stderr).toContain(
+            `rate limited until ${hhmm(reset)}; the token in ${tokenFile()} was refused`
+          );
+        }
+      );
 
       it('forgets the refusal with the run: no marker, and the next run signs again', () => {
         writeFileSync(tokenFile(), TOKEN);
@@ -570,7 +577,7 @@ describe.skipIf(!hasBash || isRoot)('nuc-apply.sh', { timeout: 20_000 }, () => {
     });
 
     describe('rate limited', () => {
-      it.each([
+      it.skipIf(!hasGnuDate).each([
         [
           'the compare on the hourly limit',
           'compare',
@@ -613,15 +620,18 @@ describe.skipIf(!hasBash || isRoot)('nuc-apply.sh', { timeout: 20_000 }, () => {
         }
       );
 
-      it('leaves out the anonymous hint when the token signed the read', () => {
-        writeFileSync(tokenFile(), TOKEN);
-        answers('compare', '403', limited);
-        const result = run();
-        expect(result.status).toBe(75);
-        expect(result.stderr).toContain(
-          `with main: rate limited until ${hhmm(reset)}\n`
-        );
-      });
+      it.skipIf(!hasGnuDate)(
+        'leaves out the anonymous hint when the token signed the read',
+        () => {
+          writeFileSync(tokenFile(), TOKEN);
+          answers('compare', '403', limited);
+          const result = run();
+          expect(result.status).toBe(75);
+          expect(result.stderr).toContain(
+            `with main: rate limited until ${hhmm(reset)}\n`
+          );
+        }
+      );
 
       it.each([
         ['a 403 without limit headers', '403', '', 'GitHub answered 403'],
