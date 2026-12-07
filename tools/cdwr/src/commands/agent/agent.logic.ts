@@ -1319,9 +1319,31 @@ export const queueViewSchema = z.object({
       lastSeen: z.string().nullable()
     })
     .nullable(),
+  // Every session that holds the queue, newest first; older queue views have none
+  sessions: z
+    .array(
+      z.object({
+        id: z.string(),
+        host: z.string().nullable(),
+        kind: z.string(),
+        ticket: z.string().nullable(),
+        startedAt: z.string().nullable(),
+        lastSeen: z.string().nullable(),
+        state: z.string()
+      })
+    )
+    .optional(),
   next: z.array(
     z.object({
       ticket: ticketSchema,
+      // The session the item waits for; older queue views have none
+      waitsFor: z
+        .object({
+          kind: z.literal('session'),
+          host: z.string().nullable(),
+          ticket: z.string().nullable()
+        })
+        .nullish(),
       reason: z.enum([
         'resume',
         'take over',
@@ -1448,8 +1470,24 @@ export const parseQueueView = (text: string): QueueView | undefined => {
 
 export const formatNext = (view: QueueView): string =>
   view.next
-    .map((n) => `${n.ticket} ${n.reason}${n.detail ? ` (${n.detail})` : ''}`)
+    .map((n) => {
+      const after = n.waitsFor
+        ? ` · after ${n.waitsFor.ticket ?? 'a session'} on ${n.waitsFor.host ?? 'unknown'}`
+        : '';
+      return `${n.ticket} ${n.reason}${n.detail ? ` (${n.detail})` : ''}${after}`;
+    })
     .join(', ') || 'nothing';
+
+/** One line per session that holds the queue; none when an older view lists no sessions */
+export const formatSessions = (view: QueueView): string[] =>
+  view.sessions === undefined
+    ? []
+    : view.sessions.length === 0
+      ? ['no session holds the queue']
+      : view.sessions.map(
+          (s) =>
+            `${s.host ?? 'unknown host'} ${s.kind} ${s.ticket ?? 'no ticket'} · ${s.state}${s.startedAt ? ` since ${s.startedAt.slice(11, 16)}Z` : ''}`
+        );
 
 export const formatHeld = (view: QueueView): string => {
   const { tickets, free } = view.held;
