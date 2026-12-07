@@ -8,6 +8,7 @@ import type {
   Attended,
   AttendedVerdict,
   DeployState,
+  DeskDeploy,
   DevlogLast,
   DevlogNext,
   Idea,
@@ -988,6 +989,31 @@ const DEPLOY_PHASES: readonly DeployState['phase'][] = [
 const text = (v: unknown): string | null =>
   typeof v === 'string' && v !== '' ? v : null;
 
+const DESK_PHASES: readonly DeskDeploy['phase'][] = [
+  'ok',
+  'rolled-back',
+  'stuck'
+];
+
+/** The `desk` of a deploy.json; anything without a tag and a known phase reads as undefined, so it never breaks the record */
+const parseDeskDeploy = (json: unknown): DeskDeploy | undefined => {
+  if (typeof json !== 'object' || json === null || Array.isArray(json))
+    return undefined;
+  const e: Record<string, unknown> = { ...json };
+  const tag = text(e.tag);
+  const phase = DESK_PHASES.find((p) => p === e.phase);
+  if (tag === null || !phase) return undefined;
+  const at = text(e.at);
+  return {
+    tag,
+    previous: text(e.previous),
+    at: at !== null && !Number.isNaN(Date.parse(at)) ? at : null,
+    phase,
+    reason: text(e.reason),
+    failed: text(e.failed)
+  };
+};
+
 /**
  * A host's deploy.json. Anything that is not an object with a tag, a known phase and a time reads
  * as undefined; a field of the wrong type reads as missing.
@@ -1001,6 +1027,7 @@ export const parseDeploy = (json: unknown): DeployState | undefined => {
   const phase = DEPLOY_PHASES.find((p) => p === e.phase);
   if (tag === null || at === null || Number.isNaN(Date.parse(at)) || !phase)
     return undefined;
+  const desk = parseDeskDeploy(e.desk);
   return {
     tag,
     previous: text(e.previous),
@@ -1008,7 +1035,8 @@ export const parseDeploy = (json: unknown): DeployState | undefined => {
     by: e.by === 'self' || e.by === 'mac' ? e.by : null,
     phase,
     reason: text(e.reason),
-    failed: text(e.failed)
+    failed: text(e.failed),
+    ...(desk ? { desk } : {})
   };
 };
 
