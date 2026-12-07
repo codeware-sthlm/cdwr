@@ -734,6 +734,27 @@ const guardSchema = z
   .catch(null)
   .transform((v) => v ?? null);
 
+const sessionEntry = z.object({
+  id: z.string(),
+  host: textOrNull,
+  kind: z
+    .string()
+    .nullish()
+    .catch(null)
+    .transform((v) => v ?? 'attended'),
+  ticket: textOrNull,
+  startedAt: textOrNull,
+  lastSeen: textOrNull,
+  state: textOrNull
+});
+
+// A missing or mistyped waitsFor reads as absent, so the item still lists
+const waitsFor = z
+  .object({ kind: z.literal('session'), host: textOrNull, ticket: textOrNull })
+  .nullish()
+  .catch(null)
+  .transform((v) => v ?? undefined);
+
 const queueViewSchema = z
   .object({
     guard: guardSchema,
@@ -750,11 +771,23 @@ const queueViewSchema = z
       .passthrough()
       .nullish()
       .transform((v) => v || { state: 'none' }),
+    // Older views have no sessions; a malformed entry is dropped alone
+    sessions: z
+      .array(z.unknown())
+      .nullish()
+      .catch(null)
+      .transform((v) =>
+        (v ?? []).flatMap((x) => {
+          const p = sessionEntry.safeParse(x);
+          return p.success ? [p.data] : [];
+        })
+      ),
     next: list(
       z.object({
         ticket: z.string(),
         reason: opt(z.string()),
-        detail: z.string().nullish()
+        detail: z.string().nullish(),
+        waitsFor
       })
     ),
     held: z
@@ -893,6 +926,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     at,
     limit,
     session,
+    sessions,
     next,
     held,
     parked,
@@ -909,6 +943,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     at,
     limit,
     session,
+    sessions,
     next,
     held,
     parked,
