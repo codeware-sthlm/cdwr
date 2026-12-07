@@ -13,6 +13,7 @@ import type { ApplyItem } from '../parsers';
 import type { DeskState } from '../state';
 import {
   NOW,
+  activity,
   issue,
   reviewRecord,
   runs,
@@ -374,6 +375,138 @@ describe('TicketPane', () => {
       s.controls.target = null;
       mount(s, 'COD-5');
       expect(document.querySelectorAll('[data-drop]')).toHaveLength(0);
+    });
+  });
+
+  describe('Relatives and History', () => {
+    const card = (title: string) =>
+      screen
+        .getByRole('button', { name: title })
+        .closest('[data-slot="card"]') as HTMLElement;
+
+    it('names the parent and the siblings, each opening its own pane', () => {
+      const { onPress } = mount();
+      const relatives = card('Relatives');
+      expect(
+        within(relatives).getByRole('list', { name: 'Parent' }).textContent
+      ).toBe('COD-10The rootin progress');
+      expect(
+        within(relatives).getByRole('list', { name: 'Siblings' }).textContent
+      ).toBe('COD-11The siblingtodo');
+      fireEvent.click(
+        within(relatives).getByRole('button', { name: /COD-11/ })
+      );
+      expect(onPress).toHaveBeenCalledWith({
+        kind: 'ticket',
+        ticket: 'COD-11'
+      });
+    });
+
+    it('names the sub-issues of a parent', () => {
+      mount(desk(), 'COD-10');
+      const list = within(card('Relatives')).getByRole('list', {
+        name: 'Sub-issues'
+      });
+      expect(within(list).getAllByRole('button')).toHaveLength(2);
+      expect(screen.queryByRole('list', { name: 'Parent' })).toBeNull();
+    });
+
+    it('lists the history newest first with its source, and the Activity link under it', () => {
+      const { onActivity } = mount();
+      const history = card('History');
+      const rows = [
+        ...within(history)
+          .getByRole('list', { name: 'History' })
+          .querySelectorAll('li')
+      ].map((li) => li.textContent ?? '');
+      expect(rows).toHaveLength(10);
+      expect(rows[0]).toContain('change 11');
+      expect(rows[0]).toContain('Linear');
+      expect(rows.some((r) => r.includes('PR 7') && r.endsWith('GitHub'))).toBe(
+        true
+      );
+      fireEvent.click(
+        within(history).getByRole('button', {
+          name: /Activity for this ticket/
+        })
+      );
+      expect(onActivity).toHaveBeenCalledWith('COD-3');
+    });
+
+    it('collapses a section from its title', () => {
+      mount();
+      const trigger = screen.getByRole('button', { name: 'History' });
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('list', { name: 'History' })).toBeNull();
+      // The Activity link stays below a folded History
+      expect(
+        screen.getByRole('button', { name: /Activity for this ticket/ })
+      ).not.toBeNull();
+      fireEvent.click(trigger);
+      expect(screen.getByRole('list', { name: 'History' })).not.toBeNull();
+    });
+
+    it('keeps a dismiss note typed in a folded AI review', () => {
+      const s = desk();
+      s.data.reviews = reviewRecord();
+      mount(s);
+      const note = 'Note for dismissing thin-plan:COD-3:1b2c3d4e';
+      fireEvent.change(screen.getByLabelText(note), {
+        target: { value: 'half typed' }
+      });
+      const trigger = screen.getByRole('button', { name: 'AI review' });
+      fireEvent.click(trigger);
+      fireEvent.click(trigger);
+      expect((screen.getByLabelText(note) as HTMLInputElement).value).toBe(
+        'half typed'
+      );
+    });
+
+    it('opens every card again on another ticket', () => {
+      const s = desk();
+      const props = {
+        m: model(s, NOW),
+        state: s,
+        now: NOW,
+        waits: waitsOf(s),
+        onClose: vi.fn(),
+        onPress: vi.fn(),
+        onNote: vi.fn(),
+        onActivity: vi.fn(),
+        onDismiss: vi.fn(),
+        onDrop: vi.fn()
+      };
+      const { rerender } = render(<TicketPane {...props} ticket="COD-3" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Relatives' }));
+      rerender(<TicketPane {...props} ticket="COD-10" />);
+      expect(
+        screen
+          .getByRole('button', { name: 'Relatives' })
+          .getAttribute('aria-expanded')
+      ).toBe('true');
+    });
+
+    it('keeps the plan and where it stands open, with no chevron', () => {
+      mount();
+      expect(
+        screen.queryByRole('button', { name: 'Where it stands' })
+      ).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Plan' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Spend' })).not.toBeNull();
+    });
+
+    it('leaves both out without data, and keeps the Activity link', () => {
+      const s = desk();
+      s.data.activity = { ...activity, rows: [] };
+      const { onActivity } = mount(s, 'COD-4');
+      expect(screen.queryByRole('button', { name: 'Relatives' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
+      fireEvent.click(
+        screen.getByRole('button', { name: /Activity for this ticket/ })
+      );
+      expect(onActivity).toHaveBeenCalledWith('COD-4');
     });
   });
 
