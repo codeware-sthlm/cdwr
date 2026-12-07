@@ -53,6 +53,7 @@ case "$1" in
         echo "desk-compose-$1 tag=$(sed -n 's/^DESK_IMAGE_TAG=//p' "$env")" >> "$d/docker.log"
         if [ "$1" = pull ] && [ -e "$d/desk-pull-fail" ]; then exit 1; fi
         if [ "$1" = up ] && [ -e "$d/desk-up-fail" ]; then exit 1; fi
+        if [ "$1" = up ]; then sed -n 's/^DESK_IMAGE_TAG=//p' "$env" > "$d/desk-up-tag"; fi
         exit 0
         ;;
     esac
@@ -112,7 +113,8 @@ case "$url" in
     ;;
   http://desk.test/)
     echo "$url" >> "$d/desk-curl.log"
-    if [ -e "$d/desk-down" ]; then printf 000; exit 7; fi
+    # desk-down lists the desk tags that never answer
+    if [ -e "$d/desk-down" ] && grep -qx "$(cat "$d/desk-up-tag" 2>/dev/null)" "$d/desk-down"; then printf 000; exit 7; fi
     printf 200
     exit 0
     ;;
@@ -1293,11 +1295,12 @@ describe.skipIf(!hasBash || !hasGnuDate)(
           previous: 'main',
           at
         });
+        // No record of the self-deploy's own: the agent runs what a deploy by hand put there
         expect(records().at(-1)).toEqual({
           tag: OLD_TAG,
           previous: null,
-          at: iso(at),
-          by: 'self',
+          at: iso(Math.floor(statSync(path('compose.yaml')).mtimeMs / 1000)),
+          by: 'mac',
           phase: 'ok',
           reason: null,
           failed: null,
@@ -1334,7 +1337,7 @@ describe.skipIf(!hasBash || !hasGnuDate)(
       it('rolls back to the pinned tag when the desk does not answer, and skips that build after', () => {
         pinned();
         deskRuns(DESK);
-        writeFileSync(fakePath('desk-down'), '');
+        writeFileSync(fakePath('desk-down'), `${DESK_TAG}\n`);
         const result = tick({ SELF_DEPLOY_NOW: String(at) });
         expect(result.stdout).toContain(
           `rolling the desk back from ${DESK_TAG} to ${PINNED_TAG}`
@@ -1377,9 +1380,9 @@ describe.skipIf(!hasBash || !hasGnuDate)(
         expect(deskState()).toMatchObject({ phase: 'ok', tag: 'sha-eeeeeee' });
       });
 
-      it('rolls back when the desk container is not running', () => {
+      it('goes back to main on its first move', () => {
         deskRuns(DESK);
-        writeFileSync(fakePath('desk-running'), 'false\n');
+        writeFileSync(fakePath('desk-down'), `${DESK_TAG}\n`);
         tick({ SELF_DEPLOY_NOW: String(at) });
         expect(deskState()).toMatchObject({
           phase: 'rolled-back',
@@ -1388,6 +1391,62 @@ describe.skipIf(!hasBash || !hasGnuDate)(
         expect(read(path('image.env'))).toBe(
           `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=main\n`
         );
+      });
+
+      it('goes stuck when the rolled-back desk does not answer either', () => {
+        pinned();
+        deskRuns(DESK);
+        writeFileSync(fakePath('desk-running'), 'false\n');
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(deskState()).toMatchObject({ phase: 'stuck', tag: DESK_TAG });
+        expect(read(path('image.env'))).toBe(
+          `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=${PINNED_TAG}\n`
+        );
+      });
+
+      it('tells a deploy by hand since its last record, and keeps the desk in it', () => {
+        runs(NEW);
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(records().at(-1)).toMatchObject({ by: 'self', tag: NEW_TAG });
+        // `cdwr agent deploy` uploads compose.yaml and pins the agent itself
+        writeFileSync(path('image.env'), `AGENT_IMAGE_TAG=${OLD_TAG}\n`);
+        writeFileSync(
+          path('self-deploy.json'),
+          read(path('self-deploy.json')).replace(
+            '"phase":"checking"',
+            '"phase":"superseded"'
+          )
+        );
+        const later = Math.floor(Date.now() / 1000) + 60;
+        utimesSync(path('compose.yaml'), later, later);
+        runs(OLD);
+        deskRuns(DESK);
+        tick({ SELF_DEPLOY_NOW: String(at + 300) });
+        expect(records().at(-1)).toMatchObject({
+          by: 'mac',
+          tag: OLD_TAG,
+          at: iso(later),
+          desk: { tag: DESK_TAG, phase: 'ok' }
+        });
+      });
+
+      it('keeps the desk for the end of a read stall, sending nothing meanwhile', () => {
+        writeFileSync(
+          path('self-deploy.json'),
+          JSON.stringify({ readFailingSince: at - 3600, readNoticed: true })
+        );
+        writeFileSync(fakePath('runs-fail'), '');
+        deskRuns(DESK);
+        tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(records()).toEqual([]);
+        expect(selfState()['record']).toMatchObject({
+          desk: { tag: DESK_TAG, phase: 'ok' }
+        });
+        rmSync(fakePath('runs-fail'));
+        tick({ SELF_DEPLOY_NOW: String(at + 300) });
+        expect(records().at(-1)).toMatchObject({
+          desk: { tag: DESK_TAG, phase: 'ok' }
+        });
       });
 
       it('goes stuck when the desk does not start, and says so once', () => {
@@ -1403,10 +1462,10 @@ describe.skipIf(!hasBash || !hasGnuDate)(
           skip: [DESK_TAG]
         });
         expect(String(deskState()['reason'])).toContain(
-          `the rollback to ${PINNED_TAG} did not start`
+          `the rollback to ${PINNED_TAG} does not answer either`
         );
         expect(notices()).toHaveLength(1);
-        expect(notices()[0]).toContain('did not start');
+        expect(notices()[0]).toContain('the tailnet desk is down');
         tick({ SELF_DEPLOY_NOW: String(at + 300) });
         expect(notices()).toHaveLength(1);
       });

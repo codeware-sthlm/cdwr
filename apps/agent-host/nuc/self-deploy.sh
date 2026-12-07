@@ -121,11 +121,13 @@ record_body() {
 send_record() {
   printf '%s\n' "$1" | docker exec -i "$CONTAINER" "$GATE" record >/dev/null 2>&1 || log "could not record the deploy in the container"
 }
-# Kept in the state file too, so the end of a read stall can put it back
+# Kept in the state file too, so the end of a read stall can put it back, with when it was kept (the
+# clock, as compose.yaml's mtime is), so a desk move can tell a deploy by hand came after it
+keep_record() { save "$(jq -nc --argjson r "$1" --arg s "$(date +%s)" '{record: $r, recordKept: ($s | tonumber)}')"; }
 record() {
   local body
   body="$(record_body "$@")"
-  save "$(jq -nc --argjson r "$body" '{record: $r}')"
+  keep_record "$body"
   send_record "$body"
 }
 
@@ -471,15 +473,23 @@ agent_tick() {
   deploy "$sha" "$tag"
 }
 
-# Sends the newest record with the desk's state in it, the agent's part as it was
+# Sends the newest record with the desk's state in it, the agent's part as it was. `cdwr agent deploy`
+# uploads compose.yaml and records its own deploy, which this script never sees: when compose.yaml
+# is newer than the kept record, or there is none, the agent's part says a deploy by hand, ok.
 desk_record() {
-  local body
-  # A read stall's stuck record stays until GitHub reads again; that record carries the desk then
-  if [[ "$(field readNoticed)" == true ]]; then return 0; fi
+  local body kept changed
   body="$(jq -c --arg t "$(current_tag)" '.record // empty | select(.tag == $t)' "$STATE" 2>/dev/null)"
-  [[ -n "$body" ]] || body="$(record_body "$(current_tag)" "" "$(iso "$(now)")" ok)"
+  kept="$(field recordKept)"
+  changed="$(mtime "$DIR/compose.yaml")"
+  [[ "$changed" =~ ^[0-9]+$ ]] || changed=0
+  if [[ -z "$body" || ! "$kept" =~ ^[0-9]+$ ]] || (( changed > kept )); then
+    body="$(jq -nc --arg t "$(current_tag)" --arg at "$(iso "$changed")" \
+      '{tag: $t, previous: null, at: $at, by: "mac", phase: "ok", reason: null, failed: null}')"
+  fi
   body="$(jq -c --argjson d "$(desk_json)" '. + {desk: $d}' <<<"$body")" || return 0
-  save "$(jq -nc --argjson r "$body" '{record: $r}')"
+  keep_record "$body"
+  # A read stall's stuck record stays until GitHub reads again, which sends this one back
+  [[ "$(field readNoticed)" == true ]] && return 0
   send_record "$body"
 }
 
@@ -500,13 +510,13 @@ desk_rollback() {
   skip="$(desk_field skip) $tag"
   set_tag DESK_IMAGE_TAG "$previous" || log "could not write $DIR/image.env"
   at="$(now)"
-  if ! compose up -d "$DESK_SERVICE"; then
-    log "up -d $DESK_SERVICE failed on the rollback to $previous"
-    save_desk "$(jq -nc --arg t "$tag" --arg p "$previous" --arg at "$at" --arg r "$reason; the rollback to $previous did not start" --arg s "$skip" \
+  if ! compose up -d "$DESK_SERVICE" || ! desk_healthy; then
+    log "the desk does not answer on the rollback to $previous either"
+    save_desk "$(jq -nc --arg t "$tag" --arg p "$previous" --arg at "$at" --arg r "$reason; the rollback to $previous does not answer either" --arg s "$skip" \
       '{phase: "stuck", tag: $t, previous: $p, at: ($at | tonumber), reason: $r, failed: $t,
         skip: ($s | split(" ") | map(select(. != "")) | unique)}')"
     desk_record
-    notice "agent-host: the desk $tag failed its check ($reason) and the rollback to $previous did not start. Deploy by hand with cdwr agent deploy --host agent-host"
+    notice "agent-host: the desk $tag failed its check ($reason) and the rollback to $previous does not answer either, so the tailnet desk is down. On the NUC: docker logs cdwr-desk; a newer desk build is tried on its own"
     return 1
   fi
   save_desk "$(jq -nc --arg t "$previous" --arg p "$tag" --arg at "$at" --arg r "$reason" --arg s "$skip" \
@@ -519,7 +529,11 @@ desk_rollback() {
 # Moves the desk to its newest green build. A failed read only logs: the agent's reads own the
 # stall notice, and the desk's read is the tick's second
 desk_tick() {
-  local sha tag previous at rc=0
+  local sha tag previous at rc=0 started=false
+  # The agent's deploy leaves its own stop handler set
+  trap - TERM INT
+  # The agent's read this tick found the hourly limit used up: this one would fail too
+  if [[ -e "$http/limited" ]]; then log "not reading the desk builds: GitHub's limit is used up"; return 0; fi
   if ! get "$API/repos/$REPO/actions/workflows/$DESK_WORKFLOW/runs?branch=main&per_page=20" > "$http/desk-runs"; then
     token_refused
     log "could not read the desk builds on main: $(cat "$http/why" 2>/dev/null)"
@@ -535,8 +549,9 @@ desk_tick() {
   # Unpinned, the desk runs :main, so that is what a failure goes back to
   previous="${previous:-main}"
 
-  # systemd's stop or timeout: the old desk still runs, so image.env names it again
-  trap 'log "stopped while deploying desk $tag"; set_tag DESK_IMAGE_TAG "$previous"; exit 143' TERM INT
+  # systemd's stop or timeout: before `up -d` the old desk still runs, so image.env names it again;
+  # after it the new one runs, unchecked, and image.env keeps naming it
+  trap 'log "stopped while deploying desk $tag"; $started || set_tag DESK_IMAGE_TAG "$previous"; exit 143' TERM INT
   set_tag DESK_IMAGE_TAG "$tag" || { log "could not write $DIR/image.env"; trap - TERM INT; return 1; }
   if ! compose pull "$DESK_SERVICE"; then
     log "pull of desk $tag failed: trying on the next tick"
@@ -544,6 +559,7 @@ desk_tick() {
     trap - TERM INT
     return 1
   fi
+  started=true
   if ! compose up -d "$DESK_SERVICE"; then
     desk_rollback "$tag" "$previous" "up -d $DESK_SERVICE failed" || rc=1
   elif ! desk_healthy; then
