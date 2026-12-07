@@ -7,7 +7,7 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 /** The pane's box and scroll, and the header's height */
-const measure = (page: Page, pane: Locator) =>
+const measure = (pane: Locator) =>
   pane.evaluate((el) => {
     const header = document.querySelector('header');
     return {
@@ -26,37 +26,48 @@ const listTop = (pane: Locator) =>
     (el) => el.previousElementSibling?.getBoundingClientRect().top ?? NaN
   );
 
-const cases = [
-  { page: 'Queue', hash: '#/queue/all/COD-3', pane: 'Ticket COD-3' },
-  { page: 'Sites', hash: '#/sites/sites/acme', pane: 'Site ACME' },
-  {
-    page: 'Activity',
-    hash: '#/activity/activity/COD-3',
-    pane: 'Ticket COD-3'
-  }
-];
+type Case = { page: string; hash: string; pane: string };
 
-for (const c of cases) {
+/** Opens a page with its pane at a viewport size, and checks which way back the pane offers */
+const open = async (page: Page, c: Case, size: typeof DESKTOP) => {
+  await page.setViewportSize(size);
+  await page.goto(`/${c.hash}`);
+  const pane = page.getByRole('complementary', { name: c.pane });
+  await expect(pane).toBeVisible();
+  const [shown, hidden] =
+    size === DESKTOP
+      ? ['Close pane', 'Back to the list']
+      : ['Back to the list', 'Close pane'];
+  await expect(pane.getByRole('button', { name: shown })).toBeVisible();
+  await expect(pane.getByRole('button', { name: hidden })).toBeHidden();
+  return pane;
+};
+
+const queue = {
+  page: 'Queue',
+  hash: '#/queue/all/COD-3',
+  pane: 'Ticket COD-3'
+};
+const sites = { page: 'Sites', hash: '#/sites/sites/acme', pane: 'Site ACME' };
+const activity = {
+  page: 'Activity',
+  hash: '#/activity/activity/COD-3',
+  pane: 'Ticket COD-3'
+};
+
+// The ticket pane of COD-3 holds more than the screen; a site's pane is short
+const LONG = [queue, activity];
+
+for (const c of [queue, sites, activity]) {
   test.describe(`${c.page} pane`, () => {
-    test('on a desktop it keeps its height and scrolls on its own', async ({
+    test('on a desktop it keeps its height and the list scrolls on its own', async ({
       page
     }) => {
-      await page.setViewportSize(DESKTOP);
-      await page.goto(`/${c.hash}`);
-      const pane = page.getByRole('complementary', { name: c.pane });
-      await expect(pane).toBeVisible();
-      await expect(
-        pane.getByRole('button', { name: 'Close pane' })
-      ).toBeVisible();
-      await expect(
-        pane.getByRole('button', { name: 'Back to the list' })
-      ).toBeHidden();
-
-      const before = await measure(page, pane);
+      const pane = await open(page, c, DESKTOP);
+      const before = await measure(pane);
       expect(before.height).toBeLessThanOrEqual(
         before.viewport - before.headerHeight + 1
       );
-      expect(before.scrollHeight).toBeGreaterThan(before.clientHeight);
 
       // Scrolling over the list leaves the pane where it is
       const list = await pane.evaluate(
@@ -73,7 +84,34 @@ for (const c of cases) {
           pane.evaluate((el) => el.previousElementSibling?.scrollTop ?? 0)
         )
         .toBeGreaterThan(0);
-      expect((await measure(page, pane)).top).toBeCloseTo(before.top, 0);
+      expect((await measure(pane)).top).toBeCloseTo(before.top, 0);
+    });
+
+    test('on a phone it has no scroll of its own', async ({ page }) => {
+      const pane = await open(page, c, PHONE);
+      const own = await measure(pane);
+      expect(own.scrollHeight).toBeLessThanOrEqual(own.clientHeight);
+      expect(await pane.evaluate((el) => getComputedStyle(el).overflowY)).toBe(
+        'visible'
+      );
+      // The document reaches the pane's bottom
+      const reach = await pane.evaluate((el) => ({
+        bottom: el.getBoundingClientRect().bottom + window.scrollY,
+        doc: document.scrollingElement?.scrollHeight ?? 0
+      }));
+      expect(reach.bottom).toBeLessThanOrEqual(reach.doc + 1);
+    });
+  });
+}
+
+for (const c of LONG) {
+  test.describe(`${c.page} pane, taller than the screen`, () => {
+    test('on a desktop it scrolls inside itself, its cards kept whole', async ({
+      page
+    }) => {
+      const pane = await open(page, c, DESKTOP);
+      const before = await measure(pane);
+      expect(before.scrollHeight).toBeGreaterThan(before.clientHeight);
 
       // Scrolling the pane moves its content, not the list beside it
       const listBefore = await listTop(pane);
@@ -90,24 +128,12 @@ for (const c of cases) {
     });
 
     test('on a phone the page scrolls as one', async ({ page }) => {
-      await page.setViewportSize(PHONE);
-      await page.goto(`/${c.hash}`);
-      const pane = page.getByRole('complementary', { name: c.pane });
-      await expect(pane).toBeVisible();
-      await expect(
-        pane.getByRole('button', { name: 'Back to the list' })
-      ).toBeVisible();
-      await expect(
-        pane.getByRole('button', { name: 'Close pane' })
-      ).toBeHidden();
-
-      const scrolls = await page.evaluate(() => {
-        const doc = document.scrollingElement;
-        return doc ? doc.scrollHeight > window.innerHeight : false;
-      });
-      expect(scrolls).toBe(true);
-      const own = await measure(page, pane);
-      expect(own.scrollHeight).toBeLessThanOrEqual(own.clientHeight);
+      await open(page, c, PHONE);
+      const doc = await page.evaluate(() => ({
+        height: document.scrollingElement?.scrollHeight ?? 0,
+        viewport: window.innerHeight
+      }));
+      expect(doc.height).toBeGreaterThan(doc.viewport);
     });
   });
 }
