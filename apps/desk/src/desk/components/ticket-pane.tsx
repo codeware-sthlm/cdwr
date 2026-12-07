@@ -289,8 +289,7 @@ const RelativeList = ({
         ))}
       {relatives.truncated ? (
         <p className="text-muted-foreground text-xs">
-          The scheduler listed only part of the{' '}
-          {relatives.parent ? 'siblings' : 'sub-issues'}.
+          The scheduler listed only part of this tree.
         </p>
       ) : null}
     </div>

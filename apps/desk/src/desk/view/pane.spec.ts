@@ -258,6 +258,54 @@ describe('paneOf', () => {
     expect(paneOf(bare, s, 'COD-10', NOW, waitsOf(s)).relatives).toBeNull();
   });
 
+  it('keeps the relatives of a root whose sub-issues the scheduler cut off', () => {
+    const s = ticketDesk();
+    const m = model(s, NOW);
+    const cut = {
+      ...m,
+      tree: m.tree.map((r) => ({ ...r, children: [], truncated: true }))
+    };
+    expect(paneOf(cut, s, 'COD-10', NOW, waitsOf(s)).relatives).toEqual({
+      parent: null,
+      children: [],
+      siblings: [],
+      truncated: true
+    });
+  });
+
+  it('finds a ticket deeper in the tree, with its parent and its own sub-issues', () => {
+    const s = ticketDesk();
+    const m = model(s, NOW);
+    const leaf = { ...m.tree[0].children[1], children: [] };
+    const deep = {
+      ...m,
+      tree: m.tree.map((r) => ({
+        ...r,
+        children: r.children.map((c) =>
+          c.ticket === 'COD-11'
+            ? {
+                ...c,
+                children: [
+                  { ...leaf, ticket: 'COD-12', title: 'Grandchild' },
+                  { ...leaf, ticket: 'COD-13', title: 'Its sibling' }
+                ]
+              }
+            : c
+        )
+      }))
+    };
+    expect(paneOf(deep, s, 'COD-12', NOW, waitsOf(s)).relatives).toMatchObject({
+      parent: { id: 'COD-11' },
+      siblings: [{ id: 'COD-13' }],
+      children: []
+    });
+    expect(paneOf(deep, s, 'COD-11', NOW, waitsOf(s)).relatives).toMatchObject({
+      parent: { id: 'COD-10' },
+      siblings: [{ id: 'COD-3' }],
+      children: [{ id: 'COD-12' }, { id: 'COD-13' }]
+    });
+  });
+
   it('carries the history newest first, from Linear and from GitHub', () => {
     const history = pane('COD-3').history;
     expect(history).toHaveLength(10);

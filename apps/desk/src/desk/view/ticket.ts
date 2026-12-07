@@ -63,7 +63,7 @@ export type TicketTree = {
   parent: TicketRelative | null;
   siblings: TicketRelative[];
   children: TicketRelative[];
-  /** The scheduler cut the children short */
+  /** The scheduler cut the children or the siblings short */
   truncated: boolean;
 };
 
@@ -189,22 +189,31 @@ const relative = (n: QueueTreeNode): TicketRelative => ({
   state: n.state
 });
 
+/** The ticket's node at any depth of the tree, with the node it hangs under */
+const findNode = (
+  nodes: readonly QueueTreeNode[],
+  id: string,
+  parent: QueueTreeNode | null = null
+): { node: QueueTreeNode; parent: QueueTreeNode | null } | null => {
+  for (const n of nodes) {
+    if (n.ticket === id) return { node: n, parent };
+    const found = findNode(n.children, id, n);
+    if (found) return found;
+  }
+  return null;
+};
+
 const treeOf = (m: Model, id: string): TicketTree | null => {
-  const root = m.tree.find((r) => r.ticket === id);
-  if (root)
-    return {
-      parent: null,
-      siblings: [],
-      children: root.children.map(relative),
-      truncated: root.truncated === true
-    };
-  const parent = m.tree.find((r) => r.children.some((c) => c.ticket === id));
-  if (!parent) return null;
+  const found = findNode(m.tree, id);
+  if (!found) return null;
+  const { node, parent } = found;
   return {
-    parent: relative(parent),
-    siblings: parent.children.filter((c) => c.ticket !== id).map(relative),
-    children: [],
-    truncated: parent.truncated === true
+    parent: parent ? relative(parent) : null,
+    siblings: (parent?.children ?? [])
+      .filter((c) => c.ticket !== id)
+      .map(relative),
+    children: node.children.map(relative),
+    truncated: node.truncated === true || parent?.truncated === true
   };
 };
 
