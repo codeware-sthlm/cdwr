@@ -6,11 +6,7 @@ import { input } from '../../cli/inputs';
 import { fly } from '../../services/fly';
 import { keyHeaders } from '../../services/supabase-rest';
 
-import {
-  type StoredApps,
-  refreshMachines,
-  storedAppName
-} from './platform-machines.logic';
+import { refreshMachines, storedAppName } from './platform-machines.logic';
 import { type MachineInput, type Reading, failed, ok } from './platform.logic';
 
 const URL_ENV = 'AGENT_SUPABASE_URL';
@@ -85,11 +81,14 @@ export default defineCommand({
     guard.unref();
 
     const base = url.replace(/\/$/, '');
-    const response = await fetch(`${base}/rest/v1/${TABLE}?select=key,apps`, {
-      method: 'GET',
-      headers: keyHeaders(key),
-      signal: AbortSignal.timeout(30_000)
-    });
+    const response = await fetch(
+      `${base}/rest/v1/${TABLE}?select=key,at,apps`,
+      {
+        method: 'GET',
+        headers: keyHeaders(key),
+        signal: AbortSignal.timeout(30_000)
+      }
+    );
     if (!response.ok) {
       throw new Error(
         `Supabase answered ${response.status} for the ${TABLE} read: ${(await response.text()).slice(0, 200)}`
@@ -99,7 +98,8 @@ export default defineCommand({
     if (!parsed.success) {
       throw new Error(`The ${TABLE} rows could not be read: unexpected shape`);
     }
-    const stored: StoredApps = parsed.data;
+    // Each row's `at` stays with it for the conditional PATCH
+    const stored = parsed.data;
 
     const names = new Set(
       stored.flatMap((row) =>
