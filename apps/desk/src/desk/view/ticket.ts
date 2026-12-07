@@ -15,7 +15,7 @@ import type {
 
 import { queuePr } from './pr';
 
-// Everything the desk holds about one ticket, for the Ticket sheet
+// Everything the desk holds about one ticket, for the ticket pane
 
 /** The newest activity rows a ticket's state carries */
 export const ACTIVITY_MAX = 10;

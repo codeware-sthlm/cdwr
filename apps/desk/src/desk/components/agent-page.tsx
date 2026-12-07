@@ -282,7 +282,7 @@ const HostsTable = ({
   </Table>
 );
 
-/** A sheet body as a tab: today's body, unchanged, in a card */
+/** A tab's body in a card */
 const BodyCard = ({ children }: { children: ReactNode }) => (
   <Card className="ring-border gap-3 px-4 py-4" data-agent-body="">
     {children}

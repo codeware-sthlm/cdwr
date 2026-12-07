@@ -3,7 +3,7 @@ import type { ReviewFinding } from '@codeware/shared/util/agent-review';
 import type { DismissalRow } from '../../supabase';
 import type { ReviewRecord } from '../types';
 
-// The review's findings as the tree rows and the Ticket sheet show them: the ones nobody dismissed, by ticket
+// The review's findings as the tree rows and the ticket pane show them: the ones nobody dismissed, by ticket
 
 /** The longest note a dismissal takes, as the desk-command function limits it */
 export const NOTE_MAX = 200;
