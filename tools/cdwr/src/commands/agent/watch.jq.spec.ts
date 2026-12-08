@@ -11393,6 +11393,10 @@ describe('requests', () => {
 
     it.each([
       ['an inline code span', 'Not asking: `please run x` is a command name.'],
+      [
+        'a double-backtick code span',
+        'Not asking: ``please run `x` `` is a command name.'
+      ],
       ['a fenced block', 'Output:\n```\nplease run x\n```\nDone.'],
       ['a tilde fenced block', 'Output:\n~~~\nplease run x\n~~~\nDone.'],
       [
