@@ -6821,7 +6821,54 @@ describe('launch', () => {
       });
       const res = launch(p, guards({ last: last() }));
       expect(res).toMatchObject({ action: 'launch', key: 'COD-2 answered' });
-      expect(res.last).toEqual({ key: 'COD-2 answered', launches: 1, stamp });
+      expect(res.last).toEqual({
+        key: 'COD-2 answered',
+        launches: 1,
+        stamp,
+        waits: { 'COD-1 merge checks': stamp }
+      });
+    });
+
+    it('keeps a carried wait after the launch that passed it over', () => {
+      const res = launch(
+        stamped(),
+        guards({
+          last: {
+            key: 'COD-2 answered',
+            launches: 1,
+            ended: true,
+            stamp,
+            waits: { 'COD-1 merge checks': stamp }
+          }
+        })
+      );
+      expect(res).toMatchObject({
+        action: 'skip',
+        reason: 'waits for a change to COD-1'
+      });
+    });
+
+    it('launches a carried key once its ticket changed and drops gone keys', () => {
+      const res = launch(
+        stamped('2026-12-08T01:00:00.000Z'),
+        guards({
+          last: {
+            key: 'COD-2 answered',
+            launches: 1,
+            stamp,
+            waits: { 'COD-1 merge checks': stamp, 'COD-3 answered': stamp }
+          }
+        })
+      );
+      expect(res).toMatchObject({
+        action: 'launch',
+        key: 'COD-1 merge checks'
+      });
+      expect(res.last).toEqual({
+        key: 'COD-1 merge checks',
+        launches: 1,
+        stamp: '2026-12-08T01:00:00.000Z'
+      });
     });
   });
 
@@ -8717,6 +8764,21 @@ describe('audit and tree', () => {
             refunded: true,
             stamp,
             ended: true
+          },
+          runnable
+        )
+      ).toEqual(['COD-1:launch-guard']);
+    });
+
+    it('flags a carried wait whose ticket is unchanged', () => {
+      expect(
+        kinds(
+          [],
+          {},
+          {
+            key: 'COD-9 answered',
+            launches: 1,
+            waits: { 'COD-1 answered': stamp }
           },
           runnable
         )

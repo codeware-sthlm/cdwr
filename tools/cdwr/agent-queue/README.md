@@ -242,7 +242,8 @@ container stop is recorded `interrupted` and not counted either. Each runnable i
 ticket's `updatedAt` as `stamp`, and `launch.json` keeps the stamp of the last launch. Every ending
 but an interrupt, the session limit or a crash marks that launch `ended` (`implement.sh`), and a key
 whose ended launch left its ticket unchanged is skipped as `waits for a change to COD-n` until the
-ticket changes: a comment, a label, an edit. The launch takes the next runnable item meanwhile. The audit's `launch-guard` gap shows it from that first
+ticket changes: a comment, a label, an edit. The launch takes the next runnable item meanwhile, and
+`launch.json` carries the waiting key along under `waits`, so it keeps waiting. The audit's `launch-guard` gap shows it from that first
 launch. After two launches that change nothing it stops for good and sends the "Start /work-queue"
 notice instead. `cdwr agent pause` stops launching too.
 
