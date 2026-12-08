@@ -13,6 +13,9 @@ import { ensureTourSignups } from './local-api/ensure-tour-signups';
 import { withSeedLock } from './seed-lock';
 import { showcaseFor } from './showcases';
 
+/** Seats on a seeded tour, which the seeded signup list is sized against */
+const DEFAULT_TOUR_CAPACITY = 12;
+
 export type SeedEnvironment = 'development' | 'preview' | 'production';
 
 /**
@@ -237,18 +240,13 @@ const seedLocked = async (args: {
       req: { transactionID }
     });
 
-    // The tenant locale a tour's own update must write in, by id — resolved
-    // once from the platform apply, which is the only place id and locale
-    // meet
-    const localeById = new Map(
-      [...platformReport.tenants.values()].map(({ id, locale }) => [id, locale])
-    );
-
-    // A showcase keeps its tours small, so a visitor can reach the waiting list
-    const capacityById = new Map(
-      [...platformReport.tenants].map(([slug, { id }]) => [
+    // By id, resolved once from the platform apply, which is the only place
+    // id, slug and locale meet: the tenant locale a tour's own update must
+    // write in, and the showcase a tour belongs to, if any
+    const tenantById = new Map(
+      [...platformReport.tenants].map(([slug, { id, locale }]) => [
         id,
-        showcaseFor(slug)?.tourCapacity ?? 12
+        { locale, showcase: showcaseFor(slug) }
       ])
     );
 
@@ -256,20 +254,32 @@ const seedLocked = async (args: {
 
     for (const tour of tourDocs) {
       const tenantId = getId(tour.tenant);
+      const tenant = tenantById.get(tenantId);
 
       try {
         if (!tour.maxCustomers) {
           await payload.update({
             collection: 'tours',
             id: tour.id,
-            data: { maxCustomers: capacityById.get(tenantId) ?? 12 },
+            // A showcase keeps its tours small, so a visitor can fill one
+            // and reach the waiting list
+            data: {
+              maxCustomers:
+                tenant?.showcase?.tourCapacity ?? DEFAULT_TOUR_CAPACITY
+            },
             context: { seedAction: true },
             // Tours carry localized required fields. Without the tenant's
             // own locale the update lands on the default one, where those
             // are empty — and validation refuses a tour with no title
-            locale: localeById.get(tenantId),
+            locale: tenant?.locale,
             req: { transactionID }
           });
+        }
+
+        // A showcase starts with no signups, as the nightly reset leaves it,
+        // so a visitor finds places left
+        if (tenant?.showcase) {
+          continue;
         }
 
         const created = await ensureTourSignups(

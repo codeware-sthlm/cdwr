@@ -4,6 +4,7 @@ import {
   unreadableTokens
 } from '@codeware/shared/util/color';
 
+import { platform } from '../platform/platform';
 import { SiteDefinitionSchema } from '../site-definition.schema';
 
 import { bookingDeadlineFor, departsIn, tours } from './tours';
@@ -151,15 +152,8 @@ describe('the tours showcase definition', () => {
     }
   });
 
-  it('takes tour hero images from the bundled stock library', () => {
-    const stock = [
-      'stock-hut-2.jpg',
-      'stock-rivervalley-1.jpg',
-      'stock-rivervalley-2.jpg',
-      'stock-rollinghills-2.jpg',
-      'stock-terraces-2.jpg',
-      'stock-village-3.jpg'
-    ];
+  it('takes tour hero images from the stock media the platform states', () => {
+    const stock = platform.stockMedia.map(({ filename }) => filename);
 
     for (const { heroImage } of tours.tours ?? []) {
       expect(stock).toContain(heroImage.lookupFilename);

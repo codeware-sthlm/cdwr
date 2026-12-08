@@ -8,8 +8,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * The Monday on or after `weeks` weeks from `from`, as an ISO date.
  *
  * Computed in UTC, so the answer does not depend on the machine's time zone.
- * Departures are stated this way so the showcase never goes stale: the nightly
- * apply moves every tour along with the calendar.
+ * Departures are stated relative to today, so a tour created from this
+ * definition always lies ahead.
  */
 export const departsIn = (weeks: number, from: Date): string => {
   const target = new Date(
@@ -100,7 +100,7 @@ const tourDefinitions: Array<TourDefinition> = [
       }
     ],
     content:
-      '## About the route\nThe High Coast rises out of the Gulf of Bothnia faster than almost anywhere else on Earth, and the trail follows it: forest, bare rock, then the sea again. The days are 12 to 20 km, with a lodge bed to come back to each night.\n\n## Good to know\nGroups are capped at ten walkers. You should be comfortable walking six to seven hours with a light daypack.\n'
+      '## About the route\nThe High Coast rises out of the Gulf of Bothnia faster than almost anywhere else on Earth, and the trail follows it: forest, bare rock, then the sea again. The days are 12 to 20 km, with a lodge bed to come back to each night.\n\n## Good to know\nGroups are small, so book early. You should be comfortable walking six to seven hours with a light daypack.\n'
   },
   {
     title: 'Archipelago Kayak Weekend',
@@ -118,7 +118,7 @@ const tourDefinitions: Array<TourDefinition> = [
       'Kayak, paddle, spray skirt and life jacket',
       'Two nights, one in a bunk house and one in a tent',
       'All meals, cooked on the island',
-      'Two guides, one for every five paddlers'
+      'Two guides on the water'
     ],
     notIncluded: commonNotIncluded,
     itinerary: [
@@ -201,7 +201,7 @@ const tourDefinitions: Array<TourDefinition> = [
       }
     ],
     content:
-      '## What to expect\nDays are five to eight hours on foot, over rock and open ground. The huts are simple: bunks, a stove and a shared kitchen.\n\n## Good to know\nGroups are capped at eight walkers. Weather in the mountains changes fast, and we change the route when it does.\n'
+      '## What to expect\nDays are five to eight hours on foot, over rock and open ground. The huts are simple: bunks, a stove and a shared kitchen.\n\n## Good to know\nGroups are small, since the huts are. Weather in the mountains changes fast, and we change the route when it does.\n'
   },
   {
     title: 'Bohuslän Coast Paddle',
@@ -295,7 +295,7 @@ const tourDefinitions: Array<TourDefinition> = [
       }
     ],
     content:
-      '## A bit of both\nIf you cannot choose between boots and boats, choose this. Each day has some of each, and none is longer than six hours in total.\n\n## Good to know\nNo experience is needed for either. Groups are capped at ten.\n'
+      '## A bit of both\nIf you cannot choose between boots and boats, choose this. Each day has some of each, and none is longer than six hours in total.\n\n## Good to know\nNo experience is needed for either, and the groups are small.\n'
   },
   {
     title: 'Bohuslän to Norway Sea Kayak Expedition',
@@ -360,7 +360,9 @@ const tourDefinitions: Array<TourDefinition> = [
  * the range Swedish PTS reserves for fiction, and the email address is the
  * showcase sink.
  *
- * Departures are computed from today, so the tours never go stale.
+ * Departures are computed from today, when the module loads. An apply creates
+ * a tour with them but keeps a tour that exists, so the dates move only when
+ * the tours are created again.
  *
  * Gaps by design, until the next showcase tickets: the pages carry no gallery
  * (a page's media must be tenant media, and the stock library is only
@@ -452,7 +454,9 @@ export const tours: SiteDefinition = {
     }
   ],
 
-  tours: tourDefinitions,
+  // The tours block lists the newest first, and an apply creates them in
+  // order: reversed, the home page's three are the nearest departures
+  tours: [...tourDefinitions].reverse(),
 
   pages: [
     {
@@ -565,7 +569,7 @@ export const tours: SiteDefinition = {
               size: 'full',
               richText: {
                 markdown:
-                  '## A small agency with a lot of mud on its boots\nRipa & Paddel is a small agency for hiking and kayak tours in Sweden. We started with one trail and one borrowed kayak, and we still run every tour ourselves.\n\nOur guides live in the areas they lead, in Höga kusten, Sörmland, Jämtland and Bohuslän. They know where the wind drops and where the view opens, and they are the same people you meet on the first evening and on the last.\n\n## How we run a tour\n- Small groups, never more than ten.\n- A guide for every five people on the water.\n- A route that follows the weather, and a plan B for every day.\n- Food that is cooked, not just packed.\n\n## Where we go\nFour places, each with a base we have come to know well: a lodge on the High Coast, a kayak base in the Sörmland archipelago, a cabin in the Jämtland mountains and a kayak centre on the Bohuslän coast.\n'
+                  '## A small agency with a lot of mud on its boots\nRipa & Paddel is a small agency for hiking and kayak tours in Sweden. We started with one trail and one borrowed kayak, and we still run every tour ourselves.\n\nOur guides live in the areas they lead, in Höga kusten, Sörmland, Jämtland and Bohuslän. They know where the wind drops and where the view opens, and they are the same people you meet on the first evening and on the last.\n\n## How we run a tour\n- Small groups, so everyone knows the guide by name.\n- At least two guides on the water.\n- A route that follows the weather, and a plan B for every day.\n- Food that is cooked, not just packed.\n\n## Where we go\nFour places, each with a base we have come to know well: a lodge on the High Coast, a kayak base in the Sörmland archipelago, a cabin in the Jämtland mountains and a kayak centre on the Bohuslän coast.\n'
               }
             }
           ]
@@ -581,7 +585,7 @@ export const tours: SiteDefinition = {
               brand: { icon: 'MapIcon', color: 'emerald-600' },
               title: 'Small groups',
               description:
-                'Ten people at most, so everyone gets to know each other and the guide.'
+                'A handful of people, so everyone gets to know each other and the guide.'
             },
             {
               brand: { icon: 'ShieldCheckIcon', color: 'sky-600' },
