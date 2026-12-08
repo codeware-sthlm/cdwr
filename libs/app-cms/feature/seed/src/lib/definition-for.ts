@@ -10,6 +10,17 @@ import {
   star
 } from '@codeware/shared/util/seed/site-definitions';
 
+import { showcaseFor } from './showcases';
+
+/** A showcase's definition from the registry, so the seed and the registry cannot drift */
+const showcaseDefinition = (slug: string): SiteDefinition => {
+  const entry = showcaseFor(slug);
+  if (!entry) {
+    throw new Error(`No showcase '${slug}' in the showcase registry`);
+  }
+  return entry.definition;
+};
+
 /**
  * Which definition fills which seeded workspace.
  *
@@ -24,6 +35,7 @@ export const SITE_BY_TENANT: Record<PlatformTenantSlug, SiteDefinition> = {
   'cdwr-io': cdwrIo,
   codeware: codewareSe,
   'ks-vininfo': ksVininfo,
+  resor: showcaseDefinition('resor'),
   moon,
   star
 };
