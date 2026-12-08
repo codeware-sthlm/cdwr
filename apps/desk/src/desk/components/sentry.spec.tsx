@@ -97,7 +97,7 @@ describe('SentryPage', () => {
     expect(head('Release')?.className).toContain(HIDE.release);
     expect(head('To do')?.className).toContain(HIDE.todo);
     expect(head('Fails')?.className ?? '').not.toContain('@max-');
-    expect(container.querySelector('tbody .what > div')?.className).toContain(
+    expect(container.querySelector('tbody .what')?.className).toContain(
       'min-w-40'
     );
   });
