@@ -11322,7 +11322,6 @@ describe('requests', () => {
       'Start an attended session for COD-5.',
       'Open an attended session for COD-5.',
       'This requires an\nattended session.',
-      'Finish it in an attended session.',
       'label COD-5 agent:ready'
     ])('request-in-prose fires on %j', (body) => {
       expect(
@@ -11354,6 +11353,14 @@ describe('requests', () => {
       [
         'work done within an attended session',
         agent('**Agent: note** Verified within an attended session.', d(1))
+      ],
+      [
+        'work done in an attended session',
+        agent('**Agent: note** Verified in an attended session.', d(1))
+      ],
+      [
+        'a negated need',
+        agent("**Agent: note** We don't need an attended session.", d(1))
       ],
       [
         'a PR ready hand-off',
