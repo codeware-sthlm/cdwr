@@ -174,16 +174,34 @@ const record = async (
   return report;
 };
 
-/** Opens the first row's pane, if the table has a row; whether Escape then closes it */
+/** What opens a pane when the view has no table row for it: a tree row, or the site button on a problem card */
+const OTHER_OPENERS = [
+  'main [id^="tree-row-"]',
+  'main [data-problem-key] button'
+];
+
+/** Opens the first row's pane, or else the first other opener's, if the view has one */
 const openPane = async (page: Page) => {
-  const row = page.locator('main tbody tr[tabindex="0"]').first();
+  let row = page.locator('main tbody tr[tabindex="0"]').first();
+  for (const selector of OTHER_OPENERS) {
+    if (await row.count()) break;
+    row = page.locator(selector).first();
+  }
   if (!(await row.count())) return null;
-  await row.click();
   const pane = page.getByRole('complementary').first();
-  try {
-    await pane.waitFor({ state: 'visible', timeout: 3000 });
-  } catch {
-    return { opened: false };
+  const opened = async (timeout: number) => {
+    try {
+      await pane.waitFor({ state: 'visible', timeout });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  await row.click();
+  // A row's middle can be a link, which goes where it points; its corner is not
+  if (!(await opened(1000))) {
+    await row.click({ position: { x: 4, y: 4 } });
+    if (!(await opened(3000))) return { opened: false };
   }
   return { opened: true, name: await pane.getAttribute('aria-label') };
 };
@@ -253,6 +271,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await settings.click();
       const sheet = page.getByRole('dialog').last();
       await sheet.waitFor();
+      // The sheet slides in; shoot it once it has settled
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('[role="dialog"][data-state="open"]')
+            ?.getAnimations({ subtree: true })
+            .every((a) => a.playState === 'finished') ?? false
+      );
       await record(page, info, `${size}-settings`, async () => ({
         tab: await tabWalk(page),
         escapeCloses: await escapeCloses(page, sheet)

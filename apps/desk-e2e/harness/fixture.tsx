@@ -10,8 +10,18 @@ import {
 import { App } from '../../desk/src/desk/app';
 import { STATES } from '../../desk/src/desk/constants';
 import { type DeskState, createState } from '../../desk/src/desk/state';
-import { issue, ticketDesk } from '../../desk/src/desk/view/fixtures';
-import { payload, shared, tenant } from '../../desk/src/tenants/fixtures';
+import {
+  issue,
+  sentryIssue,
+  sentryReport,
+  ticketDesk
+} from '../../desk/src/desk/view/fixtures';
+import {
+  flyApp,
+  payload,
+  shared,
+  tenant
+} from '../../desk/src/tenants/fixtures';
 
 import '../../desk/src/fonts.css';
 import './harness.css';
@@ -32,8 +42,45 @@ const filledDesk = (): DeskState => {
       change: `change ${i}`
     }))
   );
+  // A Sentry ticket with its report, and a notice on a ticket
+  state.data.buckets.set('unstarted', [
+    ...(state.data.buckets.get('unstarted') ?? []),
+    sentryIssue('COD-200', 'CMS-2Z')
+  ]);
+  state.details.set('COD-200', {
+    steps: 0,
+    done: 0,
+    next: null,
+    idea: null,
+    sentry: sentryReport(),
+    blockedBy: [],
+    pr: null,
+    prAt: null
+  });
+  state.data.notices = [
+    {
+      id: 'n1',
+      at: '2026-10-29T10:00:00',
+      host: 'nuc',
+      level: 'action',
+      source: 'queue',
+      ticket: 'COD-3',
+      text: 'COD-3 waits on you',
+      state: 'forwarded',
+      forwarded_at: null,
+      received_at: '2026-10-29T10:00:00'
+    }
+  ];
   state.data.tenants = payload([
     tenant('acme'),
+    // Unhealthy, so the Problems tab has a card
+    tenant('broken', {
+      apps: [
+        flyApp('cdwr-cms-broken', 'cms', {
+          health: { ok: false, status: 500, ms: 120 }
+        })
+      ]
+    }),
     ...Array.from({ length: 30 }, (_, i) => tenant(`site${i}`)),
     shared()
   ]);
