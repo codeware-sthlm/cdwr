@@ -3738,6 +3738,148 @@ describe('attended picks', () => {
       );
     });
 
+    describe('a blocked ready ticket', () => {
+      const behind = (id: string, state = 'started') => ({
+        inverseRelations: {
+          nodes: [
+            {
+              type: 'blocks',
+              issue: { identifier: id, state: { type: state } }
+            }
+          ]
+        }
+      });
+      const created = (n: number) =>
+        `2026-01-01T00:00:${String(n).padStart(2, '0')}.000Z`;
+      const IDS = Array.from({ length: 8 }, (_, i) => `COD-${1023 + i}`);
+      // COD-1023 is free; every later ticket is blocked by the one before
+      const chain = (head: Record<string, unknown> = {}) =>
+        IDS.map((id, i) =>
+          ready(id, {
+            createdAt: created(i),
+            ...(i === 0 ? head : behind(IDS[i - 1]))
+          })
+        );
+      type V = {
+        next: Array<{
+          ticket: string;
+          reason: string;
+          detail: string | null;
+          waitsFor?: unknown;
+        }>;
+        held: { tickets: string[] };
+      };
+      const view = (issues: Node[], limit = 5) =>
+        run(`queue_view(${NOW}; ${limit}; {}; null; {})`, issues) as V;
+      const waits = (i: number) => ({
+        ticket: IDS[i],
+        reason: 'ready',
+        detail: null,
+        waitsFor: { kind: 'blocker', tickets: [IDS[i - 1]] }
+      });
+
+      it('lists an eight-part chain in order; only the head can start', () => {
+        const issues = chain();
+        expect(view(issues).next).toEqual([
+          { ticket: 'COD-1023', reason: 'ready', detail: null },
+          ...IDS.slice(1).map((_, i) => waits(i + 1))
+        ]);
+        expect(attended(issues)).toMatchObject({
+          verdict: 'run',
+          ticket: 'COD-1023',
+          reason: 'ready'
+        });
+        expect(run(`attended(${NOW}; 5; {}) | .runnable`, issues)).toEqual([]);
+      });
+
+      it('is idle when the head is blocked by an open ticket with no agent label', () => {
+        const issues = chain(behind('COD-1000'));
+        const next = view(issues).next;
+        expect(next.map((i) => i.ticket)).toEqual(IDS);
+        expect(next[0]).toEqual({
+          ticket: 'COD-1023',
+          reason: 'ready',
+          detail: null,
+          waitsFor: { kind: 'blocker', tickets: ['COD-1000'] }
+        });
+        expect(next.slice(1)).toEqual(IDS.slice(1).map((_, i) => waits(i + 1)));
+        expect(attended(issues).verdict).toBe('idle');
+      });
+
+      it('is a plain ready item once its blocker is completed', () => {
+        const next = view([ready('A', behind('COD-1', 'completed'))]).next;
+        expect(next).toEqual([{ ticket: 'A', reason: 'ready', detail: null }]);
+      });
+
+      it.each([
+        ['limit 0', [] as Node[], 0],
+        ['an open review at limit 1', [review('COD-1')], 1]
+      ])(
+        'keeps waiting items in next under the limit (%s)',
+        (_name, extra, limit) => {
+          const issues = [...chain(), ...extra];
+          const v = view(issues, limit);
+          expect(v.held.tickets).toEqual(['COD-1023']);
+          expect(v.next).toEqual(IDS.slice(1).map((_, i) => waits(i + 1)));
+        }
+      );
+
+      it('lists a blocked approved plan before a blocked ready ticket, however old', () => {
+        const plan = node('COD-2000', 'agent:planned', {
+          createdAt: created(10),
+          description:
+            '| Step | What | Status |\n| -- | -- | -- |\n| 1 | a | Planned |\n',
+          history: {
+            nodes: [
+              {
+                createdAt: '2026-10-01T00:00:00Z',
+                actor: { id: PERSON_ID, app: false },
+                addedLabels: [{ name: 'agent:planned' }]
+              }
+            ]
+          },
+          ...behind('COD-1')
+        });
+        const wait = ready('COD-1999', {
+          createdAt: created(1),
+          ...behind('COD-1')
+        });
+        expect(view([wait, plan]).next.map((i) => i.ticket)).toEqual([
+          'COD-2000',
+          'COD-1999'
+        ]);
+      });
+
+      it('lists every open blocker, in relation order', () => {
+        const n = ready('A', {
+          inverseRelations: {
+            nodes: [
+              {
+                type: 'blocks',
+                issue: { identifier: 'COD-5', state: { type: 'started' } }
+              },
+              {
+                type: 'blocks',
+                issue: { identifier: 'COD-3', state: { type: 'backlog' } }
+              },
+              {
+                type: 'blocks',
+                issue: { identifier: 'COD-4', state: { type: 'completed' } }
+              }
+            ]
+          }
+        });
+        expect(view([n]).next).toEqual([
+          {
+            ticket: 'A',
+            reason: 'ready',
+            detail: null,
+            waitsFor: { kind: 'blocker', tickets: ['COD-5', 'COD-3'] }
+          }
+        ]);
+      });
+    });
+
     it.each(['nx-plugins', 'enjinex'])('skips other repo %s', (repo) => {
       const n = ready('A', {
         labels: { nodes: [{ name: 'agent:ready' }, { name: repo }] }
@@ -3963,7 +4105,12 @@ describe('attended picks', () => {
     const at = (secondsFrom: number) =>
       new Date(Date.parse(LABELLED) + secondsFrom * 1000).toISOString();
     type View = {
-      next: Array<{ ticket: string; reason: string; detail: string | null }>;
+      next: Array<{
+        ticket: string;
+        reason: string;
+        detail: string | null;
+        waitsFor?: unknown;
+      }>;
       held: { tickets: string[] };
       refused: Array<{ ticket: string; reason: string }>;
       blocked: Array<{ ticket: string; blockers: string[] }>;
@@ -4121,13 +4268,20 @@ describe('attended picks', () => {
       ]);
     });
 
-    it('is no pick while an open blocker holds it, and is listed as blocked', () => {
+    it('is no pick while an open blocker holds it, and is listed in next waiting on it', () => {
       const n = approvedTicket(blocking);
       expect(run('planned', n)).toBe(false);
-      expect(reasons([n])).toEqual([]);
-      expect(q([n]).blocked).toEqual([
-        { ticket: 'COD-9', blockers: ['unknown'] }
+      expect(q([n]).next).toEqual([
+        {
+          ticket: 'COD-9',
+          reason: 'plan approved',
+          detail: null,
+          waitsFor: { kind: 'blocker', tickets: ['unknown'] }
+        }
       ]);
+      expect(q([n]).blocked).toEqual([]);
+      expect(attended([n]).verdict).toBe('idle');
+      expect(runnable([n])).toEqual([]);
     });
 
     it('is not listed as blocked when the app’s label is refused', () => {
@@ -4136,6 +4290,7 @@ describe('attended picks', () => {
         history: { nodes: [entry(LABELLED, app)] }
       });
       expect(q([n]).refused).toHaveLength(1);
+      expect(q([n]).next.find((i) => i.ticket === 'COD-9')).toBeUndefined();
       expect(q([n]).blocked).toEqual([]);
     });
   });
@@ -5283,6 +5438,66 @@ describe('attended picks', () => {
         expect(item?.waitsFor).toBeNull();
       });
 
+      it('a blocked ready ticket waits for its blocker, not for the session', () => {
+        const blocked = node('COD-9', 'agent:ready', {
+          inverseRelations: {
+            nodes: [
+              {
+                type: 'blocks',
+                issue: { identifier: 'COD-8', state: { type: 'started' } }
+              }
+            ]
+          }
+        });
+        const r = view([blocked], 5, {}, live([implement]));
+        expect(r.next).toEqual([
+          {
+            ticket: 'COD-9',
+            reason: 'ready',
+            detail: null,
+            waitsFor: { kind: 'blocker', tickets: ['COD-8'] }
+          }
+        ]);
+      });
+
+      it('a blocked approved plan waits for its blocker and is not runnable', () => {
+        const blocked = node('COD-9', 'agent:planned', {
+          description:
+            '| Step | What | Status |\n| -- | -- | -- |\n| 1 | a | Planned |\n',
+          history: {
+            nodes: [
+              {
+                createdAt: '2026-10-01T00:00:00Z',
+                actor: { id: PERSON_ID, app: false },
+                addedLabels: [{ name: 'agent:planned' }]
+              }
+            ]
+          },
+          inverseRelations: {
+            nodes: [
+              {
+                type: 'blocks',
+                issue: { identifier: 'COD-8', state: { type: 'started' } }
+              }
+            ]
+          }
+        });
+        const r = view([blocked], 5, {}, live([implement]));
+        expect(r.next).toEqual([
+          {
+            ticket: 'COD-9',
+            reason: 'plan approved',
+            detail: null,
+            waitsFor: { kind: 'blocker', tickets: ['COD-8'] }
+          }
+        ]);
+        const pick = run(
+          `attended(${NOW}; 5; {}; {}; {}; ${JSON.stringify(live([implement]))}) | .runnable`,
+          [blocked]
+        );
+        expect(pick).toEqual([]);
+      });
+
       it('a session file without a state lists as alive', () => {
         const { state: _, ...bare } = implement;
         const r = run(`session_state(${NOW})`, [
@@ -5591,6 +5806,15 @@ describe('attended picks', () => {
       const table = (status: string) =>
         `| Step | What | Status |\n| --- | --- | --- |\n| 1 | a | ${status} |\n| 2 | b | Planned |\n`;
       const planned = table('Planned');
+
+      it('stays in blocked, not in next, beside a ready ticket', () => {
+        const r = view([
+          answered([rel('COD-701', 'started')], planned),
+          ready('COD-9')
+        ]);
+        expect(r.next.map((n) => n.ticket)).toEqual(['COD-9']);
+        expect(r.blocked.map((b) => b.ticket)).toEqual(['COD-702']);
+      });
 
       it('is held, listing only the open blockers', () => {
         const r = view([

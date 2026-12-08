@@ -3616,7 +3616,9 @@ attended() {
       keep_dismissals=true
       note "warn: tree: Linear read failed, the tree keeps to the agent tickets"
     fi
-    order="$(jq -c '[ (.next[].ticket), (.held.tickets[]) ] | reduce .[] as $t ([]; if index([$t]) then . else . + [$t] end)' <<<"$queue_view")"
+    # What can start, then what the limit holds, then what waits on a blocker: the pick-up order
+    order="$(jq -c '[ (.next[] | select(.waitsFor.kind != "blocker") | .ticket), (.held.tickets[]), (.next[] | select(.waitsFor.kind == "blocker") | .ticket) ]
+                    | reduce .[] as $t ([]; if index([$t]) then . else . + [$t] end)' <<<"$queue_view")"
     if watch -c --argjson now "$(date +%s)" --argjson watch "$state" --argjson launch "$launch_state" \
          --argjson runnable "$(jq -c '.runnable // []' <<<"$verdict")" --slurpfile wide "$ax.wide" \
          'include "watch"; include "guard"; .data.issues.nodes | audit($now; $watch; $launch; $runnable; $wide[0])' <<<"$resp" > "$ax.audit" &&
