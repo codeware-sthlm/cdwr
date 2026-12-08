@@ -1,7 +1,7 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 
-import { dayTime, elapsed, usd } from '../format';
+import { NONE, dayTime, elapsed, usd } from '../format';
 import type { Model } from '../model';
 import {
   type HostPane as HostPaneView,
@@ -80,8 +80,8 @@ export const RunPane = ({
       <Section title="Run">
         <Facts
           rows={[
-            ['Detail', r.detail || '–'],
-            ['Started', r.startedAt === null ? '–' : dayTime(r.startedAt, at)],
+            ['Detail', r.detail || NONE],
+            ['Started', r.startedAt === null ? NONE : dayTime(r.startedAt, at)],
             [
               'Finished',
               r.finishedAt !== null
@@ -90,7 +90,7 @@ export const RunPane = ({
                   ? 'still running'
                   : 'not recorded'
             ],
-            ['Took', r.durationMs === null ? '–' : elapsed(r.durationMs)]
+            ['Took', r.durationMs === null ? NONE : elapsed(r.durationMs)]
           ]}
         />
       </Section>

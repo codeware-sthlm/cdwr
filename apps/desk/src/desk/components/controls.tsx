@@ -1,5 +1,6 @@
 import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
 
+import { NONE } from '../format';
 import type { ControlView } from '../model';
 import { busy, statusText } from '../view/controls';
 
@@ -91,7 +92,7 @@ export const Stepper = ({
           −
         </button>
         <b className="ctl-draft min-w-8 text-center font-mono text-sm font-semibold tabular-nums">
-          {draft === null ? '–' : fmt(draft)}
+          {draft === null ? NONE : fmt(draft)}
         </b>
         <button
           type="button"

@@ -2,7 +2,7 @@ import { Progress } from '@codeware/shared/ui/shadcn/components/progress';
 import { cn } from '@codeware/shared/util/ui';
 
 import { LIMIT } from '../constants';
-import { hhmm, plural, usd } from '../format';
+import { NONE, hhmm, plural, usd } from '../format';
 import type { Model } from '../model';
 
 import { CpuChart } from './charts';
@@ -80,7 +80,7 @@ export const PrsMeter = ({ m, onOpen }: { m: Model; onOpen: () => void }) => {
       <span className="flex items-baseline justify-between gap-3 text-sm">
         <span>Agent PRs in flight</span>
         <b className={cn(CV, VALUE[tone])}>
-          {loaded ? `${used} / ${max}` : '–'}
+          {loaded ? `${used} / ${max}` : NONE}
         </b>
       </span>
       <Bar
@@ -106,7 +106,7 @@ export const EffortMeter = ({ m }: { m: Model }) => {
     <div className="flex min-w-0 flex-col gap-1.5" data-tone={tone}>
       <span className="flex items-baseline justify-between gap-3 text-sm">
         <span>Agent effort today</span>
-        <b className={cn(CV, VALUE[tone])}>{e ? percent(e.share) : '–'}</b>
+        <b className={cn(CV, VALUE[tone])}>{e ? percent(e.share) : NONE}</b>
       </span>
       <Bar share={e ? e.share : 0} tone={tone} label="Agent effort today" />
       <span className={NOTE}>{note}</span>

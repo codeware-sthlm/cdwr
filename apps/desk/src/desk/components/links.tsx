@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { GH_PR, LINEAR_ISSUE } from '../constants';
-import { tidy } from '../format';
+import { NONE, tidy } from '../format';
 import type { Model } from '../model';
 import type { Detail } from '../state';
 import type { PrRef } from '../types';
@@ -13,10 +13,13 @@ import { StatusBadge } from './status-badge';
 
 // The desk's links, pills and chips: ticket ids, pull requests and Linear text
 
-/** A ticket or PR id: small and muted, with its gap to the text that follows */
-const ID = 'id mr-1.5 font-mono text-xs font-normal text-muted-foreground';
+/** A ticket or PR id: small and muted; `ID_GAP` adds the gap before a title */
+const ID = 'id font-mono text-xs font-normal text-muted-foreground';
+/** The gap an id keeps before a title; an id inside a sentence has none */
+const ID_GAP = 'mr-1.5';
+const idClass = (inline?: boolean) => (inline ? ID : `${ID} ${ID_GAP}`);
 /** An id link: Preflight takes the underline off links, and an id keeps it */
-const ID_LINK = `${ID} underline`;
+const idLinkClass = (inline?: boolean) => `${idClass(inline)} underline`;
 
 /** A PR number in the accent colour of its live state */
 const PRN = 'prn font-mono text-xs font-medium tabular-nums hover:underline';
@@ -38,11 +41,17 @@ const PILL_TONE: Record<PrTone, StatusTone> = {
   neutral: 'muted'
 };
 
-/** A ticket id as a link to Linear; anything else as a plain id, a dash when empty */
-export const IdLink = ({ id = '' }: { id?: string }) =>
+/** A ticket id as a link to Linear; anything else as a plain id, a dash when empty. `inline` drops the gap, for an id in a sentence */
+export const IdLink = ({
+  id = '',
+  inline
+}: {
+  id?: string;
+  inline?: boolean;
+}) =>
   isTicketId(id) ? (
     <a
-      className={ID_LINK}
+      className={idLinkClass(inline)}
       href={LINEAR_ISSUE + id}
       target="_blank"
       rel="noopener noreferrer"
@@ -50,7 +59,7 @@ export const IdLink = ({ id = '' }: { id?: string }) =>
       {id}
     </a>
   ) : (
-    <span className={ID}>{id || '—'}</span>
+    <span className={idClass(inline)}>{id || NONE}</span>
   );
 
 /** A ticket's title as a button that opens the ticket pane for `id` */
@@ -89,10 +98,16 @@ export const Prn = ({
   ) : null;
 
 /** The pull request as a plain id link; nothing without one */
-export const PrLink = ({ n }: { n: PrRef | null | undefined }) =>
+export const PrLink = ({
+  n,
+  inline
+}: {
+  n: PrRef | null | undefined;
+  inline?: boolean;
+}) =>
   n ? (
     <a
-      className={ID_LINK}
+      className={idLinkClass(inline)}
       href={GH_PR + n}
       target="_blank"
       rel="noopener noreferrer"
@@ -110,7 +125,7 @@ export const LinkIds = ({ text }: { text: string }) => (
   <>
     {text.split(TEXT_ID).map((part, i) =>
       // split with a capture group puts the ids at the odd indexes
-      i % 2 ? <IdLink key={i} id={part} /> : part
+      i % 2 ? <IdLink key={i} id={part} inline /> : part
     )}
   </>
 );

@@ -3,11 +3,9 @@ import type { TenantRow } from '@codeware/shared/util/platform-problems';
 
 import { type Cell, type Tone, sessionsCell } from '../../tenants/cells';
 import type { TenantsView } from '../../tenants/status';
-import { bytes, seenAgo } from '../format';
+import { NONE, bytes, seenAgo } from '../format';
 
 // The Database page: the shared Postgres and what each tenant holds of it. Pure; the page draws it.
-
-const NONE = '–';
 
 /** What the NUC kept of the shared database's dumps, as the columns show them */
 export type BackupCells = {

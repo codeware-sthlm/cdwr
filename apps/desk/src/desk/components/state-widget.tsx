@@ -4,7 +4,7 @@ import { cva } from 'class-variance-authority';
 import { CircleAlert, CircleX, Minus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { hhmm } from '../format';
+import { NONE, hhmm } from '../format';
 import { PAGE_TITLE, type Page } from '../view/nav';
 import type { AgentWidget, StateWidget, Tone } from '../view/overview';
 
@@ -139,7 +139,7 @@ export const StateWidgetCard = ({ widget: w, onPage, actions }: Props) => {
     w.part === 'agent'
       ? ['step', 'host', 'time']
           .map((l) => fact(l)?.value)
-          .filter((v): v is string => !!v && v !== '–')
+          .filter((v): v is string => !!v && v !== NONE)
           .join(' · ')
       : '';
   const note = [w.detail, w.since === null ? null : `since ${hhmm(w.since)}`]

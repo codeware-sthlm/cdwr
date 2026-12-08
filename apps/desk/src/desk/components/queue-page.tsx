@@ -22,6 +22,7 @@ import { cn } from '@codeware/shared/util/ui';
 import { Inbox } from 'lucide-react';
 import { Fragment, type KeyboardEvent, type ReactNode, useState } from 'react';
 
+import { NONE } from '../format';
 import type { Model } from '../model';
 import {
   type DeskState,
@@ -221,7 +222,7 @@ const Row = ({
       </TableCell>
       {table ? (
         <TableCell className={`text-muted-foreground text-xs ${HIDE.waits}`}>
-          {r.waits ?? '—'}
+          {r.waits ?? NONE}
         </TableCell>
       ) : null}
       <TableCell className={HIDE.pr}>
@@ -241,16 +242,16 @@ const Row = ({
         ) : r.pr ? (
           <PrMark number={r.pr.number} tone={r.pr.tone} />
         ) : (
-          <span className="text-muted-foreground">–</span>
+          <span className="text-muted-foreground">{NONE}</span>
         )}
       </TableCell>
       <TableCell className={`text-muted-foreground text-xs ${HIDE.host}`}>
-        {r.host ?? '–'}
+        {r.host ?? NONE}
       </TableCell>
       <TableCell
         className={`text-muted-foreground font-mono text-xs ${HIDE.age}`}
       >
-        {r.ageMs === null ? '–' : shortAge(r.ageMs / 6e4)}
+        {r.ageMs === null ? NONE : shortAge(r.ageMs / 6e4)}
       </TableCell>
       {buttons && r.needs ? (
         // The row's own buttons do not select it; the cell is as narrow as its buttons, never narrower

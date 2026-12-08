@@ -13,7 +13,7 @@ import { cn } from '@codeware/shared/util/ui';
 import { Bot } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
-import { elapsed } from '../format';
+import { NONE, elapsed } from '../format';
 import type { Model } from '../model';
 import {
   AGENT_TABS,
@@ -193,13 +193,15 @@ const RunsTable = ({
               </div>
             ) : null}
           </TableCell>
-          <TableCell className="font-mono text-xs">{r.ticket ?? '–'}</TableCell>
+          <TableCell className="font-mono text-xs">
+            {r.ticket ?? NONE}
+          </TableCell>
           <TableCell className="text-muted-foreground font-mono text-xs">
             {r.durationMs !== null
               ? elapsed(r.durationMs)
               : runOpen(r, now)
                 ? 'running'
-                : '–'}
+                : NONE}
           </TableCell>
         </PaneRow>
       ))}
@@ -207,7 +209,7 @@ const RunsTable = ({
   </Table>
 );
 
-const share = (x: number | null): string => (x === null ? '–' : percent(x));
+const share = (x: number | null): string => (x === null ? NONE : percent(x));
 
 const HostsTable = ({
   rows,
@@ -248,7 +250,7 @@ const HostsTable = ({
             <StatusBadge tone={h.tone}>{h.state}</StatusBadge>
           </TableCell>
           <TableCell className="text-muted-foreground font-mono text-xs">
-            {h.ageMin === null ? '–' : `${shortAge(h.ageMin)} ago`}
+            {h.ageMin === null ? NONE : `${shortAge(h.ageMin)} ago`}
           </TableCell>
           <TableCell className="font-mono text-xs">{share(h.cpu)}</TableCell>
           <TableCell className="font-mono text-xs max-lg:hidden">

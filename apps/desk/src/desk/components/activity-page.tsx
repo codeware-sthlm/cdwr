@@ -19,7 +19,7 @@ import { cn } from '@codeware/shared/util/ui';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
 import { ACTIVITY_STALE_MIN, AGENT_AVATAR } from '../constants';
-import { ageText, dayTime, plural } from '../format';
+import { NONE, ageText, dayTime, plural } from '../format';
 import { type Model, activityMissing } from '../model';
 import {
   ACTIVITY_TABS,
@@ -296,7 +296,7 @@ const NoticesTable = ({
                   </TableCell>
                   <TableCell>{n.level}</TableCell>
                   <TableCell className="max-lg:hidden">
-                    {n.source ?? '—'}
+                    {n.source ?? NONE}
                   </TableCell>
                   <TableCell>
                     <IdLink id={n.ticket ?? ''} />

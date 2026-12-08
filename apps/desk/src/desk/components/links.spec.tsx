@@ -24,7 +24,20 @@ describe('IdLink', () => {
     expect(odd.container.querySelector('a')).toBeNull();
     expect(odd.container.querySelector('span.id')?.textContent).toBe('COD-<5>');
     const none = render(<IdLink />);
-    expect(none.container.querySelector('span.id')?.textContent).toBe('—');
+    expect(none.container.querySelector('span.id')?.textContent).toBe('–');
+  });
+
+  it('keeps the gap before a title in a row, and drops it inside a sentence', () => {
+    const row = render(<IdLink id="COD-12" />);
+    expect(row.container.querySelector('a.id')?.className).toContain('mr-1.5');
+    const sentence = render(<IdLink id="COD-12" inline />);
+    expect(sentence.container.querySelector('a.id')?.className).not.toContain(
+      'mr-1.5'
+    );
+    const text = render(<LinkIds text="on COD-3 . It" />);
+    expect(text.container.querySelector('a.id')?.className).not.toContain(
+      'mr-1.5'
+    );
   });
 });
 
@@ -65,6 +78,9 @@ describe('PrLink', () => {
     );
     expect(a?.textContent).toBe('#5');
     expect(render(<PrLink n={undefined} />).container.innerHTML).toBe('');
+    expect(
+      render(<PrLink n={5} inline />).container.querySelector('a.id')?.className
+    ).not.toContain('mr-1.5');
   });
 });
 
