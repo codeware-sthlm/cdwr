@@ -260,7 +260,12 @@ settle="$(jq -n --argjson c "$cost" --argjson b "$BUDGET_USD" '$c - $b')"
 last=
 (( rc == 0 )) && last="$({ jq -r '.result // empty' "$result" 2>/dev/null || true; } | awk 'NF {l = $0} END {print l}')"
 
+# Every ending but an interrupt, the session limit or a crash counts: launch.json is marked ended
+# below, so the key waits for a change to its ticket (watch.jq launch). A crash may be transient, so
+# its key is launched once more and meets the two-miss stop.
+counts=true
 if $interrupted; then
+  counts=false
   # A deploy or container stop is not a failure, so it never counts toward the two-miss stop:
   # the launch is given back once per key, as for `not tried`, and nobody is notified
   if [[ "$(jq -r '.key // empty' "$HOME_DIR/launch.json" 2>/dev/null)" == "$KEY" ]]; then
@@ -297,6 +302,7 @@ elif (( rc != 0 )) && limit_hold "$result"; then
   # The plan's session limit: the session never worked and nothing failed on our side. The launch
   # is given back every time, so a limit never counts toward the two-miss stop; run.sh holds every
   # launch until the reset. One info notice per hold, no failure notice.
+  counts=false
   if [[ "$(jq -r '.key // empty' "$HOME_DIR/launch.json" 2>/dev/null)" == "$KEY" ]]; then
     jq -c '.launches = ([(.launches // 0) - 1, 0] | max)' \
       "$HOME_DIR/launch.json" > "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null &&
@@ -316,8 +322,13 @@ elif [[ "$(jq -r '.subtype // empty' "$result" 2>/dev/null)" == error_max_budget
   record cap "$KEY · stopped at the \$$BUDGET_USD budget, log $log"
   telemetry cap "$KEY · stopped at the \$$BUDGET_USD budget, log $log"
 else
+  counts=false
   note "fail: claude exited $rc (see $log)"
   notify urgent "Agent queue: an implementing session on $TICKET failed (exit $rc). Log: $log"
   record failed "$KEY · claude exited $rc$spent · log $log"
   telemetry failed "$KEY · claude exited $rc$spent · log $log"
+fi
+if $counts && [[ "$(jq -r '.key // empty' "$HOME_DIR/launch.json" 2>/dev/null)" == "$KEY" ]]; then
+  jq -c '.ended = true' "$HOME_DIR/launch.json" > "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null &&
+    mv "$HOME_DIR/launch.json.tmp.$$" "$HOME_DIR/launch.json" 2>/dev/null || rm -f "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null || true
 fi

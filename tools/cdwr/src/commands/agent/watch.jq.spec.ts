@@ -5264,13 +5264,23 @@ describe('attended picks', () => {
         expect((r.next as Waits[])[0]).not.toHaveProperty('waitsFor');
       });
 
-      it('runnable items carry no waitsFor, so launch can compare them', () => {
+      it('runnable items carry no waitsFor and their ticket updatedAt as stamp', () => {
         const pick = run(
           `attended(${NOW}; 5; {}; {}; {}; ${JSON.stringify(live([implement]))})`,
-          [needsInput('COD-978', human)]
+          [
+            {
+              ...needsInput('COD-978', human),
+              updatedAt: '2026-12-07T23:00:00.000Z'
+            }
+          ]
         ) as { runnable: unknown[] };
         expect(pick.runnable).toEqual([
-          { ticket: 'COD-978', reason: 'answered', detail: null }
+          {
+            ticket: 'COD-978',
+            reason: 'answered',
+            detail: null,
+            stamp: '2026-12-07T23:00:00.000Z'
+          }
         ]);
       });
     });
@@ -6700,6 +6710,118 @@ describe('launch', () => {
         key: 'COD-7 answered',
         pick: item('answered', 'COD-7')
       });
+    });
+  });
+
+  describe('a launch that changed nothing waits for a change to the ticket', () => {
+    const stamp = '2026-12-07T23:00:00.000Z';
+    const stamped = (s: string | null = stamp) => ({
+      verdict: 'run',
+      ticket: 'COD-1',
+      reason: 'merge checks',
+      detail: '1 left',
+      runnable: [
+        { ticket: 'COD-1', reason: 'merge checks', detail: '1 left', stamp: s }
+      ]
+    });
+    const last = (over: Record<string, unknown> = {}) => ({
+      key: 'COD-1 merge checks',
+      launches: 1,
+      stamp,
+      ended: true,
+      ...over
+    });
+
+    it('stores the stamp and leaves it out of the pick', () => {
+      const res = launch(stamped(), guards());
+      expect(res.action).toBe('launch');
+      expect(res.last).toEqual({
+        key: 'COD-1 merge checks',
+        launches: 1,
+        stamp
+      });
+      expect(res.pick).toEqual({
+        ticket: 'COD-1',
+        reason: 'merge checks',
+        detail: '1 left'
+      });
+    });
+
+    it('skips after one ended launch with the ticket unchanged', () => {
+      const res = launch(stamped(), guards({ last: last() }));
+      expect(res).toMatchObject({
+        action: 'skip',
+        reason: 'waits for a change to COD-1',
+        key: 'COD-1 merge checks'
+      });
+    });
+
+    it('skips a refunded untried launch until the ticket changes', () => {
+      const res = launch(
+        stamped(),
+        guards({ last: last({ launches: 0, refunded: true }) })
+      );
+      expect(res).toMatchObject({
+        action: 'skip',
+        reason: 'waits for a change to COD-1'
+      });
+    });
+
+    it('launches again once the ticket changed', () => {
+      const res = launch(
+        stamped('2026-12-08T01:00:00.000Z'),
+        guards({ last: last() })
+      );
+      expect(res).toMatchObject({ action: 'launch' });
+      expect(res.last).toEqual({
+        key: 'COD-1 merge checks',
+        launches: 2,
+        stamp: '2026-12-08T01:00:00.000Z'
+      });
+    });
+
+    it.each([
+      ['not ended (killed, interrupted or limited)', { ended: undefined }],
+      ['without a stamp', { stamp: undefined }]
+    ])('launches again after one launch %s', (_name, over) => {
+      const res = launch(stamped(), guards({ last: last(over) }));
+      expect(res).toMatchObject({ action: 'launch' });
+      expect(res.last.launches).toBe(2);
+    });
+
+    it('still stops after two launches whose ticket changed', () => {
+      const res = launch(
+        stamped('2026-12-08T01:00:00.000Z'),
+        guards({ last: last({ launches: 2 }) })
+      );
+      expect(res).toMatchObject({
+        action: 'notify',
+        reason: '2 launches changed nothing'
+      });
+    });
+
+    it('compares the top pick without the stamp while the session polls', () => {
+      const res = launch(
+        stamped(),
+        guards({ session: { state: 'alive', detail: 'polling' } })
+      );
+      expect(res).toMatchObject({
+        action: 'skip',
+        reason: 'a session is alive'
+      });
+    });
+
+    it('launches the next item past a key that waits', () => {
+      const p = stamped();
+      p.runnable.push({
+        ticket: 'COD-2',
+        reason: 'answered',
+        detail: null as unknown as string,
+        stamp
+      });
+      const res = launch(p, guards({ last: last() }));
+      expect(res).toMatchObject({ action: 'launch', key: 'COD-2 answered' });
+      expect(res.last).toEqual({ key: 'COD-2 answered', launches: 1, stamp });
     });
   });
 
@@ -8561,9 +8683,10 @@ describe('audit and tree', () => {
   });
 
   describe('launch-guard', () => {
+    const stamp = '2026-12-07T23:00:00.000Z';
     const runnable = [
-      { ticket: 'COD-1', reason: 'answered', detail: null },
-      { ticket: 'PR 754', reason: 'renovate', detail: 'failing' }
+      { ticket: 'COD-1', reason: 'answered', detail: null, stamp },
+      { ticket: 'PR 754', reason: 'renovate', detail: 'failing', stamp: null }
     ];
 
     it('flags a launch key still runnable after two launches', () => {
@@ -8572,8 +8695,49 @@ describe('audit and tree', () => {
       ).toEqual(['COD-1:launch-guard']);
     });
 
+    it('flags one ended launch whose ticket is unchanged', () => {
+      expect(
+        kinds(
+          [],
+          {},
+          { key: 'COD-1 answered', launches: 1, stamp, ended: true },
+          runnable
+        )
+      ).toEqual(['COD-1:launch-guard']);
+    });
+
+    it('flags a refunded untried launch whose ticket is unchanged', () => {
+      expect(
+        kinds(
+          [],
+          {},
+          {
+            key: 'COD-1 answered',
+            launches: 0,
+            refunded: true,
+            stamp,
+            ended: true
+          },
+          runnable
+        )
+      ).toEqual(['COD-1:launch-guard']);
+    });
+
     it.each([
       ['one launch', { key: 'COD-1 answered', launches: 1 }],
+      [
+        'one launch still running',
+        { key: 'COD-1 answered', launches: 1, stamp }
+      ],
+      [
+        'one ended launch whose ticket changed',
+        {
+          key: 'COD-1 answered',
+          launches: 1,
+          stamp: '2026-12-07T22:00:00.000Z',
+          ended: true
+        }
+      ],
       ['a Renovate key', { key: 'PR-754 renovate', launches: 2 }],
       ['a ticket no longer runnable', { key: 'COD-9 answered', launches: 2 }],
       [
