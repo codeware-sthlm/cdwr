@@ -11319,6 +11319,10 @@ describe('requests', () => {
       'please set the flag',
       'Run `cdwr agent attend COD-5`',
       'Needs an attended session.',
+      'Start an attended session for COD-5.',
+      'Open an attended session for COD-5.',
+      'This requires an\nattended session.',
+      'Finish it in an attended session.',
       'label COD-5 agent:ready'
     ])('request-in-prose fires on %j', (body) => {
       expect(
@@ -11332,6 +11336,24 @@ describe('requests', () => {
       [
         'a plan ready comment',
         agent('**Agent: plan ready** please approve', d(1))
+      ],
+      [
+        'a plan approved comment',
+        agent(
+          "**Agent: plan approved** A session's own ticket and attended sessions never appear there. The SKILL.md step needs an attended session.",
+          d(1)
+        )
+      ],
+      [
+        'a mention of attended sessions',
+        agent(
+          '**Agent: note** Live sessions show; attended sessions never appear there.',
+          d(1)
+        )
+      ],
+      [
+        'work done within an attended session',
+        agent('**Agent: note** Verified within an attended session.', d(1))
       ],
       [
         'a PR ready hand-off',
