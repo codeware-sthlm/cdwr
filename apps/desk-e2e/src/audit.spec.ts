@@ -188,6 +188,13 @@ const openPane = async (page: Page) => {
   return { opened: true, name: await pane.getAttribute('aria-label') };
 };
 
+/** A full load of the view, so the pane and focus left by the last step are gone */
+const load = async (page: Page, path: string) => {
+  await page.goto('about:blank');
+  await page.goto(path);
+  await page.locator('main').first().waitFor();
+};
+
 /** Whether Escape hides what `target` finds */
 const escapeCloses = async (page: Page, target: Locator) => {
   await page.keyboard.press('Escape');
@@ -202,24 +209,24 @@ const escapeCloses = async (page: Page, target: Locator) => {
 for (const [size, viewport] of Object.entries(SIZES)) {
   test.describe(`audit at ${size}`, () => {
     test.use({ viewport });
+    // Each view is recorded up to four times, each with axe and a walk of 15 Tab stops
+    test.describe.configure({ timeout: 120_000 });
 
     for (const view of VIEWS) {
       test(`${view.name}`, async ({ page }, info) => {
-        await page.goto(`/#${view.hash}`);
-        await page.locator('main').first().waitFor();
+        await load(page, `/#${view.hash}`);
         await record(page, info, `${size}-${view.name}`, async () => ({
           tab: await tabWalk(page)
         }));
 
-        // Back to the top of the page before the row is clicked
-        await page.goto(`/#${view.hash}`);
+        await load(page, `/#${view.hash}`);
         const pane = await openPane(page);
         if (pane?.opened) {
           await record(page, info, `${size}-${view.name}-pane`, async () => ({
             pane,
             tab: await tabWalk(page)
           }));
-          await page.goto(`/#${view.hash}`);
+          await load(page, `/#${view.hash}`);
           await openPane(page);
           writeFileSync(
             join(outDir(info), `${size}-${view.name}-escape.json`),
@@ -232,8 +239,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           );
         }
 
-        await page.goto(`/?empty#${view.hash}`);
-        await page.locator('main').first().waitFor();
+        await load(page, `/?empty#${view.hash}`);
         await record(page, info, `${size}-${view.name}-empty`);
       });
     }

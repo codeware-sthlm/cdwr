@@ -1,7 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { openStartHash, store } from '../../desk/src/desk/actions';
+import {
+  openSettings,
+  openStartHash,
+  setSettingsOpener,
+  store
+} from '../../desk/src/desk/actions';
 import { App } from '../../desk/src/desk/app';
 import { STATES } from '../../desk/src/desk/constants';
 import { type DeskState, createState } from '../../desk/src/desk/state';
@@ -60,6 +65,20 @@ const emptyDesk = (): DeskState => {
 Object.assign(
   store.state,
   new URLSearchParams(location.search).has('empty') ? emptyDesk() : filledDesk()
+);
+
+// Settings opens the sheet on placeholder values; nothing is verified or saved
+setSettingsOpener(() =>
+  openSettings({
+    current: {
+      linearKey: 'lin_api_fixture',
+      supabaseUrl: 'https://fixture.supabase.co',
+      supabaseAnonKey: 'fixture',
+      controlToken: ''
+    },
+    verify: async () => [],
+    onSaved: async () => undefined
+  })
 );
 
 const root = document.getElementById('root');
