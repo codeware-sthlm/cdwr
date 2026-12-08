@@ -1,9 +1,4 @@
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader
-} from '@codeware/shared/ui/shadcn/components/empty';
-import {
   Table,
   TableBody,
   TableCell,
@@ -28,6 +23,7 @@ import { type Part, headline } from '../view/session';
 
 import { Gauge, Sparkline } from './charts';
 import { IdLink, Inline, PrLink, Prn } from './links';
+import { Loading, Nothing } from './states';
 
 // The Agent page's session, scheduler, timers and plan usage bodies
 
@@ -72,15 +68,6 @@ const Rule = ({ children }: { children: ReactNode }) => (
 /** A line that asks for something to be done */
 const Warning = ({ children }: { children: ReactNode }) => (
   <p className="text-warn-text text-sm">{children}</p>
-);
-
-/** A line standing in for a list with nothing in it */
-const Nothing = ({ children }: { children: ReactNode }) => (
-  <Empty className="border py-6">
-    <EmptyHeader>
-      <EmptyDescription>{children}</EmptyDescription>
-    </EmptyHeader>
-  </Empty>
 );
 
 /** A list of bold terms, each over a muted explanation */
@@ -177,14 +164,20 @@ export const SessionBody = ({ m, state, now }: BodyProps) => {
               </Term>
             ))}
           </Terms>
+        ) : state.data.sessions === null ? (
+          <Loading />
         ) : (
-          <Nothing>No live session on any host.</Nothing>
+          <Nothing title="No live session on any host." />
         )}
       </Group>
       <Group title="Now">
-        <div className="text-base font-semibold wrap-anywhere">
-          <Parts parts={h.text} />
-        </div>
+        {m.runs ? (
+          <div className="text-base font-semibold wrap-anywhere">
+            <Parts parts={h.text} />
+          </div>
+        ) : (
+          <Loading label="Loading the runs…" />
+        )}
         {h.note.length ? (
           <Rule>
             <Parts parts={h.note} />
@@ -272,13 +265,7 @@ const JobText = ({ job }: { job: Job | null | undefined }) =>
   );
 
 export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
-  if (!m.runs)
-    return (
-      <Nothing>
-        The runs haven&apos;t loaded yet. The scheduled planner records them in
-        Supabase after every run.
-      </Nothing>
-    );
+  if (!m.runs) return <Loading label="Loading the runs…" />;
   const last = m.runs.last;
   const job = m.runs.job;
   const jobLine = (
@@ -661,21 +648,19 @@ const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
 
 const PlanWindows = ({ m, state, now }: BodyProps) => {
   if (!state.data.planUsage)
-    return (
-      <Nothing>
-        {state.errors.has('planUsage')
-          ? "The plan_usage table couldn't load from Supabase."
-          : 'Loading the plan samples…'}
-      </Nothing>
+    return state.errors.has('planUsage') ? (
+      <Nothing title="The plan_usage table couldn't load from Supabase." />
+    ) : (
+      <Loading label="Loading the plan samples…" />
     );
   const windows = [m.plan.five_hour, m.plan.seven_day].flatMap((w) =>
     w ? [w] : []
   );
   if (!windows.length)
     return (
-      <Nothing>
-        No plan sample yet. Run <code>cdwr agent statusline install</code> on
-        the Mac, then use an interactive session.
+      <Nothing title="No plan sample yet">
+        Run <code>cdwr agent statusline install</code> on the Mac, then use an
+        interactive session.
       </Nothing>
     );
   return (
@@ -689,18 +674,16 @@ const PlanWindows = ({ m, state, now }: BodyProps) => {
 
 const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
   if (!state.data.usageHours)
-    return (
-      <Nothing>
-        {state.errors.has('usageHours')
-          ? "The usage_hours table couldn't load from Supabase."
-          : 'Loading the hourly usage…'}
-      </Nothing>
+    return state.errors.has('usageHours') ? (
+      <Nothing title="The usage_hours table couldn't load from Supabase." />
+    ) : (
+      <Loading label="Loading the hourly usage…" />
     );
   if (!state.data.usageHours.length)
     return (
-      <Nothing>
-        No hourly usage yet. The hosts write the <code>usage_hours</code> table
-        as their sessions run.
+      <Nothing title="No hourly usage yet">
+        The hosts write the <code>usage_hours</code> table as their sessions
+        run.
       </Nothing>
     );
   const { hourly, fiveHour, sevenDay } = m.burn;

@@ -1,11 +1,5 @@
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle
-} from '@codeware/shared/ui/shadcn/components/empty';
-import {
   Table,
   TableBody,
   TableCell,
@@ -52,6 +46,7 @@ import {
   type HealthActions,
   HealthStats
 } from './health';
+import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 import { TabPanel, TabStrip } from './tab-panel';
 
@@ -121,17 +116,6 @@ export const AgentHeader = ({
     </Card>
   );
 };
-
-const Nothing = ({ title }: { title: string }) => (
-  <Empty className="py-10">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <Bot />
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-    </EmptyHeader>
-  </Empty>
-);
 
 /** A row that opens its pane on a click, Enter or Space */
 const PaneRow = ({
@@ -311,9 +295,7 @@ const TabBody = ({
           {m.runs ? <RunsFigures m={m} /> : null}
           <Card className="ring-border gap-0 py-0">
             {!m.runs ? (
-              <p className="text-muted-foreground px-4 py-6 text-sm">
-                Loading…
-              </p>
+              <Loading />
             ) : rows.length ? (
               <RunsTable
                 rows={rows}
@@ -322,7 +304,7 @@ const TabBody = ({
                 onSelect={onSelect}
               />
             ) : (
-              <Nothing title="No run did anything yet" />
+              <Nothing title="No run did anything yet" icon={<Bot />} />
             )}
           </Card>
         </>
@@ -376,7 +358,7 @@ const TabBody = ({
             {rows.length ? (
               <HostsTable rows={rows} selected={selected} onSelect={onSelect} />
             ) : (
-              <Nothing title="No host has reported yet" />
+              <Nothing title="No host has reported yet" icon={<Bot />} />
             )}
           </Card>
         </>
