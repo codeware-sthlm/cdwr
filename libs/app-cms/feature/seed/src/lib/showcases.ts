@@ -3,15 +3,11 @@ import {
   demoEmail
 } from '@codeware/shared/util/pure';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
+import { tours } from '@codeware/shared/util/seed/site-definitions';
 
 import { blog } from './showcases/blog';
 import { salon } from './showcases/salon';
 import { samfalligheten } from './showcases/samfalligheten';
-import { buildStarterDefinition } from './starters/build-starter-definition';
-import type {
-  StarterAnswers,
-  StarterPrivacyFacts
-} from './starters/starter-types';
 
 /**
  * A tenant that shows what the platform hosts: a real site on a cdwr.io
@@ -29,56 +25,23 @@ export type Showcase = {
   demoUser: { email: string; name: string } | null;
   /** One line for the Showcase page on cdwr.io */
   purpose: string;
-};
-
-const privacy: StarterPrivacyFacts = {
-  tourSignups: false,
-  tourRetentionDays: 365,
-  formsRetentionDays: null,
-  humanCheck: false,
-  sendgrid: false,
-  errorMonitoring: false,
-  errorMonitoringEu: false,
-  analytics: false
-};
-
-/**
- * A placeholder until the showcase's own site definition lands. Named after
- * the slug, since two stubs of one purpose would otherwise share a name and
- * the apply could not tell them apart. Published: the starter drafts for an
- * editor to finish, and a showcase has none, so its site answered 404
- */
-const stub = (
-  slug: string,
-  answers: Pick<StarterAnswers, 'purpose' | 'theme' | 'appName' | 'locale'>
-): SiteDefinition => {
-  const starter = buildStarterDefinition({
-    ...answers,
-    pages: ['about', 'news', 'contact', 'privacy'],
-    email: 'showcase@cdwr.io',
-    privacy
-  });
-  return {
-    ...starter,
-    name: `showcase:${slug}`,
-    pages: starter.pages.map((page) => ({ ...page, draft: false })),
-    posts: starter.posts?.map((post) => ({ ...post, draft: false }))
-  };
+  /**
+   * Seats on each of the definition's tours. A tour definition leaves capacity
+   * out, since it is demo data; a showcase keeps it small, so a visitor can
+   * fill a tour and reach the waiting list
+   */
+  tourCapacity?: number;
 };
 
 /** Every showcase tenant. A tenant whose slug is here is a showcase */
 export const SHOWCASES = [
   {
-    slug: 'resor',
-    domain: 'resor.cdwr.io',
-    definition: stub('resor', {
-      purpose: 'business',
-      theme: 'archipelago',
-      appName: 'Resor',
-      locale: 'sv'
-    }),
-    demoUser: { email: demoEmail('resor'), name: 'Demo' },
-    purpose: 'A small travel company with tours, signups and a waiting list'
+    slug: 'tours',
+    domain: 'tours.cdwr.io',
+    definition: tours,
+    demoUser: { email: demoEmail('tours'), name: 'Demo' },
+    purpose: 'A small travel company with tours, signups and a waiting list',
+    tourCapacity: 4
   },
   {
     slug: 'salon',

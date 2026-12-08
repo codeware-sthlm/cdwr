@@ -20,7 +20,7 @@ type ChangeArgs = Parameters<CollectionBeforeChangeHook>[0];
 type DeleteArgs = Parameters<CollectionBeforeDeleteHook>[0];
 type OperationArgs = Parameters<CollectionBeforeOperationHook<'users'>>[0];
 
-const DEMO = 'demo@resor.cdwr.io';
+const DEMO = 'demo@tours.cdwr.io';
 const LOCKED = 'authentication:demoLoginLocked';
 
 const change = (

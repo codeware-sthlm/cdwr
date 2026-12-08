@@ -52,7 +52,7 @@ describe('SHOWCASES', () => {
   );
 
   it('finds a showcase by slug', () => {
-    expect(showcaseFor('resor')?.domain).toBe('resor.cdwr.io');
+    expect(showcaseFor('tours')?.domain).toBe('tours.cdwr.io');
     expect(showcaseFor('blog')?.domain).toBe('blog.cdwr.io');
     expect(showcaseFor('blogg')).toBeUndefined();
     expect(showcaseFor('codeware')).toBeUndefined();

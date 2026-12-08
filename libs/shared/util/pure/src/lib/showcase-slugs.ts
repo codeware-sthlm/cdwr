@@ -7,7 +7,7 @@
  * and the CLI can reserve and offer the slugs without loading the seed.
  */
 export const SHOWCASE_SLUGS = [
-  'resor',
+  'tours',
   'salon',
   'blog',
   'samfalligheten'

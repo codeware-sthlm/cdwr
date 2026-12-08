@@ -211,7 +211,7 @@ describe('isSiteTaken', () => {
     const payload = payloadWith(0, []);
 
     expect(
-      await isSiteTaken(payload, { name: 'Resor', deployment: 'resor' })
+      await isSiteTaken(payload, { name: 'Tours', deployment: 'tours' })
     ).toBe('address');
     expect(payload.count).not.toHaveBeenCalled();
     expect(payload.find).not.toHaveBeenCalled();

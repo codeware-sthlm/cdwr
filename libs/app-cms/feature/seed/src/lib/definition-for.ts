@@ -35,7 +35,7 @@ export const SITE_BY_TENANT: Record<PlatformTenantSlug, SiteDefinition> = {
   'cdwr-io': cdwrIo,
   codeware: codewareSe,
   'ks-vininfo': ksVininfo,
-  resor: showcaseDefinition('resor'),
+  tours: showcaseDefinition('tours'),
   // A getter, like its registry entry: post dates relative to each seed
   get salon() {
     return showcaseDefinition('salon');

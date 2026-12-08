@@ -11,6 +11,7 @@ import { applySiteDefinition } from './apply-site-definition';
 import { SITE_BY_TENANT } from './definition-for';
 import { ensureTourSignups } from './local-api/ensure-tour-signups';
 import { withSeedLock } from './seed-lock';
+import { showcaseFor } from './showcases';
 
 export type SeedEnvironment = 'development' | 'preview' | 'production';
 
@@ -243,6 +244,14 @@ const seedLocked = async (args: {
       [...platformReport.tenants.values()].map(({ id, locale }) => [id, locale])
     );
 
+    // A showcase keeps its tours small, so a visitor can reach the waiting list
+    const capacityById = new Map(
+      [...platformReport.tenants].map(([slug, { id }]) => [
+        id,
+        showcaseFor(slug)?.tourCapacity ?? 12
+      ])
+    );
+
     let signupFailed = 0;
 
     for (const tour of tourDocs) {
@@ -253,7 +262,7 @@ const seedLocked = async (args: {
           await payload.update({
             collection: 'tours',
             id: tour.id,
-            data: { maxCustomers: 12 },
+            data: { maxCustomers: capacityById.get(tenantId) ?? 12 },
             context: { seedAction: true },
             // Tours carry localized required fields. Without the tenant's
             // own locale the update lands on the default one, where those

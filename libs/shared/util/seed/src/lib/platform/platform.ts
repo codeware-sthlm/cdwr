@@ -150,19 +150,19 @@ export const platform = {
       supportedLocales: ['sv']
     },
     {
-      name: 'Resor',
+      name: 'Tours',
       // A showcase tenant: stated here by hand because this lib cannot import
-      // the cms showcase registry, whose `resor` entry fills its site
-      slug: 'resor',
+      // the cms showcase registry, whose `tours` entry fills its site
+      slug: 'tours',
       apiKey: '4c7e1d52-6a0b-4f3e-9b85-2d1f8a3c7e90',
       description:
         'A small travel company with tours, signups and a waiting list',
-      locale: 'sv',
-      supportedLocales: ['sv']
+      locale: 'en',
+      supportedLocales: ['en']
     },
     {
       name: 'Salon',
-      // A showcase tenant, stated by hand like `resor`
+      // A showcase tenant, stated by hand like `tours`
       slug: 'salon',
       apiKey: '9d3a6f21-5c4e-4b8a-a7f0-3e1b2c8d4f65',
       description:
@@ -172,7 +172,7 @@ export const platform = {
     },
     {
       name: 'The Long Way',
-      // A showcase tenant, stated by hand like `resor`
+      // A showcase tenant, stated by hand like `tours`
       slug: 'blog',
       apiKey: '6e2b9c40-1d7a-4f53-8a96-b0c4e5d7f318',
       description: 'A writer with posts and categories',
@@ -181,7 +181,7 @@ export const platform = {
     },
     {
       name: 'Samfälligheten',
-      // A showcase tenant, stated by hand like `resor`
+      // A showcase tenant, stated by hand like `tours`
       slug: 'samfalligheten',
       apiKey: '6e8b2c47-1d93-4a5f-8c06-b7f4e2a19d38',
       description:
