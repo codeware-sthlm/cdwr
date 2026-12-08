@@ -1,0 +1,156 @@
+import type { EmailAdapter } from 'payload';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { withShowcaseSink } from './with-showcase-sink';
+
+const SINK = 'showcase@cdwr.io';
+
+const logger = { error: vi.fn() };
+const payload = { logger } as unknown as Parameters<EmailAdapter>[0]['payload'];
+
+const sendEmail = vi.fn();
+
+const fakeAdapter: EmailAdapter = () => ({
+  name: 'fake',
+  defaultFromAddress: 'no-reply@codeware.se',
+  defaultFromName: 'Codeware',
+  sendEmail
+});
+
+const message = {
+  from: 'no-reply@codeware.se',
+  to: ['visitor@example.com', { name: 'Two', address: 'two@example.com' }],
+  cc: 'cc@example.com',
+  bcc: ['bcc@example.com'],
+  subject: 'New message',
+  html: '<p>Hi</p>',
+  headers: { 'X-Other': 'kept' }
+};
+
+/** The adapter wrapped, built the way Payload builds it */
+const build = async (
+  isShowcase: (p: typeof payload) => Promise<boolean>,
+  adapter: EmailAdapter | Promise<EmailAdapter> = fakeAdapter
+) => {
+  const factory = await Promise.resolve(
+    withShowcaseSink(adapter, { sink: SINK, isShowcase })
+  );
+  return factory({ payload });
+};
+
+/** The message the inner adapter was handed */
+const sent = () => sendEmail.mock.calls[0][0];
+
+describe('withShowcaseSink', () => {
+  beforeEach(() => {
+    sendEmail.mockReset().mockResolvedValue({ id: 'sent' });
+    logger.error.mockClear();
+  });
+
+  it('sends a showcase message to the sink', async () => {
+    const adapter = await build(async () => true);
+
+    await expect(adapter.sendEmail(message)).resolves.toEqual({ id: 'sent' });
+    expect(sent().to).toBe(SINK);
+  });
+
+  it('drops cc and bcc but keeps the rest of the message', async () => {
+    const adapter = await build(async () => true);
+    await adapter.sendEmail(message);
+
+    expect(sent().cc).toBeUndefined();
+    expect(sent().bcc).toBeUndefined();
+    expect(sent()).toMatchObject({
+      from: 'no-reply@codeware.se',
+      html: '<p>Hi</p>'
+    });
+  });
+
+  it('prefixes the subject', async () => {
+    const adapter = await build(async () => true);
+    await adapter.sendEmail(message);
+
+    expect(sent().subject).toBe('[showcase] New message');
+  });
+
+  it('lists the original recipients in a header, keeping the others', async () => {
+    const adapter = await build(async () => true);
+    await adapter.sendEmail(message);
+
+    expect(sent().headers).toEqual({
+      'X-Other': 'kept',
+      'X-Showcase-Original-To':
+        'visitor@example.com, two@example.com, cc@example.com, bcc@example.com'
+    });
+  });
+
+  it('adds the header to a list of headers', async () => {
+    const adapter = await build(async () => true);
+    await adapter.sendEmail({
+      ...message,
+      headers: [{ key: 'X-Other', value: 'kept' }]
+    });
+
+    expect(sent().headers).toEqual([
+      { key: 'X-Other', value: 'kept' },
+      {
+        key: 'X-Showcase-Original-To',
+        value:
+          'visitor@example.com, two@example.com, cc@example.com, bcc@example.com'
+      }
+    ]);
+  });
+
+  it('passes a message through untouched when it is not a showcase', async () => {
+    const adapter = await build(async () => false);
+    await adapter.sendEmail(message);
+
+    expect(sent()).toBe(message);
+  });
+
+  it('wraps a promised adapter', async () => {
+    const adapter = await build(async () => true, Promise.resolve(fakeAdapter));
+    await adapter.sendEmail(message);
+
+    expect(sent().to).toBe(SINK);
+  });
+
+  it('asks on every send, since the flag can be set after boot', async () => {
+    const isShowcase = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+    const adapter = await build(isShowcase);
+
+    await adapter.sendEmail(message);
+    await adapter.sendEmail(message);
+
+    expect(sendEmail.mock.calls[0][0]).toBe(message);
+    expect(sendEmail.mock.calls[1][0].to).toBe(SINK);
+  });
+
+  it('fails safe to the sink and logs when the check throws', async () => {
+    const err = new Error('db down');
+    const adapter = await build(async () => {
+      throw err;
+    });
+    await adapter.sendEmail(message);
+
+    expect(sent().to).toBe(SINK);
+    expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ err }));
+  });
+
+  it('asks again after a failed check', async () => {
+    const isShowcase = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('db down'))
+      .mockResolvedValue(false);
+    const adapter = await build(isShowcase);
+
+    await adapter.sendEmail(message);
+    await adapter.sendEmail(message);
+
+    expect(sendEmail.mock.calls[0][0].to).toBe(SINK);
+    expect(sendEmail.mock.calls[1][0]).toBe(message);
+  });
+});

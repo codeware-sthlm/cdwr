@@ -125,6 +125,28 @@ describe('EnvSchema', () => {
     });
   });
 
+  describe('SHOWCASE_MAIL_SINK', () => {
+    it('defaults to the shared showcase mailbox', () => {
+      const result = parse({});
+      expect(result.success && result.data.SHOWCASE_MAIL_SINK).toBe(
+        'showcase@cdwr.io'
+      );
+    });
+
+    it('takes another mailbox', () => {
+      const result = parse({ SHOWCASE_MAIL_SINK: 'sink@example.com' });
+      expect(result.success && result.data.SHOWCASE_MAIL_SINK).toBe(
+        'sink@example.com'
+      );
+    });
+
+    it('refuses something that is not an address', () => {
+      expect(issuePaths({ SHOWCASE_MAIL_SINK: 'nobody' })).toContain(
+        'SHOWCASE_MAIL_SINK'
+      );
+    });
+  });
+
   describe('DIRECT_DATABASE_URL', () => {
     it('is optional', () => {
       const result = parse({});

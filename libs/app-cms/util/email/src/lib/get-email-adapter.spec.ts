@@ -107,6 +107,51 @@ describe('getEmailAdapter — SMTP transport', () => {
   });
 });
 
+describe('getEmailAdapter — showcase sink', () => {
+  const sendEmail = vi.fn().mockResolvedValue({});
+  const payload = { logger: { error: vi.fn() } } as never;
+  const withSink = (sink: string) =>
+    ({
+      ...env({ host: 'localhost', port: 1025 }),
+      SHOWCASE_MAIL_SINK: sink
+    }) as unknown as Parameters<typeof getEmailAdapter>[0];
+
+  beforeEach(() => {
+    createTransport.mockClear();
+    nodemailerAdapter.mockClear();
+    sendEmail.mockClear();
+    nodemailerAdapter.mockReturnValueOnce(() => ({ name: 'fake', sendEmail }));
+  });
+
+  it('sends to the sink while it is a showcase', async () => {
+    const factory = await getEmailAdapter(withSink('sink@cdwr.io'), {
+      isShowcase: async () => true
+    });
+
+    await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
+
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: 'sink@cdwr.io' });
+  });
+
+  it('leaves the message alone when it is not a showcase', async () => {
+    const factory = await getEmailAdapter(withSink('sink@cdwr.io'), {
+      isShowcase: async () => false
+    });
+
+    await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
+
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: 'a@b.se' });
+  });
+
+  it('leaves the message alone without the option', async () => {
+    const factory = await getEmailAdapter(withSink('sink@cdwr.io'));
+
+    await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
+
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: 'a@b.se' });
+  });
+});
+
 describe('getEmailAdapter — SendGrid', () => {
   beforeEach(() => {
     createTransport.mockClear();

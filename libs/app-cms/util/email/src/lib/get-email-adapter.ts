@@ -2,10 +2,11 @@ import type { Env } from '@codeware/app-cms/util/env-schema';
 import { isCatcherHost } from '@codeware/shared/util/pure';
 import { nodemailerAdapter } from '@payloadcms/email-nodemailer';
 import nodemailer from 'nodemailer';
-import type { EmailAdapter } from 'payload';
+import type { EmailAdapter, Payload } from 'payload';
 
 import { etherealFallbackAdapter } from './ethereal-fallback-adapter';
 import { withDeliveryReporting } from './with-delivery-reporting';
+import { withShowcaseSink } from './with-showcase-sink';
 
 const SENDGRID_SMTP_HOST = 'smtp.sendgrid.net';
 const SENDGRID_SMTP_PORT = 587;
@@ -23,10 +24,18 @@ const SENDGRID_SMTP_PORT = 587;
  * a transport failure is always logged and reported rather than only ever
  * reaching whichever caller happens to be swallowing it.
  *
+ * With `options.isShowcase`, every message is redirected to
+ * `env.SHOWCASE_MAIL_SINK` while that resolves true, see
+ * {@link withShowcaseSink}.
+ *
  * @param env - The environment variables.
+ * @param options - `isShowcase` decides, per send, whether to use the sink.
  * @returns The email adapter or undefined.
  */
-export const getEmailAdapter = (env: Env) => {
+export const getEmailAdapter = (
+  env: Env,
+  options?: { isShowcase?: (payload: Payload) => Promise<boolean> }
+) => {
   const adapter: EmailAdapter | Promise<EmailAdapter> | undefined = (() => {
     // SendGrid through its SMTP relay (user `apikey`); STARTTLS is required so
     // the key never travels in the clear
@@ -93,5 +102,17 @@ export const getEmailAdapter = (env: Env) => {
     return undefined;
   })();
 
-  return adapter && withDeliveryReporting(adapter);
+  if (!adapter) {
+    return undefined;
+  }
+
+  // Inside the reporting wrapper, so a failed delivery to the sink is reported
+  return withDeliveryReporting(
+    options?.isShowcase
+      ? withShowcaseSink(adapter, {
+          sink: env.SHOWCASE_MAIL_SINK,
+          isShowcase: options.isShowcase
+        })
+      : adapter
+  );
 };

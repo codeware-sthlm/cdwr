@@ -76,6 +76,7 @@ import {
   recoverComponentBuilds
 } from './jobs/recover-component-builds';
 import { queryStatsLogger } from './perf/query-stats';
+import { findTenantByApiKey } from './security/find-tenant-by-api-key';
 import { getTotpPlugins } from './security/totp/get-totp-plugins';
 import { userOnlyAccess } from './security/user-only-access';
 import { userOrApiKeyAccess } from './security/user-or-api-key-access';
@@ -88,7 +89,15 @@ const dirname = path.dirname(filename);
 
 const env = getEnv();
 
-const emailAdapter = getEmailAdapter(env);
+// A showcase tenant app mails only the sink. The host is never a showcase, and
+// the tenant lookup is cached briefly, so a flag set after boot is still seen
+const tenantApiKey = env.APP_MODE.type === 'tenant' ? env.APP_MODE.apiKey : '';
+const emailAdapter = getEmailAdapter(env, {
+  ...(tenantApiKey && {
+    isShowcase: async (payload) =>
+      Boolean((await findTenantByApiKey(payload, tenantApiKey))?.showcase)
+  })
+});
 
 // Only a process that stays up to serve runs the deployment's jobs: a script
 // against its database, or a one-off target, must not claim them
