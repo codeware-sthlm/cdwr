@@ -702,6 +702,27 @@ while true; do beat "$1" "$2"; sleep 1; done`
       expect(result.stdout).toBe('COD-702 answered\n');
     });
 
+    // A launched session's file names its launch ticket from the start
+    it('--runnable lists the key of the ticket its own session names', () => {
+      const answered = {
+        ...ticket('COD-702', 'started'),
+        labels: { nodes: [{ name: 'agent:needs-input' }] },
+        comments: {
+          nodes: [{ body: 'go ahead', createdAt: '2026-10-02T00:00:00Z' }]
+        }
+      };
+      mkdirSync(join(dir, 'sessions'));
+      writeFileSync(
+        join(dir, 'sessions', 'cur.json'),
+        JSON.stringify(
+          session('cur', 'working', '2026-10-11T10:00:00Z', 'COD-702')
+        )
+      );
+      const result = run([response(answered)], ['--runnable']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('COD-702 answered\n');
+    });
+
     describe('a resolved park another session holds', () => {
       // CI green on a parked review ticket that session `other` claimed a minute ago
       const heldPark = () => {

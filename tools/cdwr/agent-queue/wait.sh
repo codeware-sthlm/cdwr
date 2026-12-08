@@ -145,12 +145,13 @@ others() {
     [ .[] | select(type == "object" and .state != "ended" and (.id // "") != $sid and (.id // "") != "")
       | select((session_alive($now))? // false) | .id ]' "${files[@]}" 2>/dev/null || print -r -- '[]'
 }
-# Read again on each pick, since the other sessions come and go while this one waits
+# Read again on each pick, since the other sessions come and go while this one waits. --runnable
+# answers for the launched run, not its session: the session file names the launch ticket from the
+# start, and a session's own ticket or claim is no runnable item, so a launch would hide its own key
 session_json() {
-  [[ -n "$file" ]] || { print -r -- null; return 0; }
-  jq -nc --arg id "$sid" --arg t "$ticket" --argjson self "$($RUNNABLE && print false || print true)" \
-    --argjson others "$($RUNNABLE && print '[]' || others)" \
-    '{state: "alive", detail: "polling", id: $id, ticket: (if $t == "" then null else $t end), self: $self, others: $others}'
+  [[ -n "$file" ]] && ! $RUNNABLE || { print -r -- null; return 0; }
+  jq -nc --arg id "$sid" --arg t "$ticket" --argjson others "$(others)" \
+    '{state: "alive", detail: "polling", id: $id, ticket: (if $t == "" then null else $t end), self: true, others: $others}'
 }
 
 if $NOW || $RUNNABLE; then
