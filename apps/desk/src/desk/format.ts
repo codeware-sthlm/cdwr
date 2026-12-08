@@ -2,6 +2,9 @@
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The placeholder for an empty cell */
+export const NONE = '–';
+
 export type Text = string | number | null | undefined;
 
 // Links in text from Linear can't be followed here, so show their name: [text](url) → text,

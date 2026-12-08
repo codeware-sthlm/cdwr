@@ -3,6 +3,8 @@ import type {
   TenantRow
 } from '@codeware/shared/util/platform-problems';
 
+import { NONE as NONE_TEXT } from '../desk/format';
+
 import { certPending, certReady, connectionsWarnAt, isBehind } from './status';
 
 // The one-line summaries of a tenant row, as the page's columns and compact line show them
@@ -11,7 +13,7 @@ export type Tone = 'ok' | 'wait' | 'bad' | 'muted';
 
 export type Cell = { text: string; tone: Tone };
 
-const NONE: Cell = { text: '–', tone: 'muted' };
+const NONE: Cell = { text: NONE_TEXT, tone: 'muted' };
 
 /** An app of one kind: its health, or a dash when the tenant has none of it */
 export const appCell = (row: TenantRow, kind: 'cms' | 'headless'): Cell => {

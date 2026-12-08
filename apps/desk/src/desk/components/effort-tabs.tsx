@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from 'react';
 
 import { ROLES, SHIP_DAYS } from '../constants';
-import { dayLabel, mtok, tidy, usd } from '../format';
+import { NONE, dayLabel, mtok, tidy, usd } from '../format';
 import { shipped } from '../model';
 import {
   type TicketCost,
@@ -207,7 +207,7 @@ const HBars = ({ rows }: { rows: readonly TicketCost[] }) => {
 type Usage = NonNullable<DeskState['data']['usage']>;
 
 const pct = (a: number, b: number): string =>
-  b ? Math.round((a / b) * 100) + '%' : '–';
+  b ? Math.round((a / b) * 100) + '%' : NONE;
 
 const TicketCosts = ({
   usage,

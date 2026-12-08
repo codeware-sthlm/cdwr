@@ -4,7 +4,7 @@ import { cn } from '@codeware/shared/util/ui';
 import type { ReactNode } from 'react';
 
 import { SESSION_ATTENDED_MIN, SESSION_HANDBACK_MIN } from '../constants';
-import { ageText, hhmm, plural, runTime, usd } from '../format';
+import { NONE, ageText, hhmm, plural, runTime, usd } from '../format';
 import {
   type HandBackState,
   type HealthCheck,
@@ -173,7 +173,7 @@ const SchedulerRow = ({ m, a }: { m: Model; a: HealthActions }) => {
   const last = m.runs?.last
     ? `last run ${hhmm(runTime(m.runs.last.when))}`
     : 'no run yet';
-  const value = m.live ? 'on events' : m.nextRun ? `~${hhmm(m.nextRun)}` : '–';
+  const value = m.live ? 'on events' : m.nextRun ? `~${hhmm(m.nextRun)}` : NONE;
   const c = m.controls;
   return (
     <div className={ROW}>
@@ -226,7 +226,7 @@ const NotifyRow = ({
   const muted = muteEndText(dial, now);
   const silent = c !== null && dial === undefined;
   const value = !dial
-    ? '–'
+    ? NONE
     : muted
       ? `${dial.level} · muted until ${muted}`
       : dial.level;
@@ -302,7 +302,7 @@ export const BudgetRows = ({
       <ControlRow
         title="Agent PRs in flight"
         line={`${used} open now${c ? '' : ' · set per session with /work-queue limit=N'}`}
-        value={loaded ? String(max) : '–'}
+        value={loaded ? String(max) : NONE}
         actions={
           c ? (
             <Stepper
@@ -320,8 +320,8 @@ export const BudgetRows = ({
       />
       <ControlRow
         title="Daily effort cap"
-        line={`${e ? percent(e.share) : '–'} used today${c ? '' : ' · AGENT_QUEUE_IMPLEMENT_CAP_USD on the host'}`}
-        value={e ? usd(e.cap) : '–'}
+        line={`${e ? percent(e.share) : NONE} used today${c ? '' : ' · AGENT_QUEUE_IMPLEMENT_CAP_USD on the host'}`}
+        value={e ? usd(e.cap) : NONE}
         actions={
           c ? (
             <Stepper
@@ -351,7 +351,7 @@ export const AgentControls = ({
   now: Date;
 }) => {
   const loaded = m.runs !== null;
-  const queue = !loaded ? '–' : m.limits.paused ? 'Paused' : 'Running';
+  const queue = !loaded ? NONE : m.limits.paused ? 'Paused' : 'Running';
   const c = m.controls;
   return (
     <Section label="CONTROLS" src={c ? '' : 'read-only'}>
@@ -555,8 +555,8 @@ const VersionRow = ({
     v.state === 'behind'
       ? [behindText, 'warn', `${v.runs} → ${v.main}`]
       : v.state === 'current'
-        ? ['up to date', 'ok', v.runs ?? '–']
-        : ['unknown', 'muted', v.runs ?? '–'];
+        ? ['up to date', 'ok', v.runs ?? NONE]
+        : ['unknown', 'muted', v.runs ?? NONE];
   return (
     <div className={ROW}>
       <div className={MAIN}>
@@ -696,7 +696,7 @@ export const HealthStats = ({ m }: { m: Model }) => {
   return (
     <div className="pf-stats flex flex-wrap gap-2">
       {!m.runs ? (
-        <span className={cn(STAT, 'text-muted-foreground')}>checks –</span>
+        <span className={cn(STAT, 'text-muted-foreground')}>checks {NONE}</span>
       ) : p.failing.length ? (
         <span className={cn(STAT, 'bad text-bad-text')}>
           {p.failing.length} failing

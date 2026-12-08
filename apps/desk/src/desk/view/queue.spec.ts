@@ -85,7 +85,7 @@ describe('queueRows', () => {
     expect(rows.find((r) => r.ticket === 'COD-1')).toMatchObject({
       status: { label: 'ready', tone: 'ok' },
       group: 'next',
-      waits: '—'
+      waits: '–'
     });
     expect(rows.find((r) => r.ticket === 'COD-2')).toMatchObject({
       kind: 'parked',
@@ -94,7 +94,7 @@ describe('queueRows', () => {
       pr: { number: 5 }
     });
     expect(rows.find((r) => r.ticket === 'COD-3')).toMatchObject({
-      status: { label: 'In Review' },
+      status: { label: 'in review' },
       waits: 'Håkan’s review'
     });
   });
@@ -211,11 +211,11 @@ describe('queueRows', () => {
     const rows = rowsOf('ideas');
     expect(rows[0]).toMatchObject({
       ticket: 'COD-50',
-      status: { label: 'Suggested', tone: 'warn' },
+      status: { label: 'suggested', tone: 'warn' },
       kind: 'to decide'
     });
     expect(rows.find((r) => r.ticket === 'COD-51')).toMatchObject({
-      status: { label: 'Discarded' },
+      status: { label: 'discarded' },
       kind: 'discarded'
     });
   });

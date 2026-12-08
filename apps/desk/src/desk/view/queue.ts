@@ -1,4 +1,5 @@
 import { waitName } from '../constants';
+import { NONE } from '../format';
 import { type Model, agentState } from '../model';
 import type { Detail, QueueTab } from '../state';
 import type { PrRef } from '../types';
@@ -77,7 +78,7 @@ const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
       ticket: p.ticket,
       group: 'waiting',
       status: { label: 'parked', tone: 'info' },
-      waits: waitName(p.wait) || p.wait || '—',
+      waits: waitName(p.wait) || p.wait || NONE,
       pr: p.pr,
       kind: 'parked'
     }));
@@ -88,7 +89,7 @@ const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
       ticket: p.ticket,
       group: 'next',
       status: { label: 'parked wait resolved', tone: 'info' },
-      waits: '—',
+      waits: NONE,
       pr: p.pr
     }));
   const reviews = (m.runs ? needsRowsOf(waits) : [])
@@ -96,7 +97,7 @@ const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
     .map((r): TableItem => ({
       ticket: r.ticket,
       group: 'waiting',
-      status: { label: 'In Review', tone: 'review' },
+      status: { label: 'in review', tone: 'review' },
       waits: 'Håkan’s review',
       pr: r.pr
     }));
@@ -106,7 +107,7 @@ const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
     status: { label: x.reason ?? 'queued', tone: reasonTone(x.reason) },
     waits: x.waitsFor
       ? `after the session on ${x.waitsFor.host ?? 'another host'}${x.waitsFor.ticket ? ` (${x.waitsFor.ticket})` : ''} ends`
-      : '—'
+      : NONE
   }));
   const seen = new Set<string>();
   // A resolved park outranks the review its PR waits on, since the agent picks it up first; then the groups go in order
@@ -292,17 +293,17 @@ export const queueRows = (
       return [
         ...m.ideasPending.map((i): QueueRow => ({
           ...base(ctx, i.id),
-          status: { label: 'Suggested', tone: 'warn' },
+          status: { label: 'suggested', tone: 'warn' },
           kind: 'to decide'
         })),
         ...m.ideasAccepted.map((i): QueueRow => ({
           ...base(ctx, i.id),
-          status: { label: agentState(i) ?? 'Accepted', tone: 'ok' },
+          status: { label: agentState(i) ?? 'accepted', tone: 'ok' },
           kind: 'accepted'
         })),
         ...m.ideasDiscarded.map((i): QueueRow => ({
           ...base(ctx, i.id),
-          status: { label: 'Discarded', tone: 'muted' },
+          status: { label: 'discarded', tone: 'muted' },
           kind: 'discarded'
         }))
       ];

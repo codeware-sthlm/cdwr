@@ -405,7 +405,7 @@ const unknownCard = (
     <>
       {p.ticket && p.started !== null ? (
         <>
-          <IdLink id={p.ticket} /> started {hhmm(p.started)} and has no
+          <IdLink id={p.ticket} inline /> started {hhmm(p.started)} and has no
           finished_at.{' '}
         </>
       ) : null}

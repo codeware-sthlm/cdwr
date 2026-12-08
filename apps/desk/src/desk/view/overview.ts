@@ -14,7 +14,7 @@ import type {
   GithubEventRow
 } from '../../supabase';
 import type { TenantEntry, TenantsView } from '../../tenants/status';
-import { ageText, bytes, elapsed, runTime, span } from '../format';
+import { NONE, ageText, bytes, elapsed, runTime, span } from '../format';
 import type { Model, PlanWindow } from '../model';
 import type { Detail } from '../state';
 import type { PrRef } from '../types';
@@ -57,8 +57,6 @@ export type AgentWidget = StateWidget & {
     plan: { kind: PlanWindow['kind']; pct: number | null }[];
   };
 };
-
-const NONE = '–';
 
 /** A widget with nothing to show: every slot `–` */
 const unknown = (

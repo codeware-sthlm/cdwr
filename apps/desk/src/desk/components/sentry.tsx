@@ -10,6 +10,7 @@ import {
 import { cn } from '@codeware/shared/util/ui';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
+import { NONE } from '../format';
 import type { Model, SentryRow } from '../model';
 import type { StatusTone } from '../view/queue';
 
@@ -65,21 +66,21 @@ const Line = ({
     >
       <TableCell className="verdict">
         {r.verdict === null ? (
-          '–'
+          NONE
         ) : (
           <StatusBadge tone={verdictTone(r.verdict)}>{r.verdict}</StatusBadge>
         )}
       </TableCell>
       <TableCell className="short-id text-muted-foreground font-mono text-xs font-semibold">
-        {r.shortId ?? '–'}
+        {r.shortId ?? NONE}
       </TableCell>
       <TableCell className={`tenant text-muted-foreground ${HIDE.tenant}`}>
-        {r.tenant ?? '–'}
+        {r.tenant ?? NONE}
       </TableCell>
       <TableCell
         className={`release text-muted-foreground font-mono text-xs ${HIDE.release}`}
       >
-        {r.release ?? '–'}
+        {r.release ?? NONE}
       </TableCell>
       {/* What fails, from the title without its short id; never narrower than a few words */}
       <TableCell className="what w-full max-w-0">

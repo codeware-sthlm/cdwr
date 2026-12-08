@@ -28,7 +28,7 @@ import {
 import { type KeyboardEvent, type ReactNode } from 'react';
 
 import { TENANTS_STALE_MIN, type TenantsView } from '../../tenants/status';
-import { ageText, dayTime, elapsed, plural } from '../format';
+import { NONE, ageText, dayTime, elapsed, plural } from '../format';
 import {
   type DeskState,
   SITES_TABS,
@@ -134,7 +134,7 @@ const appTone = cva('text-xs', {
 
 const versionText = (v: SiteRow['version']): string =>
   v.sha === null
-    ? '–'
+    ? NONE
     : v.to
       ? `${v.sha} → ${v.to}`
       : v.behind
@@ -145,7 +145,7 @@ const versionText = (v: SiteRow['version']): string =>
 
 const certText = (c: SiteRow['cert']): string =>
   c === null
-    ? '–'
+    ? NONE
     : c.state === 'ok'
       ? 'ok'
       : c.state === 'pending'
@@ -154,7 +154,7 @@ const certText = (c: SiteRow['cert']): string =>
 
 const healthText = (h: SiteRow['health']): string =>
   h === null
-    ? '–'
+    ? NONE
     : h.failing
       ? `${h.failing} failing`
       : h.ms === null
@@ -165,7 +165,7 @@ const AppCell = ({ app }: { app: SiteRow['cms'] }) =>
   app ? (
     <span className={appTone({ tone: app.tone })}>{app.text}</span>
   ) : (
-    <span className="text-muted-foreground">–</span>
+    <span className="text-muted-foreground">{NONE}</span>
   );
 
 /**
@@ -225,7 +225,7 @@ const SiteLine = ({
         {certText(r.cert)}
       </TableCell>
       <TableCell className={`text-muted-foreground text-xs ${HIDE.edge}`}>
-        {r.gate ?? '–'}
+        {r.gate ?? NONE}
       </TableCell>
       <TableCell className="text-muted-foreground text-xs">
         {healthText(r.health)}
@@ -418,18 +418,20 @@ const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
         {rows.map((r) => (
           <TableRow key={r.key} data-run={r.runId}>
             <TableCell className="font-mono text-xs">#{r.runId}</TableCell>
-            <TableCell className="font-mono text-xs">{r.sha ?? '–'}</TableCell>
+            <TableCell className="font-mono text-xs">{r.sha ?? NONE}</TableCell>
             <TableCell>
               <StatusBadge tone={r.tone}>{r.label}</StatusBadge>
             </TableCell>
             <TableCell className="text-muted-foreground text-xs">
-              {r.startedAt === null ? '–' : dayTime(r.startedAt, now.getTime())}
+              {r.startedAt === null
+                ? NONE
+                : dayTime(r.startedAt, now.getTime())}
             </TableCell>
             <TableCell className="text-muted-foreground font-mono text-xs max-lg:hidden">
-              {r.durationMs === null ? '–' : elapsed(r.durationMs)}
+              {r.durationMs === null ? NONE : elapsed(r.durationMs)}
             </TableCell>
             <TableCell className="text-muted-foreground text-xs max-lg:hidden">
-              {[r.event, r.branch].filter(Boolean).join(' · ') || '–'}
+              {[r.event, r.branch].filter(Boolean).join(' · ') || NONE}
             </TableCell>
           </TableRow>
         ))}
@@ -460,7 +462,7 @@ const Previews = ({ rows }: { rows: readonly PreviewRow[] }) => {
             <TableCell className="font-mono text-xs">{p.app}</TableCell>
             <TableCell className="font-mono text-xs">#{p.pr}</TableCell>
             <TableCell className="text-muted-foreground text-xs">
-              {p.state ?? '–'}
+              {p.state ?? NONE}
             </TableCell>
           </TableRow>
         ))}
