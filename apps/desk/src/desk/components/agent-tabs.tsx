@@ -545,16 +545,23 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
   ];
 };
 
+/** The Value and Source columns, shown on a list wide enough for three columns */
+export const TIMER_WIDE = '@max-xl:hidden';
+
+/** Value and Source stacked under What, shown on a narrower list instead of the columns */
+export const TIMER_NARROW = '@xl:hidden';
+
+// A container of its own, so the rows stack by the width it gets wherever it is drawn
 export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
-  <>
+  <div className="@container flex min-w-0 flex-col gap-3" data-timers>
     {timerGroups(m).map(([h, rows]) => (
       <Group title={h} key={h}>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>What</TableHead>
-              <TableHead>Value</TableHead>
-              <TableHead>Source</TableHead>
+              <TableHead className={TIMER_WIDE}>Value</TableHead>
+              <TableHead className={TIMER_WIDE}>Source</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -562,11 +569,28 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
               <TableRow key={what}>
                 <TableCell className="align-top font-medium whitespace-normal">
                   {what}
+                  {/* On a narrow list the row stacks: Value, then Source, under What */}
+                  <div
+                    className={`font-mono text-xs font-normal ${TIMER_NARROW}`}
+                    data-stack="value"
+                  >
+                    {value}
+                  </div>
+                  <div
+                    className={`text-muted-foreground text-xs font-normal ${TIMER_NARROW}`}
+                    data-stack="source"
+                  >
+                    <Inline text={src} />
+                  </div>
                 </TableCell>
-                <TableCell className="align-top font-mono text-xs whitespace-normal">
+                <TableCell
+                  className={`align-top font-mono text-xs whitespace-normal ${TIMER_WIDE}`}
+                >
                   {value}
                 </TableCell>
-                <TableCell className="text-muted-foreground align-top text-xs whitespace-normal">
+                <TableCell
+                  className={`text-muted-foreground align-top text-xs whitespace-normal ${TIMER_WIDE}`}
+                >
                   <Inline text={src} />
                 </TableCell>
               </TableRow>
@@ -575,7 +599,7 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
         </Table>
       </Group>
     ))}
-  </>
+  </div>
 );
 
 const WINDOW_TITLE = { five_hour: '5-hour window', seven_day: '7-day window' };
