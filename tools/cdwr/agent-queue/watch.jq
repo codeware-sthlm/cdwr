@@ -1581,10 +1581,20 @@ def launch_key: "\(.ticket | gsub(" "; "-")) \(.reason)";
 def launch_same($prev):
   $prev.key == launch_key or (.reason == "take over" and ($prev.key // "" | split(" ")[0]) == .ticket);
 
-# True when this item's last launch ended with its ticket unchanged: it changed nothing, and the key
-# waits for the ticket to change. An interrupted, limited or crashed launch is not ended.
+# The keys that wait for their ticket to change, as { key: stamp }: those $prev carried, and $prev's
+# own key when it ended. An interrupted, limited or crashed launch is not ended.
+def launch_waiting($prev):
+  ($prev.waits // {})
+  + (if $prev.ended == true and ($prev.stamp // null) != null and ($prev.key | type) == "string"
+     then { ($prev.key): $prev.stamp } else {} end);
+
+# True when this item's key waits and its ticket is unchanged since: the launch changed nothing, and
+# the key waits for the ticket to change. A `take over` waits as the key last launched on its ticket.
 def launch_waits($prev):
-  launch_same($prev) and $prev.ended == true and ($prev.stamp // null) != null and $prev.stamp == (.stamp // null);
+  (.stamp // null) as $s
+  | $s != null
+    and (launch_waiting($prev)[launch_key] == $s
+         or (launch_same($prev) and $prev.ended == true and $prev.stamp == $s));
 
 # Input: the attended pick. $guards: { session (session_state), locked (implement.lock held),
 # spent and cap (today's implement spend and the daily cap, USD; spent is null when the ledger
@@ -1631,7 +1641,11 @@ def launch($guards):
       elif $done >= 2 then { action: "notify", reason: "\($done) launches changed nothing" }
       # A launch given back as untried (implement.sh) is given back once per key
       else { action: "launch", reason: null,
+             # A waiting key passed over keeps its wait while its item stays runnable
              last: ({ key: $key, launches: ($done + 1) }
+                    + (launch_waiting($prev)
+                       | with_entries(select(.key != $key and (.key as $k | any($runnable[]; launch_key == $k))))
+                       | if . == {} then {} else { waits: . } end)
                     + (if ($item.stamp // null) != null then { stamp: $item.stamp } else {} end)
                     + (if $prev.key == $key and $prev.refunded then { refunded: true } else {} end)) }
       end;
@@ -1865,12 +1879,17 @@ def audit($now; $watch; $launch; $runnable; $wide):
          elif ($launch.launches // 0) >= 2
          then [ gap($kt; "launch-guard"; "\($launch.launches) launches of \($launch.key) changed nothing";
                     "Start /work-queue on the Mac") ]
-         elif $r | launch_waits($launch)
-         then [ gap($kt; "launch-guard"; "\($launch.key) changed nothing and waits for a change to \($kt)";
-                    "Answer in \($kt), or start /work-queue on the Mac") ]
          else [] end
        | map(.title = ([ $issues[] | select(.identifier == $kt) | .title ][0] // null))
      end) as $guard
+  # Every waiting key, the last launch's own and those it carried, whose ticket is unchanged
+  | [ $runnable[] | select(.ticket | startswith("PR ") | not)
+      | select(launch_key != ($launch // {}).key or (($launch.launches // 0) < 2))
+      | select(launch_waits($launch // {}))
+      | gap(.ticket; "launch-guard"; "\(launch_key) changed nothing and waits for a change to \(.ticket)";
+            "Answer in \(.ticket), or start /work-queue on the Mac")
+      | .title = (.ticket as $t | [ $issues[] | select(.identifier == $t) | .title ][0] // null) ] | unique_by(.id) as $waiting
+  | ($guard + $waiting) as $guard
   # Request gaps read comments, so they run over the agent tickets and the wider read alike
   | [ $u[] | select(other_repo | not) | (.title // null) as $title | request_gaps[] | .title = $title ] as $req
   | ($gaps + $req + $guard + $cand) | sort_by(.ticket | id_num);
