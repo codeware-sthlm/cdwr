@@ -30,3 +30,7 @@ export {
 export { moon } from './lib/site-definitions/moon';
 export { star } from './lib/site-definitions/star';
 export { tours } from './lib/site-definitions/tours';
+export {
+  toursLegalVars,
+  toursPrivacyMarkdown
+} from './lib/site-definitions/tours-legal';

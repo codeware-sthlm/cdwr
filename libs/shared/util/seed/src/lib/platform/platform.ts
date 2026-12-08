@@ -150,7 +150,7 @@ export const platform = {
       supportedLocales: ['sv']
     },
     {
-      name: 'Tours',
+      name: 'Ripa & Paddel',
       // A showcase tenant: stated here by hand because this lib cannot import
       // the cms showcase registry, whose `tours` entry fills its site
       slug: 'tours',
