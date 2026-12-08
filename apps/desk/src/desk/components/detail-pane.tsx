@@ -49,8 +49,12 @@ export const PANE_ROW = 'flex min-w-0 gap-4 xl:min-h-96 xl:flex-1';
  */
 const OWN_SCROLL = 'xl:-m-1 xl:overflow-y-auto xl:p-1 xl:*:shrink-0';
 
-/** The list beside a pane; on a wide screen it scrolls on its own */
-export const PANE_LIST = `flex min-w-0 flex-1 flex-col ${OWN_SCROLL}`;
+/**
+ * The list beside a pane; on a wide screen it scrolls on its own. A size container, so its
+ * tables hide columns by the list's own width (`@max-3xl:hidden`), which an open pane narrows
+ * on a screen that is still wide
+ */
+export const PANE_LIST = `@container flex min-w-0 flex-1 flex-col ${OWN_SCROLL}`;
 
 /**
  * A detail beside a list: a column of its own on a wide screen, as tall as the row and

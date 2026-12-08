@@ -13,7 +13,7 @@ import type { DeskState, QueueTab } from '../state';
 import { NOW, filled, gap, runs, view, waitsOf } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
-import { QueuePage } from './queue-page';
+import { HIDE, QueuePage } from './queue-page';
 
 beforeEach(() => stubDom());
 
@@ -192,6 +192,27 @@ describe('QueuePage table', () => {
     expect(
       [...container.querySelectorAll('thead th')].map((h) => h.textContent)
     ).toEqual(['Ticket', 'Title', 'Status', 'PR', 'Host', 'Age']);
+  });
+
+  it('hides columns by the width of the list, never the ticket or the title', () => {
+    const { container } = mount(desk('table'));
+    expect(container.querySelector('table')?.closest('.\\@container')).not.toBe(
+      null
+    );
+    const head = (name: string) =>
+      [...container.querySelectorAll('thead th')].find(
+        (h) => h.textContent === name
+      );
+    expect(head('Host')?.className).toContain(HIDE.host);
+    expect(head('Waits on')?.className).toContain(HIDE.waits);
+    expect(head('Age')?.className).toContain(HIDE.age);
+    expect(head('PR')?.className).toContain(HIDE.pr);
+    expect(head('Status')?.className).toContain(HIDE.status);
+    for (const name of ['Ticket', 'Title'])
+      expect(head(name)?.className).not.toContain('@max-');
+    expect(
+      rowOf(container, 'COD-3')?.cells[1].firstElementChild?.className
+    ).toContain('min-w-32');
   });
 
   it('selects a row on a click and on Enter, and marks the selected one', () => {
