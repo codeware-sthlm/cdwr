@@ -312,7 +312,7 @@ const TabTable = ({
         {loading ? (
           <Loading />
         ) : shown.length ? (
-          <Table>
+          <Table label={QUEUE_TAB_TITLE[tab]}>
             <TableHeader>
               <TableRow>
                 <TableHead>Ticket</TableHead>

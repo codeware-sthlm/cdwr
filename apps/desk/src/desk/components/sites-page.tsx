@@ -243,7 +243,7 @@ const SitesTable = ({
   selected: string | null;
   onSelect: (key: string) => void;
 }) => (
-  <Table>
+  <Table label={SITES_TAB_TITLE.sites}>
     <TableHeader>
       <TableRow>
         <TableHead>Site</TableHead>
@@ -361,7 +361,7 @@ const Drift = ({
   if (!rows.length)
     return <Nothing title="The last sweep found no drift" icon={<Globe />} />;
   return (
-    <Table>
+    <Table label={SITES_TAB_TITLE.drift}>
       <TableHeader>
         <TableRow>
           <TableHead>Finding</TableHead>
@@ -403,7 +403,7 @@ const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
   if (!rows.length)
     return <Nothing title="No deploy run yet" icon={<Globe />} />;
   return (
-    <Table>
+    <Table label="Deploy runs">
       <TableHeader>
         <TableRow>
           <TableHead>Run</TableHead>
@@ -448,7 +448,7 @@ const Previews = ({ rows }: { rows: readonly PreviewRow[] }) => {
       </Nothing>
     );
   return (
-    <Table>
+    <Table label="Preview apps">
       <TableHeader>
         <TableRow>
           <TableHead>App</TableHead>

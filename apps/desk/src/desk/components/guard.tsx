@@ -424,7 +424,7 @@ const Areas = ({
           change its level.
         </Line>
       </CardContent>
-      <Table>
+      <Table label="Areas">
         <TableHeader className={CARD_EDGES}>
           <TableRow>
             <TableHead>Area</TableHead>

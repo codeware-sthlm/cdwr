@@ -187,7 +187,7 @@ const ActivityTable = ({
       ) : null}
       <Card className="ring-border gap-0 py-0">
         {rows.length ? (
-          <Table>
+          <Table label="Activity">
             <TableHeader>
               <TableRow>
                 <TableHead>When</TableHead>
@@ -272,7 +272,7 @@ const NoticesTable = ({
       </div>
       <Card className="ring-border gap-0 py-0">
         {shown.length ? (
-          <Table>
+          <Table label="Notices">
             <TableHeader>
               <TableRow>
                 <TableHead>When</TableHead>
