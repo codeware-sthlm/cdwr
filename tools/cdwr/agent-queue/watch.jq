@@ -1468,9 +1468,11 @@ def queue_view($now; $limit; $watch; $session): queue_view($now; $limit; $watch;
 # The pick: { verdict: running|run|idle, ticket, reason, detail, waiting, used, limit }, the first
 # of queue_view's `next`. A resumable ticket reads as running: a session may hold it.
 # `runnable` is the `next` items an implementing session may take: not resume or ready, and not held
-# by the live session (its own ticket, or one its claim id is a prefix of the session id for).
+# by the live session (its own ticket, or one its claim id is a prefix of the session id for). Each
+# carries its ticket's `updatedAt` as `stamp`, so launch can wait for the ticket to change.
 def attended($now; $limit; $watch; $waits; $renovate; $session):
-  queue_view($now; $limit; $watch; $session; $waits; $renovate) as $q
+  (map({ key: .identifier, value: (.updatedAt // null) }) | from_entries) as $stamps
+  | queue_view($now; $limit; $watch; $session; $waits; $renovate) as $q
   | ($q.table.before | map(.ticket + " input")) as $inputs
   | ($q.table.after | map(.ticket + (if .kind == "pr" then " PR" else " hand-offs" end))) as $after
   | ($q.table["label"] | map(.ticket + " label")) as $labels
@@ -1480,8 +1482,8 @@ def attended($now; $limit; $watch; $waits; $renovate; $session):
        | select(($session != null
                  and ((.ticket | IN(($session.tickets // [ $session.ticket ])[]))
                       or ($holder | type) == "string" and (($session.id // "") | startswith($holder)))) | not)
-       # launch compares an item with the top pick as a whole
-       | del(.waitsFor) ]) as $runnable
+       # launch compares an item with the top pick without its stamp
+       | del(.waitsFor) | .stamp = ($stamps[.ticket] // null) ]) as $runnable
   | { used: $q.limit.used, limit: $limit, waiting: ($inputs + $after + $labels), runnable: $runnable,
       resuming: [ $q.next[] | select(.reason == "resume") | { ticket, detail, holder: ($q.holders[.ticket] // null) } ] }
     + ($q.next[0] as $n
@@ -1569,10 +1571,25 @@ def session_prefix:
   end;
 
 # --- Implementing launch: should the scheduler start a /work-queue implement-only session? ---
+# A runnable item's launch key: implement.sh takes its first word as the ticket, so a Renovate
+# pick's `PR 754` is `PR-754`
+def launch_key: "\(.ticket | gsub(" "; "-")) \(.reason)";
+
+# True when $prev, the stored last launch, is this item's: counted per ticket and reason, so new
+# work on a ticket starts fresh. A `take over` of the ticket last launched is the same miss: a
+# launched session that dies turns its pick into one.
+def launch_same($prev):
+  $prev.key == launch_key or (.reason == "take over" and ($prev.key // "" | split(" ")[0]) == .ticket);
+
+# True when this item's last launch ended with its ticket unchanged: it changed nothing, and the key
+# waits for the ticket to change. An interrupted, limited or crashed launch is not ended.
+def launch_waits($prev):
+  launch_same($prev) and $prev.ended == true and ($prev.stamp // null) != null and $prev.stamp == (.stamp // null);
+
 # Input: the attended pick. $guards: { session (session_state), locked (implement.lock held),
 # spent and cap (today's implement spend and the daily cap, USD; spent is null when the ledger
-# is unreadable), last ({ key, launches } of the
-# previous launch, or null), limitedUntil (when the plan's session limit lifts, `07:10 UTC`, or
+# is unreadable), last ({ key, launches, stamp, ended } of the previous launch, or null: stamp is
+# the ticket's updatedAt at launch, ended is set by implement.sh when the launch counts), limitedUntil (when the plan's session limit lifts, `07:10 UTC`, or
 # null) }. Output: { action: launch|notify|skip, reason, key }, plus `last`,
 # the state to store, only when the action is launch.
 def launch($guards):
@@ -1583,20 +1600,16 @@ def launch($guards):
   # A polling session takes the top run pick itself, so a launch takes what waits behind it; one at
   # a prompt or in a turn leaves only a merged comment to a launch
   | (if $st == "none" or $st == "stopped" then $runnable
-     elif $st == "alive" and $guards.session.detail == "polling" then [ $runnable[] | select(. != $top) ]
+     elif $st == "alive" and $guards.session.detail == "polling" then [ $runnable[] | select(del(.stamp) != $top) ]
      elif $st == "alive" or $st == "waiting" then [ $runnable[] | select(.reason == "merged comment") ]
      else [] end) as $cands
-  | ($cands | first) as $item
-  # implement.sh takes the key's first word as the ticket, so a Renovate pick's `PR 754` is `PR-754`
-  | (if $item == null then null else "\($item.ticket | gsub(" "; "-")) \($item.reason)" end) as $key
   | ($guards.last // {}) as $prev
-  # Counted per ticket and reason, so new work on a ticket starts fresh. A `take over` of the
-  # ticket last launched is the same miss: a launched session that dies turns its pick into one.
-  | (if $item == null then 0
-     elif $prev.key == $key
-        or ($item.reason == "take over" and ($prev.key // "" | split(" ")[0]) == $item.ticket)
-     then ($prev.launches // 0) else 0 end) as $done
-  | { key: $key, pick: $item }
+  # A key that waits for a change holds back no other item: the first one that doesn't wait goes
+  | (first($cands[] | select(launch_waits($prev) | not)) // ($cands | first)) as $item
+  | (if $item == null then null else $item | launch_key end) as $key
+  | (if $item != null and ($item | launch_same($prev)) then ($prev.launches // 0) else 0 end) as $done
+  | ($item != null and ($item | launch_waits($prev))) as $unchanged
+  | { key: $key, pick: ($item | if . == null then . else del(.stamp) end) }
     + if ($runnable | length) == 0 then { action: "skip", reason: "nothing to implement" }
       # Before the session check: the launched session now reads as alive too (lockHeld)
       elif $guards.locked then { action: "skip", reason: "a launched session is still running" }
@@ -1604,6 +1617,7 @@ def launch($guards):
       # An implement-only run files a ticket for a failing Renovate PR; a conflict on a modified
       # branch is attended work
       elif $item.reason == "renovate" and $item.detail != "failing" then { action: "skip", reason: "a Renovate conflict waits for an attended session" }
+      elif $unchanged and $done < 2 then { action: "skip", reason: "waits for a change to \($item.ticket)" }
       # The plan's session limit: nothing starts before the reset (lib.sh limit_held)
       elif ($guards.limitedUntil | type) == "string"
         then { action: "notify", reason: "session limit, resets \($guards.limitedUntil)" }
@@ -1618,6 +1632,7 @@ def launch($guards):
       # A launch given back as untried (implement.sh) is given back once per key
       else { action: "launch", reason: null,
              last: ({ key: $key, launches: ($done + 1) }
+                    + (if ($item.stamp // null) != null then { stamp: $item.stamp } else {} end)
                     + (if $prev.key == $key and $prev.refunded then { refunded: true } else {} end)) }
       end;
 
@@ -1842,14 +1857,19 @@ def audit($now; $watch; $launch; $runnable; $wide):
   | ($u | map({ key: .identifier, value: status_table_rows }) | from_entries) as $tables
   | [ $u[] | select(other_repo | not) | (.title // null) as $title | candidate_gaps($now; $by; $tables)[] | .title = $title | .candidate = true ] as $cand
   # The key is the launch's own: ticket (a Renovate `PR 754` as `PR-754`) and reason
-  | (if $launch == null or ($launch.launches // 0) < 2 then []
+  # From the first launch that ended with its ticket unchanged (launch waits for a change), or two
+  | (if $launch == null then []
      else (($launch.key // "") | split(" ")[0]) as $kt
-       | if $kt == null or $kt == "" or ($kt | startswith("PR-")) then []
-         elif any($runnable[]; "\(.ticket | gsub(" "; "-")) \(.reason)" == $launch.key)
+       | [ $runnable[] | select(launch_key == $launch.key) ][0] as $r
+       | if $kt == null or $kt == "" or ($kt | startswith("PR-")) or $r == null then []
+         elif ($launch.launches // 0) >= 2
          then [ gap($kt; "launch-guard"; "\($launch.launches) launches of \($launch.key) changed nothing";
-                    "Start /work-queue on the Mac")
-                | .title = ([ $issues[] | select(.identifier == $kt) | .title ][0] // null) ]
+                    "Start /work-queue on the Mac") ]
+         elif $r | launch_waits($launch)
+         then [ gap($kt; "launch-guard"; "\($launch.key) changed nothing and waits for a change to \($kt)";
+                    "Answer in \($kt), or start /work-queue on the Mac") ]
          else [] end
+       | map(.title = ([ $issues[] | select(.identifier == $kt) | .title ][0] // null))
      end) as $guard
   # Request gaps read comments, so they run over the agent tickets and the wider read alike
   | [ $u[] | select(other_repo | not) | (.title // null) as $title | request_gaps[] | .title = $title ] as $req

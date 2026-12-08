@@ -575,6 +575,7 @@ describe('implement.sh', () => {
       );
       // The reservation isn't shown as spent
       expect(detail).not.toContain('$15.00');
+      // Not ended: the next launch needs no change to the ticket
       expect(
         JSON.parse(readFileSync(join(queueHome, 'launch.json'), 'utf8'))
       ).toEqual({ key: 'COD-1 answered', launches: 0, refunded: true });
@@ -597,14 +598,16 @@ describe('implement.sh', () => {
           'looked around\n\nnot tried: COD-1 answered · held by another session\n'
       });
 
-      it('gives the launch back and records untried', () => {
+      // Ended, so the key waits for a change to its ticket (watch.jq launch)
+      it('gives the launch back, marks it ended and records untried', () => {
         seed('COD-1 answered', 1);
         fakeClaude(0, untried);
         expect(start().status).toBe(0);
         expect(launches()).toEqual({
           key: 'COD-1 answered',
           launches: 0,
-          refunded: true
+          refunded: true,
+          ended: true
         });
         const last = rows('runs.jsonl').at(-1);
         expect(last).toMatchObject({ outcome: 'untried', ticket: 'COD-1' });
@@ -623,7 +626,8 @@ describe('implement.sh', () => {
         expect(launches()).toEqual({
           key: 'COD-1 answered',
           launches: 0,
-          refunded: true
+          refunded: true,
+          ended: true
         });
         writeFileSync(
           launchFile(),
@@ -633,7 +637,8 @@ describe('implement.sh', () => {
         expect(launches()).toEqual({
           key: 'COD-1 answered',
           launches: 2,
-          refunded: true
+          refunded: true,
+          ended: true
         });
         expect(rows('runs.jsonl').at(-1)?.['outcome']).toBe('untried');
       });
@@ -657,7 +662,11 @@ describe('implement.sh', () => {
           JSON.stringify({ result: 'not tried: COD-2 answered · x' })
         );
         start();
-        expect(launches()).toEqual({ key: 'COD-1 answered', launches: 1 });
+        expect(launches()).toEqual({
+          key: 'COD-1 answered',
+          launches: 1,
+          ended: true
+        });
         expect(rows('runs.jsonl').at(-1)?.['outcome']).toBe('implemented');
       });
 
@@ -675,7 +684,8 @@ describe('implement.sh', () => {
         expect(launches()).toEqual({
           key: 'COD-1 answered',
           launches: 0,
-          refunded: true
+          refunded: true,
+          ended: true
         });
       });
 
@@ -699,7 +709,11 @@ describe('implement.sh', () => {
           })
         );
         expect(start().status).toBe(0);
-        expect(launches()).toEqual({ key: 'COD-1 answered', launches: 1 });
+        expect(launches()).toEqual({
+          key: 'COD-1 answered',
+          launches: 1,
+          ended: true
+        });
         const last = rows('runs.jsonl').at(-1);
         expect(last).toMatchObject({ outcome: 'failed', ticket: 'COD-1' });
         expect(last?.['detail']).toContain(
@@ -727,8 +741,20 @@ describe('implement.sh', () => {
         seed('COD-1 answered', 1);
         fakeClaude(0, '{"total_cost_usd":1,"num_turns":3,"result":"done"}');
         start();
-        expect(launches()).toEqual({ key: 'COD-1 answered', launches: 1 });
+        expect(launches()).toEqual({
+          key: 'COD-1 answered',
+          launches: 1,
+          ended: true
+        });
         expect(rows('runs.jsonl').at(-1)?.['outcome']).toBe('implemented');
+      });
+
+      it('keeps a crashed launch counted but not ended', () => {
+        seed('COD-1 answered', 1);
+        fakeClaude(2, '{"subtype":"error_during_execution"}');
+        start();
+        expect(launches()).toEqual({ key: 'COD-1 answered', launches: 1 });
+        expect(rows('runs.jsonl').at(-1)?.['outcome']).toBe('failed');
       });
     });
 
@@ -1105,6 +1131,10 @@ describe('implement.sh', () => {
           'failed'
         );
         expect(launches()).toBe(0);
+        // Not ended: the launch after the reset needs no change to the ticket
+        expect(
+          JSON.parse(readFileSync(launchFile(), 'utf8')) as object
+        ).not.toHaveProperty('ended');
         const hold = JSON.parse(
           readFileSync(join(queueHome, 'limited-until.json'), 'utf8')
         ) as { until: number; text: string };
