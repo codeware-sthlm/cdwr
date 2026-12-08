@@ -23,11 +23,7 @@ import {
   TableHeader,
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger
-} from '@codeware/shared/ui/shadcn/components/tabs';
+import { Tabs, TabsTrigger } from '@codeware/shared/ui/shadcn/components/tabs';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { Inbox } from 'lucide-react';
@@ -61,6 +57,7 @@ import { DismissedGaps } from './gaps';
 import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
 import { PrMark, StatusBadge } from './status-badge';
+import { TabPanel, TabStrip } from './tab-panel';
 
 type Props = {
   m: Model;
@@ -431,54 +428,54 @@ export const QueuePage = ({
       <div
         className={cn(
           PANE_LIST,
-          'gap-3',
           // A pane takes the whole page on a screen too narrow to hold both
           selected && 'max-xl:hidden'
         )}
       >
         <Tabs
+          className="gap-3"
           value={tab}
           onValueChange={(v) => {
             const next = QUEUE_TABS.find((t) => t === v);
             if (next) onTab(next);
           }}
         >
-          <div className="max-w-full overflow-x-auto">
-            <TabsList>
-              {QUEUE_TABS.map((t) => (
-                <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
-                  {QUEUE_TAB_TITLE[t]}
-                  {t === 'prs' && m.runs ? (
-                    // Against the limit as the scheduler counts it, parked PRs included, like the PR meter
-                    <span className="text-muted-foreground font-mono text-xs">
-                      {`${m.limit.used}/${m.limit.max}`}
-                    </span>
-                  ) : counts[t] ? (
-                    <span className="text-muted-foreground font-mono text-xs">
-                      {counts[t]}
-                    </span>
-                  ) : null}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
+          <TabStrip tab={tab}>
+            {QUEUE_TABS.map((t) => (
+              <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+                {QUEUE_TAB_TITLE[t]}
+                {t === 'prs' && m.runs ? (
+                  // Against the limit as the scheduler counts it, parked PRs included, like the PR meter
+                  <span className="text-muted-foreground font-mono text-xs">
+                    {`${m.limit.used}/${m.limit.max}`}
+                  </span>
+                ) : counts[t] ? (
+                  <span className="text-muted-foreground font-mono text-xs">
+                    {counts[t]}
+                  </span>
+                ) : null}
+              </TabsTrigger>
+            ))}
+          </TabStrip>
+          <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
+            {tab === 'tree' ? (
+              tree
+            ) : (
+              <TabTable
+                key={tab}
+                tab={tab}
+                m={m}
+                state={state}
+                now={now}
+                waits={waits}
+                onSelect={onSelect}
+                onPrs={onPrs}
+                onPress={onPress}
+                onSnoozedOpen={onSnoozedOpen}
+              />
+            )}
+          </TabPanel>
         </Tabs>
-        {tab === 'tree' ? (
-          tree
-        ) : (
-          <TabTable
-            key={tab}
-            tab={tab}
-            m={m}
-            state={state}
-            now={now}
-            waits={waits}
-            onSelect={onSelect}
-            onPrs={onPrs}
-            onPress={onPress}
-            onSnoozedOpen={onSnoozedOpen}
-          />
-        )}
       </div>
       {selected ? pane : null}
     </div>

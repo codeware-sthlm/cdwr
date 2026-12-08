@@ -124,6 +124,16 @@ const rowOf = (c: HTMLElement, ticket: string) =>
   c.querySelector<HTMLElement>(`tr[data-ticket="${ticket}"]`);
 
 describe('QueuePage tabs', () => {
+  it('names a tab panel from the selected tab', () => {
+    mount(desk('table'));
+    const id = screen
+      .getByRole('tab', { selected: true })
+      .getAttribute('aria-controls');
+    expect(document.getElementById(id ?? '')?.getAttribute('role')).toBe(
+      'tabpanel'
+    );
+  });
+
   it('has a tab per view, with the counts, and the current one selected', () => {
     mount(desk('table'));
     const tabs = screen.getAllByRole('tab');

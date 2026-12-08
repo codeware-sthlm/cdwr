@@ -13,12 +13,7 @@ import {
   TableHeader,
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger
-} from '@codeware/shared/ui/shadcn/components/tabs';
+import { Tabs, TabsTrigger } from '@codeware/shared/ui/shadcn/components/tabs';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { Bot } from 'lucide-react';
@@ -58,6 +53,7 @@ import {
   HealthStats
 } from './health';
 import { StatusBadge } from './status-badge';
+import { TabPanel, TabStrip } from './tab-panel';
 
 type Props = {
   m: Model;
@@ -426,17 +422,15 @@ export const AgentPage = ({
               if (next) onTab(next);
             }}
           >
-            <div className="max-w-full overflow-x-auto">
-              <TabsList>
-                {AGENT_TABS.map((t) => (
-                  <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
-                    {AGENT_TAB_TITLE[t]}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
+            <TabStrip tab={tab}>
+              {AGENT_TABS.map((t) => (
+                <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+                  {AGENT_TAB_TITLE[t]}
+                </TabsTrigger>
+              ))}
+            </TabStrip>
             {/* The selected body is the tab's panel, so its trigger's aria-controls names it */}
-            <TabsContent value={tab} className="flex min-w-0 flex-col gap-3">
+            <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
               <TabBody
                 tab={tab}
                 m={m}
@@ -445,7 +439,7 @@ export const AgentPage = ({
                 onSelect={onSelect}
                 actions={actions}
               />
-            </TabsContent>
+            </TabPanel>
           </Tabs>
         </div>
         {selected ? pane : null}

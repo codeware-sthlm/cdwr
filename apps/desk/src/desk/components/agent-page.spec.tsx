@@ -76,6 +76,16 @@ const header = (c: HTMLElement) =>
   c.querySelector<HTMLElement>('[data-agent-header]') as HTMLElement;
 
 describe('AgentPage tabs', () => {
+  it('names a tab panel from the selected tab', () => {
+    mount(desk('timers'));
+    const id = screen
+      .getByRole('tab', { selected: true })
+      .getAttribute('aria-controls');
+    expect(document.getElementById(id ?? '')?.getAttribute('role')).toBe(
+      'tabpanel'
+    );
+  });
+
   it('has a tab per view, in order, the current one selected', () => {
     mount(desk('timers'));
     const tabs = screen.getAllByRole('tab');

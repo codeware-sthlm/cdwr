@@ -20,11 +20,7 @@ import {
   TableHeader,
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger
-} from '@codeware/shared/ui/shadcn/components/tabs';
+import { Tabs, TabsTrigger } from '@codeware/shared/ui/shadcn/components/tabs';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
@@ -64,6 +60,7 @@ import {
 
 import { PANE_LIST, PANE_ROW } from './detail-pane';
 import { StatusBadge } from './status-badge';
+import { TabPanel, TabStrip } from './tab-panel';
 
 type Props = {
   state: DeskState;
@@ -544,70 +541,70 @@ export const SitesPage = ({
       <div
         className={cn(
           PANE_LIST,
-          'gap-3',
           // A pane takes the whole page on a screen too narrow to hold both
           selected && 'max-xl:hidden'
         )}
       >
         <Tabs
+          className="gap-3"
           value={tab}
           onValueChange={(v) => {
             const next = SITES_TABS.find((t) => t === v);
             if (next) onTab(next);
           }}
         >
-          <div className="max-w-full overflow-x-auto">
-            <TabsList>
-              {SITES_TABS.map((t) => (
-                <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
-                  {SITES_TAB_TITLE[t]}
-                  {counts[t] !== null ? (
-                    <span className="text-muted-foreground font-mono text-xs">
-                      {counts[t]}
-                    </span>
-                  ) : null}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-        </Tabs>
-        <Freshness tenants={tenants} motions={motions} />
-        {tenants.kind === 'ready' && tab === 'problems' ? (
-          <Problems
-            rows={problems}
-            now={now}
-            onSelect={onSelect}
-            onPress={onPress}
-          />
-        ) : (
-          <Card className="ring-border gap-0 py-0">
-            {tenants.kind === 'loading' ? (
-              <p className="text-muted-foreground px-4 py-6 text-sm">
-                Loading…
-              </p>
-            ) : tenants.kind === 'empty' ? (
-              <Nothing title="No platform data yet">
-                The NUC writes it every 10 minutes.
-              </Nothing>
-            ) : tab === 'sites' ? (
-              rows.length ? (
-                <SitesTable
-                  rows={rows}
-                  selected={state.ui.sitesKey}
-                  onSelect={onSelect}
-                />
-              ) : (
-                <Nothing title="No site is recorded yet" />
-              )
-            ) : tab === 'drift' ? (
-              <Drift rows={drift} now={now} />
-            ) : tab === 'deploys' ? (
-              <Deploys state={state} now={now} />
+          <TabStrip tab={tab}>
+            {SITES_TABS.map((t) => (
+              <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+                {SITES_TAB_TITLE[t]}
+                {counts[t] !== null ? (
+                  <span className="text-muted-foreground font-mono text-xs">
+                    {counts[t]}
+                  </span>
+                ) : null}
+              </TabsTrigger>
+            ))}
+          </TabStrip>
+          <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
+            <Freshness tenants={tenants} motions={motions} />
+            {tenants.kind === 'ready' && tab === 'problems' ? (
+              <Problems
+                rows={problems}
+                now={now}
+                onSelect={onSelect}
+                onPress={onPress}
+              />
             ) : (
-              <Previews rows={previews} />
+              <Card className="ring-border gap-0 py-0">
+                {tenants.kind === 'loading' ? (
+                  <p className="text-muted-foreground px-4 py-6 text-sm">
+                    Loading…
+                  </p>
+                ) : tenants.kind === 'empty' ? (
+                  <Nothing title="No platform data yet">
+                    The NUC writes it every 10 minutes.
+                  </Nothing>
+                ) : tab === 'sites' ? (
+                  rows.length ? (
+                    <SitesTable
+                      rows={rows}
+                      selected={state.ui.sitesKey}
+                      onSelect={onSelect}
+                    />
+                  ) : (
+                    <Nothing title="No site is recorded yet" />
+                  )
+                ) : tab === 'drift' ? (
+                  <Drift rows={drift} now={now} />
+                ) : tab === 'deploys' ? (
+                  <Deploys state={state} now={now} />
+                ) : (
+                  <Previews rows={previews} />
+                )}
+              </Card>
             )}
-          </Card>
-        )}
+          </TabPanel>
+        </Tabs>
       </div>
       {selected ? pane : null}
     </div>
