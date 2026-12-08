@@ -53,6 +53,7 @@ import {
   type AgentPr,
   type HandBack,
   type HealthCheck,
+  type HostEntry,
   type HostSessions,
   type PrActivity,
   type Problem,
@@ -63,6 +64,7 @@ import {
   handBack,
   health,
   hostHeartbeats,
+  hostList,
   hostSessions,
   problems,
   pulse,
@@ -342,6 +344,8 @@ export type Model = {
   agentPrs: AgentPr[];
   /** Live sessions per host, newest first */
   hostSessions: HostSessions[];
+  /** Every known host with its live sessions, live hosts first; an idle host has none */
+  hosts: HostEntry[];
   /** The Mac's hand-back to the NUC */
   handBack: HandBack;
   /** The newest live event; null before any */
@@ -1536,6 +1540,7 @@ export const model = (
     platformCommands: platformCommandStates(data.deskCommands ?? [], nowMs),
     agentPrs: agentPrs(data.githubEvents, prTickets, (id) => get(id).title),
     hostSessions: sessions,
+    hosts: hostList(sessions, data.sessions, host?.host ?? null),
     handBack: hand,
     pulse: pulse(data.githubEvents, data.connection),
     feed: feed(data.githubEvents, data.connection),

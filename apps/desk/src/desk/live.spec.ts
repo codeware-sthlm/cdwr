@@ -28,6 +28,7 @@ import {
   health,
   heartbeatOk,
   hostHeartbeats,
+  hostList,
   hostSessions,
   missedEvent,
   prState,
@@ -356,6 +357,65 @@ describe('hostSessions', () => {
     expect(out[0].sessions[0].ageMin).toBeCloseTo(2);
     expect(out[1].ageMin).toBeCloseTo(10);
     expect(out[1].sessions).toHaveLength(1);
+  });
+
+  it('carries each session’s ticket and run time', () => {
+    const [h] = hostSessions(
+      [
+        session({ id: 'a', ticket: 'COD-1', started_at: ago(30) }),
+        session({ id: 'b', last_seen: ago(2) }),
+        session({ id: 'c', last_seen: ago(3), started_at: 'later' }),
+        session({ id: 'd', last_seen: ago(4), started_at: ago(-5) })
+      ],
+      NOW
+    );
+    expect(h.sessions).toMatchObject([
+      { id: 'a', ticket: 'COD-1' },
+      { id: 'b', ticket: null, ranMin: null },
+      { id: 'c', ranMin: null },
+      { id: 'd', ranMin: 0 }
+    ]);
+    expect(h.sessions[0].ranMin).toBeCloseTo(30);
+  });
+});
+
+describe('hostList', () => {
+  const list = (rows: SessionRow[] | null, nuc: string | null) =>
+    hostList(hostSessions(rows, NOW), rows, nuc);
+
+  it('is empty without rows or a NUC', () => {
+    expect(list(null, null)).toEqual([]);
+    expect(list([], null)).toEqual([]);
+  });
+
+  it('lists the live hosts first, then the idle ones with no sessions', () => {
+    const out = list(
+      [
+        session({ id: 'z', host: 'zed', state: 'ended', last_seen: ago(1) }),
+        session({ id: 'm', host: 'mac', last_seen: ago(2) }),
+        session({
+          id: 'o',
+          host: 'old',
+          last_seen: ago(SESSION_HANDBACK_MIN + 10)
+        })
+      ],
+      'nuc'
+    );
+    expect(out.map((h) => [h.host, h.sessions.map((s) => s.id)])).toEqual([
+      ['mac', ['m']],
+      ['nuc', []],
+      ['old', []],
+      ['zed', []]
+    ]);
+  });
+
+  it('lists the NUC once when it has a live session', () => {
+    const out = list(
+      [session({ id: 'n', host: 'nuc', kind: 'implement' })],
+      'nuc'
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ host: 'nuc', sessions: [{ id: 'n' }] });
   });
 });
 

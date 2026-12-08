@@ -506,6 +506,33 @@ describe('model', () => {
     expect(m.activityAge).toBeNull();
     expect(m.activityDay).toBe(0);
     expect(m.suggested).toBeNull();
+    expect(m.hosts).toEqual([]);
+  });
+
+  it('lists every host the sessions name, an idle one with no sessions', () => {
+    const row = (over: Partial<SessionRow>): SessionRow => ({
+      id: 's',
+      host: 'mac',
+      kind: 'attended',
+      last_seen: new Date(NOW.getTime() - 60e3).toISOString(),
+      state: 'working',
+      detail: null,
+      ticket: 'COD-5',
+      started_at: new Date(NOW.getTime() - 30 * 60e3).toISOString(),
+      ...over
+    });
+    const state = withState((s) => {
+      s.data.sessions = [
+        row({ id: 'a' }),
+        row({ id: 'b', host: 'laptop', state: 'ended', ticket: null })
+      ];
+    });
+    const m = model(state, NOW);
+    expect(m.hosts).toMatchObject([
+      { host: 'mac', sessions: [{ id: 'a', ticket: 'COD-5' }] },
+      { host: 'laptop', sessions: [] }
+    ]);
+    expect(m.hostSessions.map((h) => h.host)).toEqual(['mac']);
   });
 
   it('answers a ticket the lists lack with a stub', () => {
