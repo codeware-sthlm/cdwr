@@ -196,6 +196,15 @@ export const EnvSchema = withEnvVars(
           'Workspace root holding node_modules, tsconfig.base.json and the component kit'
         ),
 
+      // On a showcase tenant app every email goes here instead of to its real
+      // recipients, so nothing a visitor types reaches a person
+      SHOWCASE_MAIL_SINK: z
+        .string()
+        .email()
+        .optional()
+        .default('showcase@cdwr.io')
+        .describe('Mailbox every email of a showcase tenant app is sent to'),
+
       // Site statistics are collected only when set
       UMAMI_URL: z
         .string()
