@@ -826,7 +826,7 @@ A plan approval uses the same numbered options under `**Agent: plan ready**`.
 
 Anything else Håkan has to do that is no question, gate or hand-off (label a ticket, start an
 attended session, a manual step) is a request. Never ask for it in prose: the desk can't read
-prose, and the audit flags it as `request-in-prose`. Post this, with no label change:
+prose, and the audit may flag it as `request-in-prose`. Post this, with no label change:
 
 ```md
 **Agent: request** <why, one line>
