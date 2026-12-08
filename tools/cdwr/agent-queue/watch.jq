@@ -1707,8 +1707,9 @@ def unquoted:
   | gsub("\"[^\"\\n]*\""; "")
   | gsub("“[^”\\n]*”"; "");
 
-# The prose of a comment body: unquoted, and without its code spans
-def prose: unquoted | gsub("`[^`\\n]*`"; "");
+# The prose of a comment body: unquoted, and without its code spans, opened and closed by the same
+# run of backticks
+def prose: unquoted | gsub("(?<b>`+)[^\\n]*?\\k<b>"; "");
 
 # Request gaps of one ticket, read from the tree read: a request the desk cannot read, and an ask in prose.
 # Only a plain `**Agent:**` reply or an `**Agent: note**` can ask in prose; every typed kind, a future
