@@ -120,6 +120,7 @@ const bodyOf = (call: [string, RequestInit]) =>
 
 const HEX = 'a'.repeat(64);
 const FINDING = 'stale:COD-9:0a1b2c3d';
+const GAP = 'COD-9:stale-plan';
 
 describe('sha256', () => {
   it('matches the known vector', async () => {
@@ -505,6 +506,80 @@ describe('parseCommand', () => {
   ])('refuses dismiss with %s', (_name, args) => {
     expect(parseCommand({ host: 'nuc', kind: 'dismiss', args })).toBe(
       'dismiss takes a finding id and a note of at most 200 characters'
+    );
+  });
+
+  it('accepts gap-dismiss with a gap and trims the note', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'gap-dismiss',
+        args: { gap: GAP, note: '  known  ' }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'gap-dismiss',
+      args: { gap: GAP, note: 'known' }
+    });
+  });
+
+  it.each([
+    ['no note', { gap: GAP }],
+    ['a null note', { gap: GAP, note: null }],
+    ['a blank note', { gap: GAP, note: '   ' }]
+  ])('accepts gap-dismiss with %s as a null note', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'gap-dismiss', args })).toEqual({
+      host: 'nuc',
+      kind: 'gap-dismiss',
+      args: { gap: GAP, note: null }
+    });
+  });
+
+  it('accepts a gap-dismiss note of 200 characters', () => {
+    const note = 'a'.repeat(200);
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'gap-dismiss',
+        args: { gap: GAP, note }
+      })
+    ).toMatchObject({ args: { note } });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no gap', {}],
+    ['no ticket', { gap: 'stale-plan' }],
+    ['an uppercase kind', { gap: 'COD-9:Stale' }],
+    ['a lowercase ticket', { gap: 'cod-9:stale' }],
+    ['no kind', { gap: 'COD-9:' }],
+    ['a kind too long', { gap: `COD-9:${'a'.repeat(61)}` }],
+    ['a note too long', { gap: GAP, note: 'a'.repeat(201) }],
+    ['a note with a newline', { gap: GAP, note: 'one\ntwo' }],
+    ['a note with a carriage return', { gap: GAP, note: 'one\rtwo' }],
+    ['a note that is not text', { gap: GAP, note: 5 }],
+    ['another key', { gap: GAP, ticket: 'COD-9' }]
+  ])('refuses gap-dismiss with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'gap-dismiss', args })).toBe(
+      'gap-dismiss takes a gap id and a note of at most 200 characters'
+    );
+  });
+
+  it('accepts gap-restore with a gap', () => {
+    expect(
+      parseCommand({ host: 'nuc', kind: 'gap-restore', args: { gap: GAP } })
+    ).toEqual({ host: 'nuc', kind: 'gap-restore', args: { gap: GAP } });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no gap', {}],
+    ['a bad gap', { gap: 'COD-9' }],
+    ['a gap that is not text', { gap: 9 }],
+    ['a note', { gap: GAP, note: 'x' }]
+  ])('refuses gap-restore with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'gap-restore', args })).toBe(
+      'gap-restore takes only a gap id'
     );
   });
 
@@ -1495,6 +1570,95 @@ describe('createHandler', () => {
       p_note: null
     });
   });
+
+  it('dismisses a gap through desk_gap_dismiss without reading the host, and logs activity', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'gap-dismiss',
+        args: { gap: GAP, note: ' known ' }
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+    expect(
+      fetch.mock.calls.map(
+        ([url, init]) =>
+          `${init.method} ${url.slice(BASE.length + 1).split('?')[0]}`
+      )
+    ).toEqual(['POST rpc/desk_gap_dismiss', 'POST activity']);
+    expect(callsTo(fetch, 'queue_state')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_gap_dismiss')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_gap: GAP,
+      p_note: 'known'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toEqual({
+      event_id: 'desk:7',
+      at: AT,
+      ticket: 'COD-9',
+      actor: 'human',
+      change: `dismissed gap ${GAP} from the desk (mac)`,
+      host: 'nuc'
+    });
+  });
+
+  it('passes a null note to desk_gap_dismiss when there is none', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    await handle(
+      post({ host: 'nuc', kind: 'gap-dismiss', args: { gap: GAP } })
+    );
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_gap_dismiss')[0])).toMatchObject({
+      p_note: null
+    });
+  });
+
+  it('restores a gap through desk_gap_restore without reading the host, and logs activity', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(
+      post({ host: 'nuc', kind: 'gap-restore', args: { gap: GAP } })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+    expect(
+      fetch.mock.calls.map(
+        ([url, init]) =>
+          `${init.method} ${url.slice(BASE.length + 1).split('?')[0]}`
+      )
+    ).toEqual(['POST rpc/desk_gap_restore', 'POST activity']);
+    expect(callsTo(fetch, 'queue_state')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_gap_restore')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_gap: GAP
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      ticket: 'COD-9',
+      change: `restored gap ${GAP} from the desk (mac)`
+    });
+  });
+
+  it.each(['gap-dismiss', 'gap-restore'])(
+    'answers a %s the function refused, with its note',
+    async (kind) => {
+      const { handle, fetch } = await setup({
+        rpc: [{ id: 7, status: 'refused', note: 'no such gap' }]
+      });
+      const res = await handle(post({ host: 'nuc', kind, args: { gap: GAP } }));
+      expect(await res.json()).toEqual({
+        id: 7,
+        status: 'refused',
+        note: 'no such gap'
+      });
+      expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+        change: `${kind} refused from the desk (mac): no such gap`
+      });
+    }
+  );
 
   it('answers 500 when desk_snooze fails, with no activity', async () => {
     const { handle, fetch } = await setup({ rpc: 500 });

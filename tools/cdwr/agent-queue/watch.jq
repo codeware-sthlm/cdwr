@@ -1873,7 +1873,8 @@ def tree($now; $watch; $gaps; $order; $wide):
           waiting: ($p == null and ($r | is_open and agent_label != null)),
           pr: (($watch // {})[$c.identifier].pr // null),
           blockers: ($r | [ open_blockers[] | .identifier // "unknown" ]),
-          gaps: [ $gaps[] | select(.ticket == $c.identifier) | { kind, candidate: (.candidate // false) } ] };
+          gaps: [ $gaps[] | select(.ticket == $c.identifier) | { kind, candidate: (.candidate // false) }
+                 + (if .dismissed != null then { dismissed: true } else {} end) ] };
     # The lowest of a list of positions, else a number past every real one
     def low: [ .[] | select(. != null) ] | (min // 1000000);
     # queue_order, a node read in part (a parent's stub) counting as no priority and the newest

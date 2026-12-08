@@ -31,6 +31,7 @@ import {
   RUN_FALLBACK_SECONDS,
   RUN_INTERVAL_SECONDS,
   byFile,
+  dismissedGaps,
   filesDrift,
   formatBlocked,
   formatDeployHold,
@@ -374,7 +375,10 @@ export default defineCommand({
     ctx.ui.table(['', 'check', 'detail'], shown);
     if (typeof report.queueView === 'object' && report.queueView !== null) {
       const gaps = formatGaps(report.queueView);
-      if (gaps.length > 0) ctx.ui.note(gaps, `Gaps (${gaps.length})`);
+      const dismissed = dismissedGaps(report.queueView);
+      const shownGaps =
+        dismissed > 0 ? [...gaps, `(${dismissed} dismissed)`] : gaps;
+      if (shownGaps.length > 0) ctx.ui.note(shownGaps, `Gaps (${gaps.length})`);
       const requests = formatRequests(report.queueView);
       if (requests.length > 0)
         ctx.ui.note(requests, `Requests (${requests.length})`);

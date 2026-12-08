@@ -6963,6 +6963,160 @@ describe('run.sh audit', () => {
       expect(r.notices).toEqual([]);
       expect(r.seen).toEqual(seen);
     });
+
+    const dismissed = (n: number) => ({
+      ...gap(n),
+      dismissed: { at: ago(60), actor: 'mac', note: 'known' }
+    });
+
+    it('tells nothing for a dismissed gap that is due, and records it told', () => {
+      const r = run([dismissed(1), gap(2)], {
+        [A]: stood(3600),
+        [B]: stood(901)
+      });
+      expect(r.notices).toEqual([
+        'action|Gap: COD-2 is Done but still agent:ready. Remove the label'
+      ]);
+      expect(r.seen?.[A]?.told).toBe(true);
+    });
+
+    it('keeps the first time of a dismissed gap, and records a new one as told', () => {
+      const first = ago(3600);
+      const r = run([dismissed(1), dismissed(2)], {
+        [A]: { first, told: false }
+      });
+      expect(r.notices).toEqual([]);
+      expect(r.seen?.[A]).toEqual({ first, told: true });
+      expect(r.seen?.[B]?.told).toBe(true);
+    });
+  });
+
+  describe('gap_dismissed', () => {
+    requireTools('zsh', 'jq');
+    let home: string;
+    beforeEach(() => {
+      home = mkdtempSync(join(tmpdir(), 'gap-dismissed-'));
+    });
+    afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+    const entry = (n: number) => ({
+      id: `COD-${n}:label-on-closed`,
+      ticket: `COD-${n}`,
+      kind: 'label-on-closed'
+    });
+    const row = (n: number, note: string | null = null) => ({
+      gap_id: `COD-${n}:label-on-closed`,
+      at: '2026-12-08T10:00:00Z',
+      actor: 'mac',
+      note
+    });
+    const read = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8')
+        : null;
+
+    // supabase_select_checked answers the rows or a failed read; supabase_delete records its arguments
+    const run = (audit: unknown[], rows: unknown[] | 'fail' | 'not-rows') => {
+      const file = join(home, 'audit.json');
+      writeFileSync(file, JSON.stringify(audit));
+      const select =
+        rows === 'fail'
+          ? 'return 1'
+          : rows === 'not-rows'
+            ? `print -r -- '{"message":"nope"}'`
+            : `print -r -- '${JSON.stringify(rows)}'`;
+      const script = [
+        'set -uo pipefail',
+        `supabase_select_checked() { print -r -- "$1 $2" >> "${home}/selects"; ${select}; }`,
+        `supabase_delete() { print -r -- "$1 $2" >> "${home}/deletes"; }`,
+        fn('gap_dismissed'),
+        `gap_dismissed "${file}"`
+      ].join('\n');
+      const res = spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+      expect(res.status).toBe(0);
+      return {
+        audit: JSON.parse(read('audit.json') ?? 'null') as Record<
+          string,
+          unknown
+        >[],
+        selects: (read('selects') ?? '').split('\n').filter(Boolean),
+        deletes: (read('deletes') ?? '').split('\n').filter(Boolean)
+      };
+    };
+
+    it('marks the entries whose gap is dismissed, with at, actor and note', () => {
+      const r = run([entry(1), entry(2)], [row(1, 'known')]);
+      expect(r.selects).toEqual(['gap_dismissals select=gap_id,at,actor,note']);
+      expect(r.audit[0]).toEqual({
+        ...entry(1),
+        dismissed: { at: '2026-12-08T10:00:00Z', actor: 'mac', note: 'known' }
+      });
+      expect(r.audit[1]).toEqual(entry(2));
+      expect(r.deletes).toEqual([]);
+    });
+
+    it('keeps a null note as null', () => {
+      const r = run([entry(1)], [row(1)]);
+      expect(r.audit[0]?.['dismissed']).toEqual({
+        at: '2026-12-08T10:00:00Z',
+        actor: 'mac',
+        note: null
+      });
+    });
+
+    it('deletes only the rows whose gap left the audit', () => {
+      const r = run([entry(1)], [row(1), row(2), row(3)]);
+      expect(r.audit[0]).toHaveProperty('dismissed');
+      expect(r.deletes).toEqual([
+        'gap_dismissals gap_id=in.(%22COD-2%3Alabel-on-closed%22,%22COD-3%3Alabel-on-closed%22)'
+      ]);
+    });
+
+    it('deletes every row of an empty audit', () => {
+      const r = run([], [row(1)]);
+      expect(r.audit).toEqual([]);
+      expect(r.deletes).toEqual([
+        'gap_dismissals gap_id=in.(%22COD-1%3Alabel-on-closed%22)'
+      ]);
+    });
+
+    it('does not delete when every row still has its gap', () => {
+      const r = run([entry(1), entry(2)], [row(1), row(2)]);
+      expect(r.deletes).toEqual([]);
+    });
+
+    it('does not delete with no rows, and leaves the audit as it was', () => {
+      const r = run([entry(1)], []);
+      expect(r.deletes).toEqual([]);
+      expect(r.audit).toEqual([entry(1)]);
+    });
+
+    it.each([
+      ['a failed read', 'fail'],
+      ['an answer that is not rows', 'not-rows']
+    ] as const)(
+      'leaves the file alone and deletes nothing on %s',
+      (_name, rows) => {
+        const r = run([entry(1)], rows);
+        expect(r.audit).toEqual([entry(1)]);
+        expect(r.deletes).toEqual([]);
+      }
+    );
+  });
+
+  it('marks the dismissals between the audit and the tree', () => {
+    const audit = SCRIPT.indexOf(
+      'audit($now; $watch; $launch; $runnable; $wide[0])'
+    );
+    const marks = SCRIPT.indexOf('gap_dismissed "$ax.audit"');
+    const tree = SCRIPT.indexOf(
+      'tree($now; $watch; $gaps[0]; $order; $wide[0])'
+    );
+    expect(audit).toBeGreaterThan(-1);
+    expect(marks).toBeGreaterThan(audit);
+    expect(tree).toBeGreaterThan(marks);
+    // A carried audit never reaches it: the call sits in the chain after the fresh audit
+    expect(SCRIPT).toContain('{ gap_dismissed "$ax.audit"; true; } &&');
   });
 });
 

@@ -15,6 +15,7 @@ import {
   attendedLinearServer,
   attendedLinearServerCurrent,
   devlogSettings,
+  dismissedGaps,
   domainTarget,
   drift,
   envCopiesFor,
@@ -1364,6 +1365,50 @@ describe('audit and tree in the queue view', () => {
         audit: [{ ...gap, id: 'COD-6:untouched', candidate: true }, gap]
       })
     ).toHaveLength(1);
+  });
+
+  describe('dismissed gaps', () => {
+    const dismissed = {
+      ...gap,
+      id: 'COD-6:label-on-closed',
+      ticket: 'COD-6',
+      dismissed: { at: '2026-12-08T10:00:00Z', actor: 'mac', note: 'known' }
+    };
+
+    it('reads the dismissal and a null note', () => {
+      const withNull = {
+        ...dismissed,
+        dismissed: { at: '2026-12-08T10:00:00Z', actor: 'mac', note: null }
+      };
+      const view = parseQueueView(
+        JSON.stringify({ ...EMPTY_VIEW, audit: [dismissed, withNull, gap] })
+      );
+      expect(view?.audit).toEqual([dismissed, withNull, gap]);
+    });
+
+    it('leaves dismissed gaps out of the Gaps lines', () => {
+      expect(formatGaps({ ...EMPTY_VIEW, audit: [dismissed, gap] })).toEqual([
+        'COD-5 label-on-closed: COD-5 is Done but still agent:ready. Remove the label'
+      ]);
+      expect(formatGaps({ ...EMPTY_VIEW, audit: [dismissed] })).toEqual([]);
+    });
+
+    it('counts the dismissed gaps, candidates left out', () => {
+      const candidate = {
+        ...dismissed,
+        id: 'COD-7:untouched',
+        ticket: 'COD-7',
+        candidate: true
+      };
+      expect(
+        dismissedGaps({
+          ...EMPTY_VIEW,
+          audit: [dismissed, candidate, gap, { ...dismissed, id: 'COD-8:x' }]
+        })
+      ).toBe(2);
+      expect(dismissedGaps({ ...EMPTY_VIEW, audit: [gap] })).toBe(0);
+      expect(dismissedGaps(EMPTY_VIEW)).toBe(0);
+    });
   });
 });
 

@@ -1256,7 +1256,15 @@ const gapSchema = z.object({
   fix: z.string(),
   /** A candidate rule's gap: input for the review, no notice, not counted */
   candidate: z.boolean().optional(),
-  rows: z.array(z.string()).optional()
+  rows: z.array(z.string()).optional(),
+  /** Dismissed from the desk while the gap stands: no notice, not counted */
+  dismissed: z
+    .object({
+      at: z.string().nullish(),
+      actor: z.string().nullish(),
+      note: z.string().nullish()
+    })
+    .nullish()
 });
 
 const treeLeafSchema = z.object({
@@ -1534,11 +1542,18 @@ export const formatRenovate = (view: QueueView): string =>
     )
     .join('; ') || 'nothing';
 
-/** One line per gap of the audit, for the Gaps section of `status`; candidates are left out */
+/**
+ * One line per gap of the audit, for the Gaps section of `status`; candidates and gaps dismissed
+ * from the desk are left out
+ */
 export const formatGaps = (view: QueueView): string[] =>
   view.audit
-    .filter((g) => g.candidate !== true)
+    .filter((g) => g.candidate !== true && !g.dismissed)
     .map((g) => `${g.ticket} ${g.kind}: ${g.what}. ${g.fix}`);
+
+/** How many of the audit's gaps were dismissed from the desk, candidates left out */
+export const dismissedGaps = (view: QueueView): number =>
+  view.audit.filter((g) => g.candidate !== true && !!g.dismissed).length;
 
 /** One line per open request item, for the Requests section of `status` */
 export const formatRequests = (view: QueueView): string[] =>
