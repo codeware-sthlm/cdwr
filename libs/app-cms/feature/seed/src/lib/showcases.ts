@@ -1,6 +1,6 @@
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 
-import { salongen } from './showcases/salongen';
+import { salon } from './showcases/salon';
 import { buildStarterDefinition } from './starters/build-starter-definition';
 import type {
   StarterAnswers,
@@ -69,13 +69,13 @@ export const SHOWCASES = [
     purpose: 'A small travel company with tours, signups and a waiting list'
   },
   {
-    slug: 'salongen',
-    domain: 'salongen.cdwr.io',
+    slug: 'salon',
+    domain: 'salon.cdwr.io',
     // Built on each read, so its post dates are relative to the apply
     get definition() {
-      return salongen();
+      return salon();
     },
-    demoUser: { email: 'demo@salongen.cdwr.io', name: 'Demo' },
+    demoUser: { email: 'demo@salon.cdwr.io', name: 'Demo' },
     purpose: 'A local service company with services, news and a contact form'
   },
   {

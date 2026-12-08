@@ -7,11 +7,12 @@ import type {
 import { buildStarterDefinition } from '../starters/build-starter-definition';
 import type { StarterPrivacyFacts } from '../starters/starter-types';
 
-import { salongenHeroIllustration, salongenIconSvg } from './salongen-art';
+import { salonHeroIllustration, salonIconSvg } from './salon-art';
 
 /**
- * `salongen.cdwr.io`: a hair salon in a Swedish town, as a customer would
- * finish the `business` starter in its first month.
+ * `salon.cdwr.io`: a hair salon in a Swedish town, as a customer would
+ * finish the `business` starter in its first month. In English, like the
+ * cdwr.io that presents it.
  *
  * **From the starter, on purpose.** The definition starts from what a new
  * customer gets and replaces what they would: every page, the form, the
@@ -23,7 +24,7 @@ import { salongenHeroIllustration, salongenIconSvg } from './salongen-art';
  * every address on the site is the showcase inbox, never a real salon.
  *
  * **No photographs.** The bundled stock images do not fit a salon, so the
- * site is drawn (`salongen-art.ts`) until photos are licensed.
+ * site is drawn (`salon-art.ts`) until photos are licensed.
  *
  * **Relative post dates.** A function of the time it is built, so each read
  * of the registry entry dates the posts some days before that moment and a
@@ -31,12 +32,12 @@ import { salongenHeroIllustration, salongenIconSvg } from './salongen-art';
  * when it is created and never compared after.
  */
 
-const APP_NAME = 'Salongen';
+const APP_NAME = 'The Salon';
 // A mailbox someone reads: the salon is fictional, its visitors are not
 const EMAIL = 'showcase@cdwr.io';
 // The 070-1740 6xx series is reserved for fiction by PTS
-const PHONE = '070-174 06 52';
-const ADDRESS = 'Storgatan 14, 641 30 Ekeby';
+const PHONE = '+46 70-174 06 52';
+const ADDRESS = 'Storgatan 14, 641 30 Ekeby, Sweden';
 
 // What the cms does for every tenant it serves, as for kajstroberg.se: form
 // mail through SendGrid and error reports to Sentry in the EU. Statistics
@@ -57,7 +58,7 @@ const starter = buildStarterDefinition({
   theme: 'lingon',
   appName: APP_NAME,
   email: EMAIL,
-  locale: 'sv',
+  locale: 'en',
   pages: ['about', 'news', 'contact', 'privacy'],
   privacy: privacyFacts
 });
@@ -73,14 +74,14 @@ const pageLink = (lookupSlug: string): NavigationItemDefinition => ({
 const bookAction = {
   link: {
     type: 'custom' as const,
-    url: '/kontakt',
-    label: 'Boka tid',
+    url: '/contact',
+    label: 'Book a time',
     newTab: false
   },
   emphasis: 'primary' as const
 };
 
-const privacy = renderLegalTemplate('privacy', 'sv', {
+const privacy = renderLegalTemplate('privacy', 'en', {
   ...privacyFacts,
   published: true,
   forms: true,
@@ -89,15 +90,15 @@ const privacy = renderLegalTemplate('privacy', 'sv', {
   themeSwitch: false
 });
 
-export const salongen = (now: Date = new Date()): SiteDefinition => ({
+export const salon = (now: Date = new Date()): SiteDefinition => ({
   ...starter,
-  name: 'showcase:salongen',
-  description: 'Frisörsalong i Ekeby: klippning, färg och skäggvård',
+  name: 'showcase:salon',
+  description: 'A hair salon in Ekeby: cuts, colour and beard care',
 
   customThemes: [
     {
-      name: 'Salongen',
-      slug: 'salongen',
+      name: 'Salon',
+      slug: 'salon',
       // Warm terracotta on stone, with a serif heading that reads as a salon
       // rather than an app
       recipe: {
@@ -118,7 +119,7 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
   reusableContent: [
     {
       // A reusable entry takes no testimonial block, so the quotes are text
-      title: 'Omdömen',
+      title: 'Testimonials',
       layout: [
         {
           blockType: 'content',
@@ -126,27 +127,27 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
           columns: [
             {
               size: 'full',
-              richText: { markdown: '## Det säger våra kunder' }
+              richText: { markdown: '## What our customers say' }
             },
             {
               size: 'one-third',
               richText: {
                 markdown:
-                  '> Första gången på länge som jag gick därifrån med exakt den frisyr jag bad om.\n\n**Maria**, kund sedan 2021'
+                  '> The first time in ages I walked out with exactly the cut I asked for.\n\n**Maria**, a customer since 2021'
               }
             },
             {
               size: 'one-third',
               richText: {
                 markdown:
-                  '> Lugnt, varmt och inga konstigheter. Leo tar sig tid att lyssna innan saxen kommer fram.\n\n**Johan**, kund sedan 2019'
+                  '> Calm, warm and no fuss. Leo takes the time to listen before the scissors come out.\n\n**Johan**, a customer since 2019'
               }
             },
             {
               size: 'one-third',
               richText: {
                 markdown:
-                  '> Jag har färgat håret här i fem år och har aldrig ångrat mig en enda gång.\n\n**Aisha**, kund sedan 2020'
+                  '> I have had my hair coloured here for five years and never once regretted it.\n\n**Aisha**, a customer since 2020'
               }
             }
           ]
@@ -157,68 +158,68 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
 
   forms: [
     {
-      title: 'Kontakt',
+      title: 'Contact',
       fields: [
         {
           blockType: 'text',
           name: 'name',
-          label: 'Namn',
+          label: 'Name',
           required: true,
           width: 6
         },
         {
           blockType: 'email',
           name: 'email',
-          label: 'E-post',
+          label: 'Email',
           required: true,
           width: 3
         },
         {
           blockType: 'text',
           name: 'phone',
-          label: 'Telefon',
+          label: 'Phone',
           width: 3
         },
         {
           blockType: 'textarea',
           name: 'message',
-          label: 'Meddelande',
-          placeholder: 'Vilken behandling, och vilka dagar passar dig?',
+          label: 'Message',
+          placeholder: 'Which treatment, and which days suit you?',
           required: true,
           width: 6
         }
       ],
-      submitLabel: 'Skicka',
+      submitLabel: 'Send',
       confirmation:
-        'Tack! Vi ringer eller mejlar inom en arbetsdag och bekräftar en tid.',
-      subject: 'Bokningsförfrågan från {{email}}',
+        'Thank you! We will call or email within one working day to confirm a time.',
+      subject: 'Booking request from {{email}}',
       emailTo: EMAIL
     }
   ],
 
   pages: [
     {
-      name: 'Hem',
-      slug: 'hem',
+      name: 'Home',
+      slug: 'home',
       meta: {
-        title: 'Salongen i Ekeby: klippning, färg och skäggvård',
+        title: 'The Salon in Ekeby: cuts, colour and beard care',
         description:
-          'Frisörsalong mitt i Ekeby. Klippning, färg och skäggvård för alla åldrar, med tid för samtalet först.'
+          'A hair salon in the middle of Ekeby. Cuts, colour and beard care for all ages, with time for a chat first.'
       },
       layout: [
         {
           blockType: 'hero',
-          badge: 'Frisör i Ekeby sedan 2012',
-          heading: 'Klippt för hur du lever',
-          lede: 'Klippning, färg och skäggvård mitt i Ekeby. Vi börjar alltid med att lyssna, och du går härifrån med en frisyr du klarar själv hemma.',
-          illustration: salongenHeroIllustration,
+          badge: 'Hairdressers in Ekeby since 2012',
+          heading: 'Cut for the way you live',
+          lede: 'Cuts, colour and beard care in the middle of Ekeby. We always start by listening, and you leave with a style you can manage at home.',
+          illustration: salonHeroIllustration,
           actions: [
             bookAction,
             {
               link: {
                 type: 'custom',
-                url: '/priser',
-                label: 'Se priser',
+                url: '/prices',
+                label: 'See prices',
                 newTab: false
               },
               emphasis: 'secondary'
@@ -227,142 +228,141 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
         },
         {
           blockType: 'feature-cards',
-          eyebrow: 'Tjänster',
+          eyebrow: 'Services',
           band: 'subtle',
-          heading: 'Det vi gör bäst',
+          heading: 'What we do best',
           intro:
-            'Allt utförs av utbildade frisörer, med produkter vi själva använder.',
+            'Everything is done by trained hairdressers, with products we use ourselves.',
           columns: '3',
           items: [
             {
               brand: { icon: 'ScissorsIcon' },
-              title: 'Klippning',
+              title: 'Cuts',
               description:
-                'Dam, herr och barn. Tvätt, klippning och styling, och tips om hur du håller formen.'
+                'Women, men and children. Wash, cut and style, and tips on keeping the shape.'
             },
             {
               brand: { icon: 'SwatchIcon' },
-              title: 'Färg och slingor',
+              title: 'Colour and highlights',
               description:
-                'Helfärg, slingor och toning. Vi gör ett hårtest först, så du vet vad du får.'
+                'Full colour, highlights and toning. We do a strand test first, so you know what you get.'
             },
             {
               brand: { icon: 'SparklesIcon' },
-              title: 'Skägg och fest',
+              title: 'Beards and occasions',
               description:
-                'Skäggtrimning med varm handduk, och uppsättningar till bröllop och fest.'
+                'Beard trims with a hot towel, and updos for weddings and parties.'
             }
           ]
         },
         {
           blockType: 'callout',
           showMark: false,
-          heading: 'Öppettider',
-          body: 'Måndag till fredag 9–18, torsdagar till 20. Lördag 10–15. Söndag stängt. Drop-in när stolen är ledig, annars bokar du via formuläret eller på telefon.',
+          heading: 'Opening hours',
+          body: 'Monday to Friday 9–18, Thursdays until 20. Saturday 10–15. Closed on Sundays. Drop in when a chair is free, or book through the form or by phone.',
           showLink: true,
           link: {
             type: 'custom',
-            url: '/kontakt',
-            label: 'Boka tid',
+            url: '/contact',
+            label: 'Book a time',
             newTab: false
           }
         },
         {
           blockType: 'reusable-content',
-          reusableContent: { lookupTitle: 'Omdömen' }
+          reusableContent: { lookupTitle: 'Testimonials' }
         }
       ]
     },
     {
-      name: 'Tjänster',
-      slug: 'tjanster',
+      name: 'Services',
+      slug: 'services',
       meta: {
-        title: 'Tjänster',
-        description:
-          'Klippning, färg, skäggvård och uppsättningar hos Salongen i Ekeby.'
+        title: 'Services',
+        description: 'Cuts, colour, beard care and updos at The Salon in Ekeby.'
       },
       layout: [
         {
           blockType: 'hero',
-          heading: 'Tjänster',
-          lede: 'Varje besök börjar med ett samtal om vad du vill ha och hur du lever med håret till vardags.'
+          heading: 'Services',
+          lede: 'Every visit starts with a chat about what you want and how you live with your hair day to day.'
         },
         {
           blockType: 'feature-section',
-          eyebrow: 'Klippning',
-          heading: 'En frisyr som håller till nästa gång',
+          eyebrow: 'Cuts',
+          heading: 'A cut that lasts until next time',
           intro:
-            'Vi klipper efter hårets fall och hur du sköter det hemma, inte efter dagens trend.',
+            'We cut for the way your hair falls and how you look after it at home, not for the trend of the day.',
           subFeatures: [
             {
-              title: 'Dam och herr',
-              body: 'Tvätt, klippning och styling. Ungefär 45 minuter.'
+              title: 'Women and men',
+              body: 'Wash, cut and style. About 45 minutes.'
             },
             {
-              title: 'Barn upp till 12 år',
-              body: 'Utan brådska, och gärna med en förälder i stolen bredvid.'
+              title: 'Children up to 12',
+              body: 'No rush, and a parent is welcome in the chair next to them.'
             },
             {
-              title: 'Lugg och kontur',
-              body: 'En snabb putsning mellan klippningarna, utan att boka.'
+              title: 'Fringe and neckline',
+              body: 'A quick tidy-up between cuts, no booking needed.'
             }
           ]
         },
         {
           blockType: 'feature-section',
           band: 'subtle',
-          eyebrow: 'Färg',
-          heading: 'Färg som passar dig',
+          eyebrow: 'Colour',
+          heading: 'Colour that suits you',
           intro:
-            'Vi gör ett hårtest och ett allergitest två dygn före första färgningen.',
+            'We do a strand test and an allergy test two days before your first colour.',
           subFeatures: [
             {
-              title: 'Helfärg',
-              body: 'En jämn ton från rot till topp, eller samma färg som förra gången.'
+              title: 'Full colour',
+              body: 'An even tone from root to tip, or the same colour as last time.'
             },
             {
-              title: 'Slingor och balayage',
-              body: 'Ljusare partier som växer ut mjukt.'
+              title: 'Highlights and balayage',
+              body: 'Lighter sections that grow out softly.'
             },
             {
               title: 'Toning',
-              body: 'Fräschar upp en färg som har bleknat, på en halvtimme.'
+              body: 'Freshens up a colour that has faded, in half an hour.'
             }
           ]
         },
         {
           blockType: 'feature-section',
-          eyebrow: 'Skägg och fest',
-          heading: 'För vardag och stora dagar',
+          eyebrow: 'Beards and occasions',
+          heading: 'For everyday and the big days',
           subFeatures: [
             {
-              title: 'Skäggvård',
-              body: 'Trimning, kontur och varm handduk.'
+              title: 'Beard care',
+              body: 'Trim, shape and a hot towel.'
             },
             {
-              title: 'Uppsättning',
-              body: 'Till bröllop, student och fest. Provuppsättning ingår.'
+              title: 'Updos',
+              body: 'For weddings, graduations and parties. A trial updo is included.'
             }
           ]
         },
         {
           blockType: 'reusable-content',
-          reusableContent: { lookupTitle: 'Omdömen' }
+          reusableContent: { lookupTitle: 'Testimonials' }
         }
       ]
     },
     {
-      name: 'Priser',
-      slug: 'priser',
+      name: 'Prices',
+      slug: 'prices',
       meta: {
-        title: 'Priser',
-        description: 'Priser för klippning, färg och skäggvård hos Salongen.'
+        title: 'Prices',
+        description: 'Prices for cuts, colour and beard care at The Salon.'
       },
       layout: [
         {
           blockType: 'hero',
-          heading: 'Priser',
-          lede: 'Alla priser är inklusive moms. Pensionärer och studenter får 10 % rabatt på klippning måndag till onsdag.'
+          heading: 'Prices',
+          lede: 'All prices include VAT. Pensioners and students get 10% off cuts Monday to Wednesday.'
         },
         {
           blockType: 'content',
@@ -371,14 +371,14 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
               size: 'half',
               richText: {
                 markdown:
-                  '## Klippning\n\n- Klippning dam, 650 kr\n- Klippning herr, 495 kr\n- Klippning barn upp till 12 år, 350 kr\n- Lugg och kontur, 150 kr\n\n## Skägg och fest\n\n- Skäggtrimning, 295 kr\n- Klippning och skägg, 695 kr\n- Uppsättning med provuppsättning, från 1 250 kr'
+                  "## Cuts\n\n- Women's cut, SEK 650\n- Men's cut, SEK 495\n- Children up to 12, SEK 350\n- Fringe and neckline, SEK 150\n\n## Beards and occasions\n\n- Beard trim, SEK 295\n- Cut and beard, SEK 695\n- Updo with a trial, from SEK 1,250"
               }
             },
             {
               size: 'half',
               richText: {
                 markdown:
-                  '## Färg\n\n- Helfärg kort hår, 1 150 kr\n- Helfärg långt hår, 1 450 kr\n- Slingor, från 1 350 kr\n- Balayage, från 1 950 kr\n- Toning, 495 kr\n\nFärg inkluderar tvätt och styling. Klippning samtidigt, 350 kr.'
+                  '## Colour\n\n- Full colour, short hair, SEK 1,150\n- Full colour, long hair, SEK 1,450\n- Highlights, from SEK 1,350\n- Balayage, from SEK 1,950\n- Toning, SEK 495\n\nColour includes wash and style. A cut at the same visit, SEK 350.'
               }
             }
           ]
@@ -387,24 +387,24 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
           blockType: 'callout',
           band: 'subtle',
           showMark: false,
-          heading: 'Avbokning',
-          body: 'Avboka senast 24 timmar före din tid. Annars debiterar vi halva priset.',
+          heading: 'Cancellations',
+          body: 'Cancel at least 24 hours before your appointment. Otherwise we charge half the price.',
           showLink: false
         }
       ]
     },
     {
-      name: 'Om oss',
-      slug: 'om-oss',
+      name: 'About',
+      slug: 'about',
       meta: {
-        title: 'Om oss',
-        description: 'Salongen drivs av Leo, Sanna och Nora sedan 2012.'
+        title: 'About us',
+        description: 'The Salon has been run by Leo, Sanna and Nora since 2012.'
       },
       layout: [
         {
           blockType: 'hero',
-          heading: 'Om oss',
-          lede: 'Salongen öppnade på Storgatan 2012, i en gammal skomakarverkstad med högt i tak och stora fönster mot torget.'
+          heading: 'About us',
+          lede: "The Salon opened on Storgatan in 2012, in an old shoemaker's workshop with high ceilings and big windows onto the square."
         },
         {
           blockType: 'content',
@@ -413,84 +413,84 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
               size: 'two-thirds',
               richText: {
                 markdown:
-                  'Vi är tre frisörer som tycker att ett besök hos frisören ska vara en stund att se fram emot. Därför bokar vi aldrig tätare än att det finns tid för samtalet, och därför har kaffet alltid hunnit bli klart.\n\nVi använder färre produkter än de flesta, och bara sådana vi själva skulle köpa.'
+                  'We are three hairdressers who think a visit to the hairdresser should be something to look forward to. That is why we never book so tightly that there is no time to talk, and why the coffee is always ready.\n\nWe use fewer products than most, and only ones we would buy ourselves.'
               }
             }
           ]
         },
         {
           blockType: 'feature-cards',
-          eyebrow: 'Teamet',
-          heading: 'Vi som jobbar här',
+          eyebrow: 'The team',
+          heading: 'Who works here',
           columns: '3',
           items: [
             {
               brand: { icon: 'UserIcon' },
               title: 'Leo Berg',
               description:
-                'Grundade Salongen 2012. Klipper helst korta frisyrer och skägg.'
+                'Founded The Salon in 2012. Prefers short cuts and beards.'
             },
             {
               brand: { icon: 'UserIcon' },
               title: 'Sanna Lindqvist',
               description:
-                'Färgansvarig. Gör balayage och slingor, och alla allergitester.'
+                'Head of colour. Does balayage and highlights, and every allergy test.'
             },
             {
               brand: { icon: 'UserIcon' },
               title: 'Nora Hassan',
               description:
-                'Klipper barn och gör uppsättningar till bröllop och student.'
+                "Cuts children's hair and does updos for weddings and graduations."
             }
           ]
         }
       ]
     },
     {
-      name: 'Nyheter',
-      slug: 'nyheter',
+      name: 'News',
+      slug: 'news',
       meta: {
-        title: 'Nyheter',
-        description: 'Nytt från Salongen i Ekeby.'
+        title: 'News',
+        description: 'The latest from The Salon in Ekeby.'
       },
       layout: [
         {
           blockType: 'hero',
-          heading: 'Nyheter',
-          lede: 'Nya tider, nya tjänster och annat som händer på Storgatan.'
+          heading: 'News',
+          lede: 'New hours, new services and whatever else is happening on Storgatan.'
         },
         { blockType: 'posts', limit: 6 }
       ]
     },
     {
-      name: 'Kontakt',
-      slug: 'kontakt',
+      name: 'Contact',
+      slug: 'contact',
       meta: {
-        title: 'Kontakt och bokning',
-        description: 'Boka tid hos Salongen i Ekeby, på telefon eller här.'
+        title: 'Contact and booking',
+        description: 'Book a time at The Salon in Ekeby, by phone or here.'
       },
       layout: [
         {
           blockType: 'form',
-          form: { lookupTitle: 'Kontakt' },
+          form: { lookupTitle: 'Contact' },
           enableIntro: true,
           introContent: {
-            markdown: `## Boka tid\n\nSkriv vad du vill göra och vilka dagar som passar, så hör vi av oss inom en arbetsdag. Bråttom? Ring ${PHONE}.`
+            markdown: `## Book a time\n\nTell us what you would like done and which days suit you, and we will get back to you within one working day. In a hurry? Call ${PHONE}.`
           }
         },
         {
           blockType: 'callout',
           band: 'subtle',
           showMark: false,
-          heading: 'Hitta hit',
-          body: `${ADDRESS}. Mitt emot torget, med parkering på baksidan och busshållplats utanför.`,
+          heading: 'Finding us',
+          body: `${ADDRESS}. Across from the square, with parking at the back and a bus stop outside.`,
           showLink: false
         }
       ]
     },
     {
       name: privacy.title,
-      slug: 'integritet',
+      slug: 'privacy',
       layout: [
         {
           blockType: 'content',
@@ -502,42 +502,42 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
 
   posts: [
     {
-      title: 'Nu har vi öppet till 20 på torsdagar',
-      slug: 'torsdagar-till-20',
+      title: 'We are now open until 20 on Thursdays',
+      slug: 'thursdays-until-20',
       createdAt: daysAgo(now, 9),
       content:
-        'Många av er har frågat efter tider efter jobbet, så från och med nu har vi öppet till 20 varje torsdag.\n\nKvällstiderna går att boka som vanliga tider, via formuläret eller på telefon.\n'
+        'Many of you have asked for appointments after work, so from now on we are open until 20 every Thursday.\n\nEvening appointments are booked like any other, through the form or by phone.\n'
     },
     {
-      title: 'Nora är tillbaka från föräldraledigheten',
-      slug: 'nora-ar-tillbaka',
+      title: 'Nora is back from parental leave',
+      slug: 'nora-is-back',
       createdAt: daysAgo(now, 38),
       content:
-        'Efter ett år hemma är Nora tillbaka i salongen. Hon tar som förut hand om barnklippningarna, och bokar redan uppsättningar inför vårens bröllop.\n'
+        "After a year at home, Nora is back at The Salon. As before, she looks after the children's cuts, and she is already booking updos for the spring weddings.\n"
     },
     {
-      title: 'Ny färgserie utan ammoniak',
-      slug: 'ny-fargserie',
+      title: 'A new colour range without ammonia',
+      slug: 'new-colour-range',
       createdAt: daysAgo(now, 71),
       content:
-        'Vi har bytt till en färgserie utan ammoniak, som är snällare mot hårbotten och luktar mindre.\n\nResultatet håller lika länge. Har du färgat hos oss förut gör vi ett nytt hårtest första gången med den nya serien.\n'
+        'We have switched to a colour range without ammonia, which is kinder to the scalp and smells less.\n\nThe result lasts just as long. If you have had colour with us before, we do a new strand test the first time with the new range.\n'
     },
     {
-      title: 'Presentkort finns nu i salongen',
-      slug: 'presentkort',
+      title: 'Gift cards are now available',
+      slug: 'gift-cards',
       createdAt: daysAgo(now, 112),
       content:
-        'Presentkort finns att köpa i salongen, på valfritt belopp eller på en viss behandling. De gäller i ett år.\n'
+        'Gift cards are available at The Salon, for any amount or for a particular treatment. They are valid for one year.\n'
     }
   ],
 
   navigation: [
-    pageLink('hem'),
-    pageLink('tjanster'),
-    pageLink('priser'),
-    pageLink('om-oss'),
-    pageLink('nyheter'),
-    pageLink('kontakt')
+    pageLink('home'),
+    pageLink('services'),
+    pageLink('prices'),
+    pageLink('about'),
+    pageLink('news'),
+    pageLink('contact')
   ],
 
   siteSettings: {
@@ -545,29 +545,29 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
     general: {
       ...starter.siteSettings?.general,
       appName: APP_NAME,
-      landingPage: { lookupSlug: 'hem' },
-      icon: { source: 'svg', svgCode: salongenIconSvg },
+      landingPage: { lookupSlug: 'home' },
+      icon: { source: 'svg', svgCode: salonIconSvg },
       // One theme, the salon's own: no selector, and no theme cookie to declare
       themes: [],
-      customThemes: [{ lookupSlug: 'salongen' }],
+      customThemes: [{ lookupSlug: 'salon' }],
       // The starter's `system` stays: the privacy page tells visitors they
       // can switch between light and dark, and the theme passes in both
-      defaultTheme: 'salongen'
+      defaultTheme: 'salon'
     },
     footer: {
       enabled: true,
       variant: 'expanded',
       linkSource: 'navigation',
-      tagline: `Frisör mitt i Ekeby. ${ADDRESS}.`,
+      tagline: `Hairdressers in the middle of Ekeby. ${ADDRESS}.`,
       contact: [
         { platform: 'email', email: EMAIL, withLabel: true, label: EMAIL },
         { platform: 'phone', phone: PHONE, withLabel: true, label: PHONE }
       ],
       showCopyright: true,
-      copyright: '© {year} Salongen i Ekeby',
+      copyright: '© {year} The Salon in Ekeby',
       showVersion: false
     },
     forms: { retentionDays: 365 },
-    legal: { privacyPage: { lookupSlug: 'integritet' } }
+    legal: { privacyPage: { lookupSlug: 'privacy' } }
   }
 });

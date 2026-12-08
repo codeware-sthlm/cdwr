@@ -5,15 +5,17 @@ import {
   unreadableTokens
 } from '@codeware/shared/util/color';
 
-import { salongen } from './salongen';
+import { salon } from './salon';
 
 // Schema validity is checked for every showcase in `showcases.spec.ts`
-describe('the salongen showcase', () => {
-  const definition = salongen();
+describe('the salon showcase', () => {
+  const definition = salon();
 
   it('keeps none of the starter placeholder copy', () => {
-    // Every starter text in Swedish asks the reader to make it theirs
-    expect(JSON.stringify(definition)).not.toMatch(/Ändra texten|fill in/i);
+    // Every starter text in English asks the reader to make it theirs
+    expect(JSON.stringify(definition)).not.toMatch(
+      /Edit this text|Replace these|in one line|First service/i
+    );
   });
 
   it('publishes every page and post, as a finished site does', () => {
@@ -34,7 +36,7 @@ describe('the salongen showcase', () => {
 
   it('dates its four posts before the time it is built, newest first', () => {
     const now = new Date('2026-12-08T03:00:00Z');
-    const dates = (salongen(now).posts ?? []).map(({ createdAt }) =>
+    const dates = (salon(now).posts ?? []).map(({ createdAt }) =>
       Date.parse(createdAt ?? '')
     );
 
@@ -47,8 +49,8 @@ describe('the salongen showcase', () => {
   it('offers one theme, its own, so the privacy page declares no theme cookie', () => {
     const general = definition.siteSettings?.general;
     expect(general?.themes ?? []).toEqual([]);
-    expect(general?.customThemes).toEqual([{ lookupSlug: 'salongen' }]);
-    expect(general?.defaultTheme).toBe('salongen');
+    expect(general?.customThemes).toEqual([{ lookupSlug: 'salon' }]);
+    expect(general?.defaultTheme).toBe('salon');
   });
 
   it('lets visitors switch light and dark, as its privacy page says', () => {

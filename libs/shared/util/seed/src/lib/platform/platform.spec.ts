@@ -49,7 +49,7 @@ describe('the platform definition', () => {
       'codeware',
       'ks-vininfo',
       'resor',
-      'salongen',
+      'salon',
       'moon',
       'star'
     ]);

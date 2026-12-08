@@ -37,8 +37,8 @@ export const SITE_BY_TENANT: Record<PlatformTenantSlug, SiteDefinition> = {
   'ks-vininfo': ksVininfo,
   resor: showcaseDefinition('resor'),
   // A getter, like its registry entry: post dates relative to each seed
-  get salongen() {
-    return showcaseDefinition('salongen');
+  get salon() {
+    return showcaseDefinition('salon');
   },
   moon,
   star
