@@ -1,7 +1,7 @@
 import type { Payload } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
 
-import { withSeedLock } from './seed-lock';
+import { withSeedLock, withShowcaseResetLock } from './seed-lock';
 
 /** `busyFor` try-locks fail before one succeeds; `Infinity` never frees */
 const setup = (options: { busyFor: number; unlockFails?: boolean }) => {
@@ -144,5 +144,38 @@ describe('withSeedLock', () => {
     await expect(withSeedLock(payload, async () => 'seeded')).rejects.toThrow(
       'needs the Postgres adapter'
     );
+  });
+});
+
+describe('withShowcaseResetLock', () => {
+  it('runs fn under its own lock and unlocks', async () => {
+    const { payload, queries, release } = setup({ busyFor: 0 });
+
+    await expect(
+      withShowcaseResetLock(payload, async () => 'reset')
+    ).resolves.toEqual({ busy: false, value: 'reset' });
+
+    expect(queries.map((text) => text.match(/pg_\w+/)?.[0])).toEqual([
+      'pg_try_advisory_lock',
+      'pg_advisory_unlock'
+    ]);
+    expect(
+      queries.every((text) => text.includes("hashtext('cdwr:showcase-reset')"))
+    ).toBe(true);
+    expect(release).toHaveBeenCalledWith(false);
+  });
+
+  it('is busy at once, without polling or running fn, when the lock is held', async () => {
+    const { payload, queries, release } = setup({ busyFor: Infinity });
+    const fn = vi.fn(async () => 'reset');
+
+    await expect(withShowcaseResetLock(payload, fn)).resolves.toEqual({
+      busy: true
+    });
+
+    expect(fn).not.toHaveBeenCalled();
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain('pg_try_advisory_lock');
+    expect(release).toHaveBeenCalledWith(false);
   });
 });

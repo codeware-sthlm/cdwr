@@ -1,7 +1,18 @@
 import type { Payload } from 'payload';
 
-/** Advisory lock key: a stable number hashed from a namespaced name, not a bare constant */
-const LOCK = "hashtext('cdwr:seed')";
+/**
+ * The advisory locks the cms takes. Each is a stable number hashed from a
+ * namespaced name, not a bare constant
+ */
+const LOCKS = {
+  seed: 'cdwr:seed',
+  showcaseReset: 'cdwr:showcase-reset'
+} as const;
+
+type LockName = keyof typeof LOCKS;
+
+/** A literal from the table above, never input, so it can sit in the SQL */
+const lockKey = (name: LockName) => `hashtext('${LOCKS[name]}')`;
 
 /** How long a booting machine waits for another seed before giving up */
 const WAIT_MS = 5 * 60_000;
@@ -29,7 +40,7 @@ const poolOf = (payload: Payload): LockPool => {
     const { pool } = db;
     if (isPool(pool)) return pool;
   }
-  throw new Error('[SEED] The seed lock needs the Postgres adapter');
+  throw new Error('[LOCK] An advisory lock needs the Postgres adapter');
 };
 
 const gotLock = (rows: ReadonlyArray<unknown>): boolean => {
@@ -42,22 +53,27 @@ const gotLock = (rows: ReadonlyArray<unknown>): boolean => {
   );
 };
 
+type Wait = { timeoutMs: number; pollMs: number };
+
 /**
- * Runs `fn` while holding the seed's advisory lock, so machines booting
- * together seed one after another instead of racing on check-then-insert.
+ * Runs `fn` while holding a named advisory lock.
  *
- * A session lock on a connection of its own: the seed runs several
+ * A session lock on a connection of its own: the work runs several
  * transactions, which a transaction lock would not span. A crashed process
  * takes the lock down with its connection, so nothing stays stuck.
+ *
+ * @param wait - How long to poll for a lock another machine holds, or `false`
+ *   to give up at once
+ * @returns `fn`'s value, or `busy` when the lock was held and `wait` is false
+ * @throws When the lock is still held after `wait.timeoutMs`
  */
-export const withSeedLock = async <T>(
+const withAdvisoryLock = async <T>(
   payload: Payload,
+  name: LockName,
   fn: () => Promise<T>,
-  wait: { timeoutMs: number; pollMs: number } = {
-    timeoutMs: WAIT_MS,
-    pollMs: POLL_MS
-  }
-): Promise<T> => {
+  wait: Wait | false
+): Promise<{ busy: true } | { busy: false; value: T }> => {
+  const lock = lockKey(name);
   const client = await poolOf(payload).connect();
   let destroy = false;
 
@@ -66,19 +82,22 @@ export const withSeedLock = async <T>(
   const onError = (error: Error) => {
     destroy = true;
     payload.logger.warn(
-      `[SEED] The seed lock connection failed: ${error.message}`
+      `[LOCK] The ${LOCKS[name]} lock connection failed: ${error.message}`
     );
   };
   client.on('error', onError);
 
   const tryLock = async () =>
     gotLock(
-      (await client.query(`select pg_try_advisory_lock(${LOCK}) as locked`))
+      (await client.query(`select pg_try_advisory_lock(${lock}) as locked`))
         .rows
     );
 
   try {
     if (!(await tryLock())) {
+      if (!wait) {
+        return { busy: true };
+      }
       payload.logger.info(
         '[SEED] Another seed is running, waiting for it to finish'
       );
@@ -96,15 +115,15 @@ export const withSeedLock = async <T>(
     }
 
     try {
-      return await fn();
+      return { busy: false, value: await fn() };
     } finally {
       try {
-        await client.query(`select pg_advisory_unlock(${LOCK})`);
+        await client.query(`select pg_advisory_unlock(${lock})`);
       } catch (error) {
         // Closing the connection releases the lock all the same
         destroy = true;
         payload.logger.warn(
-          `[SEED] Could not release the seed lock, closing its connection: ${error instanceof Error ? error.message : String(error)}`
+          `[LOCK] Could not release the ${LOCKS[name]} lock, closing its connection: ${error instanceof Error ? error.message : String(error)}`
         );
       }
     }
@@ -113,3 +132,34 @@ export const withSeedLock = async <T>(
     client.release(destroy);
   }
 };
+
+/**
+ * Runs `fn` while holding the seed's advisory lock, so machines booting
+ * together seed one after another instead of racing on check-then-insert.
+ * Waits for another machine's seed, up to five minutes.
+ */
+export const withSeedLock = async <T>(
+  payload: Payload,
+  fn: () => Promise<T>,
+  wait: Wait = { timeoutMs: WAIT_MS, pollMs: POLL_MS }
+): Promise<T> => {
+  const result = await withAdvisoryLock(payload, 'seed', fn, wait);
+  // Never busy while waiting: a lock that never freed has thrown instead
+  if (result.busy) {
+    throw new Error('[SEED] The seed lock was busy');
+  }
+  return result.value;
+};
+
+/**
+ * Runs `fn` while holding the showcase reset's advisory lock, or not at all.
+ *
+ * Every host machine runs the nightly queue; the first to take the lock
+ * resets the showcases, and any other finds it busy and skips rather than
+ * resetting them a second time.
+ */
+export const withShowcaseResetLock = <T>(
+  payload: Payload,
+  fn: () => Promise<T>
+): Promise<{ busy: true } | { busy: false; value: T }> =>
+  withAdvisoryLock(payload, 'showcaseReset', fn, false);

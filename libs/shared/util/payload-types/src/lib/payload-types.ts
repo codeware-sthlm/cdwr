@@ -558,6 +558,8 @@ export interface Tenant {
    * Set from the repository's showcase registry. It cannot be changed here.
    */
   showcase?: boolean | null;
+  showcaseResetAt?: string | null;
+  showcaseResetOutcome?: string | null;
   demoPassword?: string | null;
   /**
    * The name this workspace is deployed under: its folder in Infisical and the end of its Fly app names, so "demo" deploys as "cdwr-cms-demo". Lowercase letters, digits and hyphens. It cannot be changed once saved, because a new name would leave the old apps and settings behind.
@@ -3783,6 +3785,8 @@ export interface TenantsSelect<T extends boolean = true> {
   idleWarnedAt?: T;
   idleReportedAt?: T;
   showcase?: T;
+  showcaseResetAt?: T;
+  showcaseResetOutcome?: T;
   demoPassword?: T;
   deployment?: T;
   domains?:
