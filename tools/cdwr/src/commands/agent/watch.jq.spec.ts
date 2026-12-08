@@ -11310,7 +11310,9 @@ describe('requests', () => {
           id: string;
           ticket: string;
           kind: string;
+          what: string;
           fix: string;
+          candidate?: boolean;
         }>
       ).filter((g) => g.kind.startsWith('request-'));
     const kinds = (nodes: unknown[], wide: unknown[] = []) =>
@@ -11345,7 +11347,9 @@ describe('requests', () => {
     it.each([
       'Please label COD-5 agent:ready.',
       'please set the flag',
-      'Run `cdwr agent attend COD-5`',
+      'Run `cdwr agent attend COD-5` yourself.',
+      'Run `label COD-9 agent:ready` yourself.',
+      'Wrap it in ``` fences. Please run the seed.\n```\nx\n```',
       'Needs an attended session.',
       'Start an attended session for COD-5.',
       'Open an attended session for COD-5.',
@@ -11354,6 +11358,91 @@ describe('requests', () => {
     ])('request-in-prose fires on %j', (body) => {
       expect(
         kinds([], [one([agent(`**Agent: note** ${body}`, d(1))])])
+      ).toEqual(['COD-1:request-in-prose']);
+      expect(kinds([], [one([agent(`**Agent:** ${body}`, d(1))])])).toEqual([
+        'COD-1:request-in-prose'
+      ]);
+    });
+
+    it('request-in-prose is a candidate gap with check wording', () => {
+      const [g] = gaps(
+        [],
+        [one([agent('**Agent:** please run the migration', d(1))])]
+      );
+      expect(g.candidate).toBe(true);
+      expect(g.what).toBe(
+        "COD-1's newest comment may ask for something in prose: check whether it does"
+      );
+      expect(g.fix).toBe(
+        'Post the ask as an `**Agent: request**` comment, or leave it if it asks nothing'
+      );
+    });
+
+    it.each([
+      ['a suggestion', '**Agent: suggestion** please run x'],
+      ['a checks comment', '**Agent: checks** please run x'],
+      ['a warning', '**Agent: warning** please run x'],
+      ['a took over comment', '**Agent: took over** please run x'],
+      ['a closed comment', '**Agent: closed** please run x'],
+      ['a label cleared comment', '**Agent: label cleared** please run x'],
+      ['an unknown kind', '**Agent: foo** please run x'],
+      ['a comment without a marker', 'please run x']
+    ])('request-in-prose never reads %s', (_, body) => {
+      expect(kinds([], [one([agent(body, d(1))])])).toEqual([]);
+    });
+
+    it.each([
+      ['an inline code span', 'Not asking: `please run x` is a command name.'],
+      ['a fenced block', 'Output:\n```\nplease run x\n```\nDone.'],
+      ['a tilde fenced block', 'Output:\n~~~\nplease run x\n~~~\nDone.'],
+      [
+        'a command in a fenced block',
+        'Output:\n```\ncdwr agent attend COD-5\n```\nDone.'
+      ],
+      [
+        'a command in double quotes',
+        'The text said "cdwr agent attend COD-5" earlier.'
+      ],
+      ['a blockquote line', 'Håkan said:\n> please run x\nThat is done.'],
+      ['an indented blockquote line', 'Said:\n  > please run x\nDone.'],
+      ['straight double quotes', 'The comment said "please run x" earlier.'],
+      [
+        'curly double quotes',
+        'The comment said \u201cplease run x\u201d earlier.'
+      ]
+    ])('request-in-prose ignores an ask inside %s', (_, body) => {
+      expect(kinds([], [one([agent(`**Agent:** ${body}`, d(1))])])).toEqual([]);
+    });
+
+    it('request-in-prose still fires on an ask outside the quotes', () => {
+      expect(
+        kinds(
+          [],
+          [
+            one([
+              agent(
+                '**Agent:** He said "please run x". Please approve it.',
+                d(1)
+              )
+            ])
+          ]
+        )
+      ).toEqual(['COD-1:request-in-prose']);
+    });
+
+    it('request-in-prose still fires on a phrase that spans a newline', () => {
+      expect(
+        kinds(
+          [],
+          [
+            one([
+              agent(
+                '**Agent:** Quoted "x" and this requires an\nattended session.',
+                d(1)
+              )
+            ])
+          ]
+        )
       ).toEqual(['COD-1:request-in-prose']);
     });
 
