@@ -63,6 +63,7 @@ async function describe() {
         name: tenant.name,
         slug: tenant.slug,
         deployment: tenant.deployment ?? null,
+        showcase: Boolean(tenant.showcase),
         supportedLocales: tenant.supportedLocales,
         createdAt: tenant.createdAt,
         apiKey: apiKeys.get(tenant.id) ?? null,

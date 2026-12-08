@@ -27,6 +27,8 @@ export type TenantDetails = {
   name: string;
   slug: string;
   deployment: string | null;
+  /** Whether the workspace is one of the platform's showcases */
+  showcase: boolean;
   supportedLocales: Array<string>;
   createdAt: string;
   apiKey: string | null;
@@ -112,6 +114,7 @@ export function detailLines(tenant: TenantDetails): string[] {
   return [
     `Slug         ${tenant.slug}`,
     `Deployment   ${tenant.deployment ?? 'none — stays local'}`,
+    `Showcase     ${tenant.showcase ? 'yes' : 'no'}`,
     `Locales      ${tenant.supportedLocales.join(', ')}`,
     `Created      ${tenant.createdAt.slice(0, 10)}`,
     '',

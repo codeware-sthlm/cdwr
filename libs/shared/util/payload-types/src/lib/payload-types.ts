@@ -457,7 +457,7 @@ export interface Media {
   tags?: (number | Tag)[] | null;
   prefix?: string | null;
   /**
-   * Allow external access to the file without authentication. For example, this is required for file areas and document images.
+   * Allow external access to the file without authentication. Needed for anything visitors load. Ticked automatically once a published page, post, tour, site settings or reusable content uses the item; files a file area picks by tag need it ticked by hand.
    */
   external?: boolean | null;
   _objectKey?: string | null;
@@ -554,6 +554,11 @@ export interface Tenant {
    * When the platform was told this idle workspace has provisioning traces and needs deprovisioning by hand. Set by the nightly cleanup.
    */
   idleReportedAt?: string | null;
+  /**
+   * Set from the repository's showcase registry. It cannot be changed here.
+   */
+  showcase?: boolean | null;
+  demoPassword?: string | null;
   /**
    * The name this workspace is deployed under: its folder in Infisical and the end of its Fly app names, so "demo" deploys as "cdwr-cms-demo". Lowercase letters, digits and hyphens. It cannot be changed once saved, because a new name would leave the old apps and settings behind.
    */
@@ -1488,7 +1493,7 @@ export interface ReusableContent {
  */
 export interface FileAreaBlock {
   /**
-   * Select tags that represent the files to show in the file area.
+   * Select tags that represent the files to show in the file area. The tagged files need External access ticked to reach visitors.
    */
   tags?: (number | Tag)[] | null;
   files?:
@@ -3777,6 +3782,8 @@ export interface TenantsSelect<T extends boolean = true> {
   status?: T;
   idleWarnedAt?: T;
   idleReportedAt?: T;
+  showcase?: T;
+  demoPassword?: T;
   deployment?: T;
   domains?:
     | T

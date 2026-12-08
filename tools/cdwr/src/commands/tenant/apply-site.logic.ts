@@ -101,6 +101,11 @@ export type ApplyReport = {
   removed: Array<RemovedDocument>;
   /** Named by the definition but not created by it, so a fresh apply left it */
   kept: Array<AppliedOutcome>;
+  /** What the run did to the showcase flag, which follows the registry */
+  showcase: {
+    change: 'set' | 'cleared' | 'unchanged';
+    warnings: Array<string>;
+  };
 };
 
 /** Reads the report the script printed, or says the run produced none. */
@@ -203,6 +208,12 @@ export function planNotes(report: ApplyReport): Array<string> {
     notes.push(`SEO meta, ${collection}/${identifier}: ${text}`);
   }
 
+  const { showcase } = report;
+  notes.push(`Showcase flag: ${showcase.change}`);
+  for (const warning of showcase.warnings) {
+    notes.push(`Warning: ${warning}`);
+  }
+
   // A fresh apply removes only what this definition created, so anything
   // still found was not its to remove — an editor's, or from before
   // `managedBy` existed. Name each one: it is why the tenant will not match
@@ -259,6 +270,7 @@ export const freshDanger = (
 export function nothingToApply(report: ApplyReport): boolean {
   return (
     report.removed.length === 0 &&
+    report.showcase.change === 'unchanged' &&
     report.outcomes.every(({ action }) => action === 'existed')
   );
 }

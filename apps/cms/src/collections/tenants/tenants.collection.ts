@@ -14,9 +14,11 @@ import { workspaceSources } from '../../components/admin/related-content/related
 import { relatedContentAdmin } from '../../components/admin/related-content/related-content-admin';
 
 import { restrictToTenantInTenantMode } from './access/restrict-to-tenant-in-tenant-mode';
+import { demoPasswordField } from './fields/demo-password.field';
 import { deploymentField } from './fields/deployment.field';
 import { idleReportedAtField } from './fields/idle-reported-at.field';
 import { idleWarnedAtField } from './fields/idle-warned-at.field';
+import { showcaseField } from './fields/showcase.field';
 import { statsShareIdField } from './fields/stats-share-id.field';
 import { statsTeamIdField } from './fields/stats-team-id.field';
 import { statsWebsiteIdField } from './fields/stats-website-id.field';
@@ -141,7 +143,9 @@ const tenants: CollectionConfig = {
             slugField({ sourceField: 'name' }),
             statusField,
             idleWarnedAtField,
-            idleReportedAtField
+            idleReportedAtField,
+            showcaseField,
+            demoPasswordField
           ]
         },
         {

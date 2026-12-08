@@ -13,6 +13,7 @@ const tenant: TenantDetails = {
   name: 'cdwr.io',
   slug: 'cdwr-io',
   deployment: null,
+  showcase: false,
   supportedLocales: ['en'],
   createdAt: '2026-09-24T18:00:00.000Z',
   apiKey: 'a-key',
@@ -91,6 +92,13 @@ describe('summaryRow', () => {
 });
 
 describe('detailLines', () => {
+  it('says whether the workspace is a showcase', () => {
+    expect(detailLines(tenant).join('\n')).toContain('Showcase     no');
+    expect(detailLines({ ...tenant, showcase: true }).join('\n')).toContain(
+      'Showcase     yes'
+    );
+  });
+
   it('shows the key, which is what a detail view is asked for', () => {
     expect(detailLines(tenant).join('\n')).toContain('API key      a-key');
   });

@@ -49,6 +49,7 @@ import {
   resolveBlockReferences
 } from './resolve-block-references';
 import { resolveRichText } from './resolve-rich-text';
+import { showcaseFor } from './showcases';
 
 /** What became of one document. */
 export type ApplyOutcome = {
@@ -106,6 +107,15 @@ export type ApplyReport = {
    * definition but not created by it. Empty unless `fresh`.
    */
   kept: Array<ApplyOutcome>;
+  /**
+   * What the run did to the tenant's `showcase` flag, which follows the
+   * showcase registry rather than the definition.
+   */
+  showcase: {
+    change: 'set' | 'cleared' | 'unchanged';
+    /** Said to the operator; none stops the apply */
+    warnings: Array<string>;
+  };
 };
 
 export type ApplyOptions = {
@@ -995,6 +1005,16 @@ export async function applySiteDefinition(
       });
     }
 
+    // Inside the transaction, so a dry run leaves the flag as it was. Written
+    // with overrideAccess: the field accepts no other writer
+    const showcase = await syncShowcaseFlag(
+      payload,
+      tenant,
+      tenantSlug,
+      definition,
+      transactionID
+    );
+
     // Read inside the transaction, so documents this run just created are not
     // reported as extra — the definition names them by construction
     const extra = await findExtraDocuments(payload, definition, tenant.id, {
@@ -1037,6 +1057,7 @@ export async function applySiteDefinition(
       extra,
       fresh,
       removed,
+      showcase,
       // Only the collections an apply owns: navigation and site settings are
       // one per tenant, always found, and never removed
       // Only recreated collections: a reused one is expected to be found, and
@@ -1057,6 +1078,47 @@ export async function applySiteDefinition(
     await payload.db.rollbackTransaction(transactionID);
     throw error;
   }
+}
+
+/**
+ * Makes the tenant's `showcase` flag match the registry: on for a slug it
+ * lists, off for any other. Written only when it differs.
+ *
+ * The definition is loaded from a file, so a showcase is checked against the
+ * registry's by name rather than identity; a different one is warned about, not
+ * refused, since applying another definition to a showcase can be deliberate.
+ */
+async function syncShowcaseFlag(
+  payload: Payload,
+  tenant: Pick<Tenant, 'id' | 'showcase'>,
+  tenantSlug: string,
+  definition: SiteDefinition,
+  transactionID: string | number
+): Promise<ApplyReport['showcase']> {
+  const entry = showcaseFor(tenantSlug);
+  const wanted = Boolean(entry);
+  const warnings: Array<string> = [];
+
+  if (entry && entry.definition.name !== definition.name) {
+    warnings.push(
+      `'${tenantSlug}' is a showcase, and its definition is '${entry.definition.name}', but '${definition.name}' was applied. The nightly reset would put it back.`
+    );
+  }
+
+  if (Boolean(tenant.showcase) === wanted) {
+    return { change: 'unchanged', warnings };
+  }
+
+  await payload.update({
+    collection: 'tenants',
+    id: tenant.id,
+    data: { showcase: wanted },
+    depth: 0,
+    overrideAccess: true,
+    req: { transactionID }
+  });
+
+  return { change: wanted ? 'set' : 'cleared', warnings };
 }
 
 /** The landing page a fresh apply cannot delete up front. */
@@ -1134,7 +1196,9 @@ async function setAsideLandingPage(
 async function findTenant(
   payload: Payload,
   slug: string
-): Promise<Pick<Tenant, 'id' | 'supportedLocales' | 'name' | 'description'>> {
+): Promise<
+  Pick<Tenant, 'id' | 'supportedLocales' | 'name' | 'description' | 'showcase'>
+> {
   const { docs } = await payload.find({
     collection: 'tenants',
     where: { slug: { equals: slug } },

@@ -3,6 +3,7 @@ import type { Payload } from 'payload';
 
 import { applySiteDefinition } from './apply-site-definition';
 import type { ExtraDocument } from './find-extra-documents';
+import { showcaseFor } from './showcases';
 
 type EnsureContext = {
   locale: string;
@@ -118,6 +119,12 @@ vi.mock('./resolve-rich-text', () => ({
 }));
 vi.mock('@codeware/app-cms/util/content-templates', () => ({
   convertMarkdownToLexical: vi.fn(async () => ({}))
+}));
+// The real registry builds starter definitions, which this spec's mock of the
+// content templates cannot serve
+vi.mock('./showcases', () => ({
+  showcaseFor: (slug: string) =>
+    slug === 'resor' ? { slug, definition: { name: 'resor-site' } } : undefined
 }));
 vi.mock('./remove-managed-documents', async () => ({
   ...(await vi.importActual<typeof import('./remove-managed-documents')>(
@@ -898,6 +905,77 @@ describe('applySiteDefinition', () => {
       expect(writes('delete', 'pages')).toHaveLength(0);
       expect(report.removed).toEqual([]);
       expect(mocks.ensurePage).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('showcase flag', () => {
+    const registered = showcaseFor('resor');
+
+    it('sets the flag on a showcase, before the transaction ends', async () => {
+      const report = await apply(
+        definitionWith({ name: registered?.definition.name }),
+        { tenantSlug: 'resor', dryRun: false }
+      );
+
+      expect(report.showcase).toEqual({ change: 'set', warnings: [] });
+      expect(writes('update', 'tenants')[0].data).toEqual({ showcase: true });
+      expect(steps().indexOf('update:tenants:1')).toBeLessThan(
+        steps().indexOf('commit')
+      );
+    });
+
+    it('rolls the flag back with a dry run', async () => {
+      const report = await apply(
+        definitionWith({ name: registered?.definition.name }),
+        { tenantSlug: 'resor' }
+      );
+
+      expect(report.showcase.change).toBe('set');
+      expect(report.dryRun).toBe(true);
+      expect(steps().indexOf('update:tenants:1')).toBeLessThan(
+        steps().indexOf('rollback')
+      );
+      expect(writes('commit')).toHaveLength(0);
+    });
+
+    it('writes nothing when the flag already matches', async () => {
+      world.found['tenants'] = [{ id: 1, showcase: true }];
+
+      const report = await apply(
+        definitionWith({ name: registered?.definition.name }),
+        { tenantSlug: 'resor' }
+      );
+
+      expect(report.showcase).toEqual({ change: 'unchanged', warnings: [] });
+      expect(writes('update', 'tenants')).toHaveLength(0);
+    });
+
+    it('clears the flag on a tenant that is not a showcase', async () => {
+      world.found['tenants'] = [{ id: 1, showcase: true }];
+
+      const report = await apply(definitionWith());
+
+      expect(report.showcase.change).toBe('cleared');
+      expect(writes('update', 'tenants')[0].data).toEqual({ showcase: false });
+    });
+
+    it('leaves an ordinary tenant alone', async () => {
+      const report = await apply(definitionWith());
+
+      expect(report.showcase).toEqual({ change: 'unchanged', warnings: [] });
+      expect(writes('update', 'tenants')).toHaveLength(0);
+    });
+
+    it('warns when a showcase gets a definition of another name', async () => {
+      const report = await apply(definitionWith({ name: 'something-else' }), {
+        tenantSlug: 'resor'
+      });
+
+      expect(report.showcase.warnings).toHaveLength(1);
+      expect(report.showcase.warnings[0]).toContain('something-else');
+      expect(report.showcase.warnings[0]).toContain(
+        registered?.definition.name
+      );
     });
   });
 });
