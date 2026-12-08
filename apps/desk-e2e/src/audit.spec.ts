@@ -155,6 +155,9 @@ const ringProblems = async (page: Page, where: string) => {
       w.__auditSeen ??= new WeakSet();
       if (w.__auditSeen.has(el)) return { again: true, el: null };
       w.__auditSeen.add(el);
+      // A ring that transitions in (`transition-all`) starts near alpha 0: read its end state
+      for (const a of el.getAnimations())
+        if (a instanceof CSSTransition) a.finish();
       const style = getComputedStyle(el);
       const before = w.__auditShadows?.get(el) ?? 'none';
       // A transparent colour has alpha 0: rgba(r, g, b, 0) or oklch(l c h / 0); `outline-hidden` is one
