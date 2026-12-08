@@ -40,6 +40,7 @@ export const MoreMenu = ({
   onCloseAutoFocus
 }: Props) => (
   <DropdownMenu>
+    {/* `RowMenu`'s empty slot has this button's size: change the two together */}
     <DropdownMenuTrigger asChild>
       <Button
         ref={triggerRef}
