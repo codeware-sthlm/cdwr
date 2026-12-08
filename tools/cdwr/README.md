@@ -60,6 +60,15 @@ raises the danger is still stopped only after the plan.
 Commands that change something append to `~/.cdwr/history.jsonl`; `cdwr history` shows it. A command a script runs on a schedule sets `history: false` in its definition and stays out of it.
 Remembered inputs (environment, app) live in `~/.cdwr/prefs.json`.
 
+## Resetting a showcase
+
+`cdwr tenant reset-showcase --env <environment> --tenant <showcase>` puts a showcase tenant back to
+its definition in the registry, the same reset the cms runs each night at 03:30 Stockholm time:
+everything a visitor left goes, whoever made it, and the definition's own documents are recreated.
+The plan runs the reset and rolls it back, so it shows what the write would do, by collection;
+`--dry-run` stops there. Otherwise it confirms as destructive, and on production you type the
+tenant's name. Only the showcases in the registry are offered.
+
 ## Statistics teams
 
 `cdwr tenant stats-teams` moves every workspace that has a statistics website into its own Umami

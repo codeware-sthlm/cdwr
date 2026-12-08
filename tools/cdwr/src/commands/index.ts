@@ -137,6 +137,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./tenant/apply-site').then((m) => m.default)
   },
   {
+    path: ['tenant', 'reset-showcase'],
+    summary: 'Put a showcase back to its definition',
+    danger: 'destructive',
+    load: () => import('./tenant/reset-showcase').then((m) => m.default)
+  },
+  {
     path: ['tenant', 'diff-site'],
     summary: "How a tenant's site differs from a definition",
     danger: 'read',

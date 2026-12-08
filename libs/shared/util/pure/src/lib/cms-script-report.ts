@@ -6,6 +6,7 @@
 export type CmsReportKey =
   | 'APPLY_REPORT'
   | 'CREATED_TENANT'
+  | 'RESET_REPORT'
   | 'RESOLVED_TENANT'
   | 'ROTATED_API_KEY'
   | 'STATS_ACCOUNTS'
@@ -17,16 +18,18 @@ export type CmsReportKey =
 /**
  * The reports whose script may be run again when its report went missing.
  *
- * Reading is safe to repeat, and so is applying a definition, which converges
- * on the same result, or setting a tenant's statistics website, which only
- * fills an empty field and reports `unchanged` the second time, or activating
- * a pending tenant, which reports `unchanged` once it is active. Creating a
+ * Reading is safe to repeat, and so is applying a definition or resetting a
+ * showcase to it, which converge on the same result, or setting a tenant's
+ * statistics website, which only fills an empty field and reports `unchanged`
+ * the second time, or activating a pending tenant, which reports `unchanged`
+ * once it is active. Creating a
  * tenant or rotating a key is not: a lost report does not prove nothing
  * happened, and a second run would do it twice.
  */
 export type RetryableCmsReportKey = Extract<
   CmsReportKey,
   | 'APPLY_REPORT'
+  | 'RESET_REPORT'
   | 'STATS_ACCOUNTS'
   | 'STATS_WEBSITE_SET'
   | 'TENANT_DEPLOYMENTS'
