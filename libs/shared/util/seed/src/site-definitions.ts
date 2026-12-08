@@ -29,3 +29,4 @@ export {
 } from './lib/site-definitions/ks-vininfo-legal';
 export { moon } from './lib/site-definitions/moon';
 export { star } from './lib/site-definitions/star';
+export { tours } from './lib/site-definitions/tours';

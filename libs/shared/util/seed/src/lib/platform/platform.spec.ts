@@ -48,7 +48,7 @@ describe('the platform definition', () => {
       'cdwr-io',
       'codeware',
       'ks-vininfo',
-      'resor',
+      'tours',
       'salon',
       'blog',
       'samfalligheten',
