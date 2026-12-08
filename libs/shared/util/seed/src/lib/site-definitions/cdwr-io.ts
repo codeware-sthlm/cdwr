@@ -92,15 +92,16 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
     ],
 
     // The platform's own look, made the way any tenant would make one: a recipe
-    // the studio reopens. Violet on slate with a brand-coloured primary, which
-    // none of the built-in themes use, so switching away from it shows at once
+    // the studio reopens. Codeware's navy on slate with a brand-coloured
+    // primary: kin to codeware.se without being it, and a ramp no built-in
+    // theme uses, so switching away from it shows at once
     customThemes: [
       {
         name: 'cdwr',
         slug: 'cdwr',
         recipe: {
           baseFamily: 'slate',
-          brandFamily: 'violet',
+          brandFamily: 'space-cadet',
           surface: 'flat',
           radius: '0.75rem',
           linkShade: { light: '700', dark: '400' },

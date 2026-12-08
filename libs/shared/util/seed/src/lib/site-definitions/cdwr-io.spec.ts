@@ -212,6 +212,17 @@ describe('the cdwr.io definition', () => {
     ]);
   });
 
+  // Decided 2026-12-08: violet on slate read as the template look to an
+  // outside eye; Codeware's own navy is kin to codeware.se without being it
+  it("runs on Codeware's navy, a ramp no built-in theme uses", () => {
+    expect(cdwrIo.customThemes?.[0]?.recipe).toEqual(
+      expect.objectContaining({
+        baseFamily: 'slate',
+        brandFamily: 'space-cadet'
+      })
+    );
+  });
+
   it('dims the site icon in the header and footer', () => {
     expect(cdwrIo.siteSettings?.general?.iconStyle).toBe('muted');
   });

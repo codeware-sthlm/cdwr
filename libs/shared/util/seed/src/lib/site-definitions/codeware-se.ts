@@ -22,7 +22,7 @@ import {
 export const codewareSe: SiteDefinition = {
   name: 'codeware.se',
   // The offer in one wording, the same in the hero and the footer
-  description: 'Konsultbolag inom systemutveckling och arkitektur',
+  description: 'Konsulttjänster inom systemutveckling och arkitektur',
 
   pages: [
     {
@@ -132,7 +132,7 @@ export const codewareSe: SiteDefinition = {
       variant: 'expanded',
       linkSource: 'none',
       // The name stands beside the mark and in the copyright; not here too
-      tagline: 'Konsultbolag inom systemutveckling och arkitektur.',
+      tagline: 'Konsulttjänster inom systemutveckling och arkitektur.',
       contact: [
         { platform: 'email', email: 'hello@codeware.se' },
         {
