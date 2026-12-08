@@ -52,9 +52,12 @@ export const TabStrip = ({
     const el = strip.current;
     if (!el) return;
     showSelected(el);
-    // Hidden behind a pane, the strip loses its scroll; it resizes from nothing when it shows again
+    // Hidden behind a pane, the strip loses its scroll; it resizes from nothing when it shows again.
+    // The list inside resizes when a tab's count grows, which can push the selected tab out
     const resized = new ResizeObserver(() => showSelected(el));
     resized.observe(el);
+    const list = el.querySelector('[role="tablist"]');
+    if (list) resized.observe(list);
     return () => resized.disconnect();
   }, [tab]);
   return (

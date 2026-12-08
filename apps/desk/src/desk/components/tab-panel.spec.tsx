@@ -15,6 +15,9 @@ const edges = {
 /** What `ResizeObserver` was given, to fire it by hand */
 let resized: (() => void) | null = null;
 
+/** What `ResizeObserver` watches */
+let watched: Element[] = [];
+
 /** The strip's scroll position, which jsdom ignores */
 let scrolled = 0;
 
@@ -25,6 +28,7 @@ const rect = ({ left, right }: { left: number; right: number }): DOMRect =>
 const layout = (): void => {
   scrolled = 0;
   resized = null;
+  watched = [];
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
     function (this: Element) {
       return rect(
@@ -44,7 +48,9 @@ const layout = (): void => {
       constructor(callback: () => void) {
         resized = callback;
       }
-      observe = () => undefined;
+      observe = (el: Element) => {
+        watched.push(el);
+      };
       unobserve = () => undefined;
       disconnect = () => undefined;
     }
@@ -98,6 +104,15 @@ describe('TabStrip', () => {
     edges.tab = { left: 250, right: 320 };
     act(() => resized?.());
     expect(scrolled).toBe(20);
+  });
+});
+
+describe('TabStrip watching', () => {
+  it('watches the tab list as well as the strip, as a growing count widens the list', () => {
+    layout();
+    mount();
+    expect(watched.map((el) => el.getAttribute('role'))).toContain('tablist');
+    expect(watched).toHaveLength(2);
   });
 });
 
