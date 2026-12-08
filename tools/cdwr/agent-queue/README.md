@@ -228,17 +228,23 @@ comments from Håkan's by that author (`is_agent` in `guard.jq`), and never star
 `agent:ready` the app added (`refused` in the queue view). On GitHub it acts as the
 `codeware-agent` app (`github-app.sh`, credentials in `tools/cdwr/.env`), never as Håkan, so
 main's rulesets apply to it; without the app it does not start. The session takes the key's work
-first (`wait.sh --runnable` lists what it may take); when it can't, it ends with
-`not tried: <key> · <reason>` and the launch is recorded `untried` and not counted. Before its PR the
+first (`wait.sh --runnable` lists what it may take, for the run itself: its session file names the
+launch ticket from the start, so it passes no session and the run never hides its own key); when it
+can't, it ends with `not tried: <key> · <reason>` and the launch is recorded `untried` and given back
+once per key. Before its PR the
 session runs the code review over a diff file: `review-diff.sh <worktree>` writes the branch against
 `origin/main` plus the uncommitted changes into the worktree's git dir and prints the path, since the
 run may neither pipe git into a file nor diff against `origin/main` itself. A session whose review
 could not run at all ends with `review failed: <key> · <reason>` and opens no PR; the launch is
 recorded `failed` with that reason, one notice goes out, and the ticket keeps `agent:working` with its
 **Next:** line naming why, so the desk shows the gap. A session cut short by a deploy or
-container stop is recorded `interrupted` and not counted either. After two
-launches that change nothing it stops and sends the "Start /work-queue" notice instead. `cdwr agent pause` stops
-launching too.
+container stop is recorded `interrupted` and not counted either. Each runnable item carries its
+ticket's `updatedAt` as `stamp`, and `launch.json` keeps the stamp of the last launch. Every ending
+but an interrupt, the session limit or a crash marks that launch `ended` (`implement.sh`), and a key
+whose ended launch left its ticket unchanged is skipped as `waits for a change to COD-n` until the
+ticket changes: a comment, a label, an edit. The launch takes the next runnable item meanwhile. The audit's `launch-guard` gap shows it from that first
+launch. After two launches that change nothing it stops for good and sends the "Start /work-queue"
+notice instead. `cdwr agent pause` stops launching too.
 
 Implement sessions start in the container only. Elsewhere (a Mac with the launchd job) `run.sh`
 turns a launch into a notice with the reason `implement runs only in the container`, so the Mac
@@ -260,8 +266,13 @@ it in the PR-ready comment under `Checked on the preview:`. After the merge, che
 Once the PR merged 15 or more minutes ago and every hand-off is ticked or dropped (a deploy comes
 first), `watch.jq` (`merge_checks`, `merge_checks_due`) makes a `merge checks` pick. An implement-only
 run takes it, ticks each passing check, strikes a failing one (`- [ ] ~~check~~ failed: <what>`) and
-posts `**Agent: checks**` with what it saw. A failure also gets an `**Agent: suggestion**` for a
-follow-up ticket. Only a check that needs Håkan's logged-in browser stays a hand-off, and says why.
+one it cannot make (`- [ ] ~~check~~ could not run: <why>`), and posts `**Agent: checks**` with what
+it saw. It never ends with a check left open: its `**Agent: checks**` comment ends the pick, so an open
+check would never be made again. A failure also gets
+an `**Agent: suggestion**` for a follow-up ticket. Only a check that needs Håkan's logged-in browser
+stays a hand-off, and says why. An after-merge check names only what a run of the merge commit can
+see: never a target that runs only when affected, such as `desk-e2e` on a merge commit that doesn't
+touch the desk.
 For these the session may run `pnpm cdwr agent status` and `logs` (not with `--host`) and fetch
 `cdwr.io`, `*.cdwr.io`, `codeware.se` and `*.codeware.se` only. `*.fly.dev` is not listed: a wildcard
 there would let a session send data to any Fly app.
