@@ -11,8 +11,9 @@ export default [
     rules: {}
   },
   {
-    // The harness renders the desk's own source from fixture data; an app has no import alias
-    files: ['harness/**/*.tsx'],
+    // The harness renders the desk's own source from fixture data, and the audit reads the desk's
+    // routes from it; an app has no import alias
+    files: ['harness/**/*.tsx', 'src/audit.spec.ts'],
     rules: { '@nx/enforce-module-boundaries': 'off' }
   }
 ];
