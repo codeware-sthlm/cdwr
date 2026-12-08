@@ -1,0 +1,105 @@
+import type { SiteDefinition } from '@codeware/shared/util/seed';
+
+import { buildStarterDefinition } from './starters/build-starter-definition';
+import type {
+  StarterAnswers,
+  StarterPrivacyFacts
+} from './starters/starter-types';
+
+/**
+ * A tenant that shows what the platform hosts: a real site on a cdwr.io
+ * subdomain, put back to its definition every night.
+ *
+ * No password belongs here. The demo login's password is the tenant's own,
+ * set and rotated by the platform.
+ */
+export type Showcase = {
+  /** The tenant slug and the deployment name */
+  slug: string;
+  domain: string;
+  definition: SiteDefinition;
+  /** `null`: the site has no demo login */
+  demoUser: { email: string; name: string } | null;
+  /** One line for the Showcase page on cdwr.io */
+  purpose: string;
+};
+
+const privacy: StarterPrivacyFacts = {
+  tourSignups: false,
+  tourRetentionDays: 365,
+  formsRetentionDays: null,
+  humanCheck: false,
+  sendgrid: false,
+  errorMonitoring: false,
+  errorMonitoringEu: false,
+  analytics: false
+};
+
+/** A placeholder until the showcase's own site definition lands */
+const stub = (
+  answers: Pick<StarterAnswers, 'purpose' | 'theme' | 'appName' | 'locale'>
+): SiteDefinition =>
+  buildStarterDefinition({
+    ...answers,
+    pages: ['about', 'news', 'contact', 'privacy'],
+    email: 'showcase@cdwr.io',
+    privacy
+  });
+
+/** Every showcase tenant. A tenant whose slug is here is a showcase */
+export const SHOWCASES = [
+  {
+    slug: 'resor',
+    domain: 'resor.cdwr.io',
+    definition: stub({
+      purpose: 'business',
+      theme: 'archipelago',
+      appName: 'Resor',
+      locale: 'sv'
+    }),
+    demoUser: { email: 'demo@resor.cdwr.io', name: 'Demo' },
+    purpose: 'A small travel company with tours, signups and a waiting list'
+  },
+  {
+    slug: 'salongen',
+    domain: 'salongen.cdwr.io',
+    definition: stub({
+      purpose: 'business',
+      theme: 'lingon',
+      appName: 'Salongen',
+      locale: 'sv'
+    }),
+    demoUser: { email: 'demo@salongen.cdwr.io', name: 'Demo' },
+    purpose: 'A local service company with services, news and a contact form'
+  },
+  {
+    slug: 'blogg',
+    domain: 'blogg.cdwr.io',
+    definition: stub({
+      purpose: 'portfolio',
+      theme: 'frost',
+      appName: 'Blogg',
+      locale: 'en'
+    }),
+    demoUser: { email: 'demo@blogg.cdwr.io', name: 'Demo' },
+    purpose: 'A writer with posts, categories and tags'
+  },
+  {
+    slug: 'samfalligheten',
+    domain: 'samfalligheten.cdwr.io',
+    definition: stub({
+      purpose: 'association',
+      theme: 'granite',
+      appName: 'Samfälligheten',
+      locale: 'sv'
+    }),
+    demoUser: { email: 'demo@samfalligheten.cdwr.io', name: 'Demo' },
+    purpose: "A property owners' association with notices and a members' area"
+  }
+] as const satisfies ReadonlyArray<Showcase>;
+
+export type ShowcaseSlug = (typeof SHOWCASES)[number]['slug'];
+
+/** The registry entry for a tenant slug, if the tenant is a showcase */
+export const showcaseFor = (slug: string): Showcase | undefined =>
+  SHOWCASES.find((showcase) => showcase.slug === slug);

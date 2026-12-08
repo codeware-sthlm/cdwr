@@ -15,6 +15,8 @@ export type {
   ApplyReport
 } from './lib/apply-site-definition';
 export { seed } from './lib/seed';
+export { SHOWCASES, showcaseFor } from './lib/showcases';
+export type { Showcase, ShowcaseSlug } from './lib/showcases';
 export type { SeedEnvironment } from './lib/seed';
 export { buildStarterDefinition } from './lib/starters/build-starter-definition';
 export {
