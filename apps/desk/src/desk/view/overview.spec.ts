@@ -857,6 +857,29 @@ describe('agentWidget', () => {
     expect(labels(w)).toEqual(LABELS);
   });
 
+  it('names the first startable ticket as the stuck one and skips blocked ones', () => {
+    const m = on({ state: 'alive', detail: 'polling' }, (s) => {
+      s.data.runs = runs(
+        view({
+          session: {
+            state: 'alive',
+            detail: 'polling',
+            lastSeen: '2026-10-29T11:40:00'
+          },
+          next: [
+            {
+              ticket: 'COD-7',
+              reason: 'ready',
+              waitsFor: { kind: 'blocker', tickets: ['COD-9'] }
+            },
+            { ticket: 'COD-8', reason: 'ready' }
+          ]
+        })
+      );
+    });
+    expect(agentWidget(m, details, NOW).headline).toBe('Stuck · COD-8');
+  });
+
   it('reads the slots and the bars of a working session', () => {
     const w = agentWidget(
       on({ state: 'alive', detail: 'working', ticket: 'COD-1' }),

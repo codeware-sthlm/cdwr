@@ -41,6 +41,85 @@ describe('headline', () => {
     expect(h.tone).toBe('wait');
   });
 
+  it('names the queued item and what holds it in the idle headline', () => {
+    const state = filled();
+    state.data.ideas = [];
+    state.data.runs = runs(
+      view({
+        next: [
+          {
+            ticket: 'COD-20',
+            reason: 'ready',
+            waitsFor: { kind: 'blocker', tickets: ['COD-60', 'COD-59'] }
+          }
+        ],
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-5', kind: 'handoffs', items: ['a'] }]
+        }
+      })
+    );
+    const { text } = headline(model(state, NOW), state.details, NOW);
+    expect(text).toEqual([
+      'Nothing for the agent until ',
+      { id: 'COD-60' },
+      ' and ',
+      { id: 'COD-59' },
+      ' are done: ',
+      { id: 'COD-20' },
+      ' is next.',
+      ' 1 thing waits on you',
+      ', starting with ',
+      { id: 'COD-5' },
+      '.'
+    ]);
+  });
+
+  it('ends the idle headline at the queued item when nothing waits on you', () => {
+    const state = filled();
+    state.data.ideas = [];
+    state.data.runs = runs(
+      view({
+        next: [
+          {
+            ticket: 'COD-20',
+            reason: 'ready',
+            waitsFor: { kind: 'blocker', tickets: ['COD-60'] }
+          }
+        ],
+        table: { before: [], label: [], after: [] }
+      })
+    );
+    const { text } = headline(model(state, NOW), state.details, NOW);
+    expect(text).toEqual([
+      'Nothing for the agent until ',
+      { id: 'COD-60' },
+      ' is done: ',
+      { id: 'COD-20' },
+      ' is next.'
+    ]);
+  });
+
+  it('names the first ticket the scheduler can start, not a blocked one', () => {
+    const state = filled();
+    state.data.runs = runs(
+      view({
+        next: [
+          {
+            ticket: 'COD-1',
+            reason: 'ready',
+            waitsFor: { kind: 'blocker', tickets: ['COD-9'] }
+          },
+          { ticket: 'COD-2', reason: 'answered' }
+        ]
+      })
+    );
+    const { text } = headline(model(state, NOW), state.details, NOW);
+    expect(text).toContainEqual({ id: 'COD-2' });
+    expect(text).not.toContainEqual({ id: 'COD-1' });
+  });
+
   it('puts the PR in the takes-next headline', () => {
     const session: SessionState = {
       state: 'alive',

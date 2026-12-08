@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { NONE } from '../format';
 import { model } from '../model';
 import { QUEUE_TABS } from '../state';
 import type { QueueView } from '../types';
 
-import { NOW, filled, issue, waitsOf } from './fixtures';
+import { NOW, filled, issue, runs, view, waitsOf } from './fixtures';
 import {
   NO_ROW_FILTER,
   type QueueRow,
@@ -13,7 +14,8 @@ import {
   queueCounts,
   queueRows,
   statusOptions,
-  statusTone
+  statusTone,
+  waitsText
 } from './queue';
 
 const WATCH = {
@@ -306,5 +308,48 @@ describe('queueCounts', () => {
     const s = filled();
     s.data.runs = null;
     expect(queueCounts(model(s, NOW), waitsOf(s)).needs).toBe(0);
+  });
+});
+
+describe('waitsText', () => {
+  it.each([
+    [['COD-1023'], 'after COD-1023 is done'],
+    [['COD-1023', 'COD-1024'], 'after COD-1023 and COD-1024 are done'],
+    [
+      ['COD-1023', 'COD-1024', 'COD-1025'],
+      'after COD-1023, COD-1024 and COD-1025 are done'
+    ],
+    [[], 'after its blockers are done']
+  ])('words a blocker wait on %j', (tickets, text) => {
+    expect(waitsText({ kind: 'blocker', tickets })).toBe(text);
+  });
+
+  it('words a session wait and no wait', () => {
+    expect(waitsText({ kind: 'session', host: 'nuc', ticket: 'COD-9' })).toBe(
+      'after the session on nuc (COD-9) ends'
+    );
+    expect(waitsText(undefined)).toBe(NONE);
+  });
+});
+
+describe('queueRows with a blocked ticket', () => {
+  it('lists it in group next after the startable ones', () => {
+    const s = desk();
+    s.data.runs = runs(
+      view({
+        next: [
+          { ticket: 'COD-60', reason: 'ready' },
+          {
+            ticket: 'COD-61',
+            reason: 'ready',
+            waitsFor: { kind: 'blocker', tickets: ['COD-60'] }
+          }
+        ]
+      })
+    );
+    const rows = queueRows('table', model(s, NOW), s.details, NOW, waitsOf(s));
+    const next = rows.filter((r) => r.group === 'next');
+    expect(ids(next)).toEqual(['COD-60', 'COD-61']);
+    expect(next[1]?.waits).toBe('after COD-60 is done');
   });
 });

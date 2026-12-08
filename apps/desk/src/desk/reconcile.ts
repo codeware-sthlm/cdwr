@@ -1,7 +1,7 @@
 import type { Issue } from '../linear';
 
 import { isClosed } from './constants';
-import type { QueueRequestItem, QueueView } from './types';
+import type { QueueNext, QueueRequestItem, QueueView } from './types';
 
 // The queue view is the scheduler's snapshot; the issue lists are live. An entry that a live change
 // made after the snapshot contradicts is left out until the next view, so a ticket doesn't show in
@@ -81,11 +81,27 @@ export const reconcileView = (view: QueueView, live: Live): QueueView => {
     if (!i || !rule || !(Date.parse(i.updatedAt) > at)) return true;
     return !rule(i, id, live);
   };
+  // A blocker closed since the view no longer holds the item; with none left it can start
+  const unheld = (x: QueueNext): QueueNext => {
+    const w = x.waitsFor;
+    if (w?.kind !== 'blocker') return x;
+    const tickets = w.tickets.filter((id) => {
+      const i = live.issue(id);
+      return !(i && isClosed(i.statusType) && Date.parse(i.updatedAt) > at);
+    });
+    if (tickets.length === w.tickets.length) return x;
+    const { waitsFor: _held, ...rest } = x;
+    return tickets.length
+      ? { ...x, waitsFor: { kind: 'blocker', tickets } }
+      : rest;
+  };
   return {
     ...view,
-    next: view.next.filter((x) =>
-      stays(x.ticket, x.reason === undefined ? undefined : NEXT.get(x.reason))
-    ),
+    next: view.next
+      .filter((x) =>
+        stays(x.ticket, x.reason === undefined ? undefined : NEXT.get(x.reason))
+      )
+      .map(unheld),
     parked: view.parked.filter((p) => stays(p.ticket, parked)),
     requests: view.requests.flatMap((r) => {
       const items = r.items.filter(

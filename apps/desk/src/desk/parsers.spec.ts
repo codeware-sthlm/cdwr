@@ -909,6 +909,26 @@ describe('validateQueueView', () => {
     ]);
   });
 
+  it('reads a blocker wait with its tickets, and a non-array tickets as a wait with none', () => {
+    const next = validateQueueView({
+      limit,
+      table: {},
+      next: [
+        {
+          ticket: 'COD-5',
+          reason: 'ready',
+          waitsFor: { kind: 'blocker', tickets: ['COD-1023', 'COD-1024'] }
+        },
+        { ticket: 'COD-6', waitsFor: { kind: 'blocker', tickets: 'COD-1' } }
+      ]
+    })?.next;
+    expect(next?.[0]?.waitsFor).toEqual({
+      kind: 'blocker',
+      tickets: ['COD-1023', 'COD-1024']
+    });
+    expect(next?.[1]?.waitsFor).toEqual({ kind: 'blocker', tickets: [] });
+  });
+
   it('reads the tree and drops a malformed node alone', () => {
     const child = {
       ticket: 'COD-2',

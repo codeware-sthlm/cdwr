@@ -236,6 +236,10 @@ export type Versions = {
   install: Job['install'] | null;
 };
 
+/** A next item the scheduler can start: an open blocker holds the others */
+export const canStart = (x: QueueNext): boolean =>
+  x.waitsFor?.kind !== 'blocker';
+
 export type Model = {
   all: Issue[];
   /** The open `sentry` tickets; they never count toward what waits on you or the limit */
@@ -1276,7 +1280,16 @@ export const model = (
   const prBlockers = new Map(
     prs.map((x) => [x.ticket, blockers.get(x.ticket) ?? []])
   );
-  const heldApprovals = (v ? v.blocked : []).flatMap((x) => {
+  // A planned ticket an open blocker holds is a next item with a blocker wait
+  const heldNext = (v ? v.next : []).flatMap((x) =>
+    x.reason === 'plan approved' && x.waitsFor?.kind === 'blocker'
+      ? [{ ticket: x.ticket, blockers: x.waitsFor.tickets }]
+      : []
+  );
+  const heldSeen = new Set<string>();
+  const heldApprovals = [...(v ? v.blocked : []), ...heldNext].flatMap((x) => {
+    if (heldSeen.has(x.ticket)) return [];
+    heldSeen.add(x.ticket);
     const open = x.blockers.filter((b) => {
       const i = idx.get(b);
       return !i || !isClosed(i.statusType);
@@ -1338,7 +1351,7 @@ export const model = (
     session.detail === 'polling' &&
     session.lastSeen &&
     v?.at &&
-    next.length
+    next.some(canStart)
       ? (Date.parse(v.at) - Date.parse(session.lastSeen)) / 6e4
       : null;
   const stuck = polled !== null && polled >= STUCK_MIN ? polled : null;

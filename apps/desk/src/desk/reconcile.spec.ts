@@ -217,6 +217,61 @@ describe('reconcileView', () => {
       ]);
     });
 
+    describe('with a blocker wait', () => {
+      const held = (tickets: string[]) =>
+        view({
+          next: [
+            {
+              ticket: 'COD-20',
+              reason: 'ready',
+              waitsFor: { kind: 'blocker', tickets }
+            }
+          ]
+        });
+
+      it('drops a blocker closed since the view, and the wait when it was the only one', () => {
+        const v = reconcileView(
+          held(['COD-60']),
+          live({ 'COD-60': { statusType: 'completed' } })
+        );
+        expect(v.next).toEqual([{ ticket: 'COD-20', reason: 'ready' }]);
+      });
+
+      it('keeps the wait on the blockers still open', () => {
+        const v = reconcileView(
+          held(['COD-60', 'COD-59']),
+          live({ 'COD-60': { statusType: 'completed' } })
+        );
+        expect(v.next[0]?.waitsFor).toEqual({
+          kind: 'blocker',
+          tickets: ['COD-59']
+        });
+      });
+
+      it('keeps a blocker that is open, or closed no later than the view', () => {
+        const v = reconcileView(
+          held(['COD-60', 'COD-59']),
+          live({
+            'COD-60': { statusType: 'started' },
+            'COD-59': { statusType: 'completed', updatedAt: BEFORE }
+          })
+        );
+        expect(v.next[0]?.waitsFor).toEqual({
+          kind: 'blocker',
+          tickets: ['COD-60', 'COD-59']
+        });
+      });
+
+      it('leaves an item without a wait untouched', () => {
+        const item = { ticket: 'COD-20', reason: 'ready' };
+        const v = reconcileView(
+          view({ next: [item] }),
+          live({ 'COD-60': { statusType: 'completed' } })
+        );
+        expect(v.next).toEqual([item]);
+      });
+    });
+
     it('hides a merged comment whose ticket was reopened', () => {
       const v = reconcileView(
         view({ next: [{ ticket: 'COD-7', reason: 'merged comment' }] }),
