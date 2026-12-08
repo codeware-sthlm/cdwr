@@ -1,12 +1,5 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle
-} from '@codeware/shared/ui/shadcn/components/empty';
 import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import {
   Select,
@@ -56,6 +49,7 @@ import { PANE_LIST, PANE_ROW } from './detail-pane';
 import { DismissedGaps } from './gaps';
 import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
+import { Loading, Nothing } from './states';
 import { PrMark, StatusBadge } from './status-badge';
 import { TabPanel, TabStrip } from './tab-panel';
 
@@ -259,24 +253,6 @@ const Row = ({
   );
 };
 
-const Nothing = ({
-  title,
-  children
-}: {
-  title: string;
-  children?: ReactNode;
-}) => (
-  <Empty className="py-10">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <Inbox />
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-      {children ? <EmptyDescription>{children}</EmptyDescription> : null}
-    </EmptyHeader>
-  </Empty>
-);
-
 /** The rows of a tab with their filters; remounted per tab so a filter does not carry over */
 const TabTable = ({
   tab,
@@ -317,7 +293,7 @@ const TabTable = ({
       <Filters filter={filter} rows={rows} onFilter={setFilter} />
       <Card className="ring-border gap-0 py-0">
         {loading ? (
-          <p className="text-muted-foreground px-4 py-6 text-sm">Loading…</p>
+          <Loading />
         ) : shown.length ? (
           <Table>
             <TableHeader>
@@ -369,18 +345,22 @@ const TabTable = ({
             </TableBody>
           </Table>
         ) : rows.length ? (
-          <Nothing title="No ticket matches the filter">
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              onClick={() => setFilter(NO_ROW_FILTER)}
-            >
-              Clear the filter
-            </Button>
-          </Nothing>
+          <Nothing
+            title="No ticket matches the filter"
+            icon={<Inbox />}
+            action={
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={() => setFilter(NO_ROW_FILTER)}
+              >
+                Clear the filter
+              </Button>
+            }
+          />
         ) : (
-          <Nothing title={EMPTY_TEXT[tab]} />
+          <Nothing title={EMPTY_TEXT[tab]} icon={<Inbox />} />
         )}
       </Card>
       {actions && m.runs ? (

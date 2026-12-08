@@ -1,11 +1,5 @@
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle
-} from '@codeware/shared/ui/shadcn/components/empty';
-import {
   Table,
   TableBody,
   TableCell,
@@ -20,6 +14,7 @@ import type { Model, SentryRow } from '../model';
 import type { StatusTone } from '../view/queue';
 
 import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
 // The open `sentry` tickets with the triage run's verdict, each with what is left to do. None of it counts as waiting on you
@@ -124,16 +119,15 @@ export const SentryPage = ({
 }) => {
   if (!m.sentry.length)
     return (
-      <Empty className="border">
-        <EmptyHeader>
-          <EmptyTitle>No Sentry tickets</EmptyTitle>
-          <EmptyDescription>
-            {m.runs
-              ? 'The triage run opens one for each new production issue.'
-              : 'Loading…'}
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <Card className="ring-border gap-0 py-0">
+        {m.runs ? (
+          <Nothing title="No Sentry tickets">
+            The triage run opens one for each new production issue.
+          </Nothing>
+        ) : (
+          <Loading />
+        )}
+      </Card>
     );
   const open = selected !== null && pane !== null;
   return (

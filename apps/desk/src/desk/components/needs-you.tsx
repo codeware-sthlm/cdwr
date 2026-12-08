@@ -7,12 +7,6 @@ import {
   CollapsibleTrigger
 } from '@codeware/shared/ui/shadcn/components/collapsible';
 import {
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle
-} from '@codeware/shared/ui/shadcn/components/empty';
-import {
   Item,
   ItemActions,
   ItemContent,
@@ -32,6 +26,7 @@ import type { NeedsRow } from '../view/overview';
 import { NEEDS_KIND_TEXT } from '../view/queue';
 
 import { PressButton, RowMenu } from './row-actions';
+import { Loading, Nothing } from './states';
 
 /** The rows the card shows on a desktop and on a phone; the rest are behind "open all" */
 export const DESKTOP_ROWS = 6;
@@ -119,9 +114,7 @@ export const NeedsYou = ({
         ) : null}
       </div>
       {!m.runs ? (
-        <p className="text-muted-foreground border-t px-4 py-4 text-sm">
-          Loading…
-        </p>
+        <Loading className="border-t" />
       ) : shown.length ? (
         <>
           {shown.map((r, n) => (
@@ -157,14 +150,11 @@ export const NeedsYou = ({
           ) : null}
         </>
       ) : (
-        <Empty className="border-t py-8">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Inbox />
-            </EmptyMedia>
-            <EmptyTitle>Nothing waits on you</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <Nothing
+          title="Nothing waits on you"
+          icon={<Inbox />}
+          className="border-t"
+        />
       )}
     </Card>
   );

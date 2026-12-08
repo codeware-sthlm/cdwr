@@ -4,15 +4,12 @@ import {
 } from '@codeware/shared/ui/shadcn/components/avatar';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
-import {
-  Empty,
-  EmptyHeader,
-  EmptyTitle
-} from '@codeware/shared/ui/shadcn/components/empty';
 import { cva } from 'class-variance-authority';
 
 import { hhmm } from '../format';
 import type { ActivityRow } from '../view/overview';
+
+import { Loading, Nothing } from './states';
 
 /** The rows the card shows on a desktop and on a phone */
 export const DESKTOP_ACTIVITY = 10;
@@ -76,12 +73,10 @@ export const ActivityFeed = ({ rows, loaded, onAll }: Props) => (
           </span>
         </div>
       ))
+    ) : loaded ? (
+      <Nothing title="No activity yet" className="border-t" />
     ) : (
-      <Empty className="border-t py-8">
-        <EmptyHeader>
-          <EmptyTitle>{loaded ? 'No activity yet' : 'Loading…'}</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+      <Loading className="border-t" />
     )}
   </Card>
 );

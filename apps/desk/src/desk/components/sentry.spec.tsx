@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
 import { type DeskState, createState } from '../state';
-import { NOW, sentryIssue, sentryReport } from '../view/fixtures';
+import { NOW, filled, sentryIssue, sentryReport } from '../view/fixtures';
 
 import { SentryPage } from './sentry';
 
@@ -47,9 +47,18 @@ const desk = (...read: [string, ReturnType<typeof sentryReport>][]) => {
 
 describe('SentryPage', () => {
   it('shows an empty state without a sentry ticket', () => {
-    const { container } = mount(createState());
+    const { container } = mount(filled());
     expect(container.querySelector('table')).toBeNull();
     expect(container.textContent).toContain('No Sentry tickets');
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('shows Loading… and no empty state before the runs are read', () => {
+    const { container } = mount(createState());
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      'Loading…'
+    );
+    expect(container.textContent).not.toContain('No Sentry tickets');
   });
 
   it('draws a row per ticket', () => {

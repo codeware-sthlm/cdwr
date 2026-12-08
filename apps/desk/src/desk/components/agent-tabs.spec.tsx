@@ -53,6 +53,16 @@ describe('the Agent tab bodies', () => {
     expect(text).toContain('COD-1');
   });
 
+  it('shows a Loading status line, not a headline, on the Session tab before the runs are read', () => {
+    const s = filled();
+    s.data.runs = null;
+    const { getByRole, queryByRole } = render(
+      <SessionBody m={model(s, NOW)} state={s} now={NOW} />
+    );
+    expect(getByRole('status').textContent).toBe('Loading the runs…');
+    expect(queryByRole('heading', { name: /Loading the runs/ })).toBeNull();
+  });
+
   it('shows what each host holds, and nothing running on an idle one', () => {
     const s = filled();
     s.data.sessions = [
