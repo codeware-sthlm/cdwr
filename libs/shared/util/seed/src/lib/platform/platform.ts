@@ -150,6 +150,17 @@ export const platform = {
       supportedLocales: ['sv']
     },
     {
+      name: 'Resor',
+      // A showcase tenant: stated here by hand because this lib cannot import
+      // the cms showcase registry, whose `resor` entry fills its site
+      slug: 'resor',
+      apiKey: '4c7e1d52-6a0b-4f3e-9b85-2d1f8a3c7e90',
+      description:
+        'A small travel company with tours, signups and a waiting list',
+      locale: 'sv',
+      supportedLocales: ['sv']
+    },
+    {
       name: 'Moon',
       slug: 'moon',
       // Matches `TENANT_ID=moon`, which development runs tenant mode as
