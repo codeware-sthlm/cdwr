@@ -301,10 +301,17 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
         </Group>
       ) : null}
       <Group title="Job">
-        {job?.host ? (
+        {job ? (
           <Facts
             rows={[
-              ['Runs on', <HostName key="host" job={job} />],
+              ...(job.host
+                ? [
+                    ['Runs on', <HostName key="host" job={job} />] as [
+                      string,
+                      ReactNode
+                    ]
+                  ]
+                : []),
               ...(job.host === 'container' && !job.rev
                 ? [
                     [
