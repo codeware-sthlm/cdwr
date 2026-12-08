@@ -27,7 +27,10 @@ export const PressButton = ({ button, primary, onPress }: ButtonProps) => (
   </Button>
 );
 
-/** The ⋯ menu of a row's other actions; nothing when it has none */
+/**
+ * The ⋯ menu of a row's other actions. A row with none keeps an empty slot of the
+ * ⋯ button's size (`size-7`, `MoreMenu`'s `icon-sm`), so every row's buttons line up
+ */
 export const RowMenu = ({
   ticket,
   menu,
@@ -48,4 +51,6 @@ export const RowMenu = ({
         onSelect: () => onPress(i.press)
       }))}
     />
-  ) : null;
+  ) : (
+    <span aria-hidden="true" data-menu-slot="" className="size-7 shrink-0" />
+  );
