@@ -56,11 +56,24 @@ describe('the Agent tab bodies', () => {
   it('shows a Loading status line, not a headline, on the Session tab before the runs are read', () => {
     const s = filled();
     s.data.runs = null;
-    const { getByRole, queryByRole } = render(
+    const { getAllByRole, queryByRole } = render(
       <SessionBody m={model(s, NOW)} state={s} now={NOW} />
     );
-    expect(getByRole('status').textContent).toBe('Loading the runs…');
+    expect(getAllByRole('status').map((e) => e.textContent)).toContain(
+      'Loading the runs…'
+    );
     expect(queryByRole('heading', { name: /Loading the runs/ })).toBeNull();
+  });
+
+  it('shows Loading for the hosts, never an idle host, before the sessions are read', () => {
+    const s = filled();
+    s.data.sessions = null;
+    const { getByRole, container } = render(
+      <SessionBody m={model(s, NOW)} state={s} now={NOW} />
+    );
+    expect(getByRole('status').textContent).toBe('Loading…');
+    expect(container.textContent).not.toContain('nothing running');
+    expect(container.textContent).not.toContain('No live session');
   });
 
   it('shows what each host holds, and nothing running on an idle one', () => {
