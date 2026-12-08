@@ -192,6 +192,15 @@ const AppCell = ({ app }: { app: SiteRow['cms'] }) =>
     <span className="text-muted-foreground">–</span>
   );
 
+/**
+ * The columns that give way when the list is narrow, by the list's own width: a phone, or a
+ * pane open beside it. Site, State, Version and Health always stay
+ */
+export const HIDE = {
+  apps: '@max-4xl:hidden',
+  edge: '@max-3xl:hidden'
+} as const;
+
 const SiteLine = ({
   r,
   selected,
@@ -227,22 +236,22 @@ const SiteLine = ({
       <TableCell>
         <StateLabel state={r.state} />
       </TableCell>
-      <TableCell className="max-lg:hidden">
+      <TableCell className={HIDE.apps}>
         <AppCell app={r.cms} />
       </TableCell>
-      <TableCell className="max-lg:hidden">
+      <TableCell className={HIDE.apps}>
         <AppCell app={r.headless} />
       </TableCell>
       <TableCell className="font-mono text-xs">
         {versionText(r.version)}
       </TableCell>
-      <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+      <TableCell className={`text-muted-foreground text-xs ${HIDE.edge}`}>
         {certText(r.cert)}
       </TableCell>
-      <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+      <TableCell className={`text-muted-foreground text-xs ${HIDE.edge}`}>
         {r.gate ?? '–'}
       </TableCell>
-      <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+      <TableCell className="text-muted-foreground text-xs">
         {healthText(r.health)}
       </TableCell>
     </TableRow>
@@ -263,12 +272,12 @@ const SitesTable = ({
       <TableRow>
         <TableHead>Site</TableHead>
         <TableHead>State</TableHead>
-        <TableHead className="max-lg:hidden">cms</TableHead>
-        <TableHead className="max-lg:hidden">headless</TableHead>
+        <TableHead className={HIDE.apps}>cms</TableHead>
+        <TableHead className={HIDE.apps}>headless</TableHead>
         <TableHead>Version</TableHead>
-        <TableHead className="max-lg:hidden">Cert</TableHead>
-        <TableHead className="max-lg:hidden">Gate</TableHead>
-        <TableHead className="max-lg:hidden">Health</TableHead>
+        <TableHead className={HIDE.edge}>Cert</TableHead>
+        <TableHead className={HIDE.edge}>Gate</TableHead>
+        <TableHead>Health</TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>

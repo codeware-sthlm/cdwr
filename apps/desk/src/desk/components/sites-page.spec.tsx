@@ -22,7 +22,7 @@ import { deployRun } from '../view/fixtures';
 import type { Motion } from '../view/overview';
 
 import { stubDom } from './dom-stubs';
-import { SitesPage } from './sites-page';
+import { HIDE, SitesPage } from './sites-page';
 
 beforeEach(() => stubDom());
 
@@ -142,6 +142,19 @@ describe('SitesPage sites table', () => {
         ?.getAttribute('data-site-state');
     expect(stateOf('acme')).toBe('up');
     expect(stateOf('zed')).toBe('down');
+  });
+
+  it('hides the apps and the edge columns by the width of the list, never Health', () => {
+    const { container } = mount(desk());
+    const head = (name: string) =>
+      [...container.querySelectorAll('thead th')].find(
+        (h) => h.textContent === name
+      );
+    expect(head('cms')?.className).toContain(HIDE.apps);
+    expect(head('headless')?.className).toContain(HIDE.apps);
+    expect(head('Cert')?.className).toContain(HIDE.edge);
+    expect(head('Gate')?.className).toContain(HIDE.edge);
+    expect(head('Health')?.className ?? '').not.toMatch(/hidden/);
   });
 
   it('shows a site in motion as updating, with a turning mark', () => {

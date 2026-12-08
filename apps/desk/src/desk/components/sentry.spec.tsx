@@ -6,7 +6,7 @@ import { model } from '../model';
 import { type DeskState, createState } from '../state';
 import { NOW, sentryIssue, sentryReport } from '../view/fixtures';
 
-import { SentryPage } from './sentry';
+import { HIDE, SentryPage } from './sentry';
 
 afterEach(cleanup);
 
@@ -75,6 +75,21 @@ describe('SentryPage', () => {
     expect(tr?.querySelector('.what')?.textContent).toBe('page query fails');
     expect(tr?.querySelector('.todo')?.textContent).toBe(
       'Ready it (agent:ready) or cancel it'
+    );
+  });
+
+  it('hides the wide columns by the width of the list, and keeps Fails', () => {
+    const { container } = mount(desk(['COD-1', sentryReport()]));
+    const head = (name: string) =>
+      [...container.querySelectorAll('thead th')].find(
+        (h) => h.textContent === name
+      );
+    expect(head('Tenant')?.className).toContain(HIDE.tenant);
+    expect(head('Release')?.className).toContain(HIDE.release);
+    expect(head('To do')?.className).toContain(HIDE.todo);
+    expect(head('Fails')?.className ?? '').not.toContain('@max-');
+    expect(container.querySelector('tbody .what > div')?.className).toContain(
+      'min-w-40'
     );
   });
 
