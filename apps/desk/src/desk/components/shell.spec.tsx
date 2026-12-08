@@ -344,6 +344,21 @@ describe('Shell on a phone', () => {
     expect(a.onPage).toHaveBeenCalledWith('database', 'keep');
   });
 
+  it('closes the sidebar when Settings opens from it', async () => {
+    const { a } = mount();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const side = document.querySelector(
+      '[data-sidebar="sidebar"][data-mobile="true"]'
+    );
+    fireEvent.click(side?.querySelector('#settings') as HTMLElement);
+    expect(a.onSettings).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-sidebar="sidebar"][data-mobile="true"]')
+      ).toBeNull()
+    );
+  });
+
   it('marks the tab of the current page', () => {
     mount(filled(), 'tree');
     const bar = screen.getByRole('navigation', { name: 'Sections' });
