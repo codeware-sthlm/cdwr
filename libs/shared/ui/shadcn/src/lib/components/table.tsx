@@ -1,11 +1,87 @@
+'use client';
+
 import { cn } from '@codeware/shared/util/ui';
 import * as React from 'react';
 
-function Table({ className, ...props }: React.ComponentProps<'table'>) {
+type Overflow = { overflows: boolean; name: string | undefined };
+
+/**
+ * Whether the container scrolls sideways, and the name its region takes then:
+ * the label, else the table's caption. Re-measured when the container or the
+ * table (its rows) resize.
+ */
+function useOverflow(
+  container: React.RefObject<HTMLDivElement | null>,
+  label: string | undefined
+): Overflow {
+  const [overflow, setOverflow] = React.useState<Overflow>({
+    overflows: false,
+    name: label
+  });
+
+  React.useEffect(() => {
+    const el = container.current;
+    if (!el) {
+      return;
+    }
+    const measure = () => {
+      // A pixel of slack: both widths are rounded, so a fractional width can
+      // read one wider than it is. A focused container stays a Tab stop, or
+      // the browser would drop focus to the body.
+      const overflows =
+        el.scrollWidth - el.clientWidth > 1 ||
+        (el === document.activeElement && el.tabIndex === 0);
+      const name =
+        label || el.querySelector('caption')?.textContent?.trim() || undefined;
+      setOverflow((prev) =>
+        prev.overflows === overflows && prev.name === name
+          ? prev
+          : { overflows, name }
+      );
+    };
+    measure();
+    // Focus leaving lets a container that fits drop its Tab stop
+    el.addEventListener('blur', measure);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => el.removeEventListener('blur', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    const table = el.querySelector('table');
+    if (table) {
+      observer.observe(table);
+    }
+    return () => {
+      el.removeEventListener('blur', measure);
+      observer.disconnect();
+    };
+  }, [container, label]);
+
+  return overflow;
+}
+
+/**
+ * A table in a container that scrolls sideways. While it overflows, the
+ * container is a Tab stop, so the keyboard can scroll it, and a named region
+ * when there is a `label` or a caption.
+ */
+function Table({
+  className,
+  label,
+  ...props
+}: React.ComponentProps<'table'> & { label?: string }) {
+  const container = React.useRef<HTMLDivElement>(null);
+  const { overflows, name } = useOverflow(container, label);
+
   return (
     <div
+      ref={container}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="focus-visible:ring-ring/50 relative w-full overflow-x-auto outline-none focus-visible:ring-[3px] focus-visible:ring-inset"
+      {...(overflows && {
+        tabIndex: 0,
+        ...(name && { role: 'region', 'aria-label': name })
+      })}
     >
       <table
         data-slot="table"
