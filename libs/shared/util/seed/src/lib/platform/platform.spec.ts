@@ -41,7 +41,7 @@ describe('the platform definition', () => {
     }
   });
 
-  it('seeds the six tenants the e2e suite and the platform agree on', () => {
+  it('seeds the seven tenants the e2e suite and the platform agree on', () => {
     const slugs = platform.tenants.map(({ slug }) => slug);
 
     expect(slugs).toEqual([
@@ -49,6 +49,7 @@ describe('the platform definition', () => {
       'codeware',
       'ks-vininfo',
       'resor',
+      'salongen',
       'moon',
       'star'
     ]);

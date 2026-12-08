@@ -1,0 +1,65 @@
+import {
+  type ThemeRecipe,
+  buildThemeTokens,
+  contrastFailures,
+  unreadableTokens
+} from '@codeware/shared/util/color';
+
+import { salongen } from './salongen';
+
+// Schema validity is checked for every showcase in `showcases.spec.ts`
+describe('the salongen showcase', () => {
+  const definition = salongen();
+
+  it('keeps none of the starter placeholder copy', () => {
+    // Every starter text in Swedish asks the reader to make it theirs
+    expect(JSON.stringify(definition)).not.toMatch(/Ändra texten|fill in/i);
+  });
+
+  it('publishes every page and post, as a finished site does', () => {
+    const drafts = [...definition.pages, ...(definition.posts ?? [])].filter(
+      ({ draft }) => draft
+    );
+    expect(drafts).toEqual([]);
+  });
+
+  it('links every navigation item to a page it states', () => {
+    const slugs = new Set(definition.pages.map(({ slug }) => slug));
+    const linked = (definition.navigation ?? []).flatMap((item) =>
+      'reference' in item && item.reference ? [item.reference.lookupSlug] : []
+    );
+    expect(linked.length).toBeGreaterThan(0);
+    expect(linked.filter((slug) => !slugs.has(slug))).toEqual([]);
+  });
+
+  it('dates its four posts before the time it is built, newest first', () => {
+    const now = new Date('2026-12-08T03:00:00Z');
+    const dates = (salongen(now).posts ?? []).map(({ createdAt }) =>
+      Date.parse(createdAt ?? '')
+    );
+
+    expect(dates).toHaveLength(4);
+    expect(dates.every((date) => date < now.getTime())).toBe(true);
+    expect([...dates].sort((a, b) => b - a)).toEqual(dates);
+    expect(new Date(dates[0]).toISOString()).toBe('2026-11-29T03:00:00.000Z');
+  });
+
+  it('offers one theme, its own, so the privacy page declares no theme cookie', () => {
+    const general = definition.siteSettings?.general;
+    expect(general?.themes ?? []).toEqual([]);
+    expect(general?.customThemes).toEqual([{ lookupSlug: 'salongen' }]);
+    expect(general?.defaultTheme).toBe('salongen');
+  });
+
+  it.each(['light', 'dark'] as const)(
+    'passes the contrast gate in %s',
+    (scheme) => {
+      const recipe = definition.customThemes?.[0]?.recipe as ThemeRecipe;
+      const { light, dark } = buildThemeTokens(recipe);
+      const tokens = scheme === 'light' ? light : { ...light, ...dark };
+
+      expect(unreadableTokens(tokens)).toEqual([]);
+      expect(contrastFailures(tokens)).toEqual([]);
+    }
+  );
+});

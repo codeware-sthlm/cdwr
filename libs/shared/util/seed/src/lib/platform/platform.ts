@@ -161,6 +161,16 @@ export const platform = {
       supportedLocales: ['sv']
     },
     {
+      name: 'Salongen',
+      // A showcase tenant, stated by hand like `resor`
+      slug: 'salongen',
+      apiKey: '9d3a6f21-5c4e-4b8a-a7f0-3e1b2c8d4f65',
+      description:
+        'A local service company with services, news and a contact form',
+      locale: 'sv',
+      supportedLocales: ['sv']
+    },
+    {
       name: 'Moon',
       slug: 'moon',
       // Matches `TENANT_ID=moon`, which development runs tenant mode as
