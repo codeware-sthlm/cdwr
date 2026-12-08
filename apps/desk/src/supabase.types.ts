@@ -325,6 +325,7 @@ export type Database = {
           backup: Json;
           drift: Json;
           changed_at: Json;
+          showcase: Json;
           errors: Json;
         };
         Insert: {
@@ -343,6 +344,7 @@ export type Database = {
           backup?: Json;
           drift?: Json;
           changed_at?: Json;
+          showcase?: Json;
           errors?: Json;
         };
         Update: {
@@ -361,6 +363,7 @@ export type Database = {
           backup?: Json;
           drift?: Json;
           changed_at?: Json;
+          showcase?: Json;
           errors?: Json;
         };
         Relationships: [];

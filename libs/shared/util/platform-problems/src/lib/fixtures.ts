@@ -77,6 +77,7 @@ export const tenant = (
   deploy: {},
   backup: {},
   drift: {},
+  showcase: {},
   errors: {},
   ...over
 });
@@ -125,6 +126,15 @@ export const deployRun = (over: Record<string, Json> = {}): Json => ({
   url: 'https://github.com/codeware/cdwr/actions/runs/4242',
   at: '2026-11-15T11:30:00.000Z',
   ...over
+});
+
+/** A showcase tenant's `showcase` column: reset `ageH` hours before NOW, and how it went */
+export const showcaseState = (
+  ageH = 3,
+  outcome: string | null = 'ok'
+): Json => ({
+  resetAt: new Date(NOW.getTime() - ageH * 36e5).toISOString(),
+  outcome
 });
 
 /** The shared row's `backup` column: a dump made `ageH` hours before NOW */
@@ -188,6 +198,7 @@ export const shared = (
   deploy: {},
   backup: {},
   drift: {},
+  showcase: {},
   errors: {},
   ...over
 });

@@ -36,6 +36,7 @@ import {
   type SentryFresh,
   type SentryRead,
   type SentryTop,
+  type ShowcaseRecord,
   SweepFileSchema,
   type SweepRead,
   type SwitchRecord,
@@ -51,6 +52,7 @@ import {
   libpqEnv,
   ok,
   oneLine,
+  parseShowcaseSql,
   parseSql,
   releaseTag,
   stockholmDay,
@@ -65,15 +67,18 @@ export const INFISICAL_ENVS = [
   'PLATFORM_INFISICAL_PROJECT_ID'
 ] as const;
 
-const SQL_FILE = join(dirname(fileURLToPath(import.meta.url)), 'platform.sql');
+const SQL_DIR = dirname(fileURLToPath(import.meta.url));
+const SQL_FILE = join(SQL_DIR, 'platform.sql');
+const SHOWCASE_SQL_FILE = join(SQL_DIR, 'platform-showcase.sql');
 const HEALTH_TIMEOUT_MS = 10_000;
 const PSQL_TIMEOUT_MS = 30_000;
 const HTTP_TIMEOUT_MS = 15_000;
 
-/** Tenants and database figures, from the read-only query beside this file */
-export async function readDatabase(
-  env: NodeJS.ProcessEnv
-): Promise<Reading<{ tenants: TenantRecord[]; db: DbRecord }>> {
+/** The stdout of one read-only query file through psql; the failure is a one-line reason */
+async function psql(
+  env: NodeJS.ProcessEnv,
+  file: string
+): Promise<Reading<string>> {
   const url = env[DATABASE_URL_ENV];
   if (!url) return failed(`${DATABASE_URL_ENV} is not set`);
   try {
@@ -89,14 +94,14 @@ export async function readDatabase(
         '-v',
         'ON_ERROR_STOP=1',
         '-f',
-        SQL_FILE
+        file
       ],
       {
         env: childEnv(env, { ...libpqEnv(url), PGCONNECT_TIMEOUT: '10' }),
         timeout: PSQL_TIMEOUT_MS
       }
     );
-    return ok(parseSql(stdout));
+    return ok(stdout);
   } catch (error) {
     // A CommandError names the command and its stderr, which can quote the connection
     return failed(
@@ -104,6 +109,32 @@ export async function readDatabase(
         ? `psql failed (${error.code}): ${error.stderr}`
         : error
     );
+  }
+}
+
+/** Tenants and database figures, from the read-only query beside this file */
+export async function readDatabase(
+  env: NodeJS.ProcessEnv
+): Promise<Reading<{ tenants: TenantRecord[]; db: DbRecord }>> {
+  const read = await psql(env, SQL_FILE);
+  if (!read.ok) return read;
+  try {
+    return ok(parseSql(read.value));
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+/** How the nightly reset went for each showcase tenant, from a query of its own: a role not yet granted its columns fails this read alone */
+export async function readShowcase(
+  env: NodeJS.ProcessEnv
+): Promise<Reading<ShowcaseRecord[]>> {
+  const read = await psql(env, SHOWCASE_SQL_FILE);
+  if (!read.ok) return read;
+  try {
+    return ok(parseShowcaseSql(read.value));
+  } catch (error) {
+    return failed(error);
   }
 }
 

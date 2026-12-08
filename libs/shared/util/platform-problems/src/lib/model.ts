@@ -16,6 +16,8 @@ export type TenantStateInput = {
   drift: unknown;
   /** Absent on a row read before the column existed */
   changed_at?: unknown;
+  /** Absent on a row read before the column existed */
+  showcase?: unknown;
   errors: unknown;
 };
 
@@ -166,6 +168,14 @@ export type TenantDrift = {
   unchecked: { rule: string; reason: string }[];
 };
 
+/** How a showcase tenant's nightly reset went; the cms job records it */
+export type TenantShowcase = {
+  /** When it was last reset, ISO; null when never */
+  resetAt: string | null;
+  /** `ok` or `failed: <message>`; null when not recorded */
+  outcome: string | null;
+};
+
 /** When the row's status last changed and when each open problem was first seen, in ms; the NUC's platform step keeps them */
 export type TenantChangedAt = {
   status: number | null;
@@ -190,6 +200,8 @@ export type TenantRow = {
   deploy: TenantDeploy | null;
   backup: TenantBackup | null;
   drift: TenantDrift | null;
+  /** Null on a tenant that is not a showcase, or a row from before the column */
+  showcase: TenantShowcase | null;
   /** Null on a row from before the NUC kept it */
   changedAt: TenantChangedAt | null;
   /** Source -> the one line a failed read left */
@@ -385,6 +397,13 @@ const driftOf = (value: unknown): TenantDrift | null => {
   };
 };
 
+const showcaseOf = (value: unknown): TenantShowcase | null => {
+  if (!isRecord(value)) return null;
+  const resetAt = str(value['resetAt']);
+  const outcome = str(value['outcome']);
+  return resetAt === null && outcome === null ? null : { resetAt, outcome };
+};
+
 /** An ISO time as ms; null when it does not parse */
 const timeOf = (value: unknown): number | null => {
   const t = typeof value === 'string' ? Date.parse(value) : NaN;
@@ -478,6 +497,7 @@ export const parseTenantRow = (row: TenantStateInput): TenantRow => ({
   deploy: deployRun(row.deploy),
   backup: backupOf(row.backup),
   drift: driftOf(row.drift),
+  showcase: showcaseOf(row.showcase),
   changedAt: changedAtOf(row.changed_at),
   errors: isRecord(row.errors)
     ? Object.fromEntries(

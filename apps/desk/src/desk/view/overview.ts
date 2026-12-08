@@ -195,7 +195,8 @@ const SITE_KIND: Record<ProblemKind, boolean> = {
   down: true,
   drift: true,
   errors: false,
-  'new-issue': false
+  'new-issue': false,
+  showcase: true
 };
 
 /** The app a `down` problem is about, from its key `<row>:down:<app>` */

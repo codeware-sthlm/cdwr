@@ -24,6 +24,7 @@ import {
   mergePeak,
   ok,
   oneLine,
+  parseShowcaseSql,
   parseSql,
   plainText,
   projectOf,
@@ -149,6 +150,7 @@ const readings = (over: Partial<PlatformReadings> = {}): PlatformReadings => ({
   at: AT,
   tenants: ok([beta, acme]),
   db: ok(db),
+  showcase: ok([]),
   fly: ok([
     flyApp('cdwr-cms'),
     flyApp('cdwr-cms-acme-dep'),
@@ -1091,6 +1093,57 @@ describe('the backup column', () => {
       lastRun: null
     });
     expect(row(rows, 'acme').errors).toEqual({});
+  });
+});
+
+describe('the showcase column', () => {
+  const reset = {
+    slug: 'acme',
+    resetAt: '2026-11-15T01:30:00.000Z',
+    outcome: 'failed: db locked'
+  };
+
+  it('goes to the showcase tenant only, matched by slug', () => {
+    const { rows } = buildRows(readings({ showcase: ok([reset]) }));
+    expect(row(rows, 'acme').showcase).toEqual({
+      resetAt: '2026-11-15T01:30:00.000Z',
+      outcome: 'failed: db locked'
+    });
+    expect(row(rows, 'beta').showcase).toEqual({});
+    expect(row(rows, SHARED_KEY).showcase).toEqual({});
+    expect(row(rows, SHARED_KEY).errors).toEqual({});
+  });
+
+  it('keeps a null time and outcome as null', () => {
+    const { rows } = buildRows(
+      readings({
+        showcase: ok([{ slug: 'beta', resetAt: null, outcome: null }])
+      })
+    );
+    expect(row(rows, 'beta').showcase).toEqual({
+      resetAt: null,
+      outcome: null
+    });
+  });
+
+  it('names a failed read on the shared row and writes no data', () => {
+    const { rows } = buildRows(
+      readings({ showcase: failed('psql failed (1): permission denied') })
+    );
+    expect(row(rows, SHARED_KEY).errors).toEqual({
+      showcase: 'psql failed (1): permission denied'
+    });
+    expect(row(rows, 'acme').showcase).toEqual({});
+    expect(row(rows, 'acme').errors).toEqual({});
+    expect(rows).toHaveLength(3);
+  });
+
+  it('parses what platform-showcase.sql prints, and nothing else', () => {
+    expect(parseShowcaseSql(`${JSON.stringify([reset])}\n`)).toEqual([reset]);
+    expect(parseShowcaseSql('[]')).toEqual([]);
+    expect(() => parseShowcaseSql('{"slug":"x"}')).toThrow(
+      'psql did not print the expected JSON'
+    );
   });
 });
 
