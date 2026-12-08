@@ -129,28 +129,38 @@ describe('withShowcaseSink', () => {
     expect(sendEmail.mock.calls[1][0].to).toBe(SINK);
   });
 
-  it('fails safe to the sink and logs when the check throws', async () => {
+  it('leaves the mail alone and logs when the first check throws', async () => {
     const err = new Error('db down');
     const adapter = await build(async () => {
       throw err;
     });
     await adapter.sendEmail(message);
 
-    expect(sent().to).toBe(SINK);
+    expect(sent()).toBe(message);
     expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ err }));
   });
 
-  it('asks again after a failed check', async () => {
+  it('keeps the last answer when a later check throws', async () => {
     const isShowcase = vi
       .fn()
-      .mockRejectedValueOnce(new Error('db down'))
-      .mockResolvedValue(false);
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error('db down'));
     const adapter = await build(isShowcase);
 
     await adapter.sendEmail(message);
     await adapter.sendEmail(message);
 
     expect(sendEmail.mock.calls[0][0].to).toBe(SINK);
-    expect(sendEmail.mock.calls[1][0]).toBe(message);
+    expect(sendEmail.mock.calls[1][0].to).toBe(SINK);
+  });
+
+  it('drops an explicit envelope', async () => {
+    const adapter = await build(async () => true);
+    await adapter.sendEmail({
+      ...message,
+      envelope: { from: 'a@b.se', to: ['visitor@example.com'] }
+    });
+
+    expect(sent().envelope).toBeUndefined();
   });
 });
