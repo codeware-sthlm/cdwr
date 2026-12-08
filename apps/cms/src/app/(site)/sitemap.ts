@@ -1,4 +1,9 @@
-import { getPages, getPosts, getTours } from '@codeware/app-cms/data-access';
+import {
+  getPages,
+  getPosts,
+  getTours,
+  isShowcase
+} from '@codeware/app-cms/data-access';
 import {
   SITEMAP_LIMIT,
   publicVisibilityWhere,
@@ -18,7 +23,8 @@ export const dynamic = 'force-dynamic';
  * Read as a visitor, so a signed-in editor gets the same list a crawler would;
  * the visibility rule is applied on top because access control lets an editor
  * read members-only content. Empty while the site is gated or has no tenant,
- * the same cases robots.txt keeps crawlers out of.
+ * the same cases robots.txt keeps crawlers out of. Also empty for a showcase,
+ * a demo site that is not to be listed.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (isSiteGated()) {
@@ -26,7 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const runtime = await payloadRuntime({ asVisitor: true });
-  if (!runtime.tenantConfig) {
+  if (!runtime.tenantConfig || isShowcase(runtime.tenantConfig)) {
     return [];
   }
 

@@ -1,3 +1,4 @@
+import { isShowcase } from '@codeware/app-cms/data-access';
 import { robotsRules } from '@codeware/shared/util/payload-utils';
 import type { MetadataRoute } from 'next';
 
@@ -21,10 +22,16 @@ export const dynamic = 'force-dynamic';
  */
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const gated = isSiteGated();
+  const { origin, showcase } = gated
+    ? { origin: null, showcase: false }
+    : await resolveSite();
+  // A showcase names no sitemap, as it lists nothing, but stays crawlable on
+  // purpose: a crawler kept out by `disallow: /` never sees the pages' `noindex`
+  // and can still list the bare URL
   const { allow, disallow, sitemap } = robotsRules({
     gated,
     disallow: ['/admin'],
-    origin: gated ? null : await sitemapOrigin()
+    origin: showcase ? null : origin
   });
 
   return {
@@ -34,19 +41,26 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 }
 
 /**
- * The origin the sitemap lists its addresses under, when it lists any.
+ * The origin the sitemap lists its addresses under, when it lists any, and
+ * whether the site is a showcase.
  *
  * Only a tenant's site has a sitemap; robots.txt must answer even when the
  * cms cannot be read, so it then names none.
  */
-async function sitemapOrigin(): Promise<string | null> {
+async function resolveSite(): Promise<{
+  origin: string | null;
+  showcase: boolean;
+}> {
   try {
     const runtime = await payloadRuntime({ asVisitor: true });
-    return runtime.tenantConfig
-      ? runtime.payload.config.serverURL || null
-      : null;
+    return {
+      origin: runtime.tenantConfig
+        ? runtime.payload.config.serverURL || null
+        : null,
+      showcase: isShowcase(runtime.tenantConfig)
+    };
   } catch (error) {
-    console.error('Failed to resolve the sitemap origin:', error);
-    return null;
+    console.error('Failed to resolve the site for robots.txt:', error);
+    return { origin: null, showcase: false };
   }
 }

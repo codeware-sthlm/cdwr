@@ -7,6 +7,7 @@ export { getPayloadRuntime } from './lib/get-payload-runtime';
 export { hasMembersContent } from './lib/collections/has-members-content';
 export { type SecondFactor, loginMember } from './lib/login-member';
 export { getTenantContext } from './lib/get-tenant-context';
+export { isShowcase } from './lib/is-showcase';
 export { mapToRuntime } from './lib/map-to-runtime';
 export type {
   AuthenticatedPayload,
