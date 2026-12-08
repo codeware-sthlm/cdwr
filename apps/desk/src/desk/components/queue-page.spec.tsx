@@ -210,9 +210,7 @@ describe('QueuePage table', () => {
     expect(head('Status')?.className).toContain(HIDE.status);
     for (const name of ['Ticket', 'Title'])
       expect(head(name)?.className).not.toContain('@max-');
-    expect(
-      rowOf(container, 'COD-3')?.cells[1].firstElementChild?.className
-    ).toContain('min-w-32');
+    expect(rowOf(container, 'COD-3')?.cells[1].className).toContain('min-w-32');
   });
 
   it('selects a row on a click and on Enter, and marks the selected one', () => {

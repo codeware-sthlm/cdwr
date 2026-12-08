@@ -203,9 +203,9 @@ const Row = ({
       onKeyDown={key}
     >
       <TableCell className="font-mono font-semibold">{r.ticket}</TableCell>
-      <TableCell className="w-full max-w-0">
-        {/* The div holds the minimum: browsers differ on min-width on a table cell */}
-        <div className="min-w-32 truncate">{r.title}</div>
+      {/* The minimum sits on the cell: max-w-0 drops a child's minimum and the title spills into Status */}
+      <TableCell className="w-full max-w-0 min-w-32">
+        <div className="truncate">{r.title}</div>
         {r.needs?.sub ? (
           <div className="text-muted-foreground truncate text-xs">
             {r.needs.sub}

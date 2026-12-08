@@ -82,10 +82,9 @@ const Line = ({
       >
         {r.release ?? NONE}
       </TableCell>
-      {/* What fails, from the title without its short id; never narrower than a few words */}
-      <TableCell className="what w-full max-w-0">
-        {/* The div holds the minimum: browsers differ on min-width on a table cell */}
-        <div className="min-w-40 truncate">
+      {/* What fails, from the title without its short id; never narrower than a few words, held by the cell since max-w-0 drops a child's minimum */}
+      <TableCell className="what w-full max-w-0 min-w-40">
+        <div className="truncate">
           {r.shortId ? r.title.slice(r.shortId.length + 1).trim() : r.title}
         </div>
       </TableCell>
