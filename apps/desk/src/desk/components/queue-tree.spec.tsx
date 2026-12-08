@@ -518,6 +518,36 @@ describe('QueueTree', () => {
     expect(gaps.map(text)).toEqual(['untouched', 'stale']);
   });
 
+  it('draws no badge for a gap a dismissal names, and the Gaps filter drops its root', () => {
+    const gapped = (filter: TreeFilter) =>
+      mountWith(
+        [
+          node('COD-10', { gaps: [{ kind: 'stale', candidate: false }] }),
+          node('COD-11', { gaps: [{ kind: 'untouched', candidate: false }] })
+        ],
+        {
+          filter,
+          prepare: (state) => {
+            state.data.gapDismissals = [
+              {
+                gap_id: 'COD-10:stale',
+                at: NOW.toISOString(),
+                actor: 'desk',
+                note: null
+              }
+            ];
+          }
+        }
+      );
+    const c = gapped(ALL);
+    expect(c.querySelectorAll('[data-gap="stale"]')).toHaveLength(0);
+    expect(c.querySelectorAll('[data-gap="untouched"]')).toHaveLength(1);
+    cleanup();
+    const onlyGaps = gapped({ ...NO_TREE_FILTER, gaps: true });
+    expect(onlyGaps.querySelector('#tree-row-COD-10')).toBeNull();
+    expect(onlyGaps.querySelector('#tree-row-COD-11')).not.toBeNull();
+  });
+
   it('lists the roots the filter keeps and says so when it keeps none', () => {
     const done = node('COD-10', { state: 'completed' });
     const none = mountWith([done], { filter: NO_TREE_FILTER });

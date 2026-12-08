@@ -57,6 +57,7 @@ import {
 import type { WaitRow } from '../view/waiting';
 
 import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { DismissedGaps } from './gaps';
 import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
 import { PrMark, StatusBadge } from './status-badge';
@@ -385,6 +386,15 @@ const TabTable = ({
           <Nothing title={EMPTY_TEXT[tab]} />
         )}
       </Card>
+      {actions && m.runs ? (
+        <DismissedGaps
+          rows={m.dismissedGaps}
+          can={state.controls.target !== null}
+          busy={state.controls.gapDismissing}
+          notes={state.controls.gapDismissNotes}
+          onPress={onPress}
+        />
+      ) : null}
       {actions && m.runs ? (
         <SnoozedFold
           m={m}

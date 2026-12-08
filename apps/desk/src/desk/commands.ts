@@ -16,6 +16,8 @@ export type CommandKind =
   | 'merge'
   | 'review'
   | 'dismiss'
+  | 'gap-dismiss'
+  | 'gap-restore'
   | 'drop'
   | 'restart'
   | 'rollback'
@@ -30,7 +32,7 @@ export type PrCommandKind = 'copilot' | 'merge';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss and drop belong to a ticket or finding, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore and drop belong to a ticket, finding or gap, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'guard'
@@ -41,6 +43,8 @@ export type ControlKind = Exclude<
   | 'merge'
   | 'review'
   | 'dismiss'
+  | 'gap-dismiss'
+  | 'gap-restore'
   | 'drop'
   | 'restart'
   | 'rollback'
@@ -53,7 +57,7 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * `value` for limit and cap; `session` for abandon, the session the desk showed; `ticket` for
  * snooze, wake, copilot and merge, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
  * null) for snooze; `pr` (the number) for copilot and merge; `finding` (its id) with an
- * optional `note` for dismiss; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
+ * optional `note` for dismiss; `gap` (its id, `COD-n:kind`) with an optional `note` for gap-dismiss, and `gap` alone for gap-restore; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
  * and `note` (a reason, or null) for drop; `tenant` (its slug) for restart, rollback and gate, with `app` (the Fly
  * app) and `sha` (the commit its machines run, or null) for restart and rollback and `action` for gate;
  * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify;
@@ -62,6 +66,7 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  */
 export type CommandArgs = {
   finding?: string;
+  gap?: string;
   note?: string | null;
   item?: string;
   value?: number;

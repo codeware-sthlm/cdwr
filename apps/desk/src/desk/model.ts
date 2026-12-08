@@ -50,6 +50,13 @@ import {
 } from './constants';
 import { dayKey, runTime } from './format';
 import {
+  type DismissedGap,
+  dismissedGaps,
+  dismissedIds,
+  openGaps,
+  openTree
+} from './gaps';
+import {
   type AgentPr,
   type HandBack,
   type HealthCheck,
@@ -267,6 +274,8 @@ export type Model = {
   renovate: QueueRenovate[];
   /** The audit's gaps: tickets stuck in a state only a person or a session can resolve */
   gaps: QueueGap[];
+  /** The audit's real gaps a dismissal names, newest dismissal first; they are in none of the gap counts */
+  dismissedGaps: DismissedGap[];
   /** The queue's tree of root tickets and their children, as the scheduler builds it */
   tree: QueueTreeNode[];
   held: { tickets: string[]; free: QueueFree[] };
@@ -1223,6 +1232,8 @@ export const model = (
   const { runs, ideas, activity } = data;
   const nowMs = now.getTime();
   const idx = issueIndex(data);
+  // The live table decides, not the flags the scheduler marks the view with
+  const dismissedGapIds = dismissedIds(data.gapDismissals);
   // The scheduler's snapshot, without what a live Linear change has overtaken since
   const v = runs?.qv
     ? reconcileView(runs.qv, {
@@ -1472,8 +1483,11 @@ export const model = (
         )
       : [],
     renovate: v ? v.renovate : [],
-    gaps: v ? v.audit : [],
-    tree: v ? v.tree : [],
+    gaps: v ? openGaps(v.audit, dismissedGapIds) : [],
+    dismissedGaps: v
+      ? dismissedGaps(v.audit.filter(isRealGap), data.gapDismissals)
+      : [],
+    tree: v ? openTree(v.tree, dismissedGapIds) : [],
     held: v ? v.held : { tickets: [], free: [] },
     limit,
     limits: {

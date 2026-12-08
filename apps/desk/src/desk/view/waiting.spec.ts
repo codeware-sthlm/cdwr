@@ -222,6 +222,33 @@ describe('gaps on the waiting rows', () => {
     ]);
   });
 
+  it('drops a gap a dismissal names, and its cleanup count', () => {
+    const state = filled();
+    state.data.runs = runs(
+      view({
+        audit: [
+          gap('COD-898', 'stale-claim', { id: 'COD-898:stale-claim' }),
+          gap('COD-801', 'label-on-closed', { id: 'COD-801:label-on-closed' }),
+          gap('COD-802', 'label-on-closed', { id: 'COD-802:label-on-closed' })
+        ]
+      })
+    );
+    const at = NOW.toISOString();
+    state.data.gapDismissals = [
+      { gap_id: 'COD-898:stale-claim', at, actor: null, note: null },
+      { gap_id: 'COD-801:label-on-closed', at, actor: null, note: null }
+    ];
+    const r = waitRows(model(state, NOW), state.details, NOW);
+    expect(r.some((x) => x.kind === 'gap')).toBe(false);
+    expect(r.find((x) => x.kind === 'cleanup')?.count).toBe(1);
+    state.data.gapDismissals = [];
+    expect(
+      waitRows(model(state, NOW), state.details, NOW).find(
+        (x) => x.kind === 'cleanup'
+      )?.count
+    ).toBe(2);
+  });
+
   it('leaves candidates out', () => {
     expect(
       rows([gap('COD-7', 'stale', { candidate: true })]).some(

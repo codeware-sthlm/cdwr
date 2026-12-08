@@ -91,6 +91,7 @@ export type AdapterOptions = {
     | 'readSnoozes'
     | 'readReviews'
     | 'readDismissals'
+    | 'readGapDismissals'
     | 'readTenants'
     | 'readNotices'
     | 'readGuard'
@@ -312,6 +313,7 @@ export const createAdapter = ({
   const snoozes = track(SUPABASE, () => supabase.readSnoozes());
   const reviews = track(SUPABASE, () => supabase.readReviews());
   const dismissals = track(SUPABASE, () => supabase.readDismissals());
+  const gapDismissals = track(SUPABASE, () => supabase.readGapDismissals());
   const tenants = track(SUPABASE, () => supabase.readTenants());
   const notices = track(SUPABASE, () => supabase.readNotices());
   const guard = track(SUPABASE, () => supabase.readGuard());
@@ -372,6 +374,7 @@ export const createAdapter = ({
       if (tool === 'snoozes') return bind(snoozes, (rows) => rows);
       if (tool === 'reviews') return bind(reviews, (row) => row);
       if (tool === 'dismissals') return bind(dismissals, (rows) => rows);
+      if (tool === 'gapDismissals') return bind(gapDismissals, (rows) => rows);
       if (tool === 'tenants') return bind(tenants, (payload) => payload);
       if (tool === 'notices') return bind(notices, (rows) => rows);
       if (tool === 'guard') return bind(guard, (config) => config);
@@ -420,6 +423,9 @@ export const createAdapter = ({
   };
   const refreshDismissals = () => {
     if (!stopped && dismissals.watching()) void dismissals.refresh();
+  };
+  const refreshGapDismissals = () => {
+    if (!stopped && gapDismissals.watching()) void gapDismissals.refresh();
   };
   const refreshTenants = () => {
     if (!stopped && tenants.watching()) void tenants.refresh();
@@ -634,7 +640,8 @@ export const createAdapter = ({
       refreshDismissals,
       refreshTenants,
       refreshNotices,
-      refreshGuard
+      refreshGuard,
+      refreshGapDismissals
     );
   };
   let leave = join();

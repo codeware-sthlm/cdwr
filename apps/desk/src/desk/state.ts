@@ -6,6 +6,7 @@ import type {
   DeployRunRow,
   DeskCommandRow,
   DismissalRow,
+  GapDismissalRow,
   GithubEventRow,
   GuardConfig,
   HostMetricRow,
@@ -452,6 +453,8 @@ export type DeskData = {
   reviews: ReviewRecord | null;
   /** Every dismissed finding; null before it loads */
   dismissals: DismissalRow[] | null;
+  /** Every dismissed gap, newest first; null before it loads */
+  gapDismissals: GapDismissalRow[] | null;
   /** The platform state of every tenant and the commit main deploys; null before it loads */
   tenants: TenantsPayload | null;
   /** The newest notices, newest first; null before they load */
@@ -547,6 +550,10 @@ export type ControlsUi = {
   dismissing: Set<string>;
   /** Finding id -> why its last dismiss did not go through, shown until it is used again */
   dismissNotes: Map<string, string>;
+  /** Gap ids whose dismiss or restore request is in flight */
+  gapDismissing: Set<string>;
+  /** Gap id -> why its last dismiss or restore did not go through, shown until it is used again */
+  gapDismissNotes: Map<string, string>;
   /** The Review now request is in flight */
   reviewing: boolean;
   /** Why the last Review now did not go through, shown until it is used again */
@@ -615,6 +622,7 @@ export const createState = (): DeskState => ({
     snoozes: null,
     reviews: null,
     dismissals: null,
+    gapDismissals: null,
     tenants: null,
     notices: null,
     guard: null,
@@ -668,6 +676,8 @@ export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   snoozeNotes: new Map(),
   dismissing: new Set(),
   dismissNotes: new Map(),
+  gapDismissing: new Set(),
+  gapDismissNotes: new Map(),
   reviewing: false,
   reviewNote: null,
   labelConfirm: new Map(),

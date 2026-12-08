@@ -217,6 +217,61 @@ describe('TicketPane', () => {
     expect(spend?.textContent).toContain('implementing');
   });
 
+  describe('gap dismissals', () => {
+    it('dismisses a gap with its id and the note', () => {
+      const { onPress, container } = mount();
+      fireEvent.change(
+        screen.getByLabelText('Note for dismissing COD-3:stale'),
+        { target: { value: 'waiting on the deploy' } }
+      );
+      const dismiss = container.querySelector<HTMLElement>(
+        '[data-dismiss-gap="COD-3:stale"]'
+      );
+      if (dismiss) fireEvent.click(dismiss);
+      expect(onPress).toHaveBeenCalledWith({
+        kind: 'gap-dismiss',
+        gap: 'COD-3:stale',
+        note: 'waiting on the deploy'
+      });
+    });
+
+    it('has no Dismiss without the controls', () => {
+      const s = desk();
+      s.controls.target = null;
+      const { container } = mount(s);
+      expect(container.querySelector('[data-dismiss-gap]')).toBeNull();
+    });
+
+    it('folds a dismissed gap away from the open ones, with its note and Restore', () => {
+      const s = desk();
+      s.data.gapDismissals = [
+        {
+          gap_id: 'COD-3:stale',
+          at: NOW.toISOString(),
+          actor: 'desk',
+          note: 'waiting on the deploy'
+        }
+      ];
+      const { container, onPress } = mount(s);
+      expect(container.querySelector('[data-dismiss-gap]')).toBeNull();
+      expect(screen.queryByText('PR is stale. rebase it.')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /Dismissed \(1\)/ }));
+      const item = container.querySelector(
+        '[data-dismissed-gap="COD-3:stale"]'
+      );
+      expect(item?.textContent).toContain('PR is stale');
+      expect(item?.textContent).toContain('waiting on the deploy');
+      const restore = container.querySelector<HTMLElement>(
+        '[data-restore-gap="COD-3:stale"]'
+      );
+      if (restore) fireEvent.click(restore);
+      expect(onPress).toHaveBeenCalledWith({
+        kind: 'gap-restore',
+        gap: 'COD-3:stale'
+      });
+    });
+  });
+
   it('lists the candidates to check apart from the gaps', () => {
     const s = desk();
     s.data.runs = runs(
@@ -261,7 +316,7 @@ describe('TicketPane', () => {
         screen.getByLabelText('Note for dismissing thin-plan:COD-3:1b2c3d4e'),
         { target: { value: 'not a problem' } }
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0]);
       expect(onDismiss).toHaveBeenCalledWith(
         'thin-plan:COD-3:1b2c3d4e',
         'not a problem'
@@ -270,7 +325,7 @@ describe('TicketPane', () => {
 
     it('dismisses without a note, and has no button without the controls', () => {
       const { onDismiss } = mount(reviewed());
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0]);
       expect(onDismiss).toHaveBeenCalledWith('thin-plan:COD-3:1b2c3d4e', '');
       cleanup();
       const s = reviewed();

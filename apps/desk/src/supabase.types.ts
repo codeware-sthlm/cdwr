@@ -794,6 +794,27 @@ export type Database = {
         };
         Relationships: [];
       };
+      gap_dismissals: {
+        Row: {
+          gap_id: string;
+          at: string;
+          actor: string | null;
+          note: string | null;
+        };
+        Insert: {
+          gap_id: string;
+          at?: string;
+          actor?: string | null;
+          note?: string | null;
+        };
+        Update: {
+          gap_id?: string;
+          at?: string;
+          actor?: string | null;
+          note?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       status: {
@@ -856,6 +877,25 @@ export type Database = {
           p_at: string;
           p_finding: string;
           p_note: string | null;
+        };
+        Returns: { id: number; status: string; note: string | null }[];
+      };
+      desk_gap_dismiss: {
+        Args: {
+          p_host: string;
+          p_actor: string;
+          p_at: string;
+          p_gap: string;
+          p_note: string | null;
+        };
+        Returns: { id: number; status: string; note: string | null }[];
+      };
+      desk_gap_restore: {
+        Args: {
+          p_host: string;
+          p_actor: string;
+          p_at: string;
+          p_gap: string;
         };
         Returns: { id: number; status: string; note: string | null }[];
       };

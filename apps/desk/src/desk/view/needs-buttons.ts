@@ -25,6 +25,8 @@ export type Press =
       snooze: { kind: string; eventAt: string | null };
     }
   | { kind: 'wake'; ticket: string }
+  | { kind: 'gap-dismiss'; gap: string; note: string }
+  | { kind: 'gap-restore'; gap: string }
   | { kind: 'label'; ticket: string }
   | { kind: 'url'; url: string }
   | { kind: 'ticket'; ticket: string };

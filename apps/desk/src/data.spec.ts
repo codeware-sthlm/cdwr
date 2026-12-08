@@ -126,6 +126,7 @@ const setup = () => {
     readSnoozes: supabaseReadSnoozes,
     readReviews: vi.fn(() => Promise.resolve(null)),
     readDismissals: vi.fn(() => Promise.resolve([])),
+    readGapDismissals: vi.fn(() => Promise.resolve([])),
     readTenants: vi.fn(() => Promise.resolve({ rows: [], main: null })),
     readNotices: supabaseReadNotices,
     readGuard: vi.fn(() =>

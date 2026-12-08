@@ -74,6 +74,7 @@ const setup = (
     readSnoozes: vi.fn(() => Promise.resolve([])),
     readReviews: vi.fn(() => Promise.resolve(null)),
     readDismissals: vi.fn(() => Promise.resolve([])),
+    readGapDismissals: vi.fn(() => Promise.resolve([])),
     readTenants: vi.fn(() => Promise.resolve({ rows: [], main: null })),
     readNotices: vi.fn(() => Promise.resolve([])),
     readGuard: vi.fn(() =>
