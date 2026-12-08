@@ -1,0 +1,205 @@
+import type { Payload } from 'payload';
+
+import { type ApplyReport, applySiteDefinition } from './apply-site-definition';
+import type { VisitorRemoval } from './remove-managed-documents';
+import { withShowcaseResetLock } from './seed-lock';
+import { SHOWCASES, showcaseFor } from './showcases';
+
+/** What became of one showcase. */
+export type ShowcaseResetResult =
+  | { slug: string; status: 'reset'; report: ApplyReport }
+  | { slug: string; status: 'failed'; error: string }
+  /** No tenant has the slug yet: the showcase is not provisioned */
+  | { slug: string; status: 'not-provisioned' }
+  /**
+   * A tenant has the slug but is not flagged as a showcase: another
+   * definition was applied to it, so it is not the reset's to touch
+   */
+  | { slug: string; status: 'not-a-showcase' }
+  /** Another reset holds the lock; only `resetShowcaseAlone` says so */
+  | { slug: string; status: 'busy' };
+
+export type ShowcaseResetOptions = {
+  /** Roll back instead of committing, and write no outcome. Defaults to true */
+  dryRun?: boolean;
+  /** Where bundled media is served from, as for `applySiteDefinition` */
+  mediaBaseUrl?: string;
+  /** When the reset ran, for the outcome. Defaults to now */
+  now?: Date;
+};
+
+/** Long enough for an error's first lines, short enough for a desk row */
+const MAX_OUTCOME = 500;
+
+/**
+ * Put one showcase back to its registry definition, and record how it went on
+ * the tenant.
+ *
+ * The outcome is written after the reset's own transaction has committed or
+ * rolled back, so a failed reset still leaves `failed: …` behind. A dry run
+ * writes nothing at all.
+ *
+ * @throws When the slug is not in the registry
+ */
+export async function resetShowcase(
+  payload: Payload,
+  slug: string,
+  { dryRun = true, mediaBaseUrl, now = new Date() }: ShowcaseResetOptions = {}
+): Promise<ShowcaseResetResult> {
+  const entry = showcaseFor(slug);
+  if (!entry) {
+    throw new Error(`'${slug}' is not in the showcase registry`);
+  }
+
+  const { docs } = await payload.find({
+    collection: 'tenants',
+    where: { slug: { equals: slug } },
+    depth: 0,
+    limit: 1,
+    overrideAccess: true
+  });
+  const tenant = docs[0];
+  if (!tenant) {
+    return { slug, status: 'not-provisioned' };
+  }
+  // Nothing is written to it either: the outcome is a showcase's
+  if (!tenant.showcase) {
+    return { slug, status: 'not-a-showcase' };
+  }
+
+  // Logged rather than thrown: the reset itself has already gone the way it
+  // went, and the showcases after this one must still be reset
+  const record = async (outcome: string) => {
+    if (dryRun) return;
+    try {
+      await payload.update({
+        collection: 'tenants',
+        id: tenant.id,
+        data: {
+          showcaseResetAt: now.toISOString(),
+          showcaseResetOutcome: outcome.slice(0, MAX_OUTCOME)
+        },
+        depth: 0,
+        overrideAccess: true
+      });
+    } catch (error) {
+      payload.logger.error(
+        `[resetShowcases] ${slug}: the outcome '${outcome.slice(0, 80)}' was not recorded: ${String(error)}`
+      );
+    }
+  };
+
+  let result: ShowcaseResetResult;
+  try {
+    const report = await applySiteDefinition(payload, entry.definition, {
+      tenantSlug: slug,
+      reset: true,
+      dryRun,
+      mediaBaseUrl
+    });
+    // A reference that led nowhere rolls the apply back: a write that was
+    // asked for and did not happen is a failure, not a dry run
+    result =
+      !dryRun && report.unresolved.length
+        ? {
+            slug,
+            status: 'failed',
+            error: `${report.unresolved.length} reference(s) did not resolve, nothing was written`
+          }
+        : { slug, status: 'reset', report };
+  } catch (error) {
+    result = {
+      slug,
+      status: 'failed',
+      error: error instanceof Error ? error.message : String(error)
+    };
+  }
+
+  await record(result.status === 'reset' ? 'ok' : `failed: ${result.error}`);
+  return result;
+}
+
+/**
+ * Reset one showcase while holding the showcase reset lock, as a person does
+ * by hand, so it never runs beside the nightly job or another person's reset.
+ * A dry run takes the lock too: it deletes and recreates inside its
+ * transaction all the same.
+ */
+export async function resetShowcaseAlone(
+  payload: Payload,
+  slug: string,
+  options: ShowcaseResetOptions = {}
+): Promise<ShowcaseResetResult> {
+  const run = await withShowcaseResetLock(payload, () =>
+    resetShowcase(payload, slug, options)
+  );
+  return run.busy ? { slug, status: 'busy' } : run.value;
+}
+
+/**
+ * Put every provisioned showcase back to its definition, each in its own
+ * transaction, so one that fails leaves the others reset.
+ *
+ * Holds the showcase reset lock: another machine already resetting makes
+ * this one skip.
+ *
+ * @param options.within - Wraps the run once the lock is held, such as a
+ *   cron check-in, so a machine that skips reports nothing
+ */
+export async function resetShowcases(
+  payload: Payload,
+  {
+    within = (run) => run(),
+    ...options
+  }: Omit<ShowcaseResetOptions, 'dryRun'> & {
+    within?: (
+      run: () => Promise<ShowcaseResetResult[]>
+    ) => Promise<ShowcaseResetResult[]>;
+  } = {}
+): Promise<{ busy: true } | { busy: false; results: ShowcaseResetResult[] }> {
+  const run = await withShowcaseResetLock(payload, () =>
+    within(async () => {
+      const results: Array<ShowcaseResetResult> = [];
+      for (const { slug } of SHOWCASES) {
+        results.push(
+          await resetShowcase(payload, slug, { ...options, dryRun: false })
+        );
+      }
+      return results;
+    })
+  );
+  return run.busy ? run : { busy: false, results: run.value };
+}
+
+/**
+ * One log line for a showcase: how it went, and what a visitor had left,
+ * counted by collection (`removed 3 pages, 12 tour-signups a visitor left`).
+ */
+export const describeShowcaseReset = (result: ShowcaseResetResult): string => {
+  if (result.status === 'not-provisioned') {
+    return `${result.slug}: not provisioned, skipped`;
+  }
+  if (result.status === 'not-a-showcase') {
+    return `${result.slug}: not flagged as a showcase, skipped`;
+  }
+  if (result.status === 'busy') {
+    return `${result.slug}: another reset is running, skipped`;
+  }
+  if (result.status === 'failed') {
+    return `${result.slug}: failed: ${result.error}`;
+  }
+  const counts = countByCollection(result.report.visitorRemoved);
+  return counts
+    ? `${result.slug}: reset, removed ${counts} a visitor left`
+    : `${result.slug}: reset, nothing a visitor left`;
+};
+
+const countByCollection = (removed: ReadonlyArray<VisitorRemoval>): string =>
+  Object.entries(
+    removed.reduce<Record<string, number>>((counts, { collection }) => {
+      counts[collection] = (counts[collection] ?? 0) + 1;
+      return counts;
+    }, {})
+  )
+    .map(([collection, count]) => `${count} ${collection}`)
+    .join(', ');

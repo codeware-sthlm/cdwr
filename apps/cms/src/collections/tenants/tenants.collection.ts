@@ -18,6 +18,10 @@ import { demoPasswordField } from './fields/demo-password.field';
 import { deploymentField } from './fields/deployment.field';
 import { idleReportedAtField } from './fields/idle-reported-at.field';
 import { idleWarnedAtField } from './fields/idle-warned-at.field';
+import {
+  showcaseResetAtField,
+  showcaseResetOutcomeField
+} from './fields/showcase-reset.fields';
 import { showcaseField } from './fields/showcase.field';
 import { statsShareIdField } from './fields/stats-share-id.field';
 import { statsTeamIdField } from './fields/stats-team-id.field';
@@ -145,6 +149,8 @@ const tenants: CollectionConfig = {
             idleWarnedAtField,
             idleReportedAtField,
             showcaseField,
+            showcaseResetAtField,
+            showcaseResetOutcomeField,
             demoPasswordField
           ]
         },

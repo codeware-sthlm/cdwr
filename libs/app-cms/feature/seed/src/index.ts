@@ -14,6 +14,16 @@ export type {
   ApplyOutcome,
   ApplyReport
 } from './lib/apply-site-definition';
+export {
+  describeShowcaseReset,
+  resetShowcase,
+  resetShowcaseAlone,
+  resetShowcases
+} from './lib/reset-showcase';
+export type {
+  ShowcaseResetOptions,
+  ShowcaseResetResult
+} from './lib/reset-showcase';
 export { seed } from './lib/seed';
 export { SHOWCASES, showcaseFor } from './lib/showcases';
 export type { Showcase, ShowcaseSlug } from './lib/showcases';
