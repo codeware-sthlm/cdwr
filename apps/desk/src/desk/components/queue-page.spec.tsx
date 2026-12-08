@@ -327,6 +327,22 @@ describe('QueuePage Needs you', () => {
     ).not.toBeNull();
   });
 
+  it('keeps a menu slot in every row, the ⋯ or an empty one, so the buttons line up', () => {
+    const { container } = mount(desk('needs'));
+    // Only a row with buttons has an actions cell
+    const all = [...container.querySelectorAll<HTMLElement>('tbody tr')].filter(
+      (r) => r.querySelector('[data-press]')
+    );
+    expect(all.length).toBeGreaterThan(0);
+    for (const row of all) {
+      const more = row.querySelectorAll('[data-more]').length;
+      const slots = [...row.querySelectorAll('[data-menu-slot]')];
+      expect(more + slots.length).toBe(1);
+      for (const slot of slots)
+        expect(slot.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
   it('has an actions column only on this tab', () => {
     const { container } = mount(desk('needs'));
     expect(container.querySelectorAll('thead th')).toHaveLength(7);
