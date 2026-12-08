@@ -40,6 +40,17 @@ describe('SHOWCASES', () => {
     }
   );
 
+  it.each(SHOWCASES.map((showcase) => [showcase.slug, showcase]))(
+    'publishes every page and post of %s',
+    (_, { definition }) => {
+      const documents = [...definition.pages, ...(definition.posts ?? [])];
+      expect(documents.length).toBeGreaterThan(0);
+      expect(documents.filter((document) => document.draft === true)).toEqual(
+        []
+      );
+    }
+  );
+
   it('finds a showcase by slug', () => {
     expect(showcaseFor('resor')?.domain).toBe('resor.cdwr.io');
     expect(showcaseFor('blog')?.domain).toBe('blog.cdwr.io');
