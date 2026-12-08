@@ -18,7 +18,7 @@ import type { ReactNode } from 'react';
 import { REFRESH_MS } from '../../data';
 import { CLOSED_WINDOW_DAYS, IDEA_WINDOW_DAYS } from '../../linear';
 import { ACTIVITY_STALE_MIN, GH_COMMIT, LIMIT, STUCK_MIN } from '../constants';
-import { ageText, hhmm, planWhen, plural, seenAgo, usd } from '../format';
+import { ageText, hhmm, planWhen, seenAgo, usd } from '../format';
 import { DETAIL_STALE_MS, HANDOFF_STALE_MS, REASON_STALE_MS } from '../load';
 import { BURN_ROLES, type Model, type PlanWindow } from '../model';
 import type { DeskState } from '../state';
@@ -159,11 +159,21 @@ export const SessionBody = ({ m, state, now }: BodyProps) => {
   return (
     <>
       <Group title="Hosts">
-        {m.hostSessions.length ? (
+        {m.hosts.length && !m.hostSessions.length ? (
+          <Rule>No live session on any host.</Rule>
+        ) : null}
+        {m.hosts.length ? (
           <Terms>
-            {m.hostSessions.map((x) => (
+            {m.hosts.map((x) => (
               <Term key={x.host} name={x.host}>
-                {`${plural(x.sessions.length, 'session', 'sessions')} · ${[...new Set(x.sessions.map((y) => y.kind))].join(', ')} · newest heartbeat ${shortAge(x.ageMin)} ago`}
+                {x.sessions.length
+                  ? x.sessions.map((y) => (
+                      <span key={y.id} className="block">
+                        {y.ticket ? <IdLink id={y.ticket} /> : 'no ticket'}
+                        {` · ${y.kind} · ran ${y.ranMin === null ? '–' : shortAge(y.ranMin)} · heartbeat ${shortAge(y.ageMin)} ago`}
+                      </span>
+                    ))
+                  : 'nothing running'}
               </Term>
             ))}
           </Terms>

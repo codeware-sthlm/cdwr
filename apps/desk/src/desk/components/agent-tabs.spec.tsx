@@ -53,6 +53,41 @@ describe('the Agent tab bodies', () => {
     expect(text).toContain('COD-1');
   });
 
+  it('shows what each host holds, and nothing running on an idle one', () => {
+    const s = filled();
+    s.data.sessions = [
+      {
+        id: 's1',
+        host: 'nuc',
+        kind: 'implement',
+        last_seen: '2026-10-29T11:58:00',
+        state: 'working',
+        detail: null,
+        ticket: 'COD-7',
+        started_at: '2026-10-29T11:30:00'
+      },
+      {
+        id: 's2',
+        host: 'mac',
+        kind: 'attended',
+        last_seen: '2026-10-29T11:00:00',
+        state: 'ended',
+        detail: null,
+        ticket: null,
+        started_at: null
+      }
+    ];
+    const { getByText } = render(
+      <SessionBody m={model(s, NOW)} state={s} now={NOW} />
+    );
+    const nuc = getByText('nuc').closest('li')?.textContent ?? '';
+    expect(nuc).toContain('COD-7');
+    expect(nuc).toContain('implement · ran 30 m · heartbeat 2 m ago');
+    expect(getByText('mac').closest('li')?.textContent).toContain(
+      'nothing running'
+    );
+  });
+
   it('counts the runs of today', () => {
     const s = filled();
     const { container } = render(<RunsFigures m={model(s, NOW)} />);
