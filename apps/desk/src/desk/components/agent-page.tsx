@@ -68,7 +68,7 @@ type Props = {
   actions: HealthActions;
   /** The problems and the frozen label, drawn above the tabs */
   problems: ReactNode;
-  /** The desk is frozen: the header and the tabs are dimmed, as their figures may be stale */
+  /** The desk is frozen: the header and the tabs get a dashed muted rule and the frozen label as their description, as their figures may be stale */
   frozen: boolean;
   /** The pane of the selected run or host; drawn beside the table, or instead of it on a narrow screen */
   pane: ReactNode | null;
@@ -385,6 +385,9 @@ const TabBody = ({
   }
 };
 
+/** How a frozen header and tabs read as stale: the desk's dashed muted look for unknown things, at full text contrast */
+const FROZEN = 'frozen border-l-2 border-dashed border-muted-foreground pl-3';
+
 /** The Agent page: the limit and effort in the header, a tab per view of the agent, and the pane of the selected run or host beside it */
 export const AgentPage = ({
   m,
@@ -400,13 +403,17 @@ export const AgentPage = ({
 }: Props) => {
   const tab = state.ui.agentTab;
   const selected = state.ui.agentId !== null && pane !== null;
+  // A group, since a screen reader announces a description on entering one, never on a plain div
+  const stale = frozen
+    ? { role: 'group', 'aria-describedby': 'frozen-label' }
+    : {};
   return (
     <div className={cn('flex min-w-0 flex-col gap-3 md:gap-4', PANE_FILL)}>
       {problems}
-      <div className={cn(frozen && 'frozen opacity-45')}>
+      <div className={cn(frozen && FROZEN)} {...stale}>
         <AgentHeader m={m} onFlight={onFlight} actions={actions} />
       </div>
-      <div className={cn(PANE_ROW, frozen && 'frozen opacity-45')}>
+      <div className={cn(PANE_ROW, frozen && FROZEN)} {...stale}>
         <div
           className={cn(
             PANE_LIST,
