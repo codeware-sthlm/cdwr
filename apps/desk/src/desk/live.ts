@@ -133,6 +133,10 @@ export const silentAfter = (interval: number): number =>
 export type LiveSession = {
   id: string;
   kind: string;
+  /** The ticket it holds; null when none */
+  ticket: string | null;
+  /** Minutes since it registered; null on a row from before the start was sent */
+  ranMin: number | null;
   /** Minutes since its last heartbeat */
   ageMin: number;
 };
@@ -159,13 +163,43 @@ export const hostSessions = (
     const ageMin = ageOf(r.last_seen, now);
     if (ageMin > maxAgeMin) continue;
     const h = hosts.get(r.host) ?? { host: r.host, sessions: [], ageMin };
-    h.sessions.push({ id: r.id, kind: r.kind, ageMin });
+    const ranMin = r.started_at === null ? NaN : ageOf(r.started_at, now);
+    h.sessions.push({
+      id: r.id,
+      kind: r.kind,
+      ticket: r.ticket,
+      ranMin: Number.isNaN(ranMin) ? null : Math.max(0, ranMin),
+      ageMin
+    });
     h.ageMin = Math.min(h.ageMin, ageMin);
     hosts.set(r.host, h);
   }
   for (const h of hosts.values())
     h.sessions.sort((a, b) => a.ageMin - b.ageMin);
   return [...hosts.values()].sort((a, b) => a.ageMin - b.ageMin);
+};
+
+export type HostEntry = { host: string; sessions: LiveSession[] };
+
+/** Every host the desk knows: the live ones (`hostSessions` of the rows), then each other host in the rows and the NUC, with no sessions, by name */
+export const hostList = (
+  live: readonly HostSessions[],
+  rows: readonly SessionRow[] | null,
+  nucHost: string | null
+): HostEntry[] => {
+  const seen = new Set(live.map((h) => h.host));
+  const idle = [
+    ...new Set([
+      ...(rows ?? []).map((r) => r.host),
+      ...(nucHost ? [nucHost] : [])
+    ])
+  ]
+    .filter((host) => !seen.has(host))
+    .sort();
+  return [
+    ...live.map(({ host, sessions }) => ({ host, sessions })),
+    ...idle.map((host) => ({ host, sessions: [] }))
+  ];
 };
 
 export type HostHeartbeat = {
