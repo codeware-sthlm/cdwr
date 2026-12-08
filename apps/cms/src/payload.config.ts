@@ -75,6 +75,12 @@ import {
   REQUEUE_INTERVAL_MS,
   recoverComponentBuilds
 } from './jobs/recover-component-builds';
+import { resetShowcasesTask } from './jobs/reset-showcases.task';
+import {
+  SHOWCASE_RESET_RUN_CRON,
+  SHOWCASE_RESET_SCHEDULE_CRON,
+  runsShowcaseReset
+} from './jobs/showcase-reset-slot';
 import { queryStatsLogger } from './perf/query-stats';
 import { findTenantByApiKey } from './security/find-tenant-by-api-key';
 import { getTotpPlugins } from './security/totp/get-totp-plugins';
@@ -296,7 +302,17 @@ export default buildConfig({
             schedule: [{ cron: '0 3 * * *', queue: 'host-nightly' }]
           }
         : cleanUpIdleWorkspacesTask,
-      deleteExpiredFormSubmissionsTask
+      deleteExpiredFormSubmissionsTask,
+      // The host in production and preview; the task checks again, and runs
+      // only in the slot that is 03:30 in Stockholm
+      runsShowcaseReset(env)
+        ? {
+            ...resetShowcasesTask,
+            schedule: [
+              { cron: SHOWCASE_RESET_SCHEDULE_CRON, queue: 'host-nightly' }
+            ]
+          }
+        : resetShowcasesTask
     ],
     // Scheduling only queues the job; something has to run the queue. The
     // component queue has one consumer, the recovery pass in `onInit`, which
@@ -309,6 +325,15 @@ export default buildConfig({
           { cron: '5 3 * * *', queue: 'nightly', limit: 10 },
           ...(env.APP_MODE.type === 'host'
             ? [{ cron: '10 3 * * *', queue: 'host-nightly', limit: 10 }]
+            : []),
+          ...(runsShowcaseReset(env)
+            ? [
+                {
+                  cron: SHOWCASE_RESET_RUN_CRON,
+                  queue: 'host-nightly',
+                  limit: 10
+                }
+              ]
             : [])
         ]
       : [],
