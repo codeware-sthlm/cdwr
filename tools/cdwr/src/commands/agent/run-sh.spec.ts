@@ -6969,7 +6969,7 @@ describe('run.sh audit', () => {
       dismissed: { at: ago(60), actor: 'mac', note: 'known' }
     });
 
-    it('tells nothing for a dismissed gap that is due, and records it told', () => {
+    it('tells nothing for a dismissed gap that is due, and keeps it untold', () => {
       const r = run([dismissed(1), gap(2)], {
         [A]: stood(3600),
         [B]: stood(901)
@@ -6977,17 +6977,17 @@ describe('run.sh audit', () => {
       expect(r.notices).toEqual([
         'action|Gap: COD-2 is Done but still agent:ready. Remove the label'
       ]);
-      expect(r.seen?.[A]?.told).toBe(true);
+      expect(r.seen?.[A]?.told).toBe(false);
     });
 
-    it('keeps the first time of a dismissed gap, and records a new one as told', () => {
+    it('tells a restored gap once it is no longer dismissed', () => {
       const first = ago(3600);
-      const r = run([dismissed(1), dismissed(2)], {
-        [A]: { first, told: false }
-      });
-      expect(r.notices).toEqual([]);
-      expect(r.seen?.[A]).toEqual({ first, told: true });
-      expect(r.seen?.[B]?.told).toBe(true);
+      const quiet = run([dismissed(1)], { [A]: { first, told: false } });
+      expect(quiet.notices).toEqual([]);
+      expect(quiet.seen?.[A]).toEqual({ first, told: false });
+      const back = run([gap(1)], quiet.seen ?? {});
+      expect(back.notices).toHaveLength(1);
+      expect(back.seen?.[A]?.told).toBe(true);
     });
   });
 
@@ -7016,7 +7016,11 @@ describe('run.sh audit', () => {
         : null;
 
     // supabase_select_checked answers the rows or a failed read; supabase_delete records its arguments
-    const run = (audit: unknown[], rows: unknown[] | 'fail' | 'not-rows') => {
+    const run = (
+      audit: unknown[],
+      rows: unknown[] | 'fail' | 'not-rows',
+      { host = 'container', checking = false } = {}
+    ) => {
       const file = join(home, 'audit.json');
       writeFileSync(file, JSON.stringify(audit));
       const select =
@@ -7027,10 +7031,11 @@ describe('run.sh audit', () => {
             : `print -r -- '${JSON.stringify(rows)}'`;
       const script = [
         'set -uo pipefail',
+        `AGENT_QUEUE_HOST=${host}`,
         `supabase_select_checked() { print -r -- "$1 $2" >> "${home}/selects"; ${select}; }`,
-        `supabase_delete() { print -r -- "$1 $2" >> "${home}/deletes"; }`,
+        `supabase_delete() { print -r -- "$1 \${2%%&at=*}" >> "${home}/deletes"; print -r -- "\${2##*&}" >> "${home}/cutoff"; }`,
         fn('gap_dismissed'),
-        `gap_dismissed "${file}"`
+        `gap_dismissed "${file}" ${checking}`
       ].join('\n');
       const res = spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
       expect(res.status).toBe(0);
@@ -7040,9 +7045,27 @@ describe('run.sh audit', () => {
           unknown
         >[],
         selects: (read('selects') ?? '').split('\n').filter(Boolean),
-        deletes: (read('deletes') ?? '').split('\n').filter(Boolean)
+        deletes: (read('deletes') ?? '').split('\n').filter(Boolean),
+        cutoff: (read('cutoff') ?? '').trim()
       };
     };
+
+    it('deletes only dismissals older than an hour', () => {
+      const r = run([], [row(1)]);
+      const at = /^at=lt\.(.+)$/.exec(r.cutoff)?.[1] ?? '';
+      const age = Date.now() - Date.parse(at);
+      expect(age).toBeGreaterThan(3540_000);
+      expect(age).toBeLessThan(3660_000);
+    });
+
+    it.each([
+      ['on a host other than the container', { host: 'launchd' }],
+      ['under --check', { checking: true }]
+    ] as const)('marks but deletes nothing %s', (_name, opts) => {
+      const r = run([entry(1)], [row(1), row(2)], opts);
+      expect(r.audit[0]).toHaveProperty('dismissed');
+      expect(r.deletes).toEqual([]);
+    });
 
     it('marks the entries whose gap is dismissed, with at, actor and note', () => {
       const r = run([entry(1), entry(2)], [row(1, 'known')]);
@@ -7116,7 +7139,7 @@ describe('run.sh audit', () => {
     expect(marks).toBeGreaterThan(audit);
     expect(tree).toBeGreaterThan(marks);
     // A carried audit never reaches it: the call sits in the chain after the fresh audit
-    expect(SCRIPT).toContain('{ gap_dismissed "$ax.audit"; true; } &&');
+    expect(SCRIPT).toContain('{ gap_dismissed "$ax.audit" $check; true; } &&');
   });
 });
 

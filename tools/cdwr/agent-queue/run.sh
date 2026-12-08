@@ -3433,8 +3433,7 @@ session_hold() {
 # before its comment) stays quiet. audit-seen.json maps a gap id to { first, told }; an id that left
 # the audit leaves the file, so a gap that closes and returns starts over. Up to 3 due gaps get a
 # notice each, more get one summary. A view without an audit (the jq call failed) leaves the file alone.
-# A gap dismissed from the desk counts as told, so a later run that couldn't read the dismissals
-# doesn't tell it either.
+# A gap dismissed from the desk is never due, and keeps its entry untold, so a restore tells it.
 audit_notices() {
   setopt local_options no_err_exit
   local file="$HOME_DIR/audit-seen.json" seen out n
@@ -3444,11 +3443,10 @@ audit_notices() {
   out="$(jq -c --argjson seen "$seen" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson at "$(date +%s)" '
     def ts: sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601;
     ([ .audit[] | select(.candidate != true) | .id as $i | ($seen[$i] // null) as $p
-       | { key: $i, value: (if .dismissed != null then { first: ($p.first? // $p // $now), told: true }
-                            elif $p == null then { first: $now, told: false }
+       | { key: $i, value: (if $p == null then { first: $now, told: false }
                             elif ($p | type) == "string" then { first: $p, told: true }
                             else $p end) } ] | from_entries) as $st
-    | [ .audit[] | select(.candidate != true) | select($st[.id].told | not) | select(($st[.id].first | ts) <= $at - 900) ] as $due
+    | [ .audit[] | select(.candidate != true) | select(.dismissed == null) | select($st[.id].told | not) | select(($st[.id].first | ts) <= $at - 900) ] as $due
     | { state: ($st | with_entries(if (.key as $k | $due | any(.id == $k)) then .value.told = true else . end)),
         due: $due }' <<<"$1")" || return 0
   # Recorded before the notices go out, so a crash in between tells nobody twice
@@ -3464,10 +3462,13 @@ audit_notices() {
 
 # gap_dismissed <audit file>: marks each gap dismissed from the desk (gap_dismissals) with
 # `dismissed: { at, actor, note }`, and deletes the dismissals whose gap left this fresh audit, so a
-# gap that closes and returns starts over. A failed read changes nothing and deletes nothing.
+# gap that closes and returns starts over. A failed read changes nothing and deletes nothing. Only
+# the container deletes, and never under --check (a second argument `true`): a gap may stand in one
+# host's audit and not another's. A dismissal younger than an hour is kept, so a gap missing from
+# one run, or dismissed again since the read, keeps it.
 gap_dismissed() {
   setopt local_options no_err_exit
-  local file=$1 rows gone
+  local file=$1 checking=${2:-false} rows gone
   rows="$(supabase_select_checked gap_dismissals 'select=gap_id,at,actor,note')" || return 0
   jq -e 'type == "array"' >/dev/null 2>&1 <<<"$rows" || return 0
   jq -c --argjson d "$rows" '($d | map({ key: .gap_id, value: { at, actor, note } }) | from_entries) as $m
@@ -3475,7 +3476,8 @@ gap_dismissed() {
     mv "$file.d" "$file" || { rm -f "$file.d"; return 0; }
   gone="$(jq -r --argjson d "$rows" '[ .[].id ] as $ids
     | [ $d[].gap_id | select(. as $g | any($ids[]; . == $g) | not) | "%22\(@uri)%22" ] | join(",")' "$file")" || return 0
-  [[ -n "$gone" ]] && supabase_delete gap_dismissals "gap_id=in.($gone)"
+  [[ -n "$gone" && "$checking" != true && "${AGENT_QUEUE_HOST:-}" == container ]] &&
+    supabase_delete gap_dismissals "gap_id=in.($gone)&at=lt.$(jq -nr '(now - 3600) | floor | todate')"
   return 0
 }
 
@@ -3611,7 +3613,7 @@ attended() {
     if watch -c --argjson now "$(date +%s)" --argjson watch "$state" --argjson launch "$launch_state" \
          --argjson runnable "$(jq -c '.runnable // []' <<<"$verdict")" --slurpfile wide "$ax.wide" \
          'include "watch"; include "guard"; .data.issues.nodes | audit($now; $watch; $launch; $runnable; $wide[0])' <<<"$resp" > "$ax.audit" &&
-       { gap_dismissed "$ax.audit"; true; } &&
+       { gap_dismissed "$ax.audit" $check; true; } &&
        watch -c --argjson now "$(date +%s)" --argjson watch "$state" --slurpfile gaps "$ax.audit" \
          --argjson order "$order" --slurpfile wide "$ax.wide" \
          'include "watch"; include "guard"; .data.issues.nodes | tree($now; $watch; $gaps[0]; $order; $wide[0])' <<<"$resp" > "$ax.tree" &&
