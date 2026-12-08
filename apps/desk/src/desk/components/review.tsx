@@ -14,19 +14,13 @@ import type { ReviewRecord } from '../types';
 import { NOTE_MAX, findingChip } from '../view/review';
 
 import { IdLink, Inline, TicketButton } from './links';
+import { Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
 // The review the scheduler's review run wrote: on the tree page as a panel, and its findings as AI chips on the rows and in the ticket pane
 
 const ROW = 'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm';
 const META = 'text-xs text-muted-foreground';
-
-/** The line standing in for a brief with nothing in it */
-const Empty = ({ children }: { children: ReactNode }) => (
-  <div className="empty text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-    {children}
-  </div>
-);
 
 /** The panel's frame: a bordered card in a labelled region */
 const Panel = ({ children }: { children: ReactNode }) => (
@@ -167,12 +161,12 @@ export const ReviewPanel = ({
   if (!review)
     return (
       <Panel>
-        <Empty>
-          <span className="flex flex-wrap items-center gap-3">
-            <span>No review yet.</span>
+        <Nothing
+          title="No review yet."
+          action={
             <ReviewNow can={can} busy={busy} note={note} onReview={onReview} />
-          </span>
-        </Empty>
+          }
+        />
       </Panel>
     );
   const ran = seenAgo(review.at, now);

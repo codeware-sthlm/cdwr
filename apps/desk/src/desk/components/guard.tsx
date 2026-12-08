@@ -50,6 +50,7 @@ import {
 import { DetailPane, PANE_LIST, PANE_ROW } from './detail-pane';
 import { BudgetRows, type HealthActions } from './health';
 import { IdLink, Prn } from './links';
+import { Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
 // The Guard page: what keeps a PR from merging itself, and the few knobs the desk may turn. Its
@@ -119,10 +120,6 @@ const Line = ({ children }: { children: ReactNode }) => (
   <p className="text-muted-foreground text-xs">{children}</p>
 );
 
-const Empty = ({ children }: { children: ReactNode }) => (
-  <p className="text-muted-foreground font-mono text-xs">{children}</p>
-);
-
 const ROW =
   'flex items-start justify-between gap-4 border-t py-3 first:border-t-0 first:pt-0';
 
@@ -184,7 +181,7 @@ const Kernel = ({ m }: { m: Model }) => {
           ))}
         </div>
       ) : (
-        <Empty>{m.guard ? 'no kernel rules' : 'not read'}</Empty>
+        <Nothing title={m.guard ? 'no kernel rules' : 'not read'} />
       )}
     </GuardCard>
   );
@@ -323,7 +320,9 @@ const Holds = ({
         })}
       </div>
       {!file.length && !rows.length ? (
-        <Empty>{m.guard || m.guardRows ? 'no hold rules' : 'not read'}</Empty>
+        <Nothing
+          title={m.guard || m.guardRows ? 'no hold rules' : 'not read'}
+        />
       ) : null}
       <HoldForm edit={edit} onAdd={actions.holdAdd} />
     </GuardCard>
@@ -539,7 +538,11 @@ export const GuardAreaPane = ({
           <h3 className="text-muted-foreground text-xs font-semibold">Globs</h3>
         </CardHeader>
         <CardContent className="px-4">
-          {p.globs.length ? <Globs globs={p.globs} /> : <Empty>not read</Empty>}
+          {p.globs.length ? (
+            <Globs globs={p.globs} />
+          ) : (
+            <Nothing title="not read" />
+          )}
         </CardContent>
       </Card>
       <Card className="ring-border gap-2 py-3" data-section="record">
@@ -653,7 +656,7 @@ const Capabilities = ({ m }: { m: Model }) => {
   return (
     <GuardCard title="CAPABILITIES" src="origin/main">
       {!view ? (
-        <Empty>not read</Empty>
+        <Nothing title="not read" />
       ) : (
         <>
           <Line>
@@ -686,7 +689,7 @@ const Capabilities = ({ m }: { m: Model }) => {
             </div>
           ))}
           {!view.groups.length && !view.unreadable.length ? (
-            <Empty>nothing granted</Empty>
+            <Nothing title="nothing granted" />
           ) : null}
         </>
       )}
@@ -744,7 +747,7 @@ const Held = ({ m, now }: { m: Model; now: Date }) => {
           ))}
         </div>
       ) : (
-        <Empty>{m.guard ? 'no PR held lately' : 'not read'}</Empty>
+        <Nothing title={m.guard ? 'no PR held lately' : 'not read'} />
       )}
     </GuardCard>
   );

@@ -6,13 +6,6 @@ import {
   CollapsibleTrigger
 } from '@codeware/shared/ui/shadcn/components/collapsible';
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle
-} from '@codeware/shared/ui/shadcn/components/empty';
-import {
   Table,
   TableBody,
   TableCell,
@@ -59,6 +52,7 @@ import {
 } from '../view/sites';
 
 import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 import { TabPanel, TabStrip } from './tab-panel';
 
@@ -167,24 +161,6 @@ const healthText = (h: SiteRow['health']): string =>
         ? 'ok'
         : `ok · ${h.ms} ms`;
 
-const Nothing = ({
-  title,
-  children
-}: {
-  title: string;
-  children?: ReactNode;
-}) => (
-  <Empty className="py-10">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <Globe />
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-      {children ? <EmptyDescription>{children}</EmptyDescription> : null}
-    </EmptyHeader>
-  </Empty>
-);
-
 const AppCell = ({ app }: { app: SiteRow['cms'] }) =>
   app ? (
     <span className={appTone({ tone: app.tone })}>{app.text}</span>
@@ -292,7 +268,7 @@ const Problems = ({
 }: Pick<Props, 'now' | 'onSelect' | 'onPress'> & {
   rows: readonly ProblemRow[];
 }) => {
-  if (!rows.length) return <Nothing title="No open problem" />;
+  if (!rows.length) return <Nothing title="No open problem" icon={<Globe />} />;
   return (
     <div className="flex flex-col gap-2">
       {rows.map((p) => (
@@ -373,7 +349,8 @@ const Drift = ({
   rows,
   now
 }: Pick<Props, 'now'> & { rows: readonly DriftRow[] }) => {
-  if (!rows.length) return <Nothing title="The last sweep found no drift" />;
+  if (!rows.length)
+    return <Nothing title="The last sweep found no drift" icon={<Globe />} />;
   return (
     <Table>
       <TableHeader>
@@ -412,10 +389,10 @@ const Drift = ({
 };
 
 const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
-  if (state.data.deployRuns === null)
-    return <p className="text-muted-foreground px-4 py-6 text-sm">Loading…</p>;
+  if (state.data.deployRuns === null) return <Loading />;
   const rows = deployRows(state.data.deployRuns, now);
-  if (!rows.length) return <Nothing title="No deploy run yet" />;
+  if (!rows.length)
+    return <Nothing title="No deploy run yet" icon={<Globe />} />;
   return (
     <Table>
       <TableHeader>
@@ -455,7 +432,7 @@ const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
 const Previews = ({ rows }: { rows: readonly PreviewRow[] }) => {
   if (!rows.length)
     return (
-      <Nothing title="No preview app">
+      <Nothing title="No preview app" icon={<Globe />}>
         The platform step does not read preview apps yet.
       </Nothing>
     );
@@ -557,7 +534,7 @@ export const SitesPage = ({
             {SITES_TABS.map((t) => (
               <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
                 {SITES_TAB_TITLE[t]}
-                {counts[t] !== null ? (
+                {tenants.kind !== 'loading' && counts[t] !== null ? (
                   <span className="text-muted-foreground font-mono text-xs">
                     {counts[t]}
                   </span>
@@ -577,11 +554,9 @@ export const SitesPage = ({
             ) : (
               <Card className="ring-border gap-0 py-0">
                 {tenants.kind === 'loading' ? (
-                  <p className="text-muted-foreground px-4 py-6 text-sm">
-                    Loading…
-                  </p>
+                  <Loading />
                 ) : tenants.kind === 'empty' ? (
-                  <Nothing title="No platform data yet">
+                  <Nothing title="No platform data yet" icon={<Globe />}>
                     The NUC writes it every 10 minutes.
                   </Nothing>
                 ) : tab === 'sites' ? (
@@ -592,7 +567,7 @@ export const SitesPage = ({
                       onSelect={onSelect}
                     />
                   ) : (
-                    <Nothing title="No site is recorded yet" />
+                    <Nothing title="No site is recorded yet" icon={<Globe />} />
                   )
                 ) : tab === 'drift' ? (
                   <Drift rows={drift} now={now} />

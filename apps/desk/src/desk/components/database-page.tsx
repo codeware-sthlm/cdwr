@@ -1,12 +1,5 @@
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle
-} from '@codeware/shared/ui/shadcn/components/empty';
-import {
   Table,
   TableBody,
   TableCell,
@@ -20,6 +13,8 @@ import { Database } from 'lucide-react';
 import { TENANTS_STALE_MIN, type TenantsView } from '../../tenants/status';
 import { ageText } from '../format';
 import { type DatabaseRow, databaseRows } from '../view/database';
+
+import { Loading, Nothing } from './states';
 
 type Props = {
   tenants: TenantsView;
@@ -53,18 +48,6 @@ const Freshness = ({ tenants }: { tenants: TenantsView }) => {
     </span>
   );
 };
-
-const Nothing = ({ title, children }: { title: string; children?: string }) => (
-  <Empty className="py-10">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <Database />
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-      {children ? <EmptyDescription>{children}</EmptyDescription> : null}
-    </EmptyHeader>
-  </Empty>
-);
 
 const mono = 'text-muted-foreground font-mono text-xs';
 
@@ -128,15 +111,15 @@ export const DatabasePage = ({ tenants, now }: Props) => {
       <Freshness tenants={tenants} />
       <Card className="ring-border gap-0 py-0">
         {tenants.kind === 'loading' ? (
-          <p className="text-muted-foreground px-4 py-6 text-sm">Loading…</p>
+          <Loading />
         ) : tenants.kind === 'empty' ? (
-          <Nothing title="No platform data yet">
+          <Nothing title="No platform data yet" icon={<Database />}>
             The NUC writes it every 10 minutes.
           </Nothing>
         ) : rows.length ? (
           <DatabaseTable rows={rows} />
         ) : (
-          <Nothing title="No database is recorded yet" />
+          <Nothing title="No database is recorded yet" icon={<Database />} />
         )}
       </Card>
       <p className="text-muted-foreground text-xs" data-preview-volume>

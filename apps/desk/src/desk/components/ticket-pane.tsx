@@ -572,7 +572,15 @@ export const TicketPane = ({
                 : undefined
             }
           >
-            <p className="text-xs leading-normal">
+            <p
+              className={cn(
+                'text-xs leading-normal',
+                !view.note &&
+                  !view.noteFailed &&
+                  !view.noteRead &&
+                  'text-muted-foreground'
+              )}
+            >
               {view.note
                 ? view.note.text
                 : view.noteFailed

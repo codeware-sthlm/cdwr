@@ -1,9 +1,5 @@
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
-  Empty,
-  EmptyDescription
-} from '@codeware/shared/ui/shadcn/components/empty';
-import {
   Table,
   TableBody,
   TableCell,
@@ -30,6 +26,7 @@ import { isTicketId } from '../view/ids';
 
 import { ROLE_BG, ShippedChart, SpendChart } from './charts';
 import { IdLink } from './links';
+import { Loading, Nothing } from './states';
 
 // The Effort and Shipped tabs of the Agent page: what the agent closed, and what it cost
 
@@ -40,12 +37,6 @@ const CHART_HEIGHT = 200;
 /** A small muted note under a section */
 const Rule = ({ children }: { children: ReactNode }) => (
   <p className="text-muted-foreground text-xs">{children}</p>
-);
-
-const Nothing = ({ children }: { children: ReactNode }) => (
-  <Empty className="border">
-    <EmptyDescription>{children}</EmptyDescription>
-  </Empty>
 );
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -109,7 +100,17 @@ const Figures = ({
 
 // ---------- Closed ----------
 
+/** The closed tickets not read: still loading, or the read failed */
+const ClosedUnread = ({ state }: Pick<BodyProps, 'state'>) =>
+  state.errors.has('list:completed') ? (
+    <Nothing title="The closed tickets couldn't load from Linear." />
+  ) : (
+    <Loading />
+  );
+
 export const ShippedBody = ({ state, now }: BodyProps) => {
+  // The totals and the chart count the closed tickets, so they wait for the first read
+  if (state.data.closed === null) return <ClosedUnread state={state} />;
   const s = shipped(state.data.closed, now);
   const daysWith = s.days.filter((d) => d.items.length).reverse();
   return (
@@ -135,7 +136,9 @@ export const ShippedBody = ({ state, now }: BodyProps) => {
           </Group>
         ))
       ) : (
-        <Nothing>No agent ticket closed in the last {SHIP_DAYS} days.</Nothing>
+        <Nothing
+          title={`No agent ticket closed in the last ${SHIP_DAYS} days.`}
+        />
       )}
       <Rule>
         Tickets that carried an agent label when they closed, by the day they
@@ -217,9 +220,9 @@ const TicketCosts = ({
     {rows.length ? (
       <HBars rows={rows} />
     ) : (
-      <Nothing>
-        No agent ticket closed in the last {SHIP_DAYS} days has usage recorded.
-      </Nothing>
+      <Nothing
+        title={`No agent ticket closed in the last ${SHIP_DAYS} days has usage recorded.`}
+      />
     )}
     <Group title="Every ticket with usage">
       <Figures
@@ -362,13 +365,11 @@ const Spend = ({
 /** Cost per closed ticket, then the spend per day and model, from one usage table */
 export const EffortBody = ({ state, now }: BodyProps) => {
   const { usage, closed } = state.data;
-  if (!usage)
-    return (
-      <Nothing>
-        No usage yet. The scheduler writes the <code>usage</code> table at most
-        once an hour once <code>cdwr agent install</code> has run with COD-533.
-      </Nothing>
-    );
+  if (!usage && state.errors.has('usage'))
+    return <Nothing title="The usage table couldn't load from Supabase." />;
+  // The costs and the per-ticket average need both reads
+  if (closed === null) return <ClosedUnread state={state} />;
+  if (!usage) return <Loading />;
   const { days } = shipped(closed, now);
   const rows = ticketCosts(usage, days);
   return (
