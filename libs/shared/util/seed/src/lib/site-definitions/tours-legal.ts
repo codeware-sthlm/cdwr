@@ -1,0 +1,25 @@
+/**
+ * The legal pages of the tours showcase, rendered once from the platform's
+ * legal templates. The seed lib cannot import the templates, so the text lives
+ * here and a spec in `app-cms-feature-seed` fails when the two drift apart.
+ */
+
+/** What the templates were filled with; the drift spec renders with the same */
+export const toursLegalVars = {
+  published: true,
+  forms: true,
+  tenantName: 'Ripa & Paddel',
+  contactEmail: 'showcase@cdwr.io',
+  tourSignups: true,
+  tourRetentionDays: 365,
+  formsRetentionDays: 365,
+  humanCheck: false,
+  sendgrid: true,
+  errorMonitoring: true,
+  errorMonitoringEu: true,
+  analytics: true,
+  themeSwitch: false
+} as const;
+
+export const toursPrivacyMarkdown =
+  "# Privacy\n\nRipa & Paddel is responsible for the personal data you give us on this website. This page explains what we collect, why, how long we keep it, and which services help us run the website.\n\n## Forms\n\nWhen you send a message through a form on this website, we store what you wrote in the form and when you sent it. Which details that is depends on the form — usually your name, your email address and your message.\n\nWe use them to answer you and to deal with what you asked about. The legal basis is our legitimate interest in answering people who contact us, or taking steps towards an agreement when that is what you asked about.\n\nOnly the people at Ripa & Paddel who handle your message can read it, and they are told about it by email. If the form sends you a copy, that email goes out the same way.\n\nMessages are deleted 365 days after they were sent.\n\n## Tour signups\n\nWhen you sign up for a tour we ask for:\n\n- your name\n- your email address\n- your phone number (optional)\n- how many people the signup is for\n\nWe also record when you signed up, and whether you accepted our terms.\n\nWe use these details to run the tour you signed up for: to confirm your place, to reach you if something about the departure changes, and to know how many people are travelling. If the tour is full we keep your details on a waiting list so we can offer you a place if one opens up.\n\nThe legal basis is the performance of our agreement with you. We do not use your signup details for marketing unless you have asked us to.\n\nOnly the people at Ripa & Paddel who organise the tours can see your signup. We do not share it with anyone else, except where a supplier needs a passenger name to provide part of the tour — a hotel or a carrier, for example.\n\nYour name, email address and phone number are cleared 365 days after the tour departs. After that we keep only the number of travellers and the status of the signup, which say nothing about who you are.\n\n## Hosting\n\nThe website and the details you send through it are stored with hosting providers in the EU, who handle them on our behalf.\n\n## Email\n\nWe send email through Twilio SendGrid, a US company that delivers the messages on our behalf. Your email address and the content of the email are therefore transferred to the United States. Twilio is certified under the EU–US Data Privacy Framework, which is the basis for that transfer.\n\n## Error monitoring\n\nWhen something goes wrong on this website, an error report is sent to Sentry, a service that helps us find and fix errors. A report shows which page you were on and which browser you use, and it is stored in the EU. It does not include your IP address or anything you entered on the page. The reports are not used to follow what you do on the page, only to fix errors.\n\nThe legal basis is our legitimate interest in keeping the website working.\n\n## Visitor statistics\n\nWe count visits to this website with Umami, a statistics service that is run on our behalf. It sets no cookies and stores nothing in your browser. For each page view it records the page, the website you came from, your browser, operating system, device type, screen size and language, and your approximate location (country, region and city). On some visits it also records where on the page you click and how far you scroll. Your IP address is used to work out that location and, together with your browser details, to recognise visits from the same browser during the current month. The IP address itself is not stored. We use the statistics to see which pages people read and how the website is used, not to find out who you are.\n\nThe legal basis is our legitimate interest in knowing how the website is used.\n\n## Cookies and your browser\n\nWe do not use cookies for tracking or advertising, so there is nothing to accept. The website only remembers choices you make yourself:\n\n- light or dark mode when you switch it, in your browser's local storage or in a cookie kept for a year\n\nNothing is stored until you make a choice.\n\n## Your rights\n\nYou can ask us for a copy of the details we hold about you, ask us to correct them, or ask us to delete them. Write to showcase@cdwr.io and we will answer.\n\nYou can also complain to the data protection authority in your country if you think we have handled your details badly.\n\n## Contact\n\nRipa & Paddel\n\nshowcase@cdwr.io";

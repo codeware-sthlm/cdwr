@@ -8,7 +8,10 @@ import {
   codewareSePrivacyMarkdown,
   ksVininfo,
   ksVininfoLegalVars,
-  ksVininfoPrivacyMarkdown
+  ksVininfoPrivacyMarkdown,
+  tours,
+  toursLegalVars,
+  toursPrivacyMarkdown
 } from '@codeware/shared/util/seed/site-definitions';
 
 /**
@@ -36,6 +39,13 @@ describe.each([
     definition: ksVininfo,
     vars: ksVininfoLegalVars,
     privacy: ksVininfoPrivacyMarkdown
+  },
+  {
+    site: 'tours.cdwr.io',
+    locale: 'en',
+    definition: tours,
+    vars: toursLegalVars,
+    privacy: toursPrivacyMarkdown
   }
 ])('the legal pages of $site', ({ locale, definition, vars, privacy }) => {
   it('match the templates rendered with the same details', () => {
