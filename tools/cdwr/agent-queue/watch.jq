@@ -1715,7 +1715,7 @@ def request_gaps:
                       or agent_kind("**Agent needs input**") or agent_kind("**Agent: plan ready**")
                       or agent_kind("**Agent: plan approved**")
                       or agent_kind("**Agent: PR ready**") or agent_kind("**Agent: review addressed**") | not)
-         and ($last.body // "" | test("please (label|set|run|start|approve)|cdwr agent attend|\\b(start|open|needs?|requires?|use|in|through)\\s+an\\s+attended\\s+session|label COD-[0-9]+ agent:"; "i"))
+         and ($last.body // "" | test("please (label|set|run|start|approve)|cdwr agent attend|(?<!n't |not )\\b(start|open|needs?|requires?|use)\\s+an\\s+attended\\s+session|label COD-[0-9]+ agent:"; "i"))
       then gap($t; "request-in-prose"; "\($t) asks for something in prose, so the desk does not list it";
                "Post the ask as an `**Agent: request**` comment") else empty end ];
 
