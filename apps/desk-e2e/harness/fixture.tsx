@@ -1,132 +1,35 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import {
-  openSettings,
-  openStartHash,
-  setSettingsOpener,
-  store
-} from '../../desk/src/desk/actions';
+import { openStartHash, store } from '../../desk/src/desk/actions';
 import { App } from '../../desk/src/desk/app';
-import { STATES } from '../../desk/src/desk/constants';
-import { type DeskState, createState } from '../../desk/src/desk/state';
-import {
-  issue,
-  sentryIssue,
-  sentryReport,
-  ticketDesk
-} from '../../desk/src/desk/view/fixtures';
-import {
-  flyApp,
-  payload,
-  shared,
-  tenant
-} from '../../desk/src/tenants/fixtures';
+import { issue, ticketDesk } from '../../desk/src/desk/view/fixtures';
+import { payload, shared, tenant } from '../../desk/src/tenants/fixtures';
 
 import '../../desk/src/fonts.css';
 import './harness.css';
 
 // The desk from fixture data, with no Linear or Supabase behind it: the filled desk with COD-3
 // held by every part, so its pane is long, and enough tickets and sites for both lists to scroll
-const filledDesk = (): DeskState => {
-  const state = ticketDesk();
-  state.data.buckets.set('unstarted', [
-    ...(state.data.buckets.get('unstarted') ?? []),
-    ...Array.from({ length: 60 }, (_, i) => issue(`COD-${100 + i}`))
-  ]);
-  state.data.activity?.rows.push(
-    ...Array.from({ length: 60 }, (_, i) => ({
-      when: '2026-10-29 09:00',
-      ticket: `COD-${100 + i}`,
-      actor: 'agent',
-      change: `change ${i}`
-    }))
-  );
-  // A Sentry ticket with its report, and a notice on a ticket
-  state.data.buckets.set('unstarted', [
-    ...(state.data.buckets.get('unstarted') ?? []),
-    sentryIssue('COD-200', 'CMS-2Z')
-  ]);
-  state.details.set('COD-200', {
-    steps: 0,
-    done: 0,
-    next: null,
-    idea: null,
-    sentry: sentryReport(),
-    blockedBy: [],
-    pr: null,
-    prAt: null
-  });
-  state.data.notices = [
-    {
-      id: 'n1',
-      at: '2026-10-29T10:00:00',
-      host: 'nuc',
-      level: 'action',
-      source: 'queue',
-      ticket: 'COD-3',
-      text: 'COD-3 waits on you',
-      state: 'forwarded',
-      forwarded_at: null,
-      received_at: '2026-10-29T10:00:00'
-    }
-  ];
-  state.data.tenants = payload([
-    tenant('acme'),
-    // Unhealthy, so the Problems tab has a card
-    tenant('broken', {
-      apps: [
-        flyApp('cdwr-cms-broken', 'cms', {
-          health: { ok: false, status: 500, ms: 120 }
-        })
-      ]
-    }),
-    ...Array.from({ length: 30 }, (_, i) => tenant(`site${i}`)),
-    shared()
-  ]);
-  return state;
-};
-
-// `?empty`: every list has loaded with nothing in it, so each page shows its empty state; the
-// payloads (runs, usage, activity, sites, guard, review) stay unread and show theirs
-const emptyDesk = (): DeskState => {
-  const state = createState();
-  for (const s of STATES) state.data.buckets.set(s, []);
-  Object.assign(state.data, {
-    closed: [],
-    ideas: [],
-    hostMetrics: [],
-    planUsage: [],
-    usageHours: [],
-    githubEvents: [],
-    deployRuns: [],
-    sessions: [],
-    deskCommands: [],
-    snoozes: [],
-    dismissals: [],
-    notices: []
-  } satisfies Partial<DeskState['data']>);
-  return state;
-};
-
-Object.assign(
-  store.state,
-  new URLSearchParams(location.search).has('empty') ? emptyDesk() : filledDesk()
+const state = ticketDesk();
+state.data.buckets.set('unstarted', [
+  ...(state.data.buckets.get('unstarted') ?? []),
+  ...Array.from({ length: 60 }, (_, i) => issue(`COD-${100 + i}`))
+]);
+state.data.activity?.rows.push(
+  ...Array.from({ length: 60 }, (_, i) => ({
+    when: '2026-10-29 09:00',
+    ticket: `COD-${100 + i}`,
+    actor: 'agent',
+    change: `change ${i}`
+  }))
 );
-
-// Settings opens the sheet on placeholder values; nothing is verified or saved
-setSettingsOpener(() =>
-  openSettings({
-    current: {
-      linearKey: 'lin_api_fixture',
-      supabaseUrl: 'https://fixture.supabase.co',
-      supabaseAnonKey: 'fixture',
-      controlToken: ''
-    },
-    verify: async () => [],
-    onSaved: async () => undefined
-  })
-);
+state.data.tenants = payload([
+  tenant('acme'),
+  ...Array.from({ length: 30 }, (_, i) => tenant(`site${i}`)),
+  shared()
+]);
+Object.assign(store.state, state);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root is missing from the page');
