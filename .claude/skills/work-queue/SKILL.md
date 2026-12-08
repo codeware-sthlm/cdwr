@@ -413,7 +413,9 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    - **After the merge**, under a line `After the merge, the agent checks:` followed by one
      `- [ ] <check>` per line, nothing else in between, placed before `Hand-off checklist:`.
      An implement-only run makes them once the hand-offs are done (**Merge checks**). A check
-     filed as a hand-off never runs: the merge checks wait for every hand-off to clear.
+     filed as a hand-off never runs: the merge checks wait for every hand-off to clear. Name
+     only what a run of the merge commit can see: never a target that runs only when affected,
+     such as `desk-e2e` on a merge commit that doesn't touch the desk.
    - Only a check that needs Håkan's eyes in a logged-in browser stays a hand-off, and the
      item says why.
 
@@ -625,7 +627,9 @@ needs no worktree, and it never adds a commit.
    the other host ran them, and this run posts nothing.
 3. Edit the PR-ready comment in place: tick each passing check (`- [x]`), and strike a failing
    one, `- [ ] ~~check~~ failed: <what you saw>`. A check you could not make is struck too,
-   `- [ ] ~~check~~ could not run: <why>`.
+   `- [ ] ~~check~~ could not run: <why>`. When only Håkan can make it, strike it the same way
+   and add it to the hand-off checklist as a new item. Never end the run with a check left open:
+   the `**Agent: checks**` comment ends the pick, so an open check is never made again.
 4. Post `**Agent: checks**` with one line per check and what you saw.
 5. For a failure, post an `**Agent: suggestion**` with a follow-up ticket, as in **Merged ticket
    comments** step 2, after the checks comment so it is the agent's newest reply. Håkan's yes
