@@ -88,11 +88,15 @@ const filledDesk = (): DeskState => {
 };
 
 // `?empty`: every list has loaded with nothing in it, so each page shows its empty state; the
-// payloads (runs, usage, activity, sites, guard, review) stay unread and show theirs
+// payloads with no empty form (runs, usage, review) stay unread and show their loading state
 const emptyDesk = (): DeskState => {
   const state = createState();
+  const activity = ticketDesk().data.activity;
   for (const s of STATES) state.data.buckets.set(s, []);
   Object.assign(state.data, {
+    activity: activity && { ...activity, rows: [] },
+    tenants: payload([]),
+    guard: { holds: [], areas: [], record: [], suggestions: [] },
     closed: [],
     ideas: [],
     hostMetrics: [],
