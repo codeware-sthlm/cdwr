@@ -164,7 +164,7 @@ const RunsTable = ({
   selected: string | null;
   onSelect: (id: string) => void;
 }) => (
-  <Table>
+  <Table label="Runs">
     <TableHeader>
       <TableRow>
         <TableHead>When</TableHead>
@@ -220,7 +220,7 @@ const HostsTable = ({
   selected: string | null;
   onSelect: (id: string) => void;
 }) => (
-  <Table>
+  <Table label="Hosts">
     <TableHeader>
       <TableRow>
         <TableHead>Host</TableHead>

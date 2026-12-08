@@ -60,14 +60,16 @@ const Stats = ({ children }: { children: ReactNode }) => (
 
 /** A table of cells in a card: the first column on the left, the figures right-aligned */
 const Figures = ({
+  label,
   head,
   rows
 }: {
+  label: string;
   head: readonly string[];
   rows: readonly (readonly ReactNode[])[];
 }) => (
   <Card className="ring-border gap-0 py-0">
-    <Table>
+    <Table label={label}>
       <TableHeader>
         <TableRow>
           {head.map((h, k) => (
@@ -226,6 +228,7 @@ const TicketCosts = ({
     )}
     <Group title="Every ticket with usage">
       <Figures
+        label="Every ticket with usage"
         head={['Ticket', ...ROLES, 'Total', 'Output', 'Cache read']}
         rows={usage.tickets.map((t) => [
           isTicketId(t.ticket) ? <IdLink id={t.ticket} /> : tidy(t.ticket),
@@ -280,6 +283,7 @@ const Spend = ({
       </Card>
       <Group title="By model">
         <Figures
+          label="By model"
           head={[
             'Model',
             'Cost',
@@ -335,6 +339,7 @@ const Spend = ({
       </Group>
       <Group title="Per day">
         <Figures
+          label="Per day"
           head={['Day', ...ROLES, 'Total']}
           rows={s.days
             .filter((d) => d.total)

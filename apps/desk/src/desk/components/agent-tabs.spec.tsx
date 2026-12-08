@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { model } from '../model';
 import { NOW, filled } from '../view/fixtures';
@@ -159,5 +159,69 @@ describe('the Agent tab bodies', () => {
       expect(value.className).toContain(TIMER_WIDE);
       expect(source.className).toContain(TIMER_WIDE);
     }
+  });
+
+  describe('a table wider than its card', () => {
+    const size = (scroll: number, client: number) => {
+      const proto = HTMLElement.prototype;
+      Object.defineProperty(proto, 'scrollWidth', {
+        configurable: true,
+        get: () => scroll
+      });
+      Object.defineProperty(proto, 'clientWidth', {
+        configurable: true,
+        get: () => client
+      });
+    };
+
+    afterEach(() => {
+      // Remove the own properties set above, so jsdom's zero getters apply again
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollWidth');
+      Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+    });
+
+    it('scrolls from the keyboard, as a region named after its group', () => {
+      size(900, 300);
+      const { container } = render(<TimersBody m={model(filled(), NOW)} />);
+      const tables = container.querySelectorAll(
+        '[data-slot="table-container"]'
+      );
+      expect(tables).toHaveLength(4);
+      for (const el of tables) {
+        const title = el.parentElement?.querySelector('h3')?.textContent;
+        expect(title).toBeTruthy();
+        expect(el.getAttribute('tabindex')).toBe('0');
+        expect(el.getAttribute('role')).toBe('region');
+        expect(el.getAttribute('aria-label')).toBe(title);
+      }
+    });
+
+    it('is no tab stop and no region while it fits', () => {
+      size(300, 300);
+      const { container } = render(<TimersBody m={model(filled(), NOW)} />);
+      const tables = container.querySelectorAll(
+        '[data-slot="table-container"]'
+      );
+      expect(tables).toHaveLength(4);
+      for (const el of tables) {
+        expect(el.hasAttribute('tabindex')).toBe(false);
+        expect(el.hasAttribute('role')).toBe(false);
+      }
+    });
+
+    it('drops the tab stop once focus leaves a table that came to fit', () => {
+      size(900, 300);
+      const { container } = render(<TimersBody m={model(filled(), NOW)} />);
+      const el = container.querySelector<HTMLElement>(
+        '[data-slot="table-container"]'
+      );
+      expect(el?.getAttribute('tabindex')).toBe('0');
+      size(300, 300);
+      act(() => {
+        el?.focus();
+        el?.blur();
+      });
+      expect(el?.hasAttribute('tabindex')).toBe(false);
+    });
   });
 });

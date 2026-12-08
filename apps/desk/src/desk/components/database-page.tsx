@@ -80,7 +80,7 @@ const DatabaseLine = ({ r }: { r: DatabaseRow }) => (
 );
 
 const DatabaseTable = ({ rows }: { rows: readonly DatabaseRow[] }) => (
-  <Table>
+  <Table label="Databases">
     <TableHeader>
       <TableRow>
         <TableHead>Server</TableHead>

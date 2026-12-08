@@ -569,7 +569,7 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
   <div className="@container flex min-w-0 flex-col gap-3" data-timers>
     {timerGroups(m).map(([h, rows]) => (
       <Group title={h} key={h}>
-        <Table>
+        <Table label={h}>
           <TableHeader>
             <TableRow>
               <TableHead>What</TableHead>
@@ -747,7 +747,7 @@ const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
           label="API-equivalent dollars per hour, last 24 hours"
         />
       </div>
-      <Table>
+      <Table label="Cost by role">
         <TableHeader>
           <TableRow>
             <TableHead>Role</TableHead>

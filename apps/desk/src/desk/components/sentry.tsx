@@ -152,7 +152,7 @@ export const SentryPage = ({
     <div className={PANE_ROW}>
       <div className={cn(PANE_LIST, 'gap-3', open && 'max-xl:hidden')}>
         <Card className="ring-border gap-0 py-0">
-          <Table>
+          <Table label="Sentry tickets">
             <TableHeader>
               <TableRow>
                 <TableHead>Verdict</TableHead>
