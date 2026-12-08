@@ -154,7 +154,9 @@ export const platform = {
       // A showcase tenant: stated here by hand because this lib cannot import
       // the cms showcase registry, whose `tours` entry fills its site
       slug: 'tours',
-      apiKey: '4c7e1d52-6a0b-4f3e-9b85-2d1f8a3c7e90',
+      // Not the key the seeded `resor` had: a database seeded before the
+      // rename still holds that tenant, and two tenants must not share a key
+      apiKey: '7d3f9a21-5c4e-4b8a-a6f2-9e1b0c8d4f57',
       description:
         'A small travel company with tours, signups and a waiting list',
       locale: 'en',
