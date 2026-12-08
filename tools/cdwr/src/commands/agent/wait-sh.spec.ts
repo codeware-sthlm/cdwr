@@ -21,6 +21,17 @@ const WAITS = fileURLToPath(
   new URL('../../../agent-queue/waits.sh', import.meta.url)
 );
 
+/**
+ * The env the scripts run with: this host's, without the queue's own settings (its home, host, session
+ * kind, vault and Linear files), which the container and an implement session set; each test sets
+ * what it needs
+ */
+const hostEnv = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([k]) => !/^(AGENT_QUEUE_|CDWR_|AGENT_SUPABASE_)/.test(k)
+  )
+);
+
 // The fields ATTENDED_QUERY selects, as far as watch.jq `attended` reads them
 const ticket = (identifier: string, state: string) => ({
   identifier,
@@ -117,7 +128,7 @@ cat "${dir}/${name}-answer-$n.json"
     const cmd = fake('linear', answers);
     return spawnSync('zsh', [SCRIPT, ...args], {
       env: {
-        ...process.env,
+        ...hostEnv,
         HOME: dir,
         AGENT_QUEUE_SESSIONS: join(dir, 'sessions'),
         AGENT_QUEUE_LINEAR_CMD: cmd,
@@ -327,7 +338,7 @@ exec node -e "require('node:child_process').spawnSync('${inner}', [], { stdio: '
         [SCRIPT, '--interval', '1', '--max', '3'],
         {
           env: {
-            ...process.env,
+            ...hostEnv,
             HOME: dir,
             AGENT_QUEUE_SESSIONS: join(dir, 'sessions'),
             AGENT_QUEUE_LINEAR_CMD: fake('linear', [idle]),
@@ -397,7 +408,7 @@ while true; do beat "$1" "$2"; sleep 1; done`
       const linear = fake('linear', answers);
       return spawnSync('zsh', [SCRIPT, '--now'], {
         env: {
-          ...process.env,
+          ...hostEnv,
           HOME: dir,
           AGENT_QUEUE_HOST: '',
           AGENT_QUEUE_SESSIONS: join(dir, 'sessions'),
@@ -768,7 +779,7 @@ while true; do beat "$1" "$2"; sleep 1; done`
       chmodSync(join(bin, 'curl'), 0o755);
       const result = spawnSync('zsh', [SCRIPT, '--now'], {
         env: {
-          ...process.env,
+          ...hostEnv,
           PATH: `${bin}:${process.env['PATH'] ?? ''}`,
           HOME: dir,
           AGENT_QUEUE_SESSIONS: join(dir, 'sessions'),
@@ -817,7 +828,7 @@ while true; do beat "$1" "$2"; sleep 1; done`
       chmodSync(cmd, 0o755);
       const child = spawn('zsh', [SCRIPT, '--interval', '1', '--max', '3'], {
         env: {
-          ...process.env,
+          ...hostEnv,
           HOME: dir,
           AGENT_QUEUE_SESSIONS: sessions(),
           AGENT_QUEUE_LINEAR_CMD: cmd
@@ -856,7 +867,7 @@ while true; do beat "$1" "$2"; sleep 1; done`
     ) => {
       const child = spawn('zsh', [SCRIPT, ...args], {
         env: {
-          ...process.env,
+          ...hostEnv,
           HOME: dir,
           AGENT_QUEUE_SESSIONS: join(dir, 'sessions'),
           AGENT_QUEUE_HOME: join(dir, 'queue'),
@@ -938,7 +949,7 @@ describe('parked_waits', () => {
     chmodSync(gh, 0o755);
     const res = spawnSync('zsh', ['-c', `source "${WAITS}"; parked_waits`], {
       input,
-      env: { ...process.env, AGENT_QUEUE_GH_CMD: `${gh} "$1"` },
+      env: { ...hostEnv, AGENT_QUEUE_GH_CMD: `${gh} "$1"` },
       encoding: 'utf8'
     });
     const calls = existsSync(join(dir, 'gh-calls'))
