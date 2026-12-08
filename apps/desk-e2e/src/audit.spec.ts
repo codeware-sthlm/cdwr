@@ -1,8 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import AxeBuilder from '@axe-core/playwright';
-import { type Locator, type Page, type TestInfo, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 
 import {
   ACTIVITY_TABS,
@@ -19,8 +16,10 @@ import {
   hashOfView
 } from '../../desk/src/desk/state';
 
-// An accessibility and visual audit of every desk page and tab (COD-1009). It records what it
-// finds, a screenshot and a JSON report per view, and never fails on a finding
+// An accessibility gate over every desk page and tab (COD-1009, COD-1021). Each view, its first
+// pane and the settings sheet fail on a critical or serious axe finding, a sideways page scroll,
+// a Tab stop with no visible focus ring, an icon-only button with no name, or an Escape that
+// leaves the pane or sheet open. Minor and moderate axe findings are printed, not failed
 
 const SIZES = {
   desktop: { width: 1440, height: 900 },
@@ -30,187 +29,141 @@ const SIZES = {
 type View = { name: string; hash: string };
 
 /** Every page and tab the desk's hash names, read from `state.ts` so a new tab is not missed */
-const VIEWS: View[] = [
-  ...PAGES.flatMap((page): View[] => {
-    switch (page) {
-      case 'needs':
-        return [
-          { name: 'needs', hash: hashOfQueue({ tab: 'needs', ticket: null }) }
-        ];
-      case 'queue':
-        return QUEUE_TABS.filter((tab) => tab !== 'needs').map((tab) => ({
-          name: `queue-${tab}`,
-          hash: hashOfQueue({ tab, ticket: null })
-        }));
-      case 'sites':
-        return SITES_TABS.map((tab) => ({
-          name: `sites-${tab}`,
-          hash: hashOfSites({ tab, key: null })
-        }));
-      case 'agent':
-        return AGENT_TABS.map((tab) => ({
-          name: `agent-${tab}`,
-          hash: hashOfAgent({ tab, id: null })
-        }));
-      case 'activity':
-        return ACTIVITY_TABS.map((tab) => ({
-          name: `activity-${tab}`,
-          hash: hashOfActivity({ tab, ticket: null })
-        }));
-      case 'sentry':
-        return [{ name: 'sentry', hash: hashOfSentry(null) }];
-      case 'guard':
-        return [{ name: 'guard', hash: hashOfGuard(null) }];
-      default:
-        return [{ name: page, hash: hashOfView(page) }];
-    }
-  }),
-  { name: 'tree', hash: hashOfView('tree') }
-];
+const VIEWS: View[] = PAGES.flatMap((page): View[] => {
+  switch (page) {
+    case 'needs':
+      return [
+        { name: 'needs', hash: hashOfQueue({ tab: 'needs', ticket: null }) }
+      ];
+    case 'queue':
+      return QUEUE_TABS.filter((tab) => tab !== 'needs').map((tab) => ({
+        name: `queue-${tab}`,
+        hash: hashOfQueue({ tab, ticket: null })
+      }));
+    case 'sites':
+      return SITES_TABS.map((tab) => ({
+        name: `sites-${tab}`,
+        hash: hashOfSites({ tab, key: null })
+      }));
+    case 'agent':
+      return AGENT_TABS.map((tab) => ({
+        name: `agent-${tab}`,
+        hash: hashOfAgent({ tab, id: null })
+      }));
+    case 'activity':
+      return ACTIVITY_TABS.map((tab) => ({
+        name: `activity-${tab}`,
+        hash: hashOfActivity({ tab, ticket: null })
+      }));
+    case 'sentry':
+      return [{ name: 'sentry', hash: hashOfSentry(null) }];
+    case 'guard':
+      return [{ name: 'guard', hash: hashOfGuard(null) }];
+    default:
+      return [{ name: page, hash: hashOfView(page) }];
+  }
+});
 
-/** Where the reports go: one folder in the project's output directory, kept across tests */
-const outDir = (info: TestInfo) => {
-  const dir = join(info.project.outputDir, 'audit');
-  mkdirSync(dir, { recursive: true });
-  return dir;
+/** Axe over wcag2a and wcag2aa: critical and serious findings come back as problems, the rest are printed */
+const axeProblems = async (page: Page, where: string) => {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa'])
+    .analyze();
+  const describe = (v: (typeof violations)[number]) =>
+    `${where}: axe ${v.id} (${v.impact}) ${v.help} at ${v.nodes
+      .slice(0, 3)
+      .map((n) => n.target.join(' '))
+      .join(', ')}`;
+  const failing = violations.filter(
+    (v) => v.impact === 'critical' || v.impact === 'serious'
+  );
+  for (const v of violations.filter((v) => !failing.includes(v)))
+    console.info(describe(v));
+  return failing.map(describe);
 };
 
-/** The checks axe misses, read from the page as it stands */
-const pageChecks = (page: Page) =>
-  page.evaluate(() => {
+/** The checks axe misses, read from the page as it stands: a sideways scroll and unnamed icon-only buttons */
+const pageProblems = async (page: Page, where: string) => {
+  const found = await page.evaluate(() => {
     const doc = document.scrollingElement ?? document.documentElement;
+    // Text a screen reader hears: none from an aria-hidden part
+    const spoken = (el: Element) => {
+      const copy = el.cloneNode(true) as Element;
+      copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+      return copy.textContent?.trim() ?? '';
+    };
     const unnamed = [...document.querySelectorAll('button, [role="button"]')]
       .filter((el) => {
-        const text = el.textContent?.trim() ?? '';
+        const labelledBy = (el.getAttribute('aria-labelledby') ?? '')
+          .split(/\s+/)
+          .map((id) => document.getElementById(id))
+          .some((ref) => ref && spoken(ref));
         const named =
-          el.getAttribute('aria-label') ||
-          el.getAttribute('aria-labelledby') ||
-          el.getAttribute('title');
-        return !text && !named && (el as HTMLElement).offsetParent !== null;
+          spoken(el) ||
+          el.getAttribute('aria-label')?.trim() ||
+          labelledBy ||
+          el.getAttribute('title')?.trim();
+        // A fixed element has no offsetParent, so visibility is read from its boxes
+        return !named && el.getClientRects().length > 0;
       })
       .map((el) => el.outerHTML.slice(0, 200));
     return {
-      sideways: doc.scrollWidth > doc.clientWidth,
       scrollWidth: doc.scrollWidth,
       clientWidth: doc.clientWidth,
-      unnamedIconButtons: unnamed
+      unnamed
     };
   });
+  return [
+    ...(found.scrollWidth > found.clientWidth
+      ? [
+          `${where}: the page scrolls sideways (${found.scrollWidth} > ${found.clientWidth})`
+        ]
+      : []),
+    ...found.unnamed.map((el) => `${where}: icon-only button has no name ${el}`)
+  ];
+};
 
-/** The first 15 Tab stops: what each is, whether it shows a ring, and whether it went back up the page */
-const tabWalk = async (page: Page) => {
-  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
-  const stops: {
-    el: string;
-    ring: boolean;
-    backwards: boolean;
-  }[] = [];
+/** The first 15 Tab stops: each one that shows neither a visible outline nor a shadow it lacks unfocused is a problem */
+const ringProblems = async (page: Page, where: string) => {
+  // Every element's shadow before anything has focus, so a shadow it always has is no ring
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement)?.blur();
+    const w = window as unknown as {
+      __auditShadows?: WeakMap<Element, string>;
+    };
+    w.__auditShadows = new WeakMap();
+    for (const el of document.querySelectorAll('*'))
+      w.__auditShadows.set(el, getComputedStyle(el).boxShadow);
+  });
+  const bare = new Set<string>();
   for (let i = 0; i < 15; i++) {
     await page.keyboard.press('Tab');
-    stops.push(
-      await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement | null;
-        const w = window as unknown as { __auditPrev?: Element | null };
-        const prev = w.__auditPrev ?? null;
-        w.__auditPrev = el;
-        if (!el || el === document.body)
-          return { el: 'body', ring: false, backwards: false };
-        const style = getComputedStyle(el);
-        const ring =
-          (style.outlineStyle !== 'none' &&
-            parseFloat(style.outlineWidth) > 0) ||
-          style.boxShadow !== 'none';
-        const backwards =
-          prev !== null &&
-          prev !== el &&
-          (el.compareDocumentPosition(prev) &
-            Node.DOCUMENT_POSITION_FOLLOWING) !==
-            0;
-        const label =
-          el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40);
-        return {
-          el: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} ${label ?? ''}`.trim(),
-          ring,
-          backwards
-        };
-      })
-    );
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return null;
+      const style = getComputedStyle(el);
+      const w = window as unknown as {
+        __auditShadows?: WeakMap<Element, string>;
+      };
+      const before = w.__auditShadows?.get(el) ?? 'none';
+      // A transparent colour reads as rgba(…, 0); `outline-hidden` is one
+      const seen = (color: string) =>
+        color !== 'transparent' && !/,\s*0\)$/.test(color);
+      const ring =
+        (style.outlineStyle !== 'none' &&
+          parseFloat(style.outlineWidth) > 0 &&
+          seen(style.outlineColor)) ||
+        (style.boxShadow !== 'none' && style.boxShadow !== before);
+      const label =
+        el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40);
+      return {
+        el: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} ${label ?? ''}`.trim(),
+        ring
+      };
+    });
+    if (stop && !stop.ring) bare.add(stop.el);
   }
-  return {
-    stops,
-    noRing: stops.filter((s) => s.el !== 'body' && !s.ring).map((s) => s.el),
-    backwards: stops.filter((s) => s.backwards).map((s) => s.el)
-  };
-};
-
-/** Records one view as it stands: a full-page screenshot, axe, and the extra checks; `after` runs once the shot is taken, so a check that moves focus doesn't show in it */
-const record = async (
-  page: Page,
-  info: TestInfo,
-  slug: string,
-  after: () => Promise<Record<string, unknown>> = async () => ({})
-) => {
-  const dir = outDir(info);
-  await page.screenshot({ path: join(dir, `${slug}.png`), fullPage: true });
-  const axe = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa'])
-    .analyze();
-  const report = {
-    slug,
-    url: page.url(),
-    violations: axe.violations.map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      help: v.help,
-      nodes: v.nodes.map((n) => ({
-        target: n.target.join(' '),
-        summary: n.failureSummary
-      }))
-    })),
-    ...(await pageChecks(page)),
-    ...(await after())
-  };
-  writeFileSync(join(dir, `${slug}.json`), JSON.stringify(report, null, 2));
-  return report;
-};
-
-/** What opens a pane when the view has no table row for it: a tree row, or the site button on a problem card */
-const OTHER_OPENERS = [
-  'main [id^="tree-row-"]',
-  'main [data-problem-key] button'
-];
-
-/** Opens the first row's pane, or else the first other opener's, if the view has one */
-const openPane = async (page: Page) => {
-  let row = page.locator('main tbody tr[tabindex="0"]').first();
-  for (const selector of OTHER_OPENERS) {
-    if (await row.count()) break;
-    row = page.locator(selector).first();
-  }
-  if (!(await row.count())) return null;
-  const pane = page.getByRole('complementary').first();
-  const opened = async (timeout: number) => {
-    try {
-      await pane.waitFor({ state: 'visible', timeout });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  await row.click();
-  // A row's middle can be a link, which goes where it points; its corner is not
-  if (!(await opened(1000))) {
-    await row.click({ position: { x: 4, y: 4 } });
-    if (!(await opened(3000))) return { opened: false };
-  }
-  return { opened: true, name: await pane.getAttribute('aria-label') };
-};
-
-/** A full load of the view, so the pane and focus left by the last step are gone */
-const load = async (page: Page, path: string) => {
-  await page.goto('about:blank');
-  await page.goto(path);
-  await page.locator('main').first().waitFor();
+  return [...bare].map((el) => `${where}: Tab stop with no focus ring ${el}`);
 };
 
 /** Whether Escape hides what `target` finds */
@@ -224,65 +177,122 @@ const escapeCloses = async (page: Page, target: Locator) => {
   }
 };
 
+/** What opens a pane when the view has no table row for it: a tree row, or the site button on a problem card */
+const OTHER_OPENERS = [
+  'main [id^="tree-row-"]',
+  'main [data-problem-key] button'
+];
+
+/** Opens the first row's pane, or else the first other opener's: `none` when the view has no opener */
+const openPane = async (page: Page) => {
+  let row = page.locator('main tbody tr[tabindex="0"]').first();
+  for (const selector of OTHER_OPENERS) {
+    if (await row.count()) break;
+    row = page.locator(selector).first();
+  }
+  if (!(await row.count())) return 'none';
+  // A row's middle can be a link, which goes where it points; its corner is not
+  await row.click({ position: { x: 4, y: 4 } });
+  try {
+    await page
+      .getByRole('complementary')
+      .first()
+      .waitFor({ state: 'visible', timeout: 3000 });
+    return 'open';
+  } catch {
+    return 'closed';
+  }
+};
+
+/** A full load of the view, so the pane and focus left by the last step are gone */
+const load = async (page: Page, path: string) => {
+  await page.goto('about:blank');
+  await page.goto(path);
+  await page.locator('main').first().waitFor();
+};
+
+/** Everything one view shows as it stands: axe, the page checks and, unless `tab` is false, the Tab walk */
+const viewProblems = async (page: Page, where: string, tab = true) => [
+  ...(await axeProblems(page, where)),
+  ...(await pageProblems(page, where)),
+  ...(tab ? await ringProblems(page, where) : [])
+];
+
+/** The view's first pane, if it has an opener: the same checks with the pane open, then Escape on a fresh open */
+const paneProblems = async (page: Page, path: string, where: string) => {
+  const failed = [`${where}, pane: its opener didn't open it`];
+  await load(page, path);
+  const first = await openPane(page);
+  if (first === 'none') return [];
+  if (first === 'closed') return failed;
+  const problems = await viewProblems(page, `${where}, pane`);
+  await load(page, path);
+  if ((await openPane(page)) !== 'open') return [...problems, ...failed];
+  const pane = page.getByRole('complementary').first();
+  return (await escapeCloses(page, pane))
+    ? problems
+    : [...problems, `${where}, pane: Escape leaves the pane open`];
+};
+
+/** Opens the settings sheet; on a phone the sidebar is folded away behind its trigger first */
+const openSettings = async (page: Page) => {
+  const settings = page.getByRole('button', { name: 'Settings' }).first();
+  if (!(await settings.isVisible()))
+    await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+  await settings.click();
+};
+
 for (const [size, viewport] of Object.entries(SIZES)) {
-  test.describe(`audit at ${size}`, () => {
+  test.describe(`audit at ${size}, ${viewport.width} wide`, () => {
     test.use({ viewport });
-    // Each view is recorded up to four times, each with axe and a walk of 15 Tab stops
+    // A view is loaded up to three times, each with axe and a walk of 15 Tab stops
     test.describe.configure({ timeout: 120_000 });
 
     for (const view of VIEWS) {
-      test(`${view.name}`, async ({ page }, info) => {
-        await load(page, `/#${view.hash}`);
-        await record(page, info, `${size}-${view.name}`, async () => ({
-          tab: await tabWalk(page)
-        }));
+      test(`${view.name}, filled`, async ({ page }) => {
+        const where = `${view.name} at ${viewport.width}, filled`;
+        const path = `/#${view.hash}`;
+        await load(page, path);
+        const problems = [
+          ...(await viewProblems(page, where)),
+          ...(await paneProblems(page, path, where))
+        ];
+        expect(problems, where).toEqual([]);
+      });
 
-        await load(page, `/#${view.hash}`);
-        const pane = await openPane(page);
-        if (pane?.opened) {
-          await record(page, info, `${size}-${view.name}-pane`, async () => ({
-            pane,
-            tab: await tabWalk(page)
-          }));
-          await load(page, `/#${view.hash}`);
-          await openPane(page);
-          writeFileSync(
-            join(outDir(info), `${size}-${view.name}-escape.json`),
-            JSON.stringify({
-              escapeCloses: await escapeCloses(
-                page,
-                page.getByRole('complementary').first()
-              )
-            })
-          );
-        }
-
+      test(`${view.name}, empty`, async ({ page }) => {
+        const where = `${view.name} at ${viewport.width}, empty`;
         await load(page, `/?empty#${view.hash}`);
-        await record(page, info, `${size}-${view.name}-empty`);
+        expect(await viewProblems(page, where, false), where).toEqual([]);
       });
     }
 
-    test('settings sheet', async ({ page }, info) => {
+    test('settings sheet', async ({ page }) => {
+      const where = `settings at ${viewport.width}`;
       await page.goto('/');
-      const settings = page.getByRole('button', { name: 'Settings' }).first();
-      // On a phone the sidebar is folded away behind its trigger
-      if (!(await settings.isVisible()))
-        await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
-      await settings.click();
+      await openSettings(page);
       const sheet = page.getByRole('dialog').last();
       await sheet.waitFor();
-      // The sheet slides in; shoot it once it has settled
+      // The sheet slides in; check it once it has settled, never waiting on an endless animation
       await page.waitForFunction(
         () =>
           document
             .querySelector('[role="dialog"][data-state="open"]')
             ?.getAnimations({ subtree: true })
-            .every((a) => a.playState === 'finished') ?? false
+            .every(
+              (a) =>
+                a.playState === 'finished' ||
+                a.effect?.getComputedTiming().endTime === Infinity
+            ) ?? false,
+        undefined,
+        { timeout: 10_000 }
       );
-      await record(page, info, `${size}-settings`, async () => ({
-        tab: await tabWalk(page),
-        escapeCloses: await escapeCloses(page, sheet)
-      }));
+      const problems = await viewProblems(page, where);
+      expect(problems, where).toEqual([]);
+      expect(
+        await escapeCloses(page, sheet),
+        `${where}: Escape closes the sheet`
+      ).toBe(true);
     });
   });
 }
