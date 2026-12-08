@@ -21,7 +21,9 @@ export const KINDS = [
   'drop',
   'guard',
   'rollback',
-  'guard-decline'
+  'guard-decline',
+  'gap-dismiss',
+  'gap-restore'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -64,6 +66,8 @@ const REASON_MAX = 200;
 const TICKET = /^COD-[0-9]{1,9}$/;
 /** A review finding's id, `<kind>:<ticket>:<8 hex>`; the lib's own check is not importable in Deno */
 const FINDING = /^[a-z0-9-]+:COD-\d+:[0-9a-f]{8}$/;
+/** An audit gap's id, `<ticket>:<kind>`, as watch.jq's `gap` builds it */
+const GAP = /^COD-[0-9]{1,9}:[a-z0-9-]{1,60}$/;
 const TENANT = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CMS_APP = /^cdwr-cms-[a-z0-9][a-z0-9-]{0,59}$/;
 const SHA = /^[0-9a-f]{7,40}$/;
@@ -99,7 +103,8 @@ export type Command = {
    * and an optional `note` for drop; `tenant`, `app`
    * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
-   * `level` for guard; `id`, the suggestion's, for guard-decline
+   * `level` for guard; `id`, the suggestion's, for guard-decline; `gap` and an optional `note`
+   * for gap-dismiss, `gap` alone for gap-restore
    */
   args: {
     op?: 'hold-add' | 'hold-remove' | 'area';
@@ -111,6 +116,7 @@ export type Command = {
     sha?: string | null;
     action?: 'open' | 'close';
     finding?: string;
+    gap?: string;
     item?: string;
     note?: string | null;
     value?: number;
@@ -309,6 +315,32 @@ export const parseCommand = (payload: unknown): Command | string => {
       kind,
       args: { finding, note: text === '' ? null : text }
     };
+  }
+  if (kind === 'gap-dismiss') {
+    const message = `gap-dismiss takes a gap id and a note of at most ${NOTE_MAX} characters`;
+    if (!isRecord(args)) return message;
+    const { gap, note } = args;
+    if (
+      Object.keys(args).some((k) => !['gap', 'note'].includes(k)) ||
+      typeof gap !== 'string' ||
+      !GAP.test(gap) ||
+      (note !== undefined && note !== null && typeof note !== 'string')
+    )
+      return message;
+    const text = typeof note === 'string' ? note.trim() : '';
+    if (text.length > NOTE_MAX || /[\r\n]/.test(text)) return message;
+    return { host, kind, args: { gap, note: text === '' ? null : text } };
+  }
+  if (kind === 'gap-restore') {
+    const gap = isRecord(args) ? args['gap'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 1 ||
+      typeof gap !== 'string' ||
+      !GAP.test(gap)
+    )
+      return 'gap-restore takes only a gap id';
+    return { host, kind, args: { gap } };
   }
   if (kind === 'drop') {
     const message = `drop takes a ticket, an item's text and a note of at most ${NOTE_MAX} characters`;
@@ -509,7 +541,11 @@ export const changeText = (
                           ? `${guardText(command)} from the desk (${device})`
                           : command.kind === 'guard-decline'
                             ? `guard suggestion ${command.args.id} declined from the desk (${device})`
-                            : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                            : command.kind === 'gap-dismiss'
+                              ? `dismissed gap ${command.args.gap} from the desk (${device})`
+                              : command.kind === 'gap-restore'
+                                ? `restored gap ${command.args.gap} from the desk (${device})`
+                                : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -586,7 +622,7 @@ export const createHandler = ({
    * Applies a command and stores its row in one transaction: `desk_abandon` ends the session,
    * `desk_snooze` and `desk_wake` set and remove the ticket's snooze, `desk_dismiss` records a
    * dismissed finding, `desk_guard` writes the guard config, `desk_guard_decline` declines a
-   * guard suggestion
+   * guard suggestion, `desk_gap_dismiss` and `desk_gap_restore` set and remove a gap's dismissal
    */
   const rpc = async (
     name:
@@ -595,7 +631,9 @@ export const createHandler = ({
       | 'desk_wake'
       | 'desk_dismiss'
       | 'desk_guard'
-      | 'desk_guard_decline',
+      | 'desk_guard_decline'
+      | 'desk_gap_dismiss'
+      | 'desk_gap_restore',
     body: Record<string, unknown>
   ): Promise<{ id: number; status: Status; note: string | null }> => {
     const res = await rest(`rpc/${name}`, { method: 'POST', body });
@@ -669,6 +707,26 @@ export const createHandler = ({
           p_finding: finding,
           p_note: command.args.note ?? null
         }));
+      } else if (
+        command.kind === 'gap-dismiss' ||
+        command.kind === 'gap-restore'
+      ) {
+        // A gap belongs to the queue, not a host, so a silent host doesn't refuse its dismissal
+        const gap = command.args.gap ?? '';
+        ticket = /^(COD-\d+):/.exec(gap)?.[1] ?? null;
+        const params = {
+          p_host: command.host,
+          p_actor: device,
+          p_at: at,
+          p_gap: gap
+        };
+        ({ id, status, note } =
+          command.kind === 'gap-dismiss'
+            ? await rpc('desk_gap_dismiss', {
+                ...params,
+                p_note: command.args.note ?? null
+              })
+            : await rpc('desk_gap_restore', params));
       } else if (command.kind === 'guard') {
         // The guard config belongs to the repo, not a host, so a silent host doesn't refuse it
         if (!guardToken) {

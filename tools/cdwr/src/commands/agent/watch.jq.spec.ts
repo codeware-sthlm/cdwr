@@ -9196,6 +9196,34 @@ describe('audit and tree', () => {
       });
     });
 
+    describe('a dismissed gap', () => {
+      const gapped = () =>
+        node('COD-3', ['agent:working', 'agent:ready'], {
+          updatedAt: iso(HOUR)
+        });
+      // The audit's entries, those of the given tickets carrying `dismissed` as run.sh marks them
+      const gapsOf = (dismissed: string[]) =>
+        (
+          run(
+            `audit(${NOW}; {}; null; []; []) as $g | ($g | map(if (.ticket as $t | ${JSON.stringify(dismissed)} | index([$t]) != null) then .dismissed = { at: "2026-12-08T10:00:00Z", actor: "mac", note: null } else . end)) as $m | tree(${NOW}; {}; $m; []; [])`,
+            [gapped()]
+          ) as Array<{ gaps: Array<Record<string, unknown>> }>
+        )[0]?.gaps;
+
+      it('marks the tree gap dismissed when its audit entry is', () => {
+        expect(gapsOf(['COD-3'])).toEqual([
+          { kind: 'two-labels', candidate: false, dismissed: true }
+        ]);
+      });
+
+      it('leaves the gap as it was when its audit entry is not dismissed', () => {
+        expect(gapsOf([])).toEqual([{ kind: 'two-labels', candidate: false }]);
+        expect(gapsOf(['COD-9'])).toEqual([
+          { kind: 'two-labels', candidate: false }
+        ]);
+      });
+    });
+
     it('marks a root whose sub-issue list was cut at the page', () => {
       const parent = (hasNextPage: boolean) => ({
         identifier: 'COD-1',
