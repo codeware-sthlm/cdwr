@@ -22,6 +22,7 @@ const report = (overrides: Partial<ApplyReport> = {}): ApplyReport => ({
   fresh: false,
   removed: [],
   kept: [],
+  showcase: { change: 'unchanged', warnings: [] },
   ...overrides
 });
 
@@ -137,6 +138,29 @@ describe('planNotes', () => {
   });
 });
 
+describe('planNotes showcase', () => {
+  it('says what happens to the flag', () => {
+    expect(planNotes(report()).join('\n')).toContain(
+      'Showcase flag: unchanged'
+    );
+    expect(
+      planNotes(report({ showcase: { change: 'cleared', warnings: [] } })).join(
+        '\n'
+      )
+    ).toContain('Showcase flag: cleared');
+  });
+
+  it('carries the warnings', () => {
+    const notes = planNotes(
+      report({
+        showcase: { change: 'set', warnings: ["'resor' is a showcase"] }
+      })
+    );
+
+    expect(notes).toContain("Warning: 'resor' is a showcase");
+  });
+});
+
 describe('nothingToApply', () => {
   it('is false when a fresh apply rewrites the kept landing page', () => {
     expect(
@@ -160,6 +184,12 @@ describe('nothingToApply', () => {
         })
       )
     ).toBe(true);
+  });
+
+  it('is false when only the showcase flag would change', () => {
+    expect(
+      nothingToApply(report({ showcase: { change: 'set', warnings: [] } }))
+    ).toBe(false);
   });
 
   it('is false when something would be created', () => {
