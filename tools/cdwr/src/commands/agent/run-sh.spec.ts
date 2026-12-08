@@ -6989,6 +6989,14 @@ describe('run.sh audit', () => {
       expect(back.notices).toHaveLength(1);
       expect(back.seen?.[A]?.told).toBe(true);
     });
+
+    it('turns a told gap untold while it is dismissed, so its restore tells it again', () => {
+      const first = ago(3600);
+      const quiet = run([dismissed(1)], { [A]: { first, told: true } });
+      expect(quiet.notices).toEqual([]);
+      expect(quiet.seen?.[A]).toEqual({ first, told: false });
+      expect(run([gap(1)], quiet.seen ?? {}).notices).toHaveLength(1);
+    });
   });
 
   describe('gap_dismissed', () => {
@@ -7139,7 +7147,14 @@ describe('run.sh audit', () => {
     expect(marks).toBeGreaterThan(audit);
     expect(tree).toBeGreaterThan(marks);
     // A carried audit never reaches it: the call sits in the chain after the fresh audit
-    expect(SCRIPT).toContain('{ gap_dismissed "$ax.audit" $check; true; } &&');
+    expect(SCRIPT).toContain(
+      '{ gap_dismissed "$ax.audit" $keep_dismissals; true; } &&'
+    );
+    // --check, a failed wider read and a cut-short one keep every dismissal
+    expect(SCRIPT).toContain('keep_dismissals=$check');
+    expect(SCRIPT).toMatch(
+      /jq -e '\.truncated == true' >\/dev\/null 2>&1 <<<"\$wide" && keep_dismissals=true\n {4}else\n {6}keep_dismissals=true/
+    );
   });
 });
 
