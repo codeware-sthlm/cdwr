@@ -1300,9 +1300,11 @@ def held_elsewhere($now; $session):
     and (($now - $c.at) < 7200 or any(($session.others // [])[]; startswith($c.id)));
 
 # The whole queue: { at, limit, session, next, held, blocked, refused, parked, renovate, table }.
-# `next` is every actionable item in the order the skill takes them; `held` is what the limit keeps
-# from starting; `blocked` is each answered plan not yet started that waits on its open blockers;
-# `refused` is each ready ticket whose agent:ready the app added, never started; `parked` is every ticket waiting on a PR check or Copilot; `renovate` is every Renovate PR that is
+# `next` is every actionable item in the order the skill takes them, then every ready or approved
+# ticket an open blocker holds, in queue order, each with `waitsFor: {kind: "blocker", tickets}`: the
+# pick-up order, which the pick never reaches, since a waiting item cannot start. `held` is what the
+# limit keeps from starting; `blocked` is each answered plan not yet started that waits on its open
+# blockers; `refused` is each ready ticket whose agent:ready the app added, never started; `parked` is every ticket waiting on a PR check or Copilot; `renovate` is every Renovate PR that is
 # broken or tended; `table` is what waits on Håkan: before and after implementation, and sub-issues
 # ready to label. $session comes from session_state, or null. $waits comes from waits.sh, keyed by
 # identifier. $renovate is renovate.json (renovate_step's state); an untended broken PR is a `next`
@@ -1356,12 +1358,22 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   | ([ $all[] | select(agent_label == "agent:needs-input" and is_open and answered) ] | sort_by(queue_order)
      | map(. + { hold: (blocked and plan_unstarted) })) as $answered
   | ($answered | map(select(.hold | not) | { ticket: .identifier, reason: "answered", detail: null })) as $ans
-  # An approved plan waits for its open blockers too, listed so it doesn't vanish from the desk
-  | ([ ($answered[] | select(.hold)),
-       ($all[] | select(agent_label == "agent:planned" and is_open and blocked and (planned_by_app | not))) ]
-     | sort_by(queue_order)
+  | ([ $answered[] | select(.hold) ]
      | map({ ticket: .identifier,
              blockers: [ open_blockers[] | .identifier // "unknown" ] })) as $blocked
+  # A ready or approved ticket behind an open blocker is the pick-up order, listed after everything
+  # that can start and never picked: it waits for its blockers, whatever session runs. Approved
+  # plans go before ready tickets, as they do once unblocked
+  | ([ $all[] | select(is_open and (agent_label == "agent:ready" or agent_label == "agent:planned"))
+       | open_blockers as $ob
+       | select(($ob | length) > 0
+                and (if agent_label == "agent:ready" then (ready_by_app | not) and (status_rows | length) == 0
+                     else (planned_by_app | not) end))
+       | { ticket: .identifier, order: queue_order,
+           reason: (if agent_label == "agent:ready" then "ready" else "plan approved" end),
+           detail: null,
+           waitsFor: { kind: "blocker", tickets: [ $ob[] | .identifier // "unknown" ] } } ]
+     | sort_by((.reason != "plan approved"), .order) | map(del(.order))) as $waiting
   | ([ $all[] | select(agent_label == "agent:review" and is_open and (.identifier | IN($parkIds[]) | not)
                        and review_feedback($watch)) ] | sort_by(queue_order)
      | map({ ticket: .identifier, reason: "review feedback", detail: review_feedback_detail($watch) })) as $fb
@@ -1422,7 +1434,7 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
       session: ($session | if type == "object" then del(.sessions) else . end),
       sessions: ($session.sessions // []),
       holders: $holders,
-      next: ($resolved + $fresh + $unclaimed + $stale + $ans + $fb + $conf + $mqf + $mc + $mck
+      next: (($resolved + $fresh + $unclaimed + $stale + $ans + $fb + $conf + $mqf + $mc + $mck
              + (if $full then []
                 else ($pa | map({ ticket: ., reason: "plan approved", detail: null })) + $renNext
                      + ($rdy | map({ ticket: ., reason: "ready", detail: null })) end)
@@ -1430,7 +1442,9 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
              | if $impl == null then .
                else map(. + { waitsFor: (if (.ticket | IN($sessionTickets[])) or .reason == "ready" then null
                                          else { kind: "session", host: $impl.host, ticket: $impl.ticket } end) })
-               end),
+               end)
+             # The blocker wins over the session wait: a waiting item is listed last, whatever runs
+             + $waiting),
       held: {
         tickets: (if $full then $pa + ($renNext | map(.ticket)) + $rdy else [] end),
         free: (if $full and (($pa | length) + ($rdy | length) + ($renNext | length)) > 0
@@ -1472,17 +1486,20 @@ def queue_view($now; $limit; $watch; $session; $waits): queue_view($now; $limit;
 def queue_view($now; $limit; $watch; $session): queue_view($now; $limit; $watch; $session; {});
 
 # The pick: { verdict: running|run|idle, ticket, reason, detail, waiting, used, limit }, the first
-# of queue_view's `next`. A resumable ticket reads as running: a session may hold it.
-# `runnable` is the `next` items an implementing session may take: not resume or ready, and not held
-# by the live session (its own ticket, or one its claim id is a prefix of the session id for). Each
-# carries its ticket's `updatedAt` as `stamp`, so launch can wait for the ticket to change.
+# of queue_view's `next` that can start: an item waiting on a blocker is never picked. A resumable
+# ticket reads as running: a session may hold it.
+# `runnable` is the `next` items an implementing session may take: not resume, ready or waiting on a
+# blocker, and not held by the live session (its own ticket, or one its claim id is a prefix of the
+# session id for). Each carries its ticket's `updatedAt` as `stamp`, so launch can wait for the
+# ticket to change.
 def attended($now; $limit; $watch; $waits; $renovate; $session):
   (map({ key: .identifier, value: (.updatedAt // null) }) | from_entries) as $stamps
   | queue_view($now; $limit; $watch; $session; $waits; $renovate) as $q
   | ($q.table.before | map(.ticket + " input")) as $inputs
   | ($q.table.after | map(.ticket + (if .kind == "pr" then " PR" else " hand-offs" end))) as $after
   | ($q.table["label"] | map(.ticket + " label")) as $labels
-  | ([ $q.next[]
+  | ([ $q.next[] | select(.waitsFor.kind != "blocker") ]) as $startable
+  | ([ $startable[]
        | select(.reason != "resume" and .reason != "ready")
        | ($q.holders[.ticket] // null) as $holder
        | select(($session != null
@@ -1492,7 +1509,7 @@ def attended($now; $limit; $watch; $waits; $renovate; $session):
        | del(.waitsFor) | .stamp = ($stamps[.ticket] // null) ]) as $runnable
   | { used: $q.limit.used, limit: $limit, waiting: ($inputs + $after + $labels), runnable: $runnable,
       resuming: [ $q.next[] | select(.reason == "resume") | { ticket, detail, holder: ($q.holders[.ticket] // null) } ] }
-    + ($q.next[0] as $n
+    + ($startable[0] as $n
        | if $n == null then { verdict: "idle", ticket: null, reason: null, detail: null }
          elif $n.reason == "resume" then { verdict: "running", ticket: $n.ticket, reason: "working", detail: $n.detail }
          else { verdict: "run", ticket: $n.ticket, reason: $n.reason, detail: $n.detail }
