@@ -6,8 +6,10 @@ import type { SnoozeRow } from '../../supabase';
 import { model } from '../model';
 import type { DeskState } from '../state';
 import { NOW, activity, filled, waitsOf } from '../view/fixtures';
+import { needsRows } from '../view/overview';
 
 import { stubDom } from './dom-stubs';
+import { NeedsYou } from './needs-you';
 import { QueuePage } from './queue-page';
 
 beforeEach(() => stubDom());
@@ -61,6 +63,31 @@ const mount = (s: DeskState) => {
   );
   return { ...utils, ...on };
 };
+
+describe('Needs you, the age', () => {
+  it('is hidden on a phone so the title keeps the room', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const { container } = render(
+      <NeedsYou
+        m={m}
+        state={s}
+        now={NOW}
+        rows={needsRows(m, s.details, NOW).map((r) => ({
+          ...r,
+          ageMs: 3_600_000,
+          snoozed: false
+        }))}
+        onPress={vi.fn()}
+        onSnoozed={vi.fn()}
+        onAll={vi.fn()}
+      />
+    );
+    const ages = [...container.querySelectorAll('[data-age]')];
+    expect(ages.length).toBeGreaterThan(0);
+    for (const a of ages) expect(a.className).toContain('max-md:hidden');
+  });
+});
 
 describe('Needs you, the snoozed fold', () => {
   it('shows the count on a trigger with a stable id, closed', () => {

@@ -144,6 +144,19 @@ const Filters = ({
   </div>
 );
 
+/**
+ * The columns that give way when the list is narrow, by the list's own width: a phone, or a
+ * pane open beside it. Status goes last, on a phone, so the title keeps its room beside the
+ * buttons; Ticket, Title and the buttons always stay
+ */
+export const HIDE = {
+  host: '@max-4xl:hidden',
+  waits: '@max-3xl:hidden',
+  age: '@max-3xl:hidden',
+  pr: '@max-xl:hidden',
+  status: '@max-sm:hidden'
+} as const;
+
 const Row = ({
   r,
   m,
@@ -190,7 +203,8 @@ const Row = ({
     >
       <TableCell className="font-mono font-semibold">{r.ticket}</TableCell>
       <TableCell className="w-full max-w-0">
-        <div className="truncate">{r.title}</div>
+        {/* The div holds the minimum: browsers differ on min-width on a table cell */}
+        <div className="min-w-32 truncate">{r.title}</div>
         {r.needs?.sub ? (
           <div className="text-muted-foreground truncate text-xs">
             {r.needs.sub}
@@ -202,15 +216,15 @@ const Row = ({
           </div>
         ) : null}
       </TableCell>
-      <TableCell>
+      <TableCell className={HIDE.status}>
         <StatusBadge tone={r.status.tone}>{r.status.label}</StatusBadge>
       </TableCell>
       {table ? (
-        <TableCell className="text-muted-foreground text-xs">
+        <TableCell className={`text-muted-foreground text-xs ${HIDE.waits}`}>
           {r.waits ?? '—'}
         </TableCell>
       ) : null}
-      <TableCell>
+      <TableCell className={HIDE.pr}>
         {r.pr && table && m.prs.some((x) => x.ticket === r.ticket) ? (
           <button
             type="button"
@@ -230,15 +244,17 @@ const Row = ({
           <span className="text-muted-foreground">–</span>
         )}
       </TableCell>
-      <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+      <TableCell className={`text-muted-foreground text-xs ${HIDE.host}`}>
         {r.host ?? '–'}
       </TableCell>
-      <TableCell className="text-muted-foreground font-mono text-xs">
+      <TableCell
+        className={`text-muted-foreground font-mono text-xs ${HIDE.age}`}
+      >
         {r.ageMs === null ? '–' : shortAge(r.ageMs / 6e4)}
       </TableCell>
       {buttons && r.needs ? (
-        // The row's own buttons do not select it
-        <TableCell onClick={(e) => e.stopPropagation()}>
+        // The row's own buttons do not select it; the cell is as narrow as its buttons, never narrower
+        <TableCell className="w-px" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-end gap-2">
             <PressButton
               button={buttons.primary}
@@ -300,11 +316,13 @@ const TabTable = ({
               <TableRow>
                 <TableHead>Ticket</TableHead>
                 <TableHead>Title</TableHead>
-                <TableHead>Status</TableHead>
-                {table ? <TableHead>Waits on</TableHead> : null}
-                <TableHead>PR</TableHead>
-                <TableHead className="max-lg:hidden">Host</TableHead>
-                <TableHead>Age</TableHead>
+                <TableHead className={HIDE.status}>Status</TableHead>
+                {table ? (
+                  <TableHead className={HIDE.waits}>Waits on</TableHead>
+                ) : null}
+                <TableHead className={HIDE.pr}>PR</TableHead>
+                <TableHead className={HIDE.host}>Host</TableHead>
+                <TableHead className={HIDE.age}>Age</TableHead>
                 {actions ? (
                   <TableHead className="text-right">
                     <span className="sr-only">Actions</span>

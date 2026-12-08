@@ -310,11 +310,15 @@ const NeedsItem = ({
         ) : null}
       </ItemContent>
       {r.ageMs === null ? null : (
-        <span className="text-muted-foreground font-mono text-xs">
+        // On a phone the title keeps the room
+        <span
+          className="text-muted-foreground font-mono text-xs max-md:hidden"
+          data-age
+        >
           {shortAge(r.ageMs / 6e4)}
         </span>
       )}
-      <ItemActions className="gap-2">
+      <ItemActions className="shrink-0 gap-2">
         <PressButton button={primary} primary={emphasis} onPress={onPress} />
         <RowMenu ticket={r.ticket} menu={menu} onPress={onPress} />
       </ItemActions>
