@@ -91,6 +91,9 @@ Each finding gets a `kind`. Use these, and invent a new one only when none fits:
   it.
 - `label-mismatch`: the agent label, the state and the PR disagree in a way the audit doesn't
   already report. Don't repeat an audit gap that isn't a candidate.
+- `request-in-prose`: the audit's candidate of that kind. Confirm it when the agent's newest
+  comment really asks Håkan to do something (label, run, start, approve) in prose instead of an
+  `**Agent: request**` comment. A mention, a quote or an explanation is no ask: drop it.
 
 A candidate from the audit you confirm becomes a finding, with the candidate's evidence plus
 your reason. A candidate you drop is simply left out.
@@ -106,6 +109,7 @@ and two findings of one kind on one ticket never share it:
 - `unasked-decision`: the Status or Plan row's first cell, else two to four words naming the
   choice (`runtime config source`)
 - `label-mismatch`: the label (`agent:review`)
+- `request-in-prose`: `prose`, one a ticket; a new ask after a dismissal is something new, as above
 - anything else: two to four words naming the subject
 
 Never `-` or empty: the check refuses it. Keep `key` short and stable: never a sentence, a
