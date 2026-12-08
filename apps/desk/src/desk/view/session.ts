@@ -1,5 +1,5 @@
 import { ageText, hhmm, plural, runTime, seenAgo, span } from '../format';
-import type { Model } from '../model';
+import { type Model, canStart } from '../model';
 import type { Detail } from '../state';
 import type { PrRef, SessionState } from '../types';
 
@@ -52,7 +52,7 @@ export const headline = (
       note: []
     };
   const s: SessionState = m.session ?? { state: 'none' };
-  const first = m.next[0];
+  const first = m.next.find(canStart);
   const when = m.live
     ? 'the next event'
     : m.nextRun
@@ -100,9 +100,32 @@ export const headline = (
     const rows = countedRows(waitRows(m, details, now));
     const yours = rows.length;
     tone = rows.some((r) => r.kind !== 'review') ? 'wait' : '';
+    const held = m.next.find((x) => !canStart(x));
+    const blockers =
+      held?.waitsFor?.kind === 'blocker' ? held.waitsFor.tickets : [];
+    // The queued item and what holds it, ahead of what waits on Håkan
+    const lead: Part[] = held
+      ? [
+          'Nothing for the agent until ',
+          ...(blockers.length
+            ? blockers.flatMap((b, i): Part[] => [
+                ...(i === 0
+                  ? []
+                  : [i === blockers.length - 1 ? ' and ' : ', ']),
+                { id: b }
+              ])
+            : ['its blockers']),
+          ` ${blockers.length === 1 ? 'is' : 'are'} done: `,
+          { id: held.ticket },
+          ' is next.'
+        ]
+      : [];
+    const youWait = `${plural(yours, 'thing waits', 'things wait')} on you`;
     text = yours
       ? [
-          `Nothing for the agent. ${plural(yours, 'thing waits', 'things wait')} on you`,
+          ...(held
+            ? [...lead, ` ${youWait}`]
+            : [`Nothing for the agent. ${youWait}`]),
           ...(rows[0]
             ? [
                 ', starting with ',
@@ -117,7 +140,9 @@ export const headline = (
             : []),
           '.'
         ]
-      : ['Nothing for the agent, and nothing waits on you.'];
+      : held
+        ? lead
+        : ['Nothing for the agent, and nothing waits on you.'];
   }
   const parked: Part[][] = [...m.parked, ...m.prWaits.values()].map((p) => [
     { id: p.ticket },

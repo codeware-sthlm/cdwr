@@ -34,7 +34,7 @@ export type TicketLinear = {
 
 /** Where the scheduler has the ticket; a field is empty when it does not apply */
 export type TicketQueue = {
-  next: Pick<QueueNext, 'reason' | 'detail'> | null;
+  next: Pick<QueueNext, 'reason' | 'detail' | 'waitsFor'> | null;
   parked: Pick<QueueParked, 'wait' | 'since' | 'resolved' | 'outcome'> | null;
   /** The ticket holds one of the limit's slots */
   held: boolean;
@@ -140,12 +140,16 @@ const queueOf = (m: Model, id: string): TicketQueue | null => {
     ...(m.blockers.get(id) ?? []),
     ...(m.heldApprovals.find((x) => x.ticket === id)?.blockers ?? [])
   ].map((b) => b.ticket);
+  if (next?.waitsFor?.kind === 'blocker')
+    blocking.push(...next.waitsFor.tickets);
   const label = m.toLabel.find((x) => x.ticket === id);
   const review = m.prs.find((x) => x.ticket === id);
   const handoffs = m.handoffs.find((x) => x.ticket === id);
   const before = m.before.find((x) => x.ticket === id);
   const queue: TicketQueue = {
-    next: next ? { reason: next.reason, detail: next.detail } : null,
+    next: next
+      ? { reason: next.reason, detail: next.detail, waitsFor: next.waitsFor }
+      : null,
     parked: parked
       ? {
           wait: parked.wait,

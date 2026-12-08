@@ -107,12 +107,10 @@ export type SessionState = {
   lastSeen?: string | null;
 };
 
-/** What a next item waits for before it can start: the live implement session on a host, and its ticket */
-export type QueueWaitsFor = {
-  kind: 'session';
-  host: string | null;
-  ticket: string | null;
-};
+/** What a next item waits for before it can start: the live implement session on a host and its ticket, or the open blockers that hold it (it never starts meanwhile) */
+export type QueueWaitsFor =
+  | { kind: 'session'; host: string | null; ticket: string | null }
+  | { kind: 'blocker'; tickets: string[] };
 
 export type QueueNext = {
   ticket: string;

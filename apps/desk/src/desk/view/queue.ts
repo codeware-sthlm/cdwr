@@ -2,7 +2,7 @@ import { waitName } from '../constants';
 import { NONE } from '../format';
 import { type Model, agentState } from '../model';
 import type { Detail, QueueTab } from '../state';
-import type { PrRef } from '../types';
+import type { PrRef, QueueWaitsFor } from '../types';
 
 import { type NeedsKind, type NeedsRow, needsRowsOf } from './overview';
 import { type PrTone, livePr, prPillData, prTone } from './pr';
@@ -105,9 +105,7 @@ const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
     ticket: x.ticket,
     group: 'next',
     status: { label: x.reason ?? 'queued', tone: reasonTone(x.reason) },
-    waits: x.waitsFor
-      ? `after the session on ${x.waitsFor.host ?? 'another host'}${x.waitsFor.ticket ? ` (${x.waitsFor.ticket})` : ''} ends`
-      : NONE
+    waits: waitsText(x.waitsFor)
   }));
   const seen = new Set<string>();
   // A resolved park outranks the review its PR waits on, since the agent picks it up first; then the groups go in order
@@ -166,6 +164,17 @@ export const statusTone = (status: string): StatusTone => {
     default:
       return 'muted';
   }
+};
+
+/** What a next item waits for, in words */
+export const waitsText = (w: QueueWaitsFor | null | undefined): string => {
+  if (!w) return NONE;
+  if (w.kind === 'session')
+    return `after the session on ${w.host ?? 'another host'}${w.ticket ? ` (${w.ticket})` : ''} ends`;
+  const last = w.tickets.at(-1);
+  if (last === undefined) return 'after its blockers are done';
+  if (w.tickets.length === 1) return `after ${last} is done`;
+  return `after ${w.tickets.slice(0, -1).join(', ')} and ${last} are done`;
 };
 
 /** Why a ticket is next, grouped by the kind of work it is */

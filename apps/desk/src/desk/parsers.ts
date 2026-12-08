@@ -748,9 +748,20 @@ const sessionEntry = z.object({
   state: textOrNull
 });
 
-// A missing or mistyped waitsFor reads as absent, so the item still lists
+// A missing or mistyped waitsFor reads as absent, so the item still lists; a blocker wait
+// with mistyped tickets stays a wait, with none
 const waitsFor = z
-  .object({ kind: z.literal('session'), host: textOrNull, ticket: textOrNull })
+  .discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('session'),
+      host: textOrNull,
+      ticket: textOrNull
+    }),
+    z.object({
+      kind: z.literal('blocker'),
+      tickets: z.array(z.string()).catch([])
+    })
+  ])
   .nullish()
   .catch(null)
   .transform((v) => v ?? undefined);

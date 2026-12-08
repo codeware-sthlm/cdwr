@@ -792,6 +792,28 @@ describe('model', () => {
       });
       expect(model(fresh, NOW).stuck).toBeNull();
     });
+
+    it('is not stuck while only blocker-waiting tickets are queued', () => {
+      const held = withState((s) => {
+        s.data.runs = runsPayload({
+          qv: view({
+            session: {
+              state: 'alive',
+              detail: 'polling',
+              lastSeen: '2026-10-29T11:40:00'
+            },
+            next: [
+              {
+                ticket: 'COD-20',
+                reason: 'ready',
+                waitsFor: { kind: 'blocker', tickets: ['COD-9'] }
+              }
+            ]
+          })
+        });
+      });
+      expect(model(held, NOW).stuck).toBeNull();
+    });
   });
 
   describe('blockers', () => {
@@ -859,6 +881,41 @@ describe('model', () => {
           ]
         },
         { ticket: 'COD-31', blockers: [{ ticket: 'COD-15', pr: null }] }
+      ]);
+    });
+
+    it('reads a plan approved next item with a blocker wait as a held approval, once', () => {
+      const held = withState((s) => {
+        s.data.buckets.set('started', [
+          issue('COD-10', { statusType: 'started' })
+        ]);
+        s.data.closed = [issue('COD-13', { statusType: 'completed' })];
+        s.data.runs = runsPayload({
+          qv: view({
+            blocked: [{ ticket: 'COD-30', blockers: ['COD-10'] }],
+            next: [
+              {
+                ticket: 'COD-30',
+                reason: 'plan approved',
+                waitsFor: { kind: 'blocker', tickets: ['COD-10'] }
+              },
+              {
+                ticket: 'COD-33',
+                reason: 'plan approved',
+                waitsFor: { kind: 'blocker', tickets: ['COD-10', 'COD-13'] }
+              },
+              {
+                ticket: 'COD-34',
+                reason: 'ready',
+                waitsFor: { kind: 'blocker', tickets: ['COD-10'] }
+              }
+            ]
+          })
+        });
+      });
+      expect(model(held, NOW).heldApprovals).toEqual([
+        { ticket: 'COD-30', blockers: [{ ticket: 'COD-10', pr: null }] },
+        { ticket: 'COD-33', blockers: [{ ticket: 'COD-10', pr: null }] }
       ]);
     });
 

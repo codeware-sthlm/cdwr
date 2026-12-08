@@ -44,6 +44,22 @@ describe('paneOf', () => {
     expect(stand('COD-3', 'Merge')?.value).toBe('1 unresolved thread');
   });
 
+  it('names the blocker a next item waits for', () => {
+    const s = ticketDesk();
+    const qv = s.data.runs?.qv;
+    if (!qv) throw new Error('the fixture has a queue view');
+    qv.next = [
+      {
+        ticket: 'COD-1',
+        reason: 'ready',
+        waitsFor: { kind: 'blocker', tickets: ['COD-60'] }
+      }
+    ];
+    expect(stand('COD-1', 'Waits on', s)?.value).toBe(
+      'the agent · after COD-60 is done'
+    );
+  });
+
   it('says whom it waits on, and what the session does', () => {
     expect(stand('COD-3', 'Waits on')).toMatchObject({
       value: 'you · Merge',

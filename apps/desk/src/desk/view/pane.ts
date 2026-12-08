@@ -10,7 +10,12 @@ import type { PlanStep, PrRef, QueueGap } from '../types';
 
 import { type NeedsRow, needsRowsOf } from './overview';
 import { type PrTone, livePr, prTone, queuePr } from './pr';
-import { NEEDS_KIND_TEXT, type StatusTone, statusTone } from './queue';
+import {
+  NEEDS_KIND_TEXT,
+  type StatusTone,
+  statusTone,
+  waitsText
+} from './queue';
 import { findingsByTicket } from './review';
 import { type TicketRelative, type TicketTree, ticketState } from './ticket';
 import { stateName, stateTone } from './tree';
@@ -214,7 +219,10 @@ const waitsOn = (
   if (q?.next)
     return {
       label,
-      value: `the agent · next, ${q.next.reason ?? 'queued'}`,
+      value:
+        q.next.waitsFor?.kind === 'blocker'
+          ? `the agent · ${waitsText(q.next.waitsFor)}`
+          : `the agent · next, ${q.next.reason ?? 'queued'}`,
       tone: 'muted'
     };
   return { label, value: 'nothing', tone: 'muted' };

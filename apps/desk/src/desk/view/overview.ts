@@ -15,7 +15,7 @@ import type {
 } from '../../supabase';
 import type { TenantEntry, TenantsView } from '../../tenants/status';
 import { NONE, ageText, bytes, elapsed, runTime, span } from '../format';
-import type { Model, PlanWindow } from '../model';
+import { type Model, type PlanWindow, canStart } from '../model';
 import type { Detail } from '../state';
 import type { PrRef } from '../types';
 
@@ -517,9 +517,10 @@ export const agentWidget = (
       bars
     };
   const s = m.session;
-  const ticket = s?.ticket ?? m.next[0]?.ticket ?? null;
+  const first = m.next.find(canStart);
+  const ticket = s?.ticket ?? first?.ticket ?? null;
   const working = s?.state === 'alive' || s?.state === 'waiting';
-  const stuck = m.stuck !== null && m.next[0] !== undefined;
+  const stuck = m.stuck !== null && first !== undefined;
   const paused = m.limits.paused;
   const full = m.limit.max > 0 && m.limit.used >= m.limit.max;
   const progress = ticket ? details.get(ticket) : undefined;
@@ -549,7 +550,7 @@ export const agentWidget = (
     { label: 'plan', value: planText.join(' · ') }
   ];
   const headline = stuck
-    ? `Stuck · ${m.next[0]?.ticket}`
+    ? `Stuck · ${first?.ticket}`
     : working
       ? `Working${ticket ? ` · ${ticket}` : ''}`
       : paused
