@@ -6,6 +6,7 @@ import {
   parseTenantRow,
   sentryIssueUrl
 } from '@codeware/shared/util/platform-problems';
+import { joinNames } from '@codeware/shared/util/pure';
 import { z } from 'zod';
 
 import type { TenantStateRow } from './platform.logic';
@@ -71,12 +72,6 @@ const alertKey = (problem: Problem): string => {
   const id = problem.ref?.shortId ?? ROW_NEW_ISSUE.exec(problem.key)?.[1];
   return id === undefined ? problem.key : `new-issue:${id}`;
 };
-
-/** "a", "a and b", "a, b and c" */
-const joinNames = (names: readonly string[]): string =>
-  names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 /** The rows of a group by key, the shared row last and written as the host apps */
 const whereText = (group: readonly Problem[]): string => {
