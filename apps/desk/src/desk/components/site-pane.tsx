@@ -9,7 +9,7 @@ import {
 } from '@codeware/shared/ui/shadcn/components/dialog';
 import { cn } from '@codeware/shared/util/ui';
 import { LoaderCircle } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import {
   NO_HOST_TITLE,
@@ -18,7 +18,7 @@ import {
   passwordPaths
 } from '../../tenants/actions';
 import { SlugConfirm, useSend } from '../../tenants/confirm';
-import { dayTime, elapsed } from '../format';
+import { NONE, dayTime, elapsed } from '../format';
 import type { Press } from '../view/needs-buttons';
 import type {
   PaneAction,
@@ -42,12 +42,18 @@ type Props = {
   onDeploys: () => void;
 };
 
-/** Open site as the one button, the commands behind a ⋯ menu; each asks for the tenant's slug in a dialog before it is sent */
-const Actions = ({
+/**
+ * Open site as the one button under the title, the commands behind a ⋯ menu on the header line;
+ * each asks for the tenant's slug in a dialog before it is sent
+ */
+const useActions = ({
   pane,
   platform,
   onPress
-}: Pick<Props, 'pane' | 'platform' | 'onPress'>) => {
+}: Pick<Props, 'pane' | 'platform' | 'onPress'>): {
+  actions: ReactNode;
+  menu: ReactNode;
+} => {
   // The command asked for, by id: what is sent is read from the pane as it stands at the confirm
   const [askingId, setAskingId] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
@@ -112,19 +118,59 @@ const Actions = ({
     gateState?.state === 'applied' && gateState.action === 'close'
       ? passwordPaths(pane.key, pane.apps)
       : [];
-  return (
+  const hasStatus = Boolean(statuses.length || gone || paths.length);
+  const actions =
+    url || hasStatus ? (
+      <>
+        {url ? (
+          <Button
+            type="button"
+            size="sm"
+            className="text-sm"
+            data-press="url"
+            onClick={() => onPress({ kind: 'url', url })}
+          >
+            Open site
+          </Button>
+        ) : null}
+        {hasStatus ? (
+          <div className="flex w-full flex-col gap-0.5 text-xs" role="status">
+            {gone ? (
+              <span className="text-muted-foreground">
+                That command is no longer available, so nothing was sent.
+              </span>
+            ) : null}
+            {statuses.map((s) => (
+              <span
+                key={s.key}
+                className={cn(
+                  'wrap-anywhere',
+                  s.bad ? 'text-bad-text' : 'text-muted-foreground'
+                )}
+                data-platform-status={s.key}
+              >
+                {s.text}
+              </span>
+            ))}
+            {paths.length ? (
+              <span
+                className="text-muted-foreground flex flex-col gap-0.5"
+                data-platform-password
+              >
+                <span>The password is in Infisical:</span>
+                {paths.map((path) => (
+                  <span key={path} className="font-mono">
+                    {path}
+                  </span>
+                ))}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </>
+    ) : null;
+  const menu = (
     <>
-      {url ? (
-        <Button
-          type="button"
-          size="sm"
-          className="text-sm"
-          data-press="url"
-          onClick={() => onPress({ kind: 'url', url })}
-        >
-          Open site
-        </Button>
-      ) : null}
       {pane.actions.length ? (
         <MoreMenu
           label={`More actions for ${pane.name}`}
@@ -149,40 +195,6 @@ const Actions = ({
             }
           }))}
         />
-      ) : null}
-      {statuses.length || gone || paths.length ? (
-        <div className="flex w-full flex-col gap-0.5 text-xs" role="status">
-          {gone ? (
-            <span className="text-muted-foreground">
-              That command is no longer available, so nothing was sent.
-            </span>
-          ) : null}
-          {statuses.map((s) => (
-            <span
-              key={s.key}
-              className={cn(
-                'wrap-anywhere',
-                s.bad ? 'text-bad-text' : 'text-muted-foreground'
-              )}
-              data-platform-status={s.key}
-            >
-              {s.text}
-            </span>
-          ))}
-          {paths.length ? (
-            <span
-              className="text-muted-foreground flex flex-col gap-0.5"
-              data-platform-password
-            >
-              <span>The password is in Infisical:</span>
-              {paths.map((path) => (
-                <span key={path} className="font-mono">
-                  {path}
-                </span>
-              ))}
-            </span>
-          ) : null}
-        </div>
       ) : null}
       <Dialog
         open={asking !== null}
@@ -219,6 +231,7 @@ const Actions = ({
       </Dialog>
     </>
   );
+  return { actions, menu };
 };
 
 // A failed health check wins over a deploy in motion, so an outage never reads as an update
@@ -265,107 +278,111 @@ export const SitePane = ({
   onClose,
   onPress,
   onDeploys
-}: Props) => (
-  <DetailPane
-    label={`Site ${pane.name}`}
-    header={
-      <>
-        <StateLabel state={pane.state} />
-        {pane.since === null ? null : (
-          <span className="text-muted-foreground text-xs">
-            since {dayTime(pane.since, now.getTime())}
-          </span>
-        )}
-      </>
-    }
-    title={pane.name}
-    actions={<Actions pane={pane} platform={platform} onPress={onPress} />}
-    onClose={onClose}
-  >
-    {pane.happening.length ? (
-      <Section title="Happening now">
-        <ul className="flex flex-col gap-2 text-xs" data-section="happening">
-          {pane.happening.map((h) => (
-            <li key={h.label} className="flex flex-col gap-1">
-              <span className="flex items-center gap-2 font-semibold">
-                <LoaderCircle
-                  className="text-info-text size-3.5 motion-safe:animate-spin"
-                  aria-hidden="true"
-                />
-                {h.label}
-                <span className="text-muted-foreground ml-auto font-mono font-normal">
-                  started {dayTime(h.since, now.getTime())} ·{' '}
-                  {elapsed(now.getTime() - h.since)}
+}: Props) => {
+  const { actions, menu } = useActions({ pane, platform, onPress });
+  return (
+    <DetailPane
+      label={`Site ${pane.name}`}
+      header={
+        <>
+          <StateLabel state={pane.state} />
+          {pane.since === null ? null : (
+            <span className="text-muted-foreground text-xs">
+              since {dayTime(pane.since, now.getTime())}
+            </span>
+          )}
+        </>
+      }
+      title={pane.name}
+      menu={menu}
+      actions={actions}
+      onClose={onClose}
+    >
+      {pane.happening.length ? (
+        <Section title="Happening now">
+          <ul className="flex flex-col gap-2 text-xs" data-section="happening">
+            {pane.happening.map((h) => (
+              <li key={h.label} className="flex flex-col gap-1">
+                <span className="flex items-center gap-2 font-semibold">
+                  <LoaderCircle
+                    className="text-info-text size-3.5 motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
+                  {h.label}
+                  <span className="text-muted-foreground ml-auto font-mono font-normal">
+                    started {dayTime(h.since, now.getTime())} ·{' '}
+                    {elapsed(now.getTime() - h.since)}
+                  </span>
                 </span>
-              </span>
-              {h.run ? (
-                <span className="text-muted-foreground">
-                  run #{h.run.runId} · {h.run.label}
-                </span>
-              ) : null}
-            </li>
-          ))}
-          {pane.apps
-            .filter((a) => a.moving)
-            .map((a) => (
-              <li
-                key={a.app}
-                className="text-muted-foreground flex items-center gap-2"
-              >
-                <span className="font-mono">{a.app}</span>
-                <span className="ml-auto">
-                  {a.machines.length ? a.machines.join(', ') : 'not read'}
-                </span>
+                {h.run ? (
+                  <span className="text-muted-foreground">
+                    run #{h.run.runId} · {h.run.label}
+                  </span>
+                ) : null}
               </li>
             ))}
-        </ul>
+            {pane.apps
+              .filter((a) => a.moving)
+              .map((a) => (
+                <li
+                  key={a.app}
+                  className="text-muted-foreground flex items-center gap-2"
+                >
+                  <span className="font-mono">{a.app}</span>
+                  <span className="ml-auto">
+                    {a.machines.length ? a.machines.join(', ') : 'not read'}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </Section>
+      ) : null}
+      <Section title="Apps">
+        <div className="flex flex-col gap-2" data-section="apps">
+          {pane.apps.length ? (
+            pane.apps.map((a) => <AppCard key={a.app} app={a} />)
+          ) : (
+            <p className="text-muted-foreground text-xs">No app is recorded.</p>
+          )}
+        </div>
       </Section>
-    ) : null}
-    <Section title="Apps">
-      <div className="flex flex-col gap-2" data-section="apps">
-        {pane.apps.length ? (
-          pane.apps.map((a) => <AppCard key={a.app} app={a} />)
-        ) : (
-          <p className="text-muted-foreground text-xs">No app is recorded.</p>
-        )}
-      </div>
-    </Section>
-    <Section title="Facts">
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs">
-        {pane.facts.map((f) => (
-          <div key={f.label} className="col-span-3 grid grid-cols-subgrid">
-            <dt className="text-muted-foreground">{f.label}</dt>
-            <dd className="col-span-2 min-w-0">{f.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </Section>
-    <Section title="Earlier">
-      {pane.earlier.length ? (
-        <ul className="flex flex-col gap-1.5 text-xs" data-section="earlier">
-          {pane.earlier.map((e, n) => (
-            <li key={n} className="flex items-center gap-2">
-              <span className="text-muted-foreground font-mono">
-                {e.at === null ? '–' : dayTime(e.at, now.getTime())}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{e.text}</span>
-            </li>
+      <Section title="Facts">
+        <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-xs">
+          {pane.facts.map((f) => (
+            <div key={f.label} className="col-span-3 grid grid-cols-subgrid">
+              <dt className="text-muted-foreground">{f.label}</dt>
+              <dd className="col-span-2 min-w-0">{f.value}</dd>
+            </div>
           ))}
-        </ul>
-      ) : (
-        <p className="text-muted-foreground text-xs">
-          Nothing earlier is recorded.
-        </p>
-      )}
-      <Button
-        type="button"
-        variant="link"
-        size="sm"
-        className="text-muted-foreground h-auto p-0 text-xs"
-        onClick={onDeploys}
-      >
-        Deploys →
-      </Button>
-    </Section>
-  </DetailPane>
-);
+        </dl>
+      </Section>
+      <Section title="Earlier">
+        {pane.earlier.length ? (
+          <ul className="flex flex-col gap-1.5 text-xs" data-section="earlier">
+            {pane.earlier.map((e, n) => (
+              <li key={n} className="flex items-center gap-2">
+                <span className="text-muted-foreground font-mono">
+                  {e.at === null ? NONE : dayTime(e.at, now.getTime())}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{e.text}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            Nothing earlier is recorded.
+          </p>
+        )}
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="text-muted-foreground h-auto p-0 text-xs"
+          onClick={onDeploys}
+        >
+          Deploys →
+        </Button>
+      </Section>
+    </DetailPane>
+  );
+};

@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { REFRESH_MS } from '../../data';
 import { CLOSED_WINDOW_DAYS, IDEA_WINDOW_DAYS } from '../../linear';
 import { ACTIVITY_STALE_MIN, GH_COMMIT, LIMIT, STUCK_MIN } from '../constants';
-import { ageText, hhmm, planWhen, seenAgo, usd } from '../format';
+import { NONE, ageText, hhmm, planWhen, seenAgo, usd } from '../format';
 import { DETAIL_STALE_MS, HANDOFF_STALE_MS, REASON_STALE_MS } from '../load';
 import { BURN_ROLES, type Model, type PlanWindow } from '../model';
 import type { DeskState } from '../state';
@@ -40,11 +40,11 @@ export const Parts = ({ parts }: { parts: Part[] }) => (
       typeof p === 'string' ? (
         p
       ) : 'id' in p ? (
-        <IdLink key={i} id={p.id} />
+        <IdLink key={i} id={p.id} inline />
       ) : 'prn' in p ? (
         <Prn key={i} n={p.prn} tone={p.tone} />
       ) : 'pr' in p ? (
-        <PrLink key={i} n={p.pr} />
+        <PrLink key={i} n={p.pr} inline />
       ) : (
         <code key={i}>{p.code}</code>
       )
@@ -138,7 +138,7 @@ export const SessionBody = ({ m, state, now }: BodyProps) => {
               }) +
               ' · ' +
               seenAgo(s.lastSeen, now)
-            : '–'
+            : NONE
         ]
       ]
     : [];
@@ -161,8 +161,12 @@ export const SessionBody = ({ m, state, now }: BodyProps) => {
                 {x.sessions.length
                   ? x.sessions.map((y) => (
                       <span key={y.id} className="block">
-                        {y.ticket ? <IdLink id={y.ticket} /> : 'no ticket'}
-                        {` · ${y.kind} · ran ${y.ranMin === null ? '–' : shortAge(y.ranMin)} · heartbeat ${shortAge(y.ageMin)} ago`}
+                        {y.ticket ? (
+                          <IdLink id={y.ticket} inline />
+                        ) : (
+                          'no ticket'
+                        )}
+                        {` · ${y.kind} · ran ${y.ranMin === null ? NONE : shortAge(y.ranMin)} · heartbeat ${shortAge(y.ageMin)} ago`}
                       </span>
                     ))
                   : 'nothing running'}
@@ -271,18 +275,10 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
   if (!m.runs) return <Loading label="Loading the runs…" />;
   const last = m.runs.last;
   const job = m.runs.job;
-  const jobLine = (
-    <p
-      className={cn(
-        'text-sm',
-        !job || job.install === 'stale'
-          ? 'text-warn-text'
-          : 'text-muted-foreground'
-      )}
-    >
-      <JobText job={job} />
-    </p>
-  );
+  const jobTone =
+    !job || job.install === 'stale'
+      ? 'text-warn-text'
+      : 'text-muted-foreground';
   return (
     <>
       {last ? (
@@ -320,11 +316,21 @@ export const SchedulerBody = ({ m }: Pick<BodyProps, 'm'>) => {
                       </>
                     ] as [string, ReactNode]
                   ]
-                : [])
+                : []),
+              // In the value column, like the facts above it
+              [
+                'Schedule',
+                <span key="schedule" className={jobTone}>
+                  <JobText job={job} />
+                </span>
+              ]
             ]}
           />
-        ) : null}
-        {jobLine}
+        ) : (
+          <p className={cn('text-sm', jobTone)}>
+            <JobText job={job} />
+          </p>
+        )}
         {m.imageBehind ? (
           <Warning>
             agent-host runs <ShaLink sha={m.imageBehind.runs} />, main has{' '}
@@ -374,7 +380,7 @@ export const RunsFigures = ({ m }: Pick<BodyProps, 'm'>) => {
     <div className="flex flex-wrap gap-x-6 gap-y-2">
       <Figure value={String(t.count)} label="runs today" />
       <Figure
-        value={t.medianMs === null ? '–' : shortAge(t.medianMs / 6e4)}
+        value={t.medianMs === null ? NONE : shortAge(t.medianMs / 6e4)}
         label="median duration"
       />
       <Figure value={String(t.failed)} label="failed" />
@@ -637,7 +643,7 @@ const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
       <div className="grid content-start gap-1.5">
         <FigureHead
           title={title}
-          value="–"
+          value={NONE}
           label={`reset ${planWhen(w.resetsAt, now)}`}
         />
         <Gauge share={0} bad={false} />

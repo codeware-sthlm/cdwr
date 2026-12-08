@@ -24,7 +24,7 @@ import {
 import { cn } from '@codeware/shared/util/ui';
 import { type KeyboardEvent, type ReactNode, useState } from 'react';
 
-import { dayTime, plural } from '../format';
+import { NONE, dayTime, plural } from '../format';
 import type { Model } from '../model';
 import {
   DEFAULT_LEVEL,
@@ -387,6 +387,12 @@ const AreaLine = ({
   );
 };
 
+/**
+ * On a table's header and body: the outer cells line up with the card's `px-4` header and text.
+ * Below `lg` the last column is hidden, so Level is the last one seen
+ */
+const CARD_EDGES = '*:*:first:pl-4 *:*:last:pr-4 max-lg:*:*:nth-2:pr-4';
+
 const Areas = ({
   m,
   selected,
@@ -419,14 +425,14 @@ const Areas = ({
         </Line>
       </CardContent>
       <Table>
-        <TableHeader>
+        <TableHeader className={CARD_EDGES}>
           <TableRow>
             <TableHead>Area</TableHead>
             <TableHead>Level</TableHead>
             <TableHead className="max-lg:hidden">Last 30 days</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className={CARD_EDGES}>
           {guardAreas(m).map(({ area, globs }) => (
             <AreaLine
               key={area}
@@ -444,7 +450,7 @@ const Areas = ({
                 <div className="font-semibold">{OTHER_AREA}</div>
                 <Line>a file in none of the areas; it has no level</Line>
               </TableCell>
-              <TableCell className="text-muted-foreground">–</TableCell>
+              <TableCell className="text-muted-foreground">{NONE}</TableCell>
               <TableCell
                 className="text-muted-foreground text-xs max-lg:hidden"
                 data-record={OTHER_AREA}

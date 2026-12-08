@@ -202,18 +202,15 @@ export const Section = ({
       <Card className="ring-border gap-2 py-3">
         <CardHeader className="flex items-center gap-2 px-4">
           {collapsible ? (
-            <CollapsibleTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground -mx-2 h-auto px-2 py-0 text-xs font-semibold"
-              >
-                <ChevronRight
-                  className={cn('transition-transform', open && 'rotate-90')}
-                />
-                {title}
-              </Button>
+            // A plain title with a chevron, no button background, like the other cards' titles
+            <CollapsibleTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex items-center gap-1 rounded-sm text-xs font-semibold outline-none focus-visible:ring-3">
+              <ChevronRight
+                className={cn(
+                  'size-3.5 transition-transform',
+                  open && 'rotate-90'
+                )}
+              />
+              {title}
             </CollapsibleTrigger>
           ) : (
             <CardTitle className="text-muted-foreground text-xs font-semibold">
@@ -373,8 +370,11 @@ const Steps = ({ steps }: { steps: readonly PlanStep[] }) => (
   </ol>
 );
 
-/** The actions under the title: the button that settles the ticket, then the rest, behind a ⋯ when there are several */
-const Actions = ({
+/**
+ * The button under the title that settles the ticket, and the rest behind a ⋯ on the header
+ * line, so the ⋯ never sits alone on a row
+ */
+const paneActions = ({
   m,
   state,
   now,
@@ -382,7 +382,7 @@ const Actions = ({
   onPress
 }: Pick<Props, 'm' | 'state' | 'now' | 'onPress'> & {
   view: PaneView;
-}) => {
+}): { actions: ReactNode; menu: ReactNode } => {
   const row = view.needs
     ? rowButtons(m, state, view.needs, now.getTime())
     : null;
@@ -420,23 +420,26 @@ const Actions = ({
         onSelect: () => onPress(i.press)
       }))
   ];
-  return (
-    <>
-      {primary ? (
-        <PressButton
-          button={primary}
-          primary={row?.emphasis ?? false}
-          onPress={onPress}
-        />
-      ) : null}
-      <MoreMenu label={`More actions for ${view.id}`} items={rest} />
-      {row?.note ? (
-        <p className="text-muted-foreground w-full text-xs" role="status">
-          {row.note}
-        </p>
-      ) : null}
-    </>
-  );
+  return {
+    actions:
+      primary || row?.note ? (
+        <>
+          {primary ? (
+            <PressButton
+              button={primary}
+              primary={row?.emphasis ?? false}
+              onPress={onPress}
+            />
+          ) : null}
+          {row?.note ? (
+            <p className="text-muted-foreground w-full text-xs" role="status">
+              {row.note}
+            </p>
+          ) : null}
+        </>
+      ) : null,
+    menu: <MoreMenu label={`More actions for ${view.id}`} items={rest} />
+  };
 };
 
 /** The pane of a ticket on the Queue page: where it stands, its plan and what the agent last said */
@@ -456,6 +459,7 @@ export const TicketPane = ({
   const view = paneOf(m, state, ticket, now, waits);
   const drop = dropCtx(m, state, now, onDrop);
   const { controls } = state;
+  const { actions, menu } = paneActions({ m, state, now, view, onPress });
   return (
     <DetailPane
       label={`Ticket ${ticket}`}
@@ -475,9 +479,8 @@ export const TicketPane = ({
         </>
       }
       title={view.title || ticket}
-      actions={
-        <Actions m={m} state={state} now={now} view={view} onPress={onPress} />
-      }
+      menu={menu}
+      actions={actions}
       onClose={onClose}
     >
       {view.known ? (
