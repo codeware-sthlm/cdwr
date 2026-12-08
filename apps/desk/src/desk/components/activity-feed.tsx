@@ -60,7 +60,7 @@ export const ActivityFeed = ({ rows, loaded, onAll }: Props) => (
           key={`${r.at}-${n}`}
           className={line({ late: n >= PHONE_ACTIVITY })}
         >
-          <time className="text-muted-foreground w-10 flex-none font-mono md:w-11">
+          <time className="text-muted-foreground flex-none font-mono whitespace-nowrap">
             {hhmm(r.at)}
           </time>
           <span className="min-w-0 flex-1 truncate">
