@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { joinNames } from '@codeware/shared/util/pure';
 import { z } from 'zod';
 
 import { CliError } from '../../cli/errors';
@@ -1346,11 +1347,17 @@ export const queueViewSchema = z.object({
       ticket: ticketSchema,
       // The session the item waits for; older queue views have none
       waitsFor: z
-        .object({
-          kind: z.literal('session'),
-          host: z.string().nullable(),
-          ticket: z.string().nullable()
-        })
+        .discriminatedUnion('kind', [
+          z.object({
+            kind: z.literal('session'),
+            host: z.string().nullable(),
+            ticket: z.string().nullable()
+          }),
+          z.object({
+            kind: z.literal('blocker'),
+            tickets: z.array(z.string())
+          })
+        ])
         .nullish(),
       reason: z.enum([
         'resume',
@@ -1479,9 +1486,11 @@ export const parseQueueView = (text: string): QueueView | undefined => {
 export const formatNext = (view: QueueView): string =>
   view.next
     .map((n) => {
-      const after = n.waitsFor
-        ? ` · after ${n.waitsFor.ticket ?? 'a session'} on ${n.waitsFor.host ?? 'unknown'}`
-        : '';
+      const after = !n.waitsFor
+        ? ''
+        : n.waitsFor.kind === 'blocker'
+          ? ` · after ${joinNames(n.waitsFor.tickets) || 'its blockers'}`
+          : ` · after ${n.waitsFor.ticket ?? 'a session'} on ${n.waitsFor.host ?? 'unknown'}`;
       return `${n.ticket} ${n.reason}${n.detail ? ` (${n.detail})` : ''}${after}`;
     })
     .join(', ') || 'nothing';

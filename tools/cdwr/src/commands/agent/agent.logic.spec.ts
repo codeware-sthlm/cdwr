@@ -1270,6 +1270,32 @@ describe('formatNext', () => {
   it('says nothing when empty', () => {
     expect(formatNext(EMPTY_VIEW)).toBe('nothing');
   });
+
+  it.each([
+    [['COD-1023'], 'COD-1024 ready · after COD-1023'],
+    [['COD-1023', 'COD-1024'], 'COD-1024 ready · after COD-1023 and COD-1024'],
+    [
+      ['COD-1023', 'COD-1024', 'COD-1025'],
+      'COD-1024 ready · after COD-1023, COD-1024 and COD-1025'
+    ],
+    [[], 'COD-1024 ready · after its blockers']
+  ])('names the blockers %j', (tickets, expected) => {
+    const view = parseQueueView(
+      JSON.stringify({
+        ...EMPTY_VIEW,
+        next: [
+          {
+            ticket: 'COD-1024',
+            reason: 'ready',
+            detail: null,
+            waitsFor: { kind: 'blocker', tickets }
+          }
+        ]
+      })
+    );
+    expect(view).toBeDefined();
+    expect(formatNext(view!)).toBe(expected);
+  });
 });
 
 describe('formatHeld', () => {
