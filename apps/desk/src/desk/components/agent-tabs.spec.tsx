@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { model } from '../model';
 import { NOW, filled } from '../view/fixtures';
 
-import { Parts, RunsFigures, SessionBody, TimersBody } from './agent-tabs';
+import {
+  Parts,
+  RunsFigures,
+  SessionBody,
+  TIMER_NARROW,
+  TIMER_WIDE,
+  TimersBody
+} from './agent-tabs';
 
 describe('Parts', () => {
   it('renders text, ids, PRs and code', () => {
@@ -102,5 +109,32 @@ describe('the Agent tab bodies', () => {
     const { container } = render(<TimersBody m={model(s, NOW)} />);
     expect(container.querySelectorAll('table')).toHaveLength(4);
     expect(container.textContent).toContain('Scheduled run (a tick)');
+  });
+
+  it('stacks value and source under What on a narrow list, and keeps the columns for a wide one', () => {
+    const s = filled();
+    const { container } = render(<TimersBody m={model(s, NOW)} />);
+    expect(container.querySelector('[data-timers]')?.className).toContain(
+      '@container'
+    );
+    for (const h of container.querySelectorAll('thead th')) {
+      if (h.textContent === 'Value' || h.textContent === 'Source')
+        expect(h.className).toContain(TIMER_WIDE);
+    }
+    const rows = [
+      ...container.querySelectorAll<HTMLTableRowElement>('tbody tr')
+    ];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const [what, value, source] = [...row.cells];
+      const stackValue = what.querySelector('[data-stack="value"]');
+      const stackSource = what.querySelector('[data-stack="source"]');
+      expect(stackValue?.className).toContain(TIMER_NARROW);
+      expect(stackSource?.className).toContain(TIMER_NARROW);
+      expect(stackValue?.textContent).toBe(value.textContent);
+      expect(stackSource?.textContent).toBe(source.textContent);
+      expect(value.className).toContain(TIMER_WIDE);
+      expect(source.className).toContain(TIMER_WIDE);
+    }
   });
 });
