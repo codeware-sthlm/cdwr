@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
 import type { DeskState, QueueTab } from '../state';
-import { NOW, filled, waitsOf } from '../view/fixtures';
+import { NOW, filled, gap, runs, view, waitsOf } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
 import { QueuePage } from './queue-page';
@@ -72,6 +72,53 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
   );
   return { ...utils, ...on };
 };
+
+describe('QueuePage dismissed gaps', () => {
+  const dismissed = () => {
+    const s = desk('needs');
+    s.data.runs = runs(
+      view({
+        audit: [
+          gap('COD-898', 'stale-claim', { id: 'COD-898:stale-claim' }),
+          gap('COD-899', 'two-labels', { id: 'COD-899:two-labels' })
+        ]
+      })
+    );
+    s.data.gapDismissals = [
+      {
+        gap_id: 'COD-898:stale-claim',
+        at: NOW.toISOString(),
+        actor: 'desk',
+        note: 'known'
+      }
+    ];
+    return s;
+  };
+
+  it('drops the dismissed gap from the Needs tab and folds it under Dismissed', () => {
+    const { container, onPress } = mount(dismissed());
+    expect(rowOf(container, 'COD-898')).toBeNull();
+    expect(rowOf(container, 'COD-899')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Dismissed \(1\)/ }));
+    const item = container.querySelector(
+      '[data-dismissed-gap="COD-898:stale-claim"]'
+    );
+    expect(item?.textContent).toContain('known');
+    const restore = container.querySelector<HTMLElement>(
+      '[data-restore-gap="COD-898:stale-claim"]'
+    );
+    if (restore) fireEvent.click(restore);
+    expect(onPress).toHaveBeenCalledWith({
+      kind: 'gap-restore',
+      gap: 'COD-898:stale-claim'
+    });
+  });
+
+  it('shows no fold without a dismissed gap', () => {
+    mount(desk('needs'));
+    expect(screen.queryByRole('button', { name: /Dismissed/ })).toBeNull();
+  });
+});
 
 const rowOf = (c: HTMLElement, ticket: string) =>
   c.querySelector<HTMLElement>(`tr[data-ticket="${ticket}"]`);

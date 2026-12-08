@@ -437,7 +437,7 @@ export const ticketDesk = (): DeskState => {
         held: { tickets: ['COD-3'], free: [] },
         audit: [
           {
-            id: 'g1',
+            id: 'COD-3:stale',
             ticket: 'COD-3',
             kind: 'stale',
             what: 'PR is stale',

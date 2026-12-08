@@ -36,6 +36,7 @@ import type { WaitRow } from '../view/waiting';
 
 import { DetailPane } from './detail-pane';
 import { ApplyExtras, DropControl, type DropCtx, dropCtx } from './drop';
+import { DismissedGaps, OpenGaps } from './gaps';
 import { Inline } from './links';
 import { type MoreItem, MoreMenu } from './more-menu';
 import { FindingsPart } from './review';
@@ -502,9 +503,24 @@ export const TicketPane = ({
               />
             </Section>
           ) : null}
-          {view.gaps.length ? (
+          {view.gaps.length || view.dismissedGaps.length ? (
             <Section title="Gaps">
-              <GapList rows={view.gaps} />
+              {view.gaps.length ? (
+                <OpenGaps
+                  rows={view.gaps}
+                  can={controls.target !== null}
+                  busy={controls.gapDismissing}
+                  notes={controls.gapDismissNotes}
+                  onPress={onPress}
+                />
+              ) : null}
+              <DismissedGaps
+                rows={view.dismissedGaps}
+                can={controls.target !== null}
+                busy={controls.gapDismissing}
+                notes={controls.gapDismissNotes}
+                onPress={onPress}
+              />
             </Section>
           ) : null}
           {view.candidates.length ? (

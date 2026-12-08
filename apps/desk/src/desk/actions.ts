@@ -1130,6 +1130,79 @@ export function dismissFinding(finding: string, note: string): void {
     });
 }
 
+/** Dismisses a gap until it closes; it leaves the Gaps group and every gap count at once, Realtime then confirms */
+export function dismissGap(gap: string, note: string): void {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || c.gapDismissing.has(gap)) return;
+  const trimmed = note.trim();
+  c.gapDismissing.add(gap);
+  c.gapDismissNotes.delete(gap);
+  render();
+  sendCommand(c.target, host, 'gap-dismiss', {
+    gap,
+    ...(trimmed ? { note: trimmed } : {})
+  })
+    .then((reply) => {
+      if (reply.status === 'refused') {
+        c.gapDismissNotes.set(gap, reply.note ?? 'refused');
+        return;
+      }
+      const rest = (state.data.gapDismissals ?? []).filter(
+        (d) => d.gap_id !== gap
+      );
+      state.data.gapDismissals = [
+        {
+          gap_id: gap,
+          at: new Date().toISOString(),
+          actor: 'desk',
+          note: trimmed || null
+        },
+        ...rest
+      ];
+    })
+    .catch((error: unknown) => {
+      c.gapDismissNotes.set(
+        gap,
+        error instanceof CommandError ? error.message : 'The command failed.'
+      );
+    })
+    .finally(() => {
+      c.gapDismissing.delete(gap);
+      render();
+    });
+}
+
+/** Brings a dismissed gap back; it returns to the Gaps group and every gap count at once, Realtime then confirms */
+export function restoreGap(gap: string): void {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || c.gapDismissing.has(gap)) return;
+  c.gapDismissing.add(gap);
+  c.gapDismissNotes.delete(gap);
+  render();
+  sendCommand(c.target, host, 'gap-restore', { gap })
+    .then((reply) => {
+      if (reply.status === 'refused') {
+        c.gapDismissNotes.set(gap, reply.note ?? 'refused');
+        return;
+      }
+      state.data.gapDismissals = (state.data.gapDismissals ?? []).filter(
+        (d) => d.gap_id !== gap
+      );
+    })
+    .catch((error: unknown) => {
+      c.gapDismissNotes.set(
+        gap,
+        error instanceof CommandError ? error.message : 'The command failed.'
+      );
+    })
+    .finally(() => {
+      c.gapDismissing.delete(gap);
+      render();
+    });
+}
+
 /** Asks the host's scheduler to strike an open hand-off or Apply list line of a merged ticket; its answer, a note if it refused, then shows beside the line */
 export function dropItem(ticket: string, item: string, note: string): void {
   const c = state.controls;

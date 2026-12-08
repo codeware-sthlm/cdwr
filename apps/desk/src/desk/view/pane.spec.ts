@@ -132,8 +132,11 @@ describe('paneOf', () => {
   it('carries the labels, the gap, the spend and no review, hand-offs or apply list', () => {
     expect(pane('COD-3')).toMatchObject({
       labels: ['review'],
-      gaps: [{ id: 'g1', kind: 'stale', text: 'PR is stale. rebase it.' }],
+      gaps: [
+        { id: 'COD-3:stale', kind: 'stale', text: 'PR is stale. rebase it.' }
+      ],
       candidates: [],
+      dismissedGaps: [],
       findings: [],
       handoffs: [],
       apply: [],
@@ -141,6 +144,27 @@ describe('paneOf', () => {
       spend: { total: '$6.00' }
     });
     expect(pane('COD-3').spend?.split).toContain('implementing');
+  });
+
+  it('moves a dismissed gap from the gaps to the dismissed ones, with its note', () => {
+    const s = ticketDesk();
+    s.data.gapDismissals = [
+      {
+        gap_id: 'COD-3:stale',
+        at: NOW.toISOString(),
+        actor: 'desk',
+        note: 'waiting on the deploy'
+      },
+      // Its gap left the audit
+      { gap_id: 'COD-3:gone', at: NOW.toISOString(), actor: null, note: null }
+    ];
+    const v = pane('COD-3', s);
+    expect(v.gaps).toEqual([]);
+    expect(v.dismissedGaps.map((d) => [d.gap.id, d.note])).toEqual([
+      ['COD-3:stale', 'waiting on the deploy']
+    ]);
+    s.data.gapDismissals = [];
+    expect(pane('COD-3', s).gaps).toHaveLength(1);
   });
 
   it('carries the open findings of the review, and not a dismissed one', () => {

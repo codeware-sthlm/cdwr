@@ -355,6 +355,17 @@ export const createLoader = ({
       }
       render();
     });
+    adapter.watchTool('Supabase', 'gapDismissals', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.gapDismissals = ev.result.payload;
+        state.errors.delete('gapDismissals');
+      } else {
+        state.errors.set('gapDismissals', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.gapDismissals = null;
+      }
+      render();
+    });
     adapter.watchTool('Supabase', 'tenants', {}, (ev) => {
       if (stopped) return;
       if (ev.type === 'data') {

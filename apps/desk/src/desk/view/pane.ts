@@ -2,6 +2,7 @@ import type { ReviewFinding } from '@codeware/shared/util/agent-review';
 
 import { waitName } from '../constants';
 import { seenAgo, tidy, usd } from '../format';
+import type { DismissedGap } from '../gaps';
 import { type Model, prOf } from '../model';
 import type { ApplyItem } from '../parsers';
 import type { DeskState } from '../state';
@@ -52,6 +53,8 @@ export type PaneView = {
   completedAt: string | null;
   gaps: GapRow[];
   candidates: GapRow[];
+  /** The ticket's gaps a dismissal names; they are in neither list above */
+  dismissedGaps: DismissedGap[];
   spend: { total: string; split: string } | null;
   /** The parent, sub-issues and siblings from the queue's tree; null when the ticket is in none */
   relatives: Relatives | null;
@@ -323,6 +326,7 @@ export const paneOf = (
     completedAt: t.linear?.completedAt ?? null,
     gaps: (t.gaps ?? []).map(gapRow),
     candidates: (t.candidates ?? []).map(gapRow),
+    dismissedGaps: m.dismissedGaps.filter((d) => d.gap.ticket === id),
     spend: t.spend
       ? {
           total: usd(t.spend.total, 2),
