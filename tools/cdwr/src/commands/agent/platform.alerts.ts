@@ -49,6 +49,7 @@ export const parseRows = (rows: readonly TenantStateRow[]): TenantRow[] =>
       deploy: r.deploy,
       backup: r.backup,
       drift: r.drift,
+      showcase: r.showcase,
       errors: r.errors
     })
   );

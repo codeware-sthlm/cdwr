@@ -9,6 +9,7 @@ vi.mock('../../cli/preflight', () => ({ preflight: vi.fn() }));
 
 const collect = vi.hoisted(() => ({
   readDatabase: vi.fn(),
+  readShowcase: vi.fn(),
   readFly: vi.fn(),
   readSwitches: vi.fn(),
   readSentry: vi.fn(),
@@ -110,6 +111,7 @@ describe('agent platform-record', () => {
     stored = [];
     answer(() => new Response(null, { status: 201 }));
     collect.readDatabase.mockReset().mockResolvedValue(database);
+    collect.readShowcase.mockReset().mockResolvedValue(ok([]));
     collect.readFly.mockReset().mockResolvedValue(ok([]));
     collect.readSwitches.mockReset().mockResolvedValue(ok([]));
     collect.readSentry
@@ -298,6 +300,100 @@ describe('agent platform-record', () => {
     expect(
       ui.printed.warn.some((w) => w.includes('no changed_at column'))
     ).toBe(true);
+  });
+
+  it('retries without showcase when the column is missing, and warns', async () => {
+    let first = true;
+    answer(() => {
+      if (!first) return new Response(null, { status: 201 });
+      first = false;
+      return Response.json(
+        {
+          code: 'PGRST204',
+          message: "Could not find the 'showcase' column of 'tenant_state'"
+        },
+        { status: 400 }
+      );
+    });
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    expect(sent().map((c) => c[1]?.method)).toEqual(['POST', 'POST', 'DELETE']);
+    expect(String(sent()[0]?.[1]?.body)).toContain('"showcase"');
+    const retry = String(sent()[1]?.[1]?.body);
+    expect(retry).not.toContain('"showcase"');
+    expect(retry).toContain('changed_at');
+    expect(ui.printed.warn.some((w) => w.includes('no showcase column'))).toBe(
+      true
+    );
+  });
+
+  it('still sends the other fields when both columns are missing', async () => {
+    answer((init) => {
+      const body = String(init?.body);
+      if (body.includes('"showcase"'))
+        return Response.json(
+          { message: "no 'showcase' column" },
+          { status: 400 }
+        );
+      if (body.includes('changed_at'))
+        return Response.json(
+          { message: "no 'changed_at' column" },
+          { status: 400 }
+        );
+      return new Response(null, { status: 201 });
+    });
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    expect(sent().map((c) => c[1]?.method)).toEqual([
+      'POST',
+      'POST',
+      'POST',
+      'DELETE'
+    ]);
+    const last = String(sent()[2]?.[1]?.body);
+    expect(last).not.toContain('showcase');
+    expect(last).not.toContain('changed_at');
+    expect(last).toContain('"key":"acme"');
+    expect(
+      ui.printed.warn.filter((w) => w.includes('sent without it'))
+    ).toHaveLength(2);
+  });
+
+  it('writes the showcase read of a showcase tenant on its row', async () => {
+    collect.readShowcase.mockResolvedValue(
+      ok([{ slug: 'acme', resetAt: '2026-11-15T01:30:00.000Z', outcome: 'ok' }])
+    );
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as {
+      key: string;
+      showcase: unknown;
+    }[];
+    expect(rows.find((x) => x.key === 'acme')?.showcase).toEqual({
+      resetAt: '2026-11-15T01:30:00.000Z',
+      outcome: 'ok'
+    });
+    expect(rows.find((x) => x.key === '_shared')?.showcase).toEqual({});
+  });
+
+  it('sends the showcase column when the showcase read worked', async () => {
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as object[];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row).toHaveProperty('showcase');
+  });
+
+  it('sends no showcase column when the showcase read failed, so the rows keep what they hold', async () => {
+    collect.readShowcase.mockResolvedValue(failed('permission denied'));
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as object[];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('showcase');
+      expect(row).toHaveProperty('changed_at');
+    }
   });
 
   it('fails when the retry is refused too', async () => {

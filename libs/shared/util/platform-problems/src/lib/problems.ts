@@ -4,6 +4,7 @@ import {
   BACKUP_STALE_HOURS,
   DB_CONNECTIONS_WARN_SHARE,
   DRIFT_STALE_HOURS,
+  SHOWCASE_STALE_HOURS,
   certPending,
   connectionsWarnAt
 } from './thresholds';
@@ -21,7 +22,8 @@ export type ProblemKind =
   | 'down'
   | 'drift'
   | 'errors'
-  | 'new-issue';
+  | 'new-issue'
+  | 'showcase';
 
 export type ProblemSeverity = 'down' | 'warn';
 
@@ -345,6 +347,42 @@ const drift = (row: TenantRow, now: number): Problem[] => {
   ];
 };
 
+/** A showcase whose nightly reset failed, or whose last reset is stale; one never reset yet is left to the cron monitor */
+const showcase = (row: TenantRow, now: number): Problem[] => {
+  const s = row.showcase;
+  if (s === null) return [];
+  const base: Omit<Problem, 'title' | 'evidence'> = {
+    key: `${row.key}:showcase`,
+    row: row.key,
+    kind: 'showcase',
+    severity: 'warn',
+    threshold: `The nightly reset runs at 03:30 Stockholm time; a showcase is flagged when it failed, or when its last reset is more than ${SHOWCASE_STALE_HOURS} hours old. A showcase never reset yet is not a problem.`,
+    actions: [
+      'Read the cms logs around 03:30 for [resetShowcases]',
+      `Run \`cdwr tenant reset-showcase --env production --tenant ${row.key}\` by hand`
+    ]
+  };
+  if (s.outcome?.startsWith('failed'))
+    return [
+      {
+        ...base,
+        title: 'Showcase reset failed',
+        evidence: [s.outcome, ...(s.resetAt ? [`Last tried ${s.resetAt}`] : [])]
+      }
+    ];
+  if (s.resetAt === null) return [];
+  const ageH = (now - Date.parse(s.resetAt)) / 36e5;
+  // A time that does not parse is not an age
+  if (!Number.isFinite(ageH) || ageH <= SHOWCASE_STALE_HOURS) return [];
+  return [
+    {
+      ...base,
+      title: `Showcase not reset for ${shortAge(ageH * 60)}`,
+      evidence: [`Last reset ${s.resetAt}`]
+    }
+  ];
+};
+
 const KIND_ORDER: Record<ProblemKind, number> = {
   backup: 0,
   behind: 1,
@@ -354,7 +392,8 @@ const KIND_ORDER: Record<ProblemKind, number> = {
   down: 5,
   drift: 6,
   errors: 7,
-  'new-issue': 8
+  'new-issue': 8,
+  showcase: 9
 };
 /** The problems of one row; `deploySha` is the commit the newest deploy run of main carries, for the behind evidence; `now` is ms */
 export const problemsOf = (
@@ -370,7 +409,8 @@ export const problemsOf = (
   ...newIssue(row),
   ...deploy(row),
   ...backup(row, now),
-  ...drift(row, now)
+  ...drift(row, now),
+  ...showcase(row, now)
 ];
 
 /** Worst first (down before warn), then by row with `_shared` first, then by kind and key */

@@ -88,6 +88,25 @@ export const parseSql = (
   }
 };
 
+const ShowcaseSqlSchema = z.array(
+  z.object({
+    slug: z.string(),
+    resetAt: z.string().nullable(),
+    outcome: z.string().nullable()
+  })
+);
+
+export type ShowcaseRecord = z.infer<typeof ShowcaseSqlSchema>[number];
+
+/** What `platform-showcase.sql` printed; throws without echoing any of it */
+export const parseShowcaseSql = (stdout: string): ShowcaseRecord[] => {
+  try {
+    return ShowcaseSqlSchema.parse(JSON.parse(stdout.trim()));
+  } catch {
+    throw new Error('psql did not print the expected JSON');
+  }
+};
+
 // --- the fly and health reads ---
 
 const DEFAULT_HEALTH_PATH = '/api/health';
@@ -629,6 +648,8 @@ export interface PlatformReadings {
   tenants: Reading<TenantRecord[]>;
   /** Comes from the same query as the tenants */
   db: Reading<DbRecord>;
+  /** From a query of its own: a failed read leaves `showcase` under the shared row's errors and no data */
+  showcase: Reading<ShowcaseRecord[]>;
   fly: Reading<FlyAppReading[]>;
   switches: Reading<SwitchRecord[]>;
   sentry: Reading<SentryRead>;
@@ -683,6 +704,17 @@ const driftSignal = (read: SweepRead) => ({
     reason: plainText(u.reason, 200)
   }))
 });
+
+/** The `showcase` column of a tenant's row: empty for a tenant that is not a showcase. After a failed read the column is not sent */
+const showcaseSignal = (read: Reading<ShowcaseRecord[]>, slug: string) => {
+  const found = read.ok ? read.value.find((s) => s.slug === slug) : undefined;
+  return found
+    ? {
+        resetAt: found.resetAt === null ? null : plainText(found.resetAt, 40),
+        outcome: found.outcome === null ? null : plainText(found.outcome, 200)
+      }
+    : {};
+};
 
 const note = (errors: Errors, source: string, reason: string): void => {
   errors[source] = errors[source] ? `${errors[source]}; ${reason}` : reason;
@@ -764,6 +796,7 @@ export const buildRows = (
     at,
     tenants,
     db,
+    showcase,
     fly,
     switches,
     sentry,
@@ -801,6 +834,7 @@ export const buildRows = (
       'platform role lacks pg_read_all_stats: connections counts only its own sessions'
     );
   }
+  if (!showcase.ok) note(errorsOf(SHARED_KEY), 'showcase', showcase.reason);
   if (!fly.ok) for (const key of keys) note(errorsOf(key), 'fly', fly.reason);
   if (!switches.ok) {
     for (const key of keys) note(errorsOf(key), 'switches', switches.reason);
@@ -951,6 +985,7 @@ export const buildRows = (
         deploy: {},
         backup: {},
         drift: {},
+        showcase: showcaseSignal(showcase, t.slug),
         errors: errorsOf(t.slug)
       };
     });
@@ -1002,6 +1037,7 @@ export const buildRows = (
       : {},
     backup: backup ? backupSignal(backup) : {},
     drift: sweep?.ok ? driftSignal(sweep.value) : {},
+    showcase: {},
     errors: errorsOf(SHARED_KEY)
   });
 

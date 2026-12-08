@@ -13,6 +13,9 @@ export const BACKUP_STALE_HOURS = 26;
 /** Hours after which the last platform sweep is stale: the NUC sweeps daily after 03:00, plus slack */
 export const DRIFT_STALE_HOURS = 26;
 
+/** Hours after which a showcase's last nightly reset is stale: the cms resets at 03:30 Stockholm time, plus slack */
+export const SHOWCASE_STALE_HOURS = 26;
+
 /** Fly's own word for a certificate that serves */
 export const certReady = (state: string): boolean =>
   state.toLowerCase() === 'ready';

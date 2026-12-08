@@ -16,6 +16,7 @@ import {
   machine,
   sentry,
   shared,
+  showcaseState,
   tenant,
   topIssue,
   visitors
@@ -384,6 +385,33 @@ describe('parseTenantRow', () => {
       ).toBeNull();
     }
   );
+
+  it('parses the showcase column; empty or malformed reads as absent', () => {
+    expect(
+      parseTenantRow(
+        tenant('acme', { showcase: showcaseState(3, 'failed: no space') })
+      ).showcase
+    ).toEqual({
+      resetAt: '2026-11-15T09:00:00.000Z',
+      outcome: 'failed: no space'
+    });
+    expect(
+      parseTenantRow(
+        tenant('acme', { showcase: { resetAt: null, outcome: 'ok' } })
+      ).showcase
+    ).toEqual({ resetAt: null, outcome: 'ok' });
+    expect(parseTenantRow(tenant('acme')).showcase).toBeNull();
+    expect(parseTenantRow(shared()).showcase).toBeNull();
+    expect(
+      parseTenantRow(tenant('acme', { showcase: { resetAt: 5 } })).showcase
+    ).toBeNull();
+    expect(
+      parseTenantRow(tenant('acme', { showcase: [1] })).showcase
+    ).toBeNull();
+    // A row written before the column has none
+    const { showcase: _omitted, ...before } = tenant('acme');
+    expect(parseTenantRow(before).showcase).toBeNull();
+  });
 
   it('parses the drift column; empty or malformed reads as absent', () => {
     expect(parseTenantRow(tenant('acme')).drift).toBeNull();

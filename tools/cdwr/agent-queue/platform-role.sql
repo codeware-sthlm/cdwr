@@ -2,12 +2,12 @@
 -- Run as the database owner. Without `grant=1` it only reports; with it, it grants and reports again:
 --   psql "<owner url>" -v role=<platform role> -f tools/cdwr/agent-queue/platform-role.sql
 --   psql "<owner url>" -v role=<platform role> -v grant=1 -f tools/cdwr/agent-queue/platform-role.sql
--- Column grants on exactly what `platform.sql` reads, so the role never sees api keys or hashes
+-- Column grants on exactly what `platform.sql` and `platform-showcase.sql` read, so the role never sees api keys or hashes
 -- in the tables, plus pg_monitor, whose pg_read_all_stats lets it see every session in
 -- pg_stat_activity and not only its own. That membership also shows other sessions' query text,
 -- as any statistics reader.
 -- They survive added and altered columns; rerun after a granted column or table is dropped and
--- recreated, or when `platform.sql` reads a new column (add it to both lists here first).
+-- recreated, or when `platform.sql` or `platform-showcase.sql` reads a new column (add it to both lists here first).
 -- Rerunning is harmless. Grant mode fails when the role can still read more than the list.
 
 \set ON_ERROR_STOP on
@@ -28,7 +28,8 @@ DO $$ BEGIN RAISE EXCEPTION 'the role inherits pg_read_all_data; revoke that mem
 -- Revoking the table-wide SELECT also revokes every column grant, so only the list below stays
 REVOKE SELECT ON payload.tenants, payload.tenants_domains FROM :"role";
 GRANT USAGE ON SCHEMA payload TO :"role";
-GRANT SELECT (id, slug, name, deployment, status, stats_website_id)
+GRANT SELECT (id, slug, name, deployment, status, stats_website_id,
+              showcase, showcase_reset_at, showcase_reset_outcome)
   ON payload.tenants TO :"role";
 GRANT SELECT (_parent_id, _order, hostname, app, is_primary, certificate_status)
   ON payload.tenants_domains TO :"role";
@@ -61,6 +62,9 @@ FROM (VALUES
   ('payload.tenants', 'deployment'),
   ('payload.tenants', 'status'),
   ('payload.tenants', 'stats_website_id'),
+  ('payload.tenants', 'showcase'),
+  ('payload.tenants', 'showcase_reset_at'),
+  ('payload.tenants', 'showcase_reset_outcome'),
   ('payload.tenants_domains', '_parent_id'),
   ('payload.tenants_domains', '_order'),
   ('payload.tenants_domains', 'hostname'),
@@ -79,6 +83,8 @@ WHERE c.table_schema = 'payload'
   AND (c.table_name, c.column_name) NOT IN (VALUES
     ('tenants', 'id'), ('tenants', 'slug'), ('tenants', 'name'), ('tenants', 'deployment'),
     ('tenants', 'status'), ('tenants', 'stats_website_id'),
+    ('tenants', 'showcase'), ('tenants', 'showcase_reset_at'),
+    ('tenants', 'showcase_reset_outcome'),
     ('tenants_domains', '_parent_id'), ('tenants_domains', '_order'),
     ('tenants_domains', 'hostname'), ('tenants_domains', 'app'),
     ('tenants_domains', 'is_primary'), ('tenants_domains', 'certificate_status')) \gset

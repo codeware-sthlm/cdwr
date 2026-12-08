@@ -18,6 +18,7 @@ import {
   minutesAgo,
   sentry,
   shared,
+  showcaseState,
   tenant,
   topIssue
 } from './fixtures';
@@ -487,6 +488,53 @@ describe('backup', () => {
         null,
         NOW.getTime()
       )
+    ).toEqual([]);
+  });
+});
+
+describe('showcase', () => {
+  const at = (showcase: Json, key = 'acme') =>
+    problemsOf(parseTenantRow(tenant(key, { showcase })), null, NOW.getTime());
+
+  it('warns when the last reset failed', () => {
+    const found = at(showcaseState(3, 'failed: db locked'));
+    expect(found.map((p) => [p.key, p.kind, p.severity])).toEqual([
+      ['acme:showcase', 'showcase', 'warn']
+    ]);
+    expect(found[0].title).toBe('Showcase reset failed');
+    expect(found[0].evidence).toEqual([
+      'failed: db locked',
+      'Last tried 2026-11-15T09:00:00.000Z'
+    ]);
+    expect(found[0].actions).toEqual([
+      'Read the cms logs around 03:30 for [resetShowcases]',
+      'Run `cdwr tenant reset-showcase --env production --tenant acme` by hand'
+    ]);
+  });
+
+  it('warns when the last reset is over 26 hours old', () => {
+    const found = at(showcaseState(27));
+    expect(found[0].title).toBe('Showcase not reset for 27 h');
+    expect(found[0].evidence).toEqual(['Last reset 2026-11-14T09:00:00.000Z']);
+    expect(found[0].threshold).toContain('26 hours');
+  });
+
+  it('reports a failure first, even when the time is recent', () => {
+    expect(at(showcaseState(30, 'failed: x'))[0].title).toBe(
+      'Showcase reset failed'
+    );
+  });
+
+  it('is not raised for a fresh reset, one at the limit, or one never done', () => {
+    expect(at(showcaseState(2))).toEqual([]);
+    expect(at(showcaseState(26))).toEqual([]);
+    expect(at({ resetAt: null, outcome: null })).toEqual([]);
+    expect(at({})).toEqual([]);
+  });
+
+  it('is not raised on a tenant that is not a showcase', () => {
+    expect(
+      problemsOf(parseTenantRow(tenant('acme')), null, NOW.getTime())
     ).toEqual([]);
   });
 });
