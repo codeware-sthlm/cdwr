@@ -1698,7 +1698,21 @@ def ticket_gaps($now; $watch):
       then gap($t; "unlabelled"; "\($t) has been ready to label for over a day";
                "Label \($t) agent:ready") else empty end ];
 
-# Request gaps of one ticket, read from the tree read: a request the desk cannot read, and an ask in prose
+# A comment body without what it only quotes: fenced blocks (``` or ~~~ at a line's start), blockquote
+# lines and text in straight or curly double quotes on one line; the newlines stay. Code spans stay,
+# since an ask writes its command in one
+def unquoted:
+  gsub("(?<nl>^|\\n)[ \\t]*(?<f>```|~~~)[\\s\\S]*?\\n[ \\t]*\\k<f>[^\\n]*"; "\(.nl)")
+  | gsub("(?<nl>^|\\n)[ \\t]*>[^\\n]*"; "\(.nl)")
+  | gsub("\"[^\"\\n]*\""; "")
+  | gsub("“[^”\\n]*”"; "");
+
+# The prose of a comment body: unquoted, and without its code spans
+def prose: unquoted | gsub("`[^`\\n]*`"; "");
+
+# Request gaps of one ticket, read from the tree read: a request the desk cannot read, and an ask in prose.
+# Only a plain `**Agent:**` reply or an `**Agent: note**` can ask in prose; every typed kind, a future
+# one too, is never read, and the ask in prose is a candidate the daily review judges
 def request_gaps:
   .identifier as $t
   | ((.comments.nodes // []) | sort_by(.createdAt)) as $cs
@@ -1711,13 +1725,13 @@ def request_gaps:
       then gap($t; "request-unread"; "\($t)'s request has no item the desk can read";
                "Rewrite the request in the Requests: form the desk reads") else empty end,
       if is_open and $last != null and ($human_after | not)
-         and ($last | agent_kind("**Agent: request**") or agent_kind("**Agent: needs input**")
-                      or agent_kind("**Agent needs input**") or agent_kind("**Agent: plan ready**")
-                      or agent_kind("**Agent: plan approved**")
-                      or agent_kind("**Agent: PR ready**") or agent_kind("**Agent: review addressed**") | not)
-         and ($last.body // "" | test("please (label|set|run|start|approve)|cdwr agent attend|(?<!n't |not )\\b(start|open|needs?|requires?|use)\\s+an\\s+attended\\s+session|label COD-[0-9]+ agent:"; "i"))
-      then gap($t; "request-in-prose"; "\($t) asks for something in prose, so the desk does not list it";
-               "Post the ask as an `**Agent: request**` comment") else empty end ];
+         and ($last | agent_kind("**Agent:**") or agent_kind("**Agent: note**"))
+         # A phrase asks in prose; a command asks in a code span too
+         and (($last.body // "" | prose | test("please (label|set|run|start|approve)|(?<!n't |not )\\b(start|open|needs?|requires?|use)\\s+an\\s+attended\\s+session"; "i"))
+              or ($last.body // "" | unquoted | test("cdwr agent attend|label COD-[0-9]+ agent:"; "i")))
+      then gap($t; "request-in-prose"; "\($t)'s newest comment may ask for something in prose: check whether it does";
+               "Post the ask as an `**Agent: request**` comment, or leave it if it asks nothing")
+           + { candidate: true } else empty end ];
 
 # --- Candidate rules: report-only gaps a later AI review judges; the wording says "check" ---
 
