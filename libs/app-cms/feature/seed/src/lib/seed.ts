@@ -11,7 +11,6 @@ import { applySiteDefinition } from './apply-site-definition';
 import { SITE_BY_TENANT } from './definition-for';
 import { ensureTourSignups } from './local-api/ensure-tour-signups';
 import { withSeedLock } from './seed-lock';
-import { showcaseFor } from './showcases';
 
 export type SeedEnvironment = 'development' | 'preview' | 'production';
 
@@ -194,32 +193,10 @@ const seedLocked = async (args: {
       : '[SEED] >> Sites up to date'
   );
 
+  // A seeded showcase gets its `showcase` flag from `applySiteDefinition` above
+  // but no `demoPassword`: the seeded users share one password, and the banner
+  // would print it on a public preview. Its banner says a demo login is coming
   let hadIssues = contentFailed > 0;
-
-  // SHOWCASE DEMO PASSWORDS
-
-  // Only the seed sets `demoPassword` this way, and only on showcase tenants
-  // (slug in the registry): the seeded users' password, so a development or
-  // preview showcase has a demo login. The real value comes from the nightly
-  // rotation. `showcase: true` itself is set by `applySiteDefinition` above
-  for (const [slug, { id }] of platformReport.tenants) {
-    if (!showcaseFor(slug)) {
-      continue;
-    }
-
-    try {
-      await payload.update({
-        collection: 'tenants',
-        id,
-        data: { demoPassword: password },
-        depth: 0,
-        overrideAccess: true
-      });
-    } catch (e) {
-      hadIssues = true;
-      payload.logger.error((e as Error).message);
-    }
-  }
 
   // TOUR CAPACITY AND SIGNUPS
 
