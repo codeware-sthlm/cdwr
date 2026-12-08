@@ -258,10 +258,10 @@ describe('parentOf', () => {
 
 describe('transcriptHomes', () => {
   it('adds the session home in the container', () => {
-    expect(transcriptHomes({ AGENT_QUEUE_HOST: 'container' })).toEqual([
-      homedir(),
-      '/home/session'
-    ]);
+    // In the container the own home may be the session home itself, listed once
+    const homes = transcriptHomes({ AGENT_QUEUE_HOST: 'container' });
+    expect(homes[0]).toBe(homedir());
+    expect(homes).toContain('/home/session');
     expect(
       transcriptHomes({
         AGENT_QUEUE_HOST: 'container',
