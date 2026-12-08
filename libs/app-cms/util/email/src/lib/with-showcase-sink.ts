@@ -42,9 +42,9 @@ const addHeader = (
  * Anything else about the message is kept, so what lands in the sink is what
  * would have been sent.
  *
- * Fails safe. If deciding whether this is a showcase throws, the mail goes to
- * the sink anyway and the error is logged: a showcase must never leak mail,
- * and a lost real message is the cheaper mistake.
+ * If deciding whether this is a showcase throws, the last answer stands and
+ * the error is logged. Every tenant app asks, so sending to the sink on a
+ * failed check would put a real customer's mail in a shared inbox.
  *
  * Wrap this inside {@link withDeliveryReporting}, so a failed delivery to the
  * sink is still reported.
@@ -55,16 +55,20 @@ export const withShowcaseSink = (
 ): EmailAdapter | Promise<EmailAdapter> => {
   const wrap: (factory: EmailAdapter) => EmailAdapter = (factory) => (args) => {
     const inner = factory(args);
+    // Every tenant app asks, so a failed check falls back to the last answer
+    // rather than to the sink: a real customer's mail must not land there
+    let lastKnown = false;
 
     const resolveShowcase = async (): Promise<boolean> => {
       try {
-        return await isShowcase(args.payload);
+        lastKnown = await isShowcase(args.payload);
+        return lastKnown;
       } catch (err) {
         args.payload.logger.error({
           err,
-          msg: `[email] could not tell whether this is a showcase; sending to the sink`
+          msg: `[email] could not tell whether this is a showcase; using the last answer (${lastKnown})`
         });
-        return true;
+        return lastKnown;
       }
     };
 
@@ -85,6 +89,8 @@ export const withShowcaseSink = (
           to: sink,
           cc: undefined,
           bcc: undefined,
+          // An explicit SMTP envelope would still reach the real addresses
+          envelope: undefined,
           subject: `${SUBJECT_PREFIX} ${message.subject ?? ''}`.trimEnd(),
           headers: addHeader(message.headers, ORIGINAL_TO_HEADER, original)
         });
