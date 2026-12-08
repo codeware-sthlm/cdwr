@@ -146,10 +146,15 @@ export const SessionBody = ({ m, state, now }: BodyProps) => {
   return (
     <>
       <Group title="Hosts">
-        {m.hosts.length && !m.hostSessions.length ? (
+        {state.data.sessions !== null &&
+        m.hosts.length &&
+        !m.hostSessions.length ? (
           <Rule>No live session on any host.</Rule>
         ) : null}
-        {m.hosts.length ? (
+        {state.data.sessions === null ? (
+          // Host metrics can name a host before the sessions are read; it would read as idle
+          <Loading />
+        ) : m.hosts.length ? (
           <Terms>
             {m.hosts.map((x) => (
               <Term key={x.host} name={x.host}>
@@ -164,8 +169,6 @@ export const SessionBody = ({ m, state, now }: BodyProps) => {
               </Term>
             ))}
           </Terms>
-        ) : state.data.sessions === null ? (
-          <Loading />
         ) : (
           <Nothing title="No live session on any host." />
         )}
