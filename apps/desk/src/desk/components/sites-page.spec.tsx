@@ -181,6 +181,16 @@ describe('SitesPage sites table', () => {
     mount(e);
     expect(screen.getByText('No platform data yet')).toBeTruthy();
   });
+
+  it('shows no tab count and no empty message before the first read', () => {
+    const s = desk();
+    s.data.tenants = null;
+    const { container } = mount(s);
+    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(container.querySelectorAll('[data-tab] span')).toHaveLength(0);
+    expect(screen.queryByText('No site is recorded yet')).toBeNull();
+    expect(screen.queryByText('No platform data yet')).toBeNull();
+  });
 });
 
 describe('SitesPage freshness line', () => {
