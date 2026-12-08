@@ -120,7 +120,11 @@ export const AppSidebar = ({
             <SidebarMenuButton
               id="settings"
               tooltip="Settings"
-              onClick={onSettings}
+              onClick={() => {
+                // As for a page: the phone's sheet closes first, or it stays open under Settings
+                flushSync(() => setOpenMobile(false));
+                onSettings();
+              }}
             >
               <Settings />
               <span>Settings</span>
