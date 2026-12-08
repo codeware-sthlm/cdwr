@@ -4,9 +4,11 @@ import {
   getNavigationTree,
   getSignupPolicy,
   getTenantContext,
-  hasMembersContent
+  hasMembersContent,
+  isShowcase
 } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
+import { showcaseFor } from '@codeware/app-cms/feature/seed';
 import { isUser } from '@codeware/app-cms/util/misc';
 import {
   THEME_COOKIE,
@@ -37,6 +39,7 @@ import {
   MEMBER_LOGOUT_SUBMIT_PATH
 } from '../../utils/member-login';
 
+import { DemoBanner } from './demo-banner';
 import { Providers } from './providers';
 
 /**
@@ -154,6 +157,16 @@ export default async function RootLayout({
         {stats && <script defer {...stats.recorder} />}
       </head>
       <body>
+        {isShowcase(runtime.tenantConfig) && runtime.tenantConfig && (
+          <DemoBanner
+            locale={runtime.tenantConfig.locale ?? 'en'}
+            email={
+              showcaseFor(runtime.tenantConfig.tenant.slug ?? '')?.demoUser
+                ?.email ?? null
+            }
+            password={runtime.tenantConfig.tenant.demoPassword ?? null}
+          />
+        )}
         <Providers
           appInfo={getAppInfo(env)}
           brandLabel={runtime.tenantConfig?.brandLabel ?? null}
@@ -213,6 +226,9 @@ export async function generateMetadata(): Promise<Metadata> {
       images: [{ url: DEFAULT_OG_IMAGE_PATH }]
     },
     twitter: { card: 'summary_large_image' },
+    // A demo site is not to be listed. This writes the meta tag only, so
+    // robots.txt must keep the site crawlable for a crawler to see it
+    ...(isShowcase(config) && { robots: { index: false, follow: false } }),
     ...(icon?.source === 'svg' && {
       icons: {
         icon: [
