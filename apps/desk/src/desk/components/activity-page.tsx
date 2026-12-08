@@ -14,11 +14,7 @@ import {
   TableHeader,
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger
-} from '@codeware/shared/ui/shadcn/components/tabs';
+import { Tabs, TabsTrigger } from '@codeware/shared/ui/shadcn/components/tabs';
 import { cn } from '@codeware/shared/util/ui';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
@@ -38,6 +34,7 @@ import { isTicketId } from '../view/ids';
 import { PANE_LIST, PANE_ROW } from './detail-pane';
 import { IdLink, Inline } from './links';
 import { StatusBadge } from './status-badge';
+import { TabPanel, TabStrip } from './tab-panel';
 
 const NO_ACTIVITY =
   'No activity yet. The scheduler publishes it after its next run.';
@@ -337,45 +334,45 @@ export const ActivityPage = ({
       <div
         className={cn(
           PANE_LIST,
-          'gap-3',
           // A pane takes the whole page on a screen too narrow to hold both
           open && 'max-xl:hidden'
         )}
       >
         <Tabs
+          className="gap-3"
           value={tab}
           onValueChange={(v) => {
             const next = ACTIVITY_TABS.find((t) => t === v);
             if (next) onTab(next);
           }}
         >
-          <div className="max-w-full overflow-x-auto">
-            <TabsList>
-              {ACTIVITY_TABS.map((t) => (
-                <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
-                  {ACTIVITY_TAB_TITLE[t]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
+          <TabStrip tab={tab}>
+            {ACTIVITY_TABS.map((t) => (
+              <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+                {ACTIVITY_TAB_TITLE[t]}
+              </TabsTrigger>
+            ))}
+          </TabStrip>
+          <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
+            {tab === 'activity' ? (
+              <ActivityTable
+                m={m}
+                state={state}
+                selected={selected}
+                onFilter={onFilter}
+                onSelect={onSelect}
+              />
+            ) : (
+              <NoticesTable
+                state={state}
+                now={now}
+                selected={selected}
+                onNoticeFilter={onNoticeFilter}
+                onSelect={onSelect}
+              />
+            )}
+          </TabPanel>
         </Tabs>
-        {tab === 'activity' ? (
-          <ActivityTable
-            m={m}
-            state={state}
-            selected={selected}
-            onFilter={onFilter}
-            onSelect={onSelect}
-          />
-        ) : (
-          <NoticesTable
-            state={state}
-            now={now}
-            selected={selected}
-            onNoticeFilter={onNoticeFilter}
-            onSelect={onSelect}
-          />
-        )}
       </div>
       {open ? pane : null}
     </div>

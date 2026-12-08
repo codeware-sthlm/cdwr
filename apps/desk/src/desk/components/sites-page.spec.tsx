@@ -94,6 +94,16 @@ const rowOf = (c: HTMLElement, key: string) =>
   c.querySelector<HTMLElement>(`tr[data-site="${key}"]`);
 
 describe('SitesPage tabs', () => {
+  it('names a tab panel from the selected tab', () => {
+    mount(desk('problems'));
+    const id = screen
+      .getByRole('tab', { selected: true })
+      .getAttribute('aria-controls');
+    expect(document.getElementById(id ?? '')?.getAttribute('role')).toBe(
+      'tabpanel'
+    );
+  });
+
   it('has a tab per view with counts, the current one selected', () => {
     mount(desk('problems'));
     const tabs = screen.getAllByRole('tab');

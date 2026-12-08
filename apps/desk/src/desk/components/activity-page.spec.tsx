@@ -95,6 +95,16 @@ const pick = (label: string, option: string) => {
 };
 
 describe('ActivityPage tabs', () => {
+  it('names a tab panel from the selected tab', () => {
+    mount(desk(), 'notices');
+    const id = screen
+      .getByRole('tab', { selected: true })
+      .getAttribute('aria-controls');
+    expect(document.getElementById(id ?? '')?.getAttribute('role')).toBe(
+      'tabpanel'
+    );
+  });
+
   it('has a tab per view, the current one selected', () => {
     mount(desk(), 'notices');
     const tabs = screen.getAllByRole('tab');
