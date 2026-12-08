@@ -550,8 +550,9 @@ export const salongen = (now: Date = new Date()): SiteDefinition => ({
       // One theme, the salon's own: no selector, and no theme cookie to declare
       themes: [],
       customThemes: [{ lookupSlug: 'salongen' }],
-      defaultTheme: 'salongen',
-      colorScheme: 'light'
+      // The starter's `system` stays: the privacy page tells visitors they
+      // can switch between light and dark, and the theme passes in both
+      defaultTheme: 'salongen'
     },
     footer: {
       enabled: true,

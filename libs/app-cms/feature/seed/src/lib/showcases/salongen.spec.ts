@@ -51,6 +51,10 @@ describe('the salongen showcase', () => {
     expect(general?.defaultTheme).toBe('salongen');
   });
 
+  it('lets visitors switch light and dark, as its privacy page says', () => {
+    expect(definition.siteSettings?.general?.colorScheme).toBe('system');
+  });
+
   it.each(['light', 'dark'] as const)(
     'passes the contrast gate in %s',
     (scheme) => {
