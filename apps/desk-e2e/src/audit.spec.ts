@@ -21,6 +21,9 @@ import {
 // a Tab stop with no visible focus ring, an icon-only button with no name, or an Escape that
 // leaves the pane or sheet open. Minor and moderate axe findings are printed, not failed
 
+/** The most Tab stops one walk takes; the filled harness has about 100 rows */
+const TAB_CAP = 300;
+
 const SIZES = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 }
@@ -123,45 +126,65 @@ const pageProblems = async (page: Page, where: string) => {
   ];
 };
 
-/** The first 15 Tab stops: each one that shows neither a visible outline nor a shadow it lacks unfocused is a problem */
+/** Every Tab stop of the view: each one that shows neither a visible outline nor a shadow it lacks unfocused is a problem */
 const ringProblems = async (page: Page, where: string) => {
   // Every element's shadow before anything has focus, so a shadow it always has is no ring
   await page.evaluate(() => {
     (document.activeElement as HTMLElement)?.blur();
     const w = window as unknown as {
       __auditShadows?: WeakMap<Element, string>;
+      __auditSeen?: WeakSet<Element>;
     };
+    w.__auditSeen = new WeakSet();
     w.__auditShadows = new WeakMap();
     for (const el of document.querySelectorAll('*'))
       w.__auditShadows.set(el, getComputedStyle(el).boxShadow);
   });
   const bare = new Set<string>();
-  for (let i = 0; i < 15; i++) {
+  // Every stop until the sequence comes back to one it has seen; the cap only guards a runaway
+  for (let i = 0; i < TAB_CAP; i++) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return null;
-      const style = getComputedStyle(el);
+      // Past the last stop focus leaves the page; the next Tab comes back to the first
+      if (!el || el === document.body) return { again: false, el: null };
       const w = window as unknown as {
         __auditShadows?: WeakMap<Element, string>;
+        __auditSeen?: WeakSet<Element>;
       };
+      w.__auditSeen ??= new WeakSet();
+      if (w.__auditSeen.has(el)) return { again: true, el: null };
+      w.__auditSeen.add(el);
+      const style = getComputedStyle(el);
       const before = w.__auditShadows?.get(el) ?? 'none';
-      // A transparent colour reads as rgba(…, 0); `outline-hidden` is one
+      // A transparent colour has alpha 0: rgba(r, g, b, 0) or oklch(l c h / 0); `outline-hidden` is one
       const seen = (color: string) =>
-        color !== 'transparent' && !/,\s*0\)$/.test(color);
+        color !== 'transparent' &&
+        !/^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$/.test(color) &&
+        !/\/\s*0(?:\.0+)?\)$/.test(color);
+      // A shadow is a ring when it is new on focus and one of its colours shows; one it can't parse counts as shown
+      const shadowSeen = (shadow: string) => {
+        const colors = shadow.match(/[a-z-]+\([^)]*\)/g) ?? [];
+        return colors.length === 0 || colors.some(seen);
+      };
       const ring =
         (style.outlineStyle !== 'none' &&
           parseFloat(style.outlineWidth) > 0 &&
           seen(style.outlineColor)) ||
-        (style.boxShadow !== 'none' && style.boxShadow !== before);
+        (style.boxShadow !== 'none' &&
+          style.boxShadow !== before &&
+          shadowSeen(style.boxShadow));
       const label =
         el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40);
       return {
-        el: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} ${label ?? ''}`.trim(),
-        ring
+        again: false,
+        el: ring
+          ? null
+          : `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} ${label ?? ''}`.trim()
       };
     });
-    if (stop && !stop.ring) bare.add(stop.el);
+    if (stop.again) break;
+    if (stop.el) bare.add(stop.el);
   }
   return [...bare].map((el) => `${where}: Tab stop with no focus ring ${el}`);
 };
@@ -211,11 +234,11 @@ const load = async (page: Page, path: string) => {
   await page.locator('main').first().waitFor();
 };
 
-/** Everything one view shows as it stands: axe, the page checks and, unless `tab` is false, the Tab walk */
-const viewProblems = async (page: Page, where: string, tab = true) => [
+/** Everything one view shows as it stands: axe, the page checks and the Tab walk */
+const viewProblems = async (page: Page, where: string) => [
   ...(await axeProblems(page, where)),
   ...(await pageProblems(page, where)),
-  ...(tab ? await ringProblems(page, where) : [])
+  ...(await ringProblems(page, where))
 ];
 
 /** The view's first pane, if it has an opener: the same checks with the pane open, then Escape on a fresh open */
@@ -245,7 +268,7 @@ const openSettings = async (page: Page) => {
 for (const [size, viewport] of Object.entries(SIZES)) {
   test.describe(`audit at ${size}, ${viewport.width} wide`, () => {
     test.use({ viewport });
-    // A view is loaded up to three times, each with axe and a walk of 15 Tab stops
+    // A view is loaded up to three times, each with axe and a walk of every Tab stop
     test.describe.configure({ timeout: 120_000 });
 
     for (const view of VIEWS) {
@@ -263,7 +286,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       test(`${view.name}, empty`, async ({ page }) => {
         const where = `${view.name} at ${viewport.width}, empty`;
         await load(page, `/?empty#${view.hash}`);
-        expect(await viewProblems(page, where, false), where).toEqual([]);
+        expect(await viewProblems(page, where), where).toEqual([]);
       });
     }
 
