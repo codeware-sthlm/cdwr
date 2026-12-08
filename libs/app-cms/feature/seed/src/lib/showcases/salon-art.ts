@@ -1,5 +1,5 @@
 /**
- * Drawings for the Salongen showcase, in the theme's own colours.
+ * Drawings for the salon showcase, in the theme's own colours.
  *
  * Stand-ins for photographs: the bundled stock images are vineyards and
  * villages, and new photos are a licence or a paid generation away. Every
@@ -8,7 +8,7 @@
  */
 
 /** The salon's mark: a pair of open scissors */
-export const salongenIconSvg =
+export const salonIconSvg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">' +
   '<g stroke="var(--primary, #c2410c)" stroke-width="3.5" stroke-linecap="round">' +
   '<circle cx="14" cy="36" r="6"/>' +
@@ -19,8 +19,8 @@ export const salongenIconSvg =
   '</svg>';
 
 /** The home page hero: scissors and a comb over a warm sun */
-export const salongenHeroIllustration =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none" role="img" aria-label="En sax och en kam framför en varm sol">' +
+export const salonHeroIllustration =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none" role="img" aria-label="A pair of scissors and a comb in front of a warm sun">' +
   '<circle cx="230" cy="150" r="120" fill="var(--brand-100, #ffedd5)"/>' +
   '<circle cx="230" cy="150" r="84" fill="var(--brand-200, #fed7aa)"/>' +
   '<g transform="rotate(-18 120 160)">' +

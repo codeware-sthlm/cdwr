@@ -161,14 +161,14 @@ export const platform = {
       supportedLocales: ['sv']
     },
     {
-      name: 'Salongen',
+      name: 'Salon',
       // A showcase tenant, stated by hand like `resor`
-      slug: 'salongen',
+      slug: 'salon',
       apiKey: '9d3a6f21-5c4e-4b8a-a7f0-3e1b2c8d4f65',
       description:
         'A local service company with services, news and a contact form',
-      locale: 'sv',
-      supportedLocales: ['sv']
+      locale: 'en',
+      supportedLocales: ['en']
     },
     {
       name: 'Moon',
