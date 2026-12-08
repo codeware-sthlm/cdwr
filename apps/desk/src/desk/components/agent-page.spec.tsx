@@ -45,7 +45,7 @@ const session = (host: string, kind: string, ago: number) =>
     last_seen: new Date(NOW.getTime() - ago * 6e4).toISOString()
   }) as never;
 
-const mount = (s: DeskState, pane = false) => {
+const mount = (s: DeskState, pane = false, frozen = false) => {
   const actions = {
     problem: vi.fn(),
     tab: vi.fn(),
@@ -65,7 +65,14 @@ const mount = (s: DeskState, pane = false) => {
       now={NOW}
       {...on}
       actions={actions}
-      problems={<p data-testid="problems">problems</p>}
+      problems={
+        <>
+          <p data-testid="problems">problems</p>
+          {/* As app.tsx draws it */}
+          {frozen ? <h2 id="frozen-label">FROZEN AT 12:00</h2> : null}
+        </>
+      }
+      frozen={frozen}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
     />
   );
@@ -316,5 +323,30 @@ describe('AgentPage header', () => {
     const { container } = mount(s);
     expect(header(container).querySelector('[data-cmd]')).toBeNull();
     expect(header(container).textContent).not.toContain('read-only');
+  });
+});
+
+describe('AgentPage frozen', () => {
+  it('marks the header and tabs with the dashed rule and the frozen label, at full contrast', () => {
+    const { container } = mount(desk(), false, true);
+    const frozen = [...container.querySelectorAll<HTMLElement>('.frozen')];
+    expect(frozen).toHaveLength(2);
+    expect(frozen[0].contains(header(container))).toBe(true);
+    expect(frozen[1].querySelector('[role="tablist"]')).not.toBeNull();
+    for (const w of frozen) {
+      expect(w.className).toContain('border-dashed');
+      expect(w.className).toContain('border-muted-foreground');
+      expect(w.className).not.toMatch(/opacity/);
+    }
+    expect(
+      screen.getAllByRole('group', { description: 'FROZEN AT 12:00' })
+    ).toEqual(frozen);
+  });
+
+  it('draws none of it while live', () => {
+    const { container } = mount(desk());
+    expect(container.querySelector('.frozen')).toBeNull();
+    expect(container.querySelector('[aria-describedby]')).toBeNull();
+    expect(container.innerHTML).not.toMatch(/opacity-45/);
   });
 });
