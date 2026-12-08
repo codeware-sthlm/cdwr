@@ -26,6 +26,16 @@ const verdictTone = (v: SentryRow['verdict']): StatusTone =>
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
+/**
+ * The columns that give way when the list is narrow, by the list's own width: a phone, or a
+ * pane open beside it. Verdict, Issue, Fails and the links always stay
+ */
+export const HIDE = {
+  release: '@max-5xl:hidden',
+  tenant: '@max-4xl:hidden',
+  todo: '@max-3xl:hidden'
+} as const;
+
 /** One line per ticket: the verdict, where it fails, and the links to the ticket and to Sentry; a click on the line opens its pane, a click on a link does not */
 const Line = ({
   r,
@@ -63,17 +73,24 @@ const Line = ({
       <TableCell className="short-id text-muted-foreground font-mono text-xs font-semibold">
         {r.shortId ?? '–'}
       </TableCell>
-      <TableCell className="tenant text-muted-foreground max-lg:hidden">
+      <TableCell className={`tenant text-muted-foreground ${HIDE.tenant}`}>
         {r.tenant ?? '–'}
       </TableCell>
-      <TableCell className="release text-muted-foreground font-mono text-xs max-lg:hidden">
+      <TableCell
+        className={`release text-muted-foreground font-mono text-xs ${HIDE.release}`}
+      >
         {r.release ?? '–'}
       </TableCell>
-      {/* What fails, from the title without its short id */}
-      <TableCell className="what max-w-0 truncate">
-        {r.shortId ? r.title.slice(r.shortId.length + 1).trim() : r.title}
+      {/* What fails, from the title without its short id; never narrower than a few words */}
+      <TableCell className="what w-full max-w-0">
+        {/* The div holds the minimum: browsers differ on min-width on a table cell */}
+        <div className="min-w-40 truncate">
+          {r.shortId ? r.title.slice(r.shortId.length + 1).trim() : r.title}
+        </div>
       </TableCell>
-      <TableCell className="todo text-muted-foreground text-xs whitespace-normal max-lg:hidden">
+      <TableCell
+        className={`todo text-muted-foreground text-xs whitespace-normal ${HIDE.todo}`}
+      >
         {r.todo}
       </TableCell>
       <TableCell>
@@ -139,10 +156,10 @@ export const SentryPage = ({
               <TableRow>
                 <TableHead>Verdict</TableHead>
                 <TableHead>Issue</TableHead>
-                <TableHead className="max-lg:hidden">Tenant</TableHead>
-                <TableHead className="max-lg:hidden">Release</TableHead>
+                <TableHead className={HIDE.tenant}>Tenant</TableHead>
+                <TableHead className={HIDE.release}>Release</TableHead>
                 <TableHead>Fails</TableHead>
-                <TableHead className="max-lg:hidden">To do</TableHead>
+                <TableHead className={HIDE.todo}>To do</TableHead>
                 <TableHead>Links</TableHead>
               </TableRow>
             </TableHeader>
