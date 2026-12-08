@@ -35,23 +35,30 @@ const privacy: StarterPrivacyFacts = {
   analytics: false
 };
 
-/** A placeholder until the showcase's own site definition lands */
+/**
+ * A placeholder until the showcase's own site definition lands. Named after
+ * the slug, since two stubs of one purpose would otherwise share a name and
+ * the apply could not tell them apart
+ */
 const stub = (
+  slug: string,
   answers: Pick<StarterAnswers, 'purpose' | 'theme' | 'appName' | 'locale'>
-): SiteDefinition =>
-  buildStarterDefinition({
+): SiteDefinition => ({
+  ...buildStarterDefinition({
     ...answers,
     pages: ['about', 'news', 'contact', 'privacy'],
     email: 'showcase@cdwr.io',
     privacy
-  });
+  }),
+  name: `showcase:${slug}`
+});
 
 /** Every showcase tenant. A tenant whose slug is here is a showcase */
 export const SHOWCASES = [
   {
     slug: 'resor',
     domain: 'resor.cdwr.io',
-    definition: stub({
+    definition: stub('resor', {
       purpose: 'business',
       theme: 'archipelago',
       appName: 'Resor',
@@ -63,7 +70,7 @@ export const SHOWCASES = [
   {
     slug: 'salongen',
     domain: 'salongen.cdwr.io',
-    definition: stub({
+    definition: stub('salongen', {
       purpose: 'business',
       theme: 'lingon',
       appName: 'Salongen',
@@ -75,7 +82,7 @@ export const SHOWCASES = [
   {
     slug: 'blogg',
     domain: 'blogg.cdwr.io',
-    definition: stub({
+    definition: stub('blogg', {
       purpose: 'portfolio',
       theme: 'frost',
       appName: 'Blogg',
@@ -87,7 +94,7 @@ export const SHOWCASES = [
   {
     slug: 'samfalligheten',
     domain: 'samfalligheten.cdwr.io',
-    definition: stub({
+    definition: stub('samfalligheten', {
       purpose: 'association',
       theme: 'granite',
       appName: 'Samfälligheten',

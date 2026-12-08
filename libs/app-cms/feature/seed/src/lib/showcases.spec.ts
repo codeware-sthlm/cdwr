@@ -15,6 +15,11 @@ describe('SHOWCASES', () => {
     expect(new Set(domains).size).toBe(domains.length);
   });
 
+  it('names every definition uniquely, so the apply can tell them apart', () => {
+    const names = SHOWCASES.map(({ definition }) => definition.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it('puts every showcase on a cdwr.io subdomain', () => {
     for (const { domain } of SHOWCASES) {
       expect(domain).toMatch(/^[a-z0-9-]+\.cdwr\.io$/);
