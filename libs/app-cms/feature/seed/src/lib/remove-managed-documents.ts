@@ -1,4 +1,8 @@
-import type { ManagedCollectionSlug } from '@codeware/app-cms/util/definitions';
+import {
+  type ManagedCollectionSlug,
+  type TenantCollectionSlug,
+  managedCollectionSlugs
+} from '@codeware/app-cms/util/definitions';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 import type { Payload } from 'payload';
 
@@ -218,3 +222,201 @@ export const droppedReusedDocuments = (
         FRESH_POLICY[document.collection as ManagedCollectionSlug] === 'reuse'
     )
     .map(({ collection, identifier, id }) => ({ collection, identifier, id }));
+
+/** A document a showcase reset removed, or in a dry run would remove. */
+export type VisitorRemoval = {
+  collection: TenantCollectionSlug;
+  /** The slug, filename or title, or `#<id>` for a signup or submission */
+  identifier: string;
+  id: number;
+};
+
+/**
+ * What a showcase reset does with each tenant collection. It replaces the
+ * fresh apply's up-front removal, so everything goes in one pass in one
+ * order. A showcase is a demo anyone may edit, so everything a visitor left
+ * goes, whoever made it.
+ *
+ * - `delete-all` — every document of the tenant. Tours and places are `keep`
+ *   in FRESH_POLICY to protect a customer's bookings; a showcase has none
+ *   worth keeping, so the reset is the one exception.
+ * - `delete-unowned` — every document this definition did not create, named
+ *   or not, so the apply creates the definition's own again instead of
+ *   finding a visitor's under the same name. What it did create goes as
+ *   FRESH_POLICY says: recreated or reused.
+ * - `definition-wins` — one per tenant; the apply writes the definition over
+ *   it.
+ *
+ * Media is `delete-unowned` too, and goes before the apply: the apply finds
+ * media by the stem of its name, so a visitor's `hero-selfie.jpg` left in
+ * place would be taken for the definition's `hero.png`. Its file goes at
+ * once, so a reset that then fails leaves that visitor's row without a file
+ * until the next night. A dry run deletes no media.
+ *
+ * A visitor's edit to a document the definition created and fresh reuses (a
+ * tag's title, an image's alt text) survives: recreating those would upload
+ * every image again every night.
+ *
+ * A `Record` over every tenant collection, so a new one fails the build until
+ * the reset is told what to do with it.
+ */
+export const RESET_POLICY = {
+  'tour-signups': 'delete-all',
+  'form-submissions': 'delete-all',
+  tours: 'delete-all',
+  places: 'delete-all',
+  posts: 'delete-unowned',
+  pages: 'delete-unowned',
+  'reusable-content': 'delete-unowned',
+  forms: 'delete-unowned',
+  'custom-themes': 'delete-unowned',
+  'custom-components': 'delete-unowned',
+  categories: 'delete-unowned',
+  tags: 'delete-unowned',
+  media: 'delete-unowned',
+  navigation: 'definition-wins',
+  'site-settings': 'definition-wins'
+} as const satisfies Record<
+  TenantCollectionSlug,
+  'delete-all' | 'delete-unowned' | 'definition-wins'
+>;
+
+/**
+ * The order a reset deletes in: whatever points at a document goes before
+ * it. Several references are `NOT NULL` with `ON DELETE SET NULL`, which
+ * fails rather than clearing: a submission's form, a signup's tour, a form or
+ * component placed in reusable content. Media last, after everything that
+ * shows it.
+ */
+const RESET_ORDER = [
+  'tour-signups',
+  'form-submissions',
+  'tours',
+  'places',
+  'posts',
+  'pages',
+  'reusable-content',
+  'forms',
+  'custom-themes',
+  'custom-components',
+  'categories',
+  'tags',
+  'media'
+] as const;
+
+/** Every collection the reset deletes from is in the order, and no other. */
+type ResetOrdered = (typeof RESET_ORDER)[number];
+type ResetDeleted = {
+  [K in TenantCollectionSlug]: (typeof RESET_POLICY)[K] extends
+    'delete-all' | 'delete-unowned'
+    ? K
+    : never;
+}[TenantCollectionSlug];
+type ResetSameSet = [ResetDeleted] extends [ResetOrdered]
+  ? [ResetOrdered] extends [ResetDeleted]
+    ? true
+    : 'the reset order names a collection the reset does not delete from'
+  : 'a collection the reset deletes from is missing from its order';
+const resetOrderCoversEveryDeleted: ResetSameSet = true;
+void resetOrderCoversEveryDeleted;
+
+const identifierOf = (
+  collection: TenantCollectionSlug,
+  doc: { id: number | string }
+): string => {
+  const field = (identifierField as Partial<Record<string, string>>)[
+    collection
+  ];
+  // Signups and submissions are a visitor's own data: named by id, never by
+  // an email address or a message
+  const value = field
+    ? (doc as unknown as Record<string, unknown>)[field]
+    : undefined;
+  return typeof value === 'string' ? value : `#${doc.id}`;
+};
+
+const managedByOf = (doc: object): unknown =>
+  'managedBy' in doc ? doc.managedBy : undefined;
+
+/**
+ * Remove what a showcase reset removes, inside the caller's transaction and
+ * before the apply: in place of the fresh apply's up-front removal.
+ *
+ * Within a collection a visitor's documents go first, since one of theirs is
+ * likelier to point at the definition's than the other way round.
+ *
+ * @returns What the definition had created, and what a visitor left
+ */
+export async function removeForReset(
+  payload: Payload,
+  definition: SiteDefinition,
+  tenantId: number,
+  options: {
+    transactionID: string | number | undefined;
+    /** Pages to leave for the caller, such as the landing page being handed over */
+    exceptPages?: ReadonlyArray<number>;
+    /** Delete no media: its file would go outside the transaction */
+    dryRun: boolean;
+  }
+): Promise<{
+  removed: Array<RemovedDocument>;
+  visitorRemoved: Array<VisitorRemoval>;
+}> {
+  const { transactionID, exceptPages = [], dryRun } = options;
+  const removed: Array<RemovedDocument> = [];
+  const visitorRemoved: Array<VisitorRemoval> = [];
+
+  for (const collection of RESET_ORDER) {
+    const { docs } = await payload.find({
+      collection,
+      where: { tenant: { equals: tenantId } },
+      limit: 0,
+      depth: 0,
+      pagination: false,
+      req: { transactionID }
+    });
+
+    const owned = (doc: object) =>
+      managedByOf(doc) === definition.name &&
+      (managedCollectionSlugs as ReadonlyArray<string>).includes(collection);
+    const ordered = [
+      ...docs.filter((doc) => !owned(doc)),
+      ...docs.filter((doc) => owned(doc))
+    ];
+
+    for (const doc of ordered) {
+      if (collection === 'pages' && exceptPages.includes(doc.id as number)) {
+        continue;
+      }
+      const isOwned = owned(doc);
+      // What the definition created and reuses stays; FRESH_POLICY decides
+      if (
+        isOwned &&
+        RESET_POLICY[collection] === 'delete-unowned' &&
+        FRESH_POLICY[collection as ManagedCollectionSlug] !== 'recreate'
+      ) {
+        continue;
+      }
+
+      const entry = {
+        collection,
+        identifier: identifierOf(collection, doc),
+        id: doc.id as number
+      };
+      if (!(collection === 'media' && dryRun)) {
+        await payload.delete({
+          collection,
+          id: doc.id,
+          req: { transactionID }
+        });
+      }
+      if (isOwned) {
+        removed.push(entry as RemovedDocument);
+      } else {
+        visitorRemoved.push(entry);
+      }
+    }
+  }
+
+  return { removed, visitorRemoved };
+}

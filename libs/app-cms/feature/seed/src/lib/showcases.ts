@@ -1,3 +1,4 @@
+import type { ShowcaseSlug as ReservedSlug } from '@codeware/shared/util/pure';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 
 import { blog } from './showcases/blog';
@@ -17,8 +18,8 @@ import type {
  * set and rotated by the platform.
  */
 export type Showcase = {
-  /** The tenant slug and the deployment name */
-  slug: string;
+  /** The tenant slug and the deployment name, reserved in `SHOWCASE_SLUGS` */
+  slug: ReservedSlug;
   domain: string;
   definition: SiteDefinition;
   /** `null`: the site has no demo login */
@@ -41,20 +42,26 @@ const privacy: StarterPrivacyFacts = {
 /**
  * A placeholder until the showcase's own site definition lands. Named after
  * the slug, since two stubs of one purpose would otherwise share a name and
- * the apply could not tell them apart
+ * the apply could not tell them apart. Published: the starter drafts for an
+ * editor to finish, and a showcase has none, so its site answered 404
  */
 const stub = (
   slug: string,
   answers: Pick<StarterAnswers, 'purpose' | 'theme' | 'appName' | 'locale'>
-): SiteDefinition => ({
-  ...buildStarterDefinition({
+): SiteDefinition => {
+  const starter = buildStarterDefinition({
     ...answers,
     pages: ['about', 'news', 'contact', 'privacy'],
     email: 'showcase@cdwr.io',
     privacy
-  }),
-  name: `showcase:${slug}`
-});
+  });
+  return {
+    ...starter,
+    name: `showcase:${slug}`,
+    pages: starter.pages.map((page) => ({ ...page, draft: false })),
+    posts: starter.posts?.map((post) => ({ ...post, draft: false }))
+  };
+};
 
 /** Every showcase tenant. A tenant whose slug is here is a showcase */
 export const SHOWCASES = [
@@ -103,6 +110,13 @@ export const SHOWCASES = [
 ] as const satisfies ReadonlyArray<Showcase>;
 
 export type ShowcaseSlug = (typeof SHOWCASES)[number]['slug'];
+
+/** Every reserved slug has an entry here: a slug reserved without one would never be reset */
+type Covered = [ReservedSlug] extends [ShowcaseSlug]
+  ? true
+  : 'a slug in SHOWCASE_SLUGS has no registry entry';
+const everyReservedSlugIsAShowcase: Covered = true;
+void everyReservedSlugIsAShowcase;
 
 /** The registry entry for a tenant slug, if the tenant is a showcase */
 export const showcaseFor = (slug: string): Showcase | undefined =>

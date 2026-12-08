@@ -44,8 +44,10 @@ import { ensureTour } from './local-api/ensure-tour';
 import {
   FRESH_POLICY,
   type RemovedDocument,
+  type VisitorRemoval,
   droppedReusedDocuments,
   refuseFormsWithSubmissions,
+  removeForReset,
   removeRecreatedDocuments
 } from './remove-managed-documents';
 import {
@@ -100,6 +102,14 @@ export type ApplyReport = {
   extra: Array<ExtraDocument>;
   /** Whether this run removed the definition's documents before applying */
   fresh: boolean;
+  /** Whether this run was a showcase reset, which implies `fresh` */
+  reset: boolean;
+  /**
+   * What a reset removed that a visitor left: everything the definition did
+   * not create. Apart from `removed`, which holds only what the definition
+   * did. Empty unless `reset`.
+   */
+  visitorRemoved: Array<VisitorRemoval>;
   /**
    * What a fresh run removed first. Every entry was created by this
    * definition; nothing without its `managedBy` is ever here. Empty unless
@@ -156,6 +166,15 @@ export type ApplyOptions = {
    * would lose their form. Set where submissions are real visitor data.
    */
   protectFormSubmissions?: boolean;
+  /**
+   * Put a showcase back to its definition: a fresh apply that also removes
+   * everything a visitor left, whoever made it (`RESET_POLICY`).
+   *
+   * Refused before anything is read inside a transaction unless the tenant is
+   * a showcase in the registry, flagged as one, and this is the registry's
+   * definition for it, which names its landing page. Implies `fresh`.
+   */
+  reset?: boolean;
 };
 
 /**
@@ -291,9 +310,11 @@ export async function applySiteDefinition(
     dryRun = true,
     locale,
     mediaBaseUrl,
-    fresh = false,
-    protectFormSubmissions = false
+    fresh: freshOption = false,
+    protectFormSubmissions = false,
+    reset = false
   } = options;
+  const fresh = freshOption || reset;
 
   const parsed = SiteDefinitionSchema.safeParse(definition);
   if (!parsed.success) {
@@ -308,6 +329,10 @@ export async function applySiteDefinition(
   }
 
   const tenant = await findTenant(payload, tenantSlug);
+
+  if (reset) {
+    refuseUnlessShowcase(tenant, tenantSlug, definition);
+  }
 
   const outcomes: Array<ApplyOutcome> = [];
   const unresolved: Array<UnresolvedReference> = [];
@@ -436,6 +461,7 @@ export async function applySiteDefinition(
   // Media the definition dropped. Deleting media deletes its file outside the
   // transaction, so this waits until the transaction has committed
   let droppedMedia: Array<RemovedDocument> = [];
+  const visitorRemoved: Array<VisitorRemoval> = [];
 
   try {
     // Before anything is ensured, so what follows creates the definition's
@@ -447,7 +473,10 @@ export async function applySiteDefinition(
           transactionID
         });
       }
-      handover = await setAsideLandingPage(payload, definition, tenant.id, ctx);
+      handover = await setAsideLandingPage(payload, definition, tenant.id, {
+        ...ctx,
+        reset
+      });
       // Read before anything changes: what this definition created and no
       // longer names, in the collections it reuses rather than recreates
       const dropped = droppedReusedDocuments(
@@ -456,12 +485,24 @@ export async function applySiteDefinition(
         })
       );
 
-      removed.push(
-        ...(await removeRecreatedDocuments(payload, definition, tenant.id, {
+      // A reset removes in one pass and one order, whoever made a document:
+      // removing the definition's first fails on what a visitor's points at
+      if (reset) {
+        const cleared = await removeForReset(payload, definition, tenant.id, {
           transactionID,
-          exceptPages: handover ? [handover.id] : []
-        }))
-      );
+          exceptPages: handover ? [handover.id] : [],
+          dryRun
+        });
+        removed.push(...cleared.removed);
+        visitorRemoved.push(...cleared.visitorRemoved);
+      } else {
+        removed.push(
+          ...(await removeRecreatedDocuments(payload, definition, tenant.id, {
+            transactionID,
+            exceptPages: handover ? [handover.id] : []
+          }))
+        );
+      }
 
       // Only media holds a file, so the rest go inside the transaction
       for (const document of dropped.filter((d) => d.collection !== 'media')) {
@@ -1017,7 +1058,7 @@ export async function applySiteDefinition(
         id: handover.id,
         req: { transactionID }
       });
-      removed.push({
+      (handover.owned ? removed : visitorRemoved).push({
         collection: 'pages',
         identifier: handover.slug,
         id: handover.id
@@ -1051,22 +1092,28 @@ export async function applySiteDefinition(
     // Only now: the rows are committed, so a file removed here can never be
     // the file of a row a rollback brings back. A dry run removes nothing and
     // reports what it would remove
-    for (const media of droppedMedia) {
-      if (!keep) {
-        removed.push(media);
-        continue;
+    const removeMedia = async <T extends { id: number; identifier: string }>(
+      media: ReadonlyArray<T>,
+      into: Array<T>
+    ) => {
+      for (const file of media) {
+        if (!keep) {
+          into.push(file);
+          continue;
+        }
+        try {
+          await payload.delete({ collection: 'media', id: file.id });
+          into.push(file);
+        } catch (error) {
+          // The apply itself has committed; a file that would not go is left
+          // and said so, rather than failing a write that already happened
+          payload.logger.warn(
+            `Fresh apply left media '${file.identifier}' in place: ${String(error)}`
+          );
+        }
       }
-      try {
-        await payload.delete({ collection: 'media', id: media.id });
-        removed.push(media);
-      } catch (error) {
-        // The apply itself has committed; a file that would not go is left
-        // and said so, rather than failing a write that already happened
-        payload.logger.warn(
-          `Fresh apply left media '${media.identifier}' in place: ${String(error)}`
-        );
-      }
-    }
+    };
+    await removeMedia(droppedMedia, removed);
 
     return {
       tenant: { slug: tenantSlug, id: tenant.id },
@@ -1075,7 +1122,9 @@ export async function applySiteDefinition(
       unresolved,
       extra,
       fresh,
+      reset,
       removed,
+      visitorRemoved,
       showcase,
       // Only the collections an apply owns: navigation and site settings are
       // one per tenant, always found, and never removed
@@ -1100,12 +1149,46 @@ export async function applySiteDefinition(
 }
 
 /**
- * Makes the tenant's `showcase` flag match the registry: on for a slug it
- * lists, off for any other. Written only when it differs.
+ * Refuse a reset of anything but a showcase, before a transaction starts.
  *
- * The definition is loaded from a file, so a showcase is checked against the
- * registry's by name rather than identity; a different one is warned about, not
- * refused, since applying another definition to a showcase can be deliberate.
+ * The flag alone is not enough, nor the slug alone: a self-serve workspace
+ * can carry a registry slug, and a reset deletes everything its definition
+ * did not create. All three must agree, and the definition must name its
+ * landing page, which the reset hands over to.
+ *
+ * @throws When the tenant is not a showcase this definition belongs to
+ */
+function refuseUnlessShowcase(
+  tenant: Pick<Tenant, 'showcase'>,
+  tenantSlug: string,
+  definition: SiteDefinition
+): void {
+  const entry = showcaseFor(tenantSlug);
+  const why = !entry
+    ? `'${tenantSlug}' is not in the showcase registry`
+    : !tenant.showcase
+      ? `'${tenantSlug}' is not flagged as a showcase`
+      : entry.definition.name !== definition.name
+        ? `'${definition.name}' is not the registry's definition for '${tenantSlug}' ('${entry.definition.name}')`
+        : !definition.siteSettings?.general?.landingPage
+          ? `'${definition.name}' names no landing page to hand over to`
+          : null;
+
+  if (why) {
+    throw new Error(`Refusing to reset: ${why}. Nothing was read or written.`);
+  }
+}
+
+/**
+ * Makes the tenant's `showcase` flag match the registry: on for a slug it
+ * lists when this is the registry's definition for it, off otherwise. Written
+ * only when it differs.
+ *
+ * The definition is loaded from a file, so it is checked against the
+ * registry's by name rather than identity. Another definition is warned
+ * about, not refused, since it can be deliberate, and it leaves the flag off:
+ * a self-serve workspace that took a registry slug before its showcase was
+ * provisioned must never be reset at night.
  */
 async function syncShowcaseFlag(
   payload: Payload,
@@ -1115,12 +1198,12 @@ async function syncShowcaseFlag(
   transactionID: string | number
 ): Promise<ApplyReport['showcase']> {
   const entry = showcaseFor(tenantSlug);
-  const wanted = Boolean(entry);
+  const wanted = entry?.definition.name === definition.name;
   const warnings: Array<string> = [];
 
-  if (entry && entry.definition.name !== definition.name) {
+  if (entry && !wanted) {
     warnings.push(
-      `'${tenantSlug}' is a showcase, and its definition is '${entry.definition.name}', but '${definition.name}' was applied. The nightly reset would put it back.`
+      `'${tenantSlug}' is a showcase slug, and its definition is '${entry.definition.name}', but '${definition.name}' was applied. The tenant is not flagged as a showcase, so the nightly reset leaves it alone.`
     );
   }
 
@@ -1147,6 +1230,8 @@ type LandingHandover = {
   slug: string;
   /** Whether a new landing page takes over, so the old one is removed at the end */
   replaced: boolean;
+  /** Whether this definition created it; a reset also hands over a visitor's */
+  owned: boolean;
 };
 
 /**
@@ -1160,7 +1245,8 @@ type LandingHandover = {
  * names none, there is nothing to hand over to, so the page is simply kept.
  *
  * Only a page this definition created is touched; any other landing page is
- * not the apply's to remove.
+ * not the apply's to remove. A reset is the exception: a visitor's landing
+ * page goes too, and its definition always names one to hand over to.
  */
 async function setAsideLandingPage(
   payload: Payload,
@@ -1168,8 +1254,13 @@ async function setAsideLandingPage(
   tenantId: number,
   {
     locale,
-    transactionID
-  }: { locale: TypedLocale; transactionID: string | number | undefined }
+    transactionID,
+    reset
+  }: {
+    locale: TypedLocale;
+    transactionID: string | number | undefined;
+    reset: boolean;
+  }
 ): Promise<LandingHandover | undefined> {
   const { docs } = await payload.find({
     collection: 'site-settings',
@@ -1190,7 +1281,11 @@ async function setAsideLandingPage(
     disableErrors: true,
     req: { transactionID }
   });
-  if (!page || page.managedBy !== definition.name) {
+  if (!page) {
+    return undefined;
+  }
+  const owned = page.managedBy === definition.name;
+  if (!owned && !reset) {
     return undefined;
   }
 
@@ -1208,7 +1303,7 @@ async function setAsideLandingPage(
     });
   }
 
-  return { id: page.id, slug: page.slug as string, replaced };
+  return { id: page.id, slug: page.slug as string, replaced, owned };
 }
 
 /** The tenant a definition is applied to. It is never created here. */

@@ -207,6 +207,16 @@ describe('isSiteTaken', () => {
     expect(payload.find).not.toHaveBeenCalled();
   });
 
+  it('says address for a showcase slug without asking the database', async () => {
+    const payload = payloadWith(0, []);
+
+    expect(
+      await isSiteTaken(payload, { name: 'Resor', deployment: 'resor' })
+    ).toBe('address');
+    expect(payload.count).not.toHaveBeenCalled();
+    expect(payload.find).not.toHaveBeenCalled();
+  });
+
   it('says name for the same name in any case and with spaces around it', async () => {
     expect(
       await isSiteTaken(payloadWith(0, ['  ADA engines ']), {

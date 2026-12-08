@@ -112,7 +112,10 @@ vi.mock('./local-api/ensure-site-setting', () => ({
 }));
 vi.mock('./local-api/ensure-tag', () => ({ ensureTag: mocks.ensureTag }));
 vi.mock('./local-api/ensure-tour', () => ({ ensureTour: mocks.ensureTour }));
-vi.mock('./find-extra-documents', () => ({
+vi.mock('./find-extra-documents', async () => ({
+  ...(await vi.importActual<typeof import('./find-extra-documents')>(
+    './find-extra-documents'
+  )),
   findExtraDocuments: mocks.findExtraDocuments
 }));
 vi.mock('./resolve-rich-text', () => ({
@@ -938,6 +941,273 @@ describe('applySiteDefinition', () => {
     });
   });
 
+  describe('showcase reset', () => {
+    const landing = {
+      siteSettings: { general: { landingPage: { lookupSlug: 'home' } } }
+    };
+    const showcaseDefinition = (overrides: Record<string, unknown> = {}) =>
+      definitionWith({ name: 'resor-site', ...landing, ...overrides });
+
+    const reset = (
+      definition: SiteDefinition = showcaseDefinition(),
+      options: Partial<Parameters<typeof applySiteDefinition>[2]> = {}
+    ) => apply(definition, { tenantSlug: 'resor', reset: true, ...options });
+
+    beforeEach(() => {
+      world.found['tenants'] = [{ id: 1, showcase: true }];
+    });
+
+    describe('refusals', () => {
+      const refused = async (
+        definition: SiteDefinition,
+        tenantSlug: string,
+        reason: string
+      ) => {
+        const begin = vi.spyOn(payload.db, 'beginTransaction');
+
+        await expect(
+          apply(definition, { tenantSlug, reset: true, dryRun: false })
+        ).rejects.toThrow(reason);
+
+        expect(log).toEqual([]);
+        expect(begin).not.toHaveBeenCalled();
+        begin.mockRestore();
+      };
+
+      it('refuses a slug that is not in the registry', async () => {
+        await refused(
+          showcaseDefinition(),
+          'moon',
+          'not in the showcase registry'
+        );
+      });
+
+      it('refuses a tenant that is not flagged as a showcase', async () => {
+        world.found['tenants'] = [{ id: 1 }];
+
+        await refused(
+          showcaseDefinition(),
+          'resor',
+          'not flagged as a showcase'
+        );
+      });
+
+      it('refuses a definition that is not the registry one', async () => {
+        await refused(
+          showcaseDefinition({ name: 'something-else' }),
+          'resor',
+          "not the registry's definition"
+        );
+      });
+
+      it('refuses a definition that names no landing page', async () => {
+        await refused(
+          definitionWith({ name: 'resor-site' }),
+          'resor',
+          'names no landing page'
+        );
+      });
+    });
+
+    it('applies fresh and reports a reset', async () => {
+      const report = await reset();
+
+      expect(report.fresh).toBe(true);
+      expect(report.reset).toBe(true);
+    });
+
+    it('removes in its own pass, not through the fresh removal', async () => {
+      await reset();
+
+      expect(mocks.removeRecreatedDocuments).not.toHaveBeenCalled();
+    });
+
+    it('still removes through the fresh removal without a reset', async () => {
+      await apply(showcaseDefinition(), { tenantSlug: 'resor', fresh: true });
+
+      expect(mocks.removeRecreatedDocuments).toHaveBeenCalledTimes(1);
+    });
+
+    describe('one pass', () => {
+      beforeEach(() => {
+        world.found['tour-signups'] = [{ id: 11, email: 'a@example.com' }];
+        world.found['form-submissions'] = [{ id: 12 }];
+        world.found['tours'] = [
+          { id: 13, slug: 'fjord', managedBy: 'resor-site' },
+          { id: 20, slug: 'visitor-tour', managedBy: null }
+        ];
+        world.found['places'] = [{ id: 14, name: 'Bergen' }];
+        world.found['pages'] = [
+          { id: 15, slug: 'owned-page', managedBy: 'resor-site' },
+          { id: 16, slug: 'visitor-page', managedBy: null },
+          { id: 17, slug: 'foreign-page', managedBy: 'other' }
+        ];
+        world.found['forms'] = [
+          { id: 21, title: 'owned-form', managedBy: 'resor-site' },
+          { id: 22, title: 'visitor-form', managedBy: null }
+        ];
+        world.found['tags'] = [
+          { id: 18, slug: 'kept-tag', managedBy: 'resor-site' },
+          { id: 19, slug: 'visitor-tag', managedBy: null }
+        ];
+      });
+
+      it('deletes in the reset order, a visitor first within a collection, all before the apply', async () => {
+        await reset();
+
+        const deletes = steps().filter((step) => step.startsWith('delete:'));
+        expect(deletes).toEqual([
+          'delete:tour-signups:11',
+          'delete:form-submissions:12',
+          'delete:tours:20',
+          'delete:tours:13',
+          'delete:places:14',
+          'delete:pages:16',
+          'delete:pages:17',
+          'delete:pages:15',
+          'delete:forms:22',
+          'delete:forms:21',
+          'delete:tags:19'
+        ]);
+        expect(writes('delete').every((entry) => entry.inTransaction)).toBe(
+          true
+        );
+
+        const order = steps();
+        const firstEnsure = order.findIndex((step) =>
+          step.startsWith('ensure:')
+        );
+        expect(order.lastIndexOf('delete:tags:19')).toBeLessThan(firstEnsure);
+      });
+
+      it('deletes a submission before any form, owned or not', async () => {
+        await reset();
+
+        const order = steps();
+        const submission = order.indexOf('delete:form-submissions:12');
+        expect(submission).toBeGreaterThan(-1);
+        expect(submission).toBeLessThan(order.indexOf('delete:forms:22'));
+        expect(submission).toBeLessThan(order.indexOf('delete:forms:21'));
+      });
+
+      it('deletes what the definition recreates, and keeps what it reuses', async () => {
+        await reset();
+
+        expect(writes('delete', 'pages').map((entry) => entry.id)).toContain(
+          15
+        );
+        expect(writes('delete', 'tags').map((entry) => entry.id)).toEqual([19]);
+      });
+
+      it('reports the definition own as removed and the rest as visitor removed', async () => {
+        const report = await reset();
+
+        expect(report.removed).toEqual([
+          { collection: 'tours', identifier: 'fjord', id: 13 },
+          { collection: 'pages', identifier: 'owned-page', id: 15 },
+          { collection: 'forms', identifier: 'owned-form', id: 21 }
+        ]);
+        expect(report.visitorRemoved).toEqual([
+          { collection: 'tour-signups', identifier: '#11', id: 11 },
+          { collection: 'form-submissions', identifier: '#12', id: 12 },
+          { collection: 'tours', identifier: 'visitor-tour', id: 20 },
+          { collection: 'places', identifier: 'Bergen', id: 14 },
+          { collection: 'pages', identifier: 'visitor-page', id: 16 },
+          { collection: 'pages', identifier: 'foreign-page', id: 17 },
+          { collection: 'forms', identifier: 'visitor-form', id: 22 },
+          { collection: 'tags', identifier: 'visitor-tag', id: 19 }
+        ]);
+      });
+    });
+
+    describe('visitor landing page', () => {
+      beforeEach(() => {
+        world.found['site-settings'] = [
+          { id: 9, general: { landingPage: 50 } }
+        ];
+        world.pages[50] = { id: 50, slug: 'my-home', managedBy: null };
+        world.found['pages'] = [world.pages[50]];
+      });
+
+      it('renames it, then deletes it once the settings point at the new one', async () => {
+        const report = await reset();
+
+        expect(writes('update', 'pages')).toMatchObject([
+          { id: 50, data: { slug: 'my-home--replaced-by-fresh-apply' } }
+        ]);
+        expect(writes('delete', 'pages')).toHaveLength(1);
+
+        const order = steps();
+        expect(order.indexOf('update:pages:50')).toBeLessThan(
+          order.findIndex((step) => step.startsWith('ensure:'))
+        );
+        expect(order.indexOf('ensure:ensureSiteSetting')).toBeLessThan(
+          order.indexOf('delete:pages:50')
+        );
+
+        expect(report.visitorRemoved).toEqual([
+          { collection: 'pages', identifier: 'my-home', id: 50 }
+        ]);
+        expect(report.removed).toEqual([]);
+      });
+    });
+
+    describe('media', () => {
+      beforeEach(() => {
+        world.found['media'] = [
+          { id: 77, filename: 'cat.png', managedBy: null },
+          { id: 78, filename: 'dog.png', managedBy: 'resor-site' }
+        ];
+      });
+
+      it('deletes a visitor one inside the transaction, before the apply', async () => {
+        const report = await reset(showcaseDefinition(), { dryRun: false });
+
+        expect(writes('delete', 'media')).toEqual([
+          { op: 'delete', target: 'media', id: 77, inTransaction: true }
+        ]);
+        const order = steps();
+        expect(order.indexOf('delete:media:77')).toBeLessThan(
+          order.findIndex((step) => step.startsWith('ensure:'))
+        );
+        expect(order.indexOf('delete:media:77')).toBeLessThan(
+          order.indexOf('commit')
+        );
+        expect(report.visitorRemoved).toEqual([
+          { collection: 'media', identifier: 'cat.png', id: 77 }
+        ]);
+      });
+
+      it('keeps the definition own', async () => {
+        const report = await reset(showcaseDefinition(), { dryRun: false });
+
+        expect(
+          writes('delete', 'media').map((entry) => entry.id)
+        ).not.toContain(78);
+        expect(report.removed).toEqual([]);
+      });
+
+      it('reports a visitor one but deletes nothing in a dry run', async () => {
+        const report = await reset();
+
+        expect(writes('delete', 'media')).toHaveLength(0);
+        expect(report.visitorRemoved).toEqual([
+          { collection: 'media', identifier: 'cat.png', id: 77 }
+        ]);
+      });
+    });
+
+    it('reports no reset and no visitor removals without the option', async () => {
+      world.found['tours'] = [{ id: 13, slug: 'fjord' }];
+
+      const report = await apply(showcaseDefinition(), { tenantSlug: 'resor' });
+
+      expect(report.reset).toBe(false);
+      expect(report.visitorRemoved).toEqual([]);
+      expect(writes('delete', 'tours')).toHaveLength(0);
+    });
+  });
+
   describe('showcase flag', () => {
     const registered = showcaseFor('resor');
 
@@ -996,16 +1266,29 @@ describe('applySiteDefinition', () => {
       expect(writes('update', 'tenants')).toHaveLength(0);
     });
 
-    it('warns when a showcase gets a definition of another name', async () => {
+    it('warns when a showcase gets a definition of another name, and leaves the flag off', async () => {
       const report = await apply(definitionWith({ name: 'something-else' }), {
         tenantSlug: 'resor'
       });
 
+      expect(report.showcase.change).toBe('unchanged');
+      expect(writes('update', 'tenants')).toHaveLength(0);
       expect(report.showcase.warnings).toHaveLength(1);
       expect(report.showcase.warnings[0]).toContain('something-else');
       expect(report.showcase.warnings[0]).toContain(
         registered?.definition.name
       );
+    });
+
+    it('clears the flag on a showcase that gets a definition of another name', async () => {
+      world.found['tenants'] = [{ id: 1, showcase: true }];
+
+      const report = await apply(definitionWith({ name: 'something-else' }), {
+        tenantSlug: 'resor'
+      });
+
+      expect(report.showcase.change).toBe('cleared');
+      expect(writes('update', 'tenants')[0].data).toEqual({ showcase: false });
     });
   });
 });

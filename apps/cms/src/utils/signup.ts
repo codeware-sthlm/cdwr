@@ -6,6 +6,7 @@ import {
 import type { HumanCheckFields } from '@codeware/shared/util/human-check';
 import {
   deploymentNameIssue,
+  isShowcaseSlug,
   toDeploymentName
 } from '@codeware/shared/util/pure';
 import {
@@ -83,14 +84,20 @@ const sameName = (a: string, b: string): boolean =>
 /**
  * Why a site name cannot be used, if it cannot: `address` when a workspace
  * already answers to the derived deployment, by its deployment or its slug,
- * `name` when one carries the same name, ignoring case and surrounding
- * spaces. Pass `req` to read inside a transaction.
+ * or it is a showcase's, `name` when one carries the same name, ignoring case
+ * and surrounding spaces. Pass `req` to read inside a transaction.
  */
 export async function isSiteTaken(
   payload: BasePayload,
   { name, deployment }: { name: string; deployment: string },
   req?: Partial<PayloadRequest>
 ): Promise<'name' | 'address' | null> {
+  // Reserved before the showcase is provisioned: a showcase is reset every
+  // night, so a workspace must never answer to its slug
+  if (isShowcaseSlug(deployment)) {
+    return 'address';
+  }
+
   const options = { overrideAccess: true, ...(req ? { req } : {}) };
 
   const { totalDocs } = await payload.count({
