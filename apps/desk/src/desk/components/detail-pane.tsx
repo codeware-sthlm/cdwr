@@ -11,8 +11,10 @@ type Props = {
   /** The line of ids and badges above the title */
   header: ReactNode;
   title: string;
-  /** The row of buttons under the title */
-  actions: ReactNode;
+  /** The ⋯ menu, at the end of the header line */
+  menu?: ReactNode;
+  /** The row of buttons under the title; none draws no row */
+  actions?: ReactNode;
   /** Clears what the pane shows: the close button on a wide screen, the back button on a narrow one */
   onClose: () => void;
   /** The pane's sections, as cards */
@@ -64,6 +66,7 @@ export const DetailPane = ({
   label,
   header,
   title,
+  menu,
   actions,
   onClose,
   children
@@ -88,6 +91,7 @@ export const DetailPane = ({
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {header}
         </div>
+        {menu}
         <Button
           type="button"
           variant="ghost"
@@ -107,7 +111,9 @@ export const DetailPane = ({
       >
         {title}
       </h2>
-      <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      {actions ? (
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      ) : null}
     </div>
     {children}
   </aside>

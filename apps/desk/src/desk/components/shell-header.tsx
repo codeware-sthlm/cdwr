@@ -50,6 +50,9 @@ type Props = {
   onPause: (kind: 'pause' | 'resume') => void;
 };
 
+/** The last crumb, a run's label, a ticket or a site key: one line, cut short on a phone */
+const LAST = 'min-w-0 truncate font-mono';
+
 /** The header: the sidebar trigger, where you are, the search, Refresh and Pause queue */
 export const ShellHeader = ({
   m,
@@ -109,8 +112,11 @@ export const ShellHeader = ({
                 {agent.id ? (
                   <>
                     <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                      <BreadcrumbPage className="font-mono">
+                    <BreadcrumbItem className="min-w-0">
+                      <BreadcrumbPage
+                        className={LAST}
+                        title={agent.label ?? agent.id}
+                      >
                         {agent.label ?? agent.id}
                       </BreadcrumbPage>
                     </BreadcrumbItem>
@@ -151,8 +157,8 @@ export const ShellHeader = ({
                 {queue.ticket ? (
                   <>
                     <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                      <BreadcrumbPage className="font-mono">
+                    <BreadcrumbItem className="min-w-0">
+                      <BreadcrumbPage className={LAST} title={queue.ticket}>
                         {queue.ticket}
                       </BreadcrumbPage>
                     </BreadcrumbItem>
@@ -193,8 +199,8 @@ export const ShellHeader = ({
                 {sites.key ? (
                   <>
                     <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                      <BreadcrumbPage className="font-mono">
+                    <BreadcrumbItem className="min-w-0">
+                      <BreadcrumbPage className={LAST} title={sites.key}>
                         {sites.key}
                       </BreadcrumbPage>
                     </BreadcrumbItem>

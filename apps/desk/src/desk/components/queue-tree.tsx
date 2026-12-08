@@ -260,12 +260,11 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
   );
 };
 
-/** The filters: independent toggles drawn as one group */
+/** The filters: independent toggles drawn as one group, as tall as the Queue page's other filters */
 const Filters = ({ filter, onFilter }: Pick<Props, 'filter' | 'onFilter'>) => (
   <ToggleGroup
     type="multiple"
     variant="outline"
-    size="sm"
     spacing={0}
     aria-label="Filter"
     value={TOGGLES.filter(([key]) => filter[key]).map(([key]) => key)}
