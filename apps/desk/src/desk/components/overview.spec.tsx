@@ -345,18 +345,21 @@ describe('Overview Needs you', () => {
 
   it('gives every row with more actions a ⋯ menu beside its one button', () => {
     const { container } = mount();
-    const all = rows(container);
+    // The snoozed fold's rows have only Wake, and no menu slot
+    const all = rows(container).filter((r) => !r.dataset.snoozed);
     expect(all.length).toBeGreaterThan(0);
     for (const row of all) {
-      expect(row.querySelectorAll('[data-more]').length).toBeLessThanOrEqual(1);
       expect(row.querySelectorAll('[data-press]')).toHaveLength(1);
+      expect(
+        row.querySelectorAll('[data-more], [data-menu-slot]')
+      ).toHaveLength(1);
     }
     expect(
       all.filter((r) => r.querySelector('[data-more]')).length
     ).toBeGreaterThan(0);
   });
 
-  it('draws no ⋯ for a row with nothing behind it', () => {
+  it('draws no ⋯ for a row with nothing behind it, and keeps its slot empty', () => {
     const s = filled();
     const m = model(s, NOW);
     const [first] = needsRows(m, new Map(), NOW);
@@ -372,6 +375,9 @@ describe('Overview Needs you', () => {
     const row = container.querySelector('[data-kind="gap"]') as HTMLElement;
     expect(row.querySelector('[data-more]')).toBeNull();
     expect(row.querySelectorAll('[data-press]')).toHaveLength(1);
+    const slot = row.querySelector('[data-menu-slot]');
+    expect(slot?.getAttribute('aria-hidden')).toBe('true');
+    expect(slot?.className).toContain('size-7');
   });
 
   it('shows the note of a refused snooze under the row', () => {
