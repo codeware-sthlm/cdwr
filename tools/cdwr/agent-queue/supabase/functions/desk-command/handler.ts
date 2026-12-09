@@ -24,7 +24,8 @@ export const KINDS = [
   'guard-decline',
   'gap-dismiss',
   'gap-restore',
-  'seen'
+  'seen',
+  'triage'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -72,6 +73,8 @@ const GAP = /^COD-[0-9]{1,9}:[a-z0-9-]{1,60}$/;
 const TENANT = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CMS_APP = /^cdwr-cms-[a-z0-9][a-z0-9-]{0,59}$/;
 const SHA = /^[0-9a-f]{7,40}$/;
+/** A Sentry short id, as run.sh's triage_gate reads one */
+const SHORT_ID = /^[A-Z][A-Z0-9-]{0,63}$/;
 const NOTE_MAX = 200;
 const ISO_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -112,7 +115,8 @@ export type Command = {
    * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
    * `level` for guard; `id`, the suggestion's, for guard-decline; `gap` and an optional `note`
-   * for gap-dismiss, `gap` alone for gap-restore; `key` and `at`, the time seen up to, for seen
+   * for gap-dismiss, `gap` alone for gap-restore; `key` and `at`, the time seen up to, for seen;
+   * `shortId`, a Sentry issue's, for triage
    */
   args: {
     key?: MarkKey;
@@ -138,6 +142,7 @@ export type Command = {
     level?: NotifyLevel | GuardLevel;
     muteUntil?: string | null;
     id?: number;
+    shortId?: string;
   };
 };
 
@@ -452,6 +457,17 @@ export const parseCommand = (payload: unknown): Command | string => {
       return 'guard-decline takes only a suggestion id';
     return { host, kind, args: { id } };
   }
+  if (kind === 'triage') {
+    const shortId = isRecord(args) ? args['shortId'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 1 ||
+      typeof shortId !== 'string' ||
+      !SHORT_ID.test(shortId)
+    )
+      return 'triage takes only a Sentry short id';
+    return { host, kind, args: { shortId } };
+  }
   if (kind === 'snooze') {
     const message = 'snooze takes a ticket, a row kind and a gate time or null';
     if (!isRecord(args)) return message;
@@ -575,7 +591,9 @@ export const changeText = (
                               ? `dismissed gap ${command.args.gap} from the desk (${device})`
                               : command.kind === 'gap-restore'
                                 ? `restored gap ${command.args.gap} from the desk (${device})`
-                                : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                : command.kind === 'triage'
+                                  ? `triage of ${command.args.shortId} asked on ${command.host} from the desk (${device})`
+                                  : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',

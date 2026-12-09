@@ -483,6 +483,32 @@ desk_platform_act() {
   return 1
 }
 
+# triage_request_check <shortId>: whether a desk `triage` may queue this Sentry issue as a retry. Prints
+# ok, or why not: an issue with a verdict is triaged, a `retry`, or a `tried` the gate will still run, is
+# queued already. One that gave up, or a `tried` stuck on its last attempt, may be asked again. Above
+# apply_commands, which runs before the rest of the file is read.
+triage_request_check() {
+  setopt local_options no_err_exit
+  local id="$1" file="$HOME_DIR/sentry-triage.json" verdict
+  [[ "$id" =~ '^[A-Z][A-Z0-9-]*$' ]] || { print "bad short id"; return 0; }
+  [[ -s "$file" ]] || { print ok; return 0; }
+  verdict="$(jq -er --arg id "$id" 'if type == "object" then (.[$id] | if type == "object" then
+      (.verdict // "" | tostring) as $v | if $v == "tried" and (.attempts // 0) >= 3 then "stuck" else $v end
+    else "" end) else error("not an object") end' "$file" 2>/dev/null)" || { print "sentry-triage.json does not parse"; return 0; }
+  case "$verdict" in
+    ""|gave-up|stuck) print ok ;;
+    retry|tried) print "already queued" ;;
+    *) print -r -- "already triaged: ${verdict[1,40]}" ;;
+  esac
+}
+
+# triage_request <shortId>: leaves a desk triage for triage_take_requests, as a file named by the short
+# id. apply_commands runs before the run lock, so it never writes sentry-triage.json itself.
+triage_request() {
+  [[ "$1" =~ '^[A-Z][A-Z0-9-]*$' ]] || return 1
+  mkdir -p "$HOME_DIR/triage-requests" && : > "$HOME_DIR/triage-requests/$1"
+}
+
 # A pending desk command older than this is refused as expired, never replayed: the desk-command
 # function's STALE_MS, so a host back from a long silence fires no old run, pause or cap
 DESK_STALE_SECS=7200
@@ -570,6 +596,12 @@ apply_commands() {
             elif [[ "$kind" == rollback ]]; then change="rolled back $(jq -r '.app' <<<"$args") from the desk ($actor)"
             else change="$(jq -r '"site \(if .action == "open" then "opened" else "closed" end) for \(.tenant)"' <<<"$args") from the desk ($actor)"; fi
           else verdict=refused; [[ -n "$why" ]] || why="no answer"; fi ;;
+        triage)
+          # Queued as a retry with fresh attempts; triage_gate runs it within its hourly hold
+          target="$(jq -r '.shortId // ""' <<<"$args" 2>/dev/null)"
+          why="$(triage_request_check "$target")"
+          if [[ "$why" == ok ]]; then why="" effect=triage change="triage of $target queued from the desk ($actor)"
+          else verdict=refused; fi ;;
         *) verdict=refused why="unknown kind" ;;
       esac
     fi
@@ -598,6 +630,11 @@ apply_commands() {
     if [[ "$effect" == (copilot|merge) ]] && ! why="$(desk_pr_act "$kind" "$pr" ${=target})"; then
       [[ -n "$why" ]] || why="GitHub refused"
       verdict=refused change="$kind refused from the desk ($actor): $why"
+      supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+    fi
+    # And a triage whose request could not be left
+    if [[ "$effect" == triage ]] && ! triage_request "$target"; then
+      why="not written" verdict=refused change="$kind refused from the desk ($actor): $why"
       supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
     fi
     # Same for a restart, rollback or gate whose cdwr command fails after the ack
@@ -3640,6 +3677,29 @@ triage_save() {
   jq "$@" "$file" > "$file.tmp" 2>/dev/null && mv -f "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
 }
 
+# triage_take_requests: under the run lock, turns each desk triage left by triage_request into a `retry`
+# with no attempts spent and `desk: true`, checked again against sentry-triage.json as it is now. A
+# request that no longer passes is dropped with a note; one that could not be written stays for the
+# next run.
+triage_take_requests() {
+  setopt local_options no_err_exit null_glob
+  local f id why
+  for f in "$HOME_DIR"/triage-requests/*; do
+    id="${f:t}"
+    why="$(triage_request_check "$id")"
+    if [[ "$why" == ok ]]; then
+      triage_save --arg id "$id" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        '.[$id] = {verdict: "retry", attempts: 0, desk: true, at: $at}' ||
+        { note "warn: triage: desk request for $id not written to sentry-triage.json"; continue; }
+      note "triage: $id queued from the desk"
+    else
+      note "triage: desk request for $id dropped: $why"
+    fi
+    rm -f "$f"
+  done
+  return 0
+}
+
 # triage_fetch <shortId,…>: reads the issues into triage-in/issues.json with `cdwr agent sentry-issues`, under
 # a deadline of its own (AGENT_QUEUE_TRIAGE_FETCH_DEADLINE, in seconds). Prints the result object
 # { written, ok, failed } and returns 0; when the command failed or timed out it prints the reason and
@@ -3678,12 +3738,13 @@ triage_fetch() {
 }
 
 # triage_unstamp <shortId,…>: gives back the attempt this run charged each issue that has no verdict:
-# one made for the first time is forgotten, a later one goes back to `retry` one attempt lower.
+# one made for the first time is forgotten, unless the desk asked for it, and a later one goes back to
+# `retry` one attempt lower.
 triage_unstamp() {
   triage_save --arg ids "$1" \
     'reduce ($ids | split(",")[] | select(. != "")) as $id (.;
        if (.[$id].verdict | IN("tried", "retry", "gave-up") | not) then .
-       elif (.[$id].attempts // 1) <= 1 then del(.[$id])
+       elif (.[$id].attempts // 1) <= 1 and .[$id].desk != true then del(.[$id])
        else .[$id] |= (.attempts -= 1 | .verdict = "retry" | del(.note)) end)'
 }
 
@@ -3726,8 +3787,9 @@ triage_run() {
   # count already made one), so a crash can't loop on one
   date +%s > "$HOME_DIR/triage-ran-at"
   triage_save --arg ids "$ids" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    'reduce ($ids | split(",")[]) as $id (.; .[$id] = {at: $at, verdict: "tried",
-       attempts: ((.[$id].attempts // (if .[$id].verdict == "tried" then 1 else 0 end)) + 1)})' ||
+    'reduce ($ids | split(",")[]) as $id (.; .[$id] = ({at: $at, verdict: "tried",
+       attempts: ((.[$id].attempts // (if .[$id].verdict == "tried" then 1 else 0 end)) + 1)}
+       + (if .[$id].desk == true then {desk: true} else {} end)))' ||
     { note "warn: triage: sentry-triage.json not written, not starting"; record warn "" "triage: sentry-triage.json not written"; return 0; }
 
   # The session has no Sentry tool and no credentials: the scheduler reads the issues. One that could
@@ -4076,6 +4138,7 @@ if [[ -z "$ready" ]]; then
   # A desk click beats the suggestion as well as the schedule
   if [[ -e "$HOME_DIR/review-requested" ]]; then review_run; exit 0; fi
   # A new production error beats an idea: one claude session per run
+  triage_take_requests
   triage="$(triage_gate)"
   if [[ "$triage" == due* ]]; then triage_run "${triage#due }"; exit 0; fi
   [[ "$triage" == unavailable* ]] && note "triage: $triage"

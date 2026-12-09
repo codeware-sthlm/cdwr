@@ -9058,6 +9058,177 @@ describe('run.sh triage session', () => {
     });
   });
 
+  describe('a triage asked from the desk', () => {
+    const check = (id: string, triaged?: string) => {
+      if (triaged !== undefined)
+        writeFileSync(join(home, 'sentry-triage.json'), triaged);
+      return spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${home}"`,
+            fn('triage_request_check'),
+            'triage_request_check "$1"'
+          ].join('\n'),
+          'zsh',
+          id
+        ],
+        { encoding: 'utf8' }
+      ).stdout.trim();
+    };
+
+    it('may queue an issue the file does not name, or no file at all', () => {
+      expect(check('CMS-2Z')).toBe('ok');
+      expect(
+        check('CMS-2Z', JSON.stringify({ 'CMS-30': { verdict: 'bug' } }))
+      ).toBe('ok');
+    });
+
+    it('may queue an issue that gave up', () => {
+      expect(
+        check(
+          'CMS-2Z',
+          JSON.stringify({ 'CMS-2Z': { verdict: 'gave-up', attempts: 3 } })
+        )
+      ).toBe('ok');
+    });
+
+    it.each(['bug', 'transient', 'noise'])(
+      'refuses an issue triaged as %s',
+      (verdict) => {
+        expect(check('CMS-2Z', JSON.stringify({ 'CMS-2Z': { verdict } }))).toBe(
+          `already triaged: ${verdict}`
+        );
+      }
+    );
+
+    it.each(['retry', 'tried'])('refuses an issue already %s', (verdict) => {
+      expect(
+        check('CMS-2Z', JSON.stringify({ 'CMS-2Z': { verdict, attempts: 1 } }))
+      ).toBe('already queued');
+    });
+
+    it.each(['cms-2z', 'CMS 2Z', 'CMS-2Z;rm', '', '2Z'])(
+      'refuses the short id %j',
+      (id) => {
+        expect(check(id)).toBe('bad short id');
+      }
+    );
+
+    it('refuses when the file does not parse', () => {
+      expect(check('CMS-2Z', '{not json')).toBe(
+        'sentry-triage.json does not parse'
+      );
+      expect(check('CMS-2Z', '[]')).toBe('sentry-triage.json does not parse');
+    });
+
+    it('may queue a tried issue stuck on its last attempt', () => {
+      expect(
+        check(
+          'CMS-2Z',
+          JSON.stringify({ 'CMS-2Z': { verdict: 'tried', attempts: 3 } })
+        )
+      ).toBe('ok');
+    });
+
+    const take = (ids: string[]) =>
+      spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${home}"`,
+            'note() { :; }',
+            fn('triage_request_check'),
+            fn('triage_request'),
+            fn('triage_save'),
+            fn('triage_take_requests'),
+            ...ids.map((id) => `triage_request ${id}`),
+            'triage_take_requests'
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      );
+
+    it('queues a request as a desk retry with no attempt spent, which the gate runs', () => {
+      writeFileSync(
+        join(home, 'sentry-triage.json'),
+        JSON.stringify({
+          'CMS-2Z': { verdict: 'gave-up', attempts: 3, note: 'timed out' },
+          'CMS-30': { verdict: 'bug', ticket: 'COD-1' }
+        })
+      );
+      take(['CMS-2Z', 'CMS-30']);
+      const triaged = JSON.parse(read('sentry-triage.json'));
+      expect(triaged['CMS-2Z']).toEqual({
+        verdict: 'retry',
+        attempts: 0,
+        desk: true,
+        at: expect.any(String)
+      });
+      // A verdict that landed after the ack wins: the request is dropped
+      expect(triaged['CMS-30']).toEqual({ verdict: 'bug', ticket: 'COD-1' });
+      expect(readdirSync(join(home, 'triage-requests'))).toEqual([]);
+      expect(gate()).toBe('due CMS-2Z');
+    });
+
+    it('leaves no request for a bad short id', () => {
+      expect(take(['cms-2z']).status).toBe(0);
+      expect(existsSync(join(home, 'sentry-triage.json'))).toBe(false);
+    });
+
+    it('keeps a desk request whose attempt is given back, and its flag through the stamp', () => {
+      writeFileSync(
+        join(home, 'sentry-triage.json'),
+        JSON.stringify({
+          'CMS-2Z': { verdict: 'retry', attempts: 0, desk: true, at: iso(5) },
+          'CMS-31': { verdict: 'retry', attempts: 0, at: iso(5) }
+        })
+      );
+      const stamp = SCRIPT.match(
+        /\n {2}(triage_save --arg ids "\$ids" --arg at [\s\S]*?\)\)\)' \|\|)/
+      )?.[1];
+      expect(stamp).toBeDefined();
+      spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${home}"`,
+            fn('triage_save'),
+            fn('triage_unstamp'),
+            'ids=CMS-2Z,CMS-31',
+            `${stamp} exit 1`,
+            'triage_unstamp CMS-2Z,CMS-31'
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      );
+      expect(JSON.parse(read('sentry-triage.json'))).toEqual({
+        'CMS-2Z': {
+          verdict: 'retry',
+          attempts: 0,
+          desk: true,
+          at: expect.any(String)
+        }
+      });
+    });
+
+    it('is defined above the apply_commands call, which runs before the rest is read', () => {
+      const call = SCRIPT.indexOf('$platform || apply_commands');
+      expect(SCRIPT.indexOf('\ntriage_request_check() {')).toBeLessThan(call);
+      expect(SCRIPT.indexOf('\ntriage_request() {')).toBeLessThan(call);
+    });
+
+    it('takes the desk requests under the run lock, before the gate', () => {
+      const idle = SCRIPT.indexOf(
+        '  triage_take_requests\n  triage="$(triage_gate)"'
+      );
+      expect(idle).toBeGreaterThan(SCRIPT.indexOf('take_run_lock "$me"'));
+    });
+  });
+
   describe('the run', () => {
     // claude is a script that keeps its arguments and the state file it saw, then prints the result;
     // cdwr is a node script that answers for the ids it is not told to fail
