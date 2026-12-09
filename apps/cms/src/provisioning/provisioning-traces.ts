@@ -6,12 +6,12 @@ import { isProvisioningEnvironment } from './read-infisical-status';
 
 type TraceFields = Pick<
   Tenant,
-  'deployment' | 'statsTeamId' | 'statsWebsiteId'
+  'deployment' | 'statsShareId' | 'statsTeamId' | 'statsWebsiteId'
 >;
 
 /** Umami ids, written by provision once it reaches its stats step */
 export const hasStatsIds = (tenant: TraceFields) =>
-  Boolean(tenant.statsTeamId || tenant.statsWebsiteId);
+  Boolean(tenant.statsTeamId || tenant.statsWebsiteId || tenant.statsShareId);
 
 /**
  * Whether provision has touched the workspace, so its deployment is more than

@@ -42,6 +42,7 @@ describe('hasStatsIds', () => {
   it.each([
     ['a team', { statsTeamId: 'team' }, true],
     ['a website', { statsWebsiteId: 'site' }, true],
+    ['a share link', { statsShareId: 'share' }, true],
     ['neither', {}, false],
     ['empty ids', { statsTeamId: '', statsWebsiteId: null }, false]
   ])('%s', (_name, ids, expected) => {
