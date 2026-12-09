@@ -23,7 +23,8 @@ export const KINDS = [
   'rollback',
   'guard-decline',
   'gap-dismiss',
-  'gap-restore'
+  'gap-restore',
+  'seen'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -75,6 +76,13 @@ const NOTE_MAX = 200;
 const ISO_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 
+/** The marks a `seen` command may move */
+export const MARK_KEYS = ['activity'] as const;
+export type MarkKey = (typeof MARK_KEYS)[number];
+
+/** How far past the server clock a mark may lie, for a device whose clock runs ahead */
+export const MARK_SKEW_MS = 60 * 1000;
+
 /** The PR limit and the implement cap in dollars, as the steppers allow them */
 export const RANGES = {
   limit: { min: 1, max: 20, integer: true },
@@ -104,9 +112,11 @@ export type Command = {
    * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
    * `level` for guard; `id`, the suggestion's, for guard-decline; `gap` and an optional `note`
-   * for gap-dismiss, `gap` alone for gap-restore
+   * for gap-dismiss, `gap` alone for gap-restore; `key` and `at`, the time seen up to, for seen
    */
   args: {
+    key?: MarkKey;
+    at?: string;
     op?: 'hold-add' | 'hold-remove' | 'area';
     glob?: string;
     reason?: string;
@@ -341,6 +351,26 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return 'gap-restore takes only a gap id';
     return { host, kind, args: { gap } };
+  }
+  if (kind === 'seen') {
+    const message = 'seen takes a mark key and a time no later than now';
+    if (!isRecord(args)) return message;
+    const { key, at } = args;
+    if (
+      Object.keys(args).length !== 2 ||
+      typeof key !== 'string' ||
+      !(MARK_KEYS as readonly string[]).includes(key) ||
+      typeof at !== 'string' ||
+      !ISO_TIME.test(at) ||
+      Number.isNaN(Date.parse(at)) ||
+      Date.parse(at) > Date.now() + MARK_SKEW_MS
+    )
+      return message;
+    return {
+      host,
+      kind,
+      args: { key: key as MarkKey, at: new Date(at).toISOString() }
+    };
   }
   if (kind === 'drop') {
     const message = `drop takes a ticket, an item's text and a note of at most ${NOTE_MAX} characters`;
@@ -622,7 +652,8 @@ export const createHandler = ({
    * Applies a command and stores its row in one transaction: `desk_abandon` ends the session,
    * `desk_snooze` and `desk_wake` set and remove the ticket's snooze, `desk_dismiss` records a
    * dismissed finding, `desk_guard` writes the guard config, `desk_guard_decline` declines a
-   * guard suggestion, `desk_gap_dismiss` and `desk_gap_restore` set and remove a gap's dismissal
+   * guard suggestion, `desk_gap_dismiss` and `desk_gap_restore` set and remove a gap's dismissal,
+   * `desk_seen` moves a desk mark forward
    */
   const rpc = async (
     name:
@@ -633,7 +664,8 @@ export const createHandler = ({
       | 'desk_guard'
       | 'desk_guard_decline'
       | 'desk_gap_dismiss'
-      | 'desk_gap_restore',
+      | 'desk_gap_restore'
+      | 'desk_seen',
     body: Record<string, unknown>
   ): Promise<{ id: number; status: Status; note: string | null }> => {
     const res = await rest(`rpc/${name}`, { method: 'POST', body });
@@ -727,6 +759,15 @@ export const createHandler = ({
                 p_note: command.args.note ?? null
               })
             : await rpc('desk_gap_restore', params));
+      } else if (command.kind === 'seen') {
+        // A mark belongs to the desk, not a host, so a silent host doesn't refuse it
+        ({ id, status, note } = await rpc('desk_seen', {
+          p_host: command.host,
+          p_actor: device,
+          p_at: at,
+          p_key: command.args.key,
+          p_mark: command.args.at
+        }));
       } else if (command.kind === 'guard') {
         // The guard config belongs to the repo, not a host, so a silent host doesn't refuse it
         if (!guardToken) {
@@ -838,8 +879,9 @@ export const createHandler = ({
           });
       }
 
-      // The command is stored either way; a missing activity row is only logged
-      if (status !== 'pending')
+      // The command is stored either way; a missing activity row is only logged. A mark logs
+      // none: the desk sends one a minute while Activity shows, which would only flood it
+      if (status !== 'pending' && command.kind !== 'seen')
         try {
           const activity = await rest('activity?on_conflict=event_id', {
             method: 'POST',

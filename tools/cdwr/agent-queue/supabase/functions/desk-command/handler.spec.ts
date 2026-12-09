@@ -583,6 +583,48 @@ describe('parseCommand', () => {
     );
   });
 
+  it('accepts seen with the activity key and a past time, as UTC', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'seen',
+        args: { key: 'activity', at: '2026-11-02T10:00:00+01:00' }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'seen',
+      args: { key: 'activity', at: '2026-11-02T09:00:00.000Z' }
+    });
+  });
+
+  it('accepts a seen time up to a minute ahead of the clock', () => {
+    const at = new Date(Date.now() + 30_000).toISOString();
+    expect(
+      parseCommand({ host: 'nuc', kind: 'seen', args: { key: 'activity', at } })
+    ).toMatchObject({ args: { key: 'activity', at } });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no time', { key: 'activity' }],
+    ['no key', { at: '2026-11-02T09:00:00Z' }],
+    ['another key', { key: 'queue', at: '2026-11-02T09:00:00Z' }],
+    ['a time that is not ISO', { key: 'activity', at: 'yesterday' }],
+    ['a time that is not text', { key: 'activity', at: 5 }],
+    [
+      'a time far ahead',
+      {
+        key: 'activity',
+        at: new Date(Date.now() + 5 * 60_000).toISOString()
+      }
+    ],
+    ['an extra key', { key: 'activity', at: '2026-11-02T09:00:00Z', x: 1 }]
+  ])('refuses seen with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'seen', args })).toBe(
+      'seen takes a mark key and a time no later than now'
+    );
+  });
+
   it('accepts drop with a ticket and an item, trimming both and the note', () => {
     expect(
       parseCommand({
@@ -1659,6 +1701,32 @@ describe('createHandler', () => {
       });
     }
   );
+
+  it('moves a mark through desk_seen without reading the host, and logs no activity', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'seen',
+        args: { key: 'activity', at: '2026-11-02T09:00:00Z' }
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+    expect(
+      fetch.mock.calls.map(
+        ([url, init]) =>
+          `${init.method} ${url.slice(BASE.length + 1).split('?')[0]}`
+      )
+    ).toEqual(['POST rpc/desk_seen']);
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_seen')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_key: 'activity',
+      p_mark: '2026-11-02T09:00:00.000Z'
+    });
+  });
 
   it('answers 500 when desk_snooze fails, with no activity', async () => {
     const { handle, fetch } = await setup({ rpc: 500 });
