@@ -7,7 +7,7 @@ import {
 import { platform } from '../platform/platform';
 import { SiteDefinitionSchema } from '../site-definition.schema';
 
-import { bookingDeadlineFor, departsIn, tours } from './tours';
+import { bookingDeadlineFor, departsIn, tours as toursAt } from './tours';
 import { toursPrivacyMarkdown } from './tours-legal';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,6 +58,7 @@ describe('bookingDeadlineFor', () => {
 });
 
 describe('the tours showcase definition', () => {
+  const tours = toursAt();
   const result = SiteDefinitionSchema.safeParse(tours);
   const text = JSON.stringify(tours);
 
@@ -130,7 +131,18 @@ describe('the tours showcase definition', () => {
     }
   });
 
-  // Computed when the module loads, so the showcase never goes stale
+  it('dates its departures from the day it is built', () => {
+    const departures = (now: Date) =>
+      (toursAt(now).tours ?? []).map(({ departureDate }) => departureDate);
+    const later = new Date('2027-06-02T12:00:00Z');
+
+    expect(departures(later)).toContain(departsIn(6, later));
+    expect(departures(later)).not.toEqual(
+      departures(new Date('2026-12-09T12:00:00Z'))
+    );
+  });
+
+  // Built on each read, and the nightly reset recreates the tours
   it('departs between six and thirty weeks ahead, each on a Monday, and closes a fortnight before', () => {
     const today = Date.now();
 

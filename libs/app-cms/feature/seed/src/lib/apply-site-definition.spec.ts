@@ -128,7 +128,9 @@ vi.mock('@codeware/app-cms/util/content-templates', () => ({
 // content templates cannot serve
 vi.mock('./showcases', () => ({
   showcaseFor: (slug: string) =>
-    slug === 'resor' ? { slug, definition: { name: 'resor-site' } } : undefined
+    slug === 'resor'
+      ? { slug, definition: { name: 'resor-site' }, tourCapacity: 4 }
+      : undefined
 }));
 vi.mock('./remove-managed-documents', async () => ({
   ...(await vi.importActual<typeof import('./remove-managed-documents')>(
@@ -1020,6 +1022,55 @@ describe('applySiteDefinition', () => {
       await reset();
 
       expect(mocks.removeRecreatedDocuments).not.toHaveBeenCalled();
+    });
+
+    describe('tour capacity', () => {
+      const withTour = (name = 'resor-site') =>
+        showcaseDefinition({
+          name,
+          tours: [
+            {
+              title: 'Coast',
+              slug: 'coast',
+              heroImage: { lookupFilename: 'stock-coast.jpg' },
+              content: ''
+            }
+          ]
+        });
+
+      beforeEach(() => {
+        world.found['stock-media'] = [{ id: 7 }];
+      });
+
+      it("gives a showcase's tours the registry's capacity", async () => {
+        await reset(withTour());
+
+        expect(dataOf(mocks.ensureTour)).toMatchObject({ maxCustomers: 4 });
+      });
+
+      it('gives them the capacity on an apply without a reset', async () => {
+        await apply(withTour(), { tenantSlug: 'resor' });
+
+        expect(dataOf(mocks.ensureTour)).toMatchObject({ maxCustomers: 4 });
+      });
+
+      it('leaves capacity out for a registration of interest', async () => {
+        const definition = withTour();
+        definition.tours = definition.tours?.map((tour) => ({
+          ...tour,
+          intent: 'interest' as const
+        }));
+
+        await reset(definition);
+
+        expect(dataOf(mocks.ensureTour)).not.toHaveProperty('maxCustomers');
+      });
+
+      it('leaves capacity out for another definition', async () => {
+        await apply(withTour('something-else'), { tenantSlug: 'resor' });
+
+        expect(dataOf(mocks.ensureTour)).not.toHaveProperty('maxCustomers');
+      });
     });
 
     it('still removes through the fresh removal without a reset', async () => {

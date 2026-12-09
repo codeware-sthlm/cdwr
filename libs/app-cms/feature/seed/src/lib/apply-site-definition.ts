@@ -711,6 +711,15 @@ export async function applySiteDefinition(
       );
     }
 
+    // A showcase's own definition gets the registry's small capacity on every
+    // tour it creates (an existing tour keeps its own), so the nightly reset,
+    // which recreates them, leaves tours a visitor can fill
+    const registered = showcaseFor(tenantSlug);
+    const maxCustomers =
+      registered?.definition.name === definition.name
+        ? registered.tourCapacity
+        : undefined;
+
     // After places, whose ids its itinerary points at
     for (const tour of definition.tours ?? []) {
       const { docs: stockDocs } = await payload.find({
@@ -772,6 +781,11 @@ export async function applySiteDefinition(
             included: (tour.included ?? []).map((item) => ({ item })),
             intent: tour.intent,
             itinerary,
+            // A registration of interest gathers people before a date is set,
+            // so it never fills up
+            ...(maxCustomers && tour.intent !== 'interest'
+              ? { maxCustomers }
+              : {}),
             notIncluded: (tour.notIncluded ?? []).map((item) => ({ item })),
             price: tour.price,
             slug: tour.slug,

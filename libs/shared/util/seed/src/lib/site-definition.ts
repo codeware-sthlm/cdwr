@@ -408,7 +408,9 @@ export type TourItineraryDayDefinition = {
  * A guided tour, stated as data.
  *
  * `maxCustomers` is deliberately absent — capacity is demo data the seed
- * fills in afterwards, not part of what a site is.
+ * fills in afterwards, not part of what a site is. A showcase states its own
+ * in the registry (`tourCapacity`), which the apply writes on the tours it
+ * creates.
  */
 export type TourDefinition = Pick<
   Tour,

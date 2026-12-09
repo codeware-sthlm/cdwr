@@ -15,6 +15,7 @@ export type TourData = Pick<
   | 'included'
   | 'intent'
   | 'itinerary'
+  | 'maxCustomers'
   | 'notIncluded'
   | 'price'
   | 'summary'

@@ -257,7 +257,11 @@ const seedLocked = async (args: {
       const tenant = tenantById.get(tenantId);
 
       try {
-        if (!tour.maxCustomers) {
+        // A showcase's registration of interest stays open, as its apply leaves it
+        if (
+          !tour.maxCustomers &&
+          !(tenant?.showcase && tour.intent === 'interest')
+        ) {
           await payload.update({
             collection: 'tours',
             id: tour.id,
