@@ -288,6 +288,17 @@ describe.skipIf(!hasBash || !hasGnuDate || isRoot)(
         expect(existsSync(join(dir, 'last-reboot.json'))).toBe(false);
       });
 
+      it('starts no snapshot or restart when the state could not be saved', () => {
+        run(T0);
+        chmodSync(dir, 0o555);
+        const result = run(T0 + 600);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          'the state could not be saved: no snapshot or restart'
+        );
+        expect(callsTo('systemd-run')).toEqual([]);
+      });
+
       it('does not reboot again after a reboot until the network has been seen up', () => {
         downUntilRestart();
         run(T0 + 900); // reboots

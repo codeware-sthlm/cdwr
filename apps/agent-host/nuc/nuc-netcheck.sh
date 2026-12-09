@@ -171,7 +171,11 @@ tick() {
     file="$SNAPSHOTS/$stamp.txt"
     mkdir -p "$SNAPSHOTS" && prune
     log "down for $(( at - down_since )) s: snapshot to $file, then a network restart"
-    save '.snapshot = $file | .restartAt = ($at | tonumber)' --arg file "$file" --arg at "$at"
+    # Saved first: a restart the state does not record would be started again every tick
+    save '.snapshot = $file | .restartAt = ($at | tonumber)' --arg file "$file" --arg at "$at" || {
+      log "the state could not be saved: no snapshot or restart"
+      return 0
+    }
     transient "cdwr-netcheck-snapshot-$at" 0 snapshot "$file"
     transient "cdwr-netcheck-restart-$at" 15 restart
     return 0
