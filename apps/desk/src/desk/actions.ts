@@ -26,6 +26,7 @@ import type { SettingsOptions } from './components/settings';
 import { CONFIRM_MS, PANE_TITLE } from './constants';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
+import { writeLocalSeen } from './seen';
 import {
   type ActivityTab,
   type ActivityTarget,
@@ -70,6 +71,7 @@ import {
 } from './view/controls';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
+import { ACTIVITY_MARK } from './view/seen';
 
 // This build, and whether it is the web desk the NUC serves rather than the Mac app: that
 // decides which workflow's build main is compared with
@@ -1201,6 +1203,32 @@ export function restoreGap(gap: string): void {
       c.gapDismissing.delete(gap);
       render();
     });
+}
+
+/** Moves the Activity mark to `at`: through the desk's command with a control token, else into this device's storage; a command that fails falls back to storage, so the badge clears either way */
+export function sendSeen(at: string): void {
+  const c = state.controls;
+  if (!c.target) {
+    writeLocalSeen(at);
+    return;
+  }
+  // With a token but no host yet, send nothing: a mark kept in storage would stop this device from ever moving the shared one
+  const host = modelAt(new Date()).controls?.host;
+  if (!host) return;
+  sendCommand(c.target, host, 'seen', { key: ACTIVITY_MARK, at })
+    .then((reply) => {
+      if (reply.status === 'refused') {
+        writeLocalSeen(at);
+        return;
+      }
+      // Stands in for the row until Realtime delivers it
+      state.data.deskMarks = [
+        ...(state.data.deskMarks ?? []).filter((r) => r.key !== ACTIVITY_MARK),
+        { key: ACTIVITY_MARK, at }
+      ];
+      render();
+    })
+    .catch(() => writeLocalSeen(at));
 }
 
 /** Asks the host's scheduler to strike an open hand-off or Apply list line of a merged ticket; its answer, a note if it refused, then shows beside the line */

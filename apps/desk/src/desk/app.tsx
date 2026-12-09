@@ -28,6 +28,7 @@ import {
   selectSite,
   selectTicket,
   sendPlatform,
+  sendSeen,
   setActFilter,
   setNoticeFilter,
   setSnoozedOpen,
@@ -71,6 +72,7 @@ import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
 import { notice } from './notice';
 import { press } from './press';
+import { useActivityMark, useActivitySeen } from './seen';
 import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
@@ -130,6 +132,7 @@ const SettingsFrame = () =>
           key={frame.settingsForm}
           {...frame.settings}
           onDone={closeSettings}
+          onNotices={() => showActivity('notices')}
         />
       ) : null}
     </Sheet>
@@ -140,7 +143,6 @@ const shell: ShellActions = {
   onSettings: clickSettings,
   onRefresh: refresh,
   onPause: pauseQueue,
-  onNotices: () => showActivity('notices'),
   onTicket: (id) => openTicket(id),
   onQueue: (tab) => showQueue(tab, null, 'keep'),
   onSites: (tab) => showSites(tab, null, 'keep'),
@@ -187,6 +189,17 @@ export const App = () => {
   }, []);
 
   const view = state.ui.view;
+  // The Activity tab of the Activity page moves the seen mark to the newest agent row it shows; Notices shows none.
+  // With a control token it waits for the host the command goes to
+  const activityMark = useActivityMark(state.data.deskMarks);
+  useActivitySeen(
+    PAGE_TARGET[view].surface === 'activity' &&
+      state.ui.activityTab === 'activity' &&
+      (state.controls.target === null || Boolean(m.controls?.host)),
+    state.data.activity,
+    activityMark,
+    sendSeen
+  );
   // Worked out once a render for the shell, the Overview and its Needs you card
   const tenants = tenantsView(state.data.tenants, now);
   const waits = m.runs ? waitRows(m, state.details, now) : [];
@@ -262,7 +275,7 @@ export const App = () => {
       <Shell
         m={m}
         state={state}
-        now={now}
+        activityMark={activityMark}
         tenants={tenants}
         siteKey={sitePaneView === null ? null : state.ui.sitesKey}
         agentItem={

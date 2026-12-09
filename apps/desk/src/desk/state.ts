@@ -5,6 +5,7 @@ import type {
   ChannelStatus,
   DeployRunRow,
   DeskCommandRow,
+  DeskMarkRow,
   DismissalRow,
   GapDismissalRow,
   GithubEventRow,
@@ -455,6 +456,8 @@ export type DeskData = {
   dismissals: DismissalRow[] | null;
   /** Every dismissed gap, newest first; null before it loads */
   gapDismissals: GapDismissalRow[] | null;
+  /** The desk's marks, such as the Activity mark; null before they load */
+  deskMarks: DeskMarkRow[] | null;
   /** The platform state of every tenant and the commit main deploys; null before it loads */
   tenants: TenantsPayload | null;
   /** The newest notices, newest first; null before they load */
@@ -623,6 +626,7 @@ export const createState = (): DeskState => ({
     reviews: null,
     dismissals: null,
     gapDismissals: null,
+    deskMarks: null,
     tenants: null,
     notices: null,
     guard: null,

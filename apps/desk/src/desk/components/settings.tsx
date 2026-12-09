@@ -75,8 +75,13 @@ export const SettingsForm = ({
   current,
   verify,
   onSaved,
-  onDone
-}: SettingsOptions & { onDone: () => void }) => {
+  onDone,
+  onNotices
+}: SettingsOptions & {
+  onDone: () => void;
+  /** Opens Activity › Notices, where the Slack level and mute are */
+  onNotices: () => void;
+}) => {
   const [values, setValues] = useState(() => blank(current));
   const [issues, setIssues] = useState<SettingsIssue[]>([]);
   const [shown, setShown] = useState(false);
@@ -190,6 +195,16 @@ export const SettingsForm = ({
           onClick={() => setShown((s) => !s)}
         >
           {shown ? 'Hide keys' : 'Show keys'}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            onDone();
+            onNotices();
+          }}
+        >
+          Slack notices
         </Button>
       </div>
       <p className={`settings-status ${NOTE}`} role="status">

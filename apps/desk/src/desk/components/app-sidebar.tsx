@@ -16,13 +16,14 @@ import { cva } from 'class-variance-authority';
 import { Settings } from 'lucide-react';
 import { flushSync } from 'react-dom';
 
-import { AGENT_AVATAR } from '../constants';
+import { deskSha } from '../../build-info';
+import { AGENT_AVATAR, GH_COMMIT } from '../constants';
 import type { Model } from '../model';
 import { type Connection, PAGES, type View } from '../state';
 import { type NavCount, PAGE_TITLE, type Page, pageOf } from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
-import { ConnectionLine, SlackButton } from './status';
+import { ConnectionLine } from './status';
 
 const badge = cva('', {
   variants: {
@@ -41,10 +42,8 @@ type Props = {
   connection: Connection;
   /** What the sidebar says under the connection line: Refreshing…, Updated 14:02 while not live; empty when there is nothing to add */
   fresh: string;
-  now: Date;
   onPage: (page: Page) => void;
   onSettings: () => void;
-  onNotices: () => void;
 };
 
 /** The sidebar: the pages with their counts, Settings, and the connection */
@@ -54,13 +53,12 @@ export const AppSidebar = ({
   counts,
   connection,
   fresh,
-  now,
   onPage,
-  onSettings,
-  onNotices
+  onSettings
 }: Props) => {
   const { setOpenMobile } = useSidebar();
   const current = pageOf(view);
+  const desk = deskSha();
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -132,7 +130,6 @@ export const AppSidebar = ({
           </SidebarMenuItem>
         </SidebarMenu>
         <div className="sidebar-icon:hidden flex flex-col gap-1 px-2">
-          <SlackButton m={m} now={now} onNotices={onNotices} />
           <div
             id="status"
             className="flex min-w-0 flex-wrap items-center gap-x-2"
@@ -145,6 +142,35 @@ export const AppSidebar = ({
               {fresh}
             </span>
           ) : null}
+          <div
+            id="version"
+            className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 text-xs"
+          >
+            {desk ? (
+              <a
+                className="hover:text-foreground font-mono underline-offset-2 hover:underline"
+                href={GH_COMMIT + desk}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                desk {desk.slice(0, 7)}
+              </a>
+            ) : (
+              <span>local build</span>
+            )}
+            {m.deskBehind ? (
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={`main has ${m.deskBehind.main}`}
+              >
+                <i
+                  className="bg-warn size-2 flex-none rounded-full"
+                  aria-hidden="true"
+                ></i>
+                <span className="text-warn-text">update available</span>
+              </span>
+            ) : null}
+          </div>
           <a
             className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-xs"
             href="https://github.com/apps/codeware-agent"

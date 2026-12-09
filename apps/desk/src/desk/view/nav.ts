@@ -1,8 +1,10 @@
+import type { ActivityPayload } from '../../supabase';
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
 import { PAGES, type View } from '../state';
 
 import { health } from './header';
+import { unseenAgentRows } from './seen';
 import { type WaitRow, countedRows } from './waiting';
 
 // The sidebar's rows: which page a view belongs to, its title, and the counts the rows carry. Pure.
@@ -27,11 +29,21 @@ export const pageOf = (view: View): Page => (view === 'tree' ? 'queue' : view);
 /** A row's badge: `warn` for what waits on you, `bad` for a failure, `muted` for a plain count */
 export type NavCount = { text: string; tone: 'warn' | 'bad' | 'muted' };
 
+/** What the Activity row counts from: the feed and the seen mark in ms; either null while unknown */
+export type ActivitySeen = {
+  activity: ActivityPayload | null;
+  mark: number | null;
+};
+
+/** The most the Activity badge counts to */
+const UNSEEN_MAX = 99;
+
 /** The badges the rows carry, only for what is known */
 export const navCounts = (
   m: Model,
   waits: readonly WaitRow[],
-  tenants: TenantsView
+  tenants: TenantsView,
+  seen: ActivitySeen = { activity: null, mark: null }
 ): Partial<Record<Page, NavCount>> => {
   const counts: Partial<Record<Page, NavCount>> = {};
   if (m.runs) {
@@ -44,6 +56,13 @@ export const navCounts = (
   }
   if (tenants.kind === 'ready')
     counts.sites = { text: String(tenants.tenants.length), tone: 'muted' };
+  // What the agent did since the Activity page was last shown; a fresh device, with no mark, shows none
+  const unseen = unseenAgentRows(seen.activity, seen.mark);
+  if (unseen)
+    counts.activity = {
+      text: unseen > UNSEEN_MAX ? `${UNSEEN_MAX}+` : String(unseen),
+      tone: 'warn'
+    };
   // The guard could not read its config, which holds every PR
   if (m.guard?.configError) counts.guard = { text: '!', tone: 'warn' };
   return counts;

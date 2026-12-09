@@ -1,12 +1,9 @@
-import { Button } from '@codeware/shared/ui/shadcn/components/button';
-
 import { hhmm, hhmmss } from '../format';
 import { ofKind } from '../live';
 import type { Model } from '../model';
 import type { Connection } from '../state';
-import { muteEndText } from '../view/controls';
 
-// The sidebar footer's live part: the LIVE dot and the Slack button. The rest of the old header is the shell's.
+// The sidebar footer's live part: the LIVE dot. The rest of the old header is the shell's.
 
 // The connection dot and its label: the tone (live, polling, offline) picks the colours; the phone keeps the short time
 const CONN = 'inline-flex items-center gap-2 text-xs text-muted-foreground';
@@ -77,32 +74,5 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
         <span className="at"> · every 5 min</span>
       </span>
     </span>
-  );
-};
-
-/** The Slack button: the notify level, or the mute that holds it to urgent; nothing without a dial */
-export const SlackButton = ({
-  m,
-  now = new Date(),
-  onNotices
-}: {
-  m: Model;
-  now?: Date;
-  onNotices: () => void;
-}) => {
-  const dial = m.runs?.notify;
-  if (!dial) return null;
-  const muted = muteEndText(dial, now);
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className="slack h-8 justify-start px-2 text-xs"
-      data-w="notices"
-      onClick={onNotices}
-    >
-      {muted ? `Slack: urgent only until ${muted}` : `Slack: ${dial.level}`}
-    </Button>
   );
 };
