@@ -367,7 +367,11 @@ const showcase = (row: TenantRow, now: number): Problem[] => {
       {
         ...base,
         title: 'Showcase reset failed',
-        evidence: [s.outcome, ...(s.resetAt ? [`Last tried ${s.resetAt}`] : [])]
+        evidence: [
+          s.resetAt
+            ? `Last tried ${s.resetAt}; the reason is on the tenant (showcaseResetOutcome) and in the cms logs`
+            : 'The reason is on the tenant (showcaseResetOutcome) and in the cms logs'
+        ]
       }
     ];
   if (s.resetAt === null) return [];

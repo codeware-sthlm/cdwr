@@ -503,8 +503,7 @@ describe('showcase', () => {
     ]);
     expect(found[0].title).toBe('Showcase reset failed');
     expect(found[0].evidence).toEqual([
-      'failed: db locked',
-      'Last tried 2026-11-15T09:00:00.000Z'
+      'Last tried 2026-11-15T09:00:00.000Z; the reason is on the tenant (showcaseResetOutcome) and in the cms logs'
     ]);
     expect(found[0].actions).toEqual([
       'Read the cms logs around 03:30 for [resetShowcases]',

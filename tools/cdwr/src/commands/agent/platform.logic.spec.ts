@@ -1100,14 +1100,14 @@ describe('the showcase column', () => {
   const reset = {
     slug: 'acme',
     resetAt: '2026-11-15T01:30:00.000Z',
-    outcome: 'failed: db locked'
+    outcome: 'failed'
   };
 
   it('goes to the showcase tenant only, matched by slug', () => {
     const { rows } = buildRows(readings({ showcase: ok([reset]) }));
     expect(row(rows, 'acme').showcase).toEqual({
       resetAt: '2026-11-15T01:30:00.000Z',
-      outcome: 'failed: db locked'
+      outcome: 'failed'
     });
     expect(row(rows, 'beta').showcase).toEqual({});
     expect(row(rows, SHARED_KEY).showcase).toEqual({});
