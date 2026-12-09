@@ -13,6 +13,7 @@ export type CmsReportKey =
   | 'STATS_WEBSITE_SET'
   | 'TENANT_DEPLOYMENTS'
   | 'TENANT_DETAILS'
+  | 'TENANT_RETIRED'
   | 'TENANT_STATUS_SET';
 
 /**
@@ -22,7 +23,8 @@ export type CmsReportKey =
  * showcase to it, which converge on the same result, or setting a tenant's
  * statistics website, which only fills an empty field and reports `unchanged`
  * the second time, or activating a pending tenant, which reports `unchanged`
- * once it is active. Creating a
+ * once it is active, or retiring a tenant, which reports `unchanged` once its
+ * deployment name is gone. Creating a
  * tenant or rotating a key is not: a lost report does not prove nothing
  * happened, and a second run would do it twice.
  */
@@ -34,5 +36,6 @@ export type RetryableCmsReportKey = Extract<
   | 'STATS_WEBSITE_SET'
   | 'TENANT_DEPLOYMENTS'
   | 'TENANT_DETAILS'
+  | 'TENANT_RETIRED'
   | 'TENANT_STATUS_SET'
 >;
