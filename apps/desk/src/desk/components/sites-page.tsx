@@ -214,6 +214,17 @@ const SiteLine = ({
       </TableCell>
       <TableCell>
         <StateLabel state={r.state} />
+        {r.why ? (
+          <div
+            className="text-muted-foreground max-w-48 truncate text-xs"
+            title={
+              r.why.evidence ? `${r.why.why} · ${r.why.evidence}` : r.why.why
+            }
+            data-site-why
+          >
+            {r.why.why}
+          </div>
+        ) : null}
       </TableCell>
       <TableCell className={HIDE.apps}>
         <AppCell app={r.cms} />

@@ -18,7 +18,7 @@ import {
   passwordPaths
 } from '../../tenants/actions';
 import { SlugConfirm, useSend } from '../../tenants/confirm';
-import { NONE, dayTime, elapsed } from '../format';
+import { NONE, dayTime, elapsed, plural } from '../format';
 import type { Press } from '../view/needs-buttons';
 import type {
   PaneAction,
@@ -335,6 +335,42 @@ export const SitePane = ({
                 </li>
               ))}
           </ul>
+        </Section>
+      ) : null}
+      {pane.why ? (
+        <Section title="Why degraded">
+          <div className="flex flex-col gap-1 text-xs" data-section="why">
+            <span className="font-semibold">{pane.why.why}</span>
+            {pane.why.evidence ? (
+              <span className="text-muted-foreground">{pane.why.evidence}</span>
+            ) : null}
+            <span className="text-muted-foreground">
+              {plural(pane.why.count, 'open problem', 'open problems')}
+              {pane.why.since === null
+                ? ''
+                : ` · since ${dayTime(pane.why.since, now.getTime())}`}
+            </span>
+            <span data-why-who>
+              On it:{' '}
+              {pane.why.who.kind === 'ticket' ? (
+                <a
+                  className="underline"
+                  href={pane.why.who.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {pane.why.who.id} {pane.why.who.title}
+                </a>
+              ) : (
+                'Nobody yet'
+              )}
+            </span>
+            {pane.why.next ? (
+              <span className="text-muted-foreground">
+                Next: {pane.why.next}
+              </span>
+            ) : null}
+          </div>
         </Section>
       ) : null}
       <Section title="Apps">
