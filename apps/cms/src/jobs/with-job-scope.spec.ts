@@ -61,10 +61,8 @@ const task = (handler: TaskConfig['handler']): TaskConfig => ({
   handler
 });
 
-const run = (config: TaskConfig, user?: object) =>
-  (config.handler as (args: never) => unknown)({
-    req: { user }
-  } as never);
+const run = (config: TaskConfig) =>
+  (config.handler as (args: never) => unknown)({ req: {} } as never);
 
 const currentTags = () => Sentry.getIsolationScope().getScopeData().tags;
 
@@ -102,48 +100,58 @@ describe('inDetachedScope', () => {
 });
 
 describe('withJobScope', () => {
-  it('detaches a run without a user', async () => {
-    const handler = jest.fn(() => ({ output: currentTags() }));
+  const traceId = () =>
+    Sentry.getCurrentScope().getPropagationContext().traceId;
 
-    const result = await Sentry.withIsolationScope((outer) => {
+  const detachedRun = () =>
+    run(
+      withJobScope(
+        task((() => ({
+          output: {
+            tags: currentTags(),
+            user: Sentry.getIsolationScope().getScopeData().user,
+            traceId: traceId()
+          }
+        })) as never)
+      )
+    ) as { output: { tags: unknown; user: unknown; traceId: string } };
+
+  const expectDetached = (
+    result: ReturnType<typeof detachedRun>,
+    outerTraceId: string
+  ) => {
+    expect(result.output.tags).toEqual({ job: 'nightly-job' });
+    expect(result.output.user).toEqual({});
+    expect(result.output.traceId).not.toBe(outerTraceId);
+  };
+
+  it('detaches a run with no active span', () => {
+    Sentry.withIsolationScope((outer) => {
       outer.setTag('tenant', 'acme');
-      return run(withJobScope(task(handler as never)));
-    });
+      outer.setUser({ id: '1' });
 
-    expect(result).toEqual({ output: { job: 'nightly-job' } });
+      expectDetached(detachedRun(), traceId());
+    });
+  });
+
+  it('detaches a run inside a live span', () => {
+    Sentry.withIsolationScope((outer) => {
+      outer.setTag('tenant', 'acme');
+      outer.setUser({ id: '1' });
+
+      Sentry.startSpan({ name: 'request' }, (span) => {
+        expectDetached(detachedRun(), span.spanContext().traceId);
+      });
+    });
+  });
+
+  it('passes the handler result through', async () => {
+    const handler = jest.fn().mockResolvedValue({ output: { done: true } });
+
+    await expect(run(withJobScope(task(handler)))).resolves.toEqual({
+      output: { done: true }
+    });
     expect(handler).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the request scope for a run with a user', async () => {
-    const handler = jest.fn(() => ({ output: currentTags() }));
-
-    const result = await Sentry.withIsolationScope((outer) => {
-      outer.setTag('tenant', 'acme');
-      return run(withJobScope(task(handler as never)), { id: 1 });
-    });
-
-    expect(result).toEqual({ output: { tenant: 'acme' } });
-  });
-
-  it('tags the job on a run with a user without leaking it outward', () => {
-    let jobTag: unknown;
-
-    Sentry.withIsolationScope(() => {
-      run(
-        withJobScope(
-          task((() => {
-            jobTag = Sentry.getCurrentScope().getScopeData().tags['job'];
-          }) as never)
-        ),
-        { id: 1 }
-      );
-
-      expect(Sentry.getCurrentScope().getScopeData().tags['job']).toBe(
-        undefined
-      );
-    });
-
-    expect(jobTag).toBe('nightly-job');
   });
 
   it('keeps the rest of the config', () => {
