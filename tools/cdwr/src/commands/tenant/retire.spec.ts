@@ -323,6 +323,21 @@ describe('tenant retire', () => {
       expect(m.fly.destroyApp).toHaveBeenCalledWith('cdwr-cms-pr-7-acme');
       expect(m.infisical.deleteInfisicalFolder).toHaveBeenCalledTimes(1);
     });
+
+    it('keeps the folder when another pull request deployed it since the plan', async () => {
+      withRows([row()]);
+      vi.mocked(m.fly.listAppNames)
+        .mockResolvedValueOnce(['cdwr-cms-pr-7-acme'])
+        .mockResolvedValue(['cdwr-cms-pr-7-acme', 'cdwr-cms-pr-9-acme']);
+      vi.mocked(m.infisical.inspectInfisicalFolder).mockResolvedValue(FOLDER);
+
+      const { exit } = await run(preview);
+
+      expect(exit).not.toBe(EXIT.ok);
+      expect(m.infisical.deleteInfisicalFolder).not.toHaveBeenCalled();
+      expect(m.fly.destroyApp).not.toHaveBeenCalled();
+      expect(retireRuns(m)).toHaveLength(0);
+    });
   });
 
   it('only clears the name when there is nothing else (demo-like)', async () => {
