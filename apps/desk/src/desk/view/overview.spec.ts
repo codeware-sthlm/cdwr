@@ -289,6 +289,7 @@ describe('sitesWidget', () => {
   const LABELS = [
     'up',
     'down',
+    'degraded',
     'behind main',
     'gated',
     'certificates',
@@ -343,6 +344,7 @@ describe('sitesWidget', () => {
     expect(Object.fromEntries(w.facts.map((f) => [f.label, f.value]))).toEqual({
       up: '3',
       down: '1',
+      degraded: '1',
       'behind main': '1',
       gated: '1',
       certificates: 'ok',
@@ -547,25 +549,9 @@ describe('sitesWidget', () => {
 });
 
 describe('sitesWidget leaves other parts to their widgets', () => {
-  it('stays green on a fresh Sentry issue', () => {
-    const v = tenants(
-      tenant('acme', {
-        sentry: sentry({
-          fresh: [freshIssue({ shortId: 'CMS-9', firstSeen: minutesAgo(10) })]
-        })
-      })
-    );
-    expect(
-      v.kind === 'ready' && v.problems.some((p) => p.kind === 'new-issue')
-    ).toBe(true);
-    const w = sitesWidget(v, [], TENANTS_NOW);
-    expect(w.tone).toBe('ok');
-    expect(w.headline).toBe('All 1 up');
-  });
-
-  it('stays green on high connections, which turn Database amber', () => {
+  const connected = () => {
     const base = shared().db;
-    const v = tenants(
+    return tenants(
       tenant('acme'),
       shared({
         db: {
@@ -578,16 +564,79 @@ describe('sitesWidget leaves other parts to their widgets', () => {
         backup: backupState(10)
       })
     );
+  };
+
+  it('warns degraded on a fresh Sentry issue, pointing at Sentry', () => {
+    const v = tenants(
+      tenant('acme', {
+        sentry: sentry({
+          fresh: [freshIssue({ shortId: 'CMS-9', firstSeen: minutesAgo(10) })]
+        })
+      })
+    );
+    expect(
+      v.kind === 'ready' && v.problems.some((p) => p.kind === 'new-issue')
+    ).toBe(true);
+    const w = sitesWidget(v, [], TENANTS_NOW);
+    expect(w.tone).toBe('warn');
+    expect(w.headline).toBe('acme degraded');
+    expect(w.detail).toBe('New Sentry issue CMS-9 · see Sentry');
+    expect(w.action).toEqual({
+      kind: 'open',
+      label: 'Open Sentry',
+      page: 'sentry'
+    });
+    expect(w.facts.find((f) => f.label === 'degraded')).toEqual({
+      label: 'degraded',
+      value: '1',
+      tone: 'warn'
+    });
+  });
+
+  it('warns degraded on high connections, pointing at Database, which turns amber too', () => {
+    const v = connected();
     expect(
       v.kind === 'ready' && v.problems.some((p) => p.kind === 'connections')
     ).toBe(true);
-    expect(sitesWidget(v, [], TENANTS_NOW).tone).toBe('ok');
+    const w = sitesWidget(v, [], TENANTS_NOW);
+    expect(w.tone).toBe('warn');
+    expect(w.headline).toBe('Shared degraded');
+    expect(w.detail).toBe('Postgres connections near the limit · see Database');
+    expect(w.action).toEqual({
+      kind: 'open',
+      label: 'Open Database',
+      page: 'database'
+    });
     expect(databaseWidget(v, TENANTS_NOW).tone).toBe('warn');
+  });
+
+  it('lets a problem the Sites widget owns on another site win', () => {
+    const v = tenants(
+      tenant('acme', {
+        sentry: sentry({ fresh: [freshIssue({ firstSeen: minutesAgo(10) })] })
+      }),
+      tenant('bee', {
+        apps: [
+          flyApp('cdwr-cms-bee', 'cms', { behind: true, latest: 'cms-1.65.4' })
+        ]
+      })
+    );
+    const w = sitesWidget(v, [], TENANTS_NOW);
+    expect(w.headline).toBe('bee behind main');
+    expect(w.facts.find((f) => f.label === 'degraded')?.value).toBe('2');
+  });
+
+  it('is green with nothing degraded', () => {
+    const w = sitesWidget(tenants(tenant('acme')), [], TENANTS_NOW);
+    expect(w.tone).toBe('ok');
+    expect(w.facts.find((f) => f.label === 'degraded')).toMatchObject({
+      value: '0'
+    });
   });
 });
 
 describe('sentryWidget and an error spike', () => {
-  it('warns on a spike with nothing fresh, while Sites stays green', () => {
+  it('warns on a spike with nothing fresh, while Sites warns degraded and points at Sentry', () => {
     const v = tenants(
       tenant('acme', {
         sentry: sentry({ count24h: 40, open24h: 40, count7d: 46 })
@@ -604,7 +653,10 @@ describe('sentryWidget and an error spike', () => {
       'in the queue',
       'last event'
     ]);
-    expect(sitesWidget(v, [], TENANTS_NOW).tone).toBe('ok');
+    const sites = sitesWidget(v, [], TENANTS_NOW);
+    expect(sites.tone).toBe('warn');
+    expect(sites.headline).toBe('acme degraded');
+    expect(sites.detail).toMatch(/· see Sentry$/);
   });
 });
 

@@ -22,6 +22,7 @@ import type { PrRef } from '../types';
 import { isTicketId } from './ids';
 import type { Page } from './nav';
 import { whereText } from './session';
+import { degradedWhy } from './sites';
 import { type WaitRow, isRulesetHeld, waitRows } from './waiting';
 
 // The Overview's data: the four state widgets, the Needs you rows and the Activity rows. Pure; the page draws them.
@@ -179,25 +180,32 @@ const OPEN_SITES: WidgetAction = { kind: 'open', label: 'Open', page: 'sites' };
 const SITES_LABELS = [
   'up',
   'down',
+  'degraded',
   'behind main',
   'gated',
   'certificates',
   'in motion'
 ] as const;
 
-/** Whether the Sites widget answers for a kind; Sentry and the database have widgets of their own */
-const SITE_KIND: Record<ProblemKind, boolean> = {
-  backup: false,
-  behind: true,
-  cert: true,
-  connections: false,
-  deploy: true,
-  down: true,
-  drift: true,
-  errors: false,
-  'new-issue': false,
-  showcase: true
+/** The widget that answers for a kind; Sentry and the database have widgets of their own */
+const OWNER: Record<ProblemKind, 'sites' | 'sentry' | 'database'> = {
+  backup: 'database',
+  behind: 'sites',
+  cert: 'sites',
+  connections: 'database',
+  deploy: 'sites',
+  down: 'sites',
+  drift: 'sites',
+  errors: 'sentry',
+  'new-issue': 'sentry',
+  showcase: 'sites'
 };
+
+/** What a degraded site's widget offers, by the owner that answers for its problem */
+const OWNER_PAGE = {
+  sentry: { label: 'Sentry', page: 'sentry' },
+  database: { label: 'Database', page: 'database' }
+} as const;
 
 /** The app a `down` problem is about, from its key `<row>:down:<app>` */
 const downApp = (problem: Problem): string | undefined =>
@@ -254,12 +262,23 @@ export const sitesWidget = (
     .flatMap((t) => t.row.domains)
     .filter((d) => certPending(d.certificate)).length;
   const up = live.length - down.length;
+  const degraded = [...v.tenants, ...(v.shared ? [v.shared] : [])].flatMap(
+    (entry) => {
+      const why = degradedWhy(entry, v.problems, motions, []);
+      return why ? [{ key: entry.row.key, why }] : [];
+    }
+  );
   const facts: Fact[] = [
     { label: 'up', value: String(up) },
     {
       label: 'down',
       value: String(down.length + (sharedDown ? 1 : 0)),
       tone: down.length || sharedDown ? 'bad' : undefined
+    },
+    {
+      label: 'degraded',
+      value: String(degraded.length),
+      tone: degraded.length ? 'warn' : undefined
     },
     {
       label: 'behind main',
@@ -313,7 +332,7 @@ export const sitesWidget = (
       detail: `${motion.kind === 'deploy' ? (motion.pr === undefined ? 'on main' : `PR #${motion.pr} merged`) : 'asked'} · ${elapsed(now.getTime() - motion.since)}`,
       action: null
     };
-  const warning = v.problems.find((p) => SITE_KIND[p.kind]);
+  const warning = v.problems.find((p) => OWNER[p.kind] === 'sites');
   if (behind.length || warning)
     return {
       ...base,
@@ -335,6 +354,22 @@ export const sitesWidget = (
       detail: warning?.evidence[0] ?? null,
       action: OPEN_SITES
     };
+  const worst = degraded[0];
+  if (worst) {
+    const { why } = worst;
+    const owner = OWNER[why.kind];
+    const offer = owner === 'sites' ? null : OWNER_PAGE[owner];
+    return {
+      ...base,
+      since: why.since,
+      tone: 'warn',
+      headline: `${worst.key === SHARED_KEY ? 'Shared' : worst.key} degraded`,
+      detail: offer ? `${why.why} · see ${offer.label}` : why.why,
+      action: offer
+        ? { kind: 'open', label: `Open ${offer.label}`, page: offer.page }
+        : OPEN_SITES
+    };
+  }
   return {
     ...base,
     since: null,
