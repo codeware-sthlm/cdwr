@@ -143,6 +143,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./tenant/reset-showcase').then((m) => m.default)
   },
   {
+    path: ['tenant', 'retire'],
+    summary: "Take a workspace's deployment down so it can be deleted",
+    danger: 'destructive',
+    load: () => import('./tenant/retire').then((m) => m.default)
+  },
+  {
     path: ['tenant', 'diff-site'],
     summary: "How a tenant's site differs from a definition",
     danger: 'read',

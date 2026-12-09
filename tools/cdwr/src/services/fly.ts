@@ -73,6 +73,19 @@ export async function listAppNames(): Promise<string[]> {
   return apps.map(({ name }) => name).sort();
 }
 
+/**
+ * Destroy an app, detaching it from any Postgres cluster first. A failed
+ * detach does not stop the destroy; it is returned instead.
+ */
+export async function destroyApp(
+  app: string
+): Promise<Array<{ cluster: string; error: string }>> {
+  const { detachFailures } = await fly().apps.destroy(app, {
+    allowDetachFailure: true
+  });
+  return detachFailures;
+}
+
 /** The cms host apps deployed for open pull requests, one per preview database */
 export async function listPreviewCmsApps(): Promise<string[]> {
   const names = await listAppNames();
