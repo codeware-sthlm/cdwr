@@ -6,6 +6,8 @@ import type {
   CollectionBeforeOperationHook
 } from 'payload';
 
+import { hasProvisioningTraces } from '../../../provisioning/provisioning-traces';
+
 import {
   deleteWorkspaceContentHook,
   deleteWorkspaceMediaHook,
@@ -35,7 +37,11 @@ jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
   getTenantFromCookie: jest.fn()
 }));
 jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
+jest.mock('../../../provisioning/provisioning-traces', () => ({
+  hasProvisioningTraces: jest.fn()
+}));
 const cookieTenant = getTenantFromCookie as jest.Mock;
+const traces = hasProvisioningTraces as jest.Mock;
 
 const TENANT = 7;
 
@@ -127,15 +133,47 @@ beforeEach(() => {
 });
 
 describe('deleteWorkspaceContentHook', () => {
-  it('refuses a deployed workspace before anything is touched', async () => {
-    findByID.mockResolvedValue({ id: TENANT, deployment: 'acme' });
+  it.each([
+    ['active', 'active', false],
+    ['pending with provisioning traces', 'pending', true]
+  ])(
+    'refuses a deployed workspace, %s, before anything is touched',
+    async (_, status, provisioned) => {
+      findByID.mockResolvedValue({ id: TENANT, deployment: 'acme', status });
+      traces.mockResolvedValue(provisioned);
 
-    await expect(run()).rejects.toMatchObject({
-      message: 'validation:workspaceDeployed',
-      status: 400
+      await expect(run()).rejects.toMatchObject({
+        message: 'validation:workspaceDeployed',
+        status: 400
+      });
+      expect(find).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(del).not.toHaveBeenCalled();
+    }
+  );
+
+  it('deletes a pending signup whose deployment is only a reserved name', async () => {
+    findByID.mockResolvedValue({
+      id: TENANT,
+      deployment: 'acme',
+      status: 'pending'
     });
-    expect(find).not.toHaveBeenCalled();
-    expect(update).not.toHaveBeenCalled();
+    traces.mockResolvedValue(false);
+
+    await run();
+
+    expect(calls).toContain('delete:agents');
+  });
+
+  it('refuses a pending deployed workspace when its traces cannot be read', async () => {
+    findByID.mockResolvedValue({
+      id: TENANT,
+      deployment: 'acme',
+      status: 'pending'
+    });
+    traces.mockRejectedValue(new Error('Infisical down'));
+
+    await expect(run()).rejects.toThrow('Infisical down');
     expect(del).not.toHaveBeenCalled();
   });
 

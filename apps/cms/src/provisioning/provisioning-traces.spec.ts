@@ -1,0 +1,119 @@
+import { getEnv } from '@codeware/app-cms/feature/env-loader';
+import { createClient } from '@codeware/shared/feature/infisical';
+
+import { hasProvisioningTraces, hasStatsIds } from './provisioning-traces';
+
+jest.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: jest.fn()
+}));
+
+// The real status reader, without the SDK client behind the barrel
+jest.mock('@codeware/shared/feature/infisical', () => ({
+  ...jest.requireActual(
+    '../../../../libs/shared/feature/infisical/src/lib/error-status'
+  ),
+  createClient: jest.fn()
+}));
+
+// The pure barrel also exports sanitize-html, whose parser ships ESM that jest
+// cannot load, so it is narrowed to the real modules the reader uses
+jest.mock('@codeware/shared/util/pure', () => ({
+  ...jest.requireActual(
+    '../../../../libs/shared/util/pure/src/lib/deploy-enabled'
+  ),
+  ...jest.requireActual(
+    '../../../../libs/shared/util/pure/src/lib/get-app-name'
+  )
+}));
+
+const listFolders = jest.fn();
+const create = jest.mocked(createClient);
+
+const deployEnv = (value: string) =>
+  jest
+    .mocked(getEnv)
+    .mockReturnValue({ DEPLOY_ENV: value } as ReturnType<typeof getEnv>);
+
+/** An SDK failure as the error helpers read it */
+const failure = (status: number) =>
+  new Error(`request failed [StatusCode=${status}]`);
+
+describe('hasStatsIds', () => {
+  it.each([
+    ['a team', { statsTeamId: 'team' }, true],
+    ['a website', { statsWebsiteId: 'site' }, true],
+    ['neither', {}, false],
+    ['empty ids', { statsTeamId: '', statsWebsiteId: null }, false]
+  ])('%s', (_name, ids, expected) => {
+    expect(hasStatsIds(ids)).toBe(expected);
+  });
+});
+
+describe('hasProvisioningTraces', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    deployEnv('production');
+    create.mockResolvedValue({
+      client: { folders: () => ({ listFolders }) },
+      projectId: 'project'
+    } as unknown as Awaited<ReturnType<typeof createClient>>);
+    listFolders.mockResolvedValue([]);
+  });
+
+  it('is true on stats ids without reading Infisical', async () => {
+    expect(
+      await hasProvisioningTraces({ deployment: 'acme', statsTeamId: 'team' })
+    ).toBe(true);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('is false without a deployment', async () => {
+    expect(await hasProvisioningTraces({ deployment: null })).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('is false outside production and preview', async () => {
+    deployEnv('development');
+
+    expect(await hasProvisioningTraces({ deployment: 'acme' })).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each(['production', 'preview'])(
+    'is true when the folder exists in %s',
+    async (environment) => {
+      deployEnv(environment);
+
+      expect(await hasProvisioningTraces({ deployment: 'acme' })).toBe(true);
+      expect(listFolders).toHaveBeenCalledWith(
+        expect.objectContaining({
+          environment,
+          projectId: 'project',
+          path: '/tenants/acme'
+        })
+      );
+    }
+  );
+
+  it('is false when the folder is not found', async () => {
+    listFolders.mockRejectedValue(failure(404));
+
+    expect(await hasProvisioningTraces({ deployment: 'acme' })).toBe(false);
+  });
+
+  it('throws when Infisical refuses the read', async () => {
+    listFolders.mockRejectedValue(failure(403));
+
+    await expect(hasProvisioningTraces({ deployment: 'acme' })).rejects.toThrow(
+      '403'
+    );
+  });
+
+  it('throws when the client cannot be created', async () => {
+    create.mockRejectedValue(new Error('no credentials'));
+
+    await expect(hasProvisioningTraces({ deployment: 'acme' })).rejects.toThrow(
+      'no credentials'
+    );
+  });
+});
