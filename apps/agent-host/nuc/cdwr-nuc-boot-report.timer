@@ -1,0 +1,9 @@
+[Unit]
+Description=Say why the NUC last rebooted, after each boot
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

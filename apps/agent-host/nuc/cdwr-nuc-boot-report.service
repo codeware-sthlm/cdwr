@@ -1,0 +1,8 @@
+[Unit]
+Description=Say why the NUC last rebooted
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nuc-boot-report.sh
+TimeoutStartSec=2min

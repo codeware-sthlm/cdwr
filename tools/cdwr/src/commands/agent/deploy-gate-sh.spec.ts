@@ -345,6 +345,116 @@ describe('deploy-gate.sh', () => {
     );
   });
 
+  describe('nuc-boot', () => {
+    const file = () => join(home, 'nuc-boot.json');
+    const read = () => JSON.parse(readFileSync(file(), 'utf8')) as unknown;
+    const body = (extra: Record<string, unknown>) =>
+      JSON.stringify({
+        bootId: 'boot-1',
+        bootAt: '2026-01-01T01:00:00Z',
+        previousBootId: 'prev-1',
+        previousEndedAt: '2026-01-01T00:00:00Z',
+        reason: 'clean',
+        snapshot: null,
+        watchdog: true,
+        ...extra
+      });
+    // A copy of the script with a notify.sh that logs its arguments
+    const gate = () => {
+      const bin = join(root, 'bin');
+      mkdirSync(bin, { recursive: true });
+      const copy = join(bin, 'deploy-gate.sh');
+      copyFileSync(SCRIPT, copy);
+      writeFileSync(
+        join(bin, 'notify.sh'),
+        `#!/bin/sh\nprintf '%s|' "$@" >> "${join(root, 'notified')}"\nprintf '\\n' >> "${join(root, 'notified')}"\n`,
+        { mode: 0o755 }
+      );
+      return copy;
+    };
+    const notices = () =>
+      existsSync(join(root, 'notified'))
+        ? readFileSync(join(root, 'notified'), 'utf8')
+            .split('\n')
+            .filter(Boolean)
+        : [];
+
+    it('writes the known fields', () => {
+      const result = run(['nuc-boot'], body({ extra: 'dropped' }), gate());
+      expect(result.status).toBe(0);
+      expect(read()).toEqual({
+        bootId: 'boot-1',
+        bootAt: '2026-01-01T01:00:00Z',
+        previousBootId: 'prev-1',
+        previousEndedAt: '2026-01-01T00:00:00Z',
+        reason: 'clean',
+        snapshot: null,
+        watchdog: true
+      });
+      expect(existsSync(join(home, 'nuc-boot.json.tmp'))).toBe(false);
+    });
+
+    it.each([
+      [
+        'network',
+        { snapshot: '/var/x.txt' },
+        'NUC rebooted by the network check at 2026-01-01T00:00:00Z; snapshot /var/x.txt'
+      ],
+      [
+        'watchdog',
+        {},
+        'NUC was reset by the hardware watchdog; the boot before ended 2026-01-01T00:00:00Z'
+      ],
+      [
+        'unclean',
+        {},
+        "NUC's last boot ended without a shutdown at 2026-01-01T00:00:00Z (hang or power cut)"
+      ]
+    ])(
+      'sends one urgent nuc-boot notice for %s, once per boot id',
+      (reason, extra, text) => {
+        const copy = gate();
+        run(['nuc-boot'], body({ reason, ...extra }), copy);
+        expect(notices()).toEqual([
+          `--level|urgent|--source|nuc-boot|${text}|`
+        ]);
+        expect(
+          readFileSync(join(home, 'nuc-boot.noticed'), 'utf8').trim()
+        ).toBe('boot-1');
+
+        run(['nuc-boot'], body({ reason, ...extra }), copy);
+        expect(notices()).toHaveLength(1);
+
+        run(['nuc-boot'], body({ reason, ...extra, bootId: 'boot-2' }), copy);
+        expect(notices()).toHaveLength(2);
+      }
+    );
+
+    it.each(['clean', 'unknown'])('sends no notice for %s', (reason) => {
+      run(['nuc-boot'], body({ reason }), gate());
+      expect(notices()).toEqual([]);
+      expect(existsSync(join(home, 'nuc-boot.noticed'))).toBe(false);
+      expect(read()).toMatchObject({ reason });
+    });
+
+    it.each([
+      '[]',
+      '"x"',
+      '5',
+      'null',
+      'not json',
+      '',
+      '{"reason":"clean"}',
+      '{"bootId":"b"}'
+    ])('rejects %s with exit 2 and writes nothing', (input) => {
+      const result = run(['nuc-boot'], input, gate());
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('JSON object');
+      expect(existsSync(file())).toBe(false);
+      expect(notices()).toEqual([]);
+    });
+  });
+
   describe('notify', () => {
     it('calls notify.sh beside the script, urgent from self-deploy, with the joined message', () => {
       const bin = join(root, 'bin');
