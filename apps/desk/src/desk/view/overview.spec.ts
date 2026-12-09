@@ -566,7 +566,7 @@ describe('sitesWidget leaves other parts to their widgets', () => {
     );
   };
 
-  it('warns degraded on a fresh Sentry issue, pointing at Sentry', () => {
+  it('stays quiet on a fresh Sentry issue, which the Sentry widget shows', () => {
     const v = tenants(
       tenant('acme', {
         sentry: sentry({
@@ -578,35 +578,23 @@ describe('sitesWidget leaves other parts to their widgets', () => {
       v.kind === 'ready' && v.problems.some((p) => p.kind === 'new-issue')
     ).toBe(true);
     const w = sitesWidget(v, [], TENANTS_NOW);
-    expect(w.tone).toBe('warn');
-    expect(w.headline).toBe('acme degraded');
-    expect(w.detail).toBe('New Sentry issue CMS-9 · see Sentry');
-    expect(w.action).toEqual({
-      kind: 'open',
-      label: 'Open Sentry',
-      page: 'sentry'
-    });
+    expect(w.tone).toBe('ok');
+    expect(w.action).toBeNull();
     expect(w.facts.find((f) => f.label === 'degraded')).toEqual({
       label: 'degraded',
-      value: '1',
-      tone: 'warn'
+      value: '0',
+      tone: undefined
     });
   });
 
-  it('warns degraded on high connections, pointing at Database, which turns amber too', () => {
+  it('stays quiet on high connections, which turn the Database widget amber', () => {
     const v = connected();
     expect(
       v.kind === 'ready' && v.problems.some((p) => p.kind === 'connections')
     ).toBe(true);
     const w = sitesWidget(v, [], TENANTS_NOW);
-    expect(w.tone).toBe('warn');
-    expect(w.headline).toBe('Shared degraded');
-    expect(w.detail).toBe('Postgres connections near the limit · see Database');
-    expect(w.action).toEqual({
-      kind: 'open',
-      label: 'Open Database',
-      page: 'database'
-    });
+    expect(w.tone).toBe('ok');
+    expect(w.facts.find((f) => f.label === 'degraded')?.value).toBe('0');
     expect(databaseWidget(v, TENANTS_NOW).tone).toBe('warn');
   });
 
@@ -623,7 +611,7 @@ describe('sitesWidget leaves other parts to their widgets', () => {
     );
     const w = sitesWidget(v, [], TENANTS_NOW);
     expect(w.headline).toBe('bee behind main');
-    expect(w.facts.find((f) => f.label === 'degraded')?.value).toBe('2');
+    expect(w.facts.find((f) => f.label === 'degraded')?.value).toBe('1');
   });
 
   it('is green with nothing degraded', () => {
@@ -636,7 +624,7 @@ describe('sitesWidget leaves other parts to their widgets', () => {
 });
 
 describe('sentryWidget and an error spike', () => {
-  it('warns on a spike with nothing fresh, while Sites warns degraded and points at Sentry', () => {
+  it('warns on a spike with nothing fresh, while Sites stays quiet', () => {
     const v = tenants(
       tenant('acme', {
         sentry: sentry({ count24h: 40, open24h: 40, count7d: 46 })
@@ -654,9 +642,26 @@ describe('sentryWidget and an error spike', () => {
       'last event'
     ]);
     const sites = sitesWidget(v, [], TENANTS_NOW);
+    expect(sites.tone).toBe('ok');
+    expect(sites.facts.find((f) => f.label === 'degraded')?.value).toBe('0');
+  });
+
+  it('leaves a site with a Sites problem and a spike on Sites, named by its Sites problem', () => {
+    const v = tenants(
+      tenant('acme', {
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms', { behind: true, latest: 'cms-1.65.4' })
+        ],
+        sentry: sentry({ count24h: 40, open24h: 40, count7d: 46 })
+      })
+    );
+    expect(sentryWidget({ sentry: [] }, v, TENANTS_NOW).headline).toBe(
+      'Error spike · acme'
+    );
+    const sites = sitesWidget(v, [], TENANTS_NOW);
     expect(sites.tone).toBe('warn');
-    expect(sites.headline).toBe('acme degraded');
-    expect(sites.detail).toMatch(/· see Sentry$/);
+    expect(sites.headline).toBe('acme behind main');
+    expect(sites.facts.find((f) => f.label === 'degraded')?.value).toBe('1');
   });
 });
 
@@ -705,6 +710,12 @@ describe('databaseWidget', () => {
       }),
       'warn',
       'Backup late'
+    ],
+    [
+      'without a backup yet',
+      shared({ backup: backupState(10, { newestAt: null, lastRun: null }) }),
+      'warn',
+      'No backup yet'
     ]
   ] as const)('is %s', (_, row, tone, headline) => {
     const w = of(row);
