@@ -766,6 +766,28 @@ describe('parseCommand', () => {
     );
   });
 
+  it('accepts triage with a Sentry short id', () => {
+    expect(
+      parseCommand({ host: 'nuc', kind: 'triage', args: { shortId: 'CMS-2Z' } })
+    ).toEqual({ host: 'nuc', kind: 'triage', args: { shortId: 'CMS-2Z' } });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no short id', {}],
+    ['a lower-case id', { shortId: 'cms-2z' }],
+    ['an id with a space', { shortId: 'CMS 2Z' }],
+    ['an id with a shell character', { shortId: 'CMS-2Z;rm' }],
+    ['an id starting with a digit', { shortId: '2Z' }],
+    ['an id of 65 characters', { shortId: `C${'A'.repeat(64)}` }],
+    ['an id as a number', { shortId: 12 }],
+    ['another key', { shortId: 'CMS-2Z', ticket: 'COD-1' }]
+  ])('refuses triage with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'triage', args })).toBe(
+      'triage takes only a Sentry short id'
+    );
+  });
+
   it('accepts a guard reason of 200 characters', () => {
     const reason = 'a'.repeat(200);
     expect(
