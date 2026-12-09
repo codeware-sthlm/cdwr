@@ -1,4 +1,9 @@
-export { BUNDLED_MEDIA, BUNDLED_STOCK_MEDIA } from './lib/bundled-media';
+export {
+  BUNDLED_MEDIA,
+  BUNDLED_STOCK_MEDIA,
+  isBundledMediaFile,
+  isBundledStockMediaFile
+} from './lib/bundled-media';
 export type {
   BundledMediaFile,
   BundledStockMediaFile

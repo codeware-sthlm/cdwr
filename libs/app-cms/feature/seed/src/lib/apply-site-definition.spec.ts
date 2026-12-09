@@ -1,4 +1,5 @@
 import type { SiteDefinition } from '@codeware/shared/util/seed';
+import { bundledStockMediaPath } from '@codeware/shared/util/seed/site-definitions';
 import type { Payload } from 'payload';
 
 import { applySiteDefinition } from './apply-site-definition';
@@ -446,6 +447,35 @@ describe('applySiteDefinition', () => {
         expect(contextOf(mock)).not.toHaveProperty('managedBy');
         expect(contextOf(mock)).toMatchObject({ definitionWins: true });
       }
+    });
+  });
+
+  describe('bundled media', () => {
+    const filePathOf = () =>
+      (mocks.ensureMedia.mock.calls.at(-1)?.[1] as { filePath?: string })
+        ?.filePath;
+
+    it('finds a stock photo in the stock folder, under the media url when one is given', async () => {
+      await apply(
+        definitionWith({
+          media: [{ filename: 'stock-hut-1.jpg', alt: 'A hut' }]
+        }),
+        { mediaBaseUrl: 'https://seed.example/data' }
+      );
+
+      expect(filePathOf()).toBe(
+        bundledStockMediaPath('stock-hut-1.jpg', 'https://seed.example/data')
+      );
+    });
+
+    it('finds a stock photo on disk without a media url', async () => {
+      await apply(
+        definitionWith({
+          media: [{ filename: 'stock-hut-1.jpg', alt: 'A hut' }]
+        })
+      );
+
+      expect(filePathOf()).toBe(bundledStockMediaPath('stock-hut-1.jpg'));
     });
   });
 

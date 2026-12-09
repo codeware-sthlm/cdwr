@@ -25,7 +25,7 @@ import type {
 import type { TailwindColor } from '@codeware/shared/util/tailwind';
 import type * as HeroIcons from '@heroicons/react/20/solid';
 
-import type { BundledMediaFile } from './bundled-media';
+import type { BundledMediaFile, BundledStockMediaFile } from './bundled-media';
 
 // Type-only, so the icon package is erased rather than pulled in. A workspace
 // boundary would forbid reaching into the ui lib that owns the same union;
@@ -290,11 +290,12 @@ export type MediaDefinition = {
   /**
    * What blocks and pages refer to this image by.
    *
-   * Name one of the files that ship with the seed and the apply knows where it
-   * is — a typo is then a compile error rather than a failed upload. Any other
-   * name needs `filePath` to say where it comes from.
+   * Name one of the files that ship with the seed, or one of the platform's
+   * stock photos, and the apply knows where it is — a typo is then a compile
+   * error rather than a failed upload. Any other name needs `filePath` to say
+   * where it comes from.
    */
-  filename: BundledMediaFile | (string & {});
+  filename: BundledMediaFile | BundledStockMediaFile | (string & {});
   alt: string;
   /** An absolute path or an http(s) URL. Optional for a bundled file */
   filePath?: string;

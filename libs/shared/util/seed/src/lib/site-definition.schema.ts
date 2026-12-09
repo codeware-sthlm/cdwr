@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { BUNDLED_MEDIA } from './bundled-media';
+import { isBundledMediaFile, isBundledStockMediaFile } from './bundled-media';
 import type { SiteDefinition } from './site-definition';
 
 /**
@@ -107,7 +107,8 @@ export const SiteDefinitionSchema = z
           .refine(
             ({ filename, filePath }) =>
               !!filePath ||
-              (BUNDLED_MEDIA as ReadonlyArray<string>).includes(filename),
+              isBundledMediaFile(filename) ||
+              isBundledStockMediaFile(filename),
             {
               message:
                 'needs a filePath, or a filename that ships with the seed'
