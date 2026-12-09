@@ -2,6 +2,7 @@ import type { SiteDefinition } from '@codeware/shared/util/seed';
 
 import { blog } from './showcases/blog';
 import { salon } from './showcases/salon';
+import { samfalligheten } from './showcases/samfalligheten';
 import { buildStarterDefinition } from './starters/build-starter-definition';
 import type {
   StarterAnswers,
@@ -92,12 +93,10 @@ export const SHOWCASES = [
   {
     slug: 'samfalligheten',
     domain: 'samfalligheten.cdwr.io',
-    definition: stub('samfalligheten', {
-      purpose: 'association',
-      theme: 'granite',
-      appName: 'Samfälligheten',
-      locale: 'sv'
-    }),
+    // Built on each read, so its post dates are relative to the apply
+    get definition() {
+      return samfalligheten();
+    },
     demoUser: { email: 'demo@samfalligheten.cdwr.io', name: 'Demo' },
     purpose: "A property owners' association with notices and a members' area"
   }

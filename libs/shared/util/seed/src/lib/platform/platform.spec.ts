@@ -51,6 +51,7 @@ describe('the platform definition', () => {
       'resor',
       'salon',
       'blog',
+      'samfalligheten',
       'moon',
       'star'
     ]);
