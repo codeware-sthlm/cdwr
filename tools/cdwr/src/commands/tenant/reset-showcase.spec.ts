@@ -52,21 +52,21 @@ describe('reset-showcase', () => {
       return command.plan(ctx, {
         environment: 'production',
         previewApp: undefined,
-        tenant: 'resor'
+        tenant: 'tours'
       } as never);
     };
 
     it.each([
-      [{ slug: 'resor', status: 'failed', error: 'boom' }, 'failed: boom'],
+      [{ slug: 'tours', status: 'failed', error: 'boom' }, 'failed: boom'],
       [
-        { slug: 'resor', status: 'not-provisioned' },
+        { slug: 'tours', status: 'not-provisioned' },
         'is not provisioned in production'
       ],
       [
-        { slug: 'resor', status: 'not-a-showcase' },
+        { slug: 'tours', status: 'not-a-showcase' },
         'is not flagged as a showcase'
       ],
-      [{ slug: 'resor', status: 'busy' }, 'Another reset of the showcases']
+      [{ slug: 'tours', status: 'busy' }, 'Another reset of the showcases']
     ])('throws a CliError for %j', async (report, message) => {
       const error = await planWith(report).catch((e: unknown) => e);
 
