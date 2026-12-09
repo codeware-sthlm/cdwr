@@ -40,6 +40,10 @@ export const SITE_BY_TENANT: Record<PlatformTenantSlug, SiteDefinition> = {
   get salon() {
     return showcaseDefinition('salon');
   },
+  // A getter too: the blog's posts are dated relative to each seed
+  get blog() {
+    return showcaseDefinition('blog');
+  },
   moon,
   star
 };

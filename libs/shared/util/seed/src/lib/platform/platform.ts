@@ -171,6 +171,15 @@ export const platform = {
       supportedLocales: ['en']
     },
     {
+      name: 'The Long Way',
+      // A showcase tenant, stated by hand like `resor`
+      slug: 'blog',
+      apiKey: '6e2b9c40-1d7a-4f53-8a96-b0c4e5d7f318',
+      description: 'A writer with posts and categories',
+      locale: 'en',
+      supportedLocales: ['en']
+    },
+    {
       name: 'Moon',
       slug: 'moon',
       // Matches `TENANT_ID=moon`, which development runs tenant mode as

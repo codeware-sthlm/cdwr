@@ -1,5 +1,6 @@
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 
+import { blog } from './showcases/blog';
 import { salon } from './showcases/salon';
 import { buildStarterDefinition } from './starters/build-starter-definition';
 import type {
@@ -79,16 +80,14 @@ export const SHOWCASES = [
     purpose: 'A local service company with services, news and a contact form'
   },
   {
-    slug: 'blogg',
-    domain: 'blogg.cdwr.io',
-    definition: stub('blogg', {
-      purpose: 'portfolio',
-      theme: 'frost',
-      appName: 'Blogg',
-      locale: 'en'
-    }),
-    demoUser: { email: 'demo@blogg.cdwr.io', name: 'Demo' },
-    purpose: 'A writer with posts, categories and tags'
+    slug: 'blog',
+    domain: 'blog.cdwr.io',
+    // Built on each read, so its post dates are relative to the apply
+    get definition() {
+      return blog();
+    },
+    demoUser: { email: 'demo@blog.cdwr.io', name: 'Demo' },
+    purpose: 'A writer with posts and categories'
   },
   {
     slug: 'samfalligheten',
