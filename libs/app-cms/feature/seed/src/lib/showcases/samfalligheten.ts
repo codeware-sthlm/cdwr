@@ -314,7 +314,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       meta: {
         title: 'Styrelsen',
         description:
-          'Föreningens styrelse: ordförande, vice ordförande, kassör, sekreterare och en ledamot, och en suppleant.'
+          'Föreningens styrelse: ordförande, vice ordförande, kassör, sekreterare och en ledamot och en suppleant.'
       },
       layout: [
         {
@@ -423,7 +423,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
           form: { lookupTitle: 'Kontakt' },
           enableIntro: true,
           introContent: {
-            markdown: `## Kontakta styrelsen\n\nSkriv vad saken gäller och vilken fastighet du bor på, så läser styrelsen meddelandet vid nästa möte. Gäller det något akut, till exempel en vattenläcka, ringer du ordförandenn på ${PHONE}.`
+            markdown: `## Kontakta styrelsen\n\nSkriv vad saken gäller och vilken fastighet du bor på, så läser styrelsen meddelandet vid nästa möte. Gäller det något akut, till exempel en vattenläcka, ringer du ordföranden på ${PHONE}.`
           }
         },
         {
@@ -513,7 +513,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
         description:
           'Vattnet i hela området stängs av en förmiddag när ventilerna byts.',
         content:
-          'Entreprenören byter två avstängningsventiler på huvudledningen. Under arbetet är vattnet avstängt i hela området, från klockan 8 till omkring klockan 12.\n\nFyll gärna några kannor i förväg. Om vattnet inte är tillbaka klockan 14 ringer du ordförandenn.\n'
+          'Entreprenören byter två avstängningsventiler på huvudledningen. Under arbetet är vattnet avstängt i hela området, från klockan 8 till omkring klockan 12.\n\nFyll gärna några kannor i förväg. Om vattnet inte är tillbaka klockan 14 ringer du ordföranden.\n'
       },
       daysAgo(now, 19)
     ),
