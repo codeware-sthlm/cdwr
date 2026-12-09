@@ -83,6 +83,25 @@ describe('inDetachedScope', () => {
     });
   });
 
+  it('drops the request and the transaction name', () => {
+    Sentry.withIsolationScope((outer) => {
+      outer.setSDKProcessingMetadata({
+        normalizedRequest: { url: '/api/tenant-config' }
+      });
+      Sentry.getCurrentScope().setTransactionName('GET /api/tenant-config');
+
+      const inside = inDetachedScope({}, () => ({
+        request:
+          Sentry.getIsolationScope().getScopeData().sdkProcessingMetadata
+            .normalizedRequest,
+        transactionName: Sentry.getCurrentScope().getScopeData().transactionName
+      }));
+
+      expect(inside.request).toBeUndefined();
+      expect(inside.transactionName).toBeUndefined();
+    });
+  });
+
   it('returns what fn returns', () => {
     expect(inDetachedScope({}, () => 42)).toBe(42);
   });
