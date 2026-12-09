@@ -1,3 +1,5 @@
+import { SHOWCASE_SLUGS } from '@codeware/shared/util/pure';
+
 import type { SiteDefinition } from '../site-definition';
 import { SiteDefinitionSchema } from '../site-definition.schema';
 
@@ -52,6 +54,7 @@ describe('the cdwr.io definition', () => {
       'studio',
       'components',
       'architecture',
+      'showcases',
       'devlog',
       'start',
       'privacy'
@@ -174,10 +177,26 @@ describe('the cdwr.io definition', () => {
         reference: { relationTo: 'pages', lookupSlug: 'devlog' }
       }),
       expect.objectContaining({
+        reference: { relationTo: 'pages', lookupSlug: 'showcases' }
+      }),
+      expect.objectContaining({
         reference: { relationTo: 'pages', lookupSlug: 'start' },
         appearance: 'button'
       })
     ]);
+  });
+
+  it('lists every showcase on its page, linking to its site', () => {
+    const page = cdwrIo.pages.find(({ slug }) => slug === 'showcases');
+    const urls = (page?.layout ?? []).flatMap((block) =>
+      block.blockType === 'card'
+        ? (block.cards ?? []).map((card) => card.link?.url)
+        : []
+    );
+
+    expect(urls).toEqual(
+      SHOWCASE_SLUGS.map((slug) => `https://${slug}.cdwr.io`)
+    );
   });
 
   it('names every block, so the admin lists them by what they hold', () => {
@@ -314,6 +333,7 @@ describe('the cdwr.io devlog switch', () => {
       'studio',
       'components',
       'architecture',
+      'showcases',
       'devlog',
       'start',
       'privacy'
@@ -324,6 +344,7 @@ describe('the cdwr.io devlog switch', () => {
       'components',
       'architecture',
       'devlog',
+      'showcases',
       'start'
     ]);
   });

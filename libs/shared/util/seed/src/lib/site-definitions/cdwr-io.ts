@@ -1,3 +1,9 @@
+import type { CardBlockCard } from '@codeware/shared/util/payload-types';
+import {
+  SHOWCASE_LISTING,
+  SHOWCASE_SLUGS,
+  type ShowcaseSlug
+} from '@codeware/shared/util/pure';
 import { cdwrCloudSvg } from '@codeware/shared/util/ui';
 
 import type { PageDefinition, SiteDefinition } from '../site-definition';
@@ -47,6 +53,14 @@ const devlogPage: PageDefinition = {
     }
   ]
 };
+
+/** How each showcase's card is drawn, beside the facts the listing holds */
+const showcaseBrand = {
+  tours: { icon: 'GlobeEuropeAfricaIcon', color: 'sky-500' },
+  salon: { icon: 'ScissorsIcon', color: 'rose-500' },
+  blog: { icon: 'PencilSquareIcon', color: 'amber-500' },
+  samfalligheten: { icon: 'HomeModernIcon', color: 'teal-500' }
+} as const satisfies Record<ShowcaseSlug, NonNullable<CardBlockCard['brand']>>;
 
 /**
  * `cdwr.io` — the platform showcase, as data.
@@ -840,6 +854,45 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
           }
         ]
       },
+      {
+        name: 'Showcases',
+        slug: 'showcases',
+        meta: {
+          title: 'Sites running on the platform',
+          description:
+            'Fictional sites that run as real tenant sites. Open one and log in as the demo user to try its admin.'
+        },
+        layout: [
+          {
+            blockType: 'hero',
+            blockName: 'Intro',
+            badge: 'Showcases',
+            heading: 'Sites running on the platform',
+            lede: 'These sites are fictional, but each runs on the platform as a real tenant site. Every night they are put back to their definition, so anything you change is gone the next morning.'
+          },
+          {
+            blockType: 'card',
+            blockName: 'The sites',
+            cards: SHOWCASE_SLUGS.map((slug) => {
+              const { name, domain, purpose } = SHOWCASE_LISTING[slug];
+              return {
+                brand: showcaseBrand[slug],
+                title: name,
+                description: domain,
+                content: `${purpose}. Log in as demo: the banner on the site shows the email and password.`,
+                enableLink: true,
+                link: {
+                  type: 'custom',
+                  url: `https://${domain}`,
+                  newTab: true,
+                  navTrigger: 'link',
+                  label: 'Visit the site'
+                }
+              };
+            })
+          }
+        ]
+      },
       ...(devlog ? [devlogPage] : []),
       {
         name: 'Get started',
@@ -1059,6 +1112,10 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
             }
           ]
         : []),
+      {
+        reference: { relationTo: 'pages', lookupSlug: 'showcases' },
+        label: 'Showcases'
+      },
       {
         reference: { relationTo: 'pages', lookupSlug: 'start' },
         label: 'Get started',
