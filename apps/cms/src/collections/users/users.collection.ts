@@ -25,6 +25,10 @@ import { applyTenantLocaleHook } from './hooks/apply-tenant-locale.hook';
 import { ensureTenantHook } from './hooks/ensure-tenant.hook';
 import { forgetTrustOnPasswordChangeHook } from './hooks/forget-trust-on-password-change.hook';
 import { forgetTrustOnPasswordResetHook } from './hooks/forget-trust-on-password-reset.hook';
+import {
+  guardShowcaseDemoDeleteHook,
+  guardShowcaseDemoHook
+} from './hooks/guard-showcase-demo.hook';
 import { loginThrottleHook } from './hooks/login-throttle.hook';
 import { mailVerificationAfterCreateHook } from './hooks/mail-verification-after-create.hook';
 import { passwordPolicyHook } from './hooks/password-policy.hook';
@@ -137,10 +141,11 @@ const users: CollectionConfig<'users'> = {
     ],
     beforeValidate: [ensureTenantHook, forgetTrustOnPasswordResetHook],
     beforeChange: [
+      guardShowcaseDemoHook,
       validateTenantsArrayAccessHook,
       forgetTrustOnPasswordChangeHook
     ],
-    beforeDelete: [rememberStatsAccountHook],
+    beforeDelete: [guardShowcaseDemoDeleteHook, rememberStatsAccountHook],
     afterChange: [
       mailVerificationAfterCreateHook,
       removeStatsTeamMembershipHook
