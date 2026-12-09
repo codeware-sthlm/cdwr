@@ -151,6 +151,18 @@ describe('rotateDemoPassword', () => {
     expect(rollbackTransaction).toHaveBeenCalledWith('tx');
     expect(commitTransaction).not.toHaveBeenCalled();
   });
+
+  it('writes nothing when no transaction starts', async () => {
+    const { payload, update, unlock } = fakePayload();
+    vi.mocked(payload.db.beginTransaction).mockResolvedValueOnce(null);
+
+    await expect(rotateDemoPassword(payload, login)).rejects.toThrow(
+      'started no transaction'
+    );
+
+    expect(update).not.toHaveBeenCalled();
+    expect(unlock).not.toHaveBeenCalled();
+  });
 });
 
 describe('clearDemoPassword', () => {
