@@ -98,7 +98,9 @@ const sample = (min: number): HostMetricRow => ({
   disk_free: 60 * GIB,
   cgroup_mem_current: null,
   cgroup_mem_max: null,
-  exposed: []
+  exposed: [],
+  boot_at: null,
+  boot_reason: null
 });
 
 const run = (

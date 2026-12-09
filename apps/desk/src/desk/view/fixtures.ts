@@ -343,6 +343,8 @@ export const hostSample = (
   cgroup_mem_current: null,
   cgroup_mem_max: null,
   exposed: [],
+  boot_at: null,
+  boot_reason: null,
   ...over
 });
 

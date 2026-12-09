@@ -503,6 +503,7 @@ export const NucRow = ({ m }: { m: Model }) => {
       <Sub>
         {`heartbeat ${shortAge(n.ageMin)} ago · every ${Math.round(host.intervalMin)} min · CPU ${percent(n.cpu)}`}
       </Sub>
+      {n.reboot ? <p className="text-warn-text text-xs">{n.reboot}</p> : null}
     </div>
   );
 };

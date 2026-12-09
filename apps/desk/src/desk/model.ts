@@ -48,7 +48,7 @@ import {
   isClosed,
   waitName
 } from './constants';
-import { dayKey, runTime } from './format';
+import { ageText, dayKey, runTime } from './format';
 import {
   type DismissedGap,
   dismissedGaps,
@@ -190,6 +190,8 @@ export type NucBlock = {
   disk: number;
   /** A run is open now */
   busy: boolean;
+  /** One line when the host rebooted by the network check, the watchdog or a hang within a day; else null */
+  reboot: string | null;
 };
 
 export type CpuBand = { start: number; end: number; ticket: string | null };
@@ -710,6 +712,27 @@ export const hostHealth = (
 
 const DAY_MS = 864e5;
 
+const REBOOT_TEXT: Record<string, string> = {
+  network: 'Rebooted by the network check',
+  watchdog: 'Reset by the hardware watchdog',
+  unclean: 'Rebooted after a hang or power cut'
+};
+
+/** The boot report of a sample as a line while it is news; null for a clean or unknown boot, an old one, or a row without the report */
+export const rebootNote = (
+  r: Pick<HostMetricRow, 'boot_at' | 'boot_reason'>,
+  now: Date
+): string | null => {
+  // A sample from before the columns lacks them rather than holding null
+  const reason = r.boot_reason ?? null;
+  const bootAt = r.boot_at ?? null;
+  if (reason === null || bootAt === null) return null;
+  const text = REBOOT_TEXT[reason];
+  const ago = now.getTime() - Date.parse(bootAt);
+  if (text === undefined || !(ago <= DAY_MS)) return null;
+  return `${text} ${ageText(ago / 6e4)}`;
+};
+
 /** A sample's CPU: the 1-minute load per core, which can pass 1 */
 const cpuOf = (r: HostMetricRow): number => share(r.load1, r.cores);
 
@@ -734,7 +757,8 @@ export const nucBlock = (
     busy: rows.some(
       (x) =>
         x.finished === null && now.getTime() - Date.parse(x.started) <= DAY_MS
-    )
+    ),
+    reboot: rebootNote(r, now)
   };
 };
 

@@ -1281,6 +1281,37 @@ describe('telemetry.sh', () => {
       expect(bodies[2]).not.toHaveProperty('exposed');
     });
 
+    it('sends the boot report when nuc-boot.json parses, and leaves it out otherwise', async () => {
+      fixture('max');
+      const home = join(root, 'home');
+      mkdirSync(home);
+      const bootEnv = { ...env(), AGENT_QUEUE_HOME: home };
+      await zsh(bootEnv, 'telemetry_host_metrics');
+      writeFileSync(join(home, 'nuc-boot.json'), 'not json');
+      await zsh(bootEnv, 'telemetry_host_metrics');
+      writeFileSync(
+        join(home, 'nuc-boot.json'),
+        JSON.stringify({
+          bootId: 'b2',
+          bootAt: '2026-12-10T01:02:03Z',
+          reason: 'watchdog'
+        })
+      );
+      await zsh(bootEnv, 'telemetry_host_metrics');
+      const bodies = hits
+        .filter((h) => h.method === 'POST')
+        .map((h) => JSON.parse(h.body ?? '') as Record<string, unknown>);
+      expect(bodies).toHaveLength(3);
+      for (const body of bodies.slice(0, 2)) {
+        expect(body).not.toHaveProperty('boot_at');
+        expect(body).not.toHaveProperty('boot_reason');
+      }
+      expect(bodies[2]).toMatchObject({
+        boot_at: '2026-12-10T01:02:03Z',
+        boot_reason: 'watchdog'
+      });
+    });
+
     it('retries once without exposed when the strict post fails', async () => {
       fixture('max');
       refuse = (body) => body.includes('"exposed"');
@@ -1291,6 +1322,34 @@ describe('telemetry.sh', () => {
       expect(JSON.parse(posts[0]?.body ?? '')).toHaveProperty('exposed');
       expect(JSON.parse(posts[1]?.body ?? '')).not.toHaveProperty('exposed');
       expect(JSON.parse(posts[1]?.body ?? '')).toHaveProperty('load1');
+    });
+
+    it('retries without the boot keys when a refused post carried them', async () => {
+      fixture('max');
+      const home = join(root, 'home');
+      mkdirSync(home);
+      writeFileSync(
+        join(home, 'nuc-boot.json'),
+        JSON.stringify({
+          bootId: 'b2',
+          bootAt: '2026-12-10T01:02:03Z',
+          reason: 'watchdog'
+        })
+      );
+      refuse = (body) => body.includes('"boot_at"');
+      const out = await zsh(
+        { ...env(), AGENT_QUEUE_HOME: home },
+        `telemetry_host_metrics`
+      );
+      expect(out.stdout).toBe('rc=0');
+      const posts = hits.filter((h) => h.method === 'POST');
+      expect(posts).toHaveLength(2);
+      expect(JSON.parse(posts[0]?.body ?? '')).toHaveProperty('boot_at');
+      const retry = JSON.parse(posts[1]?.body ?? '') as Record<string, unknown>;
+      for (const key of ['boot_at', 'boot_reason', 'exposed']) {
+        expect(retry).not.toHaveProperty(key);
+      }
+      expect(retry).toHaveProperty('load1');
     });
 
     it('sends one post when the exposed post succeeds', async () => {

@@ -1843,6 +1843,8 @@ describe('hostHealth', () => {
     cgroup_mem_current: null,
     cgroup_mem_max: null,
     exposed: [],
+    boot_at: null,
+    boot_reason: null,
     ...over
   });
 
@@ -2163,6 +2165,8 @@ describe('limits, nuc and versions in the model', () => {
     cgroup_mem_current: null,
     cgroup_mem_max: null,
     exposed: [],
+    boot_at: null,
+    boot_reason: null,
     ...over
   });
   const run = (
@@ -2248,6 +2252,42 @@ describe('limits, nuc and versions in the model', () => {
       expect(m.nuc?.cpu).toBeCloseTo(0.25);
       expect(m.nuc?.memory).toBeCloseTo(0.25);
       expect(m.nuc?.disk).toBeCloseTo(0.4);
+    });
+
+    describe('reboot', () => {
+      const hoursAgo = (h: number) =>
+        new Date(NOW.getTime() - h * 36e5).toISOString();
+
+      it.each([
+        ['network', 'Rebooted by the network check 3 h ago'],
+        ['watchdog', 'Reset by the hardware watchdog 3 h ago'],
+        ['unclean', 'Rebooted after a hang or power cut 3 h ago']
+      ])('says so for %s within a day', (reason, line) => {
+        const m = at({}, [
+          sample(0, { boot_at: hoursAgo(3), boot_reason: reason })
+        ]);
+        expect(m.nuc?.reboot).toBe(line);
+      });
+
+      it.each([
+        ['clean boot', { boot_at: hoursAgo(1), boot_reason: 'clean' }],
+        ['unknown reason', { boot_at: hoursAgo(1), boot_reason: 'unknown' }],
+        [
+          'a boot over a day ago',
+          { boot_at: hoursAgo(25), boot_reason: 'network' }
+        ],
+        ['no boot time', { boot_at: null, boot_reason: 'network' }],
+        ['no report', { boot_at: null, boot_reason: null }]
+      ])('stays quiet for %s', (_name, over) => {
+        expect(at({}, [sample(0, over)]).nuc?.reboot).toBeNull();
+      });
+
+      it('reads a sample from before the columns as quiet', () => {
+        const old = sample(0);
+        Reflect.deleteProperty(old, 'boot_at');
+        Reflect.deleteProperty(old, 'boot_reason');
+        expect(at({}, [old]).nuc?.reboot).toBeNull();
+      });
     });
 
     it('reads a sample from before the exposed column without throwing', () => {

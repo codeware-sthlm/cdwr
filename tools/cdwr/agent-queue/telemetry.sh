@@ -302,7 +302,7 @@ telemetry_host_metrics() {
   local proc="${HOST_METRICS_PROC:-/proc}" sys="${HOST_METRICS_SYS:-/sys}" disk="${HOST_METRICS_DISK:-/work}"
   [[ -d "$disk" ]] || disk=/
   local -a load df_out
-  local cores body host cutoff mem_total mem_available swap_total swap_free cg_current cg_max
+  local cores body boot host cutoff mem_total mem_available swap_total swap_free cg_current cg_max
   [[ -r "$proc/loadavg" ]] || return 0
   load=(${(s: :)$(<"$proc/loadavg")})
   # Host-wide like /proc/loadavg; nproc follows the container's cpuset
@@ -333,11 +333,15 @@ telemetry_host_metrics() {
         | any(. == null) then empty else . end
     | if $exposed == "" then . else .exposed = ($exposed | fromjson) end')" || return 0
   [[ -n "$body" ]] || return 0
-  # Before the exposed column exists (its migration and the image deploy race) the row goes without
-  # it, so the heartbeat never stops for want of it
-  if [[ -n "${1:-}" ]]; then
+  # The host's boot report, when it has handed one over
+  boot="$(jq -c '{boot_at: (.bootAt // null), boot_reason: (.reason // null)}' \
+    "${AGENT_QUEUE_HOME:-$HOME/.cdwr/agent-queue}/nuc-boot.json" 2>/dev/null)" || boot=
+  [[ -n "$boot" ]] && body="$(jq -c --argjson boot "$boot" '. + $boot' <<<"$body")"
+  # Before the exposed or boot columns exist (their migrations race the image deploy and the host
+  # install) the row goes without them, so the heartbeat never stops for want of them
+  if [[ -n "${1:-}" || -n "$boot" ]]; then
     _supabase_post "${AGENT_SUPABASE_URL%/}/rest/v1/host_metrics" 'return=minimal' "$body" strict ||
-      supabase_insert host_metrics "$(jq -c 'del(.exposed)' <<<"$body")"
+      supabase_insert host_metrics "$(jq -c 'del(.exposed, .boot_at, .boot_reason)' <<<"$body")"
   else
     supabase_insert host_metrics "$body"
   fi
