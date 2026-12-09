@@ -81,6 +81,7 @@ import {
   SHOWCASE_RESET_SCHEDULE_CRON,
   runsShowcaseReset
 } from './jobs/showcase-reset-slot';
+import { inDetachedScope, withJobScope } from './jobs/with-job-scope';
 import { queryStatsLogger } from './perf/query-stats';
 import { findTenantByApiKey } from './security/find-tenant-by-api-key';
 import { getTotpPlugins } from './security/totp/get-totp-plugins';
@@ -293,26 +294,30 @@ export default buildConfig({
         hasRole(user, 'system-user') && !isSecondFactorPending(user)
     },
     tasks: [
-      anonymizeTourSignupsTask,
-      buildCustomComponentTask,
+      withJobScope(anonymizeTourSignupsTask),
+      withJobScope(buildCustomComponentTask),
       // Only the host schedules it, on a queue only the host runs
-      env.APP_MODE.type === 'host'
-        ? {
-            ...cleanUpIdleWorkspacesTask,
-            schedule: [{ cron: '0 3 * * *', queue: 'host-nightly' }]
-          }
-        : cleanUpIdleWorkspacesTask,
-      deleteExpiredFormSubmissionsTask,
+      withJobScope(
+        env.APP_MODE.type === 'host'
+          ? {
+              ...cleanUpIdleWorkspacesTask,
+              schedule: [{ cron: '0 3 * * *', queue: 'host-nightly' }]
+            }
+          : cleanUpIdleWorkspacesTask
+      ),
+      withJobScope(deleteExpiredFormSubmissionsTask),
       // The host in production and preview; the task checks again, and runs
       // only in the slot that is 03:30 in Stockholm
-      runsShowcaseReset(env)
-        ? {
-            ...resetShowcasesTask,
-            schedule: [
-              { cron: SHOWCASE_RESET_SCHEDULE_CRON, queue: 'host-nightly' }
-            ]
-          }
-        : resetShowcasesTask
+      withJobScope(
+        runsShowcaseReset(env)
+          ? {
+              ...resetShowcasesTask,
+              schedule: [
+                { cron: SHOWCASE_RESET_SCHEDULE_CRON, queue: 'host-nightly' }
+              ]
+            }
+          : resetShowcasesTask
+      )
     ],
     // Scheduling only queues the job; something has to run the queue. The
     // component queue has one consumer, the recovery pass in `onInit`, which
@@ -531,9 +536,13 @@ export default buildConfig({
     // After the seed, so nothing is queued while it runs
     if (serves) {
       // Not awaited: builds may take a while and the server should come up
-      void recoverComponentBuilds(payload, { boot: true });
+      void inDetachedScope({ job: 'recover-component-builds' }, () =>
+        recoverComponentBuilds(payload, { boot: true })
+      );
       setInterval(() => {
-        void recoverComponentBuilds(payload, { boot: false });
+        void inDetachedScope({ job: 'recover-component-builds' }, () =>
+          recoverComponentBuilds(payload, { boot: false })
+        );
       }, REQUEUE_INTERVAL_MS).unref();
     }
   },
