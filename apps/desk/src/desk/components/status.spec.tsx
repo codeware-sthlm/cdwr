@@ -1,74 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
 import { model } from '../model';
-import {
-  NOW,
-  at,
-  connection,
-  down,
-  filled,
-  live,
-  runs
-} from '../view/fixtures';
+import { NOW, at, connection, down, filled, live } from '../view/fixtures';
 
-import { ConnectionLine, SlackButton } from './status';
-
-describe('SlackButton', () => {
-  const slack = (
-    notify: NonNullable<ReturnType<typeof runs>['notify']> | undefined,
-    onNotices = vi.fn()
-  ) => {
-    const state = filled();
-    if (state.data.runs) state.data.runs = { ...state.data.runs, notify };
-    const { container } = render(
-      <SlackButton m={model(state, NOW)} now={NOW} onNotices={onNotices} />
-    );
-    return {
-      onNotices,
-      button: container.querySelector<HTMLElement>('button.slack')
-    };
-  };
-
-  it('shows the level and opens the notices', () => {
-    const { button, onNotices } = slack({ level: 'action' });
-    expect(button?.textContent).toBe('Slack: action');
-    fireEvent.click(button as HTMLElement);
-    expect(onNotices).toHaveBeenCalledTimes(1);
-  });
-
-  it('says urgent only until the time while a mute is ahead', () => {
-    const until = new Date(NOW.getTime() + 3600_000);
-    const { button } = slack({ level: 'all', muteUntil: until.toISOString() });
-    expect(button?.textContent).toBe(
-      `Slack: urgent only until ${until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-    );
-  });
-
-  it('reads a mute that has passed as none', () => {
-    const { button } = slack({
-      level: 'all',
-      muteUntil: new Date(NOW.getTime() - 60_000).toISOString()
-    });
-    expect(button?.textContent).toBe('Slack: all');
-  });
-
-  it('puts the day in front when the mute ends on another day', () => {
-    const until = new Date(NOW.getTime() + 30 * 3600_000);
-    const { button } = slack({ level: 'all', muteUntil: until.toISOString() });
-    const time = until.toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-    expect(button?.textContent).toContain(time);
-    expect(button?.textContent).not.toBe(`Slack: urgent only until ${time}`);
-  });
-
-  it('is absent without a dial', () => {
-    expect(slack(undefined).button).toBeNull();
-  });
-});
+import { ConnectionLine } from './status';
 
 describe('ConnectionLine', () => {
   it('shows the unknown state while polling', () => {

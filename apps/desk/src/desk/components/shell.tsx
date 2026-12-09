@@ -24,8 +24,6 @@ export type ShellActions = {
   onSettings: () => void;
   onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
-  /** Opens Activity › Notices: the sidebar's Slack button */
-  onNotices: () => void;
   onTicket: (id: string) => void;
   /** Shows a tab of the Queue page, without its pane */
   onQueue: (tab: QueueTab) => void;
@@ -38,7 +36,8 @@ export type ShellActions = {
 type Props = {
   m: Model;
   state: DeskState;
-  now: Date;
+  /** The Activity seen mark in ms, which the Activity row's badge counts from; null while unknown */
+  activityMark?: number | null;
   /** What the sidebar's counts and the search read: the platform's state and what waits on you */
   tenants: TenantsView;
   /** The site whose pane is drawn; null when none is, even if the page names one that has no row */
@@ -63,7 +62,7 @@ const typingIn = (target: EventTarget | null): boolean =>
 export const Shell = ({
   m,
   state,
-  now,
+  activityMark = null,
   tenants,
   siteKey,
   agentItem,
@@ -73,7 +72,10 @@ export const Shell = ({
   children
 }: Props) => {
   const [searching, setSearching] = useState(false);
-  const counts = navCounts(m, waits, tenants);
+  const counts = navCounts(m, waits, tenants, {
+    activity: state.data.activity,
+    mark: activityMark
+  });
   const bounded = panePage(state.ui.view);
   const sites =
     tenants.kind === 'ready' ? tenants.tenants.map((t) => t.row.key) : [];
@@ -107,10 +109,8 @@ export const Shell = ({
         counts={counts}
         connection={state.data.connection}
         fresh={fresh}
-        now={now}
         onPage={goKeep}
         onSettings={actions.onSettings}
-        onNotices={actions.onNotices}
       />
       {/* On a wide screen a page with a pane is framed by the screen and the content area under
           the header scrolls, so the list and the pane can each get a scroll of their own */}

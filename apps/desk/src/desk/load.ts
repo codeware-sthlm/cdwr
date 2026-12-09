@@ -366,6 +366,17 @@ export const createLoader = ({
       }
       render();
     });
+    adapter.watchTool('Supabase', 'deskMarks', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.deskMarks = ev.result.payload;
+        state.errors.delete('deskMarks');
+      } else {
+        state.errors.set('deskMarks', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.deskMarks = null;
+      }
+      render();
+    });
     adapter.watchTool('Supabase', 'tenants', {}, (ev) => {
       if (stopped) return;
       if (ev.type === 'data') {

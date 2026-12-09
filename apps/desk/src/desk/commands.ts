@@ -24,7 +24,8 @@ export type CommandKind =
   | 'gate'
   | 'notify'
   | 'guard'
-  | 'guard-decline';
+  | 'guard-decline'
+  | 'seen';
 
 /** The kinds a PR's buttons send; they belong to a ticket's review row, like snooze and wake */
 export type PrCommandKind = 'copilot' | 'merge';
@@ -32,9 +33,10 @@ export type PrCommandKind = 'copilot' | 'merge';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore and drop belong to a ticket, finding or gap, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore and drop belong to a ticket, finding or gap, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, and seen moves the Activity mark, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
+  | 'seen'
   | 'guard'
   | 'guard-decline'
   | 'snooze'
@@ -62,7 +64,7 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * app) and `sha` (the commit its machines run, or null) for restart and rollback and `action` for gate;
  * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify;
  * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`;
- * `id` (the suggestion's) for guard-decline
+ * `id` (the suggestion's) for guard-decline; `key` (`activity`) with `at` (a UTC ISO time) for seen
  */
 export type CommandArgs = {
   finding?: string;
@@ -86,6 +88,8 @@ export type CommandArgs = {
   reason?: string;
   area?: string;
   id?: number;
+  key?: string;
+  at?: string;
 };
 
 /** The function's answer to a stored command */

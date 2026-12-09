@@ -25,6 +25,7 @@ const SUPABASE_ERRORS: readonly string[] = [
   'reviews',
   'dismissals',
   'gapDismissals',
+  'deskMarks',
   'tenants',
   'notices',
   'guard'

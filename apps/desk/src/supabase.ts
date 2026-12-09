@@ -44,6 +44,7 @@ export type DeskCommandRow = Tables['desk_commands']['Row'];
 export type SnoozeRow = Tables['snoozes']['Row'];
 export type DismissalRow = Tables['review_dismissals']['Row'];
 export type GapDismissalRow = Tables['gap_dismissals']['Row'];
+export type DeskMarkRow = Tables['desk_marks']['Row'];
 export type NoticeRow = Tables['notices']['Row'];
 export type GuardHoldRow = Tables['guard_holds']['Row'];
 export type GuardAreaRow = Tables['guard_areas']['Row'];
@@ -201,6 +202,8 @@ export type Payloads = QueuePayloads & {
   dismissals: DismissalRow[];
   /** Every dismissed gap, by gap id, newest first */
   gapDismissals: GapDismissalRow[];
+  /** The desk's marks, by key; the Activity mark today */
+  deskMarks: DeskMarkRow[];
   /** The newest 200 notices, newest first */
   notices: NoticeRow[];
   /** The desk's guard holds and area levels; empty before the migration is applied */
@@ -855,6 +858,15 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         : settle(result);
     });
 
+  // The marks are few (the Activity mark today), so every row is read. A missing table reads as none
+  const readDeskMarks = (): Promise<DeskMarkRow[]> =>
+    attempt(async () => {
+      const result = await client.from('desk_marks').select('*').limit(100);
+      return result.error && MISSING_TABLE.includes(result.error.code ?? '')
+        ? []
+        : settle(result);
+    });
+
   // The notices table is applied by hand after merge, so a missing one reads as no notices
   const readNotices = (): Promise<NoticeRow[]> =>
     attempt(async () => {
@@ -953,7 +965,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
    * `onTenants` likewise on a new, updated or deleted `tenant_state` row; `onNotices` on a new or updated `notices` row;
    * `onGuard` on a new, updated or deleted `guard_holds` or `guard_areas` row, a new `area_events`
    * row, or a new or updated `guard_suggestions` row; `onGapDismissals` on a new, updated or deleted
-   * `gap_dismissals` row.
+   * `gap_dismissals` row; `onDeskMarks` on a new or updated `desk_marks` row.
    */
   const subscribe = (
     onChange: () => void,
@@ -971,7 +983,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     onTenants?: () => void,
     onNotices?: () => void,
     onGuard?: () => void,
-    onGapDismissals?: () => void
+    onGapDismissals?: () => void,
+    onDeskMarks?: () => void
   ): (() => Promise<void>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hostTimer: ReturnType<typeof setTimeout> | undefined;
@@ -986,6 +999,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     let noticesTimer: ReturnType<typeof setTimeout> | undefined;
     let guardTimer: ReturnType<typeof setTimeout> | undefined;
     let gapDismissalsTimer: ReturnType<typeof setTimeout> | undefined;
+    let deskMarksTimer: ReturnType<typeof setTimeout> | undefined;
     const changed = (): void => {
       clearTimeout(timer);
       timer = setTimeout(onChange, DEBOUNCE_MS);
@@ -1025,6 +1039,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     const gapDismissalsChanged = (): void => {
       clearTimeout(gapDismissalsTimer);
       gapDismissalsTimer = setTimeout(() => onGapDismissals?.(), DEBOUNCE_MS);
+    };
+    const deskMarksChanged = (): void => {
+      clearTimeout(deskMarksTimer);
+      deskMarksTimer = setTimeout(() => onDeskMarks?.(), DEBOUNCE_MS);
     };
     const tenantsChanged = (): void => {
       clearTimeout(tenantsTimer);
@@ -1193,6 +1211,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     gapDismissals.subscribe((status) => {
       if (status === 'SUBSCRIBED') gapDismissalsChanged();
     });
+    // Its own channel too, so before the desk_marks migration is applied a refused subscription costs the marks only
+    let deskMarks = client.channel('desk-marks');
+    for (const event of ['INSERT', 'UPDATE'] as const) {
+      deskMarks = deskMarks.on(
+        'postgres_changes',
+        { event, schema: 'public', table: 'desk_marks' },
+        deskMarksChanged
+      );
+    }
+    // A (re)join catches up on a mark that moved while it was away
+    deskMarks.subscribe((status) => {
+      if (status === 'SUBSCRIBED') deskMarksChanged();
+    });
     // Its own channel too, so before the tenant_state migration is applied a refused subscription costs the tenant view only
     let tenants = client.channel('desk-tenants');
     for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
@@ -1293,6 +1324,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       clearTimeout(reviewsTimer);
       clearTimeout(dismissalsTimer);
       clearTimeout(gapDismissalsTimer);
+      clearTimeout(deskMarksTimer);
       clearTimeout(tenantsTimer);
       clearTimeout(noticesTimer);
       clearTimeout(guardTimer);
@@ -1309,6 +1341,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           reviews,
           dismissals,
           gapDismissals,
+          deskMarks,
           tenants,
           notices,
           guard,
@@ -1338,6 +1371,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readReviews,
     readDismissals,
     readGapDismissals,
+    readDeskMarks,
     readTenants,
     readNotices,
     readGuard,

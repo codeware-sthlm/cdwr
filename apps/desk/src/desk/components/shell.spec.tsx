@@ -31,7 +31,6 @@ const actions = (): ShellActions => ({
   onSettings: vi.fn(),
   onRefresh: vi.fn(),
   onPause: vi.fn(),
-  onNotices: vi.fn(),
   onTicket: vi.fn(),
   onQueue: vi.fn(),
   onSites: vi.fn(),
@@ -60,7 +59,6 @@ const mount = (
     <Shell
       m={m}
       state={s}
-      now={NOW}
       tenants={tenantsView(s.data.tenants, NOW)}
       siteKey={s.ui.sitesKey}
       agentItem={agentItem}
@@ -157,6 +155,13 @@ describe('Shell sidebar', () => {
     expect(
       container.querySelector('a[href$="/apps/codeware-agent"]')
     ).not.toBeNull();
+  });
+
+  it('has no Slack button in the footer', () => {
+    const { container } = mount();
+    expect(container.querySelector('[data-w="notices"]')).toBeNull();
+    expect(container.textContent).not.toContain('Slack');
+    expect(container.querySelector('#version')).not.toBeNull();
   });
 });
 

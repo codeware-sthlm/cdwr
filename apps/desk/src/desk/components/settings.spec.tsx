@@ -19,6 +19,7 @@ const form = (
     verify?: () => Promise<{ field: keyof Settings; message: string }[]>;
     onSaved?: () => Promise<void>;
     onDone?: () => void;
+    onNotices?: () => void;
   } = {}
 ) =>
   render(
@@ -27,6 +28,7 @@ const form = (
       verify={o.verify ?? (async () => [])}
       onSaved={o.onSaved ?? (async () => undefined)}
       onDone={o.onDone ?? (() => undefined)}
+      onNotices={o.onNotices ?? (() => undefined)}
     />
   );
 
@@ -34,6 +36,15 @@ const save = () =>
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 describe('SettingsForm', () => {
+  it('closes the sheet and opens the Slack notices', () => {
+    const onDone = vi.fn();
+    const onNotices = vi.fn();
+    form({ onDone, onNotices });
+    fireEvent.click(screen.getByRole('button', { name: 'Slack notices' }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onNotices).toHaveBeenCalledTimes(1);
+  });
+
   it('starts on the first field', () => {
     form();
     expect(document.activeElement?.id).toBe('settings-linearKey');
