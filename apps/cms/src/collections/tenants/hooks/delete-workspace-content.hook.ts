@@ -284,11 +284,14 @@ export const deleteWorkspaceContentHook: CollectionBeforeDeleteHook = async ({
 /**
  * A bulk delete records a failing hook per document and commits the rest, so
  * one workspace failing part way would stay half emptied.
+ *
+ * A delete by id reports its operation as `delete` too, so only its `id`
+ * tells it from a bulk delete.
  */
 export const refuseBulkWorkspaceDelete: CollectionBeforeOperationHook<
   'tenants'
 > = ({ args, operation, req }) => {
-  if (operation === 'delete') {
+  if (operation === 'delete' && !('id' in args)) {
     throw new APIError(customT(req.t)('validation:workspaceBulkDelete'), 400);
   }
   return args;

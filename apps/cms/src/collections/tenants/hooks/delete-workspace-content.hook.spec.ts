@@ -346,18 +346,21 @@ describe('deleteWorkspaceContentHook', () => {
 });
 
 describe('refuseBulkWorkspaceDelete', () => {
-  const op = (operation: string) =>
+  // Payload reports a delete by id as `delete` too, so the args tell them apart
+  const op = (args: object) =>
     refuseBulkWorkspaceDelete({
-      args: { id: 1 },
-      operation,
+      args,
+      operation: 'delete',
       req: { t: jest.fn() }
     } as unknown as Parameters<CollectionBeforeOperationHook<'tenants'>>[0]);
 
   it('refuses a delete by where', () => {
-    expect(() => op('delete')).toThrow('validation:workspaceBulkDelete');
+    expect(() => op({ where: { id: { equals: 1 } } })).toThrow(
+      'validation:workspaceBulkDelete'
+    );
   });
 
   it('lets a delete by id through', () => {
-    expect(op('deleteByID')).toEqual({ id: 1 });
+    expect(op({ id: 1 })).toEqual({ id: 1 });
   });
 });
