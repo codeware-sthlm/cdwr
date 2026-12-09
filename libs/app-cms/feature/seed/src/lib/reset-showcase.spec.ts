@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { applySiteDefinition } from './apply-site-definition';
 import {
+  clearDemoPassword,
+  ensureDemoUser,
+  rotateDemoPassword
+} from './demo-user';
+import {
   describeShowcaseReset,
   resetShowcase,
   resetShowcaseAlone,
@@ -14,10 +19,26 @@ vi.mock('./apply-site-definition', () => ({ applySiteDefinition: vi.fn() }));
 
 vi.mock('./seed-lock', () => ({ withShowcaseResetLock: vi.fn() }));
 
+vi.mock('./demo-user', () => ({
+  clearDemoPassword: vi.fn(),
+  ensureDemoUser: vi.fn(),
+  rotateDemoPassword: vi.fn()
+}));
+
 vi.mock('./showcases', () => {
   const registry = [
-    { slug: 'resor', domain: 'resor.cdwr.io', definition: { name: 'Resor' } },
-    { slug: 'blogg', domain: 'blogg.cdwr.io', definition: { name: 'Blogg' } }
+    {
+      slug: 'resor',
+      domain: 'resor.cdwr.io',
+      definition: { name: 'Resor' },
+      demoUser: { email: 'demo@resor.cdwr.io', name: 'Demo' }
+    },
+    {
+      slug: 'blogg',
+      domain: 'blogg.cdwr.io',
+      definition: { name: 'Blogg' },
+      demoUser: null
+    }
   ];
   return {
     SHOWCASES: registry,
@@ -27,6 +48,9 @@ vi.mock('./showcases', () => {
 
 const apply = vi.mocked(applySiteDefinition);
 const lock = vi.mocked(withShowcaseResetLock);
+const clear = vi.mocked(clearDemoPassword);
+const ensure = vi.mocked(ensureDemoUser);
+const rotate = vi.mocked(rotateDemoPassword);
 
 type Report = Awaited<ReturnType<typeof applySiteDefinition>>;
 
@@ -69,6 +93,7 @@ const fakePayload = (
 beforeEach(() => {
   vi.resetAllMocks();
   apply.mockResolvedValue(reportOf());
+  ensure.mockResolvedValue(7);
   lock.mockImplementation((async (_payload: Payload, fn: () => unknown) => ({
     busy: false,
     value: await fn()
@@ -266,6 +291,75 @@ describe('resetShowcase', () => {
     });
 
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('renews the demo login after a real reset', async () => {
+    const { payload } = fakePayload();
+
+    const result = await resetShowcase(payload, 'resor', {
+      dryRun: false,
+      now
+    });
+
+    expect(result.status).toBe('reset');
+    expect(ensure).toHaveBeenCalledWith(payload, {
+      tenantId: 1,
+      email: 'demo@resor.cdwr.io',
+      name: 'Demo'
+    });
+    expect(rotate).toHaveBeenCalledWith(payload, {
+      tenantId: 1,
+      userId: 7,
+      email: 'demo@resor.cdwr.io'
+    });
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it('clears the shown password of a showcase without a demo login', async () => {
+    const { payload } = fakePayload();
+
+    await resetShowcase(payload, 'blogg', { dryRun: false, now });
+
+    expect(clear).toHaveBeenCalledWith(payload, 2);
+    expect(ensure).not.toHaveBeenCalled();
+    expect(rotate).not.toHaveBeenCalled();
+  });
+
+  it('leaves the demo login alone on a dry run', async () => {
+    const { payload } = fakePayload();
+
+    await resetShowcase(payload, 'resor', { now });
+
+    expect(ensure).not.toHaveBeenCalled();
+    expect(rotate).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it('leaves the demo login alone when the reset fails', async () => {
+    apply.mockRejectedValue(new Error('boom'));
+    const { payload } = fakePayload();
+
+    await resetShowcase(payload, 'resor', { dryRun: false, now });
+
+    expect(ensure).not.toHaveBeenCalled();
+    expect(rotate).not.toHaveBeenCalled();
+  });
+
+  it('fails the reset when the rotation fails', async () => {
+    rotate.mockRejectedValue(new Error('db gone'));
+    const { payload, update } = fakePayload();
+
+    await expect(
+      resetShowcase(payload, 'resor', { dryRun: false, now })
+    ).resolves.toEqual({
+      slug: 'resor',
+      status: 'failed',
+      error: 'demo login: db gone',
+      recorded: true
+    });
+    expect(update.mock.calls[0][0]).toMatchObject({
+      data: { showcaseResetOutcome: 'failed: demo login: db gone' }
+    });
   });
 });
 
