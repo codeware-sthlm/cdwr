@@ -1,9 +1,14 @@
 import type { Payload } from 'payload';
 
 import { type ApplyReport, applySiteDefinition } from './apply-site-definition';
+import {
+  clearDemoPassword,
+  ensureDemoUser,
+  rotateDemoPassword
+} from './demo-user';
 import type { VisitorRemoval } from './remove-managed-documents';
 import { withShowcaseResetLock } from './seed-lock';
-import { SHOWCASES, showcaseFor } from './showcases';
+import { SHOWCASES, type Showcase, showcaseFor } from './showcases';
 
 /** What became of one showcase. */
 export type ShowcaseResetResult =
@@ -127,6 +132,11 @@ export async function resetShowcase(
             recorded: false
           }
         : { slug, status: 'reset', report, recorded: false };
+    // Only once the reset has committed, so a failed one leaves yesterday's
+    // password working and shown
+    if (!dryRun && result.status === 'reset') {
+      await renewDemoLogin(payload, tenant.id, entry.demoUser);
+    }
   } catch (error) {
     result = {
       slug,
@@ -141,6 +151,33 @@ export async function resetShowcase(
   );
   return { ...result, recorded };
 }
+
+/**
+ * The demo login as the registry names it, with a new password shown on the
+ * site; a showcase without one shows no password
+ */
+const renewDemoLogin = async (
+  payload: Payload,
+  tenantId: number,
+  demoUser: Showcase['demoUser']
+): Promise<void> => {
+  if (!demoUser) {
+    await clearDemoPassword(payload, tenantId);
+    return;
+  }
+  try {
+    const userId = await ensureDemoUser(payload, { tenantId, ...demoUser });
+    await rotateDemoPassword(payload, {
+      tenantId,
+      userId,
+      email: demoUser.email
+    });
+  } catch (error) {
+    throw new Error(
+      `demo login: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
 
 /**
  * Reset one showcase while holding the seed lock, as a person does by hand,
