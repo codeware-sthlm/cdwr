@@ -535,15 +535,13 @@ export default buildConfig({
 
     // After the seed, so nothing is queued while it runs
     if (serves) {
-      // Not awaited: builds may take a while and the server should come up
-      void inDetachedScope({ job: 'recover-component-builds' }, () =>
-        recoverComponentBuilds(payload, { boot: true })
-      );
-      setInterval(() => {
-        void inDetachedScope({ job: 'recover-component-builds' }, () =>
-          recoverComponentBuilds(payload, { boot: false })
+      const recover = (boot: boolean) =>
+        inDetachedScope({ job: 'recover-component-builds' }, () =>
+          recoverComponentBuilds(payload, { boot })
         );
-      }, REQUEUE_INTERVAL_MS).unref();
+      // Not awaited: builds may take a while and the server should come up
+      void recover(true);
+      setInterval(() => void recover(false), REQUEUE_INTERVAL_MS).unref();
     }
   },
   // Generate types and schemas
