@@ -4,6 +4,8 @@ import {
   addTeamUser,
   createTeam,
   createWebsite,
+  deleteTeam,
+  deleteWebsite,
   getTeam,
   getWebsite,
   listShares,
@@ -103,6 +105,31 @@ describe('Umami client', () => {
   it('answers null for an empty body', async () => {
     fetchMock.mockResolvedValue(reply(null, 200));
     expect(await getWebsite(conn, 'w1')).toBeNull();
+  });
+
+  describe.each([
+    ['website', deleteWebsite, '/websites/w%201', 'the website deletion'],
+    ['team', deleteTeam, '/teams/w%201', 'the team deletion']
+  ] as const)('delete %s', (_name, remove, path, what) => {
+    it('deletes with the id encoded', async () => {
+      fetchMock.mockResolvedValue(reply({ ok: true }));
+      expect(await remove(conn, 'w 1')).toBe('deleted');
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe(`https://umami.test/api${path}`);
+      expect(init.method).toBe('DELETE');
+    });
+
+    it('is gone on a 404', async () => {
+      fetchMock.mockResolvedValue(reply({}, 404));
+      expect(await remove(conn, 'w1')).toBe('gone');
+    });
+
+    it.each([401, 403, 500])('throws on %i', async (status) => {
+      fetchMock.mockResolvedValue(new Response('nope', { status }));
+      await expect(remove(conn, 'w1')).rejects.toThrow(
+        `Umami refused ${what}: ${status} nope`
+      );
+    });
   });
 
   it('pages through the team websites', async () => {

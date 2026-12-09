@@ -208,6 +208,36 @@ export async function getWebsite(
   return body === null ? null : toWebsite(websiteSchema.parse(body));
 }
 
+/** The outcome of deleting something: only a 404 means it was already gone */
+async function deleteById(
+  conn: UmamiConnection,
+  path: string,
+  what: string
+): Promise<'deleted' | 'gone'> {
+  const response = await request(conn, path, { method: 'DELETE' });
+  if (response.status === 404) return 'gone';
+  if (!response.ok) throw refused(what, response);
+  return 'deleted';
+}
+
+/** Delete a website with its statistics; a 404 means it was already gone */
+export const deleteWebsite = (
+  conn: UmamiConnection,
+  id: string
+): Promise<'deleted' | 'gone'> =>
+  deleteById(
+    conn,
+    `/websites/${encodeURIComponent(id)}`,
+    'the website deletion'
+  );
+
+/** Delete a team; a 404 means it was already gone */
+export const deleteTeam = (
+  conn: UmamiConnection,
+  teamId: string
+): Promise<'deleted' | 'gone'> =>
+  deleteById(conn, `/teams/${encodeURIComponent(teamId)}`, 'the team deletion');
+
 /** Every website of a team, read page by page */
 export async function listTeamWebsites(
   conn: UmamiConnection,
