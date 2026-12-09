@@ -14,13 +14,23 @@ import {
 } from 'payload';
 import type { BasePayload, PayloadRequest, TaskConfig } from 'payload';
 
+import {
+  hasProvisioningTraces,
+  hasStatsIds
+} from '../provisioning/provisioning-traces';
 import { workspaceHasPages } from '../security/first-site-tenant';
 
-import { decideIdleWorkspace } from './idle-workspaces';
+import { decideIdleWorkspace, isIdleCandidate } from './idle-workspaces';
 
 type SweepResult =
   | { skipped: 'off' }
-  | { warned: number; deleted: number; reported: number; unwarned: number };
+  | {
+      warned: number;
+      deleted: number;
+      reported: number;
+      unwarned: number;
+      failed: number;
+    };
 
 const CONTEXT = { idleCleanup: true };
 
@@ -56,15 +66,20 @@ async function workspaceUsers(
   });
 }
 
+type WorkspaceUser = Awaited<ReturnType<typeof workspaceUsers>>[number];
+
+/** The admins a warning can reach */
+const verifiedAdmins = (users: Array<WorkspaceUser>) =>
+  users.filter(({ isAdmin, user }) => isAdmin && user._verified);
+
 /** Warn the workspace's verified admins; returns how many mails were sent */
 async function warnAdmins(
   payload: BasePayload,
   tenant: Tenant,
+  users: Array<WorkspaceUser>,
   deleteOn: Date
-): Promise<{ admins: number; sent: number }> {
-  const admins = (await workspaceUsers(payload, tenant.id)).filter(
-    ({ isAdmin, user }) => isAdmin && user._verified
-  );
+): Promise<number> {
+  const admins = verifiedAdmins(users);
 
   const serverURL = (payload.config.serverURL ?? '').replace(/\/+$/, '');
   const mail = renderIdleWorkspaceWarningMail({
@@ -87,7 +102,7 @@ async function warnAdmins(
     }
   }
 
-  return { admins: admins.length, sent };
+  return sent;
 }
 
 /**
@@ -98,13 +113,15 @@ async function warnAdmins(
  * activated since the sweep queried it. The users are collected before the
  * delete: the workspace's `beforeDelete` strips it from their memberships,
  * after which a user who only had this workspace can no longer be told from
- * any other.
+ * any other. `provisioned` comes from the sweep, so Infisical is read before
+ * the transaction; the delete hook reads it again.
  *
  * @returns Number of users deleted, or `null` when the workspace should stay
  */
 async function deleteWorkspace(
   payload: BasePayload,
   tenantId: number,
+  provisioned: boolean,
   idleDays: number,
   now: Date
 ): Promise<number | null> {
@@ -120,10 +137,19 @@ async function deleteWorkspace(
       req
     });
     const hasPages = await workspaceHasPages(payload, tenantId, req);
+    const users = await workspaceUsers(payload, tenantId, req);
 
     if (
-      decideIdleWorkspace({ ...fresh, hasPages }, idleDays, now).action !==
-      'delete'
+      decideIdleWorkspace(
+        {
+          ...fresh,
+          hasPages,
+          provisioned: provisioned || hasStatsIds(fresh),
+          hasVerifiedAdmin: verifiedAdmins(users).length > 0
+        },
+        idleDays,
+        now
+      ).action !== 'delete'
     ) {
       await commitTransaction(req);
       payload.logger.info(
@@ -132,7 +158,7 @@ async function deleteWorkspace(
       return null;
     }
 
-    const orphans = (await workspaceUsers(payload, tenantId, req))
+    const orphans = users
       .filter(({ hasOtherWorkspace, user }) => {
         return !hasOtherWorkspace && user.role !== 'system-user';
       })
@@ -168,8 +194,8 @@ async function deleteWorkspace(
  * Warn and delete pending workspaces that never got a page.
  *
  * Off unless the platform sets a number of idle days. A workspace with
- * provisioning traces is only reported: deleting it would leave its apps and
- * stats behind. A failure on one workspace is logged and the rest go on.
+ * provisioning traces is only reported: deleting it would leave its apps,
+ * secrets and stats behind. A failure on one workspace is logged and the rest go on.
  */
 export async function sweepIdleWorkspaces(
   payload: BasePayload,
@@ -199,8 +225,8 @@ export async function sweepIdleWorkspaces(
   const warned: Array<{ name: string; deleteOn: Date }> = [];
   const deleted: Array<{ name: string; usersDeleted: number }> = [];
   const provisioned: Array<{ name: string }> = [];
-  const unwarned: Array<{ name: string; reason: 'no-admin' | 'mail-failed' }> =
-    [];
+  const unwarned: Array<{ name: string }> = [];
+  const failed: Array<{ name: string; error: string }> = [];
 
   const mark = (id: number, field: 'idleWarnedAt' | 'idleReportedAt') =>
     payload.update({
@@ -226,16 +252,30 @@ export async function sweepIdleWorkspaces(
         continue;
       }
 
+      if (!isIdleCandidate({ ...tenant, hasPages }, idleDays, now)) {
+        continue;
+      }
+
+      // An unreadable Infisical throws here, before anything is marked
+      const hasTraces = await hasProvisioningTraces(tenant);
+      const users = await workspaceUsers(payload, tenant.id);
+
       const decision = decideIdleWorkspace(
-        { ...tenant, hasPages },
+        {
+          ...tenant,
+          hasPages,
+          provisioned: hasTraces,
+          hasVerifiedAdmin: verifiedAdmins(users).length > 0
+        },
         idleDays,
         now
       );
 
       if (decision.action === 'warn') {
-        const { admins, sent } = await warnAdmins(
+        const sent = await warnAdmins(
           payload,
           tenant,
+          users,
           decision.deleteOn
         );
         if (sent) {
@@ -244,17 +284,15 @@ export async function sweepIdleWorkspaces(
         } else {
           // Never marked, so it can never reach the delete branch
           payload.logger.warn(
-            `[cleanUpIdleWorkspaces] Workspace ${tenant.id} could not be warned: ${admins ? 'mail failed' : 'no verified admin'}`
+            `[cleanUpIdleWorkspaces] Workspace ${tenant.id} could not be warned: mail failed`
           );
-          unwarned.push({
-            name: tenant.name,
-            reason: admins ? 'mail-failed' : 'no-admin'
-          });
+          unwarned.push({ name: tenant.name });
         }
       } else if (decision.action === 'delete') {
         const usersDeleted = await deleteWorkspace(
           payload,
           tenant.id,
+          hasTraces,
           idleDays,
           now
         );
@@ -269,6 +307,10 @@ export async function sweepIdleWorkspaces(
       payload.logger.error(
         `[cleanUpIdleWorkspaces] Workspace ${tenant.id} could not be handled: ${String(error)}`
       );
+      failed.push({
+        name: tenant.name,
+        error: error instanceof Error ? error.message : String(error)
+      });
     }
   }
 
@@ -276,7 +318,11 @@ export async function sweepIdleWorkspaces(
 
   if (
     to &&
-    (warned.length || deleted.length || provisioned.length || unwarned.length)
+    (warned.length ||
+      deleted.length ||
+      provisioned.length ||
+      unwarned.length ||
+      failed.length)
   ) {
     const serverURL = (payload.config.serverURL ?? '').replace(/\/+$/, '');
     await sendPlatformMail(payload, {
@@ -288,6 +334,7 @@ export async function sweepIdleWorkspaces(
         deleted,
         provisioned,
         unwarned,
+        failed,
         adminUrl: `${serverURL}${payload.config.routes.admin}`,
         brand: PLATFORM_EMAIL_BRAND
       })
@@ -298,7 +345,8 @@ export async function sweepIdleWorkspaces(
     warned: warned.length,
     deleted: deleted.length,
     reported: provisioned.length,
-    unwarned: unwarned.length
+    unwarned: unwarned.length,
+    failed: failed.length
   };
 }
 
@@ -316,6 +364,7 @@ export const cleanUpIdleWorkspacesTask: TaskConfig<{
     deleted?: number;
     reported?: number;
     unwarned?: number;
+    failed?: number;
   };
 }> = {
   slug: 'clean-up-idle-workspaces',
@@ -328,9 +377,9 @@ export const cleanUpIdleWorkspacesTask: TaskConfig<{
 
     const output = await sweepIdleWorkspaces(req.payload, new Date());
 
-    if ('warned' in output && (output.warned || output.deleted)) {
+    if ('warned' in output && Object.values(output).some(Boolean)) {
       req.payload.logger.info(
-        `[cleanUpIdleWorkspaces] Warned ${output.warned}, deleted ${output.deleted}, reported ${output.reported}, unwarned ${output.unwarned}`
+        `[cleanUpIdleWorkspaces] Warned ${output.warned}, deleted ${output.deleted}, reported ${output.reported}, unwarned ${output.unwarned}, failed ${output.failed}`
       );
     }
 

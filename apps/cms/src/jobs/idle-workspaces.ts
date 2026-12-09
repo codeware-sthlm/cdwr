@@ -5,9 +5,11 @@ export type IdleWorkspaceInput = {
   createdAt: string;
   idleWarnedAt?: string | null;
   idleReportedAt?: string | null;
-  statsTeamId?: string | null;
-  statsWebsiteId?: string | null;
   hasPages: boolean;
+  /** Whether provision has touched it; see `hasProvisioningTraces` */
+  provisioned: boolean;
+  /** Whether any admin has verified their email, so there is someone to warn */
+  hasVerifiedAdmin: boolean;
 };
 
 export type IdleDecision =
@@ -29,28 +31,45 @@ const hasElapsed = (from: string, days: number, now: Date) =>
   now.getTime() - new Date(from).getTime() >= days * DAY_MS - SCHEDULE_SLACK_MS;
 
 /**
+ * Whether the cleanup may act on the workspace yet: pending, without pages,
+ * and old enough to be warned. The checks that cost a read come after this.
+ */
+export const isIdleCandidate = (
+  t: Pick<IdleWorkspaceInput, 'status' | 'hasPages' | 'createdAt'>,
+  idleDays: number,
+  now: Date
+) =>
+  t.status === 'pending' &&
+  !t.hasPages &&
+  hasElapsed(t.createdAt, idleDays - WARNING_LEAD_DAYS, now);
+
+/**
  * Decides what the nightly cleanup does with a workspace that was created by
  * self-serve signup. Only pending workspaces without pages are ever touched,
- * and one with provisioning traces is reported rather than deleted.
+ * and one with provisioning traces is reported rather than deleted. With no
+ * verified admin there is nobody to warn, so it is deleted once idle without
+ * a warning.
  */
 export function decideIdleWorkspace(
   t: IdleWorkspaceInput,
   idleDays: number,
   now: Date
 ): IdleDecision {
-  if (t.status !== 'pending' || t.hasPages) {
-    return { action: 'none' };
-  }
-
-  if (!hasElapsed(t.createdAt, idleDays - WARNING_LEAD_DAYS, now)) {
+  if (!isIdleCandidate(t, idleDays, now)) {
     return { action: 'none' };
   }
 
   // Reported once; the task marks it so the next night stays quiet
-  if (t.statsTeamId || t.statsWebsiteId) {
+  if (t.provisioned) {
     return t.idleReportedAt
       ? { action: 'none' }
       : { action: 'report', reason: 'provisioned' };
+  }
+
+  if (!t.idleWarnedAt && !t.hasVerifiedAdmin) {
+    return hasElapsed(t.createdAt, idleDays, now)
+      ? { action: 'delete' }
+      : { action: 'none' };
   }
 
   if (!t.idleWarnedAt) {
