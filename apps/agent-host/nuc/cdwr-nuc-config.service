@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep the NUC's watchdog and journal settings as main ships them
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nuc-host-config.sh
+TimeoutStartSec=5min
