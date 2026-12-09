@@ -818,6 +818,21 @@ export type Database = {
         };
         Relationships: [];
       };
+      desk_marks: {
+        Row: {
+          key: string;
+          at: string;
+        };
+        Insert: {
+          key: string;
+          at: string;
+        };
+        Update: {
+          key?: string;
+          at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       status: {
@@ -899,6 +914,16 @@ export type Database = {
           p_actor: string;
           p_at: string;
           p_gap: string;
+        };
+        Returns: { id: number; status: string; note: string | null }[];
+      };
+      desk_seen: {
+        Args: {
+          p_host: string;
+          p_actor: string;
+          p_at: string;
+          p_key: string;
+          p_mark: string;
         };
         Returns: { id: number; status: string; note: string | null }[];
       };
