@@ -12,7 +12,8 @@ import {
   platformCommandKey,
   platformCommandStates,
   prCommandStates,
-  sendCommand
+  sendCommand,
+  triageCommandStates
 } from './commands';
 
 const URL_ = 'https://abcdefghij0123456789.supabase.co';
@@ -660,5 +661,84 @@ describe('platformCommandStates', () => {
       NOW
     );
     expect(states.size).toBe(0);
+  });
+});
+
+describe('triageCommandStates', () => {
+  const AT = '2026-11-02T20:00:00Z';
+  const NOW = Date.parse('2026-11-02T20:05:00Z');
+  const row = (
+    id: number,
+    status: string,
+    extra: Partial<{
+      applied_at: string | null;
+      note: string;
+      args: unknown;
+      kind: string;
+    }> = {}
+  ) => ({
+    id,
+    at: AT,
+    args: 'args' in extra ? extra.args : { shortId: 'CMS-4F' },
+    host: 'nuc',
+    kind: extra.kind ?? 'triage',
+    status,
+    applied_at: extra.applied_at ?? null,
+    note: extra.note ?? null
+  });
+
+  it('keeps a pending row for the scheduler expiry', () => {
+    const rows = [row(1, 'pending')];
+    expect(triageCommandStates(rows, NOW).get('CMS-4F')).toEqual({
+      state: 'pending'
+    });
+    expect(
+      triageCommandStates(rows, NOW + PENDING_MAX_MS + 1000).has('CMS-4F')
+    ).toBe(false);
+  });
+
+  it('shows a refusal with its note for a while', () => {
+    const rows = [row(1, 'refused', { applied_at: AT, note: 'has a ticket' })];
+    expect(triageCommandStates(rows, NOW).get('CMS-4F')).toEqual({
+      state: 'refused',
+      note: 'has a ticket'
+    });
+    expect(
+      triageCommandStates(rows, Date.parse(AT) + REFUSED_SHOW_MS + 1000).has(
+        'CMS-4F'
+      )
+    ).toBe(false);
+  });
+
+  it('shows an applied row for a while', () => {
+    const rows = [row(1, 'applied', { applied_at: AT })];
+    expect(triageCommandStates(rows, NOW).get('CMS-4F')).toEqual({
+      state: 'applied',
+      at: AT
+    });
+    expect(
+      triageCommandStates(rows, Date.parse(AT) + REFUSED_SHOW_MS + 1000).has(
+        'CMS-4F'
+      )
+    ).toBe(false);
+  });
+
+  it('lets the newest row of a short id win', () => {
+    const rows = [
+      row(2, 'applied', { applied_at: AT }),
+      row(1, 'refused', { applied_at: AT, note: 'old' })
+    ];
+    expect(triageCommandStates(rows, NOW).get('CMS-4F')).toMatchObject({
+      state: 'applied'
+    });
+  });
+
+  it('ignores other kinds and rows without a short id', () => {
+    const rows = [
+      row(1, 'pending', { kind: 'merge' }),
+      row(2, 'pending', { args: { ticket: 'COD-1' } }),
+      row(3, 'pending', { args: null })
+    ];
+    expect(triageCommandStates(rows, NOW).size).toBe(0);
   });
 });

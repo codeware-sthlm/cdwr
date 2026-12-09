@@ -20,6 +20,7 @@ import {
   pauseQueue,
   problemActions,
   refresh,
+  requestTriage,
   reviewNow,
   selectActivityTicket,
   selectAgentItem,
@@ -445,6 +446,7 @@ export const App = () => {
                 onTab={(tab) => showSites(tab, null, false)}
                 onSelect={selectSite}
                 onPress={press}
+                onTriage={requestTriage}
                 pane={
                   sitePaneView === null ? null : (
                     <SitePane

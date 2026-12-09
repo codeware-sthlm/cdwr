@@ -22,6 +22,7 @@ export type CommandKind =
   | 'restart'
   | 'rollback'
   | 'gate'
+  | 'triage'
   | 'notify'
   | 'guard'
   | 'guard-decline'
@@ -33,7 +34,7 @@ export type PrCommandKind = 'copilot' | 'merge';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore and drop belong to a ticket, finding or gap, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, and seen moves the Activity mark, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore, drop and triage belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, and seen moves the Activity mark, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'seen'
@@ -48,6 +49,7 @@ export type ControlKind = Exclude<
   | 'gap-dismiss'
   | 'gap-restore'
   | 'drop'
+  | 'triage'
   | 'restart'
   | 'rollback'
   | 'gate'
@@ -64,7 +66,8 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * app) and `sha` (the commit its machines run, or null) for restart and rollback and `action` for gate;
  * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify;
  * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`;
- * `id` (the suggestion's) for guard-decline; `key` (`activity`) with `at` (a UTC ISO time) for seen
+ * `id` (the suggestion's) for guard-decline; `key` (`activity`) with `at` (a UTC ISO time) for seen;
+ * `shortId` (the Sentry issue's) for triage
  */
 export type CommandArgs = {
   finding?: string;
@@ -90,6 +93,7 @@ export type CommandArgs = {
   id?: number;
   key?: string;
   at?: string;
+  shortId?: string;
 };
 
 /** The function's answer to a stored command */
@@ -449,6 +453,22 @@ export const dropCommandStates = (
     const key = dropCommandKey(ticket, item);
     const seen = newest.get(key);
     if (!seen || row.id > seen.id) newest.set(key, row);
+  }
+  return settled(newest, now);
+};
+
+/** The Triage commands from each Sentry short id's newest row, keyed by short id; the windows are `prCommandStates`'s */
+export const triageCommandStates = (
+  rows: readonly CommandRowLike[],
+  now: number
+): Map<string, PrCommandState> => {
+  const newest = new Map<string, CommandRowLike>();
+  for (const row of rows) {
+    if (row.kind !== 'triage') continue;
+    const shortId = stringArg(row.args, 'shortId');
+    if (shortId === null) continue;
+    const seen = newest.get(shortId);
+    if (!seen || row.id > seen.id) newest.set(shortId, row);
   }
   return settled(newest, now);
 };

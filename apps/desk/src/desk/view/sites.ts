@@ -33,6 +33,16 @@ const sentryShortId = (p: Problem, row: TenantRow): string | null =>
       ? (row.sentry?.top?.shortId ?? null)
       : null;
 
+/** The open `sentry` ticket for the Sentry issue a problem is about */
+const sentryTicketFor = (
+  p: Problem,
+  row: TenantRow,
+  sentry: readonly SentryRow[]
+): SentryRow | undefined => {
+  const shortId = sentryShortId(p, row);
+  return shortId ? sentry.find((s) => s.shortId === shortId) : undefined;
+};
+
 /** The link a problem offers: the top Sentry issue, or the deploy run; null when there is none or it is not https */
 export const problemLink = (
   p: Problem,
@@ -164,10 +174,7 @@ export const degradedWhy = (
     mine.find((p) => p.severity === 'warn' && !isFinding(p)) ??
     mine.find((p) => p.severity === 'warn');
   if (!worst) return null;
-  const shortId = sentryShortId(worst, row);
-  const ticket = shortId
-    ? sentry.find((s) => s.shortId === shortId)
-    : undefined;
+  const ticket = sentryTicketFor(worst, row, sentry);
   return {
     kind: worst.kind,
     why: worst.title,
@@ -304,10 +311,35 @@ export type ProblemRow = {
   since: number | null;
   /** The Sentry issue or deploy run it is about */
   link: { href: string; text: string } | null;
+  /** The open `sentry` ticket for the Sentry issue it is about */
+  ticket: { id: string; url: string } | null;
+  /** The deploy or restart in flight on the row, for a down, deploy or cert problem; null for any other kind */
+  motion: Motion | null;
+  /** The Sentry short id to triage by hand: the issue it is about when no ticket holds it; else null */
+  triage: string | null;
 };
 
+/** The problem kinds a deploy in flight may explain */
+const DEPLOY_KINDS: readonly ProblemKind[] = ['down', 'deploy', 'cert'];
+
+/** The motion that may explain a problem: a deploy for a down, deploy or cert problem; a restart or revert only for its own app being down */
+const problemMotion = (
+  p: Problem,
+  row: TenantRow,
+  motions: readonly Motion[]
+): Motion | null =>
+  motionsOn(row, motions).find((m) =>
+    m.kind === 'deploy'
+      ? DEPLOY_KINDS.includes(p.kind)
+      : p.kind === 'down' && m.app !== undefined && p.key.endsWith(`:${m.app}`)
+  ) ?? null;
+
 /** The open problems, worst first; the sweep's findings are the Drift tab's */
-export const problemRows = (view: TenantsView): ProblemRow[] => {
+export const problemRows = (
+  view: TenantsView,
+  motions: readonly Motion[],
+  sentry: readonly SentryRow[]
+): ProblemRow[] => {
   const v = ready(view);
   if (!v) return [];
   const entries = entriesOf(v);
@@ -315,6 +347,7 @@ export const problemRows = (view: TenantsView): ProblemRow[] => {
     .filter((p) => !isFinding(p))
     .map((p) => {
       const row = entries.find((e) => e.row.key === p.row)?.row;
+      const found = row ? sentryTicketFor(p, row, sentry) : undefined;
       return {
         key: p.key,
         row: p.row,
@@ -325,7 +358,10 @@ export const problemRows = (view: TenantsView): ProblemRow[] => {
         threshold: p.threshold,
         actions: p.actions,
         since: row?.changedAt?.problems[p.key] ?? null,
-        link: problemLink(p, row)
+        link: problemLink(p, row),
+        ticket: found ? { id: found.id, url: found.url } : null,
+        motion: row ? problemMotion(p, row, motions) : null,
+        triage: found || !row ? null : sentryShortId(p, row)
       };
     });
 };

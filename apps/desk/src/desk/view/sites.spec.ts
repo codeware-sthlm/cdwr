@@ -259,7 +259,7 @@ describe('problemRows and driftRows', () => {
   });
 
   it('lists the problems with when they began, leaving the findings to Drift', () => {
-    const rows = problemRows(view(down, swept));
+    const rows = problemRows(view(down, swept), [], []);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       key: 'a:down:cdwr-cms-a',
@@ -279,7 +279,7 @@ describe('problemRows and driftRows', () => {
         at: minutesAgo(10)
       }
     });
-    expect(problemRows(view(failed))[0].link).toEqual({
+    expect(problemRows(view(failed), [], [])[0].link).toEqual({
       href: 'https://github.com/codeware/cdwr/actions/runs/4242',
       text: 'Open run 4242'
     });
@@ -300,7 +300,7 @@ describe('problemRows and driftRows', () => {
     expect(
       sitesCounts({
         sites: siteRows(view(down, swept), [], []),
-        problems: problemRows(view(down, swept)),
+        problems: problemRows(view(down, swept), [], []),
         drift: driftRows(view(down, swept)),
         previews: previewRows(view(down, swept))
       })
@@ -801,5 +801,97 @@ describe('sitePane', () => {
       label: 'DB sessions',
       value: '3 of 57'
     });
+  });
+});
+
+describe('problemRows tickets, motion and triage', () => {
+  const fresh = tenant('a', {
+    sentry: sentry({ fresh: [freshIssue({ shortId: 'CMS-4F' })] })
+  });
+  const spike = tenant('a', {
+    sentry: sentry({
+      count24h: 40,
+      open24h: 40,
+      count7d: 46,
+      top: topIssue()
+    })
+  });
+  const restart: Motion = {
+    kind: 'restart',
+    label: 'Restarting cdwr-cms-a',
+    since: NOW.getTime() - 50_000,
+    app: 'cdwr-cms-a'
+  };
+
+  it('links a new issue to the ticket that holds it', () => {
+    const [row] = problemRows(view(fresh), [], [ticket]);
+    expect(row.ticket).toEqual({ id: 'COD-9', url: ticket.url });
+    expect(row.triage).toBeNull();
+  });
+
+  it('offers triage for a new issue without a ticket', () => {
+    const [row] = problemRows(view(fresh), [], []);
+    expect(row.ticket).toBeNull();
+    expect(row.triage).toBe('CMS-4F');
+  });
+
+  it('matches the top issue of an error spike', () => {
+    const [row] = problemRows(view(spike), [], [ticket]);
+    expect(row).toMatchObject({
+      ticket: { id: 'COD-9', url: ticket.url },
+      triage: null
+    });
+    expect(problemRows(view(spike), [], [])[0].triage).toBe('CMS-4F');
+  });
+
+  it('shows the motion in flight on a down row', () => {
+    const down = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          health: { ok: false, status: 502, ms: 9 }
+        })
+      ]
+    });
+    const [row] = problemRows(view(down), [restart], []);
+    expect(row.motion).toEqual(restart);
+    expect(row.triage).toBeNull();
+    expect(problemRows(view(down), [], [])[0].motion).toBeNull();
+  });
+
+  it('shows a restart only on its own app being down', () => {
+    const down = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          health: { ok: false, status: 502, ms: 9 }
+        }),
+        flyApp('cdwr-headless-a', 'headless')
+      ]
+    });
+    const other: Motion = {
+      ...restart,
+      label: 'Restarting cdwr-headless-a',
+      app: 'cdwr-headless-a'
+    };
+    expect(problemRows(view(down), [other], [])[0].motion).toBeNull();
+  });
+
+  it('shows a restart on no certificate problem', () => {
+    const pending = tenant('a', {
+      domains: [domain('a.example.com', { certificate: 'Awaiting' })]
+    });
+    expect(problemRows(view(pending), [restart], [])[0].motion).toBeNull();
+  });
+
+  it('has no motion or triage for a certificate with nothing in flight', () => {
+    const pending = tenant('a', {
+      domains: [domain('a.example.com', { certificate: 'Awaiting' })]
+    });
+    const [row] = problemRows(view(pending), [], []);
+    expect(row).toMatchObject({ motion: null, ticket: null, triage: null });
+  });
+
+  it('leaves the motion off a problem kind it does not explain', () => {
+    const [row] = problemRows(view(fresh), [restart], []);
+    expect(row.motion).toBeNull();
   });
 });
