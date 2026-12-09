@@ -1,11 +1,12 @@
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
 import {
   type BlockDefinition,
-  type NavigationItemDefinition,
   type PageDefinition,
   type SiteDefinition,
   codewareHeroIllustration
 } from '@codeware/shared/util/seed';
+
+import { pageLink } from '../showcases/showcase-helpers';
 
 import { STARTER_COPY } from './starter-copy';
 import {
@@ -16,10 +17,6 @@ import {
 
 /** Home first, then the chosen pages in this order, whatever order was asked */
 const NAVIGATION_PAGES = STARTER_PAGES.filter((page) => page !== 'privacy');
-
-const pageLink = (lookupSlug: string): NavigationItemDefinition => ({
-  reference: { relationTo: 'pages', lookupSlug }
-});
 
 /**
  * A small first site, stated as data from a handful of answers.

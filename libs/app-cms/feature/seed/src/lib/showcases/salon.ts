@@ -1,13 +1,10 @@
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
-import type {
-  NavigationItemDefinition,
-  SiteDefinition
-} from '@codeware/shared/util/seed';
+import type { SiteDefinition } from '@codeware/shared/util/seed';
 
 import { buildStarterDefinition } from '../starters/build-starter-definition';
-import type { StarterPrivacyFacts } from '../starters/starter-types';
 
 import { salonHeroIllustration, salonIconSvg } from './salon-art';
+import { daysAgo, pageLink, privacyFacts } from './showcase-helpers';
 
 /**
  * `salon.cdwr.io`: a hair salon in a Swedish town, as a customer would
@@ -39,20 +36,6 @@ const EMAIL = 'showcase@cdwr.io';
 const PHONE = '+46 70-174 06 52';
 const ADDRESS = 'Storgatan 14, 641 30 Ekeby, Sweden';
 
-// What the cms does for every tenant it serves, as for kajstroberg.se: form
-// mail through SendGrid and error reports to Sentry in the EU. Statistics
-// depend on how the showcase is provisioned, which states none yet
-const privacyFacts: StarterPrivacyFacts = {
-  tourSignups: false,
-  tourRetentionDays: 365,
-  formsRetentionDays: 365,
-  humanCheck: false,
-  sendgrid: true,
-  errorMonitoring: true,
-  errorMonitoringEu: true,
-  analytics: false
-};
-
 const starter = buildStarterDefinition({
   purpose: 'business',
   theme: 'lingon',
@@ -61,14 +44,6 @@ const starter = buildStarterDefinition({
   locale: 'en',
   pages: ['about', 'news', 'contact', 'privacy'],
   privacy: privacyFacts
-});
-
-/** An ISO date the given number of days before `now` */
-const daysAgo = (now: Date, days: number): string =>
-  new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
-
-const pageLink = (lookupSlug: string): NavigationItemDefinition => ({
-  reference: { relationTo: 'pages', lookupSlug }
 });
 
 const bookAction = {
