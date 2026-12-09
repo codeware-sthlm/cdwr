@@ -21,11 +21,13 @@ export function inDetachedScope<R>(
 }
 
 /**
- * Tag each run of a task with its slug, and detach it from the request that
- * started the server when no person started it.
+ * Run each execution of a task in its own scope and trace, tagged with the
+ * job.
  *
- * A run without `req.user` comes from Payload's cron or the boot recovery, so
- * it is detached. A run with a user comes from a request and keeps its trace.
+ * Payload's crons inherit the first request's scope. Runs that a request
+ * starts are detached too: the build after a component save runs after the
+ * save's transaction, and `/api/payload-jobs/run` names only the system user
+ * who ran it.
  *
  * A task whose handler is a path string is returned unchanged.
  */
@@ -40,15 +42,6 @@ export function withJobScope<
 
   return {
     ...task,
-    handler: (args) => {
-      if (args.req.user) {
-        return Sentry.withScope((scope) => {
-          scope.setTag('job', task.slug);
-          return handler(args);
-        });
-      }
-
-      return inDetachedScope({ job: task.slug }, () => handler(args));
-    }
+    handler: (args) => inDetachedScope({ job: task.slug }, () => handler(args))
   };
 }
