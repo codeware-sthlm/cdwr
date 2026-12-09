@@ -7,7 +7,8 @@ import type {
 } from '@codeware/shared/util/seed';
 
 import { buildStarterDefinition } from '../starters/build-starter-definition';
-import type { StarterPrivacyFacts } from '../starters/starter-types';
+
+import { daysAgo, pageLink, privacyFacts } from './showcase-helpers';
 
 /**
  * `samfalligheten.cdwr.io`: a property owners' association for a group of
@@ -38,17 +39,6 @@ const EMAIL = 'showcase@cdwr.io';
 const PHONE = '+46 70-174 06 61';
 const ADDRESS = 'Björkhagsvägen 3, 641 94 Björkhaga';
 
-const privacyFacts: StarterPrivacyFacts = {
-  tourSignups: false,
-  tourRetentionDays: 365,
-  formsRetentionDays: 365,
-  humanCheck: false,
-  sendgrid: true,
-  errorMonitoring: true,
-  errorMonitoringEu: true,
-  analytics: false
-};
-
 const starter = buildStarterDefinition({
   purpose: 'association',
   theme: 'granite',
@@ -57,16 +47,6 @@ const starter = buildStarterDefinition({
   locale: 'sv',
   pages: ['about', 'news', 'contact', 'privacy'],
   privacy: privacyFacts
-});
-
-// Copied from the salon showcase; a shared helpers module comes with the
-// blog showcase
-/** An ISO date the given number of days before `now` */
-const daysAgo = (now: Date, days: number): string =>
-  new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
-
-const pageLink = (lookupSlug: string): NavigationItemDefinition => ({
-  reference: { relationTo: 'pages', lookupSlug }
 });
 
 const privacy = renderLegalTemplate('privacy', 'sv', {
