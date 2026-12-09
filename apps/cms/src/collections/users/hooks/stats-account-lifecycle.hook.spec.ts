@@ -47,13 +47,14 @@ const row = (tenant: number, role: string) => ({ tenant, role });
 const change = (
   previous: Array<ReturnType<typeof row>>,
   current: Array<ReturnType<typeof row>>,
-  operation = 'update'
+  operation = 'update',
+  context: Record<string, unknown> = {}
 ) =>
   removeStatsTeamMembershipHook({
     doc: { id: 2, tenants: current },
     previousDoc: { id: 2, tenants: previous },
     operation,
-    req: makeReq()
+    req: makeReq(context)
   } as unknown as Parameters<CollectionAfterChangeHook>[0]);
 
 beforeEach(() => {
@@ -84,6 +85,12 @@ describe('removeStatsTeamMembershipHook', () => {
 
     expect(admin.removeTeamUser).toHaveBeenCalledTimes(1);
     expect(admin.removeTeamUser).toHaveBeenCalledWith('team-1', 'u-1');
+  });
+
+  it('leaves the team alone while its workspace is being deleted', async () => {
+    await change([row(5, 'admin')], [], 'update', { workspaceDelete: true });
+
+    expect(admin.removeTeamUser).not.toHaveBeenCalled();
   });
 
   it('does nothing when the admin roles are unchanged', async () => {

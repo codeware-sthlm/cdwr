@@ -138,14 +138,6 @@ async function deleteWorkspace(
       })
       .map(({ user }) => user.id);
 
-    await payload.delete({
-      collection: 'tenants',
-      id: tenantId,
-      overrideAccess: true,
-      context: CONTEXT,
-      req
-    });
-
     for (const id of orphans) {
       await payload.delete({
         collection: 'users',
@@ -155,6 +147,14 @@ async function deleteWorkspace(
         req
       });
     }
+
+    await payload.delete({
+      collection: 'tenants',
+      id: tenantId,
+      overrideAccess: true,
+      context: CONTEXT,
+      req
+    });
 
     await commitTransaction(req);
     return orphans.length;

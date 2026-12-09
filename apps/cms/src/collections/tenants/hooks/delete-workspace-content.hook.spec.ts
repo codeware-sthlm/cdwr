@@ -1,12 +1,15 @@
 import { getTenantFromCookie } from '@payloadcms/plugin-multi-tenant/utilities';
+import * as Sentry from '@sentry/nextjs';
 import type {
   CollectionAfterDeleteHook,
-  CollectionBeforeDeleteHook
+  CollectionBeforeDeleteHook,
+  CollectionBeforeOperationHook
 } from 'payload';
 
 import {
   deleteWorkspaceContentHook,
-  deleteWorkspaceMediaHook
+  deleteWorkspaceMediaHook,
+  refuseBulkWorkspaceDelete
 } from './delete-workspace-content.hook';
 
 jest.mock('payload', () => ({
@@ -31,6 +34,7 @@ jest.mock('@codeware/app-cms/util/i18n', () => ({
 jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
   getTenantFromCookie: jest.fn()
 }));
+jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
 const cookieTenant = getTenantFromCookie as jest.Mock;
 
 const TENANT = 7;
@@ -39,6 +43,7 @@ const find = jest.fn();
 const findByID = jest.fn();
 const update = jest.fn();
 const del = jest.fn();
+const logError = jest.fn();
 
 /** Every call in the order made, resolved after its own turn to catch parallel runs */
 const calls: string[] = [];
@@ -46,7 +51,7 @@ const calls: string[] = [];
 const req: Record<string, unknown> = {
   t: jest.fn(),
   headers: new Headers(),
-  payload: { find, findByID, update, delete: del }
+  payload: { find, findByID, update, delete: del, logger: { error: logError } }
 };
 
 const run = () =>
@@ -300,36 +305,59 @@ describe('deleteWorkspaceContentHook', () => {
     );
   });
 
-  it('runs two hook calls on one request one after the other', async () => {
-    const log: string[] = [];
-    findByID.mockImplementation(async ({ id }) => {
-      log.push(`start:${id}`);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      log.push(`end:${id}`);
-      return { id, deployment: null };
-    });
-    const hook = (id: number) =>
-      deleteWorkspaceContentHook({
-        id,
-        req
-      } as unknown as Parameters<CollectionBeforeDeleteHook>[0]);
+  it('throws on a reusable content cycle before any write', async () => {
+    givenReusable([
+      { id: 1, embeds: [2] },
+      { id: 2, embeds: [1] }
+    ]);
 
-    await Promise.all([hook(1), hook(2)]);
-
-    expect(log).toEqual(['start:1', 'end:1', 'start:2', 'end:2']);
+    await expect(run()).rejects.toMatchObject({ status: 400 });
+    expect(update).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
   });
 
-  it('lets a later call run after an earlier one failed', async () => {
-    findByID.mockResolvedValueOnce({ id: 1, deployment: 'acme' });
-    const hook = (id: number) =>
-      deleteWorkspaceContentHook({
-        id,
-        req
-      } as unknown as Parameters<CollectionBeforeDeleteHook>[0]);
+  it('logs and reports media that could not be deleted without throwing', async () => {
+    find.mockImplementation(async ({ collection }) => ({
+      docs: collection === 'media' ? [{ id: 31 }, { id: 32 }] : []
+    }));
+    await run();
+    del.mockResolvedValueOnce({
+      docs: [],
+      errors: [{ id: 32, message: 'S3 said no' }]
+    });
 
-    const [first, second] = await Promise.allSettled([hook(1), hook(2)]);
+    await expect(runAfter()).resolves.toBeUndefined();
 
-    expect(first.status).toBe('rejected');
-    expect(second.status).toBe('fulfilled');
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining('32'));
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a media delete that throws instead of throwing', async () => {
+    find.mockImplementation(async ({ collection }) => ({
+      docs: collection === 'media' ? [{ id: 31 }] : []
+    }));
+    await run();
+    del.mockRejectedValueOnce(new Error('boom'));
+
+    await expect(runAfter()).resolves.toBeUndefined();
+
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('refuseBulkWorkspaceDelete', () => {
+  const op = (operation: string) =>
+    refuseBulkWorkspaceDelete({
+      args: { id: 1 },
+      operation,
+      req: { t: jest.fn() }
+    } as unknown as Parameters<CollectionBeforeOperationHook<'tenants'>>[0]);
+
+  it('refuses a delete by where', () => {
+    expect(() => op('delete')).toThrow('validation:workspaceBulkDelete');
+  });
+
+  it('lets a delete by id through', () => {
+    expect(op('deleteByID')).toEqual({ id: 1 });
   });
 });

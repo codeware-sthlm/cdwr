@@ -810,6 +810,7 @@ const customTranslationsSchema = z.object({
     tourClosedForSignups: z.string(),
     urlInvalid: z.string(),
     reusableContentCycle: z.string(),
+    workspaceBulkDelete: z.string(),
     workspaceDeployed: z.string()
   })
 });
@@ -1763,6 +1764,8 @@ Supported locales: {{locales}}`,
       urlInvalid: 'Please enter a valid URL',
       reusableContentCycle:
         "These reusable contents embed each other, so the workspace can't be deleted until the loop is broken: {{titles}}.",
+      workspaceBulkDelete:
+        "Delete workspaces one at a time, from each workspace's own page.",
       workspaceDeployed:
         'This workspace is deployed. Retire its deployment before deleting the workspace.'
     }
@@ -2731,6 +2734,8 @@ Språk som stöds: {{locales}}`,
       urlInvalid: 'Ange en giltig webbadress',
       reusableContentCycle:
         'De här återanvändbara elementen innehåller varandra, så arbetsytan kan inte tas bort förrän slingan är bruten: {{titles}}.',
+      workspaceBulkDelete:
+        'Ta bort arbetsytor en i taget, från varje arbetsyta.',
       workspaceDeployed:
         'Arbetsytan är driftsatt. Avveckla driftsättningen innan du tar bort arbetsytan.'
     }
