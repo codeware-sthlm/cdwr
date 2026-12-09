@@ -12,16 +12,11 @@ import type { AppInfo, PayloadValue } from '@codeware/shared/ui/cms-renderer';
 import {
   type FooterData,
   type NavigationItem,
-  type RequestBaseOptions,
   type SignupPolicy,
-  findLandingDoc,
-  getNavigationTree,
-  getSiteSettings,
   resolveFooter,
   resolveSignupPolicy
 } from '@codeware/shared/util/payload-api';
 
-import { payloadRequestOptions } from './payload-request';
 import type { ServerContext } from './server-context';
 
 /** What the document needs from the tenant, with nothing that is secret */
@@ -70,22 +65,14 @@ export async function loadSiteData(
   try {
     const ctx = getContext();
     const { env } = ctx;
-    const base = payloadRequestOptions(env);
 
     const tenantConfig = await ctx.loadTenantConfig();
     if (!tenantConfig) {
       throw new Error(`No tenant configuration for '${env.TENANT_ID}'`);
     }
 
-    const options: RequestBaseOptions = {
-      ...base,
-      locale: tenantConfig.locale
-    };
-    const [landingDoc, navigationTree, siteSettings] = await Promise.all([
-      findLandingDoc(tenantConfig.landingPage, options),
-      getNavigationTree(options),
-      getSiteSettings(options)
-    ]);
+    const { landingDoc, navigationTree, siteSettings } =
+      await ctx.loadSiteContent(tenantConfig.landingPage, tenantConfig.locale);
 
     const customLabels = new Map(
       tenantConfig.customThemes.map(({ slug, name }) => [slug, name])

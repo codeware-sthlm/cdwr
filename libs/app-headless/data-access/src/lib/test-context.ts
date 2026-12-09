@@ -10,6 +10,11 @@ export function testContext(
     env: { PAYLOAD_URL: 'http://cms.test', TENANT_ID: 'moon' } as Env,
     appVersion: '1.0.0',
     loadTenantConfig: async () => null,
+    loadSiteContent: async () => ({
+      landingDoc: null,
+      navigationTree: [],
+      siteSettings: null
+    }),
     requestOrigin: { host: null, proto: null },
     ...overrides
   };
