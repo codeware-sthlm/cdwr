@@ -20,6 +20,7 @@ import {
   topIssue
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
+import type { SentryRow } from '../model';
 import { type DeskState, type SitesTab, createState } from '../state';
 import { deployRun } from '../view/fixtures';
 import type { Motion } from '../view/overview';
@@ -78,15 +79,25 @@ const desk = (
   return s;
 };
 
-const mount = (s: DeskState, motions: Motion[] = [], pane = false) => {
-  const on = { onTab: vi.fn(), onSelect: vi.fn(), onPress: vi.fn() };
+const mount = (
+  s: DeskState,
+  motions: Motion[] = [],
+  pane = false,
+  tickets: SentryRow[] = []
+) => {
+  const on = {
+    onTab: vi.fn(),
+    onSelect: vi.fn(),
+    onPress: vi.fn(),
+    onTriage: vi.fn()
+  };
   const utils = render(
     <SitesPage
       state={s}
       tenants={tenantsView(s.data.tenants, NOW)}
       now={NOW}
       motions={motions}
-      sentry={[]}
+      sentry={tickets}
       {...on}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
     />
@@ -295,5 +306,98 @@ describe('SitesPage other tabs', () => {
     expect(
       screen.getByText('The platform step does not read preview apps yet.')
     ).toBeTruthy();
+  });
+});
+
+describe('SitesPage problems and Sentry tickets', () => {
+  const issue: SentryRow = {
+    id: 'COD-9',
+    title: 'CMS-12 TypeError',
+    url: 'https://linear.app/cdwr/issue/COD-9',
+    shortId: 'CMS-12',
+    verdict: 'bug',
+    release: null,
+    tenant: null,
+    sentryUrl: null,
+    agent: null,
+    todo: ''
+  };
+  const fresh = (): DeskState => {
+    const s = createState();
+    s.data.tenants = payload([
+      tenant('acme', { sentry: sentry({ fresh: [freshIssue()] }) }),
+      shared()
+    ]);
+    s.ui.sitesTab = 'problems';
+    return s;
+  };
+  const withTarget = (s: DeskState): DeskState => {
+    s.controls.target = {
+      supabaseUrl: 'https://x.supabase.co',
+      controlToken: 't'
+    };
+    return s;
+  };
+
+  it('links the problem to its ticket', () => {
+    const { container, onPress } = mount(fresh(), [], false, [issue]);
+    fireEvent.click(
+      container.querySelector<HTMLElement>(
+        '[data-ticket="COD-9"]'
+      ) as HTMLElement
+    );
+    expect(onPress).toHaveBeenCalledWith({ kind: 'url', url: issue.url });
+    expect(container.querySelector('[data-triage]')).toBeNull();
+  });
+
+  it('offers Triage without a ticket when the desk has a control target', () => {
+    const { container, onTriage } = mount(withTarget(fresh()));
+    fireEvent.click(
+      container.querySelector<HTMLElement>(
+        '[data-triage="CMS-12"]'
+      ) as HTMLElement
+    );
+    expect(onTriage).toHaveBeenCalledWith('CMS-12');
+  });
+
+  it('hides Triage without a control target', () => {
+    const { container } = mount(fresh());
+    expect(container.querySelector('[data-triage]')).toBeNull();
+  });
+
+  it('disables Triage while the command is pending', () => {
+    const s = withTarget(fresh());
+    s.data.deskCommands = [
+      {
+        id: 1,
+        at: NOW.toISOString(),
+        host: 'nuc',
+        kind: 'triage',
+        args: { shortId: 'CMS-12' },
+        actor: 'desk',
+        status: 'pending',
+        applied_at: null,
+        note: null
+      }
+    ];
+    const { container } = mount(s);
+    const button = container.querySelector<HTMLButtonElement>(
+      '[data-triage="CMS-12"]'
+    );
+    expect(button?.textContent).toBe('Triage requested');
+    expect(button?.disabled).toBe(true);
+  });
+
+  it('shows the motion in flight on a down problem', () => {
+    const restart: Motion = {
+      kind: 'restart',
+      label: 'Restarting cdwr-cms-zed',
+      since: NOW.getTime() - 50_000,
+      app: 'cdwr-cms-zed'
+    };
+    const { container } = mount(desk('problems'), [restart]);
+    expect(
+      container.querySelector('[data-motion="restart"]')?.textContent
+    ).toContain('Restarting cdwr-cms-zed');
   });
 });

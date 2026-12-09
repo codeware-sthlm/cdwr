@@ -1280,6 +1280,51 @@ export function dropItem(ticket: string, item: string, note: string): void {
     });
 }
 
+/** Asks the host's scheduler to triage a Sentry issue into a ticket; its answer, a note if it refused, then shows beside the button */
+export function requestTriage(shortId: string): void {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || !shortId || c.triageSending.has(shortId)) return;
+  const args: CommandArgs = { shortId };
+  c.triageSending.add(shortId);
+  c.triageNotes.delete(shortId);
+  render();
+  sendCommand(c.target, host, 'triage', args)
+    .then((reply) => {
+      if (reply.status === 'refused')
+        c.triageNotes.set(shortId, reply.note ?? 'refused');
+      // The reply stands in for its row until Realtime delivers it, so the button does not flicker back
+      const stored = state.data.deskCommands;
+      if (stored && !stored.some((row) => row.id === reply.id)) {
+        const at = new Date().toISOString();
+        state.data.deskCommands = [
+          ...stored,
+          {
+            id: reply.id,
+            at,
+            host,
+            kind: 'triage',
+            args,
+            actor: 'desk',
+            status: reply.status,
+            applied_at: reply.status === 'pending' ? null : at,
+            note: reply.note
+          }
+        ];
+      }
+    })
+    .catch((error: unknown) => {
+      c.triageNotes.set(
+        shortId,
+        error instanceof CommandError ? error.message : 'The command failed.'
+      );
+    })
+    .finally(() => {
+      c.triageSending.delete(shortId);
+      render();
+    });
+}
+
 /** Sends one command for a control; the row's own state then arrives over Realtime */
 export function sendControl(
   control: Control,

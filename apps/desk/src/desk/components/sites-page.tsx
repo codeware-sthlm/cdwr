@@ -28,6 +28,7 @@ import {
 import { type KeyboardEvent, type ReactNode } from 'react';
 
 import { TENANTS_STALE_MIN, type TenantsView } from '../../tenants/status';
+import { type PrCommandState, triageCommandStates } from '../commands';
 import { NONE, ageText, dayTime, elapsed, plural } from '../format';
 import type { SentryRow } from '../model';
 import {
@@ -69,6 +70,8 @@ type Props = {
   /** Opens the pane of a site; the pane's own close sends null */
   onSelect: (key: string) => void;
   onPress: (press: Press) => void;
+  /** Asks the scheduler to triage a Sentry issue into a ticket */
+  onTriage: (shortId: string) => void;
   /** The pane of the selected site; drawn beside the table, or instead of it on a narrow screen */
   pane: ReactNode | null;
 };
@@ -283,15 +286,66 @@ const SitesTable = ({
   </Table>
 );
 
+/** Triage for a Sentry issue no ticket holds, or where the command stands */
+const Triage = ({
+  shortId,
+  state,
+  sent,
+  onTriage
+}: Pick<Props, 'state' | 'onTriage'> & {
+  shortId: string;
+  sent: PrCommandState | undefined;
+}) => {
+  const c = state.controls;
+  const note =
+    c.triageNotes.get(shortId) ?? (sent?.state === 'refused' ? sent.note : '');
+  const text =
+    sent?.state === 'pending'
+      ? 'Triage requested'
+      : sent?.state === 'applied'
+        ? 'Triage queued'
+        : c.triageSending.has(shortId)
+          ? 'Requesting…'
+          : 'Triage';
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-triage={shortId}
+        disabled={
+          c.triageSending.has(shortId) ||
+          sent?.state === 'pending' ||
+          sent?.state === 'applied'
+        }
+        onClick={() => onTriage(shortId)}
+      >
+        {text}
+      </Button>
+      {note ? (
+        <span className="text-muted-foreground text-xs">{note}</span>
+      ) : null}
+    </span>
+  );
+};
+
 const Problems = ({
   rows,
+  state,
   now,
   onSelect,
-  onPress
-}: Pick<Props, 'now' | 'onSelect' | 'onPress'> & {
+  onPress,
+  onTriage
+}: Pick<Props, 'state' | 'now' | 'onSelect' | 'onPress' | 'onTriage'> & {
   rows: readonly ProblemRow[];
 }) => {
   if (!rows.length) return <Nothing title="No open problem" icon={<Globe />} />;
+  const can = state.controls.target !== null;
+  const commands = triageCommandStates(
+    state.data.deskCommands ?? [],
+    now.getTime()
+  );
   return (
     <div className="flex flex-col gap-2">
       {rows.map((p) => (
@@ -323,6 +377,44 @@ const Problems = ({
             </div>
             {p.evidence[0] ? (
               <p className="text-muted-foreground text-sm">{p.evidence[0]}</p>
+            ) : null}
+            {p.motion ? (
+              <span
+                className="text-info-text flex items-center gap-2 text-xs"
+                data-motion={p.motion.kind}
+              >
+                <LoaderCircle
+                  className="size-3.5 motion-safe:animate-spin"
+                  aria-hidden="true"
+                />
+                {p.motion.label}
+                <span className="text-muted-foreground ml-auto font-mono">
+                  started {dayTime(p.motion.since, now.getTime())} ·{' '}
+                  {elapsed(now.getTime() - p.motion.since)}
+                </span>
+              </span>
+            ) : null}
+            {p.ticket ? (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto w-fit p-0 font-mono"
+                data-ticket={p.ticket.id}
+                onClick={() =>
+                  onPress({ kind: 'url', url: p.ticket?.url ?? '' })
+                }
+              >
+                {p.ticket.id}
+              </Button>
+            ) : null}
+            {p.triage !== null && can ? (
+              <Triage
+                shortId={p.triage}
+                state={state}
+                sent={commands.get(p.triage)}
+                onTriage={onTriage}
+              />
             ) : null}
             <CollapsibleTrigger asChild>
               <Button
@@ -530,12 +622,13 @@ export const SitesPage = ({
   onTab,
   onSelect,
   onPress,
+  onTriage,
   pane
 }: Props) => {
   const tab = state.ui.sitesTab;
   const selected = state.ui.sitesKey !== null && pane !== null;
   const rows = siteRows(tenants, motions, sentry);
-  const problems = problemRows(tenants);
+  const problems = problemRows(tenants, motions, sentry);
   const drift = driftRows(tenants);
   const previews = previewRows(tenants);
   const counts = sitesCounts({ sites: rows, problems, drift, previews });
@@ -573,9 +666,11 @@ export const SitesPage = ({
             {tenants.kind === 'ready' && tab === 'problems' ? (
               <Problems
                 rows={problems}
+                state={state}
                 now={now}
                 onSelect={onSelect}
                 onPress={onPress}
+                onTriage={onTriage}
               />
             ) : (
               <Card className="ring-border gap-0 py-0">
