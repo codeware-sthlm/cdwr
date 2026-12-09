@@ -18,6 +18,8 @@ import {
   mergeHeaders
 } from 'payload';
 
+import { hasProvisioningTraces } from '../../../provisioning/provisioning-traces';
+
 /** Context flag for every write the clean-up makes, for hooks that need to tell */
 const CONTEXT_FLAG = 'workspaceDelete';
 
@@ -254,7 +256,12 @@ export const deleteWorkspaceContentHook: CollectionBeforeDeleteHook = async ({
     ...options(req)
   });
 
-  if (tenant.deployment) {
+  // A pending signup's deployment is only a reserved name until provision
+  // runs; provision can leave a deployed workspace pending
+  if (
+    tenant.deployment &&
+    (tenant.status !== 'pending' || (await hasProvisioningTraces(tenant)))
+  ) {
     throw new APIError(customT(req.t)('validation:workspaceDeployed'), 400);
   }
 
