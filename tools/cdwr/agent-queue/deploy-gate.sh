@@ -7,6 +7,8 @@
 #   job             print job.json, nothing when there is none
 #   record          write deploy.json for the desk from the JSON object on stdin
 #   nuc-record      write nuc-apply.json from the JSON object on stdin (apps/agent-host/nuc/nuc-sync.sh)
+#   nuc-boot       write nuc-boot.json from the JSON object on stdin, and send one urgent notice per boot
+#                  id when the reboot was network, watchdog or unclean (apps/agent-host/nuc/nuc-boot-report.sh)
 #   notify <text>   an urgent notice through notify.sh, from the source self-deploy
 # Every subcommand only reads or writes files in the queue home; the host gets no shell in here.
 # DEPLOY_GATE_PROC replaces /proc in specs.
@@ -82,6 +84,35 @@ nuc_record() {
   print -r -- "$body" > "$HOME_DIR/nuc-apply.json.tmp" && mv -f "$HOME_DIR/nuc-apply.json.tmp" "$HOME_DIR/nuc-apply.json"
 }
 
+# Why the NUC last rebooted, for the desk; a reboot that was not clean is told once per boot id
+nuc_boot() {
+  local body reason boot ended text
+  body="$(jq -c '
+    def s: if type == "string" then . else null end;
+    if type != "object" then error("not an object") else . end
+    | if (.bootId | type) != "string" or (.reason | type) != "string" then error("no bootId or reason") else . end
+    | {bootId: (.bootId | s), bootAt: (.bootAt | s), previousBootId: (.previousBootId | s),
+       previousEndedAt: (.previousEndedAt | s), reason: (.reason | s), snapshot: (.snapshot | s),
+       watchdog: (if (.watchdog | type) == "boolean" then .watchdog else null end)}')" && [[ -n "$body" ]] || {
+    print -ru2 -- "deploy-gate: nuc-boot takes a JSON object with a bootId and a reason on stdin"
+    return 2
+  }
+  print -r -- "$body" > "$HOME_DIR/nuc-boot.json.tmp" && mv -f "$HOME_DIR/nuc-boot.json.tmp" "$HOME_DIR/nuc-boot.json" || return 1
+
+  reason="$(jq -r .reason <<<"$body")"
+  boot="$(jq -r .bootId <<<"$body")"
+  ended="$(jq -r '.previousEndedAt // "an unknown time"' <<<"$body")"
+  case "$reason" in
+    network) text="NUC rebooted by the network check at $ended; snapshot $(jq -r '.snapshot // "none"' <<<"$body")" ;;
+    watchdog) text="NUC was reset by the hardware watchdog; the boot before ended $ended" ;;
+    unclean) text="NUC's last boot ended without a shutdown at $ended (hang or power cut)" ;;
+    *) return 0 ;;
+  esac
+  [[ "$(cat "$HOME_DIR/nuc-boot.noticed" 2>/dev/null)" == "$boot" ]] && return 0
+  "$HERE/notify.sh" --level urgent --source nuc-boot "$text" || return 1
+  print -r -- "$boot" > "$HOME_DIR/nuc-boot.noticed"
+}
+
 case "${1:-}" in
   state) state ;;
   pause) pause ;;
@@ -89,13 +120,14 @@ case "${1:-}" in
   job) [[ -f "$HOME_DIR/job.json" ]] && cat "$HOME_DIR/job.json"; exit 0 ;;
   record) record ;;
   nuc-record) nuc_record ;;
+  nuc-boot) nuc_boot ;;
   notify)
     shift
     (( $# )) || { print -ru2 -- "deploy-gate: notify takes a message"; exit 2; }
     "$HERE/notify.sh" --level urgent --source self-deploy "$*"
     ;;
   *)
-    print -ru2 -- "usage: deploy-gate.sh state|pause|unpause|job|record|nuc-record|notify <text>"
+    print -ru2 -- "usage: deploy-gate.sh state|pause|unpause|job|record|nuc-record|nuc-boot|notify <text>"
     exit 2
     ;;
 esac
