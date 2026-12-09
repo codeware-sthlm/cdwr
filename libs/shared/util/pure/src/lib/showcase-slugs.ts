@@ -9,7 +9,7 @@
 export const SHOWCASE_SLUGS = [
   'resor',
   'salon',
-  'blogg',
+  'blog',
   'samfalligheten'
 ] as const;
 
