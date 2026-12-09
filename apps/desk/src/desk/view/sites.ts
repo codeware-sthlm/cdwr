@@ -1,5 +1,6 @@
 import {
   type Problem,
+  type ProblemKind,
   SHARED_KEY,
   type TenantApp,
   type TenantRow,
@@ -15,6 +16,7 @@ import {
   certReady,
   isBehind
 } from '../../tenants/status';
+import type { SentryRow } from '../model';
 import type { SitesTab } from '../state';
 
 import type { Motion } from './overview';
@@ -22,6 +24,14 @@ import type { StatusTone } from './queue';
 
 // The Sites page's tables and the site pane: one row per tenant and the shared one, from the platform rows the
 // NUC writes, the deploy runs and the commands in flight. Pure.
+
+/** The Sentry short id a problem is about: the new issue, or the top issue of an error spike; null for any other kind */
+const sentryShortId = (p: Problem, row: TenantRow): string | null =>
+  p.kind === 'new-issue'
+    ? (p.ref?.shortId ?? null)
+    : p.kind === 'errors'
+      ? (row.sentry?.top?.shortId ?? null)
+      : null;
 
 /** The link a problem offers: the top Sentry issue, or the deploy run; null when there is none or it is not https */
 export const problemLink = (
@@ -61,6 +71,8 @@ export type SiteRow = {
   gate: 'open' | 'closed' | null;
   /** The last health checks; the NUC keeps no history */
   health: { failing: number; total: number; ms: number | null } | null;
+  /** Why a degraded site is degraded; null for any other state */
+  why: DegradedWhy | null;
 };
 
 type Ready = Extract<TenantsView, { kind: 'ready' }>;
@@ -103,6 +115,9 @@ export const motionsOn = (
     m.kind === 'deploy' ? deploysOn(row) : row.apps.some((a) => a.app === m.app)
   );
 
+const isFinding = (p: { kind: string; key: string }): boolean =>
+  p.kind === 'drift' && !p.key.endsWith(':drift:stale');
+
 const stateOf = (entry: TenantEntry, moving: boolean): SiteState =>
   entry.status === 'off'
     ? 'off'
@@ -113,6 +128,58 @@ const stateOf = (entry: TenantEntry, moving: boolean): SiteState =>
         : entry.status === 'warn'
           ? 'degraded'
           : 'up';
+
+export type DegradedWhy = {
+  /** The worst problem's kind */
+  kind: ProblemKind;
+  /** Its title */
+  why: string;
+  /** Its first evidence line */
+  evidence: string | null;
+  /** How many open problems the row has */
+  count: number;
+  /** When the worst problem was first seen, else when the row's status changed, in ms; null on a row that keeps neither */
+  since: number | null;
+  /** The open `sentry` ticket for the Sentry issue it is about, when there is one */
+  who:
+    | { kind: 'ticket'; id: string; title: string; url: string }
+    | { kind: 'nobody' };
+  /** What to do first: its first action */
+  next: string | null;
+};
+
+/** Why a site is degraded: its worst warning and who holds it; null unless the state is `degraded` */
+export const degradedWhy = (
+  entry: TenantEntry,
+  problems: readonly Problem[],
+  motions: readonly Motion[],
+  sentry: readonly SentryRow[]
+): DegradedWhy | null => {
+  const { row } = entry;
+  if (stateOf(entry, motionsOn(row, motions).length > 0) !== 'degraded')
+    return null;
+  const mine = problems.filter((p) => p.row === row.key);
+  // The sweep's findings explain the site only when nothing else does
+  const worst =
+    mine.find((p) => p.severity === 'warn' && !isFinding(p)) ??
+    mine.find((p) => p.severity === 'warn');
+  if (!worst) return null;
+  const shortId = sentryShortId(worst, row);
+  const ticket = shortId
+    ? sentry.find((s) => s.shortId === shortId)
+    : undefined;
+  return {
+    kind: worst.kind,
+    why: worst.title,
+    evidence: worst.evidence[0] ?? null,
+    count: mine.length,
+    since: row.changedAt?.problems[worst.key] ?? row.changedAt?.status ?? null,
+    who: ticket
+      ? { kind: 'ticket', id: ticket.id, title: ticket.title, url: ticket.url }
+      : { kind: 'nobody' },
+    next: worst.actions[0] ?? null
+  };
+};
 
 /** The app of one kind: down, updating while a motion touches it, else its started machines; an outage shows even while it updates */
 const appState = (
@@ -191,7 +258,8 @@ const deployTo = (motions: readonly Motion[]): string | null =>
 /** One row per tenant, by slug, and the shared row last; none before the platform rows have arrived */
 export const siteRows = (
   view: TenantsView,
-  motions: readonly Motion[]
+  motions: readonly Motion[],
+  sentry: readonly SentryRow[]
 ): SiteRow[] => {
   const v = ready(view);
   if (!v) return [];
@@ -214,7 +282,8 @@ export const siteRows = (
       },
       cert: certOf(row),
       gate: gateOf(row.apps),
-      health: healthOf(row)
+      health: healthOf(row),
+      why: degradedWhy(entry, v.problems, motions, sentry)
     };
   });
 };
@@ -236,9 +305,6 @@ export type ProblemRow = {
   /** The Sentry issue or deploy run it is about */
   link: { href: string; text: string } | null;
 };
-
-const isFinding = (p: { kind: string; key: string }): boolean =>
-  p.kind === 'drift' && !p.key.endsWith(':drift:stale');
 
 /** The open problems, worst first; the sweep's findings are the Drift tab's */
 export const problemRows = (view: TenantsView): ProblemRow[] => {
@@ -440,6 +506,8 @@ export type SitePane = {
   apps: PaneApp[];
   facts: PaneFact[];
   earlier: EarlierRow[];
+  /** Why the site is degraded; null for any other state */
+  why: DegradedWhy | null;
 };
 
 /** How many past deploy runs the pane lists */
@@ -535,6 +603,7 @@ export const sitePane = (
   key: string,
   motions: readonly Motion[],
   deployRuns: readonly DeployRunRow[] | null,
+  sentry: readonly SentryRow[],
   now: Date
 ): SitePane | null => {
   const v = ready(view);
@@ -589,6 +658,7 @@ export const sitePane = (
     actions: actionsOf(row),
     apps: row.apps.map((a) => paneApp(a, moves(row, a, mine))),
     facts: factsOf(row),
-    earlier: earlier.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+    earlier: earlier.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
+    why: degradedWhy(entry, v.problems, motions, sentry)
   };
 };

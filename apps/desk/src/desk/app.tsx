@@ -205,6 +205,7 @@ export const App = () => {
           state.ui.sitesKey,
           motions,
           state.data.deployRuns,
+          m.sentry,
           now
         )
       : null;
@@ -422,6 +423,7 @@ export const App = () => {
                 tenants={tenants}
                 now={now}
                 motions={motions}
+                sentry={m.sentry}
                 onTab={(tab) => showSites(tab, null, false)}
                 onSelect={selectSite}
                 onPress={press}

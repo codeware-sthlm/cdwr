@@ -80,7 +80,7 @@ const mount = (
   const platform: PlatformApi = { can: true, host, commands, send };
   const on = { onClose: vi.fn(), onPress: vi.fn(), onDeploys: vi.fn() };
   const draw = (v: TenantsView) => {
-    const pane = sitePane(v, key, motions, runs, NOW);
+    const pane = sitePane(v, key, motions, runs, [], NOW);
     if (!pane) throw new Error('no pane');
     return <SitePane pane={pane} now={NOW} platform={platform} {...on} />;
   };
