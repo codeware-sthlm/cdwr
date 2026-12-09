@@ -62,7 +62,9 @@ const privacy = renderLegalTemplate('privacy', 'en', {
   forms: true,
   tenantName: APP_NAME,
   contactEmail: EMAIL,
-  themeSwitch: false
+  themeSwitch: false,
+  // Visitors are invited to log in as the demo user
+  memberSignIn: true
 });
 
 export const salon = (now: Date = new Date()): SiteDefinition => ({

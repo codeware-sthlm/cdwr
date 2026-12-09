@@ -138,7 +138,9 @@ export function buildStarterDefinition(
       tenantName: appName,
       contactEmail: '',
       // A starter applies one theme, so there is no choice to remember
-      themeSwitch: false
+      themeSwitch: false,
+      // A starter has no members-only content
+      memberSignIn: false
     });
     pages.push({
       name: title,

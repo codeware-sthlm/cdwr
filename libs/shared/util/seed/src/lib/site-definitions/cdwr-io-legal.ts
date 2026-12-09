@@ -18,7 +18,8 @@ export const cdwrIoLegalVars = {
   errorMonitoring: true,
   errorMonitoringEu: true,
   analytics: true,
-  themeSwitch: true
+  themeSwitch: true,
+  memberSignIn: false
 } as const;
 
 export const cdwrIoPrivacyMarkdown =

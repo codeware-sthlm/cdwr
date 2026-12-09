@@ -1,4 +1,5 @@
-import type { Where } from 'payload';
+import type { Tenant } from '@codeware/shared/util/payload-types';
+import type { Payload, Where } from 'payload';
 
 import type { PayloadRuntime } from '../payload-runtime.types';
 
@@ -39,9 +40,24 @@ export async function hasMembersContent(
     return false;
   }
 
+  return tenantHasMembersContent(payload, tenantConfig.tenant.id);
+}
+
+/**
+ * Whether the tenant has any members-only document, bypassing access control
+ * like {@link hasMembersContent}, for callers that have no runtime.
+ *
+ * @param payload - Payload instance
+ * @param tenantId - The tenant to count for
+ * @returns `true` when at least one members-only document exists
+ */
+export async function tenantHasMembersContent(
+  payload: Payload,
+  tenantId: Tenant['id']
+): Promise<boolean> {
   const where: Where = {
     and: [
-      { tenant: { equals: tenantConfig.tenant.id } },
+      { tenant: { equals: tenantId } },
       { visibility: { equals: 'members' } }
     ]
   };

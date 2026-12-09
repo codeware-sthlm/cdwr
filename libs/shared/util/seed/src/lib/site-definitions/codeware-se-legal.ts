@@ -18,7 +18,8 @@ export const codewareSeLegalVars = {
   errorMonitoring: true,
   errorMonitoringEu: true,
   analytics: true,
-  themeSwitch: false
+  themeSwitch: false,
+  memberSignIn: false
 } as const;
 
 export const codewareSePrivacyMarkdown =
