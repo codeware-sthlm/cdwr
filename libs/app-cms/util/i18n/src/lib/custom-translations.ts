@@ -1770,7 +1770,7 @@ Supported locales: {{locales}}`,
       workspaceBulkDelete:
         "Delete workspaces one at a time, from each workspace's own page.",
       workspaceDeployed:
-        'This workspace is deployed. Retire its deployment before deleting the workspace.'
+        'This workspace is deployed. Retire its deployment with `cdwr tenant retire` before deleting the workspace.'
     }
   },
   sv: {
@@ -2742,7 +2742,7 @@ Språk som stöds: {{locales}}`,
       workspaceBulkDelete:
         'Ta bort arbetsytor en i taget, från varje arbetsyta.',
       workspaceDeployed:
-        'Arbetsytan är driftsatt. Avveckla driftsättningen innan du tar bort arbetsytan.'
+        'Arbetsytan är driftsatt. Avveckla driftsättningen med `cdwr tenant retire` innan du tar bort arbetsytan.'
     }
   }
 };
