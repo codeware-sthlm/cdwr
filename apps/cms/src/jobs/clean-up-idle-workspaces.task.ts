@@ -96,9 +96,9 @@ async function warnAdmins(
  *
  * The tenant is read again first, since it may have got a page or been
  * activated since the sweep queried it. The users are collected before the
- * delete: deleting the workspace makes the multi-tenant plugin strip it from
- * their memberships, after which a user who only had this workspace can no
- * longer be told from any other.
+ * delete: the workspace's `beforeDelete` strips it from their memberships,
+ * after which a user who only had this workspace can no longer be told from
+ * any other.
  *
  * @returns Number of users deleted, or `null` when the workspace should stay
  */

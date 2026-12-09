@@ -23,6 +23,10 @@ import { statsShareIdField } from './fields/stats-share-id.field';
 import { statsTeamIdField } from './fields/stats-team-id.field';
 import { statsWebsiteIdField } from './fields/stats-website-id.field';
 import { statusField } from './fields/status.field';
+import {
+  deleteWorkspaceContentHook,
+  deleteWorkspaceMediaHook
+} from './hooks/delete-workspace-content.hook';
 import { enforceApiKeyHook } from './hooks/enforce-api-key.hook';
 import { generateApiKeyHook } from './hooks/generate-api-key.hook';
 import { populateIconHook } from './hooks/populate-icon.hook';
@@ -48,7 +52,9 @@ const tenants: CollectionConfig = {
     afterRead: [populateIconHook],
     beforeOperation: [generateApiKeyHook],
     beforeValidate: [normalizeDomains],
-    beforeChange: [enforceApiKeyHook, guardDomainConflicts]
+    beforeChange: [enforceApiKeyHook, guardDomainConflicts],
+    beforeDelete: [deleteWorkspaceContentHook],
+    afterDelete: [deleteWorkspaceMediaHook]
   },
   admin: {
     group: adminGroups.settings,

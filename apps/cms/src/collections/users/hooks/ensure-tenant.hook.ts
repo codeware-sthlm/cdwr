@@ -42,13 +42,14 @@ export const ensureTenantHook: CollectionBeforeValidateHook<User> = ({
     return data;
   }
 
-  // Providing a tenant is not required for system users, seeding, signup or the idle workspace cleanup
+  // Providing a tenant is not required for system users, seeding, signup, the idle workspace cleanup or a workspace delete
   if (
     hasRole(user, 'system-user') ||
     context?.seedAction ||
     context?.signup ||
     context?.statsAccountWrite ||
-    context?.idleCleanup
+    context?.idleCleanup ||
+    context?.workspaceDelete
   ) {
     return data;
   }

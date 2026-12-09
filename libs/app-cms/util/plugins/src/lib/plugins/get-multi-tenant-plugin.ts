@@ -33,8 +33,9 @@ const tenantCollections = tenantCollectionSlugs.reduce(
 
 export const getMultiTenantPlugin = () =>
   multiTenantPlugin<Config>({
+    // The tenants collection's own delete hooks clean up, in an order the foreign keys allow
+    cleanupAfterTenantDelete: false,
     // Default values, but specified for clarity
-    cleanupAfterTenantDelete: true,
     debug: false,
     tenantsSlug: 'tenants',
     tenantField: {
