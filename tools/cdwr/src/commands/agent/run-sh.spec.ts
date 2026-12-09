@@ -37,7 +37,15 @@ const DEPLOY_WATCH = readFileSync(
 );
 
 // run.sh and every file it sources: the whole script's rules (what the scheduler may do) read this
-const SOURCES = ['run.sh', 'lib.sh', 'waits.sh', 'deploy-watch.sh']
+const SOURCES = [
+  'run.sh',
+  'checkin.sh',
+  'telemetry.sh',
+  'github-app.sh',
+  'lib.sh',
+  'waits.sh',
+  'deploy-watch.sh'
+]
   .map((name) =>
     readFileSync(
       fileURLToPath(new URL(`../../../agent-queue/${name}`, import.meta.url)),
