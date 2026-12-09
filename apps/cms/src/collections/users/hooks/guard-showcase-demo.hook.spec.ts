@@ -73,7 +73,7 @@ describe('guardShowcaseDemoHook', () => {
     ['a name', { name: 'Visitor' }],
     ['a description', { description: 'Hello' }],
     ['the same email', { email: DEMO }],
-    ['the same email in other case', { email: ' Demo@Resor.cdwr.io' }],
+    ['the same email in other case', { email: ' Demo@Tours.cdwr.io' }],
     ['a cleared TOTP', { totpSecret: null }]
   ])('lets a demo login change %s', (_, data) => {
     expect(change(data)).toBe(data);
@@ -90,7 +90,7 @@ describe('guardShowcaseDemoHook', () => {
   ])('refuses %s that takes a demo email', (_, operation) => {
     expect(() =>
       change(
-        { email: ' Demo@Resor.cdwr.io ' },
+        { email: ' Demo@Tours.cdwr.io ' },
         { operation, email: 'ada@example.com' }
       )
     ).toThrow(LOCKED);
