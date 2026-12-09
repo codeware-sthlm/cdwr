@@ -7,10 +7,8 @@ const base = {
   warned: [{ name: 'Warned Co', deleteOn: new Date('2026-11-01T03:00:00Z') }],
   deleted: [{ name: 'Gone Co', usersDeleted: 2 }],
   provisioned: [{ name: 'Traces Co' }],
-  unwarned: [
-    { name: 'Lonely Co', reason: 'no-admin' as const },
-    { name: 'Bounce Co', reason: 'mail-failed' as const }
-  ],
+  unwarned: [{ name: 'Bounce Co' }],
+  failed: [{ name: 'Broken Co', error: 'connection reset' }],
   adminUrl: 'https://cms.example.com/admin'
 };
 
@@ -30,15 +28,16 @@ describe('renderIdleWorkspaceSummaryMail', () => {
     expect(text).toContain('Deleted, with 2 user(s) removed');
     expect(text).toContain('Traces Co');
     expect(text).toContain('deprovision by hand');
-    expect(text).toContain('Lonely Co');
-    expect(text).toContain('no verified admin');
     expect(text).toContain('Bounce Co');
     expect(text).toContain('warning mail failed');
+    expect(text).toContain('Broken Co');
+    expect(text).toContain('Could not be handled: connection reset');
   });
 
   it('renders in Swedish', () => {
     const { text } = renderIdleWorkspaceSummaryMail({ ...base, locale: 'sv' });
 
     expect(text).toContain('Varnad, tas bort den 1 november 2026');
+    expect(text).toContain('Kunde inte hanteras: connection reset');
   });
 });

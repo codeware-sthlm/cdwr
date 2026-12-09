@@ -279,10 +279,10 @@ export type TranslationKey =
   | 'idleWorkspaceSummary.button'
   | 'idleWorkspaceSummary.deleted'
   | 'idleWorkspaceSummary.detailsHeading'
+  | 'idleWorkspaceSummary.failed'
   | 'idleWorkspaceSummary.provisioned'
   | 'idleWorkspaceSummary.subject'
   | 'idleWorkspaceSummary.unwarnedMailFailed'
-  | 'idleWorkspaceSummary.unwarnedNoAdmin'
   | 'idleWorkspaceSummary.warned'
   | 'idleWorkspaceWarning.body'
   | 'idleWorkspaceWarning.button'
@@ -653,13 +653,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'idleWorkspaceSummary.button': 'Open the admin',
     'idleWorkspaceSummary.deleted': 'Deleted, with {{users}} user(s) removed',
     'idleWorkspaceSummary.detailsHeading': 'Workspaces',
+    'idleWorkspaceSummary.failed': 'Could not be handled: {{error}}',
     'idleWorkspaceSummary.provisioned':
       'Has provisioning traces; deprovision by hand',
     'idleWorkspaceSummary.subject': 'Idle workspace cleanup',
     'idleWorkspaceSummary.unwarnedMailFailed':
       'Could not warn: the warning mail failed; will retry tomorrow',
-    'idleWorkspaceSummary.unwarnedNoAdmin':
-      'Could not warn: no verified admin; handle by hand',
     'idleWorkspaceSummary.warned': 'Warned, deletes on {{date}}',
     'idleWorkspaceWarning.body':
       'Your workspace {{name}} has no pages yet. It will be deleted on {{date}} unless a page is added before then.',
@@ -1048,13 +1047,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'idleWorkspaceSummary.deleted':
       'Borttagen, med {{users}} användare borttagna',
     'idleWorkspaceSummary.detailsHeading': 'Arbetsytor',
+    'idleWorkspaceSummary.failed': 'Kunde inte hanteras: {{error}}',
     'idleWorkspaceSummary.provisioned':
       'Har spår av driftsättning; avetablera för hand',
     'idleWorkspaceSummary.subject': 'Städning av overksamma arbetsytor',
     'idleWorkspaceSummary.unwarnedMailFailed':
       'Kunde inte varnas: varningsmejlet misslyckades; försöker igen i morgon',
-    'idleWorkspaceSummary.unwarnedNoAdmin':
-      'Kunde inte varnas: ingen verifierad administratör; hantera för hand',
     'idleWorkspaceSummary.warned': 'Varnad, tas bort den {{date}}',
     'idleWorkspaceWarning.body':
       'Din arbetsyta {{name}} har inga sidor ännu. Arbetsytan tas bort den {{date}} om ingen sida har lagts till före dess.',

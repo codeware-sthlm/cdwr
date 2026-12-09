@@ -11,6 +11,7 @@ import {
 } from 'payload';
 import type { BasePayload } from 'payload';
 
+import { hasProvisioningTraces } from '../provisioning/provisioning-traces';
 import { workspaceHasPages } from '../security/first-site-tenant';
 
 import {
@@ -36,6 +37,11 @@ jest.mock('payload', () => ({
   killTransaction: jest.fn()
 }));
 
+jest.mock('../provisioning/provisioning-traces', () => ({
+  ...jest.requireActual('../provisioning/provisioning-traces'),
+  hasProvisioningTraces: jest.fn()
+}));
+
 jest.mock('../security/first-site-tenant', () => ({
   workspaceHasPages: jest.fn()
 }));
@@ -46,6 +52,7 @@ const ago = (days: number) =>
   new Date(NOW.getTime() - days * DAY).toISOString();
 
 const hasPages = jest.mocked(workspaceHasPages);
+const traces = jest.mocked(hasProvisioningTraces);
 const send = jest.mocked(sendPlatformMail);
 const renderSummary = jest.mocked(renderIdleWorkspaceSummaryMail);
 
@@ -99,6 +106,7 @@ describe('sweepIdleWorkspaces', () => {
     tenants = [];
     users = [];
     hasPages.mockResolvedValue(false);
+    traces.mockResolvedValue(false);
     findByID.mockImplementation(async ({ id }) =>
       tenants.find((t) => t.id === id)
     );
@@ -130,7 +138,8 @@ describe('sweepIdleWorkspaces', () => {
       warned: 1,
       deleted: 0,
       reported: 0,
-      unwarned: 0
+      unwarned: 0,
+      failed: 0
     });
     expect(send).toHaveBeenCalledWith(
       payload,
@@ -151,23 +160,73 @@ describe('sweepIdleWorkspaces', () => {
     );
   });
 
-  it('does not start the clock with no admin to warn', async () => {
-    tenants = [tenant(1)];
+  it('deletes an idle pending signup whose only admin never verified', async () => {
+    tenants = [tenant(1, { deployment: 'acme' })];
+    users = [admin(10, [1], { _verified: false })];
 
     const result = await sweepIdleWorkspaces(payload, NOW);
 
     expect(result).toEqual({
       warned: 0,
-      deleted: 0,
+      deleted: 1,
       reported: 0,
-      unwarned: 1
+      unwarned: 0,
+      failed: 0
     });
-    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'tenants', id: 1 })
+    );
     expect(update).not.toHaveBeenCalled();
+    // Only the summary goes out, nothing to the unverified admin
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      payload,
+      expect.objectContaining({ to: 'owner@example.com' })
+    );
     expect(renderSummary).toHaveBeenCalledWith(
       expect.objectContaining({
-        unwarned: [{ name: 'Workspace 1', reason: 'no-admin' }]
+        deleted: [{ name: 'Workspace 1', usersDeleted: 1 }]
       })
+    );
+  });
+
+  it('skips the delete when the admin verifies before it, leaving the warning to the next run', async () => {
+    tenants = [tenant(1)];
+    users = [admin(10, [1], { _verified: false })];
+    // The sweep sees no verified admin; the delete's own read sees one
+    find.mockImplementation(async ({ collection, req }) => ({
+      docs:
+        collection === 'platform-settings'
+          ? [settings]
+          : collection === 'tenants'
+            ? tenants
+            : req
+              ? [admin(10, [1])]
+              : users
+    }));
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toMatchObject({ deleted: 0 });
+    expect(remove).not.toHaveBeenCalled();
+    expect(commitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes a warned, idle pending signup with a deployment name', async () => {
+    tenants = [
+      tenant(1, {
+        createdAt: ago(40),
+        idleWarnedAt: ago(10),
+        deployment: 'acme'
+      })
+    ];
+    users = [admin(10, [1])];
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toMatchObject({ deleted: 1 });
+    expect(remove).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'tenants', id: 1 })
     );
   });
 
@@ -182,12 +241,13 @@ describe('sweepIdleWorkspaces', () => {
       warned: 0,
       deleted: 0,
       reported: 0,
-      unwarned: 1
+      unwarned: 1,
+      failed: 0
     });
     expect(update).not.toHaveBeenCalled();
     expect(renderSummary).toHaveBeenCalledWith(
       expect.objectContaining({
-        unwarned: [{ name: 'Workspace 1', reason: 'mail-failed' }]
+        unwarned: [{ name: 'Workspace 1' }]
       })
     );
   });
@@ -202,7 +262,8 @@ describe('sweepIdleWorkspaces', () => {
       warned: 0,
       deleted: 1,
       reported: 0,
-      unwarned: 0
+      unwarned: 0,
+      failed: 0
     });
     expect(remove).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -246,7 +307,8 @@ describe('sweepIdleWorkspaces', () => {
       warned: 0,
       deleted: 0,
       reported: 0,
-      unwarned: 0
+      unwarned: 0,
+      failed: 0
     });
     expect(remove).not.toHaveBeenCalled();
     expect(commitTransaction).toHaveBeenCalledTimes(1);
@@ -273,10 +335,17 @@ describe('sweepIdleWorkspaces', () => {
     expect(killTransaction).toHaveBeenCalledTimes(1);
     expect(commitTransaction).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ failed: 1 });
+    expect(renderSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        failed: [{ name: 'Workspace 1', error: 'boom' }]
+      })
+    );
   });
 
   it('reports a provisioned workspace to the summary only', async () => {
     tenants = [tenant(1, { statsTeamId: 'team' })];
+    traces.mockResolvedValue(true);
 
     const result = await sweepIdleWorkspaces(payload, NOW);
 
@@ -284,7 +353,8 @@ describe('sweepIdleWorkspaces', () => {
       warned: 0,
       deleted: 0,
       reported: 1,
-      unwarned: 0
+      unwarned: 0,
+      failed: 0
     });
     expect(remove).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
@@ -296,8 +366,52 @@ describe('sweepIdleWorkspaces', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a provisioned workspace once', async () => {
-    tenants = [tenant(1, { statsTeamId: 'team', idleReportedAt: ago(1) })];
+  it('reports a workspace with Infisical traces but no stats ids once', async () => {
+    tenants = [tenant(1, { deployment: 'acme', idleWarnedAt: ago(10) })];
+    users = [admin(10, [1])];
+    traces.mockResolvedValue(true);
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toEqual({
+      warned: 0,
+      deleted: 0,
+      reported: 1,
+      unwarned: 0,
+      failed: 0
+    });
+    expect(remove).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 1,
+        data: { idleReportedAt: NOW.toISOString() }
+      })
+    );
+    // Only the summary goes out, no warning to the admin
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      payload,
+      expect.objectContaining({ to: 'owner@example.com' })
+    );
+  });
+
+  it('does not delete a workspace provisioned after the sweep read it', async () => {
+    tenants = [tenant(1, { createdAt: ago(40), idleWarnedAt: ago(10) })];
+    users = [admin(10, [1])];
+    findByID.mockResolvedValueOnce({ ...tenants[0], statsWebsiteId: 'site' });
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toMatchObject({ deleted: 0, failed: 0 });
+    expect(remove).not.toHaveBeenCalled();
+    expect(commitTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails the workspace and marks nothing when Infisical cannot be read', async () => {
+    tenants = [tenant(1, { deployment: 'acme' })];
+    users = [admin(10, [1])];
+    traces.mockRejectedValue(new Error('403 forbidden'));
 
     const result = await sweepIdleWorkspaces(payload, NOW);
 
@@ -305,7 +419,41 @@ describe('sweepIdleWorkspaces', () => {
       warned: 0,
       deleted: 0,
       reported: 0,
-      unwarned: 0
+      unwarned: 0,
+      failed: 1
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(renderSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        failed: [{ name: 'Workspace 1', error: '403 forbidden' }]
+      })
+    );
+  });
+
+  it('reads neither users nor traces for a workspace too young to act on', async () => {
+    tenants = [tenant(1, { createdAt: ago(5), deployment: 'acme' })];
+
+    await sweepIdleWorkspaces(payload, NOW);
+
+    expect(traces).not.toHaveBeenCalled();
+    expect(find).not.toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'users' })
+    );
+  });
+
+  it('reports a provisioned workspace once', async () => {
+    tenants = [tenant(1, { statsTeamId: 'team', idleReportedAt: ago(1) })];
+    traces.mockResolvedValue(true);
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toEqual({
+      warned: 0,
+      deleted: 0,
+      reported: 0,
+      unwarned: 0,
+      failed: 0
     });
     expect(update).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -321,7 +469,8 @@ describe('sweepIdleWorkspaces', () => {
       warned: 0,
       deleted: 0,
       reported: 0,
-      unwarned: 0
+      unwarned: 0,
+      failed: 0
     });
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -371,7 +520,8 @@ describe('sweepIdleWorkspaces', () => {
       warned: 0,
       deleted: 1,
       reported: 0,
-      unwarned: 0
+      unwarned: 0,
+      failed: 1
     });
     expect(logger.error).toHaveBeenCalledTimes(1);
   });

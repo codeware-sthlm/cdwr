@@ -1,7 +1,8 @@
 import {
   type IdleDecision,
   type IdleWorkspaceInput,
-  decideIdleWorkspace
+  decideIdleWorkspace,
+  isIdleCandidate
 } from './idle-workspaces';
 
 const NOW = new Date('2026-10-25T03:00:00.000Z');
@@ -19,6 +20,8 @@ const tenant = (
   status: 'pending',
   createdAt: daysAgo(0),
   hasPages: false,
+  provisioned: false,
+  hasVerifiedAdmin: true,
   ...overrides
 });
 
@@ -80,16 +83,16 @@ describe('decideIdleWorkspace', () => {
       { action: 'none' }
     ],
     [
-      'provisioned with a team',
-      tenant({ createdAt: daysAgo(40), statsTeamId: 'team' }),
+      'provisioned',
+      tenant({ createdAt: daysAgo(40), provisioned: true }),
       { action: 'report', reason: 'provisioned' }
     ],
     [
-      'provisioned with a website, already reported',
+      'provisioned, already reported',
       tenant({
         createdAt: daysAgo(40),
         idleReportedAt: daysAgo(10),
-        statsWebsiteId: 'site'
+        provisioned: true
       }),
       { action: 'none' }
     ],
@@ -98,7 +101,7 @@ describe('decideIdleWorkspace', () => {
       tenant({
         createdAt: daysAgo(40),
         idleWarnedAt: daysAgo(10),
-        statsTeamId: 'team'
+        provisioned: true
       }),
       { action: 'report', reason: 'provisioned' }
     ],
@@ -127,13 +130,64 @@ describe('decideIdleWorkspace', () => {
       { action: 'none' }
     ],
     [
+      'no verified admin, not idle long enough',
+      tenant({ createdAt: daysAgo(29), hasVerifiedAdmin: false }),
+      { action: 'none' }
+    ],
+    [
+      'no verified admin, idle long enough: deleted without a warning',
+      tenant({ createdAt: daysAgo(30), hasVerifiedAdmin: false }),
+      { action: 'delete' }
+    ],
+    [
+      'no verified admin, far past the limit',
+      tenant({ createdAt: daysAgo(90), hasVerifiedAdmin: false }),
+      { action: 'delete' }
+    ],
+    [
+      'no verified admin but warned earlier keeps the warned path',
+      tenant({
+        createdAt: daysAgo(40),
+        idleWarnedAt: daysAgo(3),
+        hasVerifiedAdmin: false
+      }),
+      { action: 'none' }
+    ],
+    [
+      'no verified admin and provisioned is still reported',
+      tenant({
+        createdAt: daysAgo(40),
+        provisioned: true,
+        hasVerifiedAdmin: false
+      }),
+      { action: 'report', reason: 'provisioned' }
+    ],
+    [
       'provisioned but young',
-      tenant({ createdAt: daysAgo(5), statsTeamId: 'team' }),
+      tenant({ createdAt: daysAgo(5), provisioned: true }),
       { action: 'none' }
     ]
   ];
 
   it.each(cases)('%s', (_name, input, expected) => {
     expect(decideIdleWorkspace(input, IDLE_DAYS, NOW)).toEqual(expected);
+  });
+});
+
+describe('isIdleCandidate', () => {
+  const candidate = (overrides: Partial<IdleWorkspaceInput> = {}) =>
+    isIdleCandidate(
+      tenant({ createdAt: daysAgo(25), ...overrides }),
+      IDLE_DAYS,
+      NOW
+    );
+
+  it.each([
+    ['active', { status: 'active' as const }, false],
+    ['has pages', { hasPages: true }, false],
+    ['too young', { createdAt: daysAgo(22) }, false],
+    ['old enough and pending', {}, true]
+  ])('%s', (_name, overrides, expected) => {
+    expect(candidate(overrides)).toBe(expected);
   });
 });

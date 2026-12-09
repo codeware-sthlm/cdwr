@@ -8,8 +8,10 @@ export type IdleWorkspaceSummaryMailInput = {
   deleted: Array<{ name: string; usersDeleted: number }>;
   /** Workspaces with provisioning traces, left for someone to deprovision */
   provisioned: Array<{ name: string }>;
-  /** Workspaces due a warning that nobody could be given */
-  unwarned: Array<{ name: string; reason: 'no-admin' | 'mail-failed' }>;
+  /** Workspaces due a warning whose mail failed; retried the next night */
+  unwarned: Array<{ name: string }>;
+  /** Workspaces the cleanup failed on, with the error */
+  failed: Array<{ name: string; error: string }>;
   /** Absolute link to the admin */
   adminUrl: string;
   /** Header with logo and accent; omitted for a plain mail */
@@ -23,8 +25,16 @@ export type IdleWorkspaceSummaryMailInput = {
 export function renderIdleWorkspaceSummaryMail(
   input: IdleWorkspaceSummaryMailInput
 ): { subject: string; html: string; text: string } {
-  const { adminUrl, brand, deleted, locale, provisioned, unwarned, warned } =
-    input;
+  const {
+    adminUrl,
+    brand,
+    deleted,
+    failed,
+    locale,
+    provisioned,
+    unwarned,
+    warned
+  } = input;
 
   const subject = t(locale, 'idleWorkspaceSummary.subject');
 
@@ -50,14 +60,13 @@ export function renderIdleWorkspaceSummaryMail(
           users: String(usersDeleted)
         })
       ]),
-      ...unwarned.map(({ name, reason }): [string, string] => [
+      ...unwarned.map(({ name }): [string, string] => [
         name,
-        t(
-          locale,
-          reason === 'no-admin'
-            ? 'idleWorkspaceSummary.unwarnedNoAdmin'
-            : 'idleWorkspaceSummary.unwarnedMailFailed'
-        )
+        t(locale, 'idleWorkspaceSummary.unwarnedMailFailed')
+      ]),
+      ...failed.map(({ error, name }): [string, string] => [
+        name,
+        t(locale, 'idleWorkspaceSummary.failed', { error })
       ]),
       ...provisioned.map(({ name }): [string, string] => [
         name,
