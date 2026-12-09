@@ -79,6 +79,7 @@ import { hostPane, runPane } from './view/agent';
 import { guardAreaPane } from './view/guard';
 import { inMotion, needsRowsOf } from './view/overview';
 import { findingsByTicket } from './view/review';
+import { effectiveMark } from './view/seen';
 import { sitePane } from './view/sites';
 import { forgetLabelled, waitRows } from './view/waiting';
 
@@ -191,13 +192,17 @@ export const App = () => {
   const view = state.ui.view;
   // The Activity tab of the Activity page moves the seen mark to the newest agent row it shows; Notices shows none.
   // With a control token it waits for the host the command goes to
+  // The badge reads the later of the shared and the stored mark; with a token the send reads the shared one alone,
+  // so a mark kept in storage after a failed send is sent again once the function answers
   const activityMark = useActivityMark(state.data.deskMarks);
   useActivitySeen(
     PAGE_TARGET[view].surface === 'activity' &&
       state.ui.activityTab === 'activity' &&
       (state.controls.target === null || Boolean(m.controls?.host)),
     state.data.activity,
-    activityMark,
+    state.controls.target === null
+      ? activityMark
+      : effectiveMark(state.data.deskMarks, null),
     sendSeen
   );
   // Worked out once a render for the shell, the Overview and its Needs you card
