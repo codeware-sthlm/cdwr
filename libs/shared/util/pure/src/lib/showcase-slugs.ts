@@ -15,6 +15,41 @@ export const SHOWCASE_SLUGS = [
 
 export type ShowcaseSlug = (typeof SHOWCASE_SLUGS)[number];
 
+/** What a visitor is told about a showcase, for the cdwr.io page that lists them */
+export type ShowcaseListing = {
+  /** What the site calls itself */
+  name: string;
+  domain: string;
+  /** One line on what the site shows */
+  purpose: string;
+};
+
+const listing = (
+  slug: ShowcaseSlug,
+  name: string,
+  purpose: string
+): ShowcaseListing => ({ name, domain: `${slug}.cdwr.io`, purpose });
+
+/** Every showcase's public facts. A slug without an entry fails to compile */
+export const SHOWCASE_LISTING = {
+  tours: listing(
+    'tours',
+    'Ripa & Paddel',
+    'A small travel company with tours, signups and a waiting list'
+  ),
+  salon: listing(
+    'salon',
+    'The Salon',
+    'A local service company with services, news and a contact form'
+  ),
+  blog: listing('blog', 'The Long Way', 'A writer with posts and categories'),
+  samfalligheten: listing(
+    'samfalligheten',
+    'Samfälligheten',
+    "A property owners' association with notices and a members' area"
+  )
+} as const satisfies Record<ShowcaseSlug, ShowcaseListing>;
+
 /** Whether a tenant slug or deployment name is a showcase's */
 export const isShowcaseSlug = (slug: string): slug is ShowcaseSlug =>
   (SHOWCASE_SLUGS as ReadonlyArray<string>).includes(slug);

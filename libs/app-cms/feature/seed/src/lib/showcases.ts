@@ -1,5 +1,6 @@
 import {
   type ShowcaseSlug as ReservedSlug,
+  SHOWCASE_LISTING,
   demoEmail
 } from '@codeware/shared/util/pure';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
@@ -37,44 +38,44 @@ export type Showcase = {
 export const SHOWCASES = [
   {
     slug: 'tours',
-    domain: 'tours.cdwr.io',
+    domain: SHOWCASE_LISTING.tours.domain,
     // Built on each read, so its departures are relative to the apply
     get definition() {
       return tours();
     },
     demoUser: { email: demoEmail('tours'), name: 'Demo' },
-    purpose: 'A small travel company with tours, signups and a waiting list',
+    purpose: SHOWCASE_LISTING.tours.purpose,
     tourCapacity: 4
   },
   {
     slug: 'salon',
-    domain: 'salon.cdwr.io',
+    domain: SHOWCASE_LISTING.salon.domain,
     // Built on each read, so its post dates are relative to the apply
     get definition() {
       return salon();
     },
     demoUser: { email: demoEmail('salon'), name: 'Demo' },
-    purpose: 'A local service company with services, news and a contact form'
+    purpose: SHOWCASE_LISTING.salon.purpose
   },
   {
     slug: 'blog',
-    domain: 'blog.cdwr.io',
+    domain: SHOWCASE_LISTING.blog.domain,
     // Built on each read, so its post dates are relative to the apply
     get definition() {
       return blog();
     },
     demoUser: { email: demoEmail('blog'), name: 'Demo' },
-    purpose: 'A writer with posts and categories'
+    purpose: SHOWCASE_LISTING.blog.purpose
   },
   {
     slug: 'samfalligheten',
-    domain: 'samfalligheten.cdwr.io',
+    domain: SHOWCASE_LISTING.samfalligheten.domain,
     // Built on each read, so its post dates are relative to the apply
     get definition() {
       return samfalligheten();
     },
     demoUser: { email: demoEmail('samfalligheten'), name: 'Demo' },
-    purpose: "A property owners' association with notices and a members' area"
+    purpose: SHOWCASE_LISTING.samfalligheten.purpose
   }
 ] as const satisfies ReadonlyArray<Showcase>;
 
