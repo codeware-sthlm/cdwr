@@ -90,11 +90,12 @@ Our forms use Cloudflare Turnstile to tell people apart from automated spam. On 
 
 ## Cookies and your browser
 
-We do not use cookies for tracking or advertising, so there is nothing to accept. The website only remembers choices you make yourself:
+We do not use cookies for tracking or advertising, so there is nothing to accept. The website only remembers {{#memberSignIn}}that you are signed in and {{/memberSignIn}}choices you make yourself:
 
 {{#themeSwitch}}- the theme you pick, in a cookie kept for a year
 {{/themeSwitch}}- light or dark mode when you switch it, in your browser's local storage or in a cookie kept for a year
-
+{{#memberSignIn}}- signing in: payload-token keeps you signed in for 2 hours, and payload-totp, set when you enter a two-step sign-in code, lasts as long. payload-totp-trust is set only if you choose to trust your device, and remembers it for 30 days. All three are strictly necessary for signing in, so they need no consent
+{{/memberSignIn}}
 Nothing is stored until you make a choice.
 
 ## Your rights

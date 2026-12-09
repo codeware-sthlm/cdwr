@@ -55,7 +55,8 @@ const privacy = renderLegalTemplate('privacy', 'sv', {
   forms: true,
   tenantName: ASSOCIATION,
   contactEmail: EMAIL,
-  themeSwitch: false
+  themeSwitch: false,
+  memberSignIn: true
 });
 
 /** A members-only page with a hero and a column of text */

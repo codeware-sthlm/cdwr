@@ -32,6 +32,8 @@ export type LegalTemplateVars = {
   analytics: boolean;
   /** The site offers more than one theme, so the visitor's pick is stored */
   themeSwitch: boolean;
+  /** Members sign in, so the sign-in cookies are set */
+  memberSignIn: boolean;
 };
 
 const templates: Record<LegalTemplateKind, Record<'en' | 'sv', string>> = {

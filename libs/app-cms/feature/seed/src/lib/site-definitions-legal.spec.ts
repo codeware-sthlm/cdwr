@@ -14,6 +14,10 @@ import {
   toursPrivacyMarkdown
 } from '@codeware/shared/util/seed/site-definitions';
 
+import { blog } from './showcases/blog';
+import { salon } from './showcases/salon';
+import { samfalligheten } from './showcases/samfalligheten';
+
 /**
  * The definitions carry the legal text as literals, since the seed lib cannot
  * import the templates. This is what keeps those literals from going stale.
@@ -70,5 +74,29 @@ describe.each([
     expect(markdownOf(slug as string)).toContain(
       JSON.stringify(privacy).slice(1, -1)
     );
+  });
+});
+
+describe('the sign-in cookies in the privacy text', () => {
+  const privacyOf = (definition: typeof cdwrIo) => {
+    const slug = definition.siteSettings?.legal?.privacyPage?.lookupSlug;
+    return JSON.stringify(definition.pages.find((page) => page.slug === slug));
+  };
+
+  it.each([
+    ['salon', salon()],
+    ['blog', blog()],
+    ['samfalligheten', samfalligheten()],
+    ['tours.cdwr.io', tours()]
+  ])('are named by the showcase %s', (_, definition) => {
+    expect(privacyOf(definition)).toContain('payload-token');
+  });
+
+  it.each([
+    ['cdwr.io', cdwrIo],
+    ['codeware.se', codewareSe],
+    ['kajstroberg.se', ksVininfo]
+  ])('are left out by %s', (_, definition) => {
+    expect(privacyOf(definition)).not.toContain('payload-token');
   });
 });

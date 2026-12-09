@@ -1,3 +1,4 @@
+import { tenantHasMembersContent } from '@codeware/app-cms/data-access';
 import {
   type LegalTemplateKind,
   convertMarkdownToLexical,
@@ -70,36 +71,39 @@ export const createLegalPageEndpoint: Endpoint = {
       }
       const tenantWhere = { tenant: { equals: tenantId } };
 
-      const { docs } = await payload.find({
-        collection: 'site-settings',
-        where: tenantWhere,
-        depth: 0,
-        limit: 1,
-        overrideAccess: false,
-        user,
-        req
-      });
+      const [{ docs }, tours, memberContent, tenant] = await Promise.all([
+        payload.find({
+          collection: 'site-settings',
+          where: tenantWhere,
+          depth: 0,
+          limit: 1,
+          overrideAccess: false,
+          user,
+          req
+        }),
+        // A workspace with no tours takes no signups, so the notice leaves them out
+        payload.count({
+          collection: 'tours',
+          where: tenantWhere,
+          overrideAccess: false,
+          user,
+          req
+        }),
+        // Members-only pages or posts mean members sign in, which sets cookies
+        tenantHasMembersContent(payload, tenantId),
+        payload.findByID({
+          collection: 'tenants',
+          id: tenantId,
+          depth: 0,
+          select: { statsWebsiteId: true },
+          overrideAccess: false,
+          user,
+          disableErrors: true,
+          req
+        })
+      ]);
 
       const settings = docs[0];
-
-      // A workspace with no tours takes no signups, so the notice leaves them out
-      const tours = await payload.count({
-        collection: 'tours',
-        where: tenantWhere,
-        overrideAccess: false,
-        user,
-        req
-      });
-      const tenant = await payload.findByID({
-        collection: 'tenants',
-        id: tenantId,
-        depth: 0,
-        select: { statsWebsiteId: true },
-        overrideAccess: false,
-        user,
-        disableErrors: true,
-        req
-      });
       const contactEmail = settings?.footer?.contact?.find(
         (entry) => entry.platform === 'email'
       )?.email;
@@ -123,6 +127,7 @@ export const createLegalPageEndpoint: Endpoint = {
           (settings?.general?.themes?.length ?? 0) +
             (settings?.general?.customThemes?.length ?? 0) >
           1,
+        memberSignIn: memberContent,
         ...deploymentPrivacyFacts(tenant?.statsWebsiteId)
       });
 
