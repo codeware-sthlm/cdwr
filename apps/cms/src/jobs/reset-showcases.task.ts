@@ -23,9 +23,14 @@ type Output = {
 /** Thrown inside the monitor so the check-in reads as failed; caught outside it */
 class ShowcaseResetFailed extends Error {
   constructor(readonly results: ShowcaseResetResult[]) {
-    super('A showcase reset failed');
+    super('A showcase reset failed or was not recorded');
   }
 }
+
+/** Failed, or finished without its outcome reaching the tenant */
+const isUnsound = (result: ShowcaseResetResult) =>
+  result.status === 'failed' ||
+  ('recorded' in result && result.recorded === false);
 
 const count = (
   results: ReadonlyArray<ShowcaseResetResult>,
@@ -64,7 +69,7 @@ export async function runShowcaseReset(
       within: (reset) =>
         monitored(async () => {
           const done = await reset();
-          if (done.some(({ status }) => status === 'failed')) {
+          if (done.some(isUnsound)) {
             throw new ShowcaseResetFailed(done);
           }
           return done;
@@ -86,7 +91,7 @@ export async function runShowcaseReset(
 
   for (const result of results) {
     const line = `[resetShowcases] ${describeShowcaseReset(result)}`;
-    if (result.status === 'failed') {
+    if (isUnsound(result)) {
       payload.logger.error(line);
     } else {
       payload.logger.info(line);
