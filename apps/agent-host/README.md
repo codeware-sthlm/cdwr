@@ -85,7 +85,11 @@ session user existed.
 ## The root installer
 
 Everything the NUC runs outside the container lives in `nuc/`: the self-deploy, the backup, their
-systemd units and the installer itself. `cdwr`, the deploy user, has no sudo but one line in
+systemd units and the installer itself, and the host's own upkeep, run as root from their timers:
+`nuc-host-config.sh` (the hardware watchdog and journal settings, which nothing else can place under
+`/etc`), `nuc-netcheck.sh` (restarts the network, then the NUC, when it is cut off) and
+`nuc-boot-report.sh` (why the last boot ended, handed to the container). How they behave and how to
+test them: `tools/cdwr/README.md`, "When the NUC hangs or loses its network". `cdwr`, the deploy user, has no sudo but one line in
 `/etc/sudoers.d/cdwr-agent`:
 
 ```txt
