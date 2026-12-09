@@ -197,6 +197,9 @@ content, a foreign key is _supposed_ to see these.
 | [P-03] Maintain labels as a system user      | ✓           | ✗            | ✗           | ✗           | ✗               |
 | [P-06] Fetch a stock media **file**          | ✓           | ✓            | ✓           | ✓           | ✓               |
 
+> **Platform settings** are platform owned too, but hold the signup notice address, so only system
+> users read them ([P-01] and [P-04] assert the `403`). The platform's own readers override access.
+
 > **[P-03] uniqueness:** a label name is unique _within its type_, not globally — the same word can
 > serve two vocabularies. Both halves of that are asserted.
 

@@ -29,6 +29,17 @@ const apiKeyHeader = (apiKey: string) => ({
 
 const collections = platformCollectionSlugs;
 
+/**
+ * `platform-settings` is platform owned, but holds the signup notice address,
+ * so only system users read it; the platform's own readers override access
+ */
+const systemRead = ['platform-settings'] as const;
+
+/** What every workspace reads */
+const shared = collections.filter(
+  (slug) => !(systemRead as ReadonlyArray<string>).includes(slug)
+);
+
 /** One document id per collection, collected once as the write target */
 const docs: Record<string, number> = {};
 
@@ -59,7 +70,7 @@ test.describe('Platform-owned collections', () => {
     }) => {
       await loginAs(page, user, { navigate: false });
 
-      for (const slug of collections) {
+      for (const slug of user === 'systemUser' ? collections : shared) {
         const res = await page.request.get(`/api/${slug}?limit=100&depth=0`);
         // A 500 here means the access control returned a tenant constraint
         // against a collection that has no tenant field
@@ -68,6 +79,17 @@ test.describe('Platform-owned collections', () => {
           (await res.json()).totalDocs,
           `GET /api/${slug}`
         ).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  for (const user of ['tenantAdmin', 'tenantUser'] as const) {
+    test(`${user} cannot read platform settings [P-01]`, async ({ page }) => {
+      await loginAs(page, user, { navigate: false });
+
+      for (const slug of systemRead) {
+        const res = await page.request.get(`/api/${slug}?limit=1&depth=0`);
+        expect(res.status(), `GET /api/${slug}`).toBe(403);
       }
     });
   }
@@ -187,7 +209,7 @@ test.describe('Platform-owned collections', () => {
     }) => {
       // Unlike tenant content, these are shared on purpose — a foreign key
       // reading them is the designed behaviour, not a leak
-      for (const slug of collections) {
+      for (const slug of shared) {
         const res = await request.get(`/api/${slug}?limit=100&depth=0`, {
           headers: apiKeyHeader(apiKey)
         });
@@ -196,6 +218,13 @@ test.describe('Platform-owned collections', () => {
           (await res.json()).totalDocs,
           `GET /api/${slug}`
         ).toBeGreaterThan(0);
+      }
+
+      for (const slug of systemRead) {
+        const res = await request.get(`/api/${slug}?limit=1&depth=0`, {
+          headers: apiKeyHeader(apiKey)
+        });
+        expect(res.status(), `GET /api/${slug}`).toBe(403);
       }
     });
 
