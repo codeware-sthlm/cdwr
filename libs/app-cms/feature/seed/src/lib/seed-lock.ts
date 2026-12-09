@@ -5,8 +5,7 @@ import type { Payload } from 'payload';
  * namespaced name, not a bare constant
  */
 const LOCKS = {
-  seed: 'cdwr:seed',
-  showcaseReset: 'cdwr:showcase-reset'
+  seed: 'cdwr:seed'
 } as const;
 
 type LockName = keyof typeof LOCKS;
@@ -152,14 +151,15 @@ export const withSeedLock = async <T>(
 };
 
 /**
- * Runs `fn` while holding the showcase reset's advisory lock, or not at all.
+ * Runs `fn` while holding the seed's advisory lock, or not at all.
  *
  * Every host machine runs the nightly queue; the first to take the lock
  * resets the showcases, and any other finds it busy and skips rather than
- * resetting them a second time.
+ * resetting them a second time. A seed holds the same lock, so a reset never
+ * interleaves with a host preview seeding on boot: it skips instead.
  */
 export const withShowcaseResetLock = <T>(
   payload: Payload,
   fn: () => Promise<T>
 ): Promise<{ busy: true } | { busy: false; value: T }> =>
-  withAdvisoryLock(payload, 'showcaseReset', fn, false);
+  withAdvisoryLock(payload, 'seed', fn, false);

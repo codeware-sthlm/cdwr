@@ -148,7 +148,7 @@ describe('withSeedLock', () => {
 });
 
 describe('withShowcaseResetLock', () => {
-  it('runs fn under its own lock and unlocks', async () => {
+  it('runs fn under the seed lock and unlocks', async () => {
     const { payload, queries, release } = setup({ busyFor: 0 });
 
     await expect(
@@ -160,7 +160,7 @@ describe('withShowcaseResetLock', () => {
       'pg_advisory_unlock'
     ]);
     expect(
-      queries.every((text) => text.includes("hashtext('cdwr:showcase-reset')"))
+      queries.every((text) => text.includes("hashtext('cdwr:seed')"))
     ).toBe(true);
     expect(release).toHaveBeenCalledWith(false);
   });
