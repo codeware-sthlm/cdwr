@@ -27,8 +27,13 @@ import { forgetTrustOnPasswordChangeHook } from './hooks/forget-trust-on-passwor
 import { forgetTrustOnPasswordResetHook } from './hooks/forget-trust-on-password-reset.hook';
 import {
   guardShowcaseDemoDeleteHook,
-  guardShowcaseDemoHook
+  guardShowcaseDemoHook,
+  guardShowcaseDemoOperationHook
 } from './hooks/guard-showcase-demo.hook';
+import {
+  guardUserManagementDeleteHook,
+  guardUserManagementHook
+} from './hooks/guard-user-management.hook';
 import { loginThrottleHook } from './hooks/login-throttle.hook';
 import { mailVerificationAfterCreateHook } from './hooks/mail-verification-after-create.hook';
 import { passwordPolicyHook } from './hooks/password-policy.hook';
@@ -135,17 +140,23 @@ const users: CollectionConfig<'users'> = {
   endpoints: [userTotpResetEndpoint, userTotpTrustForgetEndpoint],
   hooks: {
     beforeOperation: [
+      guardShowcaseDemoOperationHook,
       loginThrottleHook,
       passwordPolicyHook,
       verifyOnlySelfServeHook
     ],
     beforeValidate: [ensureTenantHook, forgetTrustOnPasswordResetHook],
     beforeChange: [
+      guardUserManagementHook,
       guardShowcaseDemoHook,
       validateTenantsArrayAccessHook,
       forgetTrustOnPasswordChangeHook
     ],
-    beforeDelete: [guardShowcaseDemoDeleteHook, rememberStatsAccountHook],
+    beforeDelete: [
+      guardUserManagementDeleteHook,
+      guardShowcaseDemoDeleteHook,
+      rememberStatsAccountHook
+    ],
     afterChange: [
       mailVerificationAfterCreateHook,
       removeStatsTeamMembershipHook

@@ -26,6 +26,26 @@ export const canResetTotp = (
   if (!isUser(self) || target?.id === undefined || target.id === self.id) {
     return false;
   }
+  return canManageOtherUser(self, target);
+};
+
+/**
+ * Whether `requester` may change or delete another user's account.
+ *
+ * - A system user may manage anyone.
+ * - A workspace admin may manage a user who is not a system user and belongs
+ *   only to workspaces where the requester is admin. Admin of one shared
+ *   workspace is not enough, since the account is the user's in all of them.
+ * - Nobody else manages another user.
+ */
+export const canManageOtherUser = (
+  requester: UserAny | null | undefined,
+  target: TotpResetTarget | null | undefined
+): boolean => {
+  const self = requester ?? null;
+  if (!isUser(self) || !target) {
+    return false;
+  }
   if (hasRole(self, 'system-user')) {
     return true;
   }

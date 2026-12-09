@@ -148,19 +148,19 @@ Password for every seed user: **`dev`** (locally and in e2e; the seed sets it pe
 
 ### Users collection
 
-| Scenario                                                | System user | Tenant admin                 | Tenant user                  |
-| ------------------------------------------------------- | ----------- | ---------------------------- | ---------------------------- |
-| [U-01] Create user                                      | ✓           | ✓ (own tenants only)         | ✗                            |
-| [U-02] Read user list                                   | ✓ (all)     | ~ (shared-tenant users only) | ~ (shared-tenant users only) |
-| [U-03] Update own profile                               | ✓           | ✓                            | ✓                            |
-| [U-04] Update another user's basic fields (same tenant) | ✓           | ✓                            | ✓ (basic fields only)        |
-| [U-04b] Change another user's tenant memberships        | ✓           | ✓ (own tenants)              | ✗                            |
-| [U-05] Update user in non-admin tenant                  | ✓           | ✗                            | ✗                            |
-| [U-06] Delete user (not self)                           | ✓           | ✓ (own tenants)              | ✗                            |
-| [U-07] Delete self                                      | ✓           | ✗                            | ✗                            |
-| [U-08] Set `users.role` to `system-user`                | ✓           | ✗                            | ✗                            |
-| [U-09] Assign user to non-admin tenant                  | ✓           | ✗                            | ✗                            |
-| [U-10] Read users outside own tenants                   | ✓           | ✗                            | ✗                            |
+| Scenario                                                | System user | Tenant admin                   | Tenant user                  |
+| ------------------------------------------------------- | ----------- | ------------------------------ | ---------------------------- |
+| [U-01] Create user                                      | ✓           | ✓ (own tenants only)           | ✗                            |
+| [U-02] Read user list                                   | ✓ (all)     | ~ (shared-tenant users only)   | ~ (shared-tenant users only) |
+| [U-03] Update own profile                               | ✓           | ✓                              | ✓                            |
+| [U-04] Update another user's basic fields (same tenant) | ✓           | ✓ (admin of all their tenants) | ✗                            |
+| [U-04b] Change another user's tenant memberships        | ✓           | ✓ (own tenants)                | ✗                            |
+| [U-05] Update user in non-admin tenant                  | ✓           | ✗                              | ✗                            |
+| [U-06] Delete user (not self)                           | ✓           | ✓ (admin of all their tenants) | ✗                            |
+| [U-07] Delete self                                      | ✓           | ✗                              | ✗                            |
+| [U-08] Set `users.role` to `system-user`                | ✓           | ✗                              | ✗                            |
+| [U-09] Assign user to non-admin tenant                  | ✓           | ✗                              | ✗                            |
+| [U-10] Read users outside own tenants                   | ✓           | ✗                              | ✗                            |
 
 ### Content collections (pages, posts, categories, etc.)
 
