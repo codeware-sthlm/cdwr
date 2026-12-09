@@ -265,6 +265,8 @@ export type Database = {
           cgroup_mem_current: number | null;
           cgroup_mem_max: number | null;
           exposed: string[] | null;
+          boot_at: string | null;
+          boot_reason: string | null;
         };
         Insert: {
           id?: never;
@@ -283,6 +285,8 @@ export type Database = {
           cgroup_mem_current?: number | null;
           cgroup_mem_max?: number | null;
           exposed?: string[] | null;
+          boot_at?: string | null;
+          boot_reason?: string | null;
         };
         Update: {
           id?: never;
@@ -301,6 +305,8 @@ export type Database = {
           cgroup_mem_current?: number | null;
           cgroup_mem_max?: number | null;
           exposed?: string[] | null;
+          boot_at?: string | null;
+          boot_reason?: string | null;
         };
         Relationships: [];
       };

@@ -875,7 +875,9 @@ describe('createSupabase readHostMetrics', () => {
     disk_free: 1,
     cgroup_mem_current: null,
     cgroup_mem_max: null,
-    exposed: null
+    exposed: null,
+    boot_at: null,
+    boot_reason: null
   });
 
   it('reads a window past one page across pages', async () => {
