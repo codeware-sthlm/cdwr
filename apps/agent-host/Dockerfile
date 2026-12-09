@@ -87,6 +87,7 @@ RUN usermod -l agent -d /home/agent -m node \
 COPY --chmod=755 tools/cdwr/agent-queue/run.sh \
   tools/cdwr/agent-queue/lib.sh \
   tools/cdwr/agent-queue/waits.sh \
+  tools/cdwr/agent-queue/deploy-watch.sh \
   tools/cdwr/agent-queue/implement.sh \
   tools/cdwr/agent-queue/github-app.sh \
   tools/cdwr/agent-queue/notify.sh \
