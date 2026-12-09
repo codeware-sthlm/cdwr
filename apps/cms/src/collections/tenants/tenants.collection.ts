@@ -25,7 +25,8 @@ import { statsWebsiteIdField } from './fields/stats-website-id.field';
 import { statusField } from './fields/status.field';
 import {
   deleteWorkspaceContentHook,
-  deleteWorkspaceMediaHook
+  deleteWorkspaceMediaHook,
+  refuseBulkWorkspaceDelete
 } from './hooks/delete-workspace-content.hook';
 import { enforceApiKeyHook } from './hooks/enforce-api-key.hook';
 import { generateApiKeyHook } from './hooks/generate-api-key.hook';
@@ -50,7 +51,7 @@ const tenants: CollectionConfig = {
   },
   hooks: {
     afterRead: [populateIconHook],
-    beforeOperation: [generateApiKeyHook],
+    beforeOperation: [generateApiKeyHook, refuseBulkWorkspaceDelete],
     beforeValidate: [normalizeDomains],
     beforeChange: [enforceApiKeyHook, guardDomainConflicts],
     beforeDelete: [deleteWorkspaceContentHook],

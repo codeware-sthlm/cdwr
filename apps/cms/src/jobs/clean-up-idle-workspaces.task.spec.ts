@@ -218,6 +218,11 @@ describe('sweepIdleWorkspaces', () => {
       expect.objectContaining({ collection: 'users', id: 11 })
     );
     expect(remove).toHaveBeenCalledTimes(2);
+    // The users first: nothing that can fail runs after the workspace's media is gone
+    expect(remove.mock.calls.map(([args]) => args.collection)).toEqual([
+      'users',
+      'tenants'
+    ]);
     expect(initTransaction).toHaveBeenCalledTimes(1);
     expect(commitTransaction).toHaveBeenCalledTimes(1);
     expect(killTransaction).not.toHaveBeenCalled();

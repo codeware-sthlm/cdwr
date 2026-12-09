@@ -49,6 +49,11 @@ const umamiUserIdOf = async (
 export const removeStatsTeamMembershipHook: CollectionAfterChangeHook<
   User
 > = async ({ doc, previousDoc, operation, req }) => {
+  // The team belongs to the workspace being deleted, and the call can't roll back
+  if (req.context?.['workspaceDelete']) {
+    return doc;
+  }
+
   // Umami's admin login is the host's to read; the prune finds what a tenant app missed
   if (operation !== 'update' || getEnv().APP_MODE.type !== 'host') {
     return doc;

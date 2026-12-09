@@ -5,10 +5,12 @@ import {
 import { customT } from '@codeware/app-cms/util/i18n';
 import { getId } from '@codeware/app-cms/util/misc';
 import { getTenantFromCookie } from '@payloadcms/plugin-multi-tenant/utilities';
+import * as Sentry from '@sentry/nextjs';
 import {
   APIError,
   type CollectionAfterDeleteHook,
   type CollectionBeforeDeleteHook,
+  type CollectionBeforeOperationHook,
   type CollectionSlug,
   type Payload,
   type PayloadRequest,
@@ -152,11 +154,14 @@ const collectEmbeds = (value: unknown, found: Set<number>): void => {
 };
 
 /**
- * Deletes the reusable content of a workspace, a document before the ones it
- * embeds: a block's reference is NOT NULL but `on delete set null`.
+ * The workspace's reusable content in the order to delete it, a document
+ * before the ones it embeds: a block's reference is NOT NULL but `on delete
+ * set null`. Throws on a cycle, so it runs before anything is written.
  */
-const deleteReusableContent = async (call: Call, tenantId: number) => {
-  const { payload, req } = call;
+const planReusableContent = async (
+  { payload, req }: Call,
+  tenantId: number
+) => {
   const { docs } = await payload.find({
     collection: 'reusable-content',
     where: { tenant: { equals: tenantId } },
@@ -174,6 +179,7 @@ const deleteReusableContent = async (call: Call, tenantId: number) => {
     })
   );
 
+  const order: number[] = [];
   const remaining = new Set(titles.keys());
 
   while (remaining.size) {
@@ -193,14 +199,12 @@ const deleteReusableContent = async (call: Call, tenantId: number) => {
     }
 
     for (const id of next) {
-      await payload.delete({
-        collection: 'reusable-content',
-        id,
-        ...options(req)
-      });
+      order.push(id);
       remaining.delete(id);
     }
   }
+
+  return order;
 };
 
 /** Media ids per request and workspace, collected before the workspace row is gone */
@@ -208,22 +212,6 @@ const pendingMedia = new WeakMap<
   PayloadRequest,
   Map<number, Array<number | string>>
 >();
-
-/** The last hook run per request; a bulk delete runs the hook for each workspace at once */
-const chains = new WeakMap<PayloadRequest, Promise<void>>();
-
-/** Runs `work` after the earlier ones for the same request, whether they failed or not */
-const serialized = (req: PayloadRequest, work: () => Promise<void>) => {
-  const run = (chains.get(req) ?? Promise.resolve()).then(work);
-  chains.set(
-    req,
-    run.then(
-      () => undefined,
-      () => undefined
-    )
-  );
-  return run;
-};
 
 const collectMedia = async ({ payload, req }: Call, tenantId: number) => {
   const { docs } = await payload.find({
@@ -246,45 +234,65 @@ const collectMedia = async ({ payload, req }: Call, tenantId: number) => {
  *
  * The multi-tenant plugin's clean-up runs after the delete, too late for
  * `NOT NULL` foreign keys that are `on delete set null`, and in no order.
- * Everything runs in the delete's own transaction, one step at a time, and
- * one workspace at a time per request.
+ * Everything runs in the delete's own transaction, one step at a time. What
+ * can refuse the delete is checked before the first write.
  *
  * Media is left to {@link deleteWorkspaceMediaHook}: its S3 files can't roll
  * back, so they go only once the workspace row is deleted.
  */
-export const deleteWorkspaceContentHook: CollectionBeforeDeleteHook = ({
+export const deleteWorkspaceContentHook: CollectionBeforeDeleteHook = async ({
   id,
   req
-}) =>
-  serialized(req, async () => {
-    const { payload } = req;
-    const call = { payload, req };
-    const tenantId = Number(id);
+}) => {
+  const { payload } = req;
+  const call = { payload, req };
+  const tenantId = Number(id);
 
-    const tenant = await payload.findByID({
-      collection: 'tenants',
-      id: tenantId,
-      ...options(req)
-    });
-
-    if (tenant.deployment) {
-      throw new APIError(customT(req.t)('validation:workspaceDeployed'), 400);
-    }
-
-    await removeMemberships(call, tenantId);
-    await deleteWhere(call, 'agents', tenantId);
-
-    for (const collection of deleteOrder) {
-      if (collection === 'media') {
-        // Last in rank, but deleted after the workspace; see the afterDelete hook
-        await collectMedia(call, tenantId);
-      } else if (collection === 'reusable-content') {
-        await deleteReusableContent(call, tenantId);
-      } else {
-        await deleteWhere(call, collection, tenantId);
-      }
-    }
+  const tenant = await payload.findByID({
+    collection: 'tenants',
+    id: tenantId,
+    ...options(req)
   });
+
+  if (tenant.deployment) {
+    throw new APIError(customT(req.t)('validation:workspaceDeployed'), 400);
+  }
+
+  const reusableOrder = await planReusableContent(call, tenantId);
+
+  await removeMemberships(call, tenantId);
+  await deleteWhere(call, 'agents', tenantId);
+
+  for (const collection of deleteOrder) {
+    if (collection === 'media') {
+      // Last in rank, but deleted after the workspace; see the afterDelete hook
+      await collectMedia(call, tenantId);
+    } else if (collection === 'reusable-content') {
+      for (const reusableId of reusableOrder) {
+        await payload.delete({
+          collection,
+          id: reusableId,
+          ...options(req)
+        });
+      }
+    } else {
+      await deleteWhere(call, collection, tenantId);
+    }
+  }
+};
+
+/**
+ * A bulk delete records a failing hook per document and commits the rest, so
+ * one workspace failing part way would stay half emptied.
+ */
+export const refuseBulkWorkspaceDelete: CollectionBeforeOperationHook<
+  'tenants'
+> = ({ args, operation, req }) => {
+  if (operation === 'delete') {
+    throw new APIError(customT(req.t)('validation:workspaceBulkDelete'), 400);
+  }
+  return args;
+};
 
 /**
  * Deletes the workspace's media once the workspace row is gone, and clears the
@@ -319,18 +327,30 @@ export const deleteWorkspaceMediaHook: CollectionAfterDeleteHook = async ({
     return;
   }
 
-  const { errors } = await req.payload.delete({
-    collection: 'media',
-    where: { id: { in: ids } },
-    ...options(req)
-  });
+  // The rows are gone and the files may be too, so nothing here may throw and
+  // roll the workspace delete back; what is left behind is reported instead
+  const report = (message: string, error: unknown) => {
+    req.payload.logger.error(`${message}: ${String(error)}`);
+    Sentry.captureException(error, { extra: { tenantId, mediaIds: ids } });
+  };
 
-  if (errors.length) {
-    throw new APIError(
-      `Could not delete ${errors.length} media file(s): ${errors
-        .map((e) => e.message)
-        .join('; ')}`,
-      500
+  try {
+    const { errors } = await req.payload.delete({
+      collection: 'media',
+      where: { id: { in: ids } },
+      ...options(req)
+    });
+
+    for (const error of errors) {
+      report(
+        `Could not delete media ${String(error.id)} of workspace ${tenantId}`,
+        error.message
+      );
+    }
+  } catch (error) {
+    report(
+      `Could not delete media ${ids.join(', ')} of workspace ${tenantId}`,
+      error
     );
   }
 };
