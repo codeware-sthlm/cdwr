@@ -180,6 +180,16 @@ export const platform = {
       supportedLocales: ['en']
     },
     {
+      name: 'Samfälligheten',
+      // A showcase tenant, stated by hand like `resor`
+      slug: 'samfalligheten',
+      apiKey: '6e8b2c47-1d93-4a5f-8c06-b7f4e2a19d38',
+      description:
+        "A property owners' association with notices and a members' area",
+      locale: 'sv',
+      supportedLocales: ['sv']
+    },
+    {
       name: 'Moon',
       slug: 'moon',
       // Matches `TENANT_ID=moon`, which development runs tenant mode as
@@ -263,6 +273,15 @@ export const platform = {
       role: 'user',
       locale: 'en',
       tenants: [{ lookupSlug: 'moon', role: 'reader' }]
+    },
+    {
+      name: 'Agnes Björk',
+      description:
+        'Reads the members-only area of Samfälligheten, no admin access',
+      email: 'agnes@local.dev',
+      role: 'user',
+      locale: 'sv',
+      tenants: [{ lookupSlug: 'samfalligheten', role: 'reader' }]
     },
     {
       name: 'Phobos Moon',

@@ -1,0 +1,207 @@
+import { samfalligheten } from './samfalligheten';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const YEAR_MS = 365 * DAY_MS;
+
+describe('the samfälligheten showcase', () => {
+  const now = new Date('2026-12-08T03:00:00Z');
+  const definition = samfalligheten(now);
+  const pages = definition.pages;
+  const posts = definition.posts ?? [];
+
+  const isMinute = (post: (typeof posts)[number]) =>
+    post.categories?.some(({ lookupSlug }) => lookupSlug === 'protokoll');
+  const isNotice = (post: (typeof posts)[number]) =>
+    post.categories?.some(({ lookupSlug }) => lookupSlug === 'anslag');
+  const minutes = posts.filter(isMinute);
+  const notices = posts.filter(isNotice);
+
+  const MEMBERS_PAGES = ['protokoll', 'stadgar', 'arsstamma', 'dokument'];
+
+  it('keeps none of the starter placeholder copy', () => {
+    expect(JSON.stringify(definition)).not.toMatch(
+      /Redigera den här texten|Ersätt|Edit this text|Replace these/i
+    );
+  });
+
+  it('publishes every page and post, as a finished site does', () => {
+    const drafts = [...pages, ...posts].filter(({ draft }) => draft);
+    expect(drafts).toEqual([]);
+  });
+
+  it('links every navigation item to a page it states', () => {
+    const slugs = new Set(pages.map(({ slug }) => slug));
+    const linked = (definition.navigation ?? []).flatMap((item) =>
+      'children' in item
+        ? item.children.map(({ reference }) => reference.lookupSlug)
+        : [item.reference.lookupSlug]
+    );
+    expect(linked.length).toBeGreaterThan(0);
+    expect(linked.filter((slug) => !slugs.has(slug))).toEqual([]);
+    for (const slug of [...MEMBERS_PAGES, 'home', 'contact']) {
+      expect(linked).toContain(slug);
+    }
+  });
+
+  it('uses only categories it states', () => {
+    const stated = new Set(
+      (definition.categories ?? []).map(({ slug }) => slug)
+    );
+    const used = [
+      ...posts.flatMap(({ categories }) => categories ?? []),
+      ...pages.flatMap(({ layout }) =>
+        layout.flatMap((block) =>
+          block.blockType === 'posts' ? (block.categories ?? []) : []
+        )
+      )
+    ].map(({ lookupSlug }) => lookupSlug);
+
+    expect([...stated].sort()).toEqual(['anslag', 'protokoll']);
+    expect(used.filter((slug) => !stated.has(slug))).toEqual([]);
+    expect(new Set(used)).toEqual(stated);
+  });
+
+  it('keeps the members area members-only and the rest public', () => {
+    const membersPages = pages.filter(
+      ({ visibility }) => visibility === 'members'
+    );
+    expect(membersPages.map(({ slug }) => slug).sort()).toEqual(
+      [...MEMBERS_PAGES].sort()
+    );
+    for (const page of pages.filter(
+      ({ slug }) => !MEMBERS_PAGES.includes(slug)
+    )) {
+      expect(page.visibility).not.toBe('members');
+    }
+    for (const minute of minutes) {
+      expect(minute.visibility).toBe('members');
+    }
+    for (const notice of notices) {
+      expect(notice.visibility).not.toBe('members');
+    }
+    // A post is a notice or a minute, never both
+    expect(minutes.length + notices.length).toBe(posts.length);
+  });
+
+  it('lists the minutes on a members page and notices on public ones', () => {
+    const blockCategories = (slug: string) =>
+      pages
+        .find((page) => page.slug === slug)
+        ?.layout.flatMap((block) =>
+          block.blockType === 'posts'
+            ? (block.categories ?? []).map(({ lookupSlug }) => lookupSlug)
+            : []
+        );
+
+    expect(blockCategories('home')).toEqual(['anslag']);
+    expect(blockCategories('news')).toEqual(['anslag']);
+    expect(blockCategories('protokoll')).toEqual(['protokoll']);
+  });
+
+  it('links no minute from a public page', () => {
+    const publicText = JSON.stringify(
+      pages.filter(({ visibility }) => visibility !== 'members')
+    );
+    for (const { slug } of minutes) {
+      expect(publicText).not.toContain(slug);
+    }
+  });
+
+  it('dates eight notices and six minutes within the past year, none ahead', () => {
+    expect(notices).toHaveLength(8);
+    expect(minutes).toHaveLength(6);
+
+    for (const post of posts) {
+      const date = Date.parse(post.createdAt ?? '');
+      expect(date).toBeLessThan(now.getTime());
+      expect(date).toBeGreaterThan(now.getTime() - YEAR_MS);
+    }
+  });
+
+  it('moves its post dates with the time it is built', () => {
+    const later = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const created = (date: Date) =>
+      (samfalligheten(date).posts ?? []).map(({ createdAt }) => createdAt);
+
+    expect(created(later)).not.toEqual(created(now));
+  });
+
+  it('gives every page and post a meta title and description', () => {
+    for (const { meta, slug } of [...pages, ...posts]) {
+      expect({ slug, title: !!meta?.title }).toEqual({ slug, title: true });
+      expect({ slug, description: !!meta?.description }).toEqual({
+        slug,
+        description: true
+      });
+    }
+  });
+
+  it('groups the members pages under one navigation group', () => {
+    const groups = (definition.navigation ?? []).filter(
+      (item) => 'children' in item
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ label: 'Medlemmar' });
+    expect(
+      'children' in groups[0]
+        ? groups[0].children.map(({ reference }) => reference.lookupSlug)
+        : []
+    ).toEqual(MEMBERS_PAGES);
+  });
+
+  it('shows the showcase inbox as the only address', () => {
+    // Newlines are escaped in JSON and would glue onto an address
+    const text = JSON.stringify(definition).replaceAll('\\n', ' ');
+    expect(text).not.toContain('example.se');
+    const addresses = text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [];
+    expect(addresses.length).toBeGreaterThan(0);
+    expect(new Set(addresses)).toEqual(new Set(['showcase@cdwr.io']));
+  });
+
+  it('gives each page at most one h1', () => {
+    for (const page of pages) {
+      const heroes = page.layout.filter(
+        ({ blockType }) => blockType === 'hero'
+      );
+      expect({ slug: page.slug, heroes: heroes.length }).toEqual({
+        slug: page.slug,
+        heroes: Math.min(heroes.length, 1)
+      });
+      if (heroes.length > 0) {
+        expect({ slug: page.slug, header: page.header }).toEqual({
+          slug: page.slug,
+          header: undefined
+        });
+      }
+    }
+  });
+
+  it('tells the annual meeting story in order', () => {
+    const at = (slug: string) => {
+      const post = posts.find((candidate) => candidate.slug === slug);
+      return Date.parse(post?.createdAt ?? '');
+    };
+    const board = at('protokoll-styrelsemote-8');
+    const invitation = at('inbjudan-arsstamman');
+    const meeting = at('protokoll-arsstamman');
+    const motionDeadline = meeting - 42 * DAY_MS;
+
+    expect(board).toBeLessThan(invitation);
+    expect(meeting - invitation).toBeGreaterThanOrEqual(42 * DAY_MS);
+    expect(motionDeadline).toBeGreaterThan(invitation);
+    expect(motionDeadline).toBeLessThan(meeting);
+    expect(at('arsavgiften-skickad')).toBeGreaterThan(meeting);
+    expect(at('protokoll-styrelsemote-7')).toBeLessThan(board);
+    for (const slug of [
+      'protokoll-styrelsemote-9',
+      'protokoll-styrelsemote-10',
+      'protokoll-styrelsemote-11'
+    ]) {
+      expect(at(slug)).toBeGreaterThan(meeting);
+    }
+  });
+
+  it('holds no password anywhere', () => {
+    expect(JSON.stringify(definition)).not.toMatch(/password/i);
+  });
+});
