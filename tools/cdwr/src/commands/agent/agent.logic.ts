@@ -140,14 +140,19 @@ export const linearServerState = (
 
 /** Where the queue's files live in the repo, relative to the workspace root */
 export const QUEUE_SOURCE_DIR = 'tools/cdwr/agent-queue';
-/** The files install puts in the queue home; run.sh loads the rest from beside it */
+/**
+ * The files install puts in the queue home, in install order; run.sh loads the rest from beside
+ * it. The helpers run.sh sources come before it, so a run that starts mid-install never finds a
+ * new run.sh without its new helpers
+ */
 export const QUEUE_FILES = [
+  'lib.sh',
+  'waits.sh',
+  'deploy-watch.sh',
   'run.sh',
   'implement.sh',
   'github-app.sh',
   'checkin.sh',
-  'lib.sh',
-  'waits.sh',
   'watch.jq',
   'guard.jq',
   'notify.sh',
@@ -171,6 +176,7 @@ export const byFile = <T>(
   'checkin.sh': fn('checkin.sh'),
   'lib.sh': fn('lib.sh'),
   'waits.sh': fn('waits.sh'),
+  'deploy-watch.sh': fn('deploy-watch.sh'),
   'watch.jq': fn('watch.jq'),
   'guard.jq': fn('guard.jq'),
   'notify.sh': fn('notify.sh'),
