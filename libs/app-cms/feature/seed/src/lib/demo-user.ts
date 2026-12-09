@@ -139,7 +139,16 @@ export async function rotateDemoPassword(
   password: string = generateDemoPassword()
 ): Promise<void> {
   const transactionID = await payload.db.beginTransaction();
-  const req = { transactionID: transactionID ?? undefined };
+
+  // Without one, a failure between the writes would leave the login and the
+  // banner on different passwords
+  if (transactionID === null || transactionID === undefined) {
+    throw new Error(
+      'The database adapter started no transaction, so the demo password was not rotated.'
+    );
+  }
+
+  const req = { transactionID };
 
   try {
     await payload.update({
@@ -166,13 +175,9 @@ export async function rotateDemoPassword(
       overrideAccess: true,
       req
     });
-    if (transactionID) {
-      await payload.db.commitTransaction(transactionID);
-    }
+    await payload.db.commitTransaction(transactionID);
   } catch (error) {
-    if (transactionID) {
-      await payload.db.rollbackTransaction(transactionID);
-    }
+    await payload.db.rollbackTransaction(transactionID);
     throw error;
   }
 }
