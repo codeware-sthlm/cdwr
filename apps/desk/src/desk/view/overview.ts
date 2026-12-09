@@ -187,7 +187,7 @@ const SITES_LABELS = [
   'in motion'
 ] as const;
 
-/** The widget that answers for a kind; Sentry and the database have widgets of their own */
+/** The widget that answers for a kind; Sentry and the database have widgets of their own, so the Sites widget leaves their kinds out, also when it counts a site degraded */
 const OWNER: Record<ProblemKind, 'sites' | 'sentry' | 'database'> = {
   backup: 'database',
   behind: 'sites',
@@ -200,12 +200,6 @@ const OWNER: Record<ProblemKind, 'sites' | 'sentry' | 'database'> = {
   'new-issue': 'sentry',
   showcase: 'sites'
 };
-
-/** What a degraded site's widget offers, by the owner that answers for its problem */
-const OWNER_PAGE = {
-  sentry: { label: 'Sentry', page: 'sentry' },
-  database: { label: 'Database', page: 'database' }
-} as const;
 
 /** The app a `down` problem is about, from its key `<row>:down:<app>` */
 const downApp = (problem: Problem): string | undefined =>
@@ -262,11 +256,9 @@ export const sitesWidget = (
     .flatMap((t) => t.row.domains)
     .filter((d) => certPending(d.certificate)).length;
   const up = live.length - down.length;
-  const degraded = [...v.tenants, ...(v.shared ? [v.shared] : [])].flatMap(
-    (entry) => {
-      const why = degradedWhy(entry, v.problems, motions, []);
-      return why ? [{ key: entry.row.key, why }] : [];
-    }
+  const owned = v.problems.filter((p) => OWNER[p.kind] === 'sites');
+  const degraded = [...v.tenants, ...(v.shared ? [v.shared] : [])].filter(
+    (entry) => degradedWhy(entry, owned, motions, [])
   );
   const facts: Fact[] = [
     { label: 'up', value: String(up) },
@@ -332,7 +324,7 @@ export const sitesWidget = (
       detail: `${motion.kind === 'deploy' ? (motion.pr === undefined ? 'on main' : `PR #${motion.pr} merged`) : 'asked'} · ${elapsed(now.getTime() - motion.since)}`,
       action: null
     };
-  const warning = v.problems.find((p) => OWNER[p.kind] === 'sites');
+  const warning = owned[0];
   if (behind.length || warning)
     return {
       ...base,
@@ -354,22 +346,6 @@ export const sitesWidget = (
       detail: warning?.evidence[0] ?? null,
       action: OPEN_SITES
     };
-  const worst = degraded[0];
-  if (worst) {
-    const { why } = worst;
-    const owner = OWNER[why.kind];
-    const offer = owner === 'sites' ? null : OWNER_PAGE[owner];
-    return {
-      ...base,
-      since: why.since,
-      tone: 'warn',
-      headline: `${worst.key === SHARED_KEY ? 'Shared' : worst.key} degraded`,
-      detail: offer ? `${why.why} · see ${offer.label}` : why.why,
-      action: offer
-        ? { kind: 'open', label: `Open ${offer.label}`, page: offer.page }
-        : OPEN_SITES
-    };
-  }
   return {
     ...base,
     since: null,
@@ -398,9 +374,12 @@ export const databaseWidget = (view: TenantsView, now: Date): StateWidget => {
     db.connections !== null &&
     db.limit !== null &&
     db.connections >= connectionsWarnAt(db.limit);
-  const newestAt = backup?.newestAt ? Date.parse(backup.newestAt) : null;
+  const newestAt = backup?.newestAt ? Date.parse(backup.newestAt) : NaN;
+  // A time that does not parse counts as no dump, as the `backup` problem reads it
+  const missing = Boolean(backup) && !Number.isFinite(newestAt);
   const late =
-    newestAt !== null && (now.getTime() - newestAt) / 36e5 > BACKUP_STALE_HOURS;
+    Number.isFinite(newestAt) &&
+    (now.getTime() - newestAt) / 36e5 > BACKUP_STALE_HOURS;
   const lastRun = backup?.lastRun ?? null;
   const facts: Fact[] = [
     {
@@ -417,7 +396,7 @@ export const databaseWidget = (view: TenantsView, now: Date): StateWidget => {
       value: lastRun
         ? `${utcClock(lastRun.at)} ${lastRun.ok ? 'ok' : 'failed'}`
         : NONE,
-      tone: failed ? 'bad' : late ? 'warn' : undefined
+      tone: failed ? 'bad' : late || missing ? 'warn' : undefined
     }
   ];
   const base = { part: 'database', facts, action: null } as const;
@@ -443,7 +422,15 @@ export const databaseWidget = (view: TenantsView, now: Date): StateWidget => {
       tone: 'warn',
       headline: 'Backup late',
       since: null,
-      detail: `newest dump ${ageText((now.getTime() - (newestAt ?? 0)) / 6e4)}`
+      detail: `newest dump ${ageText((now.getTime() - newestAt) / 6e4)}`
+    };
+  if (missing)
+    return {
+      ...base,
+      tone: 'warn',
+      headline: 'No backup yet',
+      since: null,
+      detail: 'no database dump on the NUC'
     };
   return {
     ...base,
