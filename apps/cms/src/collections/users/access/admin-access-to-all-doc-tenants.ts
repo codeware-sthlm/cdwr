@@ -1,62 +1,64 @@
+import { canManageOtherUser } from '@codeware/app-cms/util/access';
 import {
   canEdit,
-  getId,
   getUserTenantIDs,
   hasRole
 } from '@codeware/app-cms/util/misc';
 import type { User } from '@codeware/shared/util/payload-types';
-import type { Access } from 'payload';
+import type { Access, Where } from 'payload';
 
 /**
- * This access control ensures that only users with admin access
- * to all tenants in current document has access.
+ * Who may change or delete a user: a system user anyone, and a workspace admin
+ * a user who belongs only to workspaces they admin (`canManageOtherUser`).
+ * Everyone else only themselves, as `selfRule` says.
  *
- * System users always have access.
+ * A single document is read and judged whole. Without an id (the list, a bulk
+ * operation) the answer is a query for the users that share a workspace the
+ * requester admins; `guardUserManagementHook` then judges each of them whole,
+ * since a query can't say "every membership".
  *
- * @param selfRule - Optionally force allow or deny access to the user themselves.
+ * @param selfRule - Whether the requester may do this to their own account
  */
 export const adminAccessToAllDocTenants =
-  (selfRule?: 'allowSelf' | 'denySelf'): Access<User> =>
-  ({ data, id, req: { user } }) => {
+  (selfRule: 'allowSelf' | 'denySelf'): Access<User> =>
+  async ({ id, req }) => {
+    const { user } = req;
     if (!canEdit(user)) {
       return false;
     }
 
-    // System users always have access
     if (hasRole(user, 'system-user')) {
       return true;
     }
 
-    // Self-rule check: use the document `id` from access args (populated for all
-    // by-ID operations including DELETE where `data` is undefined), falling back
-    // to `data.id` for cases where the client includes it in the request body.
-    const docId = id ?? data?.id;
-    if (selfRule && docId !== undefined && docId === user.id) {
-      return selfRule === 'allowSelf';
+    if (id !== undefined) {
+      if (String(id) === String(user.id)) {
+        return selfRule === 'allowSelf';
+      }
+      const target = await req.payload.findByID({
+        collection: 'users',
+        id,
+        depth: 0,
+        overrideAccess: true,
+        disableErrors: true,
+        req
+      });
+      // A missing user is left to the operation, which answers 404
+      return target === null || canManageOtherUser(user, target);
     }
 
-    // Allow list access (no data at all — e.g. a bulk operation without body)
-    if (!data) {
-      return true;
+    const adminTenantIds = getUserTenantIDs(user, 'admin');
+    const self: Where = { id: { equals: user.id } };
+    const others: Where = {
+      and: [
+        { role: { equals: 'user' } },
+        { 'tenants.tenant': { in: adminTenantIds } },
+        { id: { not_equals: user.id } }
+      ]
+    };
+
+    if (!adminTenantIds.length) {
+      return selfRule === 'allowSelf' ? self : false;
     }
-
-    // Allow basic field updates when tenants key is absent from the request body —
-    // the requester is not changing memberships so no admin check is needed.
-    if (!('tenants' in data)) {
-      return true;
-    }
-
-    const userAdminTenantIds = getUserTenantIDs(user, 'admin');
-
-    // Clearing all memberships requires admin access to at least one tenant
-    if (data.tenants?.length === 0) {
-      return userAdminTenantIds.length > 0;
-    }
-
-    // Users have access to other users if they have admin access to all of the users tenants
-    return (
-      data.tenants?.every((t) =>
-        userAdminTenantIds.includes(getId(t.tenant))
-      ) ?? false
-    );
+    return selfRule === 'allowSelf' ? { or: [self, others] } : others;
   };

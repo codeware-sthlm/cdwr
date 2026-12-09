@@ -3,10 +3,7 @@ import {
   guardDomainConflicts,
   normalizeDomains
 } from '@codeware/app-cms/feature/domains';
-import {
-  authenticatedAccess,
-  systemUserAccess
-} from '@codeware/app-cms/util/access';
+import { systemUserAccess } from '@codeware/app-cms/util/access';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
 import { hasRole } from '@codeware/app-cms/util/misc';
 import type { CollectionConfig } from 'payload';
@@ -48,7 +45,9 @@ const platformSettings: CollectionConfig<'platform-settings'> = {
     hidden: ({ user }) => !hasRole(user, 'system-user')
   },
   access: {
-    read: authenticatedAccess,
+    // The platform's own readers (signup, the login page, jobs) override
+    // access; no editor needs these, and they hold the notice address
+    read: systemUserAccess,
     create: systemUserAccess,
     update: systemUserAccess,
     delete: systemUserAccess

@@ -1,7 +1,11 @@
 import type { UserAny } from '@codeware/shared/util/payload-types';
 import { describe, expect, it } from 'vitest';
 
-import { type TotpResetTarget, canResetTotp } from './can-reset-totp';
+import {
+  type TotpResetTarget,
+  canManageOtherUser,
+  canResetTotp
+} from './can-reset-totp';
 
 type Membership = { tenant: number; role: 'reader' | 'user' | 'admin' };
 
@@ -127,5 +131,47 @@ describe('canResetTotp', () => {
 
   it('refuses a missing target', () => {
     expect(canResetTotp(system, null)).toBe(false);
+  });
+});
+
+describe('canManageOtherUser', () => {
+  const member = user(4, 'user', [{ tenant: 7, role: 'user' }]);
+
+  it.each([
+    {
+      name: 'a workspace admin manages a member of only that workspace',
+      requester: adminOf7,
+      target: user(10, 'user', [{ tenant: 7, role: 'user' }]),
+      expected: true
+    },
+    {
+      name: 'a workspace admin manages a user who is also elsewhere',
+      requester: adminOf7,
+      target: user(10, 'user', [
+        { tenant: 7, role: 'user' },
+        { tenant: 9, role: 'user' }
+      ]),
+      expected: false
+    },
+    {
+      name: 'a member manages a colleague',
+      requester: member,
+      target: user(10, 'user', [{ tenant: 7, role: 'user' }]),
+      expected: false
+    },
+    {
+      name: 'a workspace admin manages a system user',
+      requester: adminOf7,
+      target: user(11, 'system-user'),
+      expected: false
+    },
+    {
+      name: 'a system user manages anyone',
+      requester: system,
+      target: user(11, 'system-user'),
+      expected: true
+    }
+  ])('$name: $expected', ({ requester, target, expected }) => {
+    expect(canManageOtherUser(requester, target)).toBe(expected);
   });
 });

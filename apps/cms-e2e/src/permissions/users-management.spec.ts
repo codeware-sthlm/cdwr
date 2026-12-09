@@ -131,27 +131,23 @@ test.describe('Users — cross-user update [U-04] [U-04b] [U-05]', () => {
     expect(res.status()).toBe(200);
   });
 
-  test('tenant user can update basic fields of another user in same tenant [U-04 inverse]', async ({
+  test('tenant user cannot update basic fields of another user in same tenant [U-04 inverse]', async ({
     page
   }) => {
-    // adminAccessToAllDocTenants returns true when data.tenants is absent,
-    // so phobos can update titan's description — the plugin WHERE constraint
-    // { or: [{ id: phobos }, { tenants.tenant: { in: [moon] } }] } matches
-    // because titan belongs to moon.
-    // Both are in moon, so phobos can look up titan directly.
+    // A member who isn't a workspace admin changes only their own account:
+    // sharing moon with titan lets phobos read titan, never edit them
     await loginAs(page, 'tenantUser');
     const tenantAdminId = await getUserId(page, TEST_USERS.tenantAdmin.email);
     const res = await page.request.patch(`/api/users/${tenantAdminId}`, {
       data: { description: 'updated by user' }
     });
-    expect(res.status()).toBe(200);
+    expect(res.status()).toBe(403);
   });
 
   test('tenant user cannot change tenant memberships of another user [U-04b]', async ({
     page
   }) => {
-    // When data.tenants IS present, adminAccessToAllDocTenants checks admin access.
-    // Phobos has no admin role anywhere → denied.
+    // Phobos admins no workspace, so changes only their own account → denied
     await loginAs(page, 'tenantUser');
     const [tenantAdminId, moonId] = await Promise.all([
       getUserId(page, TEST_USERS.tenantAdmin.email),
