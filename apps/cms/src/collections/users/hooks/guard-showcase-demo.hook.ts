@@ -46,8 +46,7 @@ export const guardShowcaseDemoHook: CollectionBeforeChangeHook<User> = ({
     return data;
   }
 
-  const changesEmail =
-    newEmail !== undefined && !isShowcaseDemoEmail(newEmail);
+  const changesEmail = newEmail !== undefined && !isShowcaseDemoEmail(newEmail);
   const changesPassword = typeof data.password === 'string' && !!data.password;
   const enrolsTotp = typeof data.totpSecret === 'string' && !!data.totpSecret;
 
