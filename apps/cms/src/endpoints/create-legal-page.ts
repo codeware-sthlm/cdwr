@@ -89,8 +89,9 @@ export const createLegalPageEndpoint: Endpoint = {
           user,
           req
         }),
-        // Members-only pages or posts mean members sign in, which sets cookies
-        tenantHasMembersContent(payload, tenantId),
+        // Members-only pages or posts mean members sign in, which sets cookies.
+        // Strict: a failed count must not write a notice that leaves them out
+        tenantHasMembersContent(payload, tenantId, { strict: true }),
         payload.findByID({
           collection: 'tenants',
           id: tenantId,

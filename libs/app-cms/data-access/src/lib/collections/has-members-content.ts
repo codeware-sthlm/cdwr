@@ -49,11 +49,14 @@ export async function hasMembersContent(
  *
  * @param payload - Payload instance
  * @param tenantId - The tenant to count for
+ * @param options.strict - Throw on a failed count instead of skipping it, for
+ * callers whose answer is written down, such as a privacy draft
  * @returns `true` when at least one members-only document exists
  */
 export async function tenantHasMembersContent(
   payload: Payload,
-  tenantId: Tenant['id']
+  tenantId: Tenant['id'],
+  options: { strict?: boolean } = {}
 ): Promise<boolean> {
   const where: Where = {
     and: [
@@ -73,7 +76,10 @@ export async function tenantHasMembersContent(
       if (totalDocs > 0) {
         return true;
       }
-    } catch {
+    } catch (error) {
+      if (options.strict) {
+        throw error;
+      }
       // A failed count must not take the footer down with it
       continue;
     }
