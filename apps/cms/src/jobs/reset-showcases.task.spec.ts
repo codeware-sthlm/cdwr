@@ -42,12 +42,19 @@ const withMonitor = jest.mocked(Sentry.withMonitor);
 const logger = { info: jest.fn(), error: jest.fn() };
 const payload = { logger } as unknown as BasePayload;
 
-const ok = (slug: string) =>
-  ({ slug, status: 'reset', report: {} }) as unknown as ShowcaseResetResult;
+const ok = (slug: string, recorded = true) =>
+  ({
+    slug,
+    status: 'reset',
+    report: {},
+    recorded
+  }) as unknown as ShowcaseResetResult;
+const unrecorded = (slug: string) => ok(slug, false);
 const failed = (slug: string): ShowcaseResetResult => ({
   slug,
   status: 'failed',
-  error: 'boom'
+  error: 'boom',
+  recorded: true
 });
 const missing = (slug: string): ShowcaseResetResult => ({
   slug,
@@ -135,6 +142,22 @@ describe('runShowcaseReset', () => {
     const monitored = withMonitor.mock.results[0]?.value as Promise<unknown>;
     await expect(monitored).rejects.toThrow('A showcase reset failed');
     expect(logger.error).toHaveBeenCalledWith('[resetShowcases] blogg: failed');
+  });
+
+  it('fails the check-in for a reset whose outcome was not recorded', async () => {
+    env('host', 'production');
+    holdsLock([ok('resor'), unrecorded('blogg')]);
+
+    await expect(runShowcaseReset(payload, IN_SLOT)).resolves.toEqual({
+      reset: 2,
+      failed: 0,
+      notProvisioned: 0
+    });
+
+    const monitored = withMonitor.mock.results[0]?.value as Promise<unknown>;
+    await expect(monitored).rejects.toThrow('A showcase reset failed');
+    expect(logger.error).toHaveBeenCalledWith('[resetShowcases] blogg: reset');
+    expect(logger.info).toHaveBeenCalledWith('[resetShowcases] resor: reset');
   });
 
   it('resets in preview without a check-in', async () => {

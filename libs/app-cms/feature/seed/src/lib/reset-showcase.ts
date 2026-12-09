@@ -7,13 +7,13 @@ import { SHOWCASES, showcaseFor } from './showcases';
 
 /** What became of one showcase. */
 export type ShowcaseResetResult =
-  | { slug: string; status: 'reset'; report: ApplyReport }
-  | { slug: string; status: 'failed'; error: string }
+  | { slug: string; status: 'reset'; report: ApplyReport; recorded: boolean }
+  | { slug: string; status: 'failed'; error: string; recorded: boolean }
   /** No tenant has the slug yet: the showcase is not provisioned */
   | { slug: string; status: 'not-provisioned' }
   /**
-   * A tenant has the slug but is not flagged as a showcase: another
-   * definition was applied to it, so it is not the reset's to touch
+   * A tenant has the slug but is not flagged as a showcase, or carries no
+   * page of the registry's definition: it is not the reset's to touch
    */
   | { slug: string; status: 'not-a-showcase' }
   /** Another reset holds the lock; only `resetShowcaseAlone` says so */
@@ -37,7 +37,8 @@ const MAX_OUTCOME = 500;
  *
  * The outcome is written after the reset's own transaction has committed or
  * rolled back, so a failed reset still leaves `failed: …` behind. A dry run
- * writes nothing at all.
+ * writes nothing at all. `recorded` says whether the outcome reached the
+ * tenant.
  *
  * @throws When the slug is not in the registry
  */
@@ -66,11 +67,27 @@ export async function resetShowcase(
   if (!tenant.showcase) {
     return { slug, status: 'not-a-showcase' };
   }
+  // A tenant flagged before the flag followed the definition (a customer that
+  // took a showcase slug) carries no page of the registry's definition, so it
+  // is never reset
+  const { totalDocs: managed } = await payload.count({
+    collection: 'pages',
+    where: {
+      and: [
+        { tenant: { equals: tenant.id } },
+        { managedBy: { equals: entry.definition.name } }
+      ]
+    },
+    overrideAccess: true
+  });
+  if (managed === 0) {
+    return { slug, status: 'not-a-showcase' };
+  }
 
   // Logged rather than thrown: the reset itself has already gone the way it
   // went, and the showcases after this one must still be reset
-  const record = async (outcome: string) => {
-    if (dryRun) return;
+  const record = async (outcome: string): Promise<boolean> => {
+    if (dryRun) return true;
     try {
       await payload.update({
         collection: 'tenants',
@@ -82,10 +99,12 @@ export async function resetShowcase(
         depth: 0,
         overrideAccess: true
       });
+      return true;
     } catch (error) {
       payload.logger.error(
         `[resetShowcases] ${slug}: the outcome '${outcome.slice(0, 80)}' was not recorded: ${String(error)}`
       );
+      return false;
     }
   };
 
@@ -104,24 +123,28 @@ export async function resetShowcase(
         ? {
             slug,
             status: 'failed',
-            error: `${report.unresolved.length} reference(s) did not resolve, nothing was written`
+            error: `${report.unresolved.length} reference(s) did not resolve, nothing was written`,
+            recorded: false
           }
-        : { slug, status: 'reset', report };
+        : { slug, status: 'reset', report, recorded: false };
   } catch (error) {
     result = {
       slug,
       status: 'failed',
-      error: error instanceof Error ? error.message : String(error)
+      error: error instanceof Error ? error.message : String(error),
+      recorded: false
     };
   }
 
-  await record(result.status === 'reset' ? 'ok' : `failed: ${result.error}`);
-  return result;
+  const recorded = await record(
+    result.status === 'reset' ? 'ok' : `failed: ${result.error}`
+  );
+  return { ...result, recorded };
 }
 
 /**
- * Reset one showcase while holding the showcase reset lock, as a person does
- * by hand, so it never runs beside the nightly job or another person's reset.
+ * Reset one showcase while holding the seed lock, as a person does by hand,
+ * so it never runs beside the nightly job, a seed or another person's reset.
  * A dry run takes the lock too: it deletes and recreates inside its
  * transaction all the same.
  */
@@ -140,7 +163,8 @@ export async function resetShowcaseAlone(
  * Put every provisioned showcase back to its definition, each in its own
  * transaction, so one that fails leaves the others reset.
  *
- * Holds the showcase reset lock: another machine already resetting makes
+ * Holds the seed lock: another machine already resetting, or a seed running,
+ * makes
  * this one skip.
  *
  * @param options.within - Wraps the run once the lock is held, such as a
@@ -185,13 +209,14 @@ export const describeShowcaseReset = (result: ShowcaseResetResult): string => {
   if (result.status === 'busy') {
     return `${result.slug}: another reset is running, skipped`;
   }
+  const unrecorded = result.recorded ? '' : ' (outcome not recorded)';
   if (result.status === 'failed') {
-    return `${result.slug}: failed: ${result.error}`;
+    return `${result.slug}: failed: ${result.error}${unrecorded}`;
   }
   const counts = countByCollection(result.report.visitorRemoved);
   return counts
-    ? `${result.slug}: reset, removed ${counts} a visitor left`
-    : `${result.slug}: reset, nothing a visitor left`;
+    ? `${result.slug}: reset, removed ${counts} a visitor left${unrecorded}`
+    : `${result.slug}: reset, nothing a visitor left${unrecorded}`;
 };
 
 const countByCollection = (removed: ReadonlyArray<VisitorRemoval>): string =>

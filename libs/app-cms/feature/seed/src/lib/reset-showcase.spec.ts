@@ -42,7 +42,8 @@ const now = new Date('2026-12-09T03:00:00.000Z');
 /** A payload whose tenants are looked up by slug and whose updates are recorded */
 const fakePayload = (
   provisioned: Array<string> = ['resor', 'blogg'],
-  showcase = true
+  showcase = true,
+  managedPages = 1
 ) => {
   const find = vi.fn(
     async ({ where }: { where: { slug: { equals: string } } }) => ({
@@ -51,11 +52,15 @@ const fakePayload = (
         : []
     })
   );
+  const count = vi.fn(async (_args: Record<string, unknown>) => ({
+    totalDocs: managedPages
+  }));
   const update = vi.fn(async (_args: Record<string, unknown>) => ({}));
   const error = vi.fn();
   return {
-    payload: { find, update, logger: { error } } as unknown as Payload,
+    payload: { find, count, update, logger: { error } } as unknown as Payload,
     find,
+    count,
     update,
     error
   };
@@ -102,7 +107,27 @@ describe('resetShowcase', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('logs a failed record and keeps the result', async () => {
+  it('leaves a flagged tenant with no page of the definition alone', async () => {
+    const { payload, update, count } = fakePayload(['resor'], true, 0);
+
+    await expect(
+      resetShowcase(payload, 'resor', { dryRun: false, now })
+    ).resolves.toEqual({ slug: 'resor', status: 'not-a-showcase' });
+
+    expect(count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'pages',
+        overrideAccess: true,
+        where: {
+          and: [{ tenant: { equals: 1 } }, { managedBy: { equals: 'Resor' } }]
+        }
+      })
+    );
+    expect(apply).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed record and keeps the result, marked unrecorded', async () => {
     const { payload, update, error } = fakePayload();
     update.mockRejectedValue(new Error('db gone'));
 
@@ -111,7 +136,7 @@ describe('resetShowcase', () => {
       now
     });
 
-    expect(result.status).toBe('reset');
+    expect(result).toMatchObject({ status: 'reset', recorded: false });
     expect(update).toHaveBeenCalledOnce();
     expect(error).toHaveBeenCalledOnce();
     expect(String(error.mock.calls[0][0])).toContain('db gone');
@@ -124,7 +149,12 @@ describe('resetShowcase', () => {
 
     await expect(
       resetShowcase(payload, 'resor', { dryRun: false, now })
-    ).resolves.toEqual({ slug: 'resor', status: 'failed', error: 'boom' });
+    ).resolves.toEqual({
+      slug: 'resor',
+      status: 'failed',
+      error: 'boom',
+      recorded: false
+    });
 
     expect(error).toHaveBeenCalledOnce();
   });
@@ -134,7 +164,7 @@ describe('resetShowcase', () => {
 
     const result = await resetShowcase(payload, 'resor', { now });
 
-    expect(result.status).toBe('reset');
+    expect(result).toMatchObject({ status: 'reset', recorded: true });
     expect(apply).toHaveBeenCalledWith(
       payload,
       { name: 'Resor' },
@@ -181,7 +211,12 @@ describe('resetShowcase', () => {
 
     await expect(
       resetShowcase(payload, 'resor', { dryRun: false, now })
-    ).resolves.toEqual({ slug: 'resor', status: 'failed', error: 'boom' });
+    ).resolves.toEqual({
+      slug: 'resor',
+      status: 'failed',
+      error: 'boom',
+      recorded: true
+    });
 
     expect(update.mock.calls[0][0]).toMatchObject({
       data: { showcaseResetOutcome: 'failed: boom' }
@@ -226,7 +261,8 @@ describe('resetShowcase', () => {
     await expect(resetShowcase(payload, 'resor', { now })).resolves.toEqual({
       slug: 'resor',
       status: 'failed',
-      error: 'boom'
+      error: 'boom',
+      recorded: true
     });
 
     expect(update).not.toHaveBeenCalled();
@@ -354,8 +390,32 @@ describe('describeShowcaseReset', () => {
 
   it('carries the failure', () => {
     expect(
-      describeShowcaseReset({ slug: 'resor', status: 'failed', error: 'boom' })
+      describeShowcaseReset({
+        slug: 'resor',
+        status: 'failed',
+        error: 'boom',
+        recorded: true
+      })
     ).toBe('resor: failed: boom');
+  });
+
+  it('says so when the outcome was not recorded', () => {
+    expect(
+      describeShowcaseReset({
+        slug: 'resor',
+        status: 'failed',
+        error: 'boom',
+        recorded: false
+      })
+    ).toBe('resor: failed: boom (outcome not recorded)');
+    expect(
+      describeShowcaseReset({
+        slug: 'resor',
+        status: 'reset',
+        report: reportOf(),
+        recorded: false
+      })
+    ).toBe('resor: reset, nothing a visitor left (outcome not recorded)');
   });
 
   it('counts what a visitor left by collection', () => {
@@ -368,7 +428,12 @@ describe('describeShowcaseReset', () => {
     });
 
     expect(
-      describeShowcaseReset({ slug: 'resor', status: 'reset', report })
+      describeShowcaseReset({
+        slug: 'resor',
+        status: 'reset',
+        report,
+        recorded: true
+      })
     ).toBe('resor: reset, removed 2 pages, 1 tour-signups a visitor left');
   });
 
@@ -377,7 +442,8 @@ describe('describeShowcaseReset', () => {
       describeShowcaseReset({
         slug: 'resor',
         status: 'reset',
-        report: reportOf()
+        report: reportOf(),
+        recorded: true
       })
     ).toBe('resor: reset, nothing a visitor left');
   });
