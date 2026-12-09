@@ -1,4 +1,7 @@
-import type { ShowcaseSlug as ReservedSlug } from '@codeware/shared/util/pure';
+import {
+  type ShowcaseSlug as ReservedSlug,
+  demoEmail
+} from '@codeware/shared/util/pure';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 
 import { blog } from './showcases/blog';
@@ -74,7 +77,7 @@ export const SHOWCASES = [
       appName: 'Resor',
       locale: 'sv'
     }),
-    demoUser: { email: 'demo@resor.cdwr.io', name: 'Demo' },
+    demoUser: { email: demoEmail('resor'), name: 'Demo' },
     purpose: 'A small travel company with tours, signups and a waiting list'
   },
   {
@@ -84,7 +87,7 @@ export const SHOWCASES = [
     get definition() {
       return salon();
     },
-    demoUser: { email: 'demo@salon.cdwr.io', name: 'Demo' },
+    demoUser: { email: demoEmail('salon'), name: 'Demo' },
     purpose: 'A local service company with services, news and a contact form'
   },
   {
@@ -94,7 +97,7 @@ export const SHOWCASES = [
     get definition() {
       return blog();
     },
-    demoUser: { email: 'demo@blog.cdwr.io', name: 'Demo' },
+    demoUser: { email: demoEmail('blog'), name: 'Demo' },
     purpose: 'A writer with posts and categories'
   },
   {
@@ -104,7 +107,7 @@ export const SHOWCASES = [
     get definition() {
       return samfalligheten();
     },
-    demoUser: { email: 'demo@samfalligheten.cdwr.io', name: 'Demo' },
+    demoUser: { email: demoEmail('samfalligheten'), name: 'Demo' },
     purpose: "A property owners' association with notices and a members' area"
   }
 ] as const satisfies ReadonlyArray<Showcase>;

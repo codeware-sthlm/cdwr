@@ -18,3 +18,14 @@ export type ShowcaseSlug = (typeof SHOWCASE_SLUGS)[number];
 /** Whether a tenant slug or deployment name is a showcase's */
 export const isShowcaseSlug = (slug: string): slug is ShowcaseSlug =>
   (SHOWCASE_SLUGS as ReadonlyArray<string>).includes(slug);
+
+/**
+ * The shared demo login of a showcase. Derived from the slug, so the users
+ * collection can tell a demo user from its email alone
+ */
+export const demoEmail = (slug: ShowcaseSlug): string => `demo@${slug}.cdwr.io`;
+
+/** Whether an email is the demo login of a showcase */
+export const isShowcaseDemoEmail = (email: unknown): boolean =>
+  typeof email === 'string' &&
+  SHOWCASE_SLUGS.some((slug) => demoEmail(slug) === email.trim().toLowerCase());
