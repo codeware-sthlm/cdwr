@@ -81,7 +81,17 @@ describe('createLegalPageEndpoint', () => {
 
     expect(tenantHasMembersContent).toHaveBeenCalledWith(
       expect.objectContaining({ count }),
-      5
+      5,
+      { strict: true }
     );
+  });
+
+  it('creates no draft when the members-only count fails', async () => {
+    jest.mocked(tenantHasMembersContent).mockRejectedValue(new Error('db'));
+
+    const response = await call();
+
+    expect(response.status).toBe(500);
+    expect(create).not.toHaveBeenCalled();
   });
 });
