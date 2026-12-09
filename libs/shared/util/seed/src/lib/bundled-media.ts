@@ -54,3 +54,11 @@ export const BUNDLED_STOCK_MEDIA = [
 ] as const;
 
 export type BundledStockMediaFile = (typeof BUNDLED_STOCK_MEDIA)[number];
+
+export const isBundledMediaFile = (name: string): name is BundledMediaFile =>
+  (BUNDLED_MEDIA as ReadonlyArray<string>).includes(name);
+
+export const isBundledStockMediaFile = (
+  name: string
+): name is BundledStockMediaFile =>
+  (BUNDLED_STOCK_MEDIA as ReadonlyArray<string>).includes(name);

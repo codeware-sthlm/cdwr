@@ -9,16 +9,20 @@ import type {
   ReusableContent,
   Tenant
 } from '@codeware/shared/util/payload-types';
-import { SiteDefinitionSchema } from '@codeware/shared/util/seed';
-import type {
-  BundledMediaFile,
-  NavigationLinkDefinition
+import {
+  SiteDefinitionSchema,
+  isBundledMediaFile,
+  isBundledStockMediaFile
 } from '@codeware/shared/util/seed';
+import type { NavigationLinkDefinition } from '@codeware/shared/util/seed';
 import type {
   MetaDefinition,
   SiteDefinition
 } from '@codeware/shared/util/seed';
-import { bundledMediaPath } from '@codeware/shared/util/seed/site-definitions';
+import {
+  bundledMediaPath,
+  bundledStockMediaPath
+} from '@codeware/shared/util/seed/site-definitions';
 import type { Payload, TypedLocale } from 'payload';
 
 import { defaultSiteSettings } from './default-site-settings';
@@ -239,6 +243,26 @@ async function resolveAuthors(
 
   return resolved;
 }
+
+/** Where a media item's file comes from: its own path, or a file that ships with the seed */
+const mediaFilePath = (
+  item: { filename: string; filePath?: string },
+  mediaBaseUrl: string | undefined
+): string => {
+  if (item.filePath) {
+    return item.filePath;
+  }
+  if (isBundledStockMediaFile(item.filename)) {
+    return bundledStockMediaPath(item.filename, mediaBaseUrl);
+  }
+  if (isBundledMediaFile(item.filename)) {
+    return bundledMediaPath(item.filename, mediaBaseUrl);
+  }
+  // The schema rejects this, so it only happens when validation was skipped
+  throw new Error(
+    `Media '${item.filename}' has no filePath and is not a bundled file`
+  );
+};
 
 /**
  * Applies a site definition to a tenant that already exists.
@@ -489,12 +513,7 @@ export async function applySiteDefinition(
               alt: item.alt,
               external: item.external ?? false,
               filename: item.filename,
-              filePath:
-                item.filePath ??
-                bundledMediaPath(
-                  item.filename as BundledMediaFile,
-                  mediaBaseUrl
-                ),
+              filePath: mediaFilePath(item, mediaBaseUrl),
               tags: (item.tags ?? []).flatMap(({ lookupSlug }) => {
                 const id = tags.get(lookupSlug);
                 if (id === undefined) {
