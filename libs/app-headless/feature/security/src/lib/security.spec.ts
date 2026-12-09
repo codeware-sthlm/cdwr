@@ -122,6 +122,28 @@ describe('secureRequest', () => {
     expect(page).toHaveBeenCalledOnce();
   });
 
+  it.each([undefined, 'hunter2'])(
+    'refuses a dotted probe without rendering (gate %s)',
+    async (password) => {
+      const page = vi.fn(render);
+      const response = await secureRequest(
+        new Request('http://localhost/.env', {
+          headers: { accept: 'text/html' }
+        }),
+        { ...env, SITE_GATE_PASSWORD: password },
+        'N0NCE',
+        page
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get('x-robots-tag')).toBe('noindex');
+      expect(page).not.toHaveBeenCalled();
+      expect(response.headers.get('content-security-policy')).toContain(
+        "frame-ancestors 'self';"
+      );
+    }
+  );
+
   it('logs headers only in debug mode', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
