@@ -119,6 +119,9 @@ interface PlanData {
   deployment: string;
   facts: RetireFacts;
   connection: UmamiConnection | undefined;
+  /** For the second look at preview's shared folder right before its delete */
+  configAppNames: string[];
+  pullRequest: number | undefined;
 }
 
 /**
@@ -207,7 +210,9 @@ export default defineCommand<
           tenantId: tenant.id,
           deployment: '',
           facts: base,
-          connection: undefined
+          connection: undefined,
+          configAppNames: [],
+          pullRequest: undefined
         }
       };
     }
@@ -282,14 +287,25 @@ export default defineCommand<
         tenantId: tenant.id,
         deployment,
         facts,
-        connection
+        connection,
+        configAppNames,
+        pullRequest
       }
     };
   },
 
   async apply(
     ctx,
-    { environment, databaseUrl, tenantId, deployment, facts, connection }
+    {
+      environment,
+      databaseUrl,
+      tenantId,
+      deployment,
+      facts,
+      connection,
+      configAppNames,
+      pullRequest
+    }
   ) {
     const done: string[] = [];
     const notes: string[] = [];
@@ -314,6 +330,23 @@ export default defineCommand<
           throw new Error(
             `${path} changed in ${environment} since the plan; it was not deleted`
           );
+        }
+        // Every pull request shares preview's folder, and one may have deployed since the plan
+        if (current && environment === 'preview') {
+          const listed = await ctx.ui.task('Listing Fly apps again', () =>
+            listAppNames()
+          );
+          const users = otherPreviewApps({
+            deployment,
+            configAppNames,
+            pullRequest,
+            listed
+          });
+          if (users.length) {
+            throw new Error(
+              `${path} is now used by ${users.join(', ')}; it was not deleted`
+            );
+          }
         }
         if (current) {
           const deleted = await ctx.ui.task(`Deleting ${path}`, () =>
