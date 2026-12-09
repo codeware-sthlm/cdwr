@@ -41,6 +41,10 @@ describe('validateTenantsArrayAccessHook', () => {
     expect(run({ idleCleanup: true })).toBe(data);
   });
 
+  it('lets a workspace delete through', () => {
+    expect(run({ workspaceDelete: true })).toBe(data);
+  });
+
   it('leaves an update that does not touch the workspaces alone', () => {
     // payload-totp saves a secret this way; read as an empty list it would
     // look like every workspace being removed

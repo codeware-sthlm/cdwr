@@ -36,6 +36,10 @@ describe('ensureTenantHook', () => {
     expect(run({ signup: true })).toEqual({ name: 'No workspace' });
   });
 
+  it('lets a workspace delete leave a user without a workspace', () => {
+    expect(run({ workspaceDelete: true })).toEqual({ name: 'No workspace' });
+  });
+
   // payload-totp saves `{ totpSecret }` with no request and no user; Payload has
   // filled the rest of `data` from the stored document by the time the hook runs
   const totpWrite = (stored: Record<string, unknown>) =>

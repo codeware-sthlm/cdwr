@@ -808,7 +808,9 @@ const customTranslationsSchema = z.object({
     themeNameReserved: z.string(),
     themesRequired: z.string(),
     tourClosedForSignups: z.string(),
-    urlInvalid: z.string()
+    urlInvalid: z.string(),
+    reusableContentCycle: z.string(),
+    workspaceDeployed: z.string()
   })
 });
 
@@ -1758,7 +1760,11 @@ Supported locales: {{locales}}`,
       themesRequired:
         'Select at least one theme, either a built-in one or one of your own.',
       tourClosedForSignups: 'This tour is closed for signups.',
-      urlInvalid: 'Please enter a valid URL'
+      urlInvalid: 'Please enter a valid URL',
+      reusableContentCycle:
+        "These reusable contents embed each other, so the workspace can't be deleted until the loop is broken: {{titles}}.",
+      workspaceDeployed:
+        'This workspace is deployed. Retire its deployment before deleting the workspace.'
     }
   },
   sv: {
@@ -2722,7 +2728,11 @@ Språk som stöds: {{locales}}`,
       themesRequired:
         'Välj minst ett tema, antingen ett inbyggt eller ett eget.',
       tourClosedForSignups: 'Resan är stängd för anmälan.',
-      urlInvalid: 'Ange en giltig webbadress'
+      urlInvalid: 'Ange en giltig webbadress',
+      reusableContentCycle:
+        'De här återanvändbara elementen innehåller varandra, så arbetsytan kan inte tas bort förrän slingan är bruten: {{titles}}.',
+      workspaceDeployed:
+        'Arbetsytan är driftsatt. Avveckla driftsättningen innan du tar bort arbetsytan.'
     }
   }
 };

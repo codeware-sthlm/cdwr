@@ -24,13 +24,14 @@ export const validateTenantsArrayAccessHook: CollectionBeforeChangeHook<
     return data;
   }
 
-  // System users, seed operations, signups and the idle cleanup can modify anything
+  // System users, seed operations, signups, the idle cleanup and a workspace delete can modify anything
   if (
     hasRole(user, 'system-user') ||
     context?.seedAction ||
     context?.signup ||
     context?.statsAccountWrite ||
-    context?.idleCleanup
+    context?.idleCleanup ||
+    context?.workspaceDelete
   ) {
     return data;
   }
