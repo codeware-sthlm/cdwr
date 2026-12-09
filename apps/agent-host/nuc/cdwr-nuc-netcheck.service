@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the NUC's network and restart it, then the NUC, when it stays down
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nuc-netcheck.sh
+# Probes only: whatever touches the network card runs in a transient unit of its own
+TimeoutStartSec=2min
