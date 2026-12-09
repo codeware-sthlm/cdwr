@@ -29,6 +29,7 @@ import { type KeyboardEvent, type ReactNode } from 'react';
 
 import { TENANTS_STALE_MIN, type TenantsView } from '../../tenants/status';
 import { NONE, ageText, dayTime, elapsed, plural } from '../format';
+import type { SentryRow } from '../model';
 import {
   type DeskState,
   SITES_TABS,
@@ -62,6 +63,8 @@ type Props = {
   now: Date;
   /** What is happening to the sites now */
   motions: readonly Motion[];
+  /** The open `sentry` tickets, for who holds a degraded site's issue */
+  sentry: readonly SentryRow[];
   onTab: (tab: SitesTab) => void;
   /** Opens the pane of a site; the pane's own close sends null */
   onSelect: (key: string) => void;
@@ -512,6 +515,7 @@ export const SitesPage = ({
   tenants,
   now,
   motions,
+  sentry,
   onTab,
   onSelect,
   onPress,
@@ -519,7 +523,7 @@ export const SitesPage = ({
 }: Props) => {
   const tab = state.ui.sitesTab;
   const selected = state.ui.sitesKey !== null && pane !== null;
-  const rows = siteRows(tenants, motions);
+  const rows = siteRows(tenants, motions, sentry);
   const problems = problemRows(tenants);
   const drift = driftRows(tenants);
   const previews = previewRows(tenants);

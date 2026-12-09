@@ -17,13 +17,16 @@ import {
   payload,
   sentry,
   shared,
-  tenant
+  tenant,
+  topIssue
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
+import type { SentryRow } from '../model';
 
 import { deployRun } from './fixtures';
 import type { Motion } from './overview';
 import {
+  degradedWhy,
   deployRows,
   driftRows,
   previewRows,
@@ -73,12 +76,12 @@ const restart: Motion = {
 
 describe('siteRows', () => {
   it('is empty before the rows arrive', () => {
-    expect(siteRows({ kind: 'loading' }, [])).toEqual([]);
-    expect(siteRows({ kind: 'empty' }, [])).toEqual([]);
+    expect(siteRows({ kind: 'loading' }, [], [])).toEqual([]);
+    expect(siteRows({ kind: 'empty' }, [], [])).toEqual([]);
   });
 
   it('lists the tenants by slug and the shared row last', () => {
-    const rows = siteRows(view(shared(), tenant('b'), tenant('a')), []);
+    const rows = siteRows(view(shared(), tenant('b'), tenant('a')), [], []);
     expect(rows.map((r) => r.key)).toEqual(['a', 'b', SHARED_KEY]);
     expect(rows[2].name).toBe('Shared');
     expect(rows[0]).toMatchObject({
@@ -128,7 +131,7 @@ describe('siteRows', () => {
     ],
     ['up for another tenant restart', tenant('a'), [restart], 'up']
   ] as const)('reads %s', (_, row, motions, state) => {
-    expect(siteRows(view(row), motions)[0].state).toBe(state);
+    expect(siteRows(view(row), motions, [])[0].state).toBe(state);
   });
 
   it('keeps a down site down while a deploy is in motion', () => {
@@ -139,29 +142,29 @@ describe('siteRows', () => {
         })
       ]
     });
-    expect(siteRows(view(down), [deploy])[0].state).toBe('down');
+    expect(siteRows(view(down), [deploy], [])[0].state).toBe('down');
   });
 
   it('says updating for the app a motion touches', () => {
-    const [row] = siteRows(view(tenant('a')), [deploy]);
+    const [row] = siteRows(view(tenant('a')), [deploy], []);
     expect(row.cms?.text).toBe('updating');
     expect(row.version).toMatchObject({ sha: 'aaaaaaa', to: 'a164f2a' });
   });
 
   it('marks an app updating only where its own deploy switch is on', () => {
-    const [row] = siteRows(view(tenant('a')), [deploy]);
+    const [row] = siteRows(view(tenant('a')), [deploy], []);
     expect(row.cms?.text).toBe('updating');
     const both = tenant('a', {
       switches: [flag('a', 'on', 'cms'), flag('a', 'off', 'headless')]
     });
-    const [mixed] = siteRows(view(both), [deploy]);
+    const [mixed] = siteRows(view(both), [deploy], []);
     expect(mixed.cms?.text).toBe('updating');
     expect(mixed.headless?.text).toBe('1 machine');
     expect(mixed.state).toBe('motion');
     const headlessOnly = tenant('a', {
       switches: [flag('a', 'off', 'cms'), flag('a', 'on', 'headless')]
     });
-    const [other] = siteRows(view(headlessOnly), [deploy]);
+    const [other] = siteRows(view(headlessOnly), [deploy], []);
     expect(other.cms?.text).toBe('1 machine');
     expect(other.headless?.text).toBe('updating');
     expect(other.state).toBe('motion');
@@ -175,7 +178,7 @@ describe('siteRows', () => {
         })
       ]
     });
-    expect(siteRows(view(stopped), [deploy])[0].cms).toEqual({
+    expect(siteRows(view(stopped), [deploy], [])[0].cms).toEqual({
       text: 'down',
       tone: 'bad'
     });
@@ -187,6 +190,7 @@ describe('siteRows', () => {
         view(
           tenant('a', { apps: [flyApp('cdwr-cms-a', 'cms', { gated: g })] })
         ),
+        [],
         []
       )[0].gate;
     expect(gated(true)).toBe('closed');
@@ -201,6 +205,7 @@ describe('siteRows', () => {
           domains: [domain('a.example.com', { certificate: 'Awaiting' })]
         })
       ),
+      [],
       []
     );
     expect(row.cert).toEqual({ state: 'pending', pending: 1 });
@@ -215,14 +220,14 @@ describe('siteRows', () => {
         })
       ]
     });
-    expect(siteRows(view(behind), [])[0].version).toMatchObject({
+    expect(siteRows(view(behind), [], [])[0].version).toMatchObject({
       sha: 'bbbbbbb',
       behind: true
     });
   });
 
   it('has no cms or headless where the site has none', () => {
-    const [row] = siteRows(view(shared()), []);
+    const [row] = siteRows(view(shared()), [], []);
     expect(row.headless).toBeNull();
   });
 });
@@ -294,7 +299,7 @@ describe('problemRows and driftRows', () => {
   it('counts each tab', () => {
     expect(
       sitesCounts({
-        sites: siteRows(view(down, swept), []),
+        sites: siteRows(view(down, swept), [], []),
         problems: problemRows(view(down, swept)),
         drift: driftRows(view(down, swept)),
         previews: previewRows(view(down, swept))
@@ -306,6 +311,173 @@ describe('problemRows and driftRows', () => {
       deploys: null,
       previews: 0
     });
+  });
+});
+
+const ticket: SentryRow = {
+  id: 'COD-9',
+  title: 'CMS-4F TypeError: x is undefined',
+  url: 'https://linear.app/cdwr/issue/COD-9',
+  shortId: 'CMS-4F',
+  verdict: 'bug',
+  release: null,
+  tenant: null,
+  sentryUrl: null,
+  agent: null,
+  todo: ''
+};
+
+describe('degradedWhy', () => {
+  const spike = tenant('a', {
+    sentry: sentry({
+      count24h: 40,
+      open24h: 40,
+      count7d: 46,
+      top: topIssue()
+    }),
+    changed_at: {
+      status: minutesAgo(30),
+      problems: { 'a:errors': minutesAgo(20) }
+    }
+  });
+  const entryOf = (...rows: Parameters<typeof payload>[0]) => {
+    const v = tenantsView(payload(rows), NOW);
+    if (v.kind !== 'ready') throw new Error('not ready');
+    return { v, entry: v.tenants[0] ?? v.shared };
+  };
+
+  it('names the error spike, its age and the ticket that holds it', () => {
+    const { v, entry } = entryOf(spike);
+    expect(entry && degradedWhy(entry, v.problems, [], [ticket])).toEqual({
+      kind: 'errors',
+      why: 'Error spike: 40 open in 24 hours',
+      evidence: expect.stringContaining('24 h: 40 events'),
+      count: 1,
+      since: NOW.getTime() - 20 * 6e4,
+      who: {
+        kind: 'ticket',
+        id: 'COD-9',
+        title: ticket.title,
+        url: ticket.url
+      },
+      next: 'Open the issue in Sentry'
+    });
+  });
+
+  it('has nobody without a ticket, and offers the first action', () => {
+    const { v, entry } = entryOf(spike);
+    const why = entry && degradedWhy(entry, v.problems, [], []);
+    expect(why?.who).toEqual({ kind: 'nobody' });
+    expect(why?.next).toBe('Open the issue in Sentry');
+  });
+
+  it('matches a new issue by its short id', () => {
+    const fresh = tenant('a', {
+      sentry: sentry({ fresh: [freshIssue({ shortId: 'CMS-4F' })] })
+    });
+    const { v, entry } = entryOf(fresh);
+    const why = entry && degradedWhy(entry, v.problems, [], [ticket]);
+    expect(why).toMatchObject({
+      kind: 'new-issue',
+      who: { kind: 'ticket', id: 'COD-9' }
+    });
+    expect(entry && degradedWhy(entry, v.problems, [], [])?.who).toEqual({
+      kind: 'nobody'
+    });
+  });
+
+  it('reads the database of the shared row', () => {
+    const { v, entry } = entryOf(
+      shared({
+        db: {
+          sizeBytes: null,
+          sessions: 20,
+          poolerSessions: 3,
+          byApplication: {},
+          connections: 50,
+          limit: 57
+        }
+      })
+    );
+    const why = entry && degradedWhy(entry, v.problems, [], [ticket]);
+    expect(why).toMatchObject({
+      kind: 'connections',
+      who: { kind: 'nobody' },
+      next: 'See which application holds the connections'
+    });
+  });
+
+  it('counts the open problems of the row, the worst first', () => {
+    const both = tenant('a', {
+      sentry: sentry({
+        count24h: 40,
+        open24h: 40,
+        count7d: 46,
+        top: topIssue(),
+        fresh: [freshIssue()]
+      })
+    });
+    const { v, entry } = entryOf(both);
+    expect(entry && degradedWhy(entry, v.problems, [], [])?.count).toBe(2);
+  });
+
+  it('falls back to the status change, and has no date without either', () => {
+    const fresh = { sentry: sentry({ fresh: [freshIssue()] }) };
+    const kept = entryOf(
+      tenant('a', {
+        ...fresh,
+        changed_at: { status: minutesAgo(30), problems: {} }
+      })
+    );
+    expect(
+      kept.entry && degradedWhy(kept.entry, kept.v.problems, [], [])?.since
+    ).toBe(NOW.getTime() - 30 * 6e4);
+    const { v, entry } = entryOf(tenant('a', fresh));
+    expect(entry && degradedWhy(entry, v.problems, [], [])?.since).toBeNull();
+  });
+
+  it("names a sweep finding when it is the site's only problem", () => {
+    const { v, entry } = entryOf(
+      shared({
+        drift: {
+          at: minutesAgo(60),
+          findings: [
+            {
+              key: 'orphan-app:cdwr-cms-pr-12',
+              rule: 'orphan-app',
+              subject: 'cdwr-cms-pr-12',
+              message: 'Preview app outlived its PR',
+              fix: 'fly apps destroy cdwr-cms-pr-12 --yes'
+            }
+          ],
+          unchecked: []
+        }
+      })
+    );
+    expect(entry && degradedWhy(entry, v.problems, [], [])).toMatchObject({
+      kind: 'drift',
+      why: 'Preview app outlived its PR',
+      next: 'fly apps destroy cdwr-cms-pr-12 --yes'
+    });
+  });
+
+  it('is null while a motion touches the site, and for a site that is up', () => {
+    const { v, entry } = entryOf(spike);
+    expect(entry && degradedWhy(entry, v.problems, [deploy], [])).toBeNull();
+    const quiet = entryOf(tenant('a'));
+    expect(
+      quiet.entry && degradedWhy(quiet.entry, quiet.v.problems, [], [])
+    ).toBeNull();
+  });
+
+  it('is carried by the row and the pane', () => {
+    const v = view(spike, tenant('b'));
+    const [a, b] = siteRows(v, [], [ticket]);
+    expect(a.state).toBe('degraded');
+    expect(a.why).toMatchObject({ kind: 'errors', who: { id: 'COD-9' } });
+    expect(b.why).toBeNull();
+    expect(sitePane(v, 'a', [], null, [ticket], NOW)?.why).toEqual(a.why);
+    expect(sitePane(v, 'b', [], null, [ticket], NOW)?.why).toBeNull();
   });
 });
 
@@ -409,12 +581,12 @@ describe('sitePane', () => {
   ];
 
   it('is null for a key without a row', () => {
-    expect(sitePane(view(tenant('a')), 'nope', [], null, NOW)).toBeNull();
-    expect(sitePane({ kind: 'loading' }, 'a', [], null, NOW)).toBeNull();
+    expect(sitePane(view(tenant('a')), 'nope', [], null, [], NOW)).toBeNull();
+    expect(sitePane({ kind: 'loading' }, 'a', [], null, [], NOW)).toBeNull();
   });
 
   it('heads a quiet site: its state, domain and facts', () => {
-    const pane = sitePane(view(tenant('a')), 'a', [], runs, NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [], runs, [], NOW);
     expect(pane).toMatchObject({
       name: 'A',
       state: 'up',
@@ -450,6 +622,7 @@ describe('sitePane', () => {
       'a',
       [{ ...deploy, runId: 7 }],
       runs,
+      [],
       NOW
     );
     expect(pane?.state).toBe('motion');
@@ -459,13 +632,20 @@ describe('sitePane', () => {
   });
 
   it('shows no run for a deploy that names none, and moves only the apps switched on', () => {
-    const pane = sitePane(view(tenant('a')), 'a', [deploy], runs, NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [deploy], runs, [], NOW);
     expect(pane?.happening[0].run).toBeNull();
     expect(pane?.apps.map((a) => a.moving)).toEqual([true, false]);
   });
 
   it('shows a restart in motion on its app only', () => {
-    const pane = sitePane(view(tenant('acme')), 'acme', [restart], null, NOW);
+    const pane = sitePane(
+      view(tenant('acme')),
+      'acme',
+      [restart],
+      null,
+      [],
+      NOW
+    );
     expect(pane?.happening[0].motion).toBe(restart);
     expect(pane?.happening[0].run).toBeNull();
     expect(pane?.apps.map((a) => a.moving)).toEqual([true, false]);
@@ -478,12 +658,12 @@ describe('sitePane', () => {
       since: NOW.getTime(),
       app: 'cdwr-headless-a'
     };
-    const pane = sitePane(view(tenant('a')), 'a', [revert], null, NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [revert], null, [], NOW);
     expect(pane?.apps.map((a) => a.moving)).toEqual([false, true]);
   });
 
   it('lists the commands with the Platform page wording', () => {
-    const pane = sitePane(view(tenant('a')), 'a', [], null, NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [], null, [], NOW);
     expect(pane?.actions.map((a) => a.text)).toEqual([
       'Close site',
       'Open site',
@@ -511,7 +691,7 @@ describe('sitePane', () => {
         }
       }
     });
-    expect(sitePane(view(down), 'a', [], null, NOW)?.since).toBe(
+    expect(sitePane(view(down), 'a', [], null, [], NOW)?.since).toBe(
       Date.parse(minutesAgo(40))
     );
   });
@@ -540,7 +720,7 @@ describe('sitePane', () => {
           }
         }
       });
-      const texts = sitePane(view(down), 'a', [], null, NOW)?.earlier.map(
+      const texts = sitePane(view(down), 'a', [], null, [], NOW)?.earlier.map(
         (e) => e.text
       );
       expect(texts).toEqual([
@@ -548,7 +728,7 @@ describe('sitePane', () => {
         'a:gone:thing · first seen'
       ]);
       expect(
-        sitePane(view(failed('x:y')), 'a', [], null, NOW)?.earlier
+        sitePane(view(failed('x:y')), 'a', [], null, [], NOW)?.earlier
       ).toEqual([{ at: NOW.getTime() - 20 * 6e4, text: 'x:y · first seen' }]);
     });
 
@@ -556,16 +736,16 @@ describe('sitePane', () => {
       const texts = (pane: ReturnType<typeof sitePane>) =>
         pane?.earlier.map((e) => e.text) ?? [];
       expect(
-        texts(sitePane(view(shared()), SHARED_KEY, [], runs, NOW))
+        texts(sitePane(view(shared()), SHARED_KEY, [], runs, [], NOW))
       ).toEqual([]);
       const off = tenant('a', { switches: [flag('a', 'off')] });
-      expect(texts(sitePane(view(off), 'a', [], runs, NOW))).toEqual([]);
+      expect(texts(sitePane(view(off), 'a', [], runs, [], NOW))).toEqual([]);
       const headlessOff = tenant('a', {
         switches: [flag('a', 'off', 'cms'), flag('a', 'on', 'headless')]
       });
-      expect(texts(sitePane(view(headlessOff), 'a', [], runs, NOW))).toEqual([
-        'deploy #6 · 0123456 · success'
-      ]);
+      expect(
+        texts(sitePane(view(headlessOff), 'a', [], runs, [], NOW))
+      ).toEqual(['deploy #6 · 0123456 · success']);
     });
   });
 
@@ -580,7 +760,7 @@ describe('sitePane', () => {
         })
       ]
     });
-    expect(sitePane(view(mixed), 'a', [], null, NOW)?.apps[0].version).toBe(
+    expect(sitePane(view(mixed), 'a', [], null, [], NOW)?.apps[0].version).toBe(
       'ccccccc → aaaaaaa'
     );
   });
@@ -597,7 +777,7 @@ describe('sitePane', () => {
         problems: { 'a:down:cdwr-cms-a': minutesAgo(20) }
       }
     });
-    expect(sitePane(view(down), 'a', [], null, NOW)?.since).toBe(
+    expect(sitePane(view(down), 'a', [], null, [], NOW)?.since).toBe(
       NOW.getTime() - 20 * 6e4
     );
   });
@@ -606,14 +786,16 @@ describe('sitePane', () => {
     const kept = tenant('a', {
       changed_at: { status: minutesAgo(30), problems: {} }
     });
-    expect(sitePane(view(kept), 'a', [], null, NOW)?.since).toBe(
+    expect(sitePane(view(kept), 'a', [], null, [], NOW)?.since).toBe(
       NOW.getTime() - 30 * 6e4
     );
-    expect(sitePane(view(tenant('a')), 'a', [], null, NOW)?.since).toBeNull();
+    expect(
+      sitePane(view(tenant('a')), 'a', [], null, [], NOW)?.since
+    ).toBeNull();
   });
 
   it('reads the shared row: database sessions, and no site to open', () => {
-    const pane = sitePane(view(shared()), SHARED_KEY, [], null, NOW);
+    const pane = sitePane(view(shared()), SHARED_KEY, [], null, [], NOW);
     expect(pane?.url).toBeNull();
     expect(pane?.facts).toContainEqual({
       label: 'DB sessions',
