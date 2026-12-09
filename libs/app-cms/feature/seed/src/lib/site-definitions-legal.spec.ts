@@ -43,7 +43,7 @@ describe.each([
   {
     site: 'tours.cdwr.io',
     locale: 'en',
-    definition: tours,
+    definition: tours(),
     vars: toursLegalVars,
     privacy: toursPrivacyMarkdown
   }

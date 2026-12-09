@@ -38,7 +38,10 @@ export const SHOWCASES = [
   {
     slug: 'tours',
     domain: 'tours.cdwr.io',
-    definition: tours,
+    // Built on each read, so its departures are relative to the apply
+    get definition() {
+      return tours();
+    },
     demoUser: { email: demoEmail('tours'), name: 'Demo' },
     purpose: 'A small travel company with tours, signups and a waiting list',
     tourCapacity: 4

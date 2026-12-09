@@ -30,10 +30,8 @@ export const bookingDeadlineFor = (departureDate: string): string =>
     .toISOString()
     .slice(0, 10);
 
-const now = new Date();
-
-/** The dates of a tour that takes bookings, `weeks` ahead of today */
-const departure = (weeks: number) => {
+/** The dates of a tour that takes bookings, `weeks` ahead of `now` */
+const departure = (weeks: number, now: Date) => {
   const departureDate = departsIn(weeks, now);
 
   return { departureDate, bookingDeadline: bookingDeadlineFor(departureDate) };
@@ -41,7 +39,7 @@ const departure = (weeks: number) => {
 
 const commonNotIncluded = ['Travel to and from the meeting point', 'Insurance'];
 
-const tourDefinitions: Array<TourDefinition> = [
+const tourDefinitions = (now: Date): Array<TourDefinition> => [
   {
     title: 'High Coast Trail Week',
     slug: 'high-coast-trail-week',
@@ -51,7 +49,7 @@ const tourDefinitions: Array<TourDefinition> = [
     duration: '7 days',
     price: 9800,
     currency: 'SEK',
-    ...departure(8),
+    ...departure(8, now),
     heroImage: { lookupFilename: 'stock-rollinghills-2.jpg' },
     intent: 'booking',
     included: [
@@ -111,7 +109,7 @@ const tourDefinitions: Array<TourDefinition> = [
     duration: '3 days',
     price: 3900,
     currency: 'SEK',
-    ...departure(6),
+    ...departure(6, now),
     heroImage: { lookupFilename: 'stock-rivervalley-2.jpg' },
     intent: 'booking',
     included: [
@@ -152,7 +150,7 @@ const tourDefinitions: Array<TourDefinition> = [
     duration: '6 days',
     price: 11500,
     currency: 'SEK',
-    ...departure(14),
+    ...departure(14, now),
     heroImage: { lookupFilename: 'stock-hut-2.jpg' },
     intent: 'booking',
     included: [
@@ -212,7 +210,7 @@ const tourDefinitions: Array<TourDefinition> = [
     duration: '5 days',
     price: 7400,
     currency: 'SEK',
-    ...departure(20),
+    ...departure(20, now),
     heroImage: { lookupFilename: 'stock-rivervalley-1.jpg' },
     intent: 'booking',
     included: [
@@ -262,7 +260,7 @@ const tourDefinitions: Array<TourDefinition> = [
     duration: '4 days',
     price: 6200,
     currency: 'SEK',
-    ...departure(27),
+    ...departure(27, now),
     heroImage: { lookupFilename: 'stock-terraces-2.jpg' },
     intent: 'booking',
     included: [
@@ -360,16 +358,16 @@ const tourDefinitions: Array<TourDefinition> = [
  * the range Swedish PTS reserves for fiction, and the email address is the
  * showcase sink.
  *
- * Departures are computed from today, when the module loads. An apply creates
- * a tour with them but keeps a tour that exists, so the dates move only when
- * the tours are created again.
+ * Built on each call, so departures are relative to `now`. An apply keeps a
+ * tour that exists, so the dates move when the tours are created again, which
+ * the nightly reset does every night.
  *
  * Gaps by design, until the next showcase tickets: the pages carry no gallery
  * (a page's media must be tenant media, and the stock library is only
  * reachable as a tour's hero image), and the posts have no authors (the tenant
  * has no users to name).
  */
-export const tours: SiteDefinition = {
+export const tours = (now: Date = new Date()): SiteDefinition => ({
   name: 'showcase:tours',
   description: 'A small travel company with tours, signups and a waiting list',
 
@@ -456,7 +454,7 @@ export const tours: SiteDefinition = {
 
   // The tours block lists the newest first, and an apply creates them in
   // order: reversed, the home page's three are the nearest departures
-  tours: [...tourDefinitions].reverse(),
+  tours: tourDefinitions(now).reverse(),
 
   pages: [
     {
@@ -723,6 +721,8 @@ export const tours: SiteDefinition = {
       privacyPage: { lookupSlug: 'privacy' }
     }
   }
-};
+});
 
-export default tours;
+// For `cdwr tenant apply-site --definition` and `snapshot`, which load the
+// module once per run and read an object
+export default tours();
