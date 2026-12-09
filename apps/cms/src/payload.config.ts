@@ -90,6 +90,7 @@ import { userOrApiKeyAccess } from './security/user-or-api-key-access';
 import { adoptPlatformDomains } from './utils/adopt-platform-domains';
 import { adoptTenantDomains } from './utils/adopt-tenant-domains';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
+import { keepRefusalMessage } from './utils/keep-refusal-message';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -563,7 +564,12 @@ export default buildConfig({
   // Capture Payload errors in Sentry (same as payload sentry plugin brings)
   hooks: {
     afterError: [
-      async ({ collection, error, req: { headers, payload, user } }) => {
+      async ({
+        collection,
+        error,
+        req: { headers, payload, user },
+        result
+      }) => {
         const status =
           'status' in error && typeof error.status === 'number'
             ? error.status
@@ -607,6 +613,16 @@ export default buildConfig({
               `Captured Payload exception ${eventId} to Sentry: ${error.message}`
             );
           }
+        }
+
+        // Production minifies class names, so Payload drops a refusal's message
+        const response = keepRefusalMessage({
+          error,
+          result,
+          debug: payload.config.debug
+        });
+        if (response) {
+          return { response };
         }
       }
     ]
