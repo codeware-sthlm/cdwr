@@ -1,0 +1,9 @@
+[Unit]
+Description=Put the NUC's watchdog and journal settings back every hour
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1h
+
+[Install]
+WantedBy=timers.target
