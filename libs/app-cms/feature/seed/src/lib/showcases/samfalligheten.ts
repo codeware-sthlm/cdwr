@@ -314,7 +314,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       meta: {
         title: 'Styrelsen',
         description:
-          'Föreningens styrelse: ordförande, vice ordförande, kassör, sekreterare och en ledamot och en suppleant.'
+          'Föreningens styrelse: ordförande, vice ordförande, kassör, sekreterare, en ledamot och en suppleant.'
       },
       layout: [
         {
