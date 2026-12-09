@@ -12,14 +12,18 @@ import type { PlatformApi } from '../../tenants/actions';
 import {
   NOW,
   flyApp,
+  freshIssue,
   machine,
   minutesAgo,
   payload,
+  sentry,
   shared,
-  tenant
+  tenant,
+  topIssue
 } from '../../tenants/fixtures';
 import { type TenantsView, tenantsView } from '../../tenants/status';
 import type { PlatformCommandState } from '../commands';
+import type { SentryRow } from '../model';
 import { deployRun } from '../view/fixtures';
 import type { Motion } from '../view/overview';
 import { sitePane } from '../view/sites';
@@ -65,22 +69,20 @@ const mount = (
   key = 'acme',
   motions: Motion[] = [],
   commands = new Map<string, PlatformCommandState>(),
-  host: string | null = 'nuc'
+  host: string | null = 'nuc',
+  tickets: SentryRow[] = [],
+  acme = tenant('acme', {
+    changed_at: { status: minutesAgo(30), problems: {} }
+  })
 ) => {
-  const view = tenantsView(
-    payload([
-      tenant('acme', { changed_at: { status: minutesAgo(30), problems: {} } }),
-      shared()
-    ]),
-    NOW
-  );
+  const view = tenantsView(payload([acme, shared()]), NOW);
   const send = vi
     .fn()
     .mockResolvedValue({ id: 1, status: 'pending', note: '' });
   const platform: PlatformApi = { can: true, host, commands, send };
   const on = { onClose: vi.fn(), onPress: vi.fn(), onDeploys: vi.fn() };
   const draw = (v: TenantsView) => {
-    const pane = sitePane(v, key, motions, runs, [], NOW);
+    const pane = sitePane(v, key, motions, runs, tickets, NOW);
     if (!pane) throw new Error('no pane');
     return <SitePane pane={pane} now={NOW} platform={platform} {...on} />;
   };
@@ -136,6 +138,71 @@ describe('SitePane', () => {
     ) as HTMLElement;
     expect(within(section).getByText('Deploying a164f2a')).toBeTruthy();
     expect(within(section).getByText('run #7 · running')).toBeTruthy();
+  });
+
+  describe('Why degraded', () => {
+    const spike = tenant('acme', {
+      sentry: sentry({
+        count24h: 40,
+        open24h: 40,
+        count7d: 46,
+        top: topIssue(),
+        fresh: [freshIssue()]
+      }),
+      changed_at: {
+        status: minutesAgo(30),
+        problems: { 'acme:errors': minutesAgo(20) }
+      }
+    });
+    const ticket: SentryRow = {
+      id: 'COD-9',
+      title: 'CMS-4F TypeError: x is undefined',
+      url: 'https://linear.app/cdwr/issue/COD-9',
+      shortId: 'CMS-4F',
+      verdict: 'bug',
+      release: null,
+      tenant: null,
+      sentryUrl: null,
+      agent: null,
+      todo: ''
+    };
+    const section = (c: HTMLElement) =>
+      c.querySelector<HTMLElement>('[data-section="why"]');
+
+    it('names the cause, the severity and the ticket that holds it', () => {
+      const { container } = mount(
+        'acme',
+        [],
+        new Map(),
+        'nuc',
+        [ticket],
+        spike
+      );
+      const why = section(container) as HTMLElement;
+      expect(screen.getByText('Why degraded')).toBeTruthy();
+      expect(
+        within(why).getByText('Error spike: 40 open in 24 hours')
+      ).toBeTruthy();
+      expect(why.textContent).toContain('2 open problems · since ');
+      const link = within(why).getByRole('link');
+      expect(link.getAttribute('href')).toBe(ticket.url);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.textContent).toBe(`COD-9 ${ticket.title}`);
+    });
+
+    it('says nobody yet without a ticket', () => {
+      const { container } = mount('acme', [], new Map(), 'nuc', [], spike);
+      const why = section(container) as HTMLElement;
+      expect(within(why).queryByRole('link')).toBeNull();
+      expect(why.textContent).toContain('On it: Nobody yet');
+    });
+
+    it('is absent on a site that is not degraded', () => {
+      const { container } = mount();
+      expect(section(container)).toBeNull();
+      expect(screen.queryByText('Why degraded')).toBeNull();
+    });
   });
 
   it('lists the commands in the ⋯ menu', () => {

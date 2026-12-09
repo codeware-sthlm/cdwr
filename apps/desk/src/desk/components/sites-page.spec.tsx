@@ -11,10 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   NOW,
   flyApp,
+  freshIssue,
   minutesAgo,
   payload,
+  sentry,
   shared,
-  tenant
+  tenant,
+  topIssue
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
 import { type DeskState, type SitesTab, createState } from '../state';
@@ -83,6 +86,7 @@ const mount = (s: DeskState, motions: Motion[] = [], pane = false) => {
       tenants={tenantsView(s.data.tenants, NOW)}
       now={NOW}
       motions={motions}
+      sentry={[]}
       {...on}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
     />
@@ -142,6 +146,36 @@ describe('SitesPage sites table', () => {
         ?.getAttribute('data-site-state');
     expect(stateOf('acme')).toBe('up');
     expect(stateOf('zed')).toBe('down');
+  });
+
+  it('says why a degraded site is degraded, truncated, with the full text on hover', () => {
+    const spike = tenant('spike', {
+      sentry: sentry({
+        count24h: 40,
+        open24h: 40,
+        count7d: 46,
+        top: topIssue(),
+        fresh: [freshIssue()]
+      }),
+      changed_at: {
+        status: minutesAgo(30),
+        problems: { 'spike:errors': minutesAgo(20) }
+      }
+    });
+    const s = desk();
+    s.data.tenants = payload([tenant('acme'), spike, shared()]);
+    const { container } = mount(s);
+    const why = rowOf(container, 'spike')?.querySelector<HTMLElement>(
+      '[data-site-why]'
+    );
+    expect(why?.textContent).toBe('Error spike: 40 open in 24 hours');
+    expect(why?.className).toContain('truncate');
+    expect(why?.getAttribute('title')).toContain(
+      'Error spike: 40 open in 24 hours · '
+    );
+    expect(
+      rowOf(container, 'acme')?.querySelector('[data-site-why]')
+    ).toBeNull();
   });
 
   it('hides the apps and the edge columns by the width of the list, never Health', () => {
