@@ -69,6 +69,20 @@ The plan runs the reset and rolls it back, so it shows what the write would do, 
 `--dry-run` stops there. Otherwise it confirms as destructive, and on production you type the
 tenant's name. Only the showcases in the registry are offered.
 
+## Retiring a workspace
+
+The admin refuses to delete a deployed workspace, and its deployment name can't be changed once
+set. `cdwr tenant retire --env <environment> --tenant <slug>` takes the deployment down, in order:
+its `/tenants/<deployment>` folder in that environment's Infisical, so no deploy brings the apps
+back, the workspace's Fly apps (none in development; on a preview only that pull request's), its Umami website and own team on
+production, and last its deployment name and statistics ids, written with `overrideAccess` so the
+field stays locked for everyone else. Each step is skipped when nothing is left of it, so a
+half-retired workspace is finished by the same command and a second run has nothing to do. A failed
+step stops the run and leaves the name set; run it again. On a preview the folder is shared by every
+pull request, so it stays while another pull request still runs the deployment. The workspace
+itself stays: delete it in the admin afterwards, and remove each domain's DNS record at the
+registrar. Destructive, so it confirms; on production you type the workspace's slug.
+
 ## Statistics teams
 
 `cdwr tenant stats-teams` moves every workspace that has a statistics website into its own Umami
