@@ -213,7 +213,11 @@ export const InfisicalPanel: React.FC<{ language: string }> = ({
       )}
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent size="lg" className="codeware-admin twp gap-0">
+        <SheetContent
+          size="lg"
+          className="codeware-admin twp gap-0"
+          closeLabel={t('general:close')}
+        >
           <SheetHeader>
             <SheetTitle>{t('provisioning:title')}</SheetTitle>
             <SheetDescription>

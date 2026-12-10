@@ -20,7 +20,8 @@ const en: Labels = {
   resetBody:
     'Your password to the statistics in Umami is replaced by a new one, emailed to your address. The old password stops working.',
   cancel: 'Cancel',
-  confirm: 'Email me the login'
+  confirm: 'Email me the login',
+  close: 'Close'
 };
 
 const sv: Labels = {
@@ -31,7 +32,8 @@ const sv: Labels = {
   resetBody:
     'Ditt lösenord till statistiken i Umami ersätts av ett nytt, som mejlas till din e-postadress. Det gamla lösenordet slutar fungera.',
   cancel: 'Avbryt',
-  confirm: 'Mejla inloggningen till mig'
+  confirm: 'Mejla inloggningen till mig',
+  close: 'Stäng'
 };
 
 const open: StoryObj['play'] = async ({ canvasElement }) => {

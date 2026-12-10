@@ -227,7 +227,11 @@ export function PlatformTab({ data }: { data: PlatformData }) {
         open={openSheet === 'domains'}
         onOpenChange={(open) => !open && setOpenSheet(null)}
       >
-        <SheetContent size="lg" className="codeware-admin twp gap-0">
+        <SheetContent
+          size="lg"
+          className="codeware-admin twp gap-0"
+          closeLabel={t('general:close')}
+        >
           <SheetHeader>
             <SheetTitle>{t('platform:domainsTitle')}</SheetTitle>
             <SheetDescription>{t('platform:domainsSheetSub')}</SheetDescription>
@@ -249,7 +253,11 @@ export function PlatformTab({ data }: { data: PlatformData }) {
         open={openSheet === 'integrations'}
         onOpenChange={(open) => !open && setOpenSheet(null)}
       >
-        <SheetContent size="lg" className="codeware-admin twp gap-0">
+        <SheetContent
+          size="lg"
+          className="codeware-admin twp gap-0"
+          closeLabel={t('general:close')}
+        >
           <SheetHeader>
             <SheetTitle>{t('platform:integrationsTitle')}</SheetTitle>
             <SheetDescription>
@@ -274,7 +282,11 @@ export function PlatformTab({ data }: { data: PlatformData }) {
         open={openSheet === 'mailDelivery'}
         onOpenChange={(open) => !open && setOpenSheet(null)}
       >
-        <SheetContent size="lg" className="codeware-admin twp gap-0">
+        <SheetContent
+          size="lg"
+          className="codeware-admin twp gap-0"
+          closeLabel={t('general:close')}
+        >
           <SheetHeader>
             <SheetTitle>{t('platform:mailDeliveryTitle')}</SheetTitle>
             <SheetDescription>

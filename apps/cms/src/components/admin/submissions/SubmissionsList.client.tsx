@@ -351,6 +351,7 @@ export const SubmissionsList: React.FC<Props> = ({
             <SheetContent
               size="lg"
               className="codeware-admin twp overflow-y-auto"
+              closeLabel={t('general:close')}
             >
               {openRow && (
                 <>
