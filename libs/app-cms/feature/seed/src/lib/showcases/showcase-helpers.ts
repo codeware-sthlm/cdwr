@@ -12,14 +12,14 @@ export const pageLink = (lookupSlug: string): NavigationItemDefinition => ({
 });
 
 // What the cms does for every tenant it serves, as for kajstroberg.se: form
-// mail through SendGrid and error reports to Sentry in the EU. Statistics
+// mail through Brevo and error reports to Sentry in the EU. Statistics
 // depend on how the showcase is provisioned, which states none yet
 export const privacyFacts: StarterPrivacyFacts = {
   tourSignups: false,
   tourRetentionDays: 365,
   formsRetentionDays: 365,
   humanCheck: false,
-  sendgrid: true,
+  brevo: true,
   errorMonitoring: true,
   errorMonitoringEu: true,
   analytics: false

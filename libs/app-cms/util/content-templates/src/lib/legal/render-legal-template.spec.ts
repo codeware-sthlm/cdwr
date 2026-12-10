@@ -17,7 +17,7 @@ const vars = (
   tourRetentionDays: 180,
   formsRetentionDays: 90,
   humanCheck: true,
-  sendgrid: true,
+  brevo: true,
   errorMonitoring: true,
   errorMonitoringEu: true,
   analytics: true,
@@ -31,7 +31,7 @@ const flags = [
   'forms',
   'tourSignups',
   'humanCheck',
-  'sendgrid',
+  'brevo',
   'errorMonitoring',
   'errorMonitoringEu',
   'analytics',
@@ -103,14 +103,25 @@ describe('renderLegalTemplate', () => {
     expect(sv.markdown).toContain('**[fyll i en kontaktadress]**');
   });
 
-  it('names SendGrid only when it sends the email', () => {
-    expect(renderLegalTemplate('privacy', 'sv', vars()).markdown).toContain(
-      'Twilio SendGrid'
-    );
-    expect(
-      renderLegalTemplate('privacy', 'sv', vars({ sendgrid: false })).markdown
-    ).not.toContain('Twilio SendGrid');
-  });
+  it.each([
+    ['en', '**Fill in:** which provider'],
+    ['sv', '**Fyll i:** vilken leverantör']
+  ] as const)(
+    'names Brevo only when it sends the email (%s)',
+    (locale, prompt) => {
+      const brevo = renderLegalTemplate('privacy', locale, vars()).markdown;
+      const other = renderLegalTemplate(
+        'privacy',
+        locale,
+        vars({ brevo: false })
+      ).markdown;
+
+      expect(brevo).toContain('Brevo');
+      expect(brevo).not.toContain(prompt);
+      expect(other).not.toContain('Brevo');
+      expect(other).toContain(prompt);
+    }
+  );
 
   it.each([
     ['en', '- the theme you pick', 'a year\n- light or dark mode'],
