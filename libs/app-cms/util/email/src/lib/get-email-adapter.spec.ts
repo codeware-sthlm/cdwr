@@ -151,35 +151,3 @@ describe('getEmailAdapter — showcase sink', () => {
     expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: 'a@b.se' });
   });
 });
-
-describe('getEmailAdapter — SendGrid', () => {
-  beforeEach(() => {
-    createTransport.mockClear();
-    nodemailerAdapter.mockClear();
-  });
-
-  it('sends through the SMTP relay with STARTTLS required', () => {
-    getEmailAdapter({
-      DEPLOY_ENV: 'production',
-      NX_RUN_TARGET: '',
-      EMAIL: {
-        sendgrid: {
-          defaultFromAddress: 'a@b.se',
-          defaultFromName: 'X',
-          apiKey: 'SG.key'
-        }
-      }
-    } as unknown as Parameters<typeof getEmailAdapter>[0]);
-
-    expect(transportOptions()).toMatchObject({
-      host: 'smtp.sendgrid.net',
-      port: 587,
-      requireTLS: true,
-      auth: { user: 'apikey', pass: 'SG.key' }
-    });
-    expect(adapterOptions()).toMatchObject({
-      defaultFromAddress: 'a@b.se',
-      defaultFromName: 'X'
-    });
-  });
-});

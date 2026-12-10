@@ -8,15 +8,12 @@ import { etherealFallbackAdapter } from './ethereal-fallback-adapter';
 import { withDeliveryReporting } from './with-delivery-reporting';
 import { withShowcaseSink } from './with-showcase-sink';
 
-const SENDGRID_SMTP_HOST = 'smtp.sendgrid.net';
-const SENDGRID_SMTP_PORT = 587;
-
 /**
  * Get the email adapter, or undefined when email is disabled.
  *
- * Order of preference: SendGrid where it is configured (deployments), then
- * any SMTP relay — Mailpit with no credentials, the development default, or
- * an authenticated one such as Mailtrap. In development, nothing configured
+ * Any SMTP relay — Mailpit with no credentials, the development default, or
+ * an authenticated one such as Mailtrap in preview or Brevo in production.
+ * In development, nothing configured
  * falls back to an Ethereal inbox created on the first send, so mail is
  * never silently dropped while working.
  *
@@ -37,27 +34,8 @@ export const getEmailAdapter = (
   options?: { isShowcase?: (payload: Payload) => Promise<boolean> }
 ) => {
   const adapter: EmailAdapter | Promise<EmailAdapter> | undefined = (() => {
-    // SendGrid through its SMTP relay (user `apikey`); STARTTLS is required so
-    // the key never travels in the clear
-    if (env.EMAIL?.sendgrid) {
-      const { apiKey, defaultFromAddress, defaultFromName } =
-        env.EMAIL.sendgrid;
-
-      return nodemailerAdapter({
-        defaultFromAddress,
-        defaultFromName,
-        transport: nodemailer.createTransport({
-          host: SENDGRID_SMTP_HOST,
-          port: SENDGRID_SMTP_PORT,
-          requireTLS: true,
-          auth: { user: 'apikey', pass: apiKey }
-        })
-      });
-    }
-
-    // Then any other SMTP relay — a local catcher with no credentials to go
-    // stale (Mailpit), or a hosted sandbox / real relay with a username and
-    // password (Mailtrap, say)
+    // A local catcher with no credentials to go stale (Mailpit), or a hosted
+    // sandbox / real relay with a username and password (Mailtrap, Brevo)
     if (env.EMAIL?.smtp) {
       const { defaultFromAddress, defaultFromName, host, port, user, pass } =
         env.EMAIL.smtp;

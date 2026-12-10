@@ -458,9 +458,6 @@ export default buildConfig({
     await adoptPlatformDomains(payload);
     await adoptTenantDomains(payload);
 
-    if (env.EMAIL?.sendgrid) {
-      payload.logger.info('Using SendGrid email adapter');
-    }
     if (env.EMAIL?.smtp) {
       const { host, pass, user } = env.EMAIL.smtp;
 

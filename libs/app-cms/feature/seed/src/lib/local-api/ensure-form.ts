@@ -36,7 +36,7 @@ const paragraph = (text: string) => ({
  * `emailFrom` and `emailTo` are deliberately left empty. `emailFrom` falls
  * back to the configured default sender, so the form needs no per-tenant
  * address and follows whatever transport the environment resolved — Mailpit
- * locally, Mailtrap on preview, SendGrid in production. `emailTo` falls back
+ * locally, Mailtrap on preview, Brevo in production. `emailTo` falls back
  * to the tenant's generic recipient in site settings instead — seeded
  * alongside this form (see `ensureSiteSetting`'s `forms.notificationRecipients`)
  * so the two exercise that exact fallback rather than fighting it.
