@@ -94,10 +94,10 @@ describe('pathMatches', () => {
 describe('findEntry', () => {
   it('respects environments', () => {
     expect(
-      findEntry('codeware', 'preview', '/apps/cms', 'SMTP_HOST')
+      findEntry('codeware', 'preview', '/apps/cms', 'SEED_PASSWORD')
     ).toBeDefined();
     expect(
-      findEntry('codeware', 'production', '/apps/cms', 'SMTP_HOST')
+      findEntry('codeware', 'production', '/apps/cms', 'SEED_PASSWORD')
     ).toBeUndefined();
   });
 
@@ -108,6 +108,7 @@ describe('findEntry', () => {
     ['codeware', 'preview', '/tenants/acme/apps/headless', 'PAYLOAD_API_KEY'],
     ['codeware', 'production', '/tenants/acme', 'TURNSTILE_SITE_KEY'],
     ['codeware', 'preview', '/apps/cms', 'SMTP_PASSWORD'],
+    ['codeware', 'production', '/apps/cms', 'SMTP_PASSWORD'],
     ['codeware', 'production', '/apps/cms/signature', 'SIGNATURE_SECRET'],
     ['codeware', 'production', '/integrations/fly', 'API_TOKEN'],
     ['agent-host', 'production', '/agent-queue', 'FLY_API_TOKEN'],
