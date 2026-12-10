@@ -57,6 +57,11 @@ still read from the checkout. By hand:
   `apps/cms/src/migrations/` named for a time near the first event is a lead:
   a rename or drop that ran while the old code still served requests.
 
+An issue whose `status` reads `resolved` or `ignored` is closed in Sentry
+already: give it no verdict, file or comment nothing, print no `TRIAGED` line
+for it, and say in the text above the result lines that it was skipped. With
+`file=`, the scheduler has left such issues out already.
+
 ### 2. Decide
 
 One verdict per issue, with a reason of one or two sentences that cites what
