@@ -13,7 +13,7 @@ import { isCatcherHost } from '@codeware/shared/util/pure';
 export type IntegrationFacts = {
   deployEnv: string;
   /** Which transport `env.EMAIL` resolved to, or null when none did */
-  email: 'sendgrid' | 'smtp' | null;
+  email: 'smtp' | null;
   /** Host for the `smtp` transport, which is how a local catcher shows up */
   emailHost?: string | null;
   /**

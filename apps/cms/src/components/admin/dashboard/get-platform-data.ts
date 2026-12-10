@@ -154,11 +154,7 @@ type FailedSubmission = {
   tenant?: (number | null) | { name?: string | null; id: number };
   createdAt: string;
   notificationStatus?:
-    | 'not-configured'
-    | 'no-recipient'
-    | 'sent'
-    | 'failed'
-    | null;
+    'not-configured' | 'no-recipient' | 'sent' | 'failed' | null;
 };
 
 const toMailFailure = (submission: FailedSubmission): MailDeliveryFailure => ({
@@ -276,11 +272,8 @@ export const getPlatformData = async (
     domains,
     integrations: {
       deployEnv: env.DEPLOY_ENV,
-      email: env.EMAIL ? ('sendgrid' in env.EMAIL ? 'sendgrid' : 'smtp') : null,
-      emailHost:
-        env.EMAIL && 'smtp' in env.EMAIL
-          ? (env.EMAIL.smtp?.host ?? null)
-          : null,
+      email: env.EMAIL ? 'smtp' : null,
+      emailHost: env.EMAIL?.smtp.host ?? null,
       // `env.SENTRY` only exists when both DSN and org are set, so the org
       // being present is exactly the configured signal — no separate boolean
       sentryOrg: env.SENTRY?.org ?? null,

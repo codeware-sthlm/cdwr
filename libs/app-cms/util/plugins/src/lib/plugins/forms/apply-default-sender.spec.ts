@@ -63,7 +63,7 @@ describe('applyDefaultSender', () => {
   });
 
   it('reports the misconfiguration when no sender is configured either', () => {
-    // An empty address is what an unset SENDGRID_FROM_ADDRESS now yields —
+    // An adapter configured without a sender yields an empty address —
     // sending it as `Codeware <>` would only fail further downstream
     expect(invoke([noSender], { defaultFromAddress: '' })).toEqual([noSender]);
     expect(logger.error).toHaveBeenCalled();

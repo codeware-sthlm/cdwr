@@ -15,7 +15,8 @@ export const Production: StoryObj = {
     <div className="flex w-full max-w-2xl flex-col">
       <IntegrationRow
         label="Email"
-        provider="sendgrid"
+        provider="smtp"
+        value="smtp-relay.brevo.com"
         notConfiguredLabel="Not set up"
       />
       <IntegrationRow

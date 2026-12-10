@@ -6,7 +6,7 @@ import type { BeforeEmail } from '@payloadcms/plugin-form-builder/types';
  * `emailFrom` is optional, and the plugin still puts the key on the message as
  * `undefined`. The nodemailer adapter merges as `{ from: default, ...message }`,
  * so that `undefined` wins over `defaultFromAddress` and the mail goes out with
- * no sender at all — which SendGrid rejects.
+ * no sender at all — which a real relay rejects.
  *
  * The sender also has to be an address the deployment has authenticated with
  * its mail provider, so the configured default is the right fallback.

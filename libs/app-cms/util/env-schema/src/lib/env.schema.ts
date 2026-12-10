@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { S3StorageSchema } from './s3-storage.schema';
 import { SeedSourceSchema } from './seed-source.schema';
 import { SeedStrategySchema } from './seed-strategy.schema';
-import { SendGridSchema } from './sendgrid.schema';
 import { SentrySchema } from './sentry.schema';
 import { SiteGateSchema } from './site-gate.schema';
 import { SmtpSchema } from './smtp.schema';
@@ -266,8 +265,6 @@ export const EnvSchema = withEnvVars(
     })
     // S3 storage is optional
     .merge(S3StorageSchema.partial())
-    // SendGrid is optional
-    .merge(SendGridSchema.partial())
     // Sentry is optional
     .merge(SentrySchema.partial())
     // The site gate is optional — without a password the site is public
@@ -352,9 +349,6 @@ export const EnvSchema = withEnvVars(
     S3_FORCE_PATH_STYLE,
     S3_REGION,
     S3_SECRET_ACCESS_KEY,
-    SENDGRID_API_KEY,
-    SENDGRID_FROM_ADDRESS,
-    SENDGRID_FROM_NAME,
     SENTRY_DSN,
     SENTRY_ORG,
     SENTRY_RELEASE,
@@ -420,42 +414,28 @@ export const EnvSchema = withEnvVars(
         }
       : undefined,
     EMAIL:
-      // Transform to sendgrid object if sendgrid api key is provided
-      SENDGRID_API_KEY
+      // Any SMTP relay, a local catcher or a real one. Both host and a usable
+      // port are required — a half-configured relay would fail on every send
+      // instead of falling through to the development-only on-demand fallback.
+      SMTP_HOST && Number.isFinite(Number(SMTP_PORT))
         ? {
-            sendgrid: {
-              apiKey: SENDGRID_API_KEY,
-              // Falling back rather than stringifying: the address is optional
-              // in the schema, and `String(undefined)` would put the literal
-              // 'undefined' in the From header instead of leaving it empty for
-              // the sender fallback to notice
-              defaultFromAddress: SENDGRID_FROM_ADDRESS || '',
-              defaultFromName: SENDGRID_FROM_NAME || APP_NAME
+            smtp: {
+              // Falling back rather than stringifying: `String(undefined)`
+              // would put the literal 'undefined' in the From header
+              defaultFromAddress: SMTP_FROM_ADDRESS || 'no-reply@localhost',
+              defaultFromName: SMTP_FROM_NAME || APP_NAME,
+              host: SMTP_HOST,
+              port: Number(SMTP_PORT),
+              // Authenticating still needs both — the adapter checks that —
+              // but a lone one is passed through rather than dropped, so the
+              // boot log can name the half-configured pair. Dropping it here
+              // would leave a typo looking exactly like a catcher, and the
+              // relay would then reject every send for no visible reason.
+              user: SMTP_USERNAME,
+              pass: SMTP_PASSWORD
             }
           }
-        : // A local mail catcher takes precedence over nothing being
-          // configured at all. Both host and a usable port are required — a
-          // half-configured catcher would fail on every send instead of
-          // falling through to the development-only on-demand fallback below.
-          SMTP_HOST && Number.isFinite(Number(SMTP_PORT))
-          ? {
-              smtp: {
-                // Falling back rather than stringifying: `String(undefined)`
-                // would put the literal 'undefined' in the From header
-                defaultFromAddress: SMTP_FROM_ADDRESS || 'no-reply@localhost',
-                defaultFromName: SMTP_FROM_NAME || APP_NAME,
-                host: SMTP_HOST,
-                port: Number(SMTP_PORT),
-                // Authenticating still needs both — the adapter checks that —
-                // but a lone one is passed through rather than dropped, so the
-                // boot log can name the half-configured pair. Dropping it here
-                // would leave a typo looking exactly like a catcher, and the
-                // relay would then reject every send for no visible reason.
-                user: SMTP_USERNAME,
-                pass: SMTP_PASSWORD
-              }
-            }
-          : undefined,
+        : undefined,
     SENTRY:
       SENTRY_DSN && SENTRY_ORG
         ? {

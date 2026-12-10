@@ -13,7 +13,8 @@ const facts = (
   overrides: Partial<IntegrationFacts> = {}
 ): IntegrationFacts => ({
   deployEnv: 'production',
-  email: 'sendgrid',
+  email: 'smtp',
+  emailHost: 'smtp-relay.brevo.com',
   sentryOrg: 'codeware',
   storageBucket: 'cdwr-media',
   infisicalAuth: 'universal-auth',
