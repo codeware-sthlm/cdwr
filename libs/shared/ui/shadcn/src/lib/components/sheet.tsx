@@ -12,6 +12,8 @@
  *    fresh copy never moves existing call sites.
  * 3. A side sheet is full width below the `sm` breakpoint. Upstream keeps
  *    `w-3/4` at every size, which wastes a quarter of a phone screen.
+ * 4. `SheetContent` takes a `closeLabel` prop, the screen-reader label of the
+ *    close button. It defaults to upstream's "Close".
  *
  * Everything else is byte-identical to upstream on purpose.
  */
@@ -90,6 +92,7 @@ function SheetContent({
   size,
   showCloseButton = true,
   container,
+  closeLabel = 'Close',
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> &
   VariantProps<typeof sheetContentVariants> & {
@@ -97,6 +100,8 @@ function SheetContent({
     showCloseButton?: boolean;
     /** Local extension: portal target override (e.g. seed-icon-studio). */
     container?: HTMLElement | null;
+    /** Local extension: screen-reader label of the close button, in the page's locale. */
+    closeLabel?: string;
   }) {
   return (
     <SheetPortal container={container ?? undefined}>
@@ -120,7 +125,7 @@ function SheetContent({
               size="icon-sm"
             >
               <XIcon />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{closeLabel}</span>
             </Button>
           </SheetPrimitive.Close>
         )}
