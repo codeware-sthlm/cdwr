@@ -5,6 +5,7 @@ import type { Detail, QueueTab } from '../state';
 import type { PrRef, QueueWaitsFor } from '../types';
 
 import { type NeedsKind, type NeedsRow, needsRowsOf } from './overview';
+import { parkedPlain } from './parked';
 import { type PrTone, livePr, prPillData, prTone } from './pr';
 import type { WaitRow } from './waiting';
 
@@ -115,6 +116,19 @@ const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
       (a, b) => TABLE_GROUPS.indexOf(a.group) - TABLE_GROUPS.indexOf(b.group)
     );
 };
+
+type PrItem =
+  | { review: Model['prs'][number]; parked: null }
+  | { review: null; parked: Model['parked'][number] };
+
+/** Open PRs: the slots the limit counts, the review PRs in merge order and then the parked working tickets */
+const prItems = (m: Model) =>
+  m.slots.flatMap((s): PrItem[] => {
+    const review = m.prs.find((x) => x.ticket === s.ticket);
+    if (review) return [{ review, parked: null }];
+    const parked = m.parked.find((p) => p.ticket === s.ticket);
+    return parked ? [{ review: null, parked }] : [];
+  });
 
 /** The text of a Needs you row's kind */
 export const NEEDS_KIND_TEXT: Record<NeedsKind, string> = {
@@ -270,11 +284,18 @@ export const queueRows = (
         };
       });
     case 'prs':
-      return m.prs.map((x): QueueRow => {
-        const pill = prPillData(m, details, x, now);
+      return prItems(m).map(({ review, parked }): QueueRow => {
+        if (review) {
+          const pill = prPillData(m, details, review, now);
+          return {
+            ...base(ctx, review.ticket, review),
+            status: { label: pill.text, tone: PR_STATUS_TONE[pill.tone] }
+          };
+        }
         return {
-          ...base(ctx, x.ticket, x),
-          status: { label: pill.text, tone: PR_STATUS_TONE[pill.tone] }
+          ...base(ctx, parked.ticket, parked),
+          status: { label: parkedPlain(parked), tone: 'info' },
+          kind: 'parked'
         };
       });
     case 'handoffs':
@@ -367,7 +388,7 @@ export const queueCounts = (
         .length
     : 0,
   table: tableItems(m, waits).length,
-  prs: m.prs.length,
+  prs: prItems(m).length,
   handoffs: m.handoffs.length,
   all: m.all.length,
   tree: null,

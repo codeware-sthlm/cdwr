@@ -226,7 +226,7 @@ const Row = ({
         </TableCell>
       ) : null}
       <TableCell className={HIDE.pr}>
-        {r.pr && table && m.prs.some((x) => x.ticket === r.ticket) ? (
+        {r.pr && table && m.slots.some((x) => x.ticket === r.ticket) ? (
           <button
             type="button"
             className="hover:underline"

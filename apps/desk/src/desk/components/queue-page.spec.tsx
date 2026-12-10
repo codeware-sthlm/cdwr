@@ -325,11 +325,11 @@ describe('QueuePage On the table', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it('links no PR that Open PRs does not list', () => {
-    const { container } = mount(desk('table'));
+  it('links a parked ticket’s PR too, since Open PRs lists it', () => {
+    const { container, onPrs } = mount(desk('table'));
     const row = rowOf(container, 'COD-2') as HTMLElement;
-    expect(row.textContent).toContain('5');
-    expect(within(row).queryByRole('button', { name: /PR 5/ })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: /PR 5/ }));
+    expect(onPrs).toHaveBeenCalledWith('COD-2');
   });
 });
 
