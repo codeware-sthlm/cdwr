@@ -15,6 +15,15 @@ const isEuSentryHost = (dsn: string | undefined): boolean => {
 };
 
 /**
+ * Brevo's SMTP relay, read from the host so any other relay gets the fill-in
+ * text. Brevo still answers on its former name, Sendinblue
+ */
+const isBrevoHost = (host: string | undefined): boolean =>
+  ['brevo.com', 'sendinblue.com'].some(
+    (domain) => host === domain || Boolean(host?.endsWith(`.${domain}`))
+  );
+
+/**
  * What this deployment does with a visitor's details, as a privacy text must
  * state it: the services that are switched on, never assumed off.
  *
@@ -24,17 +33,13 @@ export function deploymentPrivacyFacts(
   statsWebsiteId: string | null | undefined
 ): Pick<
   LegalTemplateVars,
-  | 'humanCheck'
-  | 'sendgrid'
-  | 'errorMonitoring'
-  | 'errorMonitoringEu'
-  | 'analytics'
+  'humanCheck' | 'brevo' | 'errorMonitoring' | 'errorMonitoringEu' | 'analytics'
 > {
   const { EMAIL, HUMAN_CHECK, SENTRY, UMAMI_URL } = getEnv();
 
   return {
     humanCheck: Boolean(HUMAN_CHECK),
-    sendgrid: Boolean(EMAIL && 'sendgrid' in EMAIL),
+    brevo: isBrevoHost(EMAIL?.smtp.host.toLowerCase()),
     errorMonitoring: Boolean(SENTRY),
     errorMonitoringEu: isEuSentryHost(SENTRY?.dsn),
     // Statistics run only with both set, the same rule as the site's script

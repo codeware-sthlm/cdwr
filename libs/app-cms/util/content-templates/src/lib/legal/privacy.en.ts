@@ -59,12 +59,12 @@ The website and the details you send through it are stored with hosting provider
 
 ## Email
 
-{{#sendgrid}}
-We send email through Twilio SendGrid, a US company that delivers the messages on our behalf. Your email address and the content of the email are therefore transferred to the United States. Twilio is certified under the EU–US Data Privacy Framework, which is the basis for that transfer.
-{{/sendgrid}}
-{{^sendgrid}}
+{{#brevo}}
+We send email through Brevo, a French company that delivers the messages on our behalf. It handles your email address and the content of the email in the EU.
+{{/brevo}}
+{{^brevo}}
 We send email through a service that delivers the messages on our behalf. **Fill in:** which provider that is and where it handles the data.
-{{/sendgrid}}
+{{/brevo}}
 
 {{#errorMonitoring}}
 ## Error monitoring

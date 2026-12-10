@@ -22,8 +22,8 @@ export type LegalTemplateVars = {
   formsRetentionDays: number | null;
   /** Forms are checked with Cloudflare Turnstile */
   humanCheck: boolean;
-  /** Email goes out through Twilio SendGrid */
-  sendgrid: boolean;
+  /** Email goes out through Brevo's SMTP relay */
+  brevo: boolean;
   /** Errors are reported to Sentry */
   errorMonitoring: boolean;
   /** Sentry keeps the reports in its EU region */

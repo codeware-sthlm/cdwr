@@ -16,7 +16,7 @@ const privacy: StarterPrivacyFacts = {
   tourRetentionDays: 365,
   formsRetentionDays: null,
   humanCheck: false,
-  sendgrid: false,
+  brevo: false,
   errorMonitoring: false,
   errorMonitoringEu: false,
   analytics: false

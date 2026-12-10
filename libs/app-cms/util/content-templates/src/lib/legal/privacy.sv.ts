@@ -51,12 +51,12 @@ Webbplatsen och de uppgifter du skickar via den lagras hos driftleverantörer in
 
 ## E-post
 
-{{#sendgrid}}
-Vi skickar e-post via Twilio SendGrid, ett amerikanskt företag som levererar mejlen åt oss. Din e-postadress och mejlets innehåll förs därför över till USA. Twilio är certifierat enligt EU–US Data Privacy Framework, och certifieringen är grunden för överföringen.
-{{/sendgrid}}
-{{^sendgrid}}
+{{#brevo}}
+Vi skickar e-post via Brevo, ett franskt företag som levererar mejlen åt oss. Brevo behandlar din e-postadress och mejlets innehåll inom EU.
+{{/brevo}}
+{{^brevo}}
 Vi skickar e-post via en tjänst som levererar mejlen åt oss. **Fyll i:** vilken leverantör det är och var leverantören behandlar uppgifterna.
-{{/sendgrid}}
+{{/brevo}}
 
 {{#errorMonitoring}}
 ## Felövervakning
