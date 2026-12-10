@@ -485,7 +485,8 @@ desk_platform_act() {
 
 # triage_request_check <shortId>: whether a desk `triage` may queue this Sentry issue as a retry. Prints
 # ok, or why not: an issue with a verdict is triaged, a `retry`, or a `tried` the gate will still run, is
-# queued already. One that gave up, or a `tried` stuck on its last attempt, may be asked again. Above
+# queued already. One that gave up, one resolved in Sentry when it was read (Håkan may have reopened
+# it), or a `tried` stuck on its last attempt, may be asked again. Above
 # apply_commands, which runs before the rest of the file is read.
 triage_request_check() {
   setopt local_options no_err_exit
@@ -496,7 +497,7 @@ triage_request_check() {
       (.verdict // "" | tostring) as $v | if $v == "tried" and (.attempts // 0) >= 3 then "stuck" else $v end
     else "" end) else error("not an object") end' "$file" 2>/dev/null)" || { print "sentry-triage.json does not parse"; return 0; }
   case "$verdict" in
-    ""|gave-up|stuck) print ok ;;
+    ""|gave-up|stuck|resolved) print ok ;;
     retry|tried) print "already queued" ;;
     *) print -r -- "already triaged: ${verdict[1,40]}" ;;
   esac
@@ -3773,7 +3774,8 @@ triage_miss() {
 # ends with one `TRIAGED <shortId> <verdict> COD-n` line per issue triaged.
 triage_run() {
   local ids="$1" log result rc=0 spent="" outcome line id verdict ticket summary file why batch="" prev fetch_failed=0 per_issue=0
-  local -a want given done_lines all
+  local st closed
+  local -a want given done_lines all skipped
   want=(${(s:,:)ids})
   run_kind=triage
   linear_ok || { note "triage: no Linear tools"; return 0; }
@@ -3831,6 +3833,32 @@ triage_run() {
   fi
   want=("${given[@]}")
 
+  # An issue Sentry already reads as resolved or ignored (an archived one included) gets no session: it
+  # is recorded `resolved` in place of this run's attempt, with no ticket. One not written keeps its
+  # attempt and stays out of the session too, which would give it no line
+  for id in $want; do
+    st="$(jq -r --arg id "$id" '.issues[$id].issue.status // empty' "$file" 2>/dev/null)" || st=""
+    [[ "$st" == (resolved|ignored) ]] || continue
+    want=("${(@)want:#$id}")
+    if ! triage_save --arg id "$id" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg s "$st" \
+      '.[$id] = {at: $at, verdict: "resolved", status: $s}'; then
+      note "warn: triage: $id $st in Sentry, not written to sentry-triage.json"
+      record warn "" "triage: $id $st in Sentry, not written to sentry-triage.json"
+      continue
+    fi
+    skipped+=("$id")
+    note "triage: $id skipped, $st in Sentry"
+  done
+  given=("${want[@]}")
+  if (( ! ${#given} )); then
+    (( ${#skipped} )) || return 0
+    record triaged "" "triage: skipped, closed in Sentry: ${(j:,:)skipped}"
+    # The hour goes back only when no issue of this run was charged an attempt
+    (( ${#skipped} < ${#all} )) || rm -f "$HOME_DIR/triage-ran-at"
+    return 0
+  fi
+  closed="${skipped:+; skipped, closed in Sentry: ${(j:,:)skipped}}"
+
   # Read-only on the repo, with no Bash and no Sentry tool: an issue's text could steer an update to
   # any issue in the org, so the scheduler reads Sentry into the file and Håkan resolves.
   ( "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/triage-sentry keys=${(j:,:)given} file=$file" \
@@ -3887,11 +3915,11 @@ triage_run() {
 
   if (( ${#done_lines} )); then
     note "triage: ${(j:, :)done_lines}${want:+; untriaged ${(j:,:)want}}"
-    record triaged "" "triage: ${(j:, :)done_lines}${want:+; untriaged ${(j:,:)want}}$spent"
-    notice info triage "Sentry triage: ${(j:, :)done_lines}${want:+. Not triaged: ${(j:,:)want}, see $log}"
+    record triaged "" "triage: ${(j:, :)done_lines}${want:+; untriaged ${(j:,:)want}}$closed$spent"
+    notice info triage "Sentry triage: ${(j:, :)done_lines}${want:+. Not triaged: ${(j:,:)want}, see $log}${skipped:+. Skipped, closed in Sentry: ${(j:,:)skipped}}"
   else
     note "warn: triage: no verdict for ${(j:,:)given} (see $log)"
-    record warn "" "triage: no verdict for ${(j:,:)given}, see $log"
+    record warn "" "triage: no verdict for ${(j:,:)given}, see $log$closed"
   fi
 }
 
