@@ -71,7 +71,7 @@ export const IconPicker: React.FC<Props> = ({
     <div className="twp">
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>{triggerElement(selected)}</DialogTrigger>
-        <DialogContent>
+        <DialogContent closeLabel={t(locale, 'dialog.close')}>
           <DialogHeader>
             <DialogTitle>{t(locale, 'iconPicker.dialogTitle')}</DialogTitle>
             <DialogDescription>

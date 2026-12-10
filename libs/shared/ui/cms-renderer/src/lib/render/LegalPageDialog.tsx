@@ -7,7 +7,10 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@codeware/shared/ui/shadcn/components/dialog';
+import { t } from '@codeware/shared/util/i18n';
 import { useState } from 'react';
+
+import { usePayload } from '../providers/PayloadProvider';
 
 export type LegalPageDialogProps = {
   /** Path to the page, e.g. `/privacy` */
@@ -36,6 +39,7 @@ export function LegalPageDialog({
   className
 }: LegalPageDialogProps) {
   const [open, setOpen] = useState(false);
+  const { locale } = usePayload();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -44,7 +48,10 @@ export function LegalPageDialog({
           {label}
         </button>
       </DialogTrigger>
-      <DialogContent className="flex h-[90vh] max-w-[min(64rem,95vw)] flex-col gap-0 p-0 sm:max-w-[min(64rem,95vw)]">
+      <DialogContent
+        closeLabel={t(locale, 'dialog.close')}
+        className="flex h-[90vh] max-w-[min(64rem,95vw)] flex-col gap-0 p-0 sm:max-w-[min(64rem,95vw)]"
+      >
         <DialogHeader className="border-border/40 border-b px-6 py-4">
           <DialogTitle>{label}</DialogTitle>
         </DialogHeader>

@@ -15,6 +15,7 @@ import {
   SheetTitle
 } from '@codeware/shared/ui/shadcn/components/sheet';
 import { useIsMobile } from '@codeware/shared/ui/shadcn/hooks/use-mobile';
+import { t } from '@codeware/shared/util/i18n';
 import type {
   FormBlock as FormBlockProps,
   Form as FormType
@@ -22,6 +23,7 @@ import type {
 import { useCallback, useEffect, useState } from 'react';
 
 import { useAnchorTarget } from '../../providers/anchor-targets';
+import { usePayload } from '../../providers/PayloadProvider';
 import { RichText } from '../RichText';
 
 import { PopulatedFormBlock } from './FormBlock';
@@ -54,6 +56,7 @@ export const FormOverlay: React.FC<Props> = ({
   const [open, setOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const isMobile = useIsMobile();
+  const { locale } = usePayload();
 
   useAnchorTarget(anchor, () => setOpen(true));
 
@@ -123,7 +126,12 @@ export const FormOverlay: React.FC<Props> = ({
         </Drawer>
       ) : (
         <Sheet open={open} onOpenChange={onOpenChange}>
-          <SheetContent side="right" size="md" className="overflow-y-auto">
+          <SheetContent
+            side="right"
+            size="md"
+            className="overflow-y-auto"
+            closeLabel={t(locale, 'dialog.close')}
+          >
             <SheetHeader className="p-6">
               <SheetTitle className="text-xl font-semibold">{title}</SheetTitle>
               {/* A paragraph, so the intro cannot sit inside it */}

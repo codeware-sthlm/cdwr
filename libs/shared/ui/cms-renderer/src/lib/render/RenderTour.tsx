@@ -163,7 +163,12 @@ export function RenderTour({ tour }: RenderTourProps) {
           <Button className="print:hidden">{ctaLabel}</Button>
         </SheetTrigger>
       </div>
-      <SheetContent side="right" size="md" className="overflow-y-auto">
+      <SheetContent
+        side="right"
+        size="md"
+        className="overflow-y-auto"
+        closeLabel={t(locale, 'dialog.close')}
+      >
         <SheetHeader className="p-6">
           <SheetTitle className="text-xl font-semibold">
             {isFull
@@ -349,6 +354,7 @@ export function RenderTour({ tour }: RenderTourProps) {
                       side="right"
                       size="lg"
                       className="overflow-y-auto"
+                      closeLabel={t(locale, 'dialog.close')}
                     >
                       <SheetHeader className="p-6">
                         <SheetTitle className="text-xl font-semibold">
