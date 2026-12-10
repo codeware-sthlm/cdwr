@@ -64,6 +64,9 @@ export const getEmailAdapter = (
           // whether or not credentials were supplied, since an unauthenticated
           // relay still deserves an encrypted hop.
           ...(isCatcher ? { ignoreTLS: true } : {}),
+          // Credentials to a real relay never travel in the clear: when the
+          // STARTTLS upgrade is missing or stripped, the send fails instead
+          ...(hasAuth && !isCatcher ? { requireTLS: true } : {}),
           ...(hasAuth ? { auth: { user, pass } } : {})
         })
       });
