@@ -16,6 +16,7 @@ export type TranslationKey =
   | 'colorScheme.system'
   | 'comingSoon.contact'
   | 'comingSoon.opening'
+  | 'dialog.close'
   | 'error.contactAdmin'
   | 'error.landingPageNotFound'
   | 'error.landingPageNotFoundDescription'
@@ -342,6 +343,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'colorScheme.system': 'system preference',
     'comingSoon.contact': 'Get in touch',
     'comingSoon.opening': 'Opening {{date}}',
+    'dialog.close': 'Close',
     'error.contactAdmin':
       'Please contact the administrator if the problem persists.',
     'error.landingPageNotFound': 'Landing page was not found',
@@ -729,6 +731,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'colorScheme.system': 'systeminställning',
     'comingSoon.contact': 'Kontakta oss',
     'comingSoon.opening': 'Öppnar {{date}}',
+    'dialog.close': 'Stäng',
     'error.contactAdmin': 'Kontakta administratören om problemet kvarstår.',
     'error.landingPageNotFound': 'Startsida hittades inte',
     'error.landingPageNotFoundDescription':
