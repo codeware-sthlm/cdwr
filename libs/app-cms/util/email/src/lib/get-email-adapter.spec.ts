@@ -61,6 +61,26 @@ describe('getEmailAdapter — SMTP transport', () => {
     expect(transportOptions()).not.toHaveProperty('ignoreTLS');
   });
 
+  it('requires STARTTLS before sending credentials to a real relay', () => {
+    getEmailAdapter(
+      env({ host: 'smtp-relay.brevo.com', port: 587, user: 'u', pass: 'p' })
+    );
+
+    expect(transportOptions()).toMatchObject({
+      secure: false,
+      requireTLS: true,
+      auth: { user: 'u', pass: 'p' }
+    });
+  });
+
+  it('requires no TLS from a catcher, even with credentials', () => {
+    getEmailAdapter(
+      env({ host: 'localhost', port: 1025, user: 'u', pass: 'p' })
+    );
+
+    expect(transportOptions()).not.toHaveProperty('requireTLS');
+  });
+
   it('still negotiates STARTTLS for an unauthenticated remote relay', () => {
     getEmailAdapter(env({ host: 'relay.example.com', port: 587 }));
 
