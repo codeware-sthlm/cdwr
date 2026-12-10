@@ -31,7 +31,10 @@ export const PreviewDialog = () => {
       open={!!selectedFile}
       onOpenChange={(open) => !open && selectFile(null)}
     >
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent
+        className="sm:max-w-sm"
+        closeLabel={t(locale, 'dialog.close')}
+      >
         <DialogHeader>
           <DialogTitle className="truncate">{selectedFile.name}</DialogTitle>
         </DialogHeader>

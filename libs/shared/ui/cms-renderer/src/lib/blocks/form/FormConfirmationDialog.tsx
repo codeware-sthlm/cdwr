@@ -30,7 +30,7 @@ export const FormConfirmationDialog: React.FC<Props> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent closeLabel={t(locale, 'dialog.close')}>
         <DialogHeader>
           <DialogTitle>{t(locale, 'form.submitSuccess')}</DialogTitle>
           <DialogDescription />
