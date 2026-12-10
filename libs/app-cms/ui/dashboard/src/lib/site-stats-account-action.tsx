@@ -24,6 +24,8 @@ export type SiteStatsAccountActionProps = {
     resetBody: string;
     cancel: string;
     confirm: string;
+    /** Screen-reader label of the dialog's close button */
+    close: string;
   };
 };
 
@@ -61,7 +63,10 @@ export function SiteStatsAccountAction({
           {title}
         </Button>
       </DialogTrigger>
-      <DialogContent className="codeware-admin twp gap-5 p-6 sm:max-w-md">
+      <DialogContent
+        className="codeware-admin twp gap-5 p-6 sm:max-w-md"
+        closeLabel={labels.close}
+      >
         <DialogHeader>
           <DialogTitle className="pr-8 leading-snug">{title}</DialogTitle>
           <DialogDescription className="leading-relaxed">

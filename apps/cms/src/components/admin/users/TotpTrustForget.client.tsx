@@ -77,7 +77,10 @@ export const TotpTrustForget: React.FC = () => {
             {t('totpTrustForget:button')}
           </Button>
         </DialogTrigger>
-        <DialogContent className="codeware-admin twp">
+        <DialogContent
+          className="codeware-admin twp"
+          closeLabel={t('general:close')}
+        >
           <DialogHeader>
             <DialogTitle>{t('totpTrustForget:button')}</DialogTitle>
             <DialogDescription>

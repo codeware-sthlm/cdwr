@@ -758,7 +758,11 @@ export const DomainsPanel: React.FC<{
         open={Boolean(detailsRow)}
         onOpenChange={(open) => !open && setDetailsFor(null)}
       >
-        <SheetContent size="lg" className="codeware-admin twp gap-0">
+        <SheetContent
+          size="lg"
+          className="codeware-admin twp gap-0"
+          closeLabel={t('general:close')}
+        >
           {detailsRow && detailsView && (
             <>
               <SheetHeader>

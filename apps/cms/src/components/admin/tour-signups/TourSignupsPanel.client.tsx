@@ -425,7 +425,10 @@ export const TourSignupsPanel: React.FC<Props> = ({
           so it asks first — in the admin's own visual language rather than the
           browser's, which `window.confirm` cannot be styled into */}
       <Dialog open={purgeOpen} onOpenChange={setPurgeOpen}>
-        <DialogContent className="codeware-admin twp">
+        <DialogContent
+          className="codeware-admin twp"
+          closeLabel={t('general:close')}
+        >
           <DialogHeader>
             <DialogTitle>{t('tourSignups:anonymize')}</DialogTitle>
             <DialogDescription>
@@ -460,6 +463,7 @@ export const TourSignupsPanel: React.FC<Props> = ({
           side="right"
           size="lg"
           className="codeware-admin twp overflow-y-auto"
+          closeLabel={t('general:close')}
         >
           <SheetHeader className="p-6">
             <SheetTitle>

@@ -77,7 +77,10 @@ export const TotpReset: React.FC = () => {
             {t('totpReset:button')}
           </Button>
         </DialogTrigger>
-        <DialogContent className="codeware-admin twp">
+        <DialogContent
+          className="codeware-admin twp"
+          closeLabel={t('general:close')}
+        >
           <DialogHeader>
             <DialogTitle>{t('totpReset:title')}</DialogTitle>
             <DialogDescription>

@@ -297,6 +297,7 @@ export function OnboardingTourHost() {
          * In pixels: the admin's root font size is 13px, so rem sizes come out small */}
         <DialogContent
           className="codeware-admin twp flex h-[min(720px,calc(100dvh-32px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[640px]"
+          closeLabel={t('general:close')}
           onKeyDown={onKeyDown}
           onCloseAutoFocus={(event) => {
             if (leaving.current) {

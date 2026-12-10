@@ -139,6 +139,7 @@ export function SiteStatsWidget() {
           <SheetContent
             size="lg"
             className="codeware-admin twp gap-0"
+            closeLabel={t('general:close')}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               tile.current?.querySelector('button')?.focus();
@@ -172,7 +173,8 @@ export function SiteStatsWidget() {
                         reset: t('statistics:resetLogin'),
                         resetBody: t('statistics:resetLoginBody'),
                         cancel: t('statistics:loginCancel'),
-                        confirm: t('statistics:loginConfirm')
+                        confirm: t('statistics:loginConfirm'),
+                        close: t('general:close')
                       }}
                     />
                   )}
