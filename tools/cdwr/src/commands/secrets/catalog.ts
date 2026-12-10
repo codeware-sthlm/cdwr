@@ -297,35 +297,6 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     project: 'codeware',
     path: '/apps/cms',
-    key: 'SENDGRID_API_KEY',
-    environments: ['production'],
-    kind: 'api-key',
-    purpose: 'SendGrid key the cms sends production email with',
-    rotation: {
-      manual:
-        'Create a new SendGrid API key, write it to Infisical, redeploy the cms, delete the old key'
-    },
-    expiry: { source: 'unknown' }
-  },
-  {
-    project: 'codeware',
-    path: '/apps/cms',
-    key: 'SENDGRID_FROM_ADDRESS',
-    environments: ['production'],
-    kind: 'setting',
-    purpose: 'From address of outgoing email'
-  },
-  {
-    project: 'codeware',
-    path: '/apps/cms',
-    key: 'SENDGRID_FROM_NAME',
-    environments: ['production'],
-    kind: 'setting',
-    purpose: 'From name of outgoing email'
-  },
-  {
-    project: 'codeware',
-    path: '/apps/cms',
     key: 'SENTRY_DSN',
     kind: 'dsn',
     purpose: 'Sentry DSN the app reports errors to',
@@ -671,36 +642,33 @@ export const CATALOG: readonly CatalogEntry[] = [
     project: 'codeware',
     path: '/apps/cms',
     key: 'SMTP_FROM_ADDRESS',
-    environments: ['preview'],
     kind: 'setting',
-    purpose: 'From address of outgoing preview email'
+    purpose: 'From address of outgoing email'
   },
   {
     project: 'codeware',
     path: '/apps/cms',
     key: 'SMTP_FROM_NAME',
-    environments: ['preview'],
     kind: 'setting',
-    purpose: 'From name of outgoing preview email'
+    purpose: 'From name of outgoing email'
   },
   {
     project: 'codeware',
     path: '/apps/cms',
     key: 'SMTP_HOST',
-    environments: ['preview'],
     kind: 'setting',
-    purpose: 'SMTP host for preview email'
+    purpose:
+      'SMTP relay the cms sends email through (Mailtrap in preview, Brevo in production)'
   },
   {
     project: 'codeware',
     path: '/apps/cms',
     key: 'SMTP_PASSWORD',
-    environments: ['preview'],
     kind: 'password',
-    purpose: 'SMTP password for preview email',
+    purpose: 'SMTP password, or the SMTP key of the relay',
     rotation: {
       manual:
-        'Reset the password at the SMTP provider and write it to Infisical'
+        'Create a new SMTP key or password at the provider, write it to Infisical, restart the cms apps, delete the old one'
     },
     expiry: { source: 'none' }
   },
@@ -708,17 +676,15 @@ export const CATALOG: readonly CatalogEntry[] = [
     project: 'codeware',
     path: '/apps/cms',
     key: 'SMTP_PORT',
-    environments: ['preview'],
     kind: 'setting',
-    purpose: 'SMTP port for preview email'
+    purpose: 'SMTP port, 465 for implicit TLS, otherwise STARTTLS'
   },
   {
     project: 'codeware',
     path: '/apps/cms',
     key: 'SMTP_USERNAME',
-    environments: ['preview'],
     kind: 'setting',
-    purpose: 'SMTP username for preview email'
+    purpose: 'SMTP username, the login the relay shows'
   },
   {
     project: 'codeware',
