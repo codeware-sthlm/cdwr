@@ -52,7 +52,7 @@ describe('queueRows', () => {
   it.each([
     ['needs', ['COD-3', 'COD-5', 'COD-4', 'COD-6', 'COD-50']],
     ['table', ['COD-2', 'COD-3', 'COD-1']],
-    ['prs', ['COD-3']],
+    ['prs', ['COD-3', 'COD-2']],
     ['handoffs', ['COD-5']],
     ['all', ['COD-1', 'COD-2', 'COD-3', 'COD-4']],
     ['ideas', ['COD-50', 'COD-51']],
@@ -197,8 +197,91 @@ describe('queueRows', () => {
         status: { label: 'queued', tone: 'muted' },
         pr: { number: 7, tone: 'neutral' },
         host: 'nuc'
-      })
+      }),
+      expect.objectContaining({ ticket: 'COD-2' })
     ]);
+  });
+
+  describe('Open PRs with parked tickets', () => {
+    const withParked = (parked: QueueView['parked']) => {
+      const s = desk();
+      const qv = s.data.runs?.qv;
+      if (s.data.runs && qv)
+        s.data.runs = { ...s.data.runs, qv: { ...qv, parked } };
+      const m = model(s, NOW);
+      return {
+        m,
+        rows: queueRows('prs', m, s.details, NOW, waitsOf(s)),
+        counts: queueCounts(m, waitsOf(s))
+      };
+    };
+
+    it('lists a parked working ticket after the review PRs, with its wait as status', () => {
+      const { rows } = withParked([
+        { ticket: 'COD-2', wait: 'ci', pr: 5 },
+        { ticket: 'COD-4', wait: 'copilot', pr: 6 }
+      ]);
+      expect(rows).toEqual([
+        expect.objectContaining({ ticket: 'COD-3' }),
+        expect.objectContaining({
+          ticket: 'COD-2',
+          status: { label: 'waits on CI', tone: 'info' },
+          pr: { number: 5, tone: 'neutral' },
+          kind: 'parked'
+        }),
+        expect.objectContaining({
+          ticket: 'COD-4',
+          status: { label: 'waits on Copilot review', tone: 'info' },
+          pr: { number: 6, tone: 'neutral' },
+          kind: 'parked'
+        })
+      ]);
+    });
+
+    it('reads a resolved park by its outcome, since the limit still counts it', () => {
+      const { rows } = withParked([
+        { ticket: 'COD-2', wait: 'ci', pr: 5, resolved: true },
+        {
+          ticket: 'COD-4',
+          wait: 'ci',
+          pr: 6,
+          resolved: true,
+          outcome: 'failure'
+        }
+      ]);
+      expect(rows.map((r) => r.status.label)).toEqual([
+        'queued',
+        'CI done, resumes next',
+        'CI failure, resumes next'
+      ]);
+    });
+
+    it('lists a park without a PR too, as the limit counts every parked working ticket', () => {
+      const { rows, counts } = withParked([{ ticket: 'COD-2', wait: 'ci' }]);
+      expect(rows.find((r) => r.ticket === 'COD-2')).toMatchObject({
+        status: { label: 'waits on CI' },
+        pr: null
+      });
+      expect(counts.prs).toBe(2);
+    });
+
+    it('keeps a review PR parked on CI a single review row', () => {
+      const { rows, counts } = withParked([
+        { ticket: 'COD-3', wait: 'ci', pr: 7 }
+      ]);
+      expect(ids(rows)).toEqual(['COD-3']);
+      expect(rows[0]?.kind).toBeUndefined();
+      expect(counts.prs).toBe(1);
+    });
+
+    it('has as many rows as the limit counts, for a review PR and a parked ticket', () => {
+      const { m, rows, counts } = withParked([
+        { ticket: 'COD-2', wait: 'ci', pr: 5 }
+      ]);
+      expect(m.limit?.used).toBe(2);
+      expect(rows).toHaveLength(2);
+      expect(counts.prs).toBe(2);
+    });
   });
 
   it('gives an open ticket its Linear status and its agent state', () => {
@@ -294,7 +377,7 @@ describe('queueCounts', () => {
     const s = desk();
     const counts = queueCounts(model(s, NOW), waitsOf(s));
     expect(counts).toMatchObject({
-      prs: 1,
+      prs: 2,
       handoffs: 1,
       all: 4,
       ideas: 1,
