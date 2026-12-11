@@ -25,6 +25,7 @@ import {
 } from '@codeware/shared/util/seed/site-definitions';
 import type { Payload, TypedLocale } from 'payload';
 
+import { type ContentDrift, contentDrift } from './content-drift';
 import { defaultSiteSettings } from './default-site-settings';
 import { type ExtraDocument, findExtraDocuments } from './find-extra-documents';
 import { ensureCategory } from './local-api/ensure-category';
@@ -77,6 +78,12 @@ export type ApplyOutcome = {
     stated: SeoMeta;
     current?: SeoMeta;
   };
+  /**
+   * The content of a page or post that already existed, when it is not what
+   * the definition would write. Never set on a created or updated document,
+   * which holds the definition's content by the end of the run.
+   */
+  content?: ContentDrift;
 };
 
 /** The SEO fields a report can say something about; the image by filename. */
@@ -356,7 +363,8 @@ export async function applySiteDefinition(
     identifier: string,
     result: { id: number } | number,
     meta?: ApplyOutcome['meta'],
-    action?: ApplyOutcome['action']
+    action?: ApplyOutcome['action'],
+    content?: ApplyOutcome['content']
   ) => {
     outcomes.push({
       collection,
@@ -364,7 +372,8 @@ export async function applySiteDefinition(
       // Every ensure helper returns the document when it created one, and a
       // bare id when it found one already there
       action: action ?? (typeof result === 'number' ? 'existed' : 'created'),
-      ...(meta ? { meta } : {})
+      ...(meta ? { meta } : {}),
+      ...(content ? { content } : {})
     });
     return idOf(result);
   };
@@ -430,6 +439,28 @@ export async function applySiteDefinition(
         ...(heldImage ? { image: `media #${heldImage}` } : {})
       }
     };
+  };
+
+  /**
+   * What a report says about the content of a document that already existed:
+   * the fields the definition would have written, where they differ. A created
+   * document has just been given them, so it is never compared.
+   */
+  const contentOutcome = async (
+    collection: 'pages' | 'posts',
+    result: { id: number } | number,
+    stated: Record<string, unknown>
+  ): Promise<ApplyOutcome['content']> => {
+    if (typeof result !== 'number') return undefined;
+
+    const doc = await payload.findByID({
+      collection,
+      id: result,
+      depth: 0,
+      locale: ctx.locale,
+      req: { transactionID: ctx.transactionID }
+    });
+    return contentDrift(stated, doc as unknown as Record<string, unknown>);
   };
 
   const transactionID = await payload.db.beginTransaction();
@@ -854,12 +885,25 @@ export async function applySiteDefinition(
           'pages',
           page.slug,
           ensured,
-          await metaOutcome('pages', ensured, page.meta)
+          await metaOutcome('pages', ensured, page.meta),
+          undefined,
+          await contentOutcome('pages', ensured, {
+            header: content.header,
+            layout: content.layout,
+            name: content.name
+          })
         )
       );
     }
 
     for (const post of definition.posts ?? []) {
+      // Markdown, like a page's body. The cast that used to stand here put
+      // the raw string where Payload expects Lexical
+      const body = (await convertMarkdownToLexical(
+        payload.config,
+        post.content
+      )) as unknown as Post['content'];
+
       const ensured = await ensurePost(
         payload,
         {
@@ -879,12 +923,7 @@ export async function applySiteDefinition(
             }
             return [id];
           }),
-          // Markdown, like a page's body. The cast that used to stand
-          // here put the raw string where Payload expects Lexical
-          content: (await convertMarkdownToLexical(
-            payload.config,
-            post.content
-          )) as unknown as Post['content'],
+          content: body,
           // A stated date keeps the listing order stable between applies
           createdAt: post.createdAt ?? new Date().toISOString(),
           heroImage: post.heroImage
@@ -905,7 +944,12 @@ export async function applySiteDefinition(
           'posts',
           post.slug,
           ensured,
-          await metaOutcome('posts', ensured, post.meta)
+          await metaOutcome('posts', ensured, post.meta),
+          undefined,
+          await contentOutcome('posts', ensured, {
+            content: body,
+            title: post.title
+          })
         )
       );
     }
