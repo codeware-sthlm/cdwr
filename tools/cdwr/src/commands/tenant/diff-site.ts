@@ -13,7 +13,12 @@ import {
 import { symbols, theme } from '../../ui/theme';
 
 import { applyInPayload } from './apply-site';
-import { type ApplyReport, extraMeaning, metaLines } from './apply-site.logic';
+import {
+  type ApplyReport,
+  contentLines,
+  extraMeaning,
+  metaLines
+} from './apply-site.logic';
 
 /**
  * How a tenant's site stands against a definition.
@@ -23,9 +28,11 @@ import { type ApplyReport, extraMeaning, metaLines } from './apply-site.logic';
  * This is the read-only half — it writes nothing and offers nothing, it just
  * says what the two have to say about each other.
  *
- * Field-level drift is mostly not detected. A page that exists reads as present
- * however far its contents have wandered, so this answers "is it there", not
- * "is it the same" — SEO meta being the one field it compares.
+ * Field-level drift is detected for pages and posts: their SEO meta, a page's
+ * header, name and layout blocks, and a post's title and body. Rich text is
+ * compared by its words, so an admin save that only reformats is no drift.
+ * Everything else — reusable content, forms, tours, site settings, a post's
+ * hero image — answers "is it there", not "is it the same".
  */
 export default defineCommand<
   {
@@ -102,6 +109,17 @@ export default defineCommand<
         identifier,
         text
       ]),
+      // An apply leaves a document that exists as it is, so content that
+      // differs stays different until a fresh apply recreates it — which it
+      // does only for what this definition created
+      ...contentLines(report.outcomes).map(
+        ({ collection, identifier, text }) => [
+          theme.warn('content'),
+          collection,
+          identifier,
+          text
+        ]
+      ),
       ...extra.map((document) => [
         theme.muted('extra'),
         document.collection,
@@ -140,8 +158,10 @@ export default defineCommand<
       `${symbols.info} Nothing here is deleted by an apply — it only creates what is missing.`
     );
 
+    const differing = report.outcomes.filter(({ content }) => content);
+
     return {
-      summary: `${missing.length} missing, ${extra.length} extra, ${present.length} in both`,
+      summary: `${missing.length} missing, ${extra.length} extra, ${present.length} in both${differing.length ? ` (${differing.length} with other content)` : ''}`,
       json: report
     };
   }

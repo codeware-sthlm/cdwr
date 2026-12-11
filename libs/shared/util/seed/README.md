@@ -183,8 +183,9 @@ drift    collection  document           meaning
 missing  pages       blocks             named by the definition, not in the tenant
 extra    pages       old-landing        created by this definition, since dropped from it
 extra    pages       christmas-offer    no apply recorded — written in the admin, or older than the record
+content  pages       privacy            block 2 (content) differs: "…mail through Brevo, which stores…"
 
-1 missing, 2 extra, 4 in both
+1 missing, 2 extra, 4 in both (1 with other content)
 ```
 
 `extra` is a statement, not a proposal — `diff-site` deletes nothing. What it
@@ -201,11 +202,22 @@ safe answer.
 
 The same list rides along in the apply report as `extra`, so a plan shows it too.
 
-**Field-level drift is not detected,** SEO meta (`meta` on a page or post) apart: `diff-site` lists a `meta` row when a missing page will get meta or an existing one holds other. A page that exists counts as present
-however far its contents have wandered, so this answers "is it there", not "is
-it the same". Nor does it look at navigation or site settings, which are one
-document per tenant. Transcribing a site into a definition therefore needs the
-fields read by hand — a clean diff is necessary, not sufficient.
+**Field-level drift is detected for pages and posts.** `diff-site` lists a
+`meta` row when a missing page will get SEO meta or an existing one holds
+other, and a `content` row for each part of an existing page or post that is not
+what the definition would write: a page's `header`, `name` and layout blocks, a
+post's `title` and body. Blocks are compared by position, and only the fields
+the definition states, so what Payload fills in (block ids, defaults) never
+counts. Rich text is compared by its paragraphs' kind and words, so an admin
+save that only reformats is no drift; the excerpt is the first stated text the
+tenant lacks. An apply leaves such a page as it is. `--fresh` recreates it, and
+drops any admin edits along with the drift, but only when this definition
+created it: a page written in the admin is kept as it is even then.
+
+Everything else answers "is it there", not "is it the same": reusable content,
+forms, tours, a post's hero image, and navigation and site settings, which are
+one document per tenant. Transcribing a site into a definition therefore needs
+those read by hand — a clean diff is necessary, not sufficient.
 
 ## Three things it will not do
 
