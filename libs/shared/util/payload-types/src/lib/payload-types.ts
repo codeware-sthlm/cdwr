@@ -626,7 +626,7 @@ export interface Tenant {
   statsTeamId?: string | null;
   mailSender?: {
     /**
-     * Default sends from the platform's sender noreply@cdwr.io. Own domain sends from the workspace's own domain, which must be authenticated in Brevo first (run `cdwr tenant mail`).
+     * Default sends from the sender the app is configured with. Own domain sends from the workspace's own domain, which must be authenticated in Brevo first (run `cdwr tenant mail`).
      */
     kind?: ('default' | 'own') | null;
     /**
