@@ -22,6 +22,12 @@ export const hasStatsIds = (tenant: TraceFields) =>
  * decides. Only this app's own environment is read; outside production and
  * preview there is nothing to provision. Throws when Infisical can't be read:
  * a guess either way could delete a deployed workspace or keep a dead one.
+ *
+ * The folder is looked up by name in the `/tenants` listing, as
+ * `inspectInfisicalFolder` does: listing a path that doesn't exist answers
+ * with an empty list rather than a 404, so a list call that succeeds says
+ * nothing about whether the folder is there. A 404, should `/tenants` itself
+ * be missing, still reads as no folder.
  */
 export async function hasProvisioningTraces(
   tenant: TraceFields
@@ -39,12 +45,12 @@ export async function hasProvisioningTraces(
   const { client, projectId } = await createClient({});
 
   try {
-    await client.folders().listFolders({
+    const folders = await client.folders().listFolders({
       environment: DEPLOY_ENV,
       projectId,
-      path: `/tenants/${tenant.deployment}`
+      path: '/tenants'
     });
-    return true;
+    return folders.some((folder) => folder.name === tenant.deployment);
   } catch (error) {
     if (isNotFound(error)) {
       return false;

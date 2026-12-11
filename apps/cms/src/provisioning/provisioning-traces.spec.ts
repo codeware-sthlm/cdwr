@@ -84,19 +84,30 @@ describe('hasProvisioningTraces', () => {
     'is true when the folder exists in %s',
     async (environment) => {
       deployEnv(environment);
+      listFolders.mockResolvedValue([{ name: 'moon' }, { name: 'acme' }]);
 
       expect(await hasProvisioningTraces({ deployment: 'acme' })).toBe(true);
       expect(listFolders).toHaveBeenCalledWith(
         expect.objectContaining({
           environment,
           projectId: 'project',
-          path: '/tenants/acme'
+          path: '/tenants'
         })
       );
     }
   );
 
-  it('is false when the folder is not found', async () => {
+  it('is false when the listing is empty', async () => {
+    expect(await hasProvisioningTraces({ deployment: 'acme' })).toBe(false);
+  });
+
+  it('is false when the listing names other folders only', async () => {
+    listFolders.mockResolvedValue([{ name: 'moon' }, { name: 'acme-old' }]);
+
+    expect(await hasProvisioningTraces({ deployment: 'acme' })).toBe(false);
+  });
+
+  it('is false when /tenants is not found', async () => {
     listFolders.mockRejectedValue(failure(404));
 
     expect(await hasProvisioningTraces({ deployment: 'acme' })).toBe(false);
