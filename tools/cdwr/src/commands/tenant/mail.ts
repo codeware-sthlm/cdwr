@@ -166,7 +166,17 @@ export default defineCommand<
       steps: [
         `Set the mail sender of '${report.tenant.slug}' to ${describeSender(wanted)}`
       ],
-      notes: [`Now: ${describeSender(report.current)}`],
+      // The write takes effect on the next mail, and the relay refuses an
+      // unauthenticated domain, so Brevo comes first
+      notes: [
+        `Now: ${describeSender(report.current)}`,
+        ...(wanted.kind === 'own'
+          ? [
+              'Do this in Brevo before applying, or the relay refuses the workspace mail:',
+              ...brevoSteps(wanted).map((step) => `  ${step}`)
+            ]
+          : [])
+      ],
       target: { environment, name: tenant },
       nothing:
         report.outcome === 'unchanged'

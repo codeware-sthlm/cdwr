@@ -17,7 +17,8 @@ export interface MailSenderReport {
   outcome: 'set' | 'unchanged' | 'dry-run';
 }
 
-const emailPattern = /^[^\s@]+@[^\s@]+$/;
+// No brackets, quotes or separators: the address goes into a `From` header as is
+const emailPattern = /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+$/;
 const domainPattern =
   /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
