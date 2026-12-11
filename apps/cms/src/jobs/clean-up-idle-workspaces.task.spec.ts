@@ -142,7 +142,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 0,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'sent'
     });
     expect(send).toHaveBeenCalledWith(
       payload,
@@ -181,7 +182,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 1,
       reported: 0,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'sent'
     });
     expect(remove).toHaveBeenCalledWith(
       expect.objectContaining({ collection: 'tenants', id: 1 })
@@ -252,7 +254,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 0,
       unwarned: 1,
-      failed: 0
+      failed: 0,
+      summary: 'sent'
     });
     expect(update).not.toHaveBeenCalled();
     expect(renderSummary).toHaveBeenCalledWith(
@@ -273,7 +276,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 1,
       reported: 0,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'sent'
     });
     expect(remove).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -318,7 +322,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 0,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'none'
     });
     expect(remove).not.toHaveBeenCalled();
     expect(commitTransaction).toHaveBeenCalledTimes(1);
@@ -364,7 +369,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 1,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'sent'
     });
     expect(remove).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
@@ -388,7 +394,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 1,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'sent'
     });
     expect(remove).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledTimes(1);
@@ -430,7 +437,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 0,
       unwarned: 0,
-      failed: 1
+      failed: 1,
+      summary: 'sent'
     });
     expect(update).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
@@ -463,7 +471,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 0,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'none'
     });
     expect(update).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -480,7 +489,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 0,
       reported: 0,
       unwarned: 0,
-      failed: 0
+      failed: 0,
+      summary: 'none'
     });
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -497,6 +507,65 @@ describe('sweepIdleWorkspaces', () => {
     await sweepIdleWorkspaces(payload, NOW);
 
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('records a summary mail that fails to send', async () => {
+    tenants = [tenant(1, { createdAt: ago(40), idleWarnedAt: ago(10) })];
+    users = [admin(10, [1])];
+    send.mockImplementation(
+      async (_payload, { to }) => to !== 'owner@example.com'
+    );
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toEqual({
+      warned: 0,
+      deleted: 1,
+      reported: 0,
+      unwarned: 0,
+      failed: 0,
+      summary: 'failed'
+    });
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Summary mail failed (mail not sent)')
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('deleted 1 [Workspace 1]')
+    );
+    expect(remove).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'tenants', id: 1 })
+    );
+  });
+
+  it('records a summary that throws without failing the job', async () => {
+    tenants = [tenant(1, { createdAt: ago(40), idleWarnedAt: ago(10) })];
+    users = [admin(10, [1])];
+    renderSummary.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toMatchObject({ deleted: 1, summary: 'failed' });
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Summary mail failed (Error: boom)')
+    );
+  });
+
+  it('sends no summary without a signup address', async () => {
+    settings = { ...settings, signupNotifyEmail: undefined };
+    tenants = [tenant(1, { createdAt: ago(40), idleWarnedAt: ago(10) })];
+    users = [admin(10, [1])];
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toMatchObject({ deleted: 1, summary: 'none' });
+    expect(send).not.toHaveBeenCalledWith(
+      payload,
+      expect.objectContaining({ to: 'owner@example.com' })
+    );
   });
 
   it('is skipped by the task outside host mode', async () => {
@@ -531,7 +600,8 @@ describe('sweepIdleWorkspaces', () => {
       deleted: 1,
       reported: 0,
       unwarned: 0,
-      failed: 1
+      failed: 1,
+      summary: 'sent'
     });
     expect(logger.error).toHaveBeenCalledTimes(1);
   });
