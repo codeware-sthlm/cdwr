@@ -4,7 +4,7 @@ import { type EmailBrand, renderEmailLayout } from '../layout';
 
 export type StatsAccountMailInput = {
   locale: SupportedLocale;
-  /** Whose statistics these are, named in the body and shown as the header */
+  /** Whose statistics these are, named in the body and shown as the header when it has a name */
   brand: EmailBrand;
   /** Absolute link to Umami's login page */
   loginUrl: string;
@@ -31,7 +31,9 @@ export function renderStatsAccountMail(input: StatsAccountMailInput): {
   const { html, text } = renderEmailLayout({
     title: subject,
     paragraphs: [
-      t(locale, 'statsAccountEmail.body', { brand: brand.name }),
+      brand.name
+        ? t(locale, 'statsAccountEmail.body', { brand: brand.name })
+        : t(locale, 'statsAccountEmail.bodyUnnamed'),
       t(locale, 'statsAccountEmail.changePassword')
     ],
     brand,

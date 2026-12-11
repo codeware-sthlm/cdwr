@@ -14,11 +14,16 @@ import type {
 
 import { type EmailBrand, NEUTRAL_ACCENT } from './templates/layout';
 
-/** The platform's own sender, for mail that belongs to no tenant */
-export const PLATFORM_EMAIL_BRAND = {
-  name: 'Codeware CMS',
-  accent: NEUTRAL_ACCENT
-} satisfies EmailBrand;
+/**
+ * The platform's own sender, for mail that belongs to no tenant.
+ *
+ * The name comes from Platform Settings; a mail without one is sent unnamed.
+ */
+export function platformEmailBrand(
+  name: string | null | undefined
+): EmailBrand {
+  return name ? { name, accent: NEUTRAL_ACCENT } : { accent: NEUTRAL_ACCENT };
+}
 
 const WHITE = parseColor('#ffffff');
 
@@ -97,7 +102,8 @@ export function emailBrandFromSettings(
   options: {
     /** The tenant's own app; omit where `/site-icon.png` is not the tenant's (the host) */
     serverURL?: string;
-    fallbackName: string;
+    /** Used when the site has no app name; the mail is unnamed without either */
+    fallbackName?: string | null;
     /** Pass `BUILT_IN_TOKENS`; a util lib cannot import the theme lib itself */
     builtInTokens: BuiltInThemes;
   }
@@ -105,7 +111,7 @@ export function emailBrandFromSettings(
   const { general } = settings;
 
   return {
-    name: general.appName || options.fallbackName,
+    name: general.appName || options.fallbackName || undefined,
     logoUrl: siteIconUrl(settings, options.serverURL),
     accent: themeAccent(general, options.builtInTokens) ?? NEUTRAL_ACCENT
   };

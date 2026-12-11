@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PLATFORM_EMAIL_BRAND } from '../../email-brand';
+import { platformEmailBrand } from '../../email-brand';
 
 import { renderIdleWorkspaceWarningMail } from './idle-workspace-warning';
 
@@ -8,7 +8,7 @@ const base = {
   locale: 'en' as const,
   workspaceName: 'Titan Tours',
   deleteOn: new Date('2026-11-01T03:00:00.000Z'),
-  brand: PLATFORM_EMAIL_BRAND,
+  brand: platformEmailBrand('Acme Platform'),
   adminUrl: 'https://cms.example.com/admin'
 };
 

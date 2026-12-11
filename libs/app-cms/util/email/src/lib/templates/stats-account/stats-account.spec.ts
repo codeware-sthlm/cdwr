@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PLATFORM_EMAIL_BRAND } from '../../email-brand';
+import { platformEmailBrand } from '../../email-brand';
 
 import { renderStatsAccountMail } from './stats-account';
 
@@ -63,9 +63,28 @@ describe('renderStatsAccountMail', () => {
   it('takes the platform brand too', () => {
     const mail = renderStatsAccountMail({
       ...base,
-      brand: PLATFORM_EMAIL_BRAND
+      brand: platformEmailBrand('Acme Platform')
     });
 
-    expect(mail.text).toContain('statistics for Codeware CMS');
+    expect(mail.text).toContain('statistics for Acme Platform');
+  });
+
+  it('renders the unnamed body when the brand has no name', () => {
+    for (const locale of ['en', 'sv'] as const) {
+      const mail = renderStatsAccountMail({
+        ...base,
+        locale,
+        brand: platformEmailBrand(null)
+      });
+
+      expect(mail.text).toContain(
+        locale === 'en'
+          ? 'Here is your login to the website statistics.'
+          : 'Här är din inloggning till webbplatsstatistiken.'
+      );
+      expect(mail.text).not.toContain('Titan Tours');
+      expect(mail.text).not.toContain('undefined');
+      expect(mail.html).not.toContain('undefined');
+    }
   });
 });

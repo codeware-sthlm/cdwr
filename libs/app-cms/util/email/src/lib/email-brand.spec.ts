@@ -4,7 +4,7 @@ import type {
 } from '@codeware/shared/util/payload-types';
 import { describe, expect, it } from 'vitest';
 
-import { PLATFORM_EMAIL_BRAND, emailBrandFromSettings } from './email-brand';
+import { emailBrandFromSettings, platformEmailBrand } from './email-brand';
 import { NEUTRAL_ACCENT } from './templates/layout';
 
 const options = {
@@ -149,13 +149,39 @@ describe('emailBrandFromSettings', () => {
       emailBrandFromSettings(settings({ appName: '' }), options).name
     ).toBe('Fallback');
   });
+
+  it('has no name without an app name or a fallback', () => {
+    const noFallback = {
+      serverURL: options.serverURL,
+      builtInTokens: options.builtInTokens
+    };
+
+    expect(
+      emailBrandFromSettings(settings({ appName: '' }), noFallback).name
+    ).toBeUndefined();
+    expect(
+      emailBrandFromSettings(settings({ appName: '' }), {
+        ...options,
+        fallbackName: null
+      }).name
+    ).toBeUndefined();
+  });
 });
 
-describe('PLATFORM_EMAIL_BRAND', () => {
-  it('is the neutral platform sender', () => {
-    expect(PLATFORM_EMAIL_BRAND).toEqual({
-      name: 'Codeware CMS',
+describe('platformEmailBrand', () => {
+  it('is the neutral platform sender, named from settings', () => {
+    expect(platformEmailBrand('Acme Platform')).toEqual({
+      name: 'Acme Platform',
       accent: NEUTRAL_ACCENT
     });
+  });
+
+  it('has no name when there is none', () => {
+    for (const name of [null, undefined, '']) {
+      const brand = platformEmailBrand(name);
+
+      expect(brand.name).toBeUndefined();
+      expect(brand.accent).toBe(NEUTRAL_ACCENT);
+    }
   });
 });

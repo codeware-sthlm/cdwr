@@ -1,7 +1,7 @@
 import type { SupportedLocale } from '@codeware/shared/util/i18n';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { PLATFORM_EMAIL_BRAND } from '../../email-brand';
+import { platformEmailBrand } from '../../email-brand';
 
 import { renderForgotPasswordMail } from './forgot-password';
 
@@ -64,12 +64,25 @@ export const Branded: Story = {
 };
 
 export const Platform: Story = {
-  name: 'Platform brand, no name',
+  name: 'Platform brand',
   render: ({ locale }) => (
     <MailPreview
       mail={renderForgotPasswordMail({
         locale,
-        brand: PLATFORM_EMAIL_BRAND,
+        brand: platformEmailBrand('Acme Platform'),
+        resetUrl
+      })}
+    />
+  )
+};
+
+export const WithoutName: Story = {
+  name: 'Without a name',
+  render: ({ locale }) => (
+    <MailPreview
+      mail={renderForgotPasswordMail({
+        locale,
+        brand: platformEmailBrand(null),
         resetUrl
       })}
     />

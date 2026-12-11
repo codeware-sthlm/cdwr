@@ -4,7 +4,7 @@ import { type EmailBrand, renderEmailLayout } from '../layout';
 
 export type ForgotPasswordMailInput = {
   locale: SupportedLocale;
-  /** Who the mail is from, named in the body and shown as the header */
+  /** Who the mail is from, named in the body and shown as the header when it has a name */
   brand: EmailBrand;
   /** Absolute link where the new password is chosen */
   resetUrl: string;
@@ -33,7 +33,9 @@ export function renderForgotPasswordMail(input: ForgotPasswordMailInput): {
       name
         ? t(locale, 'forgotPasswordEmail.greetingNamed', { name })
         : t(locale, 'forgotPasswordEmail.greeting'),
-      t(locale, 'forgotPasswordEmail.body', { brand: brand.name }),
+      brand.name
+        ? t(locale, 'forgotPasswordEmail.body', { brand: brand.name })
+        : t(locale, 'forgotPasswordEmail.bodyUnnamed'),
       t(locale, 'forgotPasswordEmail.ignore')
     ],
     brand,

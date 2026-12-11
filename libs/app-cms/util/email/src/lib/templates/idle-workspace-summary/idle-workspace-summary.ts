@@ -74,7 +74,7 @@ export function renderIdleWorkspaceSummaryMail(
       ])
     ],
     cta: { label: t(locale, 'idleWorkspaceSummary.button'), url: adminUrl },
-    from: brand?.name ?? 'Codeware CMS',
+    from: brand?.name,
     brand
   });
 

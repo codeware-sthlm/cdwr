@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { PLATFORM_EMAIL_BRAND } from '../../email-brand';
+import { platformEmailBrand } from '../../email-brand';
 
 import { renderAccountExistsMail } from './account-exists';
 
 const base = {
   locale: 'en' as const,
-  brand: PLATFORM_EMAIL_BRAND,
+  brand: platformEmailBrand('Acme Platform'),
   loginUrl: 'https://cms.example.com/admin/login',
   resetUrl: 'https://cms.example.com/admin/forgot'
 };

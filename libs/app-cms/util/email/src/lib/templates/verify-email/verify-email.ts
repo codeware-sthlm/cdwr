@@ -4,7 +4,7 @@ import { type EmailBrand, renderEmailLayout } from '../layout';
 
 export type VerifyEmailMailInput = {
   locale: SupportedLocale;
-  /** Who the mail is from, named in the body and shown as the header */
+  /** Who the mail is from, named in the body and shown as the header when it has a name */
   brand: EmailBrand;
   /** Absolute link that confirms the address */
   verifyUrl: string;
@@ -33,7 +33,9 @@ export function renderVerifyEmailMail(input: VerifyEmailMailInput): {
       name
         ? t(locale, 'verifyEmail.greetingNamed', { name })
         : t(locale, 'verifyEmail.greeting'),
-      t(locale, 'verifyEmail.body', { brand: brand.name }),
+      brand.name
+        ? t(locale, 'verifyEmail.body', { brand: brand.name })
+        : t(locale, 'verifyEmail.bodyUnnamed'),
       t(locale, 'verifyEmail.afterConfirm'),
       t(locale, 'verifyEmail.ignore')
     ],
