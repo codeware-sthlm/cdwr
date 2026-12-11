@@ -152,11 +152,12 @@ export const platform = {
     {
       name: 'Ripa & Paddel',
       // A showcase tenant: stated here by hand because this lib cannot import
-      // the cms showcase registry, whose `tours` entry fills its site
-      slug: 'tours',
-      // Not the key the seeded `resor` had: a database seeded before the
-      // rename still holds that tenant, and two tenants must not share a key
-      apiKey: '7d3f9a21-5c4e-4b8a-a6f2-9e1b0c8d4f57',
+      // the cms showcase registry, whose `showcase-tours` entry fills its site
+      slug: 'showcase-tours',
+      // Not a key an earlier slug had (`resor`, `tours`): a database seeded
+      // before a rename still holds that tenant, and two tenants must not
+      // share a key. The same goes for the other three showcases
+      apiKey: '3b7e5a92-8c14-4d6f-9a21-c5e0f7b3d846',
       description:
         'A small travel company with tours, signups and a waiting list',
       locale: 'en',
@@ -164,9 +165,9 @@ export const platform = {
     },
     {
       name: 'Salon',
-      // A showcase tenant, stated by hand like `tours`
-      slug: 'salon',
-      apiKey: '9d3a6f21-5c4e-4b8a-a7f0-3e1b2c8d4f65',
+      // A showcase tenant, stated by hand like `showcase-tours`
+      slug: 'showcase-salon',
+      apiKey: 'a4c81e57-2f9b-4630-b8d5-71e3c0a6f924',
       description:
         'A local service company with services, news and a contact form',
       locale: 'en',
@@ -174,18 +175,18 @@ export const platform = {
     },
     {
       name: 'The Long Way',
-      // A showcase tenant, stated by hand like `tours`
-      slug: 'blog',
-      apiKey: '6e2b9c40-1d7a-4f53-8a96-b0c4e5d7f318',
+      // A showcase tenant, stated by hand like `showcase-tours`
+      slug: 'showcase-blog',
+      apiKey: 'd2f6083b-94a1-4e7c-a35b-8e0c1f7d6b29',
       description: 'A writer with posts and categories',
       locale: 'en',
       supportedLocales: ['en']
     },
     {
       name: 'Samfälligheten',
-      // A showcase tenant, stated by hand like `tours`
-      slug: 'samfalligheten',
-      apiKey: '6e8b2c47-1d93-4a5f-8c06-b7f4e2a19d38',
+      // A showcase tenant, stated by hand like `showcase-tours`
+      slug: 'showcase-samfalligheten',
+      apiKey: '5e9a3c71-b06d-4f28-8c4e-2a7d1b9f0e63',
       description:
         "A property owners' association with notices and a members' area",
       locale: 'sv',
@@ -283,7 +284,7 @@ export const platform = {
       email: 'agnes@local.dev',
       role: 'user',
       locale: 'sv',
-      tenants: [{ lookupSlug: 'samfalligheten', role: 'reader' }]
+      tenants: [{ lookupSlug: 'showcase-samfalligheten', role: 'reader' }]
     },
     {
       name: 'Phobos Moon',

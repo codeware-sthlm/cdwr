@@ -48,10 +48,10 @@ describe('the platform definition', () => {
       'cdwr-io',
       'codeware',
       'ks-vininfo',
-      'tours',
-      'salon',
-      'blog',
-      'samfalligheten',
+      'showcase-tours',
+      'showcase-salon',
+      'showcase-blog',
+      'showcase-samfalligheten',
       'moon',
       'star'
     ]);

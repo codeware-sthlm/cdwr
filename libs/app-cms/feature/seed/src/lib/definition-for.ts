@@ -36,20 +36,20 @@ export const SITE_BY_TENANT: Record<PlatformTenantSlug, SiteDefinition> = {
   codeware: codewareSe,
   'ks-vininfo': ksVininfo,
   // A getter, like its registry entry: departures relative to each seed
-  get tours() {
-    return showcaseDefinition('tours');
+  get 'showcase-tours'() {
+    return showcaseDefinition('showcase-tours');
   },
   // A getter, like its registry entry: post dates relative to each seed
-  get salon() {
-    return showcaseDefinition('salon');
+  get 'showcase-salon'() {
+    return showcaseDefinition('showcase-salon');
   },
   // A getter too: the blog's posts are dated relative to each seed
-  get blog() {
-    return showcaseDefinition('blog');
+  get 'showcase-blog'() {
+    return showcaseDefinition('showcase-blog');
   },
   // A getter, like its registry entry: post dates relative to each seed
-  get samfalligheten() {
-    return showcaseDefinition('samfalligheten');
+  get 'showcase-samfalligheten'() {
+    return showcaseDefinition('showcase-samfalligheten');
   },
   moon,
   star

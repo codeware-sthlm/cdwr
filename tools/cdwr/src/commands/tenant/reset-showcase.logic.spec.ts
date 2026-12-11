@@ -12,7 +12,7 @@ import {
 type Reset = Extract<ResetReport, { status: 'reset' }>;
 
 const reset = (overrides: Partial<Reset> = {}): Reset => ({
-  slug: 'resor',
+  slug: 'showcase-tours',
   status: 'reset',
   dryRun: true,
   visitorRemoved: [],
@@ -25,11 +25,11 @@ const reset = (overrides: Partial<Reset> = {}): Reset => ({
 describe('parseResetReport', () => {
   it('reads the report off the script output', () => {
     const stdout = [
-      '[RESET] resor: reset',
+      '[RESET] showcase-tours: reset',
       `RESET_REPORT=${JSON.stringify(reset())}`
     ].join('\n');
 
-    expect(parseResetReport(stdout).slug).toBe('resor');
+    expect(parseResetReport(stdout).slug).toBe('showcase-tours');
   });
 
   it('says so when the script reported nothing', () => {
@@ -39,9 +39,9 @@ describe('parseResetReport', () => {
   });
 
   it('says so when the report is not the shape expected', () => {
-    expect(() => parseResetReport('RESET_REPORT={"slug":"resor"}')).toThrow(
-      /unreadable/
-    );
+    expect(() =>
+      parseResetReport('RESET_REPORT={"slug":"showcase-tours"}')
+    ).toThrow(/unreadable/);
   });
 });
 
@@ -108,7 +108,7 @@ describe('planNotes', () => {
 describe('resultSummary', () => {
   it('says nothing was written for a dry run', () => {
     expect(resultSummary(reset()).summary).toBe(
-      "Nothing was written to 'resor'"
+      "Nothing was written to 'showcase-tours'"
     );
   });
 
@@ -120,6 +120,8 @@ describe('resultSummary', () => {
       })
     );
 
-    expect(summary).toBe("Reset 'resor': 1 removed that a visitor left");
+    expect(summary).toBe(
+      "Reset 'showcase-tours': 1 removed that a visitor left"
+    );
   });
 });

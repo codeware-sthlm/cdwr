@@ -128,7 +128,7 @@ vi.mock('@codeware/app-cms/util/content-templates', () => ({
 // content templates cannot serve
 vi.mock('./showcases', () => ({
   showcaseFor: (slug: string) =>
-    slug === 'resor'
+    slug === 'showcase-tours'
       ? { slug, definition: { name: 'resor-site' }, tourCapacity: 4 }
       : undefined
 }));
@@ -953,7 +953,12 @@ describe('applySiteDefinition', () => {
     const reset = (
       definition: SiteDefinition = showcaseDefinition(),
       options: Partial<Parameters<typeof applySiteDefinition>[2]> = {}
-    ) => apply(definition, { tenantSlug: 'resor', reset: true, ...options });
+    ) =>
+      apply(definition, {
+        tenantSlug: 'showcase-tours',
+        reset: true,
+        ...options
+      });
 
     beforeEach(() => {
       world.found['tenants'] = [{ id: 1, showcase: true }];
@@ -989,7 +994,7 @@ describe('applySiteDefinition', () => {
 
         await refused(
           showcaseDefinition(),
-          'resor',
+          'showcase-tours',
           'not flagged as a showcase'
         );
       });
@@ -997,7 +1002,7 @@ describe('applySiteDefinition', () => {
       it('refuses a definition that is not the registry one', async () => {
         await refused(
           showcaseDefinition({ name: 'something-else' }),
-          'resor',
+          'showcase-tours',
           "not the registry's definition"
         );
       });
@@ -1005,7 +1010,7 @@ describe('applySiteDefinition', () => {
       it('refuses a definition that names no landing page', async () => {
         await refused(
           definitionWith({ name: 'resor-site' }),
-          'resor',
+          'showcase-tours',
           'names no landing page'
         );
       });
@@ -1049,7 +1054,7 @@ describe('applySiteDefinition', () => {
       });
 
       it('gives them the capacity on an apply without a reset', async () => {
-        await apply(withTour(), { tenantSlug: 'resor' });
+        await apply(withTour(), { tenantSlug: 'showcase-tours' });
 
         expect(dataOf(mocks.ensureTour)).toMatchObject({ maxCustomers: 4 });
       });
@@ -1067,14 +1072,19 @@ describe('applySiteDefinition', () => {
       });
 
       it('leaves capacity out for another definition', async () => {
-        await apply(withTour('something-else'), { tenantSlug: 'resor' });
+        await apply(withTour('something-else'), {
+          tenantSlug: 'showcase-tours'
+        });
 
         expect(dataOf(mocks.ensureTour)).not.toHaveProperty('maxCustomers');
       });
     });
 
     it('still removes through the fresh removal without a reset', async () => {
-      await apply(showcaseDefinition(), { tenantSlug: 'resor', fresh: true });
+      await apply(showcaseDefinition(), {
+        tenantSlug: 'showcase-tours',
+        fresh: true
+      });
 
       expect(mocks.removeRecreatedDocuments).toHaveBeenCalledTimes(1);
     });
@@ -1251,7 +1261,9 @@ describe('applySiteDefinition', () => {
     it('reports no reset and no visitor removals without the option', async () => {
       world.found['tours'] = [{ id: 13, slug: 'fjord' }];
 
-      const report = await apply(showcaseDefinition(), { tenantSlug: 'resor' });
+      const report = await apply(showcaseDefinition(), {
+        tenantSlug: 'showcase-tours'
+      });
 
       expect(report.reset).toBe(false);
       expect(report.visitorRemoved).toEqual([]);
@@ -1260,12 +1272,12 @@ describe('applySiteDefinition', () => {
   });
 
   describe('showcase flag', () => {
-    const registered = showcaseFor('resor');
+    const registered = showcaseFor('showcase-tours');
 
     it('sets the flag on a showcase, before the transaction ends', async () => {
       const report = await apply(
         definitionWith({ name: registered?.definition.name }),
-        { tenantSlug: 'resor', dryRun: false }
+        { tenantSlug: 'showcase-tours', dryRun: false }
       );
 
       expect(report.showcase).toEqual({ change: 'set', warnings: [] });
@@ -1278,7 +1290,7 @@ describe('applySiteDefinition', () => {
     it('rolls the flag back with a dry run', async () => {
       const report = await apply(
         definitionWith({ name: registered?.definition.name }),
-        { tenantSlug: 'resor' }
+        { tenantSlug: 'showcase-tours' }
       );
 
       expect(report.showcase.change).toBe('set');
@@ -1294,7 +1306,7 @@ describe('applySiteDefinition', () => {
 
       const report = await apply(
         definitionWith({ name: registered?.definition.name }),
-        { tenantSlug: 'resor' }
+        { tenantSlug: 'showcase-tours' }
       );
 
       expect(report.showcase).toEqual({ change: 'unchanged', warnings: [] });
@@ -1319,7 +1331,7 @@ describe('applySiteDefinition', () => {
 
     it('warns when a showcase gets a definition of another name, and leaves the flag off', async () => {
       const report = await apply(definitionWith({ name: 'something-else' }), {
-        tenantSlug: 'resor'
+        tenantSlug: 'showcase-tours'
       });
 
       expect(report.showcase.change).toBe('unchanged');
@@ -1335,7 +1347,7 @@ describe('applySiteDefinition', () => {
       world.found['tenants'] = [{ id: 1, showcase: true }];
 
       const report = await apply(definitionWith({ name: 'something-else' }), {
-        tenantSlug: 'resor'
+        tenantSlug: 'showcase-tours'
       });
 
       expect(report.showcase.change).toBe('cleared');

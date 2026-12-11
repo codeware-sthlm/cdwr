@@ -52,9 +52,9 @@ describe('SHOWCASES', () => {
   );
 
   it('finds a showcase by slug', () => {
-    expect(showcaseFor('tours')?.domain).toBe('tours.cdwr.io');
-    expect(showcaseFor('blog')?.domain).toBe('blog.cdwr.io');
-    expect(showcaseFor('blogg')).toBeUndefined();
+    expect(showcaseFor('showcase-tours')?.domain).toBe('tours.cdwr.io');
+    expect(showcaseFor('showcase-blog')?.domain).toBe('blog.cdwr.io');
+    expect(showcaseFor('blog')).toBeUndefined();
     expect(showcaseFor('codeware')).toBeUndefined();
   });
 });
