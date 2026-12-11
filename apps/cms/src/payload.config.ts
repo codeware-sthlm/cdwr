@@ -31,7 +31,12 @@ import {
 } from '@codeware/app-cms/ui/blocks';
 import { defaultLexical } from '@codeware/app-cms/ui/fields';
 import { isSecondFactorPending } from '@codeware/app-cms/util/access';
-import { getEmailAdapter, withTextPart } from '@codeware/app-cms/util/email';
+import {
+  getEmailAdapter,
+  recordMailSend,
+  recordMailState,
+  withTextPart
+} from '@codeware/app-cms/util/email';
 import { customTranslations } from '@codeware/app-cms/util/i18n';
 import { hasRole, isTenant, isUser } from '@codeware/app-cms/util/misc';
 import {
@@ -104,7 +109,9 @@ const emailAdapter = getEmailAdapter(env, {
   ...(tenantApiKey && {
     isShowcase: async (payload) =>
       Boolean((await findTenantByApiKey(payload, tenantApiKey))?.showcase)
-  })
+  }),
+  // Each send is counted on the app's mail-status row, which the desk reads
+  onResult: recordMailSend
 });
 
 // Only a process that stays up to serve runs the deployment's jobs: a script
@@ -484,6 +491,20 @@ export default buildConfig({
           ? 'No email configured — using an on-demand Ethereal inbox, a preview link is logged per message'
           : 'Email is disabled'
       );
+    }
+
+    // What the app runs for mail, for the desk: Infisical shows only what was
+    // intended. A serving process only, so a script leaves the row alone
+    if (serves) {
+      const smtp = env.EMAIL?.smtp;
+      await recordMailState(payload, {
+        enabled: Boolean(emailAdapter),
+        relayHost: smtp?.host ?? null,
+        relayPort: smtp?.port ?? null,
+        sender: smtp
+          ? `${smtp.defaultFromName} <${smtp.defaultFromAddress}>`
+          : null
+      });
     }
 
     // What guards the public submit endpoints, said out loud at boot: the

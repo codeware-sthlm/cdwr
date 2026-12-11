@@ -1,6 +1,11 @@
 export { etherealFallbackAdapter } from './lib/ethereal-fallback-adapter';
 export { getEmailAdapter } from './lib/get-email-adapter';
 export {
+  type MailState,
+  recordMailSend,
+  recordMailState
+} from './lib/mail-status';
+export {
   type TourSignupMailInput,
   sendTourSignupEmails
 } from './lib/send-tour-signup-emails';
