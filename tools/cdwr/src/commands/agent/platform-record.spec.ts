@@ -444,10 +444,21 @@ describe('agent platform-record', () => {
   });
 
   it('fails when the retry is refused too', async () => {
-    answer(() => Response.json({ message: 'changed_at' }, { status: 400 }));
+    answer(() =>
+      Response.json({ message: "no 'changed_at' column" }, { status: 400 })
+    );
     const { exit } = await record(['--yes', '--json'], env);
     expect(exit).toBe(EXIT.failed);
     expect(sent()).toHaveLength(2);
+  });
+
+  it('does not take an unquoted name in a refusal for a missing column', async () => {
+    answer(() =>
+      Response.json({ message: 'invalid email in mail' }, { status: 400 })
+    );
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.failed);
+    expect(sent()).toHaveLength(1);
   });
 
   it('does not retry for another refusal', async () => {
