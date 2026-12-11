@@ -88,4 +88,21 @@ describe('sendPlatformMail', () => {
       )
     );
   });
+
+  it('hands the error to onError instead of logging it', async () => {
+    const sendEmail = vi.fn().mockRejectedValue(new Error('smtp down'));
+    const { payload, error } = makePayload(sendEmail);
+    const onError = vi.fn();
+
+    expect(
+      await sendPlatformMail(payload, {
+        to: 'anna@example.com',
+        mail: mail('Exists'),
+        label: 'account-exists',
+        onError
+      })
+    ).toBe(false);
+    expect(onError).toHaveBeenCalledWith(new Error('smtp down'));
+    expect(error).not.toHaveBeenCalled();
+  });
 });
