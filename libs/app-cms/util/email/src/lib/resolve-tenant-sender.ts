@@ -1,0 +1,57 @@
+import type { Payload, PayloadRequest } from 'payload';
+
+type MailSender = {
+  kind?: 'default' | 'own' | null;
+  name?: string | null;
+  address?: string | null;
+};
+
+/** `"Name" <address>`, quoted so a comma or a dot in the name stays the name */
+export const formatSender = (name: string, address: string) =>
+  `"${name.replace(/["\\]/g, '\\$&')}" <${address}>`;
+
+/**
+ * The sender a workspace's own mail goes out from, or `undefined` for the
+ * app's default sender.
+ *
+ * Only a workspace on its own domain has one. The value is read on every send,
+ * so a change on the workspace applies without a redeploy. The field is admin
+ * only, hence `overrideAccess`. Never throws: a failed read falls back to the
+ * default sender rather than losing the mail.
+ */
+export async function resolveTenantSender(
+  payload: Payload,
+  tenantId: number | string | null | undefined,
+  req?: PayloadRequest
+): Promise<string | undefined> {
+  if (tenantId == null || tenantId === '') {
+    return undefined;
+  }
+
+  try {
+    const tenant = await payload.findByID({
+      collection: 'tenants',
+      id: tenantId,
+      depth: 0,
+      select: { mailSender: true },
+      overrideAccess: true,
+      disableErrors: true,
+      req
+    });
+
+    const sender = (tenant as { mailSender?: MailSender } | null)?.mailSender;
+    const name = sender?.name?.trim();
+    const address = sender?.address?.trim();
+
+    if (sender?.kind !== 'own' || !name || !address) {
+      return undefined;
+    }
+
+    return formatSender(name, address);
+  } catch (error) {
+    payload.logger.error(
+      `[email] Could not read the sender of workspace ${tenantId}, using the default: ${String(error)}`
+    );
+    return undefined;
+  }
+}

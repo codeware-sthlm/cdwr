@@ -56,5 +56,6 @@ export {
   platformEmailBrand,
   siteIconUrl
 } from './lib/email-brand';
+export { formatSender, resolveTenantSender } from './lib/resolve-tenant-sender';
 export { withTextPart } from './lib/with-text-part';
 export { withShowcaseSink } from './lib/with-showcase-sink';
