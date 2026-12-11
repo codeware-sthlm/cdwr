@@ -67,6 +67,7 @@ export { getPosts } from './lib/collections/get-posts';
 
 export { getPreference } from './lib/collections/get-preference';
 
+export { getPlatformEmailName } from './lib/collections/get-platform-email-name';
 export { getSignupPolicy } from './lib/collections/get-signup-policy';
 export {
   FALLBACK_THEME,
