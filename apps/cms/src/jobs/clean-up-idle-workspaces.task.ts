@@ -23,6 +23,9 @@ import { workspaceHasPages } from '../security/first-site-tenant';
 
 import { decideIdleWorkspace, isIdleCandidate } from './idle-workspaces';
 
+/** `none` when nothing happened or no signup address is set */
+type SummaryOutcome = 'sent' | 'failed' | 'none';
+
 type SweepResult =
   | { skipped: 'off' }
   | {
@@ -31,6 +34,7 @@ type SweepResult =
       reported: number;
       unwarned: number;
       failed: number;
+      summary: SummaryOutcome;
     };
 
 const CONTEXT = { idleCleanup: true };
@@ -319,40 +323,54 @@ export async function sweepIdleWorkspaces(
     }
   }
 
-  const to = settings?.signupNotifyEmail;
-
-  if (
-    to &&
-    (warned.length ||
-      deleted.length ||
-      provisioned.length ||
-      unwarned.length ||
-      failed.length)
-  ) {
-    const serverURL = (payload.config.serverURL ?? '').replace(/\/+$/, '');
-    await sendPlatformMail(payload, {
-      to,
-      label: 'idle workspace summary',
-      mail: renderIdleWorkspaceSummaryMail({
-        locale: 'en',
-        warned,
-        deleted,
-        provisioned,
-        unwarned,
-        failed,
-        adminUrl: `${serverURL}${payload.config.routes.admin}`,
-        brand
-      })
-    });
-  }
-
-  return {
+  const counts = {
     warned: warned.length,
     deleted: deleted.length,
     reported: provisioned.length,
     unwarned: unwarned.length,
     failed: failed.length
   };
+
+  const to = settings?.signupNotifyEmail;
+  let summary: SummaryOutcome = 'none';
+
+  if (to && Object.values(counts).some(Boolean)) {
+    // Workspaces are already marked, so a lost summary is never sent again:
+    // a failure is logged once as an error, naming the workspaces, and
+    // recorded in the output
+    let reason = 'mail not sent';
+    try {
+      const serverURL = (payload.config.serverURL ?? '').replace(/\/+$/, '');
+      const sent = await sendPlatformMail(payload, {
+        to,
+        label: 'idle workspace summary',
+        mail: renderIdleWorkspaceSummaryMail({
+          locale: 'en',
+          warned,
+          deleted,
+          provisioned,
+          unwarned,
+          failed,
+          adminUrl: `${serverURL}${payload.config.routes.admin}`,
+          brand
+        })
+      });
+      summary = sent ? 'sent' : 'failed';
+    } catch (error) {
+      reason = String(error);
+      summary = 'failed';
+    }
+
+    if (summary === 'failed') {
+      const names = (list: Array<{ name: string }>) =>
+        list.map(({ name }) => name).join(', ') || '-';
+      payload.logger.error(
+        `[cleanUpIdleWorkspaces] Summary mail failed (${reason}): warned ${counts.warned} [${names(warned)}], deleted ${counts.deleted} [${names(deleted)}], reported ${counts.reported} [${names(provisioned)}], unwarned ${counts.unwarned} [${names(unwarned)}], failed ${counts.failed} [${names(failed)}]`
+      );
+    }
+  }
+
+  return { ...counts, summary };
 }
 
 /**
@@ -370,6 +388,7 @@ export const cleanUpIdleWorkspacesTask: TaskConfig<{
     reported?: number;
     unwarned?: number;
     failed?: number;
+    summary?: SummaryOutcome;
   };
 }> = {
   slug: 'clean-up-idle-workspaces',
@@ -382,9 +401,15 @@ export const cleanUpIdleWorkspacesTask: TaskConfig<{
 
     const output = await sweepIdleWorkspaces(req.payload, new Date());
 
-    if ('warned' in output && Object.values(output).some(Boolean)) {
+    // Any count above zero; `summary` is a word, not a count
+    if (
+      'warned' in output &&
+      Object.values(output).some(
+        (value) => typeof value === 'number' && value > 0
+      )
+    ) {
       req.payload.logger.info(
-        `[cleanUpIdleWorkspaces] Warned ${output.warned}, deleted ${output.deleted}, reported ${output.reported}, unwarned ${output.unwarned}, failed ${output.failed}`
+        `[cleanUpIdleWorkspaces] Warned ${output.warned}, deleted ${output.deleted}, reported ${output.reported}, unwarned ${output.unwarned}, failed ${output.failed}, summary ${output.summary}`
       );
     }
 
