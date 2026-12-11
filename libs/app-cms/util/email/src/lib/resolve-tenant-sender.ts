@@ -6,9 +6,13 @@ type MailSender = {
   address?: string | null;
 };
 
-/** `"Name" <address>`, quoted so a comma or a dot in the name stays the name */
+/**
+ * `"Name" <address>`, quoted so a comma or a dot in the name stays the name.
+ * Control characters become spaces: a line break would end the header.
+ */
 export const formatSender = (name: string, address: string) =>
-  `"${name.replace(/["\\]/g, '\\$&')}" <${address}>`;
+  // eslint-disable-next-line no-control-regex
+  `"${name.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/["\\]/g, '\\$&')}" <${address}>`;
 
 /**
  * The sender a workspace's own mail goes out from, or `undefined` for the

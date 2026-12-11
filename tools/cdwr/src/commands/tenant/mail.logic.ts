@@ -40,7 +40,10 @@ export function senderFromInput(input: {
     return { kind: 'default' };
   }
 
-  const name = input.name?.trim();
+  // Control characters become spaces, as the field stores them: a line break
+  // would end the `From` header
+  // eslint-disable-next-line no-control-regex
+  const name = input.name?.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   const address = input.address?.trim().toLowerCase();
 
   if (!name) {
