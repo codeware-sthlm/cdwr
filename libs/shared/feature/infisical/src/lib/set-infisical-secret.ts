@@ -1,6 +1,7 @@
 import { type Credentials, createClient } from './create-client';
 import { isNotFound } from './error-status';
 import { type Environment } from './infisical.schemas';
+import { listOwnSecrets } from './read-own-infisical-secrets';
 
 type Options<TEnv> = Credentials & {
   /**
@@ -78,17 +79,20 @@ export const setInfisicalSecret = async <TEnv = Environment>({
   }
 
   /**
-   * Whether the stored value already matches what we tried to write.
+   * Whether the folder itself already stores what we tried to write.
    *
-   * Read the way consumers do, through `listSecretsWithImports` - a plain
-   * `getSecret` returns an unusable value for tokens without permission to
-   * view plaintext, which would make every check look like a mismatch.
+   * Only the folder's own secrets count, unexpanded: a key the folder only
+   * imports is not written, even when the import holds the same value.
+   * Read through `listSecrets` - a plain `getSecret` returns an unusable value
+   * for tokens without permission to view plaintext, which would make every
+   * check look like a mismatch.
    */
   const isWritten = async () => {
     try {
-      const secrets = await client.secrets().listSecretsWithImports({
-        ...secretOptions,
-        expandSecretReferences: true
+      const secrets = await listOwnSecrets(client, {
+        projectId,
+        environment: secretOptions.environment,
+        path
       });
 
       return secrets.some(
@@ -111,11 +115,11 @@ export const setInfisicalSecret = async <TEnv = Environment>({
     // A write can apply and still reject: Infisical answers the update with the
     // stored secret, so a token allowed to edit but not to read plaintext gets
     // a 403 for a change that landed. Trust the stored value over the response.
-    if (await isWritten()) {
-      return { action: 'updated', key, path };
-    }
-
+    // A 404 means the folder holds no such key, so there is nothing to read.
     if (!isNotFound(error)) {
+      if (await isWritten()) {
+        return { action: 'updated', key, path };
+      }
       throw error;
     }
   }
