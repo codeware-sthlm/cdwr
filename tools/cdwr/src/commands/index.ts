@@ -161,6 +161,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./tenant/rotate-key').then((m) => m.default)
   },
   {
+    path: ['tenant', 'mail'],
+    summary: "Set the sender a tenant's mail goes out from",
+    danger: 'mutate',
+    load: () => import('./tenant/mail').then((m) => m.default)
+  },
+  {
     path: ['tenant', 'gate'],
     summary: "Open or close a tenant's site behind a shared password",
     danger: 'mutate',

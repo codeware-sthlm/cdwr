@@ -13,6 +13,7 @@ export type CmsReportKey =
   | 'STATS_WEBSITE_SET'
   | 'TENANT_DEPLOYMENTS'
   | 'TENANT_DETAILS'
+  | 'TENANT_MAIL_SENDER'
   | 'TENANT_RETIRED'
   | 'TENANT_STATUS_SET';
 
@@ -24,7 +25,8 @@ export type CmsReportKey =
  * statistics website, which only fills an empty field and reports `unchanged`
  * the second time, or activating a pending tenant, which reports `unchanged`
  * once it is active, or retiring a tenant, which reports `unchanged` once its
- * deployment name is gone. Creating a
+ * deployment name is gone, or setting a tenant's mail sender, which reports
+ * `unchanged` the second time. Creating a
  * tenant or rotating a key is not: a lost report does not prove nothing
  * happened, and a second run would do it twice.
  */
@@ -36,6 +38,7 @@ export type RetryableCmsReportKey = Extract<
   | 'STATS_WEBSITE_SET'
   | 'TENANT_DEPLOYMENTS'
   | 'TENANT_DETAILS'
+  | 'TENANT_MAIL_SENDER'
   | 'TENANT_RETIRED'
   | 'TENANT_STATUS_SET'
 >;
