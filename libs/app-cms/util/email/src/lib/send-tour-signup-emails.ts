@@ -30,6 +30,11 @@ export type TourSignupMailInput = {
   termsUrl?: string | null;
   /** Sender identity for both mails */
   brand?: EmailBrand;
+  /**
+   * The workspace's own sender, from `resolveTenantSender`. Undefined sends
+   * from the app default. Not to be confused with `from`, the sign-off name.
+   */
+  sender?: string;
 };
 
 /**
@@ -53,6 +58,7 @@ export async function sendTourSignupEmails({
   payload,
   people,
   privacyUrl,
+  sender,
   termsUrl,
   tour
 }: TourSignupMailInput): Promise<void> {
@@ -61,7 +67,13 @@ export async function sendTourSignupEmails({
     mail: { subject: string; html: string; text: string }
   ) => {
     try {
-      await payload.sendEmail({ to, ...mail });
+      // No `from` key at all without a sender: the adapter merges
+      // `{ from: default, ...message }`, so `undefined` would wipe the default
+      await payload.sendEmail({
+        to,
+        ...mail,
+        ...(sender ? { from: sender } : {})
+      });
     } catch (error) {
       payload.logger.error(
         `[tourSignupEmails] Could not send "${mail.subject}": ${String(error)}`
