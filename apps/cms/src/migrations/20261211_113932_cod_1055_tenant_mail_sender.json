@@ -16234,6 +16234,12 @@
           "primaryKey": true,
           "notNull": true
         },
+        "email_name": {
+          "name": "email_name",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": true
+        },
         "signup_open": {
           "name": "signup_open",
           "type": "boolean",
@@ -30668,6 +30674,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "b65a6086-a647-4879-84b8-0f59e467de74",
+  "id": "c3963203-810e-4346-a201-a25222cc81fd",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }
