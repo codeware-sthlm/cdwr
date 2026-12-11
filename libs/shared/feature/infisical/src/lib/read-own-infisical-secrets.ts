@@ -1,3 +1,5 @@
+import { type InfisicalSDK } from '@infisical/sdk';
+
 import { type Credentials, createClient } from './create-client';
 import { type Environment } from './infisical.schemas';
 
@@ -6,6 +8,35 @@ type Options<TEnv> = Credentials & {
 
   /** Full path of the folder, such as `/apps/cms` */
   path: string;
+};
+
+/**
+ * The secrets a folder holds itself, read with a client already logged in.
+ *
+ * References are not expanded, nothing is imported and nothing comes from
+ * subfolders.
+ */
+export const listOwnSecrets = async (
+  client: InfisicalSDK,
+  {
+    projectId,
+    environment,
+    path
+  }: { projectId: string; environment: string; path: string }
+): Promise<Array<{ secretKey: string; secretValue: string }>> => {
+  const { secrets } = await client.secrets().listSecrets({
+    projectId,
+    environment,
+    secretPath: path,
+    recursive: false,
+    includeImports: false,
+    expandSecretReferences: false,
+    viewSecretValue: true
+  });
+  return secrets.map(({ secretKey, secretValue }) => ({
+    secretKey,
+    secretValue
+  }));
 };
 
 /**
@@ -22,17 +53,9 @@ export const readOwnInfisicalSecrets = async <TEnv = Environment>({
   Array<{ secretKey: string; secretValue: string }>
 > => {
   const { client, projectId } = await createClient(credentials);
-  const { secrets } = await client.secrets().listSecrets({
+  return listOwnSecrets(client, {
     projectId,
     environment: String(environment),
-    secretPath: path,
-    recursive: false,
-    includeImports: false,
-    expandSecretReferences: false,
-    viewSecretValue: true
+    path
   });
-  return secrets.map(({ secretKey, secretValue }) => ({
-    secretKey,
-    secretValue
-  }));
 };
