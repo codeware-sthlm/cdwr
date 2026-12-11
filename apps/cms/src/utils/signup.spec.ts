@@ -207,14 +207,26 @@ describe('isSiteTaken', () => {
     expect(payload.find).not.toHaveBeenCalled();
   });
 
-  it('says address for a showcase slug without asking the database', async () => {
-    const payload = payloadWith(0, []);
+  it.each(['showcase-tours', 'showcase-new'])(
+    'says address for %s, reserved for showcases, without asking the database',
+    async (deployment) => {
+      const payload = payloadWith(0, []);
 
+      expect(await isSiteTaken(payload, { name: 'Tours', deployment })).toBe(
+        'address'
+      );
+      expect(payload.count).not.toHaveBeenCalled();
+      expect(payload.find).not.toHaveBeenCalled();
+    }
+  );
+
+  it('leaves a plain word that a showcase is named after to a customer', async () => {
     expect(
-      await isSiteTaken(payload, { name: 'Tours', deployment: 'tours' })
-    ).toBe('address');
-    expect(payload.count).not.toHaveBeenCalled();
-    expect(payload.find).not.toHaveBeenCalled();
+      await isSiteTaken(payloadWith(0, []), {
+        name: 'Tours',
+        deployment: 'tours'
+      })
+    ).toBeNull();
   });
 
   it('says name for the same name in any case and with spaces around it', async () => {
