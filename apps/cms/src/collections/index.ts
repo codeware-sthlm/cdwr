@@ -6,6 +6,7 @@ import customComponents from './custom-components/custom-components.collection';
 import customThemes from './custom-themes/custom-themes.collection';
 import faq from './faq/faq.collection';
 import inviteCodes from './invite-codes/invite-codes.collection';
+import mailStatus from './mail-status/mail-status.collection';
 import media from './media/media.collection';
 import navigation from './navigation/navigation.collection';
 import pages from './pages/pages.collection';
@@ -36,6 +37,7 @@ export const collections: Array<CollectionConfig> = [
   customThemes,
   faq,
   inviteCodes,
+  mailStatus,
   media,
   navigation,
   pages,

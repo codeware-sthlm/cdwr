@@ -193,6 +193,7 @@ export interface Config {
     'custom-themes': CustomTheme;
     faq: Faq;
     'invite-codes': InviteCode;
+    'mail-status': MailStatus;
     media: Media;
     navigation: Navigation;
     pages: Page;
@@ -226,6 +227,7 @@ export interface Config {
     'custom-themes': CustomThemesSelect<false> | CustomThemesSelect<true>;
     faq: FaqSelect<false> | FaqSelect<true>;
     'invite-codes': InviteCodesSelect<false> | InviteCodesSelect<true>;
+    'mail-status': MailStatusSelect<false> | MailStatusSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     navigation: NavigationSelect<false> | NavigationSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
@@ -2281,6 +2283,27 @@ export interface InviteCode {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-status".
+ */
+export interface MailStatus {
+  id: number;
+  app: string;
+  enabled: boolean;
+  relayHost?: string | null;
+  relayPort?: number | null;
+  sender?: string | null;
+  bootedAt?: string | null;
+  lastSuccessAt?: string | null;
+  lastFailureAt?: string | null;
+  lastFailureCode?: string | null;
+  day?: string | null;
+  sentDay: number;
+  failedDay: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Decide what appears in your website's menu and in what order.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -3111,6 +3134,10 @@ export interface PayloadLockedDocument {
         value: number | InviteCode;
       } | null)
     | ({
+        relationTo: 'mail-status';
+        value: number | MailStatus;
+      } | null)
+    | ({
         relationTo: 'media';
         value: number | Media;
       } | null)
@@ -3336,6 +3363,26 @@ export interface InviteCodesSelect<T extends boolean = true> {
   uses?: T;
   expiresAt?: T;
   note?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "mail-status_select".
+ */
+export interface MailStatusSelect<T extends boolean = true> {
+  app?: T;
+  enabled?: T;
+  relayHost?: T;
+  relayPort?: T;
+  sender?: T;
+  bootedAt?: T;
+  lastSuccessAt?: T;
+  lastFailureAt?: T;
+  lastFailureCode?: T;
+  day?: T;
+  sentDay?: T;
+  failedDay?: T;
   updatedAt?: T;
   createdAt?: T;
 }

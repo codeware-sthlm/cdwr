@@ -23,6 +23,7 @@ const renderable = {
   'form-submissions': false,
   forms: false,
   'invite-codes': false,
+  'mail-status': false,
   media: false,
   navigation: false,
   pages: true,
