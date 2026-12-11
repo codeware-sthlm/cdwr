@@ -344,6 +344,9 @@ export async function sweepIdleWorkspaces(
       const sent = await sendPlatformMail(payload, {
         to,
         label: 'idle workspace summary',
+        onError: (error) => {
+          reason = String(error);
+        },
         mail: renderIdleWorkspaceSummaryMail({
           locale: 'en',
           warned,

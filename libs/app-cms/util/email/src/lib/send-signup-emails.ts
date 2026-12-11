@@ -38,7 +38,8 @@ export async function sendSignupEmails(
 
 /**
  * Send one mail and never throw. A failure is logged with the mail's label,
- * never its content, which may carry a token.
+ * never its content, which may carry a token. A caller that logs the failure
+ * itself passes `onError`, which gets the error instead of the log.
  *
  * @returns Whether the mail was sent
  */
@@ -47,16 +48,26 @@ export async function sendPlatformMail(
   {
     label,
     mail,
+    onError,
     to
-  }: { to: string | Array<string>; mail: PlatformMail; label: string }
+  }: {
+    to: string | Array<string>;
+    mail: PlatformMail;
+    label: string;
+    onError?: (error: unknown) => void;
+  }
 ): Promise<boolean> {
   try {
     await payload.sendEmail({ to, ...mail });
     return true;
   } catch (error) {
-    payload.logger.error(
-      `[signupEmails] Could not send the ${label} mail: ${String(error)}`
-    );
+    if (onError) {
+      onError(error);
+    } else {
+      payload.logger.error(
+        `[signupEmails] Could not send the ${label} mail: ${String(error)}`
+      );
+    }
     return false;
   }
 }

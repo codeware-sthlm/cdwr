@@ -512,9 +512,13 @@ describe('sweepIdleWorkspaces', () => {
   it('records a summary mail that fails to send', async () => {
     tenants = [tenant(1, { createdAt: ago(40), idleWarnedAt: ago(10) })];
     users = [admin(10, [1])];
-    send.mockImplementation(
-      async (_payload, { to }) => to !== 'owner@example.com'
-    );
+    send.mockImplementation(async (_payload, { to, onError }) => {
+      if (to !== 'owner@example.com') {
+        return true;
+      }
+      onError?.(new Error('smtp down'));
+      return false;
+    });
 
     const result = await sweepIdleWorkspaces(payload, NOW);
 
@@ -528,7 +532,7 @@ describe('sweepIdleWorkspaces', () => {
     });
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining('Summary mail failed (mail not sent)')
+      expect.stringContaining('Summary mail failed (Error: smtp down)')
     );
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('deleted 1 [Workspace 1]')
