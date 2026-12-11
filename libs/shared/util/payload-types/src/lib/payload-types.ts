@@ -283,6 +283,7 @@ export interface Config {
       'build-custom-component': TaskBuildCustomComponent;
       'clean-up-idle-workspaces': TaskCleanUpIdleWorkspaces;
       'delete-expired-form-submissions': TaskDeleteExpiredFormSubmissions;
+      'reset-showcases': TaskResetShowcases;
       inline: {
         input: unknown;
         output: unknown;
@@ -2339,6 +2340,10 @@ export interface PlatformLabel {
 export interface PlatformSetting {
   id: number;
   /**
+   * Signs every email the platform sends on its own behalf, such as password resets and signup confirmations.
+   */
+  emailName: string;
+  /**
    * Self-serve signup accepts invite codes.
    */
   signupOpen?: boolean | null;
@@ -2997,7 +3002,8 @@ export interface PayloadJob {
           | 'anonymize-tour-signups'
           | 'build-custom-component'
           | 'clean-up-idle-workspaces'
-          | 'delete-expired-form-submissions';
+          | 'delete-expired-form-submissions'
+          | 'reset-showcases';
         taskID: string;
         input?:
           | {
@@ -3037,6 +3043,7 @@ export interface PayloadJob {
         | 'build-custom-component'
         | 'clean-up-idle-workspaces'
         | 'delete-expired-form-submissions'
+        | 'reset-showcases'
       )
     | null;
   queue?: string | null;
@@ -3482,6 +3489,7 @@ export interface PlatformLabelsSelect<T extends boolean = true> {
  * via the `definition` "platform-settings_select".
  */
 export interface PlatformSettingsSelect<T extends boolean = true> {
+  emailName?: T;
   signupOpen?: T;
   signupNotifyEmail?: T;
   idleWorkspaceDays?: T;
@@ -4298,6 +4306,14 @@ export interface TaskCleanUpIdleWorkspaces {
  * via the `definition` "TaskDelete-expired-form-submissions".
  */
 export interface TaskDeleteExpiredFormSubmissions {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskReset-showcases".
+ */
+export interface TaskResetShowcases {
   input?: unknown;
   output?: unknown;
 }

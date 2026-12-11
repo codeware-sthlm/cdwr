@@ -2,6 +2,7 @@ import { PlatformDefinitionSchema } from './platform-definition.schema';
 
 /** The smallest thing that should pass. */
 const minimal = {
+  emailName: 'Codeware CMS',
   labels: [],
   stockMedia: [],
   faq: [],

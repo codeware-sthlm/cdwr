@@ -112,6 +112,8 @@ export type PlatformSignupDefinition = {
 };
 
 export type PlatformDefinition = {
+  /** Signs every email the platform sends on its own behalf */
+  emailName: string;
   labels: ReadonlyArray<PlatformLabelDefinition>;
   stockMedia: ReadonlyArray<StockMediaDefinition>;
   faq: ReadonlyArray<FaqDefinition>;

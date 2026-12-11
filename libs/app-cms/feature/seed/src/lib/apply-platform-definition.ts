@@ -201,6 +201,7 @@ export async function applyPlatformDefinition(
       await ensurePlatformSettings(
         payload,
         {
+          emailName: definition.emailName,
           signupOpen: definition.signup.open,
           signupNotifyEmail: definition.signup.notifyEmail ?? null
         },

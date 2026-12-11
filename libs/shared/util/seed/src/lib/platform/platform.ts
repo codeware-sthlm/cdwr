@@ -11,6 +11,7 @@ import { faq } from './faq';
  * `applyPlatformDefinition`, then applies each tenant's own site definition.
  */
 export const platform = {
+  emailName: 'Codeware CMS',
   labels: [
     { type: 'stock-subject', name: 'vineyard hut', icon: 'PhotoIcon' },
     { type: 'stock-subject', name: 'river valley', icon: 'PhotoIcon' },

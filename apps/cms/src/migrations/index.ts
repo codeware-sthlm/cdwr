@@ -102,6 +102,7 @@ import * as migration_20261126_170000_cod_736_short_identifiers from './20261126
 import * as migration_20261126_223442_cod_906_go_live_polish from './20261126_223442_cod_906_go_live_polish';
 import * as migration_20261208_203624_cod_1023_showcase from './20261208_203624_cod_1023_showcase';
 import * as migration_20261208_231550_cod_1024_showcase_reset from './20261208_231550_cod_1024_showcase_reset';
+import * as migration_20261211_070641_platform_email_name from './20261211_070641_platform_email_name';
 
 export const migrations = [
   {
@@ -623,5 +624,10 @@ export const migrations = [
     up: migration_20261208_231550_cod_1024_showcase_reset.up,
     down: migration_20261208_231550_cod_1024_showcase_reset.down,
     name: '20261208_231550_cod_1024_showcase_reset'
+  },
+  {
+    up: migration_20261211_070641_platform_email_name.up,
+    down: migration_20261211_070641_platform_email_name.down,
+    name: '20261211_070641_platform_email_name'
   }
 ];
