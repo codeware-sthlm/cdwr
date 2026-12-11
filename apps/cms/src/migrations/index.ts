@@ -104,6 +104,7 @@ import * as migration_20261208_203624_cod_1023_showcase from './20261208_203624_
 import * as migration_20261208_231550_cod_1024_showcase_reset from './20261208_231550_cod_1024_showcase_reset';
 import * as migration_20261211_070641_platform_email_name from './20261211_070641_platform_email_name';
 import * as migration_20261211_113932_cod_1055_tenant_mail_sender from './20261211_113932_cod_1055_tenant_mail_sender';
+import * as migration_20261211_164515_cod_1056_mail_status from './20261211_164515_cod_1056_mail_status';
 
 export const migrations = [
   {
@@ -635,5 +636,10 @@ export const migrations = [
     up: migration_20261211_113932_cod_1055_tenant_mail_sender.up,
     down: migration_20261211_113932_cod_1055_tenant_mail_sender.down,
     name: '20261211_113932_cod_1055_tenant_mail_sender'
+  },
+  {
+    up: migration_20261211_164515_cod_1056_mail_status.up,
+    down: migration_20261211_164515_cod_1056_mail_status.down,
+    name: '20261211_164515_cod_1056_mail_status'
   }
 ];

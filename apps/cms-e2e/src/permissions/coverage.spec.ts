@@ -48,11 +48,18 @@ const identities = [
   'users'
 ] as const satisfies readonly CollectionSlug[];
 
+/**
+ * Written by the server alone, with every access `false`: no one reads them
+ * through the API, a system user included. Asserted by `collections.spec.ts`.
+ */
+const serverOnly = ['mail-status'] as const satisfies readonly CollectionSlug[];
+
 const classified = new Set([
   ...tenantOwned,
   ...platformOwned,
   ...systemOnly,
-  ...identities
+  ...identities,
+  ...serverOnly
 ]);
 
 test.describe('Permission coverage', () => {

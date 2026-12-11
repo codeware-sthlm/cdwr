@@ -36,6 +36,7 @@ const SLUG_ICON: Record<CollectionSlug, IconComponent> = {
   forms: ClipboardDocumentListIcon,
   'form-submissions': InboxIcon,
   'invite-codes': KeyIcon,
+  'mail-status': InboxIcon,
   pages: DocumentIcon,
   places: MapPinIcon,
   'platform-labels': SwatchIcon,
