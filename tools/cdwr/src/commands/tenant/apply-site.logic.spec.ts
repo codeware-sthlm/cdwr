@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type ApplyReport,
+  contentLines,
   countByCollection,
   extraMeaning,
   freshDanger,
@@ -411,5 +412,56 @@ describe('metaLines', () => {
     );
 
     expect(notes).toContain("SEO meta, pages/home: will write title 'Home'");
+  });
+});
+
+describe('contentLines', () => {
+  const privacy = {
+    collection: 'pages',
+    identifier: 'privacy',
+    action: 'existed' as const,
+    content: {
+      changes: [
+        {
+          field: 'layout',
+          index: 1,
+          blockType: 'content',
+          change: 'changed' as const,
+          excerpt: '…provider is Brevo.'
+        },
+        {
+          field: 'layout',
+          index: 2,
+          blockType: 'hero',
+          change: 'removed' as const
+        },
+        { field: 'header', change: 'changed' as const, excerpt: 'Privacy' }
+      ]
+    }
+  };
+
+  it('says each change, numbering blocks as an editor counts them', () => {
+    expect(contentLines([privacy]).map(({ text }) => text)).toEqual([
+      'block 2 (content) differs: "…provider is Brevo."',
+      'block 3 (hero) only in the tenant',
+      'header differs: "Privacy"'
+    ]);
+  });
+
+  it('skips outcomes whose content matches', () => {
+    expect(
+      contentLines([
+        { collection: 'pages', identifier: 'home', action: 'existed' }
+      ])
+    ).toEqual([]);
+  });
+
+  it('notes in the plan that only a fresh apply rewrites them', () => {
+    expect(planNotes(report({ outcomes: [privacy] })).join('\n')).toContain(
+      '1 existing document(s) differ from the definition'
+    );
+    expect(
+      planNotes(report({ outcomes: [privacy], fresh: true })).join('\n')
+    ).not.toContain('differ from the definition');
   });
 });

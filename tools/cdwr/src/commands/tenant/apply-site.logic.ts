@@ -16,6 +16,19 @@ export type AppliedOutcome = {
   action: 'created' | 'existed' | 'updated';
   /** What the definition states for the document's SEO, when it is news */
   meta?: { stated: SeoMeta; current?: SeoMeta };
+  /** Where an existing page or post holds other content than the definition */
+  content?: { changes: Array<ContentChange> };
+};
+
+/** One field or layout block that differs — the engine's `ContentChange`, restated. */
+export type ContentChange = {
+  field: string;
+  /** The block's position in the layout, from 0 */
+  index?: number;
+  blockType?: string;
+  change: 'changed' | 'added' | 'removed';
+  /** The first text the definition states that the tenant lacks */
+  excerpt?: string;
 };
 
 const describeMeta = (meta: SeoMeta): string =>
@@ -41,6 +54,44 @@ export function metaLines(
           : `definition says ${describeMeta(meta.stated)}; tenant has ${held}`;
     return [{ collection, identifier, text }];
   });
+}
+
+const describeChange = ({
+  field,
+  index,
+  blockType,
+  change,
+  excerpt
+}: ContentChange): string => {
+  // Numbered from 1, as an editor counts the blocks on the page
+  const where =
+    index === undefined
+      ? field
+      : `block ${index + 1}${blockType ? ` (${blockType})` : ''}`;
+  const what =
+    change === 'added'
+      ? 'only in the definition'
+      : change === 'removed'
+        ? 'only in the tenant'
+        : 'differs';
+  return `${where} ${what}${excerpt ? `: "${excerpt}"` : ''}`;
+};
+
+/**
+ * One line per change in a page or post that exists with other content than
+ * the definition states — as `diff-site` says it. An apply leaves such a
+ * document as it is; a fresh one rewrites it when this definition created it.
+ */
+export function contentLines(
+  outcomes: Array<AppliedOutcome>
+): Array<{ collection: string; identifier: string; text: string }> {
+  return outcomes.flatMap(({ collection, identifier, content }) =>
+    (content?.changes ?? []).map((change) => ({
+      collection,
+      identifier,
+      text: describeChange(change)
+    }))
+  );
 }
 
 export type UnresolvedReference = {
@@ -206,6 +257,14 @@ export function planNotes(report: ApplyReport): Array<string> {
     report.outcomes.filter(({ action }) => action !== 'existed')
   )) {
     notes.push(`SEO meta, ${collection}/${identifier}: ${text}`);
+  }
+
+  // A fresh apply names these under what it keeps instead
+  const differing = report.outcomes.filter(({ content }) => content);
+  if (differing.length && !report.fresh) {
+    notes.push(
+      `${differing.length} existing document(s) differ from the definition and are left as they are; a fresh apply rewrites those this definition created. \`diff-site\` says how they differ.`
+    );
   }
 
   const { showcase } = report;
