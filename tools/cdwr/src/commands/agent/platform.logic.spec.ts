@@ -6,6 +6,7 @@ import {
   type BackupRead,
   type FlyAppReading,
   type MachineInput,
+  type MailAppRecord,
   type PlatformReadings,
   type ReleaseRead,
   SHARED_KEY,
@@ -24,6 +25,7 @@ import {
   mergePeak,
   ok,
   oneLine,
+  parseMailSql,
   parseShowcaseSql,
   parseSql,
   plainText,
@@ -151,6 +153,7 @@ const readings = (over: Partial<PlatformReadings> = {}): PlatformReadings => ({
   tenants: ok([beta, acme]),
   db: ok(db),
   showcase: ok([]),
+  mail: ok({ apps: [], senders: [] }),
   fly: ok([
     flyApp('cdwr-cms'),
     flyApp('cdwr-cms-acme-dep'),
@@ -1147,6 +1150,103 @@ describe('the showcase column', () => {
   });
 });
 
+describe('the mail column', () => {
+  const app = (name: string, over: Partial<MailAppRecord> = {}) => ({
+    name,
+    enabled: true,
+    relayHost: 'smtp-relay.brevo.com',
+    relayPort: 587,
+    sender: 'Codeware <no-reply@codeware.se>',
+    bootedAt: '2026-11-15T08:00:00.000Z',
+    lastSuccessAt: '2026-11-15T09:00:00.000Z',
+    lastFailureAt: null,
+    lastFailureCode: null,
+    day: '2026-11-15',
+    sentDay: 10,
+    failedDay: 0,
+    ...over
+  });
+  const mail = ok({
+    apps: [
+      app('cdwr-cms', { sentDay: 100 }),
+      app('cdwr-cms-acme-dep', { sentDay: 40, failedDay: 2 }),
+      // An earlier day counts nothing today
+      app('cdwr-cms-gone', { day: '2026-11-14', sentDay: 250 }),
+      // A headless app sends no mail, and an unknown name belongs to no row
+      app('local', { sentDay: 5 })
+    ],
+    senders: [
+      {
+        slug: 'acme',
+        kind: 'own',
+        address: 'info@acme.example',
+        domain: 'acme.example'
+      },
+      { slug: 'beta', kind: 'default', address: null, domain: null }
+    ]
+  });
+
+  it("puts a tenant's own cms app and its sender on its row", () => {
+    const { rows } = buildRows(readings({ mail }));
+    expect(row(rows, 'acme').mail).toEqual({
+      app: app('cdwr-cms-acme-dep', { sentDay: 40, failedDay: 2 }),
+      sender: {
+        kind: 'own',
+        address: 'info@acme.example',
+        domain: 'acme.example'
+      }
+    });
+    expect(row(rows, 'beta').mail).toEqual({
+      app: null,
+      sender: { kind: 'default', address: null, domain: null }
+    });
+  });
+
+  it("puts the host cms and the day's sends over every app on the shared row", () => {
+    const { rows } = buildRows(readings({ mail }));
+    expect(row(rows, SHARED_KEY).mail).toEqual({
+      app: app('cdwr-cms', { sentDay: 100 }),
+      day: '2026-11-15',
+      dayTotal: 145,
+      dayLimit: 300
+    });
+  });
+
+  it('reads an unknown sender kind as the default', () => {
+    const { rows } = buildRows(
+      readings({
+        mail: ok({
+          apps: [],
+          senders: [{ slug: 'beta', kind: null, address: null, domain: null }]
+        })
+      })
+    );
+    expect(row(rows, 'beta').mail).toMatchObject({
+      sender: { kind: 'default' }
+    });
+  });
+
+  it('names a failed read on the shared row and writes no data', () => {
+    const { rows } = buildRows(
+      readings({ mail: failed('psql failed (1): permission denied') })
+    );
+    expect(row(rows, SHARED_KEY).errors).toEqual({
+      mail: 'psql failed (1): permission denied'
+    });
+    expect(row(rows, 'acme').mail).toEqual({});
+    expect(row(rows, SHARED_KEY).mail).toEqual({});
+    expect(row(rows, 'acme').errors).toEqual({});
+  });
+
+  it('parses what platform-mail.sql prints, and nothing else', () => {
+    const printed = { apps: [app('cdwr-cms')], senders: [] };
+    expect(parseMailSql(`${JSON.stringify(printed)}\n`)).toEqual(printed);
+    expect(() => parseMailSql('[]')).toThrow(
+      'psql did not print the expected JSON'
+    );
+  });
+});
+
 describe('the drift column', () => {
   const read: SweepRead = {
     at: '2026-11-15T03:10:00.000Z',
@@ -1747,28 +1847,33 @@ describe('oneLine', () => {
   });
 });
 
-describe('platform.sql', () => {
-  const sql = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), 'platform.sql'),
-    'utf8'
-  );
-  const statements = sql
-    .split('\n')
-    .filter((l) => !l.trim().startsWith('--'))
-    .join('\n');
-
-  it('is one read-only SELECT', () => {
-    expect(statements.trim().startsWith('SELECT')).toBe(true);
-    expect(statements).not.toMatch(
-      /\b(insert|update|delete|drop|alter|create|truncate|grant)\b/i
+describe.each(['platform.sql', 'platform-showcase.sql', 'platform-mail.sql'])(
+  '%s',
+  (file) => {
+    const sql = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), file),
+      'utf8'
     );
-    expect(statements.trim().split(';').filter(Boolean)).toHaveLength(1);
-  });
+    const statements = sql
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n');
 
-  it('never reads a credential column', () => {
-    expect(statements).not.toMatch(/api_?key|salt|hash|token|secret|password/i);
-  });
-});
+    it('is one read-only SELECT', () => {
+      expect(statements.trim().startsWith('SELECT')).toBe(true);
+      expect(statements).not.toMatch(
+        /\b(insert|update|delete|drop|alter|create|truncate|grant)\b/i
+      );
+      expect(statements.trim().split(';').filter(Boolean)).toHaveLength(1);
+    });
+
+    it('never reads a credential column', () => {
+      expect(statements).not.toMatch(
+        /api_?key|salt|hash|token|secret|password/i
+      );
+    });
+  }
+);
 
 describe('what leaves the machine', () => {
   const planted = {

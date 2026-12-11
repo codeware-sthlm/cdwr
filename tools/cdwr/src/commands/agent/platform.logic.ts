@@ -107,6 +107,45 @@ export const parseShowcaseSql = (stdout: string): ShowcaseRecord[] => {
   }
 };
 
+const MailSqlSchema = z.object({
+  apps: z.array(
+    z.object({
+      name: z.string(),
+      enabled: z.boolean(),
+      relayHost: z.string().nullable(),
+      relayPort: z.number().nullable(),
+      sender: z.string().nullable(),
+      bootedAt: z.string().nullable(),
+      lastSuccessAt: z.string().nullable(),
+      lastFailureAt: z.string().nullable(),
+      lastFailureCode: z.string().nullable(),
+      day: z.string().nullable(),
+      sentDay: z.number(),
+      failedDay: z.number()
+    })
+  ),
+  senders: z.array(
+    z.object({
+      slug: z.string(),
+      kind: z.string().nullable(),
+      address: z.string().nullable(),
+      domain: z.string().nullable()
+    })
+  )
+});
+
+export type MailRead = z.infer<typeof MailSqlSchema>;
+export type MailAppRecord = MailRead['apps'][number];
+
+/** What `platform-mail.sql` printed; throws without echoing any of it */
+export const parseMailSql = (stdout: string): MailRead => {
+  try {
+    return MailSqlSchema.parse(JSON.parse(stdout.trim()));
+  } catch {
+    throw new Error('psql did not print the expected JSON');
+  }
+};
+
 // --- the fly and health reads ---
 
 const DEFAULT_HEALTH_PATH = '/api/health';
@@ -650,6 +689,8 @@ export interface PlatformReadings {
   db: Reading<DbRecord>;
   /** From a query of its own: a failed read leaves `showcase` under the shared row's errors and no data */
   showcase: Reading<ShowcaseRecord[]>;
+  /** From a query of its own, as `showcase`: a failed read leaves `mail` under the shared row's errors */
+  mail: Reading<MailRead>;
   fly: Reading<FlyAppReading[]>;
   switches: Reading<SwitchRecord[]>;
   sentry: Reading<SentryRead>;
@@ -714,6 +755,72 @@ const showcaseSignal = (read: Reading<ShowcaseRecord[]>, slug: string) => {
         outcome: found.outcome === null ? null : plainText(found.outcome, 200)
       }
     : {};
+};
+
+/** Brevo's free plan: sends a day over every tenant, counted from UTC midnight (an assumption) */
+export const MAIL_DAY_LIMIT = 300;
+
+/** One cms app's mail as it recorded it, named fields only */
+const mailAppSignal = (app: MailAppRecord) => ({
+  name: plainText(app.name, 80),
+  enabled: app.enabled,
+  relayHost: app.relayHost === null ? null : plainText(app.relayHost, 120),
+  relayPort: app.relayPort,
+  sender: app.sender === null ? null : plainText(app.sender, 200),
+  bootedAt: app.bootedAt === null ? null : plainText(app.bootedAt, 40),
+  lastSuccessAt:
+    app.lastSuccessAt === null ? null : plainText(app.lastSuccessAt, 40),
+  lastFailureAt:
+    app.lastFailureAt === null ? null : plainText(app.lastFailureAt, 40),
+  lastFailureCode:
+    app.lastFailureCode === null ? null : plainText(app.lastFailureCode, 40),
+  day: app.day === null ? null : plainText(app.day, 10),
+  sentDay: app.sentDay,
+  failedDay: app.failedDay
+});
+
+/**
+ * The `mail` column of each row, by row key: a tenant's own cms app and its
+ * sender, and on the shared row the host cms with the day's sends over every
+ * app. After a failed read the column is not sent.
+ */
+const mailSignals = (
+  read: MailRead,
+  known: TenantRecord[] | null,
+  at: string
+) => {
+  const day = at.slice(0, 10);
+  const appOf = new Map<string, ReturnType<typeof mailAppSignal>>();
+  for (const app of read.apps) {
+    const owner = appOwner(app.name, known);
+    if (owner?.kind !== 'cms') continue;
+    if (owner.key === SHARED_KEY && app.name !== 'cdwr-cms') continue;
+    appOf.set(owner.key, mailAppSignal(app));
+  }
+  const senderOf = (slug: string) => {
+    const s = read.senders.find((x) => x.slug === slug);
+    return s
+      ? {
+          kind: s.kind === 'own' ? 'own' : 'default',
+          address: s.address === null ? null : plainText(s.address, 200),
+          domain: s.domain === null ? null : plainText(s.domain, 200)
+        }
+      : null;
+  };
+  return {
+    tenant: (slug: string) => ({
+      app: appOf.get(slug) ?? null,
+      sender: senderOf(slug)
+    }),
+    shared: {
+      app: appOf.get(SHARED_KEY) ?? null,
+      day,
+      dayTotal: read.apps
+        .filter((a) => a.day === day)
+        .reduce((sum, a) => sum + a.sentDay, 0),
+      dayLimit: MAIL_DAY_LIMIT
+    }
+  };
 };
 
 const note = (errors: Errors, source: string, reason: string): void => {
@@ -797,6 +904,7 @@ export const buildRows = (
     tenants,
     db,
     showcase,
+    mail,
     fly,
     switches,
     sentry,
@@ -808,6 +916,7 @@ export const buildRows = (
     dbPeak
   } = readings;
   const known = tenants.ok ? tenants.value : null;
+  const mailOf = mail.ok ? mailSignals(mail.value, known, at) : null;
 
   const errors = new Map<string, Errors>();
   const errorsOf = (key: string): Errors => {
@@ -835,6 +944,7 @@ export const buildRows = (
     );
   }
   if (!showcase.ok) note(errorsOf(SHARED_KEY), 'showcase', showcase.reason);
+  if (!mail.ok) note(errorsOf(SHARED_KEY), 'mail', mail.reason);
   if (!fly.ok) for (const key of keys) note(errorsOf(key), 'fly', fly.reason);
   if (!switches.ok) {
     for (const key of keys) note(errorsOf(key), 'switches', switches.reason);
@@ -986,6 +1096,7 @@ export const buildRows = (
         backup: {},
         drift: {},
         showcase: showcaseSignal(showcase, t.slug),
+        mail: mailOf ? mailOf.tenant(t.slug) : {},
         errors: errorsOf(t.slug)
       };
     });
@@ -1038,6 +1149,7 @@ export const buildRows = (
     backup: backup ? backupSignal(backup) : {},
     drift: sweep?.ok ? driftSignal(sweep.value) : {},
     showcase: {},
+    mail: mailOf ? mailOf.shared : {},
     errors: errorsOf(SHARED_KEY)
   });
 

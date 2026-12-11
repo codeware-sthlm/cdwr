@@ -10,6 +10,7 @@ vi.mock('../../cli/preflight', () => ({ preflight: vi.fn() }));
 const collect = vi.hoisted(() => ({
   readDatabase: vi.fn(),
   readShowcase: vi.fn(),
+  readMail: vi.fn(),
   readFly: vi.fn(),
   readSwitches: vi.fn(),
   readSentry: vi.fn(),
@@ -112,6 +113,9 @@ describe('agent platform-record', () => {
     answer(() => new Response(null, { status: 201 }));
     collect.readDatabase.mockReset().mockResolvedValue(database);
     collect.readShowcase.mockReset().mockResolvedValue(ok([]));
+    collect.readMail
+      .mockReset()
+      .mockResolvedValue(ok({ apps: [], senders: [] }));
     collect.readFly.mockReset().mockResolvedValue(ok([]));
     collect.readSwitches.mockReset().mockResolvedValue(ok([]));
     collect.readSentry
@@ -394,6 +398,49 @@ describe('agent platform-record', () => {
       expect(row).not.toHaveProperty('showcase');
       expect(row).toHaveProperty('changed_at');
     }
+  });
+
+  it('sends the mail column when the mail read worked', async () => {
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as object[];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row).toHaveProperty('mail');
+  });
+
+  it('sends no mail column when the mail read failed, so the rows keep what they hold', async () => {
+    collect.readMail.mockResolvedValue(failed('permission denied'));
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as object[];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('mail');
+      expect(row).toHaveProperty('showcase');
+    }
+  });
+
+  it('retries without mail when the column is missing, and warns', async () => {
+    answer((init) =>
+      String(init?.body).includes('"mail"')
+        ? Response.json(
+            {
+              code: 'PGRST204',
+              message: "Could not find the 'mail' column of 'tenant_state'"
+            },
+            { status: 400 }
+          )
+        : new Response(null, { status: 201 })
+    );
+    const { exit } = await record(['--yes', '--json'], env);
+    expect(exit).toBe(EXIT.ok);
+    expect(sent().map((c) => c[1]?.method)).toEqual(['POST', 'POST', 'DELETE']);
+    const retry = String(sent()[1]?.[1]?.body);
+    expect(retry).not.toContain('"mail"');
+    expect(retry).toContain('"showcase"');
+    expect(ui.printed.warn.some((w) => w.includes('no mail column'))).toBe(
+      true
+    );
   });
 
   it('fails when the retry is refused too', async () => {

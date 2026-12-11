@@ -50,8 +50,10 @@ import {
   healthChecksOf,
   healthPath,
   libpqEnv,
+  type MailRead,
   ok,
   oneLine,
+  parseMailSql,
   parseShowcaseSql,
   parseSql,
   releaseTag,
@@ -70,6 +72,7 @@ export const INFISICAL_ENVS = [
 const SQL_DIR = dirname(fileURLToPath(import.meta.url));
 const SQL_FILE = join(SQL_DIR, 'platform.sql');
 const SHOWCASE_SQL_FILE = join(SQL_DIR, 'platform-showcase.sql');
+const MAIL_SQL_FILE = join(SQL_DIR, 'platform-mail.sql');
 const HEALTH_TIMEOUT_MS = 10_000;
 const PSQL_TIMEOUT_MS = 30_000;
 const HTTP_TIMEOUT_MS = 15_000;
@@ -133,6 +136,19 @@ export async function readShowcase(
   if (!read.ok) return read;
   try {
     return ok(parseShowcaseSql(read.value));
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+/** Each cms app's mail as it recorded it and each tenant's sender, from a query of its own: a role not yet granted its columns fails this read alone */
+export async function readMail(
+  env: NodeJS.ProcessEnv
+): Promise<Reading<MailRead>> {
+  const read = await psql(env, MAIL_SQL_FILE);
+  if (!read.ok) return read;
+  try {
+    return ok(parseMailSql(read.value));
   } catch (error) {
     return failed(error);
   }
