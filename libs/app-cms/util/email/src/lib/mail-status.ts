@@ -1,5 +1,4 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres';
-import { sql } from '@payloadcms/db-postgres';
 import type { BasePayload } from 'payload';
 
 import type { SendOutcome } from './with-delivery-reporting';
@@ -28,6 +27,12 @@ const mailStatusTable = (payload: BasePayload) => {
 };
 
 /**
+ * `sql` loaded on first use: the barrel reaches cms jest specs, which can't
+ * load the ESM-only adapter at runtime
+ */
+const loadSql = async () => (await import('@payloadcms/db-postgres')).sql;
+
+/**
  * Record what the app runs for mail, once at boot.
  *
  * One upsert by app: the counters and the last success and failure survive a
@@ -43,6 +48,7 @@ export async function recordMailState(
       throw new Error('the mail_status table is missing');
     }
     const { adapter, table } = found;
+    const sql = await loadSql();
 
     await adapter.execute({
       db: adapter.drizzle,
@@ -84,6 +90,7 @@ export async function recordMailSend(
   const { adapter, table } = found;
   const app = mailStatusApp();
   const day = utcDay(now);
+  const sql = await loadSql();
 
   await adapter.execute({
     db: adapter.drizzle,
