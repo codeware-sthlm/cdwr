@@ -20,17 +20,15 @@ const ownSender = {
   }
 };
 
-/** Reads by collection: the form belongs to tenant 7 */
+/** The tenant read; the submission belongs to tenant 7 */
 const findByID = vi.fn();
 const readsFor = (tenant: Record<string, unknown>) =>
-  findByID.mockImplementation(async ({ collection }) =>
-    collection === 'forms' ? { id: 3, tenant: 7 } : tenant
-  );
+  findByID.mockResolvedValue(tenant);
 
 const invoke = (
   emails: Array<Record<string, unknown>>,
   email: Record<string, unknown> | undefined = configured,
-  data: Record<string, unknown> = { form: 3 }
+  data: Record<string, unknown> = { form: 3, tenant: 7 }
 ) =>
   applyDefaultSender(
     emails as Args[0],
@@ -89,7 +87,15 @@ describe('applyDefaultSender', () => {
     expect(findByID).not.toHaveBeenCalled();
   });
 
-  it('uses the default when the submission names no form', async () => {
+  it('falls back to the default when the tenant cannot be read', async () => {
+    findByID.mockRejectedValue(new Error('connection reset'));
+
+    const [result] = await invoke([noSender]);
+
+    expect(result).toMatchObject({ from: 'Codeware <no-reply@codeware.se>' });
+  });
+
+  it('uses the default when the submission names no tenant', async () => {
     readsFor(ownSender);
 
     const [result] = await invoke([noSender], configured, {});

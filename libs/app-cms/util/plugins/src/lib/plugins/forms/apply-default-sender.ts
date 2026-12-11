@@ -22,26 +22,11 @@ export const applyDefaultSender: BeforeEmail = async (emails, params) => {
   const { payload } = req;
   const { defaultFromAddress, defaultFromName } = payload.email ?? {};
 
-  let tenantSender: string | undefined;
-
-  if (emails.some((email) => !email.from)) {
-    const formId = getId(data?.['form']);
-
-    if (formId) {
-      const form = await payload.findByID({
-        collection: 'forms',
-        id: formId,
-        depth: 0,
-        overrideAccess: true,
-        disableErrors: true,
-        req
-      });
-
-      tenantSender = form
-        ? await resolveTenantSender(payload, getId(form.tenant), req)
-        : undefined;
-    }
-  }
+  // The submission's tenant is the form's: `verifyFormTenant` refused any other.
+  // The resolver never throws, so a failed read still sends from the default
+  const tenantSender = emails.some((email) => !email.from)
+    ? await resolveTenantSender(payload, getId(data?.['tenant']), req)
+    : undefined;
 
   return emails.map((email) => {
     if (email.from) {
