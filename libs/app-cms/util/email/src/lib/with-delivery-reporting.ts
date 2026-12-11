@@ -19,6 +19,36 @@ const EMAIL_PATTERN = /[^\s<>@,;:"]+@([^\s<>@,;:"]+)/g;
 const redactEmails = (value: string): string =>
   value.replace(EMAIL_PATTERN, '***@$1');
 
+/** How one send went. A failure keeps only its code, never the message */
+export type SendOutcome = { ok: true } | { ok: false; code: string | null };
+
+/** Told the outcome of every send, after it settled */
+export type SendResultHandler = (
+  payload: Parameters<EmailAdapter>[0]['payload'],
+  outcome: SendOutcome
+) => void | Promise<void>;
+
+/**
+ * The failure's code alone: the SMTP response code (`535`), else nodemailer's
+ * error code (`EAUTH`). The message can carry an address, so it is never kept.
+ */
+export const failureCode = (err: unknown): string | null => {
+  if (typeof err !== 'object' || err === null) {
+    return null;
+  }
+  const { responseCode, code } = err as {
+    responseCode?: unknown;
+    code?: unknown;
+  };
+  if (typeof responseCode === 'number' && Number.isInteger(responseCode)) {
+    return String(responseCode);
+  }
+  if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,31}$/.test(code)) {
+    return code;
+  }
+  return null;
+};
+
 /** Recipients as one string */
 const formatRecipients = (to: SendEmailOptions['to']): string =>
   listRecipients(to).filter(Boolean).join(', ');
@@ -45,17 +75,37 @@ const formatRecipients = (to: SendEmailOptions['to']): string =>
  * personal data that no diagnosis needs.
  */
 export const withDeliveryReporting = (
-  adapter: EmailAdapter | Promise<EmailAdapter>
+  adapter: EmailAdapter | Promise<EmailAdapter>,
+  options?: { onResult?: SendResultHandler }
 ): EmailAdapter | Promise<EmailAdapter> => {
   const wrap: (factory: EmailAdapter) => EmailAdapter = (factory) => (args) => {
     const inner = factory(args);
+
+    // Fire and forget: recording an outcome never delays, fails or changes
+    // the send it describes
+    const report = (outcome: SendOutcome) => {
+      if (!options?.onResult) {
+        return;
+      }
+      Promise.resolve()
+        .then(() => options.onResult?.(args.payload, outcome))
+        .catch((err) =>
+          args.payload.logger.warn({
+            err,
+            msg: '[email] Could not record the send outcome'
+          })
+        );
+    };
 
     return {
       ...inner,
       sendEmail: async (message) => {
         try {
-          return await inner.sendEmail(message);
+          const result = await inner.sendEmail(message);
+          report({ ok: true });
+          return result;
         } catch (err) {
+          report({ ok: false, code: failureCode(err) });
           const recipients = formatRecipients(message.to);
           const to = redactEmails(recipients);
           const subject = redactEmails(String(message.subject ?? ''));

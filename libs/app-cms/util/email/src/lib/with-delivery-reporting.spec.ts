@@ -2,11 +2,11 @@ import * as Sentry from '@sentry/nextjs';
 import type { EmailAdapter, SendEmailOptions } from 'payload';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { withDeliveryReporting } from './with-delivery-reporting';
+import { failureCode, withDeliveryReporting } from './with-delivery-reporting';
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
 
-const logger = { error: vi.fn() };
+const logger = { error: vi.fn(), warn: vi.fn() };
 const payload = { logger } as unknown as Parameters<EmailAdapter>[0]['payload'];
 
 /** A minimal adapter, its `sendEmail` swappable per test */
@@ -21,9 +21,26 @@ const fakeAdapter =
 
 const message = { to: 'cloud@codeware.se', subject: 'New message' };
 
+describe('failureCode', () => {
+  it('prefers the SMTP response code', () => {
+    expect(failureCode({ responseCode: 550, code: 'EENVELOPE' })).toBe('550');
+  });
+
+  it('falls back to the error code', () => {
+    expect(failureCode({ code: 'ECONNECTION' })).toBe('ECONNECTION');
+  });
+
+  it('keeps nothing that is not a code', () => {
+    expect(failureCode(new Error('to anna@example.se'))).toBeNull();
+    expect(failureCode({ code: 'rejected anna@example.se' })).toBeNull();
+    expect(failureCode('down')).toBeNull();
+  });
+});
+
 describe('withDeliveryReporting', () => {
   beforeEach(() => {
     logger.error.mockClear();
+    logger.warn.mockClear();
     vi.mocked(Sentry.captureException).mockClear();
   });
 
@@ -157,6 +174,55 @@ describe('withDeliveryReporting', () => {
       defaultFromAddress: 'no-reply@codeware.se',
       defaultFromName: 'Codeware'
     });
+  });
+
+  it('tells onResult of a success', async () => {
+    const onResult = vi.fn();
+    const factory = await Promise.resolve(
+      withDeliveryReporting(fakeAdapter(vi.fn().mockResolvedValue({})), {
+        onResult
+      })
+    );
+
+    await factory({ payload }).sendEmail(message);
+    await vi.waitFor(() =>
+      expect(onResult).toHaveBeenCalledWith(payload, { ok: true })
+    );
+  });
+
+  it('tells onResult of a failure with its code only', async () => {
+    const onResult = vi.fn();
+    const err = Object.assign(
+      new Error('535 bad login for cloud@codeware.se'),
+      {
+        code: 'EAUTH',
+        responseCode: 535
+      }
+    );
+    const factory = await Promise.resolve(
+      withDeliveryReporting(fakeAdapter(vi.fn().mockRejectedValue(err)), {
+        onResult
+      })
+    );
+
+    await expect(factory({ payload }).sendEmail(message)).rejects.toBe(err);
+    await vi.waitFor(() =>
+      expect(onResult).toHaveBeenCalledWith(payload, { ok: false, code: '535' })
+    );
+  });
+
+  it('keeps the send when onResult fails', async () => {
+    const onResult = vi.fn().mockRejectedValue(new Error('db down'));
+    const factory = await Promise.resolve(
+      withDeliveryReporting(fakeAdapter(vi.fn().mockResolvedValue({ id: 1 })), {
+        onResult
+      })
+    );
+
+    await expect(factory({ payload }).sendEmail(message)).resolves.toEqual({
+      id: 1
+    });
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalled());
   });
 
   it('wraps an adapter that resolves asynchronously', async () => {

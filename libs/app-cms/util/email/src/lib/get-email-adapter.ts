@@ -5,7 +5,10 @@ import nodemailer from 'nodemailer';
 import type { EmailAdapter, Payload } from 'payload';
 
 import { etherealFallbackAdapter } from './ethereal-fallback-adapter';
-import { withDeliveryReporting } from './with-delivery-reporting';
+import {
+  type SendResultHandler,
+  withDeliveryReporting
+} from './with-delivery-reporting';
 import { withShowcaseSink } from './with-showcase-sink';
 
 /**
@@ -26,12 +29,16 @@ import { withShowcaseSink } from './with-showcase-sink';
  * {@link withShowcaseSink}.
  *
  * @param env - The environment variables.
- * @param options - `isShowcase` decides, per send, whether to use the sink.
+ * @param options - `isShowcase` decides, per send, whether to use the sink;
+ *   `onResult` is told how each send went (see {@link withDeliveryReporting}).
  * @returns The email adapter or undefined.
  */
 export const getEmailAdapter = (
   env: Env,
-  options?: { isShowcase?: (payload: Payload) => Promise<boolean> }
+  options?: {
+    isShowcase?: (payload: Payload) => Promise<boolean>;
+    onResult?: SendResultHandler;
+  }
 ) => {
   const adapter: EmailAdapter | Promise<EmailAdapter> | undefined = (() => {
     // A local catcher with no credentials to go stale (Mailpit), or a hosted
@@ -87,13 +94,15 @@ export const getEmailAdapter = (
     return undefined;
   }
 
-  // Inside the reporting wrapper, so a failed delivery to the sink is reported
+  // Inside the reporting wrapper, so a failed delivery to the sink is reported,
+  // and a send to the sink is counted: it is a real send through the relay
   return withDeliveryReporting(
     options?.isShowcase
       ? withShowcaseSink(adapter, {
           sink: env.SHOWCASE_MAIL_SINK,
           isShowcase: options.isShowcase
         })
-      : adapter
+      : adapter,
+    { onResult: options?.onResult }
   );
 };
