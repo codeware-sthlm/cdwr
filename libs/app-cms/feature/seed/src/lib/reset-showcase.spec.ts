@@ -28,13 +28,13 @@ vi.mock('./demo-user', () => ({
 vi.mock('./showcases', () => {
   const registry = [
     {
-      slug: 'resor',
+      slug: 'showcase-tours',
       domain: 'resor.cdwr.io',
       definition: { name: 'Resor' },
       demoUser: { email: 'demo@resor.cdwr.io', name: 'Demo' }
     },
     {
-      slug: 'blogg',
+      slug: 'showcase-blog',
       domain: 'blogg.cdwr.io',
       definition: { name: 'Blogg' },
       demoUser: null
@@ -65,7 +65,7 @@ const now = new Date('2026-12-09T03:00:00.000Z');
 
 /** A payload whose tenants are looked up by slug and whose updates are recorded */
 const fakePayload = (
-  provisioned: Array<string> = ['resor', 'blogg'],
+  provisioned: Array<string> = ['showcase-tours', 'showcase-blog'],
   showcase = true,
   managedPages = 1
 ) => {
@@ -112,8 +112,10 @@ describe('resetShowcase', () => {
   it('skips a showcase with no tenant', async () => {
     const { payload, update } = fakePayload([]);
 
-    await expect(resetShowcase(payload, 'resor', { now })).resolves.toEqual({
-      slug: 'resor',
+    await expect(
+      resetShowcase(payload, 'showcase-tours', { now })
+    ).resolves.toEqual({
+      slug: 'showcase-tours',
       status: 'not-provisioned'
     });
 
@@ -122,22 +124,22 @@ describe('resetShowcase', () => {
   });
 
   it('leaves a tenant that is not flagged as a showcase alone', async () => {
-    const { payload, update } = fakePayload(['resor'], false);
+    const { payload, update } = fakePayload(['showcase-tours'], false);
 
     await expect(
-      resetShowcase(payload, 'resor', { dryRun: false, now })
-    ).resolves.toEqual({ slug: 'resor', status: 'not-a-showcase' });
+      resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
+    ).resolves.toEqual({ slug: 'showcase-tours', status: 'not-a-showcase' });
 
     expect(apply).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
 
   it('leaves a flagged tenant with no page of the definition alone', async () => {
-    const { payload, update, count } = fakePayload(['resor'], true, 0);
+    const { payload, update, count } = fakePayload(['showcase-tours'], true, 0);
 
     await expect(
-      resetShowcase(payload, 'resor', { dryRun: false, now })
-    ).resolves.toEqual({ slug: 'resor', status: 'not-a-showcase' });
+      resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
+    ).resolves.toEqual({ slug: 'showcase-tours', status: 'not-a-showcase' });
 
     expect(count).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -156,7 +158,7 @@ describe('resetShowcase', () => {
     const { payload, update, error } = fakePayload();
     update.mockRejectedValue(new Error('db gone'));
 
-    const result = await resetShowcase(payload, 'resor', {
+    const result = await resetShowcase(payload, 'showcase-tours', {
       dryRun: false,
       now
     });
@@ -173,9 +175,9 @@ describe('resetShowcase', () => {
     update.mockRejectedValue(new Error('db gone'));
 
     await expect(
-      resetShowcase(payload, 'resor', { dryRun: false, now })
+      resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
     ).resolves.toEqual({
-      slug: 'resor',
+      slug: 'showcase-tours',
       status: 'failed',
       error: 'boom',
       recorded: false
@@ -187,14 +189,14 @@ describe('resetShowcase', () => {
   it('is a dry run by default and writes no outcome', async () => {
     const { payload, update } = fakePayload();
 
-    const result = await resetShowcase(payload, 'resor', { now });
+    const result = await resetShowcase(payload, 'showcase-tours', { now });
 
     expect(result).toMatchObject({ status: 'reset', recorded: true });
     expect(apply).toHaveBeenCalledWith(
       payload,
       { name: 'Resor' },
       expect.objectContaining({
-        tenantSlug: 'resor',
+        tenantSlug: 'showcase-tours',
         reset: true,
         dryRun: true
       })
@@ -205,7 +207,7 @@ describe('resetShowcase', () => {
   it('records ok after a real run', async () => {
     const { payload, update } = fakePayload();
 
-    const result = await resetShowcase(payload, 'resor', {
+    const result = await resetShowcase(payload, 'showcase-tours', {
       dryRun: false,
       now
     });
@@ -235,9 +237,9 @@ describe('resetShowcase', () => {
     const { payload, update } = fakePayload();
 
     await expect(
-      resetShowcase(payload, 'resor', { dryRun: false, now })
+      resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
     ).resolves.toEqual({
-      slug: 'resor',
+      slug: 'showcase-tours',
       status: 'failed',
       error: 'boom',
       recorded: true
@@ -252,7 +254,7 @@ describe('resetShowcase', () => {
     apply.mockRejectedValue(new Error('x'.repeat(800)));
     const { payload, update } = fakePayload();
 
-    await resetShowcase(payload, 'resor', { dryRun: false, now });
+    await resetShowcase(payload, 'showcase-tours', { dryRun: false, now });
 
     const { data } = update.mock.calls[0][0] as {
       data: { showcaseResetOutcome: string };
@@ -267,7 +269,7 @@ describe('resetShowcase', () => {
     );
     const { payload, update } = fakePayload();
 
-    const result = await resetShowcase(payload, 'resor', {
+    const result = await resetShowcase(payload, 'showcase-tours', {
       dryRun: false,
       now
     });
@@ -283,8 +285,10 @@ describe('resetShowcase', () => {
     apply.mockRejectedValue(new Error('boom'));
     const { payload, update } = fakePayload();
 
-    await expect(resetShowcase(payload, 'resor', { now })).resolves.toEqual({
-      slug: 'resor',
+    await expect(
+      resetShowcase(payload, 'showcase-tours', { now })
+    ).resolves.toEqual({
+      slug: 'showcase-tours',
       status: 'failed',
       error: 'boom',
       recorded: true
@@ -296,7 +300,7 @@ describe('resetShowcase', () => {
   it('renews the demo login after a real reset', async () => {
     const { payload } = fakePayload();
 
-    const result = await resetShowcase(payload, 'resor', {
+    const result = await resetShowcase(payload, 'showcase-tours', {
       dryRun: false,
       now
     });
@@ -318,7 +322,7 @@ describe('resetShowcase', () => {
   it('clears the shown password of a showcase without a demo login', async () => {
     const { payload } = fakePayload();
 
-    await resetShowcase(payload, 'blogg', { dryRun: false, now });
+    await resetShowcase(payload, 'showcase-blog', { dryRun: false, now });
 
     expect(clear).toHaveBeenCalledWith(payload, 2);
     expect(ensure).not.toHaveBeenCalled();
@@ -328,7 +332,7 @@ describe('resetShowcase', () => {
   it('leaves the demo login alone on a dry run', async () => {
     const { payload } = fakePayload();
 
-    await resetShowcase(payload, 'resor', { now });
+    await resetShowcase(payload, 'showcase-tours', { now });
 
     expect(ensure).not.toHaveBeenCalled();
     expect(rotate).not.toHaveBeenCalled();
@@ -339,7 +343,7 @@ describe('resetShowcase', () => {
     apply.mockRejectedValue(new Error('boom'));
     const { payload } = fakePayload();
 
-    await resetShowcase(payload, 'resor', { dryRun: false, now });
+    await resetShowcase(payload, 'showcase-tours', { dryRun: false, now });
 
     expect(ensure).not.toHaveBeenCalled();
     expect(rotate).not.toHaveBeenCalled();
@@ -350,9 +354,9 @@ describe('resetShowcase', () => {
     const { payload, update } = fakePayload();
 
     await expect(
-      resetShowcase(payload, 'resor', { dryRun: false, now })
+      resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
     ).resolves.toEqual({
-      slug: 'resor',
+      slug: 'showcase-tours',
       status: 'failed',
       error: 'demo login: db gone',
       recorded: true
@@ -373,8 +377,8 @@ describe('resetShowcases', () => {
     expect(run).toMatchObject({
       busy: false,
       results: [
-        { slug: 'resor', status: 'failed', error: 'boom' },
-        { slug: 'blogg', status: 'reset' }
+        { slug: 'showcase-tours', status: 'failed', error: 'boom' },
+        { slug: 'showcase-blog', status: 'reset' }
       ]
     });
     expect(apply).toHaveBeenCalledTimes(2);
@@ -392,8 +396,8 @@ describe('resetShowcases', () => {
     expect(run).toMatchObject({
       busy: false,
       results: [
-        { slug: 'resor', status: 'reset' },
-        { slug: 'blogg', status: 'reset' }
+        { slug: 'showcase-tours', status: 'reset' },
+        { slug: 'showcase-blog', status: 'reset' }
       ]
     });
     expect(apply).toHaveBeenCalledTimes(2);
@@ -440,7 +444,7 @@ describe('resetShowcaseAlone', () => {
   it('resets the showcase when the lock is free', async () => {
     const { payload } = fakePayload();
 
-    const result = await resetShowcaseAlone(payload, 'resor', {
+    const result = await resetShowcaseAlone(payload, 'showcase-tours', {
       dryRun: false,
       now
     });
@@ -455,8 +459,8 @@ describe('resetShowcaseAlone', () => {
     const { payload, update } = fakePayload();
 
     await expect(
-      resetShowcaseAlone(payload, 'resor', { dryRun: false, now })
-    ).resolves.toEqual({ slug: 'resor', status: 'busy' });
+      resetShowcaseAlone(payload, 'showcase-tours', { dryRun: false, now })
+    ).resolves.toEqual({ slug: 'showcase-tours', status: 'busy' });
 
     expect(apply).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
@@ -466,50 +470,58 @@ describe('resetShowcaseAlone', () => {
 describe('describeShowcaseReset', () => {
   it('says a tenant that is not a showcase was skipped', () => {
     expect(
-      describeShowcaseReset({ slug: 'resor', status: 'not-a-showcase' })
-    ).toBe('resor: not flagged as a showcase, skipped');
+      describeShowcaseReset({
+        slug: 'showcase-tours',
+        status: 'not-a-showcase'
+      })
+    ).toBe('showcase-tours: not flagged as a showcase, skipped');
   });
 
   it('says a busy lock skipped the reset', () => {
-    expect(describeShowcaseReset({ slug: 'resor', status: 'busy' })).toBe(
-      'resor: another reset is running, skipped'
-    );
+    expect(
+      describeShowcaseReset({ slug: 'showcase-tours', status: 'busy' })
+    ).toBe('showcase-tours: another reset is running, skipped');
   });
 
   it('says a missing tenant was skipped', () => {
     expect(
-      describeShowcaseReset({ slug: 'resor', status: 'not-provisioned' })
-    ).toBe('resor: not provisioned, skipped');
+      describeShowcaseReset({
+        slug: 'showcase-tours',
+        status: 'not-provisioned'
+      })
+    ).toBe('showcase-tours: not provisioned, skipped');
   });
 
   it('carries the failure', () => {
     expect(
       describeShowcaseReset({
-        slug: 'resor',
+        slug: 'showcase-tours',
         status: 'failed',
         error: 'boom',
         recorded: true
       })
-    ).toBe('resor: failed: boom');
+    ).toBe('showcase-tours: failed: boom');
   });
 
   it('says so when the outcome was not recorded', () => {
     expect(
       describeShowcaseReset({
-        slug: 'resor',
+        slug: 'showcase-tours',
         status: 'failed',
         error: 'boom',
         recorded: false
       })
-    ).toBe('resor: failed: boom (outcome not recorded)');
+    ).toBe('showcase-tours: failed: boom (outcome not recorded)');
     expect(
       describeShowcaseReset({
-        slug: 'resor',
+        slug: 'showcase-tours',
         status: 'reset',
         report: reportOf(),
         recorded: false
       })
-    ).toBe('resor: reset, nothing a visitor left (outcome not recorded)');
+    ).toBe(
+      'showcase-tours: reset, nothing a visitor left (outcome not recorded)'
+    );
   });
 
   it('counts what a visitor left by collection', () => {
@@ -523,22 +535,24 @@ describe('describeShowcaseReset', () => {
 
     expect(
       describeShowcaseReset({
-        slug: 'resor',
+        slug: 'showcase-tours',
         status: 'reset',
         report,
         recorded: true
       })
-    ).toBe('resor: reset, removed 2 pages, 1 tour-signups a visitor left');
+    ).toBe(
+      'showcase-tours: reset, removed 2 pages, 1 tour-signups a visitor left'
+    );
   });
 
   it('says so when a visitor left nothing', () => {
     expect(
       describeShowcaseReset({
-        slug: 'resor',
+        slug: 'showcase-tours',
         status: 'reset',
         report: reportOf(),
         recorded: true
       })
-    ).toBe('resor: reset, nothing a visitor left');
+    ).toBe('showcase-tours: reset, nothing a visitor left');
   });
 });

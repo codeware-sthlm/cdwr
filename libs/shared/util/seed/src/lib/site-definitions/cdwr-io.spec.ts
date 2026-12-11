@@ -1,5 +1,3 @@
-import { SHOWCASE_SLUGS } from '@codeware/shared/util/pure';
-
 import type { SiteDefinition } from '../site-definition';
 import { SiteDefinitionSchema } from '../site-definition.schema';
 
@@ -194,9 +192,12 @@ describe('the cdwr.io definition', () => {
         : []
     );
 
-    expect(urls).toEqual(
-      SHOWCASE_SLUGS.map((slug) => `https://${slug}.cdwr.io`)
-    );
+    expect(urls).toEqual([
+      'https://tours.cdwr.io',
+      'https://salon.cdwr.io',
+      'https://blog.cdwr.io',
+      'https://samfalligheten.cdwr.io'
+    ]);
   });
 
   it('names every block, so the admin lists them by what they hold', () => {

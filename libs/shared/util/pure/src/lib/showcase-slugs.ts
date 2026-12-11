@@ -6,12 +6,19 @@
  * Kept apart from the registry, which builds whole site definitions, so signup
  * and the CLI can reserve and offer the slugs without loading the seed.
  */
+/**
+ * What every showcase slug and deployment name starts with. Signup refuses it,
+ * so a future showcase can never be taken by a customer first
+ */
+export const SHOWCASE_PREFIX = 'showcase-';
+
+/** A slug without the prefix fails to compile */
 export const SHOWCASE_SLUGS = [
-  'tours',
-  'salon',
-  'blog',
-  'samfalligheten'
-] as const;
+  'showcase-tours',
+  'showcase-salon',
+  'showcase-blog',
+  'showcase-samfalligheten'
+] as const satisfies ReadonlyArray<`${typeof SHOWCASE_PREFIX}${string}`>;
 
 export type ShowcaseSlug = (typeof SHOWCASE_SLUGS)[number];
 
@@ -19,46 +26,50 @@ export type ShowcaseSlug = (typeof SHOWCASE_SLUGS)[number];
 export type ShowcaseListing = {
   /** What the site calls itself */
   name: string;
+  /** The public address, which doesn't carry the slug's prefix */
   domain: string;
   /** One line on what the site shows */
   purpose: string;
 };
 
-const listing = (
-  slug: ShowcaseSlug,
-  name: string,
-  purpose: string
-): ShowcaseListing => ({ name, domain: `${slug}.cdwr.io`, purpose });
-
 /** Every showcase's public facts. A slug without an entry fails to compile */
 export const SHOWCASE_LISTING = {
-  tours: listing(
-    'tours',
-    'Ripa & Paddel',
-    'A small travel company with tours, signups and a waiting list'
-  ),
-  salon: listing(
-    'salon',
-    'The Salon',
-    'A local service company with services, news and a contact form'
-  ),
-  blog: listing('blog', 'The Long Way', 'A writer with posts and categories'),
-  samfalligheten: listing(
-    'samfalligheten',
-    'Samfälligheten',
-    "A property owners' association with notices and a members' area"
-  )
+  'showcase-tours': {
+    name: 'Ripa & Paddel',
+    domain: 'tours.cdwr.io',
+    purpose: 'A small travel company with tours, signups and a waiting list'
+  },
+  'showcase-salon': {
+    name: 'The Salon',
+    domain: 'salon.cdwr.io',
+    purpose: 'A local service company with services, news and a contact form'
+  },
+  'showcase-blog': {
+    name: 'The Long Way',
+    domain: 'blog.cdwr.io',
+    purpose: 'A writer with posts and categories'
+  },
+  'showcase-samfalligheten': {
+    name: 'Samfälligheten',
+    domain: 'samfalligheten.cdwr.io',
+    purpose: "A property owners' association with notices and a members' area"
+  }
 } as const satisfies Record<ShowcaseSlug, ShowcaseListing>;
 
-/** Whether a tenant slug or deployment name is a showcase's */
+/** Whether a tenant slug or deployment name is one of the showcases */
 export const isShowcaseSlug = (slug: string): slug is ShowcaseSlug =>
   (SHOWCASE_SLUGS as ReadonlyArray<string>).includes(slug);
 
+/** Whether a deployment name is reserved for showcases, existing or future */
+export const isShowcaseDeployment = (name: string): boolean =>
+  name.startsWith(SHOWCASE_PREFIX);
+
 /**
- * The shared demo login of a showcase. Derived from the slug, so the users
+ * The shared demo login of a showcase. Derived from its domain, so the users
  * collection can tell a demo user from its email alone
  */
-export const demoEmail = (slug: ShowcaseSlug): string => `demo@${slug}.cdwr.io`;
+export const demoEmail = (slug: ShowcaseSlug): string =>
+  `demo@${SHOWCASE_LISTING[slug].domain}`;
 
 /** Whether an email is the demo login of a showcase */
 export const isShowcaseDemoEmail = (email: unknown): boolean =>

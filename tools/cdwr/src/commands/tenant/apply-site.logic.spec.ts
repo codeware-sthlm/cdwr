@@ -153,11 +153,14 @@ describe('planNotes showcase', () => {
   it('carries the warnings', () => {
     const notes = planNotes(
       report({
-        showcase: { change: 'set', warnings: ["'resor' is a showcase"] }
+        showcase: {
+          change: 'set',
+          warnings: ["'showcase-tours' is a showcase"]
+        }
       })
     );
 
-    expect(notes).toContain("Warning: 'resor' is a showcase");
+    expect(notes).toContain("Warning: 'showcase-tours' is a showcase");
   });
 });
 

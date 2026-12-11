@@ -104,7 +104,11 @@ describe('runShowcaseReset', () => {
 
   it('resets in production inside the monitor, and counts the outcomes', async () => {
     env('host', 'production');
-    holdsLock([ok('resor'), ok('blogg'), missing('salon')]);
+    holdsLock([
+      ok('showcase-tours'),
+      ok('showcase-blog'),
+      missing('showcase-salon')
+    ]);
 
     await expect(runShowcaseReset(payload, IN_SLOT)).resolves.toEqual({
       reset: 2,
@@ -125,12 +129,14 @@ describe('runShowcaseReset', () => {
       })
     );
     expect(logger.error).not.toHaveBeenCalled();
-    expect(logger.info).toHaveBeenCalledWith('[resetShowcases] resor: reset');
+    expect(logger.info).toHaveBeenCalledWith(
+      '[resetShowcases] showcase-tours: reset'
+    );
   });
 
   it('fails the check-in for a failed showcase, logs it and does not throw', async () => {
     env('host', 'production');
-    holdsLock([ok('resor'), failed('blogg')]);
+    holdsLock([ok('showcase-tours'), failed('showcase-blog')]);
 
     await expect(runShowcaseReset(payload, IN_SLOT)).resolves.toEqual({
       reset: 1,
@@ -141,12 +147,14 @@ describe('runShowcaseReset', () => {
     // The callback the monitor wrapped rejected, which is what fails the check-in
     const monitored = withMonitor.mock.results[0]?.value as Promise<unknown>;
     await expect(monitored).rejects.toThrow('A showcase reset failed');
-    expect(logger.error).toHaveBeenCalledWith('[resetShowcases] blogg: failed');
+    expect(logger.error).toHaveBeenCalledWith(
+      '[resetShowcases] showcase-blog: failed'
+    );
   });
 
   it('fails the check-in for a reset whose outcome was not recorded', async () => {
     env('host', 'production');
-    holdsLock([ok('resor'), unrecorded('blogg')]);
+    holdsLock([ok('showcase-tours'), unrecorded('showcase-blog')]);
 
     await expect(runShowcaseReset(payload, IN_SLOT)).resolves.toEqual({
       reset: 2,
@@ -156,13 +164,17 @@ describe('runShowcaseReset', () => {
 
     const monitored = withMonitor.mock.results[0]?.value as Promise<unknown>;
     await expect(monitored).rejects.toThrow('A showcase reset failed');
-    expect(logger.error).toHaveBeenCalledWith('[resetShowcases] blogg: reset');
-    expect(logger.info).toHaveBeenCalledWith('[resetShowcases] resor: reset');
+    expect(logger.error).toHaveBeenCalledWith(
+      '[resetShowcases] showcase-blog: reset'
+    );
+    expect(logger.info).toHaveBeenCalledWith(
+      '[resetShowcases] showcase-tours: reset'
+    );
   });
 
   it('resets in preview without a check-in', async () => {
     env('host', 'preview');
-    holdsLock([ok('resor')]);
+    holdsLock([ok('showcase-tours')]);
 
     await expect(runShowcaseReset(payload, IN_SLOT)).resolves.toEqual({
       reset: 1,

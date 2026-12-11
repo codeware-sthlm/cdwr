@@ -56,10 +56,10 @@ const devlogPage: PageDefinition = {
 
 /** How each showcase's card is drawn, beside the facts the listing holds */
 const showcaseBrand = {
-  tours: { icon: 'GlobeEuropeAfricaIcon', color: 'sky-500' },
-  salon: { icon: 'ScissorsIcon', color: 'rose-500' },
-  blog: { icon: 'PencilSquareIcon', color: 'amber-500' },
-  samfalligheten: { icon: 'HomeModernIcon', color: 'teal-500' }
+  'showcase-tours': { icon: 'GlobeEuropeAfricaIcon', color: 'sky-500' },
+  'showcase-salon': { icon: 'ScissorsIcon', color: 'rose-500' },
+  'showcase-blog': { icon: 'PencilSquareIcon', color: 'amber-500' },
+  'showcase-samfalligheten': { icon: 'HomeModernIcon', color: 'teal-500' }
 } as const satisfies Record<ShowcaseSlug, NonNullable<CardBlockCard['brand']>>;
 
 /**

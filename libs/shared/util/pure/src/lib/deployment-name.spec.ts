@@ -7,12 +7,17 @@ import {
 } from './deployment-name';
 
 describe('deploymentNameIssue', () => {
-  it.each(['demo', 'ks-vininfo', 'cdwr', 'site2', 'pr-shop', 'prelude'])(
-    'accepts %s',
-    (name) => {
-      expect(deploymentNameIssue(name)).toBeNull();
-    }
-  );
+  it.each([
+    'demo',
+    'ks-vininfo',
+    'cdwr',
+    'site2',
+    'pr-shop',
+    'prelude',
+    'showcase-samfalligheten'
+  ])('accepts %s', (name) => {
+    expect(deploymentNameIssue(name)).toBeNull();
+  });
 
   it('refuses an empty name', () => {
     expect(deploymentNameIssue('')).toBe('empty');
