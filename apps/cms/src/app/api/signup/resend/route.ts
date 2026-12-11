@@ -44,7 +44,7 @@ async function resend(
   await sendPlatformMail(payload, {
     to: email,
     label: 'verify again',
-    mail: verifyEmailMail(payload, { token, name: user.name, locale })
+    mail: await verifyEmailMail(payload, { token, name: user.name, locale })
   });
 }
 

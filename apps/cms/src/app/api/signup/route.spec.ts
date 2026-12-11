@@ -118,7 +118,10 @@ beforeEach(() => {
   );
   payload.findByID.mockResolvedValue({ _verificationToken: 'verify-token' });
   payload.find.mockImplementation(
-    findDocs({ signupNotifyEmail: 'owner@example.com' })
+    findDocs({
+      signupNotifyEmail: 'owner@example.com',
+      emailName: 'Acme Platform'
+    })
   );
   jest.mocked(sendSignupEmails).mockResolvedValue(undefined);
 });
@@ -236,10 +239,12 @@ describe('POST /api/signup', () => {
     expect(mails.verify.mail.text).toContain(
       'https://cms.example/admin/users/verify/verify-token'
     );
+    expect(mails.verify.mail.html).toContain('Acme Platform');
     expect(mails.notice?.to).toBe('owner@example.com');
     expect(mails.notice?.mail.text).toContain(
       'https://cms.example/admin/collections/tenants/11'
     );
+    expect(mails.notice?.mail.text).toContain('Acme Platform');
     expect(mails.notice?.mail.text).toContain(
       'cdwr tenant provision --env production --workspace'
     );
@@ -409,6 +414,8 @@ describe('POST /api/signup', () => {
         label: 'account exists'
       })
     );
+    const [, options] = jest.mocked(sendPlatformMail).mock.calls[0];
+    expect(options.mail.html).toContain('Acme Platform');
   });
 
   it('answers an unexpected failure with 500 and logs it', async () => {

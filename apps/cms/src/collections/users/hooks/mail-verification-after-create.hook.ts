@@ -28,7 +28,7 @@ export const mailVerificationAfterCreateHook: CollectionAfterChangeHook<
     if (!token) {
       return;
     }
-    const mail = verifyEmailMail(req.payload, {
+    const mail = await verifyEmailMail(req.payload, {
       token,
       name: doc.name,
       locale: req.i18n?.language === 'sv' ? 'sv' : 'en'

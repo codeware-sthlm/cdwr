@@ -1,4 +1,4 @@
-import type { BasePayload, PayloadRequest } from 'payload';
+import type { BasePayload } from 'payload';
 
 /**
  * Read the name the platform signs its own emails with, such as password
@@ -8,26 +8,23 @@ import type { BasePayload, PayloadRequest } from 'payload';
  * platform's name in its emails; null means the mail is sent without one.
  *
  * Never throws. A failed read must not stop the email it is read for, so the
- * error is logged as a warning and the mail goes out unnamed.
+ * error is logged as a warning and the mail goes out unnamed. The read stays
+ * outside any request's transaction on purpose: a failed query inside one
+ * would abort it, and the operation sending the mail would fail after all.
  *
  * @param payload - Payload instance
- * @param options - `req`: the surrounding request, so the read joins its transaction
  * @returns The trimmed name, or null when it is empty, missing or unreadable
  */
 export async function getPlatformEmailName(
-  payload: BasePayload,
-  options: { req?: Partial<PayloadRequest> } = {}
+  payload: BasePayload
 ): Promise<string | null> {
-  const { req } = options;
-
   try {
     const { docs } = await payload.find({
       collection: 'platform-settings',
       depth: 0,
       limit: 1,
       overrideAccess: true,
-      select: { emailName: true },
-      req
+      select: { emailName: true }
     });
     return docs[0]?.emailName?.trim() || null;
   } catch (error) {

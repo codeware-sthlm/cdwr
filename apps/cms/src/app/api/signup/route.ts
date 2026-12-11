@@ -1,7 +1,10 @@
-import { consumeInviteCode } from '@codeware/app-cms/data-access';
+import {
+  consumeInviteCode,
+  getPlatformEmailName
+} from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
-  PLATFORM_EMAIL_BRAND,
+  platformEmailBrand,
   renderAccountExistsMail,
   renderSignupNoticeMail,
   sendPlatformMail,
@@ -174,14 +177,16 @@ async function sendMails(
 
   const to = await noticeAddress(payload).catch(() => null);
   const serverURL = (payload.config.serverURL ?? '').replace(/\/+$/, '');
+  const brand = platformEmailBrand(await getPlatformEmailName(payload));
 
   await sendSignupEmails(payload, {
     verify: {
       to: input.email,
-      mail: verifyEmailMail(payload, {
+      mail: await verifyEmailMail(payload, {
         token,
         name: input.name,
-        locale: input.locale
+        locale: input.locale,
+        brand
       })
     },
     ...(to
@@ -197,7 +202,8 @@ async function sendMails(
               siteUrl: tenantSiteUrl(hostAppName(), input.deployment),
               userName: input.name,
               userEmail: input.email,
-              adminUrl: `${serverURL}${payload.config.routes.admin}/collections/tenants/${tenant.id}`
+              adminUrl: `${serverURL}${payload.config.routes.admin}/collections/tenants/${tenant.id}`,
+              brand
             })
           }
         }
@@ -221,7 +227,7 @@ async function sendAccountExists(payload: BasePayload, input: SignupInput) {
     label: 'account exists',
     mail: renderAccountExistsMail({
       locale: input.locale,
-      brand: PLATFORM_EMAIL_BRAND,
+      brand: platformEmailBrand(await getPlatformEmailName(payload)),
       loginUrl: `${admin}/login`,
       resetUrl: `${admin}/forgot`
     })

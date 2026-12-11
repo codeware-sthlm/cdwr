@@ -85,18 +85,22 @@ const users: CollectionConfig<'users'> = {
     tokenExpiration: 60 * 60 * 2,
     // Only self-serve signups are left unverified; see verifyOnlySelfServeHook
     verify: {
-      generateEmailHTML: ({ req, token, user }) =>
-        verifyEmailMail(req.payload, {
-          token,
-          name: user?.name,
-          locale: req.i18n.language === 'sv' ? 'sv' : 'en'
-        }).html,
-      generateEmailSubject: ({ req, token, user }) =>
-        verifyEmailMail(req.payload, {
-          token,
-          name: user?.name,
-          locale: req.i18n.language === 'sv' ? 'sv' : 'en'
-        }).subject
+      generateEmailHTML: async ({ req, token, user }) =>
+        (
+          await verifyEmailMail(req.payload, {
+            token,
+            name: user?.name,
+            locale: req.i18n.language === 'sv' ? 'sv' : 'en'
+          })
+        ).html,
+      generateEmailSubject: async ({ req, token, user }) =>
+        (
+          await verifyEmailMail(req.payload, {
+            token,
+            name: user?.name,
+            locale: req.i18n.language === 'sv' ? 'sv' : 'en'
+          })
+        ).subject
     },
     forgotPassword: {
       generateEmailHTML: async ({ req, token, user } = {}) =>

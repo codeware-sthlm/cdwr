@@ -1,9 +1,12 @@
-import { getSiteSettingsForTenant } from '@codeware/app-cms/data-access';
+import {
+  getPlatformEmailName,
+  getSiteSettingsForTenant
+} from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   type EmailBrand,
-  PLATFORM_EMAIL_BRAND,
   emailBrandFromSettings,
+  platformEmailBrand,
   renderForgotPasswordMail
 } from '@codeware/app-cms/util/email';
 import { BUILT_IN_TOKENS } from '@codeware/shared/theme';
@@ -65,9 +68,11 @@ async function buildMail({
     ? emailBrandFromSettings(settings, {
         serverURL,
         builtInTokens: BUILT_IN_TOKENS,
-        fallbackName: PLATFORM_EMAIL_BRAND.name
+        fallbackName: settings.general.appName
+          ? null
+          : await getPlatformEmailName(req.payload)
       })
-    : PLATFORM_EMAIL_BRAND;
+    : platformEmailBrand(await getPlatformEmailName(req.payload));
 
   const requested = req.i18n.language;
   const stored = settings?.general.defaultLocale;
