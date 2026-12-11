@@ -120,6 +120,12 @@ const since = (iso: string | null, now: Date): string | null =>
     : null;
 
 /** The app's mail and the tenant's sender, or the shared row's day count: enabled, the last delivery, today's failures */
+/** The app's failed sends of today (UTC); a count from an earlier day is stale until the app sends again */
+const failedToday = (
+  app: { day: string | null; failedDay: number },
+  now: Date
+): number => (app.day === now.toISOString().slice(0, 10) ? app.failedDay : 0);
+
 export const mailCell = (mail: TenantMail | null, now: Date): Cell => {
   if (mail === null) return NONE;
   const { app } = mail;
@@ -138,7 +144,8 @@ export const mailCell = (mail: TenantMail | null, now: Date): Cell => {
   else {
     const last = since(app.lastSuccessAt, now);
     parts.push(last ? `sent ${last}` : 'no send yet');
-    if (app.failedDay > 0) parts.push(`${app.failedDay} failed`);
+    const failed = failedToday(app, now);
+    if (failed > 0) parts.push(`${failed} failed`);
   }
   const sender = senderText(mail);
   if (sender) parts.push(sender);
@@ -148,7 +155,7 @@ export const mailCell = (mail: TenantMail | null, now: Date): Cell => {
     tone:
       app && mailFailing(app)
         ? 'bad'
-        : near || (app && (!app.enabled || app.failedDay > 0))
+        : near || (app && (!app.enabled || failedToday(app, now) > 0))
           ? 'wait'
           : app
             ? 'ok'
@@ -172,7 +179,9 @@ export const mailFacts = (
       value: [
         app.enabled ? 'enabled' : 'disabled',
         last ? `last sent ${last}` : 'no send yet',
-        app.failedDay > 0 ? `${app.failedDay} failed today` : null,
+        failedToday(app, now) > 0
+          ? `${failedToday(app, now)} failed today`
+          : null,
         failed
           ? `last failure ${failed}${app.lastFailureCode ? ` (${app.lastFailureCode})` : ''}`
           : null

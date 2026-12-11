@@ -50,7 +50,7 @@ const identities = [
 
 /**
  * Written by the server alone, with every access `false`: no one reads them
- * through the API, a system user included. Asserted by `collections.spec.ts`.
+ * through the API, a system user included (see `mail-status.collection.ts`).
  */
 const serverOnly = ['mail-status'] as const satisfies readonly CollectionSlug[];
 

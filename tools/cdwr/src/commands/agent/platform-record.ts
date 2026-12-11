@@ -268,7 +268,8 @@ export default defineCommand({
       const missing =
         upsert.status === 400
           ? (['changed_at', 'showcase', 'mail'] as const).find(
-              (column) => optional[column] && refusal.includes(column)
+              // Quoted, as PostgREST names it, so `email` in a refusal is no `mail`
+              (column) => optional[column] && refusal.includes(`'${column}'`)
             )
           : undefined;
       if (!missing) break;
