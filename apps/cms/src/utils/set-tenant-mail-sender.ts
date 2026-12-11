@@ -89,7 +89,12 @@ async function setMailSender() {
     await payload.update({
       collection: 'tenants',
       id: tenant.id,
-      data: { mailSender: wanted },
+      // Back to default keeps the stored values, written out rather than
+      // trusting a partial group update to leave them
+      data: {
+        mailSender:
+          wanted.kind === 'own' ? wanted : { ...current, kind: 'default' }
+      },
       overrideAccess: true
     });
   }
