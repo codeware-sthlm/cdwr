@@ -62,6 +62,18 @@ const platformSettings: CollectionConfig<'platform-settings'> = {
   },
   fields: [
     {
+      name: 'emailName',
+      type: 'text',
+      required: true,
+      label: { en: 'Email name', sv: 'Namn i e-post' },
+      admin: {
+        description: {
+          en: 'Signs every email the platform sends on its own behalf, such as password resets and signup confirmations.',
+          sv: 'Undertecknar varje mejl som plattformen skickar för egen räkning, till exempel lösenordsåterställningar och registreringsbekräftelser.'
+        }
+      }
+    },
+    {
       name: 'signupOpen',
       type: 'checkbox',
       defaultValue: false,

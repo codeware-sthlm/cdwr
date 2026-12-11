@@ -3,7 +3,7 @@ import type { Payload } from 'payload';
 
 export type PlatformSettingsData = Pick<
   PlatformSetting,
-  'signupOpen' | 'signupNotifyEmail'
+  'emailName' | 'signupOpen' | 'signupNotifyEmail'
 >;
 
 /**
@@ -25,7 +25,7 @@ export async function ensurePlatformSettings(
   options: { transactionID: string | number | undefined }
 ): Promise<PlatformSetting | number> {
   const { transactionID } = options;
-  const { signupNotifyEmail, signupOpen } = data;
+  const { emailName, signupNotifyEmail, signupOpen } = data;
 
   const existing = await payload.find({
     collection: 'platform-settings',
@@ -40,7 +40,7 @@ export async function ensurePlatformSettings(
 
   return await payload.create({
     collection: 'platform-settings',
-    data: { signupOpen, signupNotifyEmail },
+    data: { emailName, signupOpen, signupNotifyEmail },
     context: { seedAction: true },
     req: { transactionID }
   });
