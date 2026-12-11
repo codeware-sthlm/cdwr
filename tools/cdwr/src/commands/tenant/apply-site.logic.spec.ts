@@ -7,6 +7,7 @@ import {
   extraMeaning,
   freshDanger,
   metaLines,
+  nothingSummary,
   nothingToApply,
   parseApplyReport,
   planNotes,
@@ -463,5 +464,17 @@ describe('contentLines', () => {
     expect(
       planNotes(report({ outcomes: [privacy], fresh: true })).join('\n')
     ).not.toContain('differ from the definition');
+  });
+
+  it('says so when it is the only difference, which leaves nothing to apply', () => {
+    const differs = report({ outcomes: [privacy] });
+
+    expect(nothingToApply(differs)).toBe(true);
+    expect(nothingSummary('moon', differs)).toBe(
+      "'moon' already has everything the definition names, but 1 document(s) differ from it; `diff-site` says how"
+    );
+    expect(nothingSummary('moon', report())).toBe(
+      "'moon' already has everything the definition names"
+    );
   });
 });

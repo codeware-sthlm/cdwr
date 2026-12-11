@@ -20,6 +20,7 @@ import {
 import {
   type ApplyReport,
   freshDanger,
+  nothingSummary,
   nothingToApply,
   parseApplyReport,
   planNotes,
@@ -159,7 +160,7 @@ export default defineCommand<
       target: { environment, name: tenant },
       danger: freshDanger(environment, isFresh),
       nothing: nothingToApply(report)
-        ? `'${tenant}' already has everything the definition names`
+        ? nothingSummary(tenant, report)
         : undefined,
       data: {
         environment,

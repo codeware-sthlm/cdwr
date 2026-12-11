@@ -334,6 +334,18 @@ export function nothingToApply(report: ApplyReport): boolean {
   );
 }
 
+/**
+ * What to say when there is nothing to apply. Content that differs is no
+ * reason to apply, since an apply leaves an existing document as it is, but
+ * the plan notes that would say so are never shown, so it is said here.
+ */
+export function nothingSummary(tenant: string, report: ApplyReport): string {
+  const differing = report.outcomes.filter(({ content }) => content).length;
+  return differing
+    ? `'${tenant}' already has everything the definition names, but ${differing} document(s) differ from it; \`diff-site\` says how`
+    : `'${tenant}' already has everything the definition names`;
+}
+
 export function resultSummary(report: ApplyReport): {
   summary: string;
   details: Array<string>;
