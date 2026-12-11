@@ -15,11 +15,14 @@ import {
   flyApp,
   freshIssue,
   machine,
+  mailApp,
   minutesAgo,
   sentry,
   shared,
+  sharedMail,
   showcaseState,
   tenant,
+  tenantMail,
   topIssue
 } from './fixtures';
 import { parseTenantRow } from './model';
@@ -535,6 +538,84 @@ describe('showcase', () => {
     expect(
       problemsOf(parseTenantRow(tenant('acme')), null, NOW.getTime())
     ).toEqual([]);
+  });
+});
+
+describe('mail', () => {
+  const own = (address: string) => ({
+    kind: 'own',
+    address,
+    domain: address.split('@')[1]
+  });
+  const at = (mail: Json, over: Parameters<typeof tenant>[1] = {}) =>
+    problemsOf(
+      parseTenantRow(tenant('acme', { mail, ...over })),
+      null,
+      NOW.getTime()
+    );
+  const keys = (found: { key: string }[]) => found.map((p) => p.key);
+
+  it('is not raised for a row never written or a healthy one', () => {
+    expect(at({})).toEqual([]);
+    expect(at(tenantMail())).toEqual([]);
+    expect(at(tenantMail({ sender: own('info@acme.example.com') }))).toEqual(
+      []
+    );
+  });
+
+  it('warns when the app has email disabled', () => {
+    const found = at(
+      tenantMail({ app: mailApp('cdwr-cms-acme', { enabled: false }) })
+    );
+    expect(found.map((p) => [p.key, p.kind, p.severity])).toEqual([
+      ['acme:mail:disabled', 'mail', 'warn']
+    ]);
+    expect(found[0].title).toBe('Email is disabled on cdwr-cms-acme');
+  });
+
+  it('warns when an own sender is off the tenant domains, not for a parent or the default', () => {
+    expect(
+      keys(at(tenantMail({ sender: own('x@other.example.org') })))
+    ).toEqual(['acme:mail:sender']);
+    // The tenant's domain is acme.example.com: its parent and itself are fine, any case
+    expect(at(tenantMail({ sender: own('x@example.com') }))).toEqual([]);
+    expect(at(tenantMail({ sender: own('x@ACME.Example.com') }))).toEqual([]);
+    // A suffix that is not a parent label
+    expect(keys(at(tenantMail({ sender: own('x@me.example.com') })))).toEqual([
+      'acme:mail:sender'
+    ]);
+  });
+
+  it('warns when the last failure is newer than the last success, or there is no success', () => {
+    const failing = (over: Record<string, Json>) =>
+      at(tenantMail({ app: mailApp('cdwr-cms-acme', over) }));
+    const found = failing({
+      lastFailureAt: minutesAgo(5),
+      lastFailureCode: 'EAUTH'
+    });
+    expect(keys(found)).toEqual(['acme:mail:failing']);
+    expect(found[0].evidence[0]).toContain('EAUTH');
+    expect(
+      keys(failing({ lastFailureAt: minutesAgo(5), lastSuccessAt: null }))
+    ).toEqual(['acme:mail:failing']);
+    expect(failing({ lastFailureAt: minutesAgo(30) })).toEqual([]);
+  });
+
+  it('warns on the shared row from 240 of 300 sends, not at 239', () => {
+    const on = (total: number) =>
+      problemsOf(
+        parseTenantRow(shared({ mail: sharedMail(total) })),
+        null,
+        NOW.getTime()
+      );
+    expect(on(239)).toEqual([]);
+    const found = on(240);
+    expect(found.map((p) => [p.key, p.kind, p.severity])).toEqual([
+      ['_shared:mail:limit', 'mail', 'warn']
+    ]);
+    expect(found[0].evidence).toEqual([
+      '240 of 300 sent today (2026-11-15 UTC)'
+    ]);
   });
 });
 

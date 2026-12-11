@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode } from 'react';
 
+import { type Tone, mailCell } from '../../tenants/cells';
 import { TENANTS_STALE_MIN, type TenantsView } from '../../tenants/status';
 import { type PrCommandState, triageCommandStates } from '../commands';
 import { NONE, ageText, dayTime, elapsed, plural } from '../format';
@@ -183,15 +184,25 @@ export const HIDE = {
   edge: '@max-3xl:hidden'
 } as const;
 
+const mailTone: Record<Tone, string> = {
+  ok: 'text-muted-foreground',
+  wait: 'text-warn-text',
+  bad: 'text-bad-text',
+  muted: 'text-muted-foreground'
+};
+
 const SiteLine = ({
   r,
+  now,
   selected,
   onSelect
 }: {
   r: SiteRow;
+  now: Date;
   selected: boolean;
   onSelect: (key: string) => void;
 }) => {
+  const mail = mailCell(r.mail, now);
   const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
@@ -247,16 +258,24 @@ const SiteLine = ({
       <TableCell className="text-muted-foreground text-xs">
         {healthText(r.health)}
       </TableCell>
+      <TableCell
+        className={`text-xs ${mailTone[mail.tone]} ${HIDE.apps}`}
+        data-site-mail
+      >
+        {mail.text}
+      </TableCell>
     </TableRow>
   );
 };
 
 const SitesTable = ({
   rows,
+  now,
   selected,
   onSelect
 }: {
   rows: readonly SiteRow[];
+  now: Date;
   selected: string | null;
   onSelect: (key: string) => void;
 }) => (
@@ -271,6 +290,7 @@ const SitesTable = ({
         <TableHead className={HIDE.edge}>Cert</TableHead>
         <TableHead className={HIDE.edge}>Gate</TableHead>
         <TableHead>Health</TableHead>
+        <TableHead className={HIDE.apps}>Mail</TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>
@@ -278,6 +298,7 @@ const SitesTable = ({
         <SiteLine
           key={r.key}
           r={r}
+          now={now}
           selected={selected === r.key}
           onSelect={onSelect}
         />
@@ -684,6 +705,7 @@ export const SitesPage = ({
                   rows.length ? (
                     <SitesTable
                       rows={rows}
+                      now={now}
                       selected={state.ui.sitesKey}
                       onSelect={onSelect}
                     />

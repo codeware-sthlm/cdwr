@@ -4,9 +4,12 @@ import {
   BACKUP_STALE_HOURS,
   DB_CONNECTIONS_WARN_SHARE,
   DRIFT_STALE_HOURS,
+  MAIL_DAY_WARN_SHARE,
   SHOWCASE_STALE_HOURS,
   certPending,
-  connectionsWarnAt
+  connectionsWarnAt,
+  mailFailing,
+  senderOnDomain
 } from './thresholds';
 
 // What is wrong with a tenant row, as the problem cards of the tenants view say it. Pure:
@@ -22,6 +25,7 @@ export type ProblemKind =
   | 'down'
   | 'drift'
   | 'errors'
+  | 'mail'
   | 'new-issue'
   | 'showcase';
 
@@ -387,6 +391,84 @@ const showcase = (row: TenantRow, now: number): Problem[] => {
   ];
 };
 
+/** An app's mail that is switched off, a sender off the tenant's domains, sends failing, and the shared row near Brevo's daily limit */
+const mail = (row: TenantRow): Problem[] => {
+  // A row built before the column existed has none
+  const m = row.mail;
+  if (!m) return [];
+  const base = { row: row.key, kind: 'mail', severity: 'warn' } as const;
+  const found: Problem[] = [];
+  const app = m.app;
+  if (app && !app.enabled)
+    found.push({
+      ...base,
+      key: `${row.key}:mail:disabled`,
+      title: `Email is disabled on ${app.name}`,
+      evidence: [`${app.name} reports its email as disabled`],
+      threshold: 'An app that has recorded its mail as disabled.',
+      actions: [
+        'Check the app’s mail settings (SMTP relay host and credentials)',
+        'Run `cdwr tenant mail` for the steps'
+      ]
+    });
+  const sender = m.sender;
+  if (sender?.kind === 'own' && sender.address) {
+    const domain = sender.address.split('@').pop() ?? '';
+    const hostnames = row.domains.map((d) => d.hostname);
+    if (!senderOnDomain(domain, hostnames))
+      found.push({
+        ...base,
+        key: `${row.key}:mail:sender`,
+        title: `Sender ${sender.address} is off the tenant's domains`,
+        evidence: [
+          `Sender domain ${domain.toLowerCase()}, the tenant's domains: ${hostnames.join(', ') || 'none'}`
+        ],
+        threshold:
+          "A tenant's own sender whose domain is neither one of the tenant's domains nor a parent of one. A tenant on the default sender is not checked.",
+        actions: [
+          'Set a sender on one of the tenant’s domains',
+          'Run `cdwr tenant mail` for the steps'
+        ]
+      });
+  }
+  if (app && mailFailing(app))
+    found.push({
+      ...base,
+      key: `${row.key}:mail:failing`,
+      title: `Email sends fail on ${app.name}`,
+      evidence: [
+        `Last failure ${app.lastFailureAt}${app.lastFailureCode ? ` (${app.lastFailureCode})` : ''}, ${app.lastSuccessAt ? `last success ${app.lastSuccessAt}` : 'no success recorded'}`
+      ],
+      threshold:
+        'The newest failed send is newer than the newest successful one, or there was no success.',
+      actions: [
+        'Read the app’s logs for the failure code',
+        'Check the Brevo account and the SMTP credentials'
+      ]
+    });
+  if (
+    row.key === SHARED_KEY &&
+    m.dayTotal !== null &&
+    m.dayLimit !== null &&
+    m.dayLimit > 0 &&
+    m.dayTotal >= m.dayLimit * MAIL_DAY_WARN_SHARE
+  )
+    found.push({
+      ...base,
+      key: `${row.key}:mail:limit`,
+      title: 'Email sends near Brevo’s daily limit',
+      evidence: [
+        `${m.dayTotal} of ${m.dayLimit} sent today${m.day ? ` (${m.day} UTC)` : ''}`
+      ],
+      threshold: `${MAIL_DAY_WARN_SHARE * 100} percent or more of the daily limit, counted over all cms apps that share the Brevo account.`,
+      actions: [
+        'Find the app that sends the most today',
+        'Upgrade the Brevo plan if the volume is expected'
+      ]
+    });
+  return found;
+};
+
 const KIND_ORDER: Record<ProblemKind, number> = {
   backup: 0,
   behind: 1,
@@ -396,8 +478,9 @@ const KIND_ORDER: Record<ProblemKind, number> = {
   down: 5,
   drift: 6,
   errors: 7,
-  'new-issue': 8,
-  showcase: 9
+  mail: 8,
+  'new-issue': 9,
+  showcase: 10
 };
 /** The problems of one row; `deploySha` is the commit the newest deploy run of main carries, for the behind evidence; `now` is ms */
 export const problemsOf = (
@@ -414,7 +497,8 @@ export const problemsOf = (
   ...deploy(row),
   ...backup(row, now),
   ...drift(row, now),
-  ...showcase(row, now)
+  ...showcase(row, now),
+  ...mail(row)
 ];
 
 /** Worst first (down before warn), then by row with `_shared` first, then by kind and key */

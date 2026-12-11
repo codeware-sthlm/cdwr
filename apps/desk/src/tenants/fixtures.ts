@@ -79,6 +79,7 @@ export const tenant = (
   backup: {},
   drift: {},
   showcase: {},
+  mail: {},
   changed_at: {},
   errors: {},
   ...over
@@ -118,6 +119,45 @@ export const visitors = (
 ): Json => ({
   today,
   days: days.map((n, i) => ({ date: `2026-11-0${i + 8}`, visitors: n }))
+});
+
+/** One cms app's recorded mail: enabled, last sent 10 minutes before NOW, no failure */
+export const mailApp = (
+  name = 'cdwr-cms-acme',
+  over: Record<string, Json> = {}
+): Json => ({
+  name,
+  enabled: true,
+  relayHost: 'smtp-relay.brevo.com',
+  relayPort: 587,
+  sender: 'ACME <info@acme.example.com>',
+  bootedAt: minutesAgo(600),
+  lastSuccessAt: minutesAgo(10),
+  lastFailureAt: null,
+  lastFailureCode: null,
+  day: '2026-11-15',
+  sentDay: 4,
+  failedDay: 0,
+  ...over
+});
+
+/** A tenant's `mail` column: its app on the default sender unless told otherwise */
+export const tenantMail = (over: Record<string, Json> = {}): Json => ({
+  app: mailApp(),
+  sender: { kind: 'default', address: null, domain: null },
+  ...over
+});
+
+/** The shared row's `mail` column: the host app, and `dayTotal` sends today */
+export const sharedMail = (
+  dayTotal = 12,
+  over: Record<string, Json> = {}
+): Json => ({
+  app: mailApp('cdwr-cms', { sender: 'CDWR <noreply@cdwr.example.com>' }),
+  day: '2026-11-15',
+  dayTotal,
+  dayLimit: 300,
+  ...over
 });
 
 /** The shared row's `deploy` column */
@@ -169,6 +209,7 @@ export const shared = (over: Partial<TenantStateRow> = {}): TenantStateRow => ({
   backup: {},
   drift: {},
   showcase: {},
+  mail: {},
   changed_at: {},
   errors: {},
   ...over
