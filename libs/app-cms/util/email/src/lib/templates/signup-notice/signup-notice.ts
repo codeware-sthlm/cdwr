@@ -77,7 +77,7 @@ export function renderSignupNoticeMail(input: SignupNoticeMailInput): {
       [t(locale, 'signupNotice.emailLabel'), userEmail]
     ],
     cta: { label: t(locale, 'signupNotice.button'), url: adminUrl },
-    from: brand?.name ?? 'Codeware CMS',
+    from: brand?.name,
     brand
   });
 

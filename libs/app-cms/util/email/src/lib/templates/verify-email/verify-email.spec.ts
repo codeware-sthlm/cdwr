@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { PLATFORM_EMAIL_BRAND } from '../../email-brand';
+import { platformEmailBrand } from '../../email-brand';
 
 import { renderVerifyEmailMail } from './verify-email';
 
 const base = {
   locale: 'en' as const,
-  brand: PLATFORM_EMAIL_BRAND,
+  brand: platformEmailBrand('Acme Platform'),
   verifyUrl: 'https://cms.example.com/admin/verify/abc123',
   name: 'Anna Berg'
 };
@@ -54,5 +54,30 @@ describe('renderVerifyEmailMail', () => {
 
     expect(mail.text).toContain('Hi,');
     expect(mail.text).not.toContain('Hi ');
+  });
+
+  it('names the brand in the body', () => {
+    expect(renderVerifyEmailMail(base).text).toContain(
+      'Welcome to Acme Platform!'
+    );
+  });
+
+  it('renders the unnamed body when the brand has no name', () => {
+    for (const locale of ['en', 'sv'] as const) {
+      const mail = renderVerifyEmailMail({
+        ...base,
+        locale,
+        brand: platformEmailBrand(null)
+      });
+
+      expect(mail.text).toContain(
+        locale === 'en'
+          ? 'Welcome! Confirm your email address to finish setting up your new site.'
+          : 'Välkommen! Bekräfta din e-postadress för att slutföra uppsättningen av din nya webbplats.'
+      );
+      expect(mail.text).not.toContain('Acme Platform');
+      expect(mail.text).not.toContain('undefined');
+      expect(mail.html).not.toContain('undefined');
+    }
   });
 });

@@ -3,7 +3,8 @@ export const NEUTRAL_ACCENT = '#666666';
 
 /** Who the mail is from: shown as a header, and colours links and the button */
 export type EmailBrand = {
-  name: string;
+  /** Shown in the header and as the sign-off; left out when unknown */
+  name?: string;
   /** Absolute url to a square image */
   logoUrl?: string;
   /** Hex colour, `#rrggbb` */
@@ -25,8 +26,8 @@ export type EmailLayout = {
   code?: DetailRow;
   /** Optional closing links, e.g. privacy and terms */
   links?: Array<{ label: string; url: string }>;
-  /** Sender name, shown as the sign-off */
-  from: string;
+  /** Sender name, shown as the sign-off; no sign-off when empty */
+  from?: string;
   /** Optional header with logo and name; its accent colours links and the button */
   brand?: EmailBrand;
   /** Optional call to action, rendered as a button with the url spelled out below */
@@ -79,17 +80,24 @@ export function renderEmailLayout(layout: EmailLayout): {
   const accent = brand?.accent ?? NEUTRAL_ACCENT;
   const linkColor = brand ? accent : '#666';
 
-  const htmlBrand = brand
-    ? `<table style="border-collapse:collapse;margin:0 0 24px" role="presentation"><tr>${
-        brand.logoUrl
-          ? `<td style="padding:0 12px 0 0"><img src="${escape(
-              brand.logoUrl
-            )}" alt="" width="32" height="32" style="display:block;border:0"></td>`
-          : ''
-      }<td style="font-size:16px;font-weight:600">${escape(
-        brand.name
-      )}</td></tr></table>`
-    : '';
+  const htmlBrand =
+    brand && (brand.name || brand.logoUrl)
+      ? `<table style="border-collapse:collapse;margin:0 0 24px" role="presentation"><tr>${
+          brand.logoUrl
+            ? `<td style="padding:0 12px 0 0"><img src="${escape(
+                brand.logoUrl
+              )}" alt="" width="32" height="32" style="display:block;border:0"></td>`
+            : ''
+        }${
+          brand.name
+            ? `<td style="font-size:16px;font-weight:600">${escape(
+                brand.name
+              )}</td>`
+            : ''
+        }</tr></table>`
+      : '';
+
+  const htmlFrom = from ? `<p style="margin:24px 0 0">${escape(from)}</p>` : '';
 
   const htmlCta = cta
     ? `<!--text:skip--><table style="border-collapse:collapse;margin:8px 0 16px" role="presentation"><tr><td style="background:${escape(
@@ -149,12 +157,10 @@ export function renderEmailLayout(layout: EmailLayout): {
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escape(
     title
-  )}</title></head><body style="margin:0;padding:24px;background:#f7f7f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1a1a1a"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:8px;padding:32px">${htmlBrand}${htmlParagraphs}${htmlCta}${htmlDetails}${htmlCode}<p style="margin:24px 0 0">${escape(
-    from
-  )}</p>${htmlLinks}</div></body></html>`;
+  )}</title></head><body style="margin:0;padding:24px;background:#f7f7f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1a1a1a"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:8px;padding:32px">${htmlBrand}${htmlParagraphs}${htmlCta}${htmlDetails}${htmlCode}${htmlFrom}${htmlLinks}</div></body></html>`;
 
   const text = [
-    ...(brand ? [brand.name, ''] : []),
+    ...(brand?.name ? [brand.name, ''] : []),
     ...paragraphs,
     ...(cta ? ['', `${cta.label}: ${cta.url}`] : []),
     ...(details?.length
@@ -165,8 +171,7 @@ export function renderEmailLayout(layout: EmailLayout): {
         ]
       : []),
     ...(code ? ['', `${code[0]}: ${code[1]}`] : []),
-    '',
-    from,
+    ...(from ? ['', from] : []),
     ...(links?.length ? ['', ...links.map((l) => `${l.label}: ${l.url}`)] : [])
   ].join('\n');
 

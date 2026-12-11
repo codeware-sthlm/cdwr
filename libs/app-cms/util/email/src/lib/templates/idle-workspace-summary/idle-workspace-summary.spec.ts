@@ -34,6 +34,24 @@ describe('renderIdleWorkspaceSummaryMail', () => {
     expect(text).toContain('Could not be handled: connection reset');
   });
 
+  it('has no sign-off without a brand', () => {
+    const { html, text } = renderIdleWorkspaceSummaryMail(base);
+
+    expect(html).not.toContain('<p style="margin:24px 0 0">');
+    // The last line is the last detail row, not a blank line and a sign-off
+    expect(text.split('\n').at(-1)).toMatch(/^Traces Co: /);
+  });
+
+  it('signs off with the brand name when there is one', () => {
+    const { html, text } = renderIdleWorkspaceSummaryMail({
+      ...base,
+      brand: { name: 'Acme Platform' }
+    });
+
+    expect(html).toContain('<p style="margin:24px 0 0">Acme Platform</p>');
+    expect(text.endsWith('\n\nAcme Platform')).toBe(true);
+  });
+
   it('renders in Swedish', () => {
     const { text } = renderIdleWorkspaceSummaryMail({ ...base, locale: 'sv' });
 

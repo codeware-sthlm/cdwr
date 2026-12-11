@@ -179,7 +179,6 @@ export const createNotifySignup =
             serverURL: options.servesTenantSite()
               ? (payload.config.serverURL ?? undefined)
               : undefined,
-            fallbackName: '',
             builtInTokens: options.builtInTokens
           })
         : undefined;

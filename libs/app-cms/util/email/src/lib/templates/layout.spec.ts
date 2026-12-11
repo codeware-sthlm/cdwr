@@ -58,6 +58,30 @@ describe('renderEmailLayout', () => {
       expect(html).toContain('>Titan Tours</td>');
     });
 
+    it('renders no header for a brand with neither a name nor a logo', () => {
+      const { html, text } = renderEmailLayout({
+        ...input,
+        brand: { accent: '#0e7490' }
+      });
+
+      expect(html).not.toContain('font-size:16px;font-weight:600');
+      expect(html).not.toContain('margin:0 0 24px');
+      expect(text.startsWith('Hi Anna Berg,')).toBe(true);
+      // The accent still colours the links
+      expect(html).toContain('style="color:#0e7490">Privacy</a>');
+    });
+
+    it('renders a logo-only header for a brand without a name', () => {
+      const { html, text } = renderEmailLayout({
+        ...input,
+        brand: { logoUrl: 'https://titan.example/site-icon.png?size=64' }
+      });
+
+      expect(html).toContain('<img src="https://titan.example/site-icon.png');
+      expect(html).not.toContain('font-weight:600');
+      expect(text.startsWith('Hi Anna Berg,')).toBe(true);
+    });
+
     it('colours links with the accent, or the neutral colour without one', () => {
       const accented = renderEmailLayout({ ...input, brand }).html;
       expect(accented).toContain('style="color:#0e7490">Privacy</a>');
@@ -83,6 +107,28 @@ describe('renderEmailLayout', () => {
         'src="https://x.example/a?b=&quot;1&quot;&amp;c=&lt;2&gt;"'
       );
       expect(html).not.toContain('<b>"A"');
+    });
+  });
+
+  describe('from', () => {
+    it.each([undefined, ''])('has no sign-off when it is %j', (from) => {
+      const { html, text } = renderEmailLayout({ ...input, from });
+
+      expect(html).not.toContain('Titan Tours');
+      expect(html).not.toContain('<p style="margin:24px 0 0">');
+      expect(text).toBe(
+        'Hi Anna Berg,\nYour place on Barolo & Barbaresco is <b>confirmed</b>.\n\nDetails\nTour: Barolo & Barbaresco\nPeople: 2\n\nPrivacy: https://example.com/privacy?a=1&b=2'
+      );
+    });
+
+    it('drops the sign-off and its blank line without links too', () => {
+      const { text } = renderEmailLayout({
+        ...input,
+        links: undefined,
+        from: undefined
+      });
+
+      expect(text.endsWith('People: 2')).toBe(true);
     });
   });
 

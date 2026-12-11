@@ -52,8 +52,8 @@ export { renderNotificationMail } from './lib/templates/tour-signup/notification
 export { renderSeatsFreedMail } from './lib/templates/tour-signup/seats-freed';
 export {
   type BuiltInThemes,
-  PLATFORM_EMAIL_BRAND,
   emailBrandFromSettings,
+  platformEmailBrand,
   siteIconUrl
 } from './lib/email-brand';
 export { withTextPart } from './lib/with-text-part';

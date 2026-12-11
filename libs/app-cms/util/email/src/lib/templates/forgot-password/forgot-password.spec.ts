@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PLATFORM_EMAIL_BRAND } from '../../email-brand';
+import { platformEmailBrand } from '../../email-brand';
 
 import { renderForgotPasswordMail } from './forgot-password';
 
@@ -57,9 +57,28 @@ describe('renderForgotPasswordMail', () => {
   it('takes the platform brand too', () => {
     const mail = renderForgotPasswordMail({
       ...base,
-      brand: PLATFORM_EMAIL_BRAND
+      brand: platformEmailBrand('Acme Platform')
     });
 
-    expect(mail.text).toContain('your account at Codeware CMS');
+    expect(mail.text).toContain('your account at Acme Platform');
+  });
+
+  it('renders the unnamed body when the brand has no name', () => {
+    for (const locale of ['en', 'sv'] as const) {
+      const mail = renderForgotPasswordMail({
+        ...base,
+        locale,
+        brand: platformEmailBrand(null)
+      });
+
+      expect(mail.text).toContain(
+        locale === 'en'
+          ? 'Someone asked to reset the password for your account.'
+          : 'Någon har bett om att återställa lösenordet för ditt konto.'
+      );
+      expect(mail.text).not.toContain('Titan Tours');
+      expect(mail.text).not.toContain('undefined');
+      expect(mail.html).not.toContain('undefined');
+    }
   });
 });

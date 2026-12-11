@@ -242,12 +242,14 @@ export type TranslationKey =
   | 'tourSignupEmail.tourLabel'
   | 'tourSignupEmail.waitingBody'
   | 'forgotPasswordEmail.body'
+  | 'forgotPasswordEmail.bodyUnnamed'
   | 'forgotPasswordEmail.button'
   | 'forgotPasswordEmail.greeting'
   | 'forgotPasswordEmail.greetingNamed'
   | 'forgotPasswordEmail.ignore'
   | 'forgotPasswordEmail.subject'
   | 'statsAccountEmail.body'
+  | 'statsAccountEmail.bodyUnnamed'
   | 'statsAccountEmail.button'
   | 'statsAccountEmail.changePassword'
   | 'statsAccountEmail.heading'
@@ -261,6 +263,7 @@ export type TranslationKey =
   | 'accountExists.ignore'
   | 'verifyEmail.afterConfirm'
   | 'verifyEmail.body'
+  | 'verifyEmail.bodyUnnamed'
   | 'verifyEmail.button'
   | 'verifyEmail.greeting'
   | 'verifyEmail.greetingNamed'
@@ -610,6 +613,8 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
       '{{tour}} is fully booked, so you are on the waiting list. We will be in touch as soon as a place opens up — nothing is charged and you are free to change your mind.',
     'forgotPasswordEmail.body':
       'Someone asked to reset the password for your account at {{brand}}.',
+    'forgotPasswordEmail.bodyUnnamed':
+      'Someone asked to reset the password for your account.',
     'forgotPasswordEmail.button': 'Choose a new password',
     'forgotPasswordEmail.greeting': 'Hi,',
     'forgotPasswordEmail.greetingNamed': 'Hi {{name}},',
@@ -618,6 +623,8 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'forgotPasswordEmail.subject': 'Reset your password',
     'statsAccountEmail.body':
       'Here is your login to the website statistics for {{brand}}.',
+    'statsAccountEmail.bodyUnnamed':
+      'Here is your login to the website statistics.',
     'statsAccountEmail.button': 'Log in',
     'statsAccountEmail.changePassword':
       'Change the password under your profile in Umami once you have signed in.',
@@ -635,6 +642,8 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
       'Once the address is confirmed, you can sign in and start building your new site.',
     'verifyEmail.body':
       'Welcome to {{brand}}! Confirm your email address to finish setting up your new site.',
+    'verifyEmail.bodyUnnamed':
+      'Welcome! Confirm your email address to finish setting up your new site.',
     'verifyEmail.button': 'Confirm your email address',
     'verifyEmail.greeting': 'Hi,',
     'verifyEmail.greetingNamed': 'Hi {{name}},',
@@ -1002,6 +1011,8 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
       '{{tour}} är fullbokad, så du står på väntelistan. Vi hör av oss så snart en plats blir ledig — inget debiteras och du kan ändra dig när du vill.',
     'forgotPasswordEmail.body':
       'Någon har bett om att återställa lösenordet för ditt konto hos {{brand}}.',
+    'forgotPasswordEmail.bodyUnnamed':
+      'Någon har bett om att återställa lösenordet för ditt konto.',
     'forgotPasswordEmail.button': 'Välj ett nytt lösenord',
     'forgotPasswordEmail.greeting': 'Hej,',
     'forgotPasswordEmail.greetingNamed': 'Hej {{name}},',
@@ -1010,6 +1021,8 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'forgotPasswordEmail.subject': 'Återställ ditt lösenord',
     'statsAccountEmail.body':
       'Här är din inloggning till webbplatsstatistiken för {{brand}}.',
+    'statsAccountEmail.bodyUnnamed':
+      'Här är din inloggning till webbplatsstatistiken.',
     'statsAccountEmail.button': 'Logga in',
     'statsAccountEmail.changePassword':
       'Byt lösenord under din profil i Umami när du har loggat in.',
@@ -1028,6 +1041,8 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
       'När e-postadressen är bekräftad kan du logga in och börja bygga din nya webbplats.',
     'verifyEmail.body':
       'Välkommen till {{brand}}! Bekräfta din e-postadress för att slutföra uppsättningen av din nya webbplats.',
+    'verifyEmail.bodyUnnamed':
+      'Välkommen! Bekräfta din e-postadress för att slutföra uppsättningen av din nya webbplats.',
     'verifyEmail.button': 'Bekräfta din e-postadress',
     'verifyEmail.greeting': 'Hej,',
     'verifyEmail.greetingNamed': 'Hej {{name}},',
