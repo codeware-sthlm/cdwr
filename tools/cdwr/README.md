@@ -69,6 +69,20 @@ The plan runs the reset and rolls it back, so it shows what the write would do, 
 `--dry-run` stops there. Otherwise it confirms as destructive, and on production you type the
 tenant's name. Only the showcases in the registry are offered.
 
+## A workspace's mail sender
+
+`cdwr tenant mail --env <environment> --tenant <slug> --sender own --address <address> --name <name>`
+sets the sender a workspace's own mail goes out from: its form mail and its tour signup mail,
+whether its site is a cms tenant app or headless (headless forms post to the host cms). The
+sender lives on the workspace in Payload, so the next mail uses it without a redeploy.
+`--domain` defaults to the address's domain, and the address must be on it exactly: Brevo
+authenticates each domain on its own, so a subdomain is refused. `--sender default` goes back to
+the app's own sender (`SMTP_FROM_*`) and keeps the stored values. The plan reads the current
+sender; after an own write the command prints what is left in Brevo: authenticate the domain,
+add its DNS records (the Brevo code, DKIM on `brevo._domainkey`, DMARC) and add the sender. Until
+then the relay refuses the workspace's mail. Platform mail (signup, verify, password reset, idle
+workspaces, statistics accounts) always keeps the app's sender.
+
 ## Retiring a workspace
 
 The admin refuses to delete a deployed workspace, and its deployment name can't be changed once

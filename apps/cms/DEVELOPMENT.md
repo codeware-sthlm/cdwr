@@ -35,6 +35,10 @@ such as Mailtrap. With nothing configured at all, development falls back to
 a disposable Ethereal inbox created on the first send, and logs a per-message
 preview link. Nothing is dropped silently.
 
+`SMTP_FROM_*` is the app's default sender. A workspace set to its own domain (the Email tab on
+Workspaces, or `cdwr tenant mail --env development`) sends its form and tour signup mail from
+that sender instead; Mailpit accepts any sender, so it shows up there as it would in production.
+
 ### Dev secrets
 
 The `dev`, `seed`, `reset-db` and `verify` targets run through the `dev-plugin:infisical-run`
