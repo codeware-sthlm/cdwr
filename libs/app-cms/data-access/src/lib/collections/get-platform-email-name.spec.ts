@@ -52,24 +52,20 @@ describe('getPlatformEmailName', () => {
     );
   });
 
-  it('reads past access control, with the given request', async () => {
+  it('reads past access control, outside any transaction', async () => {
     const find = vi.fn().mockResolvedValue({
       docs: [{ emailName: 'Codeware CMS' }]
     });
     const { payload } = fakePayload(find);
-    const req = { transactionID: 'tx-1' };
 
-    await getPlatformEmailName(payload, { req });
+    await getPlatformEmailName(payload);
 
-    expect(find).toHaveBeenCalledWith(
-      expect.objectContaining({
-        collection: 'platform-settings',
-        depth: 0,
-        limit: 1,
-        overrideAccess: true,
-        select: { emailName: true },
-        req
-      })
-    );
+    expect(find).toHaveBeenCalledWith({
+      collection: 'platform-settings',
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+      select: { emailName: true }
+    });
   });
 });

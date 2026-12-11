@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-import { getSiteSettingsForTenant } from '@codeware/app-cms/data-access';
+import {
+  getPlatformEmailName,
+  getSiteSettingsForTenant
+} from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   STATS_TEAM_ROLE,
@@ -12,8 +15,8 @@ import {
 } from '@codeware/app-cms/feature/site-stats';
 import {
   type EmailBrand,
-  PLATFORM_EMAIL_BRAND,
   emailBrandFromSettings,
+  platformEmailBrand,
   renderStatsAccountMail
 } from '@codeware/app-cms/util/email';
 import { getUserTenantIDs, hasRole } from '@codeware/app-cms/util/misc';
@@ -106,7 +109,9 @@ async function brandOf(
         brand: emailBrandFromSettings(settings, {
           serverURL,
           builtInTokens: BUILT_IN_TOKENS,
-          fallbackName: PLATFORM_EMAIL_BRAND.name
+          fallbackName: settings.general.appName
+            ? null
+            : await getPlatformEmailName(req.payload)
         }),
         fallbackLocale: settings.general.defaultLocale
       };
@@ -117,7 +122,9 @@ async function brandOf(
       `[siteStats] Could not read site settings, using the platform brand: ${String(error)}`
     );
   }
-  return { brand: PLATFORM_EMAIL_BRAND };
+  return {
+    brand: platformEmailBrand(await getPlatformEmailName(req.payload))
+  };
 }
 
 /**

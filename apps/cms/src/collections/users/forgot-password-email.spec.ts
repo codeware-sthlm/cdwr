@@ -1,6 +1,8 @@
-import { getSiteSettingsForTenant } from '@codeware/app-cms/data-access';
+import {
+  getPlatformEmailName,
+  getSiteSettingsForTenant
+} from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
-import { PLATFORM_EMAIL_BRAND } from '@codeware/app-cms/util/email';
 import type { PayloadRequest } from 'payload';
 
 import { resolveScopedTenant } from '../../security/resolve-scoped-tenant';
@@ -12,6 +14,7 @@ jest.mock('@payloadcms/email-nodemailer', () => ({}));
 jest.mock('nodemailer', () => ({}));
 jest.mock('@sentry/nextjs', () => ({}));
 jest.mock('@codeware/app-cms/data-access', () => ({
+  getPlatformEmailName: jest.fn(),
   getSiteSettingsForTenant: jest.fn()
 }));
 jest.mock('@codeware/app-cms/feature/env-loader', () => ({
@@ -22,13 +25,14 @@ jest.mock('../../security/resolve-scoped-tenant', () => ({
 }));
 
 const fetchSettings = jest.mocked(getSiteSettingsForTenant);
+const platformName = jest.mocked(getPlatformEmailName);
 const env = jest.mocked(getEnv);
 const scopedTenant = jest.mocked(resolveScopedTenant);
 
-const settings = (defaultLocale: string) =>
+const settings = (defaultLocale: string, appName = 'Titan Tours') =>
   ({
     general: {
-      appName: 'Titan Tours',
+      appName,
       defaultLocale,
       defaultTheme: 'unknown',
       icon: { source: 'svg', svgCode: '<svg/>' }
@@ -81,12 +85,46 @@ describe('forgotPasswordMail', () => {
 
   it('uses the platform brand in host mode without reading settings', async () => {
     mode('host');
+    platformName.mockResolvedValue('Acme Platform');
     const { req } = request('en');
 
     const mail = await forgotPasswordMail({ req, token: 'abc', user });
 
     expect(fetchSettings).not.toHaveBeenCalled();
-    expect(mail.html).toContain(PLATFORM_EMAIL_BRAND.name);
+    expect(platformName).toHaveBeenCalledWith(req.payload);
+    expect(mail.html).toContain('Acme Platform');
+  });
+
+  it('sends a name-free mail when the platform has no name', async () => {
+    mode('host');
+    platformName.mockResolvedValue(null);
+    const { req } = request('en');
+
+    const mail = await forgotPasswordMail({ req, token: 'abc', user });
+
+    expect(mail.html).not.toContain('Acme Platform');
+    expect(mail.html).toContain('https://titan.example/admin/reset/abc');
+  });
+
+  it('names a tenant without an app name after the platform', async () => {
+    mode('tenant');
+    fetchSettings.mockResolvedValue(settings('en', ''));
+    platformName.mockResolvedValue('Acme Platform');
+    const { req } = request('en');
+
+    const mail = await forgotPasswordMail({ req, token: 'abc', user });
+
+    expect(mail.html).toContain('Acme Platform');
+  });
+
+  it('does not read the platform name when the tenant has an app name', async () => {
+    mode('tenant');
+    fetchSettings.mockResolvedValue(settings('en'));
+    const { req } = request('en');
+
+    await forgotPasswordMail({ req, token: 'abc', user });
+
+    expect(platformName).not.toHaveBeenCalled();
   });
 
   it('falls back to the tenant locale when the language is unsupported', async () => {
@@ -126,12 +164,13 @@ describe('forgotPasswordMail', () => {
   it('uses the platform brand and warns when settings cannot be read', async () => {
     mode('tenant');
     fetchSettings.mockRejectedValue(new Error('db down'));
+    platformName.mockResolvedValue('Acme Platform');
     const { req, warn } = request('en');
 
     const mail = await forgotPasswordMail({ req, token: 'abc', user });
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(mail.html).toContain(PLATFORM_EMAIL_BRAND.name);
+    expect(mail.html).toContain('Acme Platform');
     expect(mail.html).toContain('https://titan.example/admin/reset/abc');
   });
 

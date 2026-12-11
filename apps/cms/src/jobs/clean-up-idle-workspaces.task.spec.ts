@@ -1,6 +1,7 @@
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   renderIdleWorkspaceSummaryMail,
+  renderIdleWorkspaceWarningMail,
   sendPlatformMail
 } from '@codeware/app-cms/util/email';
 import {
@@ -24,7 +25,7 @@ jest.mock('@codeware/app-cms/feature/env-loader', () => ({
 }));
 
 jest.mock('@codeware/app-cms/util/email', () => ({
-  PLATFORM_EMAIL_BRAND: { name: 'Codeware CMS' },
+  platformEmailBrand: jest.fn((name?: string) => (name ? { name } : {})),
   renderIdleWorkspaceSummaryMail: jest.fn(() => ({ subject: 'summary' })),
   renderIdleWorkspaceWarningMail: jest.fn(() => ({ subject: 'warning' })),
   sendPlatformMail: jest.fn()
@@ -55,6 +56,7 @@ const hasPages = jest.mocked(workspaceHasPages);
 const traces = jest.mocked(hasProvisioningTraces);
 const send = jest.mocked(sendPlatformMail);
 const renderSummary = jest.mocked(renderIdleWorkspaceSummaryMail);
+const renderWarning = jest.mocked(renderIdleWorkspaceWarningMail);
 
 const find = jest.fn();
 const findByID = jest.fn();
@@ -101,7 +103,8 @@ describe('sweepIdleWorkspaces', () => {
     jest.clearAllMocks();
     settings = {
       idleWorkspaceDays: 30,
-      signupNotifyEmail: 'owner@example.com'
+      signupNotifyEmail: 'owner@example.com',
+      emailName: 'Acme Platform'
     };
     tenants = [];
     users = [];
@@ -150,6 +153,13 @@ describe('sweepIdleWorkspaces', () => {
       expect.objectContaining({ to: 'owner@example.com' })
     );
     expect(send).toHaveBeenCalledTimes(2);
+    // Both mails are signed with the name in the platform settings
+    expect(renderWarning).toHaveBeenCalledWith(
+      expect.objectContaining({ brand: { name: 'Acme Platform' } })
+    );
+    expect(renderSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ brand: { name: 'Acme Platform' } })
+    );
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: 'tenants',

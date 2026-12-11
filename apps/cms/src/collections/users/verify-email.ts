@@ -1,5 +1,7 @@
+import { getPlatformEmailName } from '@codeware/app-cms/data-access';
 import {
-  PLATFORM_EMAIL_BRAND,
+  type EmailBrand,
+  platformEmailBrand,
   renderVerifyEmailMail
 } from '@codeware/app-cms/util/email';
 import type { SupportedLocale } from '@codeware/shared/util/i18n';
@@ -13,13 +15,20 @@ import { SIGNUP_VERIFY_PATH } from '../../utils/platform-signup';
  * The link is built from the configured server URL, never the request's
  * origin: a forged Host would send the token elsewhere.
  */
-export function verifyEmailMail(
+export async function verifyEmailMail(
   payload: BasePayload,
   {
     token,
     name,
-    locale
-  }: { token: string; name?: string | null; locale: SupportedLocale }
+    locale,
+    brand
+  }: {
+    token: string;
+    name?: string | null;
+    locale: SupportedLocale;
+    /** The platform's brand, when the caller has read it already */
+    brand?: EmailBrand;
+  }
 ) {
   const { config } = payload;
   const serverURL = (config.serverURL ?? '').replace(/\/+$/, '');
@@ -29,7 +38,7 @@ export function verifyEmailMail(
 
   return renderVerifyEmailMail({
     locale,
-    brand: PLATFORM_EMAIL_BRAND,
+    brand: brand ?? platformEmailBrand(await getPlatformEmailName(payload)),
     name,
     // The host has a page of its own; a tenant app has only the admin's view
     verifyUrl: `${serverURL}${

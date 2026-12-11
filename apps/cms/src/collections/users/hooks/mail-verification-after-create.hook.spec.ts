@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { getPlatformEmailName } from '@codeware/app-cms/data-access';
 import type { CollectionAfterChangeHook } from 'payload';
 
 import { mailVerificationAfterCreateHook } from './mail-verification-after-create.hook';
@@ -6,6 +7,9 @@ import { mailVerificationAfterCreateHook } from './mail-verification-after-creat
 // ESM-only packages the email barrel pulls in
 jest.mock('@payloadcms/email-nodemailer', () => ({
   nodemailerAdapter: jest.fn()
+}));
+jest.mock('@codeware/app-cms/data-access', () => ({
+  getPlatformEmailName: jest.fn()
 }));
 
 type HookArgs = Parameters<CollectionAfterChangeHook>[0];
@@ -42,6 +46,7 @@ afterAll(() => {
 beforeEach(() => {
   delete process.env['TENANT_ID'];
   jest.resetAllMocks();
+  jest.mocked(getPlatformEmailName).mockResolvedValue('Acme Platform');
   payload.findByID.mockResolvedValue({ _verificationToken: 'verify-token' });
   payload.sendEmail.mockResolvedValue(undefined);
 });
@@ -64,6 +69,7 @@ describe('mailVerificationAfterCreateHook', () => {
     expect(mail.to).toBe('ada@example.com');
     expect(mail.text).toContain('/signup/verify/verify-token');
     expect(mail.html).toContain('/signup/verify/verify-token');
+    expect(mail.html).toContain('Acme Platform');
   });
 
   it('keeps the admin verify link in tenant mode, which has no signup pages', async () => {

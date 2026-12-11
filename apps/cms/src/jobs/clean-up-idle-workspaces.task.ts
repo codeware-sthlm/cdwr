@@ -1,6 +1,7 @@
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
-  PLATFORM_EMAIL_BRAND,
+  type EmailBrand,
+  platformEmailBrand,
   renderIdleWorkspaceSummaryMail,
   renderIdleWorkspaceWarningMail,
   sendPlatformMail
@@ -77,7 +78,8 @@ async function warnAdmins(
   payload: BasePayload,
   tenant: Tenant,
   users: Array<WorkspaceUser>,
-  deleteOn: Date
+  deleteOn: Date,
+  brand: EmailBrand
 ): Promise<number> {
   const admins = verifiedAdmins(users);
 
@@ -86,7 +88,7 @@ async function warnAdmins(
     locale: tenant.supportedLocales[0] ?? 'en',
     workspaceName: tenant.name,
     deleteOn,
-    brand: PLATFORM_EMAIL_BRAND,
+    brand,
     adminUrl: `${serverURL}${payload.config.routes.admin}`
   });
 
@@ -214,6 +216,8 @@ export async function sweepIdleWorkspaces(
     return { skipped: 'off' };
   }
 
+  const brand = platformEmailBrand(settings?.emailName?.trim());
+
   const { docs: tenants } = await payload.find({
     collection: 'tenants',
     where: { status: { equals: 'pending' } },
@@ -276,7 +280,8 @@ export async function sweepIdleWorkspaces(
           payload,
           tenant,
           users,
-          decision.deleteOn
+          decision.deleteOn,
+          brand
         );
         if (sent) {
           await mark(tenant.id, 'idleWarnedAt');
@@ -336,7 +341,7 @@ export async function sweepIdleWorkspaces(
         unwarned,
         failed,
         adminUrl: `${serverURL}${payload.config.routes.admin}`,
-        brand: PLATFORM_EMAIL_BRAND
+        brand
       })
     });
   }

@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { getPlatformEmailName } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   UmamiNotFoundError,
@@ -29,6 +30,7 @@ jest.mock('@payloadcms/email-nodemailer', () => ({}));
 jest.mock('nodemailer', () => ({}));
 jest.mock('@sentry/nextjs', () => ({}));
 jest.mock('@codeware/app-cms/data-access', () => ({
+  getPlatformEmailName: jest.fn(),
   getSiteSettingsForTenant: jest.fn().mockResolvedValue(null)
 }));
 jest.mock('payload', () => ({
@@ -111,6 +113,7 @@ beforeEach(() => {
     status: 'ready',
     umami: admin
   });
+  jest.mocked(getPlatformEmailName).mockResolvedValue('Acme Platform');
   givenAccount();
   admin.createUser.mockResolvedValue({
     id: 'u-1',
@@ -169,6 +172,8 @@ describe('siteStatsAccountEndpoint', () => {
     expect(mail.to).toBe('Ada@Example.com');
     expect(mail.text).toContain(created.password);
     expect(mail.text).toContain('https://umami.example/login');
+    // No site settings, so the mail is signed with the platform's name
+    expect(mail.html).toContain('Acme Platform');
   });
 
   it('mails the username Umami has on a reset', async () => {
