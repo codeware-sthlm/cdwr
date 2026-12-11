@@ -18,6 +18,8 @@ export type TenantStateInput = {
   changed_at?: unknown;
   /** Absent on a row read before the column existed */
   showcase?: unknown;
+  /** Absent on a row read before the column existed */
+  mail?: unknown;
   errors: unknown;
 };
 
@@ -176,6 +178,43 @@ export type TenantShowcase = {
   outcome: string | null;
 };
 
+/** What one cms app recorded of its mail: the relay, the default sender and today's sends */
+export type MailApp = {
+  name: string;
+  enabled: boolean;
+  relayHost: string | null;
+  relayPort: number | null;
+  /** The default sender, `Name <address>` */
+  sender: string | null;
+  /** ISO times, UTC */
+  bootedAt: string | null;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  lastFailureCode: string | null;
+  /** The UTC date the day counts are for */
+  day: string | null;
+  sentDay: number;
+  failedDay: number;
+};
+
+/** A tenant's sender: the platform's default, or one of its own */
+export type MailSender = {
+  kind: 'default' | 'own';
+  address: string | null;
+  domain: string | null;
+};
+
+/** The mail of a row: a tenant's own app and sender, or on the shared row the host app and the day's total over all cms apps; the collector writes it */
+export type TenantMail = {
+  app: MailApp | null;
+  /** A tenant row only */
+  sender: MailSender | null;
+  /** UTC date YYYY-MM-DD, on the shared row only */
+  day: string | null;
+  dayTotal: number | null;
+  dayLimit: number | null;
+};
+
 /** When the row's status last changed and when each open problem was first seen, in ms; the NUC's platform step keeps them */
 export type TenantChangedAt = {
   status: number | null;
@@ -202,6 +241,8 @@ export type TenantRow = {
   drift: TenantDrift | null;
   /** Null on a tenant that is not a showcase, or a row from before the column */
   showcase: TenantShowcase | null;
+  /** Null while the collector has not written it, or when it does not parse */
+  mail: TenantMail | null;
   /** Null on a row from before the NUC kept it */
   changedAt: TenantChangedAt | null;
   /** Source -> the one line a failed read left */
@@ -404,6 +445,55 @@ const showcaseOf = (value: unknown): TenantShowcase | null => {
   return resetAt === null && outcome === null ? null : { resetAt, outcome };
 };
 
+const mailAppOf = (value: unknown): MailApp | null => {
+  if (!isRecord(value)) return null;
+  const name = str(value['name']);
+  if (!name || typeof value['enabled'] !== 'boolean') return null;
+  return {
+    name,
+    enabled: value['enabled'],
+    relayHost: str(value['relayHost']),
+    relayPort: num(value['relayPort']),
+    sender: str(value['sender']),
+    bootedAt: str(value['bootedAt']),
+    lastSuccessAt: str(value['lastSuccessAt']),
+    lastFailureAt: str(value['lastFailureAt']),
+    lastFailureCode: str(value['lastFailureCode']),
+    day: str(value['day']),
+    sentDay: num(value['sentDay']) ?? 0,
+    failedDay: num(value['failedDay']) ?? 0
+  };
+};
+
+const mailSenderOf = (value: unknown): MailSender | null => {
+  if (!isRecord(value)) return null;
+  const kind = value['kind'];
+  if (kind !== 'default' && kind !== 'own') return null;
+  return {
+    kind,
+    address: str(value['address']),
+    domain: str(value['domain'])
+  };
+};
+
+const mailOf = (value: unknown): TenantMail | null => {
+  if (!isRecord(value)) return null;
+  const mail: TenantMail = {
+    app: mailAppOf(value['app']),
+    sender: mailSenderOf(value['sender']),
+    day: str(value['day']),
+    dayTotal: num(value['dayTotal']),
+    dayLimit: num(value['dayLimit'])
+  };
+  // `{}` and a value of no known part read as never written
+  return mail.app === null &&
+    mail.sender === null &&
+    mail.dayTotal === null &&
+    mail.dayLimit === null
+    ? null
+    : mail;
+};
+
 /** An ISO time as ms; null when it does not parse */
 const timeOf = (value: unknown): number | null => {
   const t = typeof value === 'string' ? Date.parse(value) : NaN;
@@ -498,6 +588,7 @@ export const parseTenantRow = (row: TenantStateInput): TenantRow => ({
   backup: backupOf(row.backup),
   drift: driftOf(row.drift),
   showcase: showcaseOf(row.showcase),
+  mail: mailOf(row.mail),
   changedAt: changedAtOf(row.changed_at),
   errors: isRecord(row.errors)
     ? Object.fromEntries(

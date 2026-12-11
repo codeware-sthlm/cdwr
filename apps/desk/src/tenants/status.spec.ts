@@ -6,6 +6,8 @@ import {
   certCell,
   compactLine,
   healthCell,
+  mailCell,
+  mailFacts,
   sessionsCell,
   switchesCell,
   versionCell
@@ -20,11 +22,14 @@ import {
   flag,
   flyApp,
   machine,
+  mailApp,
   minutesAgo,
   payload,
   sentry,
   shared,
-  tenant
+  sharedMail,
+  tenant,
+  tenantMail
 } from './fixtures';
 import {
   DB_CONNECTIONS_WARN_SHARE,
@@ -507,6 +512,96 @@ describe('cells', () => {
       text: '–',
       tone: 'muted'
     });
+  });
+
+  it('says the mail of a tenant and of the shared row', () => {
+    const mail = (over: Parameters<typeof tenant>[1]) =>
+      parseTenantRow(tenant('acme', over)).mail;
+    expect(mailCell(mail({}), NOW)).toEqual({ text: '–', tone: 'muted' });
+    expect(mailCell(mail({ mail: tenantMail() }), NOW)).toEqual({
+      text: 'sent 10 min ago · default sender',
+      tone: 'ok'
+    });
+    expect(
+      mailCell(
+        mail({
+          mail: tenantMail({
+            sender: {
+              kind: 'own',
+              address: 'info@acme.example.com',
+              domain: 'acme.example.com'
+            }
+          })
+        }),
+        NOW
+      ).text
+    ).toBe('sent 10 min ago · info@acme.example.com');
+    expect(
+      mailCell(
+        mail({
+          mail: tenantMail({
+            app: mailApp('cdwr-cms-acme', { enabled: false })
+          })
+        }),
+        NOW
+      )
+    ).toEqual({ text: 'disabled · default sender', tone: 'wait' });
+    expect(
+      mailCell(
+        mail({
+          mail: tenantMail({
+            app: mailApp('cdwr-cms-acme', {
+              lastFailureAt: minutesAgo(2),
+              failedDay: 3
+            })
+          })
+        }),
+        NOW
+      )
+    ).toEqual({
+      text: 'sent 10 min ago · 3 failed · default sender',
+      tone: 'bad'
+    });
+    expect(
+      mailCell(mail({ mail: { app: null, sender: { kind: 'default' } } }), NOW)
+    ).toEqual({ text: 'no app · default sender', tone: 'muted' });
+    const host = (total: number) =>
+      mailCell(parseTenantRow(shared({ mail: sharedMail(total) })).mail, NOW);
+    expect(host(239)).toEqual({
+      text: 'sent 10 min ago · 239 / 300 today',
+      tone: 'ok'
+    });
+    expect(host(240).tone).toBe('wait');
+  });
+
+  it('lists the mail facts for the pane', () => {
+    const facts = (over: Parameters<typeof tenant>[1]) =>
+      mailFacts(parseTenantRow(tenant('acme', over)).mail, NOW);
+    expect(facts({})).toEqual([]);
+    expect(
+      facts({
+        mail: tenantMail({
+          app: mailApp('cdwr-cms-acme', {
+            lastFailureAt: minutesAgo(2),
+            lastFailureCode: 'EAUTH',
+            failedDay: 1
+          })
+        })
+      })
+    ).toEqual([
+      {
+        label: 'Mail',
+        value:
+          'enabled · last sent 10 min ago · 1 failed today · last failure 2 min ago (EAUTH)'
+      },
+      { label: 'Mail relay', value: 'smtp-relay.brevo.com:587' },
+      { label: 'Mail sender', value: 'default sender' }
+    ]);
+    expect(
+      mailFacts(parseTenantRow(shared({ mail: sharedMail(12) })).mail, NOW).at(
+        -1
+      )
+    ).toEqual({ label: 'Mail today', value: '12 of 300 sent' });
   });
 
   it('names the apps in the compact line', () => {

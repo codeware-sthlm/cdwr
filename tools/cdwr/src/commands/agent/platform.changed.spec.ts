@@ -218,6 +218,7 @@ describe('rowsNow', () => {
           backup: null,
           drift: null,
           showcase: null,
+          mail: null,
           changedAt: null,
           errors: { fly: 'offline' }
         }
@@ -256,6 +257,7 @@ describe('rowsNow', () => {
       backup: null,
       drift: null,
       showcase: null,
+      mail: null,
       changedAt: null,
       errors: {}
     };

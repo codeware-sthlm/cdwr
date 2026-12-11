@@ -16,8 +16,10 @@ import {
   machine,
   sentry,
   shared,
+  sharedMail,
   showcaseState,
   tenant,
+  tenantMail,
   topIssue,
   visitors
 } from './fixtures';
@@ -411,6 +413,49 @@ describe('parseTenantRow', () => {
     // A row written before the column has none
     const { showcase: _omitted, ...before } = tenant('acme');
     expect(parseTenantRow(before).showcase).toBeNull();
+  });
+
+  it('parses the mail column; empty or malformed reads as absent', () => {
+    const own = {
+      kind: 'own',
+      address: 'info@acme.example.com',
+      domain: 'acme.example.com'
+    };
+    const row = parseTenantRow(
+      tenant('acme', { mail: tenantMail({ sender: own }) })
+    );
+    expect(row.mail?.sender).toEqual(own);
+    expect(row.mail?.app).toMatchObject({
+      name: 'cdwr-cms-acme',
+      enabled: true,
+      relayHost: 'smtp-relay.brevo.com',
+      relayPort: 587,
+      lastSuccessAt: '2026-11-15T11:50:00.000Z',
+      lastFailureAt: null,
+      sentDay: 4,
+      failedDay: 0
+    });
+    const host = parseTenantRow(shared({ mail: sharedMail(12) })).mail;
+    expect(host).toMatchObject({ dayTotal: 12, dayLimit: 300, sender: null });
+    expect(host?.app?.name).toBe('cdwr-cms');
+    // A tenant with no recorded app
+    expect(
+      parseTenantRow(tenant('acme', { mail: { app: null, sender: own } })).mail
+    ).toMatchObject({ app: null, sender: own });
+    expect(parseTenantRow(tenant('acme')).mail).toBeNull();
+    expect(parseTenantRow(shared()).mail).toBeNull();
+    expect(parseTenantRow(tenant('acme', { mail: [1] })).mail).toBeNull();
+    expect(
+      parseTenantRow(tenant('acme', { mail: { app: { name: 5 } } })).mail
+    ).toBeNull();
+    expect(
+      parseTenantRow(
+        tenant('acme', { mail: { app: null, sender: { kind: 'x' } } })
+      ).mail
+    ).toBeNull();
+    // A row written before the column has none
+    const { mail: _omitted, ...before } = tenant('acme');
+    expect(parseTenantRow(before).mail).toBeNull();
   });
 
   it('parses the drift column; empty or malformed reads as absent', () => {

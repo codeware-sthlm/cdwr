@@ -3,12 +3,14 @@ import {
   type ProblemKind,
   SHARED_KEY,
   type TenantApp,
+  type TenantMail,
   type TenantRow,
   sentryIssueUrl
 } from '@codeware/shared/util/platform-problems';
 
 import type { DeployRunRow } from '../../supabase';
 import { type Item, appDown, items } from '../../tenants/actions';
+import { mailFacts } from '../../tenants/cells';
 import {
   type TenantEntry,
   type TenantsView,
@@ -81,6 +83,8 @@ export type SiteRow = {
   gate: 'open' | 'closed' | null;
   /** The last health checks; the NUC keeps no history */
   health: { failing: number; total: number; ms: number | null } | null;
+  /** What the row recorded of its mail; null before the collector wrote it */
+  mail: TenantMail | null;
   /** Why a degraded site is degraded; null for any other state */
   why: DegradedWhy | null;
 };
@@ -290,6 +294,7 @@ export const siteRows = (
       cert: certOf(row),
       gate: gateOf(row.apps),
       health: healthOf(row),
+      mail: row.mail,
       why: degradedWhy(entry, v.problems, motions, sentry)
     };
   });
@@ -583,7 +588,7 @@ const downSince = (row: TenantRow): number | null => {
   return down.length ? Math.min(...down) : at.status;
 };
 
-const factsOf = (row: TenantRow): PaneFact[] => {
+const factsOf = (row: TenantRow, now: Date): PaneFact[] => {
   const facts: PaneFact[] = [];
   const cert = certOf(row);
   if (cert)
@@ -623,6 +628,7 @@ const factsOf = (row: TenantRow): PaneFact[] => {
       label: 'Umami',
       value: `${row.visitors.today} visitors today`
     });
+  facts.push(...mailFacts(row.mail, now));
   return facts;
 };
 
@@ -693,7 +699,7 @@ export const sitePane = (
     })),
     actions: actionsOf(row),
     apps: row.apps.map((a) => paneApp(a, moves(row, a, mine))),
-    facts: factsOf(row),
+    facts: factsOf(row, now),
     earlier: earlier.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     why: degradedWhy(entry, v.problems, motions, sentry)
   };

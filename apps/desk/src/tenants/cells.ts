@@ -1,9 +1,12 @@
-import type {
-  TenantDb,
-  TenantRow
+import {
+  MAIL_DAY_WARN_SHARE,
+  type TenantDb,
+  type TenantMail,
+  type TenantRow,
+  mailFailing
 } from '@codeware/shared/util/platform-problems';
 
-import { NONE as NONE_TEXT } from '../desk/format';
+import { NONE as NONE_TEXT, ageText } from '../desk/format';
 
 import { certPending, certReady, connectionsWarnAt, isBehind } from './status';
 
@@ -100,6 +103,99 @@ export const switchesCell = (row: TenantRow): Cell => {
     text: off ? `${on} on · ${off} off` : `${on} on`,
     tone: on ? 'ok' : 'muted'
   };
+};
+
+/** A tenant's sender as the desk says it: `default sender`, or its own address; null when the row records none */
+const senderText = (mail: TenantMail): string | null =>
+  mail.sender === null
+    ? null
+    : mail.sender.kind === 'default'
+      ? 'default sender'
+      : (mail.sender.address ?? 'own sender');
+
+/** How long ago an ISO time was; null when it is absent or does not parse */
+const since = (iso: string | null, now: Date): string | null =>
+  iso !== null && Number.isFinite(Date.parse(iso))
+    ? ageText((now.getTime() - Date.parse(iso)) / 6e4)
+    : null;
+
+/** The app's mail and the tenant's sender, or the shared row's day count: enabled, the last delivery, today's failures */
+export const mailCell = (mail: TenantMail | null, now: Date): Cell => {
+  if (mail === null) return NONE;
+  const { app } = mail;
+  const day =
+    mail.dayTotal !== null && mail.dayLimit !== null
+      ? `${mail.dayTotal} / ${mail.dayLimit} today`
+      : null;
+  const near =
+    mail.dayTotal !== null &&
+    mail.dayLimit !== null &&
+    mail.dayLimit > 0 &&
+    mail.dayTotal >= mail.dayLimit * MAIL_DAY_WARN_SHARE;
+  const parts: string[] = [];
+  if (app === null) parts.push('no app');
+  else if (!app.enabled) parts.push('disabled');
+  else {
+    const last = since(app.lastSuccessAt, now);
+    parts.push(last ? `sent ${last}` : 'no send yet');
+    if (app.failedDay > 0) parts.push(`${app.failedDay} failed`);
+  }
+  const sender = senderText(mail);
+  if (sender) parts.push(sender);
+  if (day) parts.push(day);
+  return {
+    text: parts.join(' · '),
+    tone:
+      app && mailFailing(app)
+        ? 'bad'
+        : near || (app && (!app.enabled || app.failedDay > 0))
+          ? 'wait'
+          : app
+            ? 'ok'
+            : 'muted'
+  };
+};
+
+/** The pane's mail facts: the app's state, its relay, the sender and, on the shared row, today's sends */
+export const mailFacts = (
+  mail: TenantMail | null,
+  now: Date
+): { label: string; value: string }[] => {
+  if (mail === null) return [];
+  const { app } = mail;
+  const facts: { label: string; value: string }[] = [];
+  if (app) {
+    const last = since(app.lastSuccessAt, now);
+    const failed = since(app.lastFailureAt, now);
+    facts.push({
+      label: 'Mail',
+      value: [
+        app.enabled ? 'enabled' : 'disabled',
+        last ? `last sent ${last}` : 'no send yet',
+        app.failedDay > 0 ? `${app.failedDay} failed today` : null,
+        failed
+          ? `last failure ${failed}${app.lastFailureCode ? ` (${app.lastFailureCode})` : ''}`
+          : null
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    });
+    if (app.relayHost)
+      facts.push({
+        label: 'Mail relay',
+        value: app.relayPort
+          ? `${app.relayHost}:${app.relayPort}`
+          : app.relayHost
+      });
+  }
+  const sender = senderText(mail);
+  if (sender) facts.push({ label: 'Mail sender', value: sender });
+  if (mail.dayTotal !== null && mail.dayLimit !== null)
+    facts.push({
+      label: 'Mail today',
+      value: `${mail.dayTotal} of ${mail.dayLimit} sent`
+    });
+  return facts;
 };
 
 /** The tenant's apps by kind, as the compact line names them: `cms ok · headless down` */

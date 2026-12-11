@@ -332,6 +332,7 @@ export type Database = {
           drift: Json;
           changed_at: Json;
           showcase: Json;
+          mail: Json;
           errors: Json;
         };
         Insert: {
@@ -351,6 +352,7 @@ export type Database = {
           drift?: Json;
           changed_at?: Json;
           showcase?: Json;
+          mail?: Json;
           errors?: Json;
         };
         Update: {
@@ -370,6 +372,7 @@ export type Database = {
           drift?: Json;
           changed_at?: Json;
           showcase?: Json;
+          mail?: Json;
           errors?: Json;
         };
         Relationships: [];
