@@ -101,7 +101,7 @@ export default defineCommand<
       description:
         "default (the app's own sender) or own (the workspace's domain)",
       hints: {
-        default: "the app's own sender, noreply@cdwr.io",
+        default: 'the sender the app is configured with (SMTP_FROM_*)',
         own: "the workspace's own domain"
       }
     }),
