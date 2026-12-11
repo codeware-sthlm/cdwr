@@ -624,6 +624,24 @@ export interface Tenant {
    * The id of the workspace's team in Umami. Set by provisioning; leave empty when there is no team.
    */
   statsTeamId?: string | null;
+  mailSender?: {
+    /**
+     * Default sends from the platform's sender noreply@cdwr.io. Own domain sends from the workspace's own domain, which must be authenticated in Brevo first (run `cdwr tenant mail`).
+     */
+    kind?: ('default' | 'own') | null;
+    /**
+     * The name recipients see, for example the company name.
+     */
+    name?: string | null;
+    /**
+     * The email address mail is sent from. It must be on the domain below, not a subdomain.
+     */
+    address?: string | null;
+    /**
+     * The domain authenticated in Brevo, for example example.com.
+     */
+    domain?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean | null;
@@ -3836,6 +3854,14 @@ export interface TenantsSelect<T extends boolean = true> {
   statsWebsiteId?: T;
   statsShareId?: T;
   statsTeamId?: T;
+  mailSender?:
+    | T
+    | {
+        kind?: T;
+        name?: T;
+        address?: T;
+        domain?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   enableAPIKey?: T;
