@@ -503,7 +503,11 @@ describe('applySiteDefinition', () => {
       );
       // A page this definition did not create cannot be replaced, so it is kept
       expect(report.kept).toEqual([
-        { collection: 'pages', identifier: 'home', action: 'existed' }
+        expect.objectContaining({
+          collection: 'pages',
+          identifier: 'home',
+          action: 'existed'
+        })
       ]);
     });
 
@@ -659,6 +663,8 @@ describe('applySiteDefinition', () => {
       mocks.ensurePage.mockResolvedValue(7);
       world.pages[7] = {
         id: 7,
+        name: 'Home',
+        layout: [],
         meta: { title: 'Old', description: 'Welcome' }
       };
 
@@ -682,6 +688,67 @@ describe('applySiteDefinition', () => {
       const report = await apply(withMeta());
 
       expect(report.outcomes[0]).not.toHaveProperty('meta');
+    });
+  });
+
+  describe('content drift', () => {
+    const privacy = (text: string) => [
+      { blockType: 'content', columns: [{ richText: { markdown: text } }] }
+    ];
+    const withPrivacy = () =>
+      definitionWith({
+        pages: [
+          { name: 'Privacy', slug: 'privacy', layout: privacy('We use Brevo') }
+        ]
+      });
+
+    it('reports a page that exists with other content, without overwriting it', async () => {
+      mocks.ensurePage.mockResolvedValue(7);
+      world.pages[7] = {
+        id: 7,
+        name: 'Privacy',
+        layout: privacy('We use SendGrid')
+      };
+
+      const report = await apply(withPrivacy());
+
+      expect(report.outcomes).toContainEqual({
+        collection: 'pages',
+        identifier: 'privacy',
+        action: 'existed',
+        content: {
+          changes: [
+            {
+              field: 'layout',
+              index: 0,
+              blockType: 'content',
+              change: 'changed',
+              excerpt: 'We use Brevo'
+            }
+          ]
+        }
+      });
+      expect(log.some(({ op }) => op === 'update')).toBe(false);
+    });
+
+    it('says nothing about a page that exists with the same content', async () => {
+      mocks.ensurePage.mockResolvedValue(7);
+      world.pages[7] = {
+        id: 7,
+        name: 'Privacy',
+        layout: [{ id: 'a1', blockName: null, ...privacy('We use Brevo')[0] }]
+      };
+
+      const report = await apply(withPrivacy());
+
+      expect(report.outcomes[0]).not.toHaveProperty('content');
+    });
+
+    it('never compares a page it created', async () => {
+      const report = await apply(withPrivacy());
+
+      expect(report.outcomes[0]).toMatchObject({ action: 'created' });
+      expect(report.outcomes[0]).not.toHaveProperty('content');
     });
   });
 
