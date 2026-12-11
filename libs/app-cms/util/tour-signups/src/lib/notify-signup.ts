@@ -3,6 +3,7 @@ import {
   type EmailBrand,
   emailBrandFromSettings,
   renderSeatsFreedMail,
+  resolveTenantSender,
   sendTourSignupEmails
 } from '@codeware/app-cms/util/email';
 import { getId } from '@codeware/app-cms/util/misc';
@@ -25,6 +26,7 @@ async function notifySeatsFreed({
   locale,
   recipients,
   req,
+  sender,
   tour,
   tourId
 }: {
@@ -33,6 +35,8 @@ async function notifySeatsFreed({
   locale: SupportedLocale;
   recipients: Array<string>;
   req: PayloadRequest;
+  /** The workspace's own sender; undefined sends from the app default */
+  sender: string | undefined;
   tour: Tour;
   tourId: number;
 }): Promise<void> {
@@ -84,7 +88,11 @@ async function notifySeatsFreed({
   });
 
   try {
-    await payload.sendEmail({ to: recipients, ...mail });
+    await payload.sendEmail({
+      to: recipients,
+      ...mail,
+      ...(sender ? { from: sender } : {})
+    });
   } catch (error) {
     payload.logger.error(
       `[notifySignup] Could not send "${mail.subject}": ${String(error)}`
@@ -187,6 +195,8 @@ export const createNotifySignup =
         .map((entry) => entry.email)
         .filter(Boolean);
 
+      const sender = await resolveTenantSender(payload, tenantId, req);
+
       if (releasedSeats) {
         await notifySeatsFreed({
           brand,
@@ -194,6 +204,7 @@ export const createNotifySignup =
           locale,
           recipients,
           req,
+          sender,
           tour,
           tourId
         });
@@ -229,6 +240,7 @@ export const createNotifySignup =
           .map((entry) => entry.email)
           .filter(Boolean),
         privacyUrl: absolute(policy.privacyUrl),
+        sender,
         termsUrl: absolute(policy.termsUrl)
       });
     } catch (error) {
