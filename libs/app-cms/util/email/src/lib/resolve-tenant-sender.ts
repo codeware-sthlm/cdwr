@@ -24,7 +24,8 @@ export async function resolveTenantSender(
   tenantId: number | string | null | undefined,
   req?: PayloadRequest
 ): Promise<string | undefined> {
-  if (tenantId == null || tenantId === '') {
+  // `getId` reads a missing relation as 0, which no workspace has
+  if (!tenantId) {
     return undefined;
   }
 
