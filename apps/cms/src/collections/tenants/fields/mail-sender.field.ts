@@ -85,6 +85,13 @@ export const validateMailSenderDomain: TextFieldSingleValidation = (
   return true;
 };
 
+/** Control characters in a name become spaces: a line break would end the `From` header. */
+export const normalizeMailSenderName: FieldHook = ({ value }) =>
+  typeof value === 'string'
+    ? // eslint-disable-next-line no-control-regex
+      value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+    : value;
+
 /** Lowercases and trims the value, so the stored domain and address compare exactly. */
 export const normalizeMailSenderValue: FieldHook = ({ value }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
@@ -114,8 +121,8 @@ export const mailSenderField: GroupField = {
       options: [
         {
           label: {
-            en: 'Default sender (cdwr.io)',
-            sv: 'Standardavsändare (cdwr.io)'
+            en: "The app's default sender",
+            sv: 'Appens standardavsändare'
           },
           value: 'default'
         },
@@ -125,8 +132,8 @@ export const mailSenderField: GroupField = {
       defaultValue: 'default',
       admin: {
         description: {
-          en: "Default sends from the platform's sender noreply@cdwr.io. Own domain sends from the workspace's own domain, which must be authenticated in Brevo first (run `cdwr tenant mail`).",
-          sv: 'Standard skickar från plattformens avsändare noreply@cdwr.io. Egen domän skickar från arbetsytans egen domän, som först måste autentiseras i Brevo (kör `cdwr tenant mail`).'
+          en: "Default sends from the sender the app is configured with. Own domain sends from the workspace's own domain, which must be authenticated in Brevo first (run `cdwr tenant mail`).",
+          sv: 'Standard skickar från avsändaren som appen är konfigurerad med. Egen domän skickar från arbetsytans egen domän, som först måste autentiseras i Brevo (kör `cdwr tenant mail`).'
         }
       }
     },
@@ -134,6 +141,7 @@ export const mailSenderField: GroupField = {
       name: 'name',
       type: 'text',
       label: { en: 'Sender name', sv: 'Avsändarnamn' },
+      hooks: { beforeValidate: [normalizeMailSenderName] },
       validate: validateMailSenderName,
       admin: {
         condition: (_, siblingData) => isOwn(siblingData),
