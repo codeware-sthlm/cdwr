@@ -18,6 +18,7 @@ import { demoPasswordField } from './fields/demo-password.field';
 import { deploymentField } from './fields/deployment.field';
 import { idleReportedAtField } from './fields/idle-reported-at.field';
 import { idleWarnedAtField } from './fields/idle-warned-at.field';
+import { mailSenderField } from './fields/mail-sender.field';
 import {
   showcaseResetAtField,
   showcaseResetOutcomeField
@@ -196,6 +197,10 @@ const tenants: CollectionConfig = {
         {
           label: { en: 'Statistics', sv: 'Statistik' },
           fields: [statsWebsiteIdField, statsShareIdField, statsTeamIdField]
+        },
+        {
+          label: { en: 'Email', sv: 'E-post' },
+          fields: [mailSenderField]
         }
       ]
     }

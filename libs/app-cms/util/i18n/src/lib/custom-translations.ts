@@ -791,6 +791,10 @@ const customTranslationsSchema = z.object({
     linkHrefInvalid: z.string(),
     mustBelongToWorkspace: z.string(),
     notSupportedLocale: z.string(),
+    mailSenderAddressInvalid: z.string(),
+    mailSenderAddressNotOnDomain: z.string(),
+    mailSenderDomainInvalid: z.string(),
+    mailSenderRequired: z.string(),
     phoneNumber: z.string(),
     platformSettingsSingleton: z.string(),
     signupWouldOverbook: z.string(),
@@ -1746,6 +1750,12 @@ Supported locales: {{locales}}`,
         'The statistics team id must be a UUID, for example 123e4567-e89b-12d3-a456-426614174000.',
       statsWebsiteIdInvalid:
         'The statistics website id must be a UUID, for example 123e4567-e89b-12d3-a456-426614174000.',
+      mailSenderAddressInvalid: 'Enter a valid email address.',
+      mailSenderAddressNotOnDomain:
+        'The address must be on the sender domain exactly. A subdomain is a different domain.',
+      mailSenderDomainInvalid:
+        'Enter a domain such as example.com, without http://, a path or an address.',
+      mailSenderRequired: 'Required when the sender is on your own domain.',
       svgCode: 'Enter SVG code, starting with <svg>.',
       componentSlugInvalid:
         'Use lowercase letters, numbers and single dashes, starting with a letter, e.g. "price-table".',
@@ -2717,6 +2727,12 @@ Språk som stöds: {{locales}}`,
         'Statistik-team-id:t måste vara ett UUID, till exempel 123e4567-e89b-12d3-a456-426614174000.',
       statsWebsiteIdInvalid:
         'Statistik-id:t måste vara ett UUID, till exempel 123e4567-e89b-12d3-a456-426614174000.',
+      mailSenderAddressInvalid: 'Ange en giltig e-postadress.',
+      mailSenderAddressNotOnDomain:
+        'Adressen måste ligga exakt på avsändardomänen. En subdomän är en annan domän.',
+      mailSenderDomainInvalid:
+        'Ange en domän som exempel.se, utan http://, sökväg eller adress.',
+      mailSenderRequired: 'Krävs när avsändaren ligger på en egen domän.',
       svgCode: 'Ange SVG-kod som börjar med <svg>.',
       componentSlugInvalid:
         'Använd små bokstäver, siffror och enkla bindestreck, och börja med en bokstav, t.ex. "pristabell".',
