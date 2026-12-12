@@ -43,7 +43,8 @@ const KNOWN_KEYS = [
   'pages',
   'posts',
   'navigation',
-  'siteSettings'
+  'siteSettings',
+  'translations'
 ] as const satisfies ReadonlyArray<keyof SiteDefinition>;
 
 /** Fails to compile when `SiteDefinition` gains a key this list leaves out. */
@@ -298,7 +299,15 @@ export const SiteDefinitionSchema = z
         ])
       )
       .optional(),
-    siteSettings: z.record(z.string(), z.unknown()).optional()
+    siteSettings: z.record(z.string(), z.unknown()).optional(),
+    // Each twin is judged as a whole definition in the refinement below, which
+    // a schema referring to itself could not type without an annotation
+    translations: z
+      .record(
+        z.string().regex(/^[a-z]{2}$/, 'Expected a two-letter locale'),
+        z.unknown()
+      )
+      .optional()
   })
   // Unknown keys are kept rather than stripped, so the identity guard below can
   // see them. Stripping first would let a top-level `apiKey` pass by vanishing
@@ -522,7 +531,162 @@ export const SiteDefinitionSchema = z
         }
       });
     });
+
+    // A twin is a whole definition of its own, with the same copy changed
+    const { translations, ...main } = definition;
+
+    for (const [locale, twin] of Object.entries(translations ?? {})) {
+      const at = ['translations', locale];
+
+      if (typeof twin === 'object' && twin !== null && 'translations' in twin) {
+        problem('A translation cannot carry translations of its own', [
+          ...at,
+          'translations'
+        ]);
+        continue;
+      }
+
+      const parsed = SiteDefinitionSchema.safeParse(twin);
+
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          problem(issue.message, [
+            ...at,
+            ...issue.path.filter(
+              (segment): segment is string | number =>
+                typeof segment !== 'symbol'
+            )
+          ]);
+        }
+        continue;
+      }
+
+      for (const [path, reason] of twinDifferences(main, twin, locale)) {
+        problem(
+          `The ${locale} translation differs from the definition here: ${reason}. Only copy may differ`,
+          [...at, ...path]
+        );
+      }
+    }
   });
+
+/**
+ * What a translation changes that it may not.
+ *
+ * The apply writes a twin's copy into the documents the main definition creates,
+ * finding each document by its slug or title and each row of a list by its
+ * position. So the twin has to be the same definition with other words: same
+ * shape, same order, same identifiers. Only the strings that read as copy are
+ * free to differ.
+ */
+function* twinDifferences(
+  main: unknown,
+  twin: unknown,
+  locale: string,
+  path: Array<string | number> = []
+): Generator<[Array<string | number>, string]> {
+  if (Array.isArray(main) && Array.isArray(twin)) {
+    if (main.length !== twin.length) {
+      yield [
+        path,
+        `${locale} has ${twin.length} items here, the definition has ${main.length}`
+      ];
+      return;
+    }
+    for (const [index, item] of main.entries()) {
+      yield* twinDifferences(item, twin[index], locale, [...path, index]);
+    }
+    return;
+  }
+
+  const kind = (value: unknown) =>
+    Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
+
+  if (kind(main) !== kind(twin)) {
+    yield [path, `it is ${kind(twin)} where the definition has ${kind(main)}`];
+    return;
+  }
+
+  if (typeof main === 'object' && main !== null) {
+    const entries = (value: object) =>
+      Object.entries(value).filter(([, child]) => child !== undefined);
+    const mainEntries = Object.fromEntries(entries(main));
+    const twinEntries = Object.fromEntries(entries(twin as object));
+
+    for (const key of Object.keys(mainEntries)) {
+      if (!(key in twinEntries)) {
+        yield [path, `'${key}' is missing`];
+      }
+    }
+    for (const key of Object.keys(twinEntries)) {
+      if (!(key in mainEntries)) {
+        yield [path, `'${key}' is not in the definition`];
+      }
+    }
+    for (const [key, child] of Object.entries(mainEntries)) {
+      if (key in twinEntries) {
+        yield* twinDifferences(child, twinEntries[key], locale, [...path, key]);
+      }
+    }
+    return;
+  }
+
+  if (main === twin) {
+    return;
+  }
+
+  if (typeof main !== 'string') {
+    yield [path, 'only strings may differ'];
+  } else if (identifiesSomething(path)) {
+    yield [path, 'this string identifies something rather than being copy'];
+  }
+}
+
+/** Keys whose strings name or locate something instead of being read. */
+const IDENTIFYING_KEYS = [
+  'slug',
+  'blockType',
+  'relationTo',
+  'filename',
+  'filePath',
+  'kind',
+  'appearance',
+  'source',
+  'svgCode'
+];
+
+/** Whether the string at `path` is matched on by the apply, so must not differ. */
+function identifiesSomething(path: Array<string | number>): boolean {
+  const key = path.filter((segment) => typeof segment === 'string').at(-1);
+
+  if (
+    typeof key === 'string' &&
+    (IDENTIFYING_KEYS.includes(key) || key.startsWith('lookup'))
+  ) {
+    return true;
+  }
+
+  const [section, , field, , name] = path;
+
+  switch (section) {
+    case 'customThemes':
+    case 'customComponents':
+      return true;
+    case 'media':
+      return !(path.length === 3 && field === 'alt');
+    case 'forms':
+      return (
+        (path.length === 3 && field === 'title') ||
+        (path.length === 5 && field === 'fields' && name === 'name')
+      );
+    case 'reusableContent':
+      return path.length === 3 && field === 'title';
+    case 'places':
+      return path.length === 3 && field === 'name';
+    default:
+      return false;
+  }
+}
 
 /**
  * The slugs site settings name under `general.customThemes`.

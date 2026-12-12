@@ -601,4 +601,12 @@ export type SiteDefinition = {
   posts?: Array<PostDefinition>;
   navigation?: Array<NavigationItemDefinition>;
   siteSettings?: SiteSettingsDefinition;
+  /**
+   * The same site in other locales, keyed by locale (`{ sv: … }`).
+   *
+   * Each twin is this definition built again with other copy: the same documents,
+   * blocks and lists in the same order, so the apply can write its localized
+   * fields into the documents the main definition creates. Only copy may differ.
+   */
+  translations?: Record<string, Omit<SiteDefinition, 'translations'>>;
 };
