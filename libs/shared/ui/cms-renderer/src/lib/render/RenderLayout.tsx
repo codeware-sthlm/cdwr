@@ -21,6 +21,13 @@ import { siteIconStyle } from '../utils/site-icon-style';
 import { TenantIcon } from '../utils/TenantIcon';
 
 type RenderLayoutProps = {
+  /**
+   * A full-width bar above the header, such as a demo notice. Rendered first in
+   * the layout column, which sits above the fixed background panel, so the
+   * panel doesn't cover it and it pushes the header down. Pass it here rather
+   * than rendering it before this component, where the panel paints over it.
+   */
+  banner?: React.ReactNode;
   children: React.ReactNode;
   /**
    * Footer content, or `null` when the tenant has no footer.
@@ -43,6 +50,7 @@ type RenderLayoutProps = {
  * Framework-agnostic layout component for CMS sites.
  *
  * Renders the main layout structure with:
+ * - An optional full-width banner above the header
  * - Header with logo, navigation (desktop/mobile), and color scheme switch
  * - Main content area
  * - Footer as configured in the CMS site settings
@@ -69,6 +77,7 @@ type RenderLayoutProps = {
  * ```
  */
 export function RenderLayout({
+  banner,
   children,
   footer,
   navigationTree,
@@ -141,6 +150,7 @@ export function RenderLayout({
           where its surface would otherwise end mid-panel */}
       {/* The footer's margin would leave a strip of page under a closing band */}
       <div className="relative flex min-h-screen w-full flex-col [&:has([data-ends-on-band])_footer]:mt-0">
+        {banner}
         <header className="pointer-events-none relative z-50 flex flex-none flex-col">
           <div className="top-0 z-10 h-16 pt-6">
             <Container className="w-full">
