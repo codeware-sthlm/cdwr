@@ -642,7 +642,23 @@ function* twinDifferences(
     yield [path, 'only strings may differ'];
   } else if (identifiesSomething(path)) {
     yield [path, 'this string identifies something rather than being copy'];
+  } else if (neverTranslated(path)) {
+    yield [path, 'the apply writes no translation here'];
   }
+}
+
+/**
+ * Whether the string at `path` sits where the apply writes no translation:
+ * navigation holds nothing localized, media is not translated and of the site
+ * settings only the footer is. A twin's copy there would be dropped unseen.
+ */
+function neverTranslated(path: Array<string | number>): boolean {
+  const [section, part] = path;
+  return (
+    section === 'navigation' ||
+    section === 'media' ||
+    (section === 'siteSettings' && part !== 'footer')
+  );
 }
 
 /** Keys whose strings name or locate something instead of being read. */
@@ -675,8 +691,6 @@ function identifiesSomething(path: Array<string | number>): boolean {
     case 'customThemes':
     case 'customComponents':
       return true;
-    case 'media':
-      return !(path.length === 3 && field === 'alt');
     case 'forms':
       return (
         (path.length === 3 && field === 'title') ||
