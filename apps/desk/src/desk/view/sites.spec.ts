@@ -145,6 +145,32 @@ describe('siteRows', () => {
     expect(siteRows(view(down), [deploy], [])[0].state).toBe('down');
   });
 
+  it('says asleep for an app whose machines are all suspended, not down or unknown', () => {
+    const asleep = tenant('a', {
+      apps: [
+        flyApp('cdwr-cms-a', 'cms', {
+          machines: [machine({ state: 'suspended' })],
+          health: {
+            ok: true,
+            status: null,
+            ms: null,
+            reason: null,
+            asleep: true,
+            probe: null
+          }
+        }),
+        flyApp('cdwr-headless-a', 'headless', {
+          machines: [machine({ state: 'suspended' })],
+          health: null
+        })
+      ]
+    });
+    const [row] = siteRows(view(asleep), [], []);
+    expect(row.state).toBe('up');
+    expect(row.cms).toEqual({ text: 'asleep', tone: 'muted' });
+    expect(row.headless).toEqual({ text: 'suspended', tone: 'muted' });
+  });
+
   it('says updating for the app a motion touches', () => {
     const [row] = siteRows(view(tenant('a')), [deploy], []);
     expect(row.cms?.text).toBe('updating');

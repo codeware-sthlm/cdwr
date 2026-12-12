@@ -200,6 +200,7 @@ const OWNER: Record<ProblemKind, 'sites' | 'sentry' | 'database'> = {
   mail: 'sites',
   'new-issue': 'sentry',
   'no-app': 'sites',
+  'probe-stale': 'sites',
   showcase: 'sites'
 };
 

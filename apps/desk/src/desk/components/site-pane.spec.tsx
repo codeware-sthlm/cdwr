@@ -205,6 +205,84 @@ describe('SitePane', () => {
     });
   });
 
+  describe('App health', () => {
+    const withHealth = (health: unknown, machines = [machine()]) =>
+      tenant('acme', {
+        apps: [flyApp('cdwr-cms-acme', 'cms', { health, machines })],
+        changed_at: { status: minutesAgo(30), problems: {} }
+      });
+    const card = (c: HTMLElement) =>
+      c.querySelector<HTMLElement>('[data-app="cdwr-cms-acme"]') as HTMLElement;
+
+    it('shows an asleep badge and a nightly request for a suspended app', () => {
+      const { container } = mount(
+        'acme',
+        [],
+        new Map(),
+        'nuc',
+        [],
+        withHealth(
+          {
+            ok: true,
+            status: null,
+            ms: null,
+            reason: null,
+            asleep: true,
+            probe: {
+              ok: true,
+              status: 200,
+              ms: 80,
+              at: '2026-11-15T03:41:00.000Z'
+            }
+          },
+          [machine({ state: 'suspended' })]
+        )
+      );
+      const app = card(container);
+      expect(
+        within(app).getByText('asleep', { selector: 'span' })
+      ).toBeTruthy();
+      expect(app.textContent).toContain(
+        'asleep · nightly request 200 in 80 ms at 03:41 UTC'
+      );
+    });
+
+    it('shows the reason Fly gives when the app is down', () => {
+      const { container } = mount(
+        'acme',
+        [],
+        new Map(),
+        'nuc',
+        [],
+        withHealth({
+          ok: false,
+          status: null,
+          ms: null,
+          reason: 'Machine 1 fails its check servicecheck-00',
+          asleep: false,
+          probe: null
+        })
+      );
+      const app = card(container);
+      expect(within(app).getByText('down')).toBeTruthy();
+      expect(app.textContent).toContain(
+        'Machine 1 fails its check servicecheck-00'
+      );
+    });
+
+    it('shows the old health line for a row from before Fly checks', () => {
+      const { container } = mount(
+        'acme',
+        [],
+        new Map(),
+        'nuc',
+        [],
+        withHealth({ ok: true, status: 200, ms: 120 })
+      );
+      expect(card(container).textContent).toContain('health 200 · 120 ms');
+    });
+  });
+
   it('lists the commands in the ⋯ menu', () => {
     mount();
     openMenu();
