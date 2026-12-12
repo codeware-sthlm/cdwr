@@ -17,13 +17,16 @@ import {
 import type { NavigationLinkDefinition } from '@codeware/shared/util/seed';
 import type {
   MetaDefinition,
-  SiteDefinition
+  PageDefinition,
+  PostDefinition,
+  SiteDefinition,
+  TourDefinition
 } from '@codeware/shared/util/seed';
 import {
   bundledMediaPath,
   bundledStockMediaPath
 } from '@codeware/shared/util/seed/site-definitions';
-import type { Payload, TypedLocale } from 'payload';
+import type { CollectionSlug, Payload, TypedLocale } from 'payload';
 
 import { type ContentDrift, contentDrift } from './content-drift';
 import { defaultSiteSettings } from './default-site-settings';
@@ -31,7 +34,7 @@ import { type ExtraDocument, findExtraDocuments } from './find-extra-documents';
 import { ensureCategory } from './local-api/ensure-category';
 import { ensureCustomComponent } from './local-api/ensure-custom-component';
 import { ensureCustomTheme } from './local-api/ensure-custom-theme';
-import { ensureForm } from './local-api/ensure-form';
+import { ensureForm, formData } from './local-api/ensure-form';
 import { ensureMedia } from './local-api/ensure-media';
 import { ensureNavigation } from './local-api/ensure-navigation';
 import type { NavigationItemData } from './local-api/ensure-navigation';
@@ -42,6 +45,7 @@ import { ensureReusableContent } from './local-api/ensure-reusable-content';
 import { ensureSiteSetting } from './local-api/ensure-site-setting';
 import { ensureTag } from './local-api/ensure-tag';
 import { ensureTour } from './local-api/ensure-tour';
+import { hasLocalizedContent, localizedUpdate } from './localized-fields';
 import {
   FRESH_POLICY,
   type RemovedDocument,
@@ -86,6 +90,21 @@ export type ApplyOutcome = {
   content?: ContentDrift;
 };
 
+/** What became of one document's copy in a translation's locale. */
+export type TranslationOutcome = {
+  locale: string;
+  collection: string;
+  /** The slug, filename or title the definition named it by */
+  identifier: string;
+  /**
+   * `kept` is a document that already existed and already holds copy in the
+   * locale, which an editor may have written and is never overwritten.
+   * `skipped` is the whole translation, with the reason why
+   */
+  action: 'written' | 'kept' | 'skipped';
+  reason?: string;
+};
+
 /** The SEO fields a report can say something about; the image by filename. */
 export type SeoMeta = {
   title?: string;
@@ -98,6 +117,8 @@ export type ApplyReport = {
   /** True when the transaction was rolled back instead of committed */
   dryRun: boolean;
   outcomes: Array<ApplyOutcome>;
+  /** What the definition's `translations` wrote, per locale and document */
+  translations: Array<TranslationOutcome>;
   /** References that led nowhere. Non-empty means nothing was committed */
   unresolved: Array<UnresolvedReference>;
   /**
@@ -352,6 +373,7 @@ export async function applySiteDefinition(
   const media = new Map<string, number>();
   const forms = new Map<string, number>();
   const places = new Map<string, number>();
+  const tours = new Map<string, number>();
   const pages = new Map<string, number>();
   const posts = new Map<string, number>();
 
@@ -665,19 +687,66 @@ export async function applySiteDefinition(
       reusableContent: (title: string) => reusableContent.get(title)
     };
 
+    // What a document is written with, shared by the main locale and its
+    // translations so a twin's copy lands in the shape the main locale stored
+    const layoutOf = (
+      blocks: ReadonlyArray<object>,
+      sink: Array<UnresolvedReference>
+    ) =>
+      Promise.all(
+        blocks.map(async (block) =>
+          resolveRichText(
+            payload,
+            resolveBlockReferences(
+              block as Parameters<typeof resolveBlockReferences>[0],
+              resolver,
+              sink
+            )
+          )
+        )
+      );
+
+    const pageContent = async (
+      page: PageDefinition,
+      sink: Array<UnresolvedReference>
+    ) => ({
+      header: page.header,
+      // Payload validates the blocks on the way in, inside this
+      // transaction — which is what makes a dry run exact
+      layout: (await layoutOf(page.layout, sink)) as unknown as Page['layout'],
+      meta: toPayloadMeta(page.meta),
+      name: page.name,
+      visibility: page.visibility ?? 'public'
+    });
+
+    const postCopy = async (post: PostDefinition) => ({
+      // Markdown, like a page's body. The cast that used to stand here put
+      // the raw string where Payload expects Lexical
+      content: (await convertMarkdownToLexical(
+        payload.config,
+        post.content
+      )) as unknown as Post['content'],
+      meta: toPayloadMeta(post.meta),
+      title: post.title
+    });
+
+    const tourCopy = async (tour: TourDefinition) => ({
+      content: await convertMarkdownToLexical(payload.config, tour.content),
+      departureNote: tour.departureNote,
+      destination: tour.destination,
+      duration: tour.duration,
+      included: (tour.included ?? []).map((item) => ({ item })),
+      notIncluded: (tour.notIncluded ?? []).map((item) => ({ item })),
+      summary: tour.summary,
+      title: tour.title
+    });
+
     // After media, forms and custom themes, which its own layout may point
     // at, and before pages, which may place one. Its own layout can never
     // hold a `reusable-content` block — the collection refuses it — so
     // `resolver.reusableContent` above is never actually reached here
     for (const item of definition.reusableContent ?? []) {
-      const layout = await Promise.all(
-        item.layout.map(async (block) =>
-          resolveRichText(
-            payload,
-            resolveBlockReferences(block, resolver, unresolved)
-          )
-        )
-      );
+      const layout = await layoutOf(item.layout, unresolved);
 
       reusableContent.set(
         item.title,
@@ -789,65 +858,41 @@ export async function applySiteDefinition(
         })
       );
 
-      record(
-        'tours',
+      tours.set(
         tour.slug,
-        await ensureTour(
-          payload,
-          {
-            bookingDeadline: tour.bookingDeadline,
-            content: await convertMarkdownToLexical(
-              payload.config,
-              tour.content
-            ),
-            currency: tour.currency,
-            departureDate: tour.departureDate,
-            departureNote: tour.departureNote,
-            destination: tour.destination,
-            duration: tour.duration,
-            heroImage: {
-              relationTo: 'stock-media' as const,
-              value: heroImageId
+        record(
+          'tours',
+          tour.slug,
+          await ensureTour(
+            payload,
+            {
+              ...(await tourCopy(tour)),
+              bookingDeadline: tour.bookingDeadline,
+              currency: tour.currency,
+              departureDate: tour.departureDate,
+              heroImage: {
+                relationTo: 'stock-media' as const,
+                value: heroImageId
+              },
+              intent: tour.intent,
+              itinerary,
+              // A registration of interest gathers people before a date is
+              // set, so it never fills up
+              ...(maxCustomers && tour.intent !== 'interest'
+                ? { maxCustomers }
+                : {}),
+              price: tour.price,
+              slug: tour.slug,
+              tenant: tenant.id
             },
-            included: (tour.included ?? []).map((item) => ({ item })),
-            intent: tour.intent,
-            itinerary,
-            // A registration of interest gathers people before a date is set,
-            // so it never fills up
-            ...(maxCustomers && tour.intent !== 'interest'
-              ? { maxCustomers }
-              : {}),
-            notIncluded: (tour.notIncluded ?? []).map((item) => ({ item })),
-            price: tour.price,
-            slug: tour.slug,
-            summary: tour.summary,
-            tenant: tenant.id,
-            title: tour.title
-          },
-          owned
+            owned
+          )
         )
       );
     }
 
     for (const page of definition.pages) {
-      const layout = await Promise.all(
-        page.layout.map(async (block) =>
-          resolveRichText(
-            payload,
-            resolveBlockReferences(block, resolver, unresolved)
-          )
-        )
-      );
-
-      const content = {
-        header: page.header,
-        // Payload validates the blocks on the way in, inside this
-        // transaction — which is what makes a dry run exact
-        layout: layout as unknown as Page['layout'],
-        meta: toPayloadMeta(page.meta),
-        name: page.name,
-        visibility: page.visibility ?? 'public'
-      };
+      const content = await pageContent(page, unresolved);
 
       // The landing page a fresh apply kept, having nothing to hand over to.
       // What it points at was recreated with the rest, so it takes the
@@ -897,12 +942,7 @@ export async function applySiteDefinition(
     }
 
     for (const post of definition.posts ?? []) {
-      // Markdown, like a page's body. The cast that used to stand here put
-      // the raw string where Payload expects Lexical
-      const body = (await convertMarkdownToLexical(
-        payload.config,
-        post.content
-      )) as unknown as Post['content'];
+      const { content: body } = await postCopy(post);
 
       const ensured = await ensurePost(
         payload,
@@ -1109,6 +1149,170 @@ export async function applySiteDefinition(
       }
     }
 
+    // Last, so every document a twin translates exists in the main locale
+    const translations: Array<TranslationOutcome> = [];
+    for (const [locale, twin] of Object.entries(
+      definition.translations ?? {}
+    )) {
+      const skip = (reason: string) =>
+        translations.push({
+          locale,
+          collection: 'tenants',
+          identifier: tenantSlug,
+          action: 'skipped',
+          reason
+        });
+
+      if (locale === ctx.locale) {
+        skip('it is the locale the definition is written in');
+        continue;
+      }
+      // Skipped rather than refused, so the deploy and the tenant's own
+      // change can land in either order
+      if (!(tenant.supportedLocales ?? []).includes(locale as never)) {
+        skip('the tenant does not support it');
+        continue;
+      }
+
+      // The twin states the same references, which resolve to the same
+      // documents; anything that leads nowhere is already reported once
+      const ignored: Array<UnresolvedReference> = [];
+
+      const translate = async (
+        collection: CollectionSlug,
+        identifier: string,
+        id: number | undefined,
+        twinData: Record<string, unknown>
+      ) => {
+        if (id === undefined) return;
+        const fields = payload.collections[collection].config.fields;
+        const blocks = payload.config.blocks ?? [];
+        const read = (readLocale: TypedLocale, fallback: boolean) =>
+          payload.findByID({
+            collection,
+            id,
+            depth: 0,
+            locale: readLocale,
+            ...(fallback ? {} : { fallbackLocale: false as const }),
+            req: { transactionID }
+          }) as unknown as Promise<Record<string, unknown>>;
+
+        // Fill gaps, as the main locale does: what this run wrote gets its
+        // copy, and one that already existed only while nobody wrote the
+        // locale. A fresh apply's site settings are the definition's to write.
+        // Drift in this locale is not reported: `metaOutcome` and
+        // `contentOutcome` compare the main locale only
+        const { action } =
+          outcomes.find(
+            (outcome) =>
+              outcome.collection === collection &&
+              outcome.identifier === identifier
+          ) ?? {};
+        const ours =
+          action !== 'existed' || (fresh && collection === 'site-settings');
+
+        if (
+          !ours &&
+          hasLocalizedContent(
+            fields,
+            await read(locale as TypedLocale, false),
+            blocks
+          )
+        ) {
+          translations.push({ locale, collection, identifier, action: 'kept' });
+          return;
+        }
+
+        const data = localizedUpdate(
+          fields,
+          await read(ctx.locale, true),
+          twinData,
+          blocks
+        );
+        if (!Object.keys(data).length) return;
+
+        await payload.update({
+          collection,
+          id,
+          data,
+          locale: locale as TypedLocale,
+          req: { transactionID }
+        });
+        translations.push({
+          locale,
+          collection,
+          identifier,
+          action: 'written'
+        });
+      };
+
+      for (const category of twin.categories ?? []) {
+        await translate(
+          'categories',
+          category.slug,
+          categories.get(category.slug),
+          category
+        );
+      }
+      for (const form of twin.forms ?? []) {
+        await translate(
+          'forms',
+          form.title,
+          forms.get(form.title),
+          formData(form)
+        );
+      }
+      for (const item of twin.reusableContent ?? []) {
+        await translate(
+          'reusable-content',
+          item.title,
+          reusableContent.get(item.title),
+          { layout: await layoutOf(item.layout, ignored), title: item.title }
+        );
+      }
+      for (const place of twin.places ?? []) {
+        await translate('places', place.name, places.get(place.name), place);
+      }
+      for (const tour of twin.tours ?? []) {
+        await translate('tours', tour.slug, tours.get(tour.slug), {
+          ...(await tourCopy(tour)),
+          itinerary: (tour.itinerary ?? []).map(
+            ({ places: _places, ...day }) => day
+          )
+        });
+      }
+      for (const page of twin.pages) {
+        await translate(
+          'pages',
+          page.slug,
+          pages.get(page.slug),
+          await pageContent(page, ignored)
+        );
+      }
+      for (const post of twin.posts ?? []) {
+        await translate(
+          'posts',
+          post.slug,
+          posts.get(post.slug),
+          await postCopy(post)
+        );
+      }
+      // Navigation holds nothing localized: its labels are read before the
+      // site knows its locale. The settings' footer is
+      if (twin.siteSettings?.footer) {
+        const { docs } = await payload.find({
+          collection: 'site-settings',
+          where: { tenant: { equals: tenant.id } },
+          depth: 0,
+          limit: 1,
+          req: { transactionID }
+        });
+        await translate('site-settings', tenantSlug, docs[0]?.id, {
+          footer: twin.siteSettings.footer
+        });
+      }
+    }
+
     // The settings now point at the new landing page, so the old one can go
     if (handover?.replaced) {
       await payload.delete({
@@ -1177,6 +1381,7 @@ export async function applySiteDefinition(
       tenant: { slug: tenantSlug, id: tenant.id },
       dryRun: !keep,
       outcomes,
+      translations,
       unresolved,
       extra,
       fresh,

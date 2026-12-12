@@ -96,7 +96,12 @@ vi.mock('./local-api/ensure-custom-component', () => ({
 vi.mock('./local-api/ensure-custom-theme', () => ({
   ensureCustomTheme: mocks.ensureCustomTheme
 }));
-vi.mock('./local-api/ensure-form', () => ({ ensureForm: mocks.ensureForm }));
+vi.mock('./local-api/ensure-form', async () => ({
+  ...(await vi.importActual<typeof import('./local-api/ensure-form')>(
+    './local-api/ensure-form'
+  )),
+  ensureForm: mocks.ensureForm
+}));
 vi.mock('./local-api/ensure-media', () => ({ ensureMedia: mocks.ensureMedia }));
 vi.mock('./local-api/ensure-navigation', () => ({
   ensureNavigation: mocks.ensureNavigation
@@ -148,6 +153,8 @@ type World = {
   found: Record<string, Array<Doc>>;
   /** Pages `findByID` returns, by id */
   pages: Record<number, Doc>;
+  /** What `findByID` returns without fallback, the second locale, by id */
+  translated: Record<number, Doc>;
   /** What `beginTransaction` hands out */
   transactionID: string | null;
   failMediaDelete: boolean;
@@ -156,6 +163,7 @@ type World = {
 const freshWorld = (): World => ({
   found: { tenants: [{ id: 1 }], 'site-settings': [] },
   pages: {},
+  translated: {},
   transactionID: 'tx-1',
   failMediaDelete: false
 });
@@ -169,7 +177,16 @@ const payload = {
   find: async ({ collection }: { collection: string }) => ({
     docs: world.found[collection] ?? []
   }),
-  findByID: async ({ id }: { id: number }) => world.pages[id] ?? null,
+  findByID: async ({
+    id,
+    fallbackLocale
+  }: {
+    id: number;
+    fallbackLocale?: false;
+  }) =>
+    fallbackLocale === false
+      ? (world.translated[id] ?? { id })
+      : (world.pages[id] ?? null),
   count: async ({ collection }: { collection: string }) => ({
     totalDocs: (world.found[collection] ?? []).length
   }),
@@ -217,7 +234,35 @@ const payload = {
     }
   },
   logger: { warn },
-  config: {}
+  // Only what the translations walk: a page with a localized name and a
+  // layout whose rows hold localized copy
+  collections: {
+    pages: {
+      config: {
+        fields: [
+          { name: 'name', type: 'text', localized: true },
+          { name: 'slug', type: 'text' },
+          {
+            name: 'layout',
+            type: 'blocks',
+            blocks: [],
+            blockReferences: ['hero']
+          }
+        ]
+      }
+    }
+  },
+  config: {
+    blocks: [
+      {
+        slug: 'hero',
+        fields: [
+          { name: 'heading', type: 'text', localized: true },
+          { name: 'size', type: 'text' }
+        ]
+      }
+    ]
+  }
 } as unknown as Payload;
 
 /** The smallest definition the schema accepts: a name and one page. */
@@ -353,6 +398,134 @@ describe('applySiteDefinition', () => {
       await expect(apply(definitionWith())).rejects.toThrow(
         "More than one tenant has the slug 'moon'"
       );
+    });
+  });
+
+  describe('translations', () => {
+    const page = {
+      name: 'Home',
+      slug: 'home',
+      layout: [{ blockType: 'hero', heading: 'Hello', size: 'lg' }]
+    };
+    const translated = definitionWith({
+      pages: [page],
+      translations: {
+        sv: {
+          name: 'acme',
+          pages: [
+            {
+              ...page,
+              name: 'Hem',
+              layout: [{ blockType: 'hero', heading: 'Hej', size: 'lg' }]
+            }
+          ]
+        }
+      }
+    });
+    // The page as the main locale stored it, its row with an id of its own
+    const stored = (id: number) => ({
+      id,
+      name: 'Home',
+      slug: 'home',
+      layout: [{ id: 'row-1', blockType: 'hero', heading: 'Hello', size: 'lg' }]
+    });
+    const svUpdates = () =>
+      writes('update').filter(({ locale }) => locale === 'sv');
+
+    beforeEach(() => {
+      world.found['tenants'] = [{ id: 1, supportedLocales: ['en', 'sv'] }];
+    });
+
+    it('writes nothing and reports nothing without translations', async () => {
+      const report = await apply(definitionWith());
+
+      expect(report.translations).toEqual([]);
+      expect(svUpdates()).toEqual([]);
+    });
+
+    it('writes only the copy into the rows the main locale created', async () => {
+      world.pages[101] = stored(101);
+
+      const report = await apply(translated);
+
+      expect(svUpdates()).toEqual([
+        expect.objectContaining({
+          target: 'pages',
+          id: 101,
+          data: {
+            name: 'Hem',
+            layout: [
+              { id: 'row-1', blockType: 'hero', heading: 'Hej', size: 'lg' }
+            ]
+          }
+        })
+      ]);
+      expect(report.translations).toEqual([
+        {
+          locale: 'sv',
+          collection: 'pages',
+          identifier: 'home',
+          action: 'written'
+        }
+      ]);
+    });
+
+    it('keeps the copy an editor wrote in a page that already existed', async () => {
+      mocks.ensurePage.mockResolvedValueOnce(42);
+      world.pages[42] = stored(42);
+      world.translated[42] = { id: 42, name: 'Vår startsida' };
+
+      const report = await apply(translated);
+
+      expect(svUpdates()).toEqual([]);
+      expect(report.translations).toEqual([
+        expect.objectContaining({ identifier: 'home', action: 'kept' })
+      ]);
+    });
+
+    it('fills a page that already existed while its locale is empty', async () => {
+      mocks.ensurePage.mockResolvedValueOnce(42);
+      world.pages[42] = stored(42);
+      world.translated[42] = {
+        id: 42,
+        name: null,
+        layout: [{ id: 'row-1', blockType: 'hero', heading: null }]
+      };
+
+      const report = await apply(translated);
+
+      expect(svUpdates()).toHaveLength(1);
+      expect(report.translations).toEqual([
+        expect.objectContaining({ identifier: 'home', action: 'written' })
+      ]);
+    });
+
+    it('skips a locale the tenant does not support', async () => {
+      world.found['tenants'] = [{ id: 1, supportedLocales: ['en'] }];
+
+      const report = await apply(translated);
+
+      expect(svUpdates()).toEqual([]);
+      expect(report.translations).toEqual([
+        {
+          locale: 'sv',
+          collection: 'tenants',
+          identifier: 'moon',
+          action: 'skipped',
+          reason: 'the tenant does not support it'
+        }
+      ]);
+    });
+
+    it('skips the locale the definition is written in', async () => {
+      const report = await apply(translated, { locale: 'sv' as never });
+
+      expect(report.translations).toEqual([
+        expect.objectContaining({
+          action: 'skipped',
+          reason: 'it is the locale the definition is written in'
+        })
+      ]);
     });
   });
 
