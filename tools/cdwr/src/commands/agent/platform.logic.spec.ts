@@ -7,7 +7,9 @@ import {
   type FlyAppReading,
   type MachineInput,
   type MailAppRecord,
+  type PlatformHealth,
   type PlatformReadings,
+  type ProbeRecord,
   type ReleaseRead,
   SHARED_KEY,
   type SweepRead,
@@ -18,7 +20,9 @@ import {
   dayStart,
   daysBefore,
   deployConclusion,
+  emptyHealth,
   failed,
+  flyHealth,
   healthChecksOf,
   healthPath,
   libpqEnv,
@@ -30,15 +34,18 @@ import {
   parseShowcaseSql,
   parseSql,
   plainText,
+  probeTargets,
   projectOf,
   releaseShas,
   releaseTag,
   sentrySignal,
   splitDatabase,
   stockholmDay,
+  stockholmMinutes,
   switchRecords,
   vanishedFilter,
-  visitorsSignal
+  visitorsSignal,
+  withHealth
 } from './platform.logic';
 
 const AT = '2026-11-15T10:00:00.000Z';
@@ -125,7 +132,14 @@ const flyApp = (
   name,
   machines: ok([machine]),
   certs: ok([{ hostname: 'acme.example', clientStatus: 'Ready' }]),
-  health: { ok: true, status: 200, ms: 40 },
+  health: {
+    ok: true,
+    status: 200,
+    ms: 40,
+    reason: null,
+    asleep: false,
+    probe: null
+  },
   ...over
 });
 
@@ -342,7 +356,14 @@ describe('buildRows', () => {
           sha: 'abc1234def'
         }
       ],
-      health: { ok: true, status: 200, ms: 40 }
+      health: {
+        ok: true,
+        status: 200,
+        ms: 40,
+        reason: null,
+        asleep: false,
+        probe: null
+      }
     });
     expect(row(rows, SHARED_KEY).apps).toHaveLength(1);
   });
@@ -584,7 +605,20 @@ describe('buildRows', () => {
       readings({
         fly: ok([
           flyApp('cdwr-cms', {
-            health: { ok: false, status: null, ms: 10_000, error: 'timeout' }
+            health: {
+              ok: false,
+              status: null,
+              ms: 10_000,
+              reason: null,
+              asleep: false,
+              probe: {
+                ok: false,
+                status: null,
+                ms: 10_000,
+                at: AT,
+                error: 'timeout'
+              }
+            }
           })
         ])
       })
@@ -592,6 +626,46 @@ describe('buildRows', () => {
     expect(row(rows, SHARED_KEY).apps).toMatchObject([
       { health: { ok: false, status: null, ms: 10_000 } }
     ]);
+  });
+
+  it('keeps the reason, asleep and the probe in the health of a row app, without the probe error', () => {
+    const { rows } = buildRows(
+      readings({
+        fly: ok([
+          flyApp('cdwr-cms', {
+            health: {
+              ok: false,
+              status: 502,
+              ms: 30,
+              reason: 'Machine m1 fails its check servicecheck-00-http-3000',
+              asleep: false,
+              probe: {
+                ok: false,
+                status: 502,
+                ms: 30,
+                at: '2026-11-15T02:45:00.000Z',
+                error: 'secret detail'
+              }
+            }
+          })
+        ])
+      })
+    );
+    const apps = row(rows, SHARED_KEY).apps as { health: unknown }[];
+    expect(apps[0]?.health).toEqual({
+      ok: false,
+      status: 502,
+      ms: 30,
+      reason: 'Machine m1 fails its check servicecheck-00-http-3000',
+      asleep: false,
+      probe: {
+        ok: false,
+        status: 502,
+        ms: 30,
+        at: '2026-11-15T02:45:00.000Z'
+      }
+    });
+    expect(JSON.stringify(apps)).not.toContain('secret detail');
   });
 
   it('places switches by tenant, host switches in the shared row', () => {
@@ -969,6 +1043,316 @@ describe('Stockholm days', () => {
       '2026-02-27',
       '2026-02-28'
     ]);
+  });
+
+  it('counts the minutes past midnight by the clock in Stockholm, winter and summer', () => {
+    expect(stockholmMinutes(Date.parse('2026-12-01T02:40:00Z'))).toBe(220);
+    expect(stockholmMinutes(Date.parse('2026-07-01T01:40:00Z'))).toBe(220);
+    expect(stockholmMinutes(Date.parse('2026-12-01T23:30:00Z'))).toBe(30);
+  });
+});
+
+describe('flyHealth', () => {
+  const AT_TICK = '2026-12-01T03:00:00.000Z';
+  const started = (checks: Array<{ name: string; status: string }>) => ({
+    id: 'm1',
+    state: 'started',
+    region: 'arn',
+    checks
+  });
+  const stateOnly = (id: string, state: string): MachineInput => ({
+    id,
+    state,
+    region: 'arn'
+  });
+
+  it('is down, naming the machine and the check, when a started machine has a critical check', () => {
+    const health = flyHealth(
+      ok([
+        started([{ name: 'servicecheck-00-http-3000', status: 'critical' }])
+      ]),
+      {},
+      AT_TICK
+    );
+    expect(health.reason).toContain('m1');
+    expect(health.reason).toContain('servicecheck-00-http-3000');
+    expect(health.asleep).toBe(false);
+  });
+
+  it.each(['warning', 'passing'])('is not down for a %s check', (status) => {
+    const health = flyHealth(
+      ok([started([{ name: 'servicecheck-00-http-3000', status }])]),
+      {},
+      AT_TICK
+    );
+    expect(health.reason).toBeNull();
+  });
+
+  it('ignores the stale critical check of a suspended machine', () => {
+    const health = flyHealth(
+      ok([
+        {
+          id: 'm1',
+          state: 'suspended',
+          region: 'arn',
+          checks: [{ name: 'servicecheck-00-http-3000', status: 'critical' }]
+        }
+      ]),
+      {},
+      AT_TICK
+    );
+    expect(health.reason).toBeNull();
+    expect(health.asleep).toBe(true);
+  });
+
+  it('is down when a machine failed', () => {
+    const health = flyHealth(ok([stateOnly('m1', 'failed')]), {}, AT_TICK);
+    expect(health.reason).toContain('m1');
+    expect(health.reason).toContain('failed');
+  });
+
+  it('does not call a machine replacing on its first tick down, but remembers it', () => {
+    const health = flyHealth(ok([stateOnly('m1', 'replacing')]), {}, AT_TICK);
+    expect(health.reason).toBeNull();
+    expect(health.replacing).toEqual({ m1: AT_TICK });
+  });
+
+  it('is down when a machine reads replacing on the second tick', () => {
+    const since = '2026-12-01T02:50:00.000Z';
+    const health = flyHealth(
+      ok([stateOnly('m1', 'replacing')]),
+      { m1: since },
+      AT_TICK
+    );
+    expect(health.reason).toContain('m1');
+    expect(health.reason).toContain(since);
+    expect(health.replacing).toEqual({ m1: since });
+  });
+
+  it('is asleep, with no reason, when every machine is suspended or stopped', () => {
+    const health = flyHealth(
+      ok([stateOnly('m1', 'suspended'), stateOnly('m2', 'stopped')]),
+      {},
+      AT_TICK
+    );
+    expect(health).toEqual({ reason: null, asleep: true, replacing: {} });
+  });
+
+  it('is not asleep when one machine runs, or when there are none', () => {
+    expect(
+      flyHealth(
+        ok([stateOnly('m1', 'suspended'), stateOnly('m2', 'started')]),
+        {},
+        AT_TICK
+      ).asleep
+    ).toBe(false);
+    expect(flyHealth(ok([]), {}, AT_TICK).asleep).toBe(false);
+  });
+
+  it('gives no reason for machines that were not read', () => {
+    expect(flyHealth(failed('fly down'), { m1: AT_TICK }, AT_TICK)).toEqual({
+      reason: null,
+      asleep: false,
+      replacing: {}
+    });
+  });
+});
+
+describe('probeTargets', () => {
+  const names = ['cdwr-cms', 'cdwr-headless-acme'];
+  const probe = (okay: boolean): ProbeRecord => ({
+    ok: okay,
+    status: okay ? 200 : 502,
+    ms: 20,
+    at: '2026-11-30T02:45:00.000Z'
+  });
+  const state = (over: Partial<PlatformHealth> = {}): PlatformHealth => ({
+    ...emptyHealth(),
+    ...over
+  });
+
+  it('is due nothing before 03:40 in Stockholm', () => {
+    const now = Date.parse('2026-12-01T02:39:00Z');
+    expect(probeTargets(names, state(), now)).toEqual({
+      all: false,
+      apps: []
+    });
+  });
+
+  it('still targets an app whose last request failed before 03:40', () => {
+    const now = Date.parse('2026-12-01T02:39:00Z');
+    const kept = state({
+      day: '2026-11-30',
+      probes: { 'cdwr-cms': probe(true), 'cdwr-headless-acme': probe(false) }
+    });
+    expect(probeTargets(names, kept, now)).toEqual({
+      all: false,
+      apps: ['cdwr-headless-acme']
+    });
+  });
+
+  it('targets every app from 03:40 on a day the state does not name', () => {
+    const now = Date.parse('2026-12-01T02:40:00Z');
+    expect(probeTargets(names, state(), now)).toEqual({
+      all: true,
+      apps: names
+    });
+    expect(
+      probeTargets(names, state({ day: '2026-11-30' }), now + 3_600_000)
+    ).toEqual({ all: true, apps: names });
+  });
+
+  it('targets only the failed apps the same day after the round', () => {
+    const now = Date.parse('2026-12-01T09:00:00Z');
+    const done = state({
+      day: '2026-12-01',
+      probes: { 'cdwr-cms': probe(true), 'cdwr-headless-acme': probe(false) }
+    });
+    expect(probeTargets(names, done, now)).toEqual({
+      all: false,
+      apps: ['cdwr-headless-acme']
+    });
+    expect(probeTargets(names, state({ day: '2026-12-01' }), now)).toEqual({
+      all: false,
+      apps: []
+    });
+  });
+
+  it('counts 03:40 by summer time in summer', () => {
+    expect(
+      probeTargets(names, state(), Date.parse('2026-07-01T01:39:00Z'))
+    ).toEqual({ all: false, apps: [] });
+    expect(
+      probeTargets(names, state(), Date.parse('2026-07-01T01:40:00Z'))
+    ).toEqual({ all: true, apps: names });
+  });
+});
+
+describe('withHealth', () => {
+  const NOW = Date.parse('2026-12-01T02:45:00Z');
+  const AT_NOW = new Date(NOW).toISOString();
+  const app = (name: string, machines: MachineInput[]) => ({
+    name,
+    machines: ok(machines),
+    certs: ok([])
+  });
+  const running: MachineInput = { id: 'm1', state: 'started', region: 'arn' };
+  const record = (okay: boolean, status: number | null): ProbeRecord => ({
+    ok: okay,
+    status,
+    ms: 25,
+    at: AT_NOW
+  });
+
+  it('makes an app down when its request failed, with the probe status as evidence', () => {
+    const { apps } = withHealth(
+      [app('cdwr-cms', [running])],
+      emptyHealth(),
+      { 'cdwr-cms': record(false, 502) },
+      true,
+      NOW
+    );
+    expect(apps[0]?.health).toMatchObject({
+      ok: false,
+      status: 502,
+      ms: 25,
+      reason: null,
+      probe: { ok: false, status: 502 }
+    });
+  });
+
+  it('is ok for an app with no request and no reason', () => {
+    const { apps } = withHealth(
+      [app('cdwr-cms', [running])],
+      emptyHealth(),
+      {},
+      false,
+      NOW
+    );
+    expect(apps[0]?.health).toEqual({
+      ok: true,
+      status: null,
+      ms: null,
+      reason: null,
+      asleep: false,
+      probe: null
+    });
+  });
+
+  it('keeps the previous request of an app not asked this tick', () => {
+    const before = record(false, 503);
+    const { apps, next } = withHealth(
+      [app('cdwr-cms', [running])],
+      { ...emptyHealth(), probes: { 'cdwr-cms': before } },
+      {},
+      false,
+      NOW
+    );
+    expect(apps[0]?.health.probe).toEqual(before);
+    expect(apps[0]?.health.ok).toBe(false);
+    expect(next.probes).toEqual({ 'cdwr-cms': before });
+  });
+
+  it('replaces the previous request with this tick', () => {
+    const fresh = record(true, 200);
+    const { apps, next } = withHealth(
+      [app('cdwr-cms', [running])],
+      { ...emptyHealth(), probes: { 'cdwr-cms': record(false, 503) } },
+      { 'cdwr-cms': fresh },
+      false,
+      NOW
+    );
+    expect(apps[0]?.health.ok).toBe(true);
+    expect(next.probes).toEqual({ 'cdwr-cms': fresh });
+  });
+
+  it('sets the day only when the nightly round went out', () => {
+    const state = { ...emptyHealth(), day: '2026-11-30' };
+    expect(withHealth([], state, {}, true, NOW).next.day).toBe('2026-12-01');
+    expect(withHealth([], state, {}, false, NOW).next.day).toBe('2026-11-30');
+  });
+
+  it('carries only the machines still replacing', () => {
+    const state = {
+      ...emptyHealth(),
+      replacing: {
+        'cdwr-cms': { m1: '2026-12-01T02:35:00.000Z' },
+        'cdwr-headless-acme': { m9: '2026-12-01T02:35:00.000Z' }
+      }
+    };
+    const { next } = withHealth(
+      [
+        app('cdwr-cms', [{ id: 'm1', state: 'replacing', region: 'arn' }]),
+        app('cdwr-headless-acme', [
+          { id: 'm9', state: 'started', region: 'arn' },
+          { id: 'm8', state: 'replacing', region: 'arn' }
+        ])
+      ],
+      state,
+      {},
+      false,
+      NOW
+    );
+    expect(next.replacing).toEqual({
+      'cdwr-cms': { m1: '2026-12-01T02:35:00.000Z' },
+      'cdwr-headless-acme': { m8: AT_NOW }
+    });
+  });
+
+  it('is ok and asleep for an app with every machine suspended and no request', () => {
+    const { apps } = withHealth(
+      [app('cdwr-cms', [{ id: 'm1', state: 'suspended', region: 'arn' }])],
+      emptyHealth(),
+      {},
+      false,
+      NOW
+    );
+    expect(apps[0]?.health).toMatchObject({
+      ok: true,
+      asleep: true,
+      reason: null,
+      probe: null
+    });
   });
 });
 
@@ -1990,7 +2374,15 @@ describe('what leaves the machine', () => {
               ok: false,
               status: null,
               ms: 1,
-              error: planted.values[0]
+              reason: null,
+              asleep: false,
+              probe: {
+                ok: false,
+                status: null,
+                ms: 1,
+                at: AT,
+                error: planted.values[0]
+              }
             }
           })
         ]),
