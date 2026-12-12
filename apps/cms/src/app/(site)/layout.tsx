@@ -157,16 +157,6 @@ export default async function RootLayout({
         {stats && <script defer {...stats.recorder} />}
       </head>
       <body>
-        {isShowcase(runtime.tenantConfig) && runtime.tenantConfig && (
-          <DemoBanner
-            locale={runtime.tenantConfig.locale ?? 'en'}
-            email={
-              showcaseFor(runtime.tenantConfig.tenant.slug ?? '')?.demoUser
-                ?.email ?? null
-            }
-            password={runtime.tenantConfig.tenant.demoPassword ?? null}
-          />
-        )}
         <Providers
           appInfo={getAppInfo(env)}
           brandLabel={runtime.tenantConfig?.brandLabel ?? null}
@@ -182,6 +172,19 @@ export default async function RootLayout({
           themes={themeChoices}
         >
           <RenderLayout
+            banner={
+              isShowcase(runtime.tenantConfig) &&
+              runtime.tenantConfig && (
+                <DemoBanner
+                  locale={runtime.tenantConfig.locale ?? 'en'}
+                  email={
+                    showcaseFor(runtime.tenantConfig.tenant.slug ?? '')
+                      ?.demoUser?.email ?? null
+                  }
+                  password={runtime.tenantConfig.tenant.demoPassword ?? null}
+                />
+              )
+            }
             footer={footer}
             navigationTree={navigationTree}
             session={session}
