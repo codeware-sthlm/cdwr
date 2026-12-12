@@ -22,6 +22,7 @@ import {
   healthChecksOf,
   healthPath,
   libpqEnv,
+  liveFindings,
   mergePeak,
   ok,
   oneLine,
@@ -161,6 +162,12 @@ const readings = (over: Partial<PlatformReadings> = {}): PlatformReadings => ({
       certs: ok([{ hostname: 'www.acme.example', clientStatus: 'Pending' }])
     }),
     flyApp('cdwr-headless-beta')
+  ]),
+  flyNames: ok([
+    'cdwr-cms',
+    'cdwr-cms-acme-dep',
+    'cdwr-headless-acme-dep',
+    'cdwr-headless-beta'
   ]),
   switches: ok([
     { app: 'cms', environment: 'production', tenant: null, flag: 'on' },
@@ -1262,8 +1269,13 @@ describe('the drift column', () => {
     unchecked: [{ rule: 'orphan-database', reason: 'no pg-preview access' }]
   };
 
+  // The preview app of the finding is still on Fly
+  const present = ok(['cdwr-cms-pr-12']);
+
   it('goes to the shared row only, with exactly the contract fields', () => {
-    const { rows } = buildRows(readings({ sweep: ok(read) }));
+    const { rows } = buildRows(
+      readings({ sweep: ok(read), flyNames: present })
+    );
     expect(row(rows, SHARED_KEY).drift).toEqual(read);
     expect(row(rows, 'acme').drift).toEqual({});
     expect(row(rows, 'beta').drift).toEqual({});
@@ -1290,6 +1302,7 @@ describe('the drift column', () => {
   it('keeps only the contract fields, cleaned and cut', () => {
     const { rows } = buildRows(
       readings({
+        flyNames: present,
         sweep: ok({
           ...read,
           findings: [
@@ -1314,6 +1327,50 @@ describe('the drift column', () => {
     ]);
     expect(findings[0].message).toHaveLength(200);
     expect(findings[0].message.startsWith('reach [url] zzz')).toBe(true);
+  });
+
+  describe('an orphan-app finding', () => {
+    const other: SweepRead['findings'][number] = {
+      key: 'pending-app:cdwr-cms-pr-13',
+      rule: 'pending-app',
+      subject: 'cdwr-cms-pr-13',
+      message: 'cdwr-cms-pr-13 is still pending',
+      fix: 'fly apps destroy cdwr-cms-pr-13 --yes'
+    };
+    const findingsOf = (names: PlatformReadings['flyNames']) => {
+      const { rows } = buildRows(
+        readings({
+          sweep: ok({ ...read, findings: [...read.findings, other] }),
+          flyNames: names
+        })
+      );
+      return (
+        row(rows, SHARED_KEY).drift as { findings: SweepRead['findings'] }
+      ).findings.map((f) => f.key);
+    };
+
+    it('is dropped when its app is gone from Fly, other rules untouched', () => {
+      expect(findingsOf(ok(['cdwr-cms']))).toEqual([other.key]);
+    });
+
+    it('stays while its app is on Fly', () => {
+      expect(findingsOf(ok(['cdwr-cms-pr-12']))).toEqual([
+        read.findings[0].key,
+        other.key
+      ]);
+    });
+
+    it('stays when the app names were not read', () => {
+      expect(findingsOf(failed('fly offline'))).toEqual([
+        read.findings[0].key,
+        other.key
+      ]);
+    });
+
+    it('leaves the time and the unchecked rules as they were', () => {
+      expect(liveFindings(read, ok([]))).toEqual({ ...read, findings: [] });
+      expect(liveFindings(read, failed('fly offline'))).toBe(read);
+    });
   });
 });
 

@@ -12,6 +12,7 @@ const collect = vi.hoisted(() => ({
   readShowcase: vi.fn(),
   readMail: vi.fn(),
   readFly: vi.fn(),
+  readFlyNames: vi.fn(),
   readSwitches: vi.fn(),
   readSentry: vi.fn(),
   readVisitors: vi.fn(),
@@ -117,6 +118,7 @@ describe('agent platform-record', () => {
       .mockReset()
       .mockResolvedValue(ok({ apps: [], senders: [] }));
     collect.readFly.mockReset().mockResolvedValue(ok([]));
+    collect.readFlyNames.mockReset().mockResolvedValue(ok([]));
     collect.readSwitches.mockReset().mockResolvedValue(ok([]));
     collect.readSentry
       .mockReset()
@@ -183,6 +185,14 @@ describe('agent platform-record', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(JSON.stringify(ui.printed)).toContain('acme');
     expect(collect.writeDbPeak).not.toHaveBeenCalled();
+  });
+
+  it('reads the Fly names once and hands them to the app read', async () => {
+    const names = ok(['cdwr-cms']);
+    collect.readFlyNames.mockResolvedValue(names);
+    await record(['--dry-run'], env);
+    expect(collect.readFlyNames).toHaveBeenCalledTimes(1);
+    expect(collect.readFly).toHaveBeenCalledWith('/ws/codeware', names);
   });
 
   it('records the connections against the usable limit, and keeps the peak once sent', async () => {

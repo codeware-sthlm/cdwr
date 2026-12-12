@@ -21,6 +21,7 @@ import {
   readDbPeak,
   readDeploy,
   readFly,
+  readFlyNames,
   readMail,
   readPlatformAlerts,
   readReleases,
@@ -123,11 +124,14 @@ export default defineCommand({
           sessionsOpened: split.db.value.sessionsOpened
         })
       : null;
-    const [showcase, mail, fly, switches, sentry, visitors, deploy] =
+    // Read once: the app read takes the names, and the sweep's findings are checked against them
+    const names = readFlyNames();
+    const [flyNames, showcase, mail, fly, switches, sentry, visitors, deploy] =
       await Promise.all([
+        names,
         readShowcase(ctx.env),
         readMail(ctx.env),
-        readFly(ctx.root),
+        names.then((n) => readFly(ctx.root, n)),
         readSwitches(ctx.env),
         readSentry(ctx.env),
         readVisitors(
@@ -148,6 +152,7 @@ export default defineCommand({
       showcase,
       mail,
       fly,
+      flyNames,
       switches,
       sentry,
       visitors,
