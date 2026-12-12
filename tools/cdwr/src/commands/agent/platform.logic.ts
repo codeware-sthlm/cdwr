@@ -624,7 +624,11 @@ export const probeTargets = (
     stockholmMinutes(nowMs) >= PROBE_FROM_MINUTES;
   return {
     all,
-    apps: names.filter((name) => all || state.probes[name]?.ok === false)
+    apps: names.filter((name) => {
+      const last = state.probes[name];
+      // Down is anything but 200, as the desk's rule reads it
+      return all || (last !== undefined && (!last.ok || last.status !== 200));
+    })
   };
 };
 
