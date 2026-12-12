@@ -3,15 +3,20 @@ import {
   contrastFailures,
   unreadableTokens
 } from '@codeware/shared/util/color';
-
-import { platform } from '../platform/platform';
-import { SiteDefinitionSchema } from '../site-definition.schema';
+import {
+  type SiteDefinition,
+  SiteDefinitionSchema,
+  platform
+} from '@codeware/shared/util/seed';
 
 import { bookingDeadlineFor, departsIn, tours as toursAt } from './tours';
-import { toursPrivacyMarkdown, toursPrivacyMarkdownSv } from './tours-legal';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayNumber = (isoDate: string) => Date.parse(`${isoDate}T00:00:00Z`);
+
+/** The privacy page as JSON, the markdown escaped as the definition holds it */
+const privacyPage = (definition?: Pick<SiteDefinition, 'pages'>) =>
+  JSON.stringify(definition?.pages.find(({ slug }) => slug === 'privacy'));
 
 describe('departsIn', () => {
   // A Wednesday, so the helper has to move forward to reach a Monday
@@ -164,11 +169,19 @@ describe('the tours showcase definition', () => {
     }
   });
 
-  it('takes tour hero images from the stock media the platform states', () => {
-    const stock = platform.stockMedia.map(({ filename }) => filename);
+  // Production has no stock library, so a hero image must be the site's own
+  it("takes tour hero images from its own media, each a platform stock photo with the platform's alt text", () => {
+    const own = (tours.media ?? []).map(({ filename }) => filename);
 
     for (const { heroImage } of tours.tours ?? []) {
-      expect(stock).toContain(heroImage.lookupFilename);
+      expect(own).toContain(heroImage.lookupFilename);
+    }
+
+    for (const { filename, alt, external } of tours.media ?? []) {
+      expect(
+        platform.stockMedia.find((stock) => stock.filename === filename)?.alt
+      ).toBe(alt);
+      expect(external).toBe(true);
     }
   });
 
@@ -306,14 +319,15 @@ describe('the tours showcase definition', () => {
     expect(tours.siteSettings?.legal).toEqual({
       privacyPage: { lookupSlug: 'privacy' }
     });
-    expect(toursPrivacyMarkdown).not.toMatch(/\{\{/);
-    expect(toursPrivacyMarkdown).toContain('## Tour signups');
-    expect(toursPrivacyMarkdown).toContain('showcase@cdwr.io');
+    expect(privacyPage(tours)).not.toMatch(/\{\{/);
+    expect(privacyPage(tours)).toContain('## Tour signups');
+    expect(privacyPage(tours)).toContain('showcase@cdwr.io');
+    expect(privacyPage(tours)).toContain('## Visitor statistics');
   });
 
   it('states the same form retention as the privacy page', () => {
     expect(tours.siteSettings?.forms?.retentionDays).toBe(365);
-    expect(toursPrivacyMarkdown).toContain(
+    expect(privacyPage(tours)).toContain(
       'Messages are deleted 365 days after they were sent.'
     );
   });
@@ -368,10 +382,8 @@ describe('the tours showcase definition', () => {
     });
 
     it('carries its own privacy text, stating the same retention', () => {
-      expect(JSON.stringify(sv?.pages)).toContain(
-        JSON.stringify(toursPrivacyMarkdownSv).slice(1, -1)
-      );
-      expect(toursPrivacyMarkdownSv).toContain(
+      expect(privacyPage(sv)).toContain('# Integritet');
+      expect(privacyPage(sv)).toContain(
         'Meddelanden raderas 365 dagar efter att de skickades.'
       );
     });

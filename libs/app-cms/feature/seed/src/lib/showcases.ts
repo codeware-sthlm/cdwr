@@ -4,11 +4,11 @@ import {
   demoEmail
 } from '@codeware/shared/util/pure';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
-import { tours } from '@codeware/shared/util/seed/site-definitions';
 
 import { blog } from './showcases/blog';
 import { salon } from './showcases/salon';
 import { samfalligheten } from './showcases/samfalligheten';
+import { tours } from './showcases/tours';
 
 /**
  * A tenant that shows what the platform hosts: a real site on a cdwr.io
