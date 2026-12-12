@@ -16,6 +16,9 @@ export const DRIFT_STALE_HOURS = 26;
 /** Hours after which a showcase's last nightly reset is stale: the cms resets at 03:30 Stockholm time, plus slack */
 export const SHOWCASE_STALE_HOURS = 26;
 
+/** Hours after which an app's last nightly request is stale: the NUC asks each app from 03:40 Stockholm time, plus slack */
+export const PROBE_STALE_HOURS = 26;
+
 /** The share of Brevo's daily send limit from which the shared row warns */
 export const MAIL_DAY_WARN_SHARE = 0.8;
 

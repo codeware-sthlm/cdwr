@@ -46,6 +46,27 @@ export type TenantMachine = {
 
 export type TenantCert = { hostname: string; state: string };
 
+/** The nightly `GET` of an app's health path: what it answered and when (ISO) */
+export type TenantProbe = {
+  ok: boolean;
+  status: number | null;
+  ms: number | null;
+  at: string;
+};
+
+/** An app's health, from Fly's checks on its machines and the nightly request; `status` and `ms` are the request's */
+export type TenantHealth = {
+  ok: boolean;
+  status: number | null;
+  ms: number | null;
+  /** Why Fly's checks say it is down; null when they don't, and on a row from before Fly's checks were read */
+  reason: string | null;
+  /** Every machine is suspended or stopped: up, and asleep */
+  asleep: boolean;
+  /** The last nightly request; null when none was made yet, and on an old row */
+  probe: TenantProbe | null;
+};
+
 /** One Fly app, with what was read of it; null where the read failed */
 export type TenantApp = {
   app: string;
@@ -53,7 +74,7 @@ export type TenantApp = {
   kind: string;
   machines: TenantMachine[] | null;
   certs: TenantCert[] | null;
-  health: { ok: boolean; status: number | null; ms: number | null } | null;
+  health: TenantHealth | null;
   /** The project's newest production release tag on main, e.g. `cms-1.65.4`; null when unknown */
   latest: string | null;
   /** Some machine's commit does not hold the `latest` tag; null when unknown */
@@ -283,6 +304,7 @@ const app = (r: Rec): TenantApp | null => {
   const name = str(r['app']);
   if (!name) return null;
   const health = r['health'];
+  const probe = isRecord(health) ? health['probe'] : null;
   return {
     app: name,
     kind: str(r['kind']) ?? 'other',
@@ -302,7 +324,20 @@ const app = (r: Rec): TenantApp | null => {
         ? {
             ok: health['ok'],
             status: num(health['status']),
-            ms: num(health['ms'])
+            ms: num(health['ms']),
+            reason: str(health['reason']),
+            asleep: health['asleep'] === true,
+            probe:
+              isRecord(probe) &&
+              typeof probe['ok'] === 'boolean' &&
+              typeof probe['at'] === 'string'
+                ? {
+                    ok: probe['ok'],
+                    status: num(probe['status']),
+                    ms: num(probe['ms']),
+                    at: probe['at']
+                  }
+                : null
           }
         : null,
     latest: releaseTag(r['latest']),

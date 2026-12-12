@@ -1,10 +1,16 @@
 import { shortAge } from './age';
-import { SHARED_KEY, type TenantRow, utcClock } from './model';
+import {
+  SHARED_KEY,
+  type TenantHealth,
+  type TenantRow,
+  utcClock
+} from './model';
 import {
   BACKUP_STALE_HOURS,
   DB_CONNECTIONS_WARN_SHARE,
   DRIFT_STALE_HOURS,
   MAIL_DAY_WARN_SHARE,
+  PROBE_STALE_HOURS,
   SHOWCASE_STALE_HOURS,
   certPending,
   connectionsWarnAt,
@@ -28,6 +34,7 @@ export type ProblemKind =
   | 'mail'
   | 'new-issue'
   | 'no-app'
+  | 'probe-stale'
   | 'showcase';
 
 export type ProblemSeverity = 'down' | 'warn';
@@ -64,26 +71,38 @@ export const sentryIssueUrl = (org: string, shortId: string): string =>
 
 const short = (sha: string): string => sha.slice(0, 7);
 
+/** Why an app reads down: Fly's reason, the nightly request, or on a row from before both the request of that tick */
+const downEvidence = (h: TenantHealth): string[] => {
+  const answer = (status: number | null) =>
+    status === null
+      ? `no answer within ${HEALTH_TIMEOUT_S} s`
+      : `answered ${status}`;
+  const found: string[] = [];
+  if (h.reason) found.push(h.reason);
+  if (h.probe && (!h.probe.ok || (h.probe.status ?? 200) !== 200))
+    found.push(`The request at ${h.probe.at} ${answer(h.probe.status)}`);
+  if (found.length > 0) return found;
+  return [
+    h.status === null
+      ? `No answer within ${HEALTH_TIMEOUT_S} s`
+      : `Health check answered ${h.status}`
+  ];
+};
+
 const down = (row: TenantRow): Problem[] =>
   row.apps.flatMap((a): Problem[] => {
     const base = { row: row.key, kind: 'down', severity: 'down' } as const;
     const key = `${row.key}:down:${a.app}`;
     // `ok` is any 2xx, so the status itself decides
-    if (
-      a.health &&
-      (!a.health.ok || (a.health.status !== null && a.health.status !== 200))
-    )
+    const h = a.health;
+    if (h && (!h.ok || (h.status !== null && h.status !== 200)))
       return [
         {
           ...base,
           key,
           title: `${a.app} is down`,
-          evidence: [
-            a.health.status === null
-              ? `No answer within ${HEALTH_TIMEOUT_S} s`
-              : `Health check answered ${a.health.status}`
-          ],
-          threshold: `The app's health check answers anything but 200, or does not answer within ${HEALTH_TIMEOUT_S} s. A suspended or stopped machine is not down: apps scale to zero.`,
+          evidence: downEvidence(h),
+          threshold: `A started machine fails its Fly health check, a machine failed, or one is still replacing a tick later; or the nightly request to the app's health check answered anything but 200, or nothing within ${HEALTH_TIMEOUT_S} s. A suspended or stopped machine is not down: apps scale to zero.`,
           actions: [
             "Restart the app's machines (fly machine restart)",
             "Read the app's logs (fly logs)"
@@ -425,6 +444,31 @@ const showcase = (row: TenantRow, now: number): Problem[] => {
   ];
 };
 
+/** One problem per app whose last nightly request is stale; an app never asked yet is not a problem */
+const probeStale = (row: TenantRow, now: number): Problem[] =>
+  row.apps.flatMap((a): Problem[] => {
+    const at = a.health?.probe?.at;
+    if (!at) return [];
+    const ageH = (now - Date.parse(at)) / 36e5;
+    // A time that does not parse is not an age
+    if (!Number.isFinite(ageH) || ageH <= PROBE_STALE_HOURS) return [];
+    return [
+      {
+        key: `${row.key}:probe-stale:${a.app}`,
+        row: row.key,
+        kind: 'probe-stale',
+        severity: 'warn',
+        title: `${a.app} not asked for ${shortAge(ageH * 60)}`,
+        evidence: [`Last request ${at}`],
+        threshold: `Once a night, from 03:40 Stockholm time, the NUC sends a request to each app's health check, proof that a suspended app still boots; it is flagged when the last one is more than ${PROBE_STALE_HOURS} hours old. An app never asked yet is not a problem.`,
+        actions: [
+          'Check that the platform step runs (cdwr agent status)',
+          'Read platform-health.json in the queue home'
+        ]
+      }
+    ];
+  });
+
 /** An app's mail that is switched off, a sender off the tenant's domains, sends failing, and the shared row near Brevo's daily limit */
 const mail = (row: TenantRow): Problem[] => {
   // A row built before the column existed has none
@@ -515,7 +559,8 @@ const KIND_ORDER: Record<ProblemKind, number> = {
   mail: 8,
   'new-issue': 9,
   'no-app': 10,
-  showcase: 11
+  'probe-stale': 11,
+  showcase: 12
 };
 /** The problems of one row; `deploySha` is the commit the newest deploy run of main carries, for the behind evidence; `now` is ms */
 export const problemsOf = (
@@ -534,6 +579,7 @@ export const problemsOf = (
   ...backup(row, now),
   ...drift(row, now),
   ...showcase(row, now),
+  ...probeStale(row, now),
   ...mail(row)
 ];
 

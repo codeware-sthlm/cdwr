@@ -15,6 +15,7 @@ import {
   flag,
   flyApp,
   freshIssue,
+  health,
   machine,
   mailApp,
   minutesAgo,
@@ -34,6 +35,7 @@ import {
   problemsOf,
   sentryIssueUrl
 } from './problems';
+import { statusOf } from './status';
 
 const tenantProblems = (over: Parameters<typeof tenant>[1] = {}) =>
   problemsOf(parseTenantRow(tenant('acme', over)));
@@ -105,6 +107,80 @@ describe('down', () => {
     ).toEqual([]);
   });
 
+  it("is raised for a started machine failing its Fly check, with Fly's reason as evidence", () => {
+    const found = tenantProblems({
+      apps: [
+        flyApp('cdwr-cms-acme', 'cms', {
+          health: health({
+            ok: false,
+            status: null,
+            ms: null,
+            reason: 'Machine 1 fails its check servicecheck-00'
+          })
+        })
+      ]
+    });
+    expect(found.map((p) => p.key)).toEqual(['acme:down:cdwr-cms-acme']);
+    expect(found[0].evidence).toEqual([
+      'Machine 1 fails its check servicecheck-00'
+    ]);
+  });
+
+  it('is raised for a failed nightly request, with the request as evidence', () => {
+    const at = '2026-11-15T01:40:00.000Z';
+    const found = problemsOf(
+      parseTenantRow(
+        tenant('acme', {
+          apps: [
+            flyApp('cdwr-cms-acme', 'cms', {
+              health: health({
+                ok: false,
+                status: 502,
+                ms: 90,
+                probe: { ok: false, status: 502, ms: 90, at }
+              })
+            }),
+            flyApp('cdwr-headless-acme', 'headless', {
+              health: health({
+                ok: false,
+                status: null,
+                ms: 10000,
+                probe: { ok: false, status: null, ms: 10000, at }
+              })
+            })
+          ]
+        })
+      ),
+      null,
+      NOW.getTime()
+    );
+    expect(found.map((p) => p.key)).toEqual([
+      'acme:down:cdwr-cms-acme',
+      'acme:down:cdwr-headless-acme'
+    ]);
+    expect(found[0].evidence).toEqual([`The request at ${at} answered 502`]);
+    expect(found[1].evidence).toEqual([
+      `The request at ${at} no answer within 10 s`
+    ]);
+  });
+
+  it('is not raised for an app whose machines are all suspended and asleep', () => {
+    const asleep = flyApp('cdwr-cms-acme', 'cms', {
+      machines: [
+        machine({ state: 'suspended' }),
+        machine({ id: 'm2', state: 'suspended' })
+      ],
+      health: health({ status: null, ms: null, asleep: true })
+    });
+    expect(tenantProblems({ apps: [asleep] })).toEqual([]);
+    expect(
+      statusOf(
+        parseTenantRow(tenant('acme', { apps: [asleep] })),
+        NOW.getTime()
+      )
+    ).toBe('ok');
+  });
+
   it('gives an app that fails and has no machine one problem', () => {
     expect(
       tenantProblems({
@@ -116,6 +192,43 @@ describe('down', () => {
         ]
       })
     ).toHaveLength(1);
+  });
+});
+
+describe('probe-stale', () => {
+  const probed = (ageH: number) =>
+    flyApp('cdwr-cms-acme', 'cms', {
+      health: health({
+        probe: {
+          ok: true,
+          status: 200,
+          ms: 80,
+          at: new Date(NOW.getTime() - ageH * 36e5).toISOString()
+        }
+      })
+    });
+  const stale = (apps: Json[]) =>
+    problemsOf(parseTenantRow(tenant('acme', { apps })), null, NOW.getTime());
+
+  it('warns once the last nightly request is over 26 hours old', () => {
+    const found = stale([probed(27)]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      key: 'acme:probe-stale:cdwr-cms-acme',
+      kind: 'probe-stale',
+      severity: 'warn'
+    });
+    expect(found[0].evidence[0]).toContain('Last request');
+  });
+
+  it('is not raised at 25 hours or for an app never asked', () => {
+    expect(stale([probed(25)])).toEqual([]);
+    expect(stale([flyApp('cdwr-cms-acme', 'cms')])).toEqual([]);
+  });
+
+  it('makes the row warn, not down', () => {
+    const row = parseTenantRow(tenant('acme', { apps: [probed(27)] }));
+    expect(statusOf(row, NOW.getTime())).toBe('warn');
   });
 });
 
