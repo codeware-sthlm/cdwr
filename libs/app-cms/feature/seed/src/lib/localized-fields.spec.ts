@@ -1,6 +1,10 @@
 import type { Block, Field } from 'payload';
 
-import { hasLocalizedContent, localizedUpdate } from './localized-fields';
+import {
+  hasLocalizedContent,
+  localizedUpdate,
+  matchesStatedCopy
+} from './localized-fields';
 
 const richText = (text: string) => ({
   root: { type: 'root', children: [{ type: 'paragraph', text }] }
@@ -179,6 +183,56 @@ describe('localizedUpdate', () => {
     ).toEqual({
       layout: [{ id: 'a', blockType: 'hero', heading: 'Välkommen', media: 3 }]
     });
+  });
+});
+
+describe('matchesStatedCopy', () => {
+  const blocks = [hero, spacing];
+  const { id: _id, ...stated } = current;
+  const statedRows = stated.itinerary.map(({ id: _rowId, ...day }) => day);
+  const main = { ...stated, itinerary: statedRows };
+
+  it('holds while the document has the copy the definition states', () => {
+    expect(matchesStatedCopy(fields, current, main, blocks)).toBe(true);
+  });
+
+  it('sees rows an editor reordered, even of the same kind', () => {
+    const reordered = {
+      ...current,
+      itinerary: [...current.itinerary].reverse()
+    };
+
+    expect(matchesStatedCopy(fields, reordered, main, blocks)).toBe(false);
+  });
+
+  it.each([
+    ['a top-level field', { name: 'Start' }],
+    ['a named tab', { meta: { title: 'Front page', image: 4 } }],
+    [
+      'a block',
+      {
+        layout: [
+          { id: 'a', blockType: 'hero', heading: 'Hello', media: 3 },
+          current.layout[1]
+        ]
+      }
+    ],
+    ['a list of another length', { itinerary: current.itinerary.slice(1) }]
+  ])('sees copy an editor changed in %s', (_where, edit) => {
+    expect(
+      matchesStatedCopy(fields, { ...current, ...edit }, main, blocks)
+    ).toBe(false);
+  });
+
+  it('compares only stated strings', () => {
+    expect(
+      matchesStatedCopy(
+        fields,
+        current,
+        { ...main, name: undefined, itinerary: undefined },
+        blocks
+      )
+    ).toBe(true);
   });
 });
 
