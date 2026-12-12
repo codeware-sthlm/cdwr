@@ -171,7 +171,11 @@ describe('localizedUpdate', () => {
     ];
 
     expect(
-      localizedUpdate(inline, { layout: current.layout.slice(0, 1) }, twin)
+      localizedUpdate(
+        inline,
+        { layout: current.layout.slice(0, 1) },
+        { layout: twin.layout.slice(0, 1) }
+      )
     ).toEqual({
       layout: [{ id: 'a', blockType: 'hero', heading: 'Välkommen', media: 3 }]
     });

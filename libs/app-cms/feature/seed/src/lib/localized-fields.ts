@@ -30,7 +30,9 @@ const isEmpty = (value: unknown): boolean =>
   value === undefined ||
   value === null ||
   value === '' ||
-  (Array.isArray(value) && value.length === 0);
+  (Array.isArray(value) && value.length === 0) ||
+  // Payload reads an unwritten group or tab as `{}`
+  (isRecord(value) && Object.values(value).every(isEmpty));
 
 /**
  * Copies the twin's localized values into `out`, field by field.
@@ -134,8 +136,25 @@ const mergeNamed = (
 
   if (field.type === 'array' || field.type === 'blocks') {
     let touched = false;
+    const currentRows = rows(currentValue);
     const twinRows = rows(twinValue);
-    const merged = rows(currentValue).map((row, index) => {
+    // An editor may have changed the list since. A row without its twin
+    // would go back holding the main locale's copy, read with fallback, and
+    // be stored as the twin's; so the whole list is left as it is
+    const matches =
+      currentRows.length === twinRows.length &&
+      currentRows.every((row, index) => {
+        const twinRow = twinRows[index];
+        return (
+          isRecord(row) &&
+          isRecord(twinRow) &&
+          (field.type === 'array' || row['blockType'] === twinRow['blockType'])
+        );
+      });
+    if (!matches) {
+      return false;
+    }
+    const merged = currentRows.map((row, index) => {
       const twinRow = twinRows[index];
       if (!isRecord(row) || !isRecord(twinRow)) {
         return row;
@@ -143,11 +162,7 @@ const mergeNamed = (
       const rowFields =
         field.type === 'array'
           ? field.fields
-          : // An editor may have changed the layout since: a row whose block
-            // is not the twin's keeps what it has rather than take its copy
-            row['blockType'] === twinRow['blockType']
-            ? resolveBlock(field, row['blockType'], globalBlocks)?.fields
-            : undefined;
+          : resolveBlock(field, row['blockType'], globalBlocks)?.fields;
       if (!rowFields) {
         return row;
       }
@@ -219,8 +234,9 @@ const hasContent = (
           const value = data[tab.name];
           return (
             isRecord(value) &&
-            (('localized' in tab && tab.localized) ||
-              hasContent(tab.fields, value, globalBlocks))
+            ('localized' in tab && tab.localized
+              ? !isEmpty(value)
+              : hasContent(tab.fields, value, globalBlocks))
           );
         }
         return hasContent(tab.fields, data, globalBlocks);
