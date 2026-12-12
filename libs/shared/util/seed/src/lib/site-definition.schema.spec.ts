@@ -786,6 +786,8 @@ describe('SiteDefinitionSchema', () => {
         : result.error.issues.map(({ path }) => path.join('.'));
     };
 
+    const homeLink = { reference: { relationTo: 'pages', lookupSlug: 'home' } };
+
     const withTwin = (twin: unknown) => ({
       ...main,
       translations: { sv: twin }
@@ -876,6 +878,61 @@ describe('SiteDefinitionSchema', () => {
       expect(issuePaths(withTwin(twin))).toContain(
         'translations.sv.forms.0.title'
       );
+    });
+
+    it.each([
+      [
+        'a navigation label',
+        { navigation: [{ label: 'Explore', children: [homeLink] }] },
+        { navigation: [{ label: 'Utforska', children: [homeLink] }] },
+        'translations.sv.navigation.0.label'
+      ],
+      [
+        'a media alt text',
+        {
+          media: [{ filename: 'hero.jpg', alt: 'A hero', filePath: '/a.jpg' }]
+        },
+        {
+          media: [
+            { filename: 'hero.jpg', alt: 'En hjälte', filePath: '/a.jpg' }
+          ]
+        },
+        'translations.sv.media.0.alt'
+      ],
+      [
+        "the site settings' app name",
+        { siteSettings: { general: { appName: 'Tours' } } },
+        { siteSettings: { general: { appName: 'Resor' } } },
+        'translations.sv.siteSettings.general.appName'
+      ]
+    ])(
+      'refuses copy in %s, which the apply never translates',
+      (_where, mainPart, twinPart, path) => {
+        const definition = {
+          ...main,
+          ...mainPart,
+          translations: { sv: { ...swedish, ...twinPart } }
+        };
+
+        expect(issuePaths(definition)).toContain(path);
+      }
+    );
+
+    it("accepts copy in the site settings' footer", () => {
+      const definition = {
+        ...main,
+        siteSettings: { footer: { copyright: 'All rights reserved' } },
+        translations: {
+          sv: {
+            ...swedish,
+            siteSettings: {
+              footer: { copyright: 'Alla rättigheter förbehållna' }
+            }
+          }
+        }
+      };
+
+      expect(issuePaths(definition)).toEqual([]);
     });
 
     it('refuses translations nested in a twin', () => {
