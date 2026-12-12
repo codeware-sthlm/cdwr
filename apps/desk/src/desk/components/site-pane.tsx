@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@codeware/shared/ui/shadcn/components/dialog';
+import { utcClock } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { LoaderCircle } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
@@ -242,9 +243,22 @@ const appBadge = (a: PaneApp) =>
     <StatusBadge tone="info">updating</StatusBadge>
   ) : a.machines.includes('started') ? (
     <StatusBadge tone="ok">started</StatusBadge>
+  ) : a.health?.asleep ? (
+    <StatusBadge tone="muted">asleep</StatusBadge>
   ) : (
     <StatusBadge tone="muted">{a.machines[0] ?? 'unknown'}</StatusBadge>
   );
+
+/** Fly's verdict, then the nightly request; a row from before Fly's checks shows the request of its tick */
+const healthLine = (h: PaneApp['health']): string => {
+  if (!h) return 'health not read';
+  const fly = h.reason ?? (h.asleep ? 'asleep' : 'Fly checks pass');
+  const p = h.probe;
+  if (p)
+    return `${fly} · nightly request ${p.status ?? 'no answer'}${p.ms === null ? '' : ` in ${p.ms} ms`} at ${utcClock(p.at)} UTC`;
+  if (h.reason !== null || h.asleep || h.status === null) return fly;
+  return `health ${h.status}${h.ms === null ? '' : ` · ${h.ms} ms`}`;
+};
 
 const AppCard = ({ app }: { app: PaneApp }) => (
   <Card className="ring-border gap-1.5 px-4 py-3" data-app={app.app}>
@@ -262,11 +276,7 @@ const AppCard = ({ app }: { app: PaneApp }) => (
       {app.region ? ` · ${app.region}` : ''}
       {app.memoryMb ? ` · ${app.memoryMb} MB` : ''}
     </p>
-    <p className="text-muted-foreground text-xs">
-      {app.health
-        ? `health ${app.health.status ?? 'no answer'}${app.health.ms === null ? '' : ` · ${app.health.ms} ms`}`
-        : 'health not read'}
-    </p>
+    <p className="text-muted-foreground text-xs">{healthLine(app.health)}</p>
   </Card>
 );
 

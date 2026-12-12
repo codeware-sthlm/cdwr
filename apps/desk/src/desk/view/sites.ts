@@ -3,6 +3,7 @@ import {
   type ProblemKind,
   SHARED_KEY,
   type TenantApp,
+  type TenantHealth,
   type TenantMail,
   type TenantRow,
   sentryIssueUrl
@@ -214,6 +215,9 @@ const appState = (
       text: `${started} ${started === 1 ? 'machine' : 'machines'}`,
       tone: 'ok'
     };
+  // Scaled to zero is up, not down: Fly wakes it on the next visit
+  if (apps.every((a) => a.health?.asleep === true))
+    return { text: 'asleep', tone: 'muted' };
   if (machines.length) return { text: machines[0].state, tone: 'muted' };
   return apps.every((a) => a.health?.ok === true)
     ? { text: 'ok', tone: 'ok' }
@@ -512,7 +516,7 @@ export type PaneApp = {
   tag: string | null;
   region: string | null;
   memoryMb: number | null;
-  health: { ok: boolean; status: number | null; ms: number | null } | null;
+  health: TenantHealth | null;
   behind: boolean | null;
   moving: boolean;
 };

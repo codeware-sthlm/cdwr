@@ -34,7 +34,14 @@ export const flyApp = (
   kind,
   machines: [machine()],
   certs: [{ hostname: 'x.example.com', state: 'Ready' }],
-  health: { ok: true, status: 200, ms: 120 },
+  health: {
+    ok: true,
+    status: 200,
+    ms: 120,
+    reason: null,
+    asleep: false,
+    probe: null
+  },
   ...over
 });
 
