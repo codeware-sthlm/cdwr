@@ -405,7 +405,7 @@ const drift = (row: TenantRow, now: number): Problem[] => {
   ];
 };
 
-/** A showcase whose nightly reset failed, or whose last reset is stale; one never reset yet is left to the cron monitor */
+/** A showcase whose nightly reset failed, or whose last reset is stale; one never reset yet is not, since its first reset is part of going live */
 const showcase = (row: TenantRow, now: number): Problem[] => {
   const s = row.showcase;
   if (s === null) return [];
