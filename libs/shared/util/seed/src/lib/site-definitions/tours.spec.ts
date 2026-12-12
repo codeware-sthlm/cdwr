@@ -8,7 +8,7 @@ import { platform } from '../platform/platform';
 import { SiteDefinitionSchema } from '../site-definition.schema';
 
 import { bookingDeadlineFor, departsIn, tours as toursAt } from './tours';
-import { toursPrivacyMarkdown } from './tours-legal';
+import { toursPrivacyMarkdown, toursPrivacyMarkdownSv } from './tours-legal';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayNumber = (isoDate: string) => Date.parse(`${isoDate}T00:00:00Z`);
@@ -316,6 +316,65 @@ describe('the tours showcase definition', () => {
     expect(toursPrivacyMarkdown).toContain(
       'Messages are deleted 365 days after they were sent.'
     );
+  });
+
+  it('sets no custom label on the navigation, since labels are not localized', () => {
+    for (const item of tours.navigation ?? []) {
+      expect(item).not.toHaveProperty('label');
+    }
+  });
+
+  describe('its Swedish translation', () => {
+    const sv = tours.translations?.['sv'];
+    const homeName = (definition?: Pick<typeof tours, 'pages'>) =>
+      definition?.pages.find(({ slug }) => slug === 'home')?.name;
+    const identity = (definition?: Pick<typeof tours, 'tours'>) =>
+      definition?.tours?.map(({ slug, price, departureDate }) => [
+        slug,
+        price,
+        departureDate
+      ]);
+
+    it('is the only translation, and the tenant supports its locale', () => {
+      expect(Object.keys(tours.translations ?? {})).toEqual(['sv']);
+      expect(
+        platform.tenants.find(({ slug }) => slug === 'showcase-tours')
+          ?.supportedLocales
+      ).toEqual(['en', 'sv']);
+    });
+
+    it('passes the schema as a twin of the English definition', () => {
+      // `result` parsed the whole definition, so the schema held the twin to it
+      expect(result.success).toBe(true);
+      expect(sv).toBeDefined();
+      expect(sv).not.toHaveProperty('translations');
+    });
+
+    it('differs from the English in copy', () => {
+      expect(homeName(sv)).toBe('Hem');
+      expect(homeName(sv)).not.toBe(homeName(tours));
+      expect(sv?.tours?.[0]?.title).not.toBe(tours.tours?.[0]?.title);
+    });
+
+    it('keeps what identifies a document, and the numbers and dates, as they are', () => {
+      expect(sv?.pages.map(({ slug }) => slug)).toEqual(
+        tours.pages.map(({ slug }) => slug)
+      );
+      expect(identity(sv)).toEqual(identity(tours));
+      expect(sv?.forms?.map(({ title }) => title)).toEqual(['Contact']);
+      expect(sv?.places?.map(({ name, kind }) => [name, kind])).toEqual(
+        tours.places?.map(({ name, kind }) => [name, kind])
+      );
+    });
+
+    it('carries its own privacy text, stating the same retention', () => {
+      expect(JSON.stringify(sv?.pages)).toContain(
+        JSON.stringify(toursPrivacyMarkdownSv).slice(1, -1)
+      );
+      expect(toursPrivacyMarkdownSv).toContain(
+        'Meddelanden raderas 365 dagar efter att de skickades.'
+      );
+    });
   });
 
   it('leaves no placeholder or draft marker anywhere in the definition', () => {

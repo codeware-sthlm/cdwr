@@ -11,7 +11,8 @@ import {
   ksVininfoPrivacyMarkdown,
   tours,
   toursLegalVars,
-  toursPrivacyMarkdown
+  toursPrivacyMarkdown,
+  toursPrivacyMarkdownSv
 } from '@codeware/shared/util/seed/site-definitions';
 
 import { blog } from './showcases/blog';
@@ -50,6 +51,14 @@ describe.each([
     definition: tours(),
     vars: toursLegalVars,
     privacy: toursPrivacyMarkdown
+  },
+  {
+    site: 'tours.cdwr.io, in Swedish',
+    locale: 'sv',
+    // The translation, which states the Swedish privacy page
+    definition: tours().translations?.['sv'] as ReturnType<typeof tours>,
+    vars: toursLegalVars,
+    privacy: toursPrivacyMarkdownSv
   }
 ])('the legal pages of $site', ({ locale, definition, vars, privacy }) => {
   it('match the templates rendered with the same details', () => {
