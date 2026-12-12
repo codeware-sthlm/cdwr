@@ -1223,13 +1223,15 @@ export async function applySiteDefinition(
           return;
         }
 
-        const data = localizedUpdate(
-          fields,
-          await read(ctx.locale, true),
-          twinData,
-          blocks
-        );
+        const current = await read(ctx.locale, true);
+        const data = localizedUpdate(fields, current, twinData, blocks);
         if (!Object.keys(data).length) return;
+        // `formatSlug` rebuilds a missing slug from the name or title it is
+        // sent, which here is the twin's: the slug is not localized, so that
+        // would rename the document in every locale
+        if (typeof current['slug'] === 'string') {
+          data['slug'] = current['slug'];
+        }
 
         await payload.update({
           collection,

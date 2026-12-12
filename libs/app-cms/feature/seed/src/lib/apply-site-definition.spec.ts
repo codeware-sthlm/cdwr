@@ -454,6 +454,8 @@ describe('applySiteDefinition', () => {
           id: 101,
           data: {
             name: 'Hem',
+            // Sent as stored, or `formatSlug` would rebuild it from 'Hem'
+            slug: 'home',
             layout: [
               { id: 'row-1', blockType: 'hero', heading: 'Hej', size: 'lg' }
             ]
