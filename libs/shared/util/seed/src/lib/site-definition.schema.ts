@@ -449,9 +449,10 @@ export const SiteDefinitionSchema = z
         .filter((segment) => typeof segment === 'string')
         .at(-1);
 
-      // A tour's hero image names stock media — the platform's own library,
-      // never stated by a definition — so it cannot be checked against
-      // `media` the way every other `lookupFilename` is
+      // A tour's hero image may name stock media — the platform's own
+      // library, never stated by a definition — when `media` doesn't list it,
+      // so it cannot be checked against `media` the way every other
+      // `lookupFilename` is; the apply reports one found in neither
       const isStockMediaRef = path[0] === 'tours' && field === 'heroImage';
 
       const filename = ref['lookupFilename'];

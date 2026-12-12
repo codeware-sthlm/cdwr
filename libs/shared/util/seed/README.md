@@ -74,19 +74,21 @@ apply time.
 Ids do not exist until the apply creates the documents, so a definition names
 what it points at the way a person would:
 
-| Reference        | Written as                      | Finds                             |
-| ---------------- | ------------------------------- | --------------------------------- |
-| Media            | `{ lookupFilename: 'a.png' }`   | a media file                      |
-| Stock media      | `{ lookupFilename: 'a.jpg' }`   | the platform's shared stock media |
-| Tag              | `{ lookupSlug: 'news' }`        | a tag                             |
-| Form             | `{ lookupTitle: 'Contact' }`    | a form                            |
-| Reusable content | `{ lookupTitle: 'Footer CTA' }` | reusable content                  |
-| Author           | `{ lookupEmail: 'a@b.se' }`     | a user of the tenant              |
-| Place            | `{ lookupName: 'The Hut' }`     | a place this definition states    |
+| Reference        | Written as                      | Finds                          |
+| ---------------- | ------------------------------- | ------------------------------ |
+| Media            | `{ lookupFilename: 'a.png' }`   | a media file                   |
+| Tour hero image  | `{ lookupFilename: 'a.jpg' }`   | a media file, else stock media |
+| Tag              | `{ lookupSlug: 'news' }`        | a tag                          |
+| Form             | `{ lookupTitle: 'Contact' }`    | a form                         |
+| Reusable content | `{ lookupTitle: 'Footer CTA' }` | reusable content               |
+| Author           | `{ lookupEmail: 'a@b.se' }`     | a user of the tenant           |
+| Place            | `{ lookupName: 'The Hut' }`     | a place this definition states |
 
-Stock media is the one exception: it is the platform's own shared library, not
-stated by any definition, so a tour's `heroImage` resolves against whatever is
-already there — not against this definition's `media`.
+A tour's `heroImage` is the one exception: it resolves against this
+definition's `media` first, and only when that doesn't list the file against
+the platform's shared stock library, which no definition states. Only dev and
+preview fill that library, so a site meant for production lists its tour
+photos as its own `media`.
 
 A reference that resolves to nothing is **reported, not silently dropped** — it
 comes back in the report's `unresolved` list, and the apply refuses to commit.
