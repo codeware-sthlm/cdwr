@@ -739,4 +739,171 @@ describe('SiteDefinitionSchema', () => {
       });
     }
   });
+
+  describe('translations', () => {
+    const swedish = {
+      name: 'Exempel',
+      forms: [
+        { title: 'Contact', emailLabel: 'E-post', emailPlaceholder: 'du@sv.se' }
+      ],
+      pages: [
+        {
+          name: 'Hem',
+          slug: 'home',
+          layout: [
+            { blockType: 'hero', heading: 'Hej', columns: 2 },
+            { blockType: 'text', body: 'Välkommen' }
+          ]
+        }
+      ]
+    };
+
+    const main = {
+      name: 'Example',
+      forms: [
+        {
+          title: 'Contact',
+          emailLabel: 'Email',
+          emailPlaceholder: 'you@example.com'
+        }
+      ],
+      pages: [
+        {
+          name: 'Home',
+          slug: 'home',
+          layout: [
+            { blockType: 'hero', heading: 'Hello', columns: 2 },
+            { blockType: 'text', body: 'Welcome' }
+          ]
+        }
+      ]
+    };
+
+    const issuePaths = (definition: unknown): Array<string> => {
+      const result = SiteDefinitionSchema.safeParse(definition);
+      return result.success
+        ? []
+        : result.error.issues.map(({ path }) => path.join('.'));
+    };
+
+    const withTwin = (twin: unknown) => ({
+      ...main,
+      translations: { sv: twin }
+    });
+
+    it('accepts a definition without translations', () => {
+      expect(errorsOf(main)).toEqual([]);
+    });
+
+    it('accepts a twin that changes only copy', () => {
+      expect(errorsOf(withTwin(swedish))).toEqual([]);
+    });
+
+    it('refuses a twin with another page slug', () => {
+      const twin = {
+        ...swedish,
+        pages: [{ ...swedish.pages[0], slug: 'hem' }]
+      };
+
+      expect(issuePaths(withTwin(twin))).toContain(
+        'translations.sv.pages.0.slug'
+      );
+    });
+
+    it('refuses a twin with an extra block', () => {
+      const twin = {
+        ...swedish,
+        pages: [
+          {
+            ...swedish.pages[0],
+            layout: [
+              ...swedish.pages[0].layout,
+              { blockType: 'text', body: 'Extra' }
+            ]
+          }
+        ]
+      };
+
+      expect(issuePaths(withTwin(twin))).toContain(
+        'translations.sv.pages.0.layout'
+      );
+    });
+
+    it('refuses a twin with another blockType', () => {
+      const twin = {
+        ...swedish,
+        pages: [
+          {
+            ...swedish.pages[0],
+            layout: [
+              { blockType: 'banner', heading: 'Hej', columns: 2 },
+              swedish.pages[0].layout[1]
+            ]
+          }
+        ]
+      };
+
+      expect(issuePaths(withTwin(twin))).toContain(
+        'translations.sv.pages.0.layout.0.blockType'
+      );
+    });
+
+    it('refuses a twin with another number', () => {
+      const twin = {
+        ...swedish,
+        pages: [
+          {
+            ...swedish.pages[0],
+            layout: [
+              { blockType: 'hero', heading: 'Hej', columns: 3 },
+              swedish.pages[0].layout[1]
+            ]
+          }
+        ]
+      };
+
+      expect(issuePaths(withTwin(twin))).toContain(
+        'translations.sv.pages.0.layout.0.columns'
+      );
+    });
+
+    it('refuses a twin with another form title', () => {
+      const twin = {
+        ...swedish,
+        forms: [{ ...swedish.forms[0], title: 'Kontakta oss' }]
+      };
+
+      expect(issuePaths(withTwin(twin))).toContain(
+        'translations.sv.forms.0.title'
+      );
+    });
+
+    it('refuses translations nested in a twin', () => {
+      const twin = { ...swedish, translations: { de: swedish } };
+
+      expect(issuePaths(withTwin(twin))).toContain(
+        'translations.sv.translations'
+      );
+    });
+
+    it('refuses a locale that is not two letters', () => {
+      const definition = { ...main, translations: { swedish } };
+
+      expect(
+        issuePaths(definition).some((p) => p.startsWith('translations'))
+      ).toBe(true);
+    });
+
+    it('refuses a twin that fails the definition schema itself', () => {
+      const twin = {
+        ...swedish,
+        pages: [swedish.pages[0], swedish.pages[0]]
+      };
+
+      expect(
+        issuePaths(withTwin(twin)).every((p) => p.startsWith('translations.sv'))
+      ).toBe(true);
+      expect(errorsOf(withTwin(twin)).join(' ')).toContain('share the slug');
+    });
+  });
 });
