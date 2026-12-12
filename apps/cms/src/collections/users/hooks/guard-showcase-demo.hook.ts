@@ -11,8 +11,9 @@ import {
 /**
  * A showcase's demo login is shared by every visitor, so only the platform's
  * nightly renewal (`showcaseDemo` in the context) may change its email,
- * password or second factor, or give another user its email. Otherwise one
- * visitor could lock the rest out for the day.
+ * password, second factor, name or description, or give another user its
+ * email. Otherwise one visitor could lock the rest out for the day, or
+ * rewrite the profile every other visitor sees.
  *
  * Keyed on the context rather than on a missing user: payload-totp saves an
  * enrolment with no user on the request.
@@ -49,8 +50,15 @@ export const guardShowcaseDemoHook: CollectionBeforeChangeHook<User> = ({
   const changesEmail = newEmail !== undefined && !isShowcaseDemoEmail(newEmail);
   const changesPassword = typeof data.password === 'string' && !!data.password;
   const enrolsTotp = typeof data.totpSecret === 'string' && !!data.totpSecret;
+  // Field access already strips these from anyone's update; this covers a
+  // write with `overrideAccess`. Resending the stored value is no change
+  const changesProfile = (['name', 'description'] as const).some(
+    (key) =>
+      data[key] !== undefined &&
+      (data[key] ?? '') !== (originalDoc?.[key] ?? '')
+  );
 
-  if (changesEmail || changesPassword || enrolsTotp) {
+  if (changesEmail || changesPassword || enrolsTotp || changesProfile) {
     refuse();
   }
 
