@@ -140,6 +140,16 @@ export type RemovedDocument = {
   id: number;
 };
 
+/** What an apply did for one document of a translation — the engine's `TranslationOutcome`, restated. */
+export type TranslationOutcome = {
+  locale: string;
+  collection: string;
+  identifier: string;
+  action: 'written' | 'kept' | 'skipped';
+  /** Why a whole locale was skipped */
+  reason?: string;
+};
+
 export type ApplyReport = {
   tenant: { slug: string; id: number };
   dryRun: boolean;
@@ -152,6 +162,8 @@ export type ApplyReport = {
   removed: Array<RemovedDocument>;
   /** Named by the definition but not created by it, so a fresh apply left it */
   kept: Array<AppliedOutcome>;
+  /** What the run did for the definition's translations */
+  translations: Array<TranslationOutcome>;
   /** What the run did to the showcase flag, which follows the registry */
   showcase: {
     change: 'set' | 'cleared' | 'unchanged';
@@ -173,7 +185,22 @@ export function parseApplyReport(stdout: string): ApplyReport {
     throw new Error('The apply script reported something unreadable');
   }
 
+  // A report from before translations existed has none
+  report.translations ??= [];
+
   return report;
+}
+
+/** One line per translated document, and one per locale the tenant skipped. */
+export function translationLines(
+  translations: Array<TranslationOutcome>
+): Array<string> {
+  return translations.map(
+    ({ locale, collection, identifier, action, reason }) =>
+      action === 'skipped'
+        ? `translation ${locale} skipped${reason ? `: ${reason}` : ''}`
+        : `translation ${locale}  ${collection}  ${identifier}  ${action}`
+  );
 }
 
 /** How many of each collection would be created, and how many already exist. */
@@ -228,6 +255,8 @@ export function planSteps(report: ApplyReport): Array<string> {
     if (existed) parts.push(`${existed} already there`);
     return `${collection}: ${parts.join(', ')}`;
   });
+
+  steps.push(...translationLines(report.translations));
 
   return steps.length ? steps : ['Nothing to apply'];
 }
