@@ -325,9 +325,14 @@ export type ProblemRow = {
 };
 
 /** The problem kinds a deploy in flight may explain */
-const DEPLOY_KINDS: readonly ProblemKind[] = ['down', 'deploy', 'cert'];
+const DEPLOY_KINDS: readonly ProblemKind[] = [
+  'down',
+  'deploy',
+  'cert',
+  'no-app'
+];
 
-/** The motion that may explain a problem: a deploy for a down, deploy or cert problem; a restart or revert only for its own app being down */
+/** The motion that may explain a problem: a deploy for a down, deploy, cert or no-app problem; a restart or revert only for its own app being down */
 const problemMotion = (
   p: Problem,
   row: TenantRow,

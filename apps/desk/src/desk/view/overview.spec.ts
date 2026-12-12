@@ -7,6 +7,7 @@ import {
   NOW as TENANTS_NOW,
   backupState,
   domain,
+  flag,
   flyApp,
   freshIssue,
   minutesAgo,
@@ -438,6 +439,7 @@ describe('sitesWidget', () => {
     const w = sitesWidget(
       tenants(
         tenant('hed', {
+          switches: [flag('hed', 'on', 'headless')],
           apps: [
             flyApp('cdwr-headless-hed', 'headless', {
               health: { ok: false, status: 502, ms: 90 }

@@ -1,7 +1,7 @@
 import { SHARED_KEY, type TenantRow } from './model';
 import { type Problem, problemsOf } from './problems';
 
-/** `down` when an app's health check fails, `warn` when something is behind or not ready, `off` when the tenant has no deploy switch on, else `ok` */
+/** `down` when an app's health check fails, `warn` when something is behind or not ready (a switch on with no app on Fly included), `off` when the tenant has no deploy switch on, else `ok` */
 export type TenantStatus = 'ok' | 'warn' | 'down' | 'off';
 
 /** The status of a row from its problems, when they are already at hand */

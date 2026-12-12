@@ -12,6 +12,7 @@ import {
   domain,
   driftFinding,
   driftState,
+  flag,
   flyApp,
   freshIssue,
   machine,
@@ -704,6 +705,63 @@ describe('drift', () => {
         NOW.getTime()
       )
     ).toEqual([]);
+  });
+});
+
+describe('no-app', () => {
+  const headlessOnly = [flyApp('cdwr-headless-acme', 'headless')];
+
+  it('is raised when a production switch is on and Fly has no app of that kind', () => {
+    const found = tenantProblems({ apps: headlessOnly });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      key: 'acme:no-app:cms',
+      row: 'acme',
+      kind: 'no-app',
+      severity: 'warn',
+      title: 'Deploy switch on for cms, no app on Fly'
+    });
+  });
+
+  it('is not raised when an app of that kind is on Fly', () => {
+    expect(tenantProblems({ switches: [flag('acme', 'on')] })).toEqual([]);
+  });
+
+  it('is not raised when Fly was not read', () => {
+    expect(
+      tenantProblems({ apps: [], errors: { fly: 'fly offline' } })
+    ).toEqual([]);
+  });
+
+  it("is raised when only another app's read failed", () => {
+    const found = tenantProblems({
+      apps: headlessOnly,
+      errors: { fly: 'cdwr-headless-acme: timeout' }
+    });
+    expect(found.map((p) => p.key)).toEqual(['acme:no-app:cms']);
+  });
+
+  it('is not raised when the switch is off', () => {
+    expect(
+      tenantProblems({ apps: headlessOnly, switches: [flag('acme', 'off')] })
+    ).toEqual([]);
+  });
+
+  it('is not raised for a preview switch', () => {
+    expect(
+      tenantProblems({
+        apps: headlessOnly,
+        switches: [
+          { ...(flag('acme', 'on') as object), environment: 'preview' }
+        ]
+      })
+    ).toEqual([]);
+  });
+
+  it('is not raised for the shared row', () => {
+    expect(sharedProblems({ apps: [], switches: [flag(null, 'on')] })).toEqual(
+      []
+    );
   });
 });
 

@@ -27,6 +27,7 @@ export type ProblemKind =
   | 'errors'
   | 'mail'
   | 'new-issue'
+  | 'no-app'
   | 'showcase';
 
 export type ProblemSeverity = 'down' | 'warn';
@@ -106,6 +107,39 @@ const down = (row: TenantRow): Problem[] =>
       ];
     return [];
   });
+
+/** One problem per app kind whose deploy switch is on while Fly has no app of that kind for the tenant; an unread Fly list proves nothing, while one app's failed read leaves the row's other apps */
+const noApp = (row: TenantRow): Problem[] => {
+  if (row.key === SHARED_KEY || (row.errors['fly'] && row.apps.length === 0))
+    return [];
+  const kinds = new Set(
+    row.switches
+      .filter(
+        (s) =>
+          s.flag === 'on' &&
+          s.environment === 'production' &&
+          !row.apps.some((a) => a.kind === s.app)
+      )
+      .map((s) => s.app)
+  );
+  return [...kinds].map((kind) => ({
+    key: `${row.key}:no-app:${kind}`,
+    row: row.key,
+    kind: 'no-app',
+    severity: 'warn',
+    title: `Deploy switch on for ${kind}, no app on Fly`,
+    evidence: [
+      `DEPLOY_ENABLED on for ${kind} in production`,
+      `Fly has no ${kind} app for the tenant`
+    ],
+    threshold:
+      "A deploy switch is on for an app kind and Fly has no app of that kind for the tenant. A tenant being provisioned shows this until its first deploy; it is not raised when Fly wasn't read.",
+    actions: [
+      'Run the deploy workflow for the tenant',
+      'Turn the deploy switch off if the tenant should not deploy'
+    ]
+  }));
+};
 
 const behind = (row: TenantRow, deploySha: string | null): Problem[] =>
   row.apps
@@ -480,7 +514,8 @@ const KIND_ORDER: Record<ProblemKind, number> = {
   errors: 7,
   mail: 8,
   'new-issue': 9,
-  showcase: 10
+  'no-app': 10,
+  showcase: 11
 };
 /** The problems of one row; `deploySha` is the commit the newest deploy run of main carries, for the behind evidence; `now` is ms */
 export const problemsOf = (
@@ -489,6 +524,7 @@ export const problemsOf = (
   now: number = Date.now()
 ): Problem[] => [
   ...down(row),
+  ...noApp(row),
   ...behind(row, deploySha),
   ...cert(row),
   ...connections(row),

@@ -71,6 +71,13 @@ describe('statusOf', () => {
     expect(statusFor({})).toBe('ok');
   });
 
+  it('is warn when a switch is on and Fly has no app of that kind', () => {
+    expect(
+      statusFor({ apps: [flyApp('cdwr-headless-acme', 'headless')] })
+    ).toBe('warn');
+    expect(statusFor({ apps: [], errors: { fly: 'fly offline' } })).toBe('ok');
+  });
+
   it('is down when an app health check fails', () => {
     expect(
       statusFor({
