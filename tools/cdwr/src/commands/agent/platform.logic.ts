@@ -661,7 +661,11 @@ export const withHealth = (
     return {
       ...app,
       health: {
-        ok: fly.reason === null && (probe?.ok ?? true),
+        // As the desk's rules read it: no machine is down, and so is a request answered but not with 200
+        ok:
+          fly.reason === null &&
+          !(app.machines.ok && app.machines.value.length === 0) &&
+          (probe === null || (probe.ok && probe.status === 200)),
         status: probe?.status ?? null,
         ms: probe?.ms ?? null,
         reason: fly.reason,

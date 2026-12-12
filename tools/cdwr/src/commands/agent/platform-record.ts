@@ -41,7 +41,6 @@ import {
 import {
   type DbPeak,
   type FlyAppReading,
-  type PlatformHealth,
   type Reading,
   type TenantStateRow,
   buildRows,
@@ -68,8 +67,6 @@ interface Data {
   key: string;
   /** Kept for the next tick once the rows are sent; null when the database wasn't read */
   peak: DbPeak | null;
-  /** The nightly requests and the machines seen replacing, kept once the rows are sent; null without a queue home or the apps unread */
-  health: PlatformHealth | null;
   /** What each row is now, for the times of its status change and problems */
   current: RowNow[];
   /** The run's time, which a change that begins now is stamped with */
@@ -91,7 +88,6 @@ const none = (): Data => ({
   url: '',
   key: '',
   peak: null,
-  health: null,
   current: [],
   at: '',
   alerts: null,
@@ -181,8 +177,11 @@ export default defineCommand({
     const fly: Reading<FlyAppReading[]> = flyRead.ok
       ? ok(read?.apps ?? [])
       : flyRead;
-    // Kept only when the apps were read: a failed read is not "no apps"
-    const health = healthState && read ? read.next : null;
+    // Kept only when the apps were read (a failed read is not "no apps"), and at once, not after the
+    // upsert: a database outage must not send the nightly round again on every tick. A dry run keeps nothing
+    if (healthState && read && !ctx.flags.dryRun) {
+      writePlatformHealth(ctx.env, read.next);
+    }
     // Behind the release needs the machines' commits
     const releases = await readReleases(
       ctx.root,
@@ -256,7 +255,6 @@ export default defineCommand({
         url,
         key,
         peak: dbPeak?.peak ?? null,
-        health,
         current,
         at: now.toISOString(),
         alerts,
@@ -268,19 +266,7 @@ export default defineCommand({
 
   async apply(
     ctx,
-    {
-      rows,
-      prune,
-      url,
-      key,
-      peak,
-      health,
-      current,
-      at,
-      alerts,
-      showcaseRead,
-      mailRead
-    }
+    { rows, prune, url, key, peak, current, at, alerts, showcaseRead, mailRead }
   ) {
     const deadline = AbortSignal.timeout(60_000);
     const base = url.replace(/\/$/, '');
@@ -343,8 +329,6 @@ export default defineCommand({
     }
     // Only once the rows are sent, so a dry run or a failed upsert keeps the last peak
     if (peak) writeDbPeak(ctx.env, peak);
-    // The same for the nightly round: one whose rows were not sent goes out again next tick
-    if (health) writePlatformHealth(ctx.env, health);
     // Only after the upsert, and only with the tenants read: a failed read is not "no tenants".
     // A failed cleanup is reported after the notices, which it must not stop
     let pruneError: Error | null = null;
