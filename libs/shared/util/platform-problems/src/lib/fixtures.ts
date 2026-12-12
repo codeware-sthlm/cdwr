@@ -24,6 +24,17 @@ export const machine = (over: Record<string, Json> = {}): Json => ({
   ...over
 });
 
+/** An app's `health` as the NUC writes it: Fly's checks pass, no nightly request yet */
+export const health = (over: Record<string, Json> = {}): Json => ({
+  ok: true,
+  status: 200,
+  ms: 120,
+  reason: null,
+  asleep: false,
+  probe: null,
+  ...over
+});
+
 export const flyApp = (
   app: string,
   kind: string,
@@ -33,7 +44,7 @@ export const flyApp = (
   kind,
   machines: [machine()],
   certs: [{ hostname: 'x.example.com', state: 'Ready' }],
-  health: { ok: true, status: 200, ms: 120 },
+  health: health(),
   ...over
 });
 

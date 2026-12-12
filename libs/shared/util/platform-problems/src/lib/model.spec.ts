@@ -13,6 +13,7 @@ import {
   flag,
   flyApp,
   freshIssue,
+  health,
   machine,
   sentry,
   shared,
@@ -44,7 +45,14 @@ describe('parseTenantRow', () => {
       sha: MAIN,
       version: null
     });
-    expect(row.apps[0].health).toEqual({ ok: true, status: 200, ms: 120 });
+    expect(row.apps[0].health).toEqual({
+      ok: true,
+      status: 200,
+      ms: 120,
+      reason: null,
+      asleep: false,
+      probe: null
+    });
     expect(row.domains).toEqual([
       {
         hostname: 'acme.example.com',
@@ -57,6 +65,77 @@ describe('parseTenantRow', () => {
       { app: 'cms', environment: 'production', tenant: 'acme', flag: 'on' }
     ]);
     expect(row.db).toBeNull();
+  });
+
+  it('reads the health of a row from before Fly checks and the nightly request', () => {
+    const row = parseTenantRow(
+      tenant('acme', {
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms', {
+            health: { ok: true, status: 200, ms: 120 }
+          })
+        ]
+      })
+    );
+    expect(row.apps[0].health).toEqual({
+      ok: true,
+      status: 200,
+      ms: 120,
+      reason: null,
+      asleep: false,
+      probe: null
+    });
+  });
+
+  it('parses the reason, asleep and the nightly request of an app health', () => {
+    const probe = {
+      ok: true,
+      status: 200,
+      ms: 80,
+      at: '2026-11-15T02:41:00.000Z'
+    };
+    const row = parseTenantRow(
+      tenant('acme', {
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms', {
+            health: health({
+              reason: 'Machine 1 fails its check',
+              asleep: true,
+              probe
+            })
+          })
+        ]
+      })
+    );
+    expect(row.apps[0].health).toEqual({
+      ok: true,
+      status: 200,
+      ms: 120,
+      reason: 'Machine 1 fails its check',
+      asleep: true,
+      probe
+    });
+  });
+
+  it('reads a malformed probe as null, and asleep only when true', () => {
+    const row = parseTenantRow(
+      tenant('acme', {
+        apps: [
+          flyApp('a', 'cms', {
+            health: health({ asleep: 'yes', probe: { ok: 'yes', at: 'x' } })
+          }),
+          flyApp('b', 'cms', {
+            health: health({ probe: { ok: true, status: 200, ms: 1 } })
+          }),
+          flyApp('c', 'cms', { health: health({ probe: 'x' }) })
+        ]
+      })
+    );
+    expect(row.apps.map((a) => [a.health?.asleep, a.health?.probe])).toEqual([
+      [false, null],
+      [false, null],
+      [false, null]
+    ]);
   });
 
   it('reads gated as a boolean, else as unknown', () => {
@@ -159,7 +238,14 @@ describe('parseTenantRow', () => {
         version: null
       }
     ]);
-    expect(row.apps[1].health).toEqual({ ok: false, status: null, ms: null });
+    expect(row.apps[1].health).toEqual({
+      ok: false,
+      status: null,
+      ms: null,
+      reason: null,
+      asleep: false,
+      probe: null
+    });
     expect(row.domains).toEqual([
       {
         hostname: 'odd.example.com',
