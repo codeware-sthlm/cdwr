@@ -267,6 +267,96 @@ const hasContent = (
     return false;
   });
 
+const sameCopy = (
+  fields: ReadonlyArray<Field>,
+  data: Data,
+  main: Data,
+  globalBlocks: ReadonlyArray<Block>
+): boolean =>
+  fields.every((field) => {
+    if ('virtual' in field && field.virtual) {
+      return true;
+    }
+    if (field.type === 'row' || field.type === 'collapsible') {
+      return sameCopy(field.fields, data, main, globalBlocks);
+    }
+    if (field.type === 'tabs') {
+      return field.tabs.every((tab) => {
+        if ('name' in tab && tab.name) {
+          return sameCopy(
+            [{ ...tab, type: 'group' } as Field],
+            data,
+            main,
+            globalBlocks
+          );
+        }
+        return sameCopy(tab.fields, data, main, globalBlocks);
+      });
+    }
+    if (!('name' in field) || !field.name) {
+      return true;
+    }
+    const value = data[field.name];
+    const stated = main[field.name];
+    // Only stated strings are compared: rich text and relations come back
+    // from the database in another form than the definition states them
+    if ('localized' in field && field.localized) {
+      return typeof stated !== 'string' || value === stated;
+    }
+    if (field.type === 'group') {
+      return (
+        !isRecord(stated) ||
+        (isRecord(value) && sameCopy(field.fields, value, stated, globalBlocks))
+      );
+    }
+    if (field.type === 'array' || field.type === 'blocks') {
+      if (!Array.isArray(stated)) {
+        return true;
+      }
+      const held = rows(value);
+      return (
+        held.length === stated.length &&
+        held.every((row, index) => {
+          const statedRow = stated[index];
+          if (!isRecord(row) || !isRecord(statedRow)) {
+            return false;
+          }
+          if (field.type === 'array') {
+            return sameCopy(field.fields, row, statedRow, globalBlocks);
+          }
+          if (row['blockType'] !== statedRow['blockType']) {
+            return false;
+          }
+          const block = resolveBlock(field, row['blockType'], globalBlocks);
+          return !block || sameCopy(block.fields, row, statedRow, globalBlocks);
+        })
+      );
+    }
+    return true;
+  });
+
+/**
+ * Whether a document still holds the main locale's copy the definition states,
+ * row by row by position.
+ *
+ * A twin's copy is written into the rows by position, so a list an editor has
+ * reordered or rewritten since would get its translations on the wrong rows.
+ * Only stated strings are compared, which a reorder of rows with copy changes.
+ *
+ * @param fields The collection's fields
+ * @param doc The document, read in the main locale at depth 0
+ * @param main The main definition's document data, resolved as the twin's is
+ * @param globalBlocks `config.blocks`, which `blockReferences` resolve against
+ */
+export function matchesStatedCopy(
+  fields: ReadonlyArray<Field>,
+  doc: Data,
+  main: Data,
+  globalBlocks: ReadonlyArray<Block> = []
+): boolean {
+  return sameCopy(fields, doc, main, globalBlocks);
+}
+
 /**
  * Whether a document holds any localized value, read in one locale without
  * fallback. A locale nobody has written reads as empty; one an editor has

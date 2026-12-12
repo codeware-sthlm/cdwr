@@ -502,6 +502,30 @@ describe('applySiteDefinition', () => {
       ]);
     });
 
+    it('skips a page that already existed when its main locale copy changed', async () => {
+      mocks.ensurePage.mockResolvedValueOnce(42);
+      world.pages[42] = {
+        ...stored(42),
+        layout: [
+          { id: 'row-1', blockType: 'hero', heading: 'Welcome', size: 'lg' }
+        ]
+      };
+      world.translated[42] = { id: 42, name: null };
+
+      const report = await apply(translated);
+
+      expect(svUpdates()).toEqual([]);
+      expect(report.translations).toEqual([
+        {
+          locale: 'sv',
+          collection: 'pages',
+          identifier: 'home',
+          action: 'skipped',
+          reason: 'its copy in the main locale has changed since'
+        }
+      ]);
+    });
+
     it('skips a locale the tenant does not support', async () => {
       world.found['tenants'] = [{ id: 1, supportedLocales: ['en'] }];
 

@@ -45,7 +45,11 @@ import { ensureReusableContent } from './local-api/ensure-reusable-content';
 import { ensureSiteSetting } from './local-api/ensure-site-setting';
 import { ensureTag } from './local-api/ensure-tag';
 import { ensureTour } from './local-api/ensure-tour';
-import { hasLocalizedContent, localizedUpdate } from './localized-fields';
+import {
+  hasLocalizedContent,
+  localizedUpdate,
+  matchesStatedCopy
+} from './localized-fields';
 import {
   FRESH_POLICY,
   type RemovedDocument,
@@ -1182,7 +1186,8 @@ export async function applySiteDefinition(
         collection: CollectionSlug,
         identifier: string,
         id: number | undefined,
-        twinData: Record<string, unknown>
+        twinData: Record<string, unknown>,
+        mainData: () => Promise<Record<string, unknown>>
       ) => {
         if (id === undefined) return;
         const fields = payload.collections[collection].config.fields;
@@ -1224,6 +1229,21 @@ export async function applySiteDefinition(
         }
 
         const current = await read(ctx.locale, true);
+        // The copy goes into the rows by position, which only holds while
+        // they are still the ones the definition states
+        if (
+          !ours &&
+          !matchesStatedCopy(fields, current, await mainData(), blocks)
+        ) {
+          translations.push({
+            locale,
+            collection,
+            identifier,
+            action: 'skipped',
+            reason: 'its copy in the main locale has changed since'
+          });
+          return;
+        }
         const data = localizedUpdate(fields, current, twinData, blocks);
         if (!Object.keys(data).length) return;
         // `formatSlug` rebuilds a missing slug from the name or title it is
@@ -1248,55 +1268,99 @@ export async function applySiteDefinition(
         });
       };
 
-      for (const category of twin.categories ?? []) {
+      // The schema holds the twin to the definition's lists, item by item, so
+      // the main locale's item sits at the same index
+      const tourData = async (
+        tour: NonNullable<typeof twin.tours>[number]
+      ) => ({
+        ...(await tourCopy(tour)),
+        itinerary: (tour.itinerary ?? []).map(
+          ({ places: _places, ...day }) => day
+        )
+      });
+      const reusableData = async (
+        item: NonNullable<typeof twin.reusableContent>[number]
+      ) => ({
+        layout: await layoutOf(item.layout, ignored),
+        title: item.title
+      });
+
+      for (const [index, category] of (twin.categories ?? []).entries()) {
         await translate(
           'categories',
           category.slug,
           categories.get(category.slug),
-          category
+          category,
+          async () => definition.categories?.[index] ?? {}
         );
       }
-      for (const form of twin.forms ?? []) {
+      for (const [index, form] of (twin.forms ?? []).entries()) {
         await translate(
           'forms',
           form.title,
           forms.get(form.title),
-          formData(form)
+          formData(form),
+          async () => {
+            const main = definition.forms?.[index];
+            return main ? formData(main) : {};
+          }
         );
       }
-      for (const item of twin.reusableContent ?? []) {
+      for (const [index, item] of (twin.reusableContent ?? []).entries()) {
         await translate(
           'reusable-content',
           item.title,
           reusableContent.get(item.title),
-          { layout: await layoutOf(item.layout, ignored), title: item.title }
+          await reusableData(item),
+          async () => {
+            const main = definition.reusableContent?.[index];
+            return main ? reusableData(main) : {};
+          }
         );
       }
-      for (const place of twin.places ?? []) {
-        await translate('places', place.name, places.get(place.name), place);
+      for (const [index, place] of (twin.places ?? []).entries()) {
+        await translate(
+          'places',
+          place.name,
+          places.get(place.name),
+          place,
+          async () => definition.places?.[index] ?? {}
+        );
       }
-      for (const tour of twin.tours ?? []) {
-        await translate('tours', tour.slug, tours.get(tour.slug), {
-          ...(await tourCopy(tour)),
-          itinerary: (tour.itinerary ?? []).map(
-            ({ places: _places, ...day }) => day
-          )
-        });
+      for (const [index, tour] of (twin.tours ?? []).entries()) {
+        await translate(
+          'tours',
+          tour.slug,
+          tours.get(tour.slug),
+          await tourData(tour),
+          async () => {
+            const main = definition.tours?.[index];
+            return main ? tourData(main) : {};
+          }
+        );
       }
-      for (const page of twin.pages) {
+      for (const [index, page] of twin.pages.entries()) {
         await translate(
           'pages',
           page.slug,
           pages.get(page.slug),
-          await pageContent(page, ignored)
+          await pageContent(page, ignored),
+          async () => {
+            const main = definition.pages[index];
+            return main ? pageContent(main, ignored) : {};
+          }
         );
       }
-      for (const post of twin.posts ?? []) {
+      for (const [index, post] of (twin.posts ?? []).entries()) {
         await translate(
           'posts',
           post.slug,
           posts.get(post.slug),
-          await postCopy(post)
+          await postCopy(post),
+          async () => {
+            const main = definition.posts?.[index];
+            return main ? postCopy(main) : {};
+          }
         );
       }
       // Navigation holds nothing localized: its labels are read before the
@@ -1309,9 +1373,13 @@ export async function applySiteDefinition(
           limit: 1,
           req: { transactionID }
         });
-        await translate('site-settings', tenantSlug, docs[0]?.id, {
-          footer: twin.siteSettings.footer
-        });
+        await translate(
+          'site-settings',
+          tenantSlug,
+          docs[0]?.id,
+          { footer: twin.siteSettings.footer },
+          async () => ({ footer: definition.siteSettings?.footer })
+        );
       }
     }
 
