@@ -32,5 +32,6 @@ export { star } from './lib/site-definitions/star';
 export { tours } from './lib/site-definitions/tours';
 export {
   toursLegalVars,
-  toursPrivacyMarkdown
+  toursPrivacyMarkdown,
+  toursPrivacyMarkdownSv
 } from './lib/site-definitions/tours-legal';

@@ -162,7 +162,7 @@ export const platform = {
       description:
         'A small travel company with tours, signups and a waiting list',
       locale: 'en',
-      supportedLocales: ['en']
+      supportedLocales: ['en', 'sv']
     },
     {
       name: 'Salon',
