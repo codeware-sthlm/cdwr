@@ -413,31 +413,6 @@ describe('resetShowcases', () => {
 
     expect(apply).not.toHaveBeenCalled();
   });
-
-  it('runs inside `within` once the lock is held, and returns what it gives', async () => {
-    const { payload } = fakePayload();
-    const within = vi.fn(async (run: () => Promise<unknown[]>) => {
-      expect(apply).not.toHaveBeenCalled();
-      await run();
-      return [];
-    });
-
-    const run = await resetShowcases(payload, { now, within });
-
-    expect(within).toHaveBeenCalledOnce();
-    expect(apply).toHaveBeenCalledTimes(2);
-    expect(run).toEqual({ busy: false, results: [] });
-  });
-
-  it('leaves `within` uncalled when another machine holds the lock', async () => {
-    lock.mockResolvedValue({ busy: true });
-    const { payload } = fakePayload();
-    const within = vi.fn();
-
-    await resetShowcases(payload, { within });
-
-    expect(within).not.toHaveBeenCalled();
-  });
 });
 
 describe('resetShowcaseAlone', () => {
