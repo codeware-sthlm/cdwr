@@ -78,6 +78,13 @@ describe('authorizeTotpAdminAction', () => {
     expect(status(result)).toBe(403);
   });
 
+  it('answers 403 for a showcase demo login, even to a system user', async () => {
+    const { result } = await run({
+      target: { ...MEMBER_OF_7, email: 'demo@tours.cdwr.io' }
+    });
+    expect(status(result)).toBe(403);
+  });
+
   it('answers 403 for oneself without allowSelf', async () => {
     expect(status((await run({ target: SYSTEM, id: '1' })).result)).toBe(403);
   });

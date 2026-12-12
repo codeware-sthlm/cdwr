@@ -242,7 +242,8 @@ const users: CollectionConfig<'users'> = {
               type: 'ui',
               admin: {
                 disableListColumn: true,
-                condition: (data, _, { user }) => canResetTotp(user, data),
+                condition: (data, _, { user }) =>
+                  !isShowcaseDemoEmail(data?.email) && canResetTotp(user, data),
                 components: {
                   Field:
                     '@codeware/apps/cms/components/admin/users/TotpReset.client'

@@ -1,6 +1,7 @@
 import { canResetTotp } from '@codeware/app-cms/util/access';
 import { getUserTenantIDs, hasRole, isUser } from '@codeware/app-cms/util/misc';
 import type { User } from '@codeware/shared/util/payload-types';
+import { isShowcaseDemoEmail } from '@codeware/shared/util/pure';
 import { StatusCodes, getReasonPhrase } from 'http-status-codes';
 import type { PayloadRequest } from 'payload';
 
@@ -59,7 +60,8 @@ export const authorizeTotpAdminAction = async (
   if (!target) {
     return fail(StatusCodes.NOT_FOUND);
   }
-  if (!canResetTotp(requester, target)) {
+  // A demo login's second factor and sessions are the nightly renewal's
+  if (!canResetTotp(requester, target) || isShowcaseDemoEmail(target.email)) {
     return fail(StatusCodes.FORBIDDEN);
   }
   return { requester, id, target };
