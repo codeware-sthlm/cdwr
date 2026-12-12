@@ -4,14 +4,9 @@ import {
   describeShowcaseReset,
   resetShowcases
 } from '@codeware/app-cms/feature/seed';
-import * as Sentry from '@sentry/nextjs';
 import type { BasePayload, TaskConfig } from 'payload';
 
-import {
-  SHOWCASE_RESET_MONITOR,
-  isShowcaseResetSlot,
-  runsShowcaseReset
-} from './showcase-reset-slot';
+import { isShowcaseResetSlot, runsShowcaseReset } from './showcase-reset-slot';
 
 type Output = {
   skipped?: 'not-host' | 'not-the-slot' | 'busy';
@@ -19,13 +14,6 @@ type Output = {
   failed?: number;
   notProvisioned?: number;
 };
-
-/** Thrown inside the monitor so the check-in reads as failed; caught outside it */
-class ShowcaseResetFailed extends Error {
-  constructor(readonly results: ShowcaseResetResult[]) {
-    super('A showcase reset failed or was not recorded');
-  }
-}
 
 /** Failed, or finished without its outcome reaching the tenant */
 const isUnsound = (result: ShowcaseResetResult) =>
@@ -40,9 +28,9 @@ const count = (
 /**
  * Put every showcase back to its definition, if now is the night's slot.
  *
- * Production checks in with Sentry around the run, so a night that never runs
- * or fails alerts even when the desk is down. Only the run itself checks in:
- * the off-slot tick and a machine that finds the lock taken do not.
+ * A failed or unrecorded showcase is logged as an error. The desk reports a
+ * showcase whose reset failed or is more than 26 hours old, so a night that
+ * never runs shows there as stale.
  */
 export async function runShowcaseReset(
   payload: BasePayload,
@@ -56,38 +44,17 @@ export async function runShowcaseReset(
     return { skipped: 'not-the-slot' };
   }
 
-  const monitored = <T>(run: () => Promise<T>): Promise<T> =>
-    env.DEPLOY_ENV === 'production'
-      ? Sentry.withMonitor('showcase-reset', run, SHOWCASE_RESET_MONITOR)
-      : run();
-
-  let results: ShowcaseResetResult[];
-  try {
-    const run = await resetShowcases(payload, {
-      mediaBaseUrl: env.SEED_DATA_URL,
-      now,
-      within: (reset) =>
-        monitored(async () => {
-          const done = await reset();
-          if (done.some(isUnsound)) {
-            throw new ShowcaseResetFailed(done);
-          }
-          return done;
-        })
-    });
-    if (run.busy) {
-      payload.logger.info(
-        '[resetShowcases] Another machine is resetting the showcases, skipped'
-      );
-      return { skipped: 'busy' };
-    }
-    results = run.results;
-  } catch (error) {
-    if (!(error instanceof ShowcaseResetFailed)) {
-      throw error;
-    }
-    results = error.results;
+  const run = await resetShowcases(payload, {
+    mediaBaseUrl: env.SEED_DATA_URL,
+    now
+  });
+  if (run.busy) {
+    payload.logger.info(
+      '[resetShowcases] Another machine is resetting the showcases, skipped'
+    );
+    return { skipped: 'busy' };
   }
+  const { results } = run;
 
   for (const result of results) {
     const line = `[resetShowcases] ${describeShowcaseReset(result)}`;
