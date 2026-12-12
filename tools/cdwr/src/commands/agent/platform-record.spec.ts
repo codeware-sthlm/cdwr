@@ -314,11 +314,11 @@ describe('agent platform-record', () => {
       expect(collect.writePlatformHealth).not.toHaveBeenCalled();
     });
 
-    it('keeps no state when the upsert fails', async () => {
+    it('keeps the state when the upsert fails, so an outage does not repeat the round', async () => {
       answer(() => new Response('no', { status: 500 }));
       const { exit } = await record(['--yes', '--json'], withHome);
       expect(exit).not.toBe(EXIT.ok);
-      expect(collect.writePlatformHealth).not.toHaveBeenCalled();
+      expect(collect.writePlatformHealth).toHaveBeenCalledTimes(1);
     });
 
     it('keeps no state when the apps were not read', async () => {
