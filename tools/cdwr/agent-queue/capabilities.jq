@@ -50,7 +50,7 @@ def tokx($mode):
   | {toks: .toks, done: .done, end: .end, closed: ((.stack | length) == 0 and (.esc | not))};
 def tok($mode): tokx($mode) | .toks;
 
-# --- The claude invocations of implement.sh and run.sh ---
+# --- The claude invocations of implement.sh, run.sh and triage.sh (which run.sh sources) ---
 # Comment lines dropped, `\` continuations joined: one command per line
 def logical_lines:
   split("\n") | map(select(test("^\\s*#") | not)) | join("\n") | gsub("\\\\\n"; " ") | split("\n");
@@ -299,7 +299,7 @@ def read_dockerfile($c; $p):
   | {dockerfile: {($p): ([$ls[] | capture("^[Uu][Ss][Ee][Rr]\\s+(?<u>\\S+)").u] | last)},
      dockerrest: {($p): ($ls | map(select(test("^[Uu][Ss][Ee][Rr]\\s") | not) | gsub("\\s+"; " ")) | join("\n"))}};
 
-# The definitions of lib.sh that a --allowedTools list of implement.sh or run.sh expands: the
+# The definitions of lib.sh that a --allowedTools list of implement.sh, run.sh or triage.sh expands: the
 # tool prefixes, the Linear allow list, the Linear MCP flags and what every claude run starts with
 def read_lib($c; $p):
   ([($c | gsub("\r"; "") | split("\n"))[] | select(test("^\\s*#") | not)]) as $ls
@@ -325,7 +325,8 @@ def kind:
   elif test("^\\.claude/skills/.+/SKILL\\.md$") then "skill"
   elif test("^\\.claude/agents/.+\\.md$") then "agent"
   elif test("^\\.claude/commands/.+\\.md$") then "command"
-  elif . == "tools/cdwr/agent-queue/implement.sh" or . == "tools/cdwr/agent-queue/run.sh" then "queue"
+  elif . == "tools/cdwr/agent-queue/implement.sh" or . == "tools/cdwr/agent-queue/run.sh"
+    or . == "tools/cdwr/agent-queue/triage.sh" then "queue"
   elif . == "tools/cdwr/agent-queue/linear-tools.txt" then "linear"
   elif . == "tools/cdwr/agent-queue/lib.sh" then "lib"
   elif test("^\\.github/workflows/[^/]+\\.ya?ml$") then "workflow"
