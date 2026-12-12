@@ -201,34 +201,21 @@ export async function resetShowcaseAlone(
  * transaction, so one that fails leaves the others reset.
  *
  * Holds the seed lock: another machine already resetting, or a seed running,
- * makes
- * this one skip.
- *
- * @param options.within - Wraps the run once the lock is held, such as a
- *   cron check-in, so a machine that skips reports nothing
+ * makes this one skip.
  */
 export async function resetShowcases(
   payload: Payload,
-  {
-    within = (run) => run(),
-    ...options
-  }: Omit<ShowcaseResetOptions, 'dryRun'> & {
-    within?: (
-      run: () => Promise<ShowcaseResetResult[]>
-    ) => Promise<ShowcaseResetResult[]>;
-  } = {}
+  options: Omit<ShowcaseResetOptions, 'dryRun'> = {}
 ): Promise<{ busy: true } | { busy: false; results: ShowcaseResetResult[] }> {
-  const run = await withShowcaseResetLock(payload, () =>
-    within(async () => {
-      const results: Array<ShowcaseResetResult> = [];
-      for (const { slug } of SHOWCASES) {
-        results.push(
-          await resetShowcase(payload, slug, { ...options, dryRun: false })
-        );
-      }
-      return results;
-    })
-  );
+  const run = await withShowcaseResetLock(payload, async () => {
+    const results: Array<ShowcaseResetResult> = [];
+    for (const { slug } of SHOWCASES) {
+      results.push(
+        await resetShowcase(payload, slug, { ...options, dryRun: false })
+      );
+    }
+    return results;
+  });
   return run.busy ? run : { busy: false, results: run.value };
 }
 
