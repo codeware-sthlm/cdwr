@@ -692,6 +692,8 @@ export interface PlatformReadings {
   /** From a query of its own, as `showcase`: a failed read leaves `mail` under the shared row's errors */
   mail: Reading<MailRead>;
   fly: Reading<FlyAppReading[]>;
+  /** All Fly app names, previews included, for checking the sweep's orphan-app findings */
+  flyNames: Reading<string[]>;
   switches: Reading<SwitchRecord[]>;
   sentry: Reading<SentryRead>;
   /** By tenant slug, for the tenants that have a statistics website */
@@ -724,6 +726,25 @@ const backupSignal = (read: BackupRead) => {
           error: run.error === null ? null : plainText(run.error, 200)
         }
       : null
+  };
+};
+
+/**
+ * The sweep's findings without the `orphan-app` ones whose app is no longer on Fly: the sweep
+ * runs once a day, so an app destroyed since still reads as left over. With the names unread
+ * nothing is known, and the sweep stands as it was.
+ */
+export const liveFindings = (
+  read: SweepRead,
+  names: Reading<string[]>
+): SweepRead => {
+  if (!names.ok) return read;
+  const live = new Set(names.value);
+  return {
+    ...read,
+    findings: read.findings.filter(
+      (f) => f.rule !== 'orphan-app' || live.has(f.subject)
+    )
   };
 };
 
@@ -906,6 +927,7 @@ export const buildRows = (
     showcase,
     mail,
     fly,
+    flyNames,
     switches,
     sentry,
     visitors,
@@ -1147,7 +1169,7 @@ export const buildRows = (
         }
       : {},
     backup: backup ? backupSignal(backup) : {},
-    drift: sweep?.ok ? driftSignal(sweep.value) : {},
+    drift: sweep?.ok ? driftSignal(liveFindings(sweep.value, flyNames)) : {},
     showcase: {},
     mail: mailOf ? mailOf.shared : {},
     errors: errorsOf(SHARED_KEY)

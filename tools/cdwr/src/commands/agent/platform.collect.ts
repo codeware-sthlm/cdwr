@@ -202,16 +202,24 @@ export async function readHealth(
   }
 }
 
-/** Machines, certificates and health of every production `cdwr-*` app */
-export async function readFly(root: string): Promise<Reading<FlyAppReading[]>> {
-  let names: string[];
+/** Every app name on Fly, previews and other apps included, unfiltered */
+export async function readFlyNames(): Promise<Reading<string[]>> {
   try {
-    names = (await listAppNames()).filter(
-      (name) => name.startsWith('cdwr-') && belongsTo(name, 'production')
-    );
+    return ok(await listAppNames());
   } catch (error) {
     return failed(error);
   }
+}
+
+/** Machines, certificates and health of every production `cdwr-*` app among the names read */
+export async function readFly(
+  root: string,
+  allNames: Reading<string[]>
+): Promise<Reading<FlyAppReading[]>> {
+  if (!allNames.ok) return failed(allNames.reason);
+  const names = allNames.value.filter(
+    (name) => name.startsWith('cdwr-') && belongsTo(name, 'production')
+  );
   const checks = healthChecksOf(readTomls(root));
   const apps: FlyAppReading[] = [];
   for (const name of names) {
