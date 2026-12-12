@@ -1,5 +1,6 @@
 import { isSecondFactorPending } from '@codeware/app-cms/util/access';
-import type { Access, Plugin } from 'payload';
+import { isShowcaseDemoEmail } from '@codeware/shared/util/pure';
+import type { Access, Condition, Field, Plugin } from 'payload';
 import { payloadTotp, totpAccess } from 'payload-totp';
 
 import { totpEnrolmentPlugin } from './totp-enrolment.plugin';
@@ -63,6 +64,33 @@ const publicFiles: Plugin = (config) => ({
 });
 
 /**
+ * A showcase's demo login is shared, so it is never offered the second
+ * factor's setup: `payload-totp`'s field is hidden on its profile. The setup
+ * view stays reachable by URL, and the users collection refuses its save.
+ */
+export const hideDemoTotpSetup: Plugin = (config) => ({
+  ...config,
+  collections: (config.collections ?? []).map((collection) =>
+    collection.slug === totpOptions.collection
+      ? {
+          ...collection,
+          fields: collection.fields.map((field) => {
+            if (!('name' in field) || field.name !== 'totpSecretUI') {
+              return field;
+            }
+            const own = (field.admin as { condition?: Condition } | undefined)
+              ?.condition;
+            const condition: Condition = (data, siblingData, options) =>
+              !isShowcaseDemoEmail(data?.['email']) &&
+              (own?.(data, siblingData, options) ?? true);
+            return { ...field, admin: { ...field.admin, condition } } as Field;
+          })
+        }
+      : collection
+  )
+});
+
+/**
  * TOTP as a second factor on the `users` login. Enrolment is enforced for
  * system users and workspace admins, optional for everyone else.
  */
@@ -73,5 +101,7 @@ export const getTotpPlugins = (): Array<Plugin> => [
   publicFiles,
   payloadTotp({ ...totpOptions, afterVerify: totpTrustAfterVerify }),
   // After payloadTotp, whose strategy it is placed behind
-  totpTrustPlugin
+  totpTrustPlugin,
+  // After payloadTotp, which adds the field
+  hideDemoTotpSetup
 ];

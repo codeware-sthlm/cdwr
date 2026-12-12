@@ -1,7 +1,11 @@
-import type { Access, Config } from 'payload';
+import type { Access, Condition, Config } from 'payload';
 import { payloadTotp, totpAccess } from 'payload-totp';
 
-import { getTotpPlugins, publicFileAccess } from './get-totp-plugins';
+import {
+  getTotpPlugins,
+  hideDemoTotpSetup,
+  publicFileAccess
+} from './get-totp-plugins';
 
 jest.mock('payload-totp', () => {
   const wrapped = jest.fn();
@@ -105,11 +109,12 @@ describe('getTotpPlugins', () => {
 
     // A visitor's file read must skip the enrolment wrapper too, so public
     // files wraps it rather than the other way round
-    expect(plugins).toHaveLength(4);
+    expect(plugins).toHaveLength(5);
     expect(plugins[0]).toBe('enrolment-plugin');
     expect(plugins[1]).toEqual(expect.any(Function));
     expect(plugins[2]).toBe('payload-totp-plugin');
     expect(plugins[3]).toBe('trust-plugin');
+    expect(plugins[4]).toBe(hideDemoTotpSetup);
     expect(payloadTotp).toHaveBeenCalledWith(
       expect.objectContaining({
         collection: 'users',
@@ -145,5 +150,58 @@ describe('getTotpPlugins', () => {
     });
     expect(pages.access.read).toBe(read);
     expect(pages.custom).toBeUndefined();
+  });
+});
+
+describe('hideDemoTotpSetup', () => {
+  const setupField = (own?: jest.Mock) => {
+    const field = {
+      name: 'totpSecretUI',
+      type: 'ui',
+      admin: { disableListColumn: true, condition: own }
+    };
+    const config = {
+      collections: [
+        { slug: 'users', fields: [{ name: 'name', type: 'text' }, field] },
+        { slug: 'pages', fields: [field] }
+      ]
+    } as unknown as Config;
+    const [users, pages] = (hideDemoTotpSetup(config) as Config)
+      .collections as Array<{
+      fields: Array<{ admin?: { condition?: Condition } }>;
+    }>;
+    return { field, users, pages };
+  };
+
+  const show = (condition: Condition | undefined, email: string) =>
+    condition?.({ email }, {}, {} as Parameters<Condition>[2]);
+
+  it('hides the setup on a demo login', () => {
+    const { users } = setupField();
+    expect(show(users.fields[1].admin?.condition, 'demo@tours.cdwr.io')).toBe(
+      false
+    );
+  });
+
+  it('shows the setup to another user', () => {
+    const { users } = setupField();
+    expect(show(users.fields[1].admin?.condition, 'ada@example.com')).toBe(
+      true
+    );
+  });
+
+  it("keeps the field's own condition", () => {
+    const own = jest.fn(() => false);
+    const { users } = setupField(own);
+    expect(show(users.fields[1].admin?.condition, 'ada@example.com')).toBe(
+      false
+    );
+    expect(own).toHaveBeenCalled();
+  });
+
+  it('leaves other fields and collections alone', () => {
+    const { field, users, pages } = setupField();
+    expect(users.fields[0]).toEqual({ name: 'name', type: 'text' });
+    expect(pages.fields[0]).toBe(field);
   });
 });
