@@ -439,7 +439,11 @@ export const SiteDefinitionSchema = z
       });
     });
 
-    for (const [path, ref] of referencesIn(definition)) {
+    // Not into `translations`: each twin is parsed on its own below, where
+    // its paths start at its own root
+    const { translations, ...main } = definition;
+
+    for (const [path, ref] of referencesIn(main)) {
       // Inside an array the last segment is an index, so take the name before it
       const field = path
         .filter((segment) => typeof segment === 'string')
@@ -493,7 +497,7 @@ export const SiteDefinitionSchema = z
     // A link that points at a document by id carries exactly the identity a
     // definition is not allowed to carry — and the id may not even be this
     // tenant's. Nothing resolves these, so they would reach the database as-is
-    for (const path of documentIdLinksIn(definition)) {
+    for (const path of documentIdLinksIn(main)) {
       problem(
         "A link cannot point at a document by id. Use type: 'custom' with a url, or state the page and link to its slug",
         path
@@ -533,7 +537,6 @@ export const SiteDefinitionSchema = z
     });
 
     // A twin is a whole definition of its own, with the same copy changed
-    const { translations, ...main } = definition;
 
     for (const [locale, twin] of Object.entries(translations ?? {})) {
       const at = ['translations', locale];
