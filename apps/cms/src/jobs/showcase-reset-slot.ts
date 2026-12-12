@@ -9,15 +9,6 @@
 export const SHOWCASE_RESET_SCHEDULE_CRON = '30 1,2 * * *';
 export const SHOWCASE_RESET_RUN_CRON = '31 1,2 * * *';
 
-/** The schedule as Sentry reads it, in Stockholm's own time */
-export const SHOWCASE_RESET_MONITOR = {
-  schedule: { type: 'crontab', value: '30 3 * * *' },
-  timezone: 'Europe/Stockholm',
-  // The run starts a minute after the slot, plus however long the queue takes
-  checkinMargin: 30,
-  maxRuntime: 30
-} as const;
-
 const stockholmHour = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Stockholm',
   hour: '2-digit',
