@@ -28,6 +28,7 @@ const SKILL = '.claude/skills/a/SKILL.md';
 const AGENT = '.claude/agents/b.md';
 const IMPLEMENT = 'tools/cdwr/agent-queue/implement.sh';
 const RUN = 'tools/cdwr/agent-queue/run.sh';
+const TRIAGE = 'tools/cdwr/agent-queue/triage.sh';
 const LINEAR = 'tools/cdwr/agent-queue/linear-tools.txt';
 const LIB = 'tools/cdwr/agent-queue/lib.sh';
 const CI = '.github/workflows/ci.yml';
@@ -104,6 +105,17 @@ run_suggest() {
   --allowedTools \\
     Skill Read \\
   > "$result" 2> "$log" || rc=$?
+`,
+  [TRIAGE]: `#!/bin/zsh
+triage_run() {
+  ( "\${claude_env[@]}" "\${claude_launch[@]}" -p "/triage-sentry" \\
+    --disallowedTools mcp__linear "Bash(*force-push.sh*)" \\
+    --tools "Read,Grep,Glob,Skill" \\
+    --permission-mode dontAsk --permission-prompts none \\
+    --max-budget-usd "$TRIAGE_BUDGET_USD" --output-format json \\
+    --allowedTools Skill Read Grep Glob
+  ) > "$result" 2> "$log" || rc=$?
+}
 `,
   '.claude/commands/run.md':
     '---\nallowed-tools: Bash(tools/cdwr/agent-queue/gh-review.sh *), Bash($REPO/tools/pref.sh), Bash(tools/glob-*), Bash(tools/missing.sh), Bash(git status)\n---\nbody\n',
@@ -643,6 +655,17 @@ describe('capabilities.sh', () => {
           )
         },
         narrowed: ['run.sh $BUDGET_USD: invocation removed']
+      },
+      {
+        name: 'a --tools entry added in triage.sh, which run.sh sources, widens',
+        changes: {
+          [TRIAGE]: edit(
+            TRIAGE,
+            '"Read,Grep,Glob,Skill"',
+            '"Read,Grep,Glob,Skill,Bash"'
+          )
+        },
+        widened: ['triage.sh $TRIAGE_BUDGET_USD: --tools +Bash']
       }
     ]);
   });
