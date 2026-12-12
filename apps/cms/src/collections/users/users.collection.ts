@@ -7,6 +7,7 @@ import {
 import { enumName } from '@codeware/app-cms/util/db';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
 import { canEdit, hasNoAdminRoles, isUser } from '@codeware/app-cms/util/misc';
+import { isShowcaseDemoEmail } from '@codeware/shared/util/pure';
 import { CollectionConfig } from 'payload';
 
 import { adminAccessToAllDocTenants } from './access/admin-access-to-all-doc-tenants';
@@ -171,6 +172,20 @@ const users: CollectionConfig<'users'> = {
       admin: { disabled: true }
     },
     {
+      name: 'demoLoginNotice',
+      type: 'ui',
+      admin: {
+        disableListColumn: true,
+        // A stored demo login, not an address typed into a new user
+        condition: (data, _, { operation }) =>
+          operation === 'update' && isShowcaseDemoEmail(data?.email),
+        components: {
+          Field:
+            '@codeware/apps/cms/components/admin/users/DemoLoginNotice.client'
+        }
+      }
+    },
+    {
       type: 'tabs',
       tabs: [
         {
@@ -239,10 +254,12 @@ const users: CollectionConfig<'users'> = {
               type: 'ui',
               admin: {
                 disableListColumn: true,
-                // Own account always; another user's as `canResetTotp` allows
+                // Own account always; another user's as `canResetTotp` allows.
+                // Never a demo login, which can't enrol or change its password
                 condition: (data, _, { user }) =>
                   isUser(user) &&
                   data?.id !== undefined &&
+                  !isShowcaseDemoEmail(data.email) &&
                   (data.id === user.id || canResetTotp(user, data)),
                 components: {
                   Field:

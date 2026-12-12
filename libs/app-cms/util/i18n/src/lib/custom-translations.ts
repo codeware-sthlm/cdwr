@@ -14,6 +14,7 @@ const customTranslationsSchema = z.object({
     cannotRemoveFromWorkspace: z.string(),
     createSite: z.string(),
     demoLoginLocked: z.string(),
+    demoLoginProfile: z.string(),
     crossTenantDenied: z.string(),
     newHere: z.string(),
     passwordBreached: z.string(),
@@ -831,7 +832,9 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
         "You don't have permission to remove users from this workspace.",
       createSite: 'Create a site',
       demoLoginLocked:
-        "The demo login's email, password and two-factor setup belong to the platform. It gets a new password every night.",
+        "The demo login's profile, email, password and two-factor setup belong to the platform. It gets a new password every night.",
+      demoLoginProfile:
+        'This is a shared demo login, so its profile is read-only. It gets a new password every night.',
       crossTenantDenied:
         'Access denied. This workspace is not accessible without proper tenant access.',
       newHere: 'New here?',
@@ -1791,7 +1794,9 @@ Supported locales: {{locales}}`,
         'Du har inte behörighet att ta bort användare från den här arbetsytan.',
       createSite: 'Skapa en webbplats',
       demoLoginLocked:
-        'Demoinloggningens e-post, lösenord och tvåstegsverifiering sköts av plattformen. Den får ett nytt lösenord varje natt.',
+        'Demoinloggningens profil, e-post, lösenord och tvåstegsverifiering sköts av plattformen. Den får ett nytt lösenord varje natt.',
+      demoLoginProfile:
+        'Det här är en delad demoinloggning, så profilen går inte att ändra. Den får ett nytt lösenord varje natt.',
       crossTenantDenied:
         'Åtkomst nekad. Den här arbetsytan är inte tillgänglig utan rätt behörighet.',
       newHere: 'Ny här?',
