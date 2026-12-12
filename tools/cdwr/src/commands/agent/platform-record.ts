@@ -142,8 +142,9 @@ export default defineCommand({
     const names = readFlyNames();
     // Health comes from Fly's checks; a `GET` goes out only in the nightly round, or to an app whose last one failed
     const healthState = readPlatformHealth(ctx.env);
+    // A dry run sends nothing, so it wakes no app either
     const targets = names.then((n) =>
-      healthState && n.ok
+      healthState && n.ok && !ctx.flags.dryRun
         ? probeTargets(productionApps(n.value), healthState, now.getTime())
         : { all: false, apps: [] }
     );
@@ -168,20 +169,20 @@ export default defineCommand({
       readVisitors(ctx.env, split.tenants.ok ? split.tenants.value : null, now),
       readDeploy(ctx.env)
     ]);
+    const read = flyRead.ok
+      ? withHealth(
+          flyRead.value,
+          healthState ?? emptyHealth(),
+          probes,
+          (await targets).all,
+          now.getTime()
+        )
+      : null;
+    const fly: Reading<FlyAppReading[]> = flyRead.ok
+      ? ok(read?.apps ?? [])
+      : flyRead;
     // Kept only when the apps were read: a failed read is not "no apps"
-    let fly: Reading<FlyAppReading[]> = flyRead.ok ? ok([]) : flyRead;
-    let health: PlatformHealth | null = null;
-    if (flyRead.ok) {
-      const read = withHealth(
-        flyRead.value,
-        healthState ?? emptyHealth(),
-        probes,
-        (await targets).all,
-        now.getTime()
-      );
-      fly = ok(read.apps);
-      health = healthState ? read.next : null;
-    }
+    const health = healthState && read ? read.next : null;
     // Behind the release needs the machines' commits
     const releases = await readReleases(
       ctx.root,

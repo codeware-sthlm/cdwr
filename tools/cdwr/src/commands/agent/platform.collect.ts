@@ -256,7 +256,11 @@ export async function readFly(
   return ok(apps);
 }
 
-/** The nightly `GET` of each app's health path, in parallel, each stamped with its time */
+/**
+ * The nightly `GET` of each app's health path, in parallel, each stamped with
+ * its time. A failed one is asked once more: the first may have only woken a
+ * stopped machine that boots slower than the timeout.
+ */
 export async function probeApps(
   root: string,
   apps: string[]
@@ -266,8 +270,13 @@ export async function probeApps(
   return Object.fromEntries(
     await Promise.all(
       apps.map(async (name): Promise<[string, ProbeRecord]> => {
-        const at = new Date().toISOString();
-        const probe = await readHealth(name, healthPath(name, checks));
+        const path = healthPath(name, checks);
+        let at = new Date().toISOString();
+        let probe = await readHealth(name, path);
+        if (!probe.ok || probe.status !== 200) {
+          at = new Date().toISOString();
+          probe = await readHealth(name, path);
+        }
         return [name, { ...probe, at }];
       })
     )
