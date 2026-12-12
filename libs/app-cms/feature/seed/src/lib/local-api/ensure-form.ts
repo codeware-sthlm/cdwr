@@ -24,6 +24,47 @@ const paragraph = (text: string) => ({
 });
 
 /**
+ * What a form definition stores, apart from its tenant and owner.
+ *
+ * Shared with the apply's translations, which write a twin's copy into the
+ * form the main locale created and so need it in the same shape.
+ */
+export const formData = ({
+  confirmation,
+  emailLabel,
+  emailTo,
+  emailPlaceholder,
+  fields,
+  subject,
+  submitLabel,
+  title
+}: FormDefinition) => ({
+  title,
+  fields: fields ?? [
+    {
+      blockType: 'email' as const,
+      name: 'email',
+      label: emailLabel,
+      placeholder: emailPlaceholder,
+      width: 6,
+      required: true
+    }
+  ],
+  submitButtonLabel: submitLabel,
+  confirmationType: 'message' as const,
+  confirmationMessage: paragraph(confirmation),
+  emails: [
+    {
+      ...(emailTo ? { emailTo } : {}),
+      subject,
+      // The plugin expands `{{*:table}}` into every submitted field, so
+      // the notification keeps working if the form ever gains one
+      message: paragraph('{{*:table}}')
+    }
+  ]
+});
+
+/**
  * Ensure a contact form exists for the given tenant.
  *
  * One email field and nothing else, unless the definition states `fields`:
@@ -57,17 +98,7 @@ export async function ensureForm(
   }
 ): Promise<Form | number> {
   const { locale, transactionID, managedBy } = options;
-  const {
-    confirmation,
-    emailLabel,
-    emailTo,
-    emailPlaceholder,
-    fields,
-    subject,
-    submitLabel,
-    title,
-    tenant
-  } = data;
+  const { title, tenant } = data;
 
   const forms = await payload.find({
     collection: 'forms',
@@ -90,30 +121,8 @@ export async function ensureForm(
     collection: 'forms',
     data: {
       ...(managedBy ? { managedBy } : {}),
-      title,
-      tenant,
-      fields: fields ?? [
-        {
-          blockType: 'email',
-          name: 'email',
-          label: emailLabel,
-          placeholder: emailPlaceholder,
-          width: 6,
-          required: true
-        }
-      ],
-      submitButtonLabel: submitLabel,
-      confirmationType: 'message',
-      confirmationMessage: paragraph(confirmation),
-      emails: [
-        {
-          ...(emailTo ? { emailTo } : {}),
-          subject,
-          // The plugin expands `{{*:table}}` into every submitted field, so
-          // the notification keeps working if the form ever gains one
-          message: paragraph('{{*:table}}')
-        }
-      ]
+      ...formData(data),
+      tenant
     },
     locale,
     req: { transactionID }
