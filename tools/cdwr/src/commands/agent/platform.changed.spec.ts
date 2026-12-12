@@ -266,7 +266,13 @@ describe('rowsNow', () => {
       rowsNow(
         [
           { ...base, key: 'acme' },
-          { ...base, key: 'quiet', apps: [] }
+          {
+            ...base,
+            key: 'quiet',
+            apps: [
+              { ...base.apps[0], health: { ok: true, status: 200, ms: 5 } }
+            ]
+          }
         ],
         now
       )
