@@ -24,6 +24,7 @@ const report = (overrides: Partial<ApplyReport> = {}): ApplyReport => ({
   fresh: false,
   removed: [],
   kept: [],
+  translations: [],
   showcase: { change: 'unchanged', warnings: [] },
   ...overrides
 });
@@ -36,6 +37,14 @@ describe('parseApplyReport', () => {
     ].join('\n');
 
     expect(parseApplyReport(stdout).tenant.slug).toBe('moon');
+  });
+
+  it('reads a report from before translations as having none', () => {
+    const old: Partial<ApplyReport> = report();
+    delete old.translations;
+    const stdout = `APPLY_REPORT=${JSON.stringify(old)}`;
+
+    expect(parseApplyReport(stdout).translations).toEqual([]);
   });
 
   it('says so when the script reported nothing', () => {
@@ -96,6 +105,37 @@ describe('planSteps', () => {
 
   it('says so rather than showing an empty plan', () => {
     expect(planSteps(report())).toEqual(['Nothing to apply']);
+  });
+
+  it('lists each translated document and each skipped locale after the collections', () => {
+    const steps = planSteps(
+      report({
+        outcomes: [
+          { collection: 'pages', identifier: 'home', action: 'created' }
+        ],
+        translations: [
+          {
+            locale: 'sv',
+            collection: 'pages',
+            identifier: 'home',
+            action: 'written'
+          },
+          {
+            locale: 'de',
+            collection: 'tenants',
+            identifier: 'moon',
+            action: 'skipped',
+            reason: 'the tenant does not support it'
+          }
+        ]
+      })
+    );
+
+    expect(steps).toEqual([
+      'pages: 1 to create',
+      'translation sv  pages  home  written',
+      'translation de skipped: the tenant does not support it'
+    ]);
   });
 });
 
