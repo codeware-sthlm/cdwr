@@ -894,6 +894,7 @@ export interface Post {
  */
 export interface User {
   id: number;
+  password?: string | null;
   name: string;
   /**
    * System users have access to manage the whole system and do not need to be members of a workspace. For normal users, it is a requirement to be members of a workspace.
@@ -931,7 +932,6 @@ export interface User {
         expiresAt: string;
       }[]
     | null;
-  password?: string | null;
   collection: 'users';
 }
 /**
@@ -4002,6 +4002,7 @@ export interface TourItinerarySelect<T extends boolean = true> {
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  password?: T;
   name?: T;
   role?: T;
   description?: T;

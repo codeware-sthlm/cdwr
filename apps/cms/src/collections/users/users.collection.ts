@@ -10,6 +10,7 @@ import { canEdit, hasNoAdminRoles, isUser } from '@codeware/app-cms/util/misc';
 import { CollectionConfig } from 'payload';
 
 import { adminAccessToAllDocTenants } from './access/admin-access-to-all-doc-tenants';
+import { demoLoginLocked } from './access/demo-login-locked';
 import { statsAccountField } from './fields/stats-account.field';
 import { tenantsArrayField } from './fields/tenants-array.field';
 import { forgotPasswordMail } from './forgot-password-email';
@@ -149,6 +150,26 @@ const users: CollectionConfig<'users'> = {
         update: systemUserAccess
       }
     },
+    // Payload's own login email, merged the same way, so the Auth view shows
+    // a demo login's address read-only
+    {
+      name: 'email',
+      type: 'email',
+      access: { update: demoLoginLocked }
+    },
+    // No column: Payload's Auth view reads this field's update permission to
+    // decide whether "Change password" shows, and hides it on a demo login.
+    // The password itself is still hashed by Payload, never stored here
+    {
+      name: 'password',
+      type: 'text',
+      virtual: true,
+      access: {
+        read: () => false,
+        update: demoLoginLocked
+      },
+      admin: { disabled: true }
+    },
     {
       type: 'tabs',
       tabs: [
@@ -159,6 +180,7 @@ const users: CollectionConfig<'users'> = {
               name: 'name',
               type: 'text',
               label: { en: 'Name', sv: 'Namn' },
+              access: { update: demoLoginLocked },
               required: true
             },
             {
@@ -191,6 +213,7 @@ const users: CollectionConfig<'users'> = {
               name: 'description',
               type: 'textarea',
               label: { en: 'Description', sv: 'Beskrivning' },
+              access: { update: demoLoginLocked },
               admin: {
                 description: {
                   en: 'Short description of the user.',
