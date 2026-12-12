@@ -6,16 +6,8 @@ import {
 } from '@codeware/app-cms/util/access';
 import { enumName } from '@codeware/app-cms/util/db';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
-import {
-  canEdit,
-  getId,
-  getUserTenantIDs,
-  hasNoAdminRoles,
-  hasRole,
-  isUser
-} from '@codeware/app-cms/util/misc';
-import { User } from '@codeware/shared/util/payload-types';
-import { CollectionConfig, Condition } from 'payload';
+import { canEdit, hasNoAdminRoles, isUser } from '@codeware/app-cms/util/misc';
+import { CollectionConfig } from 'payload';
 
 import { adminAccessToAllDocTenants } from './access/admin-access-to-all-doc-tenants';
 import { statsAccountField } from './fields/stats-account.field';
@@ -45,32 +37,10 @@ import {
 import { validateTenantsArrayAccessHook } from './hooks/validate-tenants-array-access.hook';
 import { verifyOnlySelfServeHook } from './hooks/verify-only-self-serve.hook';
 import { verifyTenantModeAccessHook } from './hooks/verify-tenant-mode-access.hook';
+import { showWorkspacesTab } from './show-workspaces-tab';
 import { userTotpResetEndpoint } from './totp-reset.endpoint';
 import { userTotpTrustForgetEndpoint } from './totp-trust-forget.endpoint';
 import { verifyEmailMail } from './verify-email';
-
-/**
- * Condition function to determine whether the Workspaces tab should be shown in the admin UI for a user document.
- */
-const showWorkspacesTab: Condition<User> = (data, _, { user }) => {
-  // System users editing: always show (for system user documents, hide is handled by role check)
-  if (hasRole(user, 'system-user')) {
-    // But hide for system-user documents as they don't have tenants
-    return data?.role !== 'system-user';
-  }
-
-  // If no tenants data yet (new user), show the tab
-  if (!data?.tenants?.length) {
-    return true;
-  }
-
-  // For tenant admins: only show if they are admin of ALL tenants in this user
-  const userAdminTenantIds = getUserTenantIDs(user, 'admin');
-  const docTenantIds = data.tenants.map((t) => getId(t.tenant)).filter(Boolean);
-
-  // Show tab only if user is admin of all tenants
-  return docTenantIds.every((id) => userAdminTenantIds.includes(id));
-};
 
 /**
  * Users collection
