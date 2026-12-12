@@ -5,7 +5,7 @@ import type { Payload } from 'payload';
 /**
  * Marks a write as the platform's own work on a showcase's demo login. The
  * users collection refuses anyone else a change to that login's email,
- * password or second factor.
+ * password, second factor, name or description.
  */
 export const SHOWCASE_DEMO_CONTEXT = { seedAction: true, showcaseDemo: true };
 
@@ -82,7 +82,7 @@ export async function ensureDemoUser(
 ): Promise<number> {
   const data = {
     name,
-    // A visitor may write one; it ends with the day
+    // Visitors can't write one; a stored one is cleared all the same
     description: null,
     role: 'user' as const,
     tenants: [{ tenant: tenantId, role: 'user' as const }],

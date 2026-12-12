@@ -47,7 +47,9 @@ describe('guardShowcaseDemoHook', () => {
   it.each([
     ['a new password', { password: 'otter-lantern-fjord-maple-42' }],
     ['a new email', { email: 'mine@example.com' }],
-    ['a TOTP enrolment', { totpSecret: 'JBSWY3DPEHPK3PXP' }]
+    ['a TOTP enrolment', { totpSecret: 'JBSWY3DPEHPK3PXP' }],
+    ['a new name', { name: 'Visitor' }],
+    ['a new description', { description: 'Hello' }]
   ])('refuses %s on a demo login', (_, data) => {
     expect(() => change(data)).toThrow(LOCKED);
   });
@@ -69,18 +71,38 @@ describe('guardShowcaseDemoHook', () => {
     expect(change(data, { context: { showcaseDemo: true } })).toBe(data);
   });
 
+  it('lets the platform renewal change the name', () => {
+    const data = { name: 'Demo' };
+    expect(change(data, { context: { showcaseDemo: true } })).toBe(data);
+  });
+
+  it('lets a demo login resend its stored name and description', () => {
+    const data = { name: 'Demo', description: '' };
+    expect(
+      guardShowcaseDemoHook({
+        context: {},
+        data,
+        operation: 'update',
+        originalDoc: { id: 4, email: DEMO, name: 'Demo', description: null },
+        req: { t: jest.fn(), user: { id: 1 } }
+      } as unknown as ChangeArgs)
+    ).toBe(data);
+  });
+
   it.each([
-    ['a name', { name: 'Visitor' }],
-    ['a description', { description: 'Hello' }],
     ['the same email', { email: DEMO }],
     ['the same email in other case', { email: ' Demo@Tours.cdwr.io' }],
     ['a cleared TOTP', { totpSecret: null }]
-  ])('lets a demo login change %s', (_, data) => {
+  ])('lets a demo login send %s', (_, data) => {
     expect(change(data)).toBe(data);
   });
 
   it('leaves another user alone', () => {
-    const data = { password: 'a brand new password', email: 'new@example.com' };
+    const data = {
+      password: 'a brand new password',
+      email: 'new@example.com',
+      name: 'Ada'
+    };
     expect(change(data, { email: 'ada@example.com' })).toBe(data);
   });
 
