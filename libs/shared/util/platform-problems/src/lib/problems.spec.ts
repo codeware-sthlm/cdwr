@@ -160,7 +160,7 @@ describe('down', () => {
     ]);
     expect(found[0].evidence).toEqual([`The request at ${at} answered 502`]);
     expect(found[1].evidence).toEqual([
-      `The request at ${at} no answer within 10 s`
+      `The request at ${at} got no answer within 10 s`
     ]);
   });
 

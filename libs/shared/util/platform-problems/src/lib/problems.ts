@@ -75,7 +75,7 @@ const short = (sha: string): string => sha.slice(0, 7);
 const downEvidence = (h: TenantHealth): string[] => {
   const answer = (status: number | null) =>
     status === null
-      ? `no answer within ${HEALTH_TIMEOUT_S} s`
+      ? `got no answer within ${HEALTH_TIMEOUT_S} s`
       : `answered ${status}`;
   const found: string[] = [];
   if (h.reason) found.push(h.reason);
