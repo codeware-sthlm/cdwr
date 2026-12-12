@@ -1,0 +1,269 @@
+import type { Block, Field } from 'payload';
+
+type Data = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is Data =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const rows = (value: unknown): Array<unknown> =>
+  Array.isArray(value) ? value : [];
+
+const resolveBlock = (
+  field: Extract<Field, { type: 'blocks' }>,
+  slug: unknown,
+  globalBlocks: ReadonlyArray<Block>
+): Block | undefined => {
+  for (const candidate of field.blockReferences ?? field.blocks) {
+    if (typeof candidate === 'string') {
+      if (candidate === slug) {
+        return globalBlocks.find((block) => block.slug === slug);
+      }
+    } else if (candidate.slug === slug) {
+      return candidate;
+    }
+  }
+  return undefined;
+};
+
+/** Empty the way a locale nobody has written yet reads without fallback */
+const isEmpty = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0);
+
+/**
+ * Copies the twin's localized values into `out`, field by field.
+ *
+ * `out` starts as a shallow copy of `current`, so the row ids and every value
+ * that is not localized go back as they are. Returns whether anything
+ * localized was written; `written` collects the names of the fields that were.
+ */
+const mergeFields = (
+  fields: ReadonlyArray<Field>,
+  current: Data,
+  twin: Data,
+  out: Data,
+  globalBlocks: ReadonlyArray<Block>,
+  written?: Set<string>
+): boolean => {
+  let touched = false;
+
+  const merge = (field: Field, name: string) => {
+    if (mergeNamed(field, name, current, twin, out, globalBlocks)) {
+      written?.add(name);
+      touched = true;
+    }
+  };
+
+  for (const field of fields) {
+    if ('virtual' in field && field.virtual) {
+      continue;
+    }
+
+    if (field.type === 'row' || field.type === 'collapsible') {
+      touched =
+        mergeFields(field.fields, current, twin, out, globalBlocks, written) ||
+        touched;
+      continue;
+    }
+
+    if (field.type === 'tabs') {
+      for (const tab of field.tabs) {
+        if ('name' in tab && tab.name) {
+          merge({ ...tab, type: 'group' } as Field, tab.name);
+        } else {
+          touched =
+            mergeFields(
+              tab.fields,
+              current,
+              twin,
+              out,
+              globalBlocks,
+              written
+            ) || touched;
+        }
+      }
+      continue;
+    }
+
+    if ('name' in field && field.name) {
+      merge(field, field.name);
+    }
+  }
+
+  return touched;
+};
+
+const mergeNamed = (
+  field: Field,
+  name: string,
+  current: Data,
+  twin: Data,
+  out: Data,
+  globalBlocks: ReadonlyArray<Block>
+): boolean => {
+  const twinValue = twin[name];
+
+  // A localized field is taken whole from the twin, rows and all: its rows
+  // belong to the locale, so there is nothing of the main locale to keep
+  if ('localized' in field && field.localized) {
+    if (twinValue === undefined) {
+      delete out[name];
+      return false;
+    }
+    out[name] = twinValue;
+    return true;
+  }
+
+  const currentValue = current[name];
+
+  if (field.type === 'group') {
+    if (!isRecord(currentValue) || !isRecord(twinValue)) {
+      return false;
+    }
+    const group = { ...currentValue };
+    if (
+      !mergeFields(field.fields, currentValue, twinValue, group, globalBlocks)
+    ) {
+      return false;
+    }
+    out[name] = group;
+    return true;
+  }
+
+  if (field.type === 'array' || field.type === 'blocks') {
+    let touched = false;
+    const twinRows = rows(twinValue);
+    const merged = rows(currentValue).map((row, index) => {
+      const twinRow = twinRows[index];
+      if (!isRecord(row) || !isRecord(twinRow)) {
+        return row;
+      }
+      const rowFields =
+        field.type === 'array'
+          ? field.fields
+          : // An editor may have changed the layout since: a row whose block
+            // is not the twin's keeps what it has rather than take its copy
+            row['blockType'] === twinRow['blockType']
+            ? resolveBlock(field, row['blockType'], globalBlocks)?.fields
+            : undefined;
+      if (!rowFields) {
+        return row;
+      }
+      const copy = { ...row };
+      touched =
+        mergeFields(rowFields, row, twinRow, copy, globalBlocks) || touched;
+      return copy;
+    });
+    if (!touched) {
+      return false;
+    }
+    out[name] = merged;
+    return true;
+  }
+
+  return false;
+};
+
+/**
+ * The data that writes a twin's copy into a document, as one update in the
+ * twin's locale.
+ *
+ * A page's layout, a tour's itinerary and a form's fields are not localized
+ * themselves; their rows hold localized fields. Writing the twin's rows as they
+ * are would replace the main locale's rows, so this walks the collection's
+ * field config instead: the document as the main locale reads it, with only its
+ * `localized` values taken from the twin, row by row by position. The rows keep
+ * their ids, so Payload writes the copy into them.
+ *
+ * Only top-level fields that hold something localized come back. A localized
+ * value the twin leaves out is left out too, so the update never writes the
+ * main locale's copy under the twin's locale.
+ *
+ * Rich text that is not localized itself is never walked: a localized field
+ * inside one of its blocks keeps the main locale's copy.
+ *
+ * @param fields The collection's fields
+ * @param current The document, read in the main locale at depth 0
+ * @param twin The twin's document data, resolved the way the main locale's is
+ * @param globalBlocks `config.blocks`, which `blockReferences` resolve against
+ */
+export function localizedUpdate(
+  fields: ReadonlyArray<Field>,
+  current: Data,
+  twin: Data,
+  globalBlocks: ReadonlyArray<Block> = []
+): Data {
+  const merged: Data = { ...current };
+  const written = new Set<string>();
+  mergeFields(fields, current, twin, merged, globalBlocks, written);
+  return Object.fromEntries([...written].map((name) => [name, merged[name]]));
+}
+
+const hasContent = (
+  fields: ReadonlyArray<Field>,
+  data: Data,
+  globalBlocks: ReadonlyArray<Block>
+): boolean =>
+  fields.some((field) => {
+    if ('virtual' in field && field.virtual) {
+      return false;
+    }
+    if (field.type === 'row' || field.type === 'collapsible') {
+      return hasContent(field.fields, data, globalBlocks);
+    }
+    if (field.type === 'tabs') {
+      return field.tabs.some((tab) => {
+        if ('name' in tab && tab.name) {
+          const value = data[tab.name];
+          return (
+            isRecord(value) &&
+            (('localized' in tab && tab.localized) ||
+              hasContent(tab.fields, value, globalBlocks))
+          );
+        }
+        return hasContent(tab.fields, data, globalBlocks);
+      });
+    }
+    if (!('name' in field) || !field.name) {
+      return false;
+    }
+    const value = data[field.name];
+    if ('localized' in field && field.localized) {
+      return !isEmpty(value);
+    }
+    if (field.type === 'group') {
+      return isRecord(value) && hasContent(field.fields, value, globalBlocks);
+    }
+    if (field.type === 'array') {
+      return rows(value).some(
+        (row) => isRecord(row) && hasContent(field.fields, row, globalBlocks)
+      );
+    }
+    if (field.type === 'blocks') {
+      return rows(value).some((row) => {
+        if (!isRecord(row)) return false;
+        const block = resolveBlock(field, row['blockType'], globalBlocks);
+        return !!block && hasContent(block.fields, row, globalBlocks);
+      });
+    }
+    return false;
+  });
+
+/**
+ * Whether a document holds any localized value, read in one locale without
+ * fallback. A locale nobody has written reads as empty; one an editor has
+ * written, even in part, does not.
+ *
+ * @param fields The collection's fields
+ * @param doc The document, read with `fallbackLocale: false` at depth 0
+ * @param globalBlocks `config.blocks`, which `blockReferences` resolve against
+ */
+export function hasLocalizedContent(
+  fields: ReadonlyArray<Field>,
+  doc: Data,
+  globalBlocks: ReadonlyArray<Block> = []
+): boolean {
+  return hasContent(fields, doc, globalBlocks);
+}
