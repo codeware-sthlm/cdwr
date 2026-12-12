@@ -256,7 +256,9 @@ const healthLine = (h: PaneApp['health']): string => {
   const p = h.probe;
   if (p)
     return `${fly} · nightly request ${p.status ?? 'no answer'}${p.ms === null ? '' : ` in ${p.ms} ms`} at ${utcClock(p.at)} UTC`;
-  if (h.reason !== null || h.asleep || h.status === null) return fly;
+  // A row from before Fly's checks carries only the request of its tick
+  if (h.reason !== null || h.asleep || (h.ok && h.status === null)) return fly;
+  if (h.status === null) return 'health no answer';
   return `health ${h.status}${h.ms === null ? '' : ` · ${h.ms} ms`}`;
 };
 
