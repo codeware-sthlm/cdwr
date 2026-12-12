@@ -214,23 +214,48 @@ export type MachineInput = {
     env?: Record<string, string>;
     guest?: { memory_mb?: number };
   };
+  /** The result of each `fly.toml` check Fly ran on the machine */
+  checks?: Array<{ name: string; status: string }>;
 };
 
 export type CertInput = { hostname: string; clientStatus: string };
 
-export type HealthInput = {
+/** What one `GET` of an app's health path gave */
+export type ProbeInput = {
   ok: boolean;
   status: number | null;
   ms: number;
   error?: string;
 };
 
-export type FlyAppReading = {
+/** A nightly `GET` as it is kept: what it gave and when */
+export type ProbeRecord = ProbeInput & { at: string };
+
+/**
+ * An app's health: `ok` false when Fly's checks say it is down (`reason`) or
+ * its last nightly request failed (`probe`). `status` and `ms` are the
+ * probe's, for a desk that reads no more than those.
+ */
+export type HealthInput = {
+  ok: boolean;
+  status: number | null;
+  ms: number | null;
+  /** Why Fly says it is down; null when it doesn't */
+  reason: string | null;
+  /** Every machine is suspended or stopped */
+  asleep: boolean;
+  /** The last nightly request; null when none was made yet */
+  probe: ProbeRecord | null;
+};
+
+/** What Fly reports of an app; its health is worked out from it afterwards */
+export type FlyAppRead = {
   name: string;
   machines: Reading<MachineInput[]>;
   certs: Reading<CertInput[]>;
-  health: HealthInput;
 };
+
+export type FlyAppReading = FlyAppRead & { health: HealthInput };
 
 export type SwitchRecord = {
   app: string;
@@ -290,7 +315,20 @@ const appState = (
   health: {
     ok: reading.health.ok,
     status: reading.health.status,
-    ms: reading.health.ms
+    ms: reading.health.ms,
+    reason:
+      reading.health.reason === null
+        ? null
+        : plainText(reading.health.reason, 200),
+    asleep: reading.health.asleep,
+    probe: reading.health.probe
+      ? {
+          ok: reading.health.probe.ok,
+          status: reading.health.probe.status,
+          ms: reading.health.probe.ms,
+          at: plainText(reading.health.probe.at, 40)
+        }
+      : null
   }
 });
 
@@ -483,6 +521,152 @@ export const visitorsSignal = (read: VisitorsRead, days: string[]) => {
     today: read.today,
     days: days.map((date) => ({ date, visitors: per.get(date) ?? 0 }))
   };
+};
+
+// --- health from Fly's checks and the nightly request ---
+
+/** Minutes past Stockholm midnight from which the nightly request is due: after the 03:30 showcase reset, when the showcases are awake */
+export const PROBE_FROM_MINUTES = 3 * 60 + 40;
+
+/** Minutes past midnight in Stockholm at this instant */
+export const stockholmMinutes = (ms: number): number => {
+  const wall = new Date(ms + offsetAt(ms));
+  return wall.getUTCHours() * 60 + wall.getUTCMinutes();
+};
+
+const ProbeRecordSchema = z.object({
+  ok: z.boolean(),
+  status: z.number().nullable(),
+  ms: z.number(),
+  at: z.string(),
+  error: z.string().optional()
+});
+
+/** `platform-health.json` in the queue home, as the last tick left it */
+export const PlatformHealthSchema = z.object({
+  /** The Stockholm day whose nightly request went out; null before the first */
+  day: z.string().nullable(),
+  /** The last request per app */
+  probes: z.record(z.string(), ProbeRecordSchema),
+  /** Per app, the machines seen `replacing` and when each was first seen so */
+  replacing: z.record(z.string(), z.record(z.string(), z.string()))
+});
+
+export type PlatformHealth = z.infer<typeof PlatformHealthSchema>;
+
+export const emptyHealth = (): PlatformHealth => ({
+  day: null,
+  probes: {},
+  replacing: {}
+});
+
+/** Machine states that hold no running app: one that scaled to zero */
+const ASLEEP = new Set(['suspended', 'stopped']);
+
+/**
+ * An app's health as Fly reports it, without a request to the app: down when a
+ * started machine fails a check (`critical`; Fly's grace period covers a boot),
+ * when a machine `failed`, or when one reads `replacing` on two ticks in a row.
+ * `since` holds the machines seen replacing before, and `replacing` what the
+ * next tick gets. Unread machines tell nothing, so they are no reason.
+ */
+export const flyHealth = (
+  machines: Reading<MachineInput[]>,
+  since: Record<string, string>,
+  at: string
+): {
+  reason: string | null;
+  asleep: boolean;
+  replacing: Record<string, string>;
+} => {
+  if (!machines.ok) return { reason: null, asleep: false, replacing: {} };
+  const replacing: Record<string, string> = {};
+  const reasons: string[] = [];
+  for (const m of machines.value) {
+    if (m.state === 'failed') reasons.push(`Machine ${m.id} failed`);
+    if (m.state === 'replacing') {
+      const first = since[m.id] ?? at;
+      replacing[m.id] = first;
+      if (first !== at) {
+        reasons.push(`Machine ${m.id} has been replacing since ${first}`);
+      }
+    }
+    if (m.state === 'started') {
+      for (const check of m.checks ?? []) {
+        if (check.status === 'critical') {
+          reasons.push(`Machine ${m.id} fails its check ${check.name}`);
+        }
+      }
+    }
+  }
+  return {
+    reason: reasons.length > 0 ? reasons.join('; ') : null,
+    asleep:
+      machines.value.length > 0 &&
+      machines.value.every((m) => ASLEEP.has(m.state)),
+    replacing
+  };
+};
+
+/**
+ * The apps to send a `GET` this tick: every one on the first tick from 03:40
+ * Stockholm time of a day the state doesn't name yet, else those whose last
+ * request failed (already down, so waking them costs nothing). `all` says
+ * whether the nightly round is due.
+ */
+export const probeTargets = (
+  names: string[],
+  state: PlatformHealth,
+  nowMs: number
+): { all: boolean; apps: string[] } => {
+  const all =
+    state.day !== stockholmDay(nowMs) &&
+    stockholmMinutes(nowMs) >= PROBE_FROM_MINUTES;
+  return {
+    all,
+    apps: names.filter((name) => all || state.probes[name]?.ok === false)
+  };
+};
+
+/**
+ * Each app with its health, and the state the next tick reads. `probes` are
+ * this tick's requests; an app not asked keeps its last one. A failed request
+ * makes the app down until one passes, its status as the evidence. `round`
+ * says whether the nightly round went out this tick.
+ */
+export const withHealth = (
+  apps: FlyAppRead[],
+  state: PlatformHealth,
+  probes: Record<string, ProbeRecord>,
+  round: boolean,
+  nowMs: number
+): { apps: FlyAppReading[]; next: PlatformHealth } => {
+  const at = new Date(nowMs).toISOString();
+  const next: PlatformHealth = {
+    day: round ? stockholmDay(nowMs) : state.day,
+    probes: {},
+    replacing: {}
+  };
+  const read = apps.map((app): FlyAppReading => {
+    const fly = flyHealth(app.machines, state.replacing[app.name] ?? {}, at);
+    const probe = probes[app.name] ?? state.probes[app.name] ?? null;
+    if (probe) next.probes[app.name] = probe;
+    if (Object.keys(fly.replacing).length > 0) {
+      next.replacing[app.name] = fly.replacing;
+    }
+    return {
+      ...app,
+      health: {
+        ok: fly.reason === null && (probe?.ok ?? true),
+        status: probe?.status ?? null,
+        ms: probe?.ms ?? null,
+        reason: fly.reason,
+        asleep: fly.asleep,
+        probe
+      }
+    };
+  });
+  return { apps: read, next };
 };
 
 // --- the deploy read and behind main ---

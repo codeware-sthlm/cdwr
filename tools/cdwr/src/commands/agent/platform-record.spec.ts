@@ -3,11 +3,16 @@ import { memoryPrefs } from '../../cli/prefs';
 import { runCommand } from '../../cli/run';
 import { fakeUi } from '../../testing/fake-ui';
 
-import { failed, ok } from './platform.logic';
+import { emptyHealth, failed, ok, stockholmDay } from './platform.logic';
 
 vi.mock('../../cli/preflight', () => ({ preflight: vi.fn() }));
 
 const collect = vi.hoisted(() => ({
+  probeApps: vi.fn(),
+  productionApps: (names: string[]) =>
+    names.filter((name) => name.startsWith('cdwr-')),
+  readPlatformHealth: vi.fn(),
+  writePlatformHealth: vi.fn(),
   readDatabase: vi.fn(),
   readShowcase: vi.fn(),
   readMail: vi.fn(),
@@ -75,17 +80,38 @@ const lastPeak = {
 
 const withHome = { ...env, AGENT_QUEUE_HOME: '/queue' };
 const DOWN_KEY = '_shared:down:cdwr-cms';
-const DOWN_TEXT = 'Platform: cdwr-cms is down · Health check answered 502';
+const DOWN_TEXT =
+  'Platform: cdwr-cms is down · Machine m fails its check servicecheck-00-http-3000';
 
+// What Fly reports of an app: a started machine whose check is critical
 const downApp = (...names: string[]) =>
   ok(
     (names.length > 0 ? names : ['cdwr-cms']).map((name) => ({
       name,
-      machines: ok([{ id: 'm', state: 'started', region: 'arn' }]),
-      certs: ok([]),
-      health: { ok: false, status: 502, ms: 5 }
+      machines: ok([
+        {
+          id: 'm',
+          state: 'started',
+          region: 'arn',
+          checks: [{ name: 'servicecheck-00-http-3000', status: 'critical' }]
+        }
+      ]),
+      certs: ok([])
     }))
   );
+
+// A state in which today's nightly round already went out and no request failed
+const doneToday = () => ({
+  ...emptyHealth(),
+  day: stockholmDay(Date.now())
+});
+
+const failedProbe = {
+  ok: false,
+  status: 502,
+  ms: 30,
+  at: '2026-12-01T03:45:00.000Z'
+};
 
 const deployed = ok({
   runId: 7,
@@ -134,6 +160,9 @@ describe('agent platform-record', () => {
     collect.readSweep.mockReset().mockReturnValue(null);
     collect.readDbPeak.mockReset().mockReturnValue(lastPeak);
     collect.writeDbPeak.mockReset();
+    collect.probeApps.mockReset().mockResolvedValue({});
+    collect.readPlatformHealth.mockReset().mockReturnValue(doneToday());
+    collect.writePlatformHealth.mockReset();
     collect.readPlatformAlerts.mockReset().mockReturnValue({});
     collect.writePlatformAlerts.mockReset();
     collect.sendNotice.mockReset().mockResolvedValue(true);
@@ -192,7 +221,111 @@ describe('agent platform-record', () => {
     collect.readFlyNames.mockResolvedValue(names);
     await record(['--dry-run'], env);
     expect(collect.readFlyNames).toHaveBeenCalledTimes(1);
-    expect(collect.readFly).toHaveBeenCalledWith('/ws/codeware', names);
+    expect(collect.readFly).toHaveBeenCalledWith(names);
+  });
+
+  describe('the nightly request', () => {
+    const cms = (machines = [{ id: 'm', state: 'started', region: 'arn' }]) =>
+      ok([{ name: 'cdwr-cms', machines: ok(machines), certs: ok([]) }]);
+
+    const sharedApps = () => {
+      const rows = JSON.parse(String(sent()[0]?.[1]?.body)) as {
+        key: string;
+        apps: {
+          app: string;
+          health: {
+            ok: boolean;
+            status: number | null;
+            probe: { ok: boolean; status: number | null } | null;
+          };
+        }[];
+      }[];
+      return rows.find((r) => r.key === '_shared')?.apps ?? [];
+    };
+
+    beforeEach(() => {
+      collect.readFlyNames.mockResolvedValue(ok(['cdwr-cms']));
+      collect.readFly.mockResolvedValue(cms());
+    });
+
+    it('sends no request when none is due', async () => {
+      await record(['--yes', '--json'], withHome);
+      expect(collect.probeApps).toHaveBeenCalledWith('/ws/codeware', []);
+    });
+
+    it('sends no request without a queue home, where no state is kept', async () => {
+      collect.readPlatformHealth.mockReturnValue(null);
+      await record(['--yes', '--json'], env);
+      expect(collect.probeApps).toHaveBeenCalledWith('/ws/codeware', []);
+      expect(collect.writePlatformHealth).not.toHaveBeenCalled();
+    });
+
+    it('asks the app whose last request failed, and records it down when it fails again', async () => {
+      collect.readPlatformHealth.mockReturnValue({
+        ...doneToday(),
+        probes: { 'cdwr-cms': failedProbe }
+      });
+      collect.probeApps.mockResolvedValue({
+        'cdwr-cms': { ...failedProbe, at: '2026-12-01T04:00:00.000Z' }
+      });
+      const { exit } = await record(['--yes', '--json'], withHome);
+      expect(exit).toBe(EXIT.ok);
+      expect(collect.probeApps).toHaveBeenCalledWith('/ws/codeware', [
+        'cdwr-cms'
+      ]);
+      expect(sharedApps()[0]?.health).toMatchObject({
+        ok: false,
+        status: 502,
+        probe: { ok: false, status: 502 }
+      });
+    });
+
+    it('sends the down notice for an app whose request failed, on its second tick', async () => {
+      collect.readPlatformHealth.mockReturnValue({
+        ...doneToday(),
+        probes: { 'cdwr-cms': failedProbe }
+      });
+      collect.probeApps.mockResolvedValue({
+        'cdwr-cms': { ...failedProbe, at: '2026-12-01T04:00:00.000Z' }
+      });
+      collect.readPlatformAlerts.mockReturnValue({
+        [DOWN_KEY]: { at: '2026-01-01', sent: false }
+      });
+      await record(['--yes', '--json'], withHome);
+      expect(collect.sendNotice).toHaveBeenCalledTimes(1);
+      expect(collect.sendNotice).toHaveBeenCalledWith(
+        withHome,
+        expect.stringContaining('Platform: cdwr-cms is down')
+      );
+    });
+
+    it('keeps the state once the rows are sent', async () => {
+      collect.probeApps.mockResolvedValue({});
+      await record(['--yes', '--json'], withHome);
+      expect(collect.writePlatformHealth).toHaveBeenCalledTimes(1);
+      expect(collect.writePlatformHealth).toHaveBeenCalledWith(
+        withHome,
+        expect.objectContaining({ day: doneToday().day })
+      );
+    });
+
+    it('keeps no state on a dry run', async () => {
+      await record(['--dry-run'], withHome);
+      expect(collect.writePlatformHealth).not.toHaveBeenCalled();
+    });
+
+    it('keeps no state when the upsert fails', async () => {
+      answer(() => new Response('no', { status: 500 }));
+      const { exit } = await record(['--yes', '--json'], withHome);
+      expect(exit).not.toBe(EXIT.ok);
+      expect(collect.writePlatformHealth).not.toHaveBeenCalled();
+    });
+
+    it('keeps no state when the apps were not read', async () => {
+      collect.readFly.mockResolvedValue(failed('fly offline'));
+      await record(['--yes', '--json'], withHome);
+      expect(collect.writePlatformHealth).not.toHaveBeenCalled();
+    });
   });
 
   it('records the connections against the usable limit, and keeps the peak once sent', async () => {
@@ -579,8 +712,7 @@ describe('agent platform-record', () => {
               config: { env: { GIT_SHA: stale } }
             }
           ]),
-          certs: ok([]),
-          health: { ok: true, status: 200, ms: 1 }
+          certs: ok([])
         }
       ])
     );

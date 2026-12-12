@@ -25,10 +25,13 @@ import {
   DbPeakSchema,
   type DbRecord,
   type DeployRead,
-  type FlyAppReading,
-  type HealthInput,
+  type FlyAppRead,
   type MachineRelease,
   type MailRead,
+  type PlatformHealth,
+  PlatformHealthSchema,
+  type ProbeInput,
+  type ProbeRecord,
   type Reading,
   type ReleaseRead,
   type ReleasesRead,
@@ -47,6 +50,7 @@ import {
   dayStart,
   daysBefore,
   deployConclusion,
+  emptyHealth,
   failed,
   healthChecksOf,
   healthPath,
@@ -180,7 +184,7 @@ export function readTomls(root: string): Record<string, string> {
 export async function readHealth(
   app: string,
   path: string
-): Promise<HealthInput> {
+): Promise<ProbeInput> {
   const started = Date.now();
   try {
     const response = await fetch(`https://${app}.fly.dev${path}`, {
@@ -211,19 +215,24 @@ export async function readFlyNames(): Promise<Reading<string[]>> {
   }
 }
 
-/** Machines, certificates and health of every production `cdwr-*` app among the names read */
-export async function readFly(
-  root: string,
-  allNames: Reading<string[]>
-): Promise<Reading<FlyAppReading[]>> {
-  if (!allNames.ok) return failed(allNames.reason);
-  const names = allNames.value.filter(
+/** The production `cdwr-*` apps among all the names on Fly */
+export const productionApps = (names: string[]): string[] =>
+  names.filter(
     (name) => name.startsWith('cdwr-') && belongsTo(name, 'production')
   );
-  const checks = healthChecksOf(readTomls(root));
-  const apps: FlyAppReading[] = [];
-  for (const name of names) {
-    const [machines, certs, health] = await Promise.all([
+
+/**
+ * Machines (with the result of Fly's checks on each) and certificates of every
+ * production `cdwr-*` app among the names read. No request goes to an app, so
+ * a suspended one stays asleep.
+ */
+export async function readFly(
+  allNames: Reading<string[]>
+): Promise<Reading<FlyAppRead[]>> {
+  if (!allNames.ok) return failed(allNames.reason);
+  const apps: FlyAppRead[] = [];
+  for (const name of productionApps(allNames.value)) {
+    const [machines, certs] = await Promise.all([
       fly()
         .status({ app: name })
         .then((status) =>
@@ -240,12 +249,29 @@ export async function readFly(
             }))
           )
         )
-        .catch(failed),
-      readHealth(name, healthPath(name, checks))
+        .catch(failed)
     ]);
-    apps.push({ name, machines, certs, health });
+    apps.push({ name, machines, certs });
   }
   return ok(apps);
+}
+
+/** The nightly `GET` of each app's health path, in parallel, each stamped with its time */
+export async function probeApps(
+  root: string,
+  apps: string[]
+): Promise<Record<string, ProbeRecord>> {
+  if (apps.length === 0) return {};
+  const checks = healthChecksOf(readTomls(root));
+  return Object.fromEntries(
+    await Promise.all(
+      apps.map(async (name): Promise<[string, ProbeRecord]> => {
+        const at = new Date().toISOString();
+        const probe = await readHealth(name, healthPath(name, checks));
+        return [name, { ...probe, at }];
+      })
+    )
+  );
 }
 
 // --- sentry ---
@@ -800,6 +826,42 @@ export function writeDbPeak(env: NodeJS.ProcessEnv, peak: DbPeak): void {
   // A rename, so a tick killed mid-write leaves the old file whole
   const file = join(home, DB_PEAK_FILE);
   writeFileSync(`${file}.partial`, `${JSON.stringify(peak)}\n`);
+  renameSync(`${file}.partial`, file);
+}
+
+// --- the nightly request and the machines seen replacing ---
+
+const HEALTH_FILE = 'platform-health.json';
+
+/**
+ * What the last tick left of the apps' health under AGENT_QUEUE_HOME. Null
+ * when the home is unset: then no request goes out. A missing or unreadable
+ * file starts afresh.
+ */
+export function readPlatformHealth(
+  env: NodeJS.ProcessEnv
+): PlatformHealth | null {
+  const home = env['AGENT_QUEUE_HOME'];
+  if (!home) return null;
+  try {
+    const parsed = PlatformHealthSchema.safeParse(
+      JSON.parse(readFileSync(join(home, HEALTH_FILE), 'utf8'))
+    );
+    return parsed.success ? parsed.data : emptyHealth();
+  } catch {
+    return emptyHealth();
+  }
+}
+
+/** Keeps the apps' health for the next tick; a no-op without a queue home */
+export function writePlatformHealth(
+  env: NodeJS.ProcessEnv,
+  state: PlatformHealth
+): void {
+  const home = env['AGENT_QUEUE_HOME'];
+  if (!home) return;
+  const file = join(home, HEALTH_FILE);
+  writeFileSync(`${file}.partial`, `${JSON.stringify(state)}\n`);
   renameSync(`${file}.partial`, file);
 }
 

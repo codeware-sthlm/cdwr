@@ -9,8 +9,8 @@ import {
   sentryResult
 } from './deploy-health.logic';
 import {
-  type HealthInput,
   type MachineInput,
+  type ProbeInput,
   failed,
   ok
 } from './platform.logic';
@@ -24,9 +24,9 @@ const machine = (sha?: string): MachineInput => ({
   config: sha ? { env: { GIT_SHA: sha } } : {}
 });
 
-const up: HealthInput = { ok: true, status: 200, ms: 5 };
-const down: HealthInput = { ok: false, status: 503, ms: 5 };
-const dead: HealthInput = { ok: false, status: null, ms: 5, error: 'timeout' };
+const up: ProbeInput = { ok: true, status: 200, ms: 5 };
+const down: ProbeInput = { ok: false, status: 503, ms: 5 };
+const dead: ProbeInput = { ok: false, status: null, ms: 5, error: 'timeout' };
 
 describe('runsSha', () => {
   it.each([
@@ -102,14 +102,14 @@ describe('probeTwice', () => {
     { name: 'b', path: '/b' }
   ];
 
-  const run = async (answers: Record<string, HealthInput[]>) => {
+  const run = async (answers: Record<string, ProbeInput[]>) => {
     const sleeps: number[] = [];
     const calls: string[] = [];
     const result = await probeTwice(
       apps,
       async (app) => {
         calls.push(app);
-        return (answers[app] as HealthInput[]).shift() as HealthInput;
+        return (answers[app] as ProbeInput[]).shift() as ProbeInput;
       },
       async (ms) => {
         sleeps.push(ms);
@@ -168,7 +168,7 @@ describe('probeTwice', () => {
 describe('healthResult', () => {
   const on = { ok: true as const, apps: ['a', 'b'] };
   const probed = (
-    ...rows: [string, HealthInput, HealthInput | null][]
+    ...rows: [string, ProbeInput, ProbeInput | null][]
   ): Probed[] =>
     rows.map(([app, first, second]) => ({ app, path: '/', first, second }));
 
@@ -223,7 +223,7 @@ describe('healthResult', () => {
   });
 
   it('fails an app that answered 2xx but not 200 twice', () => {
-    const noContent: HealthInput = { ok: true, status: 204, ms: 5 };
+    const noContent: ProbeInput = { ok: true, status: 204, ms: 5 };
     const result = healthResult(
       SHA,
       on,

@@ -240,7 +240,14 @@ describe('rowsNow', () => {
           kind: 'cms',
           machines: null,
           certs: null,
-          health: { ok: false, status: 502, ms: 5 },
+          health: {
+            ok: false,
+            status: 502,
+            ms: 5,
+            reason: null,
+            asleep: false,
+            probe: null
+          },
           latest: null,
           behind: null,
           gated: null
@@ -270,7 +277,17 @@ describe('rowsNow', () => {
             ...base,
             key: 'quiet',
             apps: [
-              { ...base.apps[0], health: { ok: true, status: 200, ms: 5 } }
+              {
+                ...base.apps[0],
+                health: {
+                  ok: true,
+                  status: 200,
+                  ms: 5,
+                  reason: null,
+                  asleep: false,
+                  probe: null
+                }
+              }
             ]
           }
         ],

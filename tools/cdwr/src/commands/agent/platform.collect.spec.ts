@@ -1,15 +1,35 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
   notifyEnv,
+  probeApps,
   readDeploy,
+  readFly,
+  readPlatformHealth,
   readSentry,
   readSweep,
-  sendNotice
+  sendNotice,
+  writePlatformHealth
 } from './platform.collect';
-import { SHARED_KEY } from './platform.logic';
+import { SHARED_KEY, emptyHealth, failed, ok } from './platform.logic';
+
+const flyMock = vi.hoisted(() => ({
+  status: vi.fn(),
+  certs: { list: vi.fn() }
+}));
+
+vi.mock('../../services/fly', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/fly')>()),
+  fly: () => flyMock
+}));
 
 const env = { PLATFORM_SENTRY_AUTH_TOKEN: 'tok', PLATFORM_SENTRY_ORG: 'cdwr' };
 
@@ -258,6 +278,191 @@ describe('sendNotice', () => {
     expect(
       notifyEnv({ PATH: '/bin', FLY_API_TOKEN: 't', AGENT_QUEUE_HOME: '/q' })
     ).toEqual({ PATH: '/bin', AGENT_QUEUE_HOME: '/q' });
+  });
+});
+
+describe('readFly', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    flyMock.status.mockReset().mockResolvedValue({
+      machines: [
+        {
+          id: 'm1',
+          state: 'started',
+          region: 'arn',
+          checks: [{ name: 'servicecheck-00-http-3000', status: 'passing' }]
+        }
+      ]
+    });
+    flyMock.certs.list
+      .mockReset()
+      .mockResolvedValue([
+        { hostname: 'acme.example', clientStatus: 'Ready', extra: 'dropped' }
+      ]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads the machines and certificates of the production apps and sends no request to any app', async () => {
+    const read = await readFly(
+      ok(['cdwr-cms', 'cdwr-cms-pr-12', 'other-app', 'cdwr-headless-acme'])
+    );
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(read.value.map((a) => a.name)).toEqual([
+      'cdwr-cms',
+      'cdwr-headless-acme'
+    ]);
+    expect(read.value[0]).toEqual({
+      name: 'cdwr-cms',
+      machines: {
+        ok: true,
+        value: [
+          {
+            id: 'm1',
+            state: 'started',
+            region: 'arn',
+            checks: [{ name: 'servicecheck-00-http-3000', status: 'passing' }]
+          }
+        ]
+      },
+      certs: {
+        ok: true,
+        value: [{ hostname: 'acme.example', clientStatus: 'Ready' }]
+      }
+    });
+    expect(read.value[0]).not.toHaveProperty('health');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails when the names were not read, and a missing app reads as a failed machine reading', async () => {
+    expect(await readFly(failed('fly down'))).toEqual({
+      ok: false,
+      reason: 'fly down'
+    });
+    flyMock.status.mockResolvedValue(null);
+    const read = await readFly(ok(['cdwr-cms']));
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(read.value[0]?.machines).toEqual({
+      ok: false,
+      reason: 'cdwr-cms was not found'
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('probeApps', () => {
+  const fetchMock = vi.fn();
+  const root = () => mkdtempSync(join(tmpdir(), 'probe-'));
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 200 })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('makes no request for no apps', async () => {
+    expect(await probeApps(root(), [])).toEqual({});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends one GET to each app on its fly.dev host and stamps the time', async () => {
+    const dir = root();
+    mkdirSync(join(dir, 'apps', 'cms'), { recursive: true });
+    writeFileSync(
+      join(dir, 'apps', 'cms', 'fly.toml'),
+      [
+        'app = "cdwr-cms"',
+        '[http_service]',
+        '[[http_service.checks]]',
+        'method = "GET"',
+        'path = "/healthz"'
+      ].join('\n')
+    );
+    const before = Date.now();
+    const probes = await probeApps(dir, ['cdwr-cms-acme', 'cdwr-umami']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const urls = fetchMock.mock.calls.map((c) => String(c[0])).sort();
+    expect(urls).toEqual([
+      'https://cdwr-cms-acme.fly.dev/healthz',
+      'https://cdwr-umami.fly.dev/api/health'
+    ]);
+    expect(Object.keys(probes).sort()).toEqual(['cdwr-cms-acme', 'cdwr-umami']);
+    for (const probe of Object.values(probes)) {
+      expect(probe).toMatchObject({ ok: true, status: 200 });
+      expect(Date.parse(probe.at)).toBeGreaterThanOrEqual(before);
+    }
+  });
+
+  it('records a failed request as a result, with its error', async () => {
+    fetchMock.mockRejectedValue(new Error('connect refused'));
+    const probes = await probeApps(root(), ['cdwr-cms']);
+    expect(probes['cdwr-cms']).toMatchObject({
+      ok: false,
+      status: null,
+      error: 'connect refused'
+    });
+  });
+});
+
+describe('the platform health file', () => {
+  const home = () => mkdtempSync(join(tmpdir(), 'health-'));
+  const state = {
+    day: '2026-12-01',
+    probes: {
+      'cdwr-cms': {
+        ok: false,
+        status: 502,
+        ms: 30,
+        at: '2026-12-01T02:45:00.000Z'
+      }
+    },
+    replacing: { 'cdwr-cms': { m1: '2026-12-01T02:45:00.000Z' } }
+  };
+
+  it('is null without a queue home', () => {
+    expect(readPlatformHealth({})).toBeNull();
+  });
+
+  it('starts afresh for a missing or malformed file', () => {
+    const dir = home();
+    expect(readPlatformHealth({ AGENT_QUEUE_HOME: dir })).toEqual(
+      emptyHealth()
+    );
+    writeFileSync(join(dir, 'platform-health.json'), '{"day": "secret');
+    expect(readPlatformHealth({ AGENT_QUEUE_HOME: dir })).toEqual(
+      emptyHealth()
+    );
+    writeFileSync(
+      join(dir, 'platform-health.json'),
+      JSON.stringify({ day: 1 })
+    );
+    expect(readPlatformHealth({ AGENT_QUEUE_HOME: dir })).toEqual(
+      emptyHealth()
+    );
+  });
+
+  it('reads back what it wrote, leaving no partial file', () => {
+    const dir = home();
+    writePlatformHealth({ AGENT_QUEUE_HOME: dir }, state);
+    expect(readPlatformHealth({ AGENT_QUEUE_HOME: dir })).toEqual(state);
+    expect(() =>
+      readFileSync(join(dir, 'platform-health.json.partial'))
+    ).toThrow();
+  });
+
+  it('writes nothing without a queue home', () => {
+    expect(() => writePlatformHealth({}, state)).not.toThrow();
   });
 });
 

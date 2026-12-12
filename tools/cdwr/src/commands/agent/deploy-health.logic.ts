@@ -1,6 +1,6 @@
 import {
-  type HealthInput,
   type MachineInput,
+  type ProbeInput,
   type Reading
 } from './platform.logic';
 
@@ -60,19 +60,19 @@ export const appsOnSha = (
 };
 
 /** Only a 200 is healthy, as in the platform's down rule: `ok` is any 2xx */
-export const healthy = (h: HealthInput): boolean => h.ok && h.status === 200;
+export const healthy = (h: ProbeInput): boolean => h.ok && h.status === 200;
 
 export type Probed = {
   app: string;
   path: string;
-  first: HealthInput;
-  second: HealthInput | null;
+  first: ProbeInput;
+  second: ProbeInput | null;
 };
 
 /** Probes every app; the ones that failed get one more probe after the gap */
 export async function probeTwice(
   apps: { name: string; path: string }[],
-  probe: (app: string, path: string) => Promise<HealthInput>,
+  probe: (app: string, path: string) => Promise<ProbeInput>,
   sleep: (ms: number) => Promise<void>,
   gapMs = PROBE_GAP_MS
 ): Promise<Probed[]> {
@@ -80,7 +80,7 @@ export async function probeTwice(
   const results: Probed[] = apps.map((a, i) => ({
     app: a.name,
     path: a.path,
-    first: firsts[i] as HealthInput,
+    first: firsts[i] as ProbeInput,
     second: null
   }));
   const again = results.filter((r) => !healthy(r.first));
