@@ -132,9 +132,10 @@ export type AssertEveryBlockClassified<
  */
 export type MediaRef = { lookupFilename: string };
 /**
- * A tour's hero image, against the platform's shared stock library rather
- * than this tenant's own media. Same shape as `MediaRef` — a different name
- * so the two collections are never confused at a call site.
+ * A tour's hero image: this definition's own `media` when it lists the file,
+ * else the platform's shared stock library, which only dev and preview fill.
+ * Same shape as `MediaRef` — a different name so the fallback is never
+ * forgotten at a call site.
  */
 export type StockMediaRef = { lookupFilename: string };
 export type TagRef = { lookupSlug: string };

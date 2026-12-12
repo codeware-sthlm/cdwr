@@ -683,6 +683,55 @@ describe('applySiteDefinition', () => {
     });
   });
 
+  describe('tour hero image', () => {
+    const withTour = (overrides: Record<string, unknown> = {}) =>
+      definitionWith({
+        tours: [
+          {
+            title: 'Coast',
+            slug: 'coast',
+            heroImage: { lookupFilename: 'stock-hut-1.jpg' },
+            content: ''
+          }
+        ],
+        ...overrides
+      });
+
+    it("takes the definition's own media before the stock library", async () => {
+      mocks.ensureMedia.mockResolvedValue(6);
+      world.found['stock-media'] = [{ id: 7 }];
+
+      const report = await apply(
+        withTour({ media: [{ filename: 'stock-hut-1.jpg', alt: 'A hut' }] })
+      );
+
+      expect(report.unresolved).toEqual([]);
+      expect(dataOf(mocks.ensureTour)).toMatchObject({
+        heroImage: { relationTo: 'media', value: 6 }
+      });
+    });
+
+    it('falls back to the stock library', async () => {
+      world.found['stock-media'] = [{ id: 7 }];
+
+      const report = await apply(withTour());
+
+      expect(report.unresolved).toEqual([]);
+      expect(dataOf(mocks.ensureTour)).toMatchObject({
+        heroImage: { relationTo: 'stock-media', value: 7 }
+      });
+    });
+
+    it('reports a file found in neither as unresolved', async () => {
+      const report = await apply(withTour());
+
+      expect(report.unresolved).toEqual([
+        { blockType: 'tour', field: 'heroImage', lookup: 'stock-hut-1.jpg' }
+      ]);
+      expect(mocks.ensureTour).not.toHaveBeenCalled();
+    });
+  });
+
   describe('fresh reuse', () => {
     it('reports only recreated documents found existing as kept', async () => {
       mocks.ensureTag.mockResolvedValue(5);

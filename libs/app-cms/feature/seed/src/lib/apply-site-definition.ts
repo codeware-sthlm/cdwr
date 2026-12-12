@@ -826,16 +826,27 @@ export async function applySiteDefinition(
 
     // After places, whose ids its itinerary points at
     for (const tour of definition.tours ?? []) {
-      const { docs: stockDocs } = await payload.find({
-        collection: 'stock-media',
-        where: { filename: { equals: tour.heroImage.lookupFilename } },
-        depth: 0,
-        limit: 1,
-        req: { transactionID }
-      });
-      const heroImageId = stockDocs[0]?.id;
+      // The definition's own media first, so a site that lists its photos
+      // never depends on the stock library, which only dev and preview fill
+      const ownId = media.get(tour.heroImage.lookupFilename);
+      const heroImage =
+        ownId !== undefined
+          ? { relationTo: 'media' as const, value: ownId }
+          : await payload
+              .find({
+                collection: 'stock-media',
+                where: { filename: { equals: tour.heroImage.lookupFilename } },
+                depth: 0,
+                limit: 1,
+                req: { transactionID }
+              })
+              .then(({ docs }) =>
+                docs[0]
+                  ? { relationTo: 'stock-media' as const, value: docs[0].id }
+                  : undefined
+              );
 
-      if (heroImageId === undefined) {
+      if (heroImage === undefined) {
         unresolved.push({
           blockType: 'tour',
           field: 'heroImage',
@@ -874,10 +885,7 @@ export async function applySiteDefinition(
               bookingDeadline: tour.bookingDeadline,
               currency: tour.currency,
               departureDate: tour.departureDate,
-              heroImage: {
-                relationTo: 'stock-media' as const,
-                value: heroImageId
-              },
+              heroImage,
               intent: tour.intent,
               itinerary,
               // A registration of interest gathers people before a date is
