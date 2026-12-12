@@ -1,13 +1,8 @@
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
-import {
-  type BundledStockMediaFile,
-  type MediaDefinition,
-  type SiteDefinition,
-  platform
-} from '@codeware/shared/util/seed';
+import type { SiteDefinition } from '@codeware/shared/util/seed';
 
 import { blogPosts } from './blog-posts';
-import { pageLink, privacyFacts } from './showcase-helpers';
+import { pageLink, privacyFacts, stockPhoto } from './showcase-helpers';
 
 /**
  * `blog.cdwr.io`: a walker's blog, where the posts are the site. In English,
@@ -37,15 +32,6 @@ import { pageLink, privacyFacts } from './showcase-helpers';
 const APP_NAME = 'The Long Way';
 // A mailbox someone reads: the walker is fictional, the visitors are not
 const EMAIL = 'showcase@cdwr.io';
-
-/** A stock photo as this site's media, with the platform's alt text for it */
-const stockPhoto = (filename: BundledStockMediaFile): MediaDefinition => {
-  const stock = platform.stockMedia.find((item) => item.filename === filename);
-  if (!stock) {
-    throw new Error(`The platform has no stock photo '${filename}'`);
-  }
-  return { filename, alt: stock.alt, external: true };
-};
 
 const privacy = renderLegalTemplate('privacy', 'en', {
   ...privacyFacts,

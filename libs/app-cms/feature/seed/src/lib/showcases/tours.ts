@@ -1,6 +1,11 @@
-import type { SiteDefinition, TourDefinition } from '../site-definition';
+import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
+import type {
+  BundledStockMediaFile,
+  SiteDefinition,
+  TourDefinition
+} from '@codeware/shared/util/seed';
 
-import { toursPrivacyMarkdown, toursPrivacyMarkdownSv } from './tours-legal';
+import { privacyFacts, stockPhoto } from './showcase-helpers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -124,6 +129,24 @@ type ToursCopy = {
 
 /** The company's name is not translated */
 const BRAND = 'Ripa & Paddel';
+
+/** The details the privacy page is rendered with, in either locale */
+const privacyVars = {
+  ...privacyFacts,
+  published: true,
+  forms: true,
+  tenantName: BRAND,
+  contactEmail: 'showcase@cdwr.io',
+  tourSignups: true,
+  analytics: true,
+  // One theme, so no switcher and no theme cookie to declare
+  themeSwitch: false,
+  // Visitors are invited to log in as the demo user
+  memberSignIn: true
+};
+
+const privacyMarkdown = (locale: Locale) =>
+  renderLegalTemplate('privacy', locale, privacyVars).markdown;
 
 const copy = {
   en: {
@@ -473,7 +496,7 @@ const copy = {
           '## Say hello\nQuestions about a tour, the gear or the fitness you need? Write to us and we will answer within two working days.\n\n**Ripa & Paddel**\nTallbacksstigen 9\n111 11 Stockholm\n\nPhone: 070-174 06 05\nEmail: showcase@cdwr.io\n',
         intro: '## Send us a message'
       },
-      privacy: { name: 'Privacy', markdown: toursPrivacyMarkdown }
+      privacy: { name: 'Privacy', markdown: privacyMarkdown('en') }
     },
 
     posts: [
@@ -844,7 +867,7 @@ const copy = {
           '## Säg hej\nHar du frågor om en resa, utrustningen eller vilken kondition som krävs? Skriv till oss så svarar vi inom två arbetsdagar.\n\n**Ripa & Paddel**\nTallbacksstigen 9\n111 11 Stockholm\n\nTelefon: 070-174 06 05\nE-post: showcase@cdwr.io\n',
         intro: '## Skicka ett meddelande till oss'
       },
-      privacy: { name: 'Integritet', markdown: toursPrivacyMarkdownSv }
+      privacy: { name: 'Integritet', markdown: privacyMarkdown('sv') }
     },
 
     posts: [
@@ -902,7 +925,7 @@ type TourStructure = {
   price: number;
   /** Weeks ahead of today it departs; `null` for the tour that takes no bookings */
   weeks: number | null;
-  heroImage: string;
+  heroImage: BundledStockMediaFile;
   intent: 'booking' | 'interest';
   /** The place each day stays at, or `null` where it moves on; one per day */
   stops: Array<PlaceKey | null>;
@@ -1049,6 +1072,13 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
         ]
       }
     ],
+
+    // The tours' hero images as the site's own media, with the platform's alt
+    // text, so production needs no stock library. Not copy: the same in both
+    // locales. Once each, since two tours may share a photo
+    media: [...new Set(tourStructure.map(({ heroImage }) => heroImage))].map(
+      stockPhoto
+    ),
 
     // A recipe the studio reopens: pine green on warm stone, kin to a trail map
     customThemes: [
@@ -1334,16 +1364,10 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
  * tour that exists, so the dates move when the tours are created again, which
  * the nightly reset does every night.
  *
- * Gaps by design, until the next showcase tickets: the pages carry no gallery
- * (a page's media must be tenant media, and the stock library is only
- * reachable as a tour's hero image), and the posts have no authors (the tenant
- * has no users to name).
+ * Gap by design, until the next showcase tickets: the posts have no authors
+ * (the tenant has no users to name).
  */
 export const tours = (now: Date = new Date()): SiteDefinition => ({
   ...build('en', now),
   translations: { sv: build('sv', now) }
 });
-
-// For `cdwr tenant apply-site --definition` and `snapshot`, which load the
-// module once per run and read an object
-export default tours();

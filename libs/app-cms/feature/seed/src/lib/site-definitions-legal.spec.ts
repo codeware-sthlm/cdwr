@@ -8,16 +8,13 @@ import {
   codewareSePrivacyMarkdown,
   ksVininfo,
   ksVininfoLegalVars,
-  ksVininfoPrivacyMarkdown,
-  tours,
-  toursLegalVars,
-  toursPrivacyMarkdown,
-  toursPrivacyMarkdownSv
+  ksVininfoPrivacyMarkdown
 } from '@codeware/shared/util/seed/site-definitions';
 
 import { blog } from './showcases/blog';
 import { salon } from './showcases/salon';
 import { samfalligheten } from './showcases/samfalligheten';
+import { tours } from './showcases/tours';
 
 /**
  * The definitions carry the legal text as literals, since the seed lib cannot
@@ -44,21 +41,6 @@ describe.each([
     definition: ksVininfo,
     vars: ksVininfoLegalVars,
     privacy: ksVininfoPrivacyMarkdown
-  },
-  {
-    site: 'tours.cdwr.io',
-    locale: 'en',
-    definition: tours(),
-    vars: toursLegalVars,
-    privacy: toursPrivacyMarkdown
-  },
-  {
-    site: 'tours.cdwr.io, in Swedish',
-    locale: 'sv',
-    // The translation, which states the Swedish privacy page
-    definition: tours().translations?.['sv'] as ReturnType<typeof tours>,
-    vars: toursLegalVars,
-    privacy: toursPrivacyMarkdownSv
   }
 ])('the legal pages of $site', ({ locale, definition, vars, privacy }) => {
   it('match the templates rendered with the same details', () => {
@@ -96,7 +78,8 @@ describe('the sign-in cookies in the privacy text', () => {
     ['salon', salon()],
     ['blog', blog()],
     ['samfalligheten', samfalligheten()],
-    ['tours.cdwr.io', tours()]
+    ['tours', tours()],
+    ['tours, in Swedish', tours().translations?.['sv'] as typeof cdwrIo]
   ])('are named by the showcase %s', (_, definition) => {
     expect(privacyOf(definition)).toContain('payload-token');
   });
