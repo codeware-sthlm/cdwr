@@ -204,7 +204,8 @@ const appState = (
   const moving = apps.some((a) => moves(row, a, motions));
   if (
     apps.some((a) => a.health?.ok === false) ||
-    (moving && apps.some(appDown))
+    // An asleep app has no started machine and is not down for it
+    (moving && apps.some((a) => appDown(a) && a.health?.asleep !== true))
   )
     return { text: 'down', tone: 'bad' };
   if (moving) return { text: 'updating', tone: 'info' };

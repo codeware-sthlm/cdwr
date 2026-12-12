@@ -93,6 +93,22 @@ const down = (row: TenantRow): Problem[] =>
   row.apps.flatMap((a): Problem[] => {
     const base = { row: row.key, kind: 'down', severity: 'down' } as const;
     const key = `${row.key}:down:${a.app}`;
+    // First, since an app with no machine also reads not ok
+    if (a.machines !== null && a.machines.length === 0)
+      return [
+        {
+          ...base,
+          key,
+          title: `${a.app} has no machine`,
+          evidence: ['The machines were read and the list is empty'],
+          threshold:
+            'The app has no machine at all. A suspended or stopped machine is not down: apps scale to zero.',
+          actions: [
+            'Redeploy the app',
+            'Check that the app was not destroyed on purpose'
+          ]
+        }
+      ];
     // `ok` is any 2xx, so the status itself decides
     const h = a.health;
     if (h && (!h.ok || (h.status !== null && h.status !== 200)))
@@ -106,21 +122,6 @@ const down = (row: TenantRow): Problem[] =>
           actions: [
             "Restart the app's machines (fly machine restart)",
             "Read the app's logs (fly logs)"
-          ]
-        }
-      ];
-    if (a.machines !== null && a.machines.length === 0)
-      return [
-        {
-          ...base,
-          key,
-          title: `${a.app} has no machine`,
-          evidence: ['The machines were read and the list is empty'],
-          threshold:
-            'The app has no machine at all. A suspended or stopped machine is not down: apps scale to zero.',
-          actions: [
-            'Redeploy the app',
-            'Check that the app was not destroyed on purpose'
           ]
         }
       ];
