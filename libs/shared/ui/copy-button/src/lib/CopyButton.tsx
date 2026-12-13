@@ -2,7 +2,8 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { cn } from '@codeware/shared/util/ui';
 import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
-import { useState } from 'react';
+
+import { useCopy } from './use-copy';
 
 interface CopyButtonProps {
   code: string;
@@ -24,13 +25,7 @@ export const CopyButton = ({
   className,
   label = 'Copy code'
 }: CopyButtonProps) => {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  const { copied, copy } = useCopy(code);
 
   return (
     <Button
@@ -39,7 +34,7 @@ export const CopyButton = ({
       type="button"
       variant="ghost"
       size="icon"
-      onClick={handleCopy}
+      onClick={copy}
       // The ghost hover is bg-muted (and muted/50 in dark), invisible on the muted
       // surfaces it often sits on
       className={cn(
