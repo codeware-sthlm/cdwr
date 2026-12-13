@@ -4,6 +4,7 @@ import { getPayload } from 'payload';
 import config from '../../../payload.config';
 import { clockGap, sleptBetween } from '../../../utils/machine-clock';
 import { poolHolders } from '../../../utils/pool-holders';
+import { pendingCheckouts } from '../../../utils/stale-clients';
 
 /** Under Fly's 5 s check timeout, so the check reads a 503, not a timeout */
 export const HEALTH_DEADLINE_MS = 4_000;
@@ -125,6 +126,10 @@ export async function GET(request: Request) {
           poolWaiting: pool.waitingCount,
           // What each checked-out client does, longest held first
           poolHolders: poolHolders(),
+          // The checkouts still waiting for a slot or a client to open,
+          // longest first, each with the stale clients it destroyed: at the
+          // deadline, the check's own is the one waiting as long
+          poolCheckouts: pendingCheckouts(pool),
           uptimeSeconds: Math.round(uptime),
           // How long the machine slept just before this check, which uptime
           // leaves out: a failure right after a long sleep points at a

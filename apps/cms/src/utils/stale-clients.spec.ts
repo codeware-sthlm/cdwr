@@ -1,11 +1,13 @@
 /** @jest-environment node */
 import { EventEmitter } from 'node:events';
 
+import { MAX_HOLDERS } from './pool-holders';
 import {
   type GuardedPool,
   STALE_SLACK_MS,
   StaleClientError,
-  installStaleClientGuard
+  installStaleClientGuard,
+  pendingCheckouts
 } from './stale-clients';
 
 type Client = { id: number; release: jest.Mock };
@@ -164,6 +166,120 @@ describe('installStaleClientGuard', () => {
     installStaleClientGuard(pool);
 
     expect((await connect()).id).toBe(1);
+  });
+});
+
+describe('pendingCheckouts', () => {
+  /** A guarded pool whose checkouts wait until the spec answers them */
+  const waiting = (options?: GuardedPool['options']) => {
+    const calls: Array<{
+      resolve: (client: { release: jest.Mock }) => void;
+      reject: (error: Error) => void;
+    }> = [];
+    const pool = setupWith(
+      jest.fn(
+        () =>
+          new Promise((resolve, reject) => {
+            calls.push({ resolve, reject });
+          })
+      ),
+      options
+    );
+    return { pool, calls };
+  };
+
+  it('lists a checkout waiting on the pool with how long it waited', () => {
+    const { pool } = waiting();
+
+    void pool.connect();
+    jest.setSystemTime(Date.now() + 1_500);
+
+    expect(pendingCheckouts(pool)).toEqual([{ ms: 1_500, replaced: 0 }]);
+  });
+
+  it('drops a checkout once it is answered', async () => {
+    const { pool, calls } = waiting();
+
+    const checkout = pool.connect();
+    expect(pendingCheckouts(pool)).toHaveLength(1);
+    calls[0].resolve({ release: jest.fn() });
+    await checkout;
+
+    expect(pendingCheckouts(pool)).toEqual([]);
+  });
+
+  it('drops a checkout once it is rejected', async () => {
+    const { pool, calls } = waiting();
+
+    const checkout = pool.connect();
+    calls[0].reject(new Error('no connection'));
+    await expect(checkout).rejects.toThrow('no connection');
+
+    expect(pendingCheckouts(pool)).toEqual([]);
+  });
+
+  it('lists the longest waiting first', () => {
+    const { pool } = waiting();
+
+    void pool.connect();
+    jest.setSystemTime(Date.now() + 1_000);
+    void pool.connect();
+    jest.setSystemTime(Date.now() + 500);
+
+    expect(pendingCheckouts(pool)).toEqual([
+      { ms: 1_500, replaced: 0 },
+      { ms: 500, replaced: 0 }
+    ]);
+  });
+
+  it('lists at most MAX_HOLDERS', () => {
+    const { pool } = waiting();
+
+    for (let i = 0; i < MAX_HOLDERS + 3; i++) {
+      void pool.connect();
+    }
+
+    expect(pendingCheckouts(pool)).toHaveLength(MAX_HOLDERS);
+  });
+
+  it('counts the stale clients a checkout destroyed, while it waits', async () => {
+    const { pool, calls } = waiting();
+    const stale = { release: jest.fn() };
+    pool.emit('release', undefined, stale);
+    jest.setSystemTime(Date.now() + IDLE_LIMIT + 1);
+
+    const checkout = pool.connect();
+    calls[0].resolve(stale);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(stale.release).toHaveBeenCalledWith(expect.any(StaleClientError));
+    expect(pendingCheckouts(pool)).toEqual([{ ms: 0, replaced: 1 }]);
+
+    calls[1].resolve({ release: jest.fn() });
+    await checkout;
+    expect(pendingCheckouts(pool)).toEqual([]);
+  });
+
+  it('keeps a separate record per guarded pool', () => {
+    const first = waiting();
+    const second = waiting();
+
+    void first.pool.connect();
+
+    expect(pendingCheckouts(first.pool)).toHaveLength(1);
+    expect(pendingCheckouts(second.pool)).toEqual([]);
+  });
+
+  it('lists none for a pool whose idle clients never time out', () => {
+    const { pool } = waiting({ idleTimeoutMillis: 0 });
+
+    void pool.connect();
+
+    expect(pendingCheckouts(pool)).toEqual([]);
+  });
+
+  it('lists none for a pool the guard never saw', () => {
+    expect(pendingCheckouts({})).toEqual([]);
   });
 });
 
