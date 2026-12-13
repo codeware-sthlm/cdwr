@@ -41,6 +41,7 @@ export async function getForms(
     where,
     depth,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     limit,
     page,
     sort,

@@ -31,6 +31,7 @@ export async function getSignupPolicy(
     depth: 1,
     limit: 1,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     overrideAccess: payload.authenticatedUser === null,
     user: payload.authenticatedUser,
     disableErrors: true

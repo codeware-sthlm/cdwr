@@ -35,6 +35,7 @@ export async function getCategory(
     },
     depth,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     limit: 1,
     overrideAccess,
     user: payload.authenticatedUser,

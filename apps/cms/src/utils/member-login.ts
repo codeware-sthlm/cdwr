@@ -1,10 +1,22 @@
 import { isSecondFactorPending } from '@codeware/app-cms/util/access';
 import { isUser } from '@codeware/app-cms/util/misc';
+import { splitLocalePath } from '@codeware/shared/util/i18n';
 import type { UserAny } from '@codeware/shared/util/payload-types';
 import type { SanitizedConfig } from 'payload';
 
 /** Where a visitor signs in to reach members-only content */
 export const MEMBER_LOGIN_PATH = '/login';
+
+/**
+ * The sign-in page in the language of the page the visitor came from, so a
+ * failed attempt does not drop them out of it
+ *
+ * @param from - The page to return to, a site path
+ */
+export const memberLoginPathFor = (from: string) => {
+  const { locale } = splitLocalePath(from);
+  return locale ? `/${locale}${MEMBER_LOGIN_PATH}` : MEMBER_LOGIN_PATH;
+};
 
 /** Where its form posts */
 export const MEMBER_LOGIN_SUBMIT_PATH = '/api/member-login';

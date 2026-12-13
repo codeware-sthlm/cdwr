@@ -27,7 +27,7 @@ import {
 import { statsScript } from '@codeware/shared/util/umami';
 import { Metadata } from 'next';
 import { cookies, headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { permanentRedirect, redirect } from 'next/navigation';
 
 import './site.css';
 import { getAppInfo } from '../../app-info';
@@ -39,6 +39,7 @@ import {
   MEMBER_LOGIN_PATH,
   MEMBER_LOGOUT_SUBMIT_PATH
 } from '../../utils/member-login';
+import { localeRedirect } from '../../utils/site-locale';
 
 import { Providers } from './providers';
 
@@ -67,6 +68,24 @@ export default async function RootLayout({
 
   // Get authenticated payload instance
   const runtime = await payloadRuntime({ asVisitor: true });
+
+  // A prefix this site doesn't serve under goes to the page's one address
+  const headerList = await headers();
+  if (runtime.tenantConfig) {
+    const target = localeRedirect({
+      pathname: headerList.get('x-pathname') ?? '/',
+      search: headerList.get('x-search') ?? '',
+      served: runtime.tenantConfig.locale,
+      defaultLocale: runtime.tenantConfig.defaultLocale
+    });
+    if (target?.permanent) {
+      permanentRedirect(target.to);
+    }
+    if (target) {
+      redirect(target.to);
+    }
+  }
+
   const demo = demoBannerProps(runtime.tenantConfig);
 
   // Fetch navigation and footer with proper access control and tenant scoping
@@ -94,7 +113,7 @@ export default async function RootLayout({
   const env = getEnv();
 
   // Set by the proxy for the inline theme script
-  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+  const nonce = headerList.get(NONCE_HEADER) ?? undefined;
 
   // Cookieless statistics, first-party through /stats; off without both settings
   const stats = statsScript({

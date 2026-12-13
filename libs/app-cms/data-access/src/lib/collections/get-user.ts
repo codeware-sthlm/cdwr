@@ -35,6 +35,7 @@ export async function getUser(
     id,
     depth,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     overrideAccess,
     user: payload.authenticatedUser,
     disableErrors: true
