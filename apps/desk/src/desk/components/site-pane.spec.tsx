@@ -110,6 +110,22 @@ describe('SitePane', () => {
     expect(within(pane).getByText(/^since /)).toBeTruthy();
   });
 
+  it('draws a fact with its badge', () => {
+    mount(
+      'acme',
+      [],
+      new Map(),
+      'nuc',
+      [],
+      tenant('acme', {
+        showcase: { resetAt: minutesAgo(30), outcome: 'failed: boom' }
+      })
+    );
+    const value = screen.getByText('Showcase reset').nextElementSibling;
+    expect(value).toBeTruthy();
+    expect(within(value as HTMLElement).getByText('failed')).toBeTruthy();
+  });
+
   it('opens the site with its one button', () => {
     const { onPress } = mount();
     fireEvent.click(screen.getByRole('button', { name: 'Open site' }));
