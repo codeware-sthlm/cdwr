@@ -239,7 +239,7 @@ describe('readLastingIssues', () => {
     expect(
       seen.every(
         (s) =>
-          s['limit'] === '25' &&
+          s['limit'] === '100' &&
           s['sort'] === 'date' &&
           s['statsPeriod'] === '14d'
       )
