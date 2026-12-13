@@ -1,6 +1,6 @@
 import { waitName } from '../constants';
 import { NONE } from '../format';
-import { type Model, agentState } from '../model';
+import { type Model, agentState, parentChain } from '../model';
 import type { Detail, QueueTab } from '../state';
 import type { PrRef, QueueWaitsFor } from '../types';
 
@@ -30,6 +30,8 @@ export type QueueRow = {
   group?: TableGroup;
   /** On the table's Waits on text: the host a session runs on, or what the ticket waits for */
   waits?: string;
+  /** On the table's parents of the ticket, nearest first; never empty when set */
+  parents?: string[];
 };
 
 /** On the table's groups, in order */
@@ -272,6 +274,7 @@ export const queueRows = (
     case 'table':
       return tableItems(m, waits).map((x): QueueRow => {
         const b = base(ctx, x.ticket, { pr: x.pr });
+        const parents = parentChain(m.parentOf, x.ticket);
         return {
           ...b,
           ...(x.group === 'running'
@@ -280,7 +283,8 @@ export const queueRows = (
           status: x.status,
           ...(x.kind ? { kind: x.kind } : {}),
           group: x.group,
-          waits: x.waits
+          waits: x.waits,
+          ...(parents.length ? { parents } : {})
         };
       });
     case 'prs':
@@ -342,7 +346,7 @@ export const queueRows = (
   }
 };
 
-/** What the filter row asks for: text in the id or title, a status label, a host; null for any */
+/** What the filter row asks for: text in the id, a parent's id or the title, a status label, a host; null for any */
 export type RowFilter = {
   text: string;
   status: string | null;
@@ -360,6 +364,7 @@ export const filterRows = (
     (r) =>
       (needle === '' ||
         r.ticket.toLowerCase().includes(needle) ||
+        r.parents?.some((p) => p.toLowerCase().includes(needle)) ||
         r.title.toLowerCase().includes(needle)) &&
       (status === null || r.status.label === status) &&
       (host === null || r.host === host)
