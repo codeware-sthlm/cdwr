@@ -42,8 +42,9 @@ from phases p
 where p.phase is not null;
 
 -- Each needs-input stay with why it waited: the agent comment closest to its start, within 10
--- minutes either side, sorted by the keywords the 2026-12-13 snapshot used, first match wins. The
--- comment row holds only its first line. `other` when no agent comment is that close.
+-- minutes either side. A gate's `gate:<kind>` tag wins; an older, untagged gate is sorted by the
+-- keywords the 2026-12-13 snapshot used, first match wins. The comment row holds only its first
+-- line. `other` when no agent comment is that close.
 create or replace view public.flow_waits
 with (security_invoker = true) as
 select
@@ -53,6 +54,8 @@ select
   c.change as comment,
   case
     when c.change is null then 'other'
+    when c.change ~ '`gate:(attended|rerun|question|identity|conflict)`'
+      then substring(c.change from '`gate:([a-z]+)`')
     when c.change ~* 'plan ready' then 'plan'
     when c.change ~* '(attended session|SKILL\.md|skills/|skill change|skill''s|skill text|nuc-install)'
       then 'attended'
