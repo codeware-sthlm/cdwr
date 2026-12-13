@@ -10,6 +10,8 @@ describe('isStruck', () => {
     ['  ~~pnpm a~~ dropped', true],
     ['run `~~x~~`', false],
     ['`~~/bin/x` restore', false],
+    // The code span must close around the strike
+    ['`~~cmd`~~ then', false],
     ['~~~ fence check', false],
     ['open', false]
   ])('%s → %s', (text, expected) => {
