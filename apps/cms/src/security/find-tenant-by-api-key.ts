@@ -1,5 +1,5 @@
 import type { Tenant } from '@codeware/shared/util/payload-types';
-import type { Payload } from 'payload';
+import type { Payload, PayloadRequest } from 'payload';
 
 import { apiKeyIndexWhere } from './api-key-index';
 
@@ -14,21 +14,37 @@ import { apiKeyIndexWhere } from './api-key-index';
  */
 const CACHE_TTL_MS = 10_000;
 
-const cache = new Map<
-  string,
-  { at: number; promise: Promise<Tenant | undefined> }
->();
+type Entry = {
+  at: number;
+  promise: Promise<Tenant | undefined>;
+  settled: boolean;
+};
 
+const cache = new Map<string, Entry>();
+
+/**
+ * Pass `req` when the caller holds a transaction, such as a login hook: a cold
+ * lookup then runs on the request's own client instead of waiting for a second
+ * one from the pool, which starves it under load. Only from a transaction that
+ * doesn't write the tenant, since what it reads is shared with every request.
+ */
 export const findTenantByApiKey = (
   payload: Payload,
-  apiKey: string
+  apiKey: string,
+  req?: PayloadRequest
 ): Promise<Tenant | undefined> => {
   const cached = cache.get(apiKey);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+  // A caller holding a client never waits on a lookup still waiting for one
+  if (
+    cached &&
+    Date.now() - cached.at < CACHE_TTL_MS &&
+    (cached.settled || !req)
+  ) {
     return cached.promise;
   }
 
-  const promise = payload
+  const at = Date.now();
+  const query = payload
     .find({
       collection: 'tenants',
       overrideAccess: true,
@@ -37,15 +53,47 @@ export const findTenantByApiKey = (
       where: apiKeyIndexWhere(payload.secret, apiKey),
       // Callers only need `id`, so skip relationship population on what is an
       // access-control hot path
-      depth: 0
+      depth: 0,
+      // The local API writes to the request it is given; a copy keeps the
+      // transaction without touching the caller's
+      req: req && { ...req, query: { ...req.query } }
     })
-    .then(({ docs }) => docs[0])
-    .catch((error) => {
-      // Never cache a failed lookup — the next call should retry
-      cache.delete(apiKey);
-      throw error;
-    });
+    .then(({ docs }) => docs[0]);
 
-  cache.set(apiKey, { at: Date.now(), promise });
-  return promise;
+  if (req) {
+    // Only the settled tenant is shared: another request must never await a
+    // query bound to this request's transaction
+    return query.then((tenant) => {
+      const current = cache.get(apiKey);
+      if (!current || current.at <= at) {
+        cache.set(apiKey, {
+          at,
+          promise: Promise.resolve(tenant),
+          settled: true
+        });
+      }
+      return tenant;
+    });
+  }
+
+  const entry: Entry = {
+    at,
+    settled: false,
+    promise: query.then(
+      (tenant) => {
+        entry.settled = true;
+        return tenant;
+      },
+      (error) => {
+        // Never cache a failed lookup — the next call should retry
+        if (cache.get(apiKey) === entry) {
+          cache.delete(apiKey);
+        }
+        throw error;
+      }
+    )
+  };
+
+  cache.set(apiKey, entry);
+  return entry.promise;
 };

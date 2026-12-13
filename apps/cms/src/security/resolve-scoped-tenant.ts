@@ -1,17 +1,19 @@
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import type { Tenant } from '@codeware/shared/util/payload-types';
 import { findPlatformTenant } from '@codeware/shared/util/seed';
-import { Payload } from 'payload';
+import type { Payload, PayloadRequest } from 'payload';
 
 import { findTenantByApiKey } from './find-tenant-by-api-key';
 
 /**
  * Resolves the active tenant based on the current deployment's API key in tenant mode.
  * @param payload - The Payload instance for database access
+ * @param req - The request whose transaction a cold lookup should run in
  * @returns The active Tenant or undefined if not in tenant mode or tenant not found
  */
 export const resolveScopedTenant = async (
-  payload: Payload
+  payload: Payload,
+  req?: PayloadRequest
 ): Promise<Tenant | undefined> => {
   const { APP_MODE, DEPLOY_ENV } = getEnv();
 
@@ -38,5 +40,5 @@ export const resolveScopedTenant = async (
     return undefined;
   }
 
-  return findTenantByApiKey(payload, apiKey);
+  return findTenantByApiKey(payload, apiKey, req);
 };
