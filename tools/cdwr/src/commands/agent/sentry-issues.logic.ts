@@ -59,6 +59,7 @@ export const ShortIdSchema = z.object({
     culprit: z.string().nullish(),
     level: z.string().nullish(),
     status: z.string().nullish(),
+    substatus: z.string().nullish(),
     firstSeen: z.string().nullish(),
     lastSeen: z.string().nullish(),
     count: z.union([z.string(), z.number()]).nullish(),
@@ -140,6 +141,8 @@ export interface IssueOut {
   culprit: string | null;
   level: string | null;
   status: string | null;
+  /** Sentry's substatus of an unresolved issue: new, ongoing, regressed or escalating */
+  substatus: string | null;
   firstSeen: string | null;
   lastSeen: string | null;
   count: number | null;
@@ -196,6 +199,7 @@ export function issueOut(group: Group): IssueOut {
     culprit: cutOrNull(group.culprit),
     level: group.level ?? null,
     status: group.status ?? null,
+    substatus: group.substatus ?? null,
     firstSeen: group.firstSeen ?? null,
     lastSeen: group.lastSeen ?? null,
     count: count !== null && Number.isFinite(count) ? count : null,
