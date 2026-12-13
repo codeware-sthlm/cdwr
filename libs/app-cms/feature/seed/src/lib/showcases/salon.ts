@@ -3,8 +3,13 @@ import type { SiteDefinition } from '@codeware/shared/util/seed';
 
 import { buildStarterDefinition } from '../starters/build-starter-definition';
 
-import { salonHeroIllustration, salonIconSvg } from './salon-art';
-import { daysAgo, pageLink, privacyFacts } from './showcase-helpers';
+import { salonHeroIllustration } from './salon-art';
+import {
+  daysAgo,
+  pageLink,
+  privacyFacts,
+  showcaseIcon
+} from './showcase-helpers';
 
 /**
  * `salon.cdwr.io`: a hair salon in a Swedish town, as a customer would
@@ -523,7 +528,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       ...starter.siteSettings?.general,
       appName: APP_NAME,
       landingPage: { lookupSlug: 'home' },
-      icon: { source: 'svg', svgCode: salonIconSvg },
+      icon: showcaseIcon('showcase-salon'),
       // One theme, the salon's own: no selector, and no theme cookie to declare
       themes: [],
       customThemes: [{ lookupSlug: 'salon' }],

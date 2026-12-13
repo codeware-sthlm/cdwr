@@ -1,9 +1,4 @@
-import type { CardBlockCard } from '@codeware/shared/util/payload-types';
-import {
-  SHOWCASE_LISTING,
-  SHOWCASE_SLUGS,
-  type ShowcaseSlug
-} from '@codeware/shared/util/pure';
+import { SHOWCASE_LISTING, SHOWCASE_SLUGS } from '@codeware/shared/util/pure';
 import { cdwrCloudSvg } from '@codeware/shared/util/ui';
 
 import type { PageDefinition, SiteDefinition } from '../site-definition';
@@ -53,14 +48,6 @@ const devlogPage: PageDefinition = {
     }
   ]
 };
-
-/** How each showcase's card is drawn, beside the facts the listing holds */
-const showcaseBrand = {
-  'showcase-tours': { icon: 'GlobeEuropeAfricaIcon', color: 'sky-500' },
-  'showcase-salon': { icon: 'ScissorsIcon', color: 'rose-500' },
-  'showcase-blog': { icon: 'PencilSquareIcon', color: 'amber-500' },
-  'showcase-samfalligheten': { icon: 'HomeModernIcon', color: 'teal-500' }
-} as const satisfies Record<ShowcaseSlug, NonNullable<CardBlockCard['brand']>>;
 
 /**
  * `cdwr.io` — the platform showcase, as data.
@@ -874,9 +861,10 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
             blockType: 'card',
             blockName: 'The sites',
             cards: SHOWCASE_SLUGS.map((slug) => {
-              const { name, domain, purpose } = SHOWCASE_LISTING[slug];
+              const { name, domain, purpose, brand } = SHOWCASE_LISTING[slug];
               return {
-                brand: showcaseBrand[slug],
+                // The same mark as the site's own icon
+                brand,
                 title: name,
                 description: domain,
                 content: `${purpose}. Log in as demo: the banner on the site shows the email and password.`,

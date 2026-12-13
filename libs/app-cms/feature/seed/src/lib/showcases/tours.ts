@@ -5,7 +5,7 @@ import type {
   TourDefinition
 } from '@codeware/shared/util/seed';
 
-import { privacyFacts, stockPhoto } from './showcase-helpers';
+import { privacyFacts, showcaseIcon, stockPhoto } from './showcase-helpers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -1313,6 +1313,7 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
       general: {
         appName: BRAND,
         landingPage: { lookupSlug: 'home' },
+        icon: showcaseIcon('showcase-tours'),
         chrome: 'flat',
         // One theme, so no switcher, and none of the built-in ones
         themes: [],
