@@ -165,7 +165,7 @@ export const platform = {
       supportedLocales: ['en', 'sv']
     },
     {
-      name: 'Salon',
+      name: 'Salong Lövnäsby',
       // A showcase tenant, stated by hand like `showcase-tours`
       slug: 'showcase-salon',
       apiKey: 'a4c81e57-2f9b-4630-b8d5-71e3c0a6f924',
