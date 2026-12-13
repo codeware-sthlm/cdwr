@@ -1,3 +1,5 @@
+import { isStruck } from '@codeware/shared/util/agent-review';
+
 import { DEPLOYED } from '../../services/environment';
 
 /** An app Fly runs for the platform: the host cms, or a cms or headless client of a tenant */
@@ -207,7 +209,7 @@ function parseItem(match: RegExpMatchArray): ApplyItem {
     args: tokens.slice(1),
     afterDeploy,
     checked,
-    dropped: !checked && text.startsWith('~~'),
+    dropped: !checked && isStruck(text),
     outcome
   };
 }

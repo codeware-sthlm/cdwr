@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { STRUCK_PATTERN } from '@codeware/shared/util/agent-review';
+
 import { requireTools } from '../../testing/require-tools';
 
 const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
@@ -1694,6 +1696,15 @@ describe('guard.jq on jq 1.6', () => {
     );
     expect(code.match(new RegExp(`[.$](?:${KEYWORDS})\\b`, 'g')) ?? []).toEqual(
       []
+    );
+  });
+});
+
+describe('struck', () => {
+  // The desk and `cdwr agent apply-list` read dropped items with isStruck
+  it('uses the same pattern as isStruck', () => {
+    expect(readFileSync(`${DIR}/guard.jq`, 'utf8')).toContain(
+      `def struck: test("${STRUCK_PATTERN}");`
     );
   });
 });

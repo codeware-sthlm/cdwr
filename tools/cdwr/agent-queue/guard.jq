@@ -54,6 +54,18 @@ def block_indexes($lines; $heading):
 
 def apply_block_indexes($lines): block_indexes($lines; "apply list:");
 
+# Whether a checklist item's text, what follows its box, is struck through: it starts with `~~`, or
+# with a code span that does. Linear may write a dropped `~~cmd~~` back as `` `~~cmd~~` `` once it
+# re-saves the comment, and that is still dropped. Only the start counts, and the strike must close,
+# so a command that merely begins with tildes stays open. The desk and `cdwr agent apply-list` read
+# items with the same pattern (`isStruck` in @codeware/shared/util/agent-review).
+def struck: test("^`?~~.+?~~");
+
+# Whether a line is an unchecked checklist item that is struck through: dropped, not waiting
+def dropped_line:
+  (capture("^\\s*[-*] \\[ \\] (?<t>.*)$") // null) as $m
+  | $m != null and ($m.t | trim | struck);
+
 # One Apply list item line as { text, spec, kind, args, afterDeploy, checked, dropped, outcome }.
 # text is what follows the box, trimmed; spec and outcome are its parts around the first " · "
 # (outcome null without one). kind is the first token of spec, args the rest, less a last token
@@ -68,7 +80,7 @@ def apply_parse($line):
   | (if $after then $tok[:-1] else $tok end) as $rest
   | { text: $text, spec: $spec, kind: $rest[0], args: $rest[1:], afterDeploy: $after,
       checked: ($m.b != " "),
-      dropped: ($m.b == " " and ($text | startswith("~~"))),
+      dropped: ($m.b == " " and ($text | struck)),
       outcome: (if $parts == null then null else $parts.o | trim end) };
 
 # The items of the Apply list block in the newest PR-ready comment, [] without a comment or a block

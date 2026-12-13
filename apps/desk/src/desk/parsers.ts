@@ -1,4 +1,5 @@
 import {
+  isStruck,
   reviewOwnSchema,
   reviewSchema
 } from '@codeware/shared/util/agent-review';
@@ -360,7 +361,7 @@ export function parseHandoffs(
     const open = l.match(/^\s*[-*] \[ \] (.*)$/);
     if (open) {
       // A struck item is dropped, not waiting
-      if (!open[1].startsWith('~~')) items.push(open[1].trim());
+      if (!isStruck(open[1])) items.push(open[1].trim());
       continue;
     }
     if (/^\s*[-*] \[[xX]\] /.test(l)) continue;
@@ -421,7 +422,7 @@ export function parseApplyList(
       args: tokens.slice(1),
       afterDeploy,
       checked,
-      dropped: !checked && text.startsWith('~~'),
+      dropped: !checked && isStruck(text),
       outcome
     });
   }
