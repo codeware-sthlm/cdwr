@@ -15,6 +15,7 @@ import {
 import { App } from './desk/app';
 import { CommandError, checkToken } from './desk/commands';
 import { LinearError, createLinear, linearMessage } from './linear';
+import { openLinks } from './link-opener';
 import { platform } from './platform';
 import {
   type Settings,
@@ -27,15 +28,7 @@ import { SupabaseError, createSupabase } from './supabase';
 import './fonts.css';
 import './styles.css';
 
-// Links open in the system browser in Tauri, in a new tab elsewhere
-document.addEventListener('click', (event) => {
-  const link = (event.target as Element | null)?.closest<HTMLAnchorElement>(
-    'a[href^="http"]'
-  );
-  if (!link) return;
-  event.preventDefault();
-  void platform.openUrl(link.href);
-});
+openLinks(document, (href) => void platform.openUrl(href));
 
 const supabaseFor = ({ supabaseUrl, supabaseAnonKey }: Settings) =>
   createSupabase({ url: supabaseUrl, anonKey: supabaseAnonKey });
