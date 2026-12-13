@@ -4,7 +4,7 @@ import type { ShowcaseSet } from '../showcase-manifest';
 export const blog: ShowcaseSet = {
   name: 'blog',
   style:
-    'Quiet film photograph by a solo walker, countryside, soft grey light, muted greens. No people facing the camera, no text.',
+    'Quiet film photograph taken by a solo walker, countryside, soft grey light, muted greens. No people anywhere in the frame, no text.',
   shots: [
     {
       name: 'blog-home-hero-ridgepath',
@@ -88,7 +88,7 @@ export const blog: ShowcaseSet = {
       usedBy: 'Post: Spring on the coastal path',
       aspectRatio: '3:2',
       prompt:
-        'A narrow coastal path along a low cliff in early spring, pale new grass and a calm grey sea.'
+        'A narrow coastal path running along the edge of a low grassy cliff in early spring, a calm grey sea below it and the far shore visible.'
     },
     {
       name: 'blog-post-beginagain',

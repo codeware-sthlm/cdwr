@@ -74,7 +74,7 @@ export const association: ShowcaseSet = {
       usedBy: 'Notice: Så fungerar snöröjningen',
       aspectRatio: '3:2',
       prompt:
-        'A residential road half cleared by a snowplough, banks of snow along the sides, parked cars partly covered.'
+        'A residential road half cleared by a snowplough, banks of snow along the sides, no cars.'
     },
     {
       name: 'assoc-notice-guestparking',
