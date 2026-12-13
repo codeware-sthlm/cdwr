@@ -83,6 +83,7 @@ import { default as default_20afdc83f96cb435a26796ec9a0797da } from '@codeware/a
 import { GlobalViewRedirect as GlobalViewRedirect_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc';
 import { default as default_8fe5ada615ff9a31e77d123d0245a9e6 } from '@codeware/apps/cms/components/admin/AfterLogin';
 import { default as default_f1aa315e58788dc8980ed4850402b8bb } from '@codeware/apps/cms/components/admin/DomainMismatchNotice';
+import { default as default_40cd80e73f351ee3c7528732fd623751 } from '@codeware/apps/cms/components/admin/DemoLoginBanner';
 import { TenantSelector as TenantSelector_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc';
 import { default as default_67bc1060da1a6ada71dd6ec10de05eed } from '@codeware/apps/cms/components/admin/palette/PaletteProvider.client';
 import { PendingSafeTenantSelectionProvider as PendingSafeTenantSelectionProvider_a3e380dc7e9a2070c1369fab0cb4c7a6 } from '@codeware/apps/cms/components/admin/totp/PendingSafeTenantSelectionProvider';
@@ -267,6 +268,8 @@ export const importMap = {
     default_8fe5ada615ff9a31e77d123d0245a9e6,
   '@codeware/apps/cms/components/admin/DomainMismatchNotice#default':
     default_f1aa315e58788dc8980ed4850402b8bb,
+  '@codeware/apps/cms/components/admin/DemoLoginBanner#default':
+    default_40cd80e73f351ee3c7528732fd623751,
   '@payloadcms/plugin-multi-tenant/rsc#TenantSelector':
     TenantSelector_d6d5f193a167989e2ee7d14202901e62,
   '@codeware/apps/cms/components/admin/palette/PaletteProvider.client#default':
