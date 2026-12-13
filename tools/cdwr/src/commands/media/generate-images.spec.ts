@@ -100,7 +100,7 @@ describe('media generate-images', () => {
   it('plans every shot of the set when no shots are given', async () => {
     const { exit, out } = await run(['--set', 'tours']);
     expect(exit).toBe(0);
-    expect(out.match(/Generate tours-/g)).toHaveLength(14);
+    expect(out.match(/Generate stock-tours-/g)).toHaveLength(14);
   });
 
   it('plans only the named shots of the set', async () => {
@@ -142,6 +142,6 @@ describe('media generate-images', () => {
     expect(ui.asked).toHaveLength(2);
     const printed =
       Object.values(ui.printed).flat().join('\n') + stdout.join('');
-    expect(printed.match(/Generate tours-/g)).toHaveLength(14);
+    expect(printed.match(/Generate stock-tours-/g)).toHaveLength(14);
   });
 });

@@ -2,6 +2,7 @@ import { existsSync } from 'fs';
 
 import { getId } from '@codeware/app-cms/util/misc';
 import type { Media } from '@codeware/shared/util/payload-types';
+import { withoutExtension } from '@codeware/shared/util/seed';
 import { fetchFileByURL } from '@codeware/shared/util/ui';
 import type { File, Payload, TypedLocale } from 'payload';
 
@@ -35,7 +36,7 @@ export async function ensureMedia(
   const { alt, external, filename, filePath, tags, tenant } = data;
 
   // File names should be unique by design
-  const filenameWithoutExtension = filename.replace(/\.[^/.]+$/, '');
+  const filenameWithoutExtension = withoutExtension(filename);
 
   // Check if the media file exists with the given filename and tenant, before
   // touching the file at all — a delta seed should not fetch or read what it

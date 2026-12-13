@@ -3,6 +3,7 @@ import { SiteDefinitionSchema } from '@codeware/shared/util/seed';
 import type { PostDefinition } from '@codeware/shared/util/seed';
 
 import { blog } from './blog';
+import { referencedFiles } from './referenced-files';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date('2026-12-08T03:00:00Z');
@@ -130,6 +131,33 @@ describe('the blog showcase', () => {
       expect(heroes.length).toBeGreaterThan(0);
       expect(heroes.filter((name) => !media.has(name))).toEqual([]);
     });
+  });
+
+  it('shows a home hero and an About collage band of four post heroes', () => {
+    const own = (definition.media ?? []).map(({ filename }) => filename);
+    const layout = (slug: string) =>
+      definition.pages.find((item) => item.slug === slug)?.layout ?? [];
+    const collage = layout('about').find(
+      ({ blockType }) => blockType === 'gallery'
+    );
+    const items = collage && 'items' in collage ? collage.items : [];
+
+    expect(layout('home')[0]).toMatchObject({
+      blockType: 'hero',
+      media: { lookupFilename: 'stock-blog-home-hero-ridgepath.jpg' }
+    });
+    expect(posts.every(({ heroImage }) => heroImage)).toBe(true);
+    expect(own).toHaveLength(13);
+    expect(collage).toMatchObject({ layout: 'collage', band: 'subtle' });
+    expect(items).toHaveLength(4);
+    for (const { image } of items) {
+      expect(posts.map((post) => post.heroImage?.lookupFilename)).toContain(
+        image.lookupFilename
+      );
+    }
+    expect(
+      referencedFiles(definition).filter((name) => !own.includes(name))
+    ).toEqual([]);
   });
 
   // A preset, so its contrast is gated by the colour lib's built-in check

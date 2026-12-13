@@ -5,6 +5,7 @@ import {
   unreadableTokens
 } from '@codeware/shared/util/color';
 
+import { referencedFiles } from './referenced-files';
 import { samfalligheten } from './samfalligheten';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -225,6 +226,31 @@ describe('the samfälligheten showcase', () => {
 
     expect(unreadableTokens(light)).toEqual([]);
     expect(contrastFailures(light)).toEqual([]);
+  });
+
+  it('shows its generated photographs: a hero, a captioned About row of four and six notice images', () => {
+    const own = (definition.media ?? []).map(({ filename }) => filename);
+    const layout = (slug: string) =>
+      pages.find((item) => item.slug === slug)?.layout ?? [];
+    const row = layout('about').find(
+      ({ blockType }) => blockType === 'gallery'
+    );
+    const items = row && 'items' in row ? row.items : [];
+
+    expect(layout('home')[0]).toMatchObject({
+      blockType: 'hero',
+      media: { lookupFilename: 'assoc-home-hero-gravelroad.jpg' }
+    });
+    expect(row).toMatchObject({ layout: 'row' });
+    expect(items).toHaveLength(4);
+    expect(items.every(({ caption }) => caption)).toBe(true);
+    expect(notices.filter(({ heroImage }) => heroImage)).toHaveLength(6);
+    expect(minutes.filter(({ heroImage }) => heroImage)).toEqual([]);
+    expect(own).toHaveLength(11);
+    expect(
+      referencedFiles(definition).filter((name) => !own.includes(name))
+    ).toEqual([]);
+    expect(JSON.stringify(definition)).not.toContain('No images');
   });
 
   it('holds no password anywhere', () => {

@@ -16,6 +16,7 @@ export const blogPosts = (now: Date): Array<PostDefinition> => [
   {
     title: 'The first frost on the ridge',
     slug: 'first-frost-on-the-ridge',
+    heroImage: { lookupFilename: 'stock-blog-post-frost.jpg' },
     categories: notes,
     createdAt: daysAgo(now, 6),
     meta: {
@@ -46,8 +47,8 @@ By ten the frost had burned off the south-facing slope, and the last of it linge
   {
     title: 'What I learned from a week without a map',
     slug: 'a-week-without-a-map',
+    heroImage: { lookupFilename: 'stock-blog-post-nomap.jpg' },
     categories: notes,
-    heroImage: { lookupFilename: 'stock-rivervalley-2.jpg' },
     createdAt: daysAgo(now, 27),
     meta: {
       title: 'What I learned from a week without a map',
@@ -80,6 +81,7 @@ I would not do it in poor weather or on unmarked ground. But as an experiment on
   {
     title: 'Three days along the lake shore',
     slug: 'three-days-along-the-lake-shore',
+    heroImage: { lookupFilename: 'stock-blog-post-lakeshore.jpg' },
     categories: routes,
     createdAt: daysAgo(now, 52),
     meta: {
@@ -113,6 +115,7 @@ If you do one walk from this site, make it this one.
   {
     title: 'Choosing boots you can forget about',
     slug: 'choosing-boots-you-can-forget',
+    heroImage: { lookupFilename: 'stock-blog-post-boots.jpg' },
     categories: gear,
     createdAt: daysAgo(now, 80),
     meta: {
@@ -147,8 +150,8 @@ Wear them around the house, then to the shops, then on a long walk close to home
   {
     title: "A morning on the old drovers' road",
     slug: 'morning-on-the-drovers-road',
+    heroImage: { lookupFilename: 'stock-blog-post-drovers.jpg' },
     categories: routes,
-    heroImage: { lookupFilename: 'stock-village-2.jpg' },
     createdAt: daysAgo(now, 105),
     meta: {
       title: "A morning on the old drovers' road",
@@ -179,6 +182,7 @@ Take your time. The point of an old road is that it was never in a hurry.
   {
     title: 'The pack I carry, and what I leave at home',
     slug: 'the-pack-i-carry',
+    heroImage: { lookupFilename: 'stock-blog-post-pack.jpg' },
     categories: gear,
     createdAt: daysAgo(now, 133),
     meta: {
@@ -210,8 +214,8 @@ Before leaving I lift the pack and walk once around the garden. If I would not w
   {
     title: 'Walking alone: the first night',
     slug: 'walking-alone-the-first-night',
+    heroImage: { lookupFilename: 'stock-blog-post-firstnight.jpg' },
     categories: notes,
-    heroImage: { lookupFilename: 'stock-hut-1.jpg' },
     createdAt: daysAgo(now, 160),
     meta: {
       title: 'Walking alone: the first night',
@@ -240,6 +244,7 @@ I would do it again tomorrow.
   {
     title: 'A short guide to waterproof layers',
     slug: 'a-short-guide-to-waterproof-layers',
+    heroImage: { lookupFilename: 'stock-blog-post-waterproofs.jpg' },
     categories: gear,
     createdAt: daysAgo(now, 190),
     meta: {
@@ -273,6 +278,7 @@ Carry the shell on top of the pack, where you can reach it without stopping.
   {
     title: 'The forest road to the northern lakes',
     slug: 'forest-road-to-the-northern-lakes',
+    heroImage: { lookupFilename: 'stock-blog-post-forestroad.jpg' },
     categories: routes,
     createdAt: daysAgo(now, 224),
     meta: {
@@ -308,6 +314,7 @@ I walked it in September, and I would walk it again in the same week.
   {
     title: 'Why I keep a notebook on the trail',
     slug: 'why-i-keep-a-notebook',
+    heroImage: { lookupFilename: 'stock-blog-post-notebook.jpg' },
     categories: notes,
     createdAt: daysAgo(now, 258),
     meta: {
@@ -339,6 +346,7 @@ The notebooks are stacked on a shelf at home. They are not good writing. They ar
   {
     title: 'Spring on the coastal path',
     slug: 'spring-on-the-coastal-path',
+    heroImage: { lookupFilename: 'stock-blog-post-coastalpath.jpg' },
     categories: routes,
     createdAt: daysAgo(now, 296),
     meta: {
@@ -368,8 +376,8 @@ Pack for four seasons. The morning can be minus two and the afternoon feel like 
   {
     title: 'Beginning again: a year of walking',
     slug: 'beginning-again-a-year-of-walking',
+    heroImage: { lookupFilename: 'stock-blog-post-beginagain.jpg' },
     categories: notes,
-    heroImage: { lookupFilename: 'stock-terraces-1.jpg' },
     createdAt: daysAgo(now, 337),
     meta: {
       title: 'Beginning again: a year of walking',

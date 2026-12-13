@@ -127,6 +127,21 @@ type ToursCopy = {
   footerTagline: string;
 };
 
+/** The home page hero, the About collage and the news posts' heroes */
+const HOME_HERO: BundledStockMediaFile =
+  'stock-tours-home-hero-skerry-dusk.jpg';
+const ABOUT_COLLAGE = [
+  'stock-tours-about-group-trail.jpg',
+  'stock-tours-about-hut-stove.jpg',
+  'stock-tours-about-kayak-deck.jpg',
+  'stock-tours-about-boots-jetty.jpg'
+] as const satisfies ReadonlyArray<BundledStockMediaFile>;
+const POST_HEROES = [
+  'stock-tours-news-newloop.jpg',
+  'stock-tours-news-packing.jpg',
+  'stock-tours-news-firstpaddle.jpg'
+] as const satisfies ReadonlyArray<BundledStockMediaFile>;
+
 /** The company's name is not translated */
 const BRAND = 'Spår & Skär';
 
@@ -937,7 +952,7 @@ const tourStructure: Array<TourStructure> = [
     slug: 'high-coast-trail-week',
     price: 9800,
     weeks: 8,
-    heroImage: 'stock-rollinghills-2.jpg',
+    heroImage: 'stock-tours-trailweek-ridge.jpg',
     intent: 'booking',
     stops: ['saltorpet', null, null, null, 'saltorpet', null, null]
   },
@@ -946,7 +961,7 @@ const tourStructure: Array<TourStructure> = [
     slug: 'archipelago-kayak-weekend',
     price: 3900,
     weeks: 6,
-    heroImage: 'stock-rivervalley-2.jpg',
+    heroImage: 'stock-tours-kayakweekend-skerries.jpg',
     intent: 'booking',
     stops: ['ejdergrundet', null, 'ejdergrundet']
   },
@@ -955,7 +970,7 @@ const tourStructure: Array<TourStructure> = [
     slug: 'jamtland-peaks-and-huts',
     price: 11500,
     weeks: 14,
-    heroImage: 'stock-hut-2.jpg',
+    heroImage: 'stock-tours-jamtland-fellhut.jpg',
     intent: 'booking',
     stops: ['lavhojden', null, null, null, null, 'lavhojden']
   },
@@ -964,7 +979,7 @@ const tourStructure: Array<TourStructure> = [
     slug: 'bohuslan-coast-paddle',
     price: 7400,
     weeks: 20,
-    heroImage: 'stock-rivervalley-1.jpg',
+    heroImage: 'stock-tours-bohuslan-granite.jpg',
     intent: 'booking',
     stops: ['sjobodkilen', null, null, null, 'sjobodkilen']
   },
@@ -973,7 +988,7 @@ const tourStructure: Array<TourStructure> = [
     slug: 'high-coast-paddle-and-trail',
     price: 6200,
     weeks: 27,
-    heroImage: 'stock-terraces-2.jpg',
+    heroImage: 'stock-tours-paddleandtrail-fjord.jpg',
     intent: 'booking',
     stops: ['saltorpet', null, null, null]
   },
@@ -982,7 +997,7 @@ const tourStructure: Array<TourStructure> = [
     slug: 'bohuslan-to-norway-sea-kayak-expedition',
     price: 18500,
     weeks: null,
-    heroImage: 'stock-village-3.jpg',
+    heroImage: 'stock-tours-expedition-opensea.jpg',
     intent: 'interest',
     stops: ['sjobodkilen', null, null, null, null]
   }
@@ -1073,12 +1088,17 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
       }
     ],
 
-    // The tours' hero images as the site's own media, with the platform's alt
-    // text, so production needs no stock library. Not copy: the same in both
-    // locales. Once each, since two tours may share a photo
-    media: [...new Set(tourStructure.map(({ heroImage }) => heroImage))].map(
-      stockPhoto
-    ),
+    // The site's images as its own media, with the platform's alt text, so
+    // production needs no stock library. Not copy: the same in both locales.
+    // Once each, since two places may share a photo
+    media: [
+      ...new Set([
+        HOME_HERO,
+        ...tourStructure.map(({ heroImage }) => heroImage),
+        ...ABOUT_COLLAGE,
+        ...POST_HEROES
+      ])
+    ].map(stockPhoto),
 
     // A recipe the studio reopens: pine green on warm stone, kin to a trail map
     customThemes: [
@@ -1123,6 +1143,7 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
             badge: BRAND,
             heading: pages.home.heroHeading,
             lede: pages.home.heroLede,
+            media: { lookupFilename: HOME_HERO },
             actions: [
               {
                 link: {
@@ -1217,6 +1238,14 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
             ]
           },
           {
+            blockType: 'gallery',
+            layout: 'collage',
+            items: ABOUT_COLLAGE.map((filename, index) => ({
+              image: { lookupFilename: filename },
+              size: index === 0 ? ('wide' as const) : ('normal' as const)
+            }))
+          },
+          {
             blockType: 'feature-cards',
             eyebrow: pages.about.eyebrow,
             band: 'subtle',
@@ -1295,16 +1324,19 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
       {
         slug: 'a-new-route-on-the-high-coast',
         createdAt: '2026-10-14',
+        heroImage: { lookupFilename: POST_HEROES[0] },
         ...text.posts[0]
       },
       {
         slug: 'how-to-pack-for-a-hut-tour',
         createdAt: '2026-11-04',
+        heroImage: { lookupFilename: POST_HEROES[1] },
         ...text.posts[1]
       },
       {
         slug: 'your-first-paddle-what-to-expect',
         createdAt: '2026-11-25',
+        heroImage: { lookupFilename: POST_HEROES[2] },
         ...text.posts[2]
       }
     ],

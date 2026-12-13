@@ -1,5 +1,9 @@
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
-import type { SiteDefinition } from '@codeware/shared/util/seed';
+import {
+  type BundledStockMediaFile,
+  type SiteDefinition,
+  isBundledStockMediaFile
+} from '@codeware/shared/util/seed';
 
 import { blogPosts } from './blog-posts';
 import {
@@ -20,9 +24,9 @@ import {
  * **Fictional.** The walker, the routes and the walks are made up. The
  * contact form goes to the showcase inbox.
  *
- * **Photographs.** The platform's stock photos, which are vineyard landscapes
- * and villages, with the platform's own alt text. A post names one as its hero
- * image only where the text fits the photo.
+ * **Photographs.** The platform's generated stock photos, with the platform's
+ * own alt text: a hero for the home page and one for each post, and four of
+ * the posts' photos again in the About page's collage.
  *
  * **A preset theme.** A theme recipe holds colours, radius and typefaces but
  * no type scale, so large type is not something a custom theme can add. The
@@ -49,173 +53,208 @@ const privacy = renderLegalTemplate('privacy', 'en', {
   memberSignIn: true
 });
 
-export const blog = (now: Date = new Date()): SiteDefinition => ({
-  name: 'showcase:blog',
-  description: 'A walker writing about long walks: routes, gear and notes',
+const HOME_HERO: BundledStockMediaFile = 'stock-blog-home-hero-ridgepath.jpg';
 
-  categories: [
-    { name: 'Routes', slug: 'routes' },
-    { name: 'Gear', slug: 'gear' },
-    { name: 'Notes', slug: 'notes' }
-  ],
+export const blog = (now: Date = new Date()): SiteDefinition => {
+  const posts = blogPosts(now);
 
-  media: [
-    stockPhoto('stock-rivervalley-2.jpg'),
-    stockPhoto('stock-village-2.jpg'),
-    stockPhoto('stock-hut-1.jpg'),
-    stockPhoto('stock-terraces-1.jpg')
-  ],
+  return {
+    name: 'showcase:blog',
+    description: 'A walker writing about long walks: routes, gear and notes',
 
-  forms: [
-    {
-      title: 'Contact',
-      fields: [
-        {
-          blockType: 'text',
-          name: 'name',
-          label: 'Name',
-          required: true,
-          width: 3
-        },
-        {
-          blockType: 'email',
-          name: 'email',
-          label: 'Email',
-          required: true,
-          width: 3
-        },
-        {
-          blockType: 'textarea',
-          name: 'message',
-          label: 'Message',
-          placeholder:
-            'A question about a route, or a walk you would like to share',
-          required: true,
-          width: 6
-        }
-      ],
-      submitLabel: 'Send',
-      confirmation:
-        'Thank you! I read every message and answer when I am back from the trail.',
-      subject: 'A message from {{email}}',
-      emailTo: EMAIL
-    }
-  ],
+    categories: [
+      { name: 'Routes', slug: 'routes' },
+      { name: 'Gear', slug: 'gear' },
+      { name: 'Notes', slug: 'notes' }
+    ],
 
-  pages: [
-    {
-      name: 'Home',
-      slug: 'home',
-      meta: {
-        title: 'Slow Miles: a blog about long walks',
-        description:
-          'Routes, gear and quiet notes from a year of walking slowly, written down so you can follow.'
-      },
-      layout: [
-        {
-          blockType: 'hero',
-          heading: 'Slow Miles',
-          lede: 'A year of long walks, written down. Routes you can follow, gear worth carrying and notes from the trail.'
-        },
-        {
-          blockType: 'posts',
-          title: 'Latest posts',
-          limit: 12
-        }
-      ]
-    },
-    {
-      name: 'About',
-      slug: 'about',
-      meta: {
-        title: 'About Slow Miles',
-        description:
-          'Who writes Slow Miles, why the walks are slow and what to expect from the posts.'
-      },
-      layout: [
-        {
-          blockType: 'hero',
-          heading: 'About',
-          lede: 'I walk, and then I write about it.'
-        },
-        {
-          blockType: 'content',
-          columns: [
-            {
-              size: 'two-thirds',
-              richText: {
-                markdown:
-                  'Slow Miles began as a promise to myself: walk somewhere every week for a year, and write down what I saw. The year is up, and the habit has stayed.\n\nI walk slowly, mostly in forests and along old roads, and I sleep in a tent or a shelter hut when the walk is longer than a day. I am not an expert and I do not chase records. I am someone who found out that the best thinking happens on foot.\n\n## What you will find here\n\n- **Routes**: walks I have done, with enough detail to follow them\n- **Gear**: what I carry, and what I have stopped carrying\n- **Notes**: shorter pieces about the walking itself\n\nThe walker and the walks on this site are made up, for the purpose of showing a reading site on the platform.'
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      name: 'Contact',
-      slug: 'contact',
-      meta: {
+    // The home hero and every post's hero, as the site's own media
+    media: [
+      HOME_HERO,
+      ...posts.flatMap(({ heroImage }) =>
+        heroImage && isBundledStockMediaFile(heroImage.lookupFilename)
+          ? [heroImage.lookupFilename]
+          : []
+      )
+    ].map(stockPhoto),
+
+    forms: [
+      {
         title: 'Contact',
-        description:
-          'Write to Slow Miles with a question about a route or a walk of your own.'
-      },
-      layout: [
-        {
-          blockType: 'form',
-          form: { lookupTitle: 'Contact' },
-          enableIntro: true,
-          introContent: {
-            markdown:
-              '## Say hello\n\nA question about a route, a tip for a walk or just a note from the trail. I read everything, and answer when I am home.'
+        fields: [
+          {
+            blockType: 'text',
+            name: 'name',
+            label: 'Name',
+            required: true,
+            width: 3
+          },
+          {
+            blockType: 'email',
+            name: 'email',
+            label: 'Email',
+            required: true,
+            width: 3
+          },
+          {
+            blockType: 'textarea',
+            name: 'message',
+            label: 'Message',
+            placeholder:
+              'A question about a route, or a walk you would like to share',
+            required: true,
+            width: 6
           }
-        }
-      ]
-    },
-    {
-      name: privacy.title,
-      slug: 'privacy',
-      meta: {
-        title: 'Privacy',
-        description:
-          'What Slow Miles collects when you write to it, and which services help run the site.'
+        ],
+        submitLabel: 'Send',
+        confirmation:
+          'Thank you! I read every message and answer when I am back from the trail.',
+        subject: 'A message from {{email}}',
+        emailTo: EMAIL
+      }
+    ],
+
+    pages: [
+      {
+        name: 'Home',
+        slug: 'home',
+        meta: {
+          title: 'Slow Miles: a blog about long walks',
+          description:
+            'Routes, gear and quiet notes from a year of walking slowly, written down so you can follow.'
+        },
+        layout: [
+          {
+            blockType: 'hero',
+            heading: 'Slow Miles',
+            lede: 'A year of long walks, written down. Routes you can follow, gear worth carrying and notes from the trail.',
+            media: { lookupFilename: HOME_HERO }
+          },
+          {
+            blockType: 'posts',
+            title: 'Latest posts',
+            limit: 12
+          }
+        ]
       },
-      layout: [
-        {
-          blockType: 'content',
-          columns: [{ size: 'full', richText: { markdown: privacy.markdown } }]
-        }
-      ]
+      {
+        name: 'About',
+        slug: 'about',
+        meta: {
+          title: 'About Slow Miles',
+          description:
+            'Who writes Slow Miles, why the walks are slow and what to expect from the posts.'
+        },
+        layout: [
+          {
+            blockType: 'hero',
+            heading: 'About',
+            lede: 'I walk, and then I write about it.'
+          },
+          {
+            blockType: 'content',
+            columns: [
+              {
+                size: 'two-thirds',
+                richText: {
+                  markdown:
+                    'Slow Miles began as a promise to myself: walk somewhere every week for a year, and write down what I saw. The year is up, and the habit has stayed.\n\nI walk slowly, mostly in forests and along old roads, and I sleep in a tent or a shelter hut when the walk is longer than a day. I am not an expert and I do not chase records. I am someone who found out that the best thinking happens on foot.\n\n## What you will find here\n\n- **Routes**: walks I have done, with enough detail to follow them\n- **Gear**: what I carry, and what I have stopped carrying\n- **Notes**: shorter pieces about the walking itself\n\nThe walker and the walks on this site are made up, for the purpose of showing a reading site on the platform.'
+                }
+              }
+            ]
+          },
+          {
+            blockType: 'gallery',
+            layout: 'collage',
+            band: 'subtle',
+            items: [
+              {
+                image: { lookupFilename: 'stock-blog-post-lakeshore.jpg' },
+                size: 'wide'
+              },
+              {
+                image: { lookupFilename: 'stock-blog-post-frost.jpg' },
+                size: 'normal'
+              },
+              {
+                image: { lookupFilename: 'stock-blog-post-coastalpath.jpg' },
+                size: 'normal'
+              },
+              {
+                image: { lookupFilename: 'stock-blog-post-forestroad.jpg' },
+                size: 'normal'
+              }
+            ]
+          }
+        ]
+      },
+      {
+        name: 'Contact',
+        slug: 'contact',
+        meta: {
+          title: 'Contact',
+          description:
+            'Write to Slow Miles with a question about a route or a walk of your own.'
+        },
+        layout: [
+          {
+            blockType: 'form',
+            form: { lookupTitle: 'Contact' },
+            enableIntro: true,
+            introContent: {
+              markdown:
+                '## Say hello\n\nA question about a route, a tip for a walk or just a note from the trail. I read everything, and answer when I am home.'
+            }
+          }
+        ]
+      },
+      {
+        name: privacy.title,
+        slug: 'privacy',
+        meta: {
+          title: 'Privacy',
+          description:
+            'What Slow Miles collects when you write to it, and which services help run the site.'
+        },
+        layout: [
+          {
+            blockType: 'content',
+            columns: [
+              { size: 'full', richText: { markdown: privacy.markdown } }
+            ]
+          }
+        ]
+      }
+    ],
+
+    posts,
+
+    navigation: [pageLink('home'), pageLink('about'), pageLink('contact')],
+
+    siteSettings: {
+      general: {
+        appName: APP_NAME,
+        landingPage: { lookupSlug: 'home' },
+        icon: showcaseIcon('showcase-blog'),
+        defaultLocale: 'en',
+        // One preset: no selector, and no theme cookie to declare
+        themes: ['lingon'],
+        defaultTheme: 'lingon',
+        // The privacy page tells visitors they can switch light and dark
+        colorScheme: 'system',
+        chrome: 'flat'
+      },
+      footer: {
+        enabled: true,
+        variant: 'standard',
+        linkSource: 'navigation',
+        tagline: 'Slow walks, written down.',
+        showCopyright: true,
+        copyright: '© {year} Slow Miles',
+        showVersion: false
+      },
+      forms: { retentionDays: 365 },
+      legal: { privacyPage: { lookupSlug: 'privacy' } }
     }
-  ],
-
-  posts: blogPosts(now),
-
-  navigation: [pageLink('home'), pageLink('about'), pageLink('contact')],
-
-  siteSettings: {
-    general: {
-      appName: APP_NAME,
-      landingPage: { lookupSlug: 'home' },
-      icon: showcaseIcon('showcase-blog'),
-      defaultLocale: 'en',
-      // One preset: no selector, and no theme cookie to declare
-      themes: ['lingon'],
-      defaultTheme: 'lingon',
-      // The privacy page tells visitors they can switch light and dark
-      colorScheme: 'system',
-      chrome: 'flat'
-    },
-    footer: {
-      enabled: true,
-      variant: 'standard',
-      linkSource: 'navigation',
-      tagline: 'Slow walks, written down.',
-      showCopyright: true,
-      copyright: '© {year} Slow Miles',
-      showVersion: false
-    },
-    forms: { retentionDays: 365 },
-    legal: { privacyPage: { lookupSlug: 'privacy' } }
-  }
-});
+  };
+};

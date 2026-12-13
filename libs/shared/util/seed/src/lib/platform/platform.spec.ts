@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { BUNDLED_STOCK_MEDIA } from '../bundled-media';
 import { PlatformDefinitionSchema } from '../platform-definition.schema';
 
 import { platform } from './platform';
@@ -39,6 +40,23 @@ describe('the platform definition', () => {
     for (const { filename } of platform.stockMedia) {
       expect(existsSync(path.join(stockMediaDir, filename))).toBe(true);
     }
+  });
+
+  it('states each stock file once, with alt text, credit and licence', () => {
+    const names = platform.stockMedia.map(({ filename }) => filename);
+
+    expect(new Set(names).size).toBe(names.length);
+    for (const { alt, credit, licence } of platform.stockMedia) {
+      expect(alt.length).toBeGreaterThan(0);
+      expect(credit).toBeTruthy();
+      expect(licence).toBeTruthy();
+    }
+  });
+
+  it('states every bundled stock file', () => {
+    expect(platform.stockMedia.map(({ filename }) => filename).sort()).toEqual(
+      [...BUNDLED_STOCK_MEDIA].sort()
+    );
   });
 
   it('seeds the eight tenants the e2e suite and the platform agree on', () => {

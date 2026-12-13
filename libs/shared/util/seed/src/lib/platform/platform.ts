@@ -116,6 +116,168 @@ export const platform = {
       subject: 'vine rows',
       credit: 'FLUX 1.1 pro ultra via Replicate',
       licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-home-hero-skerry-dusk.jpg',
+      alt: 'Sea kayaks drawn up on a granite skerry on a calm summer evening',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-trailweek-ridge.jpg',
+      alt: 'A footpath along a bare rock ridge above a blue bay',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-kayakweekend-skerries.jpg',
+      alt: 'Two kayaks paddling between bare rock islands in an archipelago',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-jamtland-fellhut.jpg',
+      alt: 'A small wooden mountain hut on open fell above the tree line',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-bohuslan-granite.jpg',
+      alt: 'A sea kayak gliding past rounded granite rocks on the Bohuslän coast',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-paddleandtrail-fjord.jpg',
+      alt: 'A kayak pulled up on a fjord shore below a wooded hillside trail',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-expedition-opensea.jpg',
+      alt: 'A lone sea kayak on open water with rocky islands on the horizon',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-about-group-trail.jpg',
+      alt: 'Hikers with daypacks walking in single file along a fell trail',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-about-hut-stove.jpg',
+      alt: 'A pot on a cast-iron wood stove inside a bright mountain hut',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-about-kayak-deck.jpg',
+      alt: 'The loaded deck of a sea kayak with dry bags under bungee cords',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-about-boots-jetty.jpg',
+      alt: 'Hiking boots side by side on the planks of a wooden jetty',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-news-newloop.jpg',
+      alt: 'A trail looping through pine forest and over bare rock towards a bay',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-news-packing.jpg',
+      alt: 'Hiking gear laid out on a wooden floor: rain jacket, headlamp, socks and rucksack',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-tours-news-firstpaddle.jpg',
+      alt: 'Beginner paddlers in life jackets sitting in kayaks in a sheltered bay',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-home-hero-ridgepath.jpg',
+      alt: 'A narrow path along a grassy mountain ridge at dawn with mist in the valleys',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-frost.jpg',
+      alt: 'A frosted ridge in early morning with a footpath leading up towards the mountains',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-nomap.jpg',
+      alt: 'A wooden waymark post at a fork in a trail across open moorland',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-lakeshore.jpg',
+      alt: 'A path along a still lake shore with birches and open fells beyond',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-boots.jpg',
+      alt: 'Well-worn leather walking boots on a granite rock by the sea',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-drovers.jpg',
+      alt: 'An old cattle track between low stone walls running down towards the coast',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-pack.jpg',
+      alt: 'A stove, water bottle, rolled jacket and notebook laid out on a coastal rock',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-firstnight.jpg',
+      alt: 'A small tent on a grassy headland above a calm sea at twilight',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-waterproofs.jpg',
+      alt: 'A dark green rain jacket hanging from a fence post by a coastal meadow',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-forestroad.jpg',
+      alt: 'A gravel road leaving a pine forest onto open fell with lakes ahead',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-notebook.jpg',
+      alt: 'A closed notebook and a pencil on a flat stone beside a trail',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-coastalpath.jpg',
+      alt: 'A narrow path along a low grassy cliff above a calm sea in early spring',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
+    },
+    {
+      filename: 'stock-blog-post-beginagain.jpg',
+      alt: 'A path leading across open hills towards distant mountains under a wide sky',
+      credit: 'Nano Banana 2 via Replicate',
+      licence: 'AI generated — commercial use permitted'
     }
   ],
 

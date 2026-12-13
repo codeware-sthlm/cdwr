@@ -2,7 +2,8 @@ export {
   BUNDLED_MEDIA,
   BUNDLED_STOCK_MEDIA,
   isBundledMediaFile,
-  isBundledStockMediaFile
+  isBundledStockMediaFile,
+  withoutExtension
 } from './lib/bundled-media';
 export type {
   BundledMediaFile,

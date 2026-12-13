@@ -5,6 +5,7 @@ import {
   unreadableTokens
 } from '@codeware/shared/util/color';
 
+import { referencedFiles } from './referenced-files';
 import { salon } from './salon';
 
 // Schema validity is checked for every showcase in `showcases.spec.ts`
@@ -44,6 +45,40 @@ describe('the salon showcase', () => {
     expect(dates.every((date) => date < now.getTime())).toBe(true);
     expect([...dates].sort((a, b) => b - a)).toEqual(dates);
     expect(new Date(dates[0]).toISOString()).toBe('2026-11-29T03:00:00.000Z');
+  });
+
+  it('shows its generated photographs: a hero, three services, a four photo About collage and four post heroes', () => {
+    const own = (definition.media ?? []).map(({ filename }) => filename);
+    const layout = (slug: string) =>
+      definition.pages.find((item) => item.slug === slug)?.layout ?? [];
+    const collage = layout('about').find(
+      ({ blockType }) => blockType === 'gallery'
+    );
+
+    expect(layout('home')[0]).toMatchObject({
+      blockType: 'hero',
+      media: { lookupFilename: 'salon-home-hero-studio.jpg' }
+    });
+    expect(layout('home')[0]).not.toHaveProperty('illustration');
+    expect(
+      layout('services')
+        .filter(({ blockType }) => blockType === 'feature-section')
+        .map((block) => 'media' in block && block.media?.lookupFilename)
+    ).toEqual([
+      'salon-service-cuts.jpg',
+      'salon-service-colour.jpg',
+      'salon-service-barber.jpg'
+    ]);
+    expect(collage).toMatchObject({ layout: 'collage' });
+    expect(collage && 'items' in collage ? collage.items : []).toHaveLength(4);
+    expect((definition.posts ?? []).every(({ heroImage }) => heroImage)).toBe(
+      true
+    );
+    expect(own).toHaveLength(12);
+    expect(
+      referencedFiles(definition).filter((name) => !own.includes(name))
+    ).toEqual([]);
+    expect(JSON.stringify(definition)).not.toContain('"illustration"');
   });
 
   it('offers one theme, its own, so the privacy page declares no theme cookie', () => {

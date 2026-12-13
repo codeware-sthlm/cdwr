@@ -9,6 +9,7 @@ import {
   platform
 } from '@codeware/shared/util/seed';
 
+import { referencedFiles } from './referenced-files';
 import { bookingDeadlineFor, departsIn, tours as toursAt } from './tours';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -183,6 +184,39 @@ describe('the tours showcase definition', () => {
       ).toBe(alt);
       expect(external).toBe(true);
     }
+  });
+
+  it('shows its generated photographs: a home hero, six tour heroes, a four photo About collage and three post heroes', () => {
+    const own = (tours.media ?? []).map(({ filename }) => filename);
+    const page = (slug: string) =>
+      tours.pages.find((item) => item.slug === slug)?.layout ?? [];
+    const home = page('home')[0];
+    const collage = page('about').find(
+      ({ blockType }) => blockType === 'gallery'
+    );
+
+    expect(home).toMatchObject({
+      blockType: 'hero',
+      media: { lookupFilename: 'stock-tours-home-hero-skerry-dusk.jpg' }
+    });
+    expect(
+      new Set(
+        (tours.tours ?? []).map(({ heroImage }) => heroImage.lookupFilename)
+      ).size
+    ).toBe(6);
+    expect(collage).toMatchObject({ layout: 'collage' });
+    expect(collage && 'items' in collage ? collage.items : []).toHaveLength(4);
+    expect(
+      (tours.posts ?? []).map(({ heroImage }) => heroImage?.lookupFilename)
+    ).toEqual([
+      'stock-tours-news-newloop.jpg',
+      'stock-tours-news-packing.jpg',
+      'stock-tours-news-firstpaddle.jpg'
+    ]);
+    expect(own).toHaveLength(14);
+    expect(
+      referencedFiles(tours).filter((name) => !own.includes(name))
+    ).toEqual([]);
   });
 
   it('has the pages a visitor expects, and a tours listing', () => {

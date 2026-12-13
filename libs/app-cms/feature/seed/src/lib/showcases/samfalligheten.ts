@@ -1,5 +1,6 @@
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
 import type {
+  MediaDefinition,
   NavigationItemDefinition,
   PageDefinition,
   PostDefinition,
@@ -9,6 +10,7 @@ import type {
 import { buildStarterDefinition } from '../starters/build-starter-definition';
 
 import {
+  bundledPhoto,
   daysAgo,
   pageLink,
   privacyFacts,
@@ -29,7 +31,8 @@ import {
  * made up. The one address is the showcase inbox, and the phone numbers are from the
  * series PTS keeps for fiction.
  *
- * **No images** until stock photos are accepted in a definition's own media.
+ * **Generated photographs.** The association's own images are generated and
+ * ship with the seed: the hero, the About page's row and six of the notices.
  *
  * **Relative post dates.** A function of the time it is built, so each read
  * of the registry entry dates the posts some days before that moment. A
@@ -95,6 +98,8 @@ const membersPage = (
 
 type PostFields = Pick<PostDefinition, 'title' | 'slug' | 'content'> & {
   description: string;
+  /** The filename of the notice's image in `media` */
+  image?: string;
 };
 
 const post = (
@@ -105,6 +110,7 @@ const post = (
   title: fields.title,
   slug: fields.slug,
   createdAt,
+  ...(fields.image ? { heroImage: { lookupFilename: fields.image } } : {}),
   categories: [{ lookupSlug: category }],
   meta: { title: fields.title, description: fields.description },
   content: fields.content
@@ -119,10 +125,59 @@ const minutes = (fields: PostFields, createdAt: string): PostDefinition => ({
   visibility: 'members'
 });
 
+const media: Array<MediaDefinition> = [
+  bundledPhoto(
+    'assoc-home-hero-gravelroad.jpg',
+    'En grusväg mellan trähus med trädgårdar och lyktstolpar längs ena sidan'
+  ),
+  bundledPhoto(
+    'assoc-about-roads.jpg',
+    'En smal asfalterad gångväg mellan häckar och staket'
+  ),
+  bundledPhoto(
+    'assoc-about-playground.jpg',
+    'En lekplats med gungställning och sandlåda på en gräsmatta'
+  ),
+  bundledPhoto(
+    'assoc-about-lighting.jpg',
+    'Tända gatlyktor längs en villaväg en klar kväll'
+  ),
+  bundledPhoto(
+    'assoc-about-water.jpg',
+    'Ett grönt vattenskåp och ett gjutjärnslock i en gruskant'
+  ),
+  bundledPhoto(
+    'assoc-notice-playground.jpg',
+    'En kratta, en skottkärra och en kvast mot lekplatsens staket'
+  ),
+  bundledPhoto(
+    'assoc-notice-watervalve.jpg',
+    'En öppen ventilbrunn i grusvägen med en skiftnyckel och orange koner'
+  ),
+  bundledPhoto(
+    'assoc-notice-bins.jpg',
+    'En rad gröna sopkärl vid vägkanten en tidig morgon'
+  ),
+  bundledPhoto(
+    'assoc-notice-pathlights.jpg',
+    'En ny låg lyktstolpe vid en gångväg mellan trädgårdar'
+  ),
+  bundledPhoto(
+    'assoc-notice-snowplough.jpg',
+    'En villaväg som delvis plogats en solig vinterdag'
+  ),
+  bundledPhoto(
+    'assoc-notice-guestparking.jpg',
+    'En tom parkering med nymålade vita linjer och en målarrulle på marken'
+  )
+];
+
 export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
   ...starter,
   name: 'showcase:samfalligheten',
   description: `${ASSOCIATION}: anslag och kontakt, och ett medlemsområde med protokoll och stadgar`,
+
+  media,
 
   customThemes: [
     {
@@ -207,6 +262,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
           badge: 'För fastighetsägarna i Ljungtäppan',
           heading: ASSOCIATION,
           lede: 'Vi förvaltar vägarna, lekplatsen, belysningen och vattnet som husen i Ljungtäppan delar. Här finns föreningens anslag och styrelsens kontaktuppgifter. Som medlem loggar du in för att läsa protokoll och stadgar.',
+          media: { lookupFilename: 'assoc-home-hero-gravelroad.jpg' },
           actions: [
             {
               link: {
@@ -283,6 +339,28 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
                 markdown:
                   'Ljungtäppans samfällighetsförening bildades när området byggdes. Varje fastighet har en andel i det som föreningen förvaltar: de gemensamma vägarna, gångvägen till bussen, lekplatsen, gästparkeringen, belysningen och vattenledningarna.\n\nFöreningen finansieras av en årsavgift. Avgiften bestäms på årsstämman, och styrelsen använder den till drift, snöröjning och underhåll.\n\nStyrelsen väljs av medlemmarna på årsstämman och arbetar ideellt. Medlemmarna kan läsa protokoll, stadgar och ordningsregler i medlemsområdet efter inloggning.'
               }
+            }
+          ]
+        },
+        {
+          blockType: 'gallery',
+          layout: 'row',
+          items: [
+            {
+              image: { lookupFilename: 'assoc-about-roads.jpg' },
+              caption: 'Vägar och gångvägar'
+            },
+            {
+              image: { lookupFilename: 'assoc-about-playground.jpg' },
+              caption: 'Lekplatsen'
+            },
+            {
+              image: { lookupFilename: 'assoc-about-lighting.jpg' },
+              caption: 'Belysningen'
+            },
+            {
+              image: { lookupFilename: 'assoc-about-water.jpg' },
+              caption: 'Vattenledningen'
             }
           ]
         },
@@ -506,6 +584,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       {
         title: 'Städdag på lekplatsen',
         slug: 'staddag-lekplatsen',
+        image: 'assoc-notice-playground.jpg',
         description:
           'Vi städar och reparerar lekplatsen tillsammans, och föreningen bjuder på fika.',
         content:
@@ -517,6 +596,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       {
         title: 'Vattnet stängs av en förmiddag',
         slug: 'vattnet-stangs-av',
+        image: 'assoc-notice-watervalve.jpg',
         description:
           'Vattnet i hela området stängs av en förmiddag när ventilerna byts.',
         content:
@@ -528,6 +608,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       {
         title: 'Nya tider för sophämtningen',
         slug: 'nya-tider-sophamtning',
+        image: 'assoc-notice-bins.jpg',
         description:
           'Sophämtningen flyttas till torsdagar, och kärlen ska stå framme klockan 6.',
         content:
@@ -539,6 +620,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       {
         title: 'Ny belysning längs gångvägen',
         slug: 'ny-belysning-gangvagen',
+        image: 'assoc-notice-pathlights.jpg',
         description:
           'Gångvägen till bussen får nya lampor med rörelsesensor, och hela området blir ljusare.',
         content:
@@ -550,6 +632,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       {
         title: 'Så fungerar snöröjningen',
         slug: 'sa-fungerar-snorojningen',
+        image: 'assoc-notice-snowplough.jpg',
         description:
           'Entreprenören plogar när det har fallit fem centimeter snö. Så här gör du med bilen.',
         content:
@@ -561,6 +644,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       {
         title: 'Gästparkeringen målas om',
         slug: 'gastparkeringen-malas-om',
+        image: 'assoc-notice-guestparking.jpg',
         description:
           'Parkeringsrutorna vid föreningslokalen målas om, och platserna spärras av under två dagar.',
         content:
