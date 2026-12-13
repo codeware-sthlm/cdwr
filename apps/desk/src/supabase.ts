@@ -783,17 +783,21 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
   const readSessions = (): Promise<SessionRow[]> => readSessionsSince(1);
 
   // The views are applied by hand after merge, so a missing one reads as no rows. A stay or wait
-  // counts while it overlaps the window: it ended inside it or is still open. Paged on a total order
+  // counts while it overlaps the window. Paged on a total order
   const readFlow = (): Promise<FlowPayload> =>
     attempt(async () => {
       const since = new Date(Date.now() - FLOW_DAYS * DAY_MS).toISOString();
-      const open = `ended_at.is.null,ended_at.gte.${since}`;
+      // Started or ended inside the window, or open and still on: the open `done`, `closed` and
+      // `left` stays of every ticket ever are no use
+      const inWindow = `started_at.gte.${since},ended_at.gte.${since}`;
+      const segmentsOr = `${inWindow},and(ended_at.is.null,phase.not.in.(done,closed,left))`;
+      const waitsOr = `${inWindow},ended_at.is.null`;
       const [segments, waits, sessions] = await Promise.all([
         readAllPages(async (from, to) => {
           const result = await client
             .from('flow_segments')
             .select('*')
-            .or(open)
+            .or(segmentsOr)
             .order('started_at', { ascending: true })
             .order('ticket', { ascending: true })
             .order('phase', { ascending: true })
@@ -806,7 +810,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           const result = await client
             .from('flow_waits')
             .select('*')
-            .or(open)
+            .or(waitsOr)
             .order('started_at', { ascending: true })
             .order('ticket', { ascending: true })
             .order('reason', { ascending: true })

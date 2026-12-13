@@ -1,5 +1,5 @@
-import type { DismissalRow, SessionRow } from '../../supabase';
-import { DAY_MS, NONE } from '../format';
+import type { DismissalRow, FlowWaitRow, SessionRow } from '../../supabase';
+import { DAY_MS, HOUR_MS, MINUTE_MS, NONE, STOCKHOLM } from '../format';
 
 import type {
   FlowBar,
@@ -8,14 +8,10 @@ import type {
   FlowRow,
   FlowRule,
   FlowView,
-  FlowWaitRow,
   Span
 } from './flow';
 
 // What the Flow tab says and where it draws: wording, widgets, the timeline's geometry
-
-const HOUR_MS = 36e5;
-const MINUTE_MS = 6e4;
 
 export const GROUP_NAME: Record<FlowGroup, string> = {
   queued: 'queued',
@@ -78,18 +74,6 @@ export const findingAction = (f: FlowFinding): FindingAction => {
   return by[f.rule];
 };
 
-/** The length of the union of spans, in ms */
-const covered = (spans: readonly Span[]): number => {
-  let total = 0;
-  let end = -Infinity;
-  for (const s of [...spans].sort((a, b) => a.start - b.start)) {
-    const from = Math.max(s.start, end);
-    if (s.end > from) total += s.end - from;
-    end = Math.max(end, s.end);
-  }
-  return total;
-};
-
 export type FlowWidget = {
   id: 'done' | 'lead' | 'pickup' | 'busy';
   title: string;
@@ -106,7 +90,6 @@ export const flowWidgets = (
 ): FlowWidget[] => {
   const slower = open.find((f) => f.rule === 'slower');
   const before = v.weeks.at(-2);
-  const attended = covered(v.lanes.attended) / (7 * DAY_MS);
   return [
     {
       id: 'done',
@@ -135,16 +118,14 @@ export const flowWidgets = (
       id: 'busy',
       title: 'NUC busy',
       value: `${percentText(v.summary.busy)} of 7 days`,
-      note: `attended sessions ${percentText(attended)}`,
+      note: `attended sessions ${percentText(v.summary.attended)}`,
       tone: 'ok'
     }
   ];
 };
 
-const ZONE = 'Europe/Stockholm';
-
 const stamp = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONE,
+  timeZone: STOCKHOLM,
   weekday: 'short',
   day: 'numeric',
   hour: '2-digit',
@@ -152,17 +133,17 @@ const stamp = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23'
 });
 const dayName = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONE,
+  timeZone: STOCKHOLM,
   weekday: 'short',
   day: 'numeric'
 });
 const dateName = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONE,
+  timeZone: STOCKHOLM,
   day: 'numeric',
   month: 'short'
 });
 const hourOf = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONE,
+  timeZone: STOCKHOLM,
   hour: 'numeric',
   hourCycle: 'h23'
 });

@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { SessionRow } from '../../supabase';
+import type { FlowSegmentRow, FlowWaitRow, SessionRow } from '../../supabase';
 
 import {
   type FlowInput,
-  type FlowSegmentRow,
-  type FlowWaitRow,
   flowFindings,
   flowSummary,
   flowView,
@@ -16,6 +14,7 @@ import {
   sessionLanes,
   stayTable,
   stockholmHour,
+  sum,
   timelineRows,
   waitReasons,
   weeklyTrend
@@ -182,7 +181,8 @@ describe('flowSummary', () => {
       done: 0,
       leadMs: null,
       pickupMs: null,
-      busy: 0
+      busy: 0,
+      attended: 0
     });
   });
 
@@ -197,6 +197,60 @@ describe('flowSummary', () => {
       session('implement', null, 3)
     ];
     expect(flowSummary(input({ sessions }), NOW).busy).toBeCloseTo(7 / 168, 10);
+  });
+});
+
+describe('closed and left stays', () => {
+  const ended = (phase: 'closed' | 'left') => [
+    seg('COD-7', 'queued', 30, 20),
+    seg('COD-7', 'working', 20, 10),
+    seg('COD-7', phase, 10, null)
+  ];
+
+  it.each(['closed', 'left'] as const)(
+    'a %s ticket is no done ticket, no bar and no stay',
+    (phase) => {
+      const segments = ended(phase);
+      expect(flowSummary(input({ segments }), NOW).done).toBe(0);
+      const row = timelineRows(segments, NOW)[0];
+      expect(row.done).toBeNull();
+      expect(row.bars.map((b) => b.group)).toEqual(['queued', 'working']);
+      expect(row.bars.every((b) => !b.open)).toBe(true);
+      expect(row.last).toBe(NOW.getTime() - 10 * H);
+      const hours = phaseHours(segments, NOW);
+      expect(hours.find((x) => x.group === 'working')?.hours).toBe(10);
+      expect(sum(hours.map((x) => x.hours))).toBe(20);
+      expect(stayTable(segments, NOW).reduce((n, s) => n + s.count, 0)).toBe(2);
+    }
+  );
+});
+
+describe('a reopened ticket', () => {
+  it('counts its lead time from the ready stay after the earlier Done', () => {
+    const segments = [
+      ...finished('COD-8', 300, 20),
+      seg('COD-8', 'queued', 12, 10),
+      seg('COD-8', 'working', 10, 8),
+      seg('COD-8', 'done', 8, null)
+    ];
+    // The first Done is out of the window, the second 4 h after ready
+    const s = flowSummary(input({ segments }), NOW);
+    expect(s.done).toBe(1);
+    expect(s.leadMs).toBe(4 * H);
+  });
+});
+
+describe('attended share', () => {
+  it('merges overlapping attended sessions and clips them to the window', () => {
+    const sessions = [
+      session('attended', 20, 10),
+      session('attended', 15, 5),
+      session('implement', 100, 50)
+    ];
+    expect(flowSummary(input({ sessions }), NOW).attended).toBeCloseTo(
+      15 / 168,
+      10
+    );
   });
 });
 
@@ -497,7 +551,9 @@ describe('flowFindings', () => {
 
     it.each([
       ['2026-12-09T05:59:00Z', false],
-      ['2026-12-09T06:00:00Z', true],
+      // The wait's first daytime hour is yet to come
+      ['2026-12-09T06:00:00Z', false],
+      ['2026-12-09T09:00:00Z', true],
       ['2026-12-09T20:59:00Z', true],
       ['2026-12-09T21:00:00Z', false]
     ])('at %s fires: %s', (when, fires) => {
@@ -564,6 +620,29 @@ describe('flowFindings', () => {
     });
   });
 
+  describe('plans across a night', () => {
+    // Tuesday 21:30 Stockholm time is 20:30Z
+    const since = '2026-12-08T20:30:00Z';
+    const open = (now: string) =>
+      rules(
+        input({
+          waits: [
+            { ...wait('COD-1', 'plan', 1), started_at: since, ended_at: null }
+          ]
+        }),
+        new Date(now)
+      );
+
+    it('counts the daytime hours only, so a night does not make a plan late', () => {
+      // 30 min of Tuesday evening and 1 h 30 min of Wednesday morning: 2 h
+      expect(open('2026-12-09T07:30:00Z')).toEqual([]);
+    });
+
+    it('fires once the daytime hours pass 2', () => {
+      expect(open('2026-12-09T07:31:00Z')).toEqual(['plans']);
+    });
+  });
+
   describe('slower', () => {
     const month = [
       ...finished('COD-10', 200, 2),
@@ -625,6 +704,48 @@ describe('flowFindings', () => {
 
     it('does not fire without a done ticket this week', () => {
       expect(rules(input({ segments: month }))).toEqual([]);
+    });
+  });
+
+  describe('ids of slower', () => {
+    const slow = (now: Date, extra: string[] = []) =>
+      flowFindings(
+        input({
+          segments: [
+            ...finished('COD-10', 200, 2),
+            ...finished('COD-11', 300, 2),
+            ...finished('COD-12', 400, 2),
+            ...finished('COD-1', 10, 10),
+            ...extra.flatMap((t) => finished(t, 20, 10))
+          ]
+        }),
+        now
+      ).find((f) => f.rule === 'slower');
+
+    it('holds for the week whatever tickets stand behind it', () => {
+      const a = slow(NOW);
+      const b = slow(NOW, ['COD-2']);
+      expect(a?.tickets).not.toEqual(b?.tickets);
+      expect(a?.id).toBe(b?.id);
+      expect(a?.id).toMatch(/^flow-slower:flow:[0-9a-f]{8}$/);
+    });
+
+    it('is another the next week', () => {
+      const later = new Date(NOW.getTime() + 7 * 24 * H);
+      const next = flowFindings(
+        input({
+          segments: [
+            ...finished('COD-10', 200, 2),
+            ...finished('COD-11', 300, 2),
+            ...finished('COD-12', 400, 2),
+            ...finished('COD-1', 10 + 7 * 24, 10)
+          ]
+        }),
+        later
+      ).find((f) => f.rule === 'slower');
+      expect(next).toBeUndefined();
+      const sameWeekLater = slow(new Date(NOW.getTime() + 2 * H));
+      expect(sameWeekLater?.id).toBe(slow(NOW)?.id);
     });
   });
 

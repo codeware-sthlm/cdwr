@@ -1,21 +1,12 @@
 import { findingId } from '@codeware/shared/util/agent-review';
 
-import type { SessionRow } from '../../supabase';
-import type { Database } from '../../supabase.types';
-import { DAY_MS } from '../format';
+import type { FlowSegmentRow, FlowWaitRow, SessionRow } from '../../supabase';
+import { DAY_MS, HOUR_MS, STOCKHOLM } from '../format';
 
 // The numbers of the Flow page: where tickets spent their time in the last week, and what that asks of you
 
-type Views = Database['public']['Views'];
-
-export type FlowSegmentRow = Views['flow_segments']['Row'];
-export type FlowWaitRow = Views['flow_waits']['Row'];
-
 type Phase = FlowSegmentRow['phase'];
 type WaitReason = FlowWaitRow['reason'];
-
-const HOUR_MS = 36e5;
-const ZONE = 'Europe/Stockholm';
 
 /** The phase groups the page shows, in order. A planned ticket waits for a run, so it counts as queued */
 export const GROUPS = [
@@ -27,7 +18,7 @@ export const GROUPS = [
 ] as const;
 export type FlowGroup = (typeof GROUPS)[number];
 
-// `done` starts no stay, it ends the ticket
+// `done`, `closed` and `left` start no stay, they end the ticket's last one
 const GROUP_OF = {
   queued: 'queued',
   planned: 'queued',
@@ -35,8 +26,14 @@ const GROUP_OF = {
   'needs-input': 'waiting',
   review: 'review',
   merging: 'merging',
-  done: null
+  done: null,
+  closed: null,
+  left: null
 } as const satisfies Record<Phase, FlowGroup | null>;
+
+/** The phases that end a ticket's stays without starting one; only `done` counts as a finished ticket */
+const ENDS = ['done', 'closed', 'left'] as const satisfies readonly Phase[];
+const ends = (phase: Phase): boolean => ENDS.some((p) => p === phase);
 
 // The reasons in the order ties keep
 const REASONS = [
@@ -78,7 +75,7 @@ type Stay = Span & {
 // Stockholm time, from the platform's time zone data
 
 const zoneFormat = new Intl.DateTimeFormat('en-GB', {
-  timeZone: ZONE,
+  timeZone: STOCKHOLM,
   hourCycle: 'h23',
   year: 'numeric',
   month: 'numeric',
@@ -153,7 +150,7 @@ export const p90 = (values: readonly number[]): number | null => {
   return s[Math.ceil(s.length * 0.9) - 1];
 };
 
-const sum = (values: readonly number[]): number =>
+export const sum = (values: readonly number[]): number =>
   values.reduce((a, b) => a + b, 0);
 
 /** The part of a span inside another, or null when none of it is */
@@ -164,7 +161,7 @@ const clip = (s: Span, w: Span): Span | null => {
 };
 
 /** The spans merged where they overlap or touch, in order */
-const union = (spans: readonly Span[]): Span[] => {
+export const union = (spans: readonly Span[]): Span[] => {
   const merged: Span[] = [];
   for (const s of [...spans].sort((a, b) => a.start - b.start)) {
     const last = merged.at(-1);
@@ -199,6 +196,20 @@ const lastDays = (now: Date, days = 7): Span => ({
 
 const inside = (t: number, w: Span): boolean => t >= w.start && t <= w.end;
 
+/** The part of a span that falls between 07:00 and 22:00 Stockholm time */
+const daytimeMs = (s: Span): number => {
+  const first = wall(s.start);
+  let total = 0;
+  for (let k = 0; at(first.y, first.m, first.d + k, 0) < s.end; k++) {
+    const day = clip(s, {
+      start: at(first.y, first.m, first.d + k, DAY_START_HOUR),
+      end: at(first.y, first.m, first.d + k, DAY_END_HOUR)
+    });
+    if (day) total += day.end - day.start;
+  }
+  return total;
+};
+
 // The inputs the page fetches, parsed once
 
 export type FlowInput = {
@@ -220,7 +231,7 @@ const waitsOf = (rows: readonly FlowWaitRow[], now: number): Wait[] =>
 
 // Lead time and pickup
 
-/** Lead time in ms, ready → Done, of each ticket with a `done` stay starting in the window; one per ticket */
+/** Lead time in ms, ready → Done, of each ticket with a `done` stay starting in the window; one per ticket. A reopened ticket counts from its first ready stay after the stay that ended it before */
 const leadTimes = (all: readonly Stay[], w: Span): Map<string, number> => {
   const lead = new Map<string, number>();
   for (const [ticket, rows] of byTicket(all)) {
@@ -228,7 +239,11 @@ const leadTimes = (all: readonly Stay[], w: Span): Map<string, number> => {
       .filter((s) => s.phase === 'done' && inside(s.start, w))
       .sort((a, b) => a.start - b.start)[0];
     if (!done) continue;
-    const before = rows.filter((s) => s.start <= done.start);
+    const ended = rows
+      .filter((s) => ends(s.phase) && s.start < done.start)
+      .map((s) => s.start);
+    const since = ended.length ? Math.max(...ended) : -Infinity;
+    const before = rows.filter((s) => s.start <= done.start && s.start > since);
     const ready = before.filter(
       (s) => s.phase === 'queued' || s.phase === 'planned'
     );
@@ -266,6 +281,8 @@ export type FlowSummary = {
   pickupMs: number | null;
   /** Share of the window the NUC had an implement session, 0 to 1 */
   busy: number;
+  /** Share of the window with an attended session, 0 to 1 */
+  attended: number;
 };
 
 /** The sessions of one kind as spans; one without a start time is skipped */
@@ -290,14 +307,19 @@ export const flowSummary = (input: FlowInput, now: Date): FlowSummary => {
   const w = lastDays(now);
   const all = stays(input.segments, now.getTime());
   const lead = leadTimes(all, w);
-  const busy = union(
-    sessionSpans(input.sessions, 'implement').flatMap((s) => clip(s, w) ?? [])
-  );
+  const share = (kind: 'implement' | 'attended'): number =>
+    sum(
+      union(
+        sessionSpans(input.sessions, kind).flatMap((s) => clip(s, w) ?? [])
+      ).map((s) => s.end - s.start)
+    ) /
+    (w.end - w.start);
   return {
     done: lead.size,
     leadMs: median([...lead.values()]),
     pickupMs: median(pickups(all, w)),
-    busy: sum(busy.map((s) => s.end - s.start)) / (w.end - w.start)
+    busy: share('implement'),
+    attended: share('attended')
   };
 };
 
@@ -457,7 +479,7 @@ export const timelineRows = (
       ticket,
       bars,
       done: doneAt?.start ?? null,
-      last: Math.max(...own.map((s) => (s.phase === 'done' ? s.start : s.end)))
+      last: Math.max(...own.map((s) => (ends(s.phase) ? s.start : s.end)))
     });
   }
   return rows.sort(
@@ -525,11 +547,13 @@ const finding = (
   title: string,
   fix: string,
   why: string,
-  evidence: readonly string[]
+  evidence: readonly string[],
+  // What the id stands for: the tickets, unless the finding holds for something else
+  key?: string
 ): FlowFinding => {
   const tickets = distinct(evidence).sort();
   return {
-    id: findingId(`flow-${rule}`, 'flow', tickets.join(',')),
+    id: findingId(`flow-${rule}`, 'flow', key ?? tickets.join(',')),
     rule,
     title,
     fix,
@@ -563,7 +587,9 @@ export const flowFindings = (input: FlowInput, now: Date): FlowFinding[] => {
 
   const plans = waits.filter(
     (x) =>
-      x.open && x.reason === 'plan' && t - x.start > PLAN_WAIT_HOURS * HOUR_MS
+      x.open &&
+      x.reason === 'plan' &&
+      daytimeMs({ start: x.start, end: t }) > PLAN_WAIT_HOURS * HOUR_MS
   );
   const hour = stockholmHour(t);
   if (plans.length && hour >= DAY_START_HOUR && hour < DAY_END_HOUR) {
@@ -629,7 +655,9 @@ export const flowFindings = (input: FlowInput, now: Date): FlowFinding[] => {
           ? `Look at the ${group} phase, its stays grew most`
           : 'Look at what the slow tickets waited for',
         `The median lead time is ${hoursText(weekMedian)} this week against ${hoursText(monthMedian)} over four weeks`,
-        [...weekLead.keys()]
+        [...weekLead.keys()],
+        // One finding per week, so a dismissal holds until the next Monday
+        `week:${weekStart(t)}`
       )
     );
   }

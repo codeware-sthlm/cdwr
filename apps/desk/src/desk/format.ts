@@ -1,6 +1,11 @@
 // Pure formatting helpers. Whatever depends on the clock takes `now`.
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
+export const HOUR_MS = 60 * 60 * 1000;
+export const MINUTE_MS = 60 * 1000;
+
+/** The zone the queue's days and nights are counted in */
+export const STOCKHOLM = 'Europe/Stockholm';
 
 /** The placeholder for an empty cell */
 export const NONE = '–';

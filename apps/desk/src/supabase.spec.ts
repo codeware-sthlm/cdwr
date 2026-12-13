@@ -960,9 +960,14 @@ describe('createSupabase readFlow', () => {
     expect(flow.segments).toEqual([segment]);
     expect(flow.waits).toEqual([]);
     expect(flow.sessions).toEqual([]);
-    // Open stays and the ones that ended inside the window
-    expect(urls.find((u) => u.includes('flow_segments'))).toContain(
-      'ended_at.is.null'
+    // What started or ended inside the window, and what is open and still on, not an old Done
+    const asked = decodeURIComponent(
+      urls.find((u) => u.includes('flow_segments')) ?? ''
+    );
+    expect(asked).toContain('started_at.gte.');
+    expect(asked).toContain('ended_at.gte.');
+    expect(asked).toContain(
+      'and(ended_at.is.null,phase.not.in.(done,closed,left))'
     );
   });
 

@@ -20,14 +20,14 @@ import {
   useState
 } from 'react';
 
-import { niceCeil } from '../format';
+import type { FlowWaitRow } from '../../supabase';
+import { HOUR_MS, MINUTE_MS, niceCeil } from '../format';
 import type { DeskState } from '../state';
 import {
   type FlowBar,
   type FlowFinding,
   type FlowGroup,
   type FlowView,
-  type FlowWaitRow,
   GROUPS,
   flowView
 } from '../view/flow';
@@ -56,9 +56,6 @@ import { Loading, Nothing } from './states';
 
 // The Flow tab of the Agent page: where tickets spent the last week and what that asks of you.
 // The numbers come from view/flow.ts; this file draws them
-
-const HOUR_MS = 36e5;
-const MINUTE_MS = 6e4;
 
 type Props = {
   state: DeskState;
