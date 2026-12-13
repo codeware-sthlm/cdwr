@@ -96,6 +96,7 @@ import { adoptPlatformDomains } from './utils/adopt-platform-domains';
 import { adoptTenantDomains } from './utils/adopt-tenant-domains';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
+import { installPoolHolders } from './utils/pool-holders';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -451,6 +452,10 @@ export default buildConfig({
     }
 
     payload.logger.info(`Using ${payload.db.name} database adapter`);
+
+    // Before anything checks a client out, so the health check can name
+    // every holder of a full pool
+    installPoolHolders(payload.db.pool);
 
     if (env.APP_MODE.type === 'host') {
       payload.logger.info('Running in host mode');

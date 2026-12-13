@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import { getPayload } from 'payload';
 
 import config from '../../../payload.config';
+import { poolHolders } from '../../../utils/pool-holders';
 
 /** Under Fly's 5 s check timeout, so the check reads a 503, not a timeout */
 export const HEALTH_DEADLINE_MS = 4_000;
@@ -109,6 +110,8 @@ export async function GET(request: Request) {
           poolTotal: pool.totalCount,
           poolIdle: pool.idleCount,
           poolWaiting: pool.waitingCount,
+          // What each checked-out client does, longest held first
+          poolHolders: poolHolders(),
           uptimeSeconds: Math.round(uptime)
         }
       });
