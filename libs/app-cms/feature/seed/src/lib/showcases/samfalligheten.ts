@@ -37,12 +37,12 @@ import {
  */
 
 const APP_NAME = 'Samfälligheten';
-const ASSOCIATION = 'Björkhaga samfällighetsförening';
+const ASSOCIATION = 'Ljungtäppans samfällighetsförening';
 // A mailbox someone reads: the association is fictional, its visitors are not
 const EMAIL = 'showcase@cdwr.io';
 // The 070-1740 6xx series is reserved for fiction by PTS
 const PHONE = '+46 70-174 06 61';
-const ADDRESS = 'Björkhagsvägen 3, 641 94 Björkhaga';
+const ADDRESS = 'Ljungtäppevägen 3, Ljungtäppan';
 
 const starter = buildStarterDefinition({
   purpose: 'association',
@@ -172,7 +172,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
           blockType: 'text',
           name: 'house',
           label: 'Fastighet',
-          placeholder: 'Till exempel Björkhagsvägen 12',
+          placeholder: 'Till exempel Ljungtäppevägen 12',
           width: 3
         },
         {
@@ -204,9 +204,9 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       layout: [
         {
           blockType: 'hero',
-          badge: 'För fastighetsägarna i Björkhaga',
+          badge: 'För fastighetsägarna i Ljungtäppan',
           heading: ASSOCIATION,
-          lede: 'Vi förvaltar vägarna, lekplatsen, belysningen och vattnet som husen i Björkhaga delar. Här finns föreningens anslag och styrelsens kontaktuppgifter. Som medlem loggar du in för att läsa protokoll och stadgar.',
+          lede: 'Vi förvaltar vägarna, lekplatsen, belysningen och vattnet som husen i Ljungtäppan delar. Här finns föreningens anslag och styrelsens kontaktuppgifter. Som medlem loggar du in för att läsa protokoll och stadgar.',
           actions: [
             {
               link: {
@@ -232,7 +232,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
           blockType: 'callout',
           showMark: false,
           heading: 'Nästa styrelsemöte',
-          body: 'Styrelsen sammanträder första tisdagen i varje månad klockan 19.00 i föreningslokalen på Björkhagsvägen 3. Vill du ta upp en fråga? Skriv till styrelsen senast en vecka före mötet.',
+          body: 'Styrelsen sammanträder första tisdagen i varje månad klockan 19.00 i föreningslokalen på Ljungtäppevägen 3. Vill du ta upp en fråga? Skriv till styrelsen senast en vecka före mötet.',
           showLink: true,
           link: {
             type: 'custom',
@@ -266,13 +266,13 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       meta: {
         title: 'Om föreningen',
         description:
-          'Björkhaga samfällighetsförening förvaltar vägar, lekplats, belysning och vatten åt 46 fastigheter.'
+          'Ljungtäppans samfällighetsförening förvaltar vägar, lekplats, belysning och vatten åt 46 fastigheter.'
       },
       layout: [
         {
           blockType: 'hero',
           heading: 'Om föreningen',
-          lede: 'En förening som ägarna till de 46 husen i Björkhaga driver tillsammans.'
+          lede: 'En förening som ägarna till de 46 husen i Ljungtäppan driver tillsammans.'
         },
         {
           blockType: 'content',
@@ -281,7 +281,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
               size: 'two-thirds',
               richText: {
                 markdown:
-                  'Björkhaga samfällighetsförening bildades när området byggdes. Varje fastighet har en andel i det som föreningen förvaltar: de gemensamma vägarna, gångvägen till bussen, lekplatsen, gästparkeringen, belysningen och vattenledningarna.\n\nFöreningen finansieras av en årsavgift. Avgiften bestäms på årsstämman, och styrelsen använder den till drift, snöröjning och underhåll.\n\nStyrelsen väljs av medlemmarna på årsstämman och arbetar ideellt. Medlemmarna kan läsa protokoll, stadgar och ordningsregler i medlemsområdet efter inloggning.'
+                  'Ljungtäppans samfällighetsförening bildades när området byggdes. Varje fastighet har en andel i det som föreningen förvaltar: de gemensamma vägarna, gångvägen till bussen, lekplatsen, gästparkeringen, belysningen och vattenledningarna.\n\nFöreningen finansieras av en årsavgift. Avgiften bestäms på årsstämman, och styrelsen använder den till drift, snöröjning och underhåll.\n\nStyrelsen väljs av medlemmarna på årsstämman och arbetar ideellt. Medlemmarna kan läsa protokoll, stadgar och ordningsregler i medlemsområdet efter inloggning.'
               }
             }
           ]
@@ -309,7 +309,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
               brand: { icon: 'UserGroupIcon' },
               title: 'Lekplats och föreningslokal',
               description:
-                'Lekplatsen och lokalen på Björkhagsvägen 3 får användas av alla medlemmar.'
+                'Lekplatsen och lokalen på Ljungtäppevägen 3 får användas av alla medlemmar.'
             }
           ]
         }
@@ -338,31 +338,31 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
               brand: { icon: 'UserIcon' },
               title: 'Margareta Åkesson, ordförande',
               description:
-                'Björkhagsvägen 5. Leder mötena och är föreningens kontakt mot kommunen.'
+                'Ljungtäppevägen 5. Leder mötena och är föreningens kontakt mot kommunen.'
             },
             {
               brand: { icon: 'UserIcon' },
               title: 'Tomas Wikström, vice ordförande',
               description:
-                'Björkhagsvägen 18. Ansvarar för vägar, snöröjning och underhåll.'
+                'Ljungtäppevägen 18. Ansvarar för vägar, snöröjning och underhåll.'
             },
             {
               brand: { icon: 'UserIcon' },
               title: 'Elin Sandberg, kassör',
               description:
-                'Björkhagsvägen 22. Sköter avgifterna, räkningarna och bokslutet.'
+                'Ljungtäppevägen 22. Sköter avgifterna, räkningarna och bokslutet.'
             },
             {
               brand: { icon: 'UserIcon' },
               title: 'Jonas Lindgren, sekreterare',
               description:
-                'Lindvägen 4. För protokoll och skickar ut kallelser och anslag.'
+                'Ljungtäppestigen 4. För protokoll och skickar ut kallelser och anslag.'
             },
             {
               brand: { icon: 'UserIcon' },
               title: 'Farida Karimi, ledamot',
               description:
-                'Lindvägen 9. Ansvarar för lekplatsen och föreningslokalen.'
+                'Ljungtäppestigen 9. Ansvarar för lekplatsen och föreningslokalen.'
             }
           ]
         },
@@ -375,7 +375,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
               brand: { icon: 'UserIcon' },
               title: 'Gunnar Holm, suppleant',
               description:
-                'Lindvägen 15. Går in när en ordinarie ledamot är förhindrad.'
+                'Ljungtäppestigen 15. Går in när en ordinarie ledamot är förhindrad.'
             }
           ]
         },
@@ -422,7 +422,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       meta: {
         title: 'Kontakt',
         description:
-          'Kontakta styrelsen i Björkhaga samfällighetsförening via e-post, telefon eller formuläret.'
+          'Kontakta styrelsen i Ljungtäppans samfällighetsförening via e-post, telefon eller formuläret.'
       },
       layout: [
         {
@@ -479,7 +479,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       slug: 'stadgar',
       description:
         'Föreningens stadgar och de ordningsregler som gäller i området.',
-      lede: 'Det som gäller för alla som äger en fastighet i Björkhaga.',
+      lede: 'Det som gäller för alla som äger en fastighet i Ljungtäppan.',
       markdown: `## Stadgar\n\nStadgarna fastställer föreningens ändamål, vem som är medlem och hur avgiften beräknas. Varje fastighet har en röst på årsstämman. Stadgarna ändras genom beslut på två årsstämmor i följd.\n\n## Ordningsregler\n\n- Fordon får köras högst 20 kilometer i timmen på de gemensamma vägarna.\n- Gästparkeringen är till för besökare. Ett fordon får stå där i högst tre dygn.\n- Sopkärlen ställs vid vägen på hämtningsdagens morgon och tas in samma dag.\n- Ljudligt arbete, till exempel gräsklippning, undviker vi söndagar och helgdagar.\n- Lekplatsen och föreningslokalen lämnas städade efter användning.\n\nFrågor om reglerna skickar du till ${EMAIL}.`
     }),
     membersPage({
@@ -542,7 +542,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
         description:
           'Gångvägen till bussen får nya lampor med rörelsesensor, och hela området blir ljusare.',
         content:
-          'Gångvägen mellan Lindvägen och busshållplatsen har varit mörk på vintern. Nu byter vi de gamla lamporna mot lampor med rörelsesensor.\n\nArbetet tar två dagar. Under tiden kan gångvägen vara avspärrad en stund. Använd Björkhagsvägen så länge.\n'
+          'Gångvägen mellan Ljungtäppestigen och busshållplatsen har varit mörk på vintern. Nu byter vi de gamla lamporna mot lampor med rörelsesensor.\n\nArbetet tar två dagar. Under tiden kan gångvägen vara avspärrad en stund. Använd Ljungtäppevägen så länge.\n'
       },
       daysAgo(now, 28)
     ),
@@ -564,7 +564,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
         description:
           'Parkeringsrutorna vid föreningslokalen målas om, och platserna spärras av under två dagar.',
         content:
-          'Rutorna på gästparkeringen vid föreningslokalen har bleknat. Vi målar om dem under två dagar och spärrar av platserna medan färgen torkar.\n\nBesökare hänvisas till kanten av Lindvägen under de dagarna.\n'
+          'Rutorna på gästparkeringen vid föreningslokalen har bleknat. Vi målar om dem under två dagar och spärrar av platserna medan färgen torkar.\n\nBesökare hänvisas till kanten av Ljungtäppestigen under de dagarna.\n'
       },
       daysAgo(now, 170)
     ),
@@ -575,7 +575,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
         description:
           'Kallelse till årsstämman: tid, plats och hur du lämnar en motion.',
         content:
-          'Alla medlemmar bjuds in till årsstämman. Dagordningen och verksamhetsberättelsen skickas ut tre veckor i förväg.\n\nStämman hålls klockan 18.00 i föreningslokalen på Björkhagsvägen 3. Vill du lämna en motion skickar du den skriftligt till styrelsen senast sex veckor före stämman. Mer om hur stämman går till finns i medlemsområdet.\n'
+          'Alla medlemmar bjuds in till årsstämman. Dagordningen och verksamhetsberättelsen skickas ut tre veckor i förväg.\n\nStämman hålls klockan 18.00 i föreningslokalen på Ljungtäppevägen 3. Vill du lämna en motion skickar du den skriftligt till styrelsen senast sex veckor före stämman. Mer om hur stämman går till finns i medlemsområdet.\n'
       },
       daysAgo(now, 295)
     ),
@@ -619,7 +619,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
         description:
           'Styrelsemöte 9: snöröjningen, avgiften och en fråga från en medlem.',
         content:
-          '**Närvarande:** hela styrelsen.\n\n**§ 1 Snöröjningen.** Avtalet med entreprenören förlängdes ett år, med oförändrat pris. Tomas sammanställer reglerna för parkering vid snöfall.\n\n**§ 2 Fråga från en medlem.** En medlem på Lindvägen undrade om farthindret vid nummer 9 kan flyttas. Styrelsen beslutade att mäta trafiken innan den svarar.\n\n**§ 3 Avgiften.** Elin rapporterade att alla avier är betalda utom två, och att hon skickar en påminnelse.\n'
+          '**Närvarande:** hela styrelsen.\n\n**§ 1 Snöröjningen.** Avtalet med entreprenören förlängdes ett år, med oförändrat pris. Tomas sammanställer reglerna för parkering vid snöfall.\n\n**§ 2 Fråga från en medlem.** En medlem på Ljungtäppestigen undrade om farthindret vid nummer 9 kan flyttas. Styrelsen beslutade att mäta trafiken innan den svarar.\n\n**§ 3 Avgiften.** Elin rapporterade att alla avier är betalda utom två, och att hon skickar en påminnelse.\n'
       },
       daysAgo(now, 89)
     ),
@@ -652,7 +652,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
         description:
           'Styrelsemöte 7: bokslutet, lekplatsen och en vattenläcka.',
         content:
-          '**Närvarande:** Margareta Åkesson, Tomas Wikström, Elin Sandberg och Jonas Lindgren.\n\n**§ 1 Bokslutet.** Elin lade fram bokslutet. Resultatet var 12 500 kronor bättre än budgeten, mest tack vare en mild vinter.\n\n**§ 2 Vattenläckan.** En läcka på huvudledningen vid Lindvägen lagades i förra veckan. Kostnaden blev 9 200 kronor.\n\n**§ 3 Lekplatsen.** Staketet behöver bytas. Farida får i uppdrag att begära offert.\n'
+          '**Närvarande:** Margareta Åkesson, Tomas Wikström, Elin Sandberg och Jonas Lindgren.\n\n**§ 1 Bokslutet.** Elin lade fram bokslutet. Resultatet var 12 500 kronor bättre än budgeten, mest tack vare en mild vinter.\n\n**§ 2 Vattenläckan.** En läcka på huvudledningen vid Ljungtäppestigen lagades i förra veckan. Kostnaden blev 9 200 kronor.\n\n**§ 3 Lekplatsen.** Staketet behöver bytas. Farida får i uppdrag att begära offert.\n'
       },
       daysAgo(now, 335)
     )
