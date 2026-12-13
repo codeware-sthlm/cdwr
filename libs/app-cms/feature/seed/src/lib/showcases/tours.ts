@@ -47,7 +47,7 @@ type Locale = 'en' | 'sv';
 /** A definition as a translation states it: the main one without its own translations */
 type TwinDefinition = Omit<SiteDefinition, 'translations'>;
 
-type PlaceKey = 'havsvik' | 'stenholmen' | 'bjornbacken' | 'klippan';
+type PlaceKey = 'saltorpet' | 'ejdergrundet' | 'lavhojden' | 'sjobodkilen';
 
 type TourKey =
   | 'trailWeek'
@@ -128,7 +128,7 @@ type ToursCopy = {
 };
 
 /** The company's name is not translated */
-const BRAND = 'Ripa & Paddel';
+const BRAND = 'Spår & Skär';
 
 /** The details the privacy page is rendered with, in either locale */
 const privacyVars = {
@@ -151,7 +151,7 @@ const privacyMarkdown = (locale: Locale) =>
 const copy = {
   en: {
     contactForm: {
-      subject: 'New message from {{email}} at Ripa & Paddel',
+      subject: 'New message from {{email}} at Spår & Skär',
       submitLabel: 'Send message',
       confirmation: 'Thank you! We will answer within two working days.',
       name: { label: 'Your name', placeholder: 'Anna Example' },
@@ -163,13 +163,13 @@ const copy = {
     },
 
     placeNotes: {
-      havsvik:
+      saltorpet:
         'A timber lodge with a sauna, eight minutes from the High Coast trail.',
-      stenholmen:
+      ejdergrundet:
         'Our base on the Sörmland coast: boats, a bunk house and a sheltered bay for the first lesson.',
-      bjornbacken:
+      lavhojden:
         'A mountain cabin at the foot of the Jämtland fells, with a wood-fired sauna.',
-      klippan:
+      sjobodkilen:
         'A kayak centre on the Bohuslän coast, with sea kayaks for every size of paddler.'
     },
 
@@ -183,7 +183,7 @@ const copy = {
         destination: 'Höga kusten, Sweden',
         duration: '7 days',
         included: [
-          'Six nights at Havsvik Lodge, full board',
+          'Six nights at Sältorpet Lodge, full board',
           'Packed lunch on every trail day',
           'Luggage transport between the lodge and the trailheads',
           'A local guide throughout'
@@ -268,7 +268,7 @@ const copy = {
         destination: 'Jämtland mountains, Sweden',
         duration: '6 days',
         included: [
-          'Five nights in mountain huts and at Björnbacken Cabin',
+          'Five nights in mountain huts and at Lavhöjden Cabin',
           'Breakfast and dinner every day, trail lunches',
           'A certified mountain guide',
           'Emergency radio and first-aid kit'
@@ -358,7 +358,7 @@ const copy = {
         destination: 'Höga kusten, Sweden',
         duration: '4 days',
         included: [
-          'Three nights at Havsvik Lodge, full board',
+          'Three nights at Sältorpet Lodge, full board',
           'Kayak, paddle, spray skirt and life jacket',
           'Packed lunch on every day',
           'A guide for the walking and a guide for the paddling'
@@ -438,7 +438,7 @@ const copy = {
         name: 'Home',
         metaTitle: 'Hiking and kayak tours in Sweden',
         metaDescription:
-          'Ripa & Paddel runs small-group hiking and kayak tours on the High Coast, in the Sörmland archipelago, the Jämtland mountains and Bohuslän.',
+          'Spår & Skär runs small-group hiking and kayak tours on the High Coast, in the Sörmland archipelago, the Jämtland mountains and Bohuslän.',
         heroHeading: 'Hike the ridges. Paddle the coast.',
         heroLede:
           'Small-group hiking and kayak tours in Sweden, led by guides who live where we go. Pick a trail or a coastline and join the next departure.',
@@ -462,13 +462,13 @@ const copy = {
       news: {
         name: 'News',
         heading: 'News',
-        lede: 'What is happening at Ripa & Paddel: new routes, tips and notes from the trail.'
+        lede: 'What is happening at Spår & Skär: new routes, tips and notes from the trail.'
       },
       about: {
         name: 'About',
-        header: 'About Ripa & Paddel',
+        header: 'About Spår & Skär',
         markdown:
-          '## A small agency with a lot of mud on its boots\nRipa & Paddel is a small agency for hiking and kayak tours in Sweden. We started with one trail and one borrowed kayak, and we still run every tour ourselves.\n\nOur guides live in the areas they lead, in Höga kusten, Sörmland, Jämtland and Bohuslän. They know where the wind drops and where the view opens, and they are the same people you meet on the first evening and on the last.\n\n## How we run a tour\n- Small groups, so everyone knows the guide by name.\n- At least two guides on the water.\n- A route that follows the weather, and a plan B for every day.\n- Food that is cooked, not just packed.\n\n## Where we go\nFour places, each with a base we have come to know well: a lodge on the High Coast, a kayak base in the Sörmland archipelago, a cabin in the Jämtland mountains and a kayak centre on the Bohuslän coast.\n',
+          '## A small agency with a lot of mud on its boots\nSpår & Skär is a small agency for hiking and kayak tours in Sweden. We started with one trail and one borrowed kayak, and we still run every tour ourselves.\n\nOur guides live in the areas they lead, in Höga kusten, Sörmland, Jämtland and Bohuslän. They know where the wind drops and where the view opens, and they are the same people you meet on the first evening and on the last.\n\n## How we run a tour\n- Small groups, so everyone knows the guide by name.\n- At least two guides on the water.\n- A route that follows the weather, and a plan B for every day.\n- Food that is cooked, not just packed.\n\n## Where we go\nFour places, each with a base we have come to know well: a lodge on the High Coast, a kayak base in the Sörmland archipelago, a cabin in the Jämtland mountains and a kayak centre on the Bohuslän coast.\n',
         eyebrow: 'What we care about',
         heading: 'Slow, small and safe',
         items: [
@@ -493,7 +493,7 @@ const copy = {
         name: 'Contact',
         header: 'Get in touch',
         markdown:
-          '## Say hello\nQuestions about a tour, the gear or the fitness you need? Write to us and we will answer within two working days.\n\n**Ripa & Paddel**\nTallbacksstigen 9\n111 11 Stockholm\n\nPhone: 070-174 06 05\nEmail: showcase@cdwr.io\n',
+          '## Say hello\nQuestions about a tour, the gear or the fitness you need? Write to us and we will answer within two working days.\n\n**Spår & Skär**\nStockholm\n\nPhone: 070-174 06 05\nEmail: showcase@cdwr.io\n',
         intro: '## Send us a message'
       },
       privacy: { name: 'Privacy', markdown: privacyMarkdown('en') }
@@ -503,7 +503,7 @@ const copy = {
       {
         title: 'A new route on the High Coast',
         content:
-          '# A new route on the High Coast\nThis season we have added a loop that starts and ends at Havsvik Lodge, so you can walk the coast without moving your luggage.\n\nThe loop is four days, with a climb each day and a swim for those who want one. It is part of the High Coast Paddle and Trail tour.\n'
+          '# A new route on the High Coast\nThis season we have added a loop that starts and ends at Sältorpet Lodge, so you can walk the coast without moving your luggage.\n\nThe loop is four days, with a climb each day and a swim for those who want one. It is part of the High Coast Paddle and Trail tour.\n'
       },
       {
         title: 'How to pack for a hut tour',
@@ -522,7 +522,7 @@ const copy = {
 
   sv: {
     contactForm: {
-      subject: 'Nytt meddelande från {{email}} till Ripa & Paddel',
+      subject: 'Nytt meddelande från {{email}} till Spår & Skär',
       submitLabel: 'Skicka meddelande',
       confirmation: 'Tack! Vi svarar inom två arbetsdagar.',
       name: { label: 'Ditt namn', placeholder: 'Anna Exempel' },
@@ -534,13 +534,13 @@ const copy = {
     },
 
     placeNotes: {
-      havsvik:
+      saltorpet:
         'Ett timrat boende med bastu, åtta minuters väg från leden längs Höga kusten.',
-      stenholmen:
+      ejdergrundet:
         'Vår bas vid Sörmlandskusten: kajaker, en sovstuga och en skyddad vik där den första lektionen hålls.',
-      bjornbacken:
+      lavhojden:
         'En fjällstuga vid foten av Jämtlandsfjällen, med vedeldad bastu.',
-      klippan:
+      sjobodkilen:
         'Ett kajakcenter vid Bohuskusten, med havskajaker som passar alla paddlare, stora som små.'
     },
 
@@ -554,7 +554,7 @@ const copy = {
         destination: 'Höga kusten, Sverige',
         duration: '7 dagar',
         included: [
-          'Sex nätter på Havsvik Lodge, helpension',
+          'Sex nätter på Sältorpet Lodge, helpension',
           'Matsäck varje vandringsdag',
           'Bagagetransport mellan boendet och dagens startpunkter',
           'Lokal guide under hela resan'
@@ -639,7 +639,7 @@ const copy = {
         destination: 'Jämtlandsfjällen, Sverige',
         duration: '6 dagar',
         included: [
-          'Fem nätter i fjällstugor och på Björnbacken Cabin',
+          'Fem nätter i fjällstugor och på Lavhöjden Cabin',
           'Frukost och middag varje dag samt matsäck under vandringsdagarna',
           'En certifierad fjällguide',
           'Nödradio och utrustning för första hjälpen'
@@ -672,9 +672,9 @@ const copy = {
               'En kort vandring till en liten stuga vid foten av det högsta berget, och en kväll med berättelser kring kaminen.'
           },
           {
-            title: 'Ner till Björnbacken',
+            title: 'Ner till stugan',
             description:
-              'Den sista nedstigningen, bastu och en avskedsmiddag på Björnbacken Cabin.'
+              'Den sista nedstigningen, bastu och en avskedsmiddag på Lavhöjden Cabin.'
           }
         ],
         content:
@@ -729,7 +729,7 @@ const copy = {
         destination: 'Höga kusten, Sverige',
         duration: '4 dagar',
         included: [
-          'Tre nätter på Havsvik Lodge, helpension',
+          'Tre nätter på Sältorpet Lodge, helpension',
           'Kajak, paddel, kajakkjol och flytväst',
           'Matsäck varje dag',
           'En guide för vandringen och en guide för paddlingen'
@@ -809,7 +809,7 @@ const copy = {
         name: 'Hem',
         metaTitle: 'Vandrings- och kajakresor i Sverige',
         metaDescription:
-          'Ripa & Paddel arrangerar vandrings- och kajakresor i små grupper på Höga kusten, i Sörmlands skärgård, i Jämtlandsfjällen och i Bohuslän.',
+          'Spår & Skär arrangerar vandrings- och kajakresor i små grupper på Höga kusten, i Sörmlands skärgård, i Jämtlandsfjällen och i Bohuslän.',
         heroHeading: 'Vandra längs bergskammarna. Paddla längs kusten.',
         heroLede:
           'Vandrings- och kajakresor i små grupper i Sverige, med guider som bor där vi åker. Välj en led eller en kuststräcka och följ med på nästa avresa.',
@@ -833,13 +833,13 @@ const copy = {
       news: {
         name: 'Nyheter',
         heading: 'Nyheter',
-        lede: 'Det här händer hos Ripa & Paddel: nya rutter, tips och anteckningar från leden.'
+        lede: 'Det här händer hos Spår & Skär: nya rutter, tips och anteckningar från leden.'
       },
       about: {
         name: 'Om oss',
-        header: 'Om Ripa & Paddel',
+        header: 'Om Spår & Skär',
         markdown:
-          '## Ett litet företag med mycket lera på kängorna\nRipa & Paddel är ett litet företag som arrangerar vandrings- och kajakresor i Sverige. Vi började med en led och en lånad kajak, och vi håller fortfarande i varje resa själva.\n\nVåra guider bor i de områden de leder, på Höga kusten, i Sörmland, Jämtland och Bohuslän. De vet var vinden lägger sig och var utsikten öppnar sig, och det är samma människor du möter första kvällen och sista dagen.\n\n## Så genomför vi en resa\n- Små grupper, så att alla känner guiden vid namn.\n- Minst två guider på vattnet.\n- En rutt som följer vädret, och en plan B för varje dag.\n- Mat som lagas på plats, inte bara packas ned.\n\n## Dit åker vi\nFyra platser, var och en med en bas som vi lärt känna väl: ett boende på Höga kusten, en kajakbas i Sörmlands skärgård, en fjällstuga i Jämtlandsfjällen och ett kajakcenter vid Bohuskusten.\n',
+          '## Ett litet företag med mycket lera på kängorna\nSpår & Skär är ett litet företag som arrangerar vandrings- och kajakresor i Sverige. Vi började med en led och en lånad kajak, och vi håller fortfarande i varje resa själva.\n\nVåra guider bor i de områden de leder, på Höga kusten, i Sörmland, Jämtland och Bohuslän. De vet var vinden lägger sig och var utsikten öppnar sig, och det är samma människor du möter första kvällen och sista dagen.\n\n## Så genomför vi en resa\n- Små grupper, så att alla känner guiden vid namn.\n- Minst två guider på vattnet.\n- En rutt som följer vädret, och en plan B för varje dag.\n- Mat som lagas på plats, inte bara packas ned.\n\n## Dit åker vi\nFyra platser, var och en med en bas som vi lärt känna väl: ett boende på Höga kusten, en kajakbas i Sörmlands skärgård, en fjällstuga i Jämtlandsfjällen och ett kajakcenter vid Bohuskusten.\n',
         eyebrow: 'Det här bryr vi oss om',
         heading: 'Långsamt, smått och tryggt',
         items: [
@@ -864,7 +864,7 @@ const copy = {
         name: 'Kontakt',
         header: 'Hör av dig',
         markdown:
-          '## Säg hej\nHar du frågor om en resa, utrustningen eller vilken kondition som krävs? Skriv till oss så svarar vi inom två arbetsdagar.\n\n**Ripa & Paddel**\nTallbacksstigen 9\n111 11 Stockholm\n\nTelefon: 070-174 06 05\nE-post: showcase@cdwr.io\n',
+          '## Säg hej\nHar du frågor om en resa, utrustningen eller vilken kondition som krävs? Skriv till oss så svarar vi inom två arbetsdagar.\n\n**Spår & Skär**\nStockholm\n\nTelefon: 070-174 06 05\nE-post: showcase@cdwr.io\n',
         intro: '## Skicka ett meddelande till oss'
       },
       privacy: { name: 'Integritet', markdown: privacyMarkdown('sv') }
@@ -874,7 +874,7 @@ const copy = {
       {
         title: 'En ny led på Höga kusten',
         content:
-          '# En ny led på Höga kusten\nDen här säsongen har vi lagt till en runda som börjar och slutar vid Havsvik Lodge, så att du kan vandra längs kusten utan att flytta ditt bagage.\n\nRundan är fyra dagar lång, med en stigning varje dag och ett dopp för den som vill. Den ingår i resan Paddla och vandra på Höga kusten.\n'
+          '# En ny led på Höga kusten\nDen här säsongen har vi lagt till en runda som börjar och slutar vid Sältorpet Lodge, så att du kan vandra längs kusten utan att flytta ditt bagage.\n\nRundan är fyra dagar lång, med en stigning varje dag och ett dopp för den som vill. Den ingår i resan Paddla och vandra på Höga kusten.\n'
       },
       {
         title: 'Så packar du för en fjällstugetur',
@@ -897,25 +897,25 @@ const placeStructure: Record<
   PlaceKey,
   { name: string; kind: 'hotel' | 'activity'; url: string }
 > = {
-  havsvik: {
-    name: 'Havsvik Lodge',
+  saltorpet: {
+    name: 'Sältorpet Lodge',
     kind: 'hotel',
-    url: 'https://example.com/havsvik-lodge'
+    url: 'https://example.com/saltorpet-lodge'
   },
-  stenholmen: {
-    name: 'Stenholmen Kayak Base',
+  ejdergrundet: {
+    name: 'Ejdergrundet Kayak Base',
     kind: 'activity',
-    url: 'https://example.com/stenholmen-kayak-base'
+    url: 'https://example.com/ejdergrundet-kayak-base'
   },
-  bjornbacken: {
-    name: 'Björnbacken Cabin',
+  lavhojden: {
+    name: 'Lavhöjden Cabin',
     kind: 'hotel',
-    url: 'https://example.com/bjornbacken-cabin'
+    url: 'https://example.com/lavhojden-cabin'
   },
-  klippan: {
-    name: 'Klippan Kayak Centre',
+  sjobodkilen: {
+    name: 'Sjöbodkilen Kayak Centre',
     kind: 'activity',
-    url: 'https://example.com/klippan-kayak-centre'
+    url: 'https://example.com/sjobodkilen-kayak-centre'
   }
 };
 
@@ -939,7 +939,7 @@ const tourStructure: Array<TourStructure> = [
     weeks: 8,
     heroImage: 'stock-rollinghills-2.jpg',
     intent: 'booking',
-    stops: ['havsvik', null, null, null, 'havsvik', null, null]
+    stops: ['saltorpet', null, null, null, 'saltorpet', null, null]
   },
   {
     key: 'kayakWeekend',
@@ -948,7 +948,7 @@ const tourStructure: Array<TourStructure> = [
     weeks: 6,
     heroImage: 'stock-rivervalley-2.jpg',
     intent: 'booking',
-    stops: ['stenholmen', null, 'stenholmen']
+    stops: ['ejdergrundet', null, 'ejdergrundet']
   },
   {
     key: 'jamtland',
@@ -957,7 +957,7 @@ const tourStructure: Array<TourStructure> = [
     weeks: 14,
     heroImage: 'stock-hut-2.jpg',
     intent: 'booking',
-    stops: ['bjornbacken', null, null, null, null, 'bjornbacken']
+    stops: ['lavhojden', null, null, null, null, 'lavhojden']
   },
   {
     key: 'bohuslan',
@@ -966,7 +966,7 @@ const tourStructure: Array<TourStructure> = [
     weeks: 20,
     heroImage: 'stock-rivervalley-1.jpg',
     intent: 'booking',
-    stops: ['klippan', null, null, null, 'klippan']
+    stops: ['sjobodkilen', null, null, null, 'sjobodkilen']
   },
   {
     key: 'paddleAndTrail',
@@ -975,7 +975,7 @@ const tourStructure: Array<TourStructure> = [
     weeks: 27,
     heroImage: 'stock-terraces-2.jpg',
     intent: 'booking',
-    stops: ['havsvik', null, null, null]
+    stops: ['saltorpet', null, null, null]
   },
   {
     key: 'expedition',
@@ -984,7 +984,7 @@ const tourStructure: Array<TourStructure> = [
     weeks: null,
     heroImage: 'stock-village-3.jpg',
     intent: 'interest',
-    stops: ['klippan', null, null, null, null]
+    stops: ['sjobodkilen', null, null, null, null]
   }
 ];
 
@@ -1084,7 +1084,7 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
     customThemes: [
       {
         name: BRAND,
-        slug: 'ripa-paddel',
+        slug: 'spar-skar',
         recipe: {
           baseFamily: 'stone',
           brandFamily: 'emerald',
@@ -1317,8 +1317,8 @@ const build = (locale: Locale, now: Date): TwinDefinition => {
         chrome: 'flat',
         // One theme, so no switcher, and none of the built-in ones
         themes: [],
-        customThemes: [{ lookupSlug: 'ripa-paddel' }],
-        defaultTheme: 'ripa-paddel',
+        customThemes: [{ lookupSlug: 'spar-skar' }],
+        defaultTheme: 'spar-skar',
         colorScheme: 'light'
       },
       footer: {
