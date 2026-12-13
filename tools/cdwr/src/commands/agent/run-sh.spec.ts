@@ -4786,11 +4786,18 @@ describe('run.sh session files from another host', () => {
     );
   };
 
-  // Runs the file loop with this machine called `agent`; prints the kept items
-  const sweep = () => {
+  // Runs the file loop with this machine called `agent`; prints the kept items.
+  // `live` and `lockSince` stand in for implement.lock, `check` for the --check run
+  const sweep = (
+    opts: { check?: boolean; live?: boolean; lockSince?: number } = {}
+  ) => {
     const script = [
       'set -uo pipefail',
       'host_id() { print agent; }',
+      `implement_live() { ${opts.live ? 'true' : 'false'}; }`,
+      `live_lock=${opts.live ? 'true' : 'false'}`,
+      `lock_since=${opts.lockSince ?? 0}`,
+      `check=${opts.check ? 'true' : 'false'}`,
       'sweep() {',
       `  local SESSIONS="${root}" f w pid wpid`,
       '  local -a items=()',
@@ -4828,6 +4835,75 @@ describe('run.sh session files from another host', () => {
     const result = sweep();
     expect(existsSync(join(root, 'stale.json'))).toBe(false);
     expect(result.stdout.trim()).toBe('');
+  });
+
+  describe('local implement files (COD-1053)', () => {
+    const local = (
+      id: string,
+      extra: Record<string, unknown> = {},
+      host = 'agent'
+    ) =>
+      writeFileSync(
+        join(root, `${id}.json`),
+        JSON.stringify({
+          host,
+          pid: 999999,
+          kind: 'implement',
+          state: 'working',
+          startedAt: '2026-12-13T10:00:00Z',
+          lastSeen: new Date().toISOString(),
+          ...extra
+        })
+      );
+    const file = (id: string) =>
+      JSON.parse(readFileSync(join(root, `${id}.json`), 'utf8'));
+
+    it('ends a working file when no run holds the lock', () => {
+      local('impl');
+      sweep();
+      expect(file('impl')).toMatchObject({
+        state: 'ended',
+        detail: 'process gone'
+      });
+    });
+
+    it('writes nothing on --check', () => {
+      local('impl');
+      sweep({ check: true });
+      expect(file('impl').state).toBe('working');
+    });
+
+    it('leaves a file alone while a live lock has an unknown time', () => {
+      local('impl');
+      sweep({ live: true, lockSince: 0 });
+      expect(file('impl').state).toBe('working');
+    });
+
+    it('leaves a file started after the live lock was taken', () => {
+      local('impl', { startedAt: '2026-12-13T10:00:00Z' });
+      const lockSince = Date.parse('2026-12-13T09:00:00Z') / 1000;
+      sweep({ live: true, lockSince });
+      expect(file('impl').state).toBe('working');
+    });
+
+    it('ends a file started before the live lock was taken', () => {
+      local('impl', { startedAt: '2026-12-13T08:00:00Z' });
+      const lockSince = Date.parse('2026-12-13T09:00:00Z') / 1000;
+      sweep({ live: true, lockSince });
+      expect(file('impl').state).toBe('ended');
+    });
+
+    it('leaves an attended file with a dead pid', () => {
+      local('att', { kind: 'attended' });
+      sweep();
+      expect(file('att').state).toBe('working');
+    });
+
+    it('leaves a mirrored file from another host', () => {
+      local('mirror', {}, 'mac');
+      sweep();
+      expect(file('mirror').state).toBe('working');
+    });
   });
 });
 

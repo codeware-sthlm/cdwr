@@ -1668,8 +1668,8 @@ def launch($guards):
   # can't see it die. One at a prompt or in a turn leaves only a merged comment to a launch
   | (if $st == "none" or $st == "stopped" then $runnable
      elif $st == "alive" and $guards.session.detail == "polling"
-       then [ $runnable[] | select((.here == true and $guards.session.pollingHere != true)
-                                   or (del(.stamp, .here) != $top)) ]
+       then [ $runnable[] | select(if .here == true then $guards.session.pollingHere != true
+                                   else del(.stamp) != $top end) ]
      elif $st == "alive" or $st == "waiting" then [ $runnable[] | select(.reason == "merged comment") ]
      else [] end) as $cands
   | ($guards.last // {}) as $prev

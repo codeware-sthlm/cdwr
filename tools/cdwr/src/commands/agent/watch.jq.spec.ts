@@ -5528,6 +5528,42 @@ describe('attended picks', () => {
           launch({ here: true }, guards({ ...polling, pollingHere: true }))
         ).toMatchObject({ action: 'skip', reason: 'a session is alive' });
       });
+
+      describe('a here item behind the top pick', () => {
+        const behind = (g: unknown) =>
+          run(`launch(${JSON.stringify(g)})`, {
+            verdict: 'run',
+            ticket: 'COD-2',
+            reason: 'parked wait resolved',
+            detail: 'success',
+            runnable: [
+              {
+                ticket: 'COD-2',
+                reason: 'parked wait resolved',
+                detail: 'success'
+              },
+              {
+                ticket: 'COD-1',
+                reason: 'parked wait resolved',
+                detail: 'success',
+                here: true
+              }
+            ]
+          }) as { action: string; key: string | null; reason: string | null };
+
+        it('is left to a session polling on this host', () => {
+          expect(
+            behind(guards({ ...polling, pollingHere: true }))
+          ).toMatchObject({ action: 'skip', reason: 'a session is alive' });
+        });
+
+        it('is launched when the polling session is elsewhere', () => {
+          expect(behind(guards(polling))).toMatchObject({
+            action: 'launch',
+            key: 'COD-1 parked wait resolved'
+          });
+        });
+      });
     });
 
     // One taker per ticket, from the NUC's and the Mac's own view of the same claim
