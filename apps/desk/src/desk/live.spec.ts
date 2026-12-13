@@ -37,10 +37,17 @@ import {
   problems,
   pulse,
   sampleMinutes,
-  silentAfter
+  silentAfter,
+  withWatch
 } from './live';
 import type { Connection } from './state';
-import type { DeployState, DeskDeploy, QueueView, SessionState } from './types';
+import type {
+  DeployState,
+  DeskDeploy,
+  QueueView,
+  SessionState,
+  WatchEntry
+} from './types';
 
 const NOW = new Date('2026-10-29T12:00:00.000Z');
 const MIN = 6e4;
@@ -176,6 +183,9 @@ describe('prState', () => {
     ['check_suite:cancelled', 'checks finished'],
     ['check_suite:stale', 'checks finished'],
     ['check_suite:completed', 'checks finished'],
+    ['merge_queue_suite:success', 'in merge queue'],
+    ['merge_queue_suite:cancelled', 'checks finished'],
+    ['merge_queue_suite:failure', 'merge checks failed'],
     ['pull_request_review:copilot', 'Copilot reviewed'],
     ['pull_request_review:submitted', 'reviewed'],
     ['pull_request_review_comment:created', 'reviewed']
@@ -192,6 +202,60 @@ describe('prState', () => {
     ''
   ])('does not know %j', (action) => {
     expect(prState(action)).toBeNull();
+  });
+});
+
+describe('withWatch', () => {
+  const entry = (state: WatchEntry['state']): WatchEntry => ({
+    pr: 10,
+    state,
+    unresolved: 0,
+    threads: null,
+    conflicting: null,
+    draft: false,
+    mergeable: null,
+    ci: null,
+    copilot: null
+  });
+
+  it('reads a queued PR as in the merge queue over a newer suite', () => {
+    expect(withWatch('checks passed', entry('queued'), 10)).toBe(
+      'in merge queue'
+    );
+    expect(withWatch(null, entry('queued'), 10)).toBe('in merge queue');
+  });
+
+  it.each([
+    'merged',
+    'closed',
+    'left merge queue',
+    'checks running',
+    'merge checks failed'
+  ] as const)('keeps %s for a queued PR', (state) => {
+    expect(withWatch(state, entry('queued'), 10)).toBe(state);
+  });
+
+  it.each(['merged', 'closed'] as const)(
+    'lets a %s watch win over a late event',
+    (watched) => {
+      expect(withWatch('in merge queue', entry(watched), 10)).toBe(watched);
+      expect(withWatch(null, entry(watched), 10)).toBe(watched);
+    }
+  );
+
+  it('passes the state through for another watch state or none', () => {
+    expect(withWatch('checks passed', entry('open'), 10)).toBe('checks passed');
+    expect(withWatch('checks passed', undefined, 10)).toBe('checks passed');
+    expect(withWatch(null, undefined, 10)).toBeNull();
+  });
+
+  it('ignores the entry of another PR', () => {
+    expect(withWatch('checks passed', entry('queued'), 11)).toBe(
+      'checks passed'
+    );
+    expect(withWatch('in merge queue', entry('merged'), 11)).toBe(
+      'in merge queue'
+    );
   });
 });
 

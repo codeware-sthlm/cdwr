@@ -77,7 +77,8 @@ import {
   pulse,
   sampleMinutes,
   sessionEnded,
-  silentAfter
+  silentAfter,
+  withWatch
 } from './live';
 import {
   type ApplyItem,
@@ -1428,6 +1429,7 @@ export const model = (
     (host !== null && host.ageMin <= host.silentMin) ||
     (nucSession !== undefined && nucSession.ageMin <= (host?.silentMin ?? 0));
   const hand = handBack(data.sessions, host?.host ?? null, nucFresh, now);
+  const watch = watchByTicket(runs?.watches ?? []);
   const prTickets = ticketsByPr(details, [
     ...after,
     ...(v ? v.parked : []),
@@ -1586,10 +1588,15 @@ export const model = (
     snoozes: data.snoozes ?? [],
     guard: v?.guard ?? null,
     guardRows: data.guard,
-    watch: watchByTicket(runs?.watches ?? []),
+    watch,
     prCommands: prCommandStates(data.deskCommands ?? [], nowMs),
     platformCommands: platformCommandStates(data.deskCommands ?? [], nowMs),
-    agentPrs: agentPrs(data.githubEvents, prTickets, (id) => get(id).title),
+    agentPrs: agentPrs(data.githubEvents, prTickets, (id) => get(id).title).map(
+      (p) => ({
+        ...p,
+        state: withWatch(p.state, watch.get(p.ticket)?.entry, p.pr)
+      })
+    ),
     hostSessions: sessions,
     hosts: hostList(sessions, data.sessions, host?.host ?? null),
     handBack: hand,

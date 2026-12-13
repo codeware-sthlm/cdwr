@@ -20,7 +20,7 @@ import {
 } from './constants';
 import { dayTime, hhmm } from './format';
 import type { Connection } from './state';
-import type { DeployState, DeskDeploy, ViewIssue } from './types';
+import type { DeployState, DeskDeploy, ViewIssue, WatchEntry } from './types';
 
 // What the desk derives from the live tables: PR states, sessions per host, the pulse, problems and health.
 
@@ -34,6 +34,7 @@ export type PrStateName =
   | 'reviewed'
   | 'review requested'
   | 'in merge queue'
+  | 'merge checks failed'
   | 'left merge queue'
   | 'merged'
   | 'closed';
@@ -66,10 +67,36 @@ export const prState = (action: string): PrStateName | null => {
     // A cancelled or stale suite (the merge queue supersedes them) failed nothing
     return FAILED.includes(outcome) ? 'checks failed' : 'checks finished';
   }
+  if (event === 'merge_queue_suite') {
+    if (PASSED.includes(outcome)) return 'in merge queue';
+    return FAILED.includes(outcome) ? 'merge checks failed' : 'checks finished';
+  }
   if (event === 'pull_request_review')
     return outcome === 'copilot' ? 'Copilot reviewed' : 'reviewed';
   if (event === 'pull_request_review_comment') return 'reviewed';
   return null;
+};
+
+/** A newer event that ends or leaves the queue wins over the watch's older snapshot */
+const LEAVES_QUEUE: readonly (PrStateName | null)[] = [
+  'merged',
+  'closed',
+  'left merge queue',
+  'checks running',
+  'merge checks failed'
+];
+
+/** The state with the scheduler's watch for this PR laid over it: its end state wins, and a PR it says is queued reads as in the merge queue unless a newer event left the queue */
+export const withWatch = (
+  state: PrStateName | null,
+  entry: WatchEntry | undefined,
+  pr: number
+): PrStateName | null => {
+  if (entry?.pr !== pr) return state;
+  if (entry.state === 'merged' || entry.state === 'closed') return entry.state;
+  if (entry.state === 'queued' && !LEAVES_QUEUE.includes(state))
+    return 'in merge queue';
+  return state;
 };
 
 export type AgentPr = {

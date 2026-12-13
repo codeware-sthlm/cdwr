@@ -19,7 +19,7 @@ export const prTone = (state: PrStateName | null): PrTone =>
         state === 'in merge queue' ||
         state === 'merged'
       ? 'ok'
-      : state === 'checks failed'
+      : state === 'checks failed' || state === 'merge checks failed'
         ? 'bad'
         : 'neutral';
 
