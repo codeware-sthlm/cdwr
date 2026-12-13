@@ -206,6 +206,28 @@ const Row = ({
       {/* The minimum sits on the cell: max-w-0 drops a child's minimum and the title spills into Status */}
       <TableCell className="w-full max-w-0 min-w-32">
         <div className="truncate">{r.title}</div>
+        {r.parents ? (
+          <div className="text-muted-foreground truncate text-xs">
+            under{' '}
+            {r.parents.map((p, i) => (
+              <span key={p}>
+                {i > 0 ? ' › ' : null}
+                <button
+                  type="button"
+                  className="font-mono hover:underline"
+                  aria-label={`Open ${p}, a parent of ${r.ticket}`}
+                  onClick={(e) => {
+                    // The link opens the parent, not the row
+                    e.stopPropagation();
+                    onSelect(p);
+                  }}
+                >
+                  {p}
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
         {r.needs?.sub ? (
           <div className="text-muted-foreground truncate text-xs">
             {r.needs.sub}
