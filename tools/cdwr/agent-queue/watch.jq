@@ -1289,6 +1289,23 @@ def limit_used($now; $limit):
       | .identifier ] as $hand
   | { used: ($open | length), open: $open, handoffs: $hand };
 
+# True when a claim's holder is known dead: a session file this host reads says ended (run.sh marks
+# a local one whose process is gone), and no live session carries the id. A holder this host can't
+# see keeps the 2-hour rule. Input is a claim, or null
+def holder_dead($session):
+  . as $c
+  | $c != null and ($c.id // "") != ""
+    and any(($session.ended // [])[]; (.id // "") | startswith($c.id))
+    and (any(([ $session.id, ($session.sessions // [])[].id ] + ($session.others // []))[];
+             (. // "") | startswith($c.id)) | not);
+
+# True when the dead holder ran on this host, which alone saw it die: its scheduler takes the ticket
+# over, rather than leave it to a polling session elsewhere that still sees a live claim
+def holder_here($session):
+  . as $c
+  | holder_dead($session)
+    and any(($session.ended // [])[]; .local == true and ((.id // "") | startswith($c.id)));
+
 # True when wait.sh's own session ($session.self, set by wait.sh only) sees a ticket another session
 # holds: not the session's own ticket, and a claim that isn't this session's, under 2 hours old or
 # naming a live session in $session.others. The scheduler passes no self, so implement launches
@@ -1298,6 +1315,7 @@ def held_elsewhere($now; $session):
   | ($session.self == true) and $c != null
     and ((.identifier | IN((($session.tickets // [ $session.ticket ]) | map(select(. != null)))[])) | not)
     and ((($session.id // "") | startswith($c.id)) | not)
+    and ($c | holder_dead($session) | not)
     and (($now - $c.at) < 7200 or any(($session.others // [])[]; startswith($c.id)));
 
 # The whole queue: { at, limit, session, next, held, blocked, refused, parked, renovate, table }.
@@ -1327,9 +1345,11 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   | ($lu0 + { used: ($lu0.used + ($parkWorking | length)) }) as $lu
   | ($all | map(. + { claim: claim })) as $allC
   | ([ $allC[] | select(agent_label == "agent:working" and is_open) ]) as $working
-  # The 2-hour rule is for a session that left no heartbeat: a live session's own ticket stays a resume
+  # The 2-hour rule is for a session that left no heartbeat: a live session's own ticket stays a resume,
+  # a holder known dead holds nothing
   | ([ $working[] | select(.claim != null
-                           and (($now - .claim.at) < 7200 or (.identifier | IN($sessionTickets[])))
+                           and ((($now - .claim.at) < 7200 and (.claim | holder_dead($session) | not))
+                                or (.identifier | IN($sessionTickets[])))
                            and (.identifier | IN($parkIds[]) | not)) ]
      | sort_by(.claim.at) | reverse
      | map({ ticket: .identifier, reason: "resume", detail: next_line })) as $fresh
@@ -1340,10 +1360,15 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
                         else ($now - (.updatedAt | epoch)) end) })) as $unc
   | ($unc | map(select(.idle == null or .idle < 1800)
                 | { ticket: .identifier, reason: "resume", detail: "no claim line" })) as $unclaimed
-  | ([ $working[] | select(.claim != null and ($now - .claim.at) >= 7200
-                           and (.identifier | IN($sessionTickets[]) | not)) ] | sort_by(queue_order)
+  # A parked ticket whose holder died waits for its wait, below: a take-over now would only park it again
+  | ([ $working[] | select(.claim != null and (.identifier | IN($sessionTickets[]) | not)
+                           and (($now - .claim.at) >= 7200
+                                or ((.claim | holder_dead($session)) and (.identifier | IN($parkIds[]) | not)))) ]
+     | sort_by(queue_order)
      | map({ ticket: .identifier, reason: "take over",
-             detail: "claim \((($now - .claim.at) / 3600 | floor)) h old" })
+             detail: (if ($now - .claim.at) >= 7200 then "claim \((($now - .claim.at) / 3600 | floor)) h old"
+                      else "claim holder ended" end) }
+           + (if .claim | holder_here($session) then { here: true } else {} end))
      + ($unc | map(select(.idle != null and .idle >= 1800)
                    | { ticket: .identifier, reason: "take over",
                        detail: "no claim line, \((.idle / 60 | floor)) min" }))) as $stale
@@ -1354,7 +1379,8 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   | ($stale | map(.ticket)) as $staleIds
   | ([ $park[] | select(.ws.resolved and (.identifier | IN($staleIds[]) | not)
                         and (held_elsewhere($now; $session) | not))
-       | { ticket: .identifier, reason: "parked wait resolved", detail: .ws.outcome } ]) as $resolved
+       | { ticket: .identifier, reason: "parked wait resolved", detail: .ws.outcome }
+         + (if claim | holder_here($session) then { here: true } else {} end) ]) as $resolved
   # An answer on a plan not yet started waits for an open blocker to close
   | ([ $all[] | select(agent_label == "agent:needs-input" and is_open and answered) ] | sort_by(queue_order)
      | map(. + { hold: (blocked and plan_unstarted) })) as $answered
@@ -1568,6 +1594,8 @@ def session_alive($now):
 # lastSeen, state }; the rest describes the newest one only.
 def session_state($now):
   [ .[] | select(.state != "ended") ] as $open
+  # The holders known dead, for holder_dead; local when this host checked the file (a pid read)
+  | { ended: [ .[] | select(.state == "ended" and (.id // "") != "") | { id, local: (.pidAlive != null) } ] } as $dead
   | [ $open[] | select(session_alive($now)) ] as $alive
   | ($alive | sort_by(.lastSeen | epoch)) as $sorted
   | ($sorted | last) as $s
@@ -1575,7 +1603,7 @@ def session_state($now):
      | map({ id, host: (.host // null), kind: (.kind // "attended"), ticket: (.ticket // null),
              startedAt: (.startedAt // null), lastSeen: (.lastSeen // null),
              state: (if .watcherAlive == true then "polling" else .state // "alive" end) })) as $sessions
-  | if $s != null then
+  | (if $s != null then
       { id: $s.id, ticket: ($s.ticket // null),
         tickets: ([ $sorted[] | .ticket // empty ] | reduce .[] as $t ([]; if index([$t]) then . else . + [$t] end)),
         lastSeen: ($s.lastSeen // null), sessions: $sessions }
@@ -1584,7 +1612,11 @@ def session_state($now):
         end
     elif any($open[]; .pidAlive) then { state: "stopped", detail: null, id: null, ticket: null, tickets: [], lastSeen: null, sessions: [] }
     else { state: "none", detail: null, id: null, ticket: null, tickets: [], lastSeen: null, sessions: [] }
-    end;
+    end)
+  + (if ($dead.ended | length) > 0 then $dead else {} end)
+  # A session polling on this host sees the same ended files, so it takes a holder_here item itself
+  + (if any($alive[]; .pidAlive != null and .watcherAlive == true and (.kind // "attended") == "attended")
+     then { pollingHere: true } else {} end);
 
 # Short text for the session_state object
 def session_prefix:
@@ -1631,10 +1663,13 @@ def launch($guards):
   (.runnable // (if .verdict == "run" and .reason != "ready" then [{ ticket, reason, detail }] else [] end)) as $runnable
   | ($guards.session.state // "none") as $st
   | (if .verdict == "run" then { ticket, reason, detail } else null end) as $top
-  # A polling session takes the top run pick itself, so a launch takes what waits behind it; one at
-  # a prompt or in a turn leaves only a merged comment to a launch
+  # A polling session takes the top run pick itself, so a launch takes what waits behind it, unless
+  # the pick's dead holder ran here (holder_here) and no session polls here: a session elsewhere
+  # can't see it die. One at a prompt or in a turn leaves only a merged comment to a launch
   | (if $st == "none" or $st == "stopped" then $runnable
-     elif $st == "alive" and $guards.session.detail == "polling" then [ $runnable[] | select(del(.stamp) != $top) ]
+     elif $st == "alive" and $guards.session.detail == "polling"
+       then [ $runnable[] | select((.here == true and $guards.session.pollingHere != true)
+                                   or (del(.stamp, .here) != $top)) ]
      elif $st == "alive" or $st == "waiting" then [ $runnable[] | select(.reason == "merged comment") ]
      else [] end) as $cands
   | ($guards.last // {}) as $prev
@@ -1885,7 +1920,8 @@ def candidate_gaps($now; $by; $tables):
 
 # $runnable is the pick's `runnable` list, so the launch guard reads what a launch would take.
 # $wide is the wider set of open tickets the candidate rules read besides the agent ones.
-def audit($now; $watch; $launch; $runnable; $wide):
+# $session is session_state's output: a live session naming a ticket takes it.
+def audit($now; $watch; $launch; $runnable; $wide; $session):
   . as $issues
   | ($issues + (($wide // []) | map(select(.identifier as $i | any($issues[]; .identifier == $i) | not)))) as $u
   | ($u | map({ key: .identifier, value: . }) | from_entries) as $by
@@ -1914,10 +1950,31 @@ def audit($now; $watch; $launch; $runnable; $wide):
             "Answer in \(.ticket), or start /work-queue on the Mac")
       | .title = (.ticket as $t | [ $issues[] | select(.identifier == $t) | .title ][0] // null) ] | unique_by(.id) as $waiting
   | ($guard + $waiting) as $guard
+  # The first runnable item, idle for 15 minutes with no launch of it and no live session on it: the
+  # scheduler and the polling sessions each leave it to the other. launch.json holds the last launch
+  # only, so a skip shows as a key that isn't the item's, or a launch of an older state of the
+  # ticket (its stamp). Only while a session polls, the one a launch defers to (a session in a turn
+  # is busy, and with none a held launch is the cap's or the limit's, which say so themselves), and
+  # never beside a launch-guard gap on the same ticket
+  | ((($session // {}) | [ .ticket, (.sessions // [])[].ticket ]) | map(select(. != null))) as $taken
+  | ($runnable[0] // null) as $top
+  | (if $top == null or ($top.ticket | startswith("PR "))
+        or (any((($session // {}).sessions // [])[]; .state == "polling") | not)
+        or any($guard[]; .ticket == $top.ticket) then []
+     else [ $issues[] | select(.identifier == $top.ticket and .updatedAt != null and ($now - (.updatedAt | epoch)) >= 900) ] as $idle
+       | ((($top | launch_same($launch // {}))
+           and ((($launch // {}).stamp // null) == null or $launch.stamp == $idle[0].updatedAt))) as $launched
+       | if ($idle | length) > 0 and ($launched | not) and (($taken | index($top.ticket)) == null)
+         then [ gap($top.ticket; "untaken"; "first in line for 15 min, but no session takes it";
+                    "Start `cdwr agent attend \($top.ticket)`, or end the session that polls without taking it")
+                | .title = ($idle[0].title // null) ]
+         else [] end
+     end) as $untaken
   # Request gaps read comments, so they run over the agent tickets and the wider read alike
   | [ $u[] | select(other_repo | not) | (.title // null) as $title | request_gaps[] | .title = $title ] as $req
-  | ($gaps + $req + $guard + $cand) | sort_by(.ticket | id_num);
-def audit($now; $watch; $launch; $runnable): audit($now; $watch; $launch; $runnable; []);
+  | ($gaps + $req + $guard + $untaken + $cand) | sort_by(.ticket | id_num);
+def audit($now; $watch; $launch; $runnable; $wide): audit($now; $watch; $launch; $runnable; $wide; {});
+def audit($now; $watch; $launch; $runnable): audit($now; $watch; $launch; $runnable; []; {});
 
 # --- Tree: every open COD ticket, with parents and sub-issues ---
 # Input is the issue nodes; $wide adds the open (and recently Done) tickets the tree query read

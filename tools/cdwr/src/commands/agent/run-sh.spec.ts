@@ -5263,7 +5263,7 @@ describe('run.sh audit', () => {
 
   it('adds the audit, the tree and the requests to the view, and keeps the view when they fail', () => {
     expect(SCRIPT).toContain(
-      'audit($now; $watch; $launch; $runnable; $wide[0])'
+      'audit($now; $watch; $launch; $runnable; $wide[0]; $session)'
     );
     expect(SCRIPT).toContain('tree($now; $watch; $gaps[0]; $order; $wide[0])');
     expect(SCRIPT).toContain(
@@ -5710,7 +5710,7 @@ describe('run.sh audit', () => {
 
   it('marks the dismissals between the audit and the tree', () => {
     const audit = SCRIPT.indexOf(
-      'audit($now; $watch; $launch; $runnable; $wide[0])'
+      'audit($now; $watch; $launch; $runnable; $wide[0]; $session)'
     );
     const marks = SCRIPT.indexOf('gap_dismissed "$ax.audit"');
     const tree = SCRIPT.indexOf(

@@ -5344,6 +5344,281 @@ describe('attended picks', () => {
     });
   });
 
+  describe('a dead holder (COD-1053)', () => {
+    type Item = {
+      ticket: string;
+      reason: string;
+      detail: string | null;
+      here?: boolean;
+    };
+    const HOLDER = 'dead1234';
+    const WAITS = {
+      'COD-1': { reviewed: false, rollup: 'SUCCESS', oid: 'abc1234def' }
+    };
+    const working = (claimAgo: number, extra = '') =>
+      node('COD-1', 'agent:working', {
+        description: claimLine(claimAgo, '`/w`', HOLDER) + extra
+      });
+    // Parked on CI, claimed by HOLDER, the wait resolved by WAITS
+    const parked = () =>
+      node('COD-1', 'agent:working', {
+        description: `${claimLine(600, '`/w`', HOLDER).replace(/\*\*Next:\*\*.*\n/, '')}**Next:** Waiting: CI · PR #12 @ abc1234 · since ${iso(600).slice(0, 16)}Z\n`
+      });
+    const next = (
+      issues: Node[],
+      session: unknown,
+      waits: Record<string, unknown> = {}
+    ) =>
+      (
+        run(
+          `queue_view(${NOW}; 5; {}; ${JSON.stringify(session)}; ${JSON.stringify(waits)})`,
+          issues
+        ) as { next: Item[] }
+      ).next;
+    const ended = (local: boolean) => ({ ended: [{ id: HOLDER, local }] });
+    const live = (over: Record<string, unknown> = {}) => ({
+      state: 'alive',
+      detail: 'working',
+      id: 'sess-2',
+      ...over
+    });
+
+    describe('queue_view', () => {
+      it('takes over a fresh claim whose holder ended', () => {
+        expect(next([working(600)], live(ended(false)))).toEqual([
+          {
+            ticket: 'COD-1',
+            reason: 'take over',
+            detail: 'claim holder ended'
+          }
+        ]);
+      });
+
+      it('marks the take over here when this host saw the holder die', () => {
+        expect(next([working(600)], live(ended(true)))).toEqual([
+          {
+            ticket: 'COD-1',
+            reason: 'take over',
+            detail: 'claim holder ended',
+            here: true
+          }
+        ]);
+      });
+
+      it('resumes while a live session carries the holder id', () => {
+        expect(
+          next(
+            [working(600)],
+            live({ ...ended(true), sessions: [{ id: `${HOLDER}-live` }] })
+          ).map((i) => i.reason)
+        ).toEqual(['resume']);
+      });
+
+      it('resumes while the holder was never seen ended, until 2 h', () => {
+        expect(next([working(600)], live()).map((i) => i.reason)).toEqual([
+          'resume'
+        ]);
+        expect(
+          next(
+            [working(600)],
+            live({ ended: [{ id: 'other', local: true }] })
+          ).map((i) => i.reason)
+        ).toEqual(['resume']);
+        expect(next([working(3 * HOUR)], live()).map((i) => i.reason)).toEqual([
+          'take over'
+        ]);
+      });
+
+      it('leaves a parked ticket parked while its wait is open', () => {
+        const r = next([parked()], live(ended(true)));
+        expect(r.map((i) => i.reason)).not.toContain('take over');
+        expect(r.map((i) => i.reason)).not.toContain('parked wait resolved');
+      });
+
+      it('reads a resolved wait as parked wait resolved, here when seen here', () => {
+        expect(next([parked()], live(ended(false)), WAITS)).toEqual([
+          {
+            ticket: 'COD-1',
+            reason: 'parked wait resolved',
+            detail: 'success'
+          }
+        ]);
+        expect(next([parked()], live(ended(true)), WAITS)).toEqual([
+          {
+            ticket: 'COD-1',
+            reason: 'parked wait resolved',
+            detail: 'success',
+            here: true
+          }
+        ]);
+      });
+    });
+
+    describe('a session of wait.sh', () => {
+      const self = (over: Record<string, unknown> = {}) => ({
+        state: 'alive',
+        detail: 'polling',
+        id: 'sess-2',
+        self: true,
+        others: [] as string[],
+        ...over
+      });
+      const reasons = (issues: Node[], session: unknown) =>
+        next(issues, session, WAITS).map((i) => `${i.ticket} ${i.reason}`);
+
+      it('is offered a resolved park whose holder ended', () => {
+        expect(reasons([parked()], self(ended(false)))).toEqual([
+          'COD-1 parked wait resolved'
+        ]);
+      });
+
+      it('is not offered it while a live other session holds it', () => {
+        expect(reasons([parked()], self({ others: [HOLDER] }))).toEqual([]);
+        expect(
+          reasons([parked()], self({ ...ended(false), others: [HOLDER] }))
+        ).toEqual([]);
+      });
+
+      it('is not offered it without the ended entry, a fresh claim being held', () => {
+        expect(reasons([parked()], self())).toEqual([]);
+      });
+    });
+
+    describe('launch', () => {
+      const guards = (session: unknown) => ({
+        session,
+        locked: false,
+        spent: 0,
+        cap: 40,
+        last: null
+      });
+      const polling = { state: 'alive', detail: 'polling' };
+      const launch = (top: Record<string, unknown>, g: unknown) =>
+        run(`launch(${JSON.stringify(g)})`, {
+          verdict: 'run',
+          ticket: 'COD-1',
+          reason: 'parked wait resolved',
+          detail: 'success',
+          runnable: [
+            {
+              ticket: 'COD-1',
+              reason: 'parked wait resolved',
+              detail: 'success',
+              ...top
+            }
+          ]
+        }) as { action: string; key: string | null; reason: string | null };
+
+      it('launches a here item while a session polls', () => {
+        expect(launch({ here: true }, guards(polling))).toMatchObject({
+          action: 'launch',
+          key: 'COD-1 parked wait resolved'
+        });
+      });
+
+      it('leaves an item without here to the polling session', () => {
+        expect(launch({}, guards(polling))).toMatchObject({
+          action: 'skip',
+          reason: 'a session is alive'
+        });
+      });
+
+      it('leaves a here item to a session polling on this host, which sees the same file', () => {
+        expect(
+          launch({ here: true }, guards({ ...polling, pollingHere: true }))
+        ).toMatchObject({ action: 'skip', reason: 'a session is alive' });
+      });
+    });
+
+    // One taker per ticket, from the NUC's and the Mac's own view of the same claim
+    describe('end to end', () => {
+      const file = (over: Record<string, unknown>) => ({
+        kind: 'attended',
+        lastSeen: iso(30),
+        startedAt: iso(HOUR),
+        ...over
+      });
+      const sessionState = (files: unknown[]) =>
+        run(`session_state(${NOW})`, files) as Record<string, unknown>;
+      // What the scheduler would do with the pick, given its own session view
+      const scheduler = (issues: Node[], session: Record<string, unknown>) => {
+        const pick = run(
+          `attended(${NOW}; 5; {}; ${JSON.stringify(WAITS)}; {}; ${JSON.stringify(session)})`,
+          issues
+        );
+        return run(
+          `launch(${JSON.stringify({
+            session: { state: session['state'], detail: session['detail'] },
+            locked: false,
+            spent: 0,
+            cap: 40,
+            last: null
+          })})`,
+          pick
+        ) as { action: string; key: string | null };
+      };
+      // What the Mac's wait.sh --runnable / --now would offer its own session
+      const mac = (issues: Node[], session: Record<string, unknown>) =>
+        next(issues, session, WAITS).map((i) => `${i.ticket} ${i.reason}`);
+      const macSelf = {
+        state: 'alive',
+        detail: 'polling',
+        id: 'mac-sess',
+        self: true,
+        others: [] as string[]
+      };
+      const macFile = file({
+        id: 'mac-sess',
+        host: 'mac',
+        state: 'polling',
+        pidAlive: null,
+        watcherAlive: null
+      });
+
+      it('a killed local session is taken over by the NUC, not by the polling Mac', () => {
+        // The NUC marked its own implement file ended and checked its pid (pidAlive false)
+        const nuc = sessionState([
+          file({
+            id: HOLDER,
+            kind: 'implement',
+            state: 'ended',
+            detail: 'process gone',
+            pidAlive: false,
+            watcherAlive: false
+          }),
+          { ...macFile, watcherAlive: true }
+        ]);
+        expect(nuc['ended']).toEqual([{ id: HOLDER, local: true }]);
+        expect(scheduler([parked()], nuc)).toMatchObject({
+          action: 'launch',
+          key: 'COD-1 parked wait resolved'
+        });
+        // The ended file is not mirrored to the Mac, so its view still holds the ticket
+        expect(mac([parked()], macSelf)).toEqual([]);
+      });
+
+      it('a dead Mac session is taken over by the Mac, not by the NUC', () => {
+        const nuc = sessionState([
+          file({
+            id: HOLDER,
+            host: 'mac',
+            state: 'ended',
+            detail: 'process gone',
+            pidAlive: null,
+            watcherAlive: null
+          }),
+          { ...macFile, watcherAlive: null }
+        ]);
+        expect(nuc['ended']).toEqual([{ id: HOLDER, local: false }]);
+        expect(scheduler([parked()], nuc)).toMatchObject({ action: 'skip' });
+        // wait.sh on the Mac reads the ended file as non-local
+        expect(mac([parked()], { ...macSelf, ...ended(false) })).toEqual([
+          'COD-1 parked wait resolved'
+        ]);
+      });
+    });
+  });
+
   describe('queue_view', () => {
     type Item = { ticket: string; reason: string; detail: string | null };
     type View = {
@@ -6444,7 +6719,7 @@ describe('session_state and session_prefix', () => {
       }
     ],
     [
-      'alive polling with an old heartbeat',
+      'alive polling with an old heartbeat, on this host',
       [sess({ lastSeen: iso(7200), watcherAlive: true })],
       {
         state: 'alive',
@@ -6452,7 +6727,8 @@ describe('session_state and session_prefix', () => {
         id: 's1',
         ticket: null,
         tickets: [],
-        lastSeen: iso(7200)
+        lastSeen: iso(7200),
+        pollingHere: true
       }
     ],
     [
@@ -6480,7 +6756,7 @@ describe('session_state and session_prefix', () => {
       }
     ],
     [
-      'ended is none',
+      'ended is none, and a local holder known dead',
       [sess({ state: 'ended' })],
       {
         state: 'none',
@@ -6488,7 +6764,8 @@ describe('session_state and session_prefix', () => {
         id: null,
         ticket: null,
         tickets: [],
-        lastSeen: null
+        lastSeen: null,
+        ended: [{ id: 's1', local: true }]
       }
     ],
     [
@@ -6669,7 +6946,7 @@ describe('session_state and session_prefix', () => {
       }
     ],
     [
-      'a mirrored session that ended is none',
+      'a mirrored session that ended is none, and a holder dead elsewhere',
       [sess({ pidAlive: null, watcherAlive: null, state: 'ended' })],
       {
         state: 'none',
@@ -6677,7 +6954,8 @@ describe('session_state and session_prefix', () => {
         id: null,
         ticket: null,
         tickets: [],
-        lastSeen: null
+        lastSeen: null,
+        ended: [{ id: 's1', local: false }]
       }
     ],
     [
@@ -8311,10 +8589,11 @@ describe('audit and tree', () => {
     issues: Node[],
     watch: Record<string, unknown> = {},
     launch: unknown = null,
-    runnable: unknown[] = []
+    runnable: unknown[] = [],
+    session: unknown = {}
   ) =>
     run(
-      `audit(${NOW}; ${JSON.stringify(watch)}; ${JSON.stringify(launch)}; ${JSON.stringify(runnable)})`,
+      `audit(${NOW}; ${JSON.stringify(watch)}; ${JSON.stringify(launch)}; ${JSON.stringify(runnable)}; []; ${JSON.stringify(session)})`,
       issues
     ) as Array<{
       id: string;
@@ -9104,6 +9383,70 @@ describe('audit and tree', () => {
       ['no launch file', null]
     ])('is no gap for %s', (_name, launch) => {
       expect(kinds([], {}, launch, runnable)).toEqual([]);
+    });
+  });
+
+  describe('untaken', () => {
+    const runnable = [
+      { ticket: 'COD-1', reason: 'answered', detail: null, stamp: null }
+    ];
+    const idle = (minutes: number) =>
+      node('COD-1', 'agent:ready', { updatedAt: iso(minutes * MIN) });
+    const skipped = { key: 'COD-9 answered', launches: 1 };
+    // A session polls on another ticket, so the scheduler leaves the top item to it
+    const polling = {
+      state: 'alive',
+      detail: 'polling',
+      sessions: [{ ticket: 'COD-7', state: 'polling' }]
+    };
+
+    it('flags the top runnable item idle 16 minutes after a skipped launch', () => {
+      const [g] = audit([idle(16)], {}, skipped, runnable, polling);
+      expect(g).toMatchObject({ id: 'COD-1:untaken', kind: 'untaken' });
+      expect(g.fix).toContain('cdwr agent attend COD-1');
+    });
+
+    it('is no gap while the only session is in a turn, busy elsewhere', () => {
+      const busy = {
+        state: 'alive',
+        detail: 'working',
+        sessions: [{ ticket: 'COD-7', state: 'working' }]
+      };
+      expect(kinds([idle(16)], {}, skipped, runnable, busy)).toEqual([]);
+    });
+
+    it('flags it when the last launch of the key was of an older state', () => {
+      const old = {
+        key: 'COD-1 answered',
+        launches: 1,
+        stamp: '2026-01-01T00:00:00.000Z'
+      };
+      expect(kinds([idle(16)], {}, old, runnable, polling)).toEqual([
+        'COD-1:untaken'
+      ]);
+    });
+
+    it('is no gap with no live session, when a held launch says why itself', () => {
+      expect(kinds([idle(16)], {}, skipped, runnable)).toEqual([]);
+    });
+
+    it('is no gap when the ticket moved 10 minutes ago', () => {
+      expect(kinds([idle(10)], {}, skipped, runnable, polling)).toEqual([]);
+    });
+
+    it('is no gap when a live session names the ticket', () => {
+      expect(
+        kinds([idle(16)], {}, skipped, runnable, {
+          state: 'alive',
+          sessions: [{ ticket: 'COD-1' }]
+        })
+      ).toEqual([]);
+    });
+
+    it('is no gap when the last launch took the item', () => {
+      expect(
+        kinds([idle(16)], {}, { key: 'COD-1 answered', launches: 1 }, runnable)
+      ).toEqual([]);
     });
   });
 

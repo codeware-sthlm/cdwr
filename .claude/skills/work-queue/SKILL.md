@@ -94,11 +94,13 @@ Check in this order, between tickets and never in the middle of a step. Take the
 the scheduler run), so start with it; it is what notices a parked wait that resolved.
 
 1. **A parked ticket whose wait resolved** (`run now: COD-1 parked wait resolved (success)`;
-   the outcome in brackets), when its claim carries this session's id or is older than 2 hours,
-   as in step 2. Carry on where the wait left off: see **Parking**.
+   the outcome in brackets), when its claim carries this session's id, is older than 2 hours, or
+   names a holder known dead, as in step 2. Carry on where the wait left off: see **Parking**.
 2. **An open `agent:working` ticket you may resume.** Skip one that is parked on a pending wait.
    Read the `**Claim:**` line under its Status table. Resume it when the claim carries this
-   session's id, or is older than 2 hours. No claim line, and this session's file names the
+   session's id, or is older than 2 hours. A claim whose holder is known dead (its session file
+   reads `ended`: its SessionEnd, or `run.sh` for an implement run that lost its lock) is taken over at once: the
+   pick reads `take over … (claim holder ended)`. No claim line, and this session's file names the
    ticket (`session.sh ticket` set it, or `wait.sh --now` prints `resume: COD-n`): the ticket is
    yours, so write the claim and go on. A missing claim on a ticket this session never named is
    taken over once the pick reads `take over … (no claim line, <n> min)`, 30 minutes after the
@@ -284,7 +286,9 @@ and refresh it with every Status row update.
 
 The claim has one job: handing a ticket over between sessions or machines. Whether this
 machine's session is still alive comes from its heartbeat file (see **Start**), not from the
-claim's age. The 2-hour take-over rule stays for a session that left no heartbeat.
+claim's age. A holder known dead holds nothing (`holder_dead` in `watch.jq`); the 2-hour
+take-over rule stays for a holder this host can't see. When the dead holder ran on the
+scheduler's own host, its scheduler launches the take-over even while a session elsewhere polls.
 
 Two hosts may now act at once: the NUC launches implement runs for tickets a polling Mac
 session doesn't hold, past the pick that session wakes on. The claim arbitrates, and Linear

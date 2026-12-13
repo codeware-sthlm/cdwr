@@ -145,13 +145,28 @@ others() {
     [ .[] | select(type == "object" and .state != "ended" and (.id // "") != $sid and (.id // "") != "")
       | select((session_alive($now))? // false) | .id ]' "${files[@]}" 2>/dev/null || print -r -- '[]'
 }
+# The ended sessions' ids, so a claim whose holder is gone reads as a take-over (watch.jq
+# holder_dead). Never local here: only the host that marked a file ended may launch for it
+ended() {
+  setopt local_options no_err_exit null_glob
+  local -a files=("$SESSIONS"/*.json)
+  (( ${#files} )) || { print -r -- '[]'; return 0; }
+  jq -sc '[ .[] | select(type == "object" and .state == "ended" and (.id // "") != "") | {id, local: false} ]' "${files[@]}" 2>/dev/null || print -r -- '[]'
+}
 # Read again on each pick, since the other sessions come and go while this one waits. --runnable
 # answers for the launched run, not its session: the session file names the launch ticket from the
-# start, and a session's own ticket or claim is no runnable item, so a launch would hide its own key
+# start, and a session's own ticket or claim is no runnable item, so a launch would hide its own key.
+# It still carries the ended sessions, without self, so a dead holder's ticket is offered
 session_json() {
-  [[ -n "$file" ]] && ! $RUNNABLE || { print -r -- null; return 0; }
-  jq -nc --arg id "$sid" --arg t "$ticket" --argjson others "$(others)" \
-    '{state: "alive", detail: "polling", id: $id, ticket: (if $t == "" then null else $t end), self: true, others: $others}'
+  local gone
+  gone="$(ended)"
+  if [[ -z "$file" ]] || $RUNNABLE; then
+    if [[ "$gone" == '[]' ]]; then print -r -- null; else jq -nc --argjson ended "$gone" '{ended: $ended}'; fi
+    return 0
+  fi
+  jq -nc --arg id "$sid" --arg t "$ticket" --argjson others "$(others)" --argjson ended "$gone" \
+    '{state: "alive", detail: "polling", id: $id, ticket: (if $t == "" then null else $t end), self: true, others: $others}
+      + (if ($ended | length) > 0 then {ended: $ended} else {} end)'
 }
 
 if $NOW || $RUNNABLE; then
