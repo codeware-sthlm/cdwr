@@ -774,6 +774,49 @@ while true; do beat "$1" "$2"; sleep 1; done`
       });
     });
 
+    // COD-1053: a claim whose holder's session file is ended is no 2 h block
+    describe('a working ticket whose claim holder ended', () => {
+      const claimed = () => ({
+        ...ticket('COD-9', 'started'),
+        labels: { nodes: [{ name: 'agent:working' }] },
+        description: `**Claim:** dead1234 · /w · ${new Date(Date.now() - 600_000).toISOString().slice(0, 16)}Z\n**Next:** step 2\n`
+      });
+      const holder = (state: string) => {
+        mkdirSync(join(dir, 'sessions'), { recursive: true });
+        writeFileSync(
+          join(dir, 'sessions', 'dead1234.json'),
+          JSON.stringify(
+            session('dead1234', state, new Date().toISOString(), 'COD-9')
+          )
+        );
+      };
+
+      it('--runnable lists a take over', () => {
+        holder('ended');
+        const result = run([response(claimed())], ['--runnable']);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toBe('COD-9 take over\n');
+      });
+
+      it('--runnable lists nothing while the holder is live', () => {
+        holder('working');
+        const result = run([response(claimed())], ['--runnable']);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toBe('');
+      });
+
+      it('--now in a session offers the take over', () => {
+        holder('ended');
+        writeFileSync(
+          join(dir, 'sessions', 'cur.json'),
+          JSON.stringify(session('cur', 'stopped', '2026-10-11T10:00:00Z'))
+        );
+        const result = run([response(claimed())], ['--now']);
+        expect(result.stdout).toContain('take over');
+        expect(result.stdout).toContain('COD-9');
+      });
+    });
+
     it('--runnable fails when Linear did not answer', () => {
       const result = run(['not json'], ['--runnable']);
       expect(result.status).toBe(1);

@@ -3225,8 +3225,9 @@ attended() {
     # While implement.sh holds implement.lock, the implement session started since it took the lock
     # is alive (lockHeld), as for the hold-back: the pid in its file need not answer this user's ps,
     # and a long tool call leaves its heartbeat old (COD-1004)
-    local lock_since=0
-    if implement_live && zmodload -F zsh/stat b:zstat 2>/dev/null; then
+    local lock_since=0 live_lock=false
+    implement_live && live_lock=true
+    if $live_lock && zmodload -F zsh/stat b:zstat 2>/dev/null; then
       lock_since="$(zstat +mtime "$HOME_DIR/implement.lock/pid" 2>/dev/null || print 0)"
       [[ "$lock_since" == <-> ]] || lock_since=0
     fi
@@ -3247,6 +3248,20 @@ attended() {
       if [[ "$pa" == false || "$(jq -r '.state' "$f" 2>/dev/null)" == ended ]] &&
          (( $(date +%s) - $(jq -r '.lastSeen // empty | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' "$f" 2>/dev/null || echo 0) > 86400 )); then
         rm -f "$f" "${f%.json}.watcher" "${f%.json}.seen" "$f.mirrored" "$f.beat" "$f.beatpending" "$f.relayed"; continue
+      fi
+      # A killed implement session fires no SessionEnd, so mark its file ended here: every reader,
+      # wait.sh included, then sees a plain ended, and relay_sessions forwards it. It is dead only
+      # when no run holds the lock, or the lock's time and its start are both known and it started
+      # first. Implement sessions are never resumed, and a dead one has no hook left to race. An
+      # attended pid is recorded once and goes stale on a resume, so only its own SessionEnd counts.
+      # --check writes nothing
+      if [[ "${check:-false}" != true ]] && ! $remote &&
+         jq -e --argjson ls "${lock_since:-0}" --argjson live "$live_lock" '
+           .kind == "implement" and .state != "ended"
+           and (($live | not)
+                or ($ls > 0 and ((.startedAt // "" | try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null)
+                                 | type == "number" and . < $ls)))' "$f" >/dev/null 2>&1; then
+        jq -c '.state = "ended" | .detail = "process gone"' "$f" > "$f.tmp.$$" 2>/dev/null && mv "$f.tmp.$$" "$f" || rm -f "$f.tmp.$$"
       fi
       if $remote; then
         items+=("$(jq -c '. + {pidAlive: null, watcherAlive: null}' "$f" 2>/dev/null)")
@@ -3309,8 +3324,8 @@ attended() {
     order="$(jq -c '[ (.next[] | select(.waitsFor.kind != "blocker") | .ticket), (.held.tickets[]), (.next[] | select(.waitsFor.kind == "blocker") | .ticket) ]
                     | reduce .[] as $t ([]; if index([$t]) then . else . + [$t] end)' <<<"$queue_view")"
     if watch -c --argjson now "$(date +%s)" --argjson watch "$state" --argjson launch "$launch_state" \
-         --argjson runnable "$(jq -c '.runnable // []' <<<"$verdict")" --slurpfile wide "$ax.wide" \
-         'include "watch"; include "guard"; .data.issues.nodes | audit($now; $watch; $launch; $runnable; $wide[0])' <<<"$resp" > "$ax.audit" &&
+         --argjson runnable "$(jq -c '.runnable // []' <<<"$verdict")" --slurpfile wide "$ax.wide" --argjson session "$session" \
+         'include "watch"; include "guard"; .data.issues.nodes | audit($now; $watch; $launch; $runnable; $wide[0]; $session)' <<<"$resp" > "$ax.audit" &&
        { gap_dismissed "$ax.audit" $keep_dismissals; true; } &&
        watch -c --argjson now "$(date +%s)" --argjson watch "$state" --slurpfile gaps "$ax.audit" \
          --argjson order "$order" --slurpfile wide "$ax.wide" \
