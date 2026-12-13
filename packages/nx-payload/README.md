@@ -185,7 +185,7 @@ The application comes with a `docker-compose.yml` that runs Payload, MongoDB (`m
 
 This is the quickest way to get Payload up and running in no time.
 
-Using docker compose, MongoDB and Postgres each start in their own container, together with the Payload application.
+Using docker compose, MongoDB and Postgres each start in their own container, together with the Payload application. A newly generated application waits only for the database it uses.
 
 ```sh
 docker compose -f [app-directory]/docker-compose.yml up -d

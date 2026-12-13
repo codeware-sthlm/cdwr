@@ -96,6 +96,26 @@ describe('application generator', () => {
     expect(tree.read(`${rootDir}/Dockerfile`, 'utf-8')).toMatchSnapshot();
   });
 
+  it.each([
+    { database: 'mongodb', condition: 'service_started', other: 'postgres' },
+    { database: 'postgres', condition: 'service_healthy', other: 'mongodb' }
+  ] as const)(
+    'should make a $database app wait for $database only',
+    async ({ database, condition, other }) => {
+      await applicationGenerator(tree, { ...options, database });
+
+      const compose =
+        tree.read(`${options.directory}/docker-compose.yml`, 'utf-8') ?? '';
+      // The lines indented under the app's `depends_on:`
+      const dependsOn = /^ {4}depends_on:\n((?: {6,}.*\n?)+)/m.exec(compose);
+      expect(dependsOn?.[1]).toBe(
+        `      ${database}:\n        condition: ${condition}\n`
+      );
+      // The other database's service stays for a later switch
+      expect(compose).toMatch(new RegExp(`^ {2}${other}:$`, 'm'));
+    }
+  );
+
   it('should not generate e2e application by default', async () => {
     await applicationGenerator(tree, options);
 
