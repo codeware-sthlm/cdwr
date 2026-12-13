@@ -12,6 +12,8 @@ import { CollectionConfig } from 'payload';
 
 import { adminAccessToAllDocTenants } from './access/admin-access-to-all-doc-tenants';
 import { demoLoginLocked } from './access/demo-login-locked';
+import { hidesVerified } from './access/hides-verified';
+import { passwordField } from './fields/password.field';
 import { statsAccountField } from './fields/stats-account.field';
 import { tenantsArrayField } from './fields/tenants-array.field';
 import { forgotPasswordMail } from './forgot-password-email';
@@ -151,6 +153,18 @@ const users: CollectionConfig<'users'> = {
         update: systemUserAccess
       }
     },
+    // Payload's Auth view renders the checkbox regardless of field access
+    {
+      name: 'verifiedLock',
+      type: 'ui',
+      admin: {
+        disableListColumn: true,
+        condition: (_data, _siblings, { user }) => hidesVerified(user),
+        components: {
+          Field: '@codeware/apps/cms/components/admin/users/VerifiedLock.client'
+        }
+      }
+    },
     // Payload's own login email, merged the same way, so the Auth view shows
     // a demo login's address read-only
     {
@@ -158,19 +172,7 @@ const users: CollectionConfig<'users'> = {
       type: 'email',
       access: { update: demoLoginLocked }
     },
-    // No column: Payload's Auth view reads this field's update permission to
-    // decide whether "Change password" shows, and hides it on a demo login.
-    // The password itself is still hashed by Payload, never stored here
-    {
-      name: 'password',
-      type: 'text',
-      virtual: true,
-      access: {
-        read: () => false,
-        update: demoLoginLocked
-      },
-      admin: { disabled: true }
-    },
+    passwordField(),
     {
       name: 'demoLoginNotice',
       type: 'ui',
