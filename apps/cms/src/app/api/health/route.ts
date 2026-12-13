@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import { getPayload } from 'payload';
 
 import config from '../../../payload.config';
+import { clockGap, sleptBetween } from '../../../utils/machine-clock';
 import { poolHolders } from '../../../utils/pool-holders';
 
 /** Under Fly's 5 s check timeout, so the check reads a 503, not a timeout */
@@ -39,10 +40,17 @@ let booted = false;
  */
 let failing = false;
 
+/**
+ * The clock gap at the previous check. Fly checks every 20 s while the machine
+ * is awake, so the growth since then is the suspend this check woke from
+ */
+let lastGap: number | undefined;
+
 /** Lets a spec start from a healthy process */
 export const resetHealthState = () => {
   failing = false;
   booted = false;
+  lastGap = undefined;
 };
 
 /**
@@ -61,6 +69,11 @@ export const resetHealthState = () => {
  * long the process had run.
  */
 export async function GET(request: Request) {
+  // Read first, before any await can let the clocks move apart
+  const gap = clockGap();
+  const slept = lastGap === undefined ? null : sleptBetween(lastGap, gap);
+  lastGap = gap;
+
   let step: Step = 'init';
   let pool: { totalCount?: number; idleCount?: number; waitingCount?: number } =
     {};
@@ -112,7 +125,11 @@ export async function GET(request: Request) {
           poolWaiting: pool.waitingCount,
           // What each checked-out client does, longest held first
           poolHolders: poolHolders(),
-          uptimeSeconds: Math.round(uptime)
+          uptimeSeconds: Math.round(uptime),
+          // How long the machine slept just before this check, which uptime
+          // leaves out: a failure right after a long sleep points at a
+          // connection that died meanwhile
+          sleptSeconds: slept
         }
       });
       failing = true;

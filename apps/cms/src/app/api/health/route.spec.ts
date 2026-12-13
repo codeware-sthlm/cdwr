@@ -69,7 +69,8 @@ describe('GET /api/health', () => {
           poolIdle: 0,
           poolWaiting: 7,
           poolHolders: [],
-          uptimeSeconds: BOOT_QUIET_S + 60
+          uptimeSeconds: BOOT_QUIET_S + 60,
+          sleptSeconds: null
         }
       })
     );
@@ -126,8 +127,27 @@ describe('GET /api/health', () => {
           poolIdle: undefined,
           poolWaiting: undefined,
           poolHolders: [],
-          uptimeSeconds: BOOT_QUIET_S + 60
+          uptimeSeconds: BOOT_QUIET_S + 60,
+          sleptSeconds: null
         }
+      })
+    );
+  });
+
+  it('reports how long the machine slept since the previous check', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000_000);
+    await GET(request());
+
+    // 20 s on the process's clock, 3020 s on the wall
+    jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S + 80);
+    now.mockReturnValue(1_003_020_000);
+    pool.query.mockRejectedValue(new Error('read ECONNRESET'));
+    await GET(request());
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({ sleptSeconds: 3000 })
       })
     );
   });
