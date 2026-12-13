@@ -59,10 +59,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** Arbitrary JSON bounded in keys, items, depth, string length and total size; what JSON cannot hold is dropped */
 export function capExtra(value: unknown): unknown {
   const walk = (v: unknown, depth: number): unknown => {
+    if (depth > MAX_EXTRA_DEPTH) return '…';
     if (typeof v === 'string') return cut(v);
     if (typeof v === 'number' || typeof v === 'boolean' || v === null) return v;
     if (Array.isArray(v)) {
-      if (depth > MAX_EXTRA_DEPTH) return '…';
       const items = v.slice(0, MAX_EXTRA_ITEMS).map((item) => {
         const kept = walk(item, depth + 1);
         return kept === undefined ? null : kept;
@@ -73,7 +73,6 @@ export function capExtra(value: unknown): unknown {
       return items;
     }
     if (isRecord(v)) {
-      if (depth > MAX_EXTRA_DEPTH) return '…';
       const entries = Object.entries(v);
       const out: Record<string, unknown> = {};
       for (const [key, item] of entries.slice(0, MAX_EXTRA_KEYS)) {

@@ -511,6 +511,10 @@ describe('capExtra', () => {
     expect(capExtra(deep)).toEqual({
       a: { b: { c: { d: { e: { f: '…' } } } } }
     });
+    // A plain value that deep is cut too
+    expect(
+      capExtra({ a: { b: { c: { d: { e: { f: 'diagnostic' } } } } } })
+    ).toEqual({ a: { b: { c: { d: { e: { f: '…' } } } } } });
 
     const long = capExtra({
       s: 'x'.repeat(MAX_TEXT + 100),
