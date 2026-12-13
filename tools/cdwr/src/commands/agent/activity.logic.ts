@@ -42,7 +42,7 @@ export interface IssueNode {
   comments?: { nodes?: CommentNode[] | null } | null;
 }
 
-/** Response of the issues query run.sh sends: history and comments, 50 of each per issue */
+/** Response of the issues query run.sh sends: history, comments and current labels per issue */
 export interface LinearActivityResponse {
   data?: { issues?: { nodes?: IssueNode[] | null } | null } | null;
 }
@@ -90,6 +90,16 @@ export const actorOf = ({
 
 const names = (labels: Named[] | null | undefined): string[] =>
   (labels ?? []).flatMap((label) => (label?.name ? [label.name] : []));
+
+/** The ticket carries an `agent:` label now or had one added or removed in its history */
+export const everHadAgentLabel = (issue: IssueNode): boolean =>
+  [
+    ...names(issue.labels?.nodes),
+    ...(issue.history?.nodes ?? []).flatMap((n) => [
+      ...names(n.addedLabels),
+      ...names(n.removedLabels)
+    ])
+  ].some((name) => name.startsWith('agent:'));
 
 /** One event per history node that moved the status, changed labels or edited the description */
 export const historyEvents = (issue: IssueNode): ActivityEvent[] =>
@@ -175,7 +185,7 @@ export const collectEvents = (
   }: { now: Date; windowDays: number; limit: number; host: string }
 ): { events: ActivityEvent[]; dropped: number } => {
   const since = now.getTime() - windowDays * DAY_MS;
-  const issues = response.data?.issues?.nodes ?? [];
+  const issues = (response.data?.issues?.nodes ?? []).filter(everHadAgentLabel);
   const inWindow = [
     ...issues.flatMap((issue) => [
       ...historyEvents(issue),
@@ -266,12 +276,7 @@ export const areaHistoryEvents = (
   (response.data?.issues?.nodes ?? []).flatMap((issue) => {
     const nodes = issue.history?.nodes ?? [];
     const known = areasByTicket[issue.identifier];
-    const hadAgent =
-      known !== undefined ||
-      names(issue.labels?.nodes).some((name) => name.startsWith('agent:')) ||
-      nodes.some((n) =>
-        names(n.addedLabels).some((name) => name.startsWith('agent:'))
-      );
+    const hadAgent = known !== undefined || everHadAgentLabel(issue);
     if (!hadAgent) return [];
     return nodes.flatMap((node): AreaEventRow[] => {
       if (!node.id || Date.parse(node.createdAt) < now - AREA_WINDOW_MS) {

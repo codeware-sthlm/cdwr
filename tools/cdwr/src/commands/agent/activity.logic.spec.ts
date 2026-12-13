@@ -221,6 +221,7 @@ describe('collectEvents', () => {
       issues: {
         nodes: [
           issue({
+            labels: { nodes: [{ name: 'agent:working' }] },
             history: {
               nodes: [
                 { createdAt: at(9), toState: { name: 'A' } },
@@ -277,6 +278,39 @@ describe('collectEvents', () => {
     });
     expect(events.map((e) => e.change)).toEqual(['comment: hi', 'status → A']);
     expect(dropped).toBe(1);
+  });
+
+  it('keeps a ticket whose last agent: label was removed, and drops one that never had any', () => {
+    const left = issue({
+      identifier: 'COD-2',
+      labels: { nodes: [] },
+      history: {
+        nodes: [
+          {
+            createdAt: at(9),
+            removedLabels: [{ name: 'agent:needs-input' }]
+          }
+        ]
+      },
+      comments: { nodes: [{ createdAt: at(9), body: 'x' }] }
+    });
+    const unrelated = issue({
+      identifier: 'COD-3',
+      labels: { nodes: [{ name: 'bug' }] },
+      history: {
+        nodes: [{ createdAt: at(9), addedLabels: [{ name: 'bug' }] }]
+      },
+      comments: { nodes: [{ createdAt: at(9), body: 'y' }] }
+    });
+    const { events } = collectEvents(
+      { data: { issues: { nodes: [left, unrelated] } } },
+      [],
+      { now, windowDays: 7, limit: 10, host: 'mac' }
+    );
+    expect(events.map((e) => [e.ticket, e.change])).toEqual([
+      ['COD-2', '−agent:needs-input'],
+      ['COD-2', 'comment: x']
+    ]);
   });
 
   it('copes with an empty or null response', () => {
@@ -371,6 +405,7 @@ describe('event ids', () => {
     const node = { createdAt: '2026-10-10T10:00:00.000Z' };
     const withBody = (id: string, body: string): IssueNode =>
       issue({
+        labels: { nodes: [{ name: 'agent:working' }] },
         history: { nodes: [{ ...node, id: 'h1', updatedDescription: true }] },
         comments: { nodes: [{ ...node, id, body }] }
       });
