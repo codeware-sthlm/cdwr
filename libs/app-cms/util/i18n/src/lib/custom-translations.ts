@@ -799,6 +799,7 @@ const customTranslationsSchema = z.object({
     phoneNumber: z.string(),
     platformSettingsSingleton: z.string(),
     signupWouldOverbook: z.string(),
+    slugLocalePrefix: z.string(),
     statsShareIdInvalid: z.string(),
     statsTeamIdInvalid: z.string(),
     statsWebsiteIdInvalid: z.string(),
@@ -1743,6 +1744,8 @@ You can assign multiple tags to a file.`,
       notSupportedLocale: `Selected locale "{{locale}}" is not supported by the current tenant.
 Supported locales: {{locales}}`,
       phoneNumber: 'Please enter a valid phone number',
+      slugLocalePrefix:
+        'A page slug can’t start with a language code ({{locales}}): that part of the address chooses the language.',
       platformSettingsSingleton:
         'Platform settings already exist. Edit the existing document instead of creating another.',
       signupWouldOverbook:
@@ -2722,6 +2725,8 @@ Du kan tilldela flera etiketter till en fil.`,
       notSupportedLocale: `Valt språk "{{locale}}" stöds inte av den aktuella arbetsytan.
 Språk som stöds: {{locales}}`,
       phoneNumber: 'Ange ett giltigt telefonnummer',
+      slugLocalePrefix:
+        'Ett kortnamn för en sida kan inte börja med en språkkod ({{locales}}), eftersom den delen av adressen väljer språk.',
       platformSettingsSingleton:
         'Plattformsinställningar finns redan. Redigera det befintliga dokumentet istället för att skapa ett nytt.',
       signupWouldOverbook:
