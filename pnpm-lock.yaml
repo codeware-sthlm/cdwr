@@ -31,6 +31,7 @@ overrides:
   '@verdaccio/hooks>handlebars': '>=4.7.10 <5'
 
 patchedDependencies:
+  '@payloadcms/db-postgres@3.90.2': 29fb217ed804aec7ed8d1ca342f497d0ddb8de40654a4d06bc9be9c987f7178c
   payload-totp@3.0.7: 7789f541fdb7d22687d8ab63371b6c83341c6122b4346378b1dded0c46afa1fa
 
 importers:
@@ -99,7 +100,7 @@ importers:
         version: 3.90.2(@aws-sdk/credential-providers@3.600.0(@aws-sdk/client-sso-oidc@3.600.0))(payload@3.90.2(graphql@16.14.2)(supports-color@5.5.0)(typescript@6.0.3))(socks@2.8.10)(supports-color@5.5.0)
       '@payloadcms/db-postgres':
         specifier: 3.90.2
-        version: 3.90.2(@opentelemetry/api@1.9.1)(payload@3.90.2(graphql@16.14.2)(supports-color@5.5.0)(typescript@6.0.3))(supports-color@5.5.0)
+        version: 3.90.2(patch_hash=29fb217ed804aec7ed8d1ca342f497d0ddb8de40654a4d06bc9be9c987f7178c)(@opentelemetry/api@1.9.1)(payload@3.90.2(graphql@16.14.2)(supports-color@5.5.0)(typescript@6.0.3))(supports-color@5.5.0)
       '@payloadcms/drizzle':
         specifier: 3.90.2
         version: 3.90.2(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(payload@3.90.2(graphql@16.14.2)(supports-color@5.5.0)(typescript@6.0.3))(pg@8.20.0)
@@ -5865,11 +5866,13 @@ packages:
   '@sentry/cli@2.58.6':
     resolution: {integrity: sha512-baBcNPLLfUi9WuL+Tpri9BFaAdvugZIKelC5X0tt0Zdy+K0K+PCVSrnNmwMWU/HyaF/SEv6b6UHnXIdqanBlcg==}
     engines: {node: '>= 10'}
+    deprecated: Use the sentry package instead.
     hasBin: true
 
   '@sentry/cli@3.8.2':
     resolution: {integrity: sha512-JbB/UTBPRQREkI6CaxD8Cs0ppNc3YT8CROgRV7WeaqPn7mZOAgTYqtcxiW/OF7OquOIHUd0u6gu2vL+g5ITdHQ==}
     engines: {node: '>= 18'}
+    deprecated: Use the sentry package instead.
     hasBin: true
 
   '@sentry/conventions@0.16.0':
@@ -20030,7 +20033,7 @@ snapshots:
       - socks
       - supports-color
 
-  '@payloadcms/db-postgres@3.90.2(@opentelemetry/api@1.9.1)(payload@3.90.2(graphql@16.14.2)(supports-color@5.5.0)(typescript@6.0.3))(supports-color@5.5.0)':
+  '@payloadcms/db-postgres@3.90.2(patch_hash=29fb217ed804aec7ed8d1ca342f497d0ddb8de40654a4d06bc9be9c987f7178c)(@opentelemetry/api@1.9.1)(payload@3.90.2(graphql@16.14.2)(supports-color@5.5.0)(typescript@6.0.3))(supports-color@5.5.0)':
     dependencies:
       '@payloadcms/drizzle': 3.90.2(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(payload@3.90.2(graphql@16.14.2)(supports-color@5.5.0)(typescript@6.0.3))(pg@8.20.0)
       '@types/pg': 8.20.0
