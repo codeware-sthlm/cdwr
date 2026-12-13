@@ -3,6 +3,11 @@ import * as Sentry from '@sentry/nextjs';
 import { getPayload } from 'payload';
 
 import {
+  type GuardedPool,
+  installStaleClientGuard
+} from '../../../utils/stale-clients';
+
+import {
   BOOT_QUIET_S,
   GET,
   HEALTH_DEADLINE_MS,
@@ -69,6 +74,7 @@ describe('GET /api/health', () => {
           poolIdle: 0,
           poolWaiting: 7,
           poolHolders: [],
+          poolCheckouts: [],
           uptimeSeconds: BOOT_QUIET_S + 60,
           sleptSeconds: null
         }
@@ -92,6 +98,37 @@ describe('GET /api/health', () => {
       })
     );
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('lists the checkout still waiting when a guarded pool hangs', async () => {
+    jest.useFakeTimers();
+    const guarded = {
+      ...pool,
+      options: { idleTimeoutMillis: 10_000 },
+      on: jest.fn(),
+      connect: jest.fn(never)
+    };
+    installStaleClientGuard(guarded as unknown as GuardedPool);
+    jest
+      .mocked(getPayload)
+      .mockResolvedValue({ db: { pool: guarded } } as never);
+    // The pool's own query checks out through connect
+    guarded.query.mockImplementation(() =>
+      (guarded.connect as jest.Mock)().then(() => ({ rows: [] }))
+    );
+
+    const pending = GET(request());
+    await jest.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
+    await pending;
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          poolCheckouts: [{ ms: HEALTH_DEADLINE_MS, replaced: 0 }]
+        })
+      })
+    );
   });
 
   it('reports once per run of failures, and again after a success', async () => {
@@ -127,6 +164,7 @@ describe('GET /api/health', () => {
           poolIdle: undefined,
           poolWaiting: undefined,
           poolHolders: [],
+          poolCheckouts: [],
           uptimeSeconds: BOOT_QUIET_S + 60,
           sleptSeconds: null
         }
