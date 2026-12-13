@@ -30,6 +30,11 @@ export type ShowcaseListing = {
   domain: string;
   /** One line on what the site shows */
   purpose: string;
+  /**
+   * Its mark: a `@heroicons/react/20/solid` name and a Tailwind colour. The
+   * cdwr.io card draws it, and the site's own icon is rendered from it
+   */
+  brand: { icon: string; color: string };
 };
 
 /** Every showcase's public facts. A slug without an entry fails to compile */
@@ -37,22 +42,26 @@ export const SHOWCASE_LISTING = {
   'showcase-tours': {
     name: 'Ripa & Paddel',
     domain: 'tours.cdwr.io',
-    purpose: 'A small travel company with tours, signups and a waiting list'
+    purpose: 'A small travel company with tours, signups and a waiting list',
+    brand: { icon: 'GlobeEuropeAfricaIcon', color: 'sky-500' }
   },
   'showcase-salon': {
     name: 'The Salon',
     domain: 'salon.cdwr.io',
-    purpose: 'A local service company with services, news and a contact form'
+    purpose: 'A local service company with services, news and a contact form',
+    brand: { icon: 'ScissorsIcon', color: 'rose-500' }
   },
   'showcase-blog': {
     name: 'The Long Way',
     domain: 'blog.cdwr.io',
-    purpose: 'A writer with posts and categories'
+    purpose: 'A writer with posts and categories',
+    brand: { icon: 'PencilSquareIcon', color: 'amber-500' }
   },
   'showcase-samfalligheten': {
     name: 'Samfälligheten',
     domain: 'samfalligheten.cdwr.io',
-    purpose: "A property owners' association with notices and a members' area"
+    purpose: "A property owners' association with notices and a members' area",
+    brand: { icon: 'HomeModernIcon', color: 'teal-500' }
   }
 } as const satisfies Record<ShowcaseSlug, ShowcaseListing>;
 

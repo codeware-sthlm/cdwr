@@ -8,7 +8,12 @@ import type {
 
 import { buildStarterDefinition } from '../starters/build-starter-definition';
 
-import { daysAgo, pageLink, privacyFacts } from './showcase-helpers';
+import {
+  daysAgo,
+  pageLink,
+  privacyFacts,
+  showcaseIcon
+} from './showcase-helpers';
 
 /**
  * `samfalligheten.cdwr.io`: a property owners' association for a group of
@@ -651,7 +656,8 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
     general: {
       ...starter.siteSettings?.general,
       appName: APP_NAME,
-      landingPage: { lookupSlug: 'home' }
+      landingPage: { lookupSlug: 'home' },
+      icon: showcaseIcon('showcase-samfalligheten')
     },
     footer: {
       enabled: true,

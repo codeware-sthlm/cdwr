@@ -7,17 +7,6 @@
  * theme and the scheme like the rest of the page.
  */
 
-/** The salon's mark: a pair of open scissors */
-export const salonIconSvg =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">' +
-  '<g stroke="var(--primary, #c2410c)" stroke-width="3.5" stroke-linecap="round">' +
-  '<circle cx="14" cy="36" r="6"/>' +
-  '<circle cx="34" cy="36" r="6"/>' +
-  '<path d="M18.5 31.5L37 6M29.5 31.5L11 6"/>' +
-  '</g>' +
-  '<circle cx="24" cy="19.5" r="2" fill="var(--primary, #c2410c)"/>' +
-  '</svg>';
-
 /** The home page hero: scissors and a comb over a warm sun */
 export const salonHeroIllustration =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none" role="img" aria-label="A pair of scissors and a comb in front of a warm sun">' +

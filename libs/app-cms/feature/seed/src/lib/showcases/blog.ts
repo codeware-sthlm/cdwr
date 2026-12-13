@@ -2,7 +2,12 @@ import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 
 import { blogPosts } from './blog-posts';
-import { pageLink, privacyFacts, stockPhoto } from './showcase-helpers';
+import {
+  pageLink,
+  privacyFacts,
+  showcaseIcon,
+  stockPhoto
+} from './showcase-helpers';
 
 /**
  * `blog.cdwr.io`: a walker's blog, where the posts are the site. In English,
@@ -192,6 +197,7 @@ export const blog = (now: Date = new Date()): SiteDefinition => ({
     general: {
       appName: APP_NAME,
       landingPage: { lookupSlug: 'home' },
+      icon: showcaseIcon('showcase-blog'),
       defaultLocale: 'en',
       // One preset: no selector, and no theme cookie to declare
       themes: ['lingon'],
