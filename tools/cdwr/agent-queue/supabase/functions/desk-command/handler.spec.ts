@@ -482,6 +482,13 @@ describe('parseCommand', () => {
     });
   });
 
+  it('accepts dismiss with a flow finding', () => {
+    const finding = 'flow-plans:flow:0a1b2c3d';
+    expect(
+      parseCommand({ host: 'nuc', kind: 'dismiss', args: { finding } })
+    ).toEqual({ host: 'nuc', kind: 'dismiss', args: { finding, note: null } });
+  });
+
   it('accepts a note of 200 characters', () => {
     const note = 'a'.repeat(200);
     expect(
@@ -500,6 +507,7 @@ describe('parseCommand', () => {
     ['a short hash', { finding: 'stale:COD-1:0a1b2c' }],
     ['a non-hex hash', { finding: 'stale:COD-1:0a1b2c3g' }],
     ['no ticket', { finding: 'stale:0a1b2c3d' }],
+    ['another word for the ticket', { finding: 'stale:flows:0a1b2c3d' }],
     ['a note too long', { finding: FINDING, note: 'a'.repeat(201) }],
     ['a note that is not text', { finding: FINDING, note: 5 }],
     ['another key', { finding: FINDING, ticket: 'COD-1' }]
