@@ -4,21 +4,21 @@ import type { ShowcaseSet } from '../showcase-manifest';
 export const tours: ShowcaseSet = {
   name: 'tours',
   style:
-    'Documentary photograph, Swedish coast and fells, overcast or low sun, muted Nordic colours. No text or signage.',
+    'Bright documentary photograph, Swedish coast and fells, clear summer light, fresh Nordic colours, blue sky and water. People only small or seen from behind, never recognisable. No text or signage.',
   shots: [
     {
       name: 'tours-home-hero-skerry-dusk',
       usedBy: 'Home page hero',
       aspectRatio: '16:9',
       prompt:
-        'Sea kayaks drawn up on a smooth granite skerry at dusk, the water still and the sky pale.'
+        'Sea kayaks drawn up on a smooth granite skerry on a calm summer evening, warm low sun, the water still and blue.'
     },
     {
       name: 'tours-trailweek-ridge',
       usedBy: 'High Coast Trail Week, tour hero',
       aspectRatio: '3:2',
       prompt:
-        'A footpath along a bare rock ridge on the High Coast, forested hills falling away to a bay far below.'
+        'A footpath along a bare rock ridge on the High Coast in sunshine, hills falling away to a blue bay far below.'
     },
     {
       name: 'tours-kayakweekend-skerries',
@@ -53,21 +53,21 @@ export const tours: ShowcaseSet = {
       usedBy: 'Bohuslän to Norway Sea Kayak Expedition, tour hero',
       aspectRatio: '3:2',
       prompt:
-        'A lone sea kayak far out on open grey water, a distant line of rocky islands on the horizon.'
+        'A lone sea kayak far out on open sunlit water, a distant line of rocky islands on the horizon.'
     },
     {
       name: 'tours-about-group-trail',
       usedBy: 'About page collage',
       aspectRatio: '3:2',
       prompt:
-        'A small group of hikers with daypacks seen from behind, walking in single file along a fell trail.'
+        'A small group of hikers with daypacks seen from behind, walking in single file along a sunny fell trail.'
     },
     {
       name: 'tours-about-hut-stove',
       usedBy: 'About page collage',
       aspectRatio: '3:2',
       prompt:
-        'A pot on a black cast-iron wood-burning stove inside a simple mountain hut, warm light, mugs on a plank table.'
+        'A pot on a black cast-iron wood-burning stove inside a bright mountain hut, sunlight through the window, mugs on a plank table.'
     },
     {
       name: 'tours-about-kayak-deck',
@@ -81,7 +81,7 @@ export const tours: ShowcaseSet = {
       usedBy: 'About page collage',
       aspectRatio: '3:2',
       prompt:
-        'A pair of muddy hiking boots set side by side on the planks of a weathered wooden jetty.'
+        'A pair of hiking boots set side by side on the sunlit planks of a wooden jetty, clear water below.'
     },
     {
       name: 'tours-news-newloop',
@@ -95,14 +95,14 @@ export const tours: ShowcaseSet = {
       usedBy: 'News post: How to pack for a hut tour',
       aspectRatio: '3:2',
       prompt:
-        'Hiking gear laid out neatly side by side on a wooden floor, seen from above: a folded rain jacket, a headlamp, a pair of wool socks and a small rucksack.'
+        'Hiking gear laid out neatly side by side on a light wooden floor in daylight, seen from above: a folded rain jacket, a headlamp, a pair of wool socks and a small rucksack.'
     },
     {
       name: 'tours-news-firstpaddle',
       usedBy: 'News post: Your first paddle',
       aspectRatio: '3:2',
       prompt:
-        'Adult beginner paddlers in life jackets, seen from behind, sitting in kayaks in a sheltered bay near the shore.'
+        'Adult beginner paddlers in life jackets, seen from behind, sitting in kayaks in a sheltered sunny bay near the shore.'
     }
   ]
 };
