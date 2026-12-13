@@ -280,6 +280,39 @@ describe('toRow', () => {
     ).toMatchObject({ subject: 'pr/712', pr: 712 });
   });
 
+  it.each(['success', 'failure'])(
+    "names a merge queue suite apart from the PR's own (%s)",
+    (conclusion) => {
+      expect(
+        toRow(
+          'check_suite',
+          suiteEvent({
+            conclusion,
+            head_branch: 'gh-readonly-queue/main/pr-1067-0a1b2c3d4e5f',
+            pull_requests: []
+          }),
+          AT
+        )
+      ).toMatchObject({
+        subject: 'pr/1067',
+        action: `merge_queue_suite:${conclusion}`
+      });
+    }
+  );
+
+  it('keeps check_suite for a suite that lists its PR', () => {
+    expect(
+      toRow(
+        'check_suite',
+        suiteEvent({
+          head_branch: 'cod-655-x',
+          pull_requests: [{ number: 1067 }]
+        }),
+        AT
+      )?.action
+    ).toBe('check_suite:success');
+  });
+
   it.each(['constructor', 'toString', '__proto__'])(
     'ignores an event named like an object property (%s)',
     (event) => {

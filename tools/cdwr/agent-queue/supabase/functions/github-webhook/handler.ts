@@ -100,26 +100,35 @@ const number = (value: unknown): number | null =>
     ? value
     : null;
 
+const MERGE_QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]+$/;
+
+/** The suite of a check_suite payload, empty for any other */
+const suiteOf = (payload: Record<string, unknown>): Record<string, unknown> =>
+  isRecord(payload['check_suite']) ? payload['check_suite'] : {};
+
+/** The PR of a check_suite, and whether it came from the merge queue branch because the suite lists none */
+const suitePr = (
+  payload: Record<string, unknown>
+): { pr: number | null; queued: boolean } => {
+  const suite = suiteOf(payload);
+  const prs = Array.isArray(suite['pull_requests'])
+    ? suite['pull_requests']
+    : [];
+  const first: unknown = prs[0];
+  if (isRecord(first)) return { pr: number(first['number']), queued: false };
+  // The merge queue tests gh-readonly-queue/<base>/pr-<n>-<sha> and lists no pull request
+  const queued = MERGE_QUEUE_BRANCH.exec(text(suite['head_branch']) ?? '');
+  return queued
+    ? { pr: number(Number(queued[1])), queued: true }
+    : { pr: null, queued: false };
+};
+
 /** The pull request an event names, if any */
 const prOf = (
   event: string,
   payload: Record<string, unknown>
 ): number | null => {
-  if (event === 'check_suite') {
-    const suite = isRecord(payload['check_suite'])
-      ? payload['check_suite']
-      : {};
-    const prs = Array.isArray(suite['pull_requests'])
-      ? suite['pull_requests']
-      : [];
-    const first: unknown = prs[0];
-    if (isRecord(first)) return number(first['number']);
-    // The merge queue tests gh-readonly-queue/<base>/pr-<n>-<sha> and lists no pull request
-    const queued = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]+$/.exec(
-      text(suite['head_branch']) ?? ''
-    );
-    return queued ? number(Number(queued[1])) : null;
-  }
+  if (event === 'check_suite') return suitePr(payload).pr;
   const pr = isRecord(payload['pull_request']) ? payload['pull_request'] : {};
   return number(pr['number']) ?? number(payload['number']);
 };
@@ -129,8 +138,8 @@ const branchOf = (
   event: string,
   payload: Record<string, unknown>
 ): string | null => {
-  if (event !== 'check_suite' || !isRecord(payload['check_suite'])) return null;
-  return text(payload['check_suite']['head_branch']);
+  if (event !== 'check_suite') return null;
+  return text(suiteOf(payload)['head_branch']);
 };
 
 /** Copilot's login: `Copilot` in webhook payloads, `copilot-pull-request-reviewer` in GraphQL */
@@ -150,10 +159,7 @@ const outcomeOf = (
     return pr['merged'] === true ? 'merged' : verb;
   }
   if (event === 'check_suite') {
-    const suite = isRecord(payload['check_suite'])
-      ? payload['check_suite']
-      : {};
-    return text(suite['conclusion']) ?? verb;
+    return text(suiteOf(payload)['conclusion']) ?? verb;
   }
   if (event === 'pull_request_review') {
     const review = isRecord(payload['review']) ? payload['review'] : {};
@@ -179,13 +185,18 @@ export const toRow = (
     return null;
 
   const pr = prOf(event, payload);
+  const fromQueue = event === 'check_suite' && suitePr(payload).queued;
   const branch = pr === null ? branchOf(event, payload) : null;
   if (pr === null && branch === null) return null;
 
   return {
     subject: pr !== null ? `pr/${pr}` : `ref/${branch}`,
     pr,
-    action: `${event}:${outcomeOf(event, verb, payload)}`,
+    action: `${fromQueue ? 'merge_queue_suite' : event}:${outcomeOf(
+      event,
+      verb,
+      payload
+    )}`,
     updated_at: at.toISOString()
   };
 };
