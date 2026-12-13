@@ -218,6 +218,214 @@ describe('triage.sh triage session', () => {
         })
       ).toBe('none new');
     });
+
+    describe('lasting issues', () => {
+      const days = (n: number) => iso(n * 24 * 60);
+      const lasting = (
+        issues: Record<
+          string,
+          { reason: string; firstSeen: string; lastSeen?: string }
+        >,
+        at = iso(10)
+      ) =>
+        JSON.stringify({
+          at,
+          issues: Object.fromEntries(
+            Object.entries(issues).map(([id, v]) => [
+              id,
+              { lastSeen: iso(5), ...v, count: 181 }
+            ])
+          )
+        });
+
+      it('is due for a lasting issue sentry-triage.json does not name, oldest first seen first', () => {
+        expect(
+          gate({
+            'sentry-lasting.json': lasting({
+              'CMS-2Y': { reason: 'ongoing', firstSeen: days(20) },
+              'CMS-1A': { reason: 'escalating', firstSeen: days(3) },
+              'CMS-1B': { reason: 'regressed', firstSeen: days(40) }
+            })
+          })
+        ).toBe('due CMS-1B,CMS-2Y,CMS-1A');
+      });
+
+      it('takes a regression again once its final verdict is over 8 days old', () => {
+        const triaged = (verdict: string, ageDays: number) =>
+          JSON.stringify({
+            'CMS-1B': { at: days(ageDays), verdict, ticket: 'COD-9' }
+          });
+        const files = {
+          'sentry-lasting.json': lasting({
+            'CMS-1B': { reason: 'regressed', firstSeen: days(40) }
+          })
+        };
+        expect(
+          gate({ ...files, 'sentry-triage.json': triaged('bug', 8.5) })
+        ).toBe('due CMS-1B');
+        expect(
+          gate({ ...files, 'sentry-triage.json': triaged('resolved', 8.5) })
+        ).toBe('due CMS-1B');
+        expect(
+          gate({ ...files, 'sentry-triage.json': triaged('bug', 7.5) })
+        ).toBe('none new');
+        expect(
+          gate({ ...files, 'sentry-triage.json': triaged('bug', 6) })
+        ).toBe('none new');
+      });
+
+      describe('an issue recorded resolved', () => {
+        const resolved = (ageDays: number) =>
+          JSON.stringify({
+            'CMS-1B': { at: days(ageDays), verdict: 'resolved' }
+          });
+        const seen = (reason: string, lastSeen: string) => ({
+          'sentry-lasting.json': lasting({
+            'CMS-1B': { reason, firstSeen: days(40), lastSeen }
+          })
+        });
+
+        it('is due at once when it was seen after the record', () => {
+          expect(
+            gate({
+              ...seen('regressed', iso(5)),
+              'sentry-triage.json': resolved(1)
+            })
+          ).toBe('due CMS-1B');
+          expect(
+            gate({
+              ...seen('escalating', iso(5)),
+              'sentry-triage.json': resolved(1)
+            })
+          ).toBe('due CMS-1B');
+        });
+
+        it('is held when it was last seen before the record', () => {
+          expect(
+            gate({
+              ...seen('regressed', days(2)),
+              'sentry-triage.json': resolved(1)
+            })
+          ).toBe('none new');
+        });
+
+        it('is not due early when it is ongoing', () => {
+          expect(
+            gate({
+              ...seen('ongoing', iso(5)),
+              'sentry-triage.json': resolved(1)
+            })
+          ).toBe('none new');
+        });
+
+        it('is not due early for any other final verdict', () => {
+          expect(
+            gate({
+              ...seen('regressed', iso(5)),
+              'sentry-triage.json': JSON.stringify({
+                'CMS-1B': { at: days(1), verdict: 'bug', ticket: 'COD-9' }
+              })
+            })
+          ).toBe('none new');
+        });
+      });
+
+      it('takes an ongoing issue again only once its final verdict is over 30 days old', () => {
+        const triaged = (ageDays: number) =>
+          JSON.stringify({
+            'CMS-2Y': { at: days(ageDays), verdict: 'bug', ticket: 'COD-1073' }
+          });
+        const files = {
+          'sentry-lasting.json': lasting({
+            'CMS-2Y': { reason: 'ongoing', firstSeen: days(60) }
+          })
+        };
+        expect(gate({ ...files, 'sentry-triage.json': triaged(8) })).toBe(
+          'none new'
+        );
+        expect(gate({ ...files, 'sentry-triage.json': triaged(31) })).toBe(
+          'due CMS-2Y'
+        );
+      });
+
+      it('never takes a gave-up or a counted tried back from the lasting file', () => {
+        expect(
+          gate({
+            'sentry-lasting.json': lasting({
+              'CMS-1B': { reason: 'regressed', firstSeen: days(40) },
+              'CMS-1C': { reason: 'ongoing', firstSeen: days(40) }
+            }),
+            'sentry-triage.json': JSON.stringify({
+              'CMS-1B': { at: days(60), verdict: 'gave-up', attempts: 3 },
+              'CMS-1C': { at: iso(20), verdict: 'tried', attempts: 1 }
+            })
+          })
+        ).toBe('none new');
+      });
+
+      it('ignores a lasting file over 2 hours old', () => {
+        expect(
+          gate({
+            'sentry-lasting.json': lasting(
+              { 'CMS-2Y': { reason: 'ongoing', firstSeen: days(20) } },
+              iso(130)
+            )
+          })
+        ).toBe('none new');
+      });
+
+      it('puts new issues first and lasting ones after, at most 5 in all, a retry still alone', () => {
+        const files = {
+          'platform-alerts.json': JSON.stringify({
+            'new-issue:CMS-3': told(10),
+            'new-issue:CMS-4': told(20)
+          }),
+          'sentry-lasting.json': lasting(
+            Object.fromEntries(
+              [1, 2, 3, 4, 5].map((n) => [
+                `CMS-L${n}`,
+                { reason: 'ongoing', firstSeen: days(10 + n) }
+              ])
+            )
+          )
+        };
+        expect(gate(files)).toBe('due CMS-4,CMS-3,CMS-L5,CMS-L4,CMS-L3');
+        expect(
+          gate({
+            ...files,
+            'sentry-triage.json': JSON.stringify({
+              'CMS-9': { at: iso(100), verdict: 'retry', attempts: 1 }
+            })
+          })
+        ).toBe('due CMS-9');
+      });
+
+      it('lists an issue that is both new and lasting once', () => {
+        expect(
+          gate({
+            'platform-alerts.json': JSON.stringify({
+              'new-issue:CMS-3': told(10)
+            }),
+            'sentry-lasting.json': lasting({
+              'CMS-3': { reason: 'escalating', firstSeen: iso(600) }
+            })
+          })
+        ).toBe('due CMS-3');
+      });
+
+      it('takes only a short id of its own characters, and runs nothing when the file does not parse', () => {
+        expect(
+          gate({
+            'sentry-lasting.json': lasting({
+              'CMS-2 $(id)': { reason: 'ongoing', firstSeen: days(20) }
+            })
+          })
+        ).toBe('none new');
+        expect(gate({ 'sentry-lasting.json': '{' })).toBe(
+          'unavailable, a state file did not parse'
+        );
+      });
+    });
   });
 
   describe('a triage asked from the desk', () => {
@@ -493,6 +701,7 @@ describe('triage.sh triage session', () => {
         ticket?: string;
         attempts?: number;
         note?: string;
+        prev?: { at: string; verdict: string; ticket?: string };
       }
     > => JSON.parse(read('sentry-triage.json'));
 
@@ -527,6 +736,93 @@ describe('triage.sh triage session', () => {
       expect(state()['CMS-2']).toMatchObject({
         verdict: 'retry',
         attempts: 2
+      });
+    });
+
+    it('starts the attempts again for an issue back after a final verdict', () => {
+      triage(JSON.stringify({ result: 'nothing' }), 'ok', {
+        'CMS-2': { at: iso(90), verdict: 'bug', ticket: 'COD-9', attempts: 2 },
+        'CMS-3': { at: iso(90), verdict: 'resolved', status: 'resolved' }
+      });
+      const seen = JSON.parse(read('seen'));
+      expect(seen['CMS-2']).toMatchObject({
+        at: expect.any(String),
+        verdict: 'tried',
+        attempts: 1
+      });
+      expect(seen['CMS-3'].attempts).toBe(1);
+    });
+
+    it('keeps the old entry as prev when an issue is back after a final verdict, and carries it on the next stamp', () => {
+      const old = { at: iso(90), verdict: 'bug', ticket: 'COD-9' };
+      triage(JSON.stringify({ result: 'nothing' }), 'ok', {
+        'CMS-2': old,
+        'CMS-3': {
+          at: iso(90),
+          verdict: 'retry',
+          attempts: 1,
+          prev: { at: iso(900), verdict: 'noise', ticket: 'COD-8' }
+        }
+      });
+      const seen = JSON.parse(read('seen'));
+      expect(seen['CMS-2']).toEqual({
+        at: expect.any(String),
+        verdict: 'tried',
+        attempts: 1,
+        prev: old
+      });
+      expect(seen['CMS-3'].attempts).toBe(2);
+      expect(seen['CMS-3'].prev).toMatchObject({ ticket: 'COD-8' });
+    });
+
+    it('restores the old entry when the attempt is given back, and keeps prev on a later retry', () => {
+      const old = { at: iso(90), verdict: 'bug', ticket: 'COD-9' };
+      triage(JSON.stringify({ result: '' }), 'ok', { 'CMS-2': old }, '', {
+        crash: true,
+        ids: 'CMS-2'
+      });
+      expect(state()).toEqual({ 'CMS-2': old });
+
+      triage(JSON.stringify({ result: '' }), 'limited', { 'CMS-2': old }, '', {
+        ids: 'CMS-2'
+      });
+      expect(state()).toEqual({ 'CMS-2': old });
+    });
+
+    it('keeps the old ticket on an issue that reads resolved in Sentry', () => {
+      triage(
+        JSON.stringify({ result: '' }),
+        'ok',
+        {
+          'CMS-2': { at: iso(90), verdict: 'bug', ticket: 'COD-9' }
+        },
+        '',
+        { ids: 'CMS-2', statuses: { 'CMS-2': 'resolved' } }
+      );
+      expect(state()['CMS-2']).toEqual({
+        at: expect.any(String),
+        verdict: 'resolved',
+        status: 'resolved',
+        ticket: 'COD-9'
+      });
+    });
+
+    it('drops prev when the session gives a verdict', () => {
+      triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' }),
+        'ok',
+        { 'CMS-2': { at: iso(90), verdict: 'bug', ticket: 'COD-9' } },
+        '',
+        { ids: 'CMS-2' }
+      );
+      expect(JSON.parse(read('seen'))['CMS-2'].prev).toMatchObject({
+        ticket: 'COD-9'
+      });
+      expect(state()['CMS-2']).toEqual({
+        at: expect.any(String),
+        verdict: 'bug',
+        attempts: 1,
+        ticket: 'COD-930'
       });
     });
 
