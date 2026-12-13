@@ -1,3 +1,4 @@
+import { DAY_MS } from './desk/format';
 import {
   type Comment,
   IDEA_LABEL,
@@ -7,7 +8,8 @@ import {
   LinearError,
   OPEN_STATES,
   type OpenStatusType,
-  SENTRY_LABEL
+  SENTRY_LABEL,
+  SENTRY_WINDOW_DAYS
 } from './linear';
 import {
   type ChannelStatus,
@@ -553,7 +555,10 @@ export const createAdapter = ({
         ? list
         : found?.labels.includes(SENTRY_LABEL) &&
             (found.statusType === 'completed' ||
-              found.statusType === 'canceled')
+              found.statusType === 'canceled') &&
+            // The list's own cutoff: closed within the window, not merely edited
+            Date.parse(found.completedAt ?? found.canceledAt ?? '') >
+              now() - SENTRY_WINDOW_DAYS * DAY_MS
           ? [...without(list), found]
           : without(list)
     );

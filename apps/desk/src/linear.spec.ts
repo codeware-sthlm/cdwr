@@ -98,7 +98,7 @@ describe('request', () => {
     });
   });
 
-  it('listClosedSentry filters on the label, Done or Canceled and a 180 day window, archived included', async () => {
+  it('listClosedSentry filters on the label, Done or Canceled and a 180 day closure window, archived included', async () => {
     const { linear, sent } = setup(json(page([])));
     await linear.listClosedSentry();
     expect(sent[0].body.variables).toEqual({
@@ -106,7 +106,10 @@ describe('request', () => {
         team: { name: { eq: 'Codeware' } },
         labels: { name: { eq: 'sentry' } },
         state: { type: { in: ['completed', 'canceled'] } },
-        updatedAt: { gt: '2026-05-01T12:00:00.000Z' }
+        or: [
+          { completedAt: { gt: '2026-05-01T12:00:00.000Z' } },
+          { canceledAt: { gt: '2026-05-01T12:00:00.000Z' } }
+        ]
       },
       first: 100,
       after: null,

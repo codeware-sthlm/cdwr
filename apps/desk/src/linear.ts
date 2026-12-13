@@ -446,7 +446,10 @@ export const createLinear = ({
           ...teamFilter,
           labels: { name: { eq: SENTRY_LABEL } },
           state: { type: { in: ['completed', 'canceled'] } },
-          updatedAt: { gt: since(SENTRY_WINDOW_DAYS) }
+          or: [
+            { completedAt: { gt: since(SENTRY_WINDOW_DAYS) } },
+            { canceledAt: { gt: since(SENTRY_WINDOW_DAYS) } }
+          ]
         },
         true
       );

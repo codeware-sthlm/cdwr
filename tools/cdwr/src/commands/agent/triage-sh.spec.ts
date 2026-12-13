@@ -382,6 +382,27 @@ describe('triage.sh triage session', () => {
           ).toBe('due CMS-1B');
         });
 
+        it('is held when a resolved verdict is itself a re-triage', () => {
+          const back = (ageDays: number) =>
+            JSON.stringify({
+              'CMS-1B': { at: days(ageDays), verdict: 'resolved', back: true }
+            });
+          for (const reason of ['regressed', 'escalating']) {
+            expect(
+              gate({
+                ...seen(reason, iso(5)),
+                'sentry-triage.json': back(1)
+              })
+            ).toBe('none new');
+          }
+          expect(
+            gate({
+              ...seen('regressed', iso(5)),
+              'sentry-triage.json': back(8.5)
+            })
+          ).toBe('due CMS-1B');
+        });
+
         it('is held when it was last seen before the verdict', () => {
           expect(
             gate({
@@ -735,6 +756,36 @@ describe('triage.sh triage session', () => {
       expect(gate()).toBe('due CMS-2Z');
     });
 
+    it('keeps a final verdict as prev and marks the retry back, so the run that follows keeps it', () => {
+      const old = { at: iso(60), verdict: 'bug', ticket: 'COD-9' };
+      writeFileSync(
+        join(home, 'sentry-triage.json'),
+        JSON.stringify({ 'CMS-2Z': old })
+      );
+      writeFileSync(
+        join(home, 'sentry-lasting.json'),
+        JSON.stringify({
+          at: iso(10),
+          issues: {
+            'CMS-2Z': {
+              reason: 'regressed',
+              firstSeen: iso(9999),
+              lastSeen: iso(5)
+            }
+          }
+        })
+      );
+      take(['CMS-2Z']);
+      expect(JSON.parse(read('sentry-triage.json'))['CMS-2Z']).toEqual({
+        verdict: 'retry',
+        attempts: 0,
+        desk: true,
+        at: expect.any(String),
+        prev: old,
+        back: true
+      });
+    });
+
     it('leaves no request for a bad short id', () => {
       expect(take(['cms-2z']).status).toBe(0);
       expect(existsSync(join(home, 'sentry-triage.json'))).toBe(false);
@@ -986,8 +1037,49 @@ describe('triage.sh triage session', () => {
         at: expect.any(String),
         verdict: 'resolved',
         status: 'resolved',
-        ticket: 'COD-9'
+        ticket: 'COD-9',
+        back: true
       });
+    });
+
+    it('keeps back through a desk retry, so the gate holds the regression it wrote', () => {
+      const old = { at: iso(60), verdict: 'bug', ticket: 'COD-9' };
+      triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 bug COD-930' }),
+        'ok',
+        {
+          'CMS-2': {
+            verdict: 'retry',
+            attempts: 0,
+            desk: true,
+            at: iso(5),
+            prev: old,
+            back: true
+          }
+        },
+        '',
+        { ids: 'CMS-2' }
+      );
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'bug',
+        ticket: 'COD-930',
+        back: true
+      });
+      expect(state()['CMS-2']).not.toHaveProperty('prev');
+      expect(
+        gate({
+          'sentry-lasting.json': JSON.stringify({
+            at: iso(10),
+            issues: {
+              'CMS-2': {
+                reason: 'regressed',
+                firstSeen: iso(9999),
+                lastSeen: iso(1)
+              }
+            }
+          })
+        })
+      ).toBe('none new');
     });
 
     it('drops prev when the session gives a verdict', () => {
