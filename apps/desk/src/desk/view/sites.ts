@@ -19,6 +19,7 @@ import {
   certReady,
   isBehind
 } from '../../tenants/status';
+import { NONE, ageText, dayTime } from '../format';
 import type { SentryRow } from '../model';
 import type { SitesTab } from '../state';
 
@@ -522,7 +523,12 @@ export type PaneApp = {
   moving: boolean;
 };
 
-export type PaneFact = { label: string; value: string };
+export type PaneFact = {
+  label: string;
+  value: string;
+  /** A verdict shown before the value */
+  badge?: { tone: StatusTone; text: string };
+};
 
 export type EarlierRow = { at: number | null; text: string };
 
@@ -593,7 +599,40 @@ const downSince = (row: TenantRow): number | null => {
   return down.length ? Math.min(...down) : at.status;
 };
 
-const factsOf = (row: TenantRow, now: Date): PaneFact[] => {
+/** The showcase's last nightly reset: when, how long ago and a verdict that follows the showcase problem; none for a tenant that is not a showcase */
+const showcaseFact = (
+  row: TenantRow,
+  problems: readonly Problem[],
+  now: Date
+): PaneFact | null => {
+  const s = row.showcase;
+  if (s === null) return null;
+  // A time that does not parse is not an age
+  const at = s.resetAt === null ? NaN : Date.parse(s.resetAt);
+  const known = Number.isFinite(at);
+  const ageMin = (now.getTime() - at) / 6e4;
+  const badge: PaneFact['badge'] = problems.some(
+    (p) => p.key === `${row.key}:showcase`
+  )
+    ? {
+        tone: 'warn',
+        text: s.outcome?.startsWith('failed') ? 'failed' : 'stale'
+      }
+    : s.outcome === 'ok' && known
+      ? { tone: 'ok', text: 'ok' }
+      : undefined;
+  return {
+    label: 'Showcase reset',
+    value: known ? `${dayTime(at, now.getTime())} · ${ageText(ageMin)}` : NONE,
+    ...(badge && { badge })
+  };
+};
+
+const factsOf = (
+  row: TenantRow,
+  problems: readonly Problem[],
+  now: Date
+): PaneFact[] => {
   const facts: PaneFact[] = [];
   const cert = certOf(row);
   if (cert)
@@ -633,6 +672,8 @@ const factsOf = (row: TenantRow, now: Date): PaneFact[] => {
       label: 'Umami',
       value: `${row.visitors.today} visitors today`
     });
+  const reset = showcaseFact(row, problems, now);
+  if (reset) facts.push(reset);
   facts.push(...mailFacts(row.mail, now));
   return facts;
 };
@@ -704,7 +745,7 @@ export const sitePane = (
     })),
     actions: actionsOf(row),
     apps: row.apps.map((a) => paneApp(a, moves(row, a, mine))),
-    facts: factsOf(row, now),
+    facts: factsOf(row, v.problems, now),
     earlier: earlier.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     why: degradedWhy(entry, v.problems, motions, sentry)
   };

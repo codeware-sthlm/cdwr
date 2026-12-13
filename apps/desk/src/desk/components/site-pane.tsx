@@ -399,7 +399,12 @@ export const SitePane = ({
           {pane.facts.map((f) => (
             <div key={f.label} className="col-span-3 grid grid-cols-subgrid">
               <dt className="text-muted-foreground">{f.label}</dt>
-              <dd className="col-span-2 min-w-0">{f.value}</dd>
+              <dd className="col-span-2 flex min-w-0 items-baseline gap-2">
+                {f.badge ? (
+                  <StatusBadge tone={f.badge.tone}>{f.badge.text}</StatusBadge>
+                ) : null}
+                <span className="min-w-0">{f.value}</span>
+              </dd>
             </div>
           ))}
         </dl>

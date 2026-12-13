@@ -820,6 +820,55 @@ describe('sitePane', () => {
     ).toBeNull();
   });
 
+  describe('the showcase reset fact', () => {
+    const fact = (resetAt: string | null, outcome: string | null) =>
+      sitePane(
+        view(tenant('a', { showcase: { resetAt, outcome } })),
+        'a',
+        [],
+        null,
+        [],
+        NOW
+      )?.facts.find((f) => f.label === 'Showcase reset');
+
+    it('shows an ok badge and the time of a fresh reset', () => {
+      const f = fact(minutesAgo(90), 'ok');
+      expect(f?.badge).toEqual({ tone: 'ok', text: 'ok' });
+      expect(f?.value).toContain('2 h ago');
+    });
+
+    it('calls a reset older than the stale limit stale, as a warning', () => {
+      expect(fact(minutesAgo(27 * 60), 'ok')?.badge).toEqual({
+        tone: 'warn',
+        text: 'stale'
+      });
+    });
+
+    it('calls a failed reset failed, however fresh, as a warning', () => {
+      expect(fact(minutesAgo(30), 'failed: boom')?.badge).toEqual({
+        tone: 'warn',
+        text: 'failed'
+      });
+    });
+
+    it('has no badge without an outcome, and no verdict or age for an ok without a readable time', () => {
+      expect(fact(minutesAgo(30), null)?.badge).toBeUndefined();
+      expect(fact('never', 'ok')).toEqual({
+        label: 'Showcase reset',
+        value: '–'
+      });
+      expect(fact(null, 'ok')).toEqual({
+        label: 'Showcase reset',
+        value: '–'
+      });
+    });
+
+    it('has no fact for a tenant that is not a showcase', () => {
+      const pane = sitePane(view(tenant('a')), 'a', [], null, [], NOW);
+      expect(pane?.facts.map((f) => f.label)).not.toContain('Showcase reset');
+    });
+  });
+
   it('reads the shared row: database sessions, and no site to open', () => {
     const pane = sitePane(view(shared()), SHARED_KEY, [], null, [], NOW);
     expect(pane?.url).toBeNull();
