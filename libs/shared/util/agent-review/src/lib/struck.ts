@@ -9,5 +9,5 @@
 export const isStruck = (text: string): boolean => STRUCK.test(text.trim());
 
 /** Kept as a source string too, so the spec can check jq holds the same pattern */
-export const STRUCK_PATTERN = '^`?~~.+?~~';
+export const STRUCK_PATTERN = '^(~~.+?~~|`~~[^`]+?~~`)';
 const STRUCK = new RegExp(STRUCK_PATTERN);

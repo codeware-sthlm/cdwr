@@ -59,7 +59,7 @@ def apply_block_indexes($lines): block_indexes($lines; "apply list:");
 # re-saves the comment, and that is still dropped. Only the start counts, and the strike must close,
 # so a command that merely begins with tildes stays open. The desk and `cdwr agent apply-list` read
 # items with the same pattern (`isStruck` in @codeware/shared/util/agent-review).
-def struck: test("^`?~~.+?~~");
+def struck: test("^(~~.+?~~|`~~[^`]+?~~`)");
 
 # Whether a line is an unchecked checklist item that is struck through: dropped, not waiting
 def dropped_line:
