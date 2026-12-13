@@ -1,13 +1,14 @@
 ---
 name: triage-sentry
-description: Triage new production Sentry issues into Linear tickets labelled `sentry`, one per issue, with a verdict of bug, transient or noise. Never writes to Sentry. Run by the agent-queue scheduler on an idle tick; also usable by hand with `/triage-sentry keys=CMS-2Z,CMS-30`, and with `file=<path>` it reads the issues from a file instead of Sentry.
+description: Triage new or lasting production Sentry issues into Linear tickets labelled `sentry`, one per issue, with a verdict of bug, transient or noise. Never writes to Sentry. Run by the agent-queue scheduler on an idle tick; also usable by hand with `/triage-sentry keys=CMS-2Z,CMS-30`, and with `file=<path>` it reads the issues from a file instead of Sentry.
 ---
 
-# Triage new Sentry issues
+# Triage new or lasting Sentry issues
 
-A new production Sentry issue sends one notice and then drops off the desk. You
-read each one the scheduler hands you, decide what it is, and leave a ticket in
-Linear so nothing that happened once is lost.
+A new production Sentry issue sends one notice and then drops off the desk. A
+lasting one, regressed, escalating or still firing, never sends one. You read
+each one the scheduler hands you, decide what it is, and leave a ticket in
+Linear so nothing that happened once, or keeps happening, is lost.
 
 ## Arguments
 
@@ -24,7 +25,8 @@ The file is `{ fetchedAt, org, issues: { "<shortId>": … } }`. An entry is
 either `{ ok: false, error }`, which you skip: read nothing about that issue,
 file nothing and print no `TRIAGED` line for it, or:
 
-- `issue`: `shortId`, `title`, `culprit`, `level`, `status`, `firstSeen`,
+- `issue`: `shortId`, `title`, `culprit`, `level`, `status`, `substatus`
+  (`new`, `ongoing`, `regressed` or `escalating`), `firstSeen`,
   `lastSeen`, `count`, `userCount`, `permalink` (its Sentry URL) and `project`.
 - `latestEvent`: `title`, `message`, `culprit`, `level`, `release`,
   `environment`, `dateCreated`, `tags` (`key` and `value`, the tenant among
@@ -46,6 +48,7 @@ still read from the checkout. By hand:
 - **Sentry**: `find_organizations` once, then `get_issue_details` with the short
   id (or `get_sentry_resource` with the issue url when that is what works).
   Note the title, the culprit, the stack trace's top in-app frames, the level,
+  the substatus,
   the first-seen and last-seen times, the event count, the release, the
   environment, and the tags that name the tenant (the `tenant` tag, the
   server name or the url's host). The issue's permalink is its Sentry URL.
@@ -86,25 +89,35 @@ You only read Sentry, from the file or its read tools. Never resolve, ignore, as
 any verdict: Håkan does that. On a **transient** verdict, the ticket or
 comment ends with the line `Transient: resolve it in Sentry if you agree.`
 
-### 4. Find an open ticket first
+### 4. Find a ticket first
 
-`list_issues` in team Codeware with label `sentry` and the short id as the
-query, leaving out Done and Canceled tickets. When an open ticket carries the
-same short id in its title, do not file a new one: post a `save_comment` on it
-that starts with `**Agent: triage**`, gives the verdict and reason, and the
-event count and last-seen time now, and the transient line from step 3 for a
-transient one. That ticket is the result for this issue.
+`list_issues` in team Codeware with label `sentry`, the short id as the
+query and `includeArchived: true`, Done and Canceled tickets included: Linear
+archives a closed ticket after a while. Only a ticket that carries the same
+short id in its title counts.
+
+- **An open one:** do not file a new one: post a `save_comment` on it that
+  starts with `**Agent: triage**`, gives the verdict and reason, and the event
+  count and last-seen time now, and the transient line from step 3 for a
+  transient one. That ticket is the result for this issue.
+- **Only Done or Canceled ones:** the issue came back after its ticket closed.
+  File a new ticket as in step 5, `relatedTo` the newest closed one (by
+  `completedAt` or `canceledAt`), and start its reason with what brought it
+  back: `Regressed after COD-<n>.` when the substatus is `regressed`,
+  `Escalating after COD-<n>.` when it is `escalating`, else
+  `Still firing after COD-<n>.`
+- **None:** file a new ticket as in step 5.
 
 ### 5. File the ticket
 
-Otherwise one `save_issue` in team Codeware, status Backlog, no priority, no
-assignee:
+One `save_issue` in team Codeware, status Backlog, no priority, no assignee:
 
 - **Title**: `<shortId>: <what fails, in plain words>`, such as
   `CMS-2Z: page query fails on a renamed column during the 1.74.3 deploy`.
 - **Labels**: `sentry` only. Never any `agent:` label: whether the agent works
   it is Håkan's call.
 - **Links**: the Sentry URL, titled `Sentry <shortId>`.
+- **Related**: the newest closed ticket from step 4, when there is one.
 - **Description**, in this order:
 
 ```md
@@ -112,7 +125,8 @@ assignee:
 
 ## What happened
 
-- First seen <time UTC>, last seen <time UTC>, <n> events, level <level>
+- First seen <time UTC>, last seen <time UTC>, <n> events, level <level>,
+  substatus <substatus>
 - Release <release>, environment <environment>, tenant <tenant or "not tagged">
 - <the top in-app frame: path:line and the function>
 
