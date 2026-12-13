@@ -27,6 +27,7 @@ const group = {
   culprit: 'GET /api/pages',
   level: 'error',
   status: 'unresolved',
+  substatus: 'regressed',
   firstSeen: '2026-12-01T10:00:00Z',
   lastSeen: '2026-12-01T10:05:00Z',
   count: '7',
@@ -189,6 +190,7 @@ describe('agent sentry-issues', () => {
     expect(entry.issue).toMatchObject({
       id: '4242',
       shortId: 'CMS-33',
+      substatus: 'regressed',
       count: 7,
       project: 'cms'
     });
@@ -470,6 +472,7 @@ describe('serializeFile', () => {
       culprit: null,
       level: 'error',
       status: 'unresolved',
+      substatus: null,
       firstSeen: null,
       lastSeen: null,
       count: null,
