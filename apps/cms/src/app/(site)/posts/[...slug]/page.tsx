@@ -10,6 +10,7 @@ import { notFound } from 'next/navigation';
 
 import { payloadRuntime } from '../../../../security/payload-runtime';
 import { documentMetadata } from '../../../../utils/page-metadata';
+import { localeAlternates } from '../../../../utils/site-locale';
 
 import { PostPreview } from './post-preview.client';
 
@@ -29,9 +30,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? documentMetadata(docMeta({ collection: 'posts', doc: post }), {
         siteName: runtime.tenantConfig?.appName,
         origin: runtime.payload.config.serverURL,
-        path: sitePath('posts', post),
         kind: 'article',
-        locale: runtime.tenantConfig?.locale
+        locale: runtime.tenantConfig?.locale,
+        ...localeAlternates(sitePath('posts', post), runtime.tenantConfig)
       })
     : {};
 }

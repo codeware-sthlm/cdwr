@@ -13,6 +13,7 @@ import type { MetadataRoute } from 'next';
 
 import { payloadRuntime } from '../../security/payload-runtime';
 import { isSiteGated } from '../../utils/site-gated';
+import { localeAlternates } from '../../utils/site-locale';
 
 /** Answered per request: the gate and the content only exist at runtime */
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [];
   }
 
+  // Listed in the default locale; a slug is the same in every one
   const query = { depth: 0, limit: SITEMAP_LIMIT };
   // Tours have no visibility field, and Payload refuses a query on one
   const visible = { ...query, where: publicVisibilityWhere };
@@ -57,9 +59,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     posts: posts?.docs ?? [],
     tours: tours?.docs ?? [],
     landingId: runtime.tenantConfig.landingPage.id,
-    origin
-  }).map(({ url, lastModified }) => ({
+    origin,
+    alternates: (path) =>
+      localeAlternates(path, runtime.tenantConfig).alternates
+  }).map(({ url, lastModified, languages }) => ({
     url,
-    ...(lastModified && { lastModified })
+    ...(lastModified && { lastModified }),
+    ...(languages && { alternates: { languages } })
   }));
 }

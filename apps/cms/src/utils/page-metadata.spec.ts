@@ -89,4 +89,22 @@ describe('documentMetadata', () => {
         .openGraph
     ).toMatchObject({ siteName: 'Codeware Sthlm AB' });
   });
+
+  it('lists the page in each language beside its canonical link', () => {
+    expect(
+      documentMetadata(
+        { name: 'Om' },
+        {
+          path: '/sv/om',
+          alternates: [
+            { hreflang: 'en', path: '/om' },
+            { hreflang: 'sv', path: '/sv/om' }
+          ]
+        }
+      ).alternates
+    ).toEqual({
+      canonical: '/sv/om',
+      languages: { en: '/om', sv: '/sv/om' }
+    });
+  });
 });

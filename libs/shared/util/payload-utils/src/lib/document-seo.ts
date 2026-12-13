@@ -50,12 +50,21 @@ export const docMeta = ({ collection, doc }: DocMetaSource): DocumentMeta => {
   }
 };
 
+/** A page's address in one language, for `hreflang` */
+export type SiteAlternate = {
+  /** A locale code, or `x-default` for the address a visitor lands on */
+  hreflang: string;
+  path: string;
+};
+
 /** What a client needs to render a document's head, free of any framework */
 export type DocumentSeo = {
   /** The page's part of the title; `absolute` skips the site's title template */
   title?: { text: string; absolute: boolean };
   description?: string;
   canonical?: string;
+  /** The page in each language the site serves, by `hreflang` */
+  languages?: Record<string, string>;
   openGraph: {
     type: 'website' | 'article';
     siteName?: string;
@@ -85,6 +94,8 @@ export type DocumentSeo = {
  *   one host whichever one the visitor came in on
  * @param options.kind - `article` for a post, `website` otherwise
  * @param options.locale - The site's language, as a tenant locale
+ * @param options.alternates - The page's address in each language the site
+ *   serves, `x-default` included; resolved against `origin` like `path`
  */
 export function documentSeo(
   doc: DocumentMeta,
@@ -94,7 +105,8 @@ export function documentSeo(
     path,
     origin,
     kind = 'website',
-    locale
+    locale,
+    alternates = []
   }: {
     landing?: boolean;
     siteName?: string;
@@ -102,6 +114,7 @@ export function documentSeo(
     origin?: string;
     kind?: 'website' | 'article';
     locale?: string | null;
+    alternates?: ReadonlyArray<SiteAlternate>;
   } = {}
 ): DocumentSeo {
   const seoTitle = doc.meta?.title?.trim() || null;
@@ -117,12 +130,17 @@ export function documentSeo(
     : { text: seoTitle ?? doc.name, absolute: false };
 
   const openGraphLocale = ogLocale(locale);
+  const absolute = (to: string) =>
+    origin ? new URL(to, origin).toString() : to;
 
   return {
     ...(title?.text && { title }),
     ...(description && { description }),
-    ...(path && {
-      canonical: origin ? new URL(path, origin).toString() : path
+    ...(path && { canonical: absolute(path) }),
+    ...(alternates.length && {
+      languages: Object.fromEntries(
+        alternates.map(({ hreflang, path }) => [hreflang, absolute(path)])
+      )
     }),
     openGraph: {
       type: kind,

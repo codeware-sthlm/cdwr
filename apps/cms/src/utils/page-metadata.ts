@@ -16,10 +16,8 @@ export function documentMetadata(
   doc: DocumentMeta,
   options: Parameters<typeof documentSeo>[1] = {}
 ): Metadata {
-  const { title, description, canonical, openGraph, twitterCard } = documentSeo(
-    doc,
-    options
-  );
+  const { title, description, canonical, languages, openGraph, twitterCard } =
+    documentSeo(doc, options);
   const { image, ...openGraphRest } = openGraph;
 
   return {
@@ -27,7 +25,12 @@ export function documentMetadata(
       title: title.absolute ? { absolute: title.text } : title.text
     }),
     ...(description && { description }),
-    ...(canonical && { alternates: { canonical } }),
+    ...((canonical || languages) && {
+      alternates: {
+        ...(canonical && { canonical }),
+        ...(languages && { languages })
+      }
+    }),
     openGraph: { ...openGraphRest, images: [{ url: image }] },
     twitter: { card: twitterCard }
   };

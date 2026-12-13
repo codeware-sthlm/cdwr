@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 
 import { payloadRuntime } from '../../security/payload-runtime';
 import { documentMetadata } from '../../utils/page-metadata';
+import { localeAlternates } from '../../utils/site-locale';
 
 import { LandingPagePreview } from './landing-page-preview.client';
 
@@ -27,8 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
         landing: true,
         siteName: runtime.tenantConfig?.appName,
         origin: runtime.payload.config.serverURL,
-        path: '/',
-        locale: runtime.tenantConfig?.locale
+        locale: runtime.tenantConfig?.locale,
+        ...localeAlternates('/', runtime.tenantConfig)
       })
     : {};
 }

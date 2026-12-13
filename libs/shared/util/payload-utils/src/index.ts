@@ -33,6 +33,7 @@ export {
   type DocMetaSource,
   type DocumentMeta,
   type DocumentSeo,
+  type SiteAlternate,
   docMeta,
   documentSeo,
   ogLocale,

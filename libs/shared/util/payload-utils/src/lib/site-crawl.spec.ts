@@ -57,6 +57,66 @@ describe('sitemapEntries', () => {
   });
 });
 
+describe('sitemapEntries in more than one language', () => {
+  const origin = 'https://moon.example';
+  const alternates = (path: string) => [
+    { hreflang: 'en', path },
+    { hreflang: 'sv', path: path === '/' ? '/sv' : `/sv${path}` },
+    { hreflang: 'x-default', path }
+  ];
+  const languages = (en: string, sv: string) => ({
+    en: `${origin}${en}`,
+    sv: `${origin}${sv}`,
+    'x-default': `${origin}${en}`
+  });
+
+  it('lists each language with the others as its alternates', () => {
+    expect(
+      sitemapEntries({
+        pages: [{ id: 1, slug: 'hem' }],
+        posts: [{ id: 2, slug: 'nytt', updatedAt: 'then' }],
+        tours: [],
+        landingId: 1,
+        origin,
+        alternates
+      })
+    ).toEqual([
+      {
+        url: `${origin}/`,
+        lastModified: undefined,
+        languages: languages('/', '/sv')
+      },
+      {
+        url: `${origin}/sv`,
+        lastModified: undefined,
+        languages: languages('/', '/sv')
+      },
+      {
+        url: `${origin}/posts/nytt`,
+        lastModified: 'then',
+        languages: languages('/posts/nytt', '/sv/posts/nytt')
+      },
+      {
+        url: `${origin}/sv/posts/nytt`,
+        lastModified: 'then',
+        languages: languages('/posts/nytt', '/sv/posts/nytt')
+      }
+    ]);
+  });
+
+  it('lists one address when there are no alternates', () => {
+    expect(
+      sitemapEntries({
+        pages: [{ id: 2, slug: 'om' }],
+        posts: [],
+        tours: [],
+        origin,
+        alternates: () => []
+      })
+    ).toEqual([{ url: `${origin}/om`, lastModified: undefined }]);
+  });
+});
+
 describe('robotsRules', () => {
   it('keeps crawlers out of a gated site', () => {
     expect(
