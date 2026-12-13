@@ -1,4 +1,9 @@
 import {
+  SITE_LOCALE_HEADER,
+  isPagePath,
+  splitLocalePath
+} from '@codeware/shared/util/i18n';
+import {
   SITE_GATE_COOKIE,
   verifySiteGateToken
 } from '@codeware/shared/util/site-gate';
@@ -22,6 +27,10 @@ export function proxy(request: NextRequest) {
   requestHeaders.set(NONCE_HEADER, csp.nonce);
   // ...and the TOTP redirects, which a server component can't read otherwise
   requestHeaders.set('x-pathname', request.nextUrl.pathname);
+  // ...and the site's locale, which only a path prefix may choose, with the
+  // query a redirect off that prefix keeps
+  requestHeaders.delete(SITE_LOCALE_HEADER);
+  requestHeaders.delete('x-search');
 
   const response = route(request, requestHeaders);
   for (const [name, value] of Object.entries(csp.responseHeaders)) {
@@ -149,6 +158,20 @@ function route(request: NextRequest, requestHeaders: Headers) {
       response.cookies.delete('__prerender_bypass');
       return response;
     }
+  }
+
+  // A language prefix — `/sv/about` is `/about` in Swedish. The route is the
+  // same, so the prefix is taken off and handed on as a header; the layout
+  // decides whether this tenant serves that locale.
+  const { locale, path } = splitLocalePath(pathname);
+  if (locale && isPagePath(path)) {
+    requestHeaders.set(SITE_LOCALE_HEADER, locale);
+    requestHeaders.set('x-search', request.nextUrl.search);
+    const target = new URL(path, request.url);
+    target.search = request.nextUrl.search;
+    return NextResponse.rewrite(target, {
+      request: { headers: requestHeaders }
+    });
   }
 
   return NextResponse.next({ request: { headers: requestHeaders } });
