@@ -43,6 +43,7 @@ const setup = (
     ),
     listIdeas: vi.fn(() => Promise.resolve([])),
     listClosed: vi.fn(() => Promise.resolve([])),
+    listClosedSentry: vi.fn(() => Promise.resolve([])),
     getIssue: vi.fn(getIssue),
     getIssueSummary: vi.fn(() => Promise.resolve(null)),
     listComments: vi.fn(() => Promise.resolve({ comments: [] }))

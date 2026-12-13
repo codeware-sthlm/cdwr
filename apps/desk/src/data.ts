@@ -6,7 +6,8 @@ import {
   type Linear,
   LinearError,
   OPEN_STATES,
-  type OpenStatusType
+  type OpenStatusType,
+  SENTRY_LABEL
 } from './linear';
 import {
   type ChannelStatus,
@@ -74,6 +75,7 @@ export type AdapterOptions = {
     | 'listOpen'
     | 'listIdeas'
     | 'listClosed'
+    | 'listClosedSentry'
     | 'getIssue'
     | 'getIssueSummary'
     | 'listComments'
@@ -304,6 +306,10 @@ export const createAdapter = ({
     LINEAR,
     listed(() => linear.listClosed())
   );
+  const closedSentry = track(
+    LINEAR,
+    listed(() => linear.listClosedSentry())
+  );
   const queue = track(SUPABASE, () => supabase.read());
   const hostMetrics = track(SUPABASE, () => supabase.readHostMetrics());
   const planUsage = track(SUPABASE, () => supabase.readPlanUsage());
@@ -334,6 +340,7 @@ export const createAdapter = ({
     if (server === LINEAR) {
       if (tool === 'list_issues') {
         if (args.label === IDEA_LABEL) return bind(ideas, issues);
+        if (args.label === SENTRY_LABEL) return bind(closedSentry, issues);
         if (args.state === 'completed') return bind(closed, issues);
         const state = args.state;
         if (isOpenState(state))
@@ -490,7 +497,8 @@ export const createAdapter = ({
   });
 
   const refreshLists = (): void => {
-    for (const s of [open, ideas, closed]) if (s.watching()) void s.refresh();
+    for (const s of [open, ideas, closed, closedSentry])
+      if (s.watching()) void s.refresh();
   };
 
   const applyIssue = async (
@@ -539,6 +547,16 @@ export const createAdapter = ({
         : without(list)
     );
     closed.patch((list) => place(list, 'completed'));
+    // The summary of an archived ticket is null, and the list includes archived ones: only a removal drops it
+    closedSentry.patch((list) =>
+      found === null && !removed
+        ? list
+        : found?.labels.includes(SENTRY_LABEL) &&
+            (found.statusType === 'completed' ||
+              found.statusType === 'canceled')
+          ? [...without(list), found]
+          : without(list)
+    );
   };
 
   const queueIssue = (row: IssueEventRow): void => {

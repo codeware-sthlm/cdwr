@@ -16,6 +16,7 @@ export const IDEA_LABEL = 'agent-idea';
 export const SENTRY_LABEL = 'sentry';
 export const IDEA_WINDOW_DAYS = 60;
 export const CLOSED_WINDOW_DAYS = 30;
+export const SENTRY_WINDOW_DAYS = 180;
 
 export type LinearErrorCode =
   | 'unauthorized'
@@ -207,8 +208,8 @@ const ISSUE_FIELDS = `
 // `first`, so unbounded nested ones multiply with the page size and get the
 // request rejected over the 10,000 point limit. Every nested connection is capped.
 const ISSUES_QUERY = `
-  query Issues($filter: IssueFilter, $first: Int, $after: String) {
-    issues(filter: $filter, first: $first, after: $after) {
+  query Issues($filter: IssueFilter, $first: Int, $after: String, $includeArchived: Boolean) {
+    issues(filter: $filter, first: $first, after: $after, includeArchived: $includeArchived) {
       nodes { ${ISSUE_FIELDS} }
       pageInfo { hasNextPage endCursor }
     }
@@ -349,13 +350,16 @@ export const createLinear = ({
     return parsed.data;
   };
 
-  const fetchIssues = async (filter: Record<string, unknown>) => {
+  const fetchIssues = async (
+    filter: Record<string, unknown>,
+    includeArchived?: boolean
+  ) => {
     const issues: Issue[] = [];
     let after: string | null = null;
     for (;;) {
       const page: z.infer<typeof issuePageSchema> = await request(
         ISSUES_QUERY,
-        { filter, first: 100, after },
+        { filter, first: 100, after, includeArchived },
         issuePageSchema
       );
       issues.push(...page.issues.nodes.map(toIssue));
@@ -433,6 +437,19 @@ export const createLinear = ({
         state: { type: { eq: 'completed' } },
         updatedAt: { gt: since(CLOSED_WINDOW_DAYS) }
       });
+    },
+
+    /** `sentry` tickets Done or Canceled within the Sentry window, archived ones too: the trail of an issue that came back. */
+    listClosedSentry(): Promise<Issue[]> {
+      return fetchIssues(
+        {
+          ...teamFilter,
+          labels: { name: { eq: SENTRY_LABEL } },
+          state: { type: { in: ['completed', 'canceled'] } },
+          updatedAt: { gt: since(SENTRY_WINDOW_DAYS) }
+        },
+        true
+      );
     },
 
     /** One issue by UUID or identifier; null when Linear has no such issue. */

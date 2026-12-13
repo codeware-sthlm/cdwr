@@ -257,7 +257,11 @@ describe('triage.sh triage session', () => {
           });
         const files = {
           'sentry-lasting.json': lasting({
-            'CMS-1B': { reason: 'regressed', firstSeen: days(40) }
+            'CMS-1B': {
+              reason: 'regressed',
+              firstSeen: days(40),
+              lastSeen: days(10)
+            }
           })
         };
         expect(
@@ -318,13 +322,91 @@ describe('triage.sh triage session', () => {
           ).toBe('none new');
         });
 
-        it('is not due early for any other final verdict', () => {
+        it('is not due early for any other final verdict while it escalates', () => {
           expect(
             gate({
-              ...seen('regressed', iso(5)),
+              ...seen('escalating', iso(5)),
               'sentry-triage.json': JSON.stringify({
                 'CMS-1B': { at: days(1), verdict: 'bug', ticket: 'COD-9' }
               })
+            })
+          ).toBe('none new');
+        });
+      });
+
+      describe('a regression after its final verdict', () => {
+        const triaged = (verdict: string, ageDays = 1) =>
+          JSON.stringify({
+            'CMS-1B': { at: days(ageDays), verdict, ticket: 'COD-9' }
+          });
+        const seen = (reason: string, lastSeen: string, at?: string) => ({
+          'sentry-lasting.json': lasting(
+            { 'CMS-1B': { reason, firstSeen: days(40), lastSeen } },
+            at
+          )
+        });
+
+        it.each(['bug', 'transient', 'noise', 'resolved'])(
+          'is due at once after a %s verdict when it was seen after it',
+          (verdict) => {
+            expect(
+              gate({
+                ...seen('regressed', iso(5)),
+                'sentry-triage.json': triaged(verdict)
+              })
+            ).toBe('due CMS-1B');
+          }
+        );
+
+        it('is held when the verdict is itself a re-triage, until it is 8 days old', () => {
+          const back = (ageDays: number) =>
+            JSON.stringify({
+              'CMS-1B': {
+                at: days(ageDays),
+                verdict: 'bug',
+                ticket: 'COD-9',
+                back: true
+              }
+            });
+          expect(
+            gate({
+              ...seen('regressed', iso(5)),
+              'sentry-triage.json': back(1)
+            })
+          ).toBe('none new');
+          expect(
+            gate({
+              ...seen('regressed', iso(5)),
+              'sentry-triage.json': back(8.5)
+            })
+          ).toBe('due CMS-1B');
+        });
+
+        it('is held when it was last seen before the verdict', () => {
+          expect(
+            gate({
+              ...seen('regressed', days(2)),
+              'sentry-triage.json': triaged('bug')
+            })
+          ).toBe('none new');
+        });
+
+        it('is held while it only escalates, or is ongoing, after a fresh verdict', () => {
+          for (const reason of ['escalating', 'ongoing']) {
+            expect(
+              gate({
+                ...seen(reason, iso(5)),
+                'sentry-triage.json': triaged('bug')
+              })
+            ).toBe('none new');
+          }
+        });
+
+        it('is held when the lasting file is over 2 hours old', () => {
+          expect(
+            gate({
+              ...seen('regressed', iso(5), iso(130)),
+              'sentry-triage.json': triaged('bug')
             })
           ).toBe('none new');
         });
@@ -502,6 +584,105 @@ describe('triage.sh triage session', () => {
           })
         )
       ).toBe('ok');
+    });
+
+    describe('a regression after its final verdict', () => {
+      const triaged = JSON.stringify({
+        'CMS-2Z': { at: iso(60), verdict: 'bug', ticket: 'COD-9' }
+      });
+      const lasting = (
+        reason: string,
+        lastSeen: string,
+        at = iso(10)
+      ): string =>
+        JSON.stringify({
+          at,
+          issues: { 'CMS-2Z': { reason, lastSeen, firstSeen: iso(9999) } }
+        });
+      const checkWith = (file: string | null, triagedFile = triaged) => {
+        if (file !== null)
+          writeFileSync(join(home, 'sentry-lasting.json'), file);
+        return check('CMS-2Z', triagedFile);
+      };
+
+      it.each(['bug', 'transient', 'noise'])(
+        'may queue an issue triaged as %s that was seen again after it',
+        (verdict) => {
+          expect(
+            checkWith(
+              lasting('regressed', iso(5)),
+              JSON.stringify({ 'CMS-2Z': { at: iso(60), verdict } })
+            )
+          ).toBe('ok');
+        }
+      );
+
+      it('refuses one whose verdict is itself a re-triage', () => {
+        expect(
+          checkWith(
+            lasting('regressed', iso(5)),
+            JSON.stringify({
+              'CMS-2Z': { at: iso(60), verdict: 'bug', back: true }
+            })
+          )
+        ).toBe('already triaged: bug');
+      });
+
+      it('refuses one last seen before its verdict', () => {
+        expect(checkWith(lasting('regressed', iso(120)))).toBe(
+          'already triaged: bug'
+        );
+      });
+
+      it('refuses one that only escalates or is ongoing', () => {
+        expect(checkWith(lasting('escalating', iso(5)))).toBe(
+          'already triaged: bug'
+        );
+        expect(checkWith(lasting('ongoing', iso(5)))).toBe(
+          'already triaged: bug'
+        );
+      });
+
+      it('refuses on a lasting file over 2 hours old', () => {
+        expect(checkWith(lasting('regressed', iso(5), iso(130)))).toBe(
+          'already triaged: bug'
+        );
+      });
+
+      it('refuses when the lasting file does not parse or lists no issues object', () => {
+        expect(checkWith('{')).toBe('already triaged: bug');
+        expect(checkWith('[]')).toBe('already triaged: bug');
+        expect(checkWith(JSON.stringify({ at: iso(10), issues: [] }))).toBe(
+          'already triaged: bug'
+        );
+      });
+
+      it('refuses without a lasting file', () => {
+        rmSync(join(home, 'sentry-lasting.json'), { force: true });
+        expect(checkWith(null)).toBe('already triaged: bug');
+      });
+
+      it('still refuses a short id that is not one', () => {
+        writeFileSync(
+          join(home, 'sentry-lasting.json'),
+          lasting('regressed', iso(5))
+        );
+        expect(check('cms-2z', triaged)).toBe('bad short id');
+      });
+
+      it('is re-checked as ok by triage_take_requests', () => {
+        writeFileSync(join(home, 'sentry-triage.json'), triaged);
+        writeFileSync(
+          join(home, 'sentry-lasting.json'),
+          lasting('regressed', iso(5))
+        );
+        take(['CMS-2Z']);
+        expect(JSON.parse(read('sentry-triage.json'))['CMS-2Z']).toMatchObject({
+          verdict: 'retry',
+          attempts: 0,
+          desk: true
+        });
+      });
     });
 
     it('may queue a tried issue stuck on its last attempt', () => {
@@ -769,9 +950,11 @@ describe('triage.sh triage session', () => {
         at: expect.any(String),
         verdict: 'tried',
         attempts: 1,
-        prev: old
+        prev: old,
+        back: true
       });
       expect(seen['CMS-3'].attempts).toBe(2);
+      expect(seen['CMS-3']).not.toHaveProperty('back');
       expect(seen['CMS-3'].prev).toMatchObject({ ticket: 'COD-8' });
     });
 
@@ -822,7 +1005,8 @@ describe('triage.sh triage session', () => {
         at: expect.any(String),
         verdict: 'bug',
         attempts: 1,
-        ticket: 'COD-930'
+        ticket: 'COD-930',
+        back: true
       });
     });
 

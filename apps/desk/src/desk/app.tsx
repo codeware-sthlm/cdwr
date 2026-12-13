@@ -225,7 +225,8 @@ export const App = () => {
           motions,
           state.data.deployRuns,
           m.sentry,
-          now
+          now,
+          m.sentryClosed
         )
       : null;
   siteShown.current = sitePaneView !== null;
@@ -443,6 +444,7 @@ export const App = () => {
                 now={now}
                 motions={motions}
                 sentry={m.sentry}
+                sentryClosed={m.sentryClosed}
                 onTab={(tab) => showSites(tab, null, false)}
                 onSelect={selectSite}
                 onPress={press}

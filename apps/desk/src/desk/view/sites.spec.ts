@@ -21,7 +21,7 @@ import {
   topIssue
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
-import type { SentryRow } from '../model';
+import type { SentryClosed, SentryRow } from '../model';
 
 import { deployRun } from './fixtures';
 import type { Motion } from './overview';
@@ -76,12 +76,12 @@ const restart: Motion = {
 
 describe('siteRows', () => {
   it('is empty before the rows arrive', () => {
-    expect(siteRows({ kind: 'loading' }, [], [])).toEqual([]);
-    expect(siteRows({ kind: 'empty' }, [], [])).toEqual([]);
+    expect(siteRows({ kind: 'loading' }, [], [], [])).toEqual([]);
+    expect(siteRows({ kind: 'empty' }, [], [], [])).toEqual([]);
   });
 
   it('lists the tenants by slug and the shared row last', () => {
-    const rows = siteRows(view(shared(), tenant('b'), tenant('a')), [], []);
+    const rows = siteRows(view(shared(), tenant('b'), tenant('a')), [], [], []);
     expect(rows.map((r) => r.key)).toEqual(['a', 'b', SHARED_KEY]);
     expect(rows[2].name).toBe('Shared');
     expect(rows[0]).toMatchObject({
@@ -131,7 +131,7 @@ describe('siteRows', () => {
     ],
     ['up for another tenant restart', tenant('a'), [restart], 'up']
   ] as const)('reads %s', (_, row, motions, state) => {
-    expect(siteRows(view(row), motions, [])[0].state).toBe(state);
+    expect(siteRows(view(row), motions, [], [])[0].state).toBe(state);
   });
 
   it('keeps a down site down while a deploy is in motion', () => {
@@ -142,7 +142,7 @@ describe('siteRows', () => {
         })
       ]
     });
-    expect(siteRows(view(down), [deploy], [])[0].state).toBe('down');
+    expect(siteRows(view(down), [deploy], [], [])[0].state).toBe('down');
   });
 
   it('says asleep for an app whose machines are all suspended, not down or unknown', () => {
@@ -165,32 +165,32 @@ describe('siteRows', () => {
         })
       ]
     });
-    const [row] = siteRows(view(asleep), [], []);
+    const [row] = siteRows(view(asleep), [], [], []);
     expect(row.state).toBe('up');
     expect(row.cms).toEqual({ text: 'asleep', tone: 'muted' });
     expect(row.headless).toEqual({ text: 'suspended', tone: 'muted' });
   });
 
   it('says updating for the app a motion touches', () => {
-    const [row] = siteRows(view(tenant('a')), [deploy], []);
+    const [row] = siteRows(view(tenant('a')), [deploy], [], []);
     expect(row.cms?.text).toBe('updating');
     expect(row.version).toMatchObject({ sha: 'aaaaaaa', to: 'a164f2a' });
   });
 
   it('marks an app updating only where its own deploy switch is on', () => {
-    const [row] = siteRows(view(tenant('a')), [deploy], []);
+    const [row] = siteRows(view(tenant('a')), [deploy], [], []);
     expect(row.cms?.text).toBe('updating');
     const both = tenant('a', {
       switches: [flag('a', 'on', 'cms'), flag('a', 'off', 'headless')]
     });
-    const [mixed] = siteRows(view(both), [deploy], []);
+    const [mixed] = siteRows(view(both), [deploy], [], []);
     expect(mixed.cms?.text).toBe('updating');
     expect(mixed.headless?.text).toBe('1 machine');
     expect(mixed.state).toBe('motion');
     const headlessOnly = tenant('a', {
       switches: [flag('a', 'off', 'cms'), flag('a', 'on', 'headless')]
     });
-    const [other] = siteRows(view(headlessOnly), [deploy], []);
+    const [other] = siteRows(view(headlessOnly), [deploy], [], []);
     expect(other.cms?.text).toBe('1 machine');
     expect(other.headless?.text).toBe('updating');
     expect(other.state).toBe('motion');
@@ -204,7 +204,7 @@ describe('siteRows', () => {
         })
       ]
     });
-    expect(siteRows(view(stopped), [deploy], [])[0].cms).toEqual({
+    expect(siteRows(view(stopped), [deploy], [], [])[0].cms).toEqual({
       text: 'down',
       tone: 'bad'
     });
@@ -216,6 +216,7 @@ describe('siteRows', () => {
         view(
           tenant('a', { apps: [flyApp('cdwr-cms-a', 'cms', { gated: g })] })
         ),
+        [],
         [],
         []
       )[0].gate;
@@ -232,6 +233,7 @@ describe('siteRows', () => {
         })
       ),
       [],
+      [],
       []
     );
     expect(row.cert).toEqual({ state: 'pending', pending: 1 });
@@ -246,14 +248,14 @@ describe('siteRows', () => {
         })
       ]
     });
-    expect(siteRows(view(behind), [], [])[0].version).toMatchObject({
+    expect(siteRows(view(behind), [], [], [])[0].version).toMatchObject({
       sha: 'bbbbbbb',
       behind: true
     });
   });
 
   it('has no cms or headless where the site has none', () => {
-    const [row] = siteRows(view(shared()), [], []);
+    const [row] = siteRows(view(shared()), [], [], []);
     expect(row.headless).toBeNull();
   });
 });
@@ -285,7 +287,7 @@ describe('problemRows and driftRows', () => {
   });
 
   it('lists the problems with when they began, leaving the findings to Drift', () => {
-    const rows = problemRows(view(down, swept), [], []);
+    const rows = problemRows(view(down, swept), [], [], []);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       key: 'a:down:cdwr-cms-a',
@@ -305,7 +307,7 @@ describe('problemRows and driftRows', () => {
         at: minutesAgo(10)
       }
     });
-    expect(problemRows(view(failed), [], [])[0].link).toEqual({
+    expect(problemRows(view(failed), [], [], [])[0].link).toEqual({
       href: 'https://github.com/codeware/cdwr/actions/runs/4242',
       text: 'Open run 4242'
     });
@@ -325,8 +327,8 @@ describe('problemRows and driftRows', () => {
   it('counts each tab', () => {
     expect(
       sitesCounts({
-        sites: siteRows(view(down, swept), [], []),
-        problems: problemRows(view(down, swept), [], []),
+        sites: siteRows(view(down, swept), [], [], []),
+        problems: problemRows(view(down, swept), [], [], []),
         drift: driftRows(view(down, swept)),
         previews: previewRows(view(down, swept))
       })
@@ -353,6 +355,15 @@ const ticket: SentryRow = {
   todo: ''
 };
 
+const closedTicket = (over: Partial<SentryClosed> = {}): SentryClosed => ({
+  id: 'COD-7',
+  title: 'CMS-4F TypeError: x is undefined',
+  url: 'https://linear.app/cdwr/issue/COD-7',
+  shortId: 'CMS-4F',
+  outcome: 'Done',
+  ...over
+});
+
 describe('degradedWhy', () => {
   const spike = tenant('a', {
     sentry: sentry({
@@ -374,7 +385,7 @@ describe('degradedWhy', () => {
 
   it('names the error spike, its age and the ticket that holds it', () => {
     const { v, entry } = entryOf(spike);
-    expect(entry && degradedWhy(entry, v.problems, [], [ticket])).toEqual({
+    expect(entry && degradedWhy(entry, v.problems, [], [ticket], [])).toEqual({
       kind: 'errors',
       why: 'Error spike: 40 open in 24 hours',
       evidence: expect.stringContaining('24 h: 40 events'),
@@ -390,9 +401,46 @@ describe('degradedWhy', () => {
     });
   });
 
+  it.each(['Done', 'Canceled'] as const)(
+    'says the issue came back after a %s ticket',
+    (outcome) => {
+      const { v, entry } = entryOf(spike);
+      const closed = closedTicket({ outcome });
+      expect(
+        entry && degradedWhy(entry, v.problems, [], [], [closed])?.who
+      ).toEqual({
+        kind: 'came-back',
+        id: 'COD-7',
+        title: closed.title,
+        url: closed.url,
+        outcome
+      });
+    }
+  );
+
+  it('prefers the open ticket to a closed one', () => {
+    const { v, entry } = entryOf(spike);
+    expect(
+      entry &&
+        degradedWhy(entry, v.problems, [], [ticket], [closedTicket()])?.who
+    ).toMatchObject({ kind: 'ticket', id: 'COD-9' });
+  });
+
+  it('takes the first closed ticket of the issue, the newest, and ignores another issue', () => {
+    const { v, entry } = entryOf(spike);
+    const closed = [
+      closedTicket({ id: 'COD-1', shortId: 'CMS-1' }),
+      closedTicket({ id: 'COD-8', outcome: 'Canceled' }),
+      closedTicket({ id: 'COD-5' })
+    ];
+    expect(
+      entry && degradedWhy(entry, v.problems, [], [], closed)?.who
+    ).toMatchObject({ id: 'COD-8', outcome: 'Canceled' });
+  });
+
   it('has nobody without a ticket, and offers the first action', () => {
     const { v, entry } = entryOf(spike);
-    const why = entry && degradedWhy(entry, v.problems, [], []);
+    const why = entry && degradedWhy(entry, v.problems, [], [], []);
     expect(why?.who).toEqual({ kind: 'nobody' });
     expect(why?.next).toBe('Open the issue in Sentry');
   });
@@ -402,12 +450,12 @@ describe('degradedWhy', () => {
       sentry: sentry({ fresh: [freshIssue({ shortId: 'CMS-4F' })] })
     });
     const { v, entry } = entryOf(fresh);
-    const why = entry && degradedWhy(entry, v.problems, [], [ticket]);
+    const why = entry && degradedWhy(entry, v.problems, [], [ticket], []);
     expect(why).toMatchObject({
       kind: 'new-issue',
       who: { kind: 'ticket', id: 'COD-9' }
     });
-    expect(entry && degradedWhy(entry, v.problems, [], [])?.who).toEqual({
+    expect(entry && degradedWhy(entry, v.problems, [], [], [])?.who).toEqual({
       kind: 'nobody'
     });
   });
@@ -425,7 +473,7 @@ describe('degradedWhy', () => {
         }
       })
     );
-    const why = entry && degradedWhy(entry, v.problems, [], [ticket]);
+    const why = entry && degradedWhy(entry, v.problems, [], [ticket], []);
     expect(why).toMatchObject({
       kind: 'connections',
       who: { kind: 'nobody' },
@@ -444,7 +492,7 @@ describe('degradedWhy', () => {
       })
     });
     const { v, entry } = entryOf(both);
-    expect(entry && degradedWhy(entry, v.problems, [], [])?.count).toBe(2);
+    expect(entry && degradedWhy(entry, v.problems, [], [], [])?.count).toBe(2);
   });
 
   it('falls back to the status change, and has no date without either', () => {
@@ -456,10 +504,12 @@ describe('degradedWhy', () => {
       })
     );
     expect(
-      kept.entry && degradedWhy(kept.entry, kept.v.problems, [], [])?.since
+      kept.entry && degradedWhy(kept.entry, kept.v.problems, [], [], [])?.since
     ).toBe(NOW.getTime() - 30 * 6e4);
     const { v, entry } = entryOf(tenant('a', fresh));
-    expect(entry && degradedWhy(entry, v.problems, [], [])?.since).toBeNull();
+    expect(
+      entry && degradedWhy(entry, v.problems, [], [], [])?.since
+    ).toBeNull();
   });
 
   it("names a sweep finding when it is the site's only problem", () => {
@@ -480,7 +530,7 @@ describe('degradedWhy', () => {
         }
       })
     );
-    expect(entry && degradedWhy(entry, v.problems, [], [])).toMatchObject({
+    expect(entry && degradedWhy(entry, v.problems, [], [], [])).toMatchObject({
       kind: 'drift',
       why: 'Preview app outlived its PR',
       next: 'fly apps destroy cdwr-cms-pr-12 --yes'
@@ -489,21 +539,23 @@ describe('degradedWhy', () => {
 
   it('is null while a motion touches the site, and for a site that is up', () => {
     const { v, entry } = entryOf(spike);
-    expect(entry && degradedWhy(entry, v.problems, [deploy], [])).toBeNull();
+    expect(
+      entry && degradedWhy(entry, v.problems, [deploy], [], [])
+    ).toBeNull();
     const quiet = entryOf(tenant('a'));
     expect(
-      quiet.entry && degradedWhy(quiet.entry, quiet.v.problems, [], [])
+      quiet.entry && degradedWhy(quiet.entry, quiet.v.problems, [], [], [])
     ).toBeNull();
   });
 
   it('is carried by the row and the pane', () => {
     const v = view(spike, tenant('b'));
-    const [a, b] = siteRows(v, [], [ticket]);
+    const [a, b] = siteRows(v, [], [ticket], []);
     expect(a.state).toBe('degraded');
     expect(a.why).toMatchObject({ kind: 'errors', who: { id: 'COD-9' } });
     expect(b.why).toBeNull();
-    expect(sitePane(v, 'a', [], null, [ticket], NOW)?.why).toEqual(a.why);
-    expect(sitePane(v, 'b', [], null, [ticket], NOW)?.why).toBeNull();
+    expect(sitePane(v, 'a', [], null, [ticket], NOW, [])?.why).toEqual(a.why);
+    expect(sitePane(v, 'b', [], null, [ticket], NOW, [])?.why).toBeNull();
   });
 });
 
@@ -607,12 +659,16 @@ describe('sitePane', () => {
   ];
 
   it('is null for a key without a row', () => {
-    expect(sitePane(view(tenant('a')), 'nope', [], null, [], NOW)).toBeNull();
-    expect(sitePane({ kind: 'loading' }, 'a', [], null, [], NOW)).toBeNull();
+    expect(
+      sitePane(view(tenant('a')), 'nope', [], null, [], NOW, [])
+    ).toBeNull();
+    expect(
+      sitePane({ kind: 'loading' }, 'a', [], null, [], NOW, [])
+    ).toBeNull();
   });
 
   it('heads a quiet site: its state, domain and facts', () => {
-    const pane = sitePane(view(tenant('a')), 'a', [], runs, [], NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [], runs, [], NOW, []);
     expect(pane).toMatchObject({
       name: 'A',
       state: 'up',
@@ -649,7 +705,8 @@ describe('sitePane', () => {
       [{ ...deploy, runId: 7 }],
       runs,
       [],
-      NOW
+      NOW,
+      []
     );
     expect(pane?.state).toBe('motion');
     expect(pane?.happening).toHaveLength(1);
@@ -658,7 +715,7 @@ describe('sitePane', () => {
   });
 
   it('shows no run for a deploy that names none, and moves only the apps switched on', () => {
-    const pane = sitePane(view(tenant('a')), 'a', [deploy], runs, [], NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [deploy], runs, [], NOW, []);
     expect(pane?.happening[0].run).toBeNull();
     expect(pane?.apps.map((a) => a.moving)).toEqual([true, false]);
   });
@@ -670,7 +727,8 @@ describe('sitePane', () => {
       [restart],
       null,
       [],
-      NOW
+      NOW,
+      []
     );
     expect(pane?.happening[0].motion).toBe(restart);
     expect(pane?.happening[0].run).toBeNull();
@@ -684,12 +742,12 @@ describe('sitePane', () => {
       since: NOW.getTime(),
       app: 'cdwr-headless-a'
     };
-    const pane = sitePane(view(tenant('a')), 'a', [revert], null, [], NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [revert], null, [], NOW, []);
     expect(pane?.apps.map((a) => a.moving)).toEqual([false, true]);
   });
 
   it('lists the commands with the Platform page wording', () => {
-    const pane = sitePane(view(tenant('a')), 'a', [], null, [], NOW);
+    const pane = sitePane(view(tenant('a')), 'a', [], null, [], NOW, []);
     expect(pane?.actions.map((a) => a.text)).toEqual([
       'Close site',
       'Open site',
@@ -717,7 +775,7 @@ describe('sitePane', () => {
         }
       }
     });
-    expect(sitePane(view(down), 'a', [], null, [], NOW)?.since).toBe(
+    expect(sitePane(view(down), 'a', [], null, [], NOW, [])?.since).toBe(
       Date.parse(minutesAgo(40))
     );
   });
@@ -746,15 +804,21 @@ describe('sitePane', () => {
           }
         }
       });
-      const texts = sitePane(view(down), 'a', [], null, [], NOW)?.earlier.map(
-        (e) => e.text
-      );
+      const texts = sitePane(
+        view(down),
+        'a',
+        [],
+        null,
+        [],
+        NOW,
+        []
+      )?.earlier.map((e) => e.text);
       expect(texts).toEqual([
         'cdwr-cms-a is down · first seen',
         'a:gone:thing · first seen'
       ]);
       expect(
-        sitePane(view(failed('x:y')), 'a', [], null, [], NOW)?.earlier
+        sitePane(view(failed('x:y')), 'a', [], null, [], NOW, [])?.earlier
       ).toEqual([{ at: NOW.getTime() - 20 * 6e4, text: 'x:y · first seen' }]);
     });
 
@@ -762,15 +826,17 @@ describe('sitePane', () => {
       const texts = (pane: ReturnType<typeof sitePane>) =>
         pane?.earlier.map((e) => e.text) ?? [];
       expect(
-        texts(sitePane(view(shared()), SHARED_KEY, [], runs, [], NOW))
+        texts(sitePane(view(shared()), SHARED_KEY, [], runs, [], NOW, []))
       ).toEqual([]);
       const off = tenant('a', { switches: [flag('a', 'off')] });
-      expect(texts(sitePane(view(off), 'a', [], runs, [], NOW))).toEqual([]);
+      expect(texts(sitePane(view(off), 'a', [], runs, [], NOW, []))).toEqual(
+        []
+      );
       const headlessOff = tenant('a', {
         switches: [flag('a', 'off', 'cms'), flag('a', 'on', 'headless')]
       });
       expect(
-        texts(sitePane(view(headlessOff), 'a', [], runs, [], NOW))
+        texts(sitePane(view(headlessOff), 'a', [], runs, [], NOW, []))
       ).toEqual(['deploy #6 · 0123456 · success']);
     });
   });
@@ -786,9 +852,9 @@ describe('sitePane', () => {
         })
       ]
     });
-    expect(sitePane(view(mixed), 'a', [], null, [], NOW)?.apps[0].version).toBe(
-      'ccccccc → aaaaaaa'
-    );
+    expect(
+      sitePane(view(mixed), 'a', [], null, [], NOW, [])?.apps[0].version
+    ).toBe('ccccccc → aaaaaaa');
   });
 
   it('dates a down site from its first sighting', () => {
@@ -803,7 +869,7 @@ describe('sitePane', () => {
         problems: { 'a:down:cdwr-cms-a': minutesAgo(20) }
       }
     });
-    expect(sitePane(view(down), 'a', [], null, [], NOW)?.since).toBe(
+    expect(sitePane(view(down), 'a', [], null, [], NOW, [])?.since).toBe(
       NOW.getTime() - 20 * 6e4
     );
   });
@@ -812,11 +878,11 @@ describe('sitePane', () => {
     const kept = tenant('a', {
       changed_at: { status: minutesAgo(30), problems: {} }
     });
-    expect(sitePane(view(kept), 'a', [], null, [], NOW)?.since).toBe(
+    expect(sitePane(view(kept), 'a', [], null, [], NOW, [])?.since).toBe(
       NOW.getTime() - 30 * 6e4
     );
     expect(
-      sitePane(view(tenant('a')), 'a', [], null, [], NOW)?.since
+      sitePane(view(tenant('a')), 'a', [], null, [], NOW, [])?.since
     ).toBeNull();
   });
 
@@ -828,7 +894,8 @@ describe('sitePane', () => {
         [],
         null,
         [],
-        NOW
+        NOW,
+        []
       )?.facts.find((f) => f.label === 'Showcase reset');
 
     it('shows an ok badge and the time of a fresh reset', () => {
@@ -864,13 +931,13 @@ describe('sitePane', () => {
     });
 
     it('has no fact for a tenant that is not a showcase', () => {
-      const pane = sitePane(view(tenant('a')), 'a', [], null, [], NOW);
+      const pane = sitePane(view(tenant('a')), 'a', [], null, [], NOW, []);
       expect(pane?.facts.map((f) => f.label)).not.toContain('Showcase reset');
     });
   });
 
   it('reads the shared row: database sessions, and no site to open', () => {
-    const pane = sitePane(view(shared()), SHARED_KEY, [], null, [], NOW);
+    const pane = sitePane(view(shared()), SHARED_KEY, [], null, [], NOW, []);
     expect(pane?.url).toBeNull();
     expect(pane?.facts).toContainEqual({
       label: 'DB sessions',
@@ -899,24 +966,38 @@ describe('problemRows tickets, motion and triage', () => {
   };
 
   it('links a new issue to the ticket that holds it', () => {
-    const [row] = problemRows(view(fresh), [], [ticket]);
-    expect(row.ticket).toEqual({ id: 'COD-9', url: ticket.url });
+    const [row] = problemRows(view(fresh), [], [ticket], []);
+    expect(row.ticket).toEqual({
+      id: 'COD-9',
+      url: ticket.url,
+      closed: null
+    });
     expect(row.triage).toBeNull();
   });
 
+  it('links a closed ticket as closed and keeps triage', () => {
+    const [row] = problemRows(view(fresh), [], [], [closedTicket()]);
+    expect(row.ticket).toEqual({
+      id: 'COD-7',
+      url: closedTicket().url,
+      closed: 'Done'
+    });
+    expect(row.triage).toBe('CMS-4F');
+  });
+
   it('offers triage for a new issue without a ticket', () => {
-    const [row] = problemRows(view(fresh), [], []);
+    const [row] = problemRows(view(fresh), [], [], []);
     expect(row.ticket).toBeNull();
     expect(row.triage).toBe('CMS-4F');
   });
 
   it('matches the top issue of an error spike', () => {
-    const [row] = problemRows(view(spike), [], [ticket]);
+    const [row] = problemRows(view(spike), [], [ticket], []);
     expect(row).toMatchObject({
-      ticket: { id: 'COD-9', url: ticket.url },
+      ticket: { id: 'COD-9', url: ticket.url, closed: null },
       triage: null
     });
-    expect(problemRows(view(spike), [], [])[0].triage).toBe('CMS-4F');
+    expect(problemRows(view(spike), [], [], [])[0].triage).toBe('CMS-4F');
   });
 
   it('shows the motion in flight on a down row', () => {
@@ -927,10 +1008,10 @@ describe('problemRows tickets, motion and triage', () => {
         })
       ]
     });
-    const [row] = problemRows(view(down), [restart], []);
+    const [row] = problemRows(view(down), [restart], [], []);
     expect(row.motion).toEqual(restart);
     expect(row.triage).toBeNull();
-    expect(problemRows(view(down), [], [])[0].motion).toBeNull();
+    expect(problemRows(view(down), [], [], [])[0].motion).toBeNull();
   });
 
   it('shows a restart only on its own app being down', () => {
@@ -947,26 +1028,26 @@ describe('problemRows tickets, motion and triage', () => {
       label: 'Restarting cdwr-headless-a',
       app: 'cdwr-headless-a'
     };
-    expect(problemRows(view(down), [other], [])[0].motion).toBeNull();
+    expect(problemRows(view(down), [other], [], [])[0].motion).toBeNull();
   });
 
   it('shows a restart on no certificate problem', () => {
     const pending = tenant('a', {
       domains: [domain('a.example.com', { certificate: 'Awaiting' })]
     });
-    expect(problemRows(view(pending), [restart], [])[0].motion).toBeNull();
+    expect(problemRows(view(pending), [restart], [], [])[0].motion).toBeNull();
   });
 
   it('has no motion or triage for a certificate with nothing in flight', () => {
     const pending = tenant('a', {
       domains: [domain('a.example.com', { certificate: 'Awaiting' })]
     });
-    const [row] = problemRows(view(pending), [], []);
+    const [row] = problemRows(view(pending), [], [], []);
     expect(row).toMatchObject({ motion: null, ticket: null, triage: null });
   });
 
   it('leaves the motion off a problem kind it does not explain', () => {
-    const [row] = problemRows(view(fresh), [restart], []);
+    const [row] = problemRows(view(fresh), [restart], [], []);
     expect(row.motion).toBeNull();
   });
 });

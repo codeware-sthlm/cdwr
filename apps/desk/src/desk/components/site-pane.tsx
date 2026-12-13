@@ -22,6 +22,7 @@ import { SlugConfirm, useSend } from '../../tenants/confirm';
 import { NONE, dayTime, elapsed, plural } from '../format';
 import type { Press } from '../view/needs-buttons';
 import type {
+  DegradedWhy,
   PaneAction,
   PaneApp,
   SitePane as SitePaneView
@@ -282,6 +283,44 @@ const AppCard = ({ app }: { app: PaneApp }) => (
   </Card>
 );
 
+/** Who holds the degraded site's Sentry issue: its open ticket, or the closed one the issue came back after */
+const WhyWho = ({ who }: { who: DegradedWhy['who'] }) => {
+  switch (who.kind) {
+    case 'ticket':
+      return (
+        <>
+          On it:{' '}
+          <a
+            className="underline"
+            href={who.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {who.id} {who.title}
+          </a>
+        </>
+      );
+    case 'came-back':
+      return (
+        <>
+          Came back after{' '}
+          <a
+            className="underline"
+            href={who.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={who.title}
+          >
+            {who.id}
+          </a>{' '}
+          ({who.outcome})
+        </>
+      );
+    case 'nobody':
+      return <>On it: Nobody yet</>;
+  }
+};
+
 /** The pane of a site on the Sites page: what is happening to it, its apps, its facts and what came before */
 export const SitePane = ({
   pane,
@@ -363,19 +402,7 @@ export const SitePane = ({
                 : ` · since ${dayTime(pane.why.since, now.getTime())}`}
             </span>
             <span data-why-who>
-              On it:{' '}
-              {pane.why.who.kind === 'ticket' ? (
-                <a
-                  className="underline"
-                  href={pane.why.who.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {pane.why.who.id} {pane.why.who.title}
-                </a>
-              ) : (
-                'Nobody yet'
-              )}
+              <WhyWho who={pane.why.who} />
             </span>
             {pane.why.next ? (
               <span className="text-muted-foreground">

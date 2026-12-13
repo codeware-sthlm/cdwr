@@ -31,7 +31,7 @@ import { type Tone, mailCell } from '../../tenants/cells';
 import { TENANTS_STALE_MIN, type TenantsView } from '../../tenants/status';
 import { type PrCommandState, triageCommandStates } from '../commands';
 import { NONE, ageText, dayTime, elapsed, plural } from '../format';
-import type { SentryRow } from '../model';
+import type { SentryClosed, SentryRow } from '../model';
 import {
   type DeskState,
   SITES_TABS,
@@ -67,6 +67,8 @@ type Props = {
   motions: readonly Motion[];
   /** The open `sentry` tickets, for who holds a degraded site's issue */
   sentry: readonly SentryRow[];
+  /** The closed ones, for an issue that came back after its ticket closed */
+  sentryClosed: readonly SentryClosed[];
   onTab: (tab: SitesTab) => void;
   /** Opens the pane of a site; the pane's own close sends null */
   onSelect: (key: string) => void;
@@ -416,18 +418,30 @@ const Problems = ({
               </span>
             ) : null}
             {p.ticket ? (
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="h-auto w-fit p-0 font-mono"
-                data-ticket={p.ticket.id}
-                onClick={() =>
-                  onPress({ kind: 'url', url: p.ticket?.url ?? '' })
-                }
-              >
-                {p.ticket.id}
-              </Button>
+              <span className="flex items-center gap-1 text-xs">
+                {p.ticket.closed ? (
+                  <span className="text-muted-foreground" data-came-back>
+                    Came back after
+                  </span>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-auto w-fit p-0 font-mono"
+                  data-ticket={p.ticket.id}
+                  onClick={() =>
+                    onPress({ kind: 'url', url: p.ticket?.url ?? '' })
+                  }
+                >
+                  {p.ticket.id}
+                </Button>
+                {p.ticket.closed ? (
+                  <span className="text-muted-foreground">
+                    ({p.ticket.closed})
+                  </span>
+                ) : null}
+              </span>
             ) : null}
             {p.triage !== null && can ? (
               <Triage
@@ -640,6 +654,7 @@ export const SitesPage = ({
   now,
   motions,
   sentry,
+  sentryClosed,
   onTab,
   onSelect,
   onPress,
@@ -648,8 +663,8 @@ export const SitesPage = ({
 }: Props) => {
   const tab = state.ui.sitesTab;
   const selected = state.ui.sitesKey !== null && pane !== null;
-  const rows = siteRows(tenants, motions, sentry);
-  const problems = problemRows(tenants, motions, sentry);
+  const rows = siteRows(tenants, motions, sentry, sentryClosed);
+  const problems = problemRows(tenants, motions, sentry, sentryClosed);
   const drift = driftRows(tenants);
   const previews = previewRows(tenants);
   const counts = sitesCounts({ sites: rows, problems, drift, previews });
@@ -684,6 +699,15 @@ export const SitesPage = ({
           </TabStrip>
           <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
             <Freshness tenants={tenants} motions={motions} />
+            {state.errors.has('list:sentry') ? (
+              <p
+                className="text-muted-foreground text-xs"
+                data-closed-sentry-unread
+              >
+                The closed Sentry tickets couldn&apos;t load from Linear, so a
+                problem that came back may show no ticket.
+              </p>
+            ) : null}
             {tenants.kind === 'ready' && tab === 'problems' ? (
               <Problems
                 rows={problems}
