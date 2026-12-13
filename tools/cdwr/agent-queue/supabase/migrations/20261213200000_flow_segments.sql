@@ -10,7 +10,7 @@
 -- `github_events` and `builds` keep only the latest state per subject, so they can't split it.
 -- An `actor` of `human` is anyone but the agent and the scheduler, Linear's GitHub integration
 -- closing a ticket on merge included, so it never says Håkan did it.
--- `→ Canceled` and `→ Duplicate` start a `closed` phase, and a lone `-agent:<label>` that names the
+-- `→ Canceled` and `→ Duplicate` start a `closed` phase, and a lone `−agent:<label>` that names the
 -- current phase's label starts a `left` one: both end the stay before them and are no stay of
 -- their own, so a ticket that left the queue does not wait forever.
 
@@ -30,8 +30,8 @@ with raw as (
       when a.change ~ '(^|\s)\+agent:planned(\s|,|$)' then 'planned'
       when a.change ~ '(^|\s)\+agent:working(\s|,|$)' then 'working'
       when a.change ~ '(^|\s)\+agent:ready(\s|,|$)' then 'queued'
-      when a.change ~ '(^|\s)-agent:(ready|planned|working|needs-input|review)(\s|,|$)'
-        then 'left:' || substring(a.change from '(?:^|\s)-agent:(ready|planned|working|needs-input|review)(?:\s|,|$)')
+      when a.change ~ '(^|\s)−agent:(ready|planned|working|needs-input|review)(\s|,|$)'
+        then 'left:' || substring(a.change from '(?:^|\s)−agent:(ready|planned|working|needs-input|review)(?:\s|,|$)')
     end as phase
   from public.activity a
   where a.event_id like 'history:%'

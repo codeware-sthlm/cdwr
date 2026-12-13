@@ -1251,13 +1251,13 @@ record_usage() {
 # The activity rows from Linear's issue history and runs.jsonl, made by `cdwr agent activity`.
 # The CLI runs from $REPO, which follows origin/main, so it needs that checkout's install.
 # Every run reads Linear; rows already sent are ignored by the upsert. Without the env vars it
-# does nothing.
+# does nothing. The read takes every Codeware ticket touched in the last 7 days, not only those with an
+# agent: label now, so a final label removal still arrives; the CLI keeps the tickets that ever had one.
 read -r -d '' ACTIVITY_QUERY <<'GQL' || true
 query($after: String) {
   issues(first: 25, after: $after, filter: {
     team: { key: { eq: "COD" } }
     updatedAt: { gt: "-P7D" }
-    labels: { some: { name: { startsWith: "agent:" } } }
   }) {
     pageInfo { hasNextPage endCursor }
     nodes {
@@ -1269,6 +1269,7 @@ query($after: String) {
           addedLabels { name } removedLabels { name } updatedDescription
         }
       }
+      labels { nodes { name } }
       comments(first: 50) { nodes { id createdAt body user { id name app } botActor { name type } } }
     }
   }
