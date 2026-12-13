@@ -8,9 +8,13 @@ export const MAX_TAGS = 40;
 export const MAX_CONTEXT_LINES = 5;
 export const MAX_EXCEPTIONS = 5;
 export const MAX_TEXT = 500;
-/** Past this the file drops context lines, then all but the last frames */
+/** Past this the file drops the context lines, then the extra data, then all but the last frames */
 export const MAX_FILE_BYTES = 200_000;
 export const TRIMMED_FRAMES = 15;
+export const MAX_EXTRA_KEYS = 30;
+export const MAX_EXTRA_ITEMS = 30;
+export const MAX_EXTRA_DEPTH = 5;
+export const MAX_EXTRA_BYTES = 20_000;
 /** Tags kept first, ahead of the rest in Sentry's order */
 export const KEY_TAGS = [
   'tenant',
@@ -48,6 +52,47 @@ export const cut = (text: string): string =>
 
 const cutOrNull = (text: string | null | undefined): string | null =>
   text == null ? null : cut(text);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Arbitrary JSON bounded in keys, items, depth, string length and total size; what JSON cannot hold is dropped */
+export function capExtra(value: unknown): unknown {
+  const walk = (v: unknown, depth: number): unknown => {
+    if (typeof v === 'string') return cut(v);
+    if (typeof v === 'number' || typeof v === 'boolean' || v === null) return v;
+    if (Array.isArray(v)) {
+      if (depth > MAX_EXTRA_DEPTH) return '…';
+      const items = v.slice(0, MAX_EXTRA_ITEMS).map((item) => {
+        const kept = walk(item, depth + 1);
+        return kept === undefined ? null : kept;
+      });
+      if (v.length > MAX_EXTRA_ITEMS) {
+        items.push(`… ${v.length - MAX_EXTRA_ITEMS} more items`);
+      }
+      return items;
+    }
+    if (isRecord(v)) {
+      if (depth > MAX_EXTRA_DEPTH) return '…';
+      const entries = Object.entries(v);
+      const out: Record<string, unknown> = {};
+      for (const [key, item] of entries.slice(0, MAX_EXTRA_KEYS)) {
+        const kept = walk(item, depth + 1);
+        if (kept !== undefined) out[cut(key)] = kept;
+      }
+      if (entries.length > MAX_EXTRA_KEYS) {
+        out['…'] = `${entries.length - MAX_EXTRA_KEYS} more keys`;
+      }
+      return out;
+    }
+    return undefined;
+  };
+  const capped = walk(value, 0);
+  const bytes = Buffer.byteLength(JSON.stringify(capped) ?? '');
+  return bytes > MAX_EXTRA_BYTES
+    ? { '…': `extra data too large (${bytes} bytes)` }
+    : capped;
+}
 
 // --- what Sentry answers, the fields kept ---
 
@@ -99,7 +144,9 @@ export const EventSchema = z.object({
   tags: z
     .array(z.object({ key: z.string(), value: z.string().nullish() }))
     .nullish(),
-  entries: z.array(z.object({ type: z.string(), data: z.unknown() })).nullish()
+  entries: z.array(z.object({ type: z.string(), data: z.unknown() })).nullish(),
+  /** The SDK's extra data; `contexts` is a separate field and stays ignored */
+  context: z.unknown().optional()
 });
 
 export const ReleasesSchema = z.array(
@@ -163,6 +210,8 @@ export interface EventOut {
   dateCreated: string | null;
   tags: Array<{ key: string; value: string }>;
   exceptions: ExceptionOut[];
+  /** The event's extra data, set by our own code, capped, to be read as data */
+  extra: Record<string, unknown> | null;
 }
 
 export interface ReleaseOut {
@@ -265,6 +314,7 @@ export function eventOut(event: Event, group: Group): EventOut {
     typeof event.release === 'string'
       ? event.release
       : (event.release?.version ?? tag('release'));
+  const extra = isRecord(event.context) ? capExtra(event.context) : null;
   return {
     eventId: event.eventID ?? null,
     title: cutOrNull(event.title),
@@ -276,7 +326,8 @@ export function eventOut(event: Event, group: Group): EventOut {
     environment: tag('environment'),
     dateCreated: event.dateCreated ?? null,
     tags: keyTagsFirst(tags).slice(0, MAX_TAGS),
-    exceptions: exceptionsOf(event)
+    exceptions: exceptionsOf(event),
+    extra: isRecord(extra) && Object.keys(extra).length > 0 ? extra : null
   };
 }
 
@@ -313,27 +364,21 @@ export function failureText(error: unknown): string {
 /** What an issue left out of an oversized file says */
 export const TOO_LARGE = 'too large to hand over';
 
-/** The file as written: compact, and cut down when over MAX_FILE_BYTES: the context lines, then the frames, then the largest issues, until it fits */
+/** The file as written: compact, and cut down when over MAX_FILE_BYTES: the context lines, then the extra data, then the frames, then the largest issues, until it fits */
 export function serializeFile(file: IssuesFile): string {
   const size = (f: IssuesFile) => JSON.stringify(f);
-  const each = (f: IssuesFile, change: (e: ExceptionOut) => ExceptionOut) => ({
+  const eachEvent = (f: IssuesFile, change: (e: EventOut) => EventOut) => ({
     ...f,
     trimmed: true as const,
     issues: Object.fromEntries(
       Object.entries(f.issues).map(([id, r]) => [
         id,
-        r.ok
-          ? {
-              ...r,
-              latestEvent: {
-                ...r.latestEvent,
-                exceptions: r.latestEvent.exceptions.map(change)
-              }
-            }
-          : r
+        r.ok ? { ...r, latestEvent: change(r.latestEvent) } : r
       ])
     )
   });
+  const each = (f: IssuesFile, change: (e: ExceptionOut) => ExceptionOut) =>
+    eachEvent(f, (e) => ({ ...e, exceptions: e.exceptions.map(change) }));
   let text = size(file);
   if (Buffer.byteLength(text) <= MAX_FILE_BYTES) return `${text}\n`;
   let next = each(file, (e) => ({
@@ -341,6 +386,10 @@ export function serializeFile(file: IssuesFile): string {
     frames: e.frames.map((f) => ({ ...f, context: [] }))
   }));
   text = size(next);
+  if (Buffer.byteLength(text) > MAX_FILE_BYTES) {
+    next = eachEvent(next, (e) => ({ ...e, extra: null }));
+    text = size(next);
+  }
   if (Buffer.byteLength(text) > MAX_FILE_BYTES) {
     next = each(next, (e) => ({
       ...e,

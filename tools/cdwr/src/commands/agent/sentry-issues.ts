@@ -30,7 +30,7 @@ export default defineCommand({
   summary:
     'Fetch Sentry issues, their latest event and nearby releases into a file',
   description:
-    'Reads Sentry, never writes to it, and writes one JSON file for a session that has no Sentry tool: { fetchedAt, org, issues: { <shortId>: { ok: true, issue, latestEvent, releases } | { ok: false, error } } }. The latest event keeps its message, culprit, release, environment, tags and the frames of its exceptions, and releases are the ones dated within 24 hours of the first event. An error names only the HTTP status or an unexpected shape. Sizes are capped. The exit code is 0 once the file is written, even when an issue failed; it needs PLATFORM_SENTRY_AUTH_TOKEN and PLATFORM_SENTRY_ORG. With --json the result is { written, ok, failed }.',
+    'Reads Sentry, never writes to it, and writes one JSON file for a session that has no Sentry tool: { fetchedAt, org, issues: { <shortId>: { ok: true, issue, latestEvent, releases } | { ok: false, error } } }. The latest event keeps its message, culprit, release, environment, tags, the frames of its exceptions and its extra data, capped, and releases are the ones dated within 24 hours of the first event. An error names only the HTTP status or an unexpected shape. Sizes are capped. The exit code is 0 once the file is written, even when an issue failed; it needs PLATFORM_SENTRY_AUTH_TOKEN and PLATFORM_SENTRY_ORG. With --json the result is { written, ok, failed }.',
   danger: 'read',
   history: false,
   inputs: {

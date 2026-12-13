@@ -343,6 +343,34 @@ describe('agent sentry-issues', () => {
     data: { values }
   });
 
+  it('writes the event context as extra, and null when there is none', async () => {
+    route({
+      '/events/latest/': () =>
+        json({ ...event, context: { poolHolders: [{ pid: 1, query: 'q' }] } })
+    });
+    await sentryIssues(['--ids', 'CMS-33', '--out', out]);
+    expect(file().issues['CMS-33'].latestEvent.extra).toEqual({
+      poolHolders: [{ pid: 1, query: 'q' }]
+    });
+    route();
+    await sentryIssues(['--ids', 'CMS-33', '--out', out]);
+    expect(file().issues['CMS-33'].latestEvent.extra).toBeNull();
+  });
+
+  it.each([
+    ['array', ['a', 'b']],
+    ['string', 'plain']
+  ])(
+    'reads an event whose context is a %s, with no extra',
+    async (_name, context) => {
+      route({ '/events/latest/': () => json({ ...event, context }) });
+      await sentryIssues(['--ids', 'CMS-33', '--out', out]);
+      const result = file().issues['CMS-33'];
+      expect(result.ok).toBe(true);
+      expect(result.latestEvent.extra).toBeNull();
+    }
+  );
+
   it('writes compact JSON', async () => {
     route();
     await sentryIssues(['--ids', 'CMS-33', '--out', out]);
@@ -462,6 +490,60 @@ describe('agent sentry-issues', () => {
   });
 });
 
+describe('capExtra', () => {
+  it('caps keys, items, depth and strings, and keeps scalars', async () => {
+    const { capExtra, MAX_TEXT } = await import('./sentry-issues.logic');
+    const keys = Object.fromEntries(
+      Array.from({ length: 42 }, (_, n) => [`k${n}`, n])
+    ) as Record<string, unknown>;
+    const cappedKeys = capExtra(keys) as Record<string, unknown>;
+    expect(Object.keys(cappedKeys)).toHaveLength(31);
+    expect(cappedKeys['…']).toBe('12 more keys');
+
+    const items = capExtra(
+      Array.from({ length: 35 }, (_, n) => n)
+    ) as unknown[];
+    expect(items).toHaveLength(31);
+    expect(items[30]).toBe('… 5 more items');
+
+    // Depth 0 is the top; the sixth level of nesting is cut
+    const deep = { a: { b: { c: { d: { e: { f: { g: 1 } } } } } } };
+    expect(capExtra(deep)).toEqual({
+      a: { b: { c: { d: { e: { f: '…' } } } } }
+    });
+
+    const long = capExtra({
+      s: 'x'.repeat(MAX_TEXT + 100),
+      n: 1,
+      t: true,
+      z: null
+    });
+    expect(long).toEqual({
+      s: `${'x'.repeat(MAX_TEXT)}…`,
+      n: 1,
+      t: true,
+      z: null
+    });
+
+    expect(capExtra({ f: () => 1, u: undefined, a: [() => 1] })).toEqual({
+      a: [null]
+    });
+  });
+
+  it('replaces data over 20 kB with a note', async () => {
+    const { capExtra } = await import('./sentry-issues.logic');
+    const wide = Object.fromEntries(
+      Array.from({ length: 3 }, (_, n) => [
+        `k${n}`,
+        Array.from({ length: 30 }, () => 'x'.repeat(500))
+      ])
+    );
+    expect(capExtra(wide)).toEqual({
+      '…': expect.stringMatching(/^extra data too large \(\d+ bytes\)$/)
+    });
+  });
+});
+
 describe('serializeFile', () => {
   const issue = (n: number): IssueResult => ({
     ok: true,
@@ -494,7 +576,8 @@ describe('serializeFile', () => {
         key: `k${i}`,
         value: 'v'.repeat(400)
       })),
-      exceptions: []
+      exceptions: [],
+      extra: null
     },
     releases: []
   });
@@ -518,5 +601,61 @@ describe('serializeFile', () => {
     expect(dropped.length).toBeGreaterThan(0);
     expect(dropped.length).toBeLessThan(20);
     expect(out.trimmed).toBe(true);
+  });
+
+  it('drops context lines before the extra data, and the extra data before any frames', async () => {
+    const { serializeFile, MAX_FILE_BYTES } =
+      await import('./sentry-issues.logic');
+    const base = issue(1);
+    if (!base.ok) throw new Error('fixture');
+    const build = (
+      extra: Record<string, unknown> | null,
+      text: string
+    ): IssueResult => ({
+      ...base,
+      latestEvent: {
+        ...base.latestEvent,
+        extra,
+        exceptions: [
+          {
+            type: 'E',
+            value: 'v',
+            frames: Array.from({ length: 20 }, (_, n) => ({
+              filename: 'a.ts',
+              function: 'f',
+              module: 'm',
+              lineNo: n,
+              inApp: true,
+              context: [{ line: n, text }]
+            }))
+          }
+        ]
+      }
+    });
+    const wrap = (r: IssueResult) => ({
+      fetchedAt: '2026-12-06T00:00:00Z',
+      org: 'cdwr',
+      issues: { 'CMS-1': r }
+    });
+    const room =
+      MAX_FILE_BYTES -
+      Buffer.byteLength(JSON.stringify(wrap(build({ keep: 1 }, 'x'))));
+
+    // Over because of the context lines: they go, the extra data stays
+    const byContext = JSON.parse(
+      serializeFile(wrap(build({ keep: 1 }, 'x'.repeat(room / 20 + 10))))
+    ).issues['CMS-1'].latestEvent;
+    expect(byContext.extra).toEqual({ keep: 1 });
+    expect(byContext.exceptions[0].frames).toHaveLength(20);
+    expect(byContext.exceptions[0].frames[0].context).toEqual([]);
+
+    // Still over without context lines (their bytes are not in `room`): the extra data goes, the frames stay
+    const byExtra = JSON.parse(
+      serializeFile(wrap(build({ pad: 'x'.repeat(room + 2000) }, 'x')))
+    );
+    const { latestEvent } = byExtra.issues['CMS-1'];
+    expect(byExtra.trimmed).toBe(true);
+    expect(latestEvent.extra).toBeNull();
+    expect(latestEvent.exceptions[0].frames).toHaveLength(20);
   });
 });
