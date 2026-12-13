@@ -502,7 +502,8 @@ export async function readLastingIssues(
         path,
         [
           ['query', `${base}${extra}`],
-          ['limit', '25'],
+          // Sentry's page maximum: the gate orders by firstSeen, so a short page could starve the oldest
+          ['limit', '100'],
           ['sort', 'date'],
           ['statsPeriod', '14d']
         ],
