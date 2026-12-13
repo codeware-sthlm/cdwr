@@ -4,6 +4,7 @@ import {
   type ShowcaseSlug
 } from '@codeware/shared/util/pure';
 import {
+  type BundledMediaFile,
   type BundledStockMediaFile,
   type MediaDefinition,
   type NavigationItemDefinition,
@@ -88,6 +89,12 @@ export const stockPhoto = (
   }
   return { filename, alt: stock.alt, external: true };
 };
+
+/** One of the site's own bundled photos, served without authentication */
+export const bundledPhoto = (
+  filename: BundledMediaFile,
+  alt: string
+): MediaDefinition => ({ filename, alt, external: true });
 
 /** An ISO date the given number of days before `now` */
 export const daysAgo = (now: Date, days: number): string =>

@@ -1,10 +1,13 @@
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
-import type { SiteDefinition } from '@codeware/shared/util/seed';
+import type {
+  MediaDefinition,
+  SiteDefinition
+} from '@codeware/shared/util/seed';
 
 import { buildStarterDefinition } from '../starters/build-starter-definition';
 
-import { salonHeroIllustration } from './salon-art';
 import {
+  bundledPhoto,
   daysAgo,
   pageLink,
   privacyFacts,
@@ -25,8 +28,8 @@ import {
  * made up. The phone number is from the series PTS keeps for fiction, and
  * every address on the site is the showcase inbox, never a real salon.
  *
- * **No photographs.** The bundled stock images do not fit a salon, so the
- * site is drawn (`salon-art.ts`) until photos are licensed.
+ * **Generated photographs.** The salon's own images are generated and ship
+ * with the seed, served without authentication like the site itself.
  *
  * **Relative post dates.** A function of the time it is built, so each read
  * of the registry entry dates the posts some days before that moment and a
@@ -50,6 +53,57 @@ const starter = buildStarterDefinition({
   pages: ['about', 'news', 'contact', 'privacy'],
   privacy: privacyFacts
 });
+
+const media: Array<MediaDefinition> = [
+  bundledPhoto(
+    'salon-home-hero-studio.jpg',
+    'A bright hair salon with a row of styling chairs facing round mirrors'
+  ),
+  bundledPhoto(
+    'salon-service-cuts.jpg',
+    'Scissors and a comb on a wooden counter beside cut locks of hair'
+  ),
+  bundledPhoto(
+    'salon-service-colour.jpg',
+    'A colour bowl with a tint brush and folded foil sheets on a trolley'
+  ),
+  bundledPhoto(
+    'salon-service-barber.jpg',
+    'A black barber chair with a rolled towel, a razor and a beard brush'
+  ),
+  bundledPhoto(
+    'salon-about-window-street.jpg',
+    'A shop window seen from inside, with a quiet town street outside'
+  ),
+  bundledPhoto(
+    'salon-about-lights.jpg',
+    'Pendant lights hanging over the styling stations'
+  ),
+  bundledPhoto(
+    'salon-about-basins.jpg',
+    'A row of black wash basins with reclining chairs along a light wall'
+  ),
+  bundledPhoto(
+    'salon-about-benchtop.jpg',
+    'A wooden station counter with brushes, combs and a jar of clips'
+  ),
+  bundledPhoto(
+    'salon-news-thursdays.jpg',
+    'The salon in the evening with the lamps lit and dusk in the windows'
+  ),
+  bundledPhoto(
+    'salon-news-nora-back.jpg',
+    'A wooden booster seat on a styling chair in front of a mirror'
+  ),
+  bundledPhoto(
+    'salon-news-colour-range.jpg',
+    'A shelf with a few unlabelled bottles and tubes of hair colour'
+  ),
+  bundledPhoto(
+    'salon-news-giftcard.jpg',
+    'A parcel wrapped in plain paper and linen string on the reception counter'
+  )
+];
 
 const bookAction = {
   link: {
@@ -76,6 +130,8 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
   ...starter,
   name: 'showcase:salon',
   description: 'A hair salon in Lövnäsby: cuts, colour and beard care',
+
+  media,
 
   customThemes: [
     {
@@ -194,7 +250,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
           badge: 'Hairdressers in Lövnäsby since 2012',
           heading: 'Cut for the way you live',
           lede: 'Cuts, colour and beard care in the middle of Lövnäsby. We always start by listening, and you leave with a style you can manage at home.',
-          illustration: salonHeroIllustration,
+          media: { lookupFilename: 'salon-home-hero-studio.jpg' },
           actions: [
             bookAction,
             {
@@ -275,6 +331,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
           heading: 'A cut that lasts until next time',
           intro:
             'We cut for the way your hair falls and how you look after it at home, not for the trend of the day.',
+          media: { lookupFilename: 'salon-service-cuts.jpg' },
           subFeatures: [
             {
               title: 'Women and men',
@@ -297,6 +354,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
           heading: 'Colour that suits you',
           intro:
             'We do a strand test and an allergy test two days before your first colour.',
+          media: { lookupFilename: 'salon-service-colour.jpg' },
           subFeatures: [
             {
               title: 'Full colour',
@@ -316,6 +374,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
           blockType: 'feature-section',
           eyebrow: 'Beards and occasions',
           heading: 'For everyday and the big days',
+          media: { lookupFilename: 'salon-service-barber.jpg' },
           subFeatures: [
             {
               title: 'Beard care',
@@ -399,6 +458,28 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
                 markdown:
                   'We are three hairdressers who think a visit to the hairdresser should be something to look forward to. That is why we never book so tightly that there is no time to talk, and why the coffee is always ready.\n\nWe use fewer products than most, and only ones we would buy ourselves.'
               }
+            }
+          ]
+        },
+        {
+          blockType: 'gallery',
+          layout: 'collage',
+          items: [
+            {
+              image: { lookupFilename: 'salon-about-window-street.jpg' },
+              size: 'wide'
+            },
+            {
+              image: { lookupFilename: 'salon-about-lights.jpg' },
+              size: 'normal'
+            },
+            {
+              image: { lookupFilename: 'salon-about-basins.jpg' },
+              size: 'normal'
+            },
+            {
+              image: { lookupFilename: 'salon-about-benchtop.jpg' },
+              size: 'normal'
             }
           ]
         },
@@ -488,6 +569,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
     {
       title: 'We are now open until 20 on Thursdays',
       slug: 'thursdays-until-20',
+      heroImage: { lookupFilename: 'salon-news-thursdays.jpg' },
       createdAt: daysAgo(now, 9),
       content:
         'Many of you have asked for appointments after work, so from now on we are open until 20 every Thursday.\n\nEvening appointments are booked like any other, through the form or by phone.\n'
@@ -495,6 +577,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
     {
       title: 'Nora is back from parental leave',
       slug: 'nora-is-back',
+      heroImage: { lookupFilename: 'salon-news-nora-back.jpg' },
       createdAt: daysAgo(now, 38),
       content:
         "After a year at home, Nora is back at Salong Lövnäsby. As before, she looks after the children's cuts, and she is already booking updos for the spring weddings.\n"
@@ -502,6 +585,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
     {
       title: 'A new colour range without ammonia',
       slug: 'new-colour-range',
+      heroImage: { lookupFilename: 'salon-news-colour-range.jpg' },
       createdAt: daysAgo(now, 71),
       content:
         'We have switched to a colour range without ammonia, which is kinder to the scalp and smells less.\n\nThe result lasts just as long. If you have had colour with us before, we do a new strand test the first time with the new range.\n'
@@ -509,6 +593,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
     {
       title: 'Gift cards are now available',
       slug: 'gift-cards',
+      heroImage: { lookupFilename: 'salon-news-giftcard.jpg' },
       createdAt: daysAgo(now, 112),
       content:
         'Gift cards are available at Salong Lövnäsby, for any amount or for a particular treatment. They are valid for one year.\n'
