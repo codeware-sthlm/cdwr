@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
 import type { DeskState, QueueTab } from '../state';
+import type { QueueTreeNode } from '../types';
 import { NOW, filled, gap, runs, view, waitsOf } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
@@ -328,6 +329,64 @@ describe('QueuePage On the table', () => {
     const row = rowOf(container, 'COD-2') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: /PR 5/ }));
     expect(onPrs).toHaveBeenCalledWith('COD-2');
+  });
+
+  describe('with a parent chain', () => {
+    const node = (
+      ticket: string,
+      children: QueueTreeNode[] = []
+    ): QueueTreeNode => ({
+      ticket,
+      title: null,
+      state: 'started',
+      label: null,
+      pr: null,
+      position: null,
+      waiting: false,
+      blockers: [],
+      gaps: [],
+      children
+    });
+    // COD-3 is worked under COD-11, which is under COD-10
+    const withParents = () => {
+      const s = desk('table');
+      const qv = s.data.runs?.qv;
+      if (s.data.runs && qv)
+        s.data.runs = {
+          ...s.data.runs,
+          qv: {
+            ...qv,
+            tree: [node('COD-10', [node('COD-11', [node('COD-3')])])]
+          }
+        };
+      return s;
+    };
+
+    it('names the parents under the title, nearest first', () => {
+      const { container } = mount(withParents());
+      expect(rowOf(container, 'COD-3')?.textContent).toContain(
+        'under COD-11 › COD-10'
+      );
+    });
+
+    it('opens a parent’s pane without selecting the row', () => {
+      const { container, onSelect } = mount(withParents());
+      const row = rowOf(container, 'COD-3') as HTMLElement;
+      fireEvent.click(within(row).getByRole('button', { name: /Open COD-10/ }));
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith('COD-10');
+    });
+
+    it('draws no line on a row without a parent', () => {
+      const { container } = mount(withParents());
+      for (const ticket of ['COD-2', 'COD-1'])
+        expect(
+          within(rowOf(container, ticket) as HTMLElement).queryByRole(
+            'button',
+            { name: /a parent of/ }
+          )
+        ).toBeNull();
+    });
   });
 });
 
