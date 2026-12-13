@@ -88,7 +88,10 @@ const pages: CollectionConfig<'pages'> = {
     },
     {
       type: 'row',
-      fields: [slugField({ sourceField: 'name' }), visibilityField()]
+      fields: [
+        slugField({ sourceField: 'name', notLocale: true }),
+        visibilityField()
+      ]
     },
     {
       type: 'tabs',
