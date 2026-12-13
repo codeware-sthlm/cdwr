@@ -67,7 +67,7 @@ export const tours: ShowcaseSet = {
       usedBy: 'About page collage',
       aspectRatio: '3:2',
       prompt:
-        'A pot on a wood stove inside a simple mountain hut, warm light, mugs on a plank table.'
+        'A pot on a black cast-iron wood-burning stove inside a simple mountain hut, warm light, mugs on a plank table.'
     },
     {
       name: 'tours-about-kayak-deck',
@@ -95,14 +95,14 @@ export const tours: ShowcaseSet = {
       usedBy: 'News post: How to pack for a hut tour',
       aspectRatio: '3:2',
       prompt:
-        'A small pile of hiking gear laid out on a wooden bench: a rain jacket, a headlamp, a pair of wool socks and a rucksack.'
+        'Hiking gear laid out neatly side by side on a wooden floor, seen from above: a folded rain jacket, a headlamp, a pair of wool socks and a small rucksack.'
     },
     {
       name: 'tours-news-firstpaddle',
       usedBy: 'News post: Your first paddle',
       aspectRatio: '3:2',
       prompt:
-        'Beginner paddlers in life jackets, seen from behind, sitting in kayaks in a sheltered bay near the shore.'
+        'Adult beginner paddlers in life jackets, seen from behind, sitting in kayaks in a sheltered bay near the shore.'
     }
   ]
 };
