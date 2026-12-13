@@ -30,13 +30,13 @@ export type HolderPool = {
   ): unknown;
 };
 
+type Entry = { query: string; at: number };
+
 type Holder = {
   since: number;
-  query?: string;
-  queryAt?: number;
-  /** How many queries it has been given in this checkout */
-  queries: number;
-  running: boolean;
+  /** Queries given and not answered, oldest first: pg runs one at a time */
+  pending: Array<Entry>;
+  last?: Entry;
   inTransaction: boolean;
 };
 
@@ -44,13 +44,16 @@ type Holder = {
 export type PoolHolder = {
   /** How long the client has been checked out */
   heldMs: number;
-  /** The first characters of the last query it ran */
+  /**
+   * The first characters of the oldest query not answered, else of the last
+   * one, with string literals redacted
+   */
   query: string | null;
-  /** How long ago that query started */
+  /** How long ago that query was given */
   queryMs: number | null;
   /** Whether that query has not answered yet */
   running: boolean;
-  /** Whether a `BEGIN` it ran has seen no `COMMIT` or `ROLLBACK` */
+  /** Whether a `BEGIN` it ran has seen no `COMMIT` or `ROLLBACK` succeed */
   inTransaction: boolean;
 };
 
@@ -61,6 +64,12 @@ const installed = new WeakSet<object>();
 const BEGIN = /^\s*(begin|start\s+transaction)\b/i;
 // `rollback to savepoint` stays inside the transaction
 const END = /^\s*(commit|end|abort|rollback(?!\s+to\b))\b/i;
+
+/**
+ * Payload's queries send their values as parameters, but a raw statement may
+ * inline them: the report goes to Sentry, so no literal leaves the process
+ */
+const redact = (text: string) => text.replace(/'(?:[^']|'')*'?/g, "'?'");
 
 const textOf = (config: unknown): string | undefined => {
   if (typeof config === 'string') {
@@ -87,38 +96,48 @@ const wrap = (client: PoolClient) => {
       return original.apply(this, args);
     }
 
-    holder.query = text.slice(0, QUERY_CHARS);
-    holder.queryAt = Date.now();
-    holder.running = true;
-    const count = ++holder.queries;
-    if (BEGIN.test(text)) {
-      holder.inTransaction = true;
-    } else if (END.test(text)) {
-      holder.inTransaction = false;
-    }
+    const entry: Entry = {
+      query: redact(text).slice(0, QUERY_CHARS),
+      at: Date.now()
+    };
+    holder.pending.push(entry);
+    holder.last = entry;
 
-    // Only the newest query clears the flag: pg queues the queries a client
-    // is given, so an earlier one may answer while a later one still waits
-    const done = () => {
-      if (holder.queries === count) {
-        holder.running = false;
+    // A boundary counts once it succeeded: a hung COMMIT leaves the
+    // transaction open, a failed BEGIN never opened one
+    const settle = (ok: boolean) => {
+      holder.pending = holder.pending.filter((pending) => pending !== entry);
+      if (ok && BEGIN.test(text)) {
+        holder.inTransaction = true;
+      } else if (ok && END.test(text)) {
+        holder.inTransaction = false;
       }
     };
 
     const last = args.length - 1;
     const callback = args[last];
     if (typeof callback === 'function') {
-      args[last] = (...result: Array<unknown>) => {
-        done();
-        return callback(...result);
+      args[last] = (error: unknown, ...result: Array<unknown>) => {
+        settle(!error);
+        return callback(error, ...result);
       };
       return original.apply(this, args);
     }
 
     const result = original.apply(this, args);
     if (result && typeof (result as Promise<unknown>).then === 'function') {
-      // A branch of its own: the caller still sees the rejection
-      (result as Promise<unknown>).then(done, done);
+      // The caller gets this chain, so a failure it never handles still
+      // reaches Node's unhandled rejection report
+      return (result as Promise<unknown>).then(
+        (value) => {
+          settle(true);
+          return value;
+        },
+        (error: unknown) => {
+          settle(false);
+          throw error;
+        }
+      );
     }
     return result;
   };
@@ -135,8 +154,7 @@ export function installPoolHolders(pool: HolderPool): void {
     wrap(client);
     holders.set(client, {
       since: Date.now(),
-      queries: 0,
-      running: false,
+      pending: [],
       inTransaction: false
     });
   });
@@ -150,13 +168,17 @@ export function poolHolders(now = Date.now()): Array<PoolHolder> {
   return [...holders.values()]
     .sort((a, b) => a.since - b.since)
     .slice(0, MAX_HOLDERS)
-    .map((holder) => ({
-      heldMs: now - holder.since,
-      query: holder.query ?? null,
-      queryMs: holder.queryAt === undefined ? null : now - holder.queryAt,
-      running: holder.running,
-      inTransaction: holder.inTransaction
-    }));
+    .map((holder) => {
+      // What the client waits on, else what it did last
+      const shown = holder.pending[0] ?? holder.last;
+      return {
+        heldMs: now - holder.since,
+        query: shown?.query ?? null,
+        queryMs: shown ? now - shown.at : null,
+        running: holder.pending.length > 0,
+        inTransaction: holder.inTransaction
+      };
+    });
 }
 
 /** Lets a spec start from an empty record */
