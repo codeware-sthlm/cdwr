@@ -90,6 +90,9 @@
   --orchestrating: #d95926;
   --implementing: #199e70;
 
+  /* The Flow tab's ready to merge; the others of its colours are the roles' above and --off */
+  --merging: #9085e9;
+
   /* The subtle text variants the shadcn components read */
   --destructive-subtle: var(--bad-text);
   --warning-subtle: var(--warn-text);
@@ -202,6 +205,7 @@
   --color-planning: var(--planning);
   --color-orchestrating: var(--orchestrating);
   --color-implementing: var(--implementing);
+  --color-merging: var(--merging);
 
   /* The rounding scale shadcn's components reach for */
   --radius-sm: calc(var(--radius) - 4px);

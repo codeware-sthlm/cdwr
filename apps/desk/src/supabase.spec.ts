@@ -921,3 +921,63 @@ describe('localStamp', () => {
     expect(localStamp('2026-01-02T03:04:00.000Z')).toBe('2026-01-02 03:04');
   });
 });
+
+describe('createSupabase readFlow', () => {
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' }
+    });
+
+  const readWith = (
+    answer: (url: string) => Response
+  ): Promise<
+    Awaited<ReturnType<ReturnType<typeof createSupabase>['readFlow']>>
+  > => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => answer(String(input)))
+    );
+    return createSupabase({ url: 'https://x.supabase.co', anonKey: 'anon' })
+      .readFlow()
+      .finally(() => vi.unstubAllGlobals());
+  };
+
+  const segment = {
+    ticket: 'COD-1',
+    phase: 'working',
+    started_at: '2026-12-09T08:00:00Z',
+    ended_at: null,
+    actor: 'agent'
+  };
+
+  it('reads the stays, the waits and the sessions', async () => {
+    const urls: string[] = [];
+    const flow = await readWith((url) => {
+      urls.push(url);
+      return reply(url.includes('flow_segments') ? [segment] : []);
+    });
+    expect(flow.segments).toEqual([segment]);
+    expect(flow.waits).toEqual([]);
+    expect(flow.sessions).toEqual([]);
+    // Open stays and the ones that ended inside the window
+    expect(urls.find((u) => u.includes('flow_segments'))).toContain(
+      'ended_at.is.null'
+    );
+  });
+
+  it('reads views that are not applied yet as no rows', async () => {
+    const flow = await readWith((url) =>
+      url.includes('/rest/v1/sessions')
+        ? reply([])
+        : reply({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    );
+    expect(flow).toEqual({ segments: [], waits: [], sessions: [] });
+  });
+
+  it('fails on any other error', async () => {
+    await expect(
+      readWith(() => reply({ code: '42501', message: 'denied' }, 401))
+    ).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+});

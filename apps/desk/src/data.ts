@@ -87,6 +87,7 @@ export type AdapterOptions = {
     | 'readGithubEvents'
     | 'readDeployRuns'
     | 'readSessions'
+    | 'readFlow'
     | 'readDeskCommands'
     | 'readSnoozes'
     | 'readReviews'
@@ -310,6 +311,7 @@ export const createAdapter = ({
   const githubEvents = track(SUPABASE, () => supabase.readGithubEvents());
   const deployRuns = track(SUPABASE, () => supabase.readDeployRuns());
   const sessions = track(SUPABASE, () => supabase.readSessions());
+  const flow = track(SUPABASE, () => supabase.readFlow());
   const deskCommands = track(SUPABASE, () => supabase.readDeskCommands());
   const snoozes = track(SUPABASE, () => supabase.readSnoozes());
   const reviews = track(SUPABASE, () => supabase.readReviews());
@@ -372,6 +374,7 @@ export const createAdapter = ({
       if (tool === 'githubEvents') return bind(githubEvents, (rows) => rows);
       if (tool === 'deployRuns') return bind(deployRuns, (rows) => rows);
       if (tool === 'sessions') return bind(sessions, (rows) => rows);
+      if (tool === 'flow') return bind(flow, (payload) => payload);
       if (tool === 'deskCommands') return bind(deskCommands, (rows) => rows);
       if (tool === 'snoozes') return bind(snoozes, (rows) => rows);
       if (tool === 'reviews') return bind(reviews, (row) => row);
@@ -438,6 +441,10 @@ export const createAdapter = ({
   };
   const refreshNotices = () => {
     if (!stopped && notices.watching()) void notices.refresh();
+  };
+  // The flow views have no Realtime of their own: they follow the other refreshes and the tick
+  const refreshFlow = () => {
+    if (!stopped && flow.watching()) void flow.refresh();
   };
   const refreshGuard = () => {
     if (!stopped && guard.watching()) void guard.refresh();
@@ -557,7 +564,7 @@ export const createAdapter = ({
   };
 
   // Realtime refetches on its own while healthy; the timer covers only the gaps. The guard is read
-  // on every tick anyway, since its 30-day record ages without any row changing.
+  // on every tick anyway, since its 30-day record ages without any row changing, and so is the flow.
   let subscribed = false;
   let backoffStep = 0;
   let backoffTimer: ReturnType<typeof setTimeout> | undefined;
@@ -565,7 +572,10 @@ export const createAdapter = ({
   const timer = setInterval(() => {
     refreshLinear();
     if (!subscribed) refreshSupabase();
-    else refreshGuard();
+    else {
+      refreshGuard();
+      refreshFlow();
+    }
   }, REFRESH_MS);
   stopFns.push(() => clearInterval(timer));
   stopFns.push(() => clearTimeout(backoffTimer));

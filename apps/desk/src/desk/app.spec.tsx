@@ -643,7 +643,7 @@ describe('App', () => {
     act(() => showPage('agent', false));
     expect(container.querySelector('#cards')).toBeNull();
     expect(container.querySelector('article[data-w]')).toBeNull();
-    expect(container.querySelectorAll('main#agent [data-tab]')).toHaveLength(8);
+    expect(container.querySelectorAll('main#agent [data-tab]')).toHaveLength(9);
   });
 });
 

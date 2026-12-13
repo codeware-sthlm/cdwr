@@ -528,6 +528,11 @@ export const App = () => {
                 onSelect={selectAgentItem}
                 onFlight={() => showQueue('prs')}
                 actions={healthActions}
+                flow={{
+                  onNeeds: () => showPage('needs'),
+                  onTicket: (id) => openTicket(id),
+                  onDismiss: dismissFinding
+                }}
                 frozen={Boolean(label)}
                 problems={
                   problems || label ? (
