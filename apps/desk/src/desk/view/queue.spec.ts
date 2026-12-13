@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { NONE } from '../format';
-import { model } from '../model';
+import { model, parentChain, parentMap } from '../model';
 import { QUEUE_TABS } from '../state';
-import type { QueueView } from '../types';
+import type { QueueTreeNode, QueueView } from '../types';
 
 import { NOW, filled, issue, runs, view, waitsOf } from './fixtures';
 import {
@@ -98,6 +98,106 @@ describe('queueRows', () => {
     expect(rows.find((r) => r.ticket === 'COD-3')).toMatchObject({
       status: { label: 'in review' },
       waits: 'Håkan’s review'
+    });
+  });
+
+  describe('On the table with parents in the tree', () => {
+    const node = (
+      ticket: string,
+      children: QueueTreeNode[] = []
+    ): QueueTreeNode => ({
+      ticket,
+      title: `Title of ${ticket}`,
+      state: 'started',
+      label: null,
+      pr: null,
+      position: null,
+      waiting: false,
+      blockers: [],
+      gaps: [],
+      children
+    });
+    const withTree = (tree: QueueTreeNode[]) => {
+      const s = desk();
+      const qv = s.data.runs?.qv;
+      if (s.data.runs && qv)
+        s.data.runs = { ...s.data.runs, qv: { ...qv, tree } };
+      return s;
+    };
+    // COD-3 is worked under COD-11, which is under COD-10; COD-2 is a root, COD-1 is not in the tree
+    const TREE = [
+      node('COD-10', [node('COD-11', [node('COD-3')])]),
+      node('COD-2')
+    ];
+    const tableOf = (tree: QueueTreeNode[]) => {
+      const s = withTree(tree);
+      return queueRows('table', model(s, NOW), s.details, NOW, waitsOf(s));
+    };
+
+    it('names the parents of a row, nearest first', () => {
+      const rows = tableOf(TREE);
+      expect(rows.find((r) => r.ticket === 'COD-3')?.parents).toEqual([
+        'COD-11',
+        'COD-10'
+      ]);
+    });
+
+    it('sets no parents on a root or on a ticket the tree does not hold', () => {
+      const rows = tableOf(TREE);
+      expect(rows.find((r) => r.ticket === 'COD-2')).not.toHaveProperty(
+        'parents'
+      );
+      expect(rows.find((r) => r.ticket === 'COD-1')).not.toHaveProperty(
+        'parents'
+      );
+    });
+
+    it('gives the parents no rows and keeps the count', () => {
+      const s = withTree(TREE);
+      expect(ids(tableOf(TREE))).toEqual(['COD-2', 'COD-3', 'COD-1']);
+      expect(queueCounts(model(s, NOW), waitsOf(s)).table).toBe(3);
+    });
+
+    it('sets parents only On the table', () => {
+      const s = withTree(TREE);
+      const m = model(s, NOW);
+      for (const tab of QUEUE_TABS)
+        if (tab !== 'table')
+          for (const r of queueRows(tab, m, s.details, NOW, waitsOf(s)))
+            expect(r).not.toHaveProperty('parents');
+    });
+
+    it('stops the chain at a ticket it has seen', () => {
+      const parentOf = new Map([
+        ['COD-1', 'COD-2'],
+        ['COD-2', 'COD-1']
+      ]);
+      expect(parentChain(parentOf, 'COD-1')).toEqual(['COD-2']);
+      expect(parentMap(TREE)).toEqual(
+        new Map([
+          ['COD-11', 'COD-10'],
+          ['COD-3', 'COD-11']
+        ])
+      );
+    });
+
+    it('keeps the first place of a ticket the tree holds twice', () => {
+      expect(
+        parentMap([node('COD-3'), node('COD-11', [node('COD-3')])]).get('COD-3')
+      ).toBeUndefined();
+      expect(
+        parentMap([
+          node('COD-10', [node('COD-3')]),
+          node('COD-11', [node('COD-3')])
+        ]).get('COD-3')
+      ).toBe('COD-10');
+    });
+
+    it('finds a row by a parent id in the filter', () => {
+      const rows = tableOf(TREE);
+      expect(
+        ids(filterRows(rows, { ...NO_ROW_FILTER, text: 'cod-10' }))
+      ).toEqual(['COD-3']);
     });
   });
 

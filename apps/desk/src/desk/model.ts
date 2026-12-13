@@ -285,6 +285,8 @@ export type Model = {
   dismissedGaps: DismissedGap[];
   /** The queue's tree of root tickets and their children, as the scheduler builds it */
   tree: QueueTreeNode[];
+  /** Child -> parent, for every ticket the tree holds under another */
+  parentOf: ReadonlyMap<string, string>;
   held: { tickets: string[]; free: QueueFree[] };
   limit: { used: number; max: number };
   limits: Limits;
@@ -1133,6 +1135,42 @@ export const gateTimes = (
 export const treeRoots = (tree: readonly QueueTreeNode[]): number =>
   tree.length;
 
+/** Child -> parent, from the tree's nodes at any depth; a ticket the tree holds twice keeps its first place, as the pane's parent does */
+export const parentMap = (
+  tree: readonly QueueTreeNode[]
+): Map<string, string> => {
+  const out = new Map<string, string>();
+  const seen = new Set<string>();
+  const walk = (
+    nodes: readonly QueueTreeNode[],
+    parent: string | null
+  ): void => {
+    for (const node of nodes) {
+      if (!seen.has(node.ticket)) {
+        seen.add(node.ticket);
+        if (parent) out.set(node.ticket, parent);
+      }
+      walk(node.children, node.ticket);
+    }
+  };
+  walk(tree, null);
+  return out;
+};
+
+/** A ticket's parents, nearest first; it stops at a ticket without a parent or one it has seen */
+export const parentChain = (
+  parentOf: ReadonlyMap<string, string>,
+  ticket: string
+): string[] => {
+  const seen = new Set([ticket]);
+  const out: string[] = [];
+  for (let p = parentOf.get(ticket); p && !seen.has(p); p = parentOf.get(p)) {
+    seen.add(p);
+    out.push(p);
+  }
+  return out;
+};
+
 /** A real gap, not a candidate to check */
 export const isRealGap = (g: QueueGap): boolean => !g.candidate;
 
@@ -1484,6 +1522,7 @@ export const model = (
     .sort(byCreated);
 
   const all = openIssues(data);
+  const tree = v ? openTree(v.tree, dismissedGapIds) : [];
 
   return {
     all,
@@ -1526,7 +1565,8 @@ export const model = (
     dismissedGaps: v
       ? dismissedGaps(v.audit.filter(isRealGap), data.gapDismissals)
       : [],
-    tree: v ? openTree(v.tree, dismissedGapIds) : [],
+    tree,
+    parentOf: parentMap(tree),
     held: v ? v.held : { tickets: [], free: [] },
     limit,
     limits: {
