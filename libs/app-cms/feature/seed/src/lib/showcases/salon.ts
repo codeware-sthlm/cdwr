@@ -34,12 +34,12 @@ import {
  * when it is created and never compared after.
  */
 
-const APP_NAME = 'The Salon';
+const APP_NAME = 'Salong Lövnäsby';
 // A mailbox someone reads: the salon is fictional, its visitors are not
 const EMAIL = 'showcase@cdwr.io';
 // The 070-1740 6xx series is reserved for fiction by PTS
 const PHONE = '+46 70-174 06 52';
-const ADDRESS = 'Storgatan 14, 641 30 Ekeby, Sweden';
+const ADDRESS = 'Kardborregränd 4, Lövnäsby, Sweden';
 
 const starter = buildStarterDefinition({
   purpose: 'business',
@@ -75,11 +75,11 @@ const privacy = renderLegalTemplate('privacy', 'en', {
 export const salon = (now: Date = new Date()): SiteDefinition => ({
   ...starter,
   name: 'showcase:salon',
-  description: 'A hair salon in Ekeby: cuts, colour and beard care',
+  description: 'A hair salon in Lövnäsby: cuts, colour and beard care',
 
   customThemes: [
     {
-      name: 'Salon',
+      name: 'Salong Lövnäsby',
       slug: 'salon',
       // Warm terracotta on stone, with a serif heading that reads as a salon
       // rather than an app
@@ -184,16 +184,16 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       name: 'Home',
       slug: 'home',
       meta: {
-        title: 'The Salon in Ekeby: cuts, colour and beard care',
+        title: 'Salong Lövnäsby: cuts, colour and beard care',
         description:
-          'A hair salon in the middle of Ekeby. Cuts, colour and beard care for all ages, with time for a chat first.'
+          'A hair salon in the middle of Lövnäsby. Cuts, colour and beard care for all ages, with time for a chat first.'
       },
       layout: [
         {
           blockType: 'hero',
-          badge: 'Hairdressers in Ekeby since 2012',
+          badge: 'Hairdressers in Lövnäsby since 2012',
           heading: 'Cut for the way you live',
-          lede: 'Cuts, colour and beard care in the middle of Ekeby. We always start by listening, and you leave with a style you can manage at home.',
+          lede: 'Cuts, colour and beard care in the middle of Lövnäsby. We always start by listening, and you leave with a style you can manage at home.',
           illustration: salonHeroIllustration,
           actions: [
             bookAction,
@@ -261,7 +261,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       slug: 'services',
       meta: {
         title: 'Services',
-        description: 'Cuts, colour, beard care and updos at The Salon in Ekeby.'
+        description: 'Cuts, colour, beard care and updos at Salong Lövnäsby.'
       },
       layout: [
         {
@@ -338,7 +338,8 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       slug: 'prices',
       meta: {
         title: 'Prices',
-        description: 'Prices for cuts, colour and beard care at The Salon.'
+        description:
+          'Prices for cuts, colour and beard care at Salong Lövnäsby.'
       },
       layout: [
         {
@@ -380,13 +381,14 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       slug: 'about',
       meta: {
         title: 'About us',
-        description: 'The Salon has been run by Leo, Sanna and Nora since 2012.'
+        description:
+          'Salong Lövnäsby has been run by Leo, Sanna and Nora since 2012.'
       },
       layout: [
         {
           blockType: 'hero',
           heading: 'About us',
-          lede: "The Salon opened on Storgatan in 2012, in an old shoemaker's workshop with high ceilings and big windows onto the square."
+          lede: "Salong Lövnäsby opened on Kardborregränd in 2012, in an old shoemaker's workshop with high ceilings and big windows onto the square."
         },
         {
           blockType: 'content',
@@ -410,7 +412,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
               brand: { icon: 'UserIcon' },
               title: 'Leo Berg',
               description:
-                'Founded The Salon in 2012. Prefers short cuts and beards.'
+                'Founded Salong Lövnäsby in 2012. Prefers short cuts and beards.'
             },
             {
               brand: { icon: 'UserIcon' },
@@ -433,13 +435,13 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       slug: 'news',
       meta: {
         title: 'News',
-        description: 'The latest from The Salon in Ekeby.'
+        description: 'The latest from Salong Lövnäsby.'
       },
       layout: [
         {
           blockType: 'hero',
           heading: 'News',
-          lede: 'New hours, new services and whatever else is happening on Storgatan.'
+          lede: 'New hours, new services and whatever else is happening on Kardborregränd.'
         },
         { blockType: 'posts', limit: 6 }
       ]
@@ -449,7 +451,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       slug: 'contact',
       meta: {
         title: 'Contact and booking',
-        description: 'Book a time at The Salon in Ekeby, by phone or here.'
+        description: 'Book a time at Salong Lövnäsby, by phone or here.'
       },
       layout: [
         {
@@ -495,7 +497,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       slug: 'nora-is-back',
       createdAt: daysAgo(now, 38),
       content:
-        "After a year at home, Nora is back at The Salon. As before, she looks after the children's cuts, and she is already booking updos for the spring weddings.\n"
+        "After a year at home, Nora is back at Salong Lövnäsby. As before, she looks after the children's cuts, and she is already booking updos for the spring weddings.\n"
     },
     {
       title: 'A new colour range without ammonia',
@@ -509,7 +511,7 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       slug: 'gift-cards',
       createdAt: daysAgo(now, 112),
       content:
-        'Gift cards are available at The Salon, for any amount or for a particular treatment. They are valid for one year.\n'
+        'Gift cards are available at Salong Lövnäsby, for any amount or for a particular treatment. They are valid for one year.\n'
     }
   ],
 
@@ -540,13 +542,13 @@ export const salon = (now: Date = new Date()): SiteDefinition => ({
       enabled: true,
       variant: 'expanded',
       linkSource: 'navigation',
-      tagline: `Hairdressers in the middle of Ekeby. ${ADDRESS}.`,
+      tagline: `Hairdressers since 2012. ${ADDRESS}.`,
       contact: [
         { platform: 'email', email: EMAIL, withLabel: true, label: EMAIL },
         { platform: 'phone', phone: PHONE, withLabel: true, label: PHONE }
       ],
       showCopyright: true,
-      copyright: '© {year} The Salon in Ekeby',
+      copyright: '© {year} Salong Lövnäsby',
       showVersion: false
     },
     forms: { retentionDays: 365 },

@@ -46,7 +46,7 @@ export const SHOWCASE_LISTING = {
     brand: { icon: 'GlobeEuropeAfricaIcon', color: 'sky-500' }
   },
   'showcase-salon': {
-    name: 'The Salon',
+    name: 'Salong Lövnäsby',
     domain: 'salon.cdwr.io',
     purpose: 'A local service company with services, news and a contact form',
     brand: { icon: 'ScissorsIcon', color: 'rose-500' }
