@@ -4,25 +4,31 @@
 # helpers (note, record, notice, run_outcome, triage_request_check, $HOME_DIR, $REPO…), so it never
 # runs on its own.
 
-# triage_gate: prints due <shortId,…> (at most 5, the oldest first, or one retry alone), none new, held (N
-# new, ran M min ago), or unavailable (a state file did not parse, so nothing runs). Due is a
-# `new-issue:<shortId>` key in platform-alerts.json that sentry-triage.json doesn't name yet, plus
-# whatever sentry-triage.json itself says is owed: a `retry`, a legacy `tried` with no `attempts` (an
-# attempt that never reached Sentry), or a `tried` with fewer than 3 attempts an hour old (a crashed run,
-# which counts as that attempt). A retry needs no alert key. It runs alone: one heavy issue can't burn
-# the attempts of the others.
+# triage_gate: prints due <shortId,…> (at most 5, or one retry alone), none new, held (N new, ran M min
+# ago), or unavailable (a state file did not parse, so nothing runs). Due is a `new-issue:<shortId>` key
+# in platform-alerts.json that sentry-triage.json doesn't name yet, plus whatever sentry-triage.json
+# itself says is owed: a `retry`, a legacy `tried` with no `attempts` (an attempt that never reached
+# Sentry), or a `tried` with fewer than 3 attempts an hour old (a crashed run, which counts as that
+# attempt). A retry needs no alert key. It runs alone: one heavy issue can't burn the attempts of the
+# others. After those, oldest first, come the lasting issues of sentry-lasting.json (the platform step's,
+# ignored once 2 hours old): one sentry-triage.json doesn't name, a regressed or escalating one whose
+# final verdict is over 8 days old (Sentry keeps the substatus 7) or reads `resolved` and was seen after
+# it, and an ongoing one whose final verdict is over 30 days old. A `gave-up` never comes back on its own.
 triage_gate() {
   setopt local_options no_err_exit
-  local alerts="$HOME_DIR/platform-alerts.json" triaged="$HOME_DIR/sentry-triage.json" out ids count ran age
+  local alerts="$HOME_DIR/platform-alerts.json" triaged="$HOME_DIR/sentry-triage.json" lasting="$HOME_DIR/sentry-lasting.json" out ids count ran age
   # From files, never an argument: the state only grows. A missing file reads as empty
   [[ -s "$alerts" ]] || alerts=/dev/null
   [[ -s "$triaged" ]] || triaged=/dev/null
+  [[ -s "$lasting" ]] || lasting=/dev/null
   # Only a short id's own characters: the ids reach the session's prompt
-  out="$(jq -rn --slurpfile alerts "$alerts" --slurpfile triaged "$triaged" '
+  out="$(jq -rn --slurpfile alerts "$alerts" --slurpfile triaged "$triaged" --slurpfile lasting "$lasting" '
     def obj: if length == 0 then {} elif length == 1 and (.[0] | type) == "object" then .[0]
       else error("not an object") end;
-    ($alerts | obj) as $a | ($triaged | obj) as $done
-    | (now - 3600 | strftime("%Y-%m-%dT%H:%M:%SZ")[0:19]) as $stale
+    def ago($s): now - $s | strftime("%Y-%m-%dT%H:%M:%SZ")[0:19];
+    def final: (.verdict // "") | IN("bug", "transient", "noise", "resolved");
+    ($alerts | obj) as $a | ($triaged | obj) as $done | ($lasting | obj) as $l
+    | ago(3600) as $stale
     | ([$a | to_entries[] | (.key | capture("(^|:)new-issue:(?<id>[A-Z][A-Z0-9-]*)$")) as $m
         | {id: $m.id, at: (.value.at // "")}]
        | group_by(.id) | map(min_by(.at) | select(. as $e | $done[$e.id] == null) | . + {retry: false})) as $fresh
@@ -31,7 +37,18 @@ triage_gate() {
             or (.value.verdict == "tried" and (.value.attempts == null
               or (.value.attempts < 3 and ((.value.at // "")[0:19]) < $stale))))
         | {id: .key, at: (.value.at // ""), retry: true}]) as $again
-    | ($fresh + $again | sort_by(.at)) as $due
+    # A stale file is a read that kept failing: its issues never come back from it
+    | (if (($l.at // "") | type) == "string" and ($l.at // "")[0:19] >= ago(7200)
+        and ($l.issues | type) == "object" then $l.issues else {} end) as $li
+    | ([$li | to_entries[] | select((.key | test("^[A-Z][A-Z0-9-]*$")) and (.value | type) == "object")
+        | .key as $id | select([$fresh[].id] | index($id) | not)
+        | ($done[$id]) as $e
+        | select($e == null or (($e | type) == "object" and ($e | final)
+            and ((($e.at // "")[0:19]) < (if .value.reason == "ongoing" then ago(30 * 86400) else ago(8 * 86400) end)
+              or (.value.reason != "ongoing" and $e.verdict == "resolved"
+                and ((.value.lastSeen // "")[0:19]) > (($e.at // "")[0:19])))))
+        | {id: $id, at: (.value.firstSeen // ""), retry: false}]) as $last
+    | (($fresh + $again | sort_by(.at)) + ($last | sort_by(.at))) as $due
     | "\($due | length)\t\(if any($due[]; .retry) then [$due[] | select(.retry)][0].id
         else $due | map(.id)[:5] | join(",") end)"' 2>/dev/null)" ||
     { print "unavailable, a state file did not parse"; return 0; }
@@ -113,13 +130,14 @@ triage_fetch() {
 }
 
 # triage_unstamp <shortId,…>: gives back the attempt this run charged each issue that has no verdict:
-# one made for the first time is forgotten, unless the desk asked for it, and a later one goes back to
-# `retry` one attempt lower.
+# one made for the first time is forgotten, unless the desk asked for it or it came back after a final
+# verdict (`prev`, restored), and a later one goes back to `retry` one attempt lower.
 triage_unstamp() {
   triage_save --arg ids "$1" \
     'reduce ($ids | split(",")[] | select(. != "")) as $id (.;
        if (.[$id].verdict | IN("tried", "retry", "gave-up") | not) then .
-       elif (.[$id].attempts // 1) <= 1 and .[$id].desk != true then del(.[$id])
+       elif (.[$id].attempts // 1) <= 1 and .[$id].desk != true then
+         (if .[$id].prev != null then .[$id] = .[$id].prev else del(.[$id]) end)
        else .[$id] |= (.attempts -= 1 | .verdict = "retry" | del(.note)) end)'
 }
 
@@ -144,7 +162,7 @@ triage_miss() {
   return 0
 }
 
-# The Sentry triage session: files or comments on one `sentry` ticket per new production issue. It
+# The Sentry triage session: files or comments on one `sentry` ticket per new or lasting production issue. It
 # ends with one `TRIAGED <shortId> <verdict> COD-n` line per issue triaged.
 triage_run() {
   local ids="$1" log result rc=0 spent="" outcome line id verdict ticket summary file why batch="" prev fetch_failed=0 per_issue=0
@@ -160,12 +178,15 @@ triage_run() {
   file="$HOME_DIR/triage-in/issues.json"
   note "triage: $ids → $log"
   # Stamped before the launch, the hour and each issue with one more attempt (a legacy `tried` with no
-  # count already made one), so a crash can't loop on one
+  # count already made one), so a crash can't loop on one. A lasting issue back after a final verdict
+  # starts its attempts again and keeps that entry as `prev`, with its ticket
   date +%s > "$HOME_DIR/triage-ran-at"
   triage_save --arg ids "$ids" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    'reduce ($ids | split(",")[]) as $id (.; .[$id] = ({at: $at, verdict: "tried",
-       attempts: ((.[$id].attempts // (if .[$id].verdict == "tried" then 1 else 0 end)) + 1)}
-       + (if .[$id].desk == true then {desk: true} else {} end)))' ||
+    'reduce ($ids | split(",")[]) as $id (.; ((.[$id].verdict // "") | IN("bug", "transient", "noise", "resolved")) as $final
+       | .[$id] = ({at: $at, verdict: "tried",
+         attempts: ((if $final then 0 else .[$id].attempts // (if .[$id].verdict == "tried" then 1 else 0 end) end) + 1)}
+         + (if .[$id].desk == true then {desk: true} else {} end)
+         + (if $final then {prev: (.[$id] | del(.prev))} elif .[$id].prev != null then {prev: .[$id].prev} else {} end)))' ||
     { note "warn: triage: sentry-triage.json not written, not starting"; record warn "" "triage: sentry-triage.json not written"; return 0; }
 
   # The session has no Sentry tool and no credentials: the scheduler reads the issues. One that could
@@ -215,7 +236,7 @@ triage_run() {
     [[ "$st" == (resolved|ignored) ]] || continue
     want=("${(@)want:#$id}")
     if ! triage_save --arg id "$id" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg s "$st" \
-      '.[$id] = {at: $at, verdict: "resolved", status: $s}'; then
+      '.[$id] = ({at: $at, verdict: "resolved", status: $s} + (.[$id].prev.ticket // null | if . then {ticket: .} else {} end))'; then
       note "warn: triage: $id $st in Sentry, not written to sentry-triage.json"
       record warn "" "triage: $id $st in Sentry, not written to sentry-triage.json"
       continue
@@ -259,7 +280,7 @@ triage_run() {
     id="${match[1]}" verdict="${match[2]}" ticket="${match[3]}"
     (( ${want[(Ie)$id]} )) || continue
     # A verdict not written stays untriaged, and says so
-    if ! triage_save --arg id "$id" --arg v "$verdict" --arg t "$ticket" '.[$id] += {verdict: $v, ticket: $t}'; then
+    if ! triage_save --arg id "$id" --arg v "$verdict" --arg t "$ticket" '.[$id] += {verdict: $v, ticket: $t} | del(.[$id].prev)'; then
       note "warn: triage: $id $verdict $ticket not written to sentry-triage.json"
       record warn "" "triage: $id $verdict $ticket not written to sentry-triage.json"
       continue
