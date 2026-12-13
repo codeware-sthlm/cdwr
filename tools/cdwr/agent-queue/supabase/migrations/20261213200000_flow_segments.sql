@@ -10,27 +10,48 @@
 -- `github_events` and `builds` keep only the latest state per subject, so they can't split it.
 -- An `actor` of `human` is anyone but the agent and the scheduler, Linear's GitHub integration
 -- closing a ticket on merge included, so it never says Håkan did it.
+-- `→ Canceled` and `→ Duplicate` start a `closed` phase, and a lone `-agent:<label>` that names the
+-- current phase's label starts a `left` one: both end the stay before them and are no stay of
+-- their own, so a ticket that left the queue does not wait forever.
 
 create or replace view public.flow_segments
 with (security_invoker = true) as
-with phases as (
+with raw as (
   select
     a.ticket,
     a.at,
     a.actor,
     case
       when a.change ~ '→ Done(,|$)' then 'done'
+      when a.change ~ '→ (Canceled|Duplicate)(,|$)' then 'closed'
       when a.change ~ '→ Ready to Merge(,|$)' then 'merging'
       when a.change ~ '(^|\s)\+agent:review(\s|,|$)' then 'review'
       when a.change ~ '(^|\s)\+agent:needs-input(\s|,|$)' then 'needs-input'
       when a.change ~ '(^|\s)\+agent:planned(\s|,|$)' then 'planned'
       when a.change ~ '(^|\s)\+agent:working(\s|,|$)' then 'working'
       when a.change ~ '(^|\s)\+agent:ready(\s|,|$)' then 'queued'
+      when a.change ~ '(^|\s)-agent:(ready|planned|working|needs-input|review)(\s|,|$)'
+        then 'left:' || substring(a.change from '(?:^|\s)-agent:(ready|planned|working|needs-input|review)(?:\s|,|$)')
     end as phase
   from public.activity a
   where a.event_id like 'history:%'
     and a.actor <> 'scheduler'
     and a.ticket is not null
+),
+phases as (
+  select r.ticket, r.at, r.actor, case when r.phase like 'left:%' then 'left' else r.phase end as phase
+  from raw r
+  where r.phase is not null
+    and (
+      r.phase not like 'left:%'
+      or r.phase = 'left:' || (
+        select case p.phase when 'queued' then 'ready' else p.phase end
+        from raw p
+        where p.ticket = r.ticket and p.at < r.at and p.phase is not null and p.phase not like 'left:%'
+        order by p.at desc
+        limit 1
+      )
+    )
 )
 select
   p.ticket,
@@ -38,8 +59,7 @@ select
   p.at as started_at,
   lead(p.at) over (partition by p.ticket order by p.at) as ended_at,
   p.actor
-from phases p
-where p.phase is not null;
+from phases p;
 
 -- Each needs-input stay with why it waited: the agent comment closest to its start, within 10
 -- minutes either side. A gate's `gate:<kind>` tag wins; an older, untagged gate is sorted by the
@@ -59,7 +79,7 @@ select
     when c.change ~* 'plan ready' then 'plan'
     when c.change ~* '(attended session|SKILL\.md|skills/|skill change|skill''s|skill text|nuc-install)'
       then 'attended'
-    when c.change ~* '(flak|rerun|re-run|preview (deploy|build)|registry|Fly API|CI|merge queue dropped|image push|seed)'
+    when c.change ~* '(flak|rerun|re-run|preview (deploy|build)|registry|Fly API|\mCI\M|merge queue dropped|image push|seed)'
       then 'rerun'
     when c.change ~* '(can''t push|app identity|never pushed)' then 'identity'
     when c.change ~* 'conflict' then 'conflict'

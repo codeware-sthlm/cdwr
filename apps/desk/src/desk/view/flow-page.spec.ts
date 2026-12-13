@@ -31,7 +31,13 @@ const finding = (
 });
 
 const view = (over: Partial<FlowView> = {}): FlowView => ({
-  summary: { done: 82, leadMs: 72e5, pickupMs: 36e4, busy: 0.2 },
+  summary: {
+    done: 82,
+    leadMs: 72e5,
+    pickupMs: 36e4,
+    busy: 0.2,
+    attended: 0.11
+  },
   hours: [],
   stays: [],
   reasons: [],
@@ -108,21 +114,8 @@ describe('flowWidgets', () => {
     expect(w[1].note).toBe('because');
   });
 
-  it('counts the attended sessions once where they overlap', () => {
-    const day = (h: number) => NOW.getTime() - 7 * DAY_MS + h * 36e5;
-    const w = flowWidgets(
-      view({
-        lanes: {
-          nuc: [],
-          attended: [
-            { start: day(0), end: day(12), host: 'mac', ticket: null },
-            { start: day(6), end: day(24), host: 'mac', ticket: null }
-          ]
-        }
-      }),
-      []
-    );
-    expect(w[3].note).toBe('attended sessions 14 %');
+  it('writes the attended share', () => {
+    expect(flowWidgets(view(), [])[3].note).toBe('attended sessions 11 %');
   });
 });
 

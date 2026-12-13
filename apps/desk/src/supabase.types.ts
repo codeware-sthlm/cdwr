@@ -876,7 +876,9 @@ export type Database = {
             | 'needs-input'
             | 'review'
             | 'merging'
-            | 'done';
+            | 'done'
+            | 'closed'
+            | 'left';
           started_at: string;
           ended_at: string | null;
           actor: 'agent' | 'human';
