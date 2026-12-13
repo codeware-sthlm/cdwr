@@ -8,7 +8,6 @@ import {
   isShowcase
 } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
-import { showcaseFor } from '@codeware/app-cms/feature/seed';
 import { isUser } from '@codeware/app-cms/util/misc';
 import {
   THEME_COOKIE,
@@ -32,6 +31,8 @@ import { redirect } from 'next/navigation';
 
 import './site.css';
 import { getAppInfo } from '../../app-info';
+import { DemoBanner } from '../../components/demo-banner';
+import { demoBannerProps } from '../../components/demo-banner-copy';
 import { payloadRuntime } from '../../security/payload-runtime';
 import { NONCE_HEADER } from '../../utils/csp';
 import {
@@ -39,7 +40,6 @@ import {
   MEMBER_LOGOUT_SUBMIT_PATH
 } from '../../utils/member-login';
 
-import { DemoBanner } from './demo-banner';
 import { Providers } from './providers';
 
 /**
@@ -67,6 +67,7 @@ export default async function RootLayout({
 
   // Get authenticated payload instance
   const runtime = await payloadRuntime({ asVisitor: true });
+  const demo = demoBannerProps(runtime.tenantConfig);
 
   // Fetch navigation and footer with proper access control and tenant scoping
   const navigationTree = await getNavigationTree(runtime);
@@ -172,19 +173,7 @@ export default async function RootLayout({
           themes={themeChoices}
         >
           <RenderLayout
-            banner={
-              isShowcase(runtime.tenantConfig) &&
-              runtime.tenantConfig && (
-                <DemoBanner
-                  locale={runtime.tenantConfig.locale ?? 'en'}
-                  email={
-                    showcaseFor(runtime.tenantConfig.tenant.slug ?? '')
-                      ?.demoUser?.email ?? null
-                  }
-                  password={runtime.tenantConfig.tenant.demoPassword ?? null}
-                />
-              )
-            }
+            banner={demo && <DemoBanner {...demo} />}
             footer={footer}
             navigationTree={navigationTree}
             session={session}

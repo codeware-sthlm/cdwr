@@ -1,3 +1,37 @@
+import { demoEmail, isShowcaseSlug } from '@codeware/shared/util/pure';
+
+/** The part of the served tenant the banner reads; structural, so a spec needs no runtime */
+type ServedTenant = {
+  locale?: string | null;
+  tenant: {
+    slug?: string | null;
+    showcase?: boolean | null;
+    demoPassword?: string | null;
+  };
+} | null;
+
+/**
+ * What the demo banner shows for the served tenant, or `null` when it is no
+ * showcase: the host app and every customer's tenant show no banner, and so no
+ * login, on the site or on the admin's login page
+ */
+export function demoBannerProps(config: ServedTenant): {
+  locale: string;
+  email: string | null;
+  password: string | null;
+} | null {
+  if (config?.tenant.showcase !== true) {
+    return null;
+  }
+  const slug = config.tenant.slug ?? '';
+
+  return {
+    locale: config.locale ?? 'en',
+    email: isShowcaseSlug(slug) ? demoEmail(slug) : null,
+    password: config.tenant.demoPassword ?? null
+  };
+}
+
 export type DemoBannerCopy = {
   /** What the site is */
   notice: string;
@@ -7,6 +41,8 @@ export type DemoBannerCopy = {
     | { kind: 'pending'; text: string }
     | null;
   adminLink: string;
+  /** What a click on the email or the password does, and what it then says */
+  copy: { email: string; password: string; copied: string };
 };
 
 /**
@@ -49,6 +85,17 @@ export function demoBannerCopy(
       ? 'Detta är en demosajt. Allt återställs varje natt.'
       : 'This is a demo site. Everything is reset every night.',
     login,
-    adminLink: sv ? 'Till admin' : 'Go to admin'
+    adminLink: sv ? 'Till admin' : 'Go to admin',
+    copy: sv
+      ? {
+          email: 'Kopiera e-postadressen',
+          password: 'Kopiera lösenordet',
+          copied: 'Kopierat'
+        }
+      : {
+          email: 'Copy the email',
+          password: 'Copy the password',
+          copied: 'Copied'
+        }
   };
 }
