@@ -117,6 +117,20 @@ describe('SentryPage', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it('lets a click on a link reach the document, for the desk app to open it', () => {
+    const { container } = mount(desk(['COD-1', sentryReport()]));
+    const seen = vi.fn();
+    document.addEventListener('click', seen);
+    try {
+      for (const a of container.querySelectorAll('tbody a')) {
+        fireEvent.click(a);
+      }
+    } finally {
+      document.removeEventListener('click', seen);
+    }
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+
   it('shows a dash for what a row lacks, and no Sentry link', () => {
     const tr = mount(
       desk([

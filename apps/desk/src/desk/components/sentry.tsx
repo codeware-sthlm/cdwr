@@ -8,7 +8,7 @@ import {
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
 import { cn } from '@codeware/shared/util/ui';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 
 import { NONE } from '../format';
 import type { Model, SentryRow } from '../model';
@@ -24,8 +24,6 @@ const LINK = 'text-muted-foreground hover:text-foreground text-xs underline';
 
 const verdictTone = (v: SentryRow['verdict']): StatusTone =>
   v === 'bug' ? 'bad' : v === 'transient' ? 'warn' : 'muted';
-
-const stop = (e: MouseEvent) => e.stopPropagation();
 
 /**
  * The columns that give way when the list is narrow, by the list's own width: a phone, or a
@@ -61,7 +59,11 @@ const Line = ({
       data-ticket={r.id}
       data-state={selected ? 'selected' : undefined}
       aria-current={selected ? 'true' : undefined}
-      onClick={() => onSelect(r.id)}
+      onClick={(e) => {
+        // A link in the row goes where it points
+        if (e.target instanceof Element && e.target.closest('a')) return;
+        onSelect(r.id);
+      }}
       onKeyDown={key}
     >
       <TableCell className="verdict">
@@ -100,7 +102,6 @@ const Line = ({
             href={r.url}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={stop}
           >
             {r.id}
           </a>
@@ -110,7 +111,6 @@ const Line = ({
               href={r.sentryUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={stop}
             >
               Sentry
             </a>
