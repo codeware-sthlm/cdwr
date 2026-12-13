@@ -3260,7 +3260,9 @@ attended() {
            .kind == "implement" and .state != "ended"
            and (($live | not)
                 or ($ls > 0 and ((.startedAt // "" | try (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) catch null)
-                                 | type == "number" and . < $ls)))' "$f" >/dev/null 2>&1; then
+                                 | type == "number" and . < $ls)))' "$f" >/dev/null 2>&1 &&
+         # A run that took the lock since the snapshot above owns files this scan can't judge
+         { $live_lock || ! implement_live; }; then
         jq -c '.state = "ended" | .detail = "process gone"' "$f" > "$f.tmp.$$" 2>/dev/null && mv "$f.tmp.$$" "$f" || rm -f "$f.tmp.$$"
       fi
       if $remote; then
