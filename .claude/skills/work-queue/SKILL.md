@@ -68,7 +68,7 @@ printenv GIT_AUTHOR_NAME && gh api installation/repositories --jq '.repositories
 The name must end in `[bot]` and the list must hold `codeware-sthlm/cdwr`; the endpoint answers
 only an installation token, so Håkan's login fails it. When either fails (the hook said at start
 that it had no token, or the session wasn't started by `cdwr agent attend`), push nothing and open
-no PR: post a needs-input gate (**How a gate asks**) with the reason, recommending a restart
+no PR: post a `gate:identity` gate (**How a gate asks**) with the reason, recommending a restart
 through `cdwr agent attend COD-n`. Never work around it: no unsetting `GH_TOKEN` or the git
 config, no `-c credential.helper`, no `gh auth token`.
 
@@ -538,9 +538,9 @@ pipeline is a stop. `--log-failed` prints the failed steps only, so read it whol
 --allow-escape-sequences` (without the flag gh prints nothing and exits 1 when the log carries
 colour codes; the job ids come from `…/actions/runs/<run id>/jobs`). Nx prints the failing task
 under `Failed tasks` and vitest the spec under `FAIL`. A spec that fails only in CI, passes
-alone and touches nothing in the branch is a flake: say which spec in the gate and ask for a
-rerun, which only Håkan can start (`gh run rerun <run id> --failed`); never push an empty commit
-to retry.
+alone and touches nothing in the branch is a flake: say which spec in a `gate:rerun` gate and
+ask for a rerun, which only Håkan can start (`gh run rerun <run id> --failed`); never push an
+empty commit to retry.
 
 ## Review feedback
 
@@ -667,7 +667,7 @@ ticket that carries the PR as an attachment tends it, and the queue never offers
    in `links` at creation: the link is the attachment the watch dedupes on. The ticket's PR
    watch ignores that link, since Renovate's branch isn't the ticket's. Its title names the
    package and the break. Its report holds what breaks and why. Then post the options as a
-   `**Agent needs input**` comment (**How a gate asks**): a mechanical fix, closing the PR,
+   ``**Agent needs input** `gate:question` `` comment (**How a gate asks**): a mechanical fix, closing the PR,
    holding the package back in `renovate.json`, or waiting for upstream are typical ones.
    The label and the comment make Håkan's answer resume the ticket like any other gate.
    Notify `action`: `PR <n>: Renovate checks fail, filed COD-n`, then go to
@@ -711,7 +711,7 @@ dropped in the replay and the old commits still conflict.
 5. Park on `CI` (see **Parking**). Once green, say in a ticket comment starting `**Agent:**`
    that the branch was rebased, and name any hand resolution.
 
-When the push is denied, post the exact push command as a needs-input gate.
+When the push is denied, post the exact push command as a `gate:conflict` gate.
 
 ## A PR the merge queue refused
 
@@ -734,7 +734,7 @@ and never enqueues that PR again.
 
 2. Fix it as its own commit on top, run the narrow checks for what changed, push and park on
    `CI` (**Parking**). A spec that fails only in the merge group, passes alone and touches
-   nothing in the branch is a flake: post the CI-flake gate (needs-input, Håkan reruns), which
+   nothing in the branch is a flake: post a `gate:rerun` gate (Håkan reruns), which
    also drops the pick.
 3. Once CI is green, post a ticket comment starting `**Agent:**` that names the failure and the
    fix. The watch's verdict is `ok` again and it enqueues the second and last time. A comment by
@@ -825,7 +825,7 @@ Post a Linear comment, set `agent:needs-input`, update the **Next:** line, notif
 (see **Notify**), then go to **What to take next**:
 
 ```md
-**Agent needs input**: <one-line question>
+**Agent needs input** `gate:<kind>`: <one-line question>
 
 1. <option> (recommended): <consequence>
 2. <option>: <consequence>
@@ -833,7 +833,20 @@ Post a Linear comment, set `agent:needs-input`, update the **Next:** line, notif
 Reply with a number or your own answer. Context: <the Status row it blocks>
 ```
 
-A plan approval uses the same numbered options under `**Agent: plan ready**`.
+The tag says why the ticket waits; the Flow page's wait view reads it. It stays right after the
+marker: the `activity` table keeps only a comment's first line, cut at 80 characters. The kinds
+are closed, written exactly as below; take the first that fits:
+
+| Kind       | When                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ |
+| `identity` | a push or PR without the app's identity (**The GitHub identity**)                                                  |
+| `conflict` | a rebase push that was denied (**A PR that conflicts with main**)                                                  |
+| `rerun`    | a CI or merge-queue flake, a failed preview deploy, a registry or Fly API failure: Håkan reruns it                 |
+| `attended` | a step only an attended session or a deploy can unblock: a `.claude/` write denied, a denied tool that main allows |
+| `question` | everything else: a decision, a production action or money, a Renovate fix to choose, a split to approve            |
+
+A plan approval uses the same numbered options under `**Agent: plan ready**`, with no tag: the
+marker says `plan`.
 
 ### How a request asks
 
@@ -898,7 +911,7 @@ listed.
    Under `.claude/`, only `.claude/skills/**` and `.claude/agents/**` may be edited, in a ticket
    worktree. `.claude/settings*.json` and `.claude/hooks/**` are denied: they are the kernel
    (`hold-paths.txt`). Claude Code guards `.claude/` apart from the rules, so when a write to a
-   skill or an agent is still denied, the step is a needs-input gate.
+   skill or an agent is still denied, the step is a `gate:attended` gate.
 3. Never `cd`: a `cd … && git …` compound is denied. Use `git -C <worktree> …` and
    `pnpm -C <worktree> exec nx …` with absolute paths; without `exec`, pnpm runs the directory
    as a command and fails. Every implementer prompt must say the same. Dependencies change
@@ -920,7 +933,7 @@ listed.
    at most 10 minutes each, never as a background task.
 8. When a tool is denied, find out why first (**A denied tool** below). When the work needs a
    production action, money or Håkan's judgement, or a denial is not a fix waiting for a
-   deploy, post it as a needs-input gate (see **How a gate asks**) and stop.
+   deploy, post it as a `gate:question` gate (see **How a gate asks**) and stop.
 9. With `once`, stop when the ticket reaches review or a gate. Don't go to **Nothing workable**,
    and don't start `wait.sh`.
 10. The review has to run before the PR. When neither `/code-review` over the diff file nor the
@@ -955,10 +968,10 @@ a while.
 3. When main allows the call and the installed copy doesn't, find the commit with
    `git -C <worktree> log -S '<the rule>' --format='%h %s' origin/main -- tools/cdwr/agent-queue/implement.sh`,
    and the running image's with `jq -rn 'env.AGENT_IMAGE_SHA'`.
-4. The gate then asks for no decision: it says the rule merged in `<sha>` and waits. In the
-   container (`host` is `container`) the self-deploy timer brings it once the image build on main
-   is green and the queue is quiet, so ask for `cdwr agent deploy --host agent-host` only when the desk's
-   Agent health shows the self-deploy stuck or rolled back. On `launchd` it waits for
+4. The gate, `gate:attended`, then asks for no decision: it says the rule merged in `<sha>` and
+   waits. In the container (`host` is `container`) the self-deploy timer brings it once the image
+   build on main is green and the queue is quiet, so ask for `cdwr agent deploy --host agent-host`
+   only when the desk's Agent health shows the self-deploy stuck or rolled back. On `launchd` it waits for
    `cdwr agent install`. Only a call main denies too is a real question.
 
 What an earlier run hit is in the same directory: `logs/implement_<date>.log` (an implementing

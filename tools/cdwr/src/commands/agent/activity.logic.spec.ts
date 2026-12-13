@@ -110,7 +110,12 @@ describe('commentEvents', () => {
     ],
     ['exactly 80 chars', 'a'.repeat(80), `comment: ${'a'.repeat(80)}`],
     ['over 80 chars', 'a'.repeat(81), `comment: ${'a'.repeat(80)}…`],
-    ['no body', null, 'comment: ']
+    ['no body', null, 'comment: '],
+    [
+      'a gate tag survives the cut',
+      `**Agent needs input** \`gate:attended\`: ${'a'.repeat(80)}\n\n1. yes`,
+      `comment: **Agent needs input** \`gate:attended\`: ${'a'.repeat(41)}…`
+    ]
   ])('%s', (_name, body, expected) => {
     expect(comment(body)).toEqual([expected]);
   });
