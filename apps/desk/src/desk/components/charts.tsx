@@ -21,14 +21,30 @@ const ROLE_FILL: Record<(typeof ROLES)[number], string> = {
 // stays at its real size at every width; the geometry is plain functions that read no DOM.
 
 // Both day charts share these insets, so "Spend per day" lines up under "Closed by the agent"
-const PAD = { l: 38, r: 4, t: 8, b: 20 };
+export const PAD = { l: 38, r: 4, t: 8, b: 20 };
 
 const MIN_WIDTH = 240;
 
 // An axis label and the tooltip; only the hit bands take the pointer (the rule in desk.css)
 const AX = 'ax fill-muted-foreground font-mono';
-const TIP =
-  'tip pointer-events-none absolute z-10 -mt-2 -translate-x-1/2 -translate-y-full rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap text-popover-foreground tabular-nums shadow-md';
+
+/** A chart's tooltip, `left` (px or a percentage) and `top` px into the chart's box, drawn above that point */
+export const Tip = ({
+  left,
+  top,
+  children
+}: {
+  left: number | string;
+  top: number;
+  children: ReactNode;
+}) => (
+  <div
+    className="tip border-border bg-popover text-popover-foreground pointer-events-none absolute z-10 -mt-2 -translate-x-1/2 -translate-y-full rounded-lg border px-2.5 py-1.5 text-xs whitespace-nowrap tabular-nums shadow-md"
+    style={{ left, top }}
+  >
+    {children}
+  </div>
+);
 
 /** The plot of a day chart at a width: its viewBox, the band per day and the value scale */
 export type Frame = {
@@ -284,15 +300,12 @@ const DayChart = ({
         </svg>
       ) : null}
       {f && shown && day !== null ? (
-        <div
-          className={TIP}
-          style={{
-            left: tipLeft(f, day, width ?? 0, edge),
-            top: Math.max(0, f.y(shown.value) - 2)
-          }}
+        <Tip
+          left={tipLeft(f, day, width ?? 0, edge)}
+          top={Math.max(0, f.y(shown.value) - 2)}
         >
           {shown.content}
-        </div>
+        </Tip>
       ) : null}
     </div>
   );

@@ -70,6 +70,9 @@ const setup = (
     readGithubEvents: vi.fn(() => Promise.resolve([])),
     readDeployRuns: vi.fn(() => Promise.resolve(null)),
     readSessions: vi.fn(() => Promise.resolve([])),
+    readFlow: vi.fn(() =>
+      Promise.resolve({ segments: [], waits: [], sessions: [] })
+    ),
     readDeskCommands: vi.fn(() => Promise.resolve([])),
     readSnoozes: vi.fn(() => Promise.resolve([])),
     readReviews: vi.fn(() => Promise.resolve(null)),

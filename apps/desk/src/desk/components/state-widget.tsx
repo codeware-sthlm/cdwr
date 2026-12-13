@@ -10,7 +10,7 @@ import type { AgentWidget, StateWidget, Tone } from '../view/overview';
 
 import { PAGE_ICON } from './nav-icons';
 
-const card = cva(
+export const card = cva(
   'relative min-h-32 gap-2.5 p-4 max-md:min-h-24 max-md:gap-1.5',
   {
     variants: {
@@ -25,7 +25,7 @@ const card = cva(
   }
 );
 
-const headline = cva(
+export const headline = cva(
   'text-lg leading-tight font-semibold tracking-tight max-md:text-base',
   {
     variants: {
@@ -80,7 +80,7 @@ const OkMark = () => (
 );
 
 /** The tone's mark in the title row: the check, a turning arc, an alert, a cross or a dash */
-const Mark = ({ tone }: { tone: Tone }) => {
+export const Mark = ({ tone }: { tone: Tone }) => {
   switch (tone) {
     case 'ok':
       return <OkMark />;

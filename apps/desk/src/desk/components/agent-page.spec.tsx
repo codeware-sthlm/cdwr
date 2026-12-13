@@ -58,6 +58,7 @@ const mount = (s: DeskState, pane = false, frozen = false) => {
     notify: vi.fn()
   } satisfies HealthActions;
   const on = { onTab: vi.fn(), onSelect: vi.fn(), onFlight: vi.fn() };
+  const flow = { onNeeds: vi.fn(), onTicket: vi.fn(), onDismiss: vi.fn() };
   const utils = render(
     <AgentPage
       m={model(s, NOW)}
@@ -65,6 +66,7 @@ const mount = (s: DeskState, pane = false, frozen = false) => {
       now={NOW}
       {...on}
       actions={actions}
+      flow={flow}
       problems={
         <>
           <p data-testid="problems">problems</p>
@@ -76,7 +78,7 @@ const mount = (s: DeskState, pane = false, frozen = false) => {
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
     />
   );
-  return { ...utils, ...on, actions };
+  return { ...utils, ...on, actions, flow };
 };
 
 const header = (c: HTMLElement) =>
@@ -107,6 +109,7 @@ describe('AgentPage tabs', () => {
       'Plan usage',
       'Effort',
       'Shipped',
+      'Flow',
       'Hosts'
     ]);
     expect(

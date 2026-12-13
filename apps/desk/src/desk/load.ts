@@ -399,6 +399,17 @@ export const createLoader = ({
       }
       render();
     });
+    adapter.watchTool('Supabase', 'flow', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.flow = ev.result.payload;
+        state.errors.delete('flow');
+      } else {
+        state.errors.set('flow', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.flow = null;
+      }
+      render();
+    });
     adapter.watchTool('Supabase', 'guard', {}, (ev) => {
       if (stopped) return;
       if (ev.type === 'data') {

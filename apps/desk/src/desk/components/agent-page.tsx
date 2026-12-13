@@ -40,6 +40,7 @@ import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
 import { CmdButton, ControlStatus } from './controls';
 import { PANE_FILL, PANE_LIST, PANE_ROW } from './detail-pane';
 import { EffortBody, ShippedBody } from './effort-tabs';
+import { FlowBody } from './flow-tab';
 import {
   AgentControls,
   CONTROL_BUTTON,
@@ -61,6 +62,12 @@ type Props = {
   onFlight: () => void;
   /** The controls of the header and the Scheduler tab */
   actions: HealthActions;
+  /** The Flow tab's: opens Needs you, opens a ticket's pane, dismisses a finding */
+  flow: {
+    onNeeds: () => void;
+    onTicket: (id: string) => void;
+    onDismiss: (finding: string, note: string) => void;
+  };
   /** The problems and the frozen label, drawn above the tabs */
   problems: ReactNode;
   /** The desk is frozen: the header and the tabs get a dashed muted rule and the frozen label as their description, as their figures may be stale */
@@ -278,8 +285,9 @@ const TabBody = ({
   state,
   now,
   onSelect,
-  actions
-}: Pick<Props, 'm' | 'state' | 'now' | 'onSelect' | 'actions'> & {
+  actions,
+  flow
+}: Pick<Props, 'm' | 'state' | 'now' | 'onSelect' | 'actions' | 'flow'> & {
   tab: AgentTab;
 }) => {
   const selected = state.ui.agentId;
@@ -345,6 +353,8 @@ const TabBody = ({
           <ShippedBody state={state} now={now} />
         </BodyCard>
       );
+    case 'flow':
+      return <FlowBody state={state} now={now} {...flow} />;
     case 'hosts': {
       const rows = hostRows(m);
       return (
@@ -381,6 +391,7 @@ export const AgentPage = ({
   onSelect,
   onFlight,
   actions,
+  flow,
   problems,
   frozen,
   pane
@@ -429,6 +440,7 @@ export const AgentPage = ({
                 now={now}
                 onSelect={onSelect}
                 actions={actions}
+                flow={flow}
               />
             </TabPanel>
           </Tabs>

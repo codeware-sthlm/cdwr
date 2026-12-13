@@ -7,6 +7,7 @@ import type {
   DeskCommandRow,
   DeskMarkRow,
   DismissalRow,
+  FlowPayload,
   GapDismissalRow,
   GithubEventRow,
   GuardConfig,
@@ -303,6 +304,7 @@ export const AGENT_TABS = [
   'plan',
   'effort',
   'shipped',
+  'flow',
   'hosts'
 ] as const;
 
@@ -316,6 +318,7 @@ export const AGENT_TAB_TITLE: Record<AgentTab, string> = {
   plan: 'Plan usage',
   effort: 'Effort',
   shipped: 'Shipped',
+  flow: 'Flow',
   hosts: 'Hosts'
 };
 
@@ -464,6 +467,8 @@ export type DeskData = {
   notices: NoticeRow[] | null;
   /** The guard's live rows: the desk's holds and its area levels; null before they load */
   guard: GuardConfig | null;
+  /** The Flow tab's stays, waits and week of sessions; null before they load */
+  flow: FlowPayload | null;
   /** The Realtime channel as the adapter reports it */
   connection: Connection;
   /** When the open tickets were last stored, in ms */
@@ -634,6 +639,7 @@ export const createState = (): DeskState => ({
     tenants: null,
     notices: null,
     guard: null,
+    flow: null,
     connection: {
       live: false,
       retries: 0,

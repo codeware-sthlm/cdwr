@@ -48,6 +48,9 @@ export type DeskMarkRow = Tables['desk_marks']['Row'];
 export type NoticeRow = Tables['notices']['Row'];
 export type GuardHoldRow = Tables['guard_holds']['Row'];
 export type GuardAreaRow = Tables['guard_areas']['Row'];
+export type FlowSegmentRow =
+  Database['public']['Views']['flow_segments']['Row'];
+export type FlowWaitRow = Database['public']['Views']['flow_waits']['Row'];
 export type GuardRecordRow = Database['public']['Views']['guard_record']['Row'];
 export type GuardSuggestionRow = Tables['guard_suggestions']['Row'];
 
@@ -210,6 +213,15 @@ export type Payloads = QueuePayloads & {
   guard: GuardConfig;
   /** The platform state per tenant; empty before the NUC's first write */
   tenants: TenantsPayload;
+  /** What the Flow tab reads: the stays and waits of the last 35 days and the sessions of the last 7 */
+  flow: FlowPayload;
+};
+
+/** The Flow tab's reads; every list is empty before the flow views are applied */
+export type FlowPayload = {
+  segments: FlowSegmentRow[];
+  waits: FlowWaitRow[];
+  sessions: SessionRow[];
 };
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -518,6 +530,11 @@ type Failure = { message: string; code?: string; status: number };
 /** PostgREST's "table not in the schema cache", and Postgres's "undefined table" */
 const MISSING_TABLE = ['PGRST205', '42P01'];
 
+/** How far back the Flow tab reads stays and waits, for its week-by-week bars and the four-week median */
+const FLOW_DAYS = 35;
+/** How far back it reads sessions, for the timeline's lanes */
+const FLOW_SESSION_DAYS = 7;
+
 const failure = ({ message, code, status }: Failure): SupabaseError => {
   if (status === 401 || status === 403 || code === 'PGRST301')
     return new SupabaseError('unauthorized', message);
@@ -742,10 +759,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         : settle(result);
     });
 
-  // The table is never pruned, so only the last 24 h are read; paged by id, since heartbeats move last_seen between pages
-  const readSessions = (): Promise<SessionRow[]> =>
+  // The table is never pruned, so only the last `days` are read; paged by id, since heartbeats move last_seen between pages
+  const readSessionsSince = (days: number): Promise<SessionRow[]> =>
     attempt(async () => {
-      const since = new Date(Date.now() - DAY_MS).toISOString();
+      const since = new Date(Date.now() - days * DAY_MS).toISOString();
       const rows = await readAllPages(
         async (from, to) =>
           settle(
@@ -761,6 +778,46 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       return rows.sort(
         (a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen)
       );
+    });
+
+  const readSessions = (): Promise<SessionRow[]> => readSessionsSince(1);
+
+  // The views are applied by hand after merge, so a missing one reads as no rows. A stay or wait
+  // counts while it overlaps the window: it ended inside it or is still open. Paged on a total order
+  const readFlow = (): Promise<FlowPayload> =>
+    attempt(async () => {
+      const since = new Date(Date.now() - FLOW_DAYS * DAY_MS).toISOString();
+      const open = `ended_at.is.null,ended_at.gte.${since}`;
+      const [segments, waits, sessions] = await Promise.all([
+        readAllPages(async (from, to) => {
+          const result = await client
+            .from('flow_segments')
+            .select('*')
+            .or(open)
+            .order('started_at', { ascending: true })
+            .order('ticket', { ascending: true })
+            .order('phase', { ascending: true })
+            .range(from, to);
+          return result.error && MISSING_TABLE.includes(result.error.code ?? '')
+            ? []
+            : settle(result);
+        }, 'flow_segments'),
+        readAllPages(async (from, to) => {
+          const result = await client
+            .from('flow_waits')
+            .select('*')
+            .or(open)
+            .order('started_at', { ascending: true })
+            .order('ticket', { ascending: true })
+            .order('reason', { ascending: true })
+            .range(from, to);
+          return result.error && MISSING_TABLE.includes(result.error.code ?? '')
+            ? []
+            : settle(result);
+        }, 'flow_waits'),
+        readSessionsSince(FLOW_SESSION_DAYS)
+      ]);
+      return { segments, waits, sessions };
     });
 
   // The table is applied by hand after merge, so a missing one reads as no commands; paged by id, like sessions.
@@ -1366,6 +1423,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readGithubEvents,
     readDeployRuns,
     readSessions,
+    readFlow,
     readDeskCommands,
     readSnoozes,
     readReviews,
