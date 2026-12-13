@@ -20,6 +20,8 @@ const collect = vi.hoisted(() => ({
   readFlyNames: vi.fn(),
   readSwitches: vi.fn(),
   readSentry: vi.fn(),
+  readLastingIssues: vi.fn(),
+  writeSentryLasting: vi.fn(),
   readVisitors: vi.fn(),
   readDeploy: vi.fn(),
   readReleases: vi.fn(),
@@ -121,6 +123,8 @@ const deployed = ok({
   at: '2026-11-15T09:00:00Z'
 });
 
+const lasting = { at: '2026-12-13T10:00:00.000Z', issues: {} };
+
 describe('agent platform-record', () => {
   let ui: ReturnType<typeof fakeUi>;
   const fetchMock = vi.fn<typeof fetch>();
@@ -151,6 +155,8 @@ describe('agent platform-record', () => {
       .mockResolvedValue(
         ok({ org: 'cdwr', day: {}, week: {}, open: {}, tops: {}, fresh: {} })
       );
+    collect.readLastingIssues.mockReset().mockResolvedValue(ok(lasting));
+    collect.writeSentryLasting.mockReset();
     collect.readVisitors.mockReset().mockResolvedValue({});
     collect.readDeploy.mockReset().mockResolvedValue(deployed);
     collect.readReleases
@@ -325,6 +331,47 @@ describe('agent platform-record', () => {
       collect.readFly.mockResolvedValue(failed('fly offline'));
       await record(['--yes', '--json'], withHome);
       expect(collect.writePlatformHealth).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lasting Sentry issues', () => {
+    it('writes a successful read to the queue home', async () => {
+      await record(['--yes', '--json'], withHome);
+      expect(collect.writeSentryLasting).toHaveBeenCalledWith(
+        withHome,
+        lasting
+      );
+    });
+
+    it('writes nothing on a dry run', async () => {
+      await record(['--dry-run'], withHome);
+      expect(collect.writeSentryLasting).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when the read failed', async () => {
+      collect.readLastingIssues.mockResolvedValue(
+        failed('Sentry answered 500')
+      );
+      await record(['--yes', '--json'], withHome);
+      expect(collect.writeSentryLasting).not.toHaveBeenCalled();
+      expect(ui.printed.warn).toContain(
+        'sentry-lasting.json not written: Sentry answered 500'
+      );
+    });
+
+    it('does not warn when Sentry is not configured', async () => {
+      collect.readLastingIssues.mockResolvedValue(failed('not configured'));
+      await record(['--yes', '--json'], withHome);
+      expect(collect.writeSentryLasting).not.toHaveBeenCalled();
+      expect(
+        ui.printed.warn.some((w) => w.includes('sentry-lasting.json'))
+      ).toBe(false);
+    });
+
+    it('makes no read without a queue home', async () => {
+      await record(['--yes', '--json'], env);
+      expect(collect.readLastingIssues).not.toHaveBeenCalled();
+      expect(collect.writeSentryLasting).not.toHaveBeenCalled();
     });
   });
 

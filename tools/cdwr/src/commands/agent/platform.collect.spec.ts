@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,11 +14,13 @@ import {
   probeApps,
   readDeploy,
   readFly,
+  readLastingIssues,
   readPlatformHealth,
   readSentry,
   readSweep,
   sendNotice,
-  writePlatformHealth
+  writePlatformHealth,
+  writeSentryLasting
 } from './platform.collect';
 import { SHARED_KEY, emptyHealth, failed, ok } from './platform.logic';
 
@@ -182,6 +185,161 @@ describe('readSentry', () => {
       reason: 'Sentry answered 500'
     });
     expect(read.value.tops['acme']?.ok).toBe(true);
+  });
+});
+
+describe('readLastingIssues', () => {
+  const now = new Date('2026-12-13T10:00:00.000Z');
+  const base =
+    'is:unresolved environment:production level:[error,fatal] lastSeen:-24h';
+  const issue = (shortId: string, count: string | number = 60) => ({
+    shortId,
+    firstSeen: '2026-12-01T00:00:00Z',
+    lastSeen: '2026-12-13T09:00:00Z',
+    count,
+    substatus: null
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the three queries and merges with regressed over escalating over ongoing', async () => {
+    const seen: Array<Record<string, string | null>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        const params = new URL(url).searchParams;
+        const query = params.get('query') ?? '';
+        seen.push({
+          query,
+          limit: params.get('limit'),
+          sort: params.get('sort'),
+          statsPeriod: params.get('statsPeriod')
+        });
+        if (query.endsWith('is:regressed')) {
+          return json([issue('CDWR-1', '75'), issue('CDWR-2')]);
+        }
+        if (query.endsWith('is:escalating')) {
+          return json([issue('CDWR-2'), issue('CDWR-3')]);
+        }
+        return json([issue('CDWR-3'), issue('CDWR-4')]);
+      })
+    );
+
+    const read = await readLastingIssues(env, now);
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(seen.map((s) => s['query']).sort()).toEqual(
+      [
+        `${base} is:regressed`,
+        `${base} is:escalating`,
+        `${base} firstSeen:+24h times_seen:>=50`
+      ].sort()
+    );
+    expect(
+      seen.every(
+        (s) =>
+          s['limit'] === '25' &&
+          s['sort'] === 'date' &&
+          s['statsPeriod'] === '14d'
+      )
+    ).toBe(true);
+    expect(read.value.at).toBe(now.toISOString());
+    expect(
+      Object.fromEntries(
+        Object.entries(read.value.issues).map(([id, i]) => [id, i.reason])
+      )
+    ).toEqual({
+      'CDWR-1': 'regressed',
+      'CDWR-2': 'regressed',
+      'CDWR-3': 'escalating',
+      'CDWR-4': 'ongoing'
+    });
+    expect(read.value.issues['CDWR-1']).toEqual({
+      reason: 'regressed',
+      firstSeen: '2026-12-01T00:00:00Z',
+      lastSeen: '2026-12-13T09:00:00Z',
+      count: 75
+    });
+  });
+
+  it('keeps an issue with no firstSeen or lastSeen, with nulls, instead of failing the read', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        new URL(url).searchParams.get('query')?.endsWith('is:regressed')
+          ? json([
+              { shortId: 'CDWR-1', firstSeen: null, lastSeen: null, count: 60 },
+              { shortId: 'CDWR-2', count: '70' }
+            ])
+          : json([])
+      )
+    );
+    const read = await readLastingIssues(env, now);
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(read.value.issues).toEqual({
+      'CDWR-1': {
+        reason: 'regressed',
+        firstSeen: null,
+        lastSeen: null,
+        count: 60
+      },
+      'CDWR-2': {
+        reason: 'regressed',
+        firstSeen: null,
+        lastSeen: null,
+        count: 70
+      }
+    });
+  });
+
+  it('is not configured without the token and the org', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await readLastingIssues({}, now)).toEqual(failed('not configured'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails as a whole when one read answers 500', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        new URL(url).searchParams.get('query')?.endsWith('is:escalating')
+          ? Promise.resolve(new Response('no', { status: 500 }))
+          : json([issue('CDWR-1')])
+      )
+    );
+    expect(await readLastingIssues(env, now)).toMatchObject({
+      ok: false,
+      reason: 'Sentry answered 500'
+    });
+  });
+});
+
+describe('writeSentryLasting', () => {
+  const value = {
+    at: '2026-12-13T10:00:00.000Z',
+    issues: {
+      'CDWR-1': {
+        reason: 'ongoing' as const,
+        firstSeen: '2026-12-01T00:00:00Z',
+        lastSeen: '2026-12-13T09:00:00Z',
+        count: 60
+      }
+    }
+  };
+
+  it('writes sentry-lasting.json in the queue home', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lasting-'));
+    writeSentryLasting({ AGENT_QUEUE_HOME: dir }, value);
+    expect(
+      JSON.parse(readFileSync(join(dir, 'sentry-lasting.json'), 'utf8'))
+    ).toEqual(value);
+    expect(existsSync(join(dir, 'sentry-lasting.json.partial'))).toBe(false);
+  });
+
+  it('is a no-op without a queue home', () => {
+    expect(() => writeSentryLasting({}, value)).not.toThrow();
   });
 });
 

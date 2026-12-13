@@ -461,6 +461,92 @@ export async function readSentry(
   }
 }
 
+const LastingSchema = z.array(
+  z.object({
+    shortId: z.string(),
+    firstSeen: z.string().nullish(),
+    lastSeen: z.string().nullish(),
+    count: z.union([z.string(), z.number()]).transform(Number)
+  })
+);
+
+export type SentryLasting = {
+  at: string;
+  issues: Record<
+    string,
+    {
+      reason: 'regressed' | 'escalating' | 'ongoing';
+      firstSeen: string | null;
+      lastSeen: string | null;
+      count: number;
+    }
+  >;
+};
+
+const LASTING_FILE = 'sentry-lasting.json';
+
+/** The unresolved production error issues seen in the last 24 hours that regressed, escalate, or began over a day ago with at least 50 events; any failed read fails the whole */
+export async function readLastingIssues(
+  env: NodeJS.ProcessEnv,
+  now: Date
+): Promise<Reading<SentryLasting>> {
+  const [token, org] = SENTRY_ENVS.map((n) => env[n]);
+  if (!token || !org) return failed('not configured');
+  try {
+    const path = `/organizations/${encodeURIComponent(org)}/issues/`;
+    const base =
+      'is:unresolved environment:production level:[error,fatal] lastSeen:-24h';
+    const read = (extra: string) =>
+      sentryGet(
+        token,
+        path,
+        [
+          ['query', `${base}${extra}`],
+          ['limit', '25'],
+          ['sort', 'date'],
+          ['statsPeriod', '14d']
+        ],
+        LastingSchema
+      );
+    const [regressed, escalating, ongoing] = await Promise.all([
+      read(' is:regressed'),
+      read(' is:escalating'),
+      read(' firstSeen:+24h times_seen:>=50')
+    ]);
+    const issues: SentryLasting['issues'] = {};
+    // Later groups win, so the order is the reverse of the precedence
+    for (const [reason, list] of [
+      ['ongoing', ongoing],
+      ['escalating', escalating],
+      ['regressed', regressed]
+    ] as const) {
+      for (const issue of list) {
+        issues[issue.shortId] = {
+          reason,
+          firstSeen: issue.firstSeen ?? null,
+          lastSeen: issue.lastSeen ?? null,
+          count: issue.count
+        };
+      }
+    }
+    return ok({ at: now.toISOString(), issues });
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+/** Keeps the lasting issues for the triage gate; a no-op without a queue home */
+export function writeSentryLasting(
+  env: NodeJS.ProcessEnv,
+  value: SentryLasting
+): void {
+  const home = env['AGENT_QUEUE_HOME'];
+  if (!home) return;
+  const file = join(home, LASTING_FILE);
+  writeFileSync(`${file}.partial`, `${JSON.stringify(value)}\n`);
+  renameSync(`${file}.partial`, file);
+}
+
 // --- umami ---
 
 export const UMAMI_ENVS = [
