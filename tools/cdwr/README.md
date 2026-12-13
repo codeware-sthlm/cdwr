@@ -436,7 +436,7 @@ wake on. A repo webhook (JSON) sends `pull_request`, `pull_request_review`, `pul
 against `GITHUB_WEBHOOK_SECRET`. GitHub sends no timestamp, so a replayed delivery is accepted; it can
 only cause an extra wake, which re-reads Linear and GitHub anyway. The function keeps one row per subject:
 `pr/<n>` when the event names a pull request, else `ref/<branch>`, with the action (`pull_request:merged`,
-`check_suite:success` or another conclusion, `pull_request_review:copilot` for Copilot's review, …) and never
+`check_suite:success` or another conclusion, `merge_queue_suite:<conclusion>` for a merge queue's suite, `pull_request_review:copilot` for Copilot's review, …) and never
 the payload; the desk reads the action as the PR's state. A `ping` is answered without a row, and every other
 event or action with `Ignored`. A completed `fly-deployment.yml` run also becomes a row in `notices` (host `github`, id `github:fly-deployment:<run id>:<attempt>`): `urgent` for a failed production deploy, `action` for any other failure, `info` for a success whose `build` job ran, read from GitHub's jobs API; a cancelled, skipped, neutral, `action_required` or `stale` run gives none, a dispatch on `main` counts as production, and a failed jobs read drops only the `info` row. Commit statuses aren't subscribed: the required checks and Chromatic run
 as Actions jobs, which `check_suite` covers. Both webhooks share `functions/_shared/hmac.ts` with `desk-command` (below), so a
