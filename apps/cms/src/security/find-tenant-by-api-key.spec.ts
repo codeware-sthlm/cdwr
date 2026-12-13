@@ -62,10 +62,8 @@ describe('findTenantByApiKey', () => {
     const payload = payloadWith(find);
     const key = nextKey();
 
-    const now = jest
-      .spyOn(Date, 'now')
-      .mockReturnValueOnce(1_000)
-      .mockReturnValue(2_000);
+    // Both lookups start within the same millisecond
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
 
     const bound = findTenantByApiKey(payload, key, req);
     await expect(findTenantByApiKey(payload, key)).resolves.toBe(tenant);
@@ -75,13 +73,12 @@ describe('findTenantByApiKey', () => {
       expect.objectContaining({ req: undefined })
     );
 
-    settle({ docs: [tenant] });
-    await expect(bound).resolves.toBe(tenant);
+    const stale = { id: 7, slug: 'old-moon' };
+    settle({ docs: [stale] });
+    await expect(bound).resolves.toBe(stale);
 
-    // The older request-bound read doesn't replace the newer entry, which is
-    // still fresh when the older one would have expired
-    now.mockReturnValue(11_500);
-    await findTenantByApiKey(payload, key);
+    // The older request-bound read doesn't replace the newer entry
+    await expect(findTenantByApiKey(payload, key)).resolves.toBe(tenant);
     expect(find).toHaveBeenCalledTimes(2);
     now.mockRestore();
   });

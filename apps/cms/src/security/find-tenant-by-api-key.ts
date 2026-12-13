@@ -16,11 +16,14 @@ const CACHE_TTL_MS = 10_000;
 
 type Entry = {
   at: number;
+  /** Orders lookups that start within the same millisecond */
+  seq: number;
   promise: Promise<Tenant | undefined>;
   settled: boolean;
 };
 
 const cache = new Map<string, Entry>();
+let lookups = 0;
 
 /**
  * Pass `req` when the caller holds a transaction, such as a login hook: a cold
@@ -44,6 +47,7 @@ export const findTenantByApiKey = (
   }
 
   const at = Date.now();
+  const seq = ++lookups;
   const query = payload
     .find({
       collection: 'tenants',
@@ -65,9 +69,10 @@ export const findTenantByApiKey = (
     // query bound to this request's transaction
     return query.then((tenant) => {
       const current = cache.get(apiKey);
-      if (!current || current.at <= at) {
+      if (!current || current.seq < seq) {
         cache.set(apiKey, {
           at,
+          seq,
           promise: Promise.resolve(tenant),
           settled: true
         });
@@ -78,6 +83,7 @@ export const findTenantByApiKey = (
 
   const entry: Entry = {
     at,
+    seq,
     settled: false,
     promise: query.then(
       (tenant) => {
