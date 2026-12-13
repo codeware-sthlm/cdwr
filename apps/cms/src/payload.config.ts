@@ -155,7 +155,11 @@ export default buildConfig({
       // The login screen is where a refused session lands, so it is the one
       // place the warning has to reach even when nothing else renders
       afterLogin: ['@codeware/apps/cms/components/admin/AfterLogin'],
-      beforeLogin: ['@codeware/apps/cms/components/admin/DomainMismatchNotice'],
+      // A showcase's demo login goes beside it, and renders nothing elsewhere
+      beforeLogin: [
+        '@codeware/apps/cms/components/admin/DomainMismatchNotice',
+        '@codeware/apps/cms/components/admin/DemoLoginBanner'
+      ],
       graphics: {
         Icon: '@codeware/apps/cms/components/Icon.client',
         Logo: '@codeware/apps/cms/components/Logo.client'
