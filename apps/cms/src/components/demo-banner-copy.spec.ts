@@ -1,4 +1,43 @@
-import { demoBannerCopy } from './demo-banner-copy';
+import { demoBannerCopy, demoBannerProps } from './demo-banner-copy';
+
+describe('demoBannerProps', () => {
+  const tenant = (fields: {
+    slug: string;
+    showcase?: boolean | null;
+    demoPassword?: string | null;
+  }) => ({ locale: 'sv', tenant: fields });
+
+  it('names the demo login of a showcase', () => {
+    expect(
+      demoBannerProps(
+        tenant({ slug: 'showcase-salon', showcase: true, demoPassword: 'pw' })
+      )
+    ).toEqual({
+      locale: 'sv',
+      email: 'demo@salon.cdwr.io',
+      password: 'pw'
+    });
+  });
+
+  it('shows nothing on the host app or a tenant that is no showcase', () => {
+    expect(demoBannerProps(null)).toBeNull();
+    for (const showcase of [false, null, undefined]) {
+      expect(
+        demoBannerProps(
+          tenant({ slug: 'acme', showcase, demoPassword: 'stray' })
+        )
+      ).toBeNull();
+    }
+  });
+
+  it('names no email for a showcase slug the registry lacks', () => {
+    expect(demoBannerProps(tenant({ slug: 'acme', showcase: true }))).toEqual({
+      locale: 'sv',
+      email: null,
+      password: null
+    });
+  });
+});
 
 describe('demoBannerCopy', () => {
   it('names the login in Swedish on a Swedish site', () => {
@@ -14,6 +53,11 @@ describe('demoBannerCopy', () => {
       after: '.'
     });
     expect(copy.adminLink).toBe('Till admin');
+    expect(copy.copy).toEqual({
+      email: 'Kopiera e-postadressen',
+      password: 'Kopiera lösenordet',
+      copied: 'Kopierat'
+    });
   });
 
   it('is English for any other locale', () => {
@@ -29,6 +73,11 @@ describe('demoBannerCopy', () => {
       after: '.'
     });
     expect(copy.adminLink).toBe('Go to admin');
+    expect(copy.copy).toEqual({
+      email: 'Copy the email',
+      password: 'Copy the password',
+      copied: 'Copied'
+    });
     expect(demoBannerCopy(null, 'demo@cdwr.io', 'secret').adminLink).toBe(
       'Go to admin'
     );
