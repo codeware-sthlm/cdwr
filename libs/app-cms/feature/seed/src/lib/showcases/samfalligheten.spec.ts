@@ -1,3 +1,10 @@
+import {
+  type ThemeRecipe,
+  buildThemeTokens,
+  contrastFailures,
+  unreadableTokens
+} from '@codeware/shared/util/color';
+
 import { samfalligheten } from './samfalligheten';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -199,6 +206,25 @@ describe('the samfälligheten showcase', () => {
     ]) {
       expect(at(slug)).toBeGreaterThan(meeting);
     }
+  });
+
+  it('offers one light theme, its own, instead of the near-black granite', () => {
+    const general = definition.siteSettings?.general;
+    expect(general?.themes ?? []).toEqual([]);
+    expect(general?.customThemes).toEqual([{ lookupSlug: 'samfalligheten' }]);
+    expect(general?.defaultTheme).toBe('samfalligheten');
+    expect(general?.colorScheme).toBe('light');
+    expect(definition.customThemes?.[0]?.recipe).toMatchObject({
+      brandFamily: 'teal'
+    });
+  });
+
+  it('passes the contrast gate in light', () => {
+    const recipe = definition.customThemes?.[0]?.recipe as ThemeRecipe;
+    const { light } = buildThemeTokens(recipe);
+
+    expect(unreadableTokens(light)).toEqual([]);
+    expect(contrastFailures(light)).toEqual([]);
   });
 
   it('holds no password anywhere', () => {
