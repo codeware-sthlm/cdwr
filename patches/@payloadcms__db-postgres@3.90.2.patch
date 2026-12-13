@@ -1,0 +1,20 @@
+diff --git a/dist/connect.js b/dist/connect.js
+index bf4beedd6617e13dbafab75c82f356095ffa4e5f..b2e631411516d2ff510ddbbab16eecc545b479bb 100644
+--- a/dist/connect.js
++++ b/dist/connect.js
+@@ -22,8 +22,15 @@ const connectWithReconnect = async function({ adapter, pool, reconnect = false }
+     if (!result) {
+         return;
+     }
++    let released = false;
+     result.prependListener('error', (err)=>{
+         try {
++            // Patched (cdwr): the held client is dead, so hand its slot back
++            // before taking another, or every reset costs the pool a slot
++            if (!released) {
++                released = true;
++                result.release(err);
++            }
+             if (err.code === 'ECONNRESET') {
+                 void connectWithReconnect({
+                     adapter,
