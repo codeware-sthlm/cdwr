@@ -20,9 +20,12 @@ import { resolveScopedTenant } from '../../../security/resolve-scoped-tenant';
  */
 export const verifyTenantModeAccessHook: CollectionAfterLoginHook<
   User
-> = async ({ req: { headers, payload, t }, user }) => {
-  // If scoped tenant can't be resolved, allow access without checks
-  const tenant = await resolveScopedTenant(payload);
+> = async ({ req, user }) => {
+  const { payload, t } = req;
+
+  // If scoped tenant can't be resolved, allow access without checks. The login
+  // holds a pool client in its transaction, so the lookup runs on that one.
+  const tenant = await resolveScopedTenant(payload, req);
   if (!tenant) {
     return user;
   }

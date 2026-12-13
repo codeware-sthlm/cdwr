@@ -57,7 +57,7 @@ export const applyTenantLocaleHook: CollectionAfterLoginHook<User> = async ({
   const localReq = { ...req, user: { ...user, collection: 'users' as const } };
 
   try {
-    const scopedTenant = await resolveScopedTenant(payload);
+    const scopedTenant = await resolveScopedTenant(payload, localReq);
     const tenantId = scopedTenant?.id ?? resolveHostModeTenantId(req, user);
     if (!tenantId) {
       return user;
