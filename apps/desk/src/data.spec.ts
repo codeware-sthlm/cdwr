@@ -913,10 +913,21 @@ describe('createAdapter', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(ids).toEqual(['COD-8']);
 
-      h.linear.getIssueSummary.mockResolvedValue(
-        summaryOf('COD-1', 'completed', ['sentry'])
-      );
+      h.linear.getIssueSummary.mockResolvedValue({
+        ...summaryOf('COD-1', 'completed', ['sentry']),
+        completedAt: '2026-10-20T00:00:00.000Z'
+      });
       h.fireIssue('uuid-1');
+      await settle();
+      expect(ids.sort()).toEqual(['COD-1', 'COD-8']);
+
+      // Closed before the 180 day window: an edit does not bring it back
+      h.linear.getIssueSummary.mockResolvedValue({
+        ...summaryOf('COD-2', 'canceled', ['sentry']),
+        canceledAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-10-28T11:00:00.000Z'
+      });
+      h.fireIssue('uuid-2');
       await settle();
       expect(ids.sort()).toEqual(['COD-1', 'COD-8']);
 
