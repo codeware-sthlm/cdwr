@@ -66,8 +66,11 @@ const GLOB_MAX = 200;
 const REASON_MAX = 200;
 
 const TICKET = /^COD-[0-9]{1,9}$/;
-/** A review finding's id, `<kind>:<ticket>:<8 hex>`; the lib's own check is not importable in Deno */
-const FINDING = /^[a-z0-9-]+:COD-\d+:[0-9a-f]{8}$/;
+/**
+ * A review finding's id, `<kind>:<ticket>:<8 hex>`, or a flow finding's, `flow-<rule>:flow:<8 hex>`,
+ * which names no ticket; the lib's own check is not importable in Deno
+ */
+const FINDING = /^[a-z0-9-]+:(COD-\d+|flow):[0-9a-f]{8}$/;
 /** An audit gap's id, `<ticket>:<kind>`, as watch.jq's `gap` builds it */
 const GAP = /^COD-[0-9]{1,9}:[a-z0-9-]{1,60}$/;
 const TENANT = /^[a-z0-9][a-z0-9-]{0,62}$/;
