@@ -1,4 +1,4 @@
-import type { SanitizedConfig } from 'payload';
+import type { SanitizedConfig, TypedLocale } from 'payload';
 
 import { buildTenantConfig } from './build-tenant-config';
 import { getCustomThemes } from './collections/get-custom-themes';
@@ -9,6 +9,14 @@ import {
 } from './get-authenticated-payload';
 import type { PayloadRuntime } from './payload-runtime.types';
 
+export type PayloadRuntimeOptions = AuthenticatedPayloadOptions & {
+  /**
+   * The locale the request asks for, such as a site path's prefix. Served
+   * when the tenant supports it, otherwise the site's default is.
+   */
+  locale?: TypedLocale | null;
+};
+
 /**
  * Get the authenticated payload and tenant runtime config.
  *
@@ -17,7 +25,7 @@ import type { PayloadRuntime } from './payload-runtime.types';
  */
 export async function getPayloadRuntime(
   payloadConfig: SanitizedConfig,
-  options: AuthenticatedPayloadOptions = {}
+  { locale, ...options }: PayloadRuntimeOptions = {}
 ): Promise<PayloadRuntime> {
   const payload = await getAuthenticatedPayload(payloadConfig, options);
   const siteSettings = await getGeneralSiteSettings({
@@ -53,7 +61,8 @@ export async function getPayloadRuntime(
   const tenantConfig = buildTenantConfig({
     settings: siteSettings,
     customThemes,
-    tenant: payload.tenant
+    tenant: payload.tenant,
+    locale
   });
 
   return {

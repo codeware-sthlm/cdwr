@@ -27,6 +27,7 @@ export async function getNavigationTree(
     collection: 'navigation',
     depth: 2,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     limit: 1,
     overrideAccess,
     user: payload.authenticatedUser,

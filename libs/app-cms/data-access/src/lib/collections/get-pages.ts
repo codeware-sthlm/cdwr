@@ -50,6 +50,7 @@ export async function getPages(
     depth,
     draft,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     limit,
     sort,
     overrideAccess,

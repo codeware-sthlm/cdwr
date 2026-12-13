@@ -109,4 +109,47 @@ describe('buildTenantConfig', () => {
 
     expect(config.customThemes).toEqual([ocean]);
   });
+
+  describe('locale', () => {
+    const bilingual = (defaultLocale: 'en' | 'sv', locale?: 'en' | 'sv') =>
+      buildTenantConfig({
+        settings: settings({ defaultLocale }),
+        customThemes: [],
+        tenant: { ...tenant, supportedLocales: ['en', 'sv'] },
+        locale
+      });
+
+    it('serves the default without a request', () => {
+      expect(bilingual('en')).toMatchObject({
+        locale: 'en',
+        fallbackLocale: null,
+        defaultLocale: 'en',
+        locales: ['en', 'sv']
+      });
+    });
+
+    it('serves a requested locale, falling back to the site default', () => {
+      expect(bilingual('sv', 'en')).toMatchObject({
+        locale: 'en',
+        fallbackLocale: 'sv',
+        defaultLocale: 'sv',
+        locales: ['sv', 'en']
+      });
+    });
+
+    it('serves the default for a locale the tenant does not support', () => {
+      const config = buildTenantConfig({
+        settings: settings(),
+        customThemes: [],
+        tenant: { ...tenant, supportedLocales: ['en'] },
+        locale: 'sv'
+      });
+
+      expect(config).toMatchObject({
+        locale: 'en',
+        fallbackLocale: null,
+        locales: ['en']
+      });
+    });
+  });
 });

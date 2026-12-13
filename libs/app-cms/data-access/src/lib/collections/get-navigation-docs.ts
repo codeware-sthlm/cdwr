@@ -38,6 +38,7 @@ export async function getNavigationDocs(
     collection: 'navigation',
     depth,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     limit: 1,
     overrideAccess,
     user: payload.authenticatedUser,

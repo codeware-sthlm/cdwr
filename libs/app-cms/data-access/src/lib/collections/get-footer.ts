@@ -34,6 +34,7 @@ export async function getFooter(
     depth: 2,
     limit: 1,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     overrideAccess,
     user: payload.authenticatedUser,
     disableErrors: true

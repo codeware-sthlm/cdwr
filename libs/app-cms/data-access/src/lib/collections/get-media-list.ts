@@ -32,6 +32,7 @@ export async function getMediaList(
     where,
     depth,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     limit,
     sort,
     overrideAccess,

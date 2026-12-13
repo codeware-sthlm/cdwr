@@ -33,6 +33,7 @@ export async function getForm(
     id,
     depth,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     overrideAccess: payload.authenticatedUser === null,
     user: payload.authenticatedUser,
     disableErrors: true

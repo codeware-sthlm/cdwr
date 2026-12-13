@@ -51,6 +51,7 @@ export async function getPage(
     depth,
     draft,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     limit: 1,
     overrideAccess,
     user: payload.authenticatedUser,

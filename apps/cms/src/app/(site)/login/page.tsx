@@ -39,9 +39,11 @@ type Props = {
  */
 export default async function MemberLoginPage({ searchParams }: Props) {
   const { error, from, step } = await searchParams;
-  const { payload, tenantConfig } = await payloadRuntime();
-
-  const locale = tenantConfig?.locale ?? 'en';
+  const { payload } = await payloadRuntime();
+  // The language comes from the visitor's runtime, the one that reads the
+  // page's language prefix; the layout has built it already
+  const locale =
+    (await payloadRuntime({ asVisitor: true })).tenantConfig?.locale ?? 'en';
   const returnTo = resolveReturnPath(
     Array.isArray(from) ? (from[0] ?? '/') : (from ?? '/')
   );

@@ -192,8 +192,17 @@ export type TenantRuntimeConfig = {
   brandLabel: string | null;
   /** How the site icon is coloured in the header and footer */
   iconStyle: NonNullable<SiteSettingsGeneral['iconStyle']>;
+  /** The locale this request is served in */
   locale: TypedLocale;
+  /** Where an untranslated field falls back to; `null` serves the default */
   fallbackLocale: TypedFallbackLocale;
+  /** The site's default locale, the one served without a path prefix */
+  defaultLocale: TypedLocale;
+  /**
+   * Every locale the site serves, the default first. A single entry means the
+   * site shows no language selector.
+   */
+  locales: Array<TypedLocale>;
   landingPage: TypeWithID & {
     collection: Extract<CollectionSlug, 'pages'>;
   };

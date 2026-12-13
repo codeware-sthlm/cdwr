@@ -3,7 +3,10 @@ export {
   type AuthenticatedPayloadOptions,
   getAuthenticatedPayload
 } from './lib/get-authenticated-payload';
-export { getPayloadRuntime } from './lib/get-payload-runtime';
+export {
+  type PayloadRuntimeOptions,
+  getPayloadRuntime
+} from './lib/get-payload-runtime';
 export {
   hasMembersContent,
   tenantHasMembersContent

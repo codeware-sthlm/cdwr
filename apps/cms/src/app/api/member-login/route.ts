@@ -12,9 +12,9 @@ import configPromise from '../../../payload.config';
 import { payloadRuntime } from '../../../security/payload-runtime';
 import {
   MEMBER_LOGIN_CODE_STEP,
-  MEMBER_LOGIN_PATH,
   type MemberLoginError,
   isSameOriginPost,
+  memberLoginPathFor,
   usersAuthConfig
 } from '../../../utils/member-login';
 
@@ -35,7 +35,9 @@ const redirectTo = (path: string) =>
 
 /** Back to the form, saying only that it did not work */
 const backToLogin = (from: string, error: MemberLoginError) =>
-  redirectTo(`${MEMBER_LOGIN_PATH}?${new URLSearchParams({ from, error })}`);
+  redirectTo(
+    `${memberLoginPathFor(from)}?${new URLSearchParams({ from, error })}`
+  );
 
 /**
  * Sign a visitor in to this site.
@@ -94,7 +96,7 @@ export async function POST(request: NextRequest) {
   // code is entered, so the code step comes before the page they asked for
   const response = redirectTo(
     session.secondFactor === 'code'
-      ? `${MEMBER_LOGIN_PATH}?${new URLSearchParams({ from, step: MEMBER_LOGIN_CODE_STEP })}`
+      ? `${memberLoginPathFor(from)}?${new URLSearchParams({ from, step: MEMBER_LOGIN_CODE_STEP })}`
       : from
   );
 

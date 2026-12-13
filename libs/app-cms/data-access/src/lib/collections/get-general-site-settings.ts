@@ -65,6 +65,7 @@ export async function getGeneralSiteSettings(
     depth: 0,
     limit: 1,
     locale: locale ?? tenantConfig?.locale,
+    fallbackLocale: tenantConfig?.fallbackLocale ?? undefined,
     overrideAccess,
     user: payload.authenticatedUser,
     disableErrors: true
