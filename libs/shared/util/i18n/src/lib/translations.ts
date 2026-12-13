@@ -196,6 +196,7 @@ export type TranslationKey =
   | 'social.clickToCopy'
   | 'social.copied'
   | 'social.copyFailed'
+  | 'locale.select'
   | 'theme.select'
   | 'tours.addToCalendar'
   | 'tours.backToTours'
@@ -556,6 +557,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'social.clickToCopy': 'Click to copy',
     'social.copied': 'Copied',
     'social.copyFailed': 'Failed to copy to clipboard',
+    'locale.select': 'Select language',
     'theme.select': 'Select theme',
     'tours.addToCalendar': 'Add to calendar',
     'tours.backToTours': 'Go back to tours',
@@ -956,6 +958,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'social.clickToCopy': 'Klicka för att kopiera',
     'social.copied': 'Kopierad',
     'social.copyFailed': 'Kopiering misslyckades',
+    'locale.select': 'Välj språk',
     'theme.select': 'Välj tema',
     'tours.addToCalendar': 'Lägg till i kalendern',
     'tours.backToTours': 'Tillbaka till resor',

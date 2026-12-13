@@ -27,9 +27,10 @@ function MobileLink({
   close: () => void;
   link: NavigationChildLink & Partial<Pick<NavigationLink, 'appearance'>>;
 }) {
-  const { getCurrentPath, navigate } = usePayload();
-  const { appearance, label, url } = link;
-  const isActive = isActivePath(getCurrentPath(), url);
+  const { getCurrentPath, localizePath, navigate } = usePayload();
+  const { appearance, label } = link;
+  const url = localizePath(link.url);
+  const isActive = isActivePath(getCurrentPath(), link.url);
 
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     // A modified click opens elsewhere, so the menu stays put

@@ -16,19 +16,20 @@ import { TenantIcon } from '../utils/TenantIcon';
 import { MemberSession, type MemberSessionData } from './MemberSession';
 
 function NavLink({
-  href,
+  url,
   newTab,
   children
 }: {
-  href: string;
+  url: string;
   newTab: boolean;
   children: React.ReactNode;
 }) {
-  const { getCurrentPath, navigate } = usePayload();
+  const { getCurrentPath, localizePath, navigate } = usePayload();
+  const href = localizePath(url);
 
   // The same rule the header navigation uses, so a page the visitor is already
   // on reads the same whichever navigation they look at
-  const isActive = isActivePath(getCurrentPath(), href);
+  const isActive = isActivePath(getCurrentPath(), url);
 
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (!handleAsRoute(e)) return;
@@ -66,7 +67,7 @@ function LinkRow({ links }: { links: FooterData['links'] }) {
   return (
     <div className="text-core-nav-link flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm font-medium">
       {links.map(({ key, label, newTab, url }) => (
-        <NavLink key={key} href={url} newTab={newTab}>
+        <NavLink key={key} url={url} newTab={newTab}>
           {label}
         </NavLink>
       ))}
@@ -89,13 +90,13 @@ function LegalLinks({
   return (
     <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
       {links.map(({ key, label, newTab, url }) => (
-        <NavLink key={key} href={url} newTab={newTab}>
+        <NavLink key={key} url={url} newTab={newTab}>
           {label}
         </NavLink>
       ))}
       {licence &&
         (licence.url ? (
-          <NavLink href={licence.url} newTab={licence.newTab}>
+          <NavLink url={licence.url} newTab={licence.newTab}>
             {licence.label}
           </NavLink>
         ) : (
@@ -309,7 +310,9 @@ function ExpandedFooter({
   footer: FooterData;
   session?: MemberSessionData;
 }) {
-  const { iconConfig, iconStyle, locale, navigate } = usePayload();
+  const { iconConfig, iconStyle, locale, localizePath, navigate } =
+    usePayload();
+  const homeHref = localizePath('/');
   const {
     appName,
     backToTop,
@@ -335,10 +338,10 @@ function ExpandedFooter({
               <div className="flex flex-col items-center gap-4 text-center md:items-start md:text-left">
                 {/* The name labels the link */}
                 <a
-                  href="/"
+                  href={homeHref}
                   onClick={(e) => {
                     if (!handleAsRoute(e)) return;
-                    navigate('/');
+                    navigate(homeHref);
                   }}
                   className="flex items-center gap-3"
                 >
@@ -387,7 +390,7 @@ function ExpandedFooter({
                         <ul className="flex flex-col gap-3">
                           {groupLinks.map((link) => (
                             <li key={link.key}>
-                              <NavLink href={link.url} newTab={link.newTab}>
+                              <NavLink url={link.url} newTab={link.newTab}>
                                 {link.label}
                               </NavLink>
                             </li>
@@ -406,7 +409,7 @@ function ExpandedFooter({
                   >
                     {links.map(({ key, label, newTab, url }) => (
                       <div key={key} className="mb-3 break-inside-avoid">
-                        <NavLink href={url} newTab={newTab}>
+                        <NavLink url={url} newTab={newTab}>
                           {label}
                         </NavLink>
                       </div>

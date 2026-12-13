@@ -27,7 +27,7 @@ type Props = PostsBlockProps & {
  * The block is configured via the Payload `posts` block fields (title, description, limit).
  */
 export function PostsBlock({ title, description, posts }: Props) {
-  const { locale, navigate } = usePayload();
+  const { locale, localizePath, navigate } = usePayload();
 
   if (!posts.length) {
     return null;
@@ -60,10 +60,10 @@ export function PostsBlock({ title, description, posts }: Props) {
                 </time>
               </div>
               <a
-                href={`/posts/${post.slug}`}
+                href={localizePath(`/posts/${post.slug}`)}
                 onClick={(e) => {
                   if (!handleAsRoute(e)) return;
-                  navigate(`/posts/${post.slug}`);
+                  navigate(localizePath(`/posts/${post.slug}`));
                 }}
                 className="group relative outline-none md:col-span-3"
               >

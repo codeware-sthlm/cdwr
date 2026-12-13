@@ -9,6 +9,12 @@ import type {
   FormSubmitResponse,
   TourSignupResponse
 } from '@codeware/shared/ui/cms-renderer';
+import {
+  LOCALE_NAMES,
+  type SupportedLocale,
+  localizePath as localizeSitePath,
+  splitLocalePath
+} from '@codeware/shared/util/i18n';
 import type {
   FormSubmission,
   SiteSettingsGeneral
@@ -16,6 +22,7 @@ import type {
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { useTheme } from 'next-themes';
+import { useCallback, useMemo } from 'react';
 
 type ProvidersProps = {
   children: React.ReactNode;
@@ -23,6 +30,12 @@ type ProvidersProps = {
   colorScheme: SiteSettingsGeneral['colorScheme'];
   /** How the header and its controls are drawn */
   chrome: PayloadValue['chrome'];
+  /** The locale this page is served in */
+  locale: SupportedLocale;
+  /** The locale served without a path prefix */
+  defaultLocale: SupportedLocale;
+  /** Every locale the site is served in, the default first */
+  locales: SupportedLocale[];
   /** Content Security Policy nonce for the pre-paint theme script */
   nonce: string | undefined;
 } & Pick<
@@ -32,7 +45,6 @@ type ProvidersProps = {
   | 'humanCheckSiteKey'
   | 'iconConfig'
   | 'iconStyle'
-  | 'locale'
   | 'signupPolicy'
   | 'theme'
   | 'themes'
@@ -48,10 +60,12 @@ export function Providers({
   brandLabel,
   chrome,
   colorScheme,
+  defaultLocale,
   humanCheckSiteKey,
   iconConfig,
   iconStyle,
   locale,
+  locales,
   nonce,
   signupPolicy,
   theme,
@@ -79,10 +93,12 @@ export function Providers({
         brandLabel={brandLabel}
         chrome={chrome}
         colorScheme={colorScheme}
+        defaultLocale={defaultLocale}
         humanCheckSiteKey={humanCheckSiteKey}
         iconConfig={iconConfig}
         iconStyle={iconStyle}
         locale={locale}
+        locales={locales}
         signupPolicy={signupPolicy}
         theme={theme}
         themes={themes}
@@ -99,10 +115,12 @@ function PayloadProviderInner({
   brandLabel,
   chrome,
   colorScheme: colorSchemePolicy,
+  defaultLocale,
   humanCheckSiteKey,
   iconConfig,
   iconStyle,
   locale,
+  locales,
   signupPolicy,
   theme,
   themes
@@ -116,17 +134,41 @@ function PayloadProviderInner({
     setTheme: setColorScheme
   } = useTheme();
 
+  const localizePath = useCallback(
+    (path: string) => localizeSitePath(path, locale, defaultLocale),
+    [locale, defaultLocale]
+  );
+
+  // The page's path without its language. Taken apart rather than trusted:
+  // whether Next reports the address or the proxy's rewrite of it, the
+  // result is the same, so links and the active item agree either way
+  const bare = splitLocalePath(pathname).path;
+
+  // The same page in every language, query string kept
+  const query = searchParams.toString();
+  const languages = useMemo(() => {
+    return locales.map((code) => ({
+      code,
+      label: LOCALE_NAMES[code],
+      href: `${localizeSitePath(bare, code, defaultLocale)}${query ? `?${query}` : ''}`,
+      current: code === locale
+    }));
+  }, [bare, query, locales, locale, defaultLocale]);
+
   return (
     <PayloadProvider
       value={{
         appInfo,
         brandLabel,
-        getCurrentPath: () => pathname,
+        // Compared with the navigation's unprefixed urls
+        getCurrentPath: () => bare,
         getSearchParam: (name) => searchParams.get(name),
         humanCheckSiteKey,
         iconConfig,
         iconStyle,
+        languages,
         locale,
+        localizePath,
         navigate: (path, newTab) => {
           if (newTab || path.startsWith('http')) {
             window.open(path, '_blank');

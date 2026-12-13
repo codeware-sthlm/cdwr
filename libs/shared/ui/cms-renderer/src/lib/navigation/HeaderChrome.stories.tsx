@@ -13,6 +13,7 @@ import {
 } from '../providers/PayloadProvider';
 import { type Chrome, segmentLimit } from '../theme/chrome';
 import { ColorSchemeSwitch } from '../theme/ColorSchemeSwitch';
+import { LocaleSelect } from '../theme/LocaleSelect';
 import { ThemeSelect } from '../theme/ThemeSelect';
 import { siteIconStyle } from '../utils/site-icon-style';
 import { TenantIcon } from '../utils/TenantIcon';
@@ -91,6 +92,7 @@ function Header({ label }: { label?: string }) {
       />
       <MobileNavigation navigationTree={navigationTree} className="md:hidden" />
       <div className="flex items-center gap-2">
+        <LocaleSelect />
         <ThemeSelect />
         <ColorSchemeSwitch />
       </div>
@@ -161,6 +163,27 @@ export const BothExpressions: StoryObj = {
       />
     </div>
   )
+};
+
+/** A site offered in two languages gets the switcher beside the theme controls. */
+export const WithLanguages: StoryObj = {
+  render: () => {
+    const value = usePayload();
+
+    return (
+      <PayloadProvider
+        value={{
+          ...value,
+          languages: [
+            { code: 'en', label: 'English', href: '/', current: true },
+            { code: 'sv', label: 'Svenska', href: '/sv', current: false }
+          ]
+        }}
+      >
+        <Header />
+      </PayloadProvider>
+    );
+  }
 };
 
 /** The site icon in each style, as the header draws it. */

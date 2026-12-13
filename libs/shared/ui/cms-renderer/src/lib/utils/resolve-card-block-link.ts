@@ -22,10 +22,12 @@ type ResolvedLink =
  * returning a shape suited for `usePayload`.
  *
  * @param link - The card block link field to resolve.
+ * @param localizePath - Puts an internal path in the visitor's language.
  * @returns Link details or `null` if the link cannot be resolved.
  */
 export const resolveCardBlockLink = (
-  link?: CardBlockLink
+  link?: CardBlockLink,
+  localizePath: (path: string) => string = (path) => path
 ): ResolvedLink | null => {
   if (!link) {
     return null;
@@ -44,7 +46,8 @@ export const resolveCardBlockLink = (
     return null;
   }
 
-  const { path: url, newTab } = resolved;
+  const { path, newTab } = resolved;
+  const url = localizePath(path);
 
   if (navTrigger !== 'card' && !label) return null;
 
