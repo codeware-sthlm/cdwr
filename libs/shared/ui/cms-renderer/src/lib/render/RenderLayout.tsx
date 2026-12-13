@@ -177,16 +177,19 @@ export function RenderLayout({
                       }}
                       className={cn(
                         'pointer-events-auto',
-                        brandLabel && 'flex min-w-0 items-center gap-2'
+                        brandLabel && 'flex min-w-0 items-center gap-2',
+                        // The icon alone is smaller than the box; the link
+                        // fills it so the tap target stays 40 px
+                        !brandLabel && 'flex size-10 items-center'
                       )}
                       // A visible label names the link
                       aria-label={brandLabel ? undefined : 'Home'}
                     >
                       <span className={siteIconStyle({ style: iconStyle })}>
                         {iconConfig ? (
-                          <TenantIcon config={iconConfig} size={40} />
+                          <TenantIcon config={iconConfig} size={32} />
                         ) : (
-                          <House size={40} />
+                          <House size={32} />
                         )}
                       </span>
                       {brandLabel && (
