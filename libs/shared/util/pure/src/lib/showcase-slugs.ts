@@ -40,7 +40,7 @@ export type ShowcaseListing = {
 /** Every showcase's public facts. A slug without an entry fails to compile */
 export const SHOWCASE_LISTING = {
   'showcase-tours': {
-    name: 'Ripa & Paddel',
+    name: 'Spår & Skär',
     domain: 'tours.cdwr.io',
     purpose: 'A small travel company with tours, signups and a waiting list',
     brand: { icon: 'GlobeEuropeAfricaIcon', color: 'sky-500' }
@@ -52,7 +52,7 @@ export const SHOWCASE_LISTING = {
     brand: { icon: 'ScissorsIcon', color: 'rose-500' }
   },
   'showcase-blog': {
-    name: 'The Long Way',
+    name: 'Slow Miles',
     domain: 'blog.cdwr.io',
     purpose: 'A writer with posts and categories',
     brand: { icon: 'PencilSquareIcon', color: 'amber-500' }

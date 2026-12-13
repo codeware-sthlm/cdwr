@@ -7,7 +7,7 @@ const gear = [{ lookupSlug: 'gear' }];
 const notes = [{ lookupSlug: 'notes' }];
 
 /**
- * The twelve posts of The Long Way, newest first, dated back across the last
+ * The twelve posts of Slow Miles, newest first, dated back across the last
  * year relative to `now`.
  *
  * The walks are fictional. So is the walker, who writes in the first person.

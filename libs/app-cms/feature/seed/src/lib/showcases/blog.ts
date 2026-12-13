@@ -34,7 +34,7 @@ import {
  * that moment, so a site reset in the night still spans the past year.
  */
 
-const APP_NAME = 'The Long Way';
+const APP_NAME = 'Slow Miles';
 // A mailbox someone reads: the walker is fictional, the visitors are not
 const EMAIL = 'showcase@cdwr.io';
 
@@ -107,14 +107,14 @@ export const blog = (now: Date = new Date()): SiteDefinition => ({
       name: 'Home',
       slug: 'home',
       meta: {
-        title: 'The Long Way: a blog about long walks',
+        title: 'Slow Miles: a blog about long walks',
         description:
           'Routes, gear and quiet notes from a year of walking slowly, written down so you can follow.'
       },
       layout: [
         {
           blockType: 'hero',
-          heading: 'The Long Way',
+          heading: 'Slow Miles',
           lede: 'A year of long walks, written down. Routes you can follow, gear worth carrying and notes from the trail.'
         },
         {
@@ -128,9 +128,9 @@ export const blog = (now: Date = new Date()): SiteDefinition => ({
       name: 'About',
       slug: 'about',
       meta: {
-        title: 'About The Long Way',
+        title: 'About Slow Miles',
         description:
-          'Who writes The Long Way, why the walks are slow and what to expect from the posts.'
+          'Who writes Slow Miles, why the walks are slow and what to expect from the posts.'
       },
       layout: [
         {
@@ -145,7 +145,7 @@ export const blog = (now: Date = new Date()): SiteDefinition => ({
               size: 'two-thirds',
               richText: {
                 markdown:
-                  'The Long Way began as a promise to myself: walk somewhere every week for a year, and write down what I saw. The year is up, and the habit has stayed.\n\nI walk slowly, mostly in forests and along old roads, and I sleep in a tent or a shelter hut when the walk is longer than a day. I am not an expert and I do not chase records. I am someone who found out that the best thinking happens on foot.\n\n## What you will find here\n\n- **Routes**: walks I have done, with enough detail to follow them\n- **Gear**: what I carry, and what I have stopped carrying\n- **Notes**: shorter pieces about the walking itself\n\nThe walker and the walks on this site are made up, for the purpose of showing a reading site on the platform.'
+                  'Slow Miles began as a promise to myself: walk somewhere every week for a year, and write down what I saw. The year is up, and the habit has stayed.\n\nI walk slowly, mostly in forests and along old roads, and I sleep in a tent or a shelter hut when the walk is longer than a day. I am not an expert and I do not chase records. I am someone who found out that the best thinking happens on foot.\n\n## What you will find here\n\n- **Routes**: walks I have done, with enough detail to follow them\n- **Gear**: what I carry, and what I have stopped carrying\n- **Notes**: shorter pieces about the walking itself\n\nThe walker and the walks on this site are made up, for the purpose of showing a reading site on the platform.'
               }
             }
           ]
@@ -158,7 +158,7 @@ export const blog = (now: Date = new Date()): SiteDefinition => ({
       meta: {
         title: 'Contact',
         description:
-          'Write to The Long Way with a question about a route or a walk of your own.'
+          'Write to Slow Miles with a question about a route or a walk of your own.'
       },
       layout: [
         {
@@ -178,7 +178,7 @@ export const blog = (now: Date = new Date()): SiteDefinition => ({
       meta: {
         title: 'Privacy',
         description:
-          'What The Long Way collects when you write to it, and which services help run the site.'
+          'What Slow Miles collects when you write to it, and which services help run the site.'
       },
       layout: [
         {
@@ -212,7 +212,7 @@ export const blog = (now: Date = new Date()): SiteDefinition => ({
       linkSource: 'navigation',
       tagline: 'Slow walks, written down.',
       showCopyright: true,
-      copyright: '© {year} The Long Way',
+      copyright: '© {year} Slow Miles',
       showVersion: false
     },
     forms: { retentionDays: 365 },

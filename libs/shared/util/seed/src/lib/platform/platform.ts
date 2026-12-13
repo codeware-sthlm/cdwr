@@ -151,7 +151,7 @@ export const platform = {
       supportedLocales: ['sv']
     },
     {
-      name: 'Ripa & Paddel',
+      name: 'Spår & Skär',
       // A showcase tenant: stated here by hand because this lib cannot import
       // the cms showcase registry, whose `showcase-tours` entry fills its site
       slug: 'showcase-tours',
@@ -175,7 +175,7 @@ export const platform = {
       supportedLocales: ['en']
     },
     {
-      name: 'The Long Way',
+      name: 'Slow Miles',
       // A showcase tenant, stated by hand like `showcase-tours`
       slug: 'showcase-blog',
       apiKey: 'd2f6083b-94a1-4e7c-a35b-8e0c1f7d6b29',
