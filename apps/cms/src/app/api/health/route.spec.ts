@@ -68,6 +68,7 @@ describe('GET /api/health', () => {
           poolTotal: 4,
           poolIdle: 0,
           poolWaiting: 7,
+          poolHolders: [],
           uptimeSeconds: BOOT_QUIET_S + 60
         }
       })
@@ -124,6 +125,7 @@ describe('GET /api/health', () => {
           poolTotal: undefined,
           poolIdle: undefined,
           poolWaiting: undefined,
+          poolHolders: [],
           uptimeSeconds: BOOT_QUIET_S + 60
         }
       })
