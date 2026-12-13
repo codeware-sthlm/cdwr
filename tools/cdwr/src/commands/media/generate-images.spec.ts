@@ -108,7 +108,7 @@ describe('media generate-images', () => {
       '--set',
       'salon',
       '--shots',
-      'salon-home-hero-workshop'
+      'salon-home-hero-studio'
     ]);
     expect(exit).toBe(0);
     expect(out.match(/Generate salon-/g)).toHaveLength(1);
