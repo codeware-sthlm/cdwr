@@ -104,6 +104,56 @@ describe('poolHolders', () => {
     });
   });
 
+  it('names the oldest query not answered, not one queued behind it', () => {
+    const { checkOut } = setup();
+    const client = checkOut(jest.fn(() => new Promise(() => undefined)));
+
+    void client.query('select pg_sleep(60)');
+    jest.advanceTimersByTime(5_000);
+    void client.query('select 2');
+
+    expect(poolHolders()[0]).toMatchObject({
+      query: 'select pg_sleep(60)',
+      queryMs: 5_000,
+      running: true
+    });
+  });
+
+  it('counts a transaction boundary only once it succeeded', async () => {
+    const { checkOut } = setup();
+    const client = checkOut(
+      jest
+        .fn()
+        .mockRejectedValueOnce(new Error('no'))
+        .mockResolvedValueOnce({ rows: [] })
+        .mockImplementationOnce(() => new Promise(() => undefined))
+    );
+
+    await expect(client.query('begin')).rejects.toThrow('no');
+    expect(poolHolders()[0]?.inTransaction).toBe(false);
+
+    await client.query('begin');
+    void client.query('commit');
+    expect(poolHolders()[0]).toMatchObject({
+      query: 'commit',
+      running: true,
+      inTransaction: true
+    });
+  });
+
+  it('redacts string literals', async () => {
+    const { checkOut } = setup();
+    const client = checkOut();
+
+    await client.query(
+      "select * from users where email = 'a@b.se' and note = 'it''s' and key = 'cut"
+    );
+
+    expect(poolHolders()[0]?.query).toBe(
+      "select * from users where email = '?' and note = '?' and key = '?'"
+    );
+  });
+
   it('settles a failed query, and the caller still sees the failure', async () => {
     const { checkOut } = setup();
     const client = checkOut(
