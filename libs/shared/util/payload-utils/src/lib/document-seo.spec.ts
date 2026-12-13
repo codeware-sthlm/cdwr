@@ -86,6 +86,38 @@ describe('documentSeo', () => {
   });
 });
 
+describe('documentSeo alternates', () => {
+  it('names the page in each language, against the origin', () => {
+    expect(
+      documentSeo(
+        { name: 'Om' },
+        {
+          path: '/sv/om',
+          origin: 'https://moon.example',
+          alternates: [
+            { hreflang: 'en', path: '/om' },
+            { hreflang: 'sv', path: '/sv/om' },
+            { hreflang: 'x-default', path: '/om' }
+          ]
+        }
+      )
+    ).toMatchObject({
+      canonical: 'https://moon.example/sv/om',
+      languages: {
+        en: 'https://moon.example/om',
+        sv: 'https://moon.example/sv/om',
+        'x-default': 'https://moon.example/om'
+      }
+    });
+  });
+
+  it('names none for a site in one language', () => {
+    expect(documentSeo({ name: 'Om' }, { path: '/om' }).languages).toBe(
+      undefined
+    );
+  });
+});
+
 describe('docMeta', () => {
   const meta = { title: 'SEO', description: 'Beskrivning' };
 

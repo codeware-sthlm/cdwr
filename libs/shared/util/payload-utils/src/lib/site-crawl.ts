@@ -1,3 +1,4 @@
+import type { SiteAlternate } from './document-seo';
 import { sitePath } from './site-path';
 
 /** Most documents of a kind a sitemap lists; the protocol allows 50 000 URLs */
@@ -9,6 +10,8 @@ export type SitemapEntry = {
   url: string;
   /** When the document last changed, as the cms states it */
   lastModified?: string | null;
+  /** The same document in each language the site serves, by `hreflang` */
+  languages?: Record<string, string>;
 };
 
 /** What a sitemap reads of a document: its address and its last change */
@@ -28,19 +31,24 @@ type CrawledDoc = {
  * @param landingId - The tenant's landing page, which answers at `/`
  * @param origin - The address the site calls its own, so the list names one
  *   host whichever one the crawler came in on
+ * @param alternates - A site in more than one language: a document's address
+ *   in each of them. Each address is then listed, with the others as its
+ *   alternates
  */
 export function sitemapEntries({
   pages,
   posts,
   tours,
   landingId,
-  origin
+  origin,
+  alternates
 }: {
   pages: ReadonlyArray<CrawledDoc>;
   posts: ReadonlyArray<CrawledDoc>;
   tours: ReadonlyArray<CrawledDoc>;
   landingId?: number | string | null;
   origin: string;
+  alternates?: (path: string) => ReadonlyArray<SiteAlternate>;
 }): Array<SitemapEntry> {
   const paths = [
     ...pages.map((doc) => ({ path: sitePath('pages', doc, landingId), doc })),
@@ -54,9 +62,24 @@ export function sitemapEntries({
       return [];
     }
     seen.add(path);
-    return [
-      { url: new URL(path, origin).toString(), lastModified: doc.updatedAt }
-    ];
+
+    const absolute = (to: string) => new URL(to, origin).toString();
+    const languages = alternates?.(path) ?? [];
+    if (!languages.length) {
+      return [{ url: absolute(path), lastModified: doc.updatedAt }];
+    }
+
+    const all = Object.fromEntries(
+      languages.map(({ hreflang, path }) => [hreflang, absolute(path)])
+    );
+    // `x-default` names one of the others, so it is no address of its own
+    return languages
+      .filter(({ hreflang }) => hreflang !== 'x-default')
+      .map(({ path }) => ({
+        url: absolute(path),
+        lastModified: doc.updatedAt,
+        languages: all
+      }));
   });
 }
 

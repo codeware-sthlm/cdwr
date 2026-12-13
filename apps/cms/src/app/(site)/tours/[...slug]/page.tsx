@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 
 import { payloadRuntime } from '../../../../security/payload-runtime';
 import { documentMetadata } from '../../../../utils/page-metadata';
+import { localeAlternates } from '../../../../utils/site-locale';
 
 import { TourPreview } from './tour-preview.client';
 
@@ -25,8 +26,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? documentMetadata(docMeta({ collection: 'tours', doc: tour }), {
         siteName: runtime.tenantConfig?.appName,
         origin: runtime.payload.config.serverURL,
-        path: sitePath('tours', tour),
-        locale: runtime.tenantConfig?.locale
+        locale: runtime.tenantConfig?.locale,
+        ...localeAlternates(sitePath('tours', tour), runtime.tenantConfig)
       })
     : {};
 }
