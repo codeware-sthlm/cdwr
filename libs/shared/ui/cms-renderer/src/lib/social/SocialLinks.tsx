@@ -13,6 +13,7 @@ import {
 } from '@codeware/shared/ui/shadcn/components/tooltip';
 import { t } from '@codeware/shared/util/i18n';
 import { cn } from '@codeware/shared/util/ui';
+import { type VariantProps, cva } from 'class-variance-authority';
 import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -32,10 +33,38 @@ export type SocialLink = {
   id?: string | null;
 };
 
+/**
+ * `regular` stands on its own in a block. `compact` sits among the footer's
+ * small text, where a body-sized label reads as broken
+ */
+const socialLinksList = cva('flex', {
+  variants: {
+    direction: { horizontal: 'flex-wrap', vertical: 'flex-col' },
+    size: {
+      regular: '',
+      compact: 'text-muted-foreground gap-x-6 gap-y-1 text-sm'
+    }
+  },
+  compoundVariants: [
+    { direction: 'horizontal', size: 'regular', className: 'gap-6' },
+    { direction: 'vertical', size: 'regular', className: 'gap-4' }
+  ],
+  defaultVariants: { direction: 'horizontal', size: 'regular' }
+});
+
+const socialLinkButton = cva(
+  'group-hover:text-core-link flex items-center border-0 bg-transparent p-0 text-left transition-all duration-300 group-hover:cursor-pointer',
+  {
+    variants: { size: { regular: 'gap-4', compact: 'gap-2' } },
+    defaultVariants: { size: 'regular' }
+  }
+);
+
 type SocialLinksProps = {
   className?: string;
   direction?: ('horizontal' | 'vertical') | null;
   links: Array<SocialLink>;
+  size?: NonNullable<VariantProps<typeof socialLinksList>['size']>;
 };
 
 /**
@@ -58,7 +87,8 @@ const linkKey = (item: SocialLink): string =>
 export const SocialLinks: React.FC<SocialLinksProps> = ({
   className,
   direction,
-  links
+  links,
+  size
 }) => {
   const { navigate, locale } = usePayload();
 
@@ -139,8 +169,7 @@ export const SocialLinks: React.FC<SocialLinksProps> = ({
   return (
     <div
       className={cn(
-        'flex',
-        direction === 'vertical' ? 'flex-col gap-4' : 'flex-wrap gap-6',
+        socialLinksList({ direction: direction ?? undefined, size }),
         className
       )}
     >
@@ -164,8 +193,7 @@ export const SocialLinks: React.FC<SocialLinksProps> = ({
                       item.withLabel ? undefined : getTooltipContent(item)
                     }
                     className={cn(
-                      'flex items-center gap-4 border-0 bg-transparent p-0 text-left',
-                      'group-hover:text-core-link transition-all duration-300 group-hover:cursor-pointer',
+                      socialLinkButton({ size }),
                       isCopied && 'cursor-default'
                     )}
                     onClick={() => handleClick(item)}

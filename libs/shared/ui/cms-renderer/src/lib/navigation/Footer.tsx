@@ -217,7 +217,7 @@ function CompactFooter({
                 </p>
               )}
               <LinkRow links={links} />
-              <SocialLinks links={contact} />
+              <SocialLinks links={contact} size="compact" />
               {session && <MemberSession session={session} />}
               <SecondaryLine
                 backToTop={backToTop}
@@ -268,7 +268,7 @@ function StandardFooter({
               {(links.length > 0 || contact.length > 0) && (
                 <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
                   <LinkRow links={links} />
-                  <SocialLinks links={contact} />
+                  <SocialLinks links={contact} size="compact" />
                 </div>
               )}
               {/* Separates navigation from metadata, as in the expanded variant.
@@ -359,7 +359,7 @@ function ExpandedFooter({
                     {tagline}
                   </p>
                 )}
-                <SocialLinks links={contact} />
+                <SocialLinks links={contact} size="compact" />
                 {session && <MemberSession session={session} />}
               </div>
 
