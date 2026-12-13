@@ -23,7 +23,7 @@ import {
 } from '../../tenants/fixtures';
 import { type TenantsView, tenantsView } from '../../tenants/status';
 import type { PlatformCommandState } from '../commands';
-import type { SentryRow } from '../model';
+import type { SentryClosed, SentryRow } from '../model';
 import { deployRun } from '../view/fixtures';
 import type { Motion } from '../view/overview';
 import { sitePane } from '../view/sites';
@@ -73,7 +73,8 @@ const mount = (
   tickets: SentryRow[] = [],
   acme = tenant('acme', {
     changed_at: { status: minutesAgo(30), problems: {} }
-  })
+  }),
+  closed: SentryClosed[] = []
 ) => {
   const view = tenantsView(payload([acme, shared()]), NOW);
   const send = vi
@@ -82,7 +83,7 @@ const mount = (
   const platform: PlatformApi = { can: true, host, commands, send };
   const on = { onClose: vi.fn(), onPress: vi.fn(), onDeploys: vi.fn() };
   const draw = (v: TenantsView) => {
-    const pane = sitePane(v, key, motions, runs, tickets, NOW);
+    const pane = sitePane(v, key, motions, runs, tickets, NOW, closed);
     if (!pane) throw new Error('no pane');
     return <SitePane pane={pane} now={NOW} platform={platform} {...on} />;
   };
@@ -213,6 +214,29 @@ describe('SitePane', () => {
       expect(within(why).queryByRole('link')).toBeNull();
       expect(why.textContent).toContain('On it: Nobody yet');
     });
+
+    it.each(['Done', 'Canceled'] as const)(
+      'reads a %s ticket as the issue coming back, linked to it',
+      (outcome) => {
+        const closed: SentryClosed = {
+          id: 'COD-7',
+          title: ticket.title,
+          url: 'https://linear.app/cdwr/issue/COD-7',
+          shortId: 'CMS-4F',
+          outcome
+        };
+        const { container } = mount('acme', [], new Map(), 'nuc', [], spike, [
+          closed
+        ]);
+        const why = section(container) as HTMLElement;
+        const link = within(why).getByRole('link');
+        expect(link.getAttribute('href')).toBe(closed.url);
+        expect(link.textContent).toBe('COD-7');
+        expect(container.querySelector('[data-why-who]')?.textContent).toBe(
+          `Came back after COD-7 (${outcome})`
+        );
+      }
+    );
 
     it('is absent on a site that is not degraded', () => {
       const { container } = mount();

@@ -261,7 +261,7 @@ export const sitesWidget = (
   const up = live.length - down.length;
   const owned = v.problems.filter((p) => OWNER[p.kind] === 'sites');
   const degraded = [...v.tenants, ...(v.shared ? [v.shared] : [])].filter(
-    (entry) => degradedWhy(entry, owned, motions, [])
+    (entry) => degradedWhy(entry, owned, motions, [], [])
   );
   const facts: Fact[] = [
     { label: 'up', value: String(up) },

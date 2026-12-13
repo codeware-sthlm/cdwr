@@ -1,5 +1,5 @@
 import { type Adapter, type DataFailure } from '../data';
-import { IDEA_LABEL, type OpenStatusType } from '../linear';
+import { IDEA_LABEL, type OpenStatusType, SENTRY_LABEL } from '../linear';
 
 import { RETRACT, STATES } from './constants';
 import { agentState, ideaVerdict, isSentry, openIssues } from './model';
@@ -422,6 +422,17 @@ export const createLoader = ({
         if (RETRACT.includes(ev.error.code)) state.data.ideas = null;
         render();
       }
+    });
+    adapter.watchTool(SERVER, 'list_issues', { label: SENTRY_LABEL }, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.closedSentry = ev.result.payload.issues;
+        state.errors.delete('list:sentry');
+      } else {
+        state.errors.set('list:sentry', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.closedSentry = null;
+      }
+      render();
     });
     adapter.watchTool(SERVER, 'list_issues', { state: 'completed' }, (ev) => {
       if (stopped) return;

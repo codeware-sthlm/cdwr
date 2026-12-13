@@ -429,6 +429,8 @@ export type DeskData = {
   buckets: Map<OpenStatusType, Issue[]>;
   /** Agent tickets completed in the last 30 days */
   closed: Issue[] | null;
+  /** `sentry` tickets Done or Canceled in the last 180 days, archived ones too */
+  closedSentry: Issue[] | null;
   /** agent-idea tickets updated in the last 60 days, every state */
   ideas: Issue[] | null;
   runs: RunsPayload | null;
@@ -615,6 +617,7 @@ export const createState = (): DeskState => ({
   data: {
     buckets: new Map(),
     closed: null,
+    closedSentry: null,
     ideas: null,
     runs: null,
     usage: null,

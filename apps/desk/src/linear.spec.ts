@@ -98,6 +98,50 @@ describe('request', () => {
     });
   });
 
+  it('listClosedSentry filters on the label, Done or Canceled and a 180 day window, archived included', async () => {
+    const { linear, sent } = setup(json(page([])));
+    await linear.listClosedSentry();
+    expect(sent[0].body.variables).toEqual({
+      filter: {
+        team: { name: { eq: 'Codeware' } },
+        labels: { name: { eq: 'sentry' } },
+        state: { type: { in: ['completed', 'canceled'] } },
+        updatedAt: { gt: '2026-05-01T12:00:00.000Z' }
+      },
+      first: 100,
+      after: null,
+      includeArchived: true
+    });
+  });
+
+  it('listClosedSentry keeps the state and when the ticket closed', async () => {
+    const { linear } = setup(
+      json(
+        page([
+          node({
+            identifier: 'COD-7',
+            state: { name: 'Canceled', type: 'canceled' },
+            canceledAt: '2026-12-01T09:00:00.000Z'
+          })
+        ])
+      )
+    );
+    const [issue] = await linear.listClosedSentry();
+    expect(issue).toMatchObject({
+      id: 'COD-7',
+      status: 'Canceled',
+      statusType: 'canceled',
+      canceledAt: '2026-12-01T09:00:00.000Z',
+      completedAt: null
+    });
+  });
+
+  it('only listClosedSentry asks for archived issues', async () => {
+    const { linear, sent } = setup(json(page([])));
+    await linear.listClosed();
+    expect(sent[0].body.variables).not.toHaveProperty('includeArchived');
+  });
+
   it('getIssue and listComments pass the identifier', async () => {
     const detail = {
       data: {

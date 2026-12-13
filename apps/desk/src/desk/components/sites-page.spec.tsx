@@ -20,7 +20,7 @@ import {
   topIssue
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
-import type { SentryRow } from '../model';
+import type { SentryClosed, SentryRow } from '../model';
 import { type DeskState, type SitesTab, createState } from '../state';
 import { deployRun } from '../view/fixtures';
 import type { Motion } from '../view/overview';
@@ -83,7 +83,8 @@ const mount = (
   s: DeskState,
   motions: Motion[] = [],
   pane = false,
-  tickets: SentryRow[] = []
+  tickets: SentryRow[] = [],
+  closed: SentryClosed[] = []
 ) => {
   const on = {
     onTab: vi.fn(),
@@ -98,6 +99,7 @@ const mount = (
       now={NOW}
       motions={motions}
       sentry={tickets}
+      sentryClosed={closed}
       {...on}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
     />
@@ -348,6 +350,52 @@ describe('SitesPage problems and Sentry tickets', () => {
     );
     expect(onPress).toHaveBeenCalledWith({ kind: 'url', url: issue.url });
     expect(container.querySelector('[data-triage]')).toBeNull();
+  });
+
+  it('reads a closed ticket as the issue coming back and keeps Triage', () => {
+    const { container, onPress, onTriage } = mount(
+      withTarget(fresh()),
+      [],
+      false,
+      [],
+      [
+        {
+          id: 'COD-7',
+          title: 'CMS-12 TypeError',
+          url: 'https://linear.app/cdwr/issue/COD-7',
+          shortId: 'CMS-12',
+          outcome: 'Canceled'
+        }
+      ]
+    );
+    const link = container.querySelector<HTMLElement>('[data-ticket="COD-7"]');
+    expect(link?.parentElement?.textContent).toBe(
+      'Came back afterCOD-7(Canceled)'
+    );
+    fireEvent.click(link as HTMLElement);
+    expect(onPress).toHaveBeenCalledWith({
+      kind: 'url',
+      url: 'https://linear.app/cdwr/issue/COD-7'
+    });
+    fireEvent.click(
+      container.querySelector<HTMLElement>(
+        '[data-triage="CMS-12"]'
+      ) as HTMLElement
+    );
+    expect(onTriage).toHaveBeenCalledWith('CMS-12');
+  });
+
+  it('says so when the closed Sentry tickets could not be read', () => {
+    const s = fresh();
+    expect(
+      mount(s).container.querySelector('[data-closed-sentry-unread]')
+    ).toBeNull();
+    cleanup();
+    s.errors.set('list:sentry', { code: 'network', message: 'down' });
+    expect(
+      mount(s).container.querySelector('[data-closed-sentry-unread]')
+        ?.textContent
+    ).toContain("closed Sentry tickets couldn't load");
   });
 
   it('offers Triage without a ticket when the desk has a control target', () => {

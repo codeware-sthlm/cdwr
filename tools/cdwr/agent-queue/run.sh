@@ -486,11 +486,12 @@ desk_platform_act() {
 # triage_request_check <shortId>: whether a desk `triage` may queue this Sentry issue as a retry. Prints
 # ok, or why not: an issue with a verdict is triaged, a `retry`, or a `tried` the gate will still run, is
 # queued already. One that gave up, one resolved in Sentry when it was read (Håkan may have reopened
-# it), or a `tried` stuck on its last attempt, may be asked again. Above
-# apply_commands, which runs before the rest of the file is read.
+# it), a `tried` stuck on its last attempt, or one with a final verdict that sentry-lasting.json reads as
+# regressed and last seen after that verdict, which is not a re-triage (`back`; same freshness rule as triage_gate), may be asked again.
+# Above apply_commands, which runs before the rest of the file is read.
 triage_request_check() {
   setopt local_options no_err_exit
-  local id="$1" file="$HOME_DIR/sentry-triage.json" verdict
+  local id="$1" file="$HOME_DIR/sentry-triage.json" lasting="$HOME_DIR/sentry-lasting.json" verdict
   [[ "$id" =~ '^[A-Z][A-Z0-9-]*$' ]] || { print "bad short id"; return 0; }
   [[ -s "$file" ]] || { print ok; return 0; }
   verdict="$(jq -er --arg id "$id" 'if type == "object" then (.[$id] | if type == "object" then
@@ -499,7 +500,18 @@ triage_request_check() {
   case "$verdict" in
     ""|gave-up|stuck|resolved) print ok ;;
     retry|tried) print "already queued" ;;
-    *) print -r -- "already triaged: ${verdict[1,40]}" ;;
+    *)
+      # A missing or unparsable lasting file leaves the refusal as it was
+      if [[ "$verdict" == (bug|transient|noise) && -s "$lasting" ]] &&
+        jq -e --arg id "$id" --slurpfile done "$file" '
+          def ago($s): now - $s | strftime("%Y-%m-%dT%H:%M:%SZ")[0:19];
+          select((.at | type) == "string" and .at[0:19] >= ago(7200) and (.issues | type) == "object")
+          | .issues[$id] | select(type == "object" and .reason == "regressed" and $done[0][$id].back != true
+              and (.lastSeen | type) == "string" and .lastSeen[0:19] > (($done[0][$id].at // "")[0:19]))' "$lasting" >/dev/null 2>&1; then
+        print ok
+      else
+        print -r -- "already triaged: ${verdict[1,40]}"
+      fi ;;
   esac
 }
 

@@ -29,6 +29,7 @@ import {
   prActivity,
   prOf,
   runsToday,
+  sentryClosedTickets,
   sentryTriage,
   shipped,
   ticketsByPr,
@@ -132,6 +133,45 @@ const withState = (build: (s: DeskState) => void): DeskState => {
   build(s);
   return s;
 };
+
+describe('sentryClosedTickets', () => {
+  const closed = (id: string, title: string, over: Partial<Issue> = {}) =>
+    issue(id, {
+      title,
+      labels: ['sentry'],
+      statusType: 'completed',
+      ...over
+    });
+
+  it('is empty without the list', () => {
+    expect(sentryClosedTickets(null)).toEqual([]);
+  });
+
+  it('names Done and Canceled tickets, newest closed first', () => {
+    const list = sentryClosedTickets([
+      closed('COD-1', 'CMS-2Z: a', { completedAt: '2026-11-01T08:00:00' }),
+      closed('COD-2', 'CMS-2Z: a', {
+        statusType: 'canceled',
+        canceledAt: '2026-12-01T08:00:00'
+      }),
+      closed('COD-3', 'CMS-2Z: a', { completedAt: '2026-11-15T08:00:00' })
+    ]);
+    expect(list.map((t) => [t.id, t.outcome, t.shortId])).toEqual([
+      ['COD-2', 'Canceled', 'CMS-2Z'],
+      ['COD-3', 'Done', 'CMS-2Z'],
+      ['COD-1', 'Done', 'CMS-2Z']
+    ]);
+  });
+
+  it('drops a ticket without the label or a short id in its title', () => {
+    expect(
+      sentryClosedTickets([
+        closed('COD-1', 'CMS-2Z: a', { labels: [] }),
+        closed('COD-2', 'Not a sentry title')
+      ])
+    ).toEqual([]);
+  });
+});
 
 describe('sentryTriage', () => {
   const sentry = (

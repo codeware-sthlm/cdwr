@@ -247,6 +247,8 @@ export type Model = {
   all: Issue[];
   /** The open `sentry` tickets; they never count toward what waits on you or the limit */
   sentry: SentryRow[];
+  /** The Done or Canceled `sentry` tickets, newest closed first; the Sentry section does not list them */
+  sentryClosed: SentryClosed[];
   runs: RunsPayload | null;
   v: QueueView | null;
   get: (id: string) => TicketRef;
@@ -434,6 +436,48 @@ export const openIssues = (data: DeskData): Issue[] => {
   return [...seen.values()].sort(byQueue);
 };
 
+/** The Sentry short id a ticket title starts with, e.g. `CMS-2Z`; null when it does not start with one */
+const sentryShortIdOf = (title: string): string | null =>
+  /^([A-Z0-9]+(?:-[A-Z0-9]+)+):\s/.exec(title)?.[1] ?? null;
+
+/** A closed `sentry` ticket: how a Sentry issue that came back finds the ticket that was closed on it */
+export type SentryClosed = {
+  id: string;
+  title: string;
+  url: string;
+  shortId: string;
+  /** How it closed */
+  outcome: 'Done' | 'Canceled';
+};
+
+/** The Done or Canceled `sentry` tickets that name a Sentry issue, newest closed first (`completedAt ?? canceledAt`) */
+export const sentryClosedTickets = (
+  closed: readonly Issue[] | null
+): SentryClosed[] =>
+  (closed ?? [])
+    .filter(isSentry)
+    .flatMap((i) => {
+      const shortId = sentryShortIdOf(i.title);
+      const at = i.completedAt ?? i.canceledAt ?? i.updatedAt;
+      return shortId &&
+        (i.statusType === 'completed' || i.statusType === 'canceled')
+        ? [
+            {
+              ticket: {
+                id: i.id,
+                title: i.title,
+                url: i.url,
+                shortId,
+                outcome: i.statusType === 'completed' ? 'Done' : 'Canceled'
+              } satisfies SentryClosed,
+              at
+            }
+          ]
+        : [];
+    })
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .map((x) => x.ticket);
+
 /** An open `sentry` ticket as the Sentry section lists it; it waits on nothing the queue counts */
 export type SentryRow = {
   id: string;
@@ -489,7 +533,7 @@ export const sentryTriage = (
           id: i.id,
           title: i.title,
           url: i.url,
-          shortId: /^([A-Z0-9]+(?:-[A-Z0-9]+)+):\s/.exec(i.title)?.[1] ?? null,
+          shortId: sentryShortIdOf(i.title),
           verdict,
           release: detail?.sentry?.release ?? null,
           tenant: detail?.sentry?.tenant ?? null,
@@ -1529,6 +1573,7 @@ export const model = (
     sentry: sentryTriage(all, details, (id) =>
       state.errors.has('detail:' + id)
     ),
+    sentryClosed: sentryClosedTickets(data.closedSentry),
     runs,
     v,
     get,

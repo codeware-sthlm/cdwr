@@ -12,8 +12,10 @@
 # attempt). A retry needs no alert key. It runs alone: one heavy issue can't burn the attempts of the
 # others. After those, oldest first, come the lasting issues of sentry-lasting.json (the platform step's,
 # ignored once 2 hours old): one sentry-triage.json doesn't name, a regressed or escalating one whose
-# final verdict is over 8 days old (Sentry keeps the substatus 7) or reads `resolved` and was seen after
-# it, and an ongoing one whose final verdict is over 30 days old. A `gave-up` never comes back on its own.
+# final verdict is over 8 days old (Sentry keeps the substatus 7), a regressed one seen after its final
+# verdict, unless that verdict is itself a re-triage (`back`: only the 8 days apply then), an escalating
+# one that reads `resolved` and was seen after it, and an ongoing one whose final verdict is over 30
+# days old. A `gave-up` never comes back on its own.
 triage_gate() {
   setopt local_options no_err_exit
   local alerts="$HOME_DIR/platform-alerts.json" triaged="$HOME_DIR/sentry-triage.json" lasting="$HOME_DIR/sentry-lasting.json" out ids count ran age
@@ -45,7 +47,7 @@ triage_gate() {
         | ($done[$id]) as $e
         | select($e == null or (($e | type) == "object" and ($e | final)
             and ((($e.at // "")[0:19]) < (if .value.reason == "ongoing" then ago(30 * 86400) else ago(8 * 86400) end)
-              or (.value.reason != "ongoing" and $e.verdict == "resolved"
+              or (((.value.reason == "regressed" and $e.back != true) or (.value.reason != "ongoing" and $e.verdict == "resolved"))
                 and ((.value.lastSeen // "")[0:19]) > (($e.at // "")[0:19])))))
         | {id: $id, at: (.value.firstSeen // ""), retry: false}]) as $last
     | (($fresh + $again | sort_by(.at)) + ($last | sort_by(.at))) as $due
@@ -179,14 +181,16 @@ triage_run() {
   note "triage: $ids → $log"
   # Stamped before the launch, the hour and each issue with one more attempt (a legacy `tried` with no
   # count already made one), so a crash can't loop on one. A lasting issue back after a final verdict
-  # starts its attempts again and keeps that entry as `prev`, with its ticket
+  # starts its attempts again and keeps that entry as `prev`, with its ticket, and is marked `back` so
+  # the gate waits the 8 days before taking it again
   date +%s > "$HOME_DIR/triage-ran-at"
   triage_save --arg ids "$ids" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     'reduce ($ids | split(",")[]) as $id (.; ((.[$id].verdict // "") | IN("bug", "transient", "noise", "resolved")) as $final
        | .[$id] = ({at: $at, verdict: "tried",
          attempts: ((if $final then 0 else .[$id].attempts // (if .[$id].verdict == "tried" then 1 else 0 end) end) + 1)}
          + (if .[$id].desk == true then {desk: true} else {} end)
-         + (if $final then {prev: (.[$id] | del(.prev))} elif .[$id].prev != null then {prev: .[$id].prev} else {} end)))' ||
+         + (if $final then {prev: (.[$id] | del(.prev)), back: true} elif .[$id].back == true then {back: true} else {} end)
+         + (if $final then {} elif .[$id].prev != null then {prev: .[$id].prev} else {} end)))' ||
     { note "warn: triage: sentry-triage.json not written, not starting"; record warn "" "triage: sentry-triage.json not written"; return 0; }
 
   # The session has no Sentry tool and no credentials: the scheduler reads the issues. One that could

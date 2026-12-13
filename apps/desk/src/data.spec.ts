@@ -63,6 +63,9 @@ const setup = () => {
     ),
     listIdeas: vi.fn(() => Promise.resolve([issue('COD-5', 'backlog')])),
     listClosed: vi.fn(() => Promise.resolve([issue('COD-6', 'completed')])),
+    listClosedSentry: vi.fn(() =>
+      Promise.resolve([issue('COD-8', 'canceled')])
+    ),
     getIssue: vi.fn((id: string) =>
       Promise.resolve({
         description: id,
@@ -264,6 +267,12 @@ describe('createAdapter', () => {
       { state: 'completed' },
       keep('closed')
     );
+    adapter.watchTool(
+      'Linear',
+      'list_issues',
+      { label: 'sentry' },
+      keep('closedSentry')
+    );
     for (const tool of ['runs', 'usage', 'activity'] as const) {
       adapter.watchTool('Supabase', tool, {}, keep(tool));
     }
@@ -271,6 +280,11 @@ describe('createAdapter', () => {
 
     expect(linear.listIdeas).toHaveBeenCalledTimes(1);
     expect(linear.listClosed).toHaveBeenCalledTimes(1);
+    expect(linear.listClosedSentry).toHaveBeenCalledTimes(1);
+    expect(seen.closedSentry).toMatchObject({
+      type: 'data',
+      result: { payload: { issues: [{ id: 'COD-8' }] } }
+    });
     expect(supabase.read).toHaveBeenCalledTimes(1);
     expect(seen.ideas).toMatchObject({
       type: 'data',
@@ -884,6 +898,54 @@ describe('createAdapter', () => {
       expect(state.ideas).toEqual(['COD-5']);
       expect(state.closed).toEqual(['COD-6']);
       expect(lists.started.sort()).toEqual(['COD-1', 'COD-4']);
+    });
+
+    it('keeps a closed sentry ticket by label and state', async () => {
+      const h = setup();
+      await watchAll(h);
+      let ids: string[] = [];
+      h.adapter.watchTool('Linear', 'list_issues', { label: 'sentry' }, (e) => {
+        if (e.type === 'data')
+          ids = (e.result.payload as { issues: Issue[] }).issues.map(
+            (i) => i.id
+          );
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids).toEqual(['COD-8']);
+
+      h.linear.getIssueSummary.mockResolvedValue(
+        summaryOf('COD-1', 'completed', ['sentry'])
+      );
+      h.fireIssue('uuid-1');
+      await settle();
+      expect(ids.sort()).toEqual(['COD-1', 'COD-8']);
+
+      h.linear.getIssueSummary.mockResolvedValue(
+        summaryOf('COD-1', 'started', ['sentry'])
+      );
+      h.fireIssue('uuid-1');
+      await settle();
+      expect(ids).toEqual(['COD-8']);
+    });
+
+    it('keeps an archived closed sentry ticket whose summary is null', async () => {
+      const h = setup();
+      await watchAll(h);
+      let ids: string[] = [];
+      h.adapter.watchTool('Linear', 'list_issues', { label: 'sentry' }, (e) => {
+        if (e.type === 'data')
+          ids = (e.result.payload as { issues: Issue[] }).issues.map(
+            (i) => i.id
+          );
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      h.linear.getIssueSummary.mockResolvedValue(null);
+      h.fireIssue('uuid-8', 'COD-8');
+      await settle();
+      expect(ids).toEqual(['COD-8']);
+      h.fireIssue('uuid-8', 'COD-8', 'issue:remove');
+      await settle();
+      expect(ids).toEqual([]);
     });
 
     it('drops a removed issue everywhere, matching on the row identifier', async () => {

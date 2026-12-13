@@ -20,7 +20,7 @@ import {
   isBehind
 } from '../../tenants/status';
 import { NONE, ageText, dayTime } from '../format';
-import type { SentryRow } from '../model';
+import type { SentryClosed, SentryRow } from '../model';
 import type { SitesTab } from '../state';
 
 import type { Motion } from './overview';
@@ -37,14 +37,41 @@ const sentryShortId = (p: Problem, row: TenantRow): string | null =>
       ? (row.sentry?.top?.shortId ?? null)
       : null;
 
-/** The open `sentry` ticket for the Sentry issue a problem is about */
+/** Who holds the Sentry issue: its open `sentry` ticket, the closed one it came back after, or nobody */
+export type TicketWho =
+  | { kind: 'ticket'; id: string; title: string; url: string }
+  | {
+      kind: 'came-back';
+      id: string;
+      title: string;
+      url: string;
+      outcome: SentryClosed['outcome'];
+    }
+  | { kind: 'nobody' };
+
+/** The open `sentry` ticket for the Sentry issue a problem is about, else the newest closed one: the issue came back */
 const sentryTicketFor = (
   p: Problem,
   row: TenantRow,
-  sentry: readonly SentryRow[]
-): SentryRow | undefined => {
+  sentry: readonly SentryRow[],
+  sentryClosed: readonly SentryClosed[]
+): TicketWho => {
   const shortId = sentryShortId(p, row);
-  return shortId ? sentry.find((s) => s.shortId === shortId) : undefined;
+  const open = shortId ? sentry.find((s) => s.shortId === shortId) : undefined;
+  if (open)
+    return { kind: 'ticket', id: open.id, title: open.title, url: open.url };
+  const closed = shortId
+    ? sentryClosed.find((s) => s.shortId === shortId)
+    : undefined;
+  return closed
+    ? {
+        kind: 'came-back',
+        id: closed.id,
+        title: closed.title,
+        url: closed.url,
+        outcome: closed.outcome
+      }
+    : { kind: 'nobody' };
 };
 
 /** The link a problem offers: the top Sentry issue, or the deploy run; null when there is none or it is not https */
@@ -156,10 +183,8 @@ export type DegradedWhy = {
   count: number;
   /** When the worst problem was first seen, else when the row's status changed, in ms; null on a row that keeps neither */
   since: number | null;
-  /** The open `sentry` ticket for the Sentry issue it is about, when there is one */
-  who:
-    | { kind: 'ticket'; id: string; title: string; url: string }
-    | { kind: 'nobody' };
+  /** The `sentry` ticket for the Sentry issue it is about: open, or the closed one the issue came back after; nobody when there is none */
+  who: TicketWho;
   /** What to do first: its first action */
   next: string | null;
 };
@@ -169,7 +194,8 @@ export const degradedWhy = (
   entry: TenantEntry,
   problems: readonly Problem[],
   motions: readonly Motion[],
-  sentry: readonly SentryRow[]
+  sentry: readonly SentryRow[],
+  sentryClosed: readonly SentryClosed[]
 ): DegradedWhy | null => {
   const { row } = entry;
   if (stateOf(entry, motionsOn(row, motions).length > 0) !== 'degraded')
@@ -180,16 +206,14 @@ export const degradedWhy = (
     mine.find((p) => p.severity === 'warn' && !isFinding(p)) ??
     mine.find((p) => p.severity === 'warn');
   if (!worst) return null;
-  const ticket = sentryTicketFor(worst, row, sentry);
+  const who = sentryTicketFor(worst, row, sentry, sentryClosed);
   return {
     kind: worst.kind,
     why: worst.title,
     evidence: worst.evidence[0] ?? null,
     count: mine.length,
     since: row.changedAt?.problems[worst.key] ?? row.changedAt?.status ?? null,
-    who: ticket
-      ? { kind: 'ticket', id: ticket.id, title: ticket.title, url: ticket.url }
-      : { kind: 'nobody' },
+    who,
     next: worst.actions[0] ?? null
   };
 };
@@ -276,7 +300,8 @@ const deployTo = (motions: readonly Motion[]): string | null =>
 export const siteRows = (
   view: TenantsView,
   motions: readonly Motion[],
-  sentry: readonly SentryRow[]
+  sentry: readonly SentryRow[],
+  sentryClosed: readonly SentryClosed[]
 ): SiteRow[] => {
   const v = ready(view);
   if (!v) return [];
@@ -301,7 +326,7 @@ export const siteRows = (
       gate: gateOf(row.apps),
       health: healthOf(row),
       mail: row.mail,
-      why: degradedWhy(entry, v.problems, motions, sentry)
+      why: degradedWhy(entry, v.problems, motions, sentry, sentryClosed)
     };
   });
 };
@@ -322,8 +347,12 @@ export type ProblemRow = {
   since: number | null;
   /** The Sentry issue or deploy run it is about */
   link: { href: string; text: string } | null;
-  /** The open `sentry` ticket for the Sentry issue it is about */
-  ticket: { id: string; url: string } | null;
+  /** The `sentry` ticket for the Sentry issue it is about; `closed` is how it closed when the issue came back after it, else null */
+  ticket: {
+    id: string;
+    url: string;
+    closed: SentryClosed['outcome'] | null;
+  } | null;
   /** The deploy or restart in flight on the row, for a down, deploy or cert problem; null for any other kind */
   motion: Motion | null;
   /** The Sentry short id to triage by hand: the issue it is about when no ticket holds it; else null */
@@ -349,7 +378,8 @@ const problemMotion = (
 export const problemRows = (
   view: TenantsView,
   motions: readonly Motion[],
-  sentry: readonly SentryRow[]
+  sentry: readonly SentryRow[],
+  sentryClosed: readonly SentryClosed[]
 ): ProblemRow[] => {
   const v = ready(view);
   if (!v) return [];
@@ -358,7 +388,9 @@ export const problemRows = (
     .filter((p) => !isFinding(p))
     .map((p) => {
       const row = entries.find((e) => e.row.key === p.row)?.row;
-      const found = row ? sentryTicketFor(p, row, sentry) : undefined;
+      const who: TicketWho = row
+        ? sentryTicketFor(p, row, sentry, sentryClosed)
+        : { kind: 'nobody' };
       return {
         key: p.key,
         row: p.row,
@@ -370,9 +402,16 @@ export const problemRows = (
         actions: p.actions,
         since: row?.changedAt?.problems[p.key] ?? null,
         link: problemLink(p, row),
-        ticket: found ? { id: found.id, url: found.url } : null,
+        ticket:
+          who.kind === 'nobody'
+            ? null
+            : {
+                id: who.id,
+                url: who.url,
+                closed: who.kind === 'came-back' ? who.outcome : null
+              },
         motion: row ? problemMotion(p, row, motions) : null,
-        triage: found || !row ? null : sentryShortId(p, row)
+        triage: who.kind === 'ticket' || !row ? null : sentryShortId(p, row)
       };
     });
 };
@@ -692,7 +731,8 @@ export const sitePane = (
   motions: readonly Motion[],
   deployRuns: readonly DeployRunRow[] | null,
   sentry: readonly SentryRow[],
-  now: Date
+  now: Date,
+  sentryClosed: readonly SentryClosed[]
 ): SitePane | null => {
   const v = ready(view);
   const entry = v ? entriesOf(v).find((e) => e.row.key === key) : undefined;
@@ -747,6 +787,6 @@ export const sitePane = (
     apps: row.apps.map((a) => paneApp(a, moves(row, a, mine))),
     facts: factsOf(row, v.problems, now),
     earlier: earlier.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
-    why: degradedWhy(entry, v.problems, motions, sentry)
+    why: degradedWhy(entry, v.problems, motions, sentry, sentryClosed)
   };
 };
