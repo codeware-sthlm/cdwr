@@ -97,6 +97,7 @@ import { adoptTenantDomains } from './utils/adopt-tenant-domains';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
 import { installPoolHolders } from './utils/pool-holders';
+import { installStaleClientGuard } from './utils/stale-clients';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -458,8 +459,10 @@ export default buildConfig({
     payload.logger.info(`Using ${payload.db.name} database adapter`);
 
     // Before anything checks a client out, so the health check can name
-    // every holder of a full pool
+    // every holder of a full pool, and no checkout gets a client that slept
+    // through a machine suspend
     installPoolHolders(payload.db.pool);
+    installStaleClientGuard(payload.db.pool);
 
     if (env.APP_MODE.type === 'host') {
       payload.logger.info('Running in host mode');
