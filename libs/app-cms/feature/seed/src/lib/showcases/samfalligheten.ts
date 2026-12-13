@@ -124,6 +124,27 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
   name: 'showcase:samfalligheten',
   description: `${ASSOCIATION}: anslag och kontakt, och ett medlemsområde med protokoll och stadgar`,
 
+  customThemes: [
+    {
+      name: APP_NAME,
+      slug: 'samfalligheten',
+      // Teal on warm stone, as its cdwr.io card: calm and light, where the
+      // starter's granite put near-black on every button and band
+      recipe: {
+        baseFamily: 'stone',
+        brandFamily: 'teal',
+        surface: 'flat',
+        radius: '0.5rem',
+        linkShade: { light: '700', dark: '400' },
+        primarySource: 'brand',
+        linkSource: 'brand',
+        chartSource: 'brand',
+        fontBody: 'inter',
+        fontHeading: 'inter'
+      }
+    }
+  ],
+
   categories: [
     { name: 'Anslag', slug: 'anslag' },
     { name: 'Protokoll', slug: 'protokoll' }
@@ -657,7 +678,14 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       ...starter.siteSettings?.general,
       appName: APP_NAME,
       landingPage: { lookupSlug: 'home' },
-      icon: showcaseIcon('showcase-samfalligheten')
+      icon: showcaseIcon('showcase-samfalligheten'),
+      // One theme, its own: no selector, and no theme cookie to declare
+      themes: [],
+      customThemes: [{ lookupSlug: 'samfalligheten' }],
+      defaultTheme: 'samfalligheten',
+      // Light whatever the visitor's system says, as tours: the look is a
+      // notice board, not a dark app
+      colorScheme: 'light'
     },
     footer: {
       enabled: true,
