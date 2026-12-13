@@ -1,4 +1,5 @@
 export {
+  LOCALE_NAMES,
   SITE_LOCALES,
   SITE_LOCALE_HEADER,
   isLocaleSlug,

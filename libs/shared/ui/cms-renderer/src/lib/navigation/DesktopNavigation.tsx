@@ -24,8 +24,9 @@ import { isActivePath, isExactPath } from '../utils/active-path';
 import { handleAsRoute } from '../utils/internal-link';
 
 /** Activates a link as a route change, unless the click opens elsewhere. */
-function useRouteLink(href: string) {
-  const { getCurrentPath, navigate } = usePayload();
+function useRouteLink(url: string) {
+  const { getCurrentPath, localizePath, navigate } = usePayload();
+  const href = localizePath(url);
 
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (!handleAsRoute(e)) return;
@@ -33,28 +34,28 @@ function useRouteLink(href: string) {
   };
 
   const path = getCurrentPath();
-  const isActive = isActivePath(path, href);
+  const isActive = isActivePath(path, url);
   // Radix says `page` for an active link; a parent of the page is current
   // in a looser sense, and a screen reader should not hear it is the page
   const ariaCurrent: 'page' | 'true' | undefined = isActive
-    ? isExactPath(path, href)
+    ? isExactPath(path, url)
       ? 'page'
       : 'true'
     : undefined;
 
-  return { handleClick, isActive, ariaCurrent };
+  return { href, handleClick, isActive, ariaCurrent };
 }
 
 function NavItem({
   appearance,
-  href,
+  url,
   children
 }: {
   appearance: NavigationAppearance;
-  href: string;
+  url: string;
   children: React.ReactNode;
 }) {
-  const { handleClick, isActive, ariaCurrent } = useRouteLink(href);
+  const { href, handleClick, isActive, ariaCurrent } = useRouteLink(url);
 
   // The same button as a hero's call to action, so the one action a site
   // asks for looks the same wherever it is offered. It stays put when active:
@@ -113,14 +114,14 @@ function NavItem({
  * popover; outlined chrome dresses it in the bar's tokens, to match the pill.
  */
 function GroupChild({
-  href,
+  url,
   children
 }: {
-  href: string;
+  url: string;
   children: React.ReactNode;
 }) {
   const { chrome } = usePayload();
-  const { handleClick, isActive, ariaCurrent } = useRouteLink(href);
+  const { href, handleClick, isActive, ariaCurrent } = useRouteLink(url);
 
   return (
     <li>
@@ -177,7 +178,7 @@ function NavGroup({ group }: { group: NavigationGroup }) {
       >
         <ul>
           {group.children.map(({ key, label, url }) => (
-            <GroupChild key={key} href={url}>
+            <GroupChild key={key} url={url}>
               {label}
             </GroupChild>
           ))}
@@ -214,11 +215,7 @@ export const DesktopNavigation = forwardRef<
           item.kind === 'group' ? (
             <NavGroup key={item.key} group={item} />
           ) : (
-            <NavItem
-              key={item.key}
-              appearance={item.appearance}
-              href={item.url}
-            >
+            <NavItem key={item.key} appearance={item.appearance} url={item.url}>
               {item.label}
             </NavItem>
           )

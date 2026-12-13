@@ -10,6 +10,12 @@ export const SITE_LOCALES = [
 type Unlisted = Exclude<SupportedLocale, (typeof SITE_LOCALES)[number]>;
 export const allLocalesListed: [Unlisted] extends [never] ? true : never = true;
 
+/** Each language named in its own language, for the language switcher */
+export const LOCALE_NAMES: Record<SupportedLocale, string> = {
+  en: 'English',
+  sv: 'Svenska'
+};
+
 /**
  * The request header the proxy passes the path's locale prefix in.
  *

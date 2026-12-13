@@ -44,7 +44,7 @@ type Props = ToursBlockProps & {
  * card — so there is a single focal point per card and the facts below stay quiet.
  */
 export function ToursBlock({ title, description, tours }: Props) {
-  const { locale, navigate } = usePayload();
+  const { locale, localizePath, navigate } = usePayload();
 
   if (!tours.length) {
     return null;
@@ -100,10 +100,10 @@ export function ToursBlock({ title, description, tours }: Props) {
                 </div>
                 <CardTitle className="text-core-headline text-base font-semibold">
                   <a
-                    href={`/tours/${tour.slug}`}
+                    href={localizePath(`/tours/${tour.slug}`)}
                     onClick={(e) => {
                       if (!handleAsRoute(e)) return;
-                      navigate(`/tours/${tour.slug}`);
+                      navigate(localizePath(`/tours/${tour.slug}`));
                     }}
                     // Stretched over the card so the whole card is the hit area,
                     // while the anchor stays the single focusable element

@@ -188,6 +188,8 @@ export default async function RootLayout({
           signupPolicy={signupPolicy}
           chrome={runtime.tenantConfig?.chrome ?? 'outlined'}
           colorScheme={runtime.tenantConfig?.colorScheme ?? 'system'}
+          defaultLocale={runtime.tenantConfig?.defaultLocale ?? 'en'}
+          locales={runtime.tenantConfig?.locales ?? ['en']}
           theme={theme}
           themes={themeChoices}
         >

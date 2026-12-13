@@ -48,20 +48,21 @@ type RenderPostProps = {
  * ```
  */
 export function RenderPost({ post, listingPath }: RenderPostProps) {
-  const { locale, navigate } = usePayload();
+  const { locale, localizePath, navigate } = usePayload();
+  const listingHref = listingPath ? localizePath(listingPath) : undefined;
 
   const handleBackClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (!listingPath || !handleAsRoute(e)) return;
-    navigate(listingPath);
+    if (!listingHref || !handleAsRoute(e)) return;
+    navigate(listingHref);
   };
 
   return (
     <Container className="mt-16 sm:mt-32">
       <div className="xl:relative">
         <div className="mx-auto max-w-2xl">
-          {listingPath && (
+          {listingHref && (
             <a
-              href={listingPath}
+              href={listingHref}
               onClick={handleBackClick}
               aria-label={t(locale, 'posts.backToPosts')}
               className="group bg-core-action-btn-background shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover mb-8 flex h-10 w-10 items-center justify-center rounded-full shadow-md ring-1 transition lg:absolute lg:-left-5 lg:-mt-2 lg:mb-0 xl:-top-1.5 xl:left-0 xl:mt-0"

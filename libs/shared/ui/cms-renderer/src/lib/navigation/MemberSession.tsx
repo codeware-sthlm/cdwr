@@ -40,8 +40,9 @@ export function MemberSession({
   className?: string;
   session: MemberSessionData;
 }) {
-  const { getCurrentPath, locale } = usePayload();
-  const from = getCurrentPath();
+  const { getCurrentPath, locale, localizePath } = usePayload();
+  // The page in its own language, to come back to after signing in or out
+  const from = localizePath(getCurrentPath());
 
   // Muted and small on purpose: this is account state, not a page. Styled like
   // the navigation links it sits near, it reads as one more place to go.
@@ -51,7 +52,9 @@ export function MemberSession({
   if (!session.name) {
     return (
       <a
-        href={`${session.loginPath}?from=${encodeURIComponent(from)}`}
+        href={localizePath(
+          `${session.loginPath}?from=${encodeURIComponent(from)}`
+        )}
         className={cn(linkStyle, 'text-xs', className)}
       >
         {t(locale, 'memberLogin.heading')}

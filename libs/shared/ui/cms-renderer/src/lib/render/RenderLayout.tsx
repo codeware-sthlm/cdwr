@@ -15,6 +15,7 @@ import type { MemberSessionData } from '../navigation/MemberSession';
 import { MobileNavigation } from '../navigation/MobileNavigation';
 import { usePayload } from '../providers/PayloadProvider';
 import { ColorSchemeSwitch } from '../theme/ColorSchemeSwitch';
+import { LocaleSelect } from '../theme/LocaleSelect';
 import { ThemeSelect } from '../theme/ThemeSelect';
 import { handleAsRoute } from '../utils/internal-link';
 import { siteIconStyle } from '../utils/site-icon-style';
@@ -83,7 +84,9 @@ export function RenderLayout({
   navigationTree,
   session
 }: RenderLayoutProps) {
-  const { navigate, iconConfig, iconStyle, brandLabel } = usePayload();
+  const { navigate, iconConfig, iconStyle, brandLabel, localizePath } =
+    usePayload();
+  const homeHref = localizePath('/');
 
   const headerRow = useRef<HTMLDivElement>(null);
   const brand = useRef<HTMLDivElement>(null);
@@ -167,10 +170,10 @@ export function RenderLayout({
                         middle-click, right-click → copy link, and crawlers
                         working. Matches every other internal link here. */}
                     <a
-                      href="/"
+                      href={homeHref}
                       onClick={(e) => {
                         if (!handleAsRoute(e)) return;
-                        navigate('/');
+                        navigate(homeHref);
                       }}
                       className={cn(
                         'pointer-events-auto',
@@ -229,12 +232,13 @@ export function RenderLayout({
                     fits && 'md:flex-1'
                   )}
                 >
-                  {/* Both controls are conditional and both may be absent —
+                  {/* All controls are conditional and all may be absent —
                       `gap` rather than margins so the row simply collapses */}
                   <div
                     ref={controls}
                     className="pointer-events-auto flex items-center gap-2"
                   >
+                    <LocaleSelect />
                     <ThemeSelect />
                     <ColorSchemeSwitch />
                   </div>

@@ -24,7 +24,7 @@ import { resolveCardBlockLink } from '../../utils/resolve-card-block-link';
  * with a subtle hover effect and modern styling.
  */
 export const CardBlock: React.FC<CardBlockProps> = ({ cards }) => {
-  const { navigate } = usePayload();
+  const { localizePath, navigate } = usePayload();
   const { effectiveFraction = 1 } = useColumnSize({ silent: true }) ?? {};
 
   if (!cards?.length) {
@@ -51,7 +51,9 @@ export const CardBlock: React.FC<CardBlockProps> = ({ cards }) => {
         const { icon, color } = brand ?? {};
 
         const hasHeader = title || description || icon;
-        const linkDetails = enableLink ? resolveCardBlockLink(link) : null;
+        const linkDetails = enableLink
+          ? resolveCardBlockLink(link, localizePath)
+          : null;
         const cardLink =
           linkDetails?.navTrigger === 'card' ? linkDetails : null;
 

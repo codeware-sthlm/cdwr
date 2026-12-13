@@ -19,6 +19,9 @@ import {
   LinkJSXConverter,
   RichText as RichTextWithoutBlocks
 } from '@payloadcms/richtext-lexical/react';
+import { useMemo } from 'react';
+
+import { usePayload } from '../providers/PayloadProvider';
 
 import { CardBlock } from './card/CardBlock';
 import { CodeBlock } from './code/CodeBlock';
@@ -42,45 +45,70 @@ type NodeTypes =
  * Map internal document links to collection url paths.
  * @see https://payloadcms.com/docs/rich-text/converting-jsx#converting-internal-links
  */
-const internalDocToHref = ({ linkNode }: { linkNode: SerializedLinkNode }) => {
-  const { relationTo, value } = linkNode.fields.doc ?? {};
-  if (!value || typeof value !== 'object') {
-    throw new Error('Expected link value to be an object');
-  }
+const createInternalDocToHref =
+  (localizePath: (path: string) => string) =>
+  ({ linkNode }: { linkNode: SerializedLinkNode }) => {
+    const { relationTo, value } = linkNode.fields.doc ?? {};
+    if (!value || typeof value !== 'object') {
+      throw new Error('Expected link value to be an object');
+    }
 
-  if (!('slug' in value)) {
-    throw new Error('Expected link value to have a slug property');
-  }
+    if (!('slug' in value)) {
+      throw new Error('Expected link value to have a slug property');
+    }
 
-  const slug = value.slug;
+    const slug = value.slug;
 
-  switch (relationTo as CollectionSlug) {
-    case 'pages':
-      return `/${slug}`;
-    default:
-      return `/${relationTo}/${slug}`;
-  }
-};
+    switch (relationTo as CollectionSlug) {
+      case 'pages':
+        return localizePath(`/${slug}`);
+      default:
+        return localizePath(`/${relationTo}/${slug}`);
+    }
+  };
 
 /**
  * Converts custom Payload blocks from Lexical to React JSX components.
  *
  * Blocks defined in `app-cms-ui-blocks` must be added here to be rendered in a client.
  */
-const jsxConverters: JSXConvertersFunction<NodeTypes> = ({
-  defaultConverters
-}) => ({
-  ...defaultConverters,
-  ...LinkJSXConverter({ internalDocToHref }),
-  blocks: {
-    card: ({ node }) => <CardBlock {...node.fields} />,
-    code: ({ node }) => <CodeBlock {...node.fields} />,
-    form: ({ node }) => <FormBlock {...node.fields} />,
-    image: ({ node }) => <ImageBlock {...node.fields} />,
-    'social-media': ({ node }) => <SocialMediaBlock {...node.fields} />,
-    spacing: ({ node }) => <SpacingBlock {...node.fields} />
-  }
-});
+const createJsxConverters =
+  (localizePath: (path: string) => string): JSXConvertersFunction<NodeTypes> =>
+  ({ defaultConverters }) => {
+    const links = LinkJSXConverter({
+      internalDocToHref: createInternalDocToHref(localizePath)
+    });
+
+    return {
+      ...defaultConverters,
+      ...links,
+      // A custom link an editor typed as a site path, such as `/contact`,
+      // keeps the reader's language like a link to a document does
+      link: (args) =>
+        typeof links.link === 'function'
+          ? links.link({
+              ...args,
+              node: {
+                ...args.node,
+                fields: {
+                  ...args.node.fields,
+                  url: args.node.fields.url
+                    ? localizePath(args.node.fields.url)
+                    : args.node.fields.url
+                }
+              }
+            })
+          : links.link,
+      blocks: {
+        card: ({ node }) => <CardBlock {...node.fields} />,
+        code: ({ node }) => <CodeBlock {...node.fields} />,
+        form: ({ node }) => <FormBlock {...node.fields} />,
+        image: ({ node }) => <ImageBlock {...node.fields} />,
+        'social-media': ({ node }) => <SocialMediaBlock {...node.fields} />,
+        spacing: ({ node }) => <SpacingBlock {...node.fields} />
+      }
+    };
+  };
 
 type Props = {
   data: SerializedEditorState;
@@ -97,10 +125,15 @@ type Props = {
  */
 export const RichText = (props: Props) => {
   const { className = '', disableProse = false, ...rest } = props;
+  const { localizePath } = usePayload();
+  const converters = useMemo(
+    () => createJsxConverters(localizePath),
+    [localizePath]
+  );
 
   return (
     <RichTextWithoutBlocks
-      converters={jsxConverters}
+      converters={converters}
       className={cn(
         {
           'prose md:prose-md dark:prose-invert': !disableProse,

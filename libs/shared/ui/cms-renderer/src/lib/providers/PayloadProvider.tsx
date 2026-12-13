@@ -128,6 +128,9 @@ export type PayloadValue = {
    * - Remix: `useLocation().pathname` from '@remix-run/react'
    * - React Router: `useLocation().pathname` from 'react-router-dom'
    *
+   * A site with language prefixes returns the path without one, since the
+   * navigation compares it with the links' unprefixed urls.
+   *
    * @returns The current URL path (e.g., '/blog/my-post')
    */
   getCurrentPath: () => string;
@@ -339,7 +342,34 @@ export type PayloadValue = {
    * @example 'en', 'sv'
    */
   locale: string;
+
+  /**
+   * Provide a function that returns an internal site path in the visitor's
+   * language, so a link keeps them on the language they are reading.
+   *
+   * Called with a path such as `/about`; anything that is not an internal
+   * site path (a full url, an anchor, an upload) must come back as it is.
+   * Must be idempotent: a path that already carries a language prefix is
+   * returned unchanged. Omit it for a site without language prefixes.
+   */
+  localizePath?: (path: string) => string;
+
+  /**
+   * The language switcher's entries, computed by the host for the current
+   * page. `href` is the same page in that language. Fewer than two entries
+   * means no switcher is rendered.
+   */
+  languages?: Array<{
+    code: string;
+    label: string;
+    href: string;
+    current: boolean;
+  }>;
 };
+
+/** What consumers read: the optional localizing values always present */
+type PayloadContextValue = PayloadValue &
+  Required<Pick<PayloadValue, 'localizePath' | 'languages'>>;
 
 type PayloadProviderProps = {
   children: ReactNode;
@@ -347,7 +377,7 @@ type PayloadProviderProps = {
 };
 
 // Create a context
-const Context = createContext<PayloadValue | null>(null);
+const Context = createContext<PayloadContextValue | null>(null);
 
 /**
  * This provider is used to pass values to the Payload components.
@@ -386,9 +416,13 @@ export function PayloadProvider({ children, value }: PayloadProviderProps) {
   // In-page links are handled here rather than by the app: both apps hand a
   // `#` to their router, which cannot open an overlay, and the headless
   // router would answer with a full page load
-  const wrapped = useMemo<PayloadValue>(
-    () => ({
+  const wrapped = useMemo<PayloadContextValue>(() => {
+    const localizePath = value.localizePath ?? ((path: string) => path);
+
+    return {
       ...value,
+      localizePath,
+      languages: value.languages ?? [],
       navigate: (path, newTab) => {
         if (!newTab && path.startsWith('#')) {
           const id = path.slice(1);
@@ -405,11 +439,14 @@ export function PayloadProvider({ children, value }: PayloadProviderProps) {
           }
           return;
         }
-        value.navigate(path, newTab);
+        // Idempotent, so safe when the caller has localized already
+        value.navigate(
+          path.startsWith('/') ? localizePath(path) : path,
+          newTab
+        );
       }
-    }),
-    [value, anchorTargets]
-  );
+    };
+  }, [value, anchorTargets]);
 
   return (
     <AnchorTargetsContext.Provider value={anchorTargets}>

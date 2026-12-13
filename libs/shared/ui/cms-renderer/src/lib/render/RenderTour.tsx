@@ -59,7 +59,8 @@ type RenderTourProps = {
  * - Providing PayloadProvider context
  */
 export function RenderTour({ tour }: RenderTourProps) {
-  const { locale, navigate } = usePayload();
+  const { locale, localizePath, navigate } = usePayload();
+  const toursHref = localizePath('/tours');
 
   const {
     bookingDeadline,
@@ -202,10 +203,10 @@ export function RenderTour({ tour }: RenderTourProps) {
       <div className="xl:relative">
         <div className="mx-auto max-w-3xl">
           <a
-            href="/tours"
+            href={toursHref}
             onClick={(e) => {
               if (!handleAsRoute(e)) return;
-              navigate('/tours');
+              navigate(toursHref);
             }}
             aria-label={t(locale, 'tours.backToTours')}
             className="group bg-core-action-btn-background shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover mb-8 flex h-10 w-10 items-center justify-center rounded-full shadow-md ring-1 transition lg:absolute lg:-left-5 lg:-mt-2 lg:mb-0 xl:-top-1.5 xl:left-0 xl:mt-0 print:hidden"
