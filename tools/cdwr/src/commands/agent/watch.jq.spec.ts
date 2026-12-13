@@ -288,6 +288,23 @@ describe('handoffs', () => {
       ).toEqual(['open']);
     });
 
+    // Linear may write `~~cmd~~` back with the code span outside once it re-saves the comment
+    it('a struck item inside a code span is not returned', () => {
+      expect(
+        h(
+          ready(
+            'Hand-off checklist:\n- [ ] `~~pnpm a~~` dropped: x\n- [ ] ~~pnpm b~~ dropped: y\n- [ ] open'
+          )
+        )
+      ).toEqual(['open']);
+    });
+
+    it('a strike later in the item does not drop it', () => {
+      expect(h(ready('Hand-off checklist:\n- [ ] run `~~x~~`'))).toEqual([
+        'run `~~x~~`'
+      ]);
+    });
+
     it('only struck items give []', () => {
       expect(h(ready('Hand-off checklist:\n- [ ] ~~gone~~'))).toEqual([]);
     });
@@ -497,13 +514,14 @@ describe('apply list', () => {
     it('reads checked X, dropped and no-arg items', () => {
       const r = items(
         ready(
-          'Apply list:\n- [X] restart cdwr-cms\n- [ ] ~~deploy-workflow cms production~~ dropped by hand\n* [ ] agent-deploy'
+          'Apply list:\n- [X] restart cdwr-cms\n- [ ] ~~deploy-workflow cms production~~ dropped by hand\n* [ ] agent-deploy\n- [ ] `~~restart cdwr-cms~~` dropped'
         )
       );
       expect(r.map((i) => [i['checked'], i['dropped']])).toEqual([
         [true, false],
         [false, true],
-        [false, false]
+        [false, false],
+        [false, true]
       ]);
       expect(r[2]).toEqual(item('agent-deploy', { args: [] }));
     });
@@ -2349,6 +2367,15 @@ describe('dropping an item', () => {
 
     it('is empty without blocks', () => {
       expect(run('drop_lines', 'nothing\n- [ ] here')).toEqual([]);
+    });
+
+    it('leaves out an item struck inside a code span', () => {
+      expect(
+        run(
+          'drop_lines',
+          'Hand-off checklist:\n- [ ] `~~pnpm a~~` dropped: x\n- [ ] open'
+        )
+      ).toEqual([{ index: 2, text: 'open', spec: 'open' }]);
     });
   });
 

@@ -55,7 +55,8 @@ def apply_input:
 
 # Unchecked items of a comment body's checklist block: the line $heading (bold or not, any case),
 # then `- [ ] <item>` lines up to the first line that is not an item. An unchecked item struck
-# through (`- [ ] ~~item~~`, a reason may follow) is dropped, not waiting. No such block: [].
+# through (`- [ ] ~~item~~`, a reason may follow; see `struck`) is dropped, not waiting. No such
+# block: [].
 def checklist($heading):
   split("\n") as $lines
   | ([ range(0; $lines | length)
@@ -66,7 +67,7 @@ def checklist($heading):
       reduce $lines[$i + 1:][] as $l ({ items: [], stop: false };
         if .stop then .
         elif ($l | test("^\\s*$")) then .
-        elif ($l | test("^\\s*[-*] \\[ \\] ~~")) then .
+        elif ($l | dropped_line) then .
         elif ($l | test("^\\s*[-*] \\[ \\] ")) then
           .items += [ $l | capture("^\\s*[-*] \\[ \\] (?<t>.*)$").t | trim ]
         elif ($l | test("^\\s*[-*] \\[[xX]\\] ")) then .
@@ -103,7 +104,7 @@ def drop_lines:
   | [ ($h + block_indexes($lines; "apply list:"))[]
       | . as $n
       | $lines[$n]
-      | select(test("^\\s*[-*] \\[ \\] ") and (test("^\\s*[-*] \\[ \\] ~~") | not))
+      | select(test("^\\s*[-*] \\[ \\] ") and (dropped_line | not))
       | (capture("^\\s*[-*] \\[ \\] (?<t>.*)$").t | trim) as $t
       | ($n | IN($h[])) as $hand
       # A pending Apply item (no outcome yet) is still applied from the merge snapshot: not droppable
