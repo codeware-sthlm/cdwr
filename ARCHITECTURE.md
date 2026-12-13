@@ -5,8 +5,9 @@ Reference detail for the workspace that is too long for CLAUDE.md: command notes
 ## Workspace commands
 
 `media generate-images` is the only command that **spends money** — it bills Replicate per
-image. It writes to a gitignored `.showcase-images/` and never uploads: the gallery's
-examples end up in Chromatic snapshots, so replacing one is a deliberate visual review.
+image. It draws the shots of a chosen set (`--set`, `cdwr-io` by default) to a gitignored
+`.showcase-images/` and never uploads: cdwr-io's gallery examples end up in Chromatic
+snapshots and the other sets ship as bundled seed media, so a person picks the keepers.
 
 ```sh
 # Interactive release process (generates changelog, bumps versions, creates GitHub releases)
