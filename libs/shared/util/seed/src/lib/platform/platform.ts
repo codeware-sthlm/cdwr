@@ -1,3 +1,5 @@
+import { SHOWCASE_LISTING } from '@codeware/shared/util/pure';
+
 import type { PlatformDefinition } from '../platform-definition';
 
 import { faq } from './faq';
@@ -151,45 +153,42 @@ export const platform = {
       supportedLocales: ['sv']
     },
     {
-      name: 'Spår & Skär',
-      // A showcase tenant: stated here by hand because this lib cannot import
-      // the cms showcase registry, whose `showcase-tours` entry fills its site
+      // A showcase tenant: name and description from the public listing, the
+      // rest by hand because this lib cannot import the cms showcase registry
+      name: SHOWCASE_LISTING['showcase-tours'].name,
       slug: 'showcase-tours',
       // Not a key an earlier slug had (`resor`, `tours`): a database seeded
       // before a rename still holds that tenant, and two tenants must not
       // share a key. The same goes for the other three showcases
       apiKey: '3b7e5a92-8c14-4d6f-9a21-c5e0f7b3d846',
-      description:
-        'A small travel company with tours, signups and a waiting list',
+      description: SHOWCASE_LISTING['showcase-tours'].purpose,
       locale: 'en',
       supportedLocales: ['en', 'sv']
     },
     {
-      name: 'Salong Lövnäsby',
-      // A showcase tenant, stated by hand like `showcase-tours`
+      // A showcase tenant, like `showcase-tours`
+      name: SHOWCASE_LISTING['showcase-salon'].name,
       slug: 'showcase-salon',
       apiKey: 'a4c81e57-2f9b-4630-b8d5-71e3c0a6f924',
-      description:
-        'A local service company with services, news and a contact form',
+      description: SHOWCASE_LISTING['showcase-salon'].purpose,
       locale: 'en',
       supportedLocales: ['en']
     },
     {
-      name: 'Slow Miles',
-      // A showcase tenant, stated by hand like `showcase-tours`
+      // A showcase tenant, like `showcase-tours`
+      name: SHOWCASE_LISTING['showcase-blog'].name,
       slug: 'showcase-blog',
       apiKey: 'd2f6083b-94a1-4e7c-a35b-8e0c1f7d6b29',
-      description: 'A writer with posts and categories',
+      description: SHOWCASE_LISTING['showcase-blog'].purpose,
       locale: 'en',
       supportedLocales: ['en']
     },
     {
-      name: 'Samfälligheten',
-      // A showcase tenant, stated by hand like `showcase-tours`
+      // A showcase tenant, like `showcase-tours`
+      name: SHOWCASE_LISTING['showcase-samfalligheten'].name,
       slug: 'showcase-samfalligheten',
       apiKey: '5e9a3c71-b06d-4f28-8c4e-2a7d1b9f0e63',
-      description:
-        "A property owners' association with notices and a members' area",
+      description: SHOWCASE_LISTING['showcase-samfalligheten'].purpose,
       locale: 'sv',
       supportedLocales: ['sv']
     },
