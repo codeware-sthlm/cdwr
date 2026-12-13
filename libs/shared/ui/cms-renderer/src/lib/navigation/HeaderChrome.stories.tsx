@@ -196,7 +196,7 @@ export const IconStyles: StoryObj = {
         {(['own', 'brand', 'muted'] as const).map((style) => (
           <div key={style} className="flex items-center gap-3">
             <span className={siteIconStyle({ style })}>
-              <TenantIcon config={iconConfig} size={40} />
+              <TenantIcon config={iconConfig} size={32} />
             </span>
             <p className="text-muted-foreground text-xs tracking-[0.12em] uppercase">
               {style}
