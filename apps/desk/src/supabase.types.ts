@@ -866,6 +866,40 @@ export type Database = {
         };
         Relationships: [];
       };
+      flow_segments: {
+        Row: {
+          ticket: string;
+          phase:
+            | 'queued'
+            | 'working'
+            | 'planned'
+            | 'needs-input'
+            | 'review'
+            | 'merging'
+            | 'done';
+          started_at: string;
+          ended_at: string | null;
+          actor: 'agent' | 'human';
+        };
+        Relationships: [];
+      };
+      flow_waits: {
+        Row: {
+          ticket: string;
+          started_at: string;
+          ended_at: string | null;
+          comment: string | null;
+          reason:
+            | 'plan'
+            | 'attended'
+            | 'rerun'
+            | 'identity'
+            | 'conflict'
+            | 'question'
+            | 'other';
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       desk_abandon: {
