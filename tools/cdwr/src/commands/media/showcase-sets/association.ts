@@ -4,7 +4,7 @@ import type { ShowcaseSet } from '../showcase-manifest';
 export const association: ShowcaseSet = {
   name: 'association',
   style:
-    'Plain everyday photograph of a Swedish small-house neighbourhood, overcast. No house numbers, plates, signs or faces.',
+    'Bright everyday photograph of a friendly Swedish small-house neighbourhood, clear daylight, fresh colours, blue sky. A neighbour or two may appear small or from behind, never recognisable. No house numbers, plates or signs.',
   shots: [
     {
       name: 'assoc-home-hero-gravelroad',
@@ -32,7 +32,7 @@ export const association: ShowcaseSet = {
       usedBy: 'About page, lighting row',
       aspectRatio: '3:2',
       prompt:
-        'A row of street lamps along a residential road at dusk, lit, wooden houses behind.'
+        'A row of street lamps along a residential road on a clear evening, lit, a glow in the sky, wooden houses with lit windows behind.'
     },
     {
       name: 'assoc-about-water',
@@ -67,14 +67,14 @@ export const association: ShowcaseSet = {
       usedBy: 'Notice: Ny belysning längs gångvägen',
       aspectRatio: '3:2',
       prompt:
-        'A new low lamp post beside a footpath between gardens, lit at dusk, bare trees behind.'
+        'A new low lamp post beside a footpath between gardens, lit on a clear evening, warm light in the windows behind.'
     },
     {
       name: 'assoc-notice-snowplough',
       usedBy: 'Notice: Så fungerar snöröjningen',
       aspectRatio: '3:2',
       prompt:
-        'A residential road half cleared by a snowplough, banks of snow along the sides, no cars.'
+        'A residential road half cleared by a snowplough on a sunny winter day, banks of white snow along the sides, blue sky, no cars.'
     },
     {
       name: 'assoc-notice-guestparking',
