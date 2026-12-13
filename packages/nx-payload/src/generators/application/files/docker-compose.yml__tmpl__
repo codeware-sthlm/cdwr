@@ -53,11 +53,11 @@ services:
     networks:
       - local
     # Payload connects and runs its migrations on the first request
-    depends_on:
+    depends_on:<% if (database === 'mongodb') { %>
       mongodb:
-        condition: service_started
+        condition: service_started<% } else { %>
       postgres:
-        condition: service_healthy
+        condition: service_healthy<% } %>
 
 networks:
   local:
