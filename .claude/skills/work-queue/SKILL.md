@@ -418,6 +418,11 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
      such as `desk-e2e` on a merge commit that doesn't touch the desk.
    - Only a check that needs Håkan's eyes in a logged-in browser stays a hand-off, and the
      item says why.
+   - **Diagnostics for the next Sentry event are triage's to read.** When the PR adds data
+     to an event (Sentry `extra`, tags) and the next step waits on the next occurrence, the
+     PR-ready comment says the next triage run reads it: `cdwr agent sentry-issues` writes
+     the event's extra data with the queue's own Sentry token. It is never a hand-off, and
+     a Sentry read is never said to need Håkan's login.
 
    Write the checklist as a line `Hand-off checklist:` followed by one `- [ ] <item>` per
    line, with nothing else in between. The scheduler watches the PR after the gate and, on
