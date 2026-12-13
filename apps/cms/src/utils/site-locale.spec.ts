@@ -20,6 +20,15 @@ describe('localeRedirect', () => {
     );
   });
 
+  it.each(['/sv//evil.example', '/sv/admin', '/sv/media/a.pdf'])(
+    'never redirects %s off the site or to what is not a page',
+    (pathname) => {
+      expect(
+        localeRedirect({ pathname, served: 'en', defaultLocale: 'en' })
+      ).toBeNull();
+    }
+  );
+
   it('keeps the query string', () => {
     expect(
       localeRedirect({

@@ -1,4 +1,8 @@
-import { localizePath, splitLocalePath } from '@codeware/shared/util/i18n';
+import {
+  isPagePath,
+  localizePath,
+  splitLocalePath
+} from '@codeware/shared/util/i18n';
 import type { TenantRuntimeConfig } from '@codeware/shared/util/payload-types';
 import type { SiteAlternate } from '@codeware/shared/util/payload-utils';
 import type { TypedLocale } from 'payload';
@@ -30,8 +34,10 @@ export const localeRedirect = ({
 }): { to: string; permanent: boolean } | null => {
   const { locale, path } = splitLocalePath(pathname);
 
-  // A prefix the runtime didn't serve resolved to the default
-  return locale && served === defaultLocale
+  // A prefix the runtime didn't serve resolved to the default. Only a page
+  // the proxy would have served is a target: `/sv//host` must never become
+  // a redirect to another site
+  return locale && served === defaultLocale && isPagePath(path)
     ? { to: `${path}${search}`, permanent: locale === defaultLocale }
     : null;
 };
