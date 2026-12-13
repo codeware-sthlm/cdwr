@@ -9243,6 +9243,7 @@ describe('audit and tree', () => {
 
     it.each([
       ['**Agent needs input** which?'],
+      ['**Agent needs input** `gate:rerun`: which?'],
       ['**Agent: needs input** which?'],
       ['  **Agent: plan ready** read it']
     ])('is no gap for %j', (body) => {
