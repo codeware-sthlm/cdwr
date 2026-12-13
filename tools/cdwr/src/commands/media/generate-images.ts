@@ -14,34 +14,56 @@ import {
   pollPrediction
 } from '../../services/replicate';
 
-import { CUSTOM_MODEL, MODELS, SHOTS, STYLE } from './showcase-manifest';
+import { CUSTOM_MODEL, MODELS } from './showcase-manifest';
+import { SETS, SET_NAMES, type SetName } from './showcase-sets';
+
+const isSetName = (value: unknown): value is SetName =>
+  SET_NAMES.some((name) => name === value);
 
 /** Folder tag: the model's own name, without its owner */
 export const tierOf = (model: string): string =>
   model.split('/').at(-1) ?? model;
+
+/** The set the resolved inputs name; `set` resolves before the inputs that read it */
+const setOf = (resolved: Record<string, unknown>) => {
+  const name = resolved['set'];
+  if (!isSetName(name))
+    throw new Error(`Unknown showcase set: ${String(name)}`);
+  return SETS[name];
+};
 
 const MODEL_PATTERN = /^[\w.-]+\/[\w.-]+(:[\w]+)?$/;
 
 export default defineCommand({
   summary: 'Generate showcase imagery with Replicate',
   description:
-    'Draws the shots in the showcase manifest through a Replicate model and writes them to disk.',
+    'Draws the shots of a chosen set (--set, cdwr-io by default) from showcase-sets through a Replicate model and writes them to disk.',
   danger: 'spends-money',
   needs: ['infisical'],
   inputs: {
-    shots: input.multiselect<string>({
-      prompt: 'Which shots? Each one costs money.',
-      description: 'Shots to generate; each one is billed',
-      short: 's',
-      min: 1,
-      initial: SHOTS.map((shot) => shot.name),
-      choices: () =>
-        SHOTS.map((shot) => ({
-          value: shot.name,
-          label: shot.name,
-          hint: shot.usedBy
-        }))
+    set: input.select<SetName>({
+      prompt: 'Which set?',
+      description: 'Showcase whose shots to generate',
+      short: 'S',
+      initial: 'cdwr-io',
+      choices: () => SET_NAMES.map((value) => ({ value }))
     }),
+    shots: input.optional(
+      input.multiselect<string>({
+        prompt: 'Which shots? Each one costs money. None = all.',
+        description:
+          'Shots to generate, each one billed; every shot in the set when omitted',
+        short: 's',
+        choices: (_ctx, resolved) =>
+          setOf(resolved).shots.map((shot) => ({
+            value: shot.name,
+            label: shot.name,
+            hint: shot.usedBy
+          }))
+      }),
+      // Needed to make it optional
+      () => true
+    ),
     model: input.select<string>({
       prompt: 'Which tier?',
       description: 'Model tier to generate with',
@@ -65,8 +87,11 @@ export default defineCommand({
     )
   },
 
-  async plan(ctx, { shots: names, model, customModel }) {
-    const shots = SHOTS.filter((shot) => names.includes(shot.name));
+  async plan(ctx, { set, shots: names, model, customModel }) {
+    const { style, shots: all } = SETS[set];
+    const shots = names?.length
+      ? all.filter((shot) => names.includes(shot.name))
+      : all;
     const resolvedModel = model === CUSTOM_MODEL ? customModel : model;
     if (!resolvedModel) {
       throw new Error('--custom-model is required when --model is custom');
@@ -74,7 +99,7 @@ export default defineCommand({
     const dir = join(
       ctx.root,
       '.showcase-images',
-      `${stamp()}-${tierOf(resolvedModel)}`
+      `${stamp()}-${set}-${tierOf(resolvedModel)}`
     );
 
     return {
@@ -85,11 +110,11 @@ export default defineCommand({
       notes: [
         `${shots.length} image${shots.length === 1 ? '' : 's'} from ${resolvedModel}. Every other command here only touches infrastructure you already pay for; this one bills per image.`
       ],
-      data: { shots, model: resolvedModel, dir }
+      data: { set, style, shots, model: resolvedModel, dir }
     };
   },
 
-  async apply(ctx, { shots, model, dir }) {
+  async apply(ctx, { set, style, shots, model, dir }) {
     const token = await readSecret(
       'development',
       '/integrations',
@@ -105,7 +130,7 @@ export default defineCommand({
         const file = await ctx.ui.task(
           shot.name,
           async () => {
-            const started = await createPrediction(token, model, shot, STYLE);
+            const started = await createPrediction(token, model, shot, style);
             const finished: Prediction = await pollPrediction(
               token,
               started.id,
@@ -137,12 +162,14 @@ export default defineCommand({
       summary: files.length
         ? `Generated ${files.length} of ${shots.length} image(s) in ${where}`
         : `Generated 0 of ${shots.length} image(s)`,
-      // Uploading is deliberately not part of this: the gallery's examples end
-      // up in Chromatic snapshots, so replacing one is a deliberate visual
-      // review, not something this command should do for you.
+      // Uploading is deliberately not part of this: cdwr-io's gallery examples
+      // land in Chromatic snapshots and showcase images ship as bundled seed
+      // media after review, so a person picks the keepers either way.
       next: files.length
         ? [
-            'Look at them, then upload the keepers to the showcase bucket yourself.'
+            set === 'cdwr-io'
+              ? 'Look at them, then upload the keepers to the showcase bucket yourself.'
+              : "Look at them, then add the keepers to the showcase's bundled media. Upload them to SEED_DATA_URL before a deploy that uses them."
           ]
         : undefined,
       partial: failures.length > 0,
