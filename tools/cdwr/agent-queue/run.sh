@@ -3748,6 +3748,52 @@ own_read() {
     until: ([$rows[].received_at] | max // $since),
     items: ([$rows[] | {at, kind, ticket, pr, title, target, result, reason}] | sort_by(.at))}' > "$1"
 }
+# flow_pages <table> <filter> <file>: every row of <table> that matches <filter>, written to <file> as
+# one array. PostgREST caps a reply whatever the limit says, so it reads pages of 1000, stably ordered,
+# until one is short; more than 20 pages is a failure. False when a page failed: <file> is then absent.
+flow_pages() {
+  setopt local_options no_err_exit
+  local page offset rows count rc
+  local -a parts=()
+  rm -f "$3"
+  for (( page = 0; page < 20; page++ )); do
+    offset=$(( page * 1000 ))
+    rows="$(supabase_select_checked "$1" "$2&order=started_at.asc,ticket.asc&limit=1000&offset=$offset")" || { rm -f "${parts[@]}"; return 1; }
+    print -r -- "$rows" > "$3.p$page.tmp"
+    parts+=("$3.p$page.tmp")
+    count="$(jq 'length' "$3.p$page.tmp" 2>/dev/null)" || { rm -f "${parts[@]}"; return 1; }
+    if (( count < 1000 )); then
+      jq -s 'add // []' "${parts[@]}" > "$3.tmp" && mv -f "$3.tmp" "$3"
+      rc=$?
+      rm -f "${parts[@]}" "$3.tmp"
+      return $rc
+    fi
+  done
+  rm -f "${parts[@]}"
+  return 1
+}
+# flow_read <file>: where tickets spent the last 28 days, written to <file> as the flow numbers
+# (watch.jq flow_numbers) from the flow_segments and flow_waits views: the rows that overlap the
+# window, or are open. A finished ticket's last row stays open for ever, so only an open row in a
+# phase that starts a stay counts. False when a read failed or telemetry is off: the file is then absent.
+flow_read() {
+  setopt local_options no_err_exit
+  local since now s
+  since="$(TZ=UTC date -v-28d +%FT%TZ 2>/dev/null || TZ=UTC date -d '28 days ago' +%FT%TZ 2>/dev/null)"
+  s="${since//+/%2B}"
+  now="$(TZ=UTC date +%FT%TZ)"
+  rm -f "$1"
+  # The rows go through files, never into the program
+  flow_pages flow_segments "or=(started_at.gte.${s},ended_at.gte.${s},and(ended_at.is.null,phase.not.in.(done,closed,left)))" "$1.segments.tmp" || { rm -f "$1.segments.tmp"; return 1; }
+  flow_pages flow_waits "or=(started_at.gte.${s},ended_at.gte.${s},ended_at.is.null)" "$1.waits.tmp" || { rm -f "$1.segments.tmp" "$1.waits.tmp"; return 1; }
+  watch -n --arg now "$now" --slurpfile segs "$1.segments.tmp" --slurpfile waits "$1.waits.tmp" \
+    'include "watch"; flow_numbers($segs[0]; $waits[0]; $now)' > "$1.tmp"
+  local rc=$?
+  rm -f "$1.segments.tmp" "$1.waits.tmp"
+  [[ $rc -eq 0 && -s "$1.tmp" ]] && mv -f "$1.tmp" "$1" && return 0
+  rm -f "$1.tmp"
+  return 1
+}
 # The daily notice of what the queue did on its own, once a review is stored (watch.jq own_notice).
 # An action notice, so the dial's info level never drops it: it is the audit in place of Håkan's approval.
 review_notice() {
@@ -3765,7 +3811,7 @@ review_notice() {
 # It ends with `REVIEWED <n> actions` or `failed: <line>`. `cdwr agent review-check` validates the
 # file and prints the reviews row; nothing is stored for a file it refuses.
 review_run() {
-  local log result rc=0 spent="" outcome line cost row out_json issue n since own_file
+  local log result rc=0 spent="" outcome line cost row out_json issue n since own_file flow_file
   local -a own_args=()
   local out="$HOME_DIR/review-out/review-out.json" model=opus requested=false
   run_kind=review
@@ -3806,9 +3852,13 @@ review_run() {
     print -r -- '[]' > "$HOME_DIR/review-dismissed.json"
   rm -f "$HOME_DIR/review-dismissals.tmp" "$HOME_DIR/review-findings.tmp"
 
+  # Where the time went, from the flow views: a read that failed tells the session so
+  flow_file="$HOME_DIR/review-flow.json"
+  flow_read "$flow_file" || { flow_file=none; note "warn: review: flow not read"; }
+
   # Same shape as the suggest call; it writes only the out file and its taste file in memory.
   ( gh_identity_or_note
-  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/review-backlog memory=${MEMORY_DIR:-none} view=$HOME_DIR/review-view.json dismissed=$HOME_DIR/review-dismissed.json out=$out" \
+  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/review-backlog memory=${MEMORY_DIR:-none} view=$HOME_DIR/review-view.json dismissed=$HOME_DIR/review-dismissed.json flow=$flow_file out=$out" \
     --model "$model" "${LINEAR_MCP_ARGS[@]}" \
     --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
     --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs \

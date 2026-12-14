@@ -2055,3 +2055,52 @@ def tree($now; $watch; $gaps; $order; $wide):
   | sort_by([ .low, .key, (.ticket | id_num) ])
   | map(del(.key, .low));
 def tree($now; $watch; $gaps): tree($now; $watch; $gaps; []; []);
+
+# --- Flow numbers for the backlog review (flow_segments, flow_waits) ---
+# The group a phase starts a stay in; done, closed and left start none (null)
+def flow_group:
+  { queued: "queued", planned: "queued", working: "working", "needs-input": "waiting",
+    review: "review", merging: "merging" }[.] // null;
+def flow_groups: ["queued", "working", "waiting", "review", "merging"];
+def flow_reasons: ["plan", "attended", "rerun", "identity", "conflict", "question", "other"];
+# Hours a row ran, to now while it is open, unrounded
+def flow_hours($now): (((.ended_at // $now) | ts_epoch) - (.started_at | ts_epoch)) / 3600;
+def flow_round: . * 10 | round / 10;
+# The numbers of the last 7 and 28 days and the stays still open, from the rows of both views. A stay
+# or wait counts in each window it overlaps, with only its hours inside the window
+def flow_numbers($segments; $waits; $now):
+  ($now | ts_epoch) as $n
+  | def window($days):
+      ($n - $days * 86400) as $from
+      | def inside:
+          . + { hours: ((([((.ended_at // $now) | ts_epoch), $n] | min)
+                         - ([(.started_at | ts_epoch), $from] | max)) / 3600) }
+          | select(.hours > 0);
+        ([ $segments[] | inside ]) as $segs
+      | ([ $waits[] | inside ]) as $ws
+      | { done: ([ $segments[] | select(.phase == "done" and (.started_at | ts_epoch) >= $from)
+                   | .ticket ] | unique | length),
+          phases: ([ $segs[] | . + { group: (.phase | flow_group) }
+                       | select(.group != null) ] as $stays
+                   | [ flow_groups[] | . as $g | [ $stays[] | select(.group == $g) ] as $in
+                       | { key: $g,
+                           value: { stays: ($in | length),
+                                    hours: ($in | map(.hours) | add // 0 | flow_round),
+                                    longest: (if $in == [] then null
+                                              else $in | max_by(.hours)
+                                                   | { ticket, hours: (.hours | flow_round) } end) } } ]
+                   | from_entries),
+          waits: ($ws as $all
+                  | [ flow_reasons[] | . as $r | [ $all[] | select(.reason == $r) ] as $in
+                      | { key: $r,
+                          value: { count: ($in | length),
+                                   hours: ($in | map(.hours) | add // 0 | flow_round),
+                                   tickets: ($in | map(.ticket) | unique) } } ]
+                  | from_entries) };
+  { since: (($n - 28 * 86400) | todate),
+    until: $now,
+    windows: { "7d": window(7), "28d": window(28) },
+    open: ([ $segments[] | select(.ended_at == null) | . + { group: (.phase | flow_group) }
+             | select(.group != null)
+             | { ticket, group, since: .started_at, hours: (flow_hours($now) | flow_round) } ]
+           | sort_by(-.hours) | .[:20]) };

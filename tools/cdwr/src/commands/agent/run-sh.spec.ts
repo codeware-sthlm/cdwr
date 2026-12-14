@@ -1337,14 +1337,17 @@ describe('run.sh review own list', () => {
           `HOME_DIR="${home}"; WATCH_DIR="${WATCH_DIR}"; LOGS="${home}"`,
           'supabase_select_checked() {',
           '  print -r -- "$1 $2" >> "$HOME_DIR/selects"',
-          '  [[ -e "$HOME_DIR/fail-$1" ]] && return 1',
-          '  if [[ -e "$HOME_DIR/rows-$1" ]]; then cat "$HOME_DIR/rows-$1"; else print -r -- "[]"; fi',
+          '  local off="${2##*offset=}"',
+          '  [[ -e "$HOME_DIR/fail-$1" || -e "$HOME_DIR/fail-$1-$off" ]] && return 1',
+          '  if [[ -e "$HOME_DIR/rows-$1-$off" ]]; then cat "$HOME_DIR/rows-$1-$off"; elif [[ -e "$HOME_DIR/rows-$1" ]]; then cat "$HOME_DIR/rows-$1"; else print -r -- "[]"; fi',
           '}',
           'note() { print -r -- "$*" >> "$HOME_DIR/notes"; }',
           'watch() { jq -L "$WATCH_DIR" "$@"; }',
           'watch_err() { :; }',
           'notice() { print -r -- "$*" >> "$HOME_DIR/noticed"; }',
           fn('own_read'),
+          fn('flow_pages'),
+          fn('flow_read'),
           fn('review_notice'),
           ...body
         ].join('\n')
@@ -1454,6 +1457,85 @@ describe('run.sh review own list', () => {
         const r = sh([`own_read "$HOME_DIR/own.json"; print -r -- "rc=$?"`]);
         expect(r.stdout.trim()).toBe('rc=1');
         expect(file('own.json')).toBeNull();
+      }
+    );
+  });
+
+  describe('flow_read', () => {
+    const flow = () =>
+      JSON.parse(file('flow.json') ?? 'null') as {
+        since: string;
+        until: string;
+        windows: Record<string, { done: number }>;
+        open: { ticket: string }[];
+      };
+    const segment = (ticket: string, phase: string, ended: string | null) => ({
+      ticket,
+      phase,
+      started_at: new Date(Date.now() - 3_600_000).toISOString(),
+      ended_at: ended,
+      actor: 'agent'
+    });
+
+    it('writes the numbers from both views, 28 days back', () => {
+      put('rows-flow_segments', [
+        segment('COD-1', 'working', null),
+        segment('COD-2', 'done', null)
+      ]);
+      const r = sh([`flow_read "$HOME_DIR/flow.json"; print -r -- "rc=$?"`]);
+      expect(r.stdout.trim()).toBe('rc=0');
+      const since = Date.parse(flow().since);
+      expect(Math.abs(Date.now() - 28 * 86_400_000 - since)).toBeLessThan(
+        120_000
+      );
+      expect(flow().windows['7d']?.done).toBe(1);
+      expect(flow().open.map((o) => o.ticket)).toEqual(['COD-1']);
+      const [segs, waits] = selects();
+      expect(segs).toMatch(
+        /^flow_segments or=\(started_at\.gte\.[\dT:Z-]+,ended_at\.gte\.[\dT:Z-]+,and\(ended_at\.is\.null,phase\.not\.in\.\(done,closed,left\)\)\)&order=started_at\.asc,ticket\.asc&limit=1000&offset=0$/
+      );
+      expect(waits).toMatch(
+        /^flow_waits or=\(started_at\.gte\.[\dT:Z-]+,ended_at\.gte\.[\dT:Z-]+,ended_at\.is\.null\)&order=started_at\.asc,ticket\.asc&limit=1000&offset=0$/
+      );
+    });
+
+    it('combines full pages with the next until a short one', () => {
+      const full = Array.from({ length: 1000 }, (_, i) =>
+        segment(`COD-${i + 10}`, 'done', null)
+      );
+      put('rows-flow_segments-0', full);
+      put('rows-flow_segments-1000', [segment('COD-1', 'working', null)]);
+      const r = sh([`flow_read "$HOME_DIR/flow.json"; print -r -- "rc=$?"`]);
+      expect(r.stdout.trim()).toBe('rc=0');
+      expect(flow().open.map((o) => o.ticket)).toEqual(['COD-1']);
+      expect(flow().windows['28d']?.done).toBe(1000);
+      expect(selects().filter((l) => l.startsWith('flow_segments'))).toEqual([
+        expect.stringMatching(/&limit=1000&offset=0$/),
+        expect.stringMatching(/&limit=1000&offset=1000$/)
+      ]);
+    });
+
+    it('returns 1 and writes no file when the second page failed', () => {
+      put(
+        'rows-flow_segments-0',
+        Array.from({ length: 1000 }, (_, i) =>
+          segment(`COD-${i + 10}`, 'done', null)
+        )
+      );
+      writeFileSync(join(home, 'fail-flow_segments-1000'), '');
+      const r = sh([`flow_read "$HOME_DIR/flow.json"; print -r -- "rc=$?"`]);
+      expect(r.stdout.trim()).toBe('rc=1');
+      expect(file('flow.json')).toBeNull();
+    });
+
+    it.each(['flow_segments', 'flow_waits'])(
+      'returns 1 and writes no file when the %s read failed',
+      (table) => {
+        writeFileSync(join(home, 'flow.json'), 'stale');
+        writeFileSync(join(home, `fail-${table}`), '');
+        const r = sh([`flow_read "$HOME_DIR/flow.json"; print -r -- "rc=$?"`]);
+        expect(r.stdout.trim()).toBe('rc=1');
+        expect(file('flow.json')).toBeNull();
       }
     );
   });
@@ -9198,6 +9280,7 @@ describe('run.sh review session', () => {
       // What the session leaves at the out file: a plain file unless told
       out?: 'plain' | 'symlink' | 'missing';
       files?: Record<string, string>;
+      flow?: 'read' | 'fail';
     }) => {
       const t = (name: string) => join(home, `t-${name}`);
       const out = {
@@ -9239,7 +9322,12 @@ describe('run.sh review session', () => {
         `note() { print -r -- "$*" >> "${t('note')}"; }`,
         `record() { print -r -- "$*" >> "${t('record')}"; }`,
         `notice() { print -r -- "$1|$3" >> "${t('notice')}"; }`,
-        `claude() { ${out}print -r -- '${result}'; ${opts.limited ? 'return 1' : 'return 0'}; }`,
+        `flow_read() { ${
+          opts.flow === 'read'
+            ? 'print -r -- \'{}\' > "$1"; return 0'
+            : 'return 1'
+        }; }`,
+        `claude() { print -r -- "$*" >> "${t('claude')}"; ${out}print -r -- '${result}'; ${opts.limited ? 'return 1' : 'return 0'}; }`,
         `supabase_select() { print -r -- "$*" >> "${t('select')}"; case "$1" in
           review_dismissals) print -r -- '[{"finding_id":"a:COD-1:0123abcd","at":"2026-11-01T08:00:00Z","note":"fine"},{"finding_id":"b:COD-2:0123abcd","at":"2026-11-02T08:00:00Z","note":null}]' ;;
           *) print -r -- '[{"findings":[{"id":"a:COD-1:0123abcd","ticket":"COD-1","kind":"a","key":"k","severity":"note","evidence":[],"fix":"do it"}]}]' ;;
@@ -9272,7 +9360,9 @@ describe('run.sh review session', () => {
         records: lines('record'),
         nodes: lines('node'),
         selects: lines('select'),
-        notices: lines('notice')
+        notices: lines('notice'),
+        claudes: lines('claude'),
+        notes: lines('note')
       };
     };
     const file = (name: string) =>
@@ -9303,6 +9393,21 @@ describe('run.sh review session', () => {
       expect(r.selects[0]).toMatch(
         /^review_dismissals at=gte\.\d{4}-\d\d-\d\d/
       );
+    });
+
+    it('passes the flow file to the session, after dismissed=', () => {
+      const r = review({ flow: 'read' });
+      expect(r.claudes[0]).toContain(
+        `dismissed=${home}/review-dismissed.json flow=${home}/review-flow.json out=`
+      );
+      expect(r.notes.join('\n')).not.toContain('flow not read');
+    });
+
+    it('passes flow=none and notes it when the flow was not read', () => {
+      const r = review({ flow: 'fail' });
+      expect(r.claudes[0]).toContain('dismissed=');
+      expect(r.claudes[0]).toContain(' flow=none out=');
+      expect(r.notes.join('\n')).toContain('warn: review: flow not read');
     });
 
     it('hands over 90 days of dismissals, each with the finding it names', () => {
