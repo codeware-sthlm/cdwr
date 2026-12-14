@@ -1,5 +1,6 @@
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
 import type {
+  BundledMediaFile,
   MediaDefinition,
   NavigationItemDefinition,
   PageDefinition,
@@ -33,6 +34,10 @@ import {
  *
  * **Generated photographs.** The association's own images are generated and
  * ship with the seed: the hero, the About page's row and six of the notices.
+ *
+ * **Two file areas.** The public `handlingar` page lists the association's
+ * documents, and the members page `dokument` the board's. Both are PDFs that
+ * `pnpm cdwr media generate-documents` renders from text in the repo.
  *
  * **Relative post dates.** A function of the time it is built, so each read
  * of the registry entry dates the posts some days before that moment. A
@@ -125,7 +130,83 @@ const minutes = (fields: PostFields, createdAt: string): PostDefinition => ({
   visibility: 'members'
 });
 
+type FileArea = 'handlingar' | 'styrelsens-dokument';
+
+/**
+ * A document in one of the file areas, which picks it by its tag.
+ *
+ * Only the public ones are `external`: an external file downloads by its URL
+ * for anyone, whatever page lists it. The board's files are read by a
+ * signed-in member, whose session the media access lets through.
+ */
+const fileAreaDocument = (
+  filename: BundledMediaFile,
+  title: string,
+  area: FileArea
+): MediaDefinition => ({
+  filename,
+  alt: title,
+  tags: [{ lookupSlug: area }],
+  ...(area === 'handlingar' ? { external: true } : {})
+});
+
+// The titles and order of the text in tools/cdwr's showcase-documents
+const documents: Array<MediaDefinition> = [
+  fileAreaDocument('assoc-doc-stadgar.pdf', 'Stadgar', 'handlingar'),
+  fileAreaDocument(
+    'assoc-doc-ordningsregler.pdf',
+    'Ordningsregler',
+    'handlingar'
+  ),
+  fileAreaDocument(
+    'assoc-doc-kallelse-arsstamma.pdf',
+    'Kallelse till årsstämma',
+    'handlingar'
+  ),
+  fileAreaDocument(
+    'assoc-doc-verksamhetsberattelse.pdf',
+    'Verksamhetsberättelse',
+    'handlingar'
+  ),
+  fileAreaDocument(
+    'assoc-doc-budget-arsavgift.pdf',
+    'Budget och årsavgift',
+    'handlingar'
+  ),
+  fileAreaDocument(
+    'assoc-doc-nya-agare.pdf',
+    'Bra att veta för nya ägare',
+    'handlingar'
+  ),
+  fileAreaDocument(
+    'assoc-doc-arbetsmote.pdf',
+    'Anteckningar från arbetsmötet',
+    'styrelsens-dokument'
+  ),
+  fileAreaDocument(
+    'assoc-doc-underhallsplan.pdf',
+    'Underhållsplan, utkast från styrelsen',
+    'styrelsens-dokument'
+  ),
+  fileAreaDocument(
+    'assoc-doc-arshjul.pdf',
+    'Styrelsens årshjul',
+    'styrelsens-dokument'
+  ),
+  fileAreaDocument(
+    'assoc-doc-kontaktlista.pdf',
+    'Kontaktlista för styrelsen',
+    'styrelsens-dokument'
+  ),
+  fileAreaDocument(
+    'assoc-doc-kassarapport.pdf',
+    'Kassarapport',
+    'styrelsens-dokument'
+  )
+];
+
 const media: Array<MediaDefinition> = [
+  ...documents,
   bundledPhoto(
     'assoc-home-hero-gravelroad.jpg',
     'En grusväg mellan trähus med trädgårdar och lyktstolpar längs ena sidan'
@@ -203,6 +284,12 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
   categories: [
     { name: 'Anslag', slug: 'anslag' },
     { name: 'Protokoll', slug: 'protokoll' }
+  ],
+
+  // One per file area, which picks its documents by tag
+  tags: [
+    { name: 'Handlingar', slug: 'handlingar' },
+    { name: 'Styrelsens dokument', slug: 'styrelsens-dokument' }
   ],
 
   forms: [
@@ -294,6 +381,20 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
             type: 'custom',
             url: '/contact',
             label: 'Skriv till styrelsen',
+            newTab: false
+          }
+        },
+        {
+          blockType: 'callout',
+          band: 'subtle',
+          showMark: false,
+          heading: 'Sitter du i styrelsen?',
+          body: 'Styrelsens egna dokument, som anteckningarna från arbetsmötena, underhållsplanen och kassarapporten, finns i medlemsområdet. Logga in med ditt konto så hittar du dem under Styrelsens dokument.',
+          showLink: true,
+          link: {
+            type: 'custom',
+            url: '/login?from=/dokument',
+            label: 'Logga in',
             newTab: false
           }
         },
@@ -495,6 +596,23 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
       ]
     },
     {
+      name: 'Handlingar',
+      slug: 'handlingar',
+      meta: {
+        title: 'Handlingar',
+        description:
+          'Föreningens stadgar, ordningsregler, kallelse, verksamhetsberättelse, budget och en guide för nya ägare att ladda ner.'
+      },
+      layout: [
+        {
+          blockType: 'hero',
+          heading: 'Handlingar',
+          lede: 'Föreningens öppna handlingar att ladda ner: stadgarna och reglerna, papperen till årsstämman och det som är bra att veta när du flyttar hit.'
+        },
+        { blockType: 'file-area', tags: [{ lookupSlug: 'handlingar' }] }
+      ]
+    },
+    {
       name: 'Kontakt',
       slug: 'contact',
       meta: {
@@ -570,12 +688,19 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
         '## Så går stämman till\n\nStyrelsen kallar till årsstämman senast tre veckor i förväg genom anslag och e-post. Kallelsen innehåller dagordningen, verksamhetsberättelsen och förslaget till budget.\n\n## Vad stämman beslutar om\n\n- Årsavgiftens storlek.\n- Om styrelsen beviljas ansvarsfrihet för det gångna året.\n- Vilka som ska sitta i styrelsen under det kommande året.\n- Motioner från medlemmarna.\n\n## Lämna en motion\n\nEn motion är ett förslag från en medlem. Du skickar den skriftligt till styrelsen senast sex veckor före stämman, så hinner styrelsen svara på den i kallelsen.\n\n## Senaste stämman\n\nProtokollet från den senaste årsstämman finns bland de övriga protokollen.'
     }),
     membersPage({
-      name: 'Dokument',
+      name: 'Styrelsens dokument',
       slug: 'dokument',
       description:
-        'De dokument som föreningen förvarar, och hur du får ta del av dem.',
-      lede: 'Här ser du vilka dokument föreningen förvarar, och hur du ber om en kopia.',
-      markdown: `## Det här finns\n\n- Stadgarna och ordningsreglerna.\n- Verksamhetsberättelse och årsredovisning för de senaste fem åren.\n- Underhållsplanen för vägar och belysning.\n- Avtalet med entreprenören som plogar och sandar.\n- Kartan över vattenledningarna och avstängningsventilerna.\n\n## Be om en kopia\n\nSkriv till ${EMAIL} och ange vilket dokument du vill ha. Sekreteraren skickar det inom en vecka.`
+        'Styrelsens arbetsdokument: anteckningar, underhållsplan, årshjul, kontaktlista och kassarapport.',
+      lede: 'Styrelsens egna dokument, som bara visas när du är inloggad.',
+      markdown:
+        'Här lägger styrelsen sitt arbetsmaterial: anteckningar från arbetsmötena, utkastet till underhållsplan, årshjulet, kontaktlistan och kassarapporten. Utkasten kan ändras innan de läggs fram på årsstämman.\n\nFöreningens öppna handlingar, som stadgarna och budgeten, finns under Handlingar.',
+      more: [
+        {
+          blockType: 'file-area',
+          tags: [{ lookupSlug: 'styrelsens-dokument' }]
+        }
+      ]
     })
   ],
 
@@ -747,6 +872,7 @@ export const samfalligheten = (now: Date = new Date()): SiteDefinition => ({
     pageLink('about'),
     pageLink('styrelsen'),
     pageLink('news'),
+    pageLink('handlingar'),
     pageLink('contact'),
     {
       label: 'Medlemmar',
