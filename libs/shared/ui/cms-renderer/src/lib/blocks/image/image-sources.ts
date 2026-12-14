@@ -45,14 +45,19 @@ export function resolveImageSources(
   return { src, sizes: responsiveSizes };
 }
 
+/** Tailwind `sm` breakpoint, where a listing slot changes layout */
+export const SM_BREAKPOINT = 640;
+
 /**
- * Narrows responsive sizes to the one a small, fixed-width slot needs: the
- * smallest that covers `displayWidth` at 2x, or the largest when none does.
- * Without a media query, so the viewport width does not pick a larger file.
+ * Narrows responsive sizes to what a fixed slot needs, in two layouts: the
+ * `sm` slot from the `sm` breakpoint up, and the `narrow` slot below it.
+ * Each gets the smallest size covering its width at 2x, or the largest when
+ * none does. The `sm` source comes first with a media query, the narrow one is
+ * the fallback; one source when both pick the same size.
  */
-export function pickSizeForWidth(
+export function pickSizesForSlots(
   sizes: Array<Size>,
-  displayWidth: number
+  slots: { narrow: number; sm: number }
 ): Array<Size> {
   const candidates = sizes
     .filter((size) => !size.ignoreMedia && Number(size.width ?? 0) > 0)
@@ -60,8 +65,17 @@ export function pickSizeForWidth(
   if (!candidates.length) {
     return sizes;
   }
-  const chosen =
+  const pick = (displayWidth: number) =>
     candidates.find((size) => Number(size.width) >= displayWidth * 2) ??
     candidates[candidates.length - 1];
-  return [{ ...chosen, ignoreMedia: true }];
+  const narrow = pick(slots.narrow);
+  const sm = pick(slots.sm);
+  const fallback = { ...narrow, ignoreMedia: true };
+  if (sm === narrow) {
+    return [fallback];
+  }
+  return [
+    { ...sm, media: `(min-width: ${SM_BREAKPOINT}px)`, ignoreMedia: true },
+    fallback
+  ];
 }

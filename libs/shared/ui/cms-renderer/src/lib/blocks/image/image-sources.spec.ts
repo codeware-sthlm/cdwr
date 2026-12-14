@@ -1,7 +1,7 @@
 import type { Media } from '@codeware/shared/util/payload-types';
 import { describe, expect, it } from 'vitest';
 
-import { pickSizeForWidth, resolveImageSources } from './image-sources';
+import { pickSizesForSlots, resolveImageSources } from './image-sources';
 
 const media = {
   url: 'https://cdwr.io/api/media/file/a.png',
@@ -40,7 +40,7 @@ describe('resolveImageSources', () => {
   });
 });
 
-describe('pickSizeForWidth', () => {
+describe('pickSizesForSlots', () => {
   const sizes = [
     { src: 'l', width: 1200 },
     { src: 's', width: 400 },
@@ -48,19 +48,28 @@ describe('pickSizeForWidth', () => {
     { src: 'm', width: 800, ignoreMedia: true }
   ];
 
-  it('picks the smallest size covering the slot at 2x, without a media query', () => {
-    expect(pickSizeForWidth(sizes, 250)).toEqual([
+  it('picks the sm source first with a media query, then the narrow fallback', () => {
+    expect(pickSizesForSlots(sizes, { narrow: 400, sm: 150 })).toEqual([
+      {
+        src: 's',
+        width: 400,
+        media: '(min-width: 640px)',
+        ignoreMedia: true
+      },
       { src: 'm', width: 800, ignoreMedia: true }
     ]);
-    expect(pickSizeForWidth(sizes, 150)).toEqual([
-      { src: 's', width: 400, ignoreMedia: true }
+  });
+
+  it('emits one source when both slots pick the same size', () => {
+    expect(pickSizesForSlots(sizes, { narrow: 250, sm: 300 })).toEqual([
+      { src: 'm', width: 800, ignoreMedia: true }
     ]);
   });
 
   it('falls back to the largest size, or leaves sizes alone when there are none', () => {
-    expect(pickSizeForWidth(sizes, 2000)).toEqual([
+    expect(pickSizesForSlots(sizes, { narrow: 2000, sm: 2000 })).toEqual([
       { src: 'l', width: 1200, ignoreMedia: true }
     ]);
-    expect(pickSizeForWidth([], 192)).toEqual([]);
+    expect(pickSizesForSlots([], { narrow: 640, sm: 192 })).toEqual([]);
   });
 });

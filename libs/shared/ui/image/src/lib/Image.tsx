@@ -7,6 +7,9 @@ export type Size = {
   /** Image source */
   src: string;
 
+  /** Media query for this source, instead of the default `(max-width: <width>px)` */
+  media?: string;
+
   /** Whether to ignore media queries for this image */
   ignoreMedia?: boolean;
 
@@ -38,7 +41,8 @@ export const Image = ({
   locale = 'en',
   errorComponent,
   loading,
-  hideOnError
+  hideOnError,
+  onError
 }: {
   /** Fallback image source to use when an image can not be loaded from `sizes` */
   src: string;
@@ -61,6 +65,9 @@ export const Image = ({
   /** Render nothing when the image fails to load, for a decorative image */
   hideOnError?: boolean;
 
+  /** Called when the image fails to load */
+  onError?: () => void;
+
   /** Locale for UI strings. Defaults to 'en'. */
   locale?: string;
 } & ComponentPropsWithoutRef<'picture'>) => {
@@ -82,12 +89,13 @@ export const Image = ({
       <picture>
         {(sizes ?? [])
           .sort((a, b) => Number(a.width ?? 0) - Number(b.width ?? 0))
-          .map(({ ignoreMedia, mimeType, src, width }, index) => (
+          .map(({ ignoreMedia, media, mimeType, src, width }, index) => (
             <source
               key={index}
               srcSet={`${src}${width ? ` ${width}w` : ''}`}
               media={
-                width && !ignoreMedia ? `(max-width: ${width}px)` : undefined
+                media ??
+                (width && !ignoreMedia ? `(max-width: ${width}px)` : undefined)
               }
               type={mimeType}
             />
@@ -98,7 +106,10 @@ export const Image = ({
           width={fallbackWidth}
           height={height}
           loading={loading}
-          onError={() => setError(true)}
+          onError={() => {
+            setError(true);
+            onError?.();
+          }}
         />
       </picture>
     )

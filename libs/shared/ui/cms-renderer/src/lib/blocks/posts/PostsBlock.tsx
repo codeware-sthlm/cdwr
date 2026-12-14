@@ -79,7 +79,7 @@ export function PostsBlock({ title, description, posts }: Props) {
                   {typeof post.heroImage === 'object' && post.heroImage ? (
                     <ListingThumbnail
                       media={post.heroImage}
-                      displayWidth={192}
+                      displayWidths={{ narrow: 640, sm: 192 }}
                       className="mb-4 sm:mb-0 sm:w-48 sm:shrink-0"
                     />
                   ) : (
