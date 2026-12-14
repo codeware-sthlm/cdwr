@@ -8,6 +8,7 @@ import {
   clickSettings,
   closePane,
   closeSettings,
+  copyText,
   dismissFinding,
   dropItem,
   frame,
@@ -267,6 +268,7 @@ export const App = () => {
         onActivity={showActivityFor}
         onDismiss={dismissFinding}
         onDrop={dropItem}
+        onCopy={copyText}
       />
     );
   const label = frozenLabel(m);
@@ -344,7 +346,9 @@ export const App = () => {
                     showQueue('needs');
                     document.getElementById('snoozed')?.focus();
                   },
-                  onSeeProblems: problemActions.seeProblems
+                  onSeeProblems: problemActions.seeProblems,
+                  onCopy: copyText,
+                  onTicket: (id) => openTicket(id)
                 }}
               />
             </main>
@@ -480,6 +484,7 @@ export const App = () => {
                 onSelect={selectTicket}
                 onPrs={(ticket) => showQueue('prs', ticket, false)}
                 onPress={press}
+                onCopy={copyText}
                 onSnoozedOpen={setSnoozedOpen}
                 waits={waits}
                 pane={ticketPane(state.ui.queueTicket)}

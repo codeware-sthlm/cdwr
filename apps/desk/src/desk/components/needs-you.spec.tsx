@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SnoozeRow } from '../../supabase';
@@ -8,6 +15,7 @@ import type { DeskState } from '../state';
 import { NOW, activity, filled, waitsOf } from '../view/fixtures';
 import { needsRows } from '../view/overview';
 
+import { CLEANUP_TICKETS } from './copy-command';
 import { stubDom } from './dom-stubs';
 import { NeedsYou } from './needs-you';
 import { QueuePage } from './queue-page';
@@ -48,6 +56,7 @@ const mount = (s: DeskState) => {
     onSelect: vi.fn(),
     onPrs: vi.fn(),
     onPress: vi.fn(),
+    onCopy: vi.fn(),
     onSnoozedOpen: vi.fn()
   };
   const utils = render(
@@ -81,6 +90,8 @@ describe('Needs you, the age', () => {
         onPress={vi.fn()}
         onSnoozed={vi.fn()}
         onAll={vi.fn()}
+        onCopy={vi.fn()}
+        onTicket={vi.fn()}
       />
     );
     const ages = [...container.querySelectorAll('[data-age]')];
@@ -151,5 +162,95 @@ describe('Needs you, the snoozed fold', () => {
     s.data.snoozes = [];
     mount(s);
     expect(screen.queryByRole('button', { name: /Snoozed/ })).toBeNull();
+  });
+});
+
+describe('Needs you, the gap rows', () => {
+  const tickets = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `COD-${800 + i}`,
+      title: `Closed ${i}`
+    }));
+
+  const mountGap = (
+    kind: 'gap' | 'cleanup',
+    gap: NonNullable<ReturnType<typeof needsRows>[number]['gap']>
+  ) => {
+    const s = filled();
+    const m = model(s, NOW);
+    const [first] = needsRows(m, s.details, NOW);
+    const on = { onCopy: vi.fn(), onTicket: vi.fn() };
+    const row = { ...first, kind, gap, snoozed: false, snooze: null };
+    const utils = render(
+      <NeedsYou
+        m={m}
+        state={s}
+        now={NOW}
+        rows={[row]}
+        onPress={vi.fn()}
+        onSnoozed={vi.fn()}
+        onAll={vi.fn()}
+        {...on}
+      />
+    );
+    return { ...utils, ...on };
+  };
+
+  it('shows the fix command with a Copy button that hands the code span over', () => {
+    const { container, onCopy } = mountGap('gap', {
+      command: 'cdwr agent attend COD-898',
+      tickets: tickets(1)
+    });
+    const code = container.querySelector('[data-command]');
+    expect(code?.textContent).toBe('cdwr agent attend COD-898');
+    fireEvent.click(screen.getByRole('button', { name: /^Copy cdwr/ }));
+    expect(onCopy).toHaveBeenCalledWith('cdwr agent attend COD-898', code);
+  });
+
+  it('says Copied for a moment after a click', () => {
+    vi.useFakeTimers();
+    mountGap('gap', { command: 'cdwr x', tickets: tickets(1) });
+    const button = screen.getByRole('button', { name: 'Copy cdwr x' });
+    expect(button.textContent).toBe('Copy');
+    fireEvent.click(button);
+    expect(button.textContent).toBe('Copied');
+    act(() => vi.advanceTimersByTime(2100));
+    expect(button.textContent).toBe('Copy');
+    vi.useRealTimers();
+  });
+
+  it('shows no command and lists no tickets for a gap of one ticket without a command', () => {
+    const { container } = mountGap('gap', {
+      command: null,
+      tickets: tickets(1)
+    });
+    expect(container.querySelector('[data-command]')).toBeNull();
+    expect(container.querySelector('[data-gap-tickets]')).toBeNull();
+  });
+
+  it('lists the closed tickets of a cleanup row, each opening its pane', () => {
+    const { container, onTicket } = mountGap('cleanup', {
+      command: null,
+      tickets: tickets(3)
+    });
+    const list = container.querySelector('[data-gap-tickets]') as HTMLElement;
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+    ).toEqual(['COD-800', 'COD-801', 'COD-802']);
+    expect(list.querySelector('[data-gap-more]')).toBeNull();
+    fireEvent.click(within(list).getByRole('button', { name: 'COD-801' }));
+    expect(onTicket).toHaveBeenCalledWith('COD-801');
+  });
+
+  it('caps the cleanup tickets and counts the rest', () => {
+    const { container } = mountGap('cleanup', {
+      command: null,
+      tickets: tickets(CLEANUP_TICKETS + 3)
+    });
+    const list = container.querySelector('[data-gap-tickets]') as HTMLElement;
+    expect(within(list).getAllByRole('button')).toHaveLength(CLEANUP_TICKETS);
+    expect(list.querySelector('[data-gap-more]')?.textContent).toBe('+ 3 more');
   });
 });

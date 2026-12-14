@@ -264,7 +264,8 @@ describe('rowButtons', () => {
       secondary: { kind: 'open', label: 'Open', target: GH_PR + 9 },
       pr: 9,
       snooze: null,
-      snoozed: false
+      snoozed: false,
+      gap: null
     };
     const s = desk();
     const m = model(s, NOW);

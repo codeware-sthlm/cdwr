@@ -14,6 +14,8 @@ import type { Press } from '../view/needs-buttons';
 import type { GapRow } from '../view/pane';
 import { NOTE_MAX } from '../view/review';
 
+import { CopyCommand, type OnCopy } from './copy-command';
+
 // A gap the audit reports can be dismissed until it closes; the dismissed ones sit in a fold beneath the open ones
 
 type Ctx = {
@@ -27,7 +29,15 @@ type Ctx = {
 };
 
 /** One open gap: its kind and text, and Dismiss with an optional one-line reason */
-const OpenGap = ({ g, ctx }: { g: GapRow; ctx: Ctx }) => {
+const OpenGap = ({
+  g,
+  ctx,
+  onCopy
+}: {
+  g: GapRow;
+  ctx: Ctx;
+  onCopy: OnCopy;
+}) => {
   const [text, setText] = useState('');
   const note = ctx.notes.get(g.id);
   return (
@@ -37,6 +47,11 @@ const OpenGap = ({ g, ctx }: { g: GapRow; ctx: Ctx }) => {
     >
       <dt className="text-muted-foreground">{g.kind}</dt>
       <dd className="col-span-2 min-w-0">{g.text}</dd>
+      {g.command ? (
+        <div className="col-span-3">
+          <CopyCommand command={g.command} onCopy={onCopy} />
+        </div>
+      ) : null}
       {ctx.can ? (
         <div className="col-span-3 flex flex-wrap items-center gap-2">
           <Input
@@ -74,11 +89,12 @@ const OpenGap = ({ g, ctx }: { g: GapRow; ctx: Ctx }) => {
 /** The open gaps of a ticket, each with Dismiss */
 export const OpenGaps = ({
   rows,
+  onCopy,
   ...ctx
-}: Ctx & { rows: readonly GapRow[] }) => (
+}: Ctx & { rows: readonly GapRow[]; onCopy: OnCopy }) => (
   <dl className="grid grid-cols-3 gap-x-3 gap-y-3 text-xs">
     {rows.map((g) => (
-      <OpenGap key={g.id} g={g} ctx={ctx} />
+      <OpenGap key={g.id} g={g} ctx={ctx} onCopy={onCopy} />
     ))}
   </dl>
 );

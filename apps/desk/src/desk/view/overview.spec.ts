@@ -18,12 +18,14 @@ import {
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
+import type { QueueGap } from '../types';
 
 import {
   NOW,
   activity,
   deployRun,
   filled,
+  gap,
   githubEvent,
   planSample,
   runs,
@@ -1161,5 +1163,37 @@ describe('activityRows', () => {
 
   it('is empty before the table loads', () => {
     expect(activityRows(null, 5)).toEqual([]);
+  });
+});
+
+describe('needsRows, the gaps', () => {
+  const rows = (audit: QueueGap[]) => {
+    const state = filled();
+    state.data.runs = runs(view({ audit }));
+    return needsRows(model(state, NOW), state.details, NOW);
+  };
+
+  it('carries a gap row its fix command and ticket, and cleanup all its tickets', () => {
+    const r = rows([
+      gap('COD-898', 'stale-claim', {
+        fix: 'Start `cdwr agent attend COD-898`. It clears the stale claim'
+      }),
+      gap('COD-801', 'label-on-closed'),
+      gap('COD-802', 'label-on-closed')
+    ]);
+    expect(r.find((x) => x.kind === 'gap')?.gap).toEqual({
+      command: 'cdwr agent attend COD-898',
+      tickets: [{ id: 'COD-898', title: expect.any(String) }]
+    });
+    expect(
+      r.find((x) => x.kind === 'cleanup')?.gap?.tickets.map((t) => t.id)
+    ).toEqual(['COD-801', 'COD-802']);
+  });
+
+  it('has a null command for a fix without a code span, and no gap for other rows', () => {
+    const r = rows([gap('COD-898', 'stale-claim')]);
+    expect(r.find((x) => x.kind === 'gap')?.gap?.command).toBeNull();
+    for (const x of r.filter((x) => x.kind !== 'gap' && x.kind !== 'cleanup'))
+      expect(x.gap).toBeNull();
   });
 });

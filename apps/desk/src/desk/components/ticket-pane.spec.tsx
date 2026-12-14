@@ -77,7 +77,8 @@ const mount = (s: DeskState = desk(), ticket = 'COD-3') => {
     onNote: vi.fn(),
     onActivity: vi.fn(),
     onDismiss: vi.fn(),
-    onDrop: vi.fn()
+    onDrop: vi.fn(),
+    onCopy: vi.fn()
   };
   const utils = render(
     <TicketPane
@@ -270,6 +271,29 @@ describe('TicketPane', () => {
         gap: 'COD-3:stale'
       });
     });
+  });
+
+  it("shows a gap's fix command with a Copy button", () => {
+    const s = desk();
+    s.data.runs = runs(
+      view({
+        audit: [
+          {
+            id: 'COD-3:stale-claim',
+            ticket: 'COD-3',
+            kind: 'stale-claim',
+            what: 'COD-3 has a stale claim',
+            fix: 'Start `cdwr agent attend COD-3`'
+          }
+        ]
+      })
+    );
+    const { onCopy } = mount(s);
+    const code = screen.getByText('cdwr agent attend COD-3');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy cdwr agent attend COD-3' })
+    );
+    expect(onCopy).toHaveBeenCalledWith('cdwr agent attend COD-3', code);
   });
 
   it('lists the candidates to check apart from the gaps', () => {
@@ -531,7 +555,8 @@ describe('TicketPane', () => {
         onNote: vi.fn(),
         onActivity: vi.fn(),
         onDismiss: vi.fn(),
-        onDrop: vi.fn()
+        onDrop: vi.fn(),
+        onCopy: vi.fn()
       };
       const { rerender } = render(<TicketPane {...props} ticket="COD-3" />);
       fireEvent.click(screen.getByRole('button', { name: 'Relatives' }));

@@ -512,7 +512,7 @@ function selectText(node: Node): void {
 }
 
 /** Copies text, or selects the node that shows it when the clipboard is blocked */
-function copyText(text: string, shown: HTMLElement): void {
+export function copyText(text: string, shown: HTMLElement): void {
   if (!navigator.clipboard) {
     selectText(shown);
     return;

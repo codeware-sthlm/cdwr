@@ -45,7 +45,9 @@ const actions = (): OverviewActions => ({
   onPage: vi.fn(),
   onPress: vi.fn(),
   onSnoozed: vi.fn(),
-  onSeeProblems: vi.fn()
+  onSeeProblems: vi.fn(),
+  onCopy: vi.fn(),
+  onTicket: vi.fn()
 });
 
 const mount = (
