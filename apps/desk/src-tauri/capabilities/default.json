@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The desk's window: Linear's API over plugin-http, its own settings store, and links to Linear and GitHub only",
+  "description": "The desk's window: Linear's API over plugin-http, its own settings store, and links to Linear, GitHub, Sentry and our own sites only",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -18,7 +18,13 @@
       "allow": [
         { "url": "https://linear.app/codeware/*" },
         { "url": "https://github.com/codeware-sthlm/*" },
-        { "url": "https://github.com/apps/codeware-agent" }
+        { "url": "https://github.com/apps/codeware-agent" },
+        { "url": "https://sentry.io/*" },
+        { "url": "https://*.sentry.io/*" },
+        { "url": "https://cdwr.io/*" },
+        { "url": "https://*.cdwr.io/*" },
+        { "url": "https://codeware.se/*" },
+        { "url": "https://*.codeware.se/*" }
       ]
     }
   ]
