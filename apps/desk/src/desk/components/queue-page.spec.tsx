@@ -58,6 +58,7 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
     onSelect: vi.fn(),
     onPrs: vi.fn(),
     onPress: vi.fn(),
+    onCopy: vi.fn(),
     onSnoozedOpen: vi.fn()
   };
   const utils = render(
@@ -73,6 +74,43 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
   );
   return { ...utils, ...on };
 };
+
+describe('QueuePage gap rows', () => {
+  const audit = () => {
+    const s = desk('needs');
+    s.data.runs = runs(
+      view({
+        audit: [
+          gap('COD-898', 'stale-claim', {
+            fix: 'Start `cdwr agent attend COD-898`'
+          }),
+          gap('COD-801', 'label-on-closed'),
+          gap('COD-802', 'label-on-closed')
+        ]
+      })
+    );
+    return s;
+  };
+
+  it('copies the fix command without selecting the row', () => {
+    const { container, onCopy, onSelect } = mount(audit());
+    const row = rowOf(container, 'COD-898') as HTMLElement;
+    const code = row.querySelector('[data-command]');
+    fireEvent.click(within(row).getByRole('button', { name: /^Copy cdwr/ }));
+    expect(onCopy).toHaveBeenCalledWith('cdwr agent attend COD-898', code);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('lists the closed tickets of the cleanup row, each opening its pane', () => {
+    const { container, onSelect } = mount(audit());
+    const row = rowOf(container, 'cleanup') as HTMLElement;
+    const list = row.querySelector('[data-gap-tickets]') as HTMLElement;
+    expect(within(list).getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(within(list).getByRole('button', { name: 'COD-802' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('COD-802');
+  });
+});
 
 describe('QueuePage dismissed gaps', () => {
   const dismissed = () => {

@@ -25,6 +25,7 @@ import { type Press, rowButtons } from '../view/needs-buttons';
 import type { NeedsRow } from '../view/overview';
 import { NEEDS_KIND_TEXT } from '../view/queue';
 
+import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
 import { PressButton, RowMenu } from './row-actions';
 import { Loading, Nothing } from './states';
 
@@ -70,6 +71,10 @@ type Props = {
   onSnoozed: () => void;
   /** Goes to the Needs you page */
   onAll: () => void;
+  /** Copies a gap's fix command, or selects it when the clipboard is blocked */
+  onCopy: OnCopy;
+  /** Opens the pane of a ticket */
+  onTicket: (id: string) => void;
 };
 
 /** The card of what waits on you, each row with its button to settle it and a menu for the rest */
@@ -80,7 +85,9 @@ export const NeedsYou = ({
   rows,
   onPress,
   onSnoozed,
-  onAll
+  onAll,
+  onCopy,
+  onTicket
 }: Props) => {
   const all = m.runs ? rows : [];
   const awake = all.filter((r) => !r.snoozed);
@@ -126,6 +133,8 @@ export const NeedsYou = ({
               now={now}
               late={n >= PHONE_ROWS}
               onPress={onPress}
+              onCopy={onCopy}
+              onTicket={onTicket}
             />
           ))}
           {phoneMore > 0 ? (
@@ -262,7 +271,9 @@ const NeedsItem = ({
   r,
   now,
   late,
-  onPress
+  onPress,
+  onCopy,
+  onTicket
 }: {
   m: Model;
   state: DeskState;
@@ -270,6 +281,8 @@ const NeedsItem = ({
   now: Date;
   late: boolean;
   onPress: (press: Press) => void;
+  onCopy: OnCopy;
+  onTicket: (id: string) => void;
 }) => {
   const { primary, emphasis, menu, note } = rowButtons(
     m,
@@ -299,6 +312,12 @@ const NeedsItem = ({
           <ItemDescription className="truncate text-xs">
             {r.sub}
           </ItemDescription>
+        ) : null}
+        {r.gap?.command ? (
+          <CopyCommand command={r.gap.command} onCopy={onCopy} />
+        ) : null}
+        {r.kind === 'cleanup' && r.gap ? (
+          <TicketIds tickets={r.gap.tickets} onTicket={onTicket} />
         ) : null}
         {note ? (
           <ItemDescription

@@ -19,7 +19,7 @@ import {
 import { findingsByTicket } from './review';
 import { type TicketRelative, type TicketTree, ticketState } from './ticket';
 import { stateName, stateTone } from './tree';
-import { type WaitRow, mergeBlocker } from './waiting';
+import { type WaitRow, fixCommand, mergeBlocker } from './waiting';
 
 // What the Queue page's pane says of one ticket, from what the desk holds of it (`ticketState`). Pure.
 
@@ -98,7 +98,13 @@ export type ApplyRow = {
 };
 
 /** A gap or a candidate of the audit, as the line it reads as */
-export type GapRow = { id: string; kind: string; text: string };
+export type GapRow = {
+  id: string;
+  kind: string;
+  text: string;
+  /** The command the fix names, for the Copy button; null without one */
+  command: string | null;
+};
 
 /** Linear's priority values by name */
 const PRIORITY: ReadonlyMap<number, string> = new Map([
@@ -156,11 +162,12 @@ const relativesOf = (tree: TicketTree | null): Relatives | null =>
       }
     : null;
 
-const gapRow = (g: QueueGap): GapRow => ({
-  id: g.id,
-  kind: g.kind,
-  text: `${g.what}. ${g.fix}.`
-});
+/** The fix with its command span said as "the command below", where the pane shows the command with Copy */
+const gapRow = (g: QueueGap): GapRow => {
+  const command = fixCommand(g.fix);
+  const fix = command ? g.fix.replace(/`[^`]+`/, 'the command below') : g.fix;
+  return { id: g.id, kind: g.kind, text: `${g.what}. ${fix}.`, command };
+};
 
 /** How much of the agent's comment the pane quotes */
 export const NOTE_CHARS = 280;

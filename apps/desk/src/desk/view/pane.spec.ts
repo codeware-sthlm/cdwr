@@ -6,9 +6,12 @@ import type { ApplyItem } from '../parsers';
 import {
   NOW,
   filled,
+  gap,
   issue,
   reviewRecord,
+  runs,
   ticketDesk,
+  view,
   waitsOf
 } from './fixtures';
 import { NOTE_CHARS, paneOf, trimNote } from './pane';
@@ -149,7 +152,12 @@ describe('paneOf', () => {
     expect(pane('COD-3')).toMatchObject({
       labels: ['review'],
       gaps: [
-        { id: 'COD-3:stale', kind: 'stale', text: 'PR is stale. rebase it.' }
+        {
+          id: 'COD-3:stale',
+          kind: 'stale',
+          text: 'PR is stale. rebase it.',
+          command: null
+        }
       ],
       candidates: [],
       dismissedGaps: [],
@@ -379,5 +387,25 @@ describe('trimNote', () => {
 
   it('leaves a short comment whole', () => {
     expect(trimNote('Short.')).toBe('Short.');
+  });
+});
+
+describe('paneOf, a gap with a command', () => {
+  it('lifts the command out of the text', () => {
+    const s = ticketDesk();
+    s.data.runs = runs(
+      view({
+        audit: [
+          gap('COD-3', 'stale-claim', {
+            fix: 'Start `cdwr agent attend COD-3` to clear it'
+          })
+        ]
+      })
+    );
+    const [g] = pane('COD-3', s).gaps;
+    expect(g.command).toBe('cdwr agent attend COD-3');
+    expect(g.text).toBe(
+      'COD-3 is stale-claim. Start the command below to clear it.'
+    );
   });
 });

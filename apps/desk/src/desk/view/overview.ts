@@ -23,7 +23,13 @@ import { isTicketId } from './ids';
 import type { Page } from './nav';
 import { whereText } from './session';
 import { degradedWhy } from './sites';
-import { type WaitRow, isRulesetHeld, waitRows } from './waiting';
+import {
+  type WaitGap,
+  type WaitRow,
+  fixCommand,
+  isRulesetHeld,
+  waitRows
+} from './waiting';
 
 // The Overview's data: the four state widgets, the Needs you rows and the Activity rows. Pure; the page draws them.
 
@@ -627,6 +633,11 @@ export type NeedsRow = {
   /** What Snooze sends: the row's wait kind and the event it counts from; null for a row that cannot snooze */
   snooze: { kind: string; eventAt: string | null } | null;
   snoozed: boolean;
+  /** The gap or cleanup row's fix command and the tickets it covers; null for any other kind */
+  gap: {
+    command: string | null;
+    tickets: WaitGap['tickets'];
+  } | null;
 };
 
 const NEEDS_KIND: Record<WaitRow['kind'], NeedsKind> = {
@@ -715,7 +726,10 @@ export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
         r.kind === 'gap' || r.kind === 'cleanup'
           ? null
           : { kind: r.kind, eventAt: r.gateAt },
-      snoozed: r.snoozed
+      snoozed: r.snoozed,
+      gap: r.gap
+        ? { command: fixCommand(r.gap.fix), tickets: r.gap.tickets }
+        : null
     };
   });
 

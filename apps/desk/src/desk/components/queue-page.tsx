@@ -46,6 +46,7 @@ import {
 } from '../view/queue';
 import type { WaitRow } from '../view/waiting';
 
+import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
 import { PANE_LIST, PANE_ROW } from './detail-pane';
 import { DismissedGaps } from './gaps';
 import { SnoozedFold } from './needs-you';
@@ -64,6 +65,8 @@ type Props = {
   /** Opens Open PRs with the pane of a ticket */
   onPrs: (ticket: string) => void;
   onPress: (press: Press) => void;
+  /** Copies a gap's fix command, or selects it when the clipboard is blocked */
+  onCopy: OnCopy;
   /** Opens or closes the fold of snoozed rows under the Needs you tab */
   onSnoozedOpen: (open: boolean) => void;
   /** The wait rows, worked out once a render */
@@ -168,7 +171,8 @@ const Row = ({
   table,
   onSelect,
   onPrs,
-  onPress
+  onPress,
+  onCopy
 }: {
   r: QueueRow;
   m: Model;
@@ -182,6 +186,7 @@ const Row = ({
   onSelect: (ticket: string) => void;
   onPrs: (ticket: string) => void;
   onPress: (press: Press) => void;
+  onCopy: OnCopy;
 }) => {
   const buttons = r.needs ? rowButtons(m, state, r.needs, now.getTime()) : null;
   const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
@@ -231,6 +236,20 @@ const Row = ({
         {r.needs?.sub ? (
           <div className="text-muted-foreground truncate text-xs">
             {r.needs.sub}
+          </div>
+        ) : null}
+        {r.needs?.gap?.command || r.needs?.kind === 'cleanup' ? (
+          // The command and the ids are the row's own controls: a click on them does not select it
+          <div
+            className="flex flex-col items-start gap-1 py-0.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {r.needs.gap?.command ? (
+              <CopyCommand command={r.needs.gap.command} onCopy={onCopy} />
+            ) : null}
+            {r.needs.kind === 'cleanup' && r.needs.gap ? (
+              <TicketIds tickets={r.needs.gap.tickets} onTicket={onSelect} />
+            ) : null}
           </div>
         ) : null}
         {buttons?.note ? (
@@ -302,6 +321,7 @@ const TabTable = ({
   onSelect,
   onPrs,
   onPress,
+  onCopy,
   onSnoozedOpen
 }: Pick<
   Props,
@@ -312,6 +332,7 @@ const TabTable = ({
   | 'onSelect'
   | 'onPrs'
   | 'onPress'
+  | 'onCopy'
   | 'onSnoozedOpen'
 > & {
   tab: Exclude<QueueTab, 'tree'>;
@@ -380,6 +401,7 @@ const TabTable = ({
                     onSelect={onSelect}
                     onPrs={onPrs}
                     onPress={onPress}
+                    onCopy={onCopy}
                   />
                 </Fragment>
               ))}
@@ -436,6 +458,7 @@ export const QueuePage = ({
   onSelect,
   onPrs,
   onPress,
+  onCopy,
   onSnoozedOpen,
   waits,
   tree,
@@ -492,6 +515,7 @@ export const QueuePage = ({
                 onSelect={onSelect}
                 onPrs={onPrs}
                 onPress={onPress}
+                onCopy={onCopy}
                 onSnoozedOpen={onSnoozedOpen}
               />
             )}

@@ -34,6 +34,7 @@ import {
 import type { StatusTone } from '../view/queue';
 import type { WaitRow } from '../view/waiting';
 
+import type { OnCopy } from './copy-command';
 import { DetailPane } from './detail-pane';
 import { ApplyExtras, DropControl, type DropCtx, dropCtx } from './drop';
 import { DismissedGaps, OpenGaps } from './gaps';
@@ -60,6 +61,8 @@ type Props = {
   onDismiss: (finding: string, note: string) => void;
   /** Drops an open hand-off or Apply list line of a ticket; the reason may be empty */
   onDrop: (ticket: string, item: string, note: string) => void;
+  /** Copies a gap's fix command, or selects it when the clipboard is blocked */
+  onCopy: OnCopy;
 };
 
 /** A Linear label's tone, by its name without the `agent:` prefix */
@@ -454,7 +457,8 @@ export const TicketPane = ({
   onNote,
   onActivity,
   onDismiss,
-  onDrop
+  onDrop,
+  onCopy
 }: Props) => {
   const view = paneOf(m, state, ticket, now, waits);
   const drop = dropCtx(m, state, now, onDrop);
@@ -515,6 +519,7 @@ export const TicketPane = ({
                   busy={controls.gapDismissing}
                   notes={controls.gapDismissNotes}
                   onPress={onPress}
+                  onCopy={onCopy}
                 />
               ) : null}
               <DismissedGaps

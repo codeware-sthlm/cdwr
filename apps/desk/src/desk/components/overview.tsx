@@ -15,6 +15,7 @@ import {
 } from '../view/overview';
 
 import { ActivityFeed, DESKTOP_ACTIVITY } from './activity-feed';
+import type { OnCopy } from './copy-command';
 import { NeedsYou } from './needs-you';
 import { Alert } from './problems';
 import { StateWidgetCard } from './state-widget';
@@ -27,6 +28,10 @@ export type OverviewActions = {
   /** Opens the Needs you tab with its snoozed fold open */
   onSnoozed: () => void;
   onSeeProblems: () => void;
+  /** Copies a gap's fix command, or selects it when the clipboard is blocked */
+  onCopy: OnCopy;
+  /** Opens the pane of a ticket */
+  onTicket: (id: string) => void;
 };
 
 type Props = {
@@ -95,6 +100,8 @@ export const Overview = ({
           onPress={actions.onPress}
           onSnoozed={actions.onSnoozed}
           onAll={() => go('needs')}
+          onCopy={actions.onCopy}
+          onTicket={actions.onTicket}
         />
         <ActivityFeed
           rows={activityRows(state.data.activity, DESKTOP_ACTIVITY)}
