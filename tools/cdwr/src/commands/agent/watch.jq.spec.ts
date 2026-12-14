@@ -5655,6 +5655,115 @@ describe('attended picks', () => {
     });
   });
 
+  // COD-1099: a launch for a ticket another session claimed under 2 h ago would only end `not tried`
+  describe('a fresh claim holds the launch', () => {
+    type Pick = {
+      runnable: Array<{ ticket: string; reason: string; heldBy?: string }>;
+    };
+    const answered = (id: string, description: string | null) =>
+      node(id, 'agent:needs-input', {
+        description,
+        comments: {
+          nodes: [
+            { body: '**Agent: question**', createdAt: '2026-10-01T00:00:00Z' },
+            { body: 'yes', createdAt: '2026-10-02T00:00:00Z' }
+          ]
+        }
+      });
+    const claimed = (id: string, ago: number, holder = 'mac-sess') =>
+      answered(id, claimLine(ago, '`/w`', holder));
+    const none = { state: 'none' };
+    const pick = (issues: Node[], session: unknown = none) =>
+      run(
+        `attended(${NOW}; 5; {}; {}; {}; ${JSON.stringify(session)})`,
+        issues
+      ) as Pick;
+    const launch = (issues: Node[], session: Record<string, unknown> = none) =>
+      run(
+        `launch(${JSON.stringify({
+          session: { state: session['state'], detail: session['detail'] },
+          locked: false,
+          spent: 0,
+          cap: 40,
+          last: null
+        })})`,
+        pick(issues, session)
+      ) as { action: string; key: string | null; reason: string | null };
+
+    it('marks the item, and keeps it runnable for wait.sh --runnable', () => {
+      expect(pick([claimed('COD-1', 600)]).runnable).toEqual([
+        expect.objectContaining({
+          ticket: 'COD-1',
+          reason: 'answered',
+          heldBy: 'mac-sess'
+        })
+      ]);
+    });
+
+    it('skips the launch and names the holder', () => {
+      expect(launch([claimed('COD-1', 600)])).toMatchObject({
+        action: 'skip',
+        key: null,
+        reason: 'COD-1 answered held by session mac-sess'
+      });
+    });
+
+    it('launches once the claim is 2 h old', () => {
+      expect(pick([claimed('COD-1', 2 * HOUR)]).runnable[0]).not.toHaveProperty(
+        'heldBy'
+      );
+      expect(launch([claimed('COD-1', 2 * HOUR)])).toMatchObject({
+        action: 'launch',
+        key: 'COD-1 answered'
+      });
+    });
+
+    it('launches when the holder is known dead', () => {
+      const session = {
+        state: 'none',
+        ended: [{ id: 'mac-sess', local: false }]
+      };
+      expect(launch([claimed('COD-1', 600)], session)).toMatchObject({
+        action: 'launch',
+        key: 'COD-1 answered'
+      });
+    });
+
+    it('launches an item with no claim line', () => {
+      expect(launch([answered('COD-1', null)])).toMatchObject({
+        action: 'launch',
+        key: 'COD-1 answered'
+      });
+    });
+
+    it('leaves the live session its own ticket, held or not', () => {
+      const session = {
+        state: 'alive',
+        detail: 'polling',
+        id: 'mac-sess-full-id',
+        ticket: 'COD-1'
+      };
+      expect(pick([claimed('COD-1', 600)], session).runnable).toEqual([]);
+    });
+
+    it('launches an unheld item behind a held one', () => {
+      expect(
+        launch([claimed('COD-1', 600), claimed('COD-2', 3 * HOUR)])
+      ).toMatchObject({ action: 'launch', key: 'COD-2 answered' });
+    });
+
+    it('leaves a held top pick to the polling session, the mark aside', () => {
+      const polling = { state: 'alive', detail: 'polling', id: 'other' };
+      expect(launch([claimed('COD-1', 600)], polling)).toMatchObject({
+        action: 'skip',
+        reason: 'a session is alive'
+      });
+      expect(
+        launch([claimed('COD-1', 600), claimed('COD-2', 3 * HOUR)], polling)
+      ).toMatchObject({ action: 'launch', key: 'COD-2 answered' });
+    });
+  });
+
   describe('queue_view', () => {
     type Item = { ticket: string; reason: string; detail: string | null };
     type View = {
@@ -9483,6 +9592,19 @@ describe('audit and tree', () => {
     it('is no gap when the last launch took the item', () => {
       expect(
         kinds([idle(16)], {}, { key: 'COD-1 answered', launches: 1 }, runnable)
+      ).toEqual([]);
+    });
+
+    // COD-1099: a live session's fresh claim holds the item, so that session takes it
+    it('is no gap when a fresh claim holds the top item', () => {
+      expect(
+        kinds(
+          [idle(16)],
+          {},
+          skipped,
+          [{ ...runnable[0], heldBy: 'mac-sess' }],
+          polling
+        )
       ).toEqual([]);
     });
   });
