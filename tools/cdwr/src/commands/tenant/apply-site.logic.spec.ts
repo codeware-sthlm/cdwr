@@ -588,7 +588,7 @@ describe('contentLines', () => {
 
     expect(nothingToApply(differs)).toBe(true);
     expect(nothingSummary('moon', differs)).toBe(
-      "'moon' already has everything the definition names, but 1 document(s) differ from it and are left as they are; `diff-site` says how, and `--update` overwrites one with no record"
+      "'moon' already has everything the definition names, but 1 document(s) differ from it and are left as they are; `diff-site` says how, and `--update` overwrites one by name"
     );
     expect(nothingSummary('moon', report())).toBe(
       "'moon' already has everything the definition names"
