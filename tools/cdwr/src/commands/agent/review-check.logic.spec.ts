@@ -252,3 +252,56 @@ describe('checkReview', () => {
     });
   });
 });
+
+describe('checkReview flow findings', () => {
+  it('accepts a flow finding and gives it a flow id', () => {
+    const result = checkReview(
+      JSON.stringify({
+        ...review,
+        findings: [
+          {
+            ticket: 'flow',
+            kind: 'Flow',
+            key: 'stuck-merge',
+            severity: 'note',
+            evidence: [],
+            fix: 'Look at the queue'
+          }
+        ]
+      }),
+      { host: 'mac' }
+    );
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.row.findings[0]).toMatchObject({
+      ticket: 'flow',
+      kind: 'flow'
+    });
+    expect(result.ok && result.row.findings[0]?.id).toMatch(
+      /^flow:flow:[0-9a-f]{8}$/
+    );
+  });
+
+  it('gives a flow ticket written with another kind the flow kind', () => {
+    const result = checkReview(
+      JSON.stringify({
+        ...review,
+        findings: [
+          {
+            ticket: 'flow',
+            kind: 'Missing plan',
+            key: 'stuck-merge',
+            severity: 'note',
+            evidence: [],
+            fix: 'Look at the queue'
+          }
+        ]
+      }),
+      { host: 'mac' }
+    );
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.row.findings[0]).toMatchObject({
+      ticket: 'flow',
+      kind: 'flow'
+    });
+  });
+});

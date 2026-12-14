@@ -1,4 +1,7 @@
-import type { ReviewFinding } from '@codeware/shared/util/agent-review';
+import {
+  FLOW_TICKET,
+  type ReviewFinding
+} from '@codeware/shared/util/agent-review';
 
 import type { DismissalRow } from '../../supabase';
 import type { ReviewRecord } from '../types';
@@ -25,16 +28,24 @@ export const openFindings = (
     .map(({ f }) => f);
 };
 
-/** The open findings by the ticket they are about */
+/** The open findings by the ticket they are about; the flow ones belong to no ticket */
 export const findingsByTicket = (
   review: ReviewRecord | null,
   dismissals: readonly DismissalRow[] | null
 ): Map<string, ReviewFinding[]> => {
   const byTicket = new Map<string, ReviewFinding[]>();
   for (const f of openFindings(review, dismissals))
-    byTicket.set(f.ticket, [...(byTicket.get(f.ticket) ?? []), f]);
+    if (f.ticket !== FLOW_TICKET)
+      byTicket.set(f.ticket, [...(byTicket.get(f.ticket) ?? []), f]);
   return byTicket;
 };
+
+/** The open findings about the flow, blocking ones first */
+export const openFlowReviewFindings = (
+  review: ReviewRecord | null,
+  dismissals: readonly DismissalRow[] | null
+): ReviewFinding[] =>
+  openFindings(review, dismissals).filter((f) => f.ticket === FLOW_TICKET);
 
 /** The chip of a finding: `blocks` takes the warn colours, `note` the muted ones */
 export const findingChip = (

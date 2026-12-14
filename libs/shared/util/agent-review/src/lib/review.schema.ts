@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 const text = z.string().min(1);
 const ticket = z.string().regex(/^COD-\d+$/);
+/** A finding about the flow, not a ticket, carries this in place of a ticket */
+export const FLOW_TICKET = 'flow';
+const findingTicket = z.string().regex(/^(COD-\d+|flow)$/);
 const evidence = z.array(text);
 
 const actionSchema = z.object({ ticket, action: text, why: text, evidence });
@@ -10,8 +13,8 @@ const severity = z.enum(['blocks', 'note']);
 
 const findingSchema = z
   .object({
-    id: z.string().regex(/^[a-z0-9-]+:COD-\d+:[0-9a-f]{8}$/),
-    ticket,
+    id: z.string().regex(/^[a-z0-9-]+:(COD-\d+|flow):[0-9a-f]{8}$/),
+    ticket: findingTicket,
     kind: text,
     /** What the finding is about, as `findingId` keyed it; absent on older rows */
     key: text.optional(),
@@ -38,14 +41,19 @@ const subject = text.refine((key) => key.trim() !== '' && key.trim() !== '-', {
 });
 
 /** A finding as the review run writes it: no id, the check derives it */
-const fileFindingSchema = z.object({
-  ticket,
-  kind: text.transform(slugKind).pipe(text),
-  key: subject,
-  severity,
-  evidence,
-  fix: text
-});
+const fileFindingSchema = z
+  .object({
+    ticket: findingTicket,
+    kind: text.transform(slugKind).pipe(text),
+    key: subject,
+    severity,
+    evidence,
+    fix: text
+  })
+  // The ticket decides: a flow finding gets the flow kind, a COD ticket keeps its kind
+  .transform((f) =>
+    f.ticket === FLOW_TICKET ? { ...f, kind: FLOW_TICKET } : f
+  );
 
 const staleSchema = z.object({ ticket, why: text, evidence });
 
@@ -53,6 +61,9 @@ const suggestionSchema = z.object({ ticket, why: text });
 
 // The skill lists at most 7 actions
 const actionsSchema = z.array(actionSchema).max(7);
+
+/** One stored finding; the desk reads them one by one */
+export const reviewFindingSchema = findingSchema;
 
 /** What a review run hands the desk: a brief and what needs attention */
 export const reviewSchema = z.object({

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { reviewRecord } from './fixtures';
-import { findingChip, findingsByTicket, openFindings } from './review';
+import {
+  findingChip,
+  findingsByTicket,
+  openFindings,
+  openFlowReviewFindings
+} from './review';
 
 const dismissal = (finding_id: string) => ({
   finding_id,
@@ -56,6 +61,47 @@ describe('findingsByTicket', () => {
       ]
     });
     expect(findingsByTicket(review, []).get('COD-2')).toHaveLength(2);
+  });
+});
+
+describe('flow findings', () => {
+  const flowFinding = (id: string, severity: 'blocks' | 'note') => ({
+    id,
+    ticket: 'flow',
+    kind: 'flow',
+    severity,
+    evidence: [],
+    fix: 'Look'
+  });
+  const review = () => {
+    const base = reviewRecord();
+    return reviewRecord({
+      findings: [
+        flowFinding('flow:flow:00000001', 'note'),
+        ...base.findings,
+        flowFinding('flow:flow:00000002', 'blocks')
+      ]
+    });
+  };
+
+  it('keeps flow findings out of the ticket map', () => {
+    expect([...findingsByTicket(review(), []).keys()]).toEqual([
+      'COD-2',
+      'COD-3'
+    ]);
+  });
+
+  it('lists the open flow findings, blocking ones first', () => {
+    expect(
+      openFlowReviewFindings(review(), [dismissal('flow:flow:00000002')]).map(
+        (f) => f.id
+      )
+    ).toEqual(['flow:flow:00000001']);
+    expect(openFlowReviewFindings(review(), null).map((f) => f.id)).toEqual([
+      'flow:flow:00000002',
+      'flow:flow:00000001'
+    ]);
+    expect(openFlowReviewFindings(null, [])).toEqual([]);
   });
 });
 
