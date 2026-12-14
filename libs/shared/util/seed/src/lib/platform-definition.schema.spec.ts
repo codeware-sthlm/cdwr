@@ -13,7 +13,8 @@ const minimal = {
       apiKey: 'key-1',
       description: 'd',
       locale: 'en',
-      supportedLocales: ['en']
+      supportedLocales: ['en'],
+      seedSiteIn: ['development']
     }
   ],
   users: [],
