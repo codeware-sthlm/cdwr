@@ -188,9 +188,30 @@ export type ApplyContext = {
   addedFiles: string[];
 };
 
-const isHeader = (line: string): boolean =>
-  line.trim().replace(/^\*\*/, '').replace(/\*\*$/, '').trim().toLowerCase() ===
-  'apply list:';
+const isHeader =
+  (name: string) =>
+  (line: string): boolean =>
+    line
+      .trim()
+      .replace(/^\*\*/, '')
+      .replace(/\*\*$/, '')
+      .trim()
+      .toLowerCase() === name;
+
+/** The item matches of the list under a header line, such as `apply list:`; none without one */
+function listItems(body: string, header: string): RegExpMatchArray[] {
+  const lines = body.split(/\r?\n/);
+  const at = lines.findIndex(isHeader(header));
+  if (at === -1) return [];
+  const items: RegExpMatchArray[] = [];
+  for (const line of lines.slice(at + 1)) {
+    if (line.trim() === '') continue;
+    const match = ITEM.exec(line);
+    if (!match) break;
+    items.push(match);
+  }
+  return items;
+}
 
 function parseItem(match: RegExpMatchArray): ApplyItem {
   const checked = match[1] !== ' ';
@@ -216,17 +237,7 @@ function parseItem(match: RegExpMatchArray): ApplyItem {
 
 /** The items of the apply list in a comment body; none when it has no apply list */
 export function parseApplyList(body: string): ApplyItem[] {
-  const lines = body.split(/\r?\n/);
-  const header = lines.findIndex(isHeader);
-  if (header === -1) return [];
-  const items: ApplyItem[] = [];
-  for (const line of lines.slice(header + 1)) {
-    if (line.trim() === '') continue;
-    const match = ITEM.exec(line);
-    if (!match) break;
-    items.push(parseItem(match));
-  }
-  return items;
+  return listItems(body, 'apply list:').map(parseItem);
 }
 
 const arity = (n: number): string => `${n} argument${n === 1 ? '' : 's'}`;
@@ -305,6 +316,85 @@ export function validateItem(
     default:
       return `unknown kind ${kind}`;
   }
+}
+
+/** Where the seed lib pins what our own sites' definitions produce */
+export const SITE_OUTPUT_DIR =
+  'libs/shared/util/seed/src/lib/site-definitions/__output__';
+
+/** Our own sites: the tenant each runs as, and the definition that fills it */
+export const OWN_SITES: ReadonlyArray<{ tenant: string; definition: string }> =
+  [
+    { tenant: 'cdwr-io', definition: 'cdwr-io' },
+    { tenant: 'codeware', definition: 'codeware-se' }
+  ];
+
+/** The two hand-off items of a production apply: the dry run, then the apply */
+export function siteApplyLines(site: {
+  tenant: string;
+  definition: string;
+}): [string, string] {
+  const apply = `pnpm cdwr tenant apply-site --env production --tenant ${site.tenant} --definition ${site.definition} --fresh`;
+  return [`${apply} --dry-run`, apply];
+}
+
+/** The short flags of `apply-site` and the global ones, by their long name */
+const LONG_FLAG: Record<string, string> = {
+  '-e': '--env',
+  '-t': '--tenant',
+  '-D': '--definition',
+  '-f': '--fresh',
+  '-d': '--dry-run'
+};
+
+/** A command in one spelling: no `pnpm`, long flags, `--flag value` rather than `--flag=value` */
+const normalizeCommand = (command: string): string =>
+  command
+    .trim()
+    .replace(/^pnpm /, '')
+    .split(/\s+/)
+    .flatMap((token) => {
+      const at = token.indexOf('=');
+      return token.startsWith('--') && at !== -1
+        ? [token.slice(0, at), token.slice(at + 1)]
+        : [token];
+    })
+    .map((token) => LONG_FLAG[token] ?? token)
+    .join(' ');
+
+/** The commands an item may hold: its code spans, its struck text and the item itself */
+function itemCommands(text: string): string[] {
+  const spans = [...text.matchAll(/`([^`]+)`/g), ...text.matchAll(/~~(.+?)~~/g)]
+    .map((match) => match[1] ?? '')
+    .flatMap((span) => [span, span.replace(/`/g, '')]);
+  return [text, ...spans].map(normalizeCommand);
+}
+
+/** The item texts of the hand-off checklist in a comment body, ticked, open or dropped */
+export function parseHandOffs(body: string): string[] {
+  return listItems(body, 'hand-off checklist:').map((match) =>
+    (match[2] ?? '').trim()
+  );
+}
+
+/**
+ * The hand-off items a body lacks for the own sites whose pinned output the
+ * branch modifies. A change there means the production site differs from its
+ * definition until it is applied, whatever caused it. A dropped item counts,
+ * and so does another spelling of the same flags in the same order.
+ */
+export function missingSiteApplies(
+  changedFiles: readonly string[],
+  body: string
+): Array<{ tenant: string; line: string }> {
+  const commands = new Set(parseHandOffs(body).flatMap(itemCommands));
+  return OWN_SITES.filter((site) =>
+    changedFiles.includes(`${SITE_OUTPUT_DIR}/${site.definition}.json`)
+  ).flatMap((site) =>
+    siteApplyLines(site)
+      .filter((line) => !commands.has(normalizeCommand(line)))
+      .map((line) => ({ tenant: site.tenant, line }))
+  );
 }
 
 /** The item line the NUC writes back once it has an outcome */

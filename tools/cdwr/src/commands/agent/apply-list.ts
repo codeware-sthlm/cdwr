@@ -7,14 +7,18 @@ import { input } from '../../cli/inputs';
 import { run } from '../../services/shell';
 import { releaseGroupApps } from '../fly/deploy.logic';
 
-import { parseApplyList, validateItem } from './apply-list.logic';
+import {
+  missingSiteApplies,
+  parseApplyList,
+  validateItem
+} from './apply-list.logic';
 
 const FUNCTIONS = 'tools/cdwr/agent-queue/supabase/functions';
 
 export default defineCommand({
   summary: 'Check the apply list in a PR-ready comment',
   description:
-    'Reads a comment body file, parses its apply list and checks every open item against the closed vocabulary. Exits 1 naming the first item that is invalid; a body with no apply list is ok with no items.',
+    "Reads a comment body file, parses its apply list and checks every open item against the closed vocabulary. Exits 1 naming the first item that is invalid; a body with no apply list is ok with no items. When the branch changes what one of our own sites produces (its pinned output in the seed lib), the hand-off checklist must also hold that site's production apply, dry run first.",
   danger: 'read',
   history: false,
   inputs: {
@@ -38,18 +42,33 @@ export default defineCommand({
     const apps = releaseGroupApps(
       JSON.parse(readFileSync(join(ctx.root, 'nx.json'), 'utf8'))
     );
-    const addedFiles = items.some((item) => item.kind === 'supabase-migration')
-      ? (
-          await run(
-            'git',
-            ['diff', '--name-only', '--diff-filter=A', 'origin/main...HEAD'],
-            { cwd: ctx.root }
-          )
-        ).stdout
-          .split('\n')
-          .map((line) => line.trim())
-          .filter((line) => line !== '')
-      : [];
+    const diff = await run(
+      'git',
+      ['diff', '--name-status', 'origin/main...HEAD'],
+      { cwd: ctx.root }
+    ).catch((error: Error) => {
+      throw new CliError(
+        `failed: the branch's changes against origin/main: ${error.message}`
+      );
+    });
+    const changes = diff.stdout
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => line.split('\t'));
+    const addedFiles = changes
+      .filter(([status]) => status === 'A')
+      .map((parts) => parts[parts.length - 1] ?? '');
+    // Only a modified output asks for an apply: an added one pins a site for
+    // the first time, and a removed or moved one changes no site
+    const changedFiles = changes
+      .filter(([status]) => status === 'M')
+      .map((parts) => parts[1] ?? '');
+    const [missing] = missingSiteApplies(changedFiles, text);
+    if (missing) {
+      throw new CliError(
+        `site ${missing.tenant}: hand-off missing "${missing.line}"`
+      );
+    }
     const checked = items.map((item) => ({
       spec: item.spec,
       kind: item.kind,
