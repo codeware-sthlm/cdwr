@@ -720,6 +720,32 @@ const customTranslationsSchema = z.object({
     done: z.string(),
     error: z.string()
   }),
+  tourImport: z.object({
+    button: z.string(),
+    title: z.string(),
+    description: z.string(),
+    step1: z.string(),
+    step2: z.string(),
+    step3: z.string(),
+    copyInstruction: z.string(),
+    instructionCopied: z.string(),
+    dataLabel: z.string(),
+    dataPlaceholder: z.string(),
+    pickFile: z.string(),
+    submit: z.string(),
+    problemsTitle: z.string(),
+    copyProblems: z.string(),
+    problemsCopied: z.string(),
+    problemsLead: z.string(),
+    doneTitle: z.string(),
+    doneCounts: z.string(),
+    heroNote: z.string(),
+    heroReminder: z.string(),
+    openDraft: z.string(),
+    failed: z.string(),
+    forbidden: z.string(),
+    copyFailed: z.string()
+  }),
   tourSignups: z.object({
     anonymize: z.string(),
     anonymizeConfirm: z.string(),
@@ -1650,6 +1676,35 @@ You can assign multiple tags to a file.`,
       confirm: 'Forget',
       done: 'All trusted devices are forgotten.',
       error: 'Could not forget the trusted devices.'
+    },
+    tourImport: {
+      button: 'Import tour',
+      title: 'Import a tour',
+      description:
+        'Let Claude turn a programme into a draft tour with its places.',
+      step1: 'Copy the instruction below.',
+      step2:
+        'Paste it into claude.ai together with the programme, as text or a PDF.',
+      step3: "Paste Claude's answer in the field below and import it.",
+      copyInstruction: 'Copy instruction',
+      instructionCopied: 'The instruction is copied.',
+      dataLabel: "Claude's answer",
+      dataPlaceholder: 'Paste the JSON here',
+      pickFile: 'Read from a file',
+      submit: 'Import',
+      problemsTitle: 'The import needs fixing',
+      copyProblems: 'Copy the problems',
+      problemsCopied: 'The problems are copied. Paste them to Claude.',
+      problemsLead:
+        'Fix these problems and answer with the whole corrected JSON again:',
+      doneTitle: 'The draft is created',
+      doneCounts: '{{created}} places created, {{reused}} reused.',
+      heroNote: 'Pick a header image before you publish: {{note}}',
+      heroReminder: 'Pick a header image before you publish.',
+      openDraft: 'Open the draft',
+      failed: 'The import failed. Try again.',
+      forbidden: "You don't have permission to add tours in this workspace.",
+      copyFailed: "Couldn't copy. Select the text and copy it yourself."
     },
     tourSignups: {
       anonymize: 'Clear passenger data',
@@ -2629,6 +2684,37 @@ Du kan tilldela flera etiketter till en fil.`,
       confirm: 'Glöm',
       done: 'Alla betrodda enheter är glömda.',
       error: 'Det gick inte att glömma de betrodda enheterna.'
+    },
+    tourImport: {
+      button: 'Importera resa',
+      title: 'Importera en resa',
+      description:
+        'Låt Claude göra om ett program till ett utkast till resa med tillhörande platser.',
+      step1: 'Kopiera instruktionen nedan.',
+      step2:
+        'Klistra in den i claude.ai tillsammans med programmet, som text eller PDF.',
+      step3: 'Klistra in Claudes svar i fältet nedan och importera det.',
+      copyInstruction: 'Kopiera instruktion',
+      instructionCopied: 'Instruktionen är kopierad.',
+      dataLabel: 'Claudes svar',
+      dataPlaceholder: 'Klistra in JSON här',
+      pickFile: 'Läs från fil',
+      submit: 'Importera',
+      problemsTitle: 'Importen behöver rättas',
+      copyProblems: 'Kopiera felen',
+      problemsCopied: 'Felen är kopierade. Klistra in dem i Claude.',
+      problemsLead:
+        'Rätta de här felen och svara igen med hela den rättade JSON-koden:',
+      doneTitle: 'Utkastet är skapat',
+      doneCounts: '{{created}} platser skapades, {{reused}} fanns redan.',
+      heroNote: 'Välj en toppbild innan du publicerar: {{note}}',
+      heroReminder: 'Välj en toppbild innan du publicerar.',
+      openDraft: 'Öppna utkastet',
+      failed: 'Importen misslyckades. Försök igen.',
+      forbidden:
+        'Du har inte behörighet att lägga in resor i den här arbetsytan.',
+      copyFailed:
+        'Det gick inte att kopiera. Markera texten och kopiera den själv.'
     },
     tourSignups: {
       anonymize: 'Rensa passageraruppgifter',

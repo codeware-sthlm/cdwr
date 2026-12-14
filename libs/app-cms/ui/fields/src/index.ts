@@ -20,6 +20,7 @@ export { illustrationField } from './lib/illustration/illustration.field';
 export { ownLogoField } from './lib/own-logo/own-logo.field';
 export { techIconField } from './lib/tech-icon/tech-icon.field';
 export { slugField } from './lib/slug/slug.field';
+export { formatSlugText } from './lib/slug/hooks/format-slug';
 export { socialLinksField } from './lib/social-links/social-links.field';
 export { tagsSelectField } from './lib/tags-select/tags-select.field';
 export {

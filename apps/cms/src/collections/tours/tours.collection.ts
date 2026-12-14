@@ -67,6 +67,11 @@ const tours: CollectionConfig<'tours'> = {
     description: {
       en: 'Tours are the products you sell. Describe the trip, plan the days and publish when ready.',
       sv: 'Resor är de produkter du säljer. Beskriv resan, planera dagarna och publicera när det är klart.'
+    },
+    components: {
+      beforeListTable: [
+        '@codeware/apps/cms/components/admin/tour-import/TourImport'
+      ]
     }
   },
   access: {

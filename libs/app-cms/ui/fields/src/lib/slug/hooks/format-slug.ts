@@ -6,7 +6,7 @@ import type { FieldHook } from 'payload';
  * @param val The string to format
  * @returns
  */
-const format = (val: string): string =>
+export const formatSlugText = (val: string): string =>
   val
     // Replace spaces with dashes
     .replace(/ /g, '-')
@@ -38,7 +38,7 @@ export const formatSlug =
   (fallbackField: string): FieldHook =>
   ({ value, originalDoc, data, collection, req: { payload } }) => {
     if (value && typeof value === 'string') {
-      return format(value);
+      return formatSlugText(value);
     }
 
     // Type-safe collection guard
@@ -62,7 +62,7 @@ export const formatSlug =
     const fallbackData = data?.[fallbackField] || originalDoc?.[fallbackField];
 
     if (fallbackData && typeof fallbackData === 'string') {
-      return format(fallbackData);
+      return formatSlugText(fallbackData);
     }
 
     // The form could be incomplete or the fallback field could have a bad type.
