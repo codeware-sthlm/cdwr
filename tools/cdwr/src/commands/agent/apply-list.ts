@@ -66,7 +66,7 @@ export default defineCommand({
     const [missing] = missingSiteApplies(changedFiles, text);
     if (missing) {
       throw new CliError(
-        `site ${missing.tenant}: hand-off missing "${missing.line}"`
+        `site ${missing.tenant}: hand-off missing "${missing.line}" (two items, the dry run first)`
       );
     }
     const checked = items.map((item) => ({
