@@ -421,7 +421,7 @@ export function nothingSummary(tenant: string, report: ApplyReport): string {
     ({ content, drift }) => content || drift
   ).length;
   return differing
-    ? `'${tenant}' already has everything the definition names, but ${differing} document(s) differ from it and are left as they are; \`diff-site\` says how, and \`--update\` overwrites one with no record`
+    ? `'${tenant}' already has everything the definition names, but ${differing} document(s) differ from it and are left as they are; \`diff-site\` says how, and \`--update\` overwrites one by name`
     : `'${tenant}' already has everything the definition names`;
 }
 
