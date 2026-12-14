@@ -95,6 +95,7 @@ import { userOnlyAccess } from './security/user-only-access';
 import { userOrApiKeyAccess } from './security/user-or-api-key-access';
 import { adoptPlatformDomains } from './utils/adopt-platform-domains';
 import { adoptTenantDomains } from './utils/adopt-tenant-domains';
+import { bootSeed } from './utils/boot-seed';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
 import { installPoolHolders } from './utils/pool-holders';
@@ -546,36 +547,47 @@ export default buildConfig({
       await applyPlatformFaq(payload);
     }
 
-    if (
+    // Run seeding for app cms host, on demand via cli or for tenants in development
+    const seeds =
       env.APP_MODE.type === 'host' ||
       env.NX_RUN_TARGET === 'seed' ||
-      (env.APP_MODE.type === 'tenant' && env.DEPLOY_ENV === 'development')
-    ) {
-      // Run seeding for app cms host, on demand via cli or for tenants in development
-      await seed({
-        environment: env.DEPLOY_ENV,
-        password: env.SEED_PASSWORD,
-        payload,
-        remoteDataUrl: env.SEED_DATA_URL,
-        source: env.SEED_SOURCE,
-        strategy: env.SEED_STRATEGY
-      });
-    } else if (env.APP_MODE.type === 'tenant') {
+      (env.APP_MODE.type === 'tenant' && env.DEPLOY_ENV === 'development');
+    if (!seeds && env.APP_MODE.type === 'tenant') {
       payload.logger.info(
         'Skipping seeding for tenant mode in non-development environment'
       );
     }
 
-    // After the seed, so nothing is queued while it runs
-    if (serves) {
-      const recover = (boot: boolean) =>
-        inDetachedScope({ job: 'recover-component-builds' }, () =>
-          recoverComponentBuilds(payload, { boot })
-        );
-      // Not awaited: builds may take a while and the server should come up
-      void recover(true);
-      setInterval(() => void recover(false), REQUEUE_INTERVAL_MS).unref();
-    }
+    await bootSeed({
+      // A serving preview answers its health checks while it seeds
+      background: serves && env.DEPLOY_ENV === 'preview',
+      logger: payload.logger,
+      seed: seeds
+        ? () =>
+            seed({
+              environment: env.DEPLOY_ENV,
+              password: env.SEED_PASSWORD,
+              payload,
+              remoteDataUrl: env.SEED_DATA_URL,
+              source: env.SEED_SOURCE,
+              strategy: env.SEED_STRATEGY
+            })
+        : undefined,
+      // After the seed, also one in the background, so nothing is queued
+      // while it runs
+      afterSeed: () => {
+        if (!serves) {
+          return;
+        }
+        const recover = (boot: boolean) =>
+          inDetachedScope({ job: 'recover-component-builds' }, () =>
+            recoverComponentBuilds(payload, { boot })
+          );
+        // Not awaited: builds may take a while and the server should come up
+        void recover(true);
+        setInterval(() => void recover(false), REQUEUE_INTERVAL_MS).unref();
+      }
+    });
   },
   // Generate types and schemas
   typescript: {
