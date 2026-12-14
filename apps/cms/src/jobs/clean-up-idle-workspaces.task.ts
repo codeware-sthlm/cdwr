@@ -26,16 +26,29 @@ import { decideIdleWorkspace, isIdleCandidate } from './idle-workspaces';
 /** `none` when nothing happened or no signup address is set */
 type SummaryOutcome = 'sent' | 'failed' | 'none';
 
+/** The workspaces behind the counts, for the run's row */
+type SweepDetails = {
+  warned: Array<{ name: string }>;
+  deleted: Array<{ name: string }>;
+  reported: Array<{ name: string }>;
+  unwarned: Array<{ name: string }>;
+  failures: Array<{ name: string; error: string }>;
+};
+
+type SweepCounts = {
+  warned: number;
+  deleted: number;
+  reported: number;
+  unwarned: number;
+  failed: number;
+  summary: SummaryOutcome;
+};
+
 type SweepResult =
-  | { skipped: 'off' }
-  | {
-      warned: number;
-      deleted: number;
-      reported: number;
-      unwarned: number;
-      failed: number;
-      summary: SummaryOutcome;
-    };
+  { skipped: 'off' } | (SweepCounts & { details: SweepDetails });
+
+/** How long a run's row is kept */
+const RUN_RETENTION_DAYS = 90;
 
 const CONTEXT = { idleCleanup: true };
 
@@ -373,7 +386,92 @@ export async function sweepIdleWorkspaces(
     }
   }
 
-  return { ...counts, summary };
+  return {
+    ...counts,
+    summary,
+    details: {
+      warned: warned.map(({ name }) => ({ name })),
+      deleted: deleted.map(({ name }) => ({ name })),
+      reported: provisioned.map(({ name }) => ({ name })),
+      unwarned,
+      failures: failed
+    }
+  };
+}
+
+type RunRow =
+  | { outcome: 'off' }
+  | { outcome: 'error'; error: string }
+  | { outcome: 'ran'; result: SweepCounts & { details: SweepDetails } };
+
+/** Write the run's row. Never throws: a lost row must not fail the job. */
+async function createRun(
+  payload: BasePayload,
+  now: Date,
+  row: RunRow
+): Promise<void> {
+  try {
+    const ranAt = now.toISOString();
+
+    await payload.create({
+      collection: 'idle-cleanup-runs',
+      data:
+        row.outcome === 'off'
+          ? { ranAt, outcome: 'off' }
+          : row.outcome === 'error'
+            ? { ranAt, outcome: 'error', error: row.error }
+            : {
+                ranAt,
+                outcome: 'ran',
+                warned: row.result.warned,
+                deleted: row.result.deleted,
+                reported: row.result.reported,
+                unwarned: row.result.unwarned,
+                failed: row.result.failed,
+                summary: row.result.summary,
+                warnedNames: row.result.details.warned,
+                deletedNames: row.result.details.deleted,
+                reportedNames: row.result.details.reported,
+                unwarnedNames: row.result.details.unwarned,
+                failures: row.result.details.failures
+              },
+      overrideAccess: true
+    });
+  } catch (error) {
+    payload.logger.error(
+      `[cleanUpIdleWorkspaces] Could not record the run: ${String(error)}`
+    );
+  }
+}
+
+/** Drop the rows past their retention. Never throws. */
+async function pruneRuns(payload: BasePayload, now: Date): Promise<void> {
+  try {
+    // A bulk delete reports a document it could not remove instead of throwing
+    const { errors } = await payload.delete({
+      collection: 'idle-cleanup-runs',
+      where: {
+        ranAt: {
+          less_than: new Date(
+            now.getTime() - RUN_RETENTION_DAYS * 24 * 60 * 60 * 1000
+          ).toISOString()
+        }
+      },
+      overrideAccess: true
+    });
+
+    if (errors?.length) {
+      payload.logger.error(
+        `[cleanUpIdleWorkspaces] Could not prune old runs: ${errors
+          .map(({ id, message }) => `${id}: ${message}`)
+          .join('; ')}`
+      );
+    }
+  } catch (error) {
+    payload.logger.error(
+      `[cleanUpIdleWorkspaces] Could not prune old runs: ${String(error)}`
+    );
+  }
 }
 
 /**
@@ -402,11 +500,34 @@ export const cleanUpIdleWorkspacesTask: TaskConfig<{
       return { output: { skipped: 'tenant-mode' as const } };
     }
 
-    const output = await sweepIdleWorkspaces(req.payload, new Date());
+    const now = new Date();
+    let result: SweepResult;
+    try {
+      result = await sweepIdleWorkspaces(req.payload, now);
+    } catch (error) {
+      await createRun(req.payload, now, {
+        outcome: 'error',
+        error: error instanceof Error ? error.message : String(error)
+      });
+      await pruneRuns(req.payload, now);
+      throw error;
+    }
+
+    await createRun(
+      req.payload,
+      now,
+      'skipped' in result ? { outcome: 'off' } : { outcome: 'ran', result }
+    );
+    await pruneRuns(req.payload, now);
+
+    if ('skipped' in result) {
+      return { output: result };
+    }
+
+    const { details: _details, ...output } = result;
 
     // Any count above zero; `summary` is a word, not a count
     if (
-      'warned' in output &&
       Object.values(output).some(
         (value) => typeof value === 'number' && value > 0
       )

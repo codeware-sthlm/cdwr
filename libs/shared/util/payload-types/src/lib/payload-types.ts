@@ -192,6 +192,7 @@ export interface Config {
     'custom-components': CustomComponent;
     'custom-themes': CustomTheme;
     faq: Faq;
+    'idle-cleanup-runs': IdleCleanupRun;
     'invite-codes': InviteCode;
     'mail-status': MailStatus;
     media: Media;
@@ -226,6 +227,8 @@ export interface Config {
       CustomComponentsSelect<false> | CustomComponentsSelect<true>;
     'custom-themes': CustomThemesSelect<false> | CustomThemesSelect<true>;
     faq: FaqSelect<false> | FaqSelect<true>;
+    'idle-cleanup-runs':
+      IdleCleanupRunsSelect<false> | IdleCleanupRunsSelect<true>;
     'invite-codes': InviteCodesSelect<false> | InviteCodesSelect<true>;
     'mail-status': MailStatusSelect<false> | MailStatusSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
@@ -2250,6 +2253,63 @@ export interface Faq {
   createdAt: string;
 }
 /**
+ * What the nightly cleanup of idle workspaces did, one row per run. Rows older than 90 days are removed.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "idle-cleanup-runs".
+ */
+export interface IdleCleanupRun {
+  id: number;
+  ranAt: string;
+  /**
+   * Switched off means no idle days are set in the platform settings.
+   */
+  outcome: 'ran' | 'off' | 'error';
+  warned?: number | null;
+  deleted?: number | null;
+  reported?: number | null;
+  unwarned?: number | null;
+  failed?: number | null;
+  summary?: ('sent' | 'failed' | 'none') | null;
+  warnedNames?:
+    | {
+        name: string;
+        id?: string | null;
+      }[]
+    | null;
+  deletedNames?:
+    | {
+        name: string;
+        id?: string | null;
+      }[]
+    | null;
+  reportedNames?:
+    | {
+        name: string;
+        id?: string | null;
+      }[]
+    | null;
+  unwarnedNames?:
+    | {
+        name: string;
+        id?: string | null;
+      }[]
+    | null;
+  failures?:
+    | {
+        name: string;
+        error?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Why the run failed before it could finish.
+   */
+  error?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Codes that let someone sign up when self-serve signup is open. A code is shown once, when it is created.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -3130,6 +3190,10 @@ export interface PayloadLockedDocument {
         value: number | Faq;
       } | null)
     | ({
+        relationTo: 'idle-cleanup-runs';
+        value: number | IdleCleanupRun;
+      } | null)
+    | ({
         relationTo: 'invite-codes';
         value: number | InviteCode;
       } | null)
@@ -3348,6 +3412,54 @@ export interface FaqSelect<T extends boolean = true> {
   topic?: T;
   question?: T;
   answer?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "idle-cleanup-runs_select".
+ */
+export interface IdleCleanupRunsSelect<T extends boolean = true> {
+  ranAt?: T;
+  outcome?: T;
+  warned?: T;
+  deleted?: T;
+  reported?: T;
+  unwarned?: T;
+  failed?: T;
+  summary?: T;
+  warnedNames?:
+    | T
+    | {
+        name?: T;
+        id?: T;
+      };
+  deletedNames?:
+    | T
+    | {
+        name?: T;
+        id?: T;
+      };
+  reportedNames?:
+    | T
+    | {
+        name?: T;
+        id?: T;
+      };
+  unwarnedNames?:
+    | T
+    | {
+        name?: T;
+        id?: T;
+      };
+  failures?:
+    | T
+    | {
+        name?: T;
+        error?: T;
+        id?: T;
+      };
+  error?: T;
   updatedAt?: T;
   createdAt?: T;
 }

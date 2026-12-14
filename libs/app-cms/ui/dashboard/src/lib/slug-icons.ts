@@ -35,6 +35,7 @@ const SLUG_ICON: Record<CollectionSlug, IconComponent> = {
   faq: QuestionMarkCircleIcon,
   forms: ClipboardDocumentListIcon,
   'form-submissions': InboxIcon,
+  'idle-cleanup-runs': InboxIcon,
   'invite-codes': KeyIcon,
   'mail-status': InboxIcon,
   pages: DocumentIcon,

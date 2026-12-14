@@ -52,6 +52,14 @@ const DAY = 24 * 60 * 60 * 1000;
 const ago = (days: number) =>
   new Date(NOW.getTime() - days * DAY).toISOString();
 
+const noDetails = {
+  warned: [],
+  deleted: [],
+  reported: [],
+  unwarned: [],
+  failures: []
+};
+
 const hasPages = jest.mocked(workspaceHasPages);
 const traces = jest.mocked(hasProvisioningTraces);
 const send = jest.mocked(sendPlatformMail);
@@ -62,12 +70,14 @@ const find = jest.fn();
 const findByID = jest.fn();
 const update = jest.fn();
 const remove = jest.fn();
+const create = jest.fn();
 const logger = { error: jest.fn(), warn: jest.fn(), info: jest.fn() };
 const payload = {
   find,
   findByID,
   update,
   delete: remove,
+  create,
   logger,
   config: { serverURL: 'https://cms.example.com', routes: { admin: '/admin' } }
 } as unknown as BasePayload;
@@ -143,7 +153,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 0,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        warned: [{ name: 'Workspace 1' }]
+      }
     });
     expect(send).toHaveBeenCalledWith(
       payload,
@@ -171,6 +185,40 @@ describe('sweepIdleWorkspaces', () => {
     );
   });
 
+  it('returns the names behind the counts', async () => {
+    tenants = [
+      tenant(1),
+      tenant(2, { createdAt: ago(40), idleWarnedAt: ago(10) }),
+      tenant(3, { statsTeamId: 'team' }),
+      tenant(4, { createdAt: ago(40), idleWarnedAt: ago(10) })
+    ];
+    users = [admin(10, [1, 2, 3, 4])];
+    traces.mockImplementation(async (t) => Boolean(t.statsTeamId));
+    remove.mockImplementation(async ({ collection, id }) => {
+      if (collection === 'tenants' && id === 4) {
+        throw new Error('boom');
+      }
+      return {};
+    });
+
+    const result = await sweepIdleWorkspaces(payload, NOW);
+
+    expect(result).toMatchObject({
+      warned: 1,
+      deleted: 1,
+      reported: 1,
+      failed: 1
+    });
+    expect(result).toHaveProperty('details');
+    expect('details' in result && result.details).toEqual({
+      ...noDetails,
+      warned: [{ name: 'Workspace 1' }],
+      deleted: [{ name: 'Workspace 2' }],
+      reported: [{ name: 'Workspace 3' }],
+      failures: [{ name: 'Workspace 4', error: 'boom' }]
+    });
+  });
+
   it('deletes an idle pending signup whose only admin never verified', async () => {
     tenants = [tenant(1, { deployment: 'acme' })];
     users = [admin(10, [1], { _verified: false })];
@@ -183,7 +231,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 0,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        deleted: [{ name: 'Workspace 1' }]
+      }
     });
     expect(remove).toHaveBeenCalledWith(
       expect.objectContaining({ collection: 'tenants', id: 1 })
@@ -255,7 +307,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 1,
       failed: 0,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        unwarned: [{ name: 'Workspace 1' }]
+      }
     });
     expect(update).not.toHaveBeenCalled();
     expect(renderSummary).toHaveBeenCalledWith(
@@ -277,7 +333,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 0,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        deleted: [{ name: 'Workspace 1' }]
+      }
     });
     expect(remove).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -323,7 +383,10 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 0,
-      summary: 'none'
+      summary: 'none',
+      details: {
+        ...noDetails
+      }
     });
     expect(remove).not.toHaveBeenCalled();
     expect(commitTransaction).toHaveBeenCalledTimes(1);
@@ -370,7 +433,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 1,
       unwarned: 0,
       failed: 0,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        reported: [{ name: 'Workspace 1' }]
+      }
     });
     expect(remove).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith(
@@ -395,7 +462,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 1,
       unwarned: 0,
       failed: 0,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        reported: [{ name: 'Workspace 1' }]
+      }
     });
     expect(remove).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledTimes(1);
@@ -438,7 +509,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 1,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        failures: [{ name: 'Workspace 1', error: '403 forbidden' }]
+      }
     });
     expect(update).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
@@ -472,7 +547,10 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 0,
-      summary: 'none'
+      summary: 'none',
+      details: {
+        ...noDetails
+      }
     });
     expect(update).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -490,7 +568,10 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 0,
-      summary: 'none'
+      summary: 'none',
+      details: {
+        ...noDetails
+      }
     });
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -528,7 +609,11 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 0,
-      summary: 'failed'
+      summary: 'failed',
+      details: {
+        ...noDetails,
+        deleted: [{ name: 'Workspace 1' }]
+      }
     });
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
@@ -605,8 +690,227 @@ describe('sweepIdleWorkspaces', () => {
       reported: 0,
       unwarned: 0,
       failed: 1,
-      summary: 'sent'
+      summary: 'sent',
+      details: {
+        ...noDetails,
+        deleted: [{ name: 'Workspace 2' }],
+        failures: [{ name: 'Workspace 1', error: 'boom' }]
+      }
     });
     expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cleanUpIdleWorkspacesTask', () => {
+  const handler = cleanUpIdleWorkspacesTask.handler as (args: {
+    req: { payload: BasePayload };
+  }) => Promise<{ output: Record<string, unknown> }>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers({ now: NOW });
+    settings = {
+      idleWorkspaceDays: 30,
+      signupNotifyEmail: 'owner@example.com'
+    };
+    tenants = [];
+    users = [];
+    hasPages.mockResolvedValue(false);
+    traces.mockResolvedValue(false);
+    findByID.mockImplementation(async ({ id }) =>
+      tenants.find((t) => t.id === id)
+    );
+    send.mockResolvedValue(true);
+    find.mockImplementation(async ({ collection }) => ({
+      docs:
+        collection === 'platform-settings'
+          ? [settings]
+          : collection === 'tenants'
+            ? tenants
+            : users
+    }));
+    create.mockResolvedValue({});
+    remove.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const pruneCall = () =>
+    remove.mock.calls
+      .map(([args]) => args)
+      .find((args) => args.collection === 'idle-cleanup-runs');
+
+  it('records a row with the counts and names, and prunes after 90 days', async () => {
+    tenants = [tenant(1, { createdAt: ago(40), idleWarnedAt: ago(10) })];
+    users = [admin(10, [1])];
+
+    const { output } = await handler({ req: { payload } });
+
+    expect(output).toEqual({
+      warned: 0,
+      deleted: 1,
+      reported: 0,
+      unwarned: 0,
+      failed: 0,
+      summary: 'sent'
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({
+      collection: 'idle-cleanup-runs',
+      data: {
+        ranAt: NOW.toISOString(),
+        outcome: 'ran',
+        warned: 0,
+        deleted: 1,
+        reported: 0,
+        unwarned: 0,
+        failed: 0,
+        summary: 'sent',
+        warnedNames: [],
+        deletedNames: [{ name: 'Workspace 1' }],
+        reportedNames: [],
+        unwarnedNames: [],
+        failures: []
+      },
+      overrideAccess: true
+    });
+    expect(pruneCall()).toEqual({
+      collection: 'idle-cleanup-runs',
+      where: { ranAt: { less_than: ago(90) } },
+      overrideAccess: true
+    });
+  });
+
+  it('records the failures with their messages', async () => {
+    tenants = [tenant(1, { deployment: 'acme' })];
+    users = [admin(10, [1])];
+    traces.mockRejectedValue(new Error('403 forbidden'));
+
+    await handler({ req: { payload } });
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          failed: 1,
+          failures: [{ name: 'Workspace 1', error: '403 forbidden' }]
+        })
+      })
+    );
+  });
+
+  it('records a run where nothing happened', async () => {
+    tenants = [tenant(1, { createdAt: ago(5) })];
+
+    const { output } = await handler({ req: { payload } });
+
+    expect(output).toMatchObject({ warned: 0, summary: 'none' });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          outcome: 'ran',
+          warned: 0,
+          deleted: 0,
+          reported: 0,
+          unwarned: 0,
+          failed: 0,
+          summary: 'none',
+          warnedNames: [],
+          deletedNames: [],
+          reportedNames: [],
+          unwarnedNames: [],
+          failures: []
+        })
+      })
+    );
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it('records a run where the cleanup is switched off', async () => {
+    settings = { idleWorkspaceDays: null };
+
+    const { output } = await handler({ req: { payload } });
+
+    expect(output).toEqual({ skipped: 'off' });
+    expect(create).toHaveBeenCalledWith({
+      collection: 'idle-cleanup-runs',
+      data: { ranAt: NOW.toISOString(), outcome: 'off' },
+      overrideAccess: true
+    });
+    expect(pruneCall()).toBeDefined();
+  });
+
+  it('writes nothing outside host mode', async () => {
+    jest
+      .mocked(getEnv)
+      .mockReturnValueOnce({ APP_MODE: { type: 'tenant' } } as ReturnType<
+        typeof getEnv
+      >);
+
+    const { output } = await handler({ req: { payload } });
+
+    expect(output).toEqual({ skipped: 'tenant-mode' });
+    expect(create).not.toHaveBeenCalled();
+    expect(pruneCall()).toBeUndefined();
+  });
+
+  it('logs a row that cannot be written, still prunes and returns the output', async () => {
+    tenants = [tenant(1, { createdAt: ago(40), idleWarnedAt: ago(10) })];
+    users = [admin(10, [1])];
+    create.mockRejectedValueOnce(new Error('db down'));
+
+    const { output } = await handler({ req: { payload } });
+
+    expect(output).toMatchObject({ deleted: 1, summary: 'sent' });
+    expect(output).not.toHaveProperty('details');
+    expect(logger.error).toHaveBeenCalledWith(
+      '[cleanUpIdleWorkspaces] Could not record the run: Error: db down'
+    );
+    expect(pruneCall()).toBeDefined();
+  });
+
+  it('logs a prune that throws and still returns the output', async () => {
+    remove.mockImplementation(async ({ collection }) => {
+      if (collection === 'idle-cleanup-runs') {
+        throw new Error('prune failed');
+      }
+      return {};
+    });
+
+    const { output } = await handler({ req: { payload } });
+
+    expect(output).toMatchObject({ warned: 0 });
+    expect(logger.error).toHaveBeenCalledWith(
+      '[cleanUpIdleWorkspaces] Could not prune old runs: Error: prune failed'
+    );
+  });
+
+  it('logs the documents a bulk prune could not remove', async () => {
+    remove.mockImplementation(async ({ collection }) =>
+      collection === 'idle-cleanup-runs'
+        ? { docs: [], errors: [{ id: 7, message: 'locked' }] }
+        : {}
+    );
+
+    const { output } = await handler({ req: { payload } });
+
+    expect(output).toMatchObject({ warned: 0 });
+    expect(logger.error).toHaveBeenCalledWith(
+      '[cleanUpIdleWorkspaces] Could not prune old runs: 7: locked'
+    );
+  });
+
+  it('records a crashed sweep and rethrows', async () => {
+    find.mockRejectedValue(new Error('db gone'));
+
+    await expect(handler({ req: { payload } })).rejects.toThrow('db gone');
+
+    expect(create).toHaveBeenCalledWith({
+      collection: 'idle-cleanup-runs',
+      data: { ranAt: NOW.toISOString(), outcome: 'error', error: 'db gone' },
+      overrideAccess: true
+    });
+    expect(pruneCall()).toBeDefined();
   });
 });
