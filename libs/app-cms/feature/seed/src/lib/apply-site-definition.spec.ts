@@ -82,11 +82,20 @@ const { log, ids, mocks } = vi.hoisted(() => {
           }
         ) => Promise<Array<never>>
       >(async () => []),
-      refuseFormsWithSubmissions: vi.fn(async () => undefined)
+      refuseFormsWithSubmissions: vi.fn(async () => undefined),
+      stampApplied: vi.fn(async () => undefined),
+      hasPendingDraft: vi.fn(async () => false)
     }
   };
 });
 
+vi.mock('./local-api/applied-stamp', async () => ({
+  ...(await vi.importActual<typeof import('./local-api/applied-stamp')>(
+    './local-api/applied-stamp'
+  )),
+  stampApplied: mocks.stampApplied,
+  hasPendingDraft: mocks.hasPendingDraft
+}));
 vi.mock('./local-api/ensure-category', () => ({
   ensureCategory: mocks.ensureCategory
 }));
@@ -922,6 +931,7 @@ describe('applySiteDefinition', () => {
         collection: 'pages',
         identifier: 'home',
         action: 'existed',
+        drift: 'unrecorded',
         meta: {
           stated: meta,
           current: { title: 'Old', description: 'Welcome' }
@@ -964,6 +974,7 @@ describe('applySiteDefinition', () => {
         collection: 'pages',
         identifier: 'privacy',
         action: 'existed',
+        drift: 'unrecorded',
         content: {
           changes: [
             {
@@ -977,6 +988,202 @@ describe('applySiteDefinition', () => {
         }
       });
       expect(log.some(({ op }) => op === 'update')).toBe(false);
+    });
+
+    describe('drift', () => {
+      const stamped = '2026-12-01T10:00:00.000Z';
+      const page = (record: Record<string, unknown>) => {
+        mocks.ensurePage.mockResolvedValue(7);
+        world.pages[7] = {
+          id: 7,
+          name: 'Privacy',
+          layout: privacy('We use SendGrid'),
+          managedBy: 'acme',
+          appliedAt: stamped,
+          updatedAt: stamped,
+          ...record
+        };
+      };
+      const updates = () => writes('update', 'pages');
+
+      it('updates in place a page nobody has saved since an apply wrote it', async () => {
+        page({});
+
+        const report = await apply(withPrivacy());
+
+        expect(report.outcomes[0]).toMatchObject({
+          action: 'updated',
+          drift: 'follows',
+          content: { changes: [expect.objectContaining({ field: 'layout' })] }
+        });
+        expect(updates()).toHaveLength(1);
+        expect(updates()[0]).toMatchObject({
+          id: 7,
+          data: { name: 'Privacy', slug: 'privacy', _status: 'published' }
+        });
+        expect(updates()[0].data).not.toHaveProperty('managedBy');
+        expect(mocks.stampApplied).toHaveBeenCalledWith(
+          payload,
+          'pages',
+          7,
+          'tx-1'
+        );
+      });
+
+      it('stamps after the translations are written', async () => {
+        const home = { name: 'Home', slug: 'home', layout: [] };
+        world.found['tenants'] = [{ id: 1, supportedLocales: ['en', 'sv'] }];
+        world.pages[101] = { id: 101, ...home };
+        mocks.stampApplied.mockImplementation(async () => {
+          log.push({ op: 'update', target: 'stamp' });
+        });
+
+        await apply(
+          definitionWith({
+            pages: [home],
+            translations: {
+              sv: { name: 'acme', pages: [{ ...home, name: 'Hem' }] }
+            }
+          })
+        );
+
+        const order = steps().filter((step) => step.startsWith('update'));
+        expect(order).toEqual(['update:pages:101', 'update:stamp']);
+      });
+
+      it('leaves a page saved in the admin since', async () => {
+        page({ updatedAt: '2026-12-02T08:00:00.000Z' });
+
+        const report = await apply(withPrivacy());
+
+        expect(report.outcomes[0]).toMatchObject({
+          action: 'existed',
+          drift: 'edited'
+        });
+        expect(updates()).toHaveLength(0);
+        expect(mocks.stampApplied).not.toHaveBeenCalled();
+      });
+
+      it('leaves a page holding an unpublished draft', async () => {
+        page({});
+        mocks.hasPendingDraft.mockResolvedValue(true);
+
+        const report = await apply(withPrivacy());
+
+        expect(report.outcomes[0]).toMatchObject({
+          action: 'existed',
+          drift: 'edited'
+        });
+        expect(updates()).toHaveLength(0);
+      });
+
+      it.each([
+        ['no stamp', { appliedAt: null }],
+        ['another creator', { managedBy: null }]
+      ])('leaves a page with %s as unrecorded', async (_case, record) => {
+        page(record);
+
+        const report = await apply(withPrivacy());
+
+        expect(report.outcomes[0]).toMatchObject({
+          action: 'existed',
+          drift: 'unrecorded'
+        });
+        expect(updates()).toHaveLength(0);
+      });
+
+      it('updates an unrecorded page that update names, without claiming it', async () => {
+        page({ managedBy: null, appliedAt: null });
+
+        const report = await apply(withPrivacy(), {
+          update: ['pages/privacy']
+        });
+
+        expect(report.outcomes[0]).toMatchObject({
+          action: 'updated',
+          drift: 'forced'
+        });
+        expect(updates()).toHaveLength(1);
+        expect(updates()[0].data).not.toHaveProperty('managedBy');
+        expect(mocks.stampApplied).toHaveBeenCalledWith(
+          payload,
+          'pages',
+          7,
+          'tx-1'
+        );
+      });
+
+      it('updates a post the same way', async () => {
+        mocks.ensurePost.mockResolvedValue(8);
+        world.pages[8] = {
+          id: 8,
+          title: 'Old title',
+          content: {},
+          managedBy: 'acme',
+          appliedAt: stamped,
+          updatedAt: stamped
+        };
+
+        const report = await apply(
+          definitionWith({
+            posts: [{ title: 'News', slug: 'news', content: 'Hello' }]
+          })
+        );
+
+        expect(report.outcomes.find((o) => o.collection === 'posts')).toEqual(
+          expect.objectContaining({ action: 'updated', drift: 'follows' })
+        );
+        expect(writes('update', 'posts')[0]).toMatchObject({
+          id: 8,
+          data: { title: 'News', slug: 'news', _status: 'published' }
+        });
+      });
+
+      it('never stamps an unstamped page of its own only for matching', async () => {
+        page({
+          layout: privacy('We use Brevo'),
+          appliedAt: null
+        });
+
+        const report = await apply(withPrivacy());
+
+        expect(report.outcomes[0]).toMatchObject({ action: 'existed' });
+        expect(report.outcomes[0]).not.toHaveProperty('drift');
+        expect(updates()).toHaveLength(0);
+        expect(mocks.stampApplied).not.toHaveBeenCalled();
+      });
+
+      it('does not stamp a matching page another creator made', async () => {
+        page({
+          layout: privacy('We use Brevo'),
+          managedBy: null,
+          appliedAt: null
+        });
+
+        await apply(withPrivacy());
+
+        expect(mocks.stampApplied).not.toHaveBeenCalled();
+      });
+
+      it('stamps a page it creates', async () => {
+        await apply(withPrivacy());
+
+        expect(mocks.stampApplied).toHaveBeenCalledWith(
+          payload,
+          'pages',
+          101,
+          'tx-1'
+        );
+      });
+
+      it('refuses an update entry that names nothing in the definition, before a transaction', async () => {
+        const begin = vi.spyOn(payload.db, 'beginTransaction');
+
+        await expect(
+          apply(withPrivacy(), { update: ['pages/privcy', 'privacy'] })
+        ).rejects.toThrow(/pages\/privcy, privacy/);
+        expect(begin).not.toHaveBeenCalled();
+      });
     });
 
     it('says nothing about a page that exists with the same content', async () => {
@@ -1239,6 +1446,13 @@ describe('applySiteDefinition', () => {
       expect(report.kept).toEqual([
         { collection: 'pages', identifier: 'home', action: 'updated' }
       ]);
+      // Its own write, so a later change to the definition follows it
+      expect(mocks.stampApplied).toHaveBeenCalledWith(
+        payload,
+        'pages',
+        9,
+        'tx-1'
+      );
     });
 
     it('does not touch a landing page this definition did not create', async () => {

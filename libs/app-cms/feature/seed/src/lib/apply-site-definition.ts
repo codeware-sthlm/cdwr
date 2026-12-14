@@ -31,6 +31,13 @@ import type { CollectionSlug, Payload, TypedLocale } from 'payload';
 import { type ContentDrift, contentDrift } from './content-drift';
 import { defaultSiteSettings } from './default-site-settings';
 import { type ExtraDocument, findExtraDocuments } from './find-extra-documents';
+import {
+  type AppliedRecord,
+  type StampedCollection,
+  hasPendingDraft,
+  stampApplied,
+  untouchedSinceApply
+} from './local-api/applied-stamp';
 import { ensureCategory } from './local-api/ensure-category';
 import { ensureCustomComponent } from './local-api/ensure-custom-component';
 import { ensureCustomTheme } from './local-api/ensure-custom-theme';
@@ -72,10 +79,24 @@ export type ApplyOutcome = {
   /** The slug, filename or title the definition named it by */
   identifier: string;
   /**
-   * `updated` is the landing page a fresh apply keeps and rewrites in place,
-   * which neither creates it nor leaves it as it was
+   * `updated` is a document rewritten in place, which neither creates it nor
+   * leaves it as it was: the landing page a fresh apply keeps, or a page or
+   * post whose `drift` is `follows` or `forced`
    */
   action: 'created' | 'existed' | 'updated';
+  /**
+   * Why a page or post that already existed, and whose content or meta
+   * differs from the definition, was updated or left as it is:
+   *
+   * - `follows`: this definition created it and nobody has saved it since an
+   *   apply last wrote it, so it was updated to follow the definition
+   * - `edited`: saved in the admin since, or holding an unpublished draft;
+   *   left as it is
+   * - `unrecorded`: no record of an apply writing it, so whether anyone edited
+   *   it cannot be told; left as it is unless the run's `update` names it
+   * - `forced`: named by `update`, and updated whatever its record
+   */
+  drift?: Drift;
   /**
    * The SEO meta the definition states for a page or post, when it is news.
    *
@@ -88,11 +109,15 @@ export type ApplyOutcome = {
   };
   /**
    * The content of a page or post that already existed, when it is not what
-   * the definition would write. Never set on a created or updated document,
-   * which holds the definition's content by the end of the run.
+   * the definition would write. On a `follows` or `forced` update it is what
+   * the update changed. Never set on a created document, nor on the landing
+   * page a fresh apply rewrites.
    */
   content?: ContentDrift;
 };
+
+/** See `ApplyOutcome['drift']`. */
+export type Drift = 'follows' | 'edited' | 'unrecorded' | 'forced';
 
 /** What became of one document's copy in a translation's locale. */
 export type TranslationOutcome = {
@@ -207,6 +232,17 @@ export type ApplyOptions = {
    * definition for it, which names its landing page. Implies `fresh`.
    */
   reset?: boolean;
+  /**
+   * Pages and posts to update in place to the definition whatever their
+   * record, as `<collection>/<slug>`, e.g. `pages/integritet`.
+   *
+   * For a document the apply has no record of writing, which a plain apply
+   * leaves alone because an editor may have changed it. Overwrites an editor's
+   * work, so outside development the caller confirms it as destructive. Never
+   * claims the document: its `managedBy` stays as it was. An entry naming no
+   * page or post in the definition is refused before anything is read.
+   */
+  update?: ReadonlyArray<string>;
 };
 
 /**
@@ -322,6 +358,11 @@ const mediaFilePath = (
  * tenants from fixtures that carry api keys; this is a reviewed write to one
  * real workspace from a definition that carries no identity at all.
  *
+ * What is missing is created. A page or post this definition created, that
+ * nobody has saved since an apply last wrote it, is updated in place to
+ * follow the definition; any other that differs is left as it is, unless
+ * `update` names it (see `ApplyOutcome['drift']`).
+ *
  * Nothing is deleted. A definition states what should exist, not that nothing
  * else may — so a page it stops mentioning stays, and taking content down
  * remains a deliberate act.
@@ -344,7 +385,8 @@ export async function applySiteDefinition(
     mediaBaseUrl,
     fresh: freshOption = false,
     protectFormSubmissions = false,
-    reset = false
+    reset = false,
+    update = []
   } = options;
   const fresh = freshOption || reset;
 
@@ -359,6 +401,8 @@ export async function applySiteDefinition(
           .join('\n')
     );
   }
+
+  refuseUnknownUpdates(definition, update);
 
   const tenant = await findTenant(payload, tenantSlug);
 
@@ -487,6 +531,69 @@ export async function applySiteDefinition(
       req: { transactionID: ctx.transactionID }
     });
     return contentDrift(stated, doc as unknown as Record<string, unknown>);
+  };
+
+  const forced = new Set(update);
+
+  // Pages and posts whose `appliedAt` takes their `updatedAt` once every write
+  // of the run is done: a translation written after the main locale moves
+  // `updatedAt` again, so stamping any earlier would read as an edit
+  const toStamp: Array<{ collection: StampedCollection; id: number }> = [];
+
+  /**
+   * Why a page or post that already existed, and differs from the definition,
+   * is updated or left as it is.
+   *
+   * Only a document this definition created can follow it on its own, and
+   * only while nobody has saved it since an apply wrote it. A pending draft
+   * counts as an edit, the definition's own draft included: a draft save
+   * leaves the stamp alone, so the two cannot be told apart, and leaving a
+   * document alone is the side to err on.
+   */
+  const driftOf = async (
+    collection: StampedCollection,
+    id: number,
+    slug: string
+  ): Promise<Drift> => {
+    if (forced.has(`${collection}/${slug}`)) return 'forced';
+
+    const doc = (await payload.findByID({
+      collection,
+      id,
+      depth: 0,
+      req: { transactionID: ctx.transactionID }
+    })) as AppliedRecord | null;
+    if (doc?.managedBy !== definition.name || !doc.appliedAt) {
+      return 'unrecorded';
+    }
+    if (
+      !untouchedSinceApply(doc) ||
+      (await hasPendingDraft(payload, collection, id, ctx.transactionID))
+    ) {
+      return 'edited';
+    }
+    return 'follows';
+  };
+
+  /**
+   * Stamp a document this run rewrote, when this definition created it.
+   *
+   * A document that merely matches its definition is never stamped: only the
+   * main locale's copy and meta are compared, so a translation, visibility or
+   * image an editor changed would be taken for untouched and overwritten by
+   * the next change to the definition. One with no record gets it through
+   * `update` instead.
+   */
+  const stampIfOurs = async (collection: StampedCollection, id: number) => {
+    const doc = (await payload.findByID({
+      collection,
+      id,
+      depth: 0,
+      req: { transactionID: ctx.transactionID }
+    })) as AppliedRecord | null;
+    if (doc?.managedBy === definition.name) {
+      toStamp.push({ collection, id });
+    }
   };
 
   const transactionID = await payload.db.beginTransaction();
@@ -919,6 +1026,7 @@ export async function applySiteDefinition(
           locale: ctx.locale,
           req: { transactionID }
         });
+        await stampIfOurs('pages', handover.id);
         pages.set(
           page.slug,
           record('pages', page.slug, handover.id, meta, 'updated')
@@ -936,74 +1044,141 @@ export async function applySiteDefinition(
         },
         owned
       );
-      pages.set(
-        page.slug,
-        record(
-          'pages',
-          page.slug,
-          ensured,
-          await metaOutcome('pages', ensured, page.meta),
-          undefined,
-          await contentOutcome('pages', ensured, {
-            header: content.header,
-            layout: content.layout,
-            name: content.name
-          })
-        )
-      );
+      // Read before any update overwrites them, so the plan says what changes
+      const meta = await metaOutcome('pages', ensured, page.meta);
+      const drifted = await contentOutcome('pages', ensured, {
+        header: content.header,
+        layout: content.layout,
+        name: content.name
+      });
+
+      if (typeof ensured !== 'number') {
+        toStamp.push({ collection: 'pages', id: ensured.id });
+        pages.set(page.slug, record('pages', page.slug, ensured, meta));
+        continue;
+      }
+      if (!meta?.current && !drifted) {
+        pages.set(page.slug, record('pages', page.slug, ensured, meta));
+        continue;
+      }
+
+      const drift = await driftOf('pages', ensured, page.slug);
+      const follow = drift === 'follows' || drift === 'forced';
+      if (follow) {
+        await payload.update({
+          collection: 'pages',
+          id: ensured,
+          data: {
+            ...content,
+            // The slug is sent as it is: `formatSlug` would rebuild a missing
+            // one from the name
+            slug: page.slug,
+            _status: page.draft ? 'draft' : 'published'
+          },
+          locale: ctx.locale,
+          req: { transactionID }
+        });
+        toStamp.push({ collection: 'pages', id: ensured });
+      }
+      outcomes.push({
+        collection: 'pages',
+        identifier: page.slug,
+        action: follow ? 'updated' : 'existed',
+        drift,
+        ...(meta ? { meta } : {}),
+        ...(drifted ? { content: drifted } : {})
+      });
+      pages.set(page.slug, ensured);
     }
 
     for (const post of definition.posts ?? []) {
       const { content: body } = await postCopy(post);
 
+      const postData = {
+        authors: await resolveAuthors(payload, post.authors, {
+          transactionID,
+          unresolved
+        }),
+        categories: (post.categories ?? []).flatMap(({ lookupSlug }) => {
+          const id = categories.get(lookupSlug);
+          if (id === undefined) {
+            unresolved.push({
+              blockType: 'post',
+              field: 'categories',
+              lookup: lookupSlug
+            });
+            return [];
+          }
+          return [id];
+        }),
+        content: body,
+        heroImage: post.heroImage
+          ? (media.get(post.heroImage.lookupFilename) ?? null)
+          : undefined,
+        meta: toPayloadMeta(post.meta),
+        title: post.title,
+        visibility: post.visibility
+      };
+
       const ensured = await ensurePost(
         payload,
         {
-          authors: await resolveAuthors(payload, post.authors, {
-            transactionID,
-            unresolved
-          }),
-          categories: (post.categories ?? []).flatMap(({ lookupSlug }) => {
-            const id = categories.get(lookupSlug);
-            if (id === undefined) {
-              unresolved.push({
-                blockType: 'post',
-                field: 'categories',
-                lookup: lookupSlug
-              });
-              return [];
-            }
-            return [id];
-          }),
-          content: body,
+          ...postData,
           // A stated date keeps the listing order stable between applies
           createdAt: post.createdAt ?? new Date().toISOString(),
-          heroImage: post.heroImage
-            ? (media.get(post.heroImage.lookupFilename) ?? null)
-            : undefined,
-          meta: toPayloadMeta(post.meta),
           slug: post.slug,
           tenant: tenant.id,
-          title: post.title,
-          visibility: post.visibility,
           draft: post.draft
         },
         owned
       );
-      posts.set(
-        post.slug,
-        record(
-          'posts',
-          post.slug,
-          ensured,
-          await metaOutcome('posts', ensured, post.meta),
-          undefined,
-          await contentOutcome('posts', ensured, {
-            content: body,
-            title: post.title
-          })
-        )
-      );
+      // Read before any update overwrites them, so the plan says what changes
+      const meta = await metaOutcome('posts', ensured, post.meta);
+      const drifted = await contentOutcome('posts', ensured, {
+        content: body,
+        title: post.title
+      });
+
+      if (typeof ensured !== 'number') {
+        toStamp.push({ collection: 'posts', id: ensured.id });
+        posts.set(post.slug, record('posts', post.slug, ensured, meta));
+        continue;
+      }
+      if (!meta?.current && !drifted) {
+        posts.set(post.slug, record('posts', post.slug, ensured, meta));
+        continue;
+      }
+
+      const drift = await driftOf('posts', ensured, post.slug);
+      const follow = drift === 'follows' || drift === 'forced';
+      if (follow) {
+        await payload.update({
+          collection: 'posts',
+          id: ensured,
+          data: {
+            ...postData,
+            // Public unless stated, as on create
+            visibility: post.visibility ?? 'public',
+            // Sent as it is: `formatSlug` would rebuild a missing one from the
+            // title
+            slug: post.slug,
+            _status: post.draft ? 'draft' : 'published'
+          },
+          context: { seedAction: true },
+          locale: ctx.locale,
+          req: { transactionID }
+        });
+        toStamp.push({ collection: 'posts', id: ensured });
+      }
+      outcomes.push({
+        collection: 'posts',
+        identifier: post.slug,
+        action: follow ? 'updated' : 'existed',
+        drift,
+        ...(meta ? { meta } : {}),
+        ...(drifted ? { content: drifted } : {})
+      });
+      posts.set(post.slug, ensured);
     }
 
     if (definition.navigation?.length) {
@@ -1405,6 +1580,12 @@ export async function applySiteDefinition(
       });
     }
 
+    // After every write of the run, translations included, so the stamp is the
+    // `updatedAt` the document is left with
+    for (const { collection, id } of toStamp) {
+      await stampApplied(payload, collection, id, transactionID);
+    }
+
     // Inside the transaction, so a dry run leaves the flag as it was. Written
     // with overrideAccess: the field accepts no other writer
     const showcase = await syncShowcaseFlag(
@@ -1473,9 +1654,11 @@ export async function applySiteDefinition(
       // navigation and site settings are one per tenant and never removed
       kept: fresh
         ? outcomes.filter(
-            ({ action, collection }) =>
-              // The landing page rewritten in place was kept, too
+            ({ action, collection, drift }) =>
+              // The landing page rewritten in place was kept, too. One that
+              // `update` overwrote was not left as it is
               action !== 'created' &&
+              drift !== 'forced' &&
               (managedCollectionSlugs as ReadonlyArray<string>).includes(
                 collection
               ) &&
@@ -1486,6 +1669,32 @@ export async function applySiteDefinition(
   } catch (error) {
     await payload.db.rollbackTransaction(transactionID);
     throw error;
+  }
+}
+
+/**
+ * Refuse `update` entries that name no page or post in the definition.
+ *
+ * Before anything is read: a typo would otherwise leave the document the
+ * operator meant as it is, under a plan that reads as if it were updated.
+ *
+ * @throws When an entry is malformed or names nothing the definition states
+ */
+export function refuseUnknownUpdates(
+  definition: Pick<SiteDefinition, 'pages' | 'posts'>,
+  update: ReadonlyArray<string>
+): void {
+  const known = new Set([
+    ...definition.pages.map(({ slug }) => `pages/${slug}`),
+    ...(definition.posts ?? []).map(({ slug }) => `posts/${slug}`)
+  ]);
+  const unknown = update.filter((entry) => !known.has(entry));
+
+  if (unknown.length) {
+    throw new Error(
+      `--update names no page or post in the definition: ${unknown.join(', ')}. ` +
+        'Name each as pages/<slug> or posts/<slug>.'
+    );
   }
 }
 
