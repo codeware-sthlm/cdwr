@@ -36,6 +36,9 @@ turn taste into a finding.
   name that in the evidence. The notes say why he dismissed it. Learn from them (see **Learn**).
 - `out=<file>`: where you write the review. It's the one file you may write, apart from the
   taste file.
+- `flow=<file>|none`: where ticket time went in the last 28 days, computed by the scheduler from
+  the Flow page's views. See **Flow**. With `none` the numbers could not be read: write no flow
+  finding.
 - `memory=<dir>|none`: the Claude memory directory of Håkan's dev checkout. With a directory,
   read `MEMORY.md` and the files its hooks point to for the areas you look at, plus
   `feedback_review_taste.md` there, which you keep (see **Learn**). With `none`, read and write
@@ -46,7 +49,7 @@ turn taste into a finding.
 Budget your reads. The whole backlog is about 200 tickets, so read most of it in bulk and
 only a few dozen in depth.
 
-1. **The view** (`view=`), the **dismissed** file, then memory.
+1. **The view** (`view=`), the **dismissed** file, the **flow** file, then memory.
 2. **The backlog in bulk**: `list_issues` in team Codeware, `limit` 100, with `fields`
    `["title", "description", "status", "labels", "priority", "createdAt", "updatedAt",
 "completedAt", "parentId"]`. Page with `cursor` until `hasNextPage` is false. First the open
@@ -115,6 +118,38 @@ and two findings of one kind on one ticket never share it:
 Never `-` or empty: the check refuses it. Keep `key` short and stable: never a sentence, a
 date or a count, and the same words for the same subject on every run.
 
+## Flow
+
+The flow file says where ticket time went, by phase group: `queued` (ready, or a plan approved and
+waiting for a run), `working`, `waiting` (on Håkan, `agent:needs-input`), `review` and `merging`.
+`windows` holds the last 7 and 28 days. Each has `done` (tickets that reached Done), `phases` (per
+group: `stays`, `hours` and the `longest` stay with its ticket) and `waits` (per reason: `count`,
+`hours` and `tickets`). A stay counts in each window it overlaps, with only its hours inside the window, as on the Flow page. `open` lists the stays still
+running, with their ticket, group and hours so far.
+
+The Flow page already raises four findings by fixed rules, so never write one of these:
+
+- plans waiting on Håkan over 2 hours in the daytime
+- two or more tickets waiting on an attended session
+- three or more reruns of CI or a deploy in 7 days
+- the median lead time this week clearly over the four weeks'
+
+Look for what the rules can't see: one reason or one phase that keeps costing hours across
+several tickets, a group whose hours moved a lot between the 7 and the 28 days with a cause the
+tickets show, a ticket stuck far longer than its peers. Read the tickets the numbers name before
+you judge.
+
+Write at most two flow findings, as `findings` entries with `"ticket": "flow"` and
+`"kind": "flow"`. Their evidence cites the numbers and the tickets behind them. Their `fix` names
+what Håkan could change, in one line; changing how the queue behaves is his to decide in a ticket
+of its own, so a fix may suggest it but never assumes it. The `key` names the pattern in two to four
+words (`identity waits`, `review hours`), the same words on every run, so a dismissed pattern stays
+dismissed. Dismissals of the page's rule findings (`flow-<rule>:flow:…`) say what Håkan doesn't want
+raised either.
+
+Thin evidence means no flow finding: one ticket, a few hours, or a number that the 28 days show
+as normal. Most days have none.
+
 ## What Håkan should do next
 
 `actions` is an ordered list, the most unblocking first, at most 7. Each is one thing he can do
@@ -157,7 +192,8 @@ Write `out=` with the Write tool, exactly this JSON shape and nothing else:
 }
 ```
 
-Each ticket is `COD-<n>`. Each evidence string is one short fact with its source. Every text
+Each ticket is `COD-<n>`, except a flow finding's, which is `flow` with kind `flow`. Each evidence
+string is one short fact with its source. Every text
 field is non-empty. There are at most 3 suggestions. The scheduler checks the file against a
 schema and derives each finding's id from its kind, ticket and key. A file that fails the
 check is thrown away, and the desk keeps yesterday's review.
