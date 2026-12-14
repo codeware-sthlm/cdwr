@@ -14,6 +14,7 @@ export {
 } from './lib/global-collections';
 export {
   type ManagedCollectionSlug,
+  appliedAtField,
   managedByField,
   managedCollectionSlugs
 } from './lib/managed-by';

@@ -7,6 +7,7 @@ import { multiTenantLinkFeature } from '@codeware/app-cms/ui/lexical';
 import { seoTab } from '@codeware/app-cms/ui/tabs';
 import {
   adminGroups,
+  appliedAtField,
   managedByField
 } from '@codeware/app-cms/util/definitions';
 import { filterByTenantScope } from '@codeware/app-cms/util/filters';
@@ -106,6 +107,7 @@ const posts: CollectionConfig<'posts'> = {
   },
   fields: [
     managedByField(),
+    appliedAtField(),
     {
       name: 'title',
       label: { en: 'Title', sv: 'Titel' },

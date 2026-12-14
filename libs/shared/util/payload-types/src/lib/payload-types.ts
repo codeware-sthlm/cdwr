@@ -712,6 +712,7 @@ export interface Page {
   id: number;
   tenant?: (number | null) | Tenant;
   managedBy?: string | null;
+  appliedAt?: string | null;
   /**
    * The name of the page used for navigation links.
    */
@@ -838,6 +839,7 @@ export interface Post {
   id: number;
   tenant?: (number | null) | Tenant;
   managedBy?: string | null;
+  appliedAt?: string | null;
   /**
    * The title of the post and name used in navigation.
    */
@@ -3619,6 +3621,7 @@ export interface NavigationArrayChildrenSelect<T extends boolean = true> {
 export interface PagesSelect<T extends boolean = true> {
   tenant?: T;
   managedBy?: T;
+  appliedAt?: T;
   name?: T;
   slug?: T;
   visibility?: T;
@@ -3716,6 +3719,7 @@ export interface PlatformSettingsSelect<T extends boolean = true> {
 export interface PostsSelect<T extends boolean = true> {
   tenant?: T;
   managedBy?: T;
+  appliedAt?: T;
   title?: T;
   slug?: T;
   visibility?: T;

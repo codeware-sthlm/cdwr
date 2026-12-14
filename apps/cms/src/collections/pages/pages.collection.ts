@@ -2,6 +2,7 @@ import { slugField, visibilityField } from '@codeware/app-cms/ui/fields';
 import { seoTab } from '@codeware/app-cms/ui/tabs';
 import {
   adminGroups,
+  appliedAtField,
   managedByField
 } from '@codeware/app-cms/util/definitions';
 import { BlockSlug } from '@codeware/shared/util/payload-types';
@@ -73,6 +74,7 @@ const pages: CollectionConfig<'pages'> = {
   },
   fields: [
     managedByField(),
+    appliedAtField(),
     {
       name: 'name',
       label: { en: 'Name', sv: 'Namn' },
