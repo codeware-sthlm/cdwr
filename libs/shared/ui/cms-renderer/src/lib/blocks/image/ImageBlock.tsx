@@ -8,7 +8,7 @@ import React from 'react';
 import { usePayload } from '../../providers/PayloadProvider';
 import { RichText } from '../RichText';
 
-import { resolveImageSources } from './image-sources';
+import { pickSizeForWidth, resolveImageSources } from './image-sources';
 
 type Props = {
   /**
@@ -17,6 +17,15 @@ type Props = {
    */
   media: ImageBlockProps['media'] | StockMedia;
   hideCaption?: boolean;
+  /** Native loading hint for the image */
+  loading?: 'lazy' | 'eager';
+  /** Render nothing when the image fails to load, for a decorative image */
+  hideOnError?: boolean;
+  /**
+   * CSS pixel width of a fixed-width slot. Loads the smallest size that covers
+   * it instead of one picked by the viewport width.
+   */
+  displayWidth?: number;
 };
 
 /**
@@ -26,7 +35,13 @@ type Props = {
  * Suppresses caption if `hideCaption` is true, which is useful for hero images
  * where the caption is often redundant with the post title or not desired in the design.
  */
-export const ImageBlock: React.FC<Props> = ({ hideCaption, media }) => {
+export const ImageBlock: React.FC<Props> = ({
+  hideCaption,
+  media,
+  loading,
+  hideOnError,
+  displayWidth
+}) => {
   const { payloadUrl } = usePayload();
 
   if (!media || typeof media !== 'object') {
@@ -48,11 +63,17 @@ export const ImageBlock: React.FC<Props> = ({ hideCaption, media }) => {
           own see nothing change */}
       <div className="[&_img]:rounded-xl">
         <Image
-          sizes={responsiveSizes}
+          sizes={
+            displayWidth
+              ? pickSizeForWidth(responsiveSizes, displayWidth)
+              : responsiveSizes
+          }
           src={src}
           alt={alt}
           height={media.height ?? undefined}
           width={media.width ?? undefined}
+          loading={loading}
+          hideOnError={hideOnError}
         />
       </div>
       {!hideCaption && caption && (

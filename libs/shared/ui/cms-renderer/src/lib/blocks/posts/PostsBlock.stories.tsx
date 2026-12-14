@@ -2,6 +2,8 @@ import type { Post } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import { showcaseMedia } from '../gallery-media';
+
 import { PostsBlock } from './PostsBlock';
 import { postsGallery } from './PostsBlock.gallery';
 
@@ -92,6 +94,38 @@ export const TitleOnly: Story = {
   }
 };
 
+const mixedPosts: Array<Post> = [
+  {
+    ...posts[0],
+    heroImage: showcaseMedia(
+      'hero.jpg',
+      'A bundle of fibre-optic strands fanning out, each tip lit',
+      1376,
+      768
+    )
+  },
+  posts[1],
+  {
+    ...posts[2],
+    heroImage: showcaseMedia(
+      'image.jpg',
+      'A sheet of dichroic film, each fold a different colour',
+      1264,
+      848
+    )
+  }
+];
+
+export const WithAndWithoutImage: Story = {
+  name: 'With and without image',
+  args: {
+    blockType: 'posts',
+    title: 'Mixed listing',
+    limit: 3,
+    posts: mixedPosts
+  }
+};
+
 export const SinglePost: Story = {
   name: 'Single post',
   args: {
@@ -102,7 +136,11 @@ export const SinglePost: Story = {
   }
 };
 
-const a11yArgs = { blockType: 'posts' as const, title: 'From the blog', posts };
+const a11yArgs = {
+  blockType: 'posts' as const,
+  title: 'From the blog',
+  posts: mixedPosts
+};
 
 export const FrostLight = a11yStory({ args: a11yArgs }, 'frost', 'light');
 export const FrostDark = a11yStory({ args: a11yArgs }, 'frost', 'dark');

@@ -1,7 +1,7 @@
 import type { Media } from '@codeware/shared/util/payload-types';
 import { describe, expect, it } from 'vitest';
 
-import { resolveImageSources } from './image-sources';
+import { pickSizeForWidth, resolveImageSources } from './image-sources';
 
 const media = {
   url: 'https://cdwr.io/api/media/file/a.png',
@@ -37,5 +37,30 @@ describe('resolveImageSources', () => {
     const { src } = resolveImageSources({ url } as Media, '');
 
     expect(src).toBe(url);
+  });
+});
+
+describe('pickSizeForWidth', () => {
+  const sizes = [
+    { src: 'l', width: 1200 },
+    { src: 's', width: 400 },
+    { src: 'm', width: 800 },
+    { src: 'm', width: 800, ignoreMedia: true }
+  ];
+
+  it('picks the smallest size covering the slot at 2x, without a media query', () => {
+    expect(pickSizeForWidth(sizes, 250)).toEqual([
+      { src: 'm', width: 800, ignoreMedia: true }
+    ]);
+    expect(pickSizeForWidth(sizes, 150)).toEqual([
+      { src: 's', width: 400, ignoreMedia: true }
+    ]);
+  });
+
+  it('falls back to the largest size, or leaves sizes alone when there are none', () => {
+    expect(pickSizeForWidth(sizes, 2000)).toEqual([
+      { src: 'l', width: 1200, ignoreMedia: true }
+    ]);
+    expect(pickSizeForWidth([], 192)).toEqual([]);
   });
 });

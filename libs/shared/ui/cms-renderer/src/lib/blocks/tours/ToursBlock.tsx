@@ -19,12 +19,12 @@ import { CalendarIcon, ClockIcon } from 'lucide-react';
 import { usePayload } from '../../providers/PayloadProvider';
 import { interactiveSurface } from '../../utils/interactive-surface';
 import { handleAsRoute } from '../../utils/internal-link';
+import { ListingThumbnail } from '../../utils/ListingThumbnail';
 import {
   formatPrice,
   formatTourDate,
   resolveTourHero
 } from '../../utils/tour-format';
-import { ImageBlock } from '../image/ImageBlock';
 
 type Props = ToursBlockProps & {
   /**
@@ -83,9 +83,11 @@ export function ToursBlock({ title, description, tours }: Props) {
               {heroImage && (
                 // Square where the image meets the card body; `ImageBlock`
                 // rounds every corner at the same specificity, hence `!`
-                <div className="[&_img]:aspect-3/2 [&_img]:w-full [&_img]:rounded-b-none! [&_img]:object-cover">
-                  <ImageBlock media={heroImage} hideCaption />
-                </div>
+                <ListingThumbnail
+                  media={heroImage}
+                  displayWidth={400}
+                  className="[&_img]:rounded-b-none!"
+                />
               )}
               <CardHeader>
                 <div className="flex items-start justify-between gap-2">

@@ -44,3 +44,24 @@ export function resolveImageSources(
 
   return { src, sizes: responsiveSizes };
 }
+
+/**
+ * Narrows responsive sizes to the one a small, fixed-width slot needs: the
+ * smallest that covers `displayWidth` at 2x, or the largest when none does.
+ * Without a media query, so the viewport width does not pick a larger file.
+ */
+export function pickSizeForWidth(
+  sizes: Array<Size>,
+  displayWidth: number
+): Array<Size> {
+  const candidates = sizes
+    .filter((size) => !size.ignoreMedia && Number(size.width ?? 0) > 0)
+    .sort((a, b) => Number(a.width) - Number(b.width));
+  if (!candidates.length) {
+    return sizes;
+  }
+  const chosen =
+    candidates.find((size) => Number(size.width) >= displayWidth * 2) ??
+    candidates[candidates.length - 1];
+  return [{ ...chosen, ignoreMedia: true }];
+}
