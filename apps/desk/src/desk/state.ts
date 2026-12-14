@@ -610,6 +610,8 @@ export type DeskState = {
   ideaReasons: Map<string, string>;
   /** Source -> its latest error */
   errors: Map<string, DataFailure>;
+  /** The host of the last link the app refused to open, shown in the banner until a link opens */
+  refusedOpen: string | null;
   ui: DeskUi;
   controls: ControlsUi;
 };
@@ -660,6 +662,7 @@ export const createState = (): DeskState => ({
   agentNotes: new Map(),
   ideaReasons: new Map(),
   errors: new Map(),
+  refusedOpen: null,
   ui: {
     tree: NO_TREE_FILTER,
     treeOpen: {},

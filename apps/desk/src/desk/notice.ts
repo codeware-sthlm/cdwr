@@ -77,16 +77,20 @@ export const errorCopy = (e: DataFailure, key: string): string => {
 /** `connected` is whether the data adapter has been started with settings */
 export const notice = (
   allErrors: ReadonlyMap<string, DataFailure>,
-  connected: boolean
+  connected: boolean,
+  refusedHost: string | null = null
 ): Notice => {
   if (!connected)
     return { hidden: false, severe: false, text: 'Waiting for settings.' };
   // A failed note read is the pane's to show, not the page's
   const errors = [...allErrors].filter(([key]) => !key.startsWith(PANE_ERROR));
-  if (!errors.length) return { hidden: true };
+  if (!errors.length && !refusedHost) return { hidden: true };
+  const sentences = [...new Set(errors.map(([key, e]) => errorCopy(e, key)))];
+  if (refusedHost)
+    sentences.push(`The desk app can't open links to ${refusedHost}.`);
   return {
     hidden: false,
     severe: errors.some(([, e]) => RETRACT.includes(e.code)),
-    text: [...new Set(errors.map(([key, e]) => errorCopy(e, key)))].join(' ')
+    text: sentences.join(' ')
   };
 };

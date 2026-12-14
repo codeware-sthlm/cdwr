@@ -1,10 +1,9 @@
-import { platform } from '../platform';
-
 import {
   clickLabel,
   clickPr,
   clickSnooze,
   dismissGap,
+  openExternal,
   openTicket,
   restoreGap
 } from './actions';
@@ -35,7 +34,7 @@ export const press = (p: Press): void => {
       clickLabel(p.ticket);
       return;
     case 'url':
-      void platform.openUrl(p.url);
+      openExternal(p.url);
       return;
     case 'ticket':
       openTicket(p.ticket);

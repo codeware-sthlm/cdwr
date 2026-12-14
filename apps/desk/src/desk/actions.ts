@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { deskSha } from '../build-info';
 import type { Adapter } from '../data';
 import { LinearError, linearMessage } from '../linear';
+import { platform } from '../platform';
 import type { IssueEventRow } from '../supabase';
 
 import {
@@ -296,6 +297,32 @@ export function showActivity(
 export function showActivityFor(ticket: string): void {
   state.ui.actFilter = ticket;
   showActivity('activity');
+}
+
+/** Counts openExternal calls, so only the latest click's outcome reaches the banner */
+let openSeq = 0;
+
+/** Opens a link in the system browser; a refused one is named in the banner */
+export function openExternal(href: string): void {
+  if (href === '') return;
+  const seq = ++openSeq;
+  platform.openUrl(href).then(
+    () => {
+      if (seq !== openSeq || state.refusedOpen === null) return;
+      state.refusedOpen = null;
+      render();
+    },
+    (error: unknown) => {
+      console.warn('The desk app could not open', href, error);
+      if (seq !== openSeq) return;
+      try {
+        state.refusedOpen = new URL(href).host;
+      } catch {
+        state.refusedOpen = href;
+      }
+      render();
+    }
+  );
 }
 
 /** Sets the Activity tab's ticket filter, `all` or a ticket id */

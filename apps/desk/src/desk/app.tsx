@@ -272,7 +272,7 @@ export const App = () => {
       />
     );
   const label = frozenLabel(m);
-  const note = notice(state.errors, hasAdapter());
+  const note = notice(state.errors, hasAdapter(), state.refusedOpen);
   const platform = {
     can: state.controls.target !== null,
     host: platformHost(m.runs?.host ?? null, m.runs?.job?.host ?? null),

@@ -53,6 +53,32 @@ describe('notice', () => {
     expect(n).toMatchObject({ hidden: false, severe: true });
   });
 
+  it('shows a refused link alone, not severe', () => {
+    expect(notice(new Map(), true, 'example.com')).toEqual({
+      hidden: false,
+      severe: false,
+      text: "The desk app can't open links to example.com."
+    });
+  });
+
+  it('follows the error sentences with the refused link', () => {
+    expect(
+      notice(new Map([['list:started', fail('network')]]), true, 'example.com')
+    ).toEqual({
+      hidden: false,
+      severe: false,
+      text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back. The desk app can't open links to example.com."
+    });
+  });
+
+  it('still waits for settings when a link was refused', () => {
+    expect(notice(new Map(), false, 'example.com')).toEqual({
+      hidden: false,
+      severe: false,
+      text: 'Waiting for settings.'
+    });
+  });
+
   it('joins the copy once per sentence, in the order the errors arrived', () => {
     const n = notice(
       new Map([
