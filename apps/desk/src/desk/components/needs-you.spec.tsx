@@ -100,6 +100,52 @@ describe('Needs you, the age', () => {
   });
 });
 
+describe('Needs you, before the merge', () => {
+  it('lists the steps under a heading on the review row and counts them in its line', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const { container } = render(
+      <NeedsYou
+        m={m}
+        state={s}
+        now={NOW}
+        rows={needsRows(
+          {
+            ...m,
+            prs: m.prs.map((p) => ({ ...p, before: ['set it', 'run it'] }))
+          },
+          s.details,
+          NOW
+        ).map((r) => ({ ...r, snoozed: false }))}
+        onPress={vi.fn()}
+        onSnoozed={vi.fn()}
+        onAll={vi.fn()}
+      />
+    );
+    const row = container.querySelector('[data-kind="review"]');
+    expect(row?.textContent).toContain('Before the merge');
+    expect(row?.textContent).toContain('set it');
+    expect(row?.textContent).toContain('2 before merge');
+  });
+
+  it('shows no list without steps', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const { container } = render(
+      <NeedsYou
+        m={m}
+        state={s}
+        now={NOW}
+        rows={needsRows(m, s.details, NOW)}
+        onPress={vi.fn()}
+        onSnoozed={vi.fn()}
+        onAll={vi.fn()}
+      />
+    );
+    expect(container.querySelector('[data-before]')).toBeNull();
+  });
+});
+
 describe('Needs you, the snoozed fold', () => {
   it('shows the count on a trigger with a stable id, closed', () => {
     mount(desk());

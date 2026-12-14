@@ -630,6 +630,8 @@ export type NeedsRow = {
   secondary: NeedsAction | null;
   /** The ticket's pull request; null without one */
   pr: PrRef | null;
+  /** The open steps due before the merge, on a review row */
+  before: readonly string[];
   /** What Snooze sends: the row's wait kind and the event it counts from; null for a row that cannot snooze */
   snooze: { kind: string; eventAt: string | null } | null;
   snoozed: boolean;
@@ -687,6 +689,9 @@ const needsSub = (r: WaitRow): string =>
     r.pr !== null ? `PR #${r.pr}` : '',
     r.kind === 'review' && r.held !== null ? `held: ${r.held}` : '',
     r.kind === 'review' && r.approved ? 'approved on GitHub' : '',
+    r.kind === 'review' && r.before.length > 0
+      ? `${r.before.length} before merge`
+      : '',
     r.blockers ? `after ${r.blockers}` : '',
     r.wait,
     r.kind === 'hand-offs' || r.kind === 'cleanup'
@@ -722,6 +727,7 @@ export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
             ? null
             : { kind: 'open', label: 'Open', target: r.url },
       pr: r.pr,
+      before: r.before,
       snooze:
         r.kind === 'gap' || r.kind === 'cleanup'
           ? null

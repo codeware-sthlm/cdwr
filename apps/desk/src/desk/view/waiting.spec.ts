@@ -270,7 +270,11 @@ describe('gaps on the waiting rows', () => {
 describe('a review row held by the merge', () => {
   const rows = (
     held: string | null,
-    extra: { approved?: boolean; reviewPaths?: string[] | null } = {}
+    extra: {
+      approved?: boolean;
+      reviewPaths?: string[] | null;
+      before?: string[];
+    } = {}
   ) => {
     const state = filled();
     state.data.runs = runs(
@@ -298,6 +302,13 @@ describe('a review row held by the merge', () => {
     expect(
       rows('a hold', { approved: true, reviewPaths: ['a.ts'] })
     ).toMatchObject([{ approved: true, reviewPaths: ['a.ts'] }]);
+  });
+
+  it('carries the steps due before the merge, none without them', () => {
+    expect(rows('a hold', { before: ['set it'] })).toMatchObject([
+      { before: ['set it'] }
+    ]);
+    expect(rows('a hold')).toMatchObject([{ before: [] }]);
   });
 
   it('is not approved and has no paths without them', () => {
