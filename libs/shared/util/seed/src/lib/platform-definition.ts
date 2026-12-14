@@ -51,6 +51,12 @@ export type FaqDefinition = {
   answer: { en: string; sv: string };
 };
 
+/**
+ * Where the boot seed runs. Production is never one: the boot seed never runs
+ * there, and production content comes from `apply-site` and `reset-showcase`.
+ */
+export type SiteSeedEnvironment = 'development' | 'preview';
+
 /** One seeded workspace's identity. Its content is a site definition, applied separately */
 export type PlatformTenantDefinition = {
   name: string;
@@ -61,6 +67,11 @@ export type PlatformTenantDefinition = {
   description: string;
   locale: Locale;
   supportedLocales: ReadonlyArray<Locale>;
+  /**
+   * Where the boot seed applies this tenant's site. The tenant and its users
+   * are created everywhere the seed runs; only the site content is skipped
+   */
+  seedSiteIn: ReadonlyArray<SiteSeedEnvironment>;
 };
 
 /**

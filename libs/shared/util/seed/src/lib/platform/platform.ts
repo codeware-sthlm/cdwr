@@ -9,8 +9,9 @@ import { faq } from './faq';
  * pick labels from, the stock photo library, the FAQ and what self-serve
  * signup needs.
  *
- * One dataset for both development and preview — `seed()` applies it with
- * `applyPlatformDefinition`, then applies each tenant's own site definition.
+ * One platform for both development and preview — `seed()` applies it with
+ * `applyPlatformDefinition`, then applies the site definition of each tenant
+ * whose `seedSiteIn` names the environment.
  */
 export const platform = {
   emailName: 'Codeware CMS',
@@ -292,7 +293,9 @@ export const platform = {
       apiKey: '9d5316b1-0298-4113-904c-6cc10fcacb6c',
       description: 'cdwr platform showcase.',
       locale: 'en',
-      supportedLocales: ['en']
+      supportedLocales: ['en'],
+      // Production gets its site from `apply-site`
+      seedSiteIn: ['development']
     },
     {
       name: 'codeware.se',
@@ -302,7 +305,9 @@ export const platform = {
       apiKey: '81a86960-43e4-4e7d-ab4f-166c5c168183',
       description: 'Konsultverksamheten — systemutveckling och teknisk ledning',
       locale: 'sv',
-      supportedLocales: ['sv']
+      supportedLocales: ['sv'],
+      // Production gets its site from `apply-site`
+      seedSiteIn: ['development']
     },
     {
       name: 'kajstroberg.se',
@@ -312,7 +317,9 @@ export const platform = {
       apiKey: '0adc168c-4eb7-4052-b5c6-5899a4c07ea2',
       description: 'Kaj Ströbergs vinresor',
       locale: 'sv',
-      supportedLocales: ['sv']
+      supportedLocales: ['sv'],
+      // Production was seeded once and is the editors' own now
+      seedSiteIn: ['development']
     },
     {
       // A showcase tenant: name and description from the public listing, the
@@ -325,7 +332,10 @@ export const platform = {
       apiKey: '3b7e5a92-8c14-4d6f-9a21-c5e0f7b3d846',
       description: SHOWCASE_LISTING['showcase-tours'].purpose,
       locale: 'en',
-      supportedLocales: ['en', 'sv']
+      supportedLocales: ['en', 'sv'],
+      // Tested locally; production gets its site from `reset-showcase`. The
+      // same goes for the other three showcases
+      seedSiteIn: ['development']
     },
     {
       // A showcase tenant, like `showcase-tours`
@@ -334,7 +344,8 @@ export const platform = {
       apiKey: 'a4c81e57-2f9b-4630-b8d5-71e3c0a6f924',
       description: SHOWCASE_LISTING['showcase-salon'].purpose,
       locale: 'en',
-      supportedLocales: ['en']
+      supportedLocales: ['en'],
+      seedSiteIn: ['development']
     },
     {
       // A showcase tenant, like `showcase-tours`
@@ -343,7 +354,8 @@ export const platform = {
       apiKey: 'd2f6083b-94a1-4e7c-a35b-8e0c1f7d6b29',
       description: SHOWCASE_LISTING['showcase-blog'].purpose,
       locale: 'en',
-      supportedLocales: ['en']
+      supportedLocales: ['en'],
+      seedSiteIn: ['development']
     },
     {
       // A showcase tenant, like `showcase-tours`
@@ -352,7 +364,8 @@ export const platform = {
       apiKey: '5e9a3c71-b06d-4f28-8c4e-2a7d1b9f0e63',
       description: SHOWCASE_LISTING['showcase-samfalligheten'].purpose,
       locale: 'sv',
-      supportedLocales: ['sv']
+      supportedLocales: ['sv'],
+      seedSiteIn: ['development']
     },
     {
       name: 'Moon',
@@ -363,7 +376,9 @@ export const platform = {
       description:
         'A moon is a natural satellite that orbits a planet or other celestial body larger than itself.',
       locale: 'en',
-      supportedLocales: ['en', 'sv']
+      supportedLocales: ['en', 'sv'],
+      // The only site a preview seeds
+      seedSiteIn: ['development', 'preview']
     },
     {
       name: 'Star',
@@ -372,7 +387,8 @@ export const platform = {
       description:
         'A star is a luminous spherical celestial body composed primarily of hydrogen and helium gas that generates energy through nuclear fusion in its core.',
       locale: 'en',
-      supportedLocales: ['en']
+      supportedLocales: ['en'],
+      seedSiteIn: ['development']
     }
   ],
 

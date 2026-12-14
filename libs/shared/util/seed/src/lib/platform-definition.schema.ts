@@ -8,6 +8,7 @@ import type {
 import { z } from 'zod';
 
 import { BUNDLED_STOCK_MEDIA } from './bundled-media';
+import type { SiteSeedEnvironment } from './platform-definition';
 
 /**
  * What TypeScript cannot check about the platform definition: that the
@@ -82,7 +83,10 @@ const TenantSchema = z.object({
   deployment: z.string().optional(),
   description: z.string().min(1),
   locale: LocaleSchema,
-  supportedLocales: z.array(LocaleSchema).min(1)
+  supportedLocales: z.array(LocaleSchema).min(1),
+  seedSiteIn: z
+    .array(enumOf<SiteSeedEnvironment>()(z.enum(['development', 'preview'])))
+    .min(1)
 });
 
 /** `XXXX-XXXX-XXXX-XXXX` in Crockford base32, the form the collection takes */

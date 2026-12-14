@@ -40,9 +40,11 @@ export type {
   PlatformSignupDefinition,
   PlatformTenantDefinition,
   PlatformUserDefinition,
+  SiteSeedEnvironment,
   StockMediaDefinition
 } from './lib/platform-definition';
 export { findPlatformTenant } from './lib/find-platform-tenant';
+export { tenantsSeededIn } from './lib/tenants-seeded-in';
 export { platform } from './lib/platform/platform';
 export type { PlatformTenantSlug } from './lib/platform/platform';
 export { codewareHeroIllustration } from './lib/site-definitions/illustrations';
