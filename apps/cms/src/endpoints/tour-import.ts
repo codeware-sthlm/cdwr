@@ -2,6 +2,7 @@ import { formatSlugText } from '@codeware/app-cms/ui/fields';
 import { convertMarkdownToLexical } from '@codeware/app-cms/util/content-templates';
 import {
   type TourImport,
+  isSlug,
   parseTourImport,
   quoteAll
 } from '@codeware/shared/util/seed';
@@ -88,6 +89,8 @@ export const tourImportEndpoint: Endpoint = {
       const problems: Array<string> = [];
       const tenantWhere = { tenant: { equals: tenantId } };
       const slug = resolveSlug(tour);
+      // A title of only dashes or symbols formats to something that is no slug
+      const validSlug = isSlug(slug);
 
       const [kinds, existing, sameSlug, locale] = await Promise.all([
         readPlaceKinds({ payload, user, req }),
@@ -102,7 +105,7 @@ export const tourImportEndpoint: Endpoint = {
           user,
           req
         }),
-        slug
+        validSlug
           ? payload.find({
               collection: 'tours',
               where: {
@@ -151,9 +154,9 @@ export const tourImportEndpoint: Endpoint = {
         })
       );
 
-      if (!slug) {
+      if (!validSlug) {
         problems.push(
-          'tour.slug: a slug could not be made from the title; give the tour a slug'
+          `tour.slug: no slug could be made from the title ${JSON.stringify(tour.title)}; give the tour a slug like "vinresa-tyskland-2027"`
         );
       } else if (sameSlug && sameSlug.totalDocs > 0) {
         problems.push(

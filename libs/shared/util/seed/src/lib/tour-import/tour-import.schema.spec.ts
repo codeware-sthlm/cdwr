@@ -138,6 +138,19 @@ describe('parseTourImport', () => {
     );
   });
 
+  it('reports a meta title or description longer than the instruction allows', () => {
+    expect(
+      problemsOf(
+        withTour({
+          meta: { title: 'x'.repeat(61), description: 'y'.repeat(161) }
+        })
+      )
+    ).toEqual([
+      'tour.meta.title: must be at most 60 characters, got 61',
+      'tour.meta.description: must be at most 160 characters, got 161'
+    ]);
+  });
+
   it('reports a booking without a departure date', () => {
     const rest = without(fixture.tour, 'departureDate');
 

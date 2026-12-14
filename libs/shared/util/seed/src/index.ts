@@ -50,6 +50,7 @@ export type { PlatformTenantSlug } from './lib/platform/platform';
 export { codewareHeroIllustration } from './lib/site-definitions/illustrations';
 export {
   parseTourImport,
+  isSlug,
   quoteAll
 } from './lib/tour-import/tour-import.schema';
 export type { TourImport } from './lib/tour-import/tour-import.schema';
