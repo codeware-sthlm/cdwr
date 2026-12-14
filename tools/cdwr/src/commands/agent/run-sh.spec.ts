@@ -1518,21 +1518,26 @@ describe('run.sh review own list', () => {
     it.each([
       ['an empty 21st page passes', true],
       ['a 21st page with rows fails', false]
-    ])('reads 20 full pages: %s', (_, last) => {
-      put(
-        'rows-flow_segments',
-        Array.from({ length: 1000 }, (_, i) =>
-          segment(`COD-${i + 10}`, 'done', null)
-        )
-      );
-      if (last) put('rows-flow_segments-20000', []);
-      const r = sh([`flow_read "$HOME_DIR/flow.json"; print -r -- "rc=$?"`]);
-      expect(r.stdout.trim()).toBe(last ? 'rc=0' : 'rc=1');
-      expect(file('flow.json') === null).toBe(!last);
-      const pages = selects().filter((l) => l.startsWith('flow_segments'));
-      expect(pages).toHaveLength(21);
-      expect(pages[20]).toMatch(/&offset=20000$/);
-    });
+    ])(
+      'reads 20 full pages: %s',
+      (_, last) => {
+        put(
+          'rows-flow_segments',
+          Array.from({ length: 1000 }, (_, i) =>
+            segment(`COD-${i + 10}`, 'done', null)
+          )
+        );
+        if (last) put('rows-flow_segments-20000', []);
+        const r = sh([`flow_read "$HOME_DIR/flow.json"; print -r -- "rc=$?"`]);
+        expect(r.stdout.trim()).toBe(last ? 'rc=0' : 'rc=1');
+        expect(file('flow.json') === null).toBe(!last);
+        const pages = selects().filter((l) => l.startsWith('flow_segments'));
+        expect(pages).toHaveLength(21);
+        expect(pages[20]).toMatch(/&offset=20000$/);
+        // 21 reads of 1000 rows through zsh and jq pass 5 s on a busy CI runner
+      },
+      20000
+    );
 
     it('returns 1 and writes no file when the second page failed', () => {
       put(
