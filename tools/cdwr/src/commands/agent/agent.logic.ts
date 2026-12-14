@@ -1456,7 +1456,13 @@ export const queueViewSchema = z.object({
     ),
     after: z.array(
       z.discriminatedUnion('kind', [
-        z.object({ ticket: ticketSchema, kind: z.literal('pr'), pr: prSchema }),
+        z.object({
+          ticket: ticketSchema,
+          kind: z.literal('pr'),
+          pr: prSchema,
+          // Older queue views have no before
+          before: z.array(z.string()).default([])
+        }),
         z.object({
           ticket: ticketSchema,
           kind: z.literal('handoffs'),
@@ -1590,7 +1596,7 @@ export const formatTable = (view: QueueView): string => {
       ? `after: ${after
           .map((a) =>
             a.kind === 'pr'
-              ? `${a.ticket} PR${a.pr === null ? '' : ` #${a.pr}`}`
+              ? `${a.ticket} PR${a.pr === null ? '' : ` #${a.pr}`}${a.before.length > 0 ? ` (${a.before.length} before merge)` : ''}`
               : `${a.ticket} hand-offs (${a.items.length})`
           )
           .join(', ')}`
