@@ -95,6 +95,7 @@ import { userOnlyAccess } from './security/user-only-access';
 import { userOrApiKeyAccess } from './security/user-or-api-key-access';
 import { adoptPlatformDomains } from './utils/adopt-platform-domains';
 import { adoptTenantDomains } from './utils/adopt-tenant-domains';
+import { endSeed, startSeed } from './utils/boot-phase';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
 import { installPoolHolders } from './utils/pool-holders';
@@ -551,15 +552,21 @@ export default buildConfig({
       env.NX_RUN_TARGET === 'seed' ||
       (env.APP_MODE.type === 'tenant' && env.DEPLOY_ENV === 'development')
     ) {
-      // Run seeding for app cms host, on demand via cli or for tenants in development
-      await seed({
-        environment: env.DEPLOY_ENV,
-        password: env.SEED_PASSWORD,
-        payload,
-        remoteDataUrl: env.SEED_DATA_URL,
-        source: env.SEED_SOURCE,
-        strategy: env.SEED_STRATEGY
-      });
+      // Run seeding for app cms host, on demand via cli or for tenants in development.
+      // The health check keeps a miss quiet while it runs, up to its ceiling
+      startSeed();
+      try {
+        await seed({
+          environment: env.DEPLOY_ENV,
+          password: env.SEED_PASSWORD,
+          payload,
+          remoteDataUrl: env.SEED_DATA_URL,
+          source: env.SEED_SOURCE,
+          strategy: env.SEED_STRATEGY
+        });
+      } finally {
+        endSeed();
+      }
     } else if (env.APP_MODE.type === 'tenant') {
       payload.logger.info(
         'Skipping seeding for tenant mode in non-development environment'

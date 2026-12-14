@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import { getPayload } from 'payload';
 
 import config from '../../../payload.config';
+import { seedRunning } from '../../../utils/boot-phase';
 import { clockGap, sleptBetween } from '../../../utils/machine-clock';
 import { poolHolders } from '../../../utils/pool-holders';
 import { pendingCheckouts } from '../../../utils/stale-clients';
@@ -31,6 +32,14 @@ const headers = {
  * failure that lasts past it is reported
  */
 export const BOOT_QUIET_S = 120;
+
+/**
+ * While the boot seed in `onInit` runs, a miss stays quiet for up to this many
+ * seconds: `getPayload` does not resolve until the seed ends, and a preview
+ * seed outlasts the window above. A seed that hangs still reports once, past
+ * it. Any other boot work keeps the window above
+ */
+export const BOOT_SEED_QUIET_S = 900;
 
 /** Whether this process has answered 200 once; after that no miss is a boot */
 let booted = false;
@@ -107,7 +116,11 @@ export async function GET(request: Request) {
     return new Response('Pong!', { status: 200, headers });
   } catch (error) {
     const uptime = process.uptime();
-    if (!failing && (booted || uptime >= BOOT_QUIET_S)) {
+    const inSeed = seedRunning();
+    const boot =
+      !booted &&
+      (uptime < BOOT_QUIET_S || (inSeed && uptime < BOOT_SEED_QUIET_S));
+    if (!failing && !boot) {
       Sentry.captureException(error, {
         fingerprint: ['cms-health-check-failed'],
         tags: {
@@ -118,7 +131,10 @@ export async function GET(request: Request) {
           // Fly's proxy stamps every request it forwards. Without it the call
           // reached the machine directly: Fly's checker, or anything on its
           // private network; the caller tag tells them apart
-          health_proxied: request.headers.has('fly-request-id')
+          health_proxied: request.headers.has('fly-request-id'),
+          // Whether the boot seed was still running, so an event says which
+          // side of the boot rule it came from
+          health_in_seed: inSeed
         },
         extra: {
           poolTotal: pool.totalCount,
