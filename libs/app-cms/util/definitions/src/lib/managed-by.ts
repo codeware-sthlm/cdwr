@@ -42,3 +42,20 @@ export const managedByField = (): Field => ({
   access: { create: () => false, update: () => false },
   admin: { hidden: true }
 });
+
+/**
+ * The `updatedAt` an apply's own write left on a document.
+ *
+ * Any later save bumps `updatedAt` and leaves this alone, so equal values mean
+ * nobody has saved the document since an apply last wrote it — and a plain
+ * apply may then update it in place to follow its definition.
+ *
+ * Set only by the apply, through a database write that leaves `updatedAt`
+ * as it is. Hidden and read-only in the admin, like `managedBy`.
+ */
+export const appliedAtField = (): Field => ({
+  name: 'appliedAt',
+  type: 'date',
+  access: { create: () => false, update: () => false },
+  admin: { hidden: true }
+});
