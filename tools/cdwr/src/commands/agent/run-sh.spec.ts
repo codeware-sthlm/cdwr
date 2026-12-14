@@ -10809,6 +10809,16 @@ describe('run.sh notice drain', () => {
     expect(SCRIPT).toContain('$check || notices_drain "$HOME_DIR" || true');
     expect(SCRIPT.match(/notices_drain "\$HOME_DIR"/g)).toHaveLength(1);
   });
+
+  it('backs the relay up off the container, never on --check', () => {
+    expect(SCRIPT).toContain(
+      'if ! $check && [[ "${AGENT_QUEUE_HOST:-}" != container ]]; then notices_fallback "$HOME_DIR" || true; fi'
+    );
+    expect(SCRIPT.indexOf('notices_fallback "$HOME_DIR"')).toBeGreaterThan(
+      SCRIPT.indexOf('notices_drain "$HOME_DIR"')
+    );
+    expect(SCRIPT.match(/notices_fallback "\$HOME_DIR"/g)).toHaveLength(1);
+  });
 });
 
 describe('queue scripts under zsh', () => {

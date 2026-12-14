@@ -5,6 +5,7 @@
 #   notify.sh --passes <level>       exits 0 when the dial lets the level through to Slack, else 1
 #   notify.sh --send <level> <text>  posts the text as it is, prefixed on urgent; 0 posted, 1 failed,
 #                                    3 no webhook. The drain and the relay post through it
+#   notify.sh --webhook              exits 0 when a webhook is configured, 3 when none
 #   notify.sh --dial                 prints the dial as {level, muteUntil}, muteUntil null unless in force
 #   notify.sh --strict …             as the first form, but exits 1 when the spool write or the post
 #                                    fails, or 3 without a webhook; a notice the dial holds is still 0.
@@ -18,8 +19,9 @@
 # AGENT_QUEUE_NOTIFY_SPOOL names one (the container's sessions, which hold no webhook), or when the
 # queue home's notices-drained-at says a drain reached Supabase under 30 minutes ago (the spool is
 # then <queue home>/notify-spool). The drain (notices_drain in telemetry.sh) moves the spool into the
-# `notices` table and only the NUC relay posts rows to Slack. Otherwise it is posted straight to the
-# webhook when the dial lets it through, and without a webhook it is a silent no-op.
+# `notices` table and the NUC relay posts rows to Slack; the Mac's scheduler run posts its own urgent
+# rows left pending 10 minutes. Otherwise it is posted straight to the webhook when the dial lets it
+# through, and without a webhook it is a silent no-op.
 #
 # The dial is the queue home's notify-level, `urgent`, `action` or `all`; a missing or unknown one
 # reads as urgent. Until the ISO time in notify-mute-until only urgent passes. Urgent always passes.
@@ -83,6 +85,10 @@ case "${1:-}" in
     (( ${LEVELS[(Ie)${2:-}]} )) && [[ -n "${3:-}" ]] || { print -ru2 -- "notify.sh: --send takes a level and a text"; exit 2; }
     send "$2" "$3"
     exit $?
+    ;;
+  --webhook)
+    [[ -n "$(webhook)" ]] || exit 3
+    exit 0
     ;;
   --dial)
     jq -nc --arg level "$(dial_level)" --arg until "$(mute_until)" \

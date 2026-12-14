@@ -172,6 +172,8 @@ telemetry_env_search "$REPO"
 [[ -r "$REPO/tools/cdwr/.env" ]] && export AGENT_QUEUE_ENV_FILE="$REPO/tools/cdwr/.env"
 # Every tick drains the notify spool, the platform and paused ones too (they exit below)
 $check || notices_drain "$HOME_DIR" || true
+# The container's relay forwards everything itself; elsewhere this host backs it up when it is down
+if ! $check && [[ "${AGENT_QUEUE_HOST:-}" != container ]]; then notices_fallback "$HOME_DIR" || true; fi
 
 source "${0:A:h}/github-app.sh"
 

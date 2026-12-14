@@ -47,6 +47,8 @@ describe('telemetry.sh', () => {
   let reply: string;
   // Refuses a request by its body, ahead of `status`
   let refuse: ((body: string) => boolean) | null;
+  // Answers a request ahead of `reply`; undefined falls through to it
+  let respond: ((method: string, url: string) => string | undefined) | null;
 
   // Runs a snippet with telemetry.sh sourced; the fake server shares this process, so async
   const zsh = async (
@@ -79,7 +81,7 @@ describe('telemetry.sh', () => {
           body: raw
         });
         res.writeHead(refuse?.(raw) ? 400 : status);
-        res.end(reply);
+        res.end(respond?.(req.method ?? '', req.url ?? '') ?? reply);
       });
     });
     await new Promise<void>((resolve) =>
@@ -103,6 +105,7 @@ describe('telemetry.sh', () => {
     status = 201;
     reply = '{}';
     refuse = null;
+    respond = null;
   });
 
   it.each([
@@ -1110,6 +1113,165 @@ describe('telemetry.sh', () => {
         expect(existsSync(join(queueHome, 'notices-drain.lock'))).toBe(true);
         expect(existsSync(join(queueHome, 'notices-drained-at'))).toBe(false);
       });
+    });
+  });
+
+  describe('notices_fallback', () => {
+    let dir: string;
+    let queueHome: string;
+    let slack: string;
+
+    const row = (id: string, text: string) => ({ id, text });
+    // The select answers with the rows, a claim with the row it changed
+    const serve = (
+      rows: { id: string; text: string }[],
+      claim: (url: string) => string = () => '[{"id":"x"}]'
+    ) => {
+      respond = (method, url) =>
+        method === 'GET'
+          ? JSON.stringify(rows)
+          : url.includes('state=eq.pending')
+            ? claim(url)
+            : '[]';
+    };
+    const fallback = (
+      env: Record<string, string> = {},
+      curl = `cat >> "${slack}"; echo >> "${slack}"`
+    ) =>
+      zsh(
+        {
+          HOME: dir,
+          AGENT_QUEUE_HOME: queueHome,
+          AGENT_QUEUE_CURL_CMD: curl,
+          SLACK_WEBHOOK_URL: 'https://hooks.example/x',
+          ...configured(),
+          ...env
+        },
+        `notices_fallback "${queueHome}"`
+      );
+    const slackPosts = () =>
+      existsSync(slack)
+        ? readFileSync(slack, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map((l) => (JSON.parse(l) as { text: string }).text)
+        : [];
+    const patches = () => hits.filter((h) => h.method === 'PATCH');
+    // The reset of the claim at patches()[claim]: only the row that claim made
+    const resetUrl = (claim: number) => {
+      const at = (
+        JSON.parse(patches()[claim]?.body ?? '{}') as { forwarded_at: string }
+      ).forwarded_at;
+      return `/rest/v1/notices?id=eq.${patches()[claim]?.url?.match(/id=eq\.([^&]+)/)?.[1]}&state=eq.forwarded&forwarded_at=eq.${at}`;
+    };
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'notices-fallback-'));
+      queueHome = join(dir, 'queue');
+      slack = join(dir, 'slack.log');
+      mkdirSync(queueHome, { recursive: true });
+      copyFileSync(NOTIFY_SH, join(queueHome, 'notify.sh'));
+      chmodSync(join(queueHome, 'notify.sh'), 0o755);
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    it('claims an old pending urgent row and posts it', async () => {
+      serve([row('mac:1-1', 'deploy failed')]);
+      const out = await fallback();
+      expect(out.stdout).toBe('rc=0');
+      expect(patches()).toHaveLength(1);
+      expect(patches()[0]?.url).toBe(
+        '/rest/v1/notices?id=eq.mac%3A1-1&state=eq.pending'
+      );
+      expect(JSON.parse(patches()[0]?.body ?? '{}')).toMatchObject({
+        state: 'forwarded',
+        forwarded_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]+Z$/)
+      });
+      expect(slackPosts()).toEqual([expect.stringContaining('deploy failed')]);
+    });
+
+    it('asks only for this host, urgent, pending rows older than the threshold', async () => {
+      serve([]);
+      const before = Date.now();
+      const named = await zsh({}, 'telemetry_host');
+      const host = named.stdout.split('\n')[0] ?? '';
+      expect(host).not.toBe('');
+      await fallback({ AGENT_QUEUE_NOTICE_FALLBACK_SECONDS: '120' });
+      expect(hits).toHaveLength(1);
+      const url = new URL(hits[0]?.url ?? '', origin);
+      expect(url.pathname).toBe('/rest/v1/notices');
+      const q = url.searchParams;
+      expect(q.get('host')).toBe(`eq.${host}`);
+      expect(q.get('level')).toBe('eq.urgent');
+      expect(q.get('state')).toBe('eq.pending');
+      expect(q.get('order')).toBe('received_at.asc');
+      expect(q.get('limit')).toBe('20');
+      expect(q.get('select')).toBe('id,text');
+      const cutoff = Date.parse(
+        (q.get('received_at') ?? '').replace(/^lt\./, '')
+      );
+      expect(Math.abs(cutoff - (before - 120_000))).toBeLessThan(15_000);
+      expect(slackPosts()).toEqual([]);
+    });
+
+    it('posts nothing when the claim is lost', async () => {
+      serve([row('mac:1-1', 'a')], () => '[]');
+      const out = await fallback();
+      expect(out.stdout).toBe('rc=0');
+      expect(patches()).toHaveLength(1);
+      expect(slackPosts()).toEqual([]);
+    });
+
+    it('sets a row back to pending when the post fails, and goes on', async () => {
+      serve([row('mac:1-1', 'a'), row('mac:1-2', 'b')]);
+      const out = await fallback({}, 'false');
+      expect(out.stdout).toBe('rc=0');
+      expect(patches().map((h) => h.url)).toEqual([
+        '/rest/v1/notices?id=eq.mac%3A1-1&state=eq.pending',
+        resetUrl(0),
+        '/rest/v1/notices?id=eq.mac%3A1-2&state=eq.pending',
+        resetUrl(2)
+      ]);
+      expect(JSON.parse(patches()[1]?.body ?? '{}')).toEqual({
+        state: 'pending',
+        forwarded_at: null
+      });
+    });
+
+    it('sets the row back and stops when the post finds no webhook', async () => {
+      writeFileSync(
+        join(queueHome, 'notify.sh'),
+        '#!/bin/zsh\n[[ "$1" == --webhook ]] && exit 0\nexit 3\n'
+      );
+      serve([row('mac:1-1', 'a'), row('mac:1-2', 'b')]);
+      const out = await fallback();
+      expect(out.stdout).toBe('rc=0');
+      expect(patches().map((h) => h.url)).toEqual([
+        '/rest/v1/notices?id=eq.mac%3A1-1&state=eq.pending',
+        resetUrl(0)
+      ]);
+      expect(JSON.parse(patches()[1]?.body ?? '{}')).toEqual({
+        state: 'pending',
+        forwarded_at: null
+      });
+    });
+
+    it('asks for nothing without a webhook', async () => {
+      serve([row('mac:1-1', 'a')]);
+      const out = await fallback({ SLACK_WEBHOOK_URL: '' });
+      expect(out.stdout).toBe('rc=0');
+      expect(hits).toEqual([]);
+    });
+
+    it('does nothing with telemetry off', async () => {
+      serve([row('mac:1-1', 'a')]);
+      const out = await fallback({
+        AGENT_SUPABASE_URL: '',
+        AGENT_SUPABASE_SERVICE_KEY: ''
+      });
+      expect(out.stdout).toBe('rc=0');
+      expect(hits).toEqual([]);
+      expect(slackPosts()).toEqual([]);
     });
   });
 
