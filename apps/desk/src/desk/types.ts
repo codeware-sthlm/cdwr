@@ -247,6 +247,8 @@ export type QueueAfter = {
   reviewRequired?: boolean;
   /** The changed files main's ruleset requires a review for; null when unread or not needed */
   reviewPaths?: string[] | null;
+  /** The PR-ready comment's open steps due before the merge, on a PR row; older views have none */
+  before?: string[];
 };
 
 /**

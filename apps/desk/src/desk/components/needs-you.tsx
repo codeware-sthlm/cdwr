@@ -26,6 +26,7 @@ import type { NeedsRow } from '../view/overview';
 import { NEEDS_KIND_TEXT } from '../view/queue';
 
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
+import { Inline } from './links';
 import { PressButton, RowMenu } from './row-actions';
 import { Loading, Nothing } from './states';
 
@@ -318,6 +319,18 @@ const NeedsItem = ({
         ) : null}
         {r.kind === 'cleanup' && r.gap ? (
           <TicketIds tickets={r.gap.tickets} onTicket={onTicket} />
+        ) : null}
+        {r.before.length ? (
+          <div className="grid gap-1 text-xs" data-before>
+            <span className="font-medium">Before the merge</span>
+            <ul className="text-muted-foreground grid gap-0.5 break-words">
+              {r.before.map((b, n) => (
+                <li key={n} className="min-w-0">
+                  <Inline text={b} />
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         {note ? (
           <ItemDescription

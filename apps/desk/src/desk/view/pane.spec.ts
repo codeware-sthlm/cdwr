@@ -33,6 +33,19 @@ describe('paneOf', () => {
     });
   });
 
+  it("carries the steps due before the merge from the ticket's PR", () => {
+    const s = ticketDesk();
+    const m = model(s, NOW);
+    const withSteps = {
+      ...m,
+      prs: m.prs.map((p) => ({ ...p, before: ['set it'] }))
+    };
+    expect(paneOf(withSteps, s, 'COD-3', NOW, waitsOf(s)).before).toEqual([
+      'set it'
+    ]);
+    expect(pane('COD-3').before).toEqual([]);
+  });
+
   it('says where the PR stands: checks, Copilot, threads and whether it merges', () => {
     expect(stand('COD-3', 'Checks')).toEqual({
       label: 'Checks',

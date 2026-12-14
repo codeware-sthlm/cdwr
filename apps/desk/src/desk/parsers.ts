@@ -933,6 +933,13 @@ const queueViewSchema = z
             .catch(null)
             .transform((v) =>
               v ? v.filter((x): x is string => typeof x === 'string') : null
+            ),
+          before: z
+            .array(z.unknown())
+            .nullish()
+            .catch(null)
+            .transform((v) =>
+              (v ?? []).filter((x): x is string => typeof x === 'string')
             )
         })
       )

@@ -51,6 +51,8 @@ export type PaneView = {
   findings: ReviewFinding[];
   /** The hand-off items still unticked */
   handoffs: string[];
+  /** The open steps due before the merge, from the ticket's Needs you row */
+  before: readonly string[];
   apply: ApplyRow[];
   /** The ticket is Done: its PR merged, so an open hand-off or Apply line can be dropped */
   done: boolean;
@@ -336,6 +338,7 @@ export const paneOf = (
     findings:
       findingsByTicket(state.data.reviews, state.data.dismissals).get(id) ?? [],
     handoffs: t.queue?.handoffs ?? [],
+    before: m.prs.find((x) => x.ticket === id)?.before ?? [],
     apply: (t.queue?.apply ?? []).map(applyRow),
     done: t.linear?.status.type === 'completed',
     completedAt: t.linear?.completedAt ?? null,

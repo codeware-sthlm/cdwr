@@ -21,6 +21,7 @@ import {
   view,
   waitsOf
 } from '../view/fixtures';
+import { waitRows } from '../view/waiting';
 
 import { stubDom } from './dom-stubs';
 import { TicketPane } from './ticket-pane';
@@ -361,6 +362,40 @@ describe('TicketPane', () => {
     it('leaves the card out without findings', () => {
       mount();
       expect(screen.queryByText('AI review')).toBeNull();
+    });
+  });
+
+  describe('Before the merge', () => {
+    const withBefore = (before: string[]) => {
+      const s = desk();
+      const m = model(s, NOW);
+      const withSteps = { ...m, prs: m.prs.map((p) => ({ ...p, before })) };
+      render(
+        <TicketPane
+          m={withSteps}
+          state={s}
+          now={NOW}
+          ticket="COD-3"
+          waits={waitRows(withSteps, s.details, NOW)}
+          onClose={vi.fn()}
+          onPress={vi.fn()}
+          onNote={vi.fn()}
+          onActivity={vi.fn()}
+          onDismiss={vi.fn()}
+          onDrop={vi.fn()}
+        />
+      );
+    };
+
+    it('lists the steps due before the merge', () => {
+      withBefore(['set the secret']);
+      expect(screen.getByText('Before the merge')).toBeTruthy();
+      expect(screen.getByText('set the secret')).toBeTruthy();
+    });
+
+    it('has no section without them', () => {
+      withBefore([]);
+      expect(screen.queryByText('Before the merge')).toBeNull();
     });
   });
 

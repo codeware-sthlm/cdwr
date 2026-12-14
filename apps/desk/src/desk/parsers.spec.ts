@@ -1198,7 +1198,8 @@ describe('validateQueueView', () => {
             held: null,
             approved: false,
             reviewRequired: false,
-            reviewPaths: null
+            reviewPaths: null,
+            before: []
           }
         ]
       }
@@ -1262,7 +1263,8 @@ describe('validateQueueView', () => {
         held: null,
         approved: false,
         reviewRequired: false,
-        reviewPaths: null
+        reviewPaths: null,
+        before: []
       },
       {
         ticket: 'COD-10',
@@ -1271,8 +1273,29 @@ describe('validateQueueView', () => {
         held: null,
         approved: false,
         reviewRequired: false,
-        reviewPaths: null
+        reviewPaths: null,
+        before: []
       }
+    ]);
+  });
+
+  it('reads the steps due before the merge, empty on an older view or a mistyped one', () => {
+    const view = validateQueueView({
+      limit,
+      table: {
+        after: [
+          { ticket: 'COD-1', kind: 'pr', pr: 5 },
+          { ticket: 'COD-2', kind: 'pr', pr: 6, before: ['a', 3, 'b'] },
+          { ticket: 'COD-3', kind: 'pr', pr: 7, before: 'a' },
+          { ticket: 'COD-4', kind: 'pr', pr: 8, before: null }
+        ]
+      }
+    });
+    expect(view?.table.after.map((x) => x.before)).toEqual([
+      [],
+      ['a', 'b'],
+      [],
+      []
     ]);
   });
 

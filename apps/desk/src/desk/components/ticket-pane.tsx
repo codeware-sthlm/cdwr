@@ -536,6 +536,16 @@ export const TicketPane = ({
               <GapList rows={view.candidates} />
             </Section>
           ) : null}
+          {view.before.length ? (
+            <Section title="Before the merge">
+              <Handoffs
+                ticket={ticket}
+                items={view.before}
+                drop={drop}
+                droppable={false}
+              />
+            </Section>
+          ) : null}
           {view.handoffs.length ? (
             <Section title="Hand-offs">
               <Handoffs

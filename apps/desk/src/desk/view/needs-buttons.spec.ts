@@ -263,6 +263,7 @@ describe('rowButtons', () => {
       action: { kind: 'approve', label: 'Approve', target: GH_PR + 9 },
       secondary: { kind: 'open', label: 'Open', target: GH_PR + 9 },
       pr: 9,
+      before: [],
       snooze: null,
       snoozed: false,
       gap: null

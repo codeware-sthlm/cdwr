@@ -62,6 +62,8 @@ export type WaitRow = {
   reviewRequired: boolean;
   /** The changed files main's ruleset requires a review for; null when unread or not a review row */
   reviewPaths: readonly string[] | null;
+  /** The open steps due before the merge, on a review row; empty for every other row */
+  before: readonly string[];
   /** ISO time of the activity event the wait counts from; null without activity */
   gateAt: string | null;
   /** Snoozed until something changes; such a row leaves every count */
@@ -318,6 +320,7 @@ export const waitRows = (
       approved?: boolean;
       reviewRequired?: boolean;
       reviewPaths?: readonly string[] | null;
+      before?: readonly string[];
       gateAt?: string;
     } = {}
   ): WaitRow => {
@@ -337,6 +340,7 @@ export const waitRows = (
       approved: opts.approved ?? false,
       reviewRequired: opts.reviewRequired ?? false,
       reviewPaths: opts.reviewPaths ?? null,
+      before: opts.before ?? [],
       gateAt,
       snoozed: isSnoozed({ id, kind }, gateAt, m.snoozes),
       gap: null,
@@ -379,6 +383,7 @@ export const waitRows = (
           approved: false,
           reviewRequired: false,
           reviewPaths: null,
+          before: [],
           gateAt: null,
           snoozed: false,
           request: null,
@@ -405,7 +410,8 @@ export const waitRows = (
         held: x.held ?? null,
         approved: x.approved ?? false,
         reviewRequired: x.reviewRequired ?? false,
-        reviewPaths: x.reviewPaths ?? null
+        reviewPaths: x.reviewPaths ?? null,
+        before: x.before ?? []
       })
     ),
     // A stalled wait on Copilot whose PR is not among the open ones still wants the Copilot button
@@ -446,6 +452,7 @@ export const waitRows = (
         approved: false,
         reviewRequired: false,
         reviewPaths: null,
+        before: [],
         gateAt,
         snoozed: isSnoozed({ id: i.id, kind: 'idea' }, gateAt, m.snoozes),
         gap: null,
