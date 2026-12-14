@@ -6134,9 +6134,28 @@ describe('attended picks', () => {
           held: null,
           approved: false,
           reviewRequired: false,
-          reviewPaths: null
+          reviewPaths: null,
+          before: []
         },
         { ticket: 'COD-3', kind: 'handoffs', items: ['check'] }
+      ]);
+    });
+
+    it('carries the open before-the-merge items on a pr row', () => {
+      const r = view([
+        review('COD-2', {
+          comments: {
+            nodes: [
+              {
+                body: `**Agent: PR ready**: ${PR}/1\n\nBefore the merge, Håkan:\n- [ ] set the secret\n- [x] ticked one\n- [ ] ~~gone~~ dropped: not needed`,
+                createdAt: '2026-09-01T00:00:00Z'
+              }
+            ]
+          }
+        })
+      ]);
+      expect(r.table.after).toMatchObject([
+        { ticket: 'COD-2', kind: 'pr', before: ['set the secret'] }
       ]);
     });
 
@@ -6152,7 +6171,8 @@ describe('attended picks', () => {
           held: "the ruleset requires Håkan's review",
           approved: false,
           reviewRequired: false,
-          reviewPaths: null
+          reviewPaths: null,
+          before: []
         }
       ]);
     });
@@ -6805,6 +6825,22 @@ describe('attended picks', () => {
           sub('COD-5', [blocker('COD-2', 'completed')])
         ]);
         expect(r.waiting).toEqual(['COD-1 PR', 'COD-5 label']);
+      });
+
+      it('counts the steps due before the merge on a PR entry', () => {
+        const r = attended([
+          review('COD-1', {
+            comments: {
+              nodes: [
+                {
+                  body: `**Agent: PR ready**: ${PR}/1\n\nBefore the merge, Håkan:\n- [ ] one`,
+                  createdAt: '2026-09-01T00:00:00Z'
+                }
+              ]
+            }
+          })
+        ]);
+        expect(r.waiting).toEqual(['COD-1 PR (1 before merge)']);
       });
 
       it('leaves next, held and the limit alone', () => {

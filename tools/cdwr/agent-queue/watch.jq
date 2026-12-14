@@ -1505,7 +1505,9 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
         after: (($lu.open | map(($watch[.] // {}) as $w
                                 | { ticket: ., kind: "pr", pr: ($w.pr // null), held: ($w.mergeWhy // null),
                                     approved: (($w.review == "APPROVED" or $w.reviewApproved == true) and $w.mergeWhy != null and $w.mergeTransient != true),
-                                    reviewRequired: ($w.reviewNeeded == true), reviewPaths: ($w.reviewPaths // null) }))
+                                    reviewRequired: ($w.reviewNeeded == true), reviewPaths: ($w.reviewPaths // null),
+                                    # The PR-ready comment's open steps due before the merge: they hold the self-merge
+                                    before: (($by[.] // {}) | before_merge_items) }))
                 + ($lu.handoffs | map({ ticket: ., kind: "handoffs", items: ($by[.] | handoffs) })))
       }
     };
@@ -1529,7 +1531,9 @@ def attended($now; $limit; $watch; $waits; $renovate; $session):
          | { key: .identifier, value: $c.id }) | from_entries) as $heldBy
   | queue_view($now; $limit; $watch; $session; $waits; $renovate) as $q
   | ($q.table.before | map(.ticket + " input")) as $inputs
-  | ($q.table.after | map(.ticket + (if .kind == "pr" then " PR" else " hand-offs" end))) as $after
+  | ($q.table.after | map(.ticket + (if .kind != "pr" then " hand-offs"
+                                     elif (.before // [] | length) > 0 then " PR (\(.before | length) before merge)"
+                                     else " PR" end))) as $after
   | ($q.table["label"] | map(.ticket + " label")) as $labels
   | ([ $q.next[] | select(.waitsFor.kind != "blocker") ]) as $startable
   | ([ $startable[]
