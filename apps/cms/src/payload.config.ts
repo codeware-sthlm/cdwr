@@ -69,6 +69,7 @@ import { tenantConfigEndpoint } from './endpoints/tenant-config';
 import { tenantDomainCertificateEndpoint } from './endpoints/tenant-domain-certificate';
 import { tenantInfisicalStatusEndpoint } from './endpoints/tenant-infisical-status';
 import { tenantMachineRestartEndpoint } from './endpoints/tenant-machine-restart';
+import { tourImportEndpoint } from './endpoints/tour-import';
 import { tourSignupsAnonymizeEndpoint } from './endpoints/tour-signups-anonymize';
 import { tourSignupsExportEndpoint } from './endpoints/tour-signups-export';
 import { tourSignupsReorderEndpoint } from './endpoints/tour-signups-reorder';
@@ -294,6 +295,7 @@ export default buildConfig({
     tenantDomainCertificateEndpoint,
     tenantInfisicalStatusEndpoint,
     tenantMachineRestartEndpoint,
+    tourImportEndpoint,
     tourSignupsAnonymizeEndpoint,
     tourSignupsExportEndpoint,
     tourSignupsReorderEndpoint
