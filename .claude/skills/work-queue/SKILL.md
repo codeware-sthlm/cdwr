@@ -446,7 +446,13 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    so it never belongs on his checklist. Neither does a check the agent can make (above).
 
    A production apply of one of our own sites (cdwr.io, codeware.se) is two items: the
-   `cdwr tenant apply-site … --fresh --dry-run`, then the same without `--dry-run`.
+   `cdwr tenant apply-site … --fresh --dry-run`, then the same without `--dry-run`. It is
+   needed whenever the PR changes the site's pinned output in
+   `libs/shared/util/seed/src/lib/site-definitions/__output__/`, whatever caused it (an
+   import such as `SHOWCASE_LISTING` included), and `apply-list check` refuses the body
+   without both:
+   `pnpm cdwr tenant apply-site --env production --tenant cdwr-io --definition cdwr-io --fresh --dry-run`
+   and the same without `--dry-run`; for codeware.se, `--tenant codeware --definition codeware-se`.
 
    Check every command in the checklist before posting: run it with `--help`, or with
    `--dry-run` where it has one, and fix the flags until it parses. A guessed command
