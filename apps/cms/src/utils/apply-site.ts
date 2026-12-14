@@ -27,6 +27,9 @@ import { getScriptPayload, runScript } from './script-payload';
  * - `APPLY_FRESH` - `true` removes what the definition created first. The
  *   CLI confirms it as destructive outside development; on a production
  *   `DEPLOY_ENV` it is refused when a recreated form has submissions
+ * - `APPLY_UPDATE` - a JSON array of `pages/<slug>` and `posts/<slug>` to
+ *   overwrite whatever their record. The CLI confirms it as destructive
+ *   outside development
  *
  * The report is written to stdout as `APPLY_REPORT=` for the caller.
  */
@@ -40,6 +43,8 @@ async function applySite() {
   const dryRun = process.env['APPLY_DRY_RUN'] !== 'false';
 
   const fresh = process.env['APPLY_FRESH'] === 'true';
+
+  const update = parseUpdate(process.env['APPLY_UPDATE']);
 
   for (const [name, value] of [
     ['APPLY_DATABASE_URL', databaseUrl],
@@ -59,6 +64,7 @@ async function applySite() {
     tenantSlug: tenantSlug as string,
     dryRun,
     fresh,
+    update,
     // Production submissions are visitors' answers; elsewhere they are test data
     protectFormSubmissions: process.env['DEPLOY_ENV'] === 'production'
   });
@@ -71,6 +77,32 @@ async function applySite() {
   writeReport('APPLY_REPORT', JSON.stringify(report));
 
   process.exit(0);
+}
+
+/**
+ * Reads `APPLY_UPDATE`. Unset is none; anything but an array of strings stops
+ * the run, since quietly updating nothing would leave the page the operator
+ * named as it is.
+ */
+function parseUpdate(value: string | undefined): Array<string> {
+  if (!value) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    parsed = undefined;
+  }
+
+  if (
+    !Array.isArray(parsed) ||
+    !parsed.every((entry) => typeof entry === 'string')
+  ) {
+    console.error('Error: APPLY_UPDATE must be a JSON array of strings');
+    process.exit(1);
+  }
+
+  return parsed;
 }
 
 /** Loads the definition module and finds the definition it exports. */

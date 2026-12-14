@@ -12,13 +12,49 @@ export type SeoMeta = { title?: string; description?: string; image?: string };
 export type AppliedOutcome = {
   collection: string;
   identifier: string;
-  /** `updated`: the landing page a fresh apply keeps and rewrites in place */
+  /**
+   * `updated`: rewritten in place — the landing page a fresh apply keeps, or a
+   * page or post that follows the definition or that `--update` names
+   */
   action: 'created' | 'existed' | 'updated';
+  /** Why an existing page or post that differs is updated or left */
+  drift?: Drift;
   /** What the definition states for the document's SEO, when it is news */
   meta?: { stated: SeoMeta; current?: SeoMeta };
   /** Where an existing page or post holds other content than the definition */
   content?: { changes: Array<ContentChange> };
 };
+
+/** The engine's `Drift`, restated. */
+export type Drift = 'follows' | 'edited' | 'unrecorded' | 'forced';
+
+/**
+ * What becomes of an existing page or post that differs from the definition,
+ * in the words the plan and `diff-site` print.
+ *
+ * Exhaustive by type, like `extraMeaning`.
+ */
+export function driftMeaning(drift: Drift): string {
+  switch (drift) {
+    case 'follows':
+      return 'will follow the definition';
+    case 'edited':
+      return 'edited in the admin, left as it is';
+    case 'unrecorded':
+      return 'no record, `--update` overwrites it';
+    case 'forced':
+      return 'named by `--update`, overwritten';
+  }
+}
+
+/** One line per existing page or post that differs, saying what an apply does with it. */
+export function driftLines(
+  outcomes: Array<AppliedOutcome>
+): Array<{ collection: string; identifier: string; text: string }> {
+  return outcomes.flatMap(({ collection, identifier, drift }) =>
+    drift ? [{ collection, identifier, text: driftMeaning(drift) }] : []
+  );
+}
 
 /** One field or layout block that differs — the engine's `ContentChange`, restated. */
 export type ContentChange = {
@@ -79,8 +115,8 @@ const describeChange = ({
 
 /**
  * One line per change in a page or post that exists with other content than
- * the definition states — as `diff-site` says it. An apply leaves such a
- * document as it is; a fresh one rewrites it when this definition created it.
+ * the definition states — as `diff-site` says it. Whether an apply updates
+ * such a document is `driftLines`' to say.
  */
 export function contentLines(
   outcomes: Array<AppliedOutcome>
@@ -288,12 +324,16 @@ export function planNotes(report: ApplyReport): Array<string> {
     notes.push(`SEO meta, ${collection}/${identifier}: ${text}`);
   }
 
-  // A fresh apply names these under what it keeps instead
-  const differing = report.outcomes.filter(({ content }) => content);
+  // A fresh apply names what it could not replace under what it keeps instead
+  const differing = driftLines(report.outcomes);
   if (differing.length && !report.fresh) {
     notes.push(
-      `${differing.length} existing document(s) differ from the definition and are left as they are; a fresh apply rewrites those this definition created. \`diff-site\` says how they differ.`
+      `${differing.length} existing document(s) differ from the definition:`
     );
+    for (const { collection, identifier, text } of differing) {
+      notes.push(`  ${collection}/${identifier}: ${text}`);
+    }
+    notes.push('  `diff-site` says how they differ.');
   }
 
   const { showcase } = report;
@@ -347,12 +387,19 @@ export function planNotes(report: ApplyReport): Array<string> {
   return notes;
 }
 
-/** A fresh apply outside development replaces a live site's documents, so it confirms as destructive. */
+/**
+ * A fresh apply outside development replaces a live site's documents, and
+ * `--update` overwrites what an editor may have written, so either confirms
+ * as destructive.
+ */
 export const freshDanger = (
   environment: string,
-  fresh: boolean
+  fresh: boolean,
+  update: ReadonlyArray<string> = []
 ): 'destructive' | undefined =>
-  fresh && environment !== 'development' ? 'destructive' : undefined;
+  (fresh || update.length > 0) && environment !== 'development'
+    ? 'destructive'
+    : undefined;
 
 /** True when the plan found nothing worth applying. */
 export function nothingToApply(report: ApplyReport): boolean {
@@ -365,13 +412,16 @@ export function nothingToApply(report: ApplyReport): boolean {
 
 /**
  * What to say when there is nothing to apply. Content that differs is no
- * reason to apply, since an apply leaves an existing document as it is, but
- * the plan notes that would say so are never shown, so it is said here.
+ * reason to apply when every such document is left as it is, but the plan
+ * notes that would say so are never shown, so it is said here.
  */
 export function nothingSummary(tenant: string, report: ApplyReport): string {
-  const differing = report.outcomes.filter(({ content }) => content).length;
+  // Nothing to apply means each of them is left: edited, or with no record
+  const differing = report.outcomes.filter(
+    ({ content, drift }) => content || drift
+  ).length;
   return differing
-    ? `'${tenant}' already has everything the definition names, but ${differing} document(s) differ from it; \`diff-site\` says how`
+    ? `'${tenant}' already has everything the definition names, but ${differing} document(s) differ from it and are left as they are; \`diff-site\` says how, and \`--update\` overwrites one with no record`
     : `'${tenant}' already has everything the definition names`;
 }
 
@@ -382,13 +432,16 @@ export function resultSummary(report: ApplyReport): {
   const created = report.outcomes.filter(
     ({ action }) => action === 'created'
   ).length;
+  const updated = report.outcomes.filter(
+    ({ action }) => action === 'updated'
+  ).length;
 
   return {
     summary: report.dryRun
       ? `Nothing was written to '${report.tenant.slug}'`
       : `Applied to '${report.tenant.slug}': ${
           report.fresh ? `${report.removed.length} removed, ` : ''
-        }${created} document(s) created`,
+        }${created} document(s) created${updated ? `, ${updated} updated` : ''}`,
     details: planSteps(report)
   };
 }
