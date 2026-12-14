@@ -246,11 +246,76 @@ describe('the samfälligheten showcase', () => {
     expect(items.every(({ caption }) => caption)).toBe(true);
     expect(notices.filter(({ heroImage }) => heroImage)).toHaveLength(6);
     expect(minutes.filter(({ heroImage }) => heroImage)).toEqual([]);
-    expect(own).toHaveLength(11);
+    expect(own.filter((name) => name.endsWith('.jpg'))).toHaveLength(11);
     expect(
       referencedFiles(definition).filter((name) => !own.includes(name))
     ).toEqual([]);
     expect(JSON.stringify(definition)).not.toContain('No images');
+  });
+
+  describe('the two file areas', () => {
+    const media = definition.media ?? [];
+    const tagged = (tag: string) =>
+      media.filter(({ tags }) =>
+        tags?.some(({ lookupSlug }) => lookupSlug === tag)
+      );
+    const fileAreaTags = (slug: string) =>
+      pages
+        .find((page) => page.slug === slug)
+        ?.layout.flatMap((block) =>
+          block.blockType === 'file-area'
+            ? (block.tags ?? []).map(({ lookupSlug }) => lookupSlug)
+            : []
+        );
+
+    it('states one tag per area, each on documents of its own', () => {
+      expect((definition.tags ?? []).map(({ slug }) => slug)).toEqual([
+        'handlingar',
+        'styrelsens-dokument'
+      ]);
+      expect(tagged('handlingar')).toHaveLength(6);
+      expect(tagged('styrelsens-dokument')).toHaveLength(5);
+      for (const file of [
+        ...tagged('handlingar'),
+        ...tagged('styrelsens-dokument')
+      ]) {
+        expect(file.filename).toMatch(/^assoc-doc-.+\.pdf$/);
+        expect(file.tags).toHaveLength(1);
+      }
+    });
+
+    it('lists the public documents on a public page, linked in the navigation', () => {
+      const page = pages.find(({ slug }) => slug === 'handlingar');
+      expect(page?.visibility).not.toBe('members');
+      expect(fileAreaTags('handlingar')).toEqual(['handlingar']);
+      expect(JSON.stringify(definition.navigation)).toContain('"handlingar"');
+    });
+
+    it("lists the board's documents on the members page dokument only", () => {
+      expect(fileAreaTags('dokument')).toEqual(['styrelsens-dokument']);
+      const elsewhere = pages
+        .filter(({ slug }) => slug !== 'dokument')
+        .flatMap(({ slug }) => fileAreaTags(slug) ?? []);
+      expect(elsewhere).not.toContain('styrelsens-dokument');
+    });
+
+    it("keeps the board's files off public URLs, and the public ones on them", () => {
+      for (const file of tagged('handlingar')) expect(file.external).toBe(true);
+      for (const file of tagged('styrelsens-dokument')) {
+        expect(file.external).toBeFalsy();
+      }
+    });
+
+    it('points the board at the login, which returns them to their documents', () => {
+      const home = pages.find(({ slug }) => slug === 'home');
+      expect(home?.layout).toContainEqual(
+        expect.objectContaining({
+          blockType: 'callout',
+          heading: 'Sitter du i styrelsen?',
+          link: expect.objectContaining({ url: '/login?from=/dokument' })
+        })
+      );
+    });
   });
 
   it('holds no password anywhere', () => {
