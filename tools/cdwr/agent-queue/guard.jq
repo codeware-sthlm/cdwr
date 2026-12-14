@@ -35,22 +35,23 @@ def pr_ready_comment:
 
 # The indexes of the item lines of the block under the line $heading in $lines (a comment body split
 # at newlines), and of the Apply list block. The header is the first line that, trimmed and without
-# its leading and trailing `**`, reads $heading (`apply list:`) in any case. After it blank lines are skipped, a `- [ ]` / `- [x]` line is an item and
+# its leading and trailing `**` (heading_text), reads $heading (`apply list:`) in any case; block_after
+# takes the header's index instead. After it blank lines are skipped, a `- [ ]` / `- [x]` line is an item and
 # any other line ends the block. [] without a header.
+def heading_text: trim | gsub("^\\*\\*|\\*\\*$"; "") | trim | ascii_downcase;
+def block_after($lines; $i):
+  if $i == null then []
+  else
+    reduce range($i + 1; $lines | length) as $n ({ idx: [], stop: false };
+      if .stop then .
+      elif ($lines[$n] | test("^\\s*$")) then .
+      elif ($lines[$n] | test("^\\s*[-*] \\[( |x|X)\\] ")) then .idx += [ $n ]
+      else .stop = true
+      end)
+    | .idx
+  end;
 def block_indexes($lines; $heading):
-  ([ range(0; $lines | length)
-     | select($lines[.] | trim | gsub("^\\*\\*|\\*\\*$"; "") | ascii_downcase == $heading) ]
-   | first) as $i
-  | if $i == null then []
-    else
-      reduce range($i + 1; $lines | length) as $n ({ idx: [], stop: false };
-        if .stop then .
-        elif ($lines[$n] | test("^\\s*$")) then .
-        elif ($lines[$n] | test("^\\s*[-*] \\[( |x|X)\\] ")) then .idx += [ $n ]
-        else .stop = true
-        end)
-      | .idx
-    end;
+  block_after($lines; [ range(0; $lines | length) | select($lines[.] | heading_text == $heading) ] | first);
 
 def apply_block_indexes($lines): block_indexes($lines; "apply list:");
 
@@ -90,6 +91,23 @@ def apply_items:
     else
       (($c.body // "") | split("\n")) as $lines
       | [ apply_block_indexes($lines)[] | apply_parse($lines[.]) ]
+    end;
+
+# The open items of the before-merge block in the newest PR-ready comment, as their text: unticked
+# and not struck through. Its header is any line that reads `before the merge` … `:` (heading_text), so
+# `Before the merge, Håkan:` and a looser spelling both hold. Håkan can't tick the app's comment, so
+# only his own merge clears them. [] without a comment or a block.
+def before_merge_items:
+  pr_ready_comment as $c
+  | if $c == null then []
+    else
+      (($c.body // "") | split("\n")) as $lines
+      | [ block_after($lines; [ range(0; $lines | length)
+                                | select($lines[.] | heading_text | startswith("before the merge") and endswith(":")) ]
+                              | first)[]
+          | $lines[.]
+          | select(test("^\\s*[-*] \\[ \\] ") and (dropped_line | not))
+          | sub("^\\s*[-*] \\[ \\] "; "") | trim ]
     end;
 
 # Reduce a GitHub pullRequest node to { state, removedAt, removedReason, unresolved,
@@ -324,10 +342,15 @@ def merge_verdict($node; $holds; $rules; $caps):
   | ($node | pr_ready_comment) as $c
   | ([ (.files.nodes // [])[] | .path | select(type == "string") ]) as $files
   | (($c != null) and ($c | body_line("merge: merging on its own"))) as $claimed
+  | ($node | before_merge_items) as $before
   | (if ($d | startswith("ok ") | not) then $d
      elif ($node | agent_label) != "agent:review" then "the ticket is not agent:review"
      elif $c == null then "no PR-ready comment"
      elif ($c | body_line("code review:") | not) then "the PR-ready comment has no Code review line"
+     # A step due before the merge is Håkan's, so its PR waits for his own merge. It comes before the
+     # claim: a comment that rightly says held still shows the steps as the reason
+     elif ($before | length) > 0 then
+       "\($before | length) hand-off\(if ($before | length) == 1 then "" else "s" end) before the merge"
      elif ($claimed | not) then "the PR-ready comment does not say it merges on its own"
      # A parked wait is a session mid-round: a push is coming, or CI runs on the head it just pushed
      elif ($node | parked) != null then "the ticket is parked on a wait"
