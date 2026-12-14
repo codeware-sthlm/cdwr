@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
+import type { ReviewFinding } from '@codeware/shared/util/agent-review';
 import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
 import { CircleAlert } from 'lucide-react';
@@ -49,8 +50,10 @@ import {
   timelineShown,
   weekLabel
 } from '../view/flow-page';
+import { openFlowReviewFindings } from '../view/review';
 
 import { PAD, Tip, barPath, centre, frame, tipLeft, useWidth } from './charts';
+import { FindingChip } from './review';
 import { Mark, card, headline } from './state-widget';
 import { Loading, Nothing } from './states';
 
@@ -188,29 +191,41 @@ const Action = ({
   );
 };
 
+/** A row of the card: a rule's finding, or one the daily review made about the flow */
+type FindingRow =
+  | { source: 'rule'; finding: FlowFinding }
+  | { source: 'review'; finding: ReviewFinding };
+
 const Findings = ({
   findings,
+  reviewed,
   state,
   onNeeds,
   onDismiss
 }: {
   findings: FlowFinding[];
+  reviewed: ReviewFinding[];
   state: DeskState;
   onNeeds: () => void;
   onDismiss: Props['onDismiss'];
 }) => {
   const can = state.controls.target !== null;
+  const rows: FindingRow[] = [
+    ...findings.map((finding) => ({ source: 'rule' as const, finding })),
+    ...reviewed.map((finding) => ({ source: 'review' as const, finding }))
+  ];
   return (
     <Card className="ring-border gap-0 py-0" data-flow-findings>
       <div className="px-4 py-3">
         <CardHead
           title="Findings"
-          note="rules on the last 7 days · each says what to do and why"
+          note="rules on the last 7 days and the daily review · each says what to do and why"
         />
       </div>
-      {findings.length ? (
+      {rows.length ? (
         <ul>
-          {findings.map((f) => {
+          {rows.map((row) => {
+            const f = row.finding;
             const note = state.controls.dismissNotes.get(f.id);
             return (
               <li
@@ -218,17 +233,54 @@ const Findings = ({
                 className="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3"
                 data-finding={f.id}
               >
-                <CircleAlert className="text-warn-text size-4.5 flex-none" />
+                <CircleAlert
+                  className={cn(
+                    'size-4.5 flex-none',
+                    row.source === 'review' && row.finding.severity === 'note'
+                      ? 'text-muted-foreground'
+                      : 'text-warn-text'
+                  )}
+                />
                 <div className="min-w-0 flex-1 basis-64">
-                  <div className="text-sm font-medium">{f.title}</div>
-                  <div className="text-muted-foreground text-xs">{f.fix}</div>
-                  <div className="text-muted-foreground text-xs">{f.why}</div>
+                  {row.source === 'rule' ? (
+                    <>
+                      <div className="text-sm font-medium">
+                        {row.finding.title}
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        {row.finding.fix}
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        {row.finding.why}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        {row.finding.key ?? row.finding.kind}
+                        <FindingChip f={row.finding} />
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        {row.finding.fix}
+                      </div>
+                      {row.finding.evidence.map((line, n) => (
+                        <div
+                          key={`${n}`}
+                          className="text-muted-foreground text-xs"
+                        >
+                          {line}
+                        </div>
+                      ))}
+                    </>
+                  )}
                   {note ? (
                     <div className="text-warn-text mt-1 text-xs">{note}</div>
                   ) : null}
                 </div>
                 <div className="flex items-center gap-2">
-                  <Action finding={f} onNeeds={onNeeds} />
+                  {row.source === 'rule' ? (
+                    <Action finding={row.finding} onNeeds={onNeeds} />
+                  ) : null}
                   {can ? (
                     <Button
                       type="button"
@@ -903,14 +955,36 @@ export const FlowBody = ({
   const minute = Math.floor(now.getTime() / MINUTE_MS);
   const at = useMemo(() => new Date(minute * MINUTE_MS), [minute]);
   const view = useMemo(() => (flow ? flowView(flow, at) : null), [flow, at]);
+  const reviewed = openFlowReviewFindings(
+    state.data.reviews,
+    state.data.dismissals
+  );
+  // The review's findings stand without the flow views: they still show above an empty or failed read
+  const withReviewed = (empty: ReactNode) =>
+    reviewed.length ? (
+      <div className="flex min-w-0 flex-col gap-3 md:gap-4" data-flow>
+        <Findings
+          findings={[]}
+          reviewed={reviewed}
+          state={state}
+          onNeeds={onNeeds}
+          onDismiss={onDismiss}
+        />
+        {empty}
+      </div>
+    ) : (
+      empty
+    );
   if (!flow || !view)
     return state.errors.has('flow') ? (
-      <Nothing title="The flow data couldn't load from Supabase." />
+      withReviewed(
+        <Nothing title="The flow data couldn't load from Supabase." />
+      )
     ) : (
       <Loading />
     );
   if (!flow.segments.length && !flow.waits.length)
-    return (
+    return withReviewed(
       <Nothing title="No flow data yet">
         Stays and waits appear once the flow views hold tickets.
       </Nothing>
@@ -921,6 +995,7 @@ export const FlowBody = ({
       <Widgets view={view} open={open} />
       <Findings
         findings={open}
+        reviewed={reviewed}
         state={state}
         onNeeds={onNeeds}
         onDismiss={onDismiss}
