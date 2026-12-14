@@ -2,6 +2,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { getPayload } from 'payload';
 
+import { resetSeedPhase, startSeed } from '../../../utils/boot-phase';
 import {
   type GuardedPool,
   installStaleClientGuard
@@ -9,6 +10,7 @@ import {
 
 import {
   BOOT_QUIET_S,
+  BOOT_SEED_QUIET_S,
   GET,
   HEALTH_DEADLINE_MS,
   resetHealthState
@@ -30,12 +32,17 @@ const never = () => new Promise<never>(() => undefined);
 const request = (headers: Record<string, string> = {}) =>
   new Request('http://localhost:3000/api/health', { headers });
 
-const caller = { health_caller: 'none', health_proxied: false };
+const caller = {
+  health_caller: 'none',
+  health_proxied: false,
+  health_in_seed: false
+};
 
 beforeEach(() => {
   jest.resetAllMocks();
   jest.useRealTimers();
   resetHealthState();
+  resetSeedPhase();
   jest.spyOn(process, 'uptime').mockReturnValue(BOOT_QUIET_S + 60);
   jest.mocked(getPayload).mockResolvedValue({ db: { pool } } as never);
   pool.query.mockResolvedValue({ rows: [{ '?column?': 1 }] });
@@ -204,7 +211,8 @@ describe('GET /api/health', () => {
           health_step: 'query',
           health_timeout: false,
           health_caller: 'Consul Health Check',
-          health_proxied: true
+          health_proxied: true,
+          health_in_seed: false
         }
       })
     );
@@ -245,7 +253,43 @@ describe('GET /api/health', () => {
     expect(callers).toEqual(['x'.repeat(64), 'none']);
   });
 
-  it('reports a failure that lasts past the boot', async () => {
+  it('keeps a miss quiet past the boot window while the boot seed runs', async () => {
+    // The CMS-2Y preview event: 122 s after boot, getPayload still waiting
+    startSeed();
+    jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S + 2);
+    jest.mocked(getPayload).mockReturnValue(never());
+    jest.useFakeTimers();
+
+    const pending = GET(request());
+    await jest.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
+
+    expect((await pending).status).toBe(503);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('reports a boot seed that runs past its ceiling, tagged as inside it', async () => {
+    startSeed();
+    jest.mocked(process.uptime).mockReturnValue(BOOT_SEED_QUIET_S);
+    jest.mocked(getPayload).mockReturnValue(never());
+    jest.useFakeTimers();
+
+    const pending = GET(request());
+    await jest.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
+    await pending;
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          health_step: 'init',
+          health_timeout: true,
+          health_in_seed: true
+        })
+      })
+    );
+  });
+
+  it('reports a failure that lasts past the boot when no seed runs', async () => {
     pool.query.mockRejectedValue(new Error('connection terminated'));
     jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S - 1);
     await GET(request());
