@@ -1,0 +1,139 @@
+{
+  "name": "codeware.se",
+  "description": "Konsulttjänster inom systemutveckling och arkitektur",
+  "pages": [
+    {
+      "name": "Hem",
+      "slug": "hem",
+      "meta": {
+        "title": "Systemutveckling och arkitektur",
+        "description": "Codeware är ett konsultbolag inom systemutveckling och arkitektur. Bolaget arbetar med verksamheter där systemen inte får stanna."
+      },
+      "layout": [
+        {
+          "blockType": "hero",
+          "badge": "Codeware Sthlm",
+          "heading": "Systemutveckling och arkitektur",
+          "lede": "Codeware är ett konsultbolag inom systemutveckling och arkitektur. Bolaget arbetar med verksamheter där systemen inte får stanna.",
+          "illustration": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 480 320\" fill=\"none\" role=\"img\" aria-label=\"Idéer i omlopp kring en lugn mittpunkt, och en förbindelse som knyts mellan dem\"><defs><radialGradient id=\"cdwr-cse-hero-glow\"><stop offset=\"0\" stop-color=\"var(--brand-400)\" stop-opacity=\"0.35\"/><stop offset=\"1\" stop-color=\"var(--brand-400)\" stop-opacity=\"0\"/></radialGradient></defs><ellipse cx=\"240\" cy=\"160\" rx=\"90\" ry=\"70\" fill=\"url(#cdwr-cse-hero-glow)\"/><g transform=\"rotate(-14 240 160)\" stroke=\"var(--muted-foreground)\" stroke-width=\"1\" opacity=\"0.3\"><ellipse cx=\"240\" cy=\"160\" rx=\"62\" ry=\"35\"/><ellipse cx=\"240\" cy=\"160\" rx=\"112\" ry=\"63\"/><ellipse cx=\"240\" cy=\"160\" rx=\"164\" ry=\"92\"/><ellipse cx=\"240\" cy=\"160\" rx=\"216\" ry=\"121\"/></g><g fill=\"var(--muted-foreground)\" opacity=\"0.45\"><circle cx=\"181\" cy=\"178\" r=\"4\"/><circle cx=\"227\" cy=\"128\" r=\"3\"/><circle cx=\"299\" cy=\"142\" r=\"3\"/><circle cx=\"131\" cy=\"169\" r=\"4\"/><circle cx=\"199\" cy=\"108\" r=\"3\"/><circle cx=\"307\" cy=\"98\" r=\"3\"/><circle cx=\"281\" cy=\"212\" r=\"4\"/><circle cx=\"173\" cy=\"222\" r=\"3\"/><circle cx=\"147\" cy=\"252\" r=\"3\"/><circle cx=\"82\" cy=\"203\" r=\"4\"/><circle cx=\"109\" cy=\"128\" r=\"3\"/><circle cx=\"213\" cy=\"72\" r=\"3\"/><circle cx=\"333\" cy=\"68\" r=\"4\"/><circle cx=\"371\" cy=\"192\" r=\"3\"/><circle cx=\"267\" cy=\"248\" r=\"3\"/><circle cx=\"56\" cy=\"130\" r=\"4\"/><circle cx=\"152\" cy=\"63\" r=\"3\"/><circle cx=\"282\" cy=\"32\" r=\"3\"/><circle cx=\"450\" cy=\"110\" r=\"4\"/><circle cx=\"424\" cy=\"190\" r=\"3\"/><circle cx=\"328\" cy=\"257\" r=\"3\"/><circle cx=\"198\" cy=\"288\" r=\"4\"/><circle cx=\"84\" cy=\"270\" r=\"3\"/><circle cx=\"30\" cy=\"210\" r=\"3\"/></g><path d=\"M275 183 C286 181 320 181 341 169 C361 157 387 132 396 112 C405 92 394 60 394 49\" stroke=\"var(--primary)\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><g fill=\"var(--card)\" stroke=\"var(--primary)\" stroke-width=\"2\"><circle cx=\"275\" cy=\"183\" r=\"5.5\"/><circle cx=\"341\" cy=\"169\" r=\"5.5\"/><circle cx=\"396\" cy=\"112\" r=\"5.5\"/></g><circle cx=\"394\" cy=\"49\" r=\"30\" fill=\"url(#cdwr-cse-hero-glow)\"/><circle cx=\"394\" cy=\"49\" r=\"8\" fill=\"var(--primary)\"/><circle cx=\"240\" cy=\"160\" r=\"14\" fill=\"var(--card)\" stroke=\"var(--border)\" stroke-width=\"1.5\"/><circle cx=\"240\" cy=\"160\" r=\"4\" fill=\"var(--primary)\"/></svg>"
+        },
+        {
+          "blockType": "feature-cards",
+          "eyebrow": "Arbetssätt",
+          "band": "subtle",
+          "heading": "Så arbetar Codeware",
+          "columns": "3",
+          "items": [
+            {
+              "title": "Helheten först",
+              "description": "Hur systemen hänger ihop och hur informationen rör sig mellan dem avgör hur lösningen ska se ut och hur den ska förvaltas. Den bilden kommer först, koden sedan."
+            },
+            {
+              "title": "Håller över tid",
+              "description": "Verksamheten förändras, och kraven med den. Systemen byggs för att klara det i många år utan att behöva byggas om."
+            },
+            {
+              "title": "Kunskapen lämnas över",
+              "description": "Koden testas och dokumenteras, och de som tar över får det de behöver för att kunna förvalta systemet utan Codeware."
+            }
+          ]
+        },
+        {
+          "blockType": "feature-section",
+          "eyebrow": "Plattformen",
+          "band": "gradient",
+          "heading": "Den här sidan körs på en plattform som Codeware bygger själv",
+          "intro": "Samma plattform driver flera webbplatser, och varje webbplats har sin adress, sitt utseende och sitt innehåll. Plattformen utvecklas öppet och går att följa på cdwr.io.",
+          "enableLink": true,
+          "link": {
+            "type": "custom",
+            "url": "https://cdwr.io",
+            "label": "Följ utvecklingen på cdwr.io",
+            "newTab": true
+          },
+          "linkStyle": "text",
+          "illustration": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 480 320\" fill=\"none\" role=\"img\" aria-label=\"En plattform som bär tre webbplatser med olika utseende, där den här sidan är lyft och markerad som en av dem\"><defs><radialGradient id=\"cdwr-cse-platform-glow\"><stop offset=\"0\" stop-color=\"var(--brand-300)\" stop-opacity=\"0.3\"/><stop offset=\"1\" stop-color=\"var(--brand-300)\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"cdwr-cse-platform-root\"><stop offset=\"0\" stop-color=\"var(--brand-300)\" stop-opacity=\"0.45\"/><stop offset=\"1\" stop-color=\"var(--brand-300)\" stop-opacity=\"0\"/></radialGradient></defs><ellipse cx=\"240\" cy=\"140\" rx=\"130\" ry=\"110\" fill=\"url(#cdwr-cse-platform-glow)\"/><g stroke=\"var(--brand-300)\" stroke-width=\"2\" opacity=\"0.8\"><path d=\"M100 202 V254\" stroke-linecap=\"round\"/><path d=\"M240 202 V246\" stroke-linecap=\"round\"/><path d=\"M380 202 V254\" stroke-linecap=\"round\"/></g><rect x=\"40\" y=\"254\" width=\"400\" height=\"34\" rx=\"17\" fill=\"var(--card)\" stroke=\"var(--border)\" stroke-width=\"1.5\"/><path d=\"M100 271 H380\" stroke=\"var(--brand-300)\" stroke-width=\"1.5\" opacity=\"0.5\"/><g fill=\"var(--muted)\" stroke=\"var(--border)\" stroke-width=\"1.2\"><rect x=\"138\" y=\"263\" width=\"44\" height=\"16\" rx=\"8\"/><rect x=\"298\" y=\"263\" width=\"44\" height=\"16\" rx=\"8\"/></g><g fill=\"var(--brand-200)\"><circle cx=\"150\" cy=\"271\" r=\"2.5\"/><circle cx=\"310\" cy=\"271\" r=\"2.5\"/></g><g fill=\"var(--muted-foreground)\" opacity=\"0.45\"><rect x=\"157\" y=\"269\" width=\"18\" height=\"4\" rx=\"2\"/><rect x=\"317\" y=\"269\" width=\"18\" height=\"4\" rx=\"2\"/></g><g fill=\"var(--brand-300)\"><circle cx=\"100\" cy=\"271\" r=\"4\"/><circle cx=\"380\" cy=\"271\" r=\"4\"/></g><circle cx=\"240\" cy=\"271\" r=\"46\" fill=\"url(#cdwr-cse-platform-root)\"/><circle cx=\"240\" cy=\"271\" r=\"24\" fill=\"var(--card)\" stroke=\"var(--brand-300)\" stroke-width=\"1.5\"/><g transform=\"translate(240 271)\"><path d=\"M-12-6.5 0-13 12-6.5V6.5L0 13-12 6.5Z\" fill=\"var(--brand-300)\" opacity=\"0.2\"/><path d=\"M-12-6.5 0-13 12-6.5V6.5L0 13-12 6.5ZM-12-6.5 0 0 12-6.5M0 0V13\" stroke=\"var(--brand-200)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><rect x=\"44\" y=\"118\" width=\"112\" height=\"84\" rx=\"14\" fill=\"var(--card)\" stroke=\"var(--border)\" stroke-width=\"1.5\"/><path d=\"M44 132a14 14 0 0 1 14-14h84a14 14 0 0 1 14 14v2h-112z\" fill=\"var(--brand-200)\"/><rect x=\"60\" y=\"164\" width=\"36\" height=\"14\" rx=\"7\" fill=\"var(--brand-200)\" opacity=\"0.8\"/><rect x=\"324\" y=\"118\" width=\"112\" height=\"84\" rx=\"14\" fill=\"var(--card)\" stroke=\"var(--border)\" stroke-width=\"1.5\"/><path d=\"M324 132a14 14 0 0 1 14-14h84a14 14 0 0 1 14 14v2h-112z\" fill=\"var(--foreground)\" opacity=\"0.85\"/><path d=\"M340 188 358 164 370 176 378 168 392 188Z\" fill=\"var(--brand-300)\" opacity=\"0.7\"/><rect x=\"172\" y=\"60\" width=\"136\" height=\"142\" rx=\"16\" fill=\"var(--card)\" stroke=\"var(--brand-300)\" stroke-width=\"1.5\"/><path d=\"M172 76a16 16 0 0 1 16-16h104a16 16 0 0 1 16 16v4h-136z\" fill=\"var(--primary)\"/><rect x=\"192\" y=\"124\" width=\"72\" height=\"9\" rx=\"4.5\" fill=\"var(--foreground)\" opacity=\"0.8\"/><rect x=\"192\" y=\"141\" width=\"96\" height=\"5\" rx=\"2.5\" fill=\"var(--muted-foreground)\" opacity=\"0.45\"/><circle cx=\"308\" cy=\"60\" r=\"16\" fill=\"var(--primary)\" stroke=\"var(--card)\" stroke-width=\"2.5\"/><g transform=\"translate(299 51) scale(0.75)\" stroke=\"var(--primary-foreground)\" stroke-width=\"2.4\"><path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></g></svg>",
+          "subFeatures": [
+            {
+              "title": "En plattform, många webbplatser",
+              "body": "Varje webbplats körs för sig med sin egen domän, men alla bygger på samma kod."
+            },
+            {
+              "title": "Utseendet väljs i administrationen",
+              "body": "Färger, typsnitt och ljust eller mörkt läge väljs utan programmering. Plattformen kontrollerar att texten går att läsa."
+            },
+            {
+              "title": "Granskat innan det lanseras",
+              "body": "Varje ändring prövas först i en separat testmiljö, där både innehåll och kod granskas innan något publiceras."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Integritet",
+      "slug": "privacy",
+      "layout": [
+        {
+          "blockType": "content",
+          "columns": [
+            {
+              "size": "full",
+              "richText": {
+                "markdown": "# Integritet\n\nCodeware Sthlm ansvarar för de personuppgifter du lämnar på den här webbplatsen. Här förklarar vi vad vi samlar in, varför, hur länge vi sparar uppgifterna och vilka tjänster vi tar hjälp av för att driva webbplatsen.\n\n## Var uppgifterna lagras\n\nWebbplatsen och de uppgifter du skickar via den lagras hos driftleverantörer inom EU, som hanterar uppgifterna åt oss.\n\n## E-post\n\nVi skickar e-post via Brevo, ett franskt företag som levererar mejlen åt oss. Brevo behandlar din e-postadress och mejlets innehåll inom EU.\n\n## Felövervakning\n\nNär något går fel på webbplatsen skickas en felrapport till Sentry, en tjänst som hjälper oss att hitta och rätta fel. Rapporten visar vilken sida du var på och vilken webbläsare du använder, och den lagras inom EU. Den innehåller inte din IP-adress eller något du har fyllt i på sidan. Rapporterna används inte för att följa vad du gör på sidan, bara för att rätta fel.\n\nDen rättsliga grunden är vårt berättigade intresse av att webbplatsen fungerar.\n\n## Besöksstatistik\n\nVi räknar besöken på webbplatsen med Umami, en statistiktjänst som drivs för vår räkning. Tjänsten sätter inga cookies och sparar ingenting i din webbläsare. För varje sidvisning registreras vilken sida du besöker, vilken webbplats du kom från, vilken webbläsare, vilket operativsystem, vilken typ av enhet, vilken skärmstorlek och vilket språk du använder, samt ungefär var du befinner dig (land, region och ort). Vid en del besök registreras också var på sidan du klickar och hur långt ner du scrollar. Din IP-adress används för att avgöra var du ungefär befinner dig och, tillsammans med uppgifterna om din webbläsare, för att känna igen besök från samma webbläsare under innevarande månad. Själva IP-adressen sparas inte. Vi använder statistiken för att se vilka sidor som läses och hur webbplatsen används, inte för att ta reda på vem du är.\n\nDen rättsliga grunden är vårt berättigade intresse av att veta hur webbplatsen används.\n\n## Cookies och din webbläsare\n\nVi använder inga cookies för spårning eller reklam, så det finns inget att godkänna. Webbplatsen kommer bara ihåg val som du själv gör:\n\n- ljust eller mörkt läge när du byter, i webbläsarens lokala lagring eller i en cookie som sparas i ett år\n\nIngenting sparas förrän du gör ett val.\n\n## Dina rättigheter\n\nDu kan begära ett utdrag över de uppgifter vi har om dig, be oss rätta dem eller be oss radera dem. Skriv till hello@codeware.se så svarar vi.\n\nDu kan också vända dig till dataskyddsmyndigheten i ditt land om du tycker att vi hanterat dina uppgifter fel.\n\n## Kontakt\n\nCodeware Sthlm\n\nhello@codeware.se"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "siteSettings": {
+    "general": {
+      "appName": "Codeware Sthlm",
+      "landingPage": {
+        "lookupSlug": "hem"
+      },
+      "chrome": "flat",
+      "icon": {
+        "source": "svg",
+        "svgCode": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100%\" height=\"100%\" viewBox=\"0 0 10.583617 7.4375901\" fill=\"currentColor\"><g transform=\"translate(-99.483333, -144.99134)\"><path d=\"m 108.42445,147.96297 c -0.14249,-0.0413 -0.29005,-0.0694 -0.44235,-0.0818 -0.23675,-1.40078 -1.46858,-2.46282 -2.91535,-2.46282 -1.11196,0 -2.11944,0.61377 -2.63,1.60155 -4.3e-4,5.5e-4 -8.2e-4,9.5e-4 -8.2e-4,0.001 -0.21884,0.42101 -0.32935,0.87739 -0.32935,1.35559 0,0.11811 -0.0955,0.21318 -0.21333,0.21318 -0.11768,0 -0.21318,-0.0951 -0.21318,-0.21318 0,-0.41812 0.0737,-0.82159 0.22049,-1.20333 0.0452,-0.11864 0.0981,-0.23548 0.15737,-0.34974 0.0187,-0.0364 0.038,-0.0722 0.058,-0.10746 0.60013,-1.06691 1.71979,-1.72462 2.95081,-1.72462 0.85823,0 1.67721,0.32243 2.30501,0.9073 0.58692,0.54681 0.95677,1.27494 1.05269,2.064\"/><path d=\"m 108.4399,148.11745 c 0.009,0.11769 -0.0794,0.2201 -0.19664,0.22864 -0.0175,0.001 -0.035,4e-4 -0.0513,-0.003 -0.008,-0.002 -0.0157,-0.003 -0.0234,-0.005 -4e-4,0 -8.2e-4,0 -0.001,-4.2e-4 -0.0828,-0.0244 -0.14633,-0.0969 -0.15268,-0.18849 -0.007,-0.0906 -0.0179,-0.18013 -0.0325,-0.26832 0.1523,0.0124 0.29987,0.0405 0.44235,0.0818 0.006,0.0513 0.0116,0.1028 0.0155,0.15448\"/><path d=\"m 110.06667,150.15076 c 0,1.25606 -1.02197,2.27817 -2.27817,2.27817 h -5.44519 c -1.57689,0 -2.859977,-1.2839 -2.859977,-2.86177 0,-1.50566 1.146527,-2.73484 2.632607,-2.85087 -0.02,0.0353 -0.0393,0.0711 -0.058,0.10746 -0.0592,0.11426 -0.11217,0.2311 -0.15737,0.34974 -1.14102,0.20726 -1.990716,1.19768 -1.990716,2.39367 0,1.34278 1.091956,2.43512 2.433476,2.43512 h 5.44519 c 1.02111,0 1.85166,-0.83079 1.85166,-1.85152 0,-0.88251 -0.62026,-1.62264 -1.44819,-1.80728 -0.008,-0.002 -0.0157,-0.003 -0.0234,-0.005 -4e-4,0 -8.2e-4,0 -10e-4,-4.2e-4 -0.12248,-0.0256 -0.24913,-0.0388 -0.37881,-0.0388 -1.02073,0 -1.85113,0.83054 -1.85113,1.85166 0,0.11769 -0.0956,0.21318 -0.21333,0.21318 -0.11807,0 -0.21332,-0.0955 -0.21332,-0.21318 0,-1.25621 1.02168,-2.27817 2.27778,-2.27817 0.0653,0 0.12968,0.002 0.1936,0.009 0.1523,0.0124 0.29987,0.0405 0.44235,0.0818 0.94781,0.27563 1.64222,1.15207 1.64222,2.18779\"/><path d=\"m 102.21419,148.66013 c -0.36352,0 -0.65925,0.29588 -0.65925,0.65927 0,0.3635 0.29573,0.65924 0.65925,0.65924 0.36339,0 0.65912,-0.29574 0.65912,-0.65924 0,-0.36339 -0.29573,-0.65927 -0.65912,-0.65927 z m 0,1.74516 c -0.59876,0 -1.08576,-0.48715 -1.08576,-1.08589 0,-0.59863 0.487,-1.08578 1.08576,-1.08578 0.59862,0 1.08578,0.48715 1.08578,1.08578 0,0.59874 -0.48716,1.08589 -1.08578,1.08589\"/><path d=\"m 105.66093,150.40529 c -0.27256,0 -0.49428,0.22172 -0.49428,0.49417 0,0.27255 0.22172,0.49428 0.49428,0.49428 0.27259,0 0.49431,-0.22173 0.49431,-0.49428 0,-0.27245 -0.22172,-0.49417 -0.49431,-0.49417 z m 0,1.41495 c -0.50765,0 -0.92079,-0.41299 -0.92079,-0.92078 0,-0.50768 0.41314,-0.92082 0.92079,-0.92082 0.50782,0 0.92082,0.41314 0.92082,0.92082 0,0.50779 -0.413,0.92078 -0.92082,0.92078\"/><path d=\"m 108.06218,152.41062 c -0.11783,0 -0.21332,-0.0955 -0.21332,-0.21319 v -1.56891 c 0,-0.11782 0.0955,-0.21332 0.21332,-0.21332 0.11769,0 0.21319,0.0955 0.21319,0.21332 v 1.56891 c 0,0.11769 -0.0955,0.21319 -0.21319,0.21319\"/><path d=\"m 104.5446,146.70179 c -0.11783,0 -0.21332,-0.0955 -0.21332,-0.21329 v -1.2138 c 0,-0.11783 0.0955,-0.21333 0.21332,-0.21333 0.11783,0 0.21332,0.0955 0.21332,0.21333 v 1.2138 c 0,0.11779 -0.0955,0.21329 -0.21332,0.21329\"/><path d=\"m 108.06218,149.38153 c -0.28497,0 -0.51692,0.23181 -0.51692,0.51692 0,0.28498 0.23195,0.51675 0.51692,0.51675 0.28498,0 0.51675,-0.23177 0.51675,-0.51675 0,-0.28511 -0.23177,-0.51692 -0.51675,-0.51692 z m 0,1.46032 c -0.5202,0 -0.9434,-0.42319 -0.9434,-0.9434 0,-0.5202 0.4232,-0.94343 0.9434,-0.94343 0.52021,0 0.9434,0.42323 0.9434,0.94343 0,0.52021 -0.42319,0.9434 -0.9434,0.9434\"/><path d=\"m 104.5446,146.70179 c -0.28914,0 -0.52437,0.23523 -0.52437,0.52451 0,0.2891 0.23523,0.52433 0.52437,0.52433 0.2891,0 0.52433,-0.23523 0.52433,-0.52433 0,-0.28928 -0.23523,-0.52451 -0.52433,-0.52451 z m 0,1.47535 c -0.52437,0 -0.95098,-0.42651 -0.95098,-0.95084 0,-0.52451 0.42661,-0.95098 0.95098,-0.95098 0.52433,0 0.95098,0.42647 0.95098,0.95098 0,0.52433 -0.42665,0.95084 -0.95098,0.95084\"/></g></svg>"
+      },
+      "themes": [
+        "codeware"
+      ],
+      "defaultTheme": "codeware"
+    },
+    "footer": {
+      "variant": "expanded",
+      "linkSource": "none",
+      "tagline": "Konsulttjänster inom systemutveckling och arkitektur.",
+      "contact": [
+        {
+          "platform": "email",
+          "email": "hello@codeware.se"
+        },
+        {
+          "platform": "linkedin",
+          "url": "https://www.linkedin.com/company/codeware-sthlm"
+        },
+        {
+          "platform": "github",
+          "url": "https://github.com/codeware-sthlm"
+        },
+        {
+          "platform": "npm",
+          "url": "https://www.npmjs.com/org/cdwr"
+        }
+      ],
+      "showCopyright": true,
+      "copyright": "© {year} Codeware Sthlm AB",
+      "showVersion": false
+    },
+    "legal": {
+      "privacyPage": {
+        "lookupSlug": "privacy"
+      }
+    }
+  }
+}
