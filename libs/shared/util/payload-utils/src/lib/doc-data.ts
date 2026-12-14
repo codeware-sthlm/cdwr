@@ -22,6 +22,7 @@ const renderable = {
   'custom-themes': false,
   'form-submissions': false,
   forms: false,
+  'idle-cleanup-runs': false,
   'invite-codes': false,
   'mail-status': false,
   media: false,

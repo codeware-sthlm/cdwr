@@ -38,6 +38,15 @@ const platformOwned: ReadonlyArray<string> = platformCollectionSlugs;
 const systemOnly: ReadonlyArray<string> = systemCollectionSlugs;
 
 /**
+ * Written by the server alone and only readable by system users: every write
+ * access is `false`, so none of `system-only.spec.ts`'s creates apply.
+ * Covered by `system-read-only.spec.ts`.
+ */
+const systemReadOnly = [
+  'idle-cleanup-runs'
+] as const satisfies readonly CollectionSlug[];
+
+/**
  * Identities rather than content — they carry their own access model.
  * Covered by `users-management.spec.ts` and `tenants.spec.ts`; an agent's
  * grants on posts by the cms unit specs beside `agent-post-access.ts`.
@@ -54,6 +63,7 @@ const classified = new Set([
   ...tenantOwned,
   ...platformOwned,
   ...systemOnly,
+  ...systemReadOnly,
   ...identities
 ]);
 
