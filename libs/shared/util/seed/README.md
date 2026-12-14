@@ -257,14 +257,22 @@ definitions, so a fresh apply is how a change reaches production. Dry run
 first, read the plan, then apply:
 
 ```sh
-cdwr tenant apply-site -e production --tenant cdwr-io --definition cdwr-io --fresh --dry-run
-cdwr tenant apply-site -e production --tenant cdwr-io --definition cdwr-io --fresh
+cdwr tenant apply-site --env production --tenant cdwr-io --definition cdwr-io --fresh --dry-run
+cdwr tenant apply-site --env production --tenant cdwr-io --definition cdwr-io --fresh
 ```
 
 Ids change and admin edits to recreated documents are replaced, and a custom
 component renders nothing until the builder has rebuilt it. On production the
 apply is refused when a form it would recreate has submissions, since they
 would lose their form; the refusal names each form.
+
+What each of these definitions produces is pinned in `__output__/<file>.json`
+by `own-sites-output.spec.ts`, so a change to the definition or to anything it
+imports, such as `SHOWCASE_LISTING`, fails the spec until the PR updates
+the file (`nx test shared-util-seed -u`). `cdwr agent apply-list check` reads
+that file in the branch's diff and refuses a PR-ready comment whose hand-off
+checklist lacks the two lines above (for codeware.se, `--tenant codeware
+--definition codeware-se`).
 
 What it does, inside the same transaction as the apply:
 
