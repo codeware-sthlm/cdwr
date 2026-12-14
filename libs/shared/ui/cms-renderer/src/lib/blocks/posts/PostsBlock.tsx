@@ -10,6 +10,7 @@ import { ChevronRightIcon } from 'lucide-react';
 
 import { usePayload } from '../../providers/PayloadProvider';
 import { handleAsRoute } from '../../utils/internal-link';
+import { ListingThumbnail } from '../../utils/ListingThumbnail';
 import { formatPostDate } from '../../utils/post-date';
 
 type Props = PostsBlockProps & {
@@ -32,6 +33,10 @@ export function PostsBlock({ title, description, posts }: Props) {
   if (!posts.length) {
     return null;
   }
+
+  const hasImages = posts.some(
+    ({ heroImage }) => typeof heroImage === 'object' && heroImage
+  );
 
   return (
     <div>
@@ -70,18 +75,37 @@ export function PostsBlock({ title, description, posts }: Props) {
                 {/* The surface grows in only for a visitor who allows motion,
                     and shows where the keyboard is as well as the pointer */}
                 <span className="bg-accent group-focus-visible:ring-core-link/40 absolute -inset-x-4 -inset-y-6 z-0 opacity-0 transition duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-focus-visible:ring-2 motion-safe:scale-95 motion-safe:group-hover:scale-100 motion-safe:group-focus-visible:scale-100 sm:-inset-x-6 sm:rounded-2xl" />
-                <h2 className="text-core-headline group-hover:text-core-link relative z-10 text-base font-semibold tracking-tight">
-                  {post.title}
-                </h2>
-                <p className="text-core-text relative z-10 mt-2 text-sm">
-                  {getExcerpt(post)}
-                </p>
-                <div
-                  aria-hidden="true"
-                  className="text-core-link relative z-10 mt-4 flex items-center gap-2 text-sm font-medium"
-                >
-                  {t(locale, 'posts.readMore')}
-                  <ChevronRightIcon className="size-3" />
+                <div className="relative z-10 sm:flex sm:items-start sm:gap-6">
+                  {typeof post.heroImage === 'object' && post.heroImage ? (
+                    <ListingThumbnail
+                      media={post.heroImage}
+                      displayWidth={192}
+                      className="mb-4 sm:mb-0 sm:w-48 sm:shrink-0"
+                    />
+                  ) : (
+                    hasImages && (
+                      // Keeps titles aligned with the posts that have an image
+                      <div
+                        aria-hidden="true"
+                        className="hidden sm:block sm:w-48 sm:shrink-0"
+                      />
+                    )
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-core-headline group-hover:text-core-link text-base font-semibold tracking-tight">
+                      {post.title}
+                    </h2>
+                    <p className="text-core-text mt-2 text-sm">
+                      {getExcerpt(post)}
+                    </p>
+                    <div
+                      aria-hidden="true"
+                      className="text-core-link mt-4 flex items-center gap-2 text-sm font-medium"
+                    >
+                      {t(locale, 'posts.readMore')}
+                      <ChevronRightIcon className="size-3" />
+                    </div>
+                  </div>
                 </div>
               </a>
             </article>

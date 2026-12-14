@@ -4,6 +4,7 @@ import type {
 } from '@codeware/shared/util/payload-types';
 
 import type { BlockGalleryDoc } from '../gallery-doc';
+import { showcaseMedia } from '../gallery-media';
 
 /** Paired with the example block's id, the way a page pairs its own fetch. */
 const ID = 'gallery-posts';
@@ -36,7 +37,11 @@ const post = (
   slug: string,
   title: string,
   createdAt: string,
-  excerpt: string
+  excerpt: string,
+  image: string,
+  alt: string,
+  width: number,
+  height: number
 ): Post =>
   ({
     id,
@@ -44,7 +49,8 @@ const post = (
     title,
     createdAt,
     updatedAt: createdAt,
-    content: paragraph(excerpt)
+    content: paragraph(excerpt),
+    heroImage: showcaseMedia(image, alt, width, height)
   }) as unknown as Post;
 
 export const postsGallery: BlockGalleryDoc<PostsBlockProps> = {
@@ -71,21 +77,33 @@ export const postsGallery: BlockGalleryDoc<PostsBlockProps> = {
           'themes-without-a-deploy',
           'Themes without a deploy',
           '2026-08-14T09:00:00.000Z',
-          'A tenant picks its palette in the admin and the site answers on the next request. No build, no release, no stylesheet written by hand.'
+          'A tenant picks its palette in the admin and the site answers on the next request. No build, no release, no stylesheet written by hand.',
+          'hero.jpg',
+          'A bundle of fibre-optic strands fanning out, each tip lit',
+          1376,
+          768
         ),
         post(
           2,
           'one-renderer-two-frameworks',
           'One renderer, two frameworks',
           '2026-07-02T09:00:00.000Z',
-          'The same block components draw a Next site and a Remix one, which is the plainest test of whether the content really is separate from the app.'
+          'The same block components draw a Next site and a Remix one, which is the plainest test of whether the content really is separate from the app.',
+          'image.jpg',
+          'A sheet of dichroic film, each fold a different colour',
+          1264,
+          848
         ),
         post(
           3,
           'multi-tenant-from-the-first-line',
           'Multi-tenant from the first line',
           '2026-05-20T09:00:00.000Z',
-          'Tenancy decided at the boundary rather than bolted on: every query is scoped by the identity that asked, not by a filter someone remembered to add.'
+          'Tenancy decided at the boundary rather than bolted on: every query is scoped by the identity that asked, not by a filter someone remembered to add.',
+          'callout.jpg',
+          'A cluster of acrylic rods, each glowing at its cut top',
+          1264,
+          848
         )
       ]
     }

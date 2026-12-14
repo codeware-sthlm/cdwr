@@ -26,7 +26,8 @@ export type Size = {
  * based on the screen size and resolution.
  *
  * When the image fails to load, a broken image icon with an error message will be displayed.
- * This can be customized by passing a component to `errorComponent` property.
+ * This can be customized by passing a component to `errorComponent` property,
+ * or suppressed with `hideOnError` for a decorative image.
  */
 export const Image = ({
   src: fallbackSrc,
@@ -35,7 +36,9 @@ export const Image = ({
   width: fallbackWidth,
   sizes,
   locale = 'en',
-  errorComponent
+  errorComponent,
+  loading,
+  hideOnError
 }: {
   /** Fallback image source to use when an image can not be loaded from `sizes` */
   src: string;
@@ -52,6 +55,12 @@ export const Image = ({
   /** Error component to display when image fails to load */
   errorComponent?: JSX.Element;
 
+  /** Native loading hint for the image. Defaults to the browser's own (eager). */
+  loading?: 'lazy' | 'eager';
+
+  /** Render nothing when the image fails to load, for a decorative image */
+  hideOnError?: boolean;
+
   /** Locale for UI strings. Defaults to 'en'. */
   locale?: string;
 } & ComponentPropsWithoutRef<'picture'>) => {
@@ -63,6 +72,10 @@ export const Image = ({
       <span className="mt-2 text-sm">{t(locale, 'image.loadFailed')}</span>
     </div>
   );
+
+  if (error && hideOnError) {
+    return null;
+  }
 
   return (
     (error && (errorComponent ?? fallbackError)) || (
@@ -84,6 +97,7 @@ export const Image = ({
           alt={alt}
           width={fallbackWidth}
           height={height}
+          loading={loading}
           onError={() => setError(true)}
         />
       </picture>
