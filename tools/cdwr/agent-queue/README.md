@@ -235,7 +235,9 @@ main's rulesets apply to it; without the app it does not start. The session take
 first (`wait.sh --runnable` lists what it may take, for the run itself: its session file names the
 launch ticket from the start, so it passes no session and the run never hides its own key); when it
 can't, it ends with `not tried: <key> · <reason>` and the launch is recorded `untried` and given back
-once per key. Before its PR the
+once per key. The scheduler doesn't launch for a key whose open ticket another session claimed
+under 2 hours ago, a holder not known dead: the item stays runnable with `heldBy`, and the launch
+skips with `<key> held by session <id>`. Before its PR the
 session runs the code review over a diff file: `review-diff.sh <worktree>` writes the branch against
 `origin/main` plus the uncommitted changes into the worktree's git dir and prints the path, since the
 run may neither pipe git into a file nor diff against `origin/main` itself. A session whose review

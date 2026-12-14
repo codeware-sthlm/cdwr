@@ -1518,9 +1518,15 @@ def queue_view($now; $limit; $watch; $session): queue_view($now; $limit; $watch;
 # `runnable` is the `next` items an implementing session may take: not resume, ready or waiting on a
 # blocker, and not held by the live session (its own ticket, or one its claim id is a prefix of the
 # session id for). Each carries its ticket's `updatedAt` as `stamp`, so launch can wait for the
-# ticket to change.
+# ticket to change. An item whose open ticket another session claimed under 2 hours ago, a holder
+# not known dead, carries the claim id as `heldBy`: launch passes it over. wait.sh --runnable, which
+# passes no session, still lists it, so a launched run that lost the race still sees its key and
+# ends `not tried`. A merged ticket's claim holds nothing: a merged comment claims nothing.
 def attended($now; $limit; $watch; $waits; $renovate; $session):
   (map({ key: .identifier, value: (.updatedAt // null) }) | from_entries) as $stamps
+  | (map(select(is_open) | claim as $c
+         | select($c != null and ($now - $c.at) < 7200 and ($c | holder_dead($session) | not))
+         | { key: .identifier, value: $c.id }) | from_entries) as $heldBy
   | queue_view($now; $limit; $watch; $session; $waits; $renovate) as $q
   | ($q.table.before | map(.ticket + " input")) as $inputs
   | ($q.table.after | map(.ticket + (if .kind == "pr" then " PR" else " hand-offs" end))) as $after
@@ -1533,7 +1539,8 @@ def attended($now; $limit; $watch; $waits; $renovate; $session):
                  and ((.ticket | IN(($session.tickets // [ $session.ticket ])[]))
                       or ($holder | type) == "string" and (($session.id // "") | startswith($holder)))) | not)
        # launch compares an item with the top pick without its stamp
-       | del(.waitsFor) | .stamp = ($stamps[.ticket] // null) ]) as $runnable
+       | del(.waitsFor) | .stamp = ($stamps[.ticket] // null)
+       | if $heldBy[.ticket] != null then .heldBy = $heldBy[.ticket] else . end ]) as $runnable
   | { used: $q.limit.used, limit: $limit, waiting: ($inputs + $after + $labels), runnable: $runnable,
       resuming: [ $q.next[] | select(.reason == "resume") | { ticket, detail, holder: ($q.holders[.ticket] // null) } ] }
     + ($startable[0] as $n
@@ -1669,12 +1676,14 @@ def launch($guards):
   | (if $st == "none" or $st == "stopped" then $runnable
      elif $st == "alive" and $guards.session.detail == "polling"
        then [ $runnable[] | select(if .here == true then $guards.session.pollingHere != true
-                                   else del(.stamp) != $top end) ]
+                                   else del(.stamp, .heldBy) != $top end) ]
      elif $st == "alive" or $st == "waiting" then [ $runnable[] | select(.reason == "merged comment") ]
      else [] end) as $cands
+  # Another live session's fresh claim holds its item: a launch would only end `not tried`
+  | ([ $cands[] | select(.heldBy == null) ]) as $free
   | ($guards.last // {}) as $prev
   # A key that waits for a change holds back no other item: the first one that doesn't wait goes
-  | (first($cands[] | select(launch_waits($prev) | not)) // ($cands | first)) as $item
+  | (first($free[] | select(launch_waits($prev) | not)) // ($free | first)) as $item
   | (if $item == null then null else $item | launch_key end) as $key
   | (if $item != null and ($item | launch_same($prev)) then ($prev.launches // 0) else 0 end) as $done
   | ($item != null and ($item | launch_waits($prev))) as $unchanged
@@ -1682,6 +1691,8 @@ def launch($guards):
     + if ($runnable | length) == 0 then { action: "skip", reason: "nothing to implement" }
       # Before the session check: the launched session now reads as alive too (lockHeld)
       elif $guards.locked then { action: "skip", reason: "a launched session is still running" }
+      elif $item == null and ($cands | length) > 0
+        then $cands[0] | { action: "skip", reason: "\(launch_key) held by session \(.heldBy)" }
       elif $item == null then { action: "skip", reason: "a session is alive" }
       # An implement-only run files a ticket for a failing Renovate PR; a conflict on a modified
       # branch is attended work
@@ -1960,7 +1971,9 @@ def audit($now; $watch; $launch; $runnable; $wide; $session):
   | ($runnable[0] // null) as $top
   | (if $top == null or ($top.ticket | startswith("PR "))
         or (any((($session // {}).sessions // [])[]; .state == "polling") | not)
-        or any($guard[]; .ticket == $top.ticket) then []
+        or any($guard[]; .ticket == $top.ticket)
+        # A live session's fresh claim holds it: that session takes it
+        or $top.heldBy != null then []
      else [ $issues[] | select(.identifier == $top.ticket and .updatedAt != null and ($now - (.updatedAt | epoch)) >= 900) ] as $idle
        | ((($top | launch_same($launch // {}))
            and ((($launch // {}).stamp // null) == null or $launch.stamp == $idle[0].updatedAt))) as $launched
