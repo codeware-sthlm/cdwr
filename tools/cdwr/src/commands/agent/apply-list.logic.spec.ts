@@ -1,10 +1,18 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import {
   APP,
   COUNT,
   FUNCTION,
   MIGRATION,
+  OWN_SITES,
+  SITE_OUTPUT_DIR,
+  missingSiteApplies,
   outcomeLine,
   parseApplyList,
+  parseHandOffs,
   validateItem
 } from './apply-list.logic';
 
@@ -331,5 +339,101 @@ describe('outcomeLine', () => {
       outcome: 'already 2',
       checked: true
     });
+  });
+});
+
+describe('missingSiteApplies', () => {
+  const CDWR_IO = `${SITE_OUTPUT_DIR}/cdwr-io.json`;
+  const DRY =
+    'pnpm cdwr tenant apply-site --env production --tenant cdwr-io --definition cdwr-io --fresh --dry-run';
+  const APPLY =
+    'pnpm cdwr tenant apply-site --env production --tenant cdwr-io --definition cdwr-io --fresh';
+  const HINT = '_To drop an item, use Drop on the desk._';
+  const body = (...items: string[]) =>
+    ['Hand-off checklist:', ...items, '', HINT, '', 'Apply list:'].join('\n');
+
+  it('asks for nothing when no pinned output changed', () => {
+    expect(missingSiteApplies(['apps/cms/src/x.ts'], body())).toEqual([]);
+  });
+
+  it('accepts both items, in code spans or bare, with or without pnpm', () => {
+    expect(
+      missingSiteApplies(
+        [CDWR_IO],
+        body(`- [ ] \`${DRY}\``, `- [x] ${APPLY.replace(/^pnpm /, '')}`)
+      )
+    ).toEqual([]);
+  });
+
+  it('names each missing item of the site whose output changed', () => {
+    expect(
+      missingSiteApplies(
+        [CDWR_IO, 'libs/shared/util/pure/src/lib/showcases.ts'],
+        body(`- [ ] \`${DRY}\``)
+      )
+    ).toEqual([{ tenant: 'cdwr-io', line: APPLY }]);
+    expect(
+      missingSiteApplies([`${SITE_OUTPUT_DIR}/codeware-se.json`], body())
+    ).toEqual([
+      {
+        tenant: 'codeware',
+        line: 'pnpm cdwr tenant apply-site --env production --tenant codeware --definition codeware-se --fresh --dry-run'
+      },
+      {
+        tenant: 'codeware',
+        line: 'pnpm cdwr tenant apply-site --env production --tenant codeware --definition codeware-se --fresh'
+      }
+    ]);
+  });
+
+  it('accepts the same flags spelt with = or short', () => {
+    expect(
+      missingSiteApplies(
+        [CDWR_IO],
+        body(
+          '- [ ] `cdwr tenant apply-site --env=production --tenant=cdwr-io --definition=cdwr-io --fresh --dry-run`',
+          '- [ ] `cdwr tenant apply-site -e production -t cdwr-io -D cdwr-io -f`'
+        )
+      )
+    ).toEqual([]);
+  });
+
+  it('knows every pinned output the seed spec writes, and no other', () => {
+    const root = fileURLToPath(new URL('../../../../../', import.meta.url));
+    expect(readdirSync(join(root, SITE_OUTPUT_DIR)).sort()).toEqual(
+      OWN_SITES.map(({ definition }) => `${definition}.json`).sort()
+    );
+  });
+
+  it('counts a dropped item, so Håkan can still drop it', () => {
+    expect(
+      missingSiteApplies(
+        [CDWR_IO],
+        body(
+          `- [ ] ~~\`${DRY}\`~~ dropped: fixed in the admin`,
+          `- [ ] ~~${APPLY}~~ dropped: fixed in the admin`
+        )
+      )
+    ).toEqual([]);
+  });
+
+  it('does not take the command from another list or a longer command', () => {
+    expect(
+      missingSiteApplies(
+        [CDWR_IO],
+        `Hand-off checklist:\n- [ ] \`${APPLY} --yes\`\n\nNotes:\n- [ ] \`${DRY}\``
+      )
+    ).toHaveLength(2);
+  });
+});
+
+describe('parseHandOffs', () => {
+  it('reads the items under the checklist header and stops at the next block', () => {
+    expect(
+      parseHandOffs(
+        '**Hand-off checklist:**\n- [ ] a\n- [x] b\n\nhint\n- [ ] c'
+      )
+    ).toEqual(['a', 'b']);
+    expect(parseHandOffs('Apply list:\n- [ ] restart cdwr-cms')).toEqual([]);
   });
 });
