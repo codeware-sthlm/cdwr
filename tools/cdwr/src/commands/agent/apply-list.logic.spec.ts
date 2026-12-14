@@ -417,6 +417,18 @@ describe('missingSiteApplies', () => {
     ).toEqual([]);
   });
 
+  it('wants the dry run and the apply as two items, the dry run first', () => {
+    expect(
+      missingSiteApplies([CDWR_IO], body(`- [ ] \`${DRY}\` then \`${APPLY}\``))
+    ).toEqual([{ tenant: 'cdwr-io', line: APPLY }]);
+    expect(
+      missingSiteApplies(
+        [CDWR_IO],
+        body(`- [ ] \`${APPLY}\``, `- [ ] \`${DRY}\``)
+      )
+    ).toEqual([{ tenant: 'cdwr-io', line: APPLY }]);
+  });
+
   it('does not take the command from another list or a longer command', () => {
     expect(
       missingSiteApplies(

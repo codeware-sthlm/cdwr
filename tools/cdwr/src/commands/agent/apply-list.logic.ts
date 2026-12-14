@@ -380,21 +380,30 @@ export function parseHandOffs(body: string): string[] {
 /**
  * The hand-off items a body lacks for the own sites whose pinned output the
  * branch modifies. A change there means the production site differs from its
- * definition until it is applied, whatever caused it. A dropped item counts,
+ * definition until it is applied, whatever caused it. The dry run and the
+ * apply are two items, the apply after the dry run. A dropped item counts,
  * and so does another spelling of the same flags in the same order.
  */
 export function missingSiteApplies(
   changedFiles: readonly string[],
   body: string
 ): Array<{ tenant: string; line: string }> {
-  const commands = new Set(parseHandOffs(body).flatMap(itemCommands));
+  const items = parseHandOffs(body).map((text) => new Set(itemCommands(text)));
   return OWN_SITES.filter((site) =>
     changedFiles.includes(`${SITE_OUTPUT_DIR}/${site.definition}.json`)
-  ).flatMap((site) =>
-    siteApplyLines(site)
-      .filter((line) => !commands.has(normalizeCommand(line)))
-      .map((line) => ({ tenant: site.tenant, line }))
-  );
+  ).flatMap((site) => {
+    const [dryRun, apply] = siteApplyLines(site);
+    const dryRunAt = items.findIndex((item) =>
+      item.has(normalizeCommand(dryRun))
+    );
+    const applyAt = items.findIndex(
+      (item, at) => at > dryRunAt && item.has(normalizeCommand(apply))
+    );
+    return [
+      ...(dryRunAt === -1 ? [dryRun] : []),
+      ...(applyAt === -1 ? [apply] : [])
+    ].map((line) => ({ tenant: site.tenant, line }));
+  });
 }
 
 /** The item line the NUC writes back once it has an outcome */
