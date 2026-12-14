@@ -1,6 +1,7 @@
 import {
   findingId,
   reviewFileSchema,
+  reviewFindingSchema,
   reviewOwnSchema,
   reviewSchema,
   toReview
@@ -218,5 +219,64 @@ describe('toReview', () => {
         findings: [{ ...f.findings[0]!, key }]
       }).success
     ).toBe(false);
+  });
+});
+
+describe('flow findings', () => {
+  const flow = () => ({
+    ticket: 'flow',
+    kind: 'Flow',
+    key: 'stuck-merge',
+    severity: 'note' as const,
+    evidence: ['Two PRs idle'],
+    fix: 'Look at the queue'
+  });
+
+  it('passes the file schema and gets a flow id', () => {
+    const f = { ...file(), findings: [flow()] };
+    const review = toReview(reviewFileSchema.parse(f));
+    expect(review.findings[0]?.id).toBe(
+      findingId('flow', 'flow', 'stuck-merge')
+    );
+    expect(review.findings[0]?.id).toMatch(/^flow:flow:[0-9a-f]{8}$/);
+    expect(reviewSchema.safeParse(review).success).toBe(true);
+  });
+
+  it('gives a flow ticket the flow kind whatever kind it was written with', () => {
+    const f = { ...file(), findings: [{ ...flow(), kind: 'Missing plan' }] };
+    const parsed = reviewFileSchema.parse(f);
+    expect(parsed.findings[0]?.kind).toBe('flow');
+    expect(toReview(parsed).findings[0]?.id).toBe(
+      findingId('flow', 'flow', 'stuck-merge')
+    );
+  });
+
+  it('keeps the kind of a COD ticket, even flow', () => {
+    const f = { ...file(), findings: [{ ...flow(), ticket: 'COD-2' }] };
+    const parsed = reviewFileSchema.parse(f);
+    expect(parsed.findings[0]?.ticket).toBe('COD-2');
+    expect(parsed.findings[0]?.kind).toBe('flow');
+  });
+
+  it('parses a stored flow finding', () => {
+    const stored = {
+      id: 'flow:flow:0123abcd',
+      ticket: 'flow',
+      kind: 'flow',
+      severity: 'note',
+      evidence: [],
+      fix: 'Look'
+    };
+    expect(reviewFindingSchema.safeParse(stored).success).toBe(true);
+    expect(
+      reviewFindingSchema.safeParse({ ...stored, id: 'flow:COD-1:0123abcd' })
+        .success
+    ).toBe(false);
+  });
+
+  it('keeps COD-only tickets for actions', () => {
+    const r = valid();
+    r.actions[0]!.ticket = 'flow';
+    expect(reviewSchema.safeParse(r).success).toBe(false);
   });
 });

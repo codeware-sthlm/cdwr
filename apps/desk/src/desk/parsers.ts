@@ -1,5 +1,6 @@
 import {
   isStruck,
+  reviewFindingSchema,
   reviewOwnSchema,
   reviewSchema
 } from '@codeware/shared/util/agent-review';
@@ -47,9 +48,14 @@ type ReviewRowLike = {
   model: string | null;
 };
 
+const looseReviewSchema = reviewSchema.extend({
+  findings: z.array(z.unknown())
+});
+
 /** A `reviews` row with its jsonb parsed by the review schema; null when it does not parse. A bad `own` only drops `own` */
 export const parseReviewRow = (row: ReviewRowLike): ReviewRecord | null => {
-  const parsed = reviewSchema.safeParse({
+  // A finding this desk does not know is dropped alone, the rest of the review stays
+  const parsed = looseReviewSchema.safeParse({
     brief: row.brief,
     actions: row.actions,
     findings: row.findings,
@@ -60,6 +66,10 @@ export const parseReviewRow = (row: ReviewRowLike): ReviewRecord | null => {
   return parsed.success
     ? {
         ...parsed.data,
+        findings: parsed.data.findings.flatMap((f) => {
+          const finding = reviewFindingSchema.safeParse(f);
+          return finding.success ? [finding.data] : [];
+        }),
         own: own.success ? own.data : null,
         id: row.id,
         host: row.host,

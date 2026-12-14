@@ -1530,17 +1530,21 @@ describe('parseReviewRow', () => {
     });
   });
 
+  it('drops a finding it cannot read and keeps the rest', () => {
+    const parsed = parseReviewRow({
+      ...row,
+      findings: [{ ...row.findings[0], kind: 7 }, row.findings[0]]
+    });
+    expect(parsed?.findings).toEqual(row.findings);
+    expect(parsed?.brief).toBe(row.brief);
+    expect(parsed?.actions).toEqual(row.actions);
+  });
+
   it.each([
     ['findings that are not a list', { findings: {} }],
     [
       'an action without a why',
       { actions: [{ ticket: 'COD-1', action: 'x' }] }
-    ],
-    [
-      'a finding id of another ticket',
-      {
-        findings: [{ ...row.findings[0], ticket: 'COD-9' }]
-      }
     ],
     ['an empty brief', { brief: '' }]
   ])('reads %s as none', (_name, over) => {
