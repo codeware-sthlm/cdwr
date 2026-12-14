@@ -48,3 +48,9 @@ export { tenantsSeededIn } from './lib/tenants-seeded-in';
 export { platform } from './lib/platform/platform';
 export type { PlatformTenantSlug } from './lib/platform/platform';
 export { codewareHeroIllustration } from './lib/site-definitions/illustrations';
+export {
+  parseTourImport,
+  quoteAll
+} from './lib/tour-import/tour-import.schema';
+export type { TourImport } from './lib/tour-import/tour-import.schema';
+export { tourImportInstruction } from './lib/tour-import/tour-import-instruction';

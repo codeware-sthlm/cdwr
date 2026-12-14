@@ -55,7 +55,7 @@ export type AssertEveryKeyKnown<
   >
 > = TMissing;
 
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const Slug = z.string().regex(slugPattern, 'Expected a lowercase-dashed slug');
 
 /** Strict: a misspelled `descripton` would otherwise be stored and never used */
