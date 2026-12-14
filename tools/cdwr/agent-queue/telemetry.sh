@@ -297,7 +297,8 @@ notices_fallback() {
     id="$(jq -r '.id | @uri' <<<"$row")"
     text="$(jq -r '.text' <<<"$row")"
     # The claim prints the rows it changed: none means the relay got there first. A claim that fails ends the pass
-    claimed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    # Microseconds tell this claim from a relay mark, which is written in whole seconds
+    claimed_at="$(jq -nr 'now as $t | ($t | floor | todate | sub("Z$"; "")) + "." + ((($t * 1000000 | floor) % 1000000) + 1000000 | tostring | .[1:]) + "Z"')"
     claimed="$(supabase_patch notices "id=eq.$id&state=eq.pending" \
       "$(jq -nc --arg at "$claimed_at" '{state: "forwarded", forwarded_at: $at}')" strict)" || return 0
     jq -e 'length > 0' <<<"$claimed" >/dev/null 2>&1 || continue
