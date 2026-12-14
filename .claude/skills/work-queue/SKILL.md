@@ -369,7 +369,9 @@ to **What to take next**.
 capabilities`, followed by its `Capabilities:` line as printed. When the report has a line
    `**Ask me before merging**`, write `Merge: held: Ask me before merging` whatever the script
    printed, and when the apply list has a `secret-*` item that isn't struck through,
-   `Merge: held: the Apply list writes a secret`. Then what the Copilot round
+   `Merge: held: the Apply list writes a secret`, and when the `Before the merge, Håkan:` block
+   has open items, `Merge: held: 2 hand-offs before the merge` (one: `1 hand-off`); `apply-list
+check` refuses a comment that says it merges on its own beside one. Then what the Copilot round
    fixed and dismissed, what the Fly Deployment run did for the labelled PR (its jobs in
    `gh pr checks <n>`, where every deploy job skipped means no deployable app, and the
    preview urls from the workflow's PR comment in `gh pr view <n> --comments`), what the
@@ -385,6 +387,7 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    on its own, no human comment is newer than that comment (the watch reads the ticket's newest
    50), the ticket is not parked on a wait, the report has no `**Ask me before merging**` line,
    the apply list has no `secret-*` item that isn't struck through,
+   the `Before the merge, Håkan:` block has no open item,
    no review requested changes, and the PR's complete file list
    matches no glob in `hold-paths.txt`, read from the installed copy beside `guard.jq`, so a PR
    never changes the list for itself, nor any hold Håkan added on the desk's guard page (the guard
@@ -428,6 +431,14 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
      the event's extra data with the queue's own Sentry token. It is never a hand-off, and
      a Sentry read is never said to need Håkan's login.
 
+   **A step due before the merge** (an upload the deploy reads, a migration test, a secret the
+   new code needs) goes in its own block, a line `Before the merge, Håkan:` followed by one
+   `- [ ] <item>` per line, placed before `Hand-off checklist:`. Each item says what to do and
+   why it can't wait. Håkan can't tick the app's comment, so an open item holds the self-merge
+   until he merges by hand: his merge says the steps are done, and after it they are no
+   hand-offs. The queue line and the desk show the steps on the PR's row
+   (`COD-123 PR (2 before merge)`).
+
    Write the checklist as a line `Hand-off checklist:` followed by one `- [ ] <item>` per
    line, with nothing else in between. The scheduler watches the PR after the gate and, on
    merge, sends the unticked items as a notice, so keep each item to one line. After the items,
@@ -441,7 +452,8 @@ capabilities`, followed by its `Capabilities:` line as printed. When the report 
    line through as `- [ ] ~~item~~ dropped: <reason>`. An unticked item struck through is
    dropped: it no longer waits, in the merge notice, on the Desk or in "Queue waiting on you".
 
-   The checklist holds what Håkan does after the merge, nothing else. A question or an open
+   The checklist holds what Håkan does after the merge, nothing else: a step due before the
+   merge goes in `Before the merge, Håkan:`. A question or an open
    review thread goes under what is left open for him: once answered, the agent handles it,
    so it never belongs on his checklist. Neither does a check the agent can make (above).
 
