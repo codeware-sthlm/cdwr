@@ -12864,3 +12864,213 @@ describe('guard proposals', () => {
     });
   });
 });
+
+describe('flow_numbers', () => {
+  const NOW = '2026-12-14T12:00:00Z';
+  const seg = (
+    ticket: string,
+    phase: string,
+    started: string,
+    ended: string | null
+  ) => ({ ticket, phase, started_at: started, ended_at: ended, actor: 'a' });
+  const flow = (segments: unknown[], waits: unknown[] = []) =>
+    run(
+      `flow_numbers(${JSON.stringify(segments)}; ${JSON.stringify(waits)}; "${NOW}")`
+    ) as {
+      since: string;
+      until: string;
+      windows: Record<
+        string,
+        {
+          done: number;
+          phases: Record<
+            string,
+            {
+              stays: number;
+              hours: number;
+              longest: { ticket: string; hours: number } | null;
+            }
+          >;
+          waits: Record<
+            string,
+            { count: number; hours: number; tickets: string[] }
+          >;
+        }
+      >;
+      open: { ticket: string; group: string; since: string; hours: number }[];
+    };
+
+  it('has every group and reason, zeroed, when empty', () => {
+    const f = flow([]);
+    expect(f.since).toBe('2026-11-16T12:00:00Z');
+    expect(f.until).toBe(NOW);
+    expect(f.open).toEqual([]);
+    for (const w of ['7d', '28d']) {
+      const win = f.windows[w];
+      expect(win?.done).toBe(0);
+      expect(Object.keys(win?.phases ?? {})).toEqual([
+        'queued',
+        'working',
+        'waiting',
+        'review',
+        'merging'
+      ]);
+      expect(win?.phases['working']).toEqual({
+        stays: 0,
+        hours: 0,
+        longest: null
+      });
+      expect(Object.keys(win?.waits ?? {})).toEqual([
+        'plan',
+        'attended',
+        'rerun',
+        'identity',
+        'conflict',
+        'question',
+        'other'
+      ]);
+      expect(win?.waits['plan']).toEqual({ count: 0, hours: 0, tickets: [] });
+    }
+  });
+
+  it('counts planned as queued and an open stay up to now, listed as open', () => {
+    const f = flow([
+      seg(
+        'COD-1',
+        'queued',
+        '2026-12-13T08:00:00+00:00',
+        '2026-12-13T10:00:00+00:00'
+      ),
+      seg(
+        'COD-1',
+        'planned',
+        '2026-12-13T10:00:00.123456+00:00',
+        '2026-12-13T11:00:00+00:00'
+      ),
+      seg('COD-1', 'working', '2026-12-14T08:00:00+00:00', null)
+    ]);
+    const w = f.windows['7d']?.phases;
+    expect(w?.['queued']).toEqual({
+      stays: 2,
+      hours: 3,
+      longest: { ticket: 'COD-1', hours: 2 }
+    });
+    expect(w?.['working']).toEqual({
+      stays: 1,
+      hours: 4,
+      longest: { ticket: 'COD-1', hours: 4 }
+    });
+    expect(f.open).toEqual([
+      {
+        ticket: 'COD-1',
+        group: 'working',
+        since: '2026-12-14T08:00:00+00:00',
+        hours: 4
+      }
+    ]);
+  });
+
+  it('puts a stay that ended 8 days ago in 28d only', () => {
+    const f = flow([
+      seg('COD-2', 'review', '2026-12-04T12:00:00Z', '2026-12-06T12:00:00Z')
+    ]);
+    expect(f.windows['7d']?.phases['review']?.stays).toBe(0);
+    expect(f.windows['28d']?.phases['review']).toEqual({
+      stays: 1,
+      hours: 48,
+      longest: { ticket: 'COD-2', hours: 48 }
+    });
+  });
+
+  it('counts a stay in each window it overlaps, with only its hours inside', () => {
+    const f = flow([
+      seg('COD-2', 'review', '2026-12-06T12:00:00Z', '2026-12-12T12:00:00Z')
+    ]);
+    expect(f.windows['7d']?.phases['review']).toEqual({
+      stays: 1,
+      hours: 120,
+      longest: { ticket: 'COD-2', hours: 120 }
+    });
+    expect(f.windows['28d']?.phases['review']).toEqual({
+      stays: 1,
+      hours: 144,
+      longest: { ticket: 'COD-2', hours: 144 }
+    });
+  });
+
+  it('counts a wait in each window it overlaps, with only its hours inside', () => {
+    const f = flow(
+      [],
+      [
+        {
+          ticket: 'COD-3',
+          started_at: '2026-12-06T12:00:00Z',
+          ended_at: '2026-12-08T12:00:00Z',
+          comment: 'c',
+          reason: 'question'
+        }
+      ]
+    );
+    expect(f.windows['7d']?.waits['question']).toEqual({
+      count: 1,
+      hours: 24,
+      tickets: ['COD-3']
+    });
+    expect(f.windows['28d']?.waits['question']?.hours).toBe(48);
+  });
+
+  it('counts done as distinct tickets and starts no stay for done, closed or left', () => {
+    const f = flow([
+      seg('COD-1', 'done', '2026-12-13T08:00:00Z', null),
+      seg('COD-1', 'done', '2026-12-13T09:00:00Z', null),
+      seg('COD-2', 'done', '2026-12-12T08:00:00Z', null),
+      seg('COD-3', 'closed', '2026-12-12T08:00:00Z', null),
+      seg('COD-4', 'left', '2026-12-12T08:00:00Z', null)
+    ]);
+    expect(f.windows['7d']?.done).toBe(2);
+    expect(f.open).toEqual([]);
+    expect(
+      Object.values(f.windows['7d']?.phases ?? {}).map((p) => p.stays)
+    ).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('groups waits by reason with distinct sorted tickets', () => {
+    const wait = (
+      ticket: string,
+      started: string,
+      ended: string | null,
+      reason: string
+    ) => ({
+      ticket,
+      started_at: started,
+      ended_at: ended,
+      comment: 'c',
+      reason
+    });
+    const f = flow(
+      [],
+      [
+        wait('COD-9', '2026-12-13T08:00:00Z', '2026-12-13T10:00:00Z', 'plan'),
+        wait('COD-2', '2026-12-13T08:00:00Z', null, 'plan'),
+        wait('COD-9', '2026-12-13T12:00:00Z', '2026-12-13T13:00:00Z', 'plan'),
+        wait(
+          'COD-5',
+          '2026-12-01T08:00:00Z',
+          '2026-12-01T09:00:00Z',
+          'question'
+        )
+      ]
+    );
+    expect(f.windows['7d']?.waits['plan']).toEqual({
+      count: 3,
+      hours: 2 + 28 + 1,
+      tickets: ['COD-2', 'COD-9']
+    });
+    expect(f.windows['7d']?.waits['question']?.count).toBe(0);
+    expect(f.windows['28d']?.waits['question']).toEqual({
+      count: 1,
+      hours: 1,
+      tickets: ['COD-5']
+    });
+  });
+});
