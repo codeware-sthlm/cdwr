@@ -1149,6 +1149,107 @@ describe('merge_verdict', () => {
     ).toBe('the report says Ask me before merging');
   });
 
+  describe('before the merge', () => {
+    const body = (...items: string[]) =>
+      READY_BODY(
+        ...GOOD_LINES,
+        '',
+        '**Before the merge, Håkan:**',
+        '',
+        ...items,
+        '',
+        'Hand-off checklist:',
+        '',
+        '- [ ] after it'
+      );
+
+    it('reads the open items only', () => {
+      expect(
+        run(
+          'before_merge_items',
+          withComments(
+            body(
+              '- [ ] `pnpm nx test-migrate cms`',
+              '- [x] done already',
+              '- [ ] ~~dropped~~ dropped: no need',
+              '- [ ] set the secret'
+            )
+          )
+        )
+      ).toEqual(['`pnpm nx test-migrate cms`', 'set the secret']);
+      expect(run('before_merge_items', ticket())).toEqual([]);
+      expect(run('before_merge_items', { comments: { nodes: [] } })).toEqual(
+        []
+      );
+    });
+
+    it('holds while an item is open, and is no transient reason', () => {
+      expect(verdict(prNode(), withComments(body('- [ ] a')))).toEqual({
+        verdict: '1 hand-off before the merge',
+        claimed: true,
+        transient: false
+      });
+      expect(
+        verdict(prNode(), withComments(body('- [ ] a', '- [ ] b'))).verdict
+      ).toBe('2 hand-offs before the merge');
+    });
+
+    it('merges once every item is ticked or struck', () => {
+      expect(
+        verdict(prNode(), withComments(body('- [x] a', '- [ ] ~~b~~ dropped')))
+          .verdict
+      ).toBe('ok PR_node1 h1');
+    });
+
+    it('names the steps when the comment rightly says it is held', () => {
+      expect(
+        verdict(
+          prNode(),
+          withComments(
+            READY_BODY(
+              'Code review: no findings',
+              'Merge: held: 1 hand-off before the merge',
+              '',
+              'Before the merge, Håkan:',
+              '- [ ] a'
+            )
+          )
+        )
+      ).toEqual({
+        verdict: '1 hand-off before the merge',
+        claimed: false,
+        transient: false
+      });
+    });
+
+    it('reads a looser heading too', () => {
+      for (const heading of [
+        'Before the merge, Hakan:',
+        'Before the merge:',
+        '** Before the merge, Håkan: **'
+      ]) {
+        expect(
+          run(
+            'before_merge_items',
+            withComments(READY_BODY(...GOOD_LINES, '', heading, '- [ ] a'))
+          )
+        ).toEqual(['a']);
+      }
+    });
+
+    it('comes before the Ask me before merging marker', () => {
+      expect(
+        verdict(
+          prNode(),
+          ticket({
+            description: 'Report\n\n**Ask me before merging**\n\n## Plan\nx',
+            comments: { nodes: [agentComment(body('- [ ] a'))] }
+          })
+        ).verdict
+      ).toBe('1 hand-off before the merge');
+    });
+  });
+
   it('holds when the Apply list writes a secret', () => {
     expect(
       verdict(
