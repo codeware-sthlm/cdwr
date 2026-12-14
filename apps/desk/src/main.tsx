@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import { type Adapter, createAdapter } from './data';
 import {
+  openExternal,
   openSettings as openSettingsSheet,
   openStartHash,
   setConnection,
@@ -28,7 +29,7 @@ import { SupabaseError, createSupabase } from './supabase';
 import './fonts.css';
 import './styles.css';
 
-openLinks(document, (href) => void platform.openUrl(href));
+openLinks(document, openExternal);
 
 const supabaseFor = ({ supabaseUrl, supabaseAnonKey }: Settings) =>
   createSupabase({ url: supabaseUrl, anonKey: supabaseAnonKey });
