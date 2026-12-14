@@ -1492,10 +1492,10 @@ describe('run.sh review own list', () => {
       expect(flow().open.map((o) => o.ticket)).toEqual(['COD-1']);
       const [segs, waits] = selects();
       expect(segs).toMatch(
-        /^flow_segments or=\(started_at\.gte\.[\dT:Z-]+,ended_at\.gte\.[\dT:Z-]+,and\(ended_at\.is\.null,phase\.not\.in\.\(done,closed,left\)\)\)&order=started_at\.asc,ticket\.asc&limit=1000&offset=0$/
+        /^flow_segments or=\(started_at\.gte\.[\dT:Z-]+,ended_at\.gte\.[\dT:Z-]+,and\(ended_at\.is\.null,phase\.not\.in\.\(done,closed,left\)\)\)&order=started_at\.asc,ticket\.asc,phase\.asc&limit=1000&offset=0$/
       );
       expect(waits).toMatch(
-        /^flow_waits or=\(started_at\.gte\.[\dT:Z-]+,ended_at\.gte\.[\dT:Z-]+,ended_at\.is\.null\)&order=started_at\.asc,ticket\.asc&limit=1000&offset=0$/
+        /^flow_waits or=\(started_at\.gte\.[\dT:Z-]+,ended_at\.gte\.[\dT:Z-]+,ended_at\.is\.null\)&order=started_at\.asc,ticket\.asc,reason\.asc&limit=1000&offset=0$/
       );
     });
 
@@ -1513,6 +1513,25 @@ describe('run.sh review own list', () => {
         expect.stringMatching(/&limit=1000&offset=0$/),
         expect.stringMatching(/&limit=1000&offset=1000$/)
       ]);
+    });
+
+    it.each([
+      ['an empty 21st page passes', true],
+      ['a 21st page with rows fails', false]
+    ])('reads 20 full pages: %s', (_, last) => {
+      put(
+        'rows-flow_segments',
+        Array.from({ length: 1000 }, (_, i) =>
+          segment(`COD-${i + 10}`, 'done', null)
+        )
+      );
+      if (last) put('rows-flow_segments-20000', []);
+      const r = sh([`flow_read "$HOME_DIR/flow.json"; print -r -- "rc=$?"`]);
+      expect(r.stdout.trim()).toBe(last ? 'rc=0' : 'rc=1');
+      expect(file('flow.json') === null).toBe(!last);
+      const pages = selects().filter((l) => l.startsWith('flow_segments'));
+      expect(pages).toHaveLength(21);
+      expect(pages[20]).toMatch(/&offset=20000$/);
     });
 
     it('returns 1 and writes no file when the second page failed', () => {

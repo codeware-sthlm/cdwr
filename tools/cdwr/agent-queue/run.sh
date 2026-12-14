@@ -3748,24 +3748,27 @@ own_read() {
     until: ([$rows[].received_at] | max // $since),
     items: ([$rows[] | {at, kind, ticket, pr, title, target, result, reason}] | sort_by(.at))}' > "$1"
 }
-# flow_pages <table> <filter> <file>: every row of <table> that matches <filter>, written to <file> as
-# one array. PostgREST caps a reply whatever the limit says, so it reads pages of 1000, stably ordered,
-# until one is short; more than 20 pages is a failure. False when a page failed: <file> is then absent.
+# flow_pages <table> <filter> <key> <file>: every row of <table> that matches <filter>, written to
+# <file> as one array. PostgREST caps a reply whatever the limit says, so it reads pages of 1000 until
+# one is short, ordered by start, ticket and <key> so no row lands on two pages or none. More than 20
+# full pages is a failure. False when a page failed: <file> is then absent.
 flow_pages() {
   setopt local_options no_err_exit
   local page offset rows count rc
   local -a parts=()
-  rm -f "$3"
-  for (( page = 0; page < 20; page++ )); do
+  rm -f "$4"
+  for (( page = 0; page <= 20; page++ )); do
     offset=$(( page * 1000 ))
-    rows="$(supabase_select_checked "$1" "$2&order=started_at.asc,ticket.asc&limit=1000&offset=$offset")" || { rm -f "${parts[@]}"; return 1; }
-    print -r -- "$rows" > "$3.p$page.tmp"
-    parts+=("$3.p$page.tmp")
-    count="$(jq 'length' "$3.p$page.tmp" 2>/dev/null)" || { rm -f "${parts[@]}"; return 1; }
+    rows="$(supabase_select_checked "$1" "$2&order=started_at.asc,ticket.asc,$3.asc&limit=1000&offset=$offset")" || { rm -f "${parts[@]}"; return 1; }
+    print -r -- "$rows" > "$4.p$page.tmp"
+    parts+=("$4.p$page.tmp")
+    count="$(jq 'length' "$4.p$page.tmp" 2>/dev/null)" || { rm -f "${parts[@]}"; return 1; }
+    # A 21st page is read only to tell exactly 20 full pages from more
+    (( page == 20 && count > 0 )) && break
     if (( count < 1000 )); then
-      jq -s 'add // []' "${parts[@]}" > "$3.tmp" && mv -f "$3.tmp" "$3"
+      jq -s 'add // []' "${parts[@]}" > "$4.tmp" && mv -f "$4.tmp" "$4"
       rc=$?
-      rm -f "${parts[@]}" "$3.tmp"
+      rm -f "${parts[@]}" "$4.tmp"
       return $rc
     fi
   done
@@ -3784,8 +3787,8 @@ flow_read() {
   now="$(TZ=UTC date +%FT%TZ)"
   rm -f "$1"
   # The rows go through files, never into the program
-  flow_pages flow_segments "or=(started_at.gte.${s},ended_at.gte.${s},and(ended_at.is.null,phase.not.in.(done,closed,left)))" "$1.segments.tmp" || { rm -f "$1.segments.tmp"; return 1; }
-  flow_pages flow_waits "or=(started_at.gte.${s},ended_at.gte.${s},ended_at.is.null)" "$1.waits.tmp" || { rm -f "$1.segments.tmp" "$1.waits.tmp"; return 1; }
+  flow_pages flow_segments "or=(started_at.gte.${s},ended_at.gte.${s},and(ended_at.is.null,phase.not.in.(done,closed,left)))" phase "$1.segments.tmp" || { rm -f "$1.segments.tmp"; return 1; }
+  flow_pages flow_waits "or=(started_at.gte.${s},ended_at.gte.${s},ended_at.is.null)" reason "$1.waits.tmp" || { rm -f "$1.segments.tmp" "$1.waits.tmp"; return 1; }
   watch -n --arg now "$now" --slurpfile segs "$1.segments.tmp" --slurpfile waits "$1.waits.tmp" \
     'include "watch"; flow_numbers($segs[0]; $waits[0]; $now)' > "$1.tmp"
   local rc=$?
