@@ -16,6 +16,7 @@ import { applyInPayload } from './apply-site';
 import {
   type ApplyReport,
   contentLines,
+  driftLines,
   extraMeaning,
   metaLines
 } from './apply-site.logic';
@@ -23,8 +24,9 @@ import {
 /**
  * How a tenant's site stands against a definition.
  *
- * `apply-site` only fills gaps, which is the right default and leaves a blind
- * spot: content drifts away from its definition without anyone being told.
+ * `apply-site` fills gaps and updates only what nobody has edited, which is
+ * the right default and leaves a blind spot: content an editor changed drifts
+ * away from its definition without anyone being told.
  * This is the read-only half — it writes nothing and offers nothing, it just
  * says what the two have to say about each other.
  *
@@ -101,17 +103,22 @@ export default defineCommand<
         identifier,
         'named by the definition, not in the tenant'
       ]),
-      // A document that exists is not touched by an apply, so a difference in
-      // its meta is drift worth naming. A missing one shows what it would get
+      // A missing document shows the meta it would get; an existing one how
+      // its meta differs
       ...metaLines(report.outcomes).map(({ collection, identifier, text }) => [
         theme.warn('meta'),
         collection,
         identifier,
         text
       ]),
-      // An apply leaves a document that exists as it is, so content that
-      // differs stays different until a fresh apply recreates it — which it
-      // does only for what this definition created
+      // What an apply does with each existing page or post that differs:
+      // follows the definition when nobody has edited it, else leaves it
+      ...driftLines(report.outcomes).map(({ collection, identifier, text }) => [
+        theme.warn('apply'),
+        collection,
+        identifier,
+        text
+      ]),
       ...contentLines(report.outcomes).map(
         ({ collection, identifier, text }) => [
           theme.warn('content'),
@@ -155,13 +162,16 @@ export default defineCommand<
     }
 
     ctx.ui.note(
-      `${symbols.info} Nothing here is deleted by an apply — it only creates what is missing.`
+      `${symbols.info} An apply creates what is missing and updates what nobody has edited. It still deletes nothing.`
     );
 
-    const differing = report.outcomes.filter(({ content }) => content);
+    // Meta alone counts too: it has an `apply` row of its own above
+    const differing = report.outcomes.filter(
+      ({ content, drift }) => content || drift
+    );
 
     return {
-      summary: `${missing.length} missing, ${extra.length} extra, ${present.length} in both${differing.length ? ` (${differing.length} with other content)` : ''}`,
+      summary: `${missing.length} missing, ${extra.length} extra, ${present.length} in both${differing.length ? ` (${differing.length} that differ)` : ''}`,
       json: report
     };
   }

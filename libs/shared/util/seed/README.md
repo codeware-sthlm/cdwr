@@ -164,7 +164,7 @@ Plan
    4. site-settings: 1 already there
 ```
 
-Each document is either `created` or `existed`. The plan is produced by
+Each document is `created`, `existed` or `updated` (see below). The plan is produced by
 **actually applying the definition and rolling the transaction back**, so it is
 what the write did rather than a guess — every field has already been through
 Payload's validation by the time you read it.
@@ -173,8 +173,8 @@ Payload's validation by the time you read it.
 
 ## See what has drifted
 
-An apply only fills gaps, so it says nothing about content the definition does
-not mention. `diff-site` is the other half, and it writes nothing at all:
+An apply fills gaps and updates only what nobody has edited, so it says nothing
+about content the definition does not mention, nor about what an editor changed. `diff-site` is the other half, and it writes nothing at all:
 
 ```sh
 cdwr tenant diff-site --env=development --tenant=moon --definition=…
@@ -185,9 +185,10 @@ drift    collection  document           meaning
 missing  pages       blocks             named by the definition, not in the tenant
 extra    pages       old-landing        created by this definition, since dropped from it
 extra    pages       christmas-offer    no apply recorded — written in the admin, or older than the record
+apply    pages       privacy            no record, `--update` overwrites it
 content  pages       privacy            block 2 (content) differs: "…mail through Brevo, which stores…"
 
-1 missing, 2 extra, 4 in both (1 with other content)
+1 missing, 2 extra, 4 in both (1 that differ)
 ```
 
 `extra` is a statement, not a proposal — `diff-site` deletes nothing. What it
@@ -212,21 +213,39 @@ post's `title` and body. Blocks are compared by position, and only the fields
 the definition states, so what Payload fills in (block ids, defaults) never
 counts. Rich text is compared by its paragraphs' kind and words, so an admin
 save that only reformats is no drift; the excerpt is the first stated text the
-tenant lacks. An apply leaves such a page as it is. `--fresh` recreates it, and
-drops any admin edits along with the drift, but only when this definition
-created it: a page written in the admin is kept as it is even then.
+tenant lacks. An `apply` row says what an apply does with each such page or
+post (next section). `--fresh` recreates it, and drops any admin edits along
+with the drift, but only when this definition created it: a page written in the
+admin is kept as it is even then.
 
 Everything else answers "is it there", not "is it the same": reusable content,
 forms, tours, a post's hero image, and navigation and site settings, which are
 one document per tenant. Transcribing a site into a definition therefore needs
 those read by hand — a clean diff is necessary, not sufficient.
 
-## Three things it will not do
+## What an apply updates
 
-**It never updates.** There is no `updated` outcome: a document that is already
-there is left exactly as it is. Editing a definition and re-applying it will not
-change pages that exist — it only fills in what is missing. Use a fresh apply
-for that (below).
+**Only what nobody has edited.** Each time an apply writes a page or post, it
+records the `updatedAt` the write left in a hidden `appliedAt` field. Any save in
+the admin moves `updatedAt`, so equal timestamps mean untouched. A page or post
+that differs from the definition is then one of:
+
+- **will follow the definition** — this definition created it, nobody has saved
+  it since, and it holds no unpublished draft. Updated in place: same id, so
+  links and site settings still point at it
+- **edited in the admin, left as it is** — saved since, or holding a draft
+- **no record, `--update` overwrites it** — written before the record existed,
+  or not by this definition. Left as it is
+
+A page or post that only matches its definition gets no record: an apply
+compares the main locale's copy and meta, so a translation or visibility an
+editor changed would go unseen. Other collections are only ever created.
+
+`--update pages/<slug>` (or `posts/<slug>`, repeatable) overwrites a named one
+whatever its record, and never claims it for the definition. On preview and
+production it confirms as destructive, like `--fresh`.
+
+## Two things it will not do
 
 **It never deletes.** A definition says what should exist, not that nothing else
 may. A page it stops mentioning stays where it is — except under a fresh apply,

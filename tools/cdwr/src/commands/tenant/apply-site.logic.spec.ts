@@ -4,6 +4,7 @@ import {
   type ApplyReport,
   contentLines,
   countByCollection,
+  driftLines,
   extraMeaning,
   freshDanger,
   metaLines,
@@ -277,6 +278,46 @@ describe('resultSummary', () => {
 
     expect(summary).toBe("Applied to 'moon': 1 document(s) created");
   });
+
+  it('counts what was updated in place', () => {
+    const { summary } = resultSummary(
+      report({
+        dryRun: false,
+        outcomes: [
+          {
+            collection: 'pages',
+            identifier: 'integritet',
+            action: 'updated',
+            drift: 'forced'
+          }
+        ]
+      })
+    );
+
+    expect(summary).toBe("Applied to 'moon': 0 document(s) created, 1 updated");
+  });
+});
+
+describe('driftLines', () => {
+  it('says what an apply does with each differing document, and skips the rest', () => {
+    expect(
+      driftLines([
+        {
+          collection: 'posts',
+          identifier: 'news',
+          action: 'updated',
+          drift: 'follows'
+        },
+        { collection: 'pages', identifier: 'home', action: 'existed' }
+      ])
+    ).toEqual([
+      {
+        collection: 'posts',
+        identifier: 'news',
+        text: 'will follow the definition'
+      }
+    ]);
+  });
 });
 
 describe('extraMeaning', () => {
@@ -390,6 +431,14 @@ describe('a fresh apply', () => {
     expect(freshDanger('production', false)).toBeUndefined();
   });
 
+  it('confirms an update as destructive outside development only', () => {
+    const update = ['pages/integritet'];
+    expect(freshDanger('production', false, update)).toBe('destructive');
+    expect(freshDanger('preview', false, update)).toBe('destructive');
+    expect(freshDanger('development', false, update)).toBeUndefined();
+    expect(freshDanger('production', false, [])).toBeUndefined();
+  });
+
   it('counts what it removed in the summary', () => {
     expect(resultSummary({ ...fresh, dryRun: false }).summary).toBe(
       "Applied to 'moon': 3 removed, 1 document(s) created"
@@ -461,6 +510,7 @@ describe('contentLines', () => {
     collection: 'pages',
     identifier: 'privacy',
     action: 'existed' as const,
+    drift: 'unrecorded' as const,
     content: {
       changes: [
         {
@@ -497,9 +547,36 @@ describe('contentLines', () => {
     ).toEqual([]);
   });
 
-  it('notes in the plan that only a fresh apply rewrites them', () => {
-    expect(planNotes(report({ outcomes: [privacy] })).join('\n')).toContain(
-      '1 existing document(s) differ from the definition'
+  it('names in the plan what an apply does with each one', () => {
+    const notes = planNotes(
+      report({
+        outcomes: [
+          privacy,
+          { ...privacy, identifier: 'about', drift: 'edited' },
+          {
+            ...privacy,
+            identifier: 'home',
+            action: 'updated',
+            drift: 'follows'
+          },
+          {
+            ...privacy,
+            identifier: 'terms',
+            action: 'updated',
+            drift: 'forced'
+          }
+        ]
+      })
+    );
+
+    expect(notes).toEqual(
+      expect.arrayContaining([
+        '4 existing document(s) differ from the definition:',
+        '  pages/privacy: no record, `--update` overwrites it',
+        '  pages/about: edited in the admin, left as it is',
+        '  pages/home: will follow the definition',
+        '  pages/terms: named by `--update`, overwritten'
+      ])
     );
     expect(
       planNotes(report({ outcomes: [privacy], fresh: true })).join('\n')
@@ -511,7 +588,7 @@ describe('contentLines', () => {
 
     expect(nothingToApply(differs)).toBe(true);
     expect(nothingSummary('moon', differs)).toBe(
-      "'moon' already has everything the definition names, but 1 document(s) differ from it; `diff-site` says how"
+      "'moon' already has everything the definition names, but 1 document(s) differ from it and are left as they are; `diff-site` says how, and `--update` overwrites one with no record"
     );
     expect(nothingSummary('moon', report())).toBe(
       "'moon' already has everything the definition names"

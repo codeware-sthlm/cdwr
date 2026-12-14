@@ -42,7 +42,8 @@ export async function applyInPayload(
   tenantSlug: string,
   definitionPath: string,
   dryRun: boolean,
-  fresh = false
+  fresh = false,
+  update: ReadonlyArray<string> = []
 ): Promise<ApplyReport> {
   const { stdout } = await runCmsScript(
     root,
@@ -53,7 +54,8 @@ export async function applyInPayload(
       APPLY_TENANT_SLUG: tenantSlug,
       APPLY_DEFINITION: definitionPath,
       APPLY_DRY_RUN: String(dryRun),
-      APPLY_FRESH: String(fresh)
+      APPLY_FRESH: String(fresh),
+      APPLY_UPDATE: JSON.stringify(update)
     },
     { reports: 'APPLY_REPORT' }
   );
@@ -67,6 +69,7 @@ interface PlanData {
   tenant: string;
   definitionPath: string;
   fresh: boolean;
+  update: Array<string>;
   report: ApplyReport;
 }
 
@@ -74,10 +77,14 @@ interface PlanData {
  * Fills a tenant's workspace from a site definition held in the repository.
  *
  * The definition states one site and carries no identity — the tenant is named
- * here. A plain apply deletes nothing: a definition says what should exist, not
- * that nothing else may, so a page it stops mentioning stays where it is.
- * `--fresh` first removes what this definition created; outside development it
- * confirms as destructive, which on production means typing the tenant's name.
+ * here. A plain apply creates what is missing and updates what nobody has
+ * edited: a page or post this definition created, untouched since an apply
+ * last wrote it, follows the definition in place. It still deletes nothing: a
+ * definition says what should exist, not that nothing else may, so a page it
+ * stops mentioning stays where it is. `--update pages/<slug>` overwrites a
+ * page or post with no record of an apply writing it; `--fresh` first removes
+ * what this definition created. Outside development either confirms as
+ * destructive, which on production means typing the tenant's name.
  */
 export default defineCommand<
   {
@@ -86,12 +93,13 @@ export default defineCommand<
     tenant: ReturnType<typeof input.string>;
     definition: ReturnType<typeof definitionInput>;
     fresh: ReturnType<typeof input.boolean>;
+    update: ReturnType<typeof input.multiselect<string>>;
   },
   PlanData
 >({
   summary: 'Fill a tenant from a site definition in the repository',
   description:
-    'The plan is produced by applying the definition and rolling it back, so it is what the write actually did rather than a guess. Nothing is deleted — except with --fresh, which first removes what this definition created. Development asks; elsewhere --fresh must be passed, and confirms as destructive.',
+    'The plan is produced by applying the definition and rolling it back, so it is what the write actually did rather than a guess. A plain apply creates what is missing and updates what nobody has edited since an apply last wrote it. Nothing is deleted — except with --fresh, which first removes what this definition created. --update overwrites a named page or post whatever its record. Development asks for --fresh; elsewhere it must be passed, and it and --update confirm as destructive.',
   danger: 'mutate',
   needs: ['fly', 'infisical'],
   inputs: {
@@ -112,10 +120,26 @@ export default defineCommand<
         'Remove what this definition created first, so the site matches it — including edits made to those documents in the admin',
       default: (resolved) =>
         resolved['environment'] === 'development' ? undefined : false
+    }),
+    // Only as a flag: it overwrites what an editor may have written, and the
+    // cli cannot list a definition's pages without loading it. The apply
+    // refuses an entry that names nothing before it reads the tenant
+    update: input.multiselect<string>({
+      prompt: 'Overwrite which pages or posts?',
+      short: 'u',
+      description:
+        'Overwrite a page or post with the definition whatever its record, as pages/<slug> or posts/<slug>; repeat for more',
+      flagOnly: true,
+      trustFlag: true,
+      default: [],
+      choices: () => []
     })
   },
 
-  async plan(ctx, { environment, previewApp, tenant, definition, fresh }) {
+  async plan(
+    ctx,
+    { environment, previewApp, tenant, definition, fresh, update = [] }
+  ) {
     const isFresh = fresh === true;
     const definitionPath = await resolveDefinition(ctx.root, definition);
 
@@ -132,7 +156,8 @@ export default defineCommand<
             tenant,
             definitionPath,
             true,
-            isFresh
+            isFresh,
+            update
           )
         ),
       (r) => `${r.outcomes.length} document(s) considered`
@@ -158,7 +183,7 @@ export default defineCommand<
       steps: planSteps(report),
       notes: planNotes(report),
       target: { environment, name: tenant },
-      danger: freshDanger(environment, isFresh),
+      danger: freshDanger(environment, isFresh, update),
       nothing: nothingToApply(report)
         ? nothingSummary(tenant, report)
         : undefined,
@@ -168,13 +193,15 @@ export default defineCommand<
         tenant,
         definitionPath,
         fresh: isFresh,
+        update,
         report
       }
     };
   },
 
   async apply(ctx, data) {
-    const { environment, databaseUrl, tenant, definitionPath, fresh } = data;
+    const { environment, databaseUrl, tenant, definitionPath, fresh, update } =
+      data;
 
     const report = await ctx.ui.task(
       `Applying to '${tenant}'`,
@@ -187,7 +214,8 @@ export default defineCommand<
             tenant,
             definitionPath,
             false,
-            fresh
+            fresh,
+            update
           )
         ),
       (r) => `${r.outcomes.length} document(s)`
