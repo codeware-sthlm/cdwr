@@ -1113,6 +1113,20 @@ describe('applySiteDefinition', () => {
         );
       });
 
+      it('overwrites a page update names even when the compared fields match', async () => {
+        page({ layout: privacy('We use Brevo'), managedBy: null });
+
+        const report = await apply(withPrivacy(), {
+          update: ['pages/privacy']
+        });
+
+        expect(report.outcomes[0]).toMatchObject({
+          action: 'updated',
+          drift: 'forced'
+        });
+        expect(updates()).toHaveLength(1);
+      });
+
       it('updates a post the same way', async () => {
         mocks.ensurePost.mockResolvedValue(8);
         world.pages[8] = {

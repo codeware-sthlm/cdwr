@@ -1057,7 +1057,9 @@ export async function applySiteDefinition(
         pages.set(page.slug, record('pages', page.slug, ensured, meta));
         continue;
       }
-      if (!meta?.current && !drifted) {
+      // One that `update` names is overwritten even then: it may differ in a
+      // field the comparison leaves out, such as its visibility
+      if (!meta?.current && !drifted && !forced.has(`pages/${page.slug}`)) {
         pages.set(page.slug, record('pages', page.slug, ensured, meta));
         continue;
       }
@@ -1144,7 +1146,7 @@ export async function applySiteDefinition(
         posts.set(post.slug, record('posts', post.slug, ensured, meta));
         continue;
       }
-      if (!meta?.current && !drifted) {
+      if (!meta?.current && !drifted && !forced.has(`posts/${post.slug}`)) {
         posts.set(post.slug, record('posts', post.slug, ensured, meta));
         continue;
       }
