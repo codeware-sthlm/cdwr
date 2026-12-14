@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+
 import {
   LEDGER_QUERY,
   MIGRATION_FILE,
@@ -127,6 +129,19 @@ describe('transactionStatement', () => {
     ].join('\n');
     expect(transactionStatement(sql)).toBeUndefined();
   });
+
+  // A refused file only shows at the apply, after the merge
+  const migrations = new URL(
+    '../../../agent-queue/supabase/migrations/',
+    import.meta.url
+  );
+  it.each(readdirSync(migrations).filter((f) => f.endsWith('.sql')))(
+    'passes the queue migration %s',
+    (file) => {
+      const sql = readFileSync(new URL(file, migrations), 'utf8');
+      expect(transactionStatement(sql)).toBeUndefined();
+    }
+  );
 });
 
 describe('the SQL psql is fed', () => {

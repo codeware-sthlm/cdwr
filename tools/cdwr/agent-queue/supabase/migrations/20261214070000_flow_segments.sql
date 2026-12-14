@@ -25,13 +25,13 @@ with raw as (
       when a.change ~ '→ Done(,|$)' then 'done'
       when a.change ~ '→ (Canceled|Duplicate)(,|$)' then 'closed'
       when a.change ~ '→ Ready to Merge(,|$)' then 'merging'
-      when a.change ~ '(^|\s)\+agent:review(\s|,|$)' then 'review'
-      when a.change ~ '(^|\s)\+agent:needs-input(\s|,|$)' then 'needs-input'
-      when a.change ~ '(^|\s)\+agent:planned(\s|,|$)' then 'planned'
-      when a.change ~ '(^|\s)\+agent:working(\s|,|$)' then 'working'
-      when a.change ~ '(^|\s)\+agent:ready(\s|,|$)' then 'queued'
-      when a.change ~ '(^|\s)−agent:(ready|planned|working|needs-input|review)(\s|,|$)'
-        then 'left:' || substring(a.change from '(?:^|\s)−agent:(ready|planned|working|needs-input|review)(?:\s|,|$)')
+      when a.change ~ '(^|[[:space:]])[+]agent:review([[:space:]]|,|$)' then 'review'
+      when a.change ~ '(^|[[:space:]])[+]agent:needs-input([[:space:]]|,|$)' then 'needs-input'
+      when a.change ~ '(^|[[:space:]])[+]agent:planned([[:space:]]|,|$)' then 'planned'
+      when a.change ~ '(^|[[:space:]])[+]agent:working([[:space:]]|,|$)' then 'working'
+      when a.change ~ '(^|[[:space:]])[+]agent:ready([[:space:]]|,|$)' then 'queued'
+      when a.change ~ '(^|[[:space:]])−agent:(ready|planned|working|needs-input|review)([[:space:]]|,|$)'
+        then 'left:' || substring(a.change from '(?:^|[[:space:]])−agent:(ready|planned|working|needs-input|review)(?:[[:space:]]|,|$)')
     end as phase
   from public.activity a
   where a.event_id like 'history:%'
@@ -77,9 +77,9 @@ select
     when c.change ~ '`gate:(attended|rerun|question|identity|conflict)`'
       then substring(c.change from '`gate:([a-z]+)`')
     when c.change ~* 'plan ready' then 'plan'
-    when c.change ~* '(attended session|SKILL\.md|skills/|skill change|skill''s|skill text|nuc-install)'
+    when c.change ~* '(attended session|SKILL[.]md|skills/|skill change|skill''s|skill text|nuc-install)'
       then 'attended'
-    when c.change ~* '(flak|rerun|re-run|preview (deploy|build)|registry|Fly API|\mCI\M|merge queue dropped|image push|seed)'
+    when c.change ~* '(flak|rerun|re-run|preview (deploy|build)|registry|Fly API|[[:<:]]CI[[:>:]]|merge queue dropped|image push|seed)'
       then 'rerun'
     when c.change ~* '(can''t push|app identity|never pushed)' then 'identity'
     when c.change ~* 'conflict' then 'conflict'
