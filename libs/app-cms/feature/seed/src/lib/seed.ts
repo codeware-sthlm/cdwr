@@ -3,7 +3,11 @@ import type {
   SeedStrategy
 } from '@codeware/app-cms/util/env-schema';
 import { getId } from '@codeware/app-cms/util/misc';
-import { platform } from '@codeware/shared/util/seed';
+import {
+  type SiteSeedEnvironment,
+  platform,
+  tenantsSeededIn
+} from '@codeware/shared/util/seed';
 import type { Payload } from 'payload';
 
 import { applyPlatformDefinition } from './apply-platform-definition';
@@ -25,8 +29,9 @@ export type SeedEnvironment = 'development' | 'preview' | 'production';
  * It can run multiple times without creating duplicates.
  *
  * Orchestration only: the platform definition is applied first — its
- * tenants, users, labels, stock media and FAQ — then each tenant's own site
- * definition, then the tour capacity and signups fixture.
+ * tenants, users, labels, stock media and FAQ — then the site definition of
+ * each tenant whose `seedSiteIn` names the environment, then the tour
+ * capacity and signups fixture for those tenants.
  *
  * Applies run in a transaction; one that cannot start one refuses.
  *
@@ -59,7 +64,9 @@ export const seed = async (args: {
     }
 
     // Machines booting together would otherwise race on check-then-insert
-    return await withSeedLock(payload, () => seedLocked(args));
+    return await withSeedLock(payload, () =>
+      seedLocked({ ...args, environment })
+    );
   } catch (error) {
     payload.logger.error((error as Error).message);
     const cause = (error as Error).cause;
@@ -75,7 +82,7 @@ export const seed = async (args: {
 
 /** Everything that writes, run while holding the seed lock */
 const seedLocked = async (args: {
-  environment: SeedEnvironment;
+  environment: SiteSeedEnvironment;
   password: string | undefined;
   payload: Payload;
   remoteDataUrl: string | undefined;
@@ -151,10 +158,21 @@ const seedLocked = async (args: {
   // forms, navigation, places and tours — is stated in one definition per
   // tenant and applied by the same code that fills a real workspace. So the
   // seed is the apply path's continuous proof rather than a second
-  // implementation of it
+  // implementation of it. Only the sites meant for this environment: every
+  // tenant and user above exists anyway, a skipped site just stays empty
+  const seededTenants = tenantsSeededIn(platform.tenants, environment);
+  const skipped = platform.tenants.filter(
+    (tenant) => !seededTenants.includes(tenant)
+  );
+  if (skipped.length) {
+    payload.logger.info(
+      `[SEED] Sites not seeded in ${environment}: ${skipped.map(({ slug }) => slug).join(', ')}`
+    );
+  }
+
   let contentFailed = 0;
 
-  for (const tenant of platform.tenants) {
+  for (const tenant of seededTenants) {
     const definition = SITE_BY_TENANT[tenant.slug];
 
     try {
@@ -193,13 +211,13 @@ const seedLocked = async (args: {
 
   payload.logger.info(
     contentFailed
-      ? `[SEED] Problem occurred for ${contentFailed}/${platform.tenants.length} sites`
+      ? `[SEED] Problem occurred for ${contentFailed}/${seededTenants.length} sites`
       : '[SEED] >> Sites up to date'
   );
 
   // A seeded showcase gets its `showcase` flag from `applySiteDefinition` above
   // but no `demoPassword`: the seeded users share one password, and the banner
-  // would print it on a public preview. Its banner says a demo login is coming
+  // would print it. Its banner says a demo login is coming
   let hadIssues = contentFailed > 0;
 
   // TOUR CAPACITY AND SIGNUPS
@@ -216,8 +234,13 @@ const seedLocked = async (args: {
   }
 
   try {
-    // Only the tours the site definitions own, in the platform's tenants;
-    // an editor's tour never gets made-up visitors
+    // Only the tours the site definitions own, in the tenants whose site was
+    // just seeded; an editor's tour never gets made-up visitors, and a
+    // preview seeded before a site was left out keeps its old tours as they are
+    const seededTenantIds = seededTenants.flatMap(({ slug }) => {
+      const id = platformReport.tenants.get(slug)?.id;
+      return id === undefined ? [] : [id];
+    });
     const { docs: tourDocs } = await payload.find({
       collection: 'tours',
       depth: 0,
@@ -232,7 +255,7 @@ const seedLocked = async (args: {
           },
           {
             tenant: {
-              in: [...platformReport.tenants.values()].map(({ id }) => id)
+              in: seededTenantIds
             }
           }
         ]
