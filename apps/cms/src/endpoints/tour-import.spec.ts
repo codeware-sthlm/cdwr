@@ -204,6 +204,24 @@ describe('tourImportEndpoint', () => {
     expect(beginTransaction).not.toHaveBeenCalled();
   });
 
+  it('refuses a title that makes no slug, when none is given', async () => {
+    workspace({});
+    const { slug: _slug, ...tour } = fixture.tour as Record<string, unknown>;
+
+    const response = await call(
+      JSON.stringify({ ...fixture, tour: { ...tour, title: '---' } })
+    );
+    const { problems } = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(problems).toEqual([
+      expect.stringMatching(
+        /^tour\.slug: no slug could be made from the title "---"/
+      )
+    ]);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('refuses an unknown kind', async () => {
     jest.mocked(readPlaceKinds).mockResolvedValue(new Map([['hotel', 11]]));
 

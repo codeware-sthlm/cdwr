@@ -123,10 +123,17 @@ const ItineraryDaySchema = strict({
   places: z.array(Text).optional()
 });
 
+/** The lengths the instruction promises Claude, so a longer answer is reported */
+const META_TITLE_MAX = 60;
+const META_DESCRIPTION_MAX = 160;
+
 const MetaSchema = strict({
-  title: Text.optional(),
-  description: Text.optional()
+  title: Text.max(META_TITLE_MAX).optional(),
+  description: Text.max(META_DESCRIPTION_MAX).optional()
 });
+
+/** Whether a slug reads as lowercase words joined by dashes */
+export const isSlug = (value: string): boolean => slugPattern.test(value);
 
 const TourSchema = strict({
   title: Text,
@@ -245,6 +252,10 @@ const issueMessage = (issue: z.core.$ZodRawIssue): string | undefined => {
       return issue.origin === 'number'
         ? `must be ${issue.minimum} or more, got ${describe(issue.input)}`
         : 'must not be empty';
+    case 'too_big':
+      return typeof issue.input === 'string'
+        ? `must be at most ${issue.maximum} characters, got ${issue.input.length}`
+        : undefined;
     default:
       return undefined;
   }
