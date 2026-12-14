@@ -14,6 +14,7 @@
 #                                                            a devlog line (empty: null), then a review line (same), then
 #                                                            a deploy state (empty or invalid: null), then the notify dial (same), then the devlog's next run (same)
 #   notices_drain <queue home>                               moves the notify spool into `notices` (see the function)
+#   notices_fallback <queue home>                            posts this host's urgent rows still pending 10 minutes after they arrived
 #   telemetry_session <id> <kind> [state] [detail]           upserts the session's heartbeat in `sessions`;
 #                                                            empty fields become null
 #   supabase_delete <table> <query>                          DELETE the rows a PostgREST filter matches
@@ -275,6 +276,38 @@ notices_drain() {
   done
   if telemetry_on && ! $failed; then date +%s > "$home/notices-drained-at"; fi
   rmdir "$lock" 2>/dev/null
+  return 0
+}
+
+# notices_fallback <queue home>: the Mac's own relay for when the container's is down. Posts this host's
+# `urgent` rows still `pending` AGENT_QUEUE_NOTICE_FALLBACK_SECONDS (600) after they reached the table,
+# oldest first, 20 at most, and only with a webhook. Each row is claimed first (`forwarded`), which
+# keeps a later relay pass off it; a failed post sets this claim back to `pending`. Never fails.
+notices_fallback() {
+  local home=$1 host rows row id text cutoff claimed claimed_at rc
+  telemetry_on || return 0
+  [[ -x "$home/notify.sh" ]] || return 0
+  # Without a webhook nothing is claimed, so rows aren't flipped back and forth every tick
+  "$home/notify.sh" --webhook </dev/null || return 0
+  host="$(jq -rn --arg h "$(telemetry_host)" '$h | @uri')"
+  cutoff="$(jq -nr --argjson s "${AGENT_QUEUE_NOTICE_FALLBACK_SECONDS:-600}" '(now - $s) | floor | todate')"
+  rows="$(supabase_select_checked notices "host=eq.$host&level=eq.urgent&state=eq.pending&received_at=lt.$cutoff&order=received_at.asc&limit=20&select=id,text")" || return 0
+  for row in "${(@f)$(jq -c '.[]' <<<"$rows" 2>/dev/null)}"; do
+    [[ -n "$row" ]] || continue
+    id="$(jq -r '.id | @uri' <<<"$row")"
+    text="$(jq -r '.text' <<<"$row")"
+    # The claim prints the rows it changed: none means the relay got there first. A claim that fails ends the pass
+    claimed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    claimed="$(supabase_patch notices "id=eq.$id&state=eq.pending" \
+      "$(jq -nc --arg at "$claimed_at" '{state: "forwarded", forwarded_at: $at}')" strict)" || return 0
+    jq -e 'length > 0' <<<"$claimed" >/dev/null 2>&1 || continue
+    rc=0
+    "$home/notify.sh" --send urgent "$text" </dev/null || rc=$?
+    (( rc == 0 )) && continue
+    # Undoes this claim only: a row the relay has marked since stays as it is
+    supabase_patch notices "id=eq.$id&state=eq.forwarded&forwarded_at=eq.$claimed_at" '{"state":"pending","forwarded_at":null}' >/dev/null || true
+    (( rc == 3 )) && return 0
+  done
   return 0
 }
 

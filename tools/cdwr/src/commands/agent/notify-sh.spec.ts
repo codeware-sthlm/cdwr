@@ -444,6 +444,16 @@ describe('notify.sh', () => {
     });
   });
 
+  describe('--webhook', () => {
+    it('exits 0 with a webhook', () => {
+      expect(exec(['--webhook'], WEBHOOK).status).toBe(0);
+    });
+
+    it('exits 3 without one', () => {
+      expect(exec(['--webhook']).status).toBe(3);
+    });
+  });
+
   describe('--dial', () => {
     const dial = () =>
       JSON.parse(exec(['--dial']).stdout) as {
