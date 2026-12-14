@@ -258,6 +258,15 @@ describe('flow findings', () => {
     expect(parsed.findings[0]?.kind).toBe('flow');
   });
 
+  it('refuses a third flow finding but not a third COD finding', () => {
+    const three = (ticket: string) => ({
+      ...file(),
+      findings: ['a', 'b', 'c'].map((key) => ({ ...flow(), ticket, key }))
+    });
+    expect(reviewFileSchema.safeParse(three('flow')).success).toBe(false);
+    expect(reviewFileSchema.safeParse(three('COD-2')).success).toBe(true);
+  });
+
   it('parses a stored flow finding', () => {
     const stored = {
       id: 'flow:flow:0123abcd',

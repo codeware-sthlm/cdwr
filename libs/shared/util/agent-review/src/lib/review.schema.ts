@@ -78,7 +78,14 @@ export const reviewSchema = z.object({
 export const reviewFileSchema = z.object({
   brief: text,
   actions: actionsSchema,
-  findings: z.array(fileFindingSchema),
+  // The skill writes at most 2 flow findings
+  findings: z
+    .array(fileFindingSchema)
+    .refine(
+      (findings) =>
+        findings.filter((f) => f.ticket === FLOW_TICKET).length <= 2,
+      { message: 'at most 2 flow findings' }
+    ),
   stale: z.array(staleSchema),
   suggestions: z.array(suggestionSchema).max(3)
 });
