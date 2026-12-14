@@ -1,0 +1,156 @@
+{
+  "places": [
+    {
+      "name": "Hotel Zum Ritter, Fulda",
+      "kind": "hotel",
+      "note": "Övernattning och gemensam middag"
+    },
+    {
+      "name": "Weingut Rudolf Fürst, Bürgstadt",
+      "kind": "activity",
+      "note": "Kultproducent av Spätburgunder"
+    },
+    {
+      "name": "Weinhaus Stern, Bürgstadt",
+      "kind": "activity",
+      "note": "Lunch"
+    },
+    {
+      "name": "Hotel Am Torturm, Volkach",
+      "kind": "hotel",
+      "note": "Övernattning, två nätter"
+    },
+    {
+      "name": "Weingut Max Müller, Volkach",
+      "kind": "activity",
+      "note": "Provning"
+    },
+    {
+      "name": "Weingut Schmitts Kinder, Randersacker",
+      "kind": "activity",
+      "note": "Förmiddagsprovning"
+    },
+    {
+      "name": "Weingut Paul Weltner, Rödelsee",
+      "kind": "activity",
+      "note": "Provning"
+    },
+    {
+      "name": "Michels Stern, Marktbreit",
+      "kind": "activity",
+      "note": "Middag"
+    },
+    {
+      "name": "Gasthaus Kollektur, Zellertal",
+      "kind": "activity",
+      "note": "Lunch"
+    },
+    {
+      "name": "Weingut Battenfeld-Spanier, Hohen-Sülzen",
+      "kind": "activity",
+      "note": "Provning, även viner från Kühling-Gillot"
+    },
+    {
+      "name": "Courtyard Wiesbaden",
+      "kind": "hotel",
+      "note": "Övernattning, två nätter"
+    },
+    {
+      "name": "Weingut Dönnhoff, Oberhausen",
+      "kind": "activity",
+      "note": "Förmiddagsprovning"
+    },
+    {
+      "name": "Fetzers Landhotel, Ingelheim",
+      "kind": "activity",
+      "note": "Lunch"
+    },
+    {
+      "name": "Weingut Leitz, Rüdesheim",
+      "kind": "activity",
+      "note": "Provning"
+    },
+    {
+      "name": "Schloss Johannisberg",
+      "kind": "activity",
+      "note": "Avslutningsmiddag"
+    }
+  ],
+  "tour": {
+    "title": "Vinresa till Tyskland",
+    "slug": "vinresa-tyskland-2027",
+    "summary": "Sex dagar med buss genom Franken, Rheinhessen, Nahe och Rheingau. Vi provar hos Rudolf Fürst, Dönnhoff, Leitz och Battenfeld-Spanier, och avslutar med middag på Schloss Johannisberg.",
+    "destination": "Franken, Rheinhessen, Nahe och Rheingau, Tyskland",
+    "duration": "6 dagar",
+    "intent": "interest",
+    "departureDate": "2027-05-23",
+    "price": 19900,
+    "currency": "SEK",
+    "heroImage": "Schloss Johannisberg ovanför vinbergen (bilden från Pages-dokumentet, laddas upp separat)",
+    "included": [
+      "Bussresa i helturistbuss (Veinge Buss)",
+      "Färjeöverfarter",
+      "Fem övernattningar i dubbelrum med frukost",
+      "Alla vinprovningar",
+      "Tre luncher, inklusive drycker",
+      "Fyra middagar",
+      "Vinguide och reseledare (Kaj Ströberg)"
+    ],
+    "notIncluded": [],
+    "itinerary": [
+      {
+        "title": "Avresa till Fulda",
+        "description": "Avresa från Landskrona via Rödby–Puttgarden med ankomst på kvällen till Fulda, där vi övernattar på Hotel Zum Ritter. Gemensam middag på hotellet.",
+        "places": ["Hotel Zum Ritter, Fulda"]
+      },
+      {
+        "title": "Spätburgunder i Churfranken",
+        "description": "Efter frukost reser vi en och en halv timme till Churfranken för att bland annat smaka högklassiga röda viner på Spätburgunder. I Bürgstadt besöker vi kultproducenten Weingut Rudolf Fürst. Efter besöket äter vi lunch på Weinhaus Stern.\nEfteråt beger vi oss till Volkach, där vi checkar in på trevliga Am Torturm. Tidig kväll besöker vi Weingut Max Müller. Kvällen är fri.",
+        "places": [
+          "Weingut Rudolf Fürst, Bürgstadt",
+          "Weinhaus Stern, Bürgstadt",
+          "Hotel Am Torturm, Volkach",
+          "Weingut Max Müller, Volkach"
+        ]
+      },
+      {
+        "title": "Randersacker, Würzburg och Rödelsee",
+        "description": "Efter frukost reser vi till Randersacker för förmiddagsprovning hos Weingut Schmitts Kinder.\nSedan åker vi in till den historiska residensstaden Würzburg, där vi får några timmar på egen hand. Därefter åker vi till Rödelsee och Weingut Paul Weltner.\nDen innehållsrika dagen avslutas med middag på Michels Stern i Marktbreit.",
+        "places": [
+          "Weingut Schmitts Kinder, Randersacker",
+          "Weingut Paul Weltner, Rödelsee",
+          "Michels Stern, Marktbreit"
+        ]
+      },
+      {
+        "title": "Rheinhessen och vidare till Wiesbaden",
+        "description": "I dag förflyttar vi oss till gränsen mellan Rheinpfalz och Rheinhessen. Vi börjar med lunch på Gasthaus Kollektur i Zellertal och besöker sedan Weingut Battenfeld-Spanier i Hohen-Sülzen för en härlig provning, där vi också får prova vinerna från Weingut Kühling-Gillot.\nEfter förflyttning till Wiesbaden och Hotel Courtyard, där vi bor två nätter, äter vi en gemensam middag på kvällen.",
+        "places": [
+          "Gasthaus Kollektur, Zellertal",
+          "Weingut Battenfeld-Spanier, Hohen-Sülzen",
+          "Courtyard Wiesbaden"
+        ]
+      },
+      {
+        "title": "Nahe och Rheingau",
+        "description": "I dag tar bussen oss på knappt en timme till Nahe, där vi på förmiddagen besöker Weingut Helmut Dönnhoff i Oberhausen. Efteråt äter vi lunch på Fetzers Landhotel i Ingelheim och förflyttar oss sedan till Rüdesheim för ett besök hos Weingut Leitz.\nVi avslutar dagen med middag uppe på Schloss Johannisberg.",
+        "places": [
+          "Weingut Dönnhoff, Oberhausen",
+          "Fetzers Landhotel, Ingelheim",
+          "Weingut Leitz, Rüdesheim",
+          "Schloss Johannisberg"
+        ]
+      },
+      {
+        "title": "Hemresa",
+        "description": "Efter frukost lämnar vi Wiesbaden och kommer hem till Sverige på kvällen, med en buss fullastad med vinflaskor och minnen.",
+        "places": []
+      }
+    ],
+    "content": "## Bra att veta\n\n- **Pris:** 19 900 kr per person i dubbelrum.\n- **Enkelrumstillägg:** 1 500 kr.\n- **Resegaranti:** ställd hos Kammarkollegiet.\n- **Buss:** resan görs i helturistbuss från Veinge Buss.",
+    "meta": {
+      "title": "Vinresa till Tyskland i maj 2027 | Kaj Ströbergs vinresor",
+      "description": "Bussresa 23–28 maj 2027 genom Franken, Rheinhessen, Nahe och Rheingau med provningar hos Rudolf Fürst, Dönnhoff, Leitz och Battenfeld-Spanier."
+    }
+  }
+}
