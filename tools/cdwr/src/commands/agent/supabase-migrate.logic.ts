@@ -26,7 +26,7 @@ export const psqlEnv = (url: string): Record<string, string> => ({
 
 // A psql meta-command (`\!`, `\o |cmd`, `\copy … program`, `\i`) runs on the host and psql reads
 // one anywhere outside a quote, so any backslash is refused, even inside a string
-const META_COMMAND = /\\\S*/;
+const META_COMMAND = /\\[^\s'";]*/;
 
 // Dollar-quoted bodies, string and identifier literals and comments, which hide no statement
 const LITERAL_OR_COMMENT =
@@ -36,16 +36,25 @@ const LITERAL_OR_COMMENT =
 const TRANSACTION_CONTROL =
   /^(begin|commit|rollback|abort|end|start\s+transaction|savepoint|release|prepare\s+transaction|set\s+(local\s+|session\s+)?transaction|set\s+session\s+characteristics)\b/;
 
-/** The offending statement of a migration that manages its own transaction or runs a psql meta-command, or undefined */
-export const transactionStatement = (sql: string): string | undefined => {
-  const meta = META_COMMAND.exec(sql)?.[0];
-  if (meta) return meta.toLowerCase();
-  return sql
+/** The first backslash of a migration, its 1-based line and its token, or undefined */
+export const metaCommand = (
+  sql: string
+): { line: number; token: string } | undefined => {
+  const match = META_COMMAND.exec(sql);
+  if (!match) return undefined;
+  return {
+    line: sql.slice(0, match.index).split('\n').length,
+    token: match[0]
+  };
+};
+
+/** The offending statement of a migration that manages its own transaction, or undefined */
+export const transactionStatement = (sql: string): string | undefined =>
+  sql
     .replace(LITERAL_OR_COMMENT, ' ')
     .split(';')
     .map((statement) => statement.trim().replace(/\s+/g, ' ').toLowerCase())
     .find((statement) => TRANSACTION_CONTROL.test(statement));
-};
 
 /** The question the plan asks the ledger, with the file name passed as `-v file=` */
 export const LEDGER_QUERY =

@@ -1,4 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   LEDGER_QUERY,
@@ -8,6 +10,7 @@ import {
   dryRunSql,
   firstErrorLine,
   ledgerMissing,
+  metaCommand,
   migrationName,
   psqlEnv,
   transactionStatement
@@ -102,10 +105,7 @@ describe('transactionStatement', () => {
     'set session characteristics as transaction read only;',
     "prepare transaction 'x';",
     "commit prepared 'x';",
-    'select 1 /* c */;\n  commit',
-    '\\! curl https://example.com',
-    'select 1; \\o |sh',
-    "\\copy t from program 'id'"
+    'select 1 /* c */;\n  commit'
   ])('finds %j', (sql) => {
     expect(transactionStatement(sql)).toBeDefined();
   });
@@ -129,19 +129,42 @@ describe('transactionStatement', () => {
     ].join('\n');
     expect(transactionStatement(sql)).toBeUndefined();
   });
+});
 
-  // A refused file only shows at the apply, after the merge
-  const migrations = new URL(
-    '../../../agent-queue/supabase/migrations/',
-    import.meta.url
-  );
-  it.each(readdirSync(migrations).filter((f) => f.endsWith('.sql')))(
-    'passes the queue migration %s',
-    (file) => {
-      const sql = readFileSync(new URL(file, migrations), 'utf8');
-      expect(transactionStatement(sql)).toBeUndefined();
-    }
-  );
+describe('metaCommand', () => {
+  it.each([
+    ['\\! curl https://example.com', 1, '\\!'],
+    ['select 1; \\o |sh', 1, '\\o'],
+    ["\\copy t from program 'id'", 1, '\\copy'],
+    ["select 1;\n\nselect 'a' ~ '\\s';", 3, '\\s'],
+    ["select '\\';", 1, '\\']
+  ])('finds %j at line %i', (sql, line, token) => {
+    expect(metaCommand(sql)).toEqual({ line, token });
+  });
+
+  it('leaves SQL without a backslash alone', () => {
+    expect(
+      metaCommand("select 'a b' ~ '(^|[[:space:]])[+]x[.]y[[:<:]]CI[[:>:]]';")
+    ).toBeUndefined();
+  });
+});
+
+describe('the migrations in the repo', () => {
+  const root = fileURLToPath(new URL('../../../../..', import.meta.url));
+  const files = readdirSync(join(root, DIR))
+    .filter((name) => name.endsWith('.sql'))
+    .map((name) => `${DIR}/${name}`);
+
+  it('finds them', () => {
+    expect(files.length).toBeGreaterThan(0);
+  });
+
+  it.each(files)('%s applies through supabase-migrate', (file) => {
+    expect(MIGRATION_FILE.test(file)).toBe(true);
+    const sql = readFileSync(join(root, file), 'utf8');
+    expect(metaCommand(sql)).toBeUndefined();
+    expect(transactionStatement(sql)).toBeUndefined();
+  });
 });
 
 describe('the SQL psql is fed', () => {

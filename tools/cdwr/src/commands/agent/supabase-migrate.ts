@@ -17,6 +17,7 @@ import {
   dryRunSql,
   firstErrorLine,
   ledgerMissing,
+  metaCommand,
   migrationName,
   psqlEnv,
   transactionStatement
@@ -79,10 +80,16 @@ function readMigration(root: string, file: string): string {
     throw new CliError(`${file} is a symlink`);
   }
   const sql = readFileSync(path, 'utf8');
+  const meta = metaCommand(sql);
+  if (meta) {
+    throw new CliError(
+      `${file} has a backslash at line ${meta.line} ('${meta.token}'); psql reads one outside a quote as a meta-command, so one is refused anywhere: rewrite it without one (POSIX classes such as [[:space:]])`
+    );
+  }
   const statement = transactionStatement(sql);
   if (statement) {
     throw new CliError(
-      `${file} has its own '${statement}' line; the wrapper owns the transaction and allows no psql meta-command, so remove it`
+      `${file} has its own '${statement}' line; the wrapper owns the transaction, so remove it`
     );
   }
   return sql;
@@ -90,7 +97,7 @@ function readMigration(root: string, file: string): string {
 
 export default defineCommand({
   summary: 'Apply a queue migration to the agent-queue database, once',
-  description: `Runs one file of tools/cdwr/agent-queue/supabase/migrations with psql against ${DB_URL_ENV} (a postgres:// url) and records it in public.applied_migrations. The plan asks that ledger first and, for a migration it does not list, runs the file in a transaction that is rolled back. The apply runs the file and the ledger row in one committed transaction. The url reaches psql through libpq's PG* environment variables, never its arguments. A file with its own begin, commit or rollback is refused.`,
+  description: `Runs one file of tools/cdwr/agent-queue/supabase/migrations with psql against ${DB_URL_ENV} (a postgres:// url) and records it in public.applied_migrations. The plan asks that ledger first and, for a migration it does not list, runs the file in a transaction that is rolled back. The apply runs the file and the ledger row in one committed transaction. The url reaches psql through libpq's PG* environment variables, never its arguments. A file with its own begin, commit or rollback is refused, and so is one with a backslash anywhere, since psql reads it as a meta-command.`,
   danger: 'mutate',
   confirm: 'always',
   needs: ['psql'],

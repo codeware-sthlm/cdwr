@@ -162,6 +162,14 @@ describe('agent supabase-migrate', () => {
     expect(JSON.stringify(ui.printed)).toContain('transaction');
   });
 
+  it('refuses a backslash with its line before any call', async () => {
+    writeFileSync(join(root, FILE), `${SQL}select 'a' ~ '\\s';\n`);
+    expect(await migrate([FILE, '--dry-run'])).toBe(EXIT.failed);
+    expect(run).not.toHaveBeenCalled();
+    expect(JSON.stringify(ui.printed)).toMatch(/has a backslash at line \d+/);
+    expect(JSON.stringify(ui.printed)).not.toContain('its own');
+  });
+
   it('refuses a path outside the migrations folder', async () => {
     expect(await migrate(['apps/cms/package.json', '--dry-run'])).not.toBe(
       EXIT.ok
