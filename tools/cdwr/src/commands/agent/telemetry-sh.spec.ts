@@ -1162,6 +1162,8 @@ describe('telemetry.sh', () => {
       const at = (
         JSON.parse(patches()[claim]?.body ?? '{}') as { forwarded_at: string }
       ).forwarded_at;
+      // Microseconds, so a relay mark in whole seconds never matches the reset
+      expect(at).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
       return `/rest/v1/notices?id=eq.${patches()[claim]?.url?.match(/id=eq\.([^&]+)/)?.[1]}&state=eq.forwarded&forwarded_at=eq.${at}`;
     };
 
@@ -1185,7 +1187,7 @@ describe('telemetry.sh', () => {
       );
       expect(JSON.parse(patches()[0]?.body ?? '{}')).toMatchObject({
         state: 'forwarded',
-        forwarded_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]+Z$/)
+        forwarded_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]+\.\d{6}Z$/)
       });
       expect(slackPosts()).toEqual([expect.stringContaining('deploy failed')]);
     });
