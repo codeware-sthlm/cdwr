@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createState } from '../state';
 import type { DeskState } from '../state';
+import { reviewRecord } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
 import { FlowBody } from './flow-tab';
@@ -155,5 +156,117 @@ describe('FlowBody', () => {
     mount(s);
     expect(document.querySelector('[data-dismiss]')).toBeNull();
     expect(screen.getByText('Nothing holds tickets up')).toBeTruthy();
+  });
+
+  describe('review findings about the flow', () => {
+    const flowFinding = {
+      id: 'slow-reviews:flow:0a1b2c3d',
+      ticket: 'flow',
+      kind: 'slow reviews',
+      key: 'PRs wait a day for review',
+      severity: 'blocks' as const,
+      evidence: ['COD-1 waited 26 h', 'COD-2 waited 30 h'],
+      fix: 'Review before the morning run'
+    };
+    const reviewed = (token = false): DeskState => {
+      const s = desk(token);
+      s.data.reviews = reviewRecord({ findings: [flowFinding] });
+      return s;
+    };
+    const quiet = (): DeskState => {
+      const s = createState();
+      s.data.dismissals = [];
+      s.data.flow = {
+        segments: [seg('COD-1', 'done', 20, null)],
+        waits: [],
+        sessions: []
+      };
+      return s;
+    };
+
+    it('lists one after the rule findings, without an action button', () => {
+      const { container } = mount(reviewed(true));
+      const rows = [...container.querySelectorAll('[data-finding]')];
+      expect(rows.map((r) => r.getAttribute('data-finding'))).toEqual([
+        expect.stringMatching(/^flow-plans:flow:/),
+        flowFinding.id
+      ]);
+      const row = rows[1];
+      expect(row.textContent).toContain('PRs wait a day for review');
+      expect(row.textContent).toContain('AI · slow reviews');
+      expect(row.textContent).toContain('Review before the morning run');
+      expect(row.textContent).toContain('COD-2 waited 30 h');
+      expect(row.querySelectorAll('button').length).toBe(1);
+      expect(row.querySelector('[data-dismiss]')).not.toBeNull();
+    });
+
+    it('dismisses with its id', () => {
+      const { onDismiss } = mount(reviewed(true));
+      const button = document.querySelector(
+        `[data-dismiss="${flowFinding.id}"]`
+      );
+      if (!button) throw new Error('no dismiss button');
+      fireEvent.click(button);
+      expect(onDismiss).toHaveBeenCalledWith(flowFinding.id, '');
+    });
+
+    it('is gone once dismissed', () => {
+      const s = reviewed(true);
+      s.data.dismissals = [
+        { finding_id: flowFinding.id, at: ago(0), actor: 'desk', note: null }
+      ];
+      mount(s);
+      expect(
+        document.querySelector(`[data-finding="${flowFinding.id}"]`)
+      ).toBeNull();
+    });
+
+    it('keeps the empty state for when neither kind is open', () => {
+      const s = quiet();
+      mount(s);
+      expect(screen.getByText('Nothing holds tickets up')).toBeTruthy();
+      cleanup();
+      s.data.reviews = reviewRecord({ findings: [flowFinding] });
+      mount(s);
+      expect(screen.queryByText('Nothing holds tickets up')).toBeNull();
+      expect(
+        document.querySelector(`[data-finding="${flowFinding.id}"]`)
+      ).not.toBeNull();
+    });
+
+    it('leaves the widgets green', () => {
+      const s = quiet();
+      s.data.reviews = reviewRecord({ findings: [flowFinding] });
+      const { container } = mount(s);
+      const tones = [...container.querySelectorAll('[data-flow-widget]')].map(
+        (w) => w.getAttribute('data-tone')
+      );
+      expect(tones.every((t) => t === 'ok')).toBe(true);
+    });
+
+    it('shows above the empty state when the views hold nothing', () => {
+      const s = createState();
+      s.data.dismissals = [];
+      s.data.flow = { segments: [], waits: [], sessions: [] };
+      s.data.reviews = reviewRecord({ findings: [flowFinding] });
+      mount(s);
+      expect(
+        document.querySelector(`[data-finding="${flowFinding.id}"]`)
+      ).not.toBeNull();
+      expect(screen.getByText('No flow data yet')).toBeTruthy();
+      expect(document.querySelector('[data-flow-widget]')).toBeNull();
+    });
+
+    it('shows above the error state when the read failed', () => {
+      const s = createState();
+      s.data.dismissals = [];
+      s.errors.set('flow', { code: 'x', message: 'x' });
+      s.data.reviews = reviewRecord({ findings: [flowFinding] });
+      mount(s);
+      expect(
+        document.querySelector(`[data-finding="${flowFinding.id}"]`)
+      ).not.toBeNull();
+      expect(screen.getByText(/couldn't load/)).toBeTruthy();
+    });
   });
 });
