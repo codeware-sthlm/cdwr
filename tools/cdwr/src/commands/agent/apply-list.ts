@@ -8,6 +8,7 @@ import { run } from '../../services/shell';
 import { releaseGroupApps } from '../fly/deploy.logic';
 
 import {
+  mergeClaimProblem,
   missingSiteApplies,
   parseApplyList,
   validateItem
@@ -16,9 +17,9 @@ import {
 const FUNCTIONS = 'tools/cdwr/agent-queue/supabase/functions';
 
 export default defineCommand({
-  summary: 'Check the apply list in a PR-ready comment',
+  summary: 'Check the apply list and the Merge line of a PR-ready comment',
   description:
-    "Reads a comment body file, parses its apply list and checks every open item against the closed vocabulary. Exits 1 naming the first item that is invalid; a body with no apply list is ok with no items. When the branch changes what one of our own sites produces (its pinned output in the seed lib), the hand-off checklist must also hold that site's production apply, dry run first.",
+    "Reads a comment body file. Exits 1 when its Merge line says it merges on its own while the Before the merge block has an open step. Parses the apply list and checks every open item against the closed vocabulary, exiting 1 naming the first item that is invalid; a body with no apply list is ok with no items. When the branch changes what one of our own sites produces (its pinned output in the seed lib), the hand-off checklist must also hold that site's production apply, dry run first.",
   danger: 'read',
   history: false,
   inputs: {
@@ -38,6 +39,8 @@ export default defineCommand({
         throw new CliError(`failed: ${body}: ${(error as Error).message}`);
       }
     })();
+    const claim = mergeClaimProblem(text);
+    if (claim) throw new CliError(claim);
     const items = parseApplyList(text);
     const apps = releaseGroupApps(
       JSON.parse(readFileSync(join(ctx.root, 'nx.json'), 'utf8'))

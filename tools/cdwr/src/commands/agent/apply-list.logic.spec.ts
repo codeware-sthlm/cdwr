@@ -9,9 +9,11 @@ import {
   MIGRATION,
   OWN_SITES,
   SITE_OUTPUT_DIR,
+  mergeClaimProblem,
   missingSiteApplies,
   outcomeLine,
   parseApplyList,
+  parseBeforeMerge,
   parseHandOffs,
   validateItem
 } from './apply-list.logic';
@@ -447,5 +449,62 @@ describe('parseHandOffs', () => {
       )
     ).toEqual(['a', 'b']);
     expect(parseHandOffs('Apply list:\n- [ ] restart cdwr-cms')).toEqual([]);
+  });
+});
+
+describe('parseBeforeMerge', () => {
+  it('lists the open steps, not ticked or struck ones', () => {
+    expect(
+      parseBeforeMerge(
+        '**Before the merge, Håkan:**\n\n- [ ] set it\n- [x] done\n- [ ] ~~gone~~ dropped: no\n- [ ] run it\nNotes\n- [ ] not mine'
+      )
+    ).toEqual(['set it', 'run it']);
+  });
+
+  it.each([
+    'Before the merge, Håkan:',
+    'Before the merge, Hakan:',
+    'Before the merge:',
+    '**Before the merge, Håkan:**',
+    '** Before the merge, Håkan: **'
+  ])('reads the heading %s', (heading) => {
+    expect(parseBeforeMerge(`${heading}\n- [ ] one`)).toEqual(['one']);
+  });
+
+  it('does not read a line that does not end with a colon', () => {
+    expect(parseBeforeMerge('Before the merge, Håkan\n- [ ] one')).toEqual([]);
+  });
+
+  it('is empty without the block', () => {
+    expect(parseBeforeMerge('Hand-off checklist:\n- [ ] a')).toEqual([]);
+  });
+});
+
+describe('mergeClaimProblem', () => {
+  const block = 'Before the merge, Håkan:\n- [ ] one\n- [ ] two';
+
+  it('refuses a self-merge claim beside open steps', () => {
+    expect(mergeClaimProblem(`**Merge:** merging on its own\n\n${block}`)).toBe(
+      'Merge line says it merges on its own, but 2 hand-offs wait before the merge: write "Merge: held: 2 hand-offs before the merge"'
+    );
+    expect(
+      mergeClaimProblem(
+        '- Merge: Merging on its own\n\nBefore the merge, Håkan:\n- [ ] one'
+      )
+    ).toContain('1 hand-off waits before the merge');
+  });
+
+  it.each([
+    [
+      'a held Merge line',
+      `Merge: held: 2 hand-offs before the merge\n\n${block}`
+    ],
+    [
+      'no open step',
+      'Merge: merging on its own\n\nBefore the merge, Håkan:\n- [x] one'
+    ],
+    ['no block', 'Merge: merging on its own']
+  ])('accepts %s', (_name, body) => {
+    expect(mergeClaimProblem(body)).toBeNull();
   });
 });

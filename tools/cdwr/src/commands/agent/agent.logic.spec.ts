@@ -1165,7 +1165,7 @@ const FILLED_VIEW: QueueView = {
       { ticket: 'COD-5', kind: 'question' }
     ],
     after: [
-      { ticket: 'COD-3', kind: 'pr', pr: 7 },
+      { ticket: 'COD-3', kind: 'pr', pr: 7, before: [] },
       { ticket: 'COD-2', kind: 'handoffs', items: ['a', 'b'] }
     ],
     label: [
@@ -1538,6 +1538,19 @@ describe('formatTable', () => {
     expect(formatTable(FILLED_VIEW)).toBe(
       'before: COD-4 plan, COD-5 question · after: COD-3 PR #7, COD-2 hand-offs (2) · label: COD-8 (COD-100), COD-9 (COD-100)'
     );
+  });
+
+  it('counts the steps due before the merge on a PR', () => {
+    expect(
+      formatTable({
+        ...EMPTY_VIEW,
+        table: {
+          before: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7, before: ['a', 'b'] }],
+          label: []
+        }
+      })
+    ).toBe('after: COD-3 PR #7 (2 before merge)');
   });
 
   it('lists only the sub-issues to label', () => {

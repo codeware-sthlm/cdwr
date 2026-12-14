@@ -188,30 +188,37 @@ export type ApplyContext = {
   addedFiles: string[];
 };
 
-const isHeader =
-  (name: string) =>
-  (line: string): boolean =>
-    line
-      .trim()
-      .replace(/^\*\*/, '')
-      .replace(/\*\*$/, '')
-      .trim()
-      .toLowerCase() === name;
+/** A line trimmed, without its `**` ends and lowercased: how a block heading reads */
+const headingText = (line: string): string =>
+  line.trim().replace(/^\*\*/, '').replace(/\*\*$/, '').trim().toLowerCase();
 
-/** The item matches of the list under a header line, such as `apply list:`; none without one */
-function listItems(body: string, header: string): RegExpMatchArray[] {
+/** The heading of the before-merge block: starts with `before the merge` and ends with `:` */
+const isBeforeMergeHeading = (line: string): boolean => {
+  const text = headingText(line);
+  return text.startsWith('before the merge') && text.endsWith(':');
+};
+
+/** The item matches under the first line `isHeading` accepts: blank lines are skipped, any other line ends the block; none without a heading */
+function blockLines(
+  body: string,
+  isHeading: (line: string) => boolean
+): RegExpExecArray[] {
   const lines = body.split(/\r?\n/);
-  const at = lines.findIndex(isHeader(header));
-  if (at === -1) return [];
-  const items: RegExpMatchArray[] = [];
-  for (const line of lines.slice(at + 1)) {
+  const header = lines.findIndex(isHeading);
+  if (header === -1) return [];
+  const found: RegExpExecArray[] = [];
+  for (const line of lines.slice(header + 1)) {
     if (line.trim() === '') continue;
     const match = ITEM.exec(line);
     if (!match) break;
-    items.push(match);
+    found.push(match);
   }
-  return items;
+  return found;
 }
+
+/** The item matches of the list under a header line, such as `apply list:`; none without one */
+const listItems = (body: string, header: string): RegExpExecArray[] =>
+  blockLines(body, (line) => headingText(line) === header);
 
 function parseItem(match: RegExpMatchArray): ApplyItem {
   const checked = match[1] !== ' ';
@@ -412,3 +419,30 @@ export const outcomeLine = (
   outcome: string,
   ticked: boolean
 ): string => `- [${ticked ? 'x' : ' '}] ${spec}${SEPARATOR}${outcome}`;
+
+/** The open steps of the before-merge block: unticked and not struck through */
+export const parseBeforeMerge = (body: string): string[] =>
+  blockLines(body, isBeforeMergeHeading).flatMap((match) => {
+    const text = (match[2] ?? '').trim();
+    return match[1] === ' ' && !isStruck(text) ? [text] : [];
+  });
+
+/** Whether a body line says the PR merges on its own, as the guard reads the Merge line */
+const claimsSelfMerge = (body: string): boolean =>
+  body.split(/\r?\n/).some((line) =>
+    line
+      .trim()
+      .replace(/^[-*]\s+/, '')
+      .replaceAll('**', '')
+      .trim()
+      .toLowerCase()
+      .startsWith('merge: merging on its own')
+  );
+
+/** Why the Merge line contradicts the steps due before the merge, or null */
+export function mergeClaimProblem(body: string): string | null {
+  const open = parseBeforeMerge(body).length;
+  if (open === 0 || !claimsSelfMerge(body)) return null;
+  const waiting = `${open} hand-off${open === 1 ? '' : 's'}`;
+  return `Merge line says it merges on its own, but ${waiting} wait${open === 1 ? 's' : ''} before the merge: write "Merge: held: ${waiting} before the merge"`;
+}
