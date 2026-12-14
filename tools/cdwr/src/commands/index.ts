@@ -276,6 +276,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./media/generate-images').then((m) => m.default)
   },
   {
+    path: ['media', 'generate-documents'],
+    summary: 'Render showcase documents to PDF',
+    danger: 'mutate',
+    load: () => import('./media/generate-documents').then((m) => m.default)
+  },
+  {
     path: ['storybook', 'snapshot'],
     summary: 'Render Storybook stories to PNG for review',
     danger: 'read',
