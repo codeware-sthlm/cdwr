@@ -85,7 +85,7 @@ export function ToursBlock({ title, description, tours }: Props) {
                 // rounds every corner at the same specificity, hence `!`
                 <ListingThumbnail
                   media={heroImage}
-                  displayWidth={400}
+                  displayWidths={{ narrow: 640, sm: 400 }}
                   className="[&_img]:rounded-b-none!"
                 />
               )}

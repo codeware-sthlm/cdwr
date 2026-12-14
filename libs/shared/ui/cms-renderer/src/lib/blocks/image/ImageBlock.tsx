@@ -8,7 +8,7 @@ import React from 'react';
 import { usePayload } from '../../providers/PayloadProvider';
 import { RichText } from '../RichText';
 
-import { pickSizeForWidth, resolveImageSources } from './image-sources';
+import { pickSizesForSlots, resolveImageSources } from './image-sources';
 
 type Props = {
   /**
@@ -22,10 +22,13 @@ type Props = {
   /** Render nothing when the image fails to load, for a decorative image */
   hideOnError?: boolean;
   /**
-   * CSS pixel width of a fixed-width slot. Loads the smallest size that covers
-   * it instead of one picked by the viewport width.
+   * CSS pixel widths of a fixed slot below the `sm` breakpoint (`narrow`) and
+   * from it up (`sm`). Loads the smallest size that covers each instead of one
+   * picked by the viewport width.
    */
-  displayWidth?: number;
+  displayWidths?: { narrow: number; sm: number };
+  /** Called when the image fails to load */
+  onError?: () => void;
 };
 
 /**
@@ -40,7 +43,8 @@ export const ImageBlock: React.FC<Props> = ({
   media,
   loading,
   hideOnError,
-  displayWidth
+  displayWidths,
+  onError
 }) => {
   const { payloadUrl } = usePayload();
 
@@ -64,8 +68,8 @@ export const ImageBlock: React.FC<Props> = ({
       <div className="[&_img]:rounded-xl">
         <Image
           sizes={
-            displayWidth
-              ? pickSizeForWidth(responsiveSizes, displayWidth)
+            displayWidths
+              ? pickSizesForSlots(responsiveSizes, displayWidths)
               : responsiveSizes
           }
           src={src}
@@ -74,6 +78,7 @@ export const ImageBlock: React.FC<Props> = ({
           width={media.width ?? undefined}
           loading={loading}
           hideOnError={hideOnError}
+          onError={onError}
         />
       </div>
       {!hideCaption && caption && (
