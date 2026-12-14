@@ -95,6 +95,7 @@ import { userOnlyAccess } from './security/user-only-access';
 import { userOrApiKeyAccess } from './security/user-or-api-key-access';
 import { adoptPlatformDomains } from './utils/adopt-platform-domains';
 import { adoptTenantDomains } from './utils/adopt-tenant-domains';
+import { followAdoptedDomains } from './utils/adopted-domains';
 import { bootSeed } from './utils/boot-seed';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
@@ -126,6 +127,7 @@ const serves =
     env.NX_RUN_TARGET === 'dev' ||
     env.NX_RUN_TARGET === 'serve');
 
+// Every copy of this config follows what domain adoption recorded
 export default buildConfig({
   serverURL: env.APP_MODE.serverURL,
   admin: {
@@ -671,4 +673,4 @@ export default buildConfig({
       }
     ]
   }
-});
+}).then(followAdoptedDomains);
