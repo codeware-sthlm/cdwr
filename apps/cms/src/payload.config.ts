@@ -99,7 +99,10 @@ import { adoptTenantDomains } from './utils/adopt-tenant-domains';
 import { followAdoptedDomains } from './utils/adopted-domains';
 import { bootSeed } from './utils/boot-seed';
 import { collectHeadlessPreviewOrigins } from './utils/headless-preview-origins';
-import { headlessPreviewUrl } from './utils/headless-preview-url';
+import {
+  HEADLESS_LIVE_PREVIEW,
+  headlessPreviewUrl
+} from './utils/headless-preview-url';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
 import { installPoolHolders } from './utils/pool-holders';
@@ -206,12 +209,14 @@ export default buildConfig({
       url: ({ data, collectionConfig, locale, req }) => {
         // The host previews only a tenant served by headless, on its origin
         if (env.APP_MODE.type === 'host') {
-          return headlessPreviewUrl({
-            collection: collectionConfig?.slug,
-            data,
-            locale: locale.code,
-            req
-          });
+          return HEADLESS_LIVE_PREVIEW
+            ? headlessPreviewUrl({
+                collection: collectionConfig?.slug,
+                data,
+                locale: locale.code,
+                req
+              })
+            : null;
         }
         // Pages live at the root, other collections below their own slug
         const prefix =
