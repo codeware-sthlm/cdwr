@@ -121,6 +121,20 @@ describe('cspForRequest', () => {
     );
   });
 
+  it.each([
+    [
+      '/admin/collections/pages/42',
+      ["'self'", 'https://moon.se', 'https://sun.se']
+    ],
+    ['/', ["'self'", 'https://challenges.cloudflare.com']]
+  ])('%s frames the headless origins: %j', (pathname, sources) => {
+    const { requestPolicy } = cspForRequest(pathname, {
+      HEADLESS_PREVIEW_ORIGINS: 'https://moon.se https://sun.se/path nonsense'
+    });
+
+    expect(sourcesOf(requestPolicy, 'frame-src')).toEqual(sources);
+  });
+
   it('lets only itself frame a site without Umami', () => {
     expect(
       sourcesOf(cspForRequest('/', {}).requestPolicy, 'frame-ancestors')
