@@ -18,7 +18,8 @@ export {
   describeShowcaseReset,
   resetShowcase,
   resetShowcaseAlone,
-  resetShowcases
+  resetShowcases,
+  showcasesResetSince
 } from './lib/reset-showcase';
 export type {
   ShowcaseResetOptions,

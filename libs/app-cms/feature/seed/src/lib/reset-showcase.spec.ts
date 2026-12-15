@@ -11,7 +11,8 @@ import {
   describeShowcaseReset,
   resetShowcase,
   resetShowcaseAlone,
-  resetShowcases
+  resetShowcases,
+  showcasesResetSince
 } from './reset-showcase';
 import { withShowcaseResetLock } from './seed-lock';
 
@@ -439,6 +440,91 @@ describe('resetShowcaseAlone', () => {
 
     expect(apply).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('showcasesResetSince', () => {
+  const since = new Date('2026-12-15T02:00:00.000Z');
+  const tonight = '2026-12-15T02:31:00.000Z';
+  const lastNight = '2026-12-14T02:31:00.000Z';
+
+  const tenants = (
+    docs: Array<{
+      showcaseResetAt?: string | null;
+      showcaseResetOutcome?: string | null;
+    }>
+  ) => {
+    const find = vi.fn(async (_args: Record<string, unknown>) => ({ docs }));
+    return { payload: { find } as unknown as Payload, find };
+  };
+
+  it('asks for the registry slugs flagged as showcases only', async () => {
+    const { payload, find } = tenants([]);
+
+    await showcasesResetSince(payload, since);
+
+    expect(find).toHaveBeenCalledWith({
+      collection: 'tenants',
+      where: {
+        and: [
+          { slug: { in: ['showcase-tours', 'showcase-blog'] } },
+          { showcase: { equals: true } }
+        ]
+      },
+      depth: 0,
+      pagination: false,
+      overrideAccess: true
+    });
+  });
+
+  it.each([
+    [
+      'every showcase reset well tonight',
+      [
+        { showcaseResetAt: tonight, showcaseResetOutcome: 'ok' },
+        { showcaseResetAt: tonight, showcaseResetOutcome: 'ok' }
+      ],
+      true
+    ],
+    [
+      'one was last reset before tonight',
+      [
+        { showcaseResetAt: tonight, showcaseResetOutcome: 'ok' },
+        { showcaseResetAt: lastNight, showcaseResetOutcome: 'ok' }
+      ],
+      false
+    ],
+    [
+      'one failed tonight',
+      [
+        { showcaseResetAt: tonight, showcaseResetOutcome: 'ok' },
+        { showcaseResetAt: tonight, showcaseResetOutcome: 'failed: boom' }
+      ],
+      false
+    ],
+    [
+      'reset exactly at the start',
+      [{ showcaseResetAt: since.toISOString(), showcaseResetOutcome: 'ok' }],
+      true
+    ],
+    ['no showcase tenant', [], false],
+    [
+      'none has a record',
+      [{ showcaseResetAt: null, showcaseResetOutcome: null }, {}],
+      false
+    ],
+    [
+      'one never reset beside one reset tonight',
+      [
+        { showcaseResetAt: tonight, showcaseResetOutcome: 'ok' },
+        { showcaseResetAt: null, showcaseResetOutcome: null }
+      ],
+      true
+    ]
+  ])('%s: %s', async (_label, docs, expected) => {
+    const { payload } = tenants(docs);
+
+    await expect(showcasesResetSince(payload, since)).resolves.toBe(expected);
   });
 });
 

@@ -220,6 +220,41 @@ export async function resetShowcases(
 }
 
 /**
+ * Whether the showcases have all been reset, and well, since `since`.
+ *
+ * Only a showcase tenant with an outcome counts: a tenant the reset never
+ * recorded (one with no page of its definition) can't hold a night back. It
+ * holds when at least one counts and each that counts was reset at or after
+ * `since` with outcome `ok`, so a failed reset is run again.
+ */
+export async function showcasesResetSince(
+  payload: Payload,
+  since: Date
+): Promise<boolean> {
+  const { docs } = await payload.find({
+    collection: 'tenants',
+    where: {
+      and: [
+        { slug: { in: SHOWCASES.map(({ slug }) => slug) } },
+        { showcase: { equals: true } }
+      ]
+    },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true
+  });
+  const recorded = docs.filter((tenant) => tenant.showcaseResetAt);
+  return (
+    recorded.length > 0 &&
+    recorded.every(
+      (tenant) =>
+        new Date(tenant.showcaseResetAt as string).getTime() >=
+          since.getTime() && tenant.showcaseResetOutcome === 'ok'
+    )
+  );
+}
+
+/**
  * One log line for a showcase: how it went, and what a visitor had left,
  * counted by collection (`removed 3 pages, 12 tour-signups a visitor left`).
  */
