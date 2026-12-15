@@ -608,7 +608,7 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
               },
               {
                 title: 'Our own sites run it too',
-                body: '`cdwr.io` runs on the `cms` build and `codeware.se` on the `headless` build, the same builds any other site on those blueprints starts, each with its own domain, content and theme.'
+                body: '`cdwr.io` runs on the `cms` build and `codeware.se` on the `headless` build. Any other site on those blueprints starts the same builds, with its own domain, content and theme.'
               }
             ]
           },
