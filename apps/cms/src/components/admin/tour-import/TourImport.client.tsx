@@ -182,7 +182,7 @@ export const TourImport: React.FC<Props> = ({ instruction }) => {
               <Textarea
                 aria-label={t('tourImport:dataLabel')}
                 placeholder={t('tourImport:dataPlaceholder')}
-                className="font-mono"
+                className="field-sizing-fixed font-mono"
                 rows={10}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
