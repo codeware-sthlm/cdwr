@@ -163,4 +163,11 @@ describe('withShowcaseSink', () => {
 
     expect(sent().envelope).toBeUndefined();
   });
+
+  it('drops a reply-to, which may be an address a visitor typed', async () => {
+    const adapter = await build(async () => true);
+    await adapter.sendEmail({ ...message, replyTo: 'visitor@example.com' });
+
+    expect(sent().replyTo).toBeUndefined();
+  });
 });
