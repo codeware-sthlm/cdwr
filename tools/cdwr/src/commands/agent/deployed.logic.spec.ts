@@ -6,6 +6,7 @@ import {
   decide,
   flyInputsOf,
   isDone,
+  laterHeads,
   mergedPrFor,
   runningShas,
   summarise
@@ -31,6 +32,7 @@ const run = (
   conclusion,
   url: `https://github.test/${workflow}/${conclusion ?? 'running'}`,
   createdAt: '2026-12-15T10:01:00Z',
+  headSha: MERGE,
   ...extra
 });
 
@@ -122,6 +124,72 @@ describe('decide', () => {
         )
       }),
       expected: [{ target: 'cdwr-cms', state: 'not affected' }]
+    },
+    {
+      name: 'a later green run on a commit without the merge does not recover a failed one',
+      input: input({
+        fly: [fly('cdwr-cms', OLDER)],
+        contains: { [OLDER]: false, [NEWER]: false },
+        runs: runs(
+          [run('fly-deployment.yml', 'failure')],
+          [
+            run('fly-deployment.yml', 'success', {
+              createdAt: '2026-12-15T11:00:00Z',
+              headSha: NEWER
+            })
+          ]
+        )
+      }),
+      expected: [{ target: 'cdwr-cms', state: 'failed' }]
+    },
+    {
+      name: 'a later green run whose commit was not compared does not recover a failed one',
+      input: input({
+        fly: [fly('cdwr-cms', OLDER)],
+        contains: { [OLDER]: false },
+        runs: runs(
+          [run('fly-deployment.yml', 'failure')],
+          [
+            run('fly-deployment.yml', 'success', {
+              createdAt: '2026-12-15T11:00:00Z',
+              headSha: NEWER
+            })
+          ]
+        )
+      }),
+      expected: [{ target: 'cdwr-cms', state: 'failed' }]
+    },
+    {
+      name: 'a later green run on a commit that contains the merge recovers a failed one',
+      input: input({
+        fly: [fly('cdwr-cms', OLDER)],
+        contains: { [OLDER]: false, [NEWER]: true },
+        runs: runs(
+          [run('fly-deployment.yml', 'failure')],
+          [
+            run('fly-deployment.yml', 'success', {
+              createdAt: '2026-12-15T11:00:00Z',
+              headSha: NEWER
+            })
+          ]
+        )
+      }),
+      expected: [{ target: 'cdwr-cms', state: 'not affected' }]
+    },
+    {
+      name: 'a cancelled own Fly run with nothing after it is deploying',
+      input: input({
+        fly: [fly('cdwr-cms', OLDER)],
+        contains: { [OLDER]: false },
+        runs: runs([run('fly-deployment.yml', 'cancelled')])
+      }),
+      expected: [
+        {
+          target: 'cdwr-cms',
+          state: 'deploying',
+          reason: /cancelled; waiting for the next one/
+        }
+      ]
     },
     {
       name: 'machines stored before the deploy finished are deploying',
@@ -431,6 +499,38 @@ describe('decide', () => {
       sha: OLDER.slice(0, 7),
       run: 'https://github.test/fly-deployment.yml/failure'
     });
+  });
+});
+
+describe('laterHeads', () => {
+  const at = (createdAt: string, extra: Partial<RunInfo> = {}) =>
+    run('fly-deployment.yml', 'success', { createdAt, ...extra });
+
+  it('names the unfinished, the newest and the newest green later run, never the merge or an own run', () => {
+    const own = at('2026-12-15T10:01:00Z', { headSha: OLDER });
+    const read = runs(
+      [own],
+      [
+        own,
+        at('2026-12-15T09:00:00Z', { headSha: 'd'.repeat(40) }),
+        at('2026-12-15T11:00:00Z', { headSha: NEWER }),
+        at('2026-12-15T12:00:00Z', {
+          headSha: 'e'.repeat(40),
+          status: 'in_progress',
+          conclusion: null
+        }),
+        at('2026-12-15T10:30:00Z', { headSha: MERGE.toUpperCase() }),
+        run('desk-image.yml', null, { headSha: 'f'.repeat(40) })
+      ]
+    );
+    expect(laterHeads(read, MERGE, MERGED_AT)).toEqual(['e'.repeat(40), NEWER]);
+  });
+
+  it('is empty when the runs were not read', () => {
+    expect(laterHeads(null, MERGE, MERGED_AT)).toEqual([]);
+    expect(laterHeads({ ok: false, reason: 'x' }, MERGE, MERGED_AT)).toEqual(
+      []
+    );
   });
 });
 

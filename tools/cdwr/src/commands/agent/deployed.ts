@@ -16,6 +16,7 @@ import {
   decide,
   flyInputsOf,
   isDone,
+  laterHeads,
   mergedPrFor,
   runningShas,
   summarise
@@ -65,12 +66,13 @@ const RunList = z.array(
     conclusion: z.string().nullable(),
     url: z.string(),
     createdAt: z.string(),
-    updatedAt: z.string().nullish()
+    updatedAt: z.string().nullish(),
+    headSha: z.string().nullish()
   })
 );
 
 const RUN_JQ =
-  '[.workflow_runs[] | {path, event, status, conclusion, url: .html_url, createdAt: .created_at, updatedAt: .updated_at}]';
+  '[.workflow_runs[] | {path, event, status, conclusion, url: .html_url, createdAt: .created_at, updatedAt: .updated_at, headSha: .head_sha}]';
 
 async function gh(root: string, args: string[]): Promise<string> {
   const { stdout } = await run('gh', args, { cwd: root });
@@ -160,7 +162,8 @@ const readRuns = async (
           conclusion: r.conclusion,
           url: r.url,
           createdAt: r.createdAt,
-          ...(r.updatedAt ? { updatedAt: r.updatedAt } : {})
+          ...(r.updatedAt ? { updatedAt: r.updatedAt } : {}),
+          ...(r.headSha ? { headSha: r.headSha } : {})
         }));
     const own = await list(
       `repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`
@@ -285,9 +288,19 @@ export default defineCommand({
           [running, await containsOf(root, merge.sha, running)] as const
       )
     );
-    const contains = Object.fromEntries(compared);
     const open = compared.some(([, held]) => held !== true);
     const runs = open ? await readRuns(root, merge.sha, merge.mergedAt) : null;
+    // A later run counts only when its commit contains the merge
+    const known = new Set(compared.map(([running]) => running));
+    const heads = await Promise.all(
+      laterHeads(runs, merge.sha, merge.mergedAt)
+        .filter((head) => !known.has(head))
+        .map(
+          async (head) =>
+            [head, await containsOf(root, merge.sha, head)] as const
+        )
+    );
+    const contains = Object.fromEntries([...compared, ...heads]);
 
     const targets = decide({
       mergeSha: merge.sha,
