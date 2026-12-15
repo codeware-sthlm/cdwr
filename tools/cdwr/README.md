@@ -84,6 +84,21 @@ next mail and the relay refuses an unauthenticated domain, so run `--dry-run`, d
 then apply; the apply prints them again. Platform mail (signup, verify, password reset, idle
 workspaces, statistics accounts) always keeps the app's sender.
 
+We host no mailboxes, but we run the customer's DNS. `--mailbox google|microsoft|zoho|fastmail|improvmx|none`
+names where the domain's mailboxes are, and the plan prints the domain's whole mail record set
+instead of Brevo's DNS lines: the provider's MX and fixed DKIM or autodiscover records, one SPF
+record holding the provider's include and `include:spf.brevo.com` for an own sender, and one
+DMARC record at `p=none`. A value that differs per customer (a verification code, a DKIM key,
+Microsoft's MX host) is never printed as a record; a note says where in the provider's admin it
+is. Zoho is its EU data centre. `none` with an own sender prints Brevo's SPF and DMARC alone. With
+`--sender default` the mailbox needs `--domain`. The records are a printout only: nothing writes
+DNS, and a sender that is already the one wanted still prints them and skips the write.
+`--dry-run --json` holds them under `records`.
+
+```sh
+pnpm cdwr tenant mail --env production --tenant moon --sender own --address info@moon.se --name Moon --mailbox google --dry-run
+```
+
 ## Retiring a workspace
 
 The admin refuses to delete a deployed workspace, and its deployment name can't be changed once
