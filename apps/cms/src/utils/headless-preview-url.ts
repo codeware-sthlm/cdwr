@@ -9,11 +9,10 @@ import type { PayloadRequest } from 'payload';
 /**
  * Whether the host admin opens a headless tenant's live preview at all.
  *
- * Off until headless reads the token, loads the draft from `/api/preview-doc`
- * and lets the host admin frame it (COD-842): until then the frame would be
- * refused, or show the published page as if it were the draft.
+ * Headless reads the preview token, loads the draft from `/api/preview-doc`
+ * and lets the host admin frame it. Set to `false` to turn it off again.
  */
-export const HEADLESS_LIVE_PREVIEW = false;
+export const HEADLESS_LIVE_PREVIEW = true;
 
 /** Collections live preview opens, with the path prefix each renders under. */
 const prefixes: Record<string, string> = {
