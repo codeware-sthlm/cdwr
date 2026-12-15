@@ -58,7 +58,7 @@ An env variable reaches a tenant app only on its deploy, so a platform-wide chan
 | Platform-wide, not secret | platform settings (`platform-settings`, one row, admin only)                       | `emailName`, `showcaseMailSink`; planned: the sender address, the human-check rate limit    |
 | Per site, not secret      | the workspace (Tenants), admin only unless it is clearly the editor's              | `mailSender`; planned: restricted fonts                                                     |
 
-A value in Payload is read when it is used, with a short in-process cache where it is read on every send or request, so a change applies without a deploy or a restart. The read runs outside the request's transaction, and a failed read is logged and falls back to a safe default: it never throws on a send or a request. A move from env adds the field, a migration that seeds it from the host's env value, the new read, and drops the variable from the env schema. The keys left in Infisical are then a hand-off to delete.
+A value in Payload is read when it is used, with a short in-process cache where it is read on every send or request, so a change applies without a deploy or a restart. The read runs outside the request's transaction, and a failed read is logged and falls back to a safe default: it never throws on a send or a request. A move from env adds the field with today's default, the new read, and drops the variable from the env schema. A migration only sees what the release machine's env holds, never a tenant folder, so a value set in Infisical is carried over by hand, and the keys left there are a hand-off to delete.
 
 ## CI/CD
 
