@@ -3,6 +3,8 @@ import {
   createSiteContentLoader,
   createTenantConfigLoader
 } from '@codeware/app-headless/data-access';
+import { previewFrom } from '@codeware/app-headless/util/routing';
+import { getGlobalStartContext } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
 
 import pkg from '../../package.json';
@@ -24,6 +26,7 @@ export function serverContext(): ServerContext {
     requestOrigin: {
       host: getRequestHeader('host') ?? null,
       proto: getRequestHeader('x-forwarded-proto') ?? null
-    }
+    },
+    preview: previewFrom(getGlobalStartContext())
   };
 }

@@ -41,21 +41,35 @@ describe('parseLoadDocInput', () => {
   it('keeps a plain input', () => {
     expect(parseLoadDocInput({ splat: 'about', locale: 'sv' })).toEqual({
       splat: 'about',
-      locale: 'sv'
+      locale: 'sv',
+      preview: false
     });
+  });
+
+  it('keeps preview only when it is exactly true', () => {
+    expect(parseLoadDocInput({ preview: true }).preview).toBe(true);
+    expect(parseLoadDocInput({ preview: 'true' }).preview).toBe(false);
+    expect(parseLoadDocInput({ preview: 1 }).preview).toBe(false);
   });
 
   it.each([null, undefined, 'x', 1, {}, { splat: 1, locale: 2 }])(
     'turns %j into an empty lookup',
     (input) => {
-      expect(parseLoadDocInput(input)).toEqual({ splat: '', locale: 'en' });
+      expect(parseLoadDocInput(input)).toEqual({
+        splat: '',
+        locale: 'en',
+        preview: false
+      });
     }
   );
 
   it('drops an over-long path', () => {
     expect(
-      parseLoadDocInput({ splat: 'a'.repeat(maxPathLength + 1), locale: 'en' })
-        .splat
+      parseLoadDocInput({
+        splat: 'a'.repeat(maxPathLength + 1),
+        locale: 'en',
+        preview: false
+      }).splat
     ).toBe('');
   });
 });

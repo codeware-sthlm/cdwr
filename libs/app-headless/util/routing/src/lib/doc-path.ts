@@ -41,16 +41,24 @@ export function resolveDocPath(splat: string | undefined): DocLookup | null {
   return { collection: undefined, slug: segments.join('/') };
 }
 
-/** The path to look up and the locale the site runs in */
-export type LoadDocInput = { splat: string; locale: string };
+/**
+ * The path to look up and the locale the site runs in. `preview` says the
+ * page was opened with a preview token; the server still checks the grant.
+ */
+export type LoadDocInput = {
+  splat: string;
+  locale: string;
+  preview: boolean;
+};
 
 /** Anything that is not a plain short string is a miss, never a 500 */
 export function parseLoadDocInput(input: unknown): LoadDocInput {
-  const { splat, locale } = (input ?? {}) as Partial<LoadDocInput>;
+  const { splat, locale, preview } = (input ?? {}) as Partial<LoadDocInput>;
 
   return {
     splat:
       typeof splat === 'string' && splat.length <= maxPathLength ? splat : '',
-    locale: typeof locale === 'string' ? locale : 'en'
+    locale: typeof locale === 'string' ? locale : 'en',
+    preview: preview === true
   };
 }

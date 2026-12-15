@@ -12,7 +12,8 @@ import { serverContext } from './context';
  * Load the page, post or tour a path points at from the cms headless API.
  *
  * Runs on the server only. The tenant api key only reads published, public
- * content, so a members-only document is a miss here.
+ * content, so a members-only document is a miss here. A draft comes only
+ * through a verified preview.
  */
 export const loadDoc = createServerFn({ method: 'GET' })
   .validator(parseLoadDocInput)

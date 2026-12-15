@@ -16,6 +16,7 @@ export function testContext(
       siteSettings: null
     }),
     requestOrigin: { host: null, proto: null },
+    preview: null,
     ...overrides
   };
 }
