@@ -47,6 +47,19 @@ A pushed value changes on the app's next deploy or on `cdwr tenant secrets-sync`
 
 `SMTP_FROM_ADDRESS` and `SMTP_FROM_NAME` are only an app's default sender. A workspace that sends as its own business has its sender on the workspace in Payload (`mailSender` on Tenants, admin only), not in an Infisical folder: its form and tour signup mail go out from it in every cms app, the host included, which is what sends a headless site's form mail. `cdwr tenant mail` sets it, and a change needs no redeploy.
 
+## Where config lives
+
+An env variable reaches a tenant app only on its deploy, so a platform-wide change in env means touching every tenant's folder and redeploying every app. Config therefore lives by kind:
+
+| Kind                      | Where                                                                              | Examples                                                                                    |
+| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Secret                    | env, from Infisical; Payload never stores it                                       | `DATABASE_URL`, `PAYLOAD_SECRET_KEY`, `SMTP_PASSWORD`, `TURNSTILE_SECRET_KEY`, `SENTRY_DSN` |
+| Boot or infrastructure    | env: read before Payload is up, built into its config, or paired with a credential | `TENANT_ID`, `DATABASE_SCHEMA`, `S3_*`, `SMTP_HOST`, `CORS_URLS`, `LOG_LEVEL`, `UMAMI_URL`  |
+| Platform-wide, not secret | platform settings (`platform-settings`, one row, admin only)                       | `emailName`, `showcaseMailSink`; planned: the sender address, the human-check rate limit    |
+| Per site, not secret      | the workspace (Tenants), admin only unless it is clearly the editor's              | `mailSender`; planned: restricted fonts                                                     |
+
+A value in Payload is read when it is used, with a short in-process cache where it is read on every send or request, so a change applies without a deploy or a restart. The read runs outside the request's transaction, and a failed read is logged and falls back to a safe default: it never throws on a send or a request. A move from env adds the field, a migration that seeds it from the host's env value, the new read, and drops the variable from the env schema. The keys left in Infisical are then a hand-off to delete.
+
 ## CI/CD
 
 GitHub Actions (`.github/workflows/ci.yml`) runs lint/test/build on PRs using Nx affected detection and Nx Cloud caching. Deployment selection is separate and **not** affected-based: the deployment workflow ships an app when `nx release` resolves a version bump for it from its conventional commits since the last release tag. A bump alone is not enough: the app also needs a runtime change in its range, meaning a changed file outside the ignore list (`ignoredFiles` in `nx-deploy`: Markdown, `.claude/**`, specs, stories, snapshots) that makes it affected. A preview's range is its own PR (`merge-base(origin/main, PR head)..PR head`), so unreleased commits on main and docs-only PRs deploy nothing. Production's range runs from the app's last release tag. Every dropped app is logged as `Skip: <app> - bumped by nx release, but no runtime change in <range>`. A manual dispatch naming an app skips both checks. Preview environments are created for a PR carrying the `preview-deploy` label, with temporary Postgres databases from a dedicated preview cluster. The label is an opt-in: nothing adds it when a PR opens, the agent queue adds it once a PR's Copilot round is settled, and adding it deploys at once. A manual dispatch for a PR number deploys without it, and closing a PR tears its preview down either way.
