@@ -185,7 +185,12 @@ export default defineCommand({
     }
     if (sources.length === 0) {
       if (all) throw noTenantsError(environment);
-      return { steps: [], notes, nothing: 'No tenant app to sync', data: [] };
+      // `nothing` would hide the notes saying why
+      throw new CliError(
+        'No tenant app to sync',
+        EXIT.failed,
+        notes.join('\n')
+      );
     }
 
     const planned: Planned[] = [];
@@ -271,12 +276,13 @@ export default defineCommand({
       notes,
       target: { environment, name: tenants },
       // Production restarts live sites: the tenant list is typed, not a yes
-      ...(environment === 'production' && { danger: 'destructive' as const }),
-      ...(toWrite.length === 0 && {
-        nothing: unread.length
-          ? 'Nothing to sync on the apps that could be read'
-          : 'Every app already holds its folder'
-      }),
+      ...(environment === 'production' &&
+        toWrite.length > 0 && { danger: 'destructive' as const }),
+      // Only when there is nothing to say either: `nothing` skips the notes
+      ...(planned.every((p) => p.entries.length === 0) &&
+        notes.length === 0 && {
+          nothing: 'Every app already holds its folder'
+        }),
       // Names and kinds only: a dry run's JSON is read by scripts and the desk
       json,
       data: toWrite
@@ -284,6 +290,13 @@ export default defineCommand({
   },
 
   async apply(ctx, data) {
+    if (data.length === 0) {
+      return {
+        summary: 'Nothing to write; the notes say what differs',
+        json: { synced: [] }
+      };
+    }
+
     const done: string[] = [];
     const failed: Array<{ flyApp: string; error: string }> = [];
 
@@ -293,14 +306,19 @@ export default defineCommand({
     for (const { flyApp, set, unset } of data) {
       try {
         await ctx.ui.task(`Syncing ${flyApp}`, async () => {
-          await startMachines(flyApp);
-          await stageSecrets(flyApp, set, unset);
-          await fly().secrets.deploy(flyApp);
+          try {
+            await startMachines(flyApp);
+            await stageSecrets(flyApp, set, unset);
+            await fly().secrets.deploy(flyApp);
+          } catch (error) {
+            // The CLI's error can echo `KEY=value` arguments, and the task
+            // prints what it throws
+            throw new Error(safeError(error, Object.values(set)));
+          }
         });
         done.push(flyApp);
       } catch (error) {
-        // The CLI's error can echo `KEY=value` arguments
-        const reason = safeError(error, Object.values(set));
+        const reason = error instanceof Error ? error.message : String(error);
         ctx.ui.warn(`${flyApp} not synced: ${reason}`);
         failed.push({ flyApp, error: reason });
       }
