@@ -1891,6 +1891,7 @@ describe('parseWatch', () => {
       ['a string', 'x'],
       ['an array', [live]],
       ['no time', { ...live, at: undefined }],
+      ['a time that is no date', { ...live, at: 'yesterday' }],
       ['no targets list', { ...live, targets: 'x' }],
       ['no valid target', { ...live, targets: [{ target: 'a' }] }]
     ])('reads %s as undefined without breaking the entry', (_name, l) => {

@@ -1048,7 +1048,12 @@ const parseLive = (json: unknown): LiveState | undefined => {
   if (typeof json !== 'object' || json === null || Array.isArray(json))
     return undefined;
   const l: Record<string, unknown> = { ...json };
-  if (typeof l.at !== 'string' || !Array.isArray(l.targets)) return undefined;
+  if (
+    typeof l.at !== 'string' ||
+    Number.isNaN(Date.parse(l.at)) ||
+    !Array.isArray(l.targets)
+  )
+    return undefined;
   const targets = l.targets
     .map(parseLiveTarget)
     .filter((t): t is LiveTarget => t !== null);
