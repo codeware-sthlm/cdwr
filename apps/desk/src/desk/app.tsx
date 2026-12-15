@@ -317,8 +317,8 @@ export const App = () => {
               id="notice"
               className={
                 note.severe
-                  ? 'bg-bad-soft text-bad-text rounded-lg px-4 py-3 text-sm'
-                  : 'bg-warn-soft text-warn-text rounded-lg px-4 py-3 text-sm'
+                  ? 'rounded-lg bg-bad-soft px-4 py-3 text-sm text-bad-text'
+                  : 'rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn-text'
               }
             >
               {note.text}
@@ -555,7 +555,7 @@ export const App = () => {
                       ) : null}
                       {label ? (
                         <h2
-                          className="frozen-label text-muted-foreground font-mono text-xs font-medium tracking-widest"
+                          className="frozen-label font-mono text-xs font-medium tracking-widest text-muted-foreground"
                           id="frozen-label"
                         >
                           <FrozenLabel m={m} />

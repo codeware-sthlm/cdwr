@@ -23,7 +23,7 @@ export default async function AuthLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased">
+      <body className="flex min-h-screen flex-col bg-background font-sans text-foreground antialiased">
         <ThemeProvider
           attribute="data-theme"
           defaultTheme="system"
@@ -42,7 +42,7 @@ export default async function AuthLayout({
           <main className="mx-auto flex w-full flex-1 flex-col justify-center p-6 sm:p-8">
             {children}
           </main>
-          <footer className="text-muted-foreground p-6 text-center text-sm sm:p-8">
+          <footer className="p-6 text-center text-sm text-muted-foreground sm:p-8">
             <a
               className="hover:text-foreground"
               href="https://cdwr.io"

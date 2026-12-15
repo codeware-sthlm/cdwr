@@ -51,20 +51,20 @@ export const ComingSoonBlock: React.FC<ComingSoonBlockProps> = ({
           />
         ))}
       {badge && (
-        <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+        <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
           {badge}
         </p>
       )}
-      <h1 className="text-core-headline mt-5 max-w-3xl text-4xl font-semibold tracking-tight text-balance md:text-6xl">
+      <h1 className="mt-5 max-w-3xl text-4xl font-semibold tracking-tight text-balance text-core-headline md:text-6xl">
         {heading}
       </h1>
       {message && (
-        <p className="text-muted-foreground mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line md:text-xl">
+        <p className="mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line text-muted-foreground md:text-xl">
           {message}
         </p>
       )}
       {opening && (
-        <p className="border-border bg-card mt-8 inline-flex rounded-full border px-4 py-1.5 text-sm font-medium">
+        <p className="mt-8 inline-flex rounded-full border border-border bg-card px-4 py-1.5 text-sm font-medium">
           <time dateTime={openingDate ?? undefined}>
             {t(locale, 'comingSoon.opening', { date: opening })}
           </time>
@@ -80,12 +80,12 @@ export const ComingSoonBlock: React.FC<ComingSoonBlockProps> = ({
         </Button>
       )}
       {(contactEmail || contactPhone) && (
-        <address className="text-muted-foreground mt-10 flex flex-col items-center gap-2 text-sm not-italic sm:flex-row sm:gap-6">
+        <address className="mt-10 flex flex-col items-center gap-2 text-sm text-muted-foreground not-italic sm:flex-row sm:gap-6">
           <span className="sr-only">{t(locale, 'comingSoon.contact')}</span>
           {contactEmail && (
             <a
               href={`mailto:${contactEmail}`}
-              className="hover:text-foreground inline-flex items-center gap-2"
+              className="inline-flex items-center gap-2 hover:text-foreground"
             >
               <MailIcon aria-hidden="true" className="size-4" />
               {contactEmail}
@@ -94,7 +94,7 @@ export const ComingSoonBlock: React.FC<ComingSoonBlockProps> = ({
           {contactPhone && (
             <a
               href={`tel:${phoneHref}`}
-              className="hover:text-foreground inline-flex items-center gap-2"
+              className="inline-flex items-center gap-2 hover:text-foreground"
             >
               <PhoneIcon aria-hidden="true" className="size-4" />
               {contactPhone}

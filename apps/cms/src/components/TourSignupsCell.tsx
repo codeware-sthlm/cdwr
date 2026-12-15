@@ -44,7 +44,7 @@ export const TourSignupsCell: React.FC<
   // Nothing to show before anyone has signed up, and no bar to draw without a
   // maximum — an empty cell says "no signups" more clearly than "0 / —"
   if (!signups && !maxCustomers) {
-    return <span className="text-muted-foreground flex justify-start">—</span>;
+    return <span className="flex justify-start text-muted-foreground">—</span>;
   }
 
   const adminRoute = payload.config.routes?.admin ?? '/admin';

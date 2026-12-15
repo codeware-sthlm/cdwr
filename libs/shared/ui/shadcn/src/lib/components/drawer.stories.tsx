@@ -30,7 +30,7 @@ export const Demo: StoryObj = {
           <DrawerTitle>Move goal</DrawerTitle>
           <DrawerDescription>Set your daily activity goal.</DrawerDescription>
         </DrawerHeader>
-        <div className="text-muted-foreground p-4 pt-0 text-sm">
+        <div className="p-4 pt-0 text-sm text-muted-foreground">
           Drag the handle or press Escape to close.
         </div>
         <DrawerFooter>

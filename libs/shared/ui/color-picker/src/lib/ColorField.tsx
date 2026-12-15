@@ -90,7 +90,7 @@ export function ColorField({
 
   const swatch = (
     <span
-      className={cn('border-border block size-8 rounded border', className)}
+      className={cn('block size-8 rounded border border-border', className)}
       style={{ background: painted }}
     />
   );
@@ -142,7 +142,7 @@ export function ColorField({
           color={hex(current)}
           prefixed
           aria-label={label ? `${label} as hex` : 'Colour as hex'}
-          className="border-input h-8 w-full rounded-md border px-2 font-mono text-xs"
+          className="h-8 w-full rounded-md border border-input px-2 font-mono text-xs"
           onChange={(typed) => {
             const parsed = parseColor(typed);
             // Alpha carried over rather than reset: six digits say nothing

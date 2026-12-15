@@ -133,12 +133,12 @@ function PaletteDialog({
         />
         <CommandList className="max-h-[min(60vh,480px)]">
           {searching && searchStatus === 'loading' && (
-            <p className="text-muted-foreground px-3 py-2 text-xs">
+            <p className="px-3 py-2 text-xs text-muted-foreground">
               {t('palette:searching')}
             </p>
           )}
           {searching && searchStatus === 'error' && (
-            <p className="text-muted-foreground px-3 py-2 text-xs">
+            <p className="px-3 py-2 text-xs text-muted-foreground">
               {t('palette:searchError')}
             </p>
           )}

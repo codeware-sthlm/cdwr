@@ -136,7 +136,7 @@ export const RichText = (props: Props) => {
       converters={converters}
       className={cn(
         {
-          'prose md:prose-md dark:prose-invert': !disableProse,
+          'md:prose-md prose dark:prose-invert': !disableProse,
           'not-prose': disableProse
         },
         // Inline code on the theme's code background instead of the plugin's

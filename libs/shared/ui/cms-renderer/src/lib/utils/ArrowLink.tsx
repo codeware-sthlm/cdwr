@@ -8,9 +8,9 @@ const arrowLink = cva(
   {
     variants: {
       variant: {
-        text: 'text-core-link gap-1 underline-offset-4 hover:underline',
+        text: 'gap-1 text-core-link underline-offset-4 hover:underline',
         outline:
-          'border-border text-foreground hover:border-core-link hover:text-core-link gap-1.5 rounded-lg border px-4 py-2'
+          'gap-1.5 rounded-lg border border-border px-4 py-2 text-foreground hover:border-core-link hover:text-core-link'
       }
     },
     defaultVariants: { variant: 'text' }

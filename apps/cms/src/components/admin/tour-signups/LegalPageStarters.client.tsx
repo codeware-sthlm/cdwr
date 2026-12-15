@@ -79,7 +79,7 @@ export const LegalPageStarters: React.FC = () => {
     // Payload's own fields carry their spacing in the admin stylesheet; a
     // custom ui field brings none, so it has to reserve its own room
     <div className="codeware-admin twp mt-2 mb-6 flex flex-col gap-3">
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {t('tourSignups:starterLede')}
       </p>
       <div className="flex flex-wrap items-center gap-2">

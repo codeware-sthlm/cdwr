@@ -71,7 +71,7 @@ export const StudioToolbar = ({
   const hint = hints(copy);
 
   return (
-    <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 border-b px-2 py-1.5">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-2 py-1.5">
       <ButtonGroup aria-label={copy.toolbarLabel}>
         {groups
           .flatMap(({ entries }) => entries)

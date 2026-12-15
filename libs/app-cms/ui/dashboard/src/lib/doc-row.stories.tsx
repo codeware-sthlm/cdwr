@@ -12,7 +12,7 @@ export default meta;
 
 export const List: StoryObj = {
   render: () => (
-    <div className="bg-card border-border flex w-96 flex-col rounded-xl border p-2">
+    <div className="flex w-96 flex-col rounded-xl border border-border bg-card p-2">
       <DocRow
         href="#"
         title="Pricing"

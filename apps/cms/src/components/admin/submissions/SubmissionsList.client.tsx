@@ -270,10 +270,10 @@ export const SubmissionsList: React.FC<Props> = ({
 
         <div
           data-testid="submissions-list"
-          className="codeware-admin twp text-foreground flex flex-col gap-6"
+          className="codeware-admin twp flex flex-col gap-6 text-foreground"
         >
           {rows.length === 0 ? (
-            <div className="border-border rounded-lg border border-dashed">
+            <div className="rounded-lg border border-dashed border-border">
               <EmptyState
                 icon={InboxIcon}
                 title={t('formSubmissions:emptyTitle')}
@@ -282,7 +282,7 @@ export const SubmissionsList: React.FC<Props> = ({
             </div>
           ) : (
             <ul
-              className="border-border divide-border divide-y overflow-hidden rounded-lg border"
+              className="divide-y divide-border overflow-hidden rounded-lg border border-border"
               data-busy={isPending || undefined}
             >
               {rows.map((row) => (
@@ -323,7 +323,7 @@ export const SubmissionsList: React.FC<Props> = ({
               >
                 <ChevronLeftIcon className="size-4" />
               </Button>
-              <span className="text-muted-foreground text-sm">
+              <span className="text-sm text-muted-foreground">
                 {t('formSubmissions:pageOf', {
                   page: String(filter.page),
                   total: String(totalPages)

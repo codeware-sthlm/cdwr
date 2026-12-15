@@ -22,9 +22,9 @@ const wrapWithContent = (
   ...story,
   render: (args) => (
     <div>
-      <p className="text-muted-foreground text-sm">{paragraph}</p>
+      <p className="text-sm text-muted-foreground">{paragraph}</p>
       <SpacingBlock {...args} />
-      <p className="text-muted-foreground text-sm">{paragraph}</p>
+      <p className="text-sm text-muted-foreground">{paragraph}</p>
     </div>
   )
 });

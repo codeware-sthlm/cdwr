@@ -83,7 +83,7 @@ const ActivityHead = ({ m, header }: { m: Model; header: string }) => {
       : '';
   return (
     <span
-      className={warning ? 'text-warn-text font-semibold' : ''}
+      className={warning ? 'font-semibold text-warn-text' : ''}
       title={warning}
     >
       {header}
@@ -108,7 +108,7 @@ type Props = {
 };
 
 const Note = ({ children }: { children: ReactNode }) => (
-  <p className="text-muted-foreground px-4 py-6 text-sm">{children}</p>
+  <p className="px-4 py-6 text-sm text-muted-foreground">{children}</p>
 );
 
 const WHEN = 'text-muted-foreground font-mono text-xs tabular-nums';
@@ -166,7 +166,7 @@ const ActivityTable = ({
       : activity.rows.filter((r) => r.ticket === picked);
   return (
     <>
-      <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
         <Select value={picked} onValueChange={onFilter}>
           <SelectTrigger aria-label="Filter by ticket">
             <SelectValue />
@@ -183,9 +183,9 @@ const ActivityTable = ({
         <span>{plural(rows.length, 'event', 'events')}</span>
       </div>
       {activity.dropped ? (
-        <p className="text-muted-foreground text-xs">{activity.dropped}</p>
+        <p className="text-xs text-muted-foreground">{activity.dropped}</p>
       ) : null}
-      <Card className="ring-border gap-0 py-0">
+      <Card className="gap-0 py-0 ring-border">
         {rows.length ? (
           <Table label="Activity">
             <TableHeader>
@@ -219,7 +219,7 @@ const ActivityTable = ({
           <Note>No events for this ticket in the window.</Note>
         )}
       </Card>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         From Linear&apos;s issue history of tickets that carried an{' '}
         <code>agent:*</code> label, and the scheduler&apos;s own runs. The agent
         writes as the queue&apos;s own Linear app user, and those changes say{' '}
@@ -249,7 +249,7 @@ const NoticesTable = ({
   );
   return (
     <>
-      <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
         <Select
           value={noticeFilter}
           onValueChange={(v) => {
@@ -270,7 +270,7 @@ const NoticesTable = ({
         </Select>
         <span>{plural(shown.length, 'notice', 'notices')}</span>
       </div>
-      <Card className="ring-border gap-0 py-0">
+      <Card className="gap-0 py-0 ring-border">
         {shown.length ? (
           <Table label="Notices">
             <TableHeader>

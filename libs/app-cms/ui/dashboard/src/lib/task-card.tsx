@@ -26,23 +26,23 @@ export function TaskCard({
     <LinkComp
       href={href}
       className={cn(
-        'group ring-offset-background focus-visible:ring-ring block rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
+        'group block rounded-xl ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
         className
       )}
     >
       <Card variant="bordered" interactive className="h-full gap-0 py-0">
         <CardContent className="flex h-full items-center gap-3.5 p-4.5">
-          <div className="bg-brand-600 flex size-11 shrink-0 items-center justify-center rounded-xl">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-600">
             <Icon className="size-5 text-white" aria-hidden />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-foreground text-sm font-semibold">{label}</p>
-            <p className="text-muted-foreground mt-0.5 text-xs leading-snug">
+            <p className="text-sm font-semibold text-foreground">{label}</p>
+            <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
               {description}
             </p>
           </div>
           <ArrowRightIcon
-            className="text-muted-foreground size-4 shrink-0 transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
+            className="size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
             aria-hidden
           />
         </CardContent>

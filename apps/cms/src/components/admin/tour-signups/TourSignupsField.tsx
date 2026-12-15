@@ -29,7 +29,7 @@ const TourSignupsField: UIFieldServerComponent = async ({
   // Nothing to show before the tour exists — signups reference it by id
   if (typeof id !== 'number') {
     return (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {t('tourSignups:emptyUnsaved')}
       </p>
     );

@@ -14,7 +14,7 @@ export const Demo: StoryObj = {
     <div className="w-80">
       <div className="space-y-1">
         <h4 className="text-sm leading-none font-medium">Radix Primitives</h4>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           An open-source UI component library.
         </p>
       </div>

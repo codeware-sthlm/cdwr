@@ -65,7 +65,7 @@ function LinkRow({ links }: { links: FooterData['links'] }) {
   }
 
   return (
-    <div className="text-core-nav-link flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm font-medium">
+    <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm font-medium text-core-nav-link">
       {links.map(({ key, label, newTab, url }) => (
         <NavLink key={key} url={url} newTab={newTab}>
           {label}
@@ -147,7 +147,7 @@ function SecondaryLine({
   return (
     <div
       className={cn(
-        'text-muted-foreground flex flex-col items-center gap-1 text-xs',
+        'flex flex-col items-center gap-1 text-xs text-muted-foreground',
         isRow && 'justify-between sm:flex-row',
         className
       )}
@@ -172,7 +172,7 @@ function SecondaryLine({
           {backToTop && (
             <a
               href="#top"
-              className="hover:text-core-nav-link-hover transition hover:underline hover:underline-offset-4"
+              className="transition hover:text-core-nav-link-hover hover:underline hover:underline-offset-4"
             >
               {t(locale, 'footer.backToTop')} <span aria-hidden="true">↑</span>
             </a>
@@ -206,13 +206,13 @@ function CompactFooter({
   } = footer;
 
   return (
-    <footer className="bg-core-background-body border-core-content-border mt-12 flex-none border-t">
+    <footer className="mt-12 flex-none border-t border-core-content-border bg-core-background-body">
       <ContainerOuter>
         <div className="py-10">
           <ContainerInner>
             <div className="flex flex-col items-center gap-4 text-center">
               {tagline && (
-                <p className="text-muted-foreground max-w-xl text-sm whitespace-pre-line">
+                <p className="max-w-xl text-sm whitespace-pre-line text-muted-foreground">
                   {tagline}
                 </p>
               )}
@@ -254,14 +254,14 @@ function StandardFooter({
   } = footer;
 
   return (
-    <footer className="bg-core-background-body border-core-content-border mt-16 flex-none border-t">
+    <footer className="mt-16 flex-none border-t border-core-content-border bg-core-background-body">
       <ContainerOuter>
         <div className="pt-10 pb-16">
           <ContainerInner>
             {/* Everything stacks and centers on small screens */}
             <div className="flex flex-col gap-5 text-center sm:text-left">
               {tagline && (
-                <p className="text-muted-foreground mx-auto max-w-xl text-sm whitespace-pre-line sm:mx-0">
+                <p className="mx-auto max-w-xl text-sm whitespace-pre-line text-muted-foreground sm:mx-0">
                   {tagline}
                 </p>
               )}
@@ -329,7 +329,7 @@ function ExpandedFooter({
   const isGrouped = groups.some(({ label }) => label !== null);
 
   return (
-    <footer className="bg-core-background-body border-core-content-border mt-16 flex-none border-t">
+    <footer className="mt-16 flex-none border-t border-core-content-border bg-core-background-body">
       <ContainerOuter>
         <div className="py-12">
           <ContainerInner>
@@ -350,12 +350,12 @@ function ExpandedFooter({
                       <TenantIcon config={iconConfig} size={24} />
                     </span>
                   )}
-                  <span className="text-core-headline font-semibold">
+                  <span className="font-semibold text-core-headline">
                     {appName}
                   </span>
                 </a>
                 {tagline && (
-                  <p className="text-muted-foreground max-w-sm text-sm whitespace-pre-line">
+                  <p className="max-w-sm text-sm whitespace-pre-line text-muted-foreground">
                     {tagline}
                   </p>
                 )}
@@ -372,7 +372,7 @@ function ExpandedFooter({
                 (isGrouped ? (
                   <nav
                     aria-label={t(locale, 'navigation.footer')}
-                    className="text-core-nav-link grid grid-cols-2 gap-8 text-center text-sm font-medium md:text-left lg:grid-cols-3"
+                    className="grid grid-cols-2 gap-8 text-center text-sm font-medium text-core-nav-link md:text-left lg:grid-cols-3"
                   >
                     {groups.map(({ key, label, links: groupLinks }) => (
                       <div key={key}>
@@ -380,7 +380,7 @@ function ExpandedFooter({
                             its first link lines up with the others' */}
                         <h2
                           className={cn(
-                            'text-muted-foreground mb-3 text-xs font-semibold tracking-[0.12em] uppercase',
+                            'mb-3 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase',
                             !label && 'invisible'
                           )}
                           aria-hidden={!label}
@@ -403,7 +403,7 @@ function ExpandedFooter({
                   <nav
                     aria-label={t(locale, 'navigation.footer')}
                     className={cn(
-                      'text-muted-foreground gap-x-8 text-center text-xs md:text-left',
+                      'gap-x-8 text-center text-xs text-muted-foreground md:text-left',
                       links.length >= 4 ? 'columns-1 sm:columns-2' : 'columns-1'
                     )}
                   >
@@ -442,7 +442,7 @@ function ExpandedFooter({
  */
 function MemberOnlyFooter({ session }: { session: MemberSessionData }) {
   return (
-    <footer className="bg-core-background-body border-core-content-border mt-12 flex-none border-t">
+    <footer className="mt-12 flex-none border-t border-core-content-border bg-core-background-body">
       <ContainerOuter>
         <div className="py-6">
           <ContainerInner>

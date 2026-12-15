@@ -114,7 +114,7 @@ const Legend = ({
   children?: ReactNode;
 }) => (
   <ul
-    className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs"
+    className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
     aria-label="Legend"
   >
     {groups.map((g) => (
@@ -130,7 +130,7 @@ const Legend = ({
 const CardHead = ({ title, note }: { title: string; note: string }) => (
   <h3 className="text-sm font-semibold">
     {title}{' '}
-    <span className="text-muted-foreground ml-1 text-xs font-normal">
+    <span className="ml-1 text-xs font-normal text-muted-foreground">
       {note}
     </span>
   </h3>
@@ -150,12 +150,12 @@ const Widgets = ({ view, open }: { view: FlowView; open: FlowFinding[] }) => (
         data-flow-widget={w.id}
         data-tone={w.tone}
       >
-        <div className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           {w.title}
           <Mark tone={w.tone} />
         </div>
         <div className={headline({ tone: w.tone })}>{w.value}</div>
-        <p className="text-muted-foreground text-xs">{w.note}</p>
+        <p className="text-xs text-muted-foreground">{w.note}</p>
       </Card>
     ))}
   </section>
@@ -215,7 +215,7 @@ const Findings = ({
     ...reviewed.map((finding) => ({ source: 'review' as const, finding }))
   ];
   return (
-    <Card className="ring-border gap-0 py-0" data-flow-findings>
+    <Card className="gap-0 py-0 ring-border" data-flow-findings>
       <div className="px-4 py-3">
         <CardHead
           title="Findings"
@@ -230,7 +230,7 @@ const Findings = ({
             return (
               <li
                 key={f.id}
-                className="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-3"
+                className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3"
                 data-finding={f.id}
               >
                 <CircleAlert
@@ -247,10 +247,10 @@ const Findings = ({
                       <div className="text-sm font-medium">
                         {row.finding.title}
                       </div>
-                      <div className="text-muted-foreground text-xs">
+                      <div className="text-xs text-muted-foreground">
                         {row.finding.fix}
                       </div>
-                      <div className="text-muted-foreground text-xs">
+                      <div className="text-xs text-muted-foreground">
                         {row.finding.why}
                       </div>
                     </>
@@ -260,13 +260,13 @@ const Findings = ({
                         {row.finding.key ?? row.finding.kind}
                         <FindingChip f={row.finding} />
                       </div>
-                      <div className="text-muted-foreground text-xs">
+                      <div className="text-xs text-muted-foreground">
                         {row.finding.fix}
                       </div>
                       {row.finding.evidence.map((line, n) => (
                         <div
                           key={`${n}`}
-                          className="text-muted-foreground text-xs"
+                          className="text-xs text-muted-foreground"
                         >
                           {line}
                         </div>
@@ -274,7 +274,7 @@ const Findings = ({
                     </>
                   )}
                   {note ? (
-                    <div className="text-warn-text mt-1 text-xs">{note}</div>
+                    <div className="mt-1 text-xs text-warn-text">{note}</div>
                   ) : null}
                 </div>
                 <div className="flex items-center gap-2">
@@ -299,7 +299,7 @@ const Findings = ({
           })}
         </ul>
       ) : (
-        <p className="border-border text-muted-foreground border-t px-4 py-4 text-sm">
+        <p className="border-t border-border px-4 py-4 text-sm text-muted-foreground">
           Nothing holds tickets up
         </p>
       )}
@@ -321,7 +321,7 @@ const HoursCard = ({ view }: { view: FlowView }) => {
   const shown = spans.find((h) => h.group === hot);
   const stay = view.stays.find((s) => s.group === hot);
   return (
-    <Card className="ring-border gap-3 px-4 py-4" id="flow-hours">
+    <Card className="gap-3 px-4 py-4 ring-border" id="flow-hours">
       <CardHead
         title="Where the hours go"
         note={`last 7 days · ${hoursText(total)} ticket hours`}
@@ -417,7 +417,7 @@ const ReasonsCard = ({ view }: { view: FlowView }) => {
   const total = view.reasons.reduce((a, r) => a + r.hours, 0);
   const top = Math.max(1, ...view.reasons.map((r) => r.hours));
   return (
-    <Card className="ring-border gap-3 px-4 py-4">
+    <Card className="gap-3 px-4 py-4 ring-border">
       <CardHead
         title="Why tickets waited on you"
         note={`${hoursText(total)} in 7 days`}
@@ -441,7 +441,7 @@ const ReasonsCard = ({ view }: { view: FlowView }) => {
                 <TableCell>{REASON_NAME[r.reason]}</TableCell>
                 <TableCell className="w-1/4">
                   <div
-                    className="bg-orchestrating h-2 rounded-xs"
+                    className="h-2 rounded-xs bg-orchestrating"
                     style={{ width: `${Math.max((r.hours / top) * 100, 3)}%` }}
                   />
                 </TableCell>
@@ -461,7 +461,7 @@ const ReasonsCard = ({ view }: { view: FlowView }) => {
       ) : (
         <Nothing title="Nothing waited on you in 7 days" />
       )}
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         Sorted by the agent&apos;s gate comment until gates record their kind.
         Approved plans waiting for a run count as queued, not as yours.
       </p>
@@ -545,18 +545,18 @@ const Timeline = ({
   };
 
   return (
-    <Card className="ring-border gap-3 px-4 py-4" data-flow-timeline>
+    <Card className="gap-3 px-4 py-4 ring-border" data-flow-timeline>
       <CardHead
         title="Timeline"
         note="last 7 days · newest first · a row opens the ticket"
       />
       <Legend>
         <li className="flex items-center gap-1.5">
-          <i className="bg-muted inline-block size-2.5 flex-none rounded-xs" />
+          <i className="inline-block size-2.5 flex-none rounded-xs bg-muted" />
           night 22–07
         </li>
         <li className="flex items-center gap-1.5">
-          <i className="bg-foreground inline-block size-2 flex-none rounded-full" />
+          <i className="inline-block size-2 flex-none rounded-full bg-foreground" />
           done
         </li>
       </Legend>
@@ -564,10 +564,10 @@ const Timeline = ({
         <div className="flex">
           <div className="w-20 flex-none">
             <div style={{ height: HEAD }} />
-            <div className="text-muted-foreground flex h-6 items-center text-xs">
+            <div className="flex h-6 items-center text-xs text-muted-foreground">
               NUC
             </div>
-            <div className="text-muted-foreground flex h-6 items-center text-xs">
+            <div className="flex h-6 items-center text-xs text-muted-foreground">
               attended
             </div>
             <div style={{ height: GAP }} />
@@ -577,7 +577,7 @@ const Timeline = ({
                 type="button"
                 data-ticket={r.ticket}
                 className={cn(
-                  'hover:text-foreground flex h-6 w-full cursor-pointer items-center font-mono text-xs',
+                  'flex h-6 w-full cursor-pointer items-center font-mono text-xs hover:text-foreground',
                   row === n && 'text-foreground'
                 )}
                 onClick={() => onTicket(r.ticket)}
@@ -709,7 +709,7 @@ const Timeline = ({
                     })}
                     {r.done !== null ? (
                       <circle
-                        className="hit fill-foreground cursor-pointer"
+                        className="hit cursor-pointer fill-foreground"
                         cx={x(r.done)}
                         cy={y + ROW / 2}
                         r={3.5}
@@ -794,21 +794,21 @@ const WeekChart = ({ view }: { view: FlowView }) => {
     : [];
   const week = hot === null ? null : weeks[hot];
   return (
-    <Card className="ring-border gap-3 px-4 py-4" data-flow-weeks>
+    <Card className="gap-3 px-4 py-4 ring-border" data-flow-weeks>
       <CardHead
         title="Week by week"
         note="tickets done and median ready → Done"
       />
       <ul
-        className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs"
+        className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
         aria-label="Legend"
       >
         <li className="flex items-center gap-1.5">
-          <i className="bg-off inline-block size-2.5 flex-none rounded-xs" />
+          <i className="inline-block size-2.5 flex-none rounded-xs bg-off" />
           tickets done
         </li>
         <li className="flex items-center gap-1.5">
-          <i className="bg-foreground inline-block h-0.5 w-3.5 flex-none" />
+          <i className="inline-block h-0.5 w-3.5 flex-none bg-foreground" />
           median ready → Done
         </li>
       </ul>
@@ -901,7 +901,7 @@ const WeekChart = ({ view }: { view: FlowView }) => {
             })}
             {points.length > 1 ? (
               <polyline
-                className="stroke-foreground fill-none"
+                className="fill-none stroke-foreground"
                 strokeWidth="2"
                 points={points.map((p) => `${p.x},${p.y}`).join(' ')}
               />

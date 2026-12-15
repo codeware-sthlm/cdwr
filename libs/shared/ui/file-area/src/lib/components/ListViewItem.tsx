@@ -21,7 +21,7 @@ export const ListViewItem = ({
   return (
     <div
       className={cn(
-        'hover:bg-border flex cursor-pointer items-center justify-between p-3 transition-colors',
+        'flex cursor-pointer items-center justify-between p-3 transition-colors hover:bg-border',
         className
       )}
       onClick={() => selectFile(file)}
@@ -30,7 +30,7 @@ export const ListViewItem = ({
         <FileIcon className="size-5" />
         <div className="min-w-0 flex-1">
           <div
-            className="text-secondary-foreground truncate font-semibold"
+            className="truncate font-semibold text-secondary-foreground"
             title={file.name}
           >
             {file.name}

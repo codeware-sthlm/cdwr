@@ -102,7 +102,7 @@ export const LegalPagesStatus: React.FC<Props> = async ({
   );
 
   return (
-    <div className="codeware-admin twp border-border text-muted-foreground mb-6 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg border px-3 py-2 text-sm">
+    <div className="codeware-admin twp mb-6 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground">
       {line(t('tourSignups:privacyPage'), privacy)}
       {line(t('tourSignups:termsPage'), terms)}
       {canEditSettings && (

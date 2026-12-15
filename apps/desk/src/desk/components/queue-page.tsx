@@ -212,7 +212,7 @@ const Row = ({
       <TableCell className="w-full max-w-0 min-w-32">
         <div className="truncate">{r.title}</div>
         {r.parents ? (
-          <div className="text-muted-foreground truncate text-xs">
+          <div className="truncate text-xs text-muted-foreground">
             under{' '}
             {r.parents.map((p, i) => (
               <span key={p}>
@@ -234,7 +234,7 @@ const Row = ({
           </div>
         ) : null}
         {r.needs?.sub ? (
-          <div className="text-muted-foreground truncate text-xs">
+          <div className="truncate text-xs text-muted-foreground">
             {r.needs.sub}
           </div>
         ) : null}
@@ -253,7 +253,7 @@ const Row = ({
           </div>
         ) : null}
         {buttons?.note ? (
-          <div className="text-muted-foreground truncate text-xs" role="status">
+          <div className="truncate text-xs text-muted-foreground" role="status">
             {buttons.note}
           </div>
         ) : null}
@@ -262,7 +262,7 @@ const Row = ({
         <StatusBadge tone={r.status.tone}>{r.status.label}</StatusBadge>
       </TableCell>
       {table ? (
-        <TableCell className={`text-muted-foreground text-xs ${HIDE.waits}`}>
+        <TableCell className={`text-xs text-muted-foreground ${HIDE.waits}`}>
           {r.waits ?? NONE}
         </TableCell>
       ) : null}
@@ -286,11 +286,11 @@ const Row = ({
           <span className="text-muted-foreground">{NONE}</span>
         )}
       </TableCell>
-      <TableCell className={`text-muted-foreground text-xs ${HIDE.host}`}>
+      <TableCell className={`text-xs text-muted-foreground ${HIDE.host}`}>
         {r.host ?? NONE}
       </TableCell>
       <TableCell
-        className={`text-muted-foreground font-mono text-xs ${HIDE.age}`}
+        className={`font-mono text-xs text-muted-foreground ${HIDE.age}`}
       >
         {r.ageMs === null ? NONE : shortAge(r.ageMs / 6e4)}
       </TableCell>
@@ -351,7 +351,7 @@ const TabTable = ({
   return (
     <>
       <Filters filter={filter} rows={rows} onFilter={setFilter} />
-      <Card className="ring-border gap-0 py-0">
+      <Card className="gap-0 py-0 ring-border">
         {loading ? (
           <Loading />
         ) : shown.length ? (
@@ -384,7 +384,7 @@ const TabTable = ({
                     >
                       <TableCell
                         colSpan={columns}
-                        className="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
+                        className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
                       >
                         {TABLE_GROUP_TEXT[r.group]}
                       </TableCell>
@@ -490,11 +490,11 @@ export const QueuePage = ({
                 {QUEUE_TAB_TITLE[t]}
                 {t === 'prs' && m.runs ? (
                   // Against the limit as the scheduler counts it, parked PRs included, like the PR meter
-                  <span className="text-muted-foreground font-mono text-xs">
+                  <span className="font-mono text-xs text-muted-foreground">
                     {`${m.limit.used}/${m.limit.max}`}
                   </span>
                 ) : counts[t] ? (
-                  <span className="text-muted-foreground font-mono text-xs">
+                  <span className="font-mono text-xs text-muted-foreground">
                     {counts[t]}
                   </span>
                 ) : null}

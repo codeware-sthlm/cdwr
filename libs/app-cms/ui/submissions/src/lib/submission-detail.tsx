@@ -48,7 +48,7 @@ export function SubmissionDetail({
     return (
       <div className="flex flex-col gap-3">
         {notice}
-        <p className="text-muted-foreground text-sm">{emptyLabel}</p>
+        <p className="text-sm text-muted-foreground">{emptyLabel}</p>
       </div>
     );
   }
@@ -56,14 +56,14 @@ export function SubmissionDetail({
   return (
     <div className="flex flex-col gap-3">
       {notice}
-      <dl className="divide-border divide-y">
+      <dl className="divide-y divide-border">
         {fields.map((field) => (
           <div
             key={field.name}
             className="grid gap-1 py-3 sm:grid-cols-[minmax(0,12rem)_1fr] sm:gap-4"
           >
             <dt
-              className="text-muted-foreground text-sm font-medium"
+              className="text-sm font-medium text-muted-foreground"
               title={field.orphaned ? orphanedLabel : undefined}
             >
               {field.label}
@@ -78,7 +78,7 @@ export function SubmissionDetail({
             </dt>
             {/* Textarea values keep their line breaks; long words must wrap
               rather than widen the sheet */}
-            <dd className="text-foreground text-sm break-words whitespace-pre-wrap">
+            <dd className="text-sm break-words whitespace-pre-wrap text-foreground">
               {field.value || '—'}
             </dd>
           </div>

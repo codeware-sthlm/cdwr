@@ -20,7 +20,7 @@ export const TabPanel = ({
     data-slot="tabs-content"
     value={tab}
     className={cn(
-      'focus-visible:outline-ring rounded-md focus-visible:outline-2 focus-visible:outline-offset-4',
+      'rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring',
       className
     )}
   >

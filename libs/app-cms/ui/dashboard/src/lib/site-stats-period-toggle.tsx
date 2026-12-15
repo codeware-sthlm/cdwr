@@ -35,13 +35,13 @@ export function SiteStatsPeriodToggle({
         if (chosen) onPeriodChange(chosen);
       }}
       aria-label={labels.period}
-      className="bg-muted self-start rounded-lg p-0.5"
+      className="self-start rounded-lg bg-muted p-0.5"
     >
       {PERIODS.map((option) => (
         <ToggleGroupItem
           key={option}
           value={option}
-          className="text-muted-foreground hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground h-7 rounded-md px-3 text-xs hover:bg-transparent data-[state=on]:shadow-sm"
+          className="h-7 rounded-md px-3 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
         >
           {labels[option]}
         </ToggleGroupItem>

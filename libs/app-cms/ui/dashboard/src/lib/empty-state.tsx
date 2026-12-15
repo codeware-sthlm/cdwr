@@ -19,11 +19,11 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center gap-1 px-4 py-8 text-center">
-      <div className="bg-accent mb-1.5 flex size-10 items-center justify-center rounded-full">
-        <Icon className="text-muted-foreground size-5" aria-hidden />
+      <div className="mb-1.5 flex size-10 items-center justify-center rounded-full bg-accent">
+        <Icon className="size-5 text-muted-foreground" aria-hidden />
       </div>
-      <p className="text-foreground text-sm font-medium">{title}</p>
-      <p className="text-muted-foreground text-xs">{description}</p>
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      <p className="text-xs text-muted-foreground">{description}</p>
       {children && <div className="mt-2.5">{children}</div>}
     </div>
   );

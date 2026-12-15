@@ -474,7 +474,7 @@ export const Dark: Story = {
   args: { colorScheme: 'dark', build: failedBuild, withPanel: true },
   render: (args: Args) => (
     <div
-      className="dark bg-background text-foreground rounded-lg p-4"
+      className="dark rounded-lg bg-background p-4 text-foreground"
       data-theme="dark"
     >
       <Harness {...args} />

@@ -16,7 +16,7 @@ export const Default: StoryObj = {
     return (
       <div className="flex flex-col gap-4">
         <ColorPicker value={color} onChange={setColor} />
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Selected: {color ?? 'none'}
         </p>
       </div>
@@ -31,7 +31,7 @@ export const WithPreselected: StoryObj = {
     return (
       <div className="flex flex-col gap-4">
         <ColorPicker value={color} onChange={setColor} />
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           Selected: {color ?? 'none'}
         </p>
       </div>

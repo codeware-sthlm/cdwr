@@ -56,7 +56,7 @@ export const RunPane = ({
       header={
         <>
           <StatusBadge tone={r.tone}>{r.outcome}</StatusBadge>
-          <span className="text-muted-foreground font-mono text-xs">
+          <span className="font-mono text-xs text-muted-foreground">
             {r.when}
           </span>
         </>
@@ -99,7 +99,7 @@ export const RunPane = ({
           <ol className="flex flex-col gap-1 text-xs" data-section="steps">
             {pane.steps.map((s, n) => (
               <li key={n} className="flex gap-2" data-mark={s.mark}>
-                <span className="text-muted-foreground w-3 flex-none font-mono">
+                <span className="w-3 flex-none font-mono text-muted-foreground">
                   {STEP_MARK[s.mark]}
                 </span>
                 <span className="min-w-0">{s.text}</span>
@@ -107,13 +107,13 @@ export const RunPane = ({
             ))}
           </ol>
         ) : (
-          <p className="text-muted-foreground text-xs">
+          <p className="text-xs text-muted-foreground">
             {r.ticket
               ? `The desk holds no plan steps for ${r.ticket}; open it to read them.`
               : 'The run worked on no ticket.'}
           </p>
         )}
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           The ticket&apos;s steps as they stand now: the runs table records no
           steps per run.
         </p>
@@ -124,7 +124,7 @@ export const RunPane = ({
             ? 'No usage is recorded for this run’s ticket.'
             : `${usd(pane.spend)} for ${r.ticket} over the last ${pane.spendDays} days`}
         </p>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           The ticket&apos;s spend, simulated on Max: the runs table records no
           cost per run.
         </p>
@@ -155,7 +155,7 @@ export const HostPane = ({
         <>
           <StatusBadge tone={h.tone}>{h.state}</StatusBadge>
           {h.ageMin === null ? null : (
-            <span className="text-muted-foreground text-xs">
+            <span className="text-xs text-muted-foreground">
               heartbeat {shortAge(h.ageMin)} ago
             </span>
           )}
@@ -183,7 +183,7 @@ export const HostPane = ({
                     <dd
                       className={
                         f.over
-                          ? 'text-warn-text col-span-2 font-mono'
+                          ? 'col-span-2 font-mono text-warn-text'
                           : 'col-span-2 font-mono'
                       }
                     >
@@ -193,10 +193,10 @@ export const HostPane = ({
                 ))}
               </dl>
             ) : (
-              <p className="text-muted-foreground text-xs">No sample yet.</p>
+              <p className="text-xs text-muted-foreground">No sample yet.</p>
             )}
             {pane.intervalMin === null ? null : (
-              <p className="text-muted-foreground text-xs">
+              <p className="text-xs text-muted-foreground">
                 A sample every {Math.round(pane.intervalMin)} min.
               </p>
             )}

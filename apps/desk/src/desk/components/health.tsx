@@ -106,7 +106,7 @@ const HostHead = ({
 );
 
 const Sub = ({ children }: { children: ReactNode }) => (
-  <p className="text-muted-foreground text-xs">{children}</p>
+  <p className="text-xs text-muted-foreground">{children}</p>
 );
 
 const Section = ({
@@ -118,7 +118,7 @@ const Section = ({
   src?: string;
   children: ReactNode;
 }) => (
-  <Card className="ring-border gap-3 px-4 py-4" data-section={label}>
+  <Card className="gap-3 px-4 py-4 ring-border" data-section={label}>
     <div className="flex items-center justify-between gap-2">
       <h2 className={cn('cap-label', LABEL)}>{label}</h2>
       {src ? <span className={LABEL}>{src}</span> : null}
@@ -384,7 +384,7 @@ export const AgentControls = ({
         <NotifyRow m={m} a={a} now={now} />
         <SchedulerRow m={m} a={a} />
       </div>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         {c
           ? `Commands go to ${c.host}, which applies them at its next tick.`
           : 'Read-only here: add a control token in Settings to steer from the desk. The CLI steers the queue meanwhile.'}
@@ -459,13 +459,13 @@ export const MacPanel = ({ m }: { m: Model }) => {
               )}
             ></i>
             <b className="text-xs">{STEP_RULE[s].label}</b>
-            <small className="text-muted-foreground text-xs">
+            <small className="text-xs text-muted-foreground">
               {STEP_RULE[s].sub}
             </small>
           </span>
         ))}
       </div>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         Computed from sessions alone: the Mac's newest attended heartbeat within{' '}
         {SESSION_ATTENDED_MIN} min is attended, within {SESSION_HANDBACK_MIN}{' '}
         min it is handing back; after that the NUC's heartbeat decides between
@@ -503,7 +503,7 @@ export const NucRow = ({ m }: { m: Model }) => {
       <Sub>
         {`heartbeat ${shortAge(n.ageMin)} ago · every ${Math.round(host.intervalMin)} min · CPU ${percent(n.cpu)}`}
       </Sub>
-      {n.reboot ? <p className="text-warn-text text-xs">{n.reboot}</p> : null}
+      {n.reboot ? <p className="text-xs text-warn-text">{n.reboot}</p> : null}
     </div>
   );
 };
@@ -516,7 +516,7 @@ export const MacToday = ({ m }: { m: Model }) => {
     <div>
       <h3 className={cn('mb-1.5', LABEL)}>mac today</h3>
       {m.macToday.length || attended ? (
-        <div className="text-muted-foreground grid grid-cols-5 gap-x-3 gap-y-1 text-xs">
+        <div className="grid grid-cols-5 gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {m.macToday.map((e, i) => [
             <span key={`t${i}`} className={time}>
               {hhmm(e.lastSeen)}
@@ -633,13 +633,13 @@ const Why = ({
 }) => {
   const problem = problemOf(m.problems, c.name);
   const text = problem?.text || c.note || 'failing';
-  if (!problem) return <small className="text-bad-text text-xs">{text}</small>;
+  if (!problem) return <small className="text-xs text-bad-text">{text}</small>;
   const id = problemId(problem);
   return (
-    <small className="text-bad-text text-xs">
+    <small className="text-xs text-bad-text">
       <button
         type="button"
-        className="pf-problem focus-visible:outline-bad cursor-pointer underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="pf-problem cursor-pointer underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bad"
         data-problem={id}
         onClick={() => onProblem(id)}
       >
@@ -668,7 +668,7 @@ export const HealthChecks = ({
               <span>{c.name}</span>
               {c.ok ? (
                 c.note ? (
-                  <small className="pf-note text-muted-foreground text-xs">
+                  <small className="pf-note text-xs text-muted-foreground">
                     {c.note}
                   </small>
                 ) : null

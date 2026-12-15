@@ -41,7 +41,7 @@ export function PaletteTrigger() {
       >
         <MagnifyingGlassIcon className="size-3.5" />
         <span className="max-lg:hidden">{t('palette:openPalette')}</span>
-        <kbd className="border-border bg-muted text-muted-foreground rounded border px-1 py-px font-sans text-[10px] max-lg:hidden">
+        <kbd className="rounded border border-border bg-muted px-1 py-px font-sans text-[10px] text-muted-foreground max-lg:hidden">
           {paletteShortcutLabel()}
         </kbd>
       </Button>

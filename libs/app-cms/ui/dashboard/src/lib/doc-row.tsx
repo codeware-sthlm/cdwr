@@ -23,14 +23,14 @@ export function DocRow({
   return (
     <LinkComp
       href={href}
-      className="hover:bg-accent focus-visible:bg-accent flex items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-150 focus-visible:outline-none"
+      className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-150 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
     >
-      <div className="bg-accent flex size-8 shrink-0 items-center justify-center rounded-lg">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent">
         <Icon className="size-4 text-(--link)" aria-hidden />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-foreground truncate text-sm font-medium">{title}</p>
-        <p className="text-muted-foreground truncate text-xs">{meta}</p>
+        <p className="truncate text-sm font-medium text-foreground">{title}</p>
+        <p className="truncate text-xs text-muted-foreground">{meta}</p>
       </div>
       {badgeLabel && <StatusBadge label={badgeLabel} />}
     </LinkComp>

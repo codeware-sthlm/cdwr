@@ -62,12 +62,12 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
 
 /** A muted note under a block */
 const Rule = ({ children }: { children: ReactNode }) => (
-  <p className="text-muted-foreground text-xs">{children}</p>
+  <p className="text-xs text-muted-foreground">{children}</p>
 );
 
 /** A line that asks for something to be done */
 const Warning = ({ children }: { children: ReactNode }) => (
-  <p className="text-warn-text text-sm">{children}</p>
+  <p className="text-sm text-warn-text">{children}</p>
 );
 
 /** A list of bold terms, each over a muted explanation */
@@ -78,7 +78,7 @@ const Terms = ({ children }: { children: ReactNode }) => (
 const Term = ({ name, children }: { name: string; children: ReactNode }) => (
   <li className="grid gap-0.5">
     <b className="text-sm font-semibold">{name}</b>
-    <span className="text-muted-foreground text-xs">{children}</span>
+    <span className="text-xs text-muted-foreground">{children}</span>
   </li>
 );
 
@@ -98,14 +98,14 @@ const Facts = ({ rows }: { rows: readonly [string, ReactNode][] }) => (
 const Figure = ({ value, label }: { value: string; label: string }) => (
   <div className="grid gap-0.5">
     <b className="text-lg leading-none font-semibold tabular-nums">{value}</b>
-    <span className="text-muted-foreground text-xs">{label}</span>
+    <span className="text-xs text-muted-foreground">{label}</span>
   </div>
 );
 
 /** A `sha-abc1234` linked to its commit on GitHub */
 const ShaLink = ({ sha }: { sha: string }) => (
   <a
-    className="text-muted-foreground hover:text-foreground font-mono text-xs underline-offset-2 hover:underline"
+    className="font-mono text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
     href={GH_COMMIT + sha.slice(4)}
     target="_blank"
     rel="noopener noreferrer"
@@ -590,7 +590,7 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
                     {value}
                   </div>
                   <div
-                    className={`text-muted-foreground text-xs font-normal ${TIMER_NARROW}`}
+                    className={`text-xs font-normal text-muted-foreground ${TIMER_NARROW}`}
                     data-stack="source"
                   >
                     <Inline text={src} />
@@ -602,7 +602,7 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
                   {value}
                 </TableCell>
                 <TableCell
-                  className={`text-muted-foreground align-top text-xs whitespace-normal ${TIMER_WIDE}`}
+                  className={`align-top text-xs whitespace-normal text-muted-foreground ${TIMER_WIDE}`}
                 >
                   <Inline text={src} />
                 </TableCell>
@@ -639,7 +639,7 @@ const FigureHead = ({
     >
       {value}
     </b>
-    <span className="text-muted-foreground text-xs">{label}</span>
+    <span className="text-xs text-muted-foreground">{label}</span>
   </div>
 );
 
@@ -678,7 +678,7 @@ const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
       <Gauge share={w.used / 100} bad={bad} />
       <Rule>
         {`${projection}. `}
-        <span className={w.stale ? 'text-warn-text font-semibold' : undefined}>
+        <span className={w.stale ? 'font-semibold text-warn-text' : undefined}>
           {`Sample ${ageText(w.ageMin)}.`}
         </span>
       </Rule>

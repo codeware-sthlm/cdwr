@@ -35,9 +35,9 @@ export function IntegrationRow({
   notConfiguredLabel
 }: IntegrationRowProps) {
   return (
-    <div className="border-border flex flex-col gap-1 border-b py-3 last:border-b-0">
+    <div className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-foreground text-sm font-medium">{label}</span>
+        <span className="text-sm font-medium text-foreground">{label}</span>
         {provider ? (
           <Badge variant="outline" className="font-mono">
             {provider}
@@ -47,7 +47,7 @@ export function IntegrationRow({
         )}
       </div>
       {provider && value && (
-        <span className="text-muted-foreground font-mono text-xs break-all">
+        <span className="font-mono text-xs break-all text-muted-foreground">
           {value}
         </span>
       )}

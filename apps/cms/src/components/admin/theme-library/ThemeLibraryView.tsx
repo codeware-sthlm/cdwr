@@ -92,7 +92,7 @@ const ThemeLibraryView: React.FC<AdminViewServerProps> = ({
     return (
       <div className="twp p-8">
         <h1 className="text-lg font-semibold">{t('themeLibrary:title')}</h1>
-        <p className="text-muted-foreground mt-2 text-sm">
+        <p className="mt-2 text-sm text-muted-foreground">
           {t('themeLibrary:refusal')}
         </p>
       </div>

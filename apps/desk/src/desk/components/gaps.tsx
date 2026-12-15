@@ -76,7 +76,7 @@ const OpenGap = ({
             Dismiss
           </Button>
           {note ? (
-            <span className="text-muted-foreground text-xs" role="status">
+            <span className="text-xs text-muted-foreground" role="status">
               {note}
             </span>
           ) : null}

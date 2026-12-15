@@ -50,7 +50,7 @@ export function InfisicalStatusRow({ item, labels }: InfisicalStatusRowProps) {
         <p className="truncate text-sm font-medium">
           {item.app ? `${environment} · ${item.app}` : environment}
         </p>
-        <p className="text-muted-foreground truncate text-xs">
+        <p className="truncate text-xs text-muted-foreground">
           <CodeNames
             text={[
               item.flyApp,

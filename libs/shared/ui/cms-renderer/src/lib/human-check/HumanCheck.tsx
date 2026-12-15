@@ -137,7 +137,7 @@ export function HumanCheck({
       {/* The button stays shut — sending without a token is only refused — but
           the visitor is told why, and what usually fixes it */}
       {siteKey && unavailable && (
-        <p role="alert" className="text-destructive mt-2 text-sm">
+        <p role="alert" className="mt-2 text-sm text-destructive">
           {t(locale, 'humanCheck.unavailable')}
         </p>
       )}

@@ -84,9 +84,9 @@ export function DnsRecord({
     /* Deliberately not a `Card`: this is a surface nested inside one, and
        `bg-card` on both would flatten the nesting the muted tint exists to
        show. shadcn has no inset-panel primitive to reach for instead. */
-    <div className="bg-muted/40 flex flex-col gap-2 rounded-md px-3.5 py-3">
+    <div className="flex flex-col gap-2 rounded-md bg-muted/40 px-3.5 py-3">
       {pendingNote ? (
-        <p className="text-muted-foreground text-xs">{pendingNote}</p>
+        <p className="text-xs text-muted-foreground">{pendingNote}</p>
       ) : (
         records.map((record) => (
           <RecordRow
@@ -99,7 +99,7 @@ export function DnsRecord({
 
       {/* Below the records rather than in a corner, where it would sit on
           the first record's copy button */}
-      <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {note && <InfoPopover label={labels.moreInfo}>{note}</InfoPopover>}
         <span className="flex items-center gap-1">
           {wildcard.found && <span>{wildcard.found}</span>}
@@ -197,7 +197,7 @@ export function InfoPopover({
     <Popover>
       <PopoverTrigger
         aria-label={label}
-        className="text-muted-foreground inline-flex cursor-help items-center gap-0.5"
+        className="inline-flex cursor-help items-center gap-0.5 text-muted-foreground"
       >
         {trigger && <span className="font-mono">{trigger}</span>}
         <InformationCircleIcon className="size-4" />

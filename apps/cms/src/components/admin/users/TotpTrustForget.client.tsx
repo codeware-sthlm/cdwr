@@ -104,11 +104,11 @@ export const TotpTrustForget: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {t('totpTrustForget:description')}
       </p>
       {ownAccount && (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           {t('totpTrustForget:passwordNote')}
         </p>
       )}

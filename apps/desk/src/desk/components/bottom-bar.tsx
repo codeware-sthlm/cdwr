@@ -37,7 +37,7 @@ export const BottomBar = ({ view, counts, onPage }: Props) => {
   return (
     <nav
       aria-label="Sections"
-      className="bg-background pb-safe fixed inset-x-0 bottom-0 z-30 flex border-t md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background pb-safe md:hidden"
     >
       {TABS.map((page) => {
         const Icon = PAGE_ICON[page];
@@ -55,7 +55,7 @@ export const BottomBar = ({ view, counts, onPage }: Props) => {
             {PAGE_TITLE[page]}
             {page === 'needs' && needs ? (
               <span
-                className="bg-warn text-background absolute top-1.5 left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-xs font-semibold"
+                className="absolute top-1.5 left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-warn px-1 font-mono text-xs font-semibold text-background"
                 data-count="needs"
               >
                 {needs.text}

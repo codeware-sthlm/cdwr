@@ -25,7 +25,7 @@ export const Demo: StoryObj = {
         </InputGroupAddon>
         <InputGroupInput placeholder="Search…" aria-label="Search" />
         <InputGroupAddon align="inline-end">
-          <kbd className="bg-muted text-muted-foreground rounded border px-1 font-sans text-[10px]">
+          <kbd className="rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground">
             ⌘K
           </kbd>
         </InputGroupAddon>

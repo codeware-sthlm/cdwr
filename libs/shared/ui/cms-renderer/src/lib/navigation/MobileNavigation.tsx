@@ -58,8 +58,8 @@ function MobileLink({
         onClick={handleClick}
         className={
           isActive
-            ? 'text-core-nav-link-active hover:text-core-nav-link-hover block py-2'
-            : 'hover:text-core-nav-link-hover block py-2'
+            ? 'block py-2 text-core-nav-link-active hover:text-core-nav-link-hover'
+            : 'block py-2 hover:text-core-nav-link-hover'
         }
       >
         {label}
@@ -84,16 +84,16 @@ export function MobileNavigation({
     <Popover {...props}>
       <PopoverButton className={mobileNavChrome({ chrome })}>
         {t(locale, 'navigation.menu')}
-        <ChevronDownIcon className="stroke-core-nav-link/80 group-hover:stroke-core-nav-link ml-2 size-3" />
+        <ChevronDownIcon className="ml-2 size-3 stroke-core-nav-link/80 group-hover:stroke-core-nav-link" />
       </PopoverButton>
       <PopoverBackdrop
         transition
-        className="bg-core-background-body/60 fixed inset-0 z-50 backdrop-blur-sm duration-150 data-closed:opacity-0 data-enter:ease-out data-leave:ease-in"
+        className="fixed inset-0 z-50 bg-core-background-body/60 backdrop-blur-sm duration-150 data-enter:ease-out data-leave:ease-in data-closed:opacity-0"
       />
       <PopoverPanel
         focus
         transition
-        className="bg-core-background-content ring-core-action-btn-border-hover fixed inset-x-4 top-8 z-50 origin-top rounded-3xl p-8 ring-1 duration-150 data-closed:scale-95 data-closed:opacity-0 data-enter:ease-out data-leave:ease-in"
+        className="fixed inset-x-4 top-8 z-50 origin-top rounded-3xl bg-core-background-content p-8 ring-1 ring-core-action-btn-border-hover duration-150 data-enter:ease-out data-leave:ease-in data-closed:scale-95 data-closed:opacity-0"
       >
         {/* `close` comes from the panel rather than wrapping each link in a
             `PopoverButton`: our handler calls `preventDefault`, which would
@@ -112,11 +112,11 @@ export function MobileNavigation({
               </h2>
             </div>
             <nav aria-label={t(locale, 'navigation.menu')} className="mt-6">
-              <ul className="text-core-nav-link -my-2">
+              <ul className="-my-2 text-core-nav-link">
                 {navigationTree.map((item) =>
                   item.kind === 'group' ? (
                     <li key={item.key}>
-                      <p className="text-muted-foreground pt-4 pb-1 text-xs font-medium tracking-[0.12em] uppercase">
+                      <p className="pt-4 pb-1 text-xs font-medium tracking-[0.12em] text-muted-foreground uppercase">
                         {item.label}
                       </p>
                       <ul className="pl-3">

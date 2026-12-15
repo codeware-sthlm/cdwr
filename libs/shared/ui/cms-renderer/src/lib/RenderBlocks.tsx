@@ -71,7 +71,7 @@ export const ContentBlock: React.FC<ContentBlockWithData> = ({
         return (
           <ColumnSizeProvider size={size} key={index}>
             <div
-              className={cn('first-child-no-margin col-span-12', {
+              className={cn('col-span-12 first-child-no-margin', {
                 'md:col-span-4': size === 'one-third',
                 'md:col-span-6': size === 'half',
                 'md:col-span-8': size === 'two-thirds'

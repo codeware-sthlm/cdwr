@@ -56,7 +56,7 @@ export function TourFillBar({
       {hasLimit && (
         <div
           className={cn(
-            'bg-muted relative overflow-hidden rounded-full',
+            'relative overflow-hidden rounded-full bg-muted',
             size === 'sm' ? 'h-1.5 w-16' : 'h-2 w-40'
           )}
           role="img"
@@ -83,7 +83,7 @@ export function TourFillBar({
       {overbooked && <Badge variant="destructive">{labels.overbooked}</Badge>}
       {full && !overbooked && <Badge variant="secondary">{labels.full}</Badge>}
       {waiting > 0 && (
-        <span className="text-muted-foreground shrink-0 text-xs">
+        <span className="shrink-0 text-xs text-muted-foreground">
           {labels.waiting(waiting)}
         </span>
       )}

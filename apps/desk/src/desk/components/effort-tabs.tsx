@@ -36,7 +36,7 @@ const CHART_HEIGHT = 200;
 
 /** A small muted note under a section */
 const Rule = ({ children }: { children: ReactNode }) => (
-  <p className="text-muted-foreground text-xs">{children}</p>
+  <p className="text-xs text-muted-foreground">{children}</p>
 );
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -50,7 +50,7 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
 const Stat = ({ value, label }: { value: string | number; label: string }) => (
   <div className="grid gap-0.5">
     <b className="text-lg leading-none font-semibold tabular-nums">{value}</b>
-    <span className="text-muted-foreground text-xs">{label}</span>
+    <span className="text-xs text-muted-foreground">{label}</span>
   </div>
 );
 
@@ -68,7 +68,7 @@ const Figures = ({
   head: readonly string[];
   rows: readonly (readonly ReactNode[])[];
 }) => (
-  <Card className="ring-border gap-0 py-0">
+  <Card className="gap-0 py-0 ring-border">
     <Table label={label}>
       <TableHeader>
         <TableRow>
@@ -121,7 +121,7 @@ export const ShippedBody = ({ state, now }: BodyProps) => {
         <Stat value={s.total} label={`last ${SHIP_DAYS} days`} />
         <Stat value={s.week} label="last 7 days" />
       </Stats>
-      <Card className="ring-border px-4 py-3">
+      <Card className="px-4 py-3 ring-border">
         <ShippedChart days={s.days} height={CHART_HEIGHT} />
       </Card>
       {daysWith.length ? (
@@ -153,7 +153,7 @@ export const ShippedBody = ({ state, now }: BodyProps) => {
 // ---------- Spend, cost per ticket ----------
 
 const Legend = () => (
-  <div className="text-muted-foreground flex flex-wrap gap-x-3.5 gap-y-1 text-xs">
+  <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted-foreground">
     {ROLES.map((r) => (
       <span key={r} className="inline-flex items-center gap-1.5">
         <i
@@ -250,7 +250,7 @@ const TicketCosts = ({
 const Knob = ({ term, children }: { term: ReactNode; children: ReactNode }) => (
   <li className="grid gap-0.5">
     <b className="text-sm font-semibold">{term}</b>
-    <span className="text-muted-foreground text-xs">{children}</span>
+    <span className="text-xs text-muted-foreground">{children}</span>
   </li>
 );
 
@@ -278,7 +278,7 @@ const Spend = ({
         />
         <Stat value={pct(unattributed, usage.total)} label="unattributed" />
       </Stats>
-      <Card className="ring-border px-4 py-3">
+      <Card className="px-4 py-3 ring-border">
         <SpendChart days={spendDays(usage, days)} height={CHART_HEIGHT} />
       </Card>
       <Group title="By model">

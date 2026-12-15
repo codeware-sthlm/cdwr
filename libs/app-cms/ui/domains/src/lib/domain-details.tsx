@@ -152,7 +152,7 @@ export function DomainDetails({
       ) : null}
 
       {challenge || instructions || ownership ? (
-        <section className="bg-muted/40 flex flex-col gap-2 rounded-md px-3.5 py-3">
+        <section className="flex flex-col gap-2 rounded-md bg-muted/40 px-3.5 py-3">
           <p className="text-muted-foreground">{labels.optionalHeading}</p>
           {challenge ? (
             <div className="flex items-start gap-1">
@@ -168,7 +168,7 @@ export function DomainDetails({
               // Fly falls back to prose when the record is not a plain CNAME,
               // and what it describes there is not always the challenge
               <div className="flex flex-col gap-1">
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   {labels.instructionsLede}
                 </p>
                 <p className="text-xs whitespace-pre-line">{instructions}</p>

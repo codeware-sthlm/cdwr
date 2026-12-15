@@ -42,7 +42,7 @@ const socialLinksList = cva('flex', {
     direction: { horizontal: 'flex-wrap', vertical: 'flex-col' },
     size: {
       regular: '',
-      compact: 'text-muted-foreground gap-x-6 gap-y-1 text-sm'
+      compact: 'gap-x-6 gap-y-1 text-sm text-muted-foreground'
     }
   },
   compoundVariants: [
@@ -53,7 +53,7 @@ const socialLinksList = cva('flex', {
 });
 
 const socialLinkButton = cva(
-  'group-hover:text-core-link flex items-center border-0 bg-transparent p-0 text-left transition-all duration-300 group-hover:cursor-pointer',
+  'flex items-center border-0 bg-transparent p-0 text-left transition-all duration-300 group-hover:cursor-pointer group-hover:text-core-link',
   {
     variants: { size: { regular: 'gap-4', compact: 'gap-2' } },
     defaultVariants: { size: 'regular' }
@@ -200,12 +200,12 @@ export const SocialLinks: React.FC<SocialLinksProps> = ({
                   >
                     {(isCopied && (
                       // Size should match social icon size
-                      <Check className="text-core-link size-5" />
+                      <Check className="size-5 text-core-link" />
                     )) || (
                       <SocialIcon
                         className={cn(
                           'text-muted-foreground',
-                          'group-hover:text-core-link transition-all duration-300 group-hover:scale-125'
+                          'transition-all duration-300 group-hover:scale-125 group-hover:text-core-link'
                         )}
                         platform={item.platform}
                         size="small"

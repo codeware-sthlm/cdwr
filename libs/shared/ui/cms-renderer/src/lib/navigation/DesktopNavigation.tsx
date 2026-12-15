@@ -73,7 +73,7 @@ function NavItem({
             buttonVariants({ size: 'sm' }),
             // The link base keeps a muted focus fill and its own padding;
             // only clashing utilities give way, so these are said again
-            'focus:bg-primary focus:text-primary-foreground py-0'
+            'py-0 focus:bg-primary focus:text-primary-foreground'
           )}
         >
           {children}
@@ -99,7 +99,7 @@ function NavItem({
           {children}
           {/* Add a gradient brand line to the active link for a visual effect */}
           {isActive && (
-            <span className="from-core-nav-link-active/0 via-core-nav-link-active/40 to-core-nav-link-active/0 absolute inset-x-1 -bottom-0.5 h-px bg-linear-to-r" />
+            <span className="absolute inset-x-1 -bottom-0.5 h-px bg-linear-to-r from-core-nav-link-active/0 via-core-nav-link-active/40 to-core-nav-link-active/0" />
           )}
         </a>
       </NavigationMenuLink>
@@ -160,7 +160,7 @@ function NavGroup({ group }: { group: NavigationGroup }) {
       <NavigationMenuTrigger
         className={cn(
           chrome === 'outlined' &&
-            'h-auto bg-transparent px-3 py-2 hover:bg-transparent focus:bg-transparent data-open:bg-transparent data-open:hover:bg-transparent data-open:focus:bg-transparent data-popup-open:bg-transparent data-popup-open:hover:bg-transparent',
+            'h-auto bg-transparent px-3 py-2 hover:bg-transparent focus:bg-transparent data-popup-open:bg-transparent data-popup-open:hover:bg-transparent data-open:bg-transparent data-open:hover:bg-transparent data-open:focus:bg-transparent',
           isActive
             ? 'text-core-nav-link-active'
             : chrome === 'outlined' &&
@@ -173,7 +173,7 @@ function NavGroup({ group }: { group: NavigationGroup }) {
         className={cn(
           'min-w-48',
           chrome === 'outlined' &&
-            'group-data-[viewport=false]/navigation-menu:bg-core-background-content group-data-[viewport=false]/navigation-menu:ring-core-navbar-border p-2 group-data-[viewport=false]/navigation-menu:mt-2 group-data-[viewport=false]/navigation-menu:rounded-xl group-data-[viewport=false]/navigation-menu:shadow-lg'
+            'p-2 group-data-[viewport=false]/navigation-menu:mt-2 group-data-[viewport=false]/navigation-menu:rounded-xl group-data-[viewport=false]/navigation-menu:bg-core-background-content group-data-[viewport=false]/navigation-menu:shadow-lg group-data-[viewport=false]/navigation-menu:ring-core-navbar-border'
         )}
       >
         <ul>

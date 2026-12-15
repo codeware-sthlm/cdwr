@@ -44,17 +44,17 @@ export const FeatureSectionBlock: React.FC<FeatureSectionBlockProps> = ({
       >
         <div className="max-w-2xl">
           {eyebrow && (
-            <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+            <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
               {eyebrow}
             </p>
           )}
           {heading && (
-            <h2 className="text-core-headline mt-3 text-3xl font-semibold tracking-tight">
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-core-headline">
               {heading}
             </h2>
           )}
           {intro && (
-            <p className="text-muted-foreground mt-3.5 text-base leading-relaxed whitespace-pre-line">
+            <p className="mt-3.5 text-base leading-relaxed whitespace-pre-line text-muted-foreground">
               <InlineText text={intro} />
             </p>
           )}
@@ -84,7 +84,7 @@ export const FeatureSectionBlock: React.FC<FeatureSectionBlockProps> = ({
         // bordered object, and these are subordinate to it
         <div
           className={cn(
-            'border-border mt-8 grid grid-cols-1 gap-y-7 border-t pt-7',
+            'mt-8 grid grid-cols-1 gap-y-7 border-t border-border pt-7',
             {
               'sm:grid-cols-2 sm:gap-y-0': points.length === 2,
               'sm:grid-cols-3 sm:gap-y-0': points.length === 3,
@@ -124,10 +124,10 @@ export const FeatureSectionBlock: React.FC<FeatureSectionBlockProps> = ({
                     brand — `--core-link` is already the eyebrow above, and
                     `--core-interactive` is a border token that never has to
                     clear 4.5:1 as text */}
-                <p className="text-foreground text-sm font-semibold">
+                <p className="text-sm font-semibold text-foreground">
                   <InlineText text={point.title} />
                 </p>
-                <p className="text-muted-foreground mt-1.5 text-[13px] leading-relaxed">
+                <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
                   <InlineText text={point.body} />
                 </p>
               </div>

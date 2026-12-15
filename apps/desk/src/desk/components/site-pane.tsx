@@ -156,7 +156,7 @@ const useActions = ({
             ))}
             {paths.length ? (
               <span
-                className="text-muted-foreground flex flex-col gap-0.5"
+                className="flex flex-col gap-0.5 text-muted-foreground"
                 data-platform-password
               >
                 <span>The password is in Infisical:</span>
@@ -264,22 +264,22 @@ const healthLine = (h: PaneApp['health']): string => {
 };
 
 const AppCard = ({ app }: { app: PaneApp }) => (
-  <Card className="ring-border gap-1.5 px-4 py-3" data-app={app.app}>
+  <Card className="gap-1.5 px-4 py-3 ring-border" data-app={app.app}>
     <div className="flex flex-wrap items-center gap-2">
       <span className="font-semibold">{app.kind}</span>
-      <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-xs">
+      <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
         {app.app}
       </span>
       {appBadge(app)}
     </div>
-    <p className="text-muted-foreground text-xs">
+    <p className="text-xs text-muted-foreground">
       <span className="font-mono">{app.version ?? 'no commit read'}</span>
       {app.tag ? ` · ${app.tag}` : ''}
       {app.behind ? ' · behind' : ''}
       {app.region ? ` · ${app.region}` : ''}
       {app.memoryMb ? ` · ${app.memoryMb} MB` : ''}
     </p>
-    <p className="text-muted-foreground text-xs">{healthLine(app.health)}</p>
+    <p className="text-xs text-muted-foreground">{healthLine(app.health)}</p>
   </Card>
 );
 
@@ -338,7 +338,7 @@ export const SitePane = ({
         <>
           <StateLabel state={pane.state} />
           {pane.since === null ? null : (
-            <span className="text-muted-foreground text-xs">
+            <span className="text-xs text-muted-foreground">
               since {dayTime(pane.since, now.getTime())}
             </span>
           )}
@@ -356,11 +356,11 @@ export const SitePane = ({
               <li key={h.label} className="flex flex-col gap-1">
                 <span className="flex items-center gap-2 font-semibold">
                   <LoaderCircle
-                    className="text-info-text size-3.5 motion-safe:animate-spin"
+                    className="size-3.5 text-info-text motion-safe:animate-spin"
                     aria-hidden="true"
                   />
                   {h.label}
-                  <span className="text-muted-foreground ml-auto font-mono font-normal">
+                  <span className="ml-auto font-mono font-normal text-muted-foreground">
                     started {dayTime(h.since, now.getTime())} ·{' '}
                     {elapsed(now.getTime() - h.since)}
                   </span>
@@ -377,7 +377,7 @@ export const SitePane = ({
               .map((a) => (
                 <li
                   key={a.app}
-                  className="text-muted-foreground flex items-center gap-2"
+                  className="flex items-center gap-2 text-muted-foreground"
                 >
                   <span className="font-mono">{a.app}</span>
                   <span className="ml-auto">
@@ -417,7 +417,7 @@ export const SitePane = ({
           {pane.apps.length ? (
             pane.apps.map((a) => <AppCard key={a.app} app={a} />)
           ) : (
-            <p className="text-muted-foreground text-xs">No app is recorded.</p>
+            <p className="text-xs text-muted-foreground">No app is recorded.</p>
           )}
         </div>
       </Section>
@@ -441,7 +441,7 @@ export const SitePane = ({
           <ul className="flex flex-col gap-1.5 text-xs" data-section="earlier">
             {pane.earlier.map((e, n) => (
               <li key={n} className="flex items-center gap-2">
-                <span className="text-muted-foreground font-mono">
+                <span className="font-mono text-muted-foreground">
                   {e.at === null ? NONE : dayTime(e.at, now.getTime())}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{e.text}</span>
@@ -449,7 +449,7 @@ export const SitePane = ({
             ))}
           </ul>
         ) : (
-          <p className="text-muted-foreground text-xs">
+          <p className="text-xs text-muted-foreground">
             Nothing earlier is recorded.
           </p>
         )}
@@ -457,7 +457,7 @@ export const SitePane = ({
           type="button"
           variant="link"
           size="sm"
-          className="text-muted-foreground h-auto p-0 text-xs"
+          className="h-auto p-0 text-xs text-muted-foreground"
           onClick={onDeploys}
         >
           Deploys →

@@ -74,7 +74,7 @@ export const Sheet = ({
   // The title and description take their utilities as props, so they are merged over the shadcn ones
   const parts = (
     <>
-      <div className="border-border flex items-start justify-between gap-3 border-b px-6 pt-[22px] pb-4 max-[600px]:px-5 max-[600px]:pt-2 max-[600px]:pb-3.5">
+      <div className="flex items-start justify-between gap-3 border-b border-border px-6 pt-[22px] pb-4 max-[600px]:px-5 max-[600px]:pt-2 max-[600px]:pb-3.5">
         <div>
           <Title asChild>
             <h2>{title}</h2>
@@ -119,7 +119,7 @@ export const Sheet = ({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="border-input bg-card gap-0 pt-[env(safe-area-inset-top,0px)] text-[length:inherit] data-[side=right]:sm:w-full data-[side=right]:sm:max-w-[640px]"
+        className="gap-0 border-input bg-card pt-[env(safe-area-inset-top,0px)] text-[length:inherit] data-[side=right]:sm:w-full data-[side=right]:sm:max-w-[640px]"
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >

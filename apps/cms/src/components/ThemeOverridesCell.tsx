@@ -46,7 +46,7 @@ export const ThemeOverridesCell: React.FC<
 
   return (
     <span
-      className="text-muted-foreground text-xs whitespace-nowrap"
+      className="text-xs whitespace-nowrap text-muted-foreground"
       title={t('themesList:overridesTitle')}
     >
       ✓ {count}

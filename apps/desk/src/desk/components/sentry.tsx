@@ -73,14 +73,14 @@ const Line = ({
           <StatusBadge tone={verdictTone(r.verdict)}>{r.verdict}</StatusBadge>
         )}
       </TableCell>
-      <TableCell className="short-id text-muted-foreground font-mono text-xs font-semibold">
+      <TableCell className="short-id font-mono text-xs font-semibold text-muted-foreground">
         {r.shortId ?? NONE}
       </TableCell>
       <TableCell className={`tenant text-muted-foreground ${HIDE.tenant}`}>
         {r.tenant ?? NONE}
       </TableCell>
       <TableCell
-        className={`release text-muted-foreground font-mono text-xs ${HIDE.release}`}
+        className={`release font-mono text-xs text-muted-foreground ${HIDE.release}`}
       >
         {r.release ?? NONE}
       </TableCell>
@@ -91,7 +91,7 @@ const Line = ({
         </div>
       </TableCell>
       <TableCell
-        className={`todo text-muted-foreground text-xs whitespace-normal ${HIDE.todo}`}
+        className={`todo text-xs whitespace-normal text-muted-foreground ${HIDE.todo}`}
       >
         {r.todo}
       </TableCell>
@@ -136,7 +136,7 @@ export const SentryPage = ({
 }) => {
   if (!m.sentry.length)
     return (
-      <Card className="ring-border gap-0 py-0">
+      <Card className="gap-0 py-0 ring-border">
         {m.runs ? (
           <Nothing title="No Sentry tickets">
             The triage run opens one for each new production issue.
@@ -150,7 +150,7 @@ export const SentryPage = ({
   return (
     <div className={PANE_ROW}>
       <div className={cn(PANE_LIST, 'gap-3', open && 'max-xl:hidden')}>
-        <Card className="ring-border gap-0 py-0">
+        <Card className="gap-0 py-0 ring-border">
           <Table label="Sentry tickets">
             <TableHeader>
               <TableRow>

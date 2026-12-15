@@ -21,7 +21,7 @@ export default meta;
 
 export const Demo: StoryObj = {
   render: () => (
-    <Command className="border-border w-96 border">
+    <Command className="w-96 border border-border">
       <CommandInput placeholder="Type a command or search…" />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>

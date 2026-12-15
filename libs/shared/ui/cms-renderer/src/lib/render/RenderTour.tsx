@@ -153,8 +153,8 @@ export function RenderTour({ tour }: RenderTourProps) {
           <p
             className={
               takesQueue
-                ? 'text-core-headline text-sm font-medium'
-                : 'text-muted-foreground text-sm'
+                ? 'text-sm font-medium text-core-headline'
+                : 'text-sm text-muted-foreground'
             }
           >
             {placesLine}
@@ -209,13 +209,13 @@ export function RenderTour({ tour }: RenderTourProps) {
               navigate(toursHref);
             }}
             aria-label={t(locale, 'tours.backToTours')}
-            className="group bg-core-action-btn-background shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover mb-8 flex h-10 w-10 items-center justify-center rounded-full shadow-md ring-1 transition lg:absolute lg:-left-5 lg:-mt-2 lg:mb-0 xl:-top-1.5 xl:left-0 xl:mt-0 print:hidden"
+            className="group mb-8 flex h-10 w-10 items-center justify-center rounded-full bg-core-action-btn-background shadow-md ring-1 shadow-core-action-btn-shadow ring-core-action-btn-border transition hover:ring-core-action-btn-border-hover lg:absolute lg:-left-5 lg:-mt-2 lg:mb-0 xl:-top-1.5 xl:left-0 xl:mt-0 print:hidden"
           >
             <svg
               viewBox="0 0 16 16"
               fill="none"
               aria-hidden="true"
-              className="stroke-core-action-btn-foreground group-hover:stroke-core-action-btn-foreground-hover h-4 w-4 transition"
+              className="h-4 w-4 stroke-core-action-btn-foreground transition group-hover:stroke-core-action-btn-foreground-hover"
             >
               <path
                 d="M7.25 11.25 3.75 8m0 0 3.5-3.25M3.75 8h8.5"
@@ -229,15 +229,15 @@ export function RenderTour({ tour }: RenderTourProps) {
           <article>
             <header>
               <div className="flex items-start justify-between gap-4">
-                <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+                <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
                   {destination}
                 </p>
                 <TourActions tour={tour} />
               </div>
-              <h1 className="text-core-headline mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
+              <h1 className="mt-3 text-4xl font-bold tracking-tight text-core-headline sm:text-5xl">
                 {title}
               </h1>
-              <p className="text-core-text mt-6 text-lg leading-relaxed">
+              <p className="mt-6 text-lg leading-relaxed text-core-text">
                 {summary}
               </p>
             </header>
@@ -249,28 +249,28 @@ export function RenderTour({ tour }: RenderTourProps) {
             )}
 
             {/* Booking summary — the price, the dates and the way in */}
-            <section className="border-border/40 bg-card/40 mt-10 rounded-2xl border p-6 sm:p-8">
+            <section className="mt-10 rounded-2xl border border-border/40 bg-card/40 p-6 sm:p-8">
               <div className="flex flex-wrap items-end justify-between gap-6 print:block">
                 <div>
-                  <p className="text-muted-foreground text-sm">
+                  <p className="text-sm text-muted-foreground">
                     {t(locale, 'tours.price')}
                   </p>
-                  <p className="text-core-headline mt-1 text-3xl font-semibold tracking-tight">
+                  <p className="mt-1 text-3xl font-semibold tracking-tight text-core-headline">
                     {formatPrice(price, currency, locale)}
-                    <span className="text-muted-foreground ml-2 text-sm font-normal">
+                    <span className="ml-2 text-sm font-normal text-muted-foreground">
                       {t(locale, 'tours.perPerson')}
                     </span>
                   </p>
                 </div>
                 {bookingButton}
               </div>
-              <dl className="border-border/40 mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-6 sm:grid-cols-3">
+              <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border/40 pt-6 sm:grid-cols-3">
                 {facts.map((fact) => (
                   <div key={fact.label}>
-                    <dt className="text-muted-foreground text-xs tracking-wide uppercase">
+                    <dt className="text-xs tracking-wide text-muted-foreground uppercase">
                       {fact.label}
                     </dt>
-                    <dd className="text-core-headline mt-1 text-sm font-medium">
+                    <dd className="mt-1 text-sm font-medium text-core-headline">
                       {fact.value}
                     </dd>
                   </div>
@@ -283,9 +283,9 @@ export function RenderTour({ tour }: RenderTourProps) {
             {(!!included?.length || !!notIncluded?.length) && (
               <section className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2">
                 {!!included?.length && (
-                  <Card className="bg-card/40 h-full">
+                  <Card className="h-full bg-card/40">
                     <CardHeader>
-                      <CardTitle className="text-core-headline text-base">
+                      <CardTitle className="text-base text-core-headline">
                         {t(locale, 'tours.included')}
                       </CardTitle>
                     </CardHeader>
@@ -294,10 +294,10 @@ export function RenderTour({ tour }: RenderTourProps) {
                         {included.map((entry, index) => (
                           <li
                             key={entry.id ?? index}
-                            className="text-core-text flex gap-2.5 text-sm"
+                            className="flex gap-2.5 text-sm text-core-text"
                           >
                             <CheckIcon
-                              className="text-core-link mt-0.5 size-4 shrink-0"
+                              className="mt-0.5 size-4 shrink-0 text-core-link"
                               aria-hidden="true"
                             />
                             {entry.item}
@@ -308,9 +308,9 @@ export function RenderTour({ tour }: RenderTourProps) {
                   </Card>
                 )}
                 {!!notIncluded?.length && (
-                  <Card className="bg-card/40 h-full">
+                  <Card className="h-full bg-card/40">
                     <CardHeader>
-                      <CardTitle className="text-core-headline text-base">
+                      <CardTitle className="text-base text-core-headline">
                         {t(locale, 'tours.notIncluded')}
                       </CardTitle>
                     </CardHeader>
@@ -319,7 +319,7 @@ export function RenderTour({ tour }: RenderTourProps) {
                         {notIncluded.map((entry, index) => (
                           <li
                             key={entry.id ?? index}
-                            className="text-muted-foreground flex gap-2.5 text-sm"
+                            className="flex gap-2.5 text-sm text-muted-foreground"
                           >
                             <MinusIcon
                               className="mt-0.5 size-4 shrink-0"
@@ -338,7 +338,7 @@ export function RenderTour({ tour }: RenderTourProps) {
             {!!days.length && (
               <section className="mt-12 print:hidden">
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  <h2 className="text-core-headline text-2xl font-bold tracking-tight">
+                  <h2 className="text-2xl font-bold tracking-tight text-core-headline">
                     {t(locale, 'tours.itinerary')}
                   </h2>
                   <Sheet>
@@ -368,22 +368,22 @@ export function RenderTour({ tour }: RenderTourProps) {
                           half the 2.25rem marker, so its left edge lands on the
                           wrapper padding rather than floating inward. */}
                       <div className="px-6 pb-8">
-                        <ol className="border-border/40 ml-4.5 space-y-8 border-l pl-8">
+                        <ol className="ml-4.5 space-y-8 border-l border-border/40 pl-8">
                           {days.map((entry, index) => (
                             <li key={entry.id ?? index} className="relative">
                               {/* Marker sits on the rule, vertically centred on
                                 the day label rather than the block as a whole */}
                               <span
                                 aria-hidden="true"
-                                className="border-border/40 bg-core-background-content text-core-headline absolute top-0 -left-8 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border text-sm font-semibold"
+                                className="absolute top-0 -left-8 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border border-border/40 bg-core-background-content text-sm font-semibold text-core-headline"
                               >
                                 {index + 1}
                               </span>
                               <div className="flex min-h-9 flex-col justify-center">
-                                <h3 className="text-core-headline text-base font-semibold tracking-tight">
+                                <h3 className="text-base font-semibold tracking-tight text-core-headline">
                                   {entry.title}
                                 </h3>
-                                <p className="text-muted-foreground mt-0.5 text-xs tracking-wide uppercase">
+                                <p className="mt-0.5 text-xs tracking-wide text-muted-foreground uppercase">
                                   <span className="sr-only">
                                     {t(locale, 'tours.day', {
                                       day: String(index + 1)
@@ -397,7 +397,7 @@ export function RenderTour({ tour }: RenderTourProps) {
                                 </p>
                               </div>
                               {entry.description && (
-                                <p className="text-core-text mt-3 text-sm leading-relaxed whitespace-pre-line">
+                                <p className="mt-3 text-sm leading-relaxed whitespace-pre-line text-core-text">
                                   {entry.description}
                                 </p>
                               )}
@@ -412,22 +412,22 @@ export function RenderTour({ tour }: RenderTourProps) {
 
                 {/* Compact overview stays on the page so the shape of the trip
                     is visible (and indexable) without opening the sheet */}
-                <ol className="border-border/40 divide-border/40 mt-6 divide-y rounded-2xl border">
+                <ol className="mt-6 divide-y divide-border/40 rounded-2xl border border-border/40">
                   {days.map((entry, index) => (
                     <li
                       key={entry.id ?? index}
                       className="flex items-baseline gap-4 px-5 py-3"
                     >
-                      <span className="text-muted-foreground w-16 shrink-0 text-xs tracking-wide uppercase">
+                      <span className="w-16 shrink-0 text-xs tracking-wide text-muted-foreground uppercase">
                         {t(locale, 'tours.day', { day: String(index + 1) })}
                       </span>
-                      <span className="text-core-headline flex-1 text-sm font-medium">
+                      <span className="flex-1 text-sm font-medium text-core-headline">
                         {entry.title}
                       </span>
                       {/* Fixed column so every date starts at the same x
                           regardless of how wide the formatted day is */}
                       {departureDate && (
-                        <span className="text-muted-foreground w-20 shrink-0 text-xs">
+                        <span className="w-20 shrink-0 text-xs text-muted-foreground">
                           {formatTourDayDate(departureDate, index, locale)}
                         </span>
                       )}
@@ -441,22 +441,22 @@ export function RenderTour({ tour }: RenderTourProps) {
               /* The sheet unmounts its content while closed, so the printed
                  document needs its own full copy of the agenda */
               <section className="mt-10 hidden print:block">
-                <h2 className="text-core-headline text-xl font-bold tracking-tight">
+                <h2 className="text-xl font-bold tracking-tight text-core-headline">
                   {t(locale, 'tours.itinerary')}
                 </h2>
                 <ol className="mt-6 space-y-6">
                   {days.map((entry, index) => (
                     <li key={entry.id ?? index} className="break-inside-avoid">
-                      <p className="text-muted-foreground text-xs tracking-wide uppercase">
+                      <p className="text-xs tracking-wide text-muted-foreground uppercase">
                         {t(locale, 'tours.day', { day: String(index + 1) })}
                         {departureDate &&
                           ` · ${formatTourDayDate(departureDate, index, locale)}`}
                       </p>
-                      <h3 className="text-core-headline mt-1 text-base font-semibold tracking-tight">
+                      <h3 className="mt-1 text-base font-semibold tracking-tight text-core-headline">
                         {entry.title}
                       </h3>
                       {entry.description && (
-                        <p className="text-core-text mt-1 text-sm leading-relaxed whitespace-pre-line">
+                        <p className="mt-1 text-sm leading-relaxed whitespace-pre-line text-core-text">
                           {entry.description}
                         </p>
                       )}
@@ -468,8 +468,8 @@ export function RenderTour({ tour }: RenderTourProps) {
             )}
 
             {canSignUp && (
-              <div className="border-border/40 mt-12 flex flex-wrap items-center justify-between gap-4 border-t pt-8 print:hidden">
-                <p className="text-muted-foreground text-sm">{ctaLede}</p>
+              <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-border/40 pt-8 print:hidden">
+                <p className="text-sm text-muted-foreground">{ctaLede}</p>
                 {bookingButton}
               </div>
             )}

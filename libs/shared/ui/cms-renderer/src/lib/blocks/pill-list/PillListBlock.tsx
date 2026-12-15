@@ -19,7 +19,7 @@ function PillLogo({ pill, brand }: { pill: Pill; brand: boolean }) {
 
   // The site's colour reaches a logo's own fills only by forcing them
   return brand ? (
-    <span className={cn('text-core-link inline-flex', brandColourMark())}>
+    <span className={cn('inline-flex text-core-link', brandColourMark())}>
       {mark}
     </span>
   ) : (
@@ -48,17 +48,17 @@ export const PillListBlock: React.FC<PillListBlockProps> = ({
     <section>
       <div className="mb-9 max-w-xl">
         {eyebrow && (
-          <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+          <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
             {eyebrow}
           </p>
         )}
         {heading && (
-          <h2 className="text-core-headline mt-3 text-3xl font-semibold tracking-tight">
+          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-core-headline">
             {heading}
           </h2>
         )}
         {intro && (
-          <p className="text-muted-foreground mt-3.5 text-base leading-relaxed whitespace-pre-line">
+          <p className="mt-3.5 text-base leading-relaxed whitespace-pre-line text-muted-foreground">
             <InlineText text={intro} />
           </p>
         )}
@@ -76,7 +76,7 @@ export const PillListBlock: React.FC<PillListBlockProps> = ({
               target="_blank"
               rel="noreferrer"
               className={cn(
-                'text-foreground inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-sm shadow-xs',
+                'inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-sm text-foreground shadow-xs',
                 interactiveSurface({ shape: 'pill' })
               )}
             >
@@ -86,7 +86,7 @@ export const PillListBlock: React.FC<PillListBlockProps> = ({
           ) : (
             <span
               key={i}
-              className="border-border bg-card text-foreground inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-sm shadow-xs"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 font-mono text-sm text-foreground shadow-xs"
             >
               <PillLogo pill={item} brand={brand} />
               {item.label}

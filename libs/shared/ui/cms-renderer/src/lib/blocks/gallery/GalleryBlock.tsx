@@ -42,17 +42,17 @@ export const GalleryBlock: React.FC<GalleryBlockProps> = ({
       {hasHeader && (
         <div className="max-w-2xl">
           {eyebrow && (
-            <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+            <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
               {eyebrow}
             </p>
           )}
           {heading && (
-            <h2 className="text-core-headline mt-3 text-3xl font-semibold tracking-tight">
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-core-headline">
               {heading}
             </h2>
           )}
           {intro && (
-            <p className="text-muted-foreground mt-3.5 text-base leading-relaxed whitespace-pre-line">
+            <p className="mt-3.5 text-base leading-relaxed whitespace-pre-line text-muted-foreground">
               <InlineText text={intro} />
             </p>
           )}
@@ -91,7 +91,7 @@ export const GalleryBlock: React.FC<GalleryBlockProps> = ({
                     {picture}
                   </div>
                   {item.caption && (
-                    <figcaption className="text-muted-foreground mt-2 text-sm">
+                    <figcaption className="mt-2 text-sm text-muted-foreground">
                       {item.caption}
                     </figcaption>
                   )}
@@ -103,7 +103,7 @@ export const GalleryBlock: React.FC<GalleryBlockProps> = ({
               <figure
                 key={item.id ?? index}
                 className={cn(
-                  'bg-card m-0 rounded-sm p-1.5 shadow-md',
+                  'm-0 rounded-sm bg-card p-1.5 shadow-md',
                   TILTS[index % TILTS.length],
                   item.size === 'wide' && 'col-span-2',
                   item.size === 'tall' && 'row-span-2'

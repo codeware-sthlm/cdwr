@@ -29,7 +29,7 @@ const Row = ({
         label={label}
       />
       <code className="text-xs">{label}</code>
-      <code className="text-muted-foreground text-xs">{value}</code>
+      <code className="text-xs text-muted-foreground">{value}</code>
     </div>
   );
 };

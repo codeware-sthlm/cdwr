@@ -142,7 +142,7 @@ export const WidgetActions = ({ widget, tenants, platform, onPage }: Props) => {
         />
       ) : null}
       {error ? (
-        <span className="text-bad-text text-xs" role="status">
+        <span className="text-xs text-bad-text" role="status">
           {error}
         </span>
       ) : null}

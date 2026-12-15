@@ -15,7 +15,7 @@ export const Demo: StoryObj = {
     <div className="flex w-96 flex-col gap-2">
       <Label htmlFor="textarea-demo">Your message</Label>
       <Textarea id="textarea-demo" placeholder="Type your message here." />
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         Your message will be copied to the support team.
       </p>
     </div>

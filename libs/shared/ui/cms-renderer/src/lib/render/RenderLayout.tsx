@@ -145,7 +145,7 @@ export function RenderLayout({
       <div className="fixed inset-0 flex justify-center sm:px-8">
         <div className="flex w-full max-w-7xl lg:px-8">
           {/* Content section */}
-          <div className="bg-core-background-content ring-core-sheet-edge w-full ring-1" />
+          <div className="w-full bg-core-background-content ring-1 ring-core-sheet-edge" />
         </div>
       </div>
       {/* Display header, main and footer inside the content section.
@@ -193,7 +193,7 @@ export function RenderLayout({
                         )}
                       </span>
                       {brandLabel && (
-                        <span className="text-core-headline max-w-[40vw] truncate font-semibold whitespace-nowrap sm:max-w-xs">
+                        <span className="max-w-[40vw] truncate font-semibold whitespace-nowrap text-core-headline sm:max-w-xs">
                           {brandLabel}
                         </span>
                       )}

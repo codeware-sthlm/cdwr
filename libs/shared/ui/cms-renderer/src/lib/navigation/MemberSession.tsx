@@ -67,7 +67,7 @@ export function MemberSession({
       action={session.logoutPath}
       method="post"
       className={cn(
-        'text-muted-foreground flex items-center gap-2 text-xs',
+        'flex items-center gap-2 text-xs text-muted-foreground',
         className
       )}
     >

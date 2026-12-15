@@ -174,10 +174,10 @@ export const SettingsForm = ({
               autoCapitalize="off"
               spellCheck={false}
               aria-invalid={issue ? true : undefined}
-              className="bg-background h-auto px-2.5 py-2 font-mono text-sm md:text-sm"
+              className="h-auto bg-background px-2.5 py-2 font-mono text-sm md:text-sm"
             />
             {issue && (
-              <FieldError className="text-bad-text text-sm">
+              <FieldError className="text-sm text-bad-text">
                 {issue.message}
               </FieldError>
             )}

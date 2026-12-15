@@ -72,7 +72,7 @@ export const ShellHeader = ({
   const c = m.controls;
   const Icon = paused ? Play : Pause;
   return (
-    <header className="bg-background pt-safe sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b px-3 md:px-6">
+    <header className="sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b bg-background px-3 pt-safe md:px-6">
       <div className="flex h-14 min-w-0 flex-1 items-center gap-2">
         <SidebarTrigger />
         <Separator orientation="vertical" className="h-4" />
@@ -219,7 +219,7 @@ export const ShellHeader = ({
             id={SEARCH_ID}
             type="button"
             variant="outline"
-            className="text-muted-foreground hidden w-60 justify-start text-sm font-normal md:inline-flex"
+            className="hidden w-60 justify-start text-sm font-normal text-muted-foreground md:inline-flex"
             aria-label="Search tickets, sites…"
             onClick={onSearch}
           >

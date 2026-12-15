@@ -364,14 +364,14 @@ const AbandonControl = ({
   const c = m.controls;
   if (!c)
     return (
-      <span className={`p-note ${WIDE} text-muted-foreground text-xs`}>
+      <span className={`p-note ${WIDE} text-xs text-muted-foreground`}>
         Check the host first, then mark the run abandoned from the CLI or with a
         control token in Settings.
       </span>
     );
   return (
     <>
-      <span className={`p-note ${WIDE} text-muted-foreground text-xs`}>
+      <span className={`p-note ${WIDE} text-xs text-muted-foreground`}>
         Check the host first.
       </span>{' '}
       <span className="p-ctl flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -473,14 +473,14 @@ const ProblemCard = ({
   const c = card(p, { ...rest, raw });
   return (
     <div
-      className="problem border-bad/30 bg-bad/8 flex flex-wrap items-start gap-x-6 gap-y-[14px] rounded-xl border px-5 py-[18px] max-[600px]:gap-2 max-[600px]:px-3.5 max-[600px]:py-3"
+      className="problem flex flex-wrap items-start gap-x-6 gap-y-[14px] rounded-xl border border-bad/30 bg-bad/8 px-5 py-[18px] max-[600px]:gap-2 max-[600px]:px-3.5 max-[600px]:py-3"
       id={id}
       data-kind={p.kind}
       tabIndex={-1}
     >
       <div className="p-main flex min-w-0 flex-[1_1_520px] flex-col gap-1.5 max-[600px]:basis-full">
         <div className="p-head flex flex-wrap items-center gap-2.5 max-[600px]:gap-2">
-          <span className="p-pill border-bad/40 text-bad-text rounded-full border px-[9px] py-[3px] font-mono text-[10px] leading-[normal] font-normal tracking-[0.1em] max-[600px]:order-1 max-[600px]:px-[7px] max-[600px]:py-[2px] max-[600px]:text-[9px]">
+          <span className="p-pill rounded-full border border-bad/40 px-[9px] py-[3px] font-mono text-[10px] leading-[normal] font-normal tracking-[0.1em] text-bad-text max-[600px]:order-1 max-[600px]:px-[7px] max-[600px]:py-[2px] max-[600px]:text-[9px]">
             {c.pill}
           </span>
           <b className="p-title text-[15px] font-semibold max-[600px]:order-3 max-[600px]:basis-full max-[600px]:text-[13px]">

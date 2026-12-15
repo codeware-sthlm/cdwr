@@ -43,10 +43,10 @@ export function PendingSiteCard({
         <ul className="space-y-3">
           {points.map((point) => (
             <li key={point.label}>
-              <CardDescription className="text-foreground font-medium">
+              <CardDescription className="font-medium text-foreground">
                 {point.label}
               </CardDescription>
-              <p className="text-muted-foreground text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 {point.text}
               </p>
             </li>

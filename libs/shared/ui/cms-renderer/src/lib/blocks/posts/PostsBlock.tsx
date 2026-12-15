@@ -44,22 +44,22 @@ export function PostsBlock({ title, description, posts }: Props) {
       {(title || description) && (
         <header className="mb-9 max-w-xl">
           {title && (
-            <h2 className="text-core-headline text-3xl font-semibold tracking-tight">
+            <h2 className="text-3xl font-semibold tracking-tight text-core-headline">
               {title}
             </h2>
           )}
           {description && (
-            <p className="text-muted-foreground mt-3.5 text-base leading-relaxed first:mt-0">
+            <p className="mt-3.5 text-base leading-relaxed text-muted-foreground first:mt-0">
               {description}
             </p>
           )}
         </header>
       )}
       <div>
-        <div className="md:border-border/40 space-y-16 md:border-l md:pl-6">
+        <div className="space-y-16 md:border-l md:border-border/40 md:pl-6">
           {posts.map((post) => (
             <article key={post.id} className="md:grid md:grid-cols-4 md:gap-8">
-              <div className="text-muted-foreground relative z-10 mb-3 flex items-center text-sm md:col-span-1">
+              <div className="relative z-10 mb-3 flex items-center text-sm text-muted-foreground md:col-span-1">
                 <time dateTime={post.createdAt}>
                   {formatPostDate(post.createdAt, locale)}
                 </time>
@@ -74,7 +74,7 @@ export function PostsBlock({ title, description, posts }: Props) {
               >
                 {/* The surface grows in only for a visitor who allows motion,
                     and shows where the keyboard is as well as the pointer */}
-                <span className="bg-accent group-focus-visible:ring-core-link/40 absolute -inset-x-4 -inset-y-6 z-0 opacity-0 transition duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-focus-visible:ring-2 motion-safe:scale-95 motion-safe:group-hover:scale-100 motion-safe:group-focus-visible:scale-100 sm:-inset-x-6 sm:rounded-2xl" />
+                <span className="absolute -inset-x-4 -inset-y-6 z-0 bg-accent opacity-0 transition duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 group-focus-visible:ring-2 group-focus-visible:ring-core-link/40 motion-safe:scale-95 motion-safe:group-hover:scale-100 motion-safe:group-focus-visible:scale-100 sm:-inset-x-6 sm:rounded-2xl" />
                 <div className="relative z-10 sm:flex sm:items-start sm:gap-6">
                   {typeof post.heroImage === 'object' && post.heroImage ? (
                     <ListingThumbnail
@@ -92,15 +92,15 @@ export function PostsBlock({ title, description, posts }: Props) {
                     )
                   )}
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-core-headline group-hover:text-core-link text-base font-semibold tracking-tight">
+                    <h2 className="text-base font-semibold tracking-tight text-core-headline group-hover:text-core-link">
                       {post.title}
                     </h2>
-                    <p className="text-core-text mt-2 text-sm">
+                    <p className="mt-2 text-sm text-core-text">
                       {getExcerpt(post)}
                     </p>
                     <div
                       aria-hidden="true"
-                      className="text-core-link mt-4 flex items-center gap-2 text-sm font-medium"
+                      className="mt-4 flex items-center gap-2 text-sm font-medium text-core-link"
                     >
                       {t(locale, 'posts.readMore')}
                       <ChevronRightIcon className="size-3" />

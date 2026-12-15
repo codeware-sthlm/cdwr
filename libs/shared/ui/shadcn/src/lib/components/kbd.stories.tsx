@@ -18,7 +18,7 @@ export const Demo: StoryObj = {
         <Kbd>⌥</Kbd>
         <Kbd>⌃</Kbd>
       </KbdGroup>
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         Press{' '}
         <KbdGroup>
           <Kbd>Ctrl</Kbd>

@@ -75,24 +75,24 @@ export function GettingStartedCard({
                     className="size-5 shrink-0 text-(--link)"
                     aria-hidden
                   />
-                  <span className="text-muted-foreground text-sm line-through">
+                  <span className="text-sm text-muted-foreground line-through">
                     {step.label}
                   </span>
                 </div>
               ) : (
                 <LinkComp
                   href={step.href}
-                  className="group hover:bg-accent focus-visible:ring-ring flex items-center gap-3 rounded-lg px-2 py-1.5 focus-visible:ring-2 focus-visible:outline-none"
+                  className="group flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <span
-                    className="border-border size-5 shrink-0 rounded-full border-2"
+                    className="size-5 shrink-0 rounded-full border-2 border-border"
                     aria-hidden
                   />
-                  <span className="text-foreground text-sm font-medium">
+                  <span className="text-sm font-medium text-foreground">
                     {step.label}
                   </span>
                   <ArrowRightIcon
-                    className="text-muted-foreground ml-auto size-4 shrink-0 transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
+                    className="ml-auto size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
                     aria-hidden
                   />
                 </LinkComp>

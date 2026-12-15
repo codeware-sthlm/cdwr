@@ -121,7 +121,7 @@ export function ThemeLibrary({
           variant="ghost"
           size="sm"
           asChild
-          className="text-muted-foreground mb-2 -ml-2 h-7"
+          className="mb-2 -ml-2 h-7 text-muted-foreground"
         >
           <Link href="/admin">
             <ArrowLeftIcon className="size-4" />
@@ -136,7 +136,7 @@ export function ThemeLibrary({
           {t('themeLibrary:title')}
         </h1>
         {/* The bold word is the one on the studio's confirm button */}
-        <p className="text-muted-foreground mt-1 text-sm">
+        <p className="mt-1 text-sm text-muted-foreground">
           {t('themeLibrary:introBefore')}{' '}
           <strong className="font-medium">
             {t('themeLibrary:forkAction')}
@@ -167,7 +167,7 @@ export function ThemeLibrary({
                   title={t('themeLibrary:primaryColourTitle', {
                     colour: theme.primary
                   })}
-                  className="border-border size-5 shrink-0 rounded-full border"
+                  className="size-5 shrink-0 rounded-full border border-border"
                   style={{ background: theme.primary }}
                 />
               </CardTitle>
@@ -228,7 +228,7 @@ export function ThemeLibrary({
               {theme.counts.notPortable > 0 && (
                 // The badge names the problem; this says what it costs, which
                 // is the part worth seeing without hovering anything
-                <p className="text-muted-foreground mt-3 text-xs">
+                <p className="mt-3 text-xs text-muted-foreground">
                   {t('themeLibrary:notPortableNote')}
                 </p>
               )}

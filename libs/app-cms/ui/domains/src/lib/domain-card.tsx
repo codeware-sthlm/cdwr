@@ -102,7 +102,7 @@ export function DomainCard({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="font-medium">{hostname}</span>
-            <span className="text-muted-foreground text-xs">{app}</span>
+            <span className="text-xs text-muted-foreground">{app}</span>
           </span>
           <DomainStatusBadge
             status={status}
@@ -112,7 +112,7 @@ export function DomainCard({
         </div>
 
         {checkedLabel && (
-          <span className="text-muted-foreground -mt-2 text-xs">
+          <span className="-mt-2 text-xs text-muted-foreground">
             {checkedLabel}
           </span>
         )}

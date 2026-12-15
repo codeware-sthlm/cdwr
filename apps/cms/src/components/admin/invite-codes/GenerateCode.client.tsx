@@ -34,11 +34,11 @@ export const GenerateCode: React.FC = () => {
       </div>
       {value && (
         <>
-          <div className="border-border bg-muted relative rounded-lg border py-3 pr-12 pl-3 font-mono text-lg tracking-wider">
+          <div className="relative rounded-lg border border-border bg-muted py-3 pr-12 pl-3 font-mono text-lg tracking-wider">
             {value}
             <CopyButton code={value} label={t('inviteCodes:codeCopy')} />
           </div>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             {t('inviteCodes:codeHint')}
           </p>
         </>

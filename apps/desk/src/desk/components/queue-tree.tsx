@@ -135,7 +135,7 @@ const Badges = ({
         <StatusBadge tone={stateTone(node.state)}>{state}</StatusBadge>
       ) : null}
       {place ? (
-        <span className="text-muted-foreground font-mono text-xs">{place}</span>
+        <span className="font-mono text-xs text-muted-foreground">{place}</span>
       ) : null}
       {label === 'needs-input' ? (
         <StatusBadge tone="warn">needs-input</StatusBadge>
@@ -144,7 +144,7 @@ const Badges = ({
       ) : null}
       {pr !== null ? <PrMark number={pr} tone="neutral" /> : null}
       {plan ? (
-        <span className="text-muted-foreground font-mono text-xs">
+        <span className="font-mono text-xs text-muted-foreground">
           {`plan ${plan.done}/${plan.steps}`}
         </span>
       ) : null}
@@ -159,7 +159,7 @@ const Badges = ({
         </StatusBadge>
       ) : null}
       {node.children.length && !isOpen ? (
-        <span className="text-muted-foreground font-mono text-xs">
+        <span className="font-mono text-xs text-muted-foreground">
           {node.children.length}
         </span>
       ) : null}
@@ -192,7 +192,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
           data-ticket={node.ticket}
           aria-current={selected === node.ticket ? 'true' : undefined}
           className={cn(
-            'hover:bg-muted/50 flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 outline-none',
+            'flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50',
             selected === node.ticket && 'bg-muted',
             finished(node) && 'opacity-60'
           )}
@@ -237,18 +237,18 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
               findings={rest.findings}
             />
           </div>
-          <span className="text-muted-foreground w-12 flex-none text-right font-mono text-xs max-lg:hidden">
+          <span className="w-12 flex-none text-right font-mono text-xs text-muted-foreground max-lg:hidden">
             {age ?? ''}
           </span>
         </div>
         {node.truncated ? (
-          <p className="text-muted-foreground pl-10 text-xs">
+          <p className="pl-10 text-xs text-muted-foreground">
             more sub-issues than the query reads
           </p>
         ) : null}
         {node.children.length ? (
           <CollapsibleContent asChild>
-            <ul className="border-border ml-4 grid gap-1.5 border-l pl-2">
+            <ul className="ml-4 grid gap-1.5 border-l border-border pl-2">
               {node.children.map((c) => (
                 <Node key={c.ticket} node={c} {...rest} />
               ))}
@@ -301,9 +301,9 @@ export const QueueTree = ({
   const roots = filterTree(m.tree, filter);
   return (
     <>
-      {review ? <Card className="ring-border gap-0 px-4">{review}</Card> : null}
+      {review ? <Card className="gap-0 px-4 ring-border">{review}</Card> : null}
       <Filters filter={filter} onFilter={onFilter} />
-      <Card className="ring-border gap-0 py-2">
+      <Card className="gap-0 py-2 ring-border">
         {roots.length ? (
           <ul className="grid gap-1.5">
             {roots.map((root) => (
@@ -322,14 +322,14 @@ export const QueueTree = ({
             ))}
           </ul>
         ) : (
-          <p className="text-muted-foreground px-4 py-6 text-sm">
+          <p className="px-4 py-6 text-sm text-muted-foreground">
             {m.tree.length
               ? 'No ticket matches the filter.'
               : 'No open ticket.'}
           </p>
         )}
       </Card>
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         Open tickets with their sub-issues, Done ones for 14 days, in the order
         the queue picks them: #n is the place, waiting an agent ticket the queue
         waits on, not queued one it would never pick. Red and amber badges are

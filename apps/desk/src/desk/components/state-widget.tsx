@@ -64,7 +64,7 @@ const limit = cva('', {
 /** The sketched check of a widget with nothing wrong */
 const OkMark = () => (
   <svg
-    className="text-ok-text ml-auto size-4.5 flex-none opacity-70 max-md:size-4"
+    className="ml-auto size-4.5 flex-none text-ok-text opacity-70 max-md:size-4"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -87,7 +87,7 @@ export const Mark = ({ tone }: { tone: Tone }) => {
     case 'motion':
       return (
         <svg
-          className="text-info-text ml-auto size-4.5 flex-none motion-safe:animate-spin"
+          className="ml-auto size-4.5 flex-none text-info-text motion-safe:animate-spin"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -102,21 +102,21 @@ export const Mark = ({ tone }: { tone: Tone }) => {
     case 'warn':
       return (
         <CircleAlert
-          className="text-warn-text ml-auto size-4.5 flex-none"
+          className="ml-auto size-4.5 flex-none text-warn-text"
           aria-label="needs a look"
         />
       );
     case 'bad':
       return (
         <CircleX
-          className="text-bad-text ml-auto size-4.5 flex-none"
+          className="ml-auto size-4.5 flex-none text-bad-text"
           aria-label="failing"
         />
       );
     case 'unknown':
       return (
         <Minus
-          className="text-muted-foreground ml-auto size-4.5 flex-none"
+          className="ml-auto size-4.5 flex-none text-muted-foreground"
           aria-label="unknown"
         />
       );
@@ -153,7 +153,7 @@ export const StateWidgetCard = ({ widget: w, onPage, actions }: Props) => {
       data-widget={w.part}
       data-tone={w.tone}
     >
-      <div className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <Icon className="size-3.5 flex-none" />
         <a
           className="after:absolute after:inset-0"
@@ -170,7 +170,7 @@ export const StateWidgetCard = ({ widget: w, onPage, actions }: Props) => {
       </div>
       <div className={headline({ tone: w.tone })}>{w.headline}</div>
       {bars ? (
-        <div className="text-muted-foreground flex flex-col gap-1 text-xs">
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
           {line ? <span className="truncate">{line}</span> : null}
           <span className="flex items-center gap-2 max-md:hidden">
             <span className="whitespace-nowrap">
@@ -196,13 +196,13 @@ export const StateWidgetCard = ({ widget: w, onPage, actions }: Props) => {
             {w.facts.map((f) => (
               <div key={f.label}>
                 <b className={factValue({ tone: f.tone ?? 'ok' })}>{f.value}</b>
-                <span className="text-muted-foreground mt-1 block text-xs">
+                <span className="mt-1 block text-xs text-muted-foreground">
                   {f.label}
                 </span>
               </div>
             ))}
           </div>
-          <p className="text-muted-foreground truncate text-xs md:hidden">
+          <p className="truncate text-xs text-muted-foreground md:hidden">
             {w.facts
               .slice(0, 3)
               .map((f) => `${f.value} ${f.label}`)
@@ -213,7 +213,7 @@ export const StateWidgetCard = ({ widget: w, onPage, actions }: Props) => {
       {note || actions ? (
         <div className="flex flex-wrap items-center gap-2">
           {note ? (
-            <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
               {note}
             </span>
           ) : null}

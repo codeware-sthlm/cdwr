@@ -57,7 +57,7 @@ export function ContrastReport({
           {failures.map(({ id, ratio, minimum, foreground, background }) => (
             <li
               key={`${foreground}-${background}`}
-              className="border-destructive/40 bg-destructive/5 rounded-md border px-2.5 py-1.5 text-xs"
+              className="rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-1.5 text-xs"
             >
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-medium">{copy.contrastUsage[id]}</span>
@@ -68,7 +68,7 @@ export function ContrastReport({
                   </span>
                 </span>
               </div>
-              <p className="text-muted-foreground mt-0.5 font-mono text-[11px]">
+              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                 {copy.contrastPair({ foreground, background })}
               </p>
             </li>

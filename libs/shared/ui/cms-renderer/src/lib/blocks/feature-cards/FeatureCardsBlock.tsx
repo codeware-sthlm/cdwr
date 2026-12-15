@@ -39,17 +39,17 @@ export const FeatureCardsBlock: React.FC<FeatureCardsBlockProps> = ({
     <section>
       <div className="mb-9 max-w-xl">
         {eyebrow && (
-          <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+          <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
             {eyebrow}
           </p>
         )}
         {heading && (
-          <h2 className="text-core-headline mt-3 text-3xl font-semibold tracking-tight">
+          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-core-headline">
             {heading}
           </h2>
         )}
         {intro && (
-          <p className="text-muted-foreground mt-3.5 text-base leading-relaxed whitespace-pre-line">
+          <p className="mt-3.5 text-base leading-relaxed whitespace-pre-line text-muted-foreground">
             <InlineText text={intro} />
           </p>
         )}
@@ -72,7 +72,7 @@ export const FeatureCardsBlock: React.FC<FeatureCardsBlockProps> = ({
             <Card
               key={i}
               // No hover: nothing here is clickable, and a hover says otherwise
-              className="bg-card border shadow-xs"
+              className="border bg-card shadow-xs"
             >
               <CardHeader>
                 {/* The most specific mark wins: a technology's own from the
@@ -80,7 +80,7 @@ export const FeatureCardsBlock: React.FC<FeatureCardsBlockProps> = ({
                 {(tech || ownLogo || icon) && (
                   <span
                     className={cn(
-                      'bg-core-link/10 mb-4 flex size-11 items-center justify-center rounded-xl',
+                      'mb-4 flex size-11 items-center justify-center rounded-xl bg-core-link/10',
                       // A logo in its own colours falls back to the text colour, not the link's
                       (tech || ownLogo) && !brand
                         ? 'text-foreground'
@@ -107,11 +107,11 @@ export const FeatureCardsBlock: React.FC<FeatureCardsBlockProps> = ({
                     )}
                   </span>
                 )}
-                <CardTitle className="text-core-headline text-lg font-semibold">
+                <CardTitle className="text-lg font-semibold text-core-headline">
                   <InlineText text={item.title} />
                 </CardTitle>
               </CardHeader>
-              <CardContent className="text-muted-foreground text-sm leading-relaxed">
+              <CardContent className="text-sm leading-relaxed text-muted-foreground">
                 <InlineText text={item.description} />
               </CardContent>
             </Card>

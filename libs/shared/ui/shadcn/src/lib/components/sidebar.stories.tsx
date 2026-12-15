@@ -37,7 +37,7 @@ const items = [
 export const Demo: StoryObj = {
   render: () => (
     <SidebarProvider className="min-h-0">
-      <div className="border-border h-96 overflow-hidden rounded-lg border">
+      <div className="h-96 overflow-hidden rounded-lg border border-border">
         <Sidebar collapsible="none" className="h-full">
           <SidebarHeader className="px-4 text-sm font-semibold">
             Acme Inc
@@ -62,7 +62,7 @@ export const Demo: StoryObj = {
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>
-          <SidebarFooter className="text-muted-foreground px-4 text-xs">
+          <SidebarFooter className="px-4 text-xs text-muted-foreground">
             Footer
           </SidebarFooter>
         </Sidebar>

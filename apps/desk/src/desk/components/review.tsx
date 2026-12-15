@@ -53,7 +53,7 @@ const ReviewNow = ({
         {busy ? 'Reviewing…' : 'Review now'}
       </Button>
       {note ? (
-        <span className="text-muted-foreground font-mono text-xs">{note}</span>
+        <span className="font-mono text-xs text-muted-foreground">{note}</span>
       ) : null}
     </span>
   ) : null;
@@ -66,7 +66,7 @@ const Section = ({
   children: ReactNode;
 }) => (
   <div className="grid gap-2">
-    <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+    <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
       {title}
     </h3>
     {children}
@@ -121,7 +121,7 @@ const OwnPart = ({ own }: { own: ReviewOwn | null }) => {
                 ) : o.target ? (
                   <IdLink id={o.target} />
                 ) : null}
-                <span className={trouble ? 'text-warn-text font-semibold' : ''}>
+                <span className={trouble ? 'font-semibold text-warn-text' : ''}>
                   {trouble ? '! ' : ''}
                   {ownWording(o)}
                 </span>
@@ -259,7 +259,7 @@ const Finding = ({ finding, can, busy, note, onDismiss }: FindingProps) => {
         <span>{finding.fix}</span>
       </div>
       {finding.evidence.length ? (
-        <ul className="text-muted-foreground list-disc pl-5 text-xs">
+        <ul className="list-disc pl-5 text-xs text-muted-foreground">
           {finding.evidence.map((e, n) => (
             <li key={n}>
               <Inline text={e} />
@@ -289,7 +289,7 @@ const Finding = ({ finding, can, busy, note, onDismiss }: FindingProps) => {
             Dismiss
           </Button>
           {note ? (
-            <span className="text-muted-foreground text-xs">{note}</span>
+            <span className="text-xs text-muted-foreground">{note}</span>
           ) : null}
         </div>
       ) : null}

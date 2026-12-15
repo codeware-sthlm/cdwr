@@ -65,7 +65,7 @@ function Trend({
   return (
     <span
       className={cn(
-        'text-muted-foreground text-xs font-medium tabular-nums',
+        'text-xs font-medium text-muted-foreground tabular-nums',
         className
       )}
     >
@@ -131,7 +131,7 @@ const isUntouched = (stats: SiteStatsData) =>
 function Untouched({ labels }: { labels: SiteStatsLabels }) {
   return (
     <div className="px-4 pb-4">
-      <div className="bg-card rounded-xl border">
+      <div className="rounded-xl border bg-card">
         <EmptyState
           icon={ChartBarIcon}
           title={labels.emptyTitle}
@@ -157,7 +157,7 @@ function TopList({
   const max = Math.max(...entries.map((entry) => entry.count), 1);
   return (
     <section className="min-w-0">
-      <h3 className="text-foreground text-sm font-semibold">{title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <ul className="mt-2 flex flex-col gap-1.5">
         {entries.map((entry) => (
           <li
@@ -170,14 +170,14 @@ function TopList({
             {bars && (
               <span
                 aria-hidden
-                className="bg-muted absolute inset-y-0 left-0 -z-10 rounded-sm"
+                className="absolute inset-y-0 left-0 -z-10 rounded-sm bg-muted"
                 style={{ width: `${(entry.count / max) * 100}%` }}
               />
             )}
-            <span className="text-foreground min-w-0 truncate">
+            <span className="min-w-0 truncate text-foreground">
               {entry.label}
             </span>
-            <span className="text-muted-foreground shrink-0 tabular-nums">
+            <span className="shrink-0 text-muted-foreground tabular-nums">
               {format(entry.count)}
             </span>
           </li>
@@ -209,8 +209,8 @@ const listsOf = (stats: SiteStatsData, labels: SiteStatsLabels) =>
 function ListsHeading({ title, period }: { title: string; period: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <h2 className="text-foreground text-sm font-semibold">{title}</h2>
-      <span className="text-muted-foreground text-xs">{period}</span>
+      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+      <span className="text-xs text-muted-foreground">{period}</span>
     </div>
   );
 }
@@ -244,17 +244,17 @@ export function SiteStatsSheetBody({
   return (
     <div className="flex flex-col gap-6 overflow-y-auto px-4 pb-4">
       <dl className="grid grid-cols-3 gap-3">
-        <div className="bg-card col-span-3 rounded-xl border p-4">
-          <dt className="text-muted-foreground text-xs font-medium">
+        <div className="col-span-3 rounded-xl border bg-card p-4">
+          <dt className="text-xs font-medium text-muted-foreground">
             {visitors.label} <span>· {labels.periodName}</span>
           </dt>
           <dd className="mt-1 flex items-baseline gap-2">
-            <span className="text-foreground text-3xl font-semibold tabular-nums">
+            <span className="text-3xl font-semibold text-foreground tabular-nums">
               {visitors.value}
             </span>
             <Trend value={visitors.trend} locale={locale} />
           </dd>
-          <dd className="text-muted-foreground mt-3">
+          <dd className="mt-3 text-muted-foreground">
             <Sparkline
               values={series}
               label={labels.dailyVisitors}
@@ -265,12 +265,12 @@ export function SiteStatsSheetBody({
           </dd>
         </div>
         {others.map((item) => (
-          <div key={item.key} className="bg-card min-w-0 rounded-xl border p-3">
-            <dt className="text-muted-foreground text-xs leading-tight font-medium">
+          <div key={item.key} className="min-w-0 rounded-xl border bg-card p-3">
+            <dt className="text-xs leading-tight font-medium text-muted-foreground">
               {item.label}
             </dt>
             <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
-              <span className="text-foreground text-xl font-semibold tabular-nums">
+              <span className="text-xl font-semibold text-foreground tabular-nums">
                 {item.value}
               </span>
               <Trend value={item.trend} locale={locale} />
@@ -280,7 +280,7 @@ export function SiteStatsSheetBody({
       </dl>
 
       {lists.length === 0 ? (
-        <p className="text-muted-foreground text-xs">{labels.empty}</p>
+        <p className="text-xs text-muted-foreground">{labels.empty}</p>
       ) : (
         <div className="flex flex-col gap-5">
           <ListsHeading title={labels.listsTitle} period={labels.listsPeriod} />

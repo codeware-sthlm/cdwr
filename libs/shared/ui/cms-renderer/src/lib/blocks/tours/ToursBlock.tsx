@@ -53,11 +53,11 @@ export function ToursBlock({ title, description, tours }: Props) {
   return (
     <section>
       <header className="max-w-2xl">
-        <h1 className="text-core-headline text-4xl font-bold tracking-tight sm:text-5xl">
+        <h1 className="text-4xl font-bold tracking-tight text-core-headline sm:text-5xl">
           {title}
         </h1>
         {description && (
-          <p className="text-muted-foreground mt-6 text-base">{description}</p>
+          <p className="mt-6 text-base text-muted-foreground">{description}</p>
         )}
       </header>
       <div className="mt-12 grid grid-cols-1 gap-6 sm:mt-16 sm:grid-cols-2 lg:grid-cols-3">
@@ -91,7 +91,7 @@ export function ToursBlock({ title, description, tours }: Props) {
               )}
               <CardHeader>
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-core-link text-xs font-semibold tracking-[0.14em] uppercase">
+                  <p className="text-xs font-semibold tracking-[0.14em] text-core-link uppercase">
                     {tour.destination}
                   </p>
                   {badge && (
@@ -100,7 +100,7 @@ export function ToursBlock({ title, description, tours }: Props) {
                     </Badge>
                   )}
                 </div>
-                <CardTitle className="text-core-headline text-base font-semibold">
+                <CardTitle className="text-base font-semibold text-core-headline">
                   <a
                     href={localizePath(`/tours/${tour.slug}`)}
                     onClick={(e) => {
@@ -116,12 +116,12 @@ export function ToursBlock({ title, description, tours }: Props) {
                 </CardTitle>
               </CardHeader>
               <CardContent className="flex-1">
-                <p className="text-muted-foreground line-clamp-3 text-sm leading-relaxed">
+                <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
                   {tour.summary}
                 </p>
               </CardContent>
               <CardFooter className="justify-between gap-4">
-                <div className="text-muted-foreground flex flex-col gap-1 text-xs">
+                <div className="flex flex-col gap-1 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5">
                     <CalendarIcon
                       className="size-3.5 shrink-0"
@@ -142,10 +142,10 @@ export function ToursBlock({ title, description, tours }: Props) {
                   )}
                 </div>
                 <div className="text-right">
-                  <p className="text-card-foreground text-sm font-medium">
+                  <p className="text-sm font-medium text-card-foreground">
                     {formatPrice(tour.price, tour.currency, locale)}
                   </p>
-                  <p className="text-muted-foreground text-xs">
+                  <p className="text-xs text-muted-foreground">
                     {t(locale, 'tours.perPerson')}
                   </p>
                 </div>

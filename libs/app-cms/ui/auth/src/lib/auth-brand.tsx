@@ -7,7 +7,7 @@ export function AuthBrand() {
       <div className="text-foreground opacity-80">
         <CdwrCloud size={72} />
       </div>
-      <span className="text-muted-foreground text-lg font-medium tracking-widest">
+      <span className="text-lg font-medium tracking-widest text-muted-foreground">
         Codeware CMS
       </span>
     </div>

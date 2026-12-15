@@ -67,7 +67,7 @@ export const AdminDashboard: React.FC<
     /* The view renders below Payload's toolbar inside `.template-default__wrap`,
        so a plain `h-full` makes it one toolbar-height too tall — the overflow
        pushes the tab strip up under the toolbar. Claim only what's left. */
-    <div className="codeware-admin twp bg-background text-foreground flex h-[calc(100%-var(--app-header-height))] flex-col">
+    <div className="codeware-admin twp flex h-[calc(100%-var(--app-header-height))] flex-col bg-background text-foreground">
       {/* The gap to the toolbar sits above the whole strip, not inside it:
        * padding on the TabsList would push the triggers down while leaving its
        * bottom border (the divider) behind, collapsing the space under the
@@ -79,7 +79,7 @@ export const AdminDashboard: React.FC<
       >
         <TabsList
           variant="line"
-          className="border-border h-auto w-full justify-start gap-6 rounded-none border-b px-7.5 py-0"
+          className="h-auto w-full justify-start gap-6 rounded-none border-b border-border px-7.5 py-0"
         >
           <TabsTrigger value="home" className={TAB_TRIGGER_CLASSES}>
             {t('dashboard:tabHome')}

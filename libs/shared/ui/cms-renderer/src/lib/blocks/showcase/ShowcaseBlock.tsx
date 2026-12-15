@@ -30,13 +30,13 @@ export const ShowcaseBlock: React.FC<ShowcaseBlockProps> = ({
     <section>
       <div className="mb-9">
         {eyebrow && (
-          <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+          <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
             {eyebrow}
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-4">
           {heading && (
-            <h2 className="text-core-headline text-3xl font-semibold tracking-tight">
+            <h2 className="text-3xl font-semibold tracking-tight text-core-headline">
               {heading}
             </h2>
           )}
@@ -51,19 +51,19 @@ export const ShowcaseBlock: React.FC<ShowcaseBlockProps> = ({
           )}
         </div>
         {intro && (
-          <p className="text-muted-foreground mt-3.5 max-w-xl text-base leading-relaxed whitespace-pre-line">
+          <p className="mt-3.5 max-w-xl text-base leading-relaxed whitespace-pre-line text-muted-foreground">
             <InlineText text={intro} />
           </p>
         )}
       </div>
 
-      <div className="divide-border divide-y">
+      <div className="divide-y divide-border">
         {items.map((item, i) => {
           const resolvedItemLink = resolveLinkGroup(item.link);
           return (
             <div key={i} className="group py-8 first:pt-0 last:pb-0">
               {item.tag && (
-                <span className="text-core-link bg-core-link/10 mb-3 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium">
+                <span className="mb-3 inline-block rounded-full bg-core-link/10 px-2.5 py-0.5 text-xs font-medium text-core-link">
                   {item.tag}
                 </span>
               )}
@@ -75,10 +75,10 @@ export const ShowcaseBlock: React.FC<ShowcaseBlockProps> = ({
                 )}
               >
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-core-headline text-xl font-semibold">
+                  <h3 className="text-xl font-semibold text-core-headline">
                     {item.title}
                   </h3>
-                  <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
                     {item.description}
                   </p>
                   {item.meta && (

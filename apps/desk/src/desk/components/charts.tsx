@@ -39,7 +39,7 @@ export const Tip = ({
   children: ReactNode;
 }) => (
   <div
-    className="tip border-border bg-popover text-popover-foreground pointer-events-none absolute z-10 -mt-2 -translate-x-1/2 -translate-y-full rounded-lg border px-2.5 py-1.5 text-xs whitespace-nowrap tabular-nums shadow-md"
+    className="tip pointer-events-none absolute z-10 -mt-2 -translate-x-1/2 -translate-y-full rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap text-popover-foreground tabular-nums shadow-md"
     style={{ left, top }}
   >
     {children}
@@ -279,7 +279,7 @@ const DayChart = ({
                   className={
                     day === n
                       ? 'hl on fill-muted'
-                      : 'hl peer-hover:fill-muted fill-transparent'
+                      : 'hl fill-transparent peer-hover:fill-muted'
                   }
                   x={x0}
                   y={PAD.t}
