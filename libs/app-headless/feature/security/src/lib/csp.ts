@@ -17,7 +17,8 @@ const defined = (origins: Array<string | undefined>): Array<string> =>
  *
  * Report-only until `CSP_ENFORCE` is on. The cms serves media and
  * custom-component bundles; browser Sentry is not tunnelled, so its ingest
- * origin is allowed to connect. The cms never frames this app.
+ * origin is allowed to connect. The cms frames this app only for a live
+ * preview, from the admin origin the verified token names.
  */
 export function cspResponseHeaders(
   env: Pick<
@@ -30,7 +31,10 @@ export function cspResponseHeaders(
     | 'UMAMI_URL'
   >,
   nonce: string,
-  development = process.env.NODE_ENV === 'development'
+  {
+    previewOrigin,
+    development = process.env.NODE_ENV === 'development'
+  }: { previewOrigin?: string; development?: boolean } = {}
 ): CspHeaders {
   const cms = defined([toOrigin(env.PAYLOAD_URL)]);
   const sentry = defined([toOrigin(env.SENTRY_DSN)]);
@@ -48,7 +52,7 @@ export function cspResponseHeaders(
       connect: [...cms, ...sentry]
     },
     // Umami's heatmap view frames site pages to draw the clicks over them
-    frameAncestors: defined([toOrigin(env.UMAMI_URL)]),
+    frameAncestors: defined([toOrigin(env.UMAMI_URL), previewOrigin]),
     reportUri: sentryCspReportUri(env.SENTRY_DSN, env.DEPLOY_ENV),
     development
   });

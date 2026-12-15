@@ -1,3 +1,4 @@
+import { createPreviewToken } from '@codeware/shared/util/signature';
 import {
   SITE_GATE_COOKIE,
   createSiteGateToken
@@ -13,8 +14,21 @@ const env: SecurityEnv = {
   SITE_GATE_PASSWORD: undefined,
   FONT_ASSETS_BASE_URL: undefined,
   UMAMI_URL: undefined,
+  SIGNATURE_SECRET: 'signing',
+  TENANT_ID: 'moon',
   DEBUG: false
 };
+
+const previewToken = createPreviewToken({
+  payload: {
+    tenant: 'moon',
+    collection: 'pages',
+    id: '42',
+    locale: 'en',
+    origin: 'https://admin.example.com'
+  },
+  secret: 'signing'
+});
 
 const request = (headers: Record<string, string> = {}) =>
   new Request('http://localhost/', {
@@ -143,6 +157,88 @@ describe('secureRequest', () => {
       );
     }
   );
+
+  describe('live preview', () => {
+    const gated = { ...env, SITE_GATE_PASSWORD: 'hunter2' };
+
+    it('renders a valid preview past the gate, with the grant', async () => {
+      const page = vi.fn(render);
+      const response = await secureRequest(
+        new Request(`http://localhost/about?preview=${previewToken}`, {
+          headers: { accept: 'text/html' }
+        }),
+        gated,
+        'N0NCE',
+        page
+      );
+
+      expect(response.status).toBe(200);
+      expect(page).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: '42',
+          origin: 'https://admin.example.com',
+          token: previewToken
+        })
+      );
+    });
+
+    it('lets a server function call with the header past the gate', async () => {
+      const page = vi.fn(render);
+      const response = await secureRequest(
+        new Request('http://localhost/_serverFn/abc', {
+          headers: { 'x-preview-token': previewToken }
+        }),
+        gated,
+        'N0NCE',
+        page
+      );
+
+      expect(response.status).toBe(200);
+      expect(page).toHaveBeenCalledWith(expect.objectContaining({ id: '42' }));
+    });
+
+    it('lets the admin frame it, and keeps it out of caches, indexes and referrers', async () => {
+      const response = await secureRequest(
+        new Request(`http://localhost/about?preview=${previewToken}`),
+        env,
+        'N0NCE',
+        render
+      );
+
+      expect(response.headers.get('content-security-policy')).toMatch(
+        /frame-ancestors 'self' https:\/\/admin\.example\.com;/
+      );
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('x-robots-tag')).toBe('noindex');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    });
+
+    it('keeps the gate and the headers for an invalid token', async () => {
+      const page = vi.fn(render);
+      const response = await secureRequest(
+        new Request('http://localhost/about?preview=abc.def', {
+          headers: { accept: 'text/html' }
+        }),
+        gated,
+        'N0NCE',
+        page
+      );
+
+      expect(response.status).toBe(302);
+      expect(page).not.toHaveBeenCalled();
+      expect(response.headers.get('content-security-policy')).toContain(
+        "frame-ancestors 'self';"
+      );
+      expect(response.headers.get('referrer-policy')).toBeNull();
+    });
+
+    it('renders without a grant when there is no token', async () => {
+      const page = vi.fn(render);
+      await secureRequest(request(), env, 'N0NCE', page);
+
+      expect(page).toHaveBeenCalledWith(null);
+    });
+  });
 
   it('logs headers only in debug mode', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
