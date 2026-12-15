@@ -17,13 +17,18 @@ describe('debug headers', () => {
   it('redacts a credential header', () => {
     logRequestHeaders(
       new Request('https://site.example/page', {
-        headers: { authorization: 'Bearer s3cret', 'x-api-key': 'k3y' }
+        headers: {
+          authorization: 'Bearer s3cret',
+          'x-api-key': 'k3y',
+          'x-preview-token': 'pr3view'
+        }
       })
     );
 
     const output = printed(log);
     expect(output).not.toContain('s3cret');
     expect(output).not.toContain('k3y');
+    expect(output).not.toContain('pr3view');
     expect(output).toContain('[redacted]');
   });
 

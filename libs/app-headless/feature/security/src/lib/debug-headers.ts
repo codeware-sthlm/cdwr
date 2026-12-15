@@ -7,6 +7,7 @@ const REDACTED = [
   'set-cookie',
   'x-signature',
   'x-api-key',
+  'x-preview-token',
   'fly-client-ip',
   'x-forwarded-for',
   'x-real-ip',
