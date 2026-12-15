@@ -361,6 +361,7 @@ def step:
                  elif $am != null then { autoMerge: $am } else {} end)
               + (if $areas != null then { areas: $areas } else {} end)
               + (if $prev.deploy != null then { deploy: $prev.deploy } else {} end)
+              + (if $prev.live != null then { live: $prev.live } else {} end)
               + (if $prev.revert != null then { revert: $prev.revert } else {} end)
               + (if $heldNow then { mergeHeld: ($now.oid // "") }
                  elif $prev.mergeHeld != null then { mergeHeld: $prev.mergeHeld } else {} end)),
@@ -910,6 +911,19 @@ def deploy_recheck($now):
   and .mergedAt != null and ($now - (.mergedAt | epoch)) <= 604800
   and ((.deploy.checkedAt // .deploy.at) as $last
        | $last == null or ($now - ($last | epoch)) >= 600);
+
+# True for a merged watch entry whose merge commit is not yet read live everywhere: run.sh live_read
+# runs `cdwr agent deployed` for it, up to 7 days after the merge, at most every 10 minutes from the
+# last read (live.at), until every target reads live or not affected (live.done). A done read from
+# the first 30 minutes after the merge is read again: a run GitHub had not listed yet reads as not
+# affected
+def live_due($now):
+  .state == "merged" and .mergeCommit != null and .mergedAt != null
+  and ($now - (.mergedAt | epoch)) <= 604800
+  and (.live == null
+       or ((.live.done != true
+            or (((.live.at // "1970-01-01T00:00:00Z") | epoch) - (.mergedAt | epoch)) < 1800)
+           and ($now - ((.live.at // "1970-01-01T00:00:00Z") | epoch)) >= 600));
 
 # True for a watch entry whose deploy settled on success or failure (a failed one can leave a
 # half-swapped app) and whose apps were not yet probed: run.sh deploy_followup reads the health of
