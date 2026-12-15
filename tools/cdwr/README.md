@@ -528,7 +528,7 @@ reason and never runs for real. Then the row is acked, then the real command run
 that fails after the ack turns the row `refused` with the command's own message. A gate goes ahead
 when one of the tenant's apps is live, and an app Fly could not read is then left as it was: the
 command ends `partial`, and the row is `refused` with its `reason`, which names that app and Fly's
-error (`cdwr-cms-codeware not read on Fly: Error: …`). The readable apps were opened or closed. Only the app name
+error (`cdwr-cms-cdwr-io not read on Fly: Error: …`). The readable apps were opened or closed. Only the app name
 and tenant slug that pass a strict pattern reach the command line, and only production.
 
 A `close` always generates a new password. It is stored by the command in Infisical

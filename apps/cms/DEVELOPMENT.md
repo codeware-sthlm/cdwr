@@ -265,7 +265,7 @@ A migration whose `up()` drops, renames or sets NOT NULL needs a `// contract: <
 
 #### Deploying a contract migration
 
-All cms apps share one database, so the first app's release migrates for every app. Put every cms app on that database in maintenance first, not only the apps the deploy touches, so no old release reads what the migration drops. Production apps: `cdwr-cms`, `cdwr-cms-cdwr-io`, `cdwr-cms-codeware`, `cdwr-cms-ks-vininfo`.
+All cms apps share one database, so the first app's release migrates for every app. Put every cms app on that database in maintenance first, not only the apps the deploy touches, so no old release reads what the migration drops. Production apps: `cdwr-cms`, `cdwr-cms-cdwr-io`, `cdwr-cms-ks-vininfo`.
 
 Maintenance only rewrites HTTP routes in `proxy.ts`. Payload's scheduled jobs (`jobs.autoRun`, e.g. the nightly queue around 03:05) and init work still run on the old machines. Deploy away from the nightly run, and not while a job could read what the migration drops.
 
