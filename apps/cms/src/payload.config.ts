@@ -97,8 +97,9 @@ import { userOrApiKeyAccess } from './security/user-or-api-key-access';
 import { adoptPlatformDomains } from './utils/adopt-platform-domains';
 import { adoptTenantDomains } from './utils/adopt-tenant-domains';
 import { followAdoptedDomains } from './utils/adopted-domains';
-import { headlessPreviewUrl } from './utils/headless-preview-url';
 import { bootSeed } from './utils/boot-seed';
+import { collectHeadlessPreviewOrigins } from './utils/headless-preview-origins';
+import { headlessPreviewUrl } from './utils/headless-preview-url';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
 import { installPoolHolders } from './utils/pool-holders';
@@ -489,6 +490,7 @@ export default buildConfig({
     // any tenant-scoped domain
     await adoptPlatformDomains(payload);
     await adoptTenantDomains(payload);
+    await collectHeadlessPreviewOrigins(payload);
 
     if (env.EMAIL?.smtp) {
       const { host, pass, user } = env.EMAIL.smtp;

@@ -13,6 +13,13 @@ type Env = Record<string, string | undefined>;
 /** Request header the proxy hands the nonce to the page on */
 export const NONCE_HEADER = 'x-nonce';
 
+/**
+ * The env value holding the headless origins the host admin's live preview
+ * frames, space separated. Boot writes it (`collectHeadlessPreviewOrigins`);
+ * the proxy reads `process.env` on every request, so it sees the value.
+ */
+export const HEADLESS_PREVIEW_ORIGINS = 'HEADLESS_PREVIEW_ORIGINS';
+
 const MONACO_CDN = 'https://cdn.jsdelivr.net';
 const GRAVATAR = 'https://www.gravatar.com';
 
@@ -50,6 +57,13 @@ export function cspForRequest(pathname: string, env: Env): CspForRequest {
   // Umami's heatmap view frames site pages to draw the clicks over them
   const api = pathname === '/api' || pathname.startsWith('/api/');
   const umami = admin || api ? undefined : toOrigin(env.UMAMI_URL);
+  // Live preview of a tenant served by headless frames its origin
+  const headless = admin
+    ? (env[HEADLESS_PREVIEW_ORIGINS] ?? '')
+        .split(' ')
+        .map((value) => toOrigin(value))
+        .filter((origin): origin is string => Boolean(origin))
+    : [];
 
   const options = {
     nonce,
@@ -60,7 +74,8 @@ export function cspForRequest(pathname: string, env: Env): CspForRequest {
       style: admin ? [MONACO_CDN] : [],
       font: [...(fonts ? [fonts] : []), ...(admin ? [MONACO_CDN] : [])],
       // Payload's default account avatar
-      img: admin ? [GRAVATAR] : []
+      img: admin ? [GRAVATAR] : [],
+      frame: headless
     },
     frameAncestors: umami ? [umami] : [],
     reportUri: sentryCspReportUri(env.SENTRY_DSN, env.DEPLOY_ENV),
