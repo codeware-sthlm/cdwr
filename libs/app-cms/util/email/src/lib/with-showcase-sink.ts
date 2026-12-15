@@ -91,6 +91,8 @@ export const withShowcaseSink = (
           bcc: undefined,
           // An explicit SMTP envelope would still reach the real addresses
           envelope: undefined,
+          // A reply from the sink would reach whatever address a visitor typed
+          replyTo: undefined,
           subject: `${SUBJECT_PREFIX} ${message.subject ?? ''}`.trimEnd(),
           headers: addHeader(message.headers, ORIGINAL_TO_HEADER, original)
         });
