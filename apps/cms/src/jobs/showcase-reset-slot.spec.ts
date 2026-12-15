@@ -5,8 +5,9 @@ import { join } from 'path';
 import {
   SHOWCASE_RESET_RUN_CRON,
   SHOWCASE_RESET_SCHEDULE_CRON,
-  isShowcaseResetSlot,
-  runsShowcaseReset
+  isInShowcaseResetWindow,
+  runsShowcaseReset,
+  showcaseNightStart
 } from './showcase-reset-slot';
 
 // croner is Payload's dependency and not the cms's own, so it resolves from
@@ -22,34 +23,103 @@ const { Cron } = createRequire(join(payloadDir, 'package.json'))('croner') as {
   ) => { nextRuns: (count: number, from: Date) => Array<Date> };
 };
 
-describe('isShowcaseResetSlot', () => {
+describe('isInShowcaseResetWindow and showcaseNightStart', () => {
   it.each([
-    ['winter, 03:31 in Stockholm', '2026-01-15T02:31:00Z', true],
-    ['winter, 02:31 in Stockholm', '2026-01-15T01:31:00Z', false],
-    ['summer, 03:31 in Stockholm', '2026-07-15T01:31:00Z', true],
-    ['summer, 04:31 in Stockholm', '2026-07-15T02:31:00Z', false],
-    ['the night clocks go forward, 03:31', '2026-03-29T01:31:00Z', true],
-    ['the night clocks go forward, 04:31', '2026-03-29T02:31:00Z', false],
+    // label, instant, in the window, the night's start
+    ['winter 01:31, 02:31 in Stockholm', '2026-01-15T01:31:00Z', false, null],
     [
-      'the night clocks go back, 02:31 after the switch',
-      '2026-10-25T01:31:00Z',
-      false
+      'winter 02:31, 03:31 in Stockholm',
+      '2026-01-15T02:31:00Z',
+      true,
+      '2026-01-15T02:00:00.000Z'
     ],
-    ['the night clocks go back, 03:31', '2026-10-25T02:31:00Z', true]
-  ])('%s', (_label, instant, expected) => {
-    expect(isShowcaseResetSlot(new Date(instant))).toBe(expected);
+    [
+      'winter 03:10, 04:10 in Stockholm',
+      '2026-01-15T03:10:00Z',
+      true,
+      '2026-01-15T02:00:00.000Z'
+    ],
+    [
+      'summer 01:31, 03:31 in Stockholm',
+      '2026-07-15T01:31:00Z',
+      true,
+      '2026-07-15T01:00:00.000Z'
+    ],
+    [
+      'summer 02:31, 04:31 in Stockholm',
+      '2026-07-15T02:31:00Z',
+      true,
+      '2026-07-15T01:00:00.000Z'
+    ],
+    [
+      'summer 03:10, 05:10 in Stockholm',
+      '2026-07-15T03:10:00Z',
+      true,
+      '2026-07-15T01:00:00.000Z'
+    ],
+    [
+      'the night clocks go forward, 01:31, 03:31 in Stockholm',
+      '2026-03-29T01:31:00Z',
+      true,
+      '2026-03-29T01:00:00.000Z'
+    ],
+    [
+      'the night clocks go forward, 03:10, 05:10 in Stockholm',
+      '2026-03-29T03:10:00Z',
+      true,
+      '2026-03-29T01:00:00.000Z'
+    ],
+    [
+      'the night clocks go back, 01:31, 02:31 after the switch',
+      '2026-10-25T01:31:00Z',
+      false,
+      null
+    ],
+    [
+      'the night clocks go back, 02:31, 03:31 in Stockholm',
+      '2026-10-25T02:31:00Z',
+      true,
+      '2026-10-25T02:00:00.000Z'
+    ],
+    [
+      'the night clocks go back, 03:10, 04:10 in Stockholm',
+      '2026-10-25T03:10:00Z',
+      true,
+      '2026-10-25T02:00:00.000Z'
+    ],
+    [
+      'winter 02:00:00, the window opens',
+      '2026-01-15T02:00:00Z',
+      true,
+      '2026-01-15T02:00:00.000Z'
+    ],
+    [
+      'winter 04:59:59.500, the last moment',
+      '2026-01-15T04:59:59.500Z',
+      true,
+      '2026-01-15T02:00:00.000Z'
+    ],
+    ['winter 05:00, 06:00 in Stockholm', '2026-01-15T05:00:00Z', false, null],
+    ['summer 04:00, 06:00 in Stockholm', '2026-07-15T04:00:00Z', false, null]
+  ])('%s', (_label, instant, inWindow, start) => {
+    const now = new Date(instant);
+    expect(isInShowcaseResetWindow(now)).toBe(inWindow);
+    if (start) {
+      expect(showcaseNightStart(now).toISOString()).toBe(start);
+    }
   });
 
-  it('holds for exactly one of the two schedule slots every night of the year', () => {
+  it('holds for 03:10 UTC and for at least one schedule slot every night of the year', () => {
     const day = new Date('2026-01-01T00:00:00Z');
     for (let i = 0; i < 365; i++) {
       const date = new Date(day.getTime() + i * 24 * 60 * 60 * 1000);
-      const at = (hour: number) => {
-        const slot = new Date(date);
-        slot.setUTCHours(hour, 31, 0, 0);
-        return isShowcaseResetSlot(slot);
+      const at = (hour: number, minute: number) => {
+        const tick = new Date(date);
+        tick.setUTCHours(hour, minute, 0, 0);
+        return isInShowcaseResetWindow(tick);
       };
-      expect([at(1), at(2)].filter(Boolean)).toHaveLength(1);
+      expect(at(3, 10)).toBe(true);
+      expect([at(1, 31), at(2, 31)].filter(Boolean).length).toBeGreaterThan(0);
     }
   });
 });
