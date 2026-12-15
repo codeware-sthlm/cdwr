@@ -1817,6 +1817,88 @@ describe('parseWatch', () => {
   ])('is empty for %s', (_name, input) => {
     expect(parseWatch(input).size).toBe(0);
   });
+
+  describe('live', () => {
+    const target = {
+      target: 'cdwr-cms',
+      kind: 'fly',
+      sha: 'abc1234',
+      state: 'live',
+      reason: 'released',
+      run: 'https://github.com/o/r/actions/runs/1'
+    };
+    const live = {
+      at: '2026-12-15T10:00:00Z',
+      done: false,
+      targets: [target]
+    };
+    const read = (l: unknown) =>
+      parseWatch({ 'COD-1': { ...full, state: 'merged', live: l } }).get(
+        'COD-1'
+      );
+
+    it('keeps the targets of a live', () => {
+      expect(read(live)?.live).toEqual(live);
+    });
+
+    it('leaves live out of an entry without one', () => {
+      expect(read(undefined)).not.toHaveProperty('live');
+    });
+
+    it('drops a target without a name or a known state, alone', () => {
+      expect(
+        read({
+          ...live,
+          targets: [
+            { ...target, target: '' },
+            { ...target, target: 7 },
+            { ...target, state: 'rolling' },
+            'x',
+            null,
+            { ...target, target: 'cdwr-desk', state: 'not affected' }
+          ]
+        })?.live?.targets.map((t) => [t.target, t.state])
+      ).toEqual([['cdwr-desk', 'not affected']]);
+    });
+
+    it('reads a field of the wrong type as missing and keeps only a GitHub run', () => {
+      expect(
+        read({
+          ...live,
+          done: 'yes',
+          targets: [
+            {
+              ...target,
+              sha: 3,
+              reason: 4,
+              kind: 'x',
+              run: 'http://github.com/x'
+            },
+            { ...target, target: 'b', run: 'https://example.com/x' }
+          ]
+        })?.live
+      ).toEqual({
+        at: live.at,
+        done: false,
+        targets: [
+          { ...target, sha: null, reason: null, kind: 'fly', run: null },
+          { ...target, target: 'b', run: null }
+        ]
+      });
+    });
+
+    it.each([
+      ['a string', 'x'],
+      ['an array', [live]],
+      ['no time', { ...live, at: undefined }],
+      ['no targets list', { ...live, targets: 'x' }],
+      ['no valid target', { ...live, targets: [{ target: 'a' }] }]
+    ])('reads %s as undefined without breaking the entry', (_name, l) => {
+      const entry = read(l);
+      expect(entry?.pr).toBe(812);
+      expect(entry).not.toHaveProperty('live');
+    });
+  });
 });
 
 describe('parseDevlogNext', () => {

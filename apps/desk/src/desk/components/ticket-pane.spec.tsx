@@ -642,6 +642,85 @@ describe('TicketPane', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  describe('Where it is live', () => {
+    const live = {
+      at: '2026-10-29T11:55:00',
+      done: false,
+      targets: [
+        {
+          target: 'cdwr-cms',
+          kind: 'fly',
+          sha: 'abcdef0123456',
+          state: 'live',
+          reason: null,
+          run: 'https://github.com/o/r/actions/runs/9'
+        },
+        {
+          target: 'agent-image',
+          kind: 'agent-image',
+          sha: null,
+          state: 'deploying',
+          reason: 'image build running',
+          run: null
+        },
+        {
+          target: 'cdwr-desk',
+          kind: 'desk-image',
+          sha: null,
+          state: 'not affected',
+          reason: null,
+          run: null
+        }
+      ]
+    };
+
+    /** COD-3's watch entry with `state` and `live`, in place of the open one */
+    const watched = (state: string, withLive: boolean): DeskState => {
+      const s = desk();
+      if (s.data.runs)
+        s.data.runs = {
+          ...s.data.runs,
+          watches: (s.data.runs.watches ?? []).map((w) => ({
+            ...w,
+            watch: Object.fromEntries(
+              Object.entries(w.watch).map(([id, e]) => [
+                id,
+                { ...e, state, ...(withLive ? { live } : {}) }
+              ])
+            )
+          }))
+        };
+      return s;
+    };
+
+    it('shows a row per target with its badge, short sha, reason and run', () => {
+      mount(watched('merged', true));
+      const card = screen
+        .getByText('Where it is live')
+        .closest('[data-slot="card"]') as HTMLElement;
+      const rows = [...card.querySelectorAll('li')].map(
+        (li) => li.textContent ?? ''
+      );
+      expect(rows).toEqual([
+        'cdwr-cmsliveabcdef0run',
+        'agent-imagedeployingimage build running',
+        'cdwr-desknot affected'
+      ]);
+      expect(
+        within(card).getByRole('link', { name: 'run' }).getAttribute('href')
+      ).toBe('https://github.com/o/r/actions/runs/9');
+      expect(card.textContent).toContain('read 5 min ago');
+    });
+
+    it.each([
+      ['an open entry', 'open', true],
+      ['a merged entry without live', 'merged', false]
+    ])('shows nothing for %s', (_name, state, withLive) => {
+      mount(watched(state, withLive));
+      expect(screen.queryByText('Where it is live')).toBeNull();
+    });
+  });
+
   it('says the desk holds nothing for a ticket it does not know', () => {
     mount(desk(), 'COD-999');
     expect(

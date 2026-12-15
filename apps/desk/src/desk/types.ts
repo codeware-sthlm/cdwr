@@ -251,6 +251,27 @@ export type QueueAfter = {
   before?: string[];
 };
 
+/** One place a merge commit goes live: a Fly app or an image the hosts run */
+export type LiveTarget = {
+  target: string;
+  kind: 'fly' | 'agent-image' | 'desk-image';
+  /** The commit it runs, when known */
+  sha: string | null;
+  state: 'live' | 'deploying' | 'failed' | 'not affected' | 'unknown';
+  reason: string | null;
+  /** The GitHub run behind the state, an https://github.com/ url */
+  run: string | null;
+};
+
+/** Where a merged ticket's merge commit is live, as the scheduler last read it */
+export type LiveState = {
+  /** When it was read, ISO */
+  at: string;
+  /** Every target is live or not affected */
+  done: boolean;
+  targets: LiveTarget[];
+};
+
 /**
  * What a host's watch.json says of one agent ticket's PR (the `queue_state` row's `watch`). The
  * fields older rows lack are null: `ci` (GitHub's rollup: SUCCESS, PENDING, FAILURE, ERROR,
@@ -277,6 +298,8 @@ export type WatchEntry = {
   reviewWhy?: string | null;
   /** When the host last wrote the entry, ISO; null without one */
   at: string | null;
+  /** Where the merge commit is live, on a merged entry the scheduler has read; missing otherwise */
+  live?: LiveState;
 };
 
 /**
