@@ -185,6 +185,9 @@ export const runDeployApps = async (options: {
       // The global ones hold the read-everything Infisical identity, so only a
       // host deploy gets them: a tenant deploy gets its pushed config instead,
       // and an app that runs third-party code opts out with `none`.
+      // The Postgres attach adds more, listed in `DEPLOY_OWNED_SECRETS`
+      // (`@codeware/shared/feature/tenancy`), which `cdwr tenant secrets-sync`
+      // never prunes: a secret the deploy sets beyond the folder goes there.
       const withholdShared =
         !isHostDeployment || githubConfig.sharedSecrets === 'none';
       if (withholdShared) {

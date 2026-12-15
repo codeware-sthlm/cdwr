@@ -4,6 +4,7 @@ export {
   type AppSentryMap
 } from './lib/fetch-app-sentry';
 export {
+  DEPLOY_OWNED_SECRETS,
   type DeploymentDetails,
   type DeploymentFolder,
   type DeploymentsMap,

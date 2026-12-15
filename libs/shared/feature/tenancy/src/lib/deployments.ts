@@ -35,6 +35,13 @@ export type DeploymentFolder = {
   }>;
 };
 
+/**
+ * Fly secrets a tenant deployment gets from the deploy itself rather than from
+ * its folder: `DATABASE_URL` is set by the Postgres attach. Anything that
+ * syncs a folder to a running app must never remove these.
+ */
+export const DEPLOY_OWNED_SECRETS: ReadonlyArray<string> = ['DATABASE_URL'];
+
 const hostPattern = /^\/apps\/([^/]+)$/;
 const tenantPattern = /^\/tenants\/([^/]+)\/apps\/([^/]+)$/;
 
