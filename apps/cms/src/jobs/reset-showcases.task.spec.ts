@@ -1,7 +1,8 @@
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   type ShowcaseResetResult,
-  resetShowcases
+  resetShowcases,
+  showcasesResetSince
 } from '@codeware/app-cms/feature/seed';
 import type { BasePayload } from 'payload';
 
@@ -14,12 +15,17 @@ jest.mock('@codeware/app-cms/feature/env-loader', () => ({
 // The real seed lib is ESM-only
 jest.mock('@codeware/app-cms/feature/seed', () => ({
   resetShowcases: jest.fn(),
+  showcasesResetSince: jest.fn(),
   describeShowcaseReset: (result: { slug: string; status: string }) =>
     `${result.slug}: ${result.status}`
 }));
 
 const IN_SLOT = new Date('2026-01-15T02:31:00Z');
 const OFF_SLOT = new Date('2026-01-15T01:31:00Z');
+/** The next tick on `host-nightly`, 04:10 in Stockholm in winter */
+const CATCH_UP = new Date('2026-01-15T03:10:00Z');
+/** 03:00 in Stockholm that night */
+const WINTER_NIGHT = new Date('2026-01-15T02:00:00Z');
 
 const env = (
   mode: 'host' | 'tenant',
@@ -32,6 +38,7 @@ const env = (
   } as never);
 
 const reset = jest.mocked(resetShowcases);
+const doneSince = jest.mocked(showcasesResetSince);
 const logger = { info: jest.fn(), error: jest.fn() };
 const payload = { logger } as unknown as BasePayload;
 
@@ -61,6 +68,7 @@ const holdsLock = (results: ShowcaseResetResult[]) =>
 describe('runShowcaseReset', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    doneSince.mockResolvedValue(false);
   });
 
   it('does nothing in a tenant app', async () => {
@@ -72,12 +80,65 @@ describe('runShowcaseReset', () => {
     expect(reset).not.toHaveBeenCalled();
   });
 
-  it('does nothing outside the slot', async () => {
+  it('does nothing outside the window', async () => {
     env('host', 'production');
 
     await expect(runShowcaseReset(payload, OFF_SLOT)).resolves.toEqual({
       skipped: 'not-the-slot'
     });
+    expect(reset).not.toHaveBeenCalled();
+    expect(doneSince).not.toHaveBeenCalled();
+  });
+
+  it('resets on the catch-up tick when the slot was missed', async () => {
+    env('host', 'production');
+    holdsLock([ok('showcase-tours')]);
+
+    await expect(runShowcaseReset(payload, CATCH_UP)).resolves.toEqual({
+      reset: 1,
+      failed: 0,
+      notProvisioned: 0
+    });
+    expect(doneSince).toHaveBeenCalledWith(payload, WINTER_NIGHT);
+  });
+
+  it('skips the catch-up tick once the night is done', async () => {
+    env('host', 'production');
+    doneSince.mockResolvedValue(true);
+
+    await expect(runShowcaseReset(payload, CATCH_UP)).resolves.toEqual({
+      skipped: 'done-tonight'
+    });
+    expect(doneSince).toHaveBeenCalledWith(payload, WINTER_NIGHT);
+    expect(reset).not.toHaveBeenCalled();
+  });
+
+  it('resets when the check for tonight fails', async () => {
+    env('host', 'production');
+    doneSince.mockRejectedValue(new Error('pool exhausted'));
+    holdsLock([ok('showcase-tours')]);
+
+    await expect(runShowcaseReset(payload, IN_SLOT)).resolves.toEqual({
+      reset: 1,
+      failed: 0,
+      notProvisioned: 0
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      "[resetShowcases] Could not tell whether tonight's reset ran, resetting: Error: pool exhausted"
+    );
+  });
+
+  it('skips the second summer slot after the first', async () => {
+    env('host', 'production');
+    doneSince.mockResolvedValue(true);
+
+    await expect(
+      runShowcaseReset(payload, new Date('2026-07-15T02:31:00Z'))
+    ).resolves.toEqual({ skipped: 'done-tonight' });
+    expect(doneSince).toHaveBeenCalledWith(
+      payload,
+      new Date('2026-07-15T01:00:00Z')
+    );
     expect(reset).not.toHaveBeenCalled();
   });
 

@@ -2,14 +2,19 @@ import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   type ShowcaseResetResult,
   describeShowcaseReset,
-  resetShowcases
+  resetShowcases,
+  showcasesResetSince
 } from '@codeware/app-cms/feature/seed';
 import type { BasePayload, TaskConfig } from 'payload';
 
-import { isShowcaseResetSlot, runsShowcaseReset } from './showcase-reset-slot';
+import {
+  isInShowcaseResetWindow,
+  runsShowcaseReset,
+  showcaseNightStart
+} from './showcase-reset-slot';
 
 type Output = {
-  skipped?: 'not-host' | 'not-the-slot' | 'busy';
+  skipped?: 'not-host' | 'not-the-slot' | 'done-tonight' | 'busy';
   reset?: number;
   failed?: number;
   notProvisioned?: number;
@@ -26,7 +31,23 @@ const count = (
 ) => results.filter((result) => result.status === status).length;
 
 /**
- * Put every showcase back to its definition, if now is the night's slot.
+ * Whether the night's reset already ran well. A check that fails says no, so
+ * the reset runs as it did before there was a check
+ */
+const doneTonight = async (payload: BasePayload, now: Date) => {
+  try {
+    return await showcasesResetSince(payload, showcaseNightStart(now));
+  } catch (error) {
+    payload.logger.error(
+      `[resetShowcases] Could not tell whether tonight's reset ran, resetting: ${String(error)}`
+    );
+    return false;
+  }
+};
+
+/**
+ * Put every showcase back to its definition, if now is in the night's reset
+ * window and the night's reset has not already run well.
  *
  * A failed or unrecorded showcase is logged as an error. The desk reports a
  * showcase whose reset failed or is more than 26 hours old, so a night that
@@ -40,8 +61,11 @@ export async function runShowcaseReset(
   if (!runsShowcaseReset(env)) {
     return { skipped: 'not-host' };
   }
-  if (!isShowcaseResetSlot(now)) {
+  if (!isInShowcaseResetWindow(now)) {
     return { skipped: 'not-the-slot' };
+  }
+  if (await doneTonight(payload, now)) {
+    return { skipped: 'done-tonight' };
   }
 
   const run = await resetShowcases(payload, {
@@ -78,7 +102,8 @@ export async function runShowcaseReset(
  * Scheduled only on the host in production and preview, in
  * `payload.config.ts`, on the `host-nightly` queue a tenant app never runs.
  * A failed showcase is logged and recorded on its tenant, not retried: the
- * next night tries again.
+ * next night tries again. Only in summer, when a failure at 01:31 UTC still
+ * has the 02:31 UTC slot ahead, does the same night run it again.
  */
 export const resetShowcasesTask: TaskConfig<{
   input: Record<string, never>;
