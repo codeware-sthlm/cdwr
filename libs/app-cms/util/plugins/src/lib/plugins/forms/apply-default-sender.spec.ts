@@ -114,6 +114,118 @@ describe('applyDefaultSender', () => {
     });
   });
 
+  describe('the visitor as Reply-To', () => {
+    const submission = (email: unknown) => ({
+      form: 3,
+      tenant: 7,
+      submissionData: [
+        { field: 'name', value: 'Ada' },
+        { field: 'email', value: email }
+      ]
+    });
+
+    it('replies to the visitor from the default sender', async () => {
+      const [result] = await invoke(
+        [noSender],
+        configured,
+        submission(' Ada@Visitor.example ')
+      );
+
+      expect(result).toMatchObject({
+        from: 'Codeware <no-reply@codeware.se>',
+        replyTo: 'ada@visitor.example'
+      });
+    });
+
+    it('replies to the visitor from the workspace sender', async () => {
+      readsFor(ownSender);
+
+      const [result] = await invoke(
+        [noSender],
+        configured,
+        submission('ada@visitor.example')
+      );
+
+      expect(result).toMatchObject({
+        from: '"Fjord Tours" <hello@fjord.example>',
+        replyTo: 'ada@visitor.example'
+      });
+    });
+
+    it('keeps a reply-to the form set', async () => {
+      const [result] = await invoke(
+        [{ ...noSender, replyTo: 'ask@codeware.se' }],
+        configured,
+        submission('ada@visitor.example')
+      );
+
+      expect(result).toMatchObject({ replyTo: 'ask@codeware.se' });
+    });
+
+    it('replies to a visitor whose address is a suffix of the recipient', async () => {
+      const [result] = await invoke(
+        [{ ...noSender, to: 'Lisa <lisa@moon.example>' }],
+        configured,
+        submission('a@moon.example')
+      );
+
+      expect(result).toMatchObject({ replyTo: 'a@moon.example' });
+    });
+
+    it('keeps the sender on a named confirmation to the visitor', async () => {
+      const [result] = await invoke(
+        [{ ...noSender, to: 'Ada <Ada@visitor.example>' }],
+        configured,
+        submission('ada@visitor.example')
+      );
+
+      expect(result).toMatchObject({
+        replyTo: 'Codeware <no-reply@codeware.se>'
+      });
+    });
+
+    it('keeps the sender on a confirmation to the visitor', async () => {
+      const [result] = await invoke(
+        [{ ...noSender, to: 'Ada@visitor.example' }],
+        configured,
+        submission('ada@visitor.example')
+      );
+
+      expect(result).toMatchObject({
+        replyTo: 'Codeware <no-reply@codeware.se>'
+      });
+    });
+
+    it.each([
+      'not an address',
+      'ada@visitor.example\r\nBcc: x@evil.example',
+      '<ada@visitor.example>',
+      42
+    ])('ignores an email field of %j', async (email) => {
+      const [result] = await invoke([noSender], configured, submission(email));
+
+      expect(result).toMatchObject({
+        replyTo: 'Codeware <no-reply@codeware.se>'
+      });
+    });
+
+    it('leaves a form with its own sender alone', async () => {
+      const withSender = {
+        ...noSender,
+        from: 'sales@codeware.se',
+        replyTo: 'sales@codeware.se'
+      };
+
+      expect(
+        await invoke(
+          [withSender],
+          configured,
+          submission('ada@visitor.example')
+        )
+      ).toEqual([withSender]);
+    });
+  });
+
   it('omits the name when only an address is configured', async () => {
     const [result] = await invoke([noSender], {
       defaultFromAddress: 'no-reply@codeware.se'
