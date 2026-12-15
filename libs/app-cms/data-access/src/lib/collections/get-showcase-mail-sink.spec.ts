@@ -103,6 +103,37 @@ describe('getShowcaseMailSink', () => {
     expect(find).toHaveBeenCalledTimes(2);
   });
 
+  it('shares a read in flight', async () => {
+    const find = found('sink@example.com');
+    const { payload } = fakePayload(find);
+
+    await Promise.all([
+      getShowcaseMailSink(payload),
+      getShowcaseMailSink(payload)
+    ]);
+
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the last sink read when a later read throws', async () => {
+    vi.useFakeTimers();
+    const find = vi
+      .fn()
+      .mockResolvedValueOnce({
+        docs: [{ showcaseMailSink: 'sink@example.com' }]
+      })
+      .mockRejectedValue(new Error('connection lost'));
+    const { payload, warn } = fakePayload(find);
+
+    await getShowcaseMailSink(payload);
+    vi.advanceTimersByTime(30_001);
+
+    expect(await getShowcaseMailSink(payload)).toBe('sink@example.com');
+    expect(warn).toHaveBeenCalledWith(
+      '[showcaseMailSink] Could not read platform settings, the email goes to sink@example.com: connection lost'
+    );
+  });
+
   it('does not cache a failed read', async () => {
     const find = vi
       .fn()
