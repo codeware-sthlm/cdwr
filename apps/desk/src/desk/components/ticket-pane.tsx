@@ -181,7 +181,7 @@ const LiveRows = ({ live, now }: { live: LiveState; now: Date }) => (
         </li>
       ))}
     </ul>
-    <p className="text-muted-foreground mt-2 text-xs">
+    <p className="mt-2 text-xs text-muted-foreground">
       read {seenAgo(live.at, now)}
     </p>
   </>
