@@ -129,7 +129,7 @@ describe('EnvSchema', () => {
     it('defaults to the shared showcase mailbox', () => {
       const result = parse({});
       expect(result.success && result.data.SHOWCASE_MAIL_SINK).toBe(
-        'showcase@cdwr.io'
+        'showcase@codeware.se'
       );
     });
 

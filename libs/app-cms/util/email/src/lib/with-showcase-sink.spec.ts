@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { withShowcaseSink } from './with-showcase-sink';
 
-const SINK = 'showcase@cdwr.io';
+const SINK = 'showcase@codeware.se';
 
 const logger = { error: vi.fn() };
 const payload = { logger } as unknown as Parameters<EmailAdapter>[0]['payload'];
