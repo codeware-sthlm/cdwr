@@ -1649,6 +1649,7 @@ describe('step', () => {
     copilotAsked?: { at: string; ok: boolean; why: string | null };
     deploy?: Record<string, unknown>;
     revert?: Record<string, unknown>;
+    live?: Record<string, unknown>;
   } | null;
   type Parked = {
     wait: string;
@@ -2142,6 +2143,24 @@ describe('step', () => {
       const bare = step(now('merged'), prev('merged')).entry;
       expect(bare).not.toHaveProperty('deploy');
       expect(bare).not.toHaveProperty('revert');
+    });
+
+    it('keeps the live read of prev, and has none without it', () => {
+      const live = {
+        at: '2026-05-01T00:00:00Z',
+        done: false,
+        targets: [{ target: 'cdwr-cms', state: 'deploying' }]
+      };
+      const e = step(now('merged'), {
+        pr: 5,
+        state: 'merged',
+        removedAt: null,
+        live
+      }).entry;
+      expect(e['live']).toEqual(live);
+      expect(step(now('merged'), prev('merged')).entry).not.toHaveProperty(
+        'live'
+      );
     });
 
     it('is null removedAt when neither has one', () => {
@@ -11522,6 +11541,57 @@ describe('deploy after a self-merge', () => {
 
     it('reads a settled deploy with no read time', () => {
       expect(recheck(settled({ deploy: { state: 'unknown' } }))).toBe(true);
+    });
+  });
+
+  describe('live_due', () => {
+    const due = (entry: Record<string, unknown>) =>
+      run(`live_due(${NOW})`, entry);
+    const merged = (over: Record<string, unknown> = {}) => ({
+      pr: 1,
+      state: 'merged',
+      mergeCommit: 'cafe123',
+      mergedAt: iso(HOUR),
+      ...over
+    });
+    const live = (ago: number, done = false) => ({
+      at: iso(ago),
+      done,
+      targets: []
+    });
+
+    it('reads a fresh merge that has no read yet', () => {
+      expect(due(merged())).toBe(true);
+    });
+
+    it('does not read a merge that is done', () => {
+      expect(due(merged({ live: live(600, true) }))).toBe(false);
+    });
+
+    it('reads a done read from the first 30 minutes after the merge again', () => {
+      // Read 40 minutes after a merge an hour ago is final; 20 minutes after it is not
+      expect(due(merged({ live: live(1200, true) }))).toBe(false);
+      expect(due(merged({ live: live(2400, true) }))).toBe(true);
+    });
+
+    it('reads at most every 10 minutes from the last read', () => {
+      expect(due(merged({ live: live(599) }))).toBe(false);
+      expect(due(merged({ live: live(600) }))).toBe(true);
+    });
+
+    it('reads a live with no read time', () => {
+      expect(due(merged({ live: { done: false, targets: [] } }))).toBe(true);
+    });
+
+    it('reads up to 7 days after the merge, not later', () => {
+      expect(due(merged({ mergedAt: iso(7 * DAY) }))).toBe(true);
+      expect(due(merged({ mergedAt: iso(7 * DAY + 1) }))).toBe(false);
+      expect(due(merged({ mergedAt: null }))).toBe(false);
+    });
+
+    it('does not read an open PR, or one without a merge commit', () => {
+      expect(due(merged({ state: 'open' }))).toBe(false);
+      expect(due(merged({ mergeCommit: null }))).toBe(false);
     });
   });
 

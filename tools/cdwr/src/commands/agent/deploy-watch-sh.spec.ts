@@ -824,6 +824,160 @@ describe('deploy-watch.sh deploy_health', () => {
   }, 30_000);
 });
 
+describe('deploy-watch.sh live_read', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const source = cutFn('live_read');
+  requireTools('zsh', 'jq');
+  let root: string;
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const lines = (name: string) => read(name).split('\n').filter(Boolean);
+  const ago = (ms: number) =>
+    new Date(Date.now() - ms).toISOString().replace(/\.\d+Z$/, 'Z');
+
+  const merged = (over: Record<string, unknown> = {}) => ({
+    pr: 754,
+    state: 'merged',
+    mergeCommit: 'cafe123',
+    mergedAt: ago(3_600_000),
+    ...over
+  });
+  const TARGETS = [
+    { target: 'cdwr-cms', kind: 'app', sha: 'cafe123', state: 'live' },
+    { target: 'cdwr-web', kind: 'app', sha: 'beef456', state: 'deploying' }
+  ];
+  const RESULT = {
+    ticket: 'COD-5',
+    pr: 754,
+    sha: 'cafe123',
+    mergedAt: '2026-10-01T00:00:00Z',
+    at: '2026-10-01T01:00:00Z',
+    done: false,
+    targets: TARGETS
+  };
+
+  // A cdwr.mjs that appends what it got to child.jsonl, then acts as `body` says
+  const cdwr = (body: string) => {
+    mkdirSync(join(root, 'repo/tools/cdwr/bin'), { recursive: true });
+    writeFileSync(
+      join(root, 'repo/tools/cdwr/bin/cdwr.mjs'),
+      [
+        `import { appendFileSync } from 'node:fs';`,
+        `const e = process.env;`,
+        `const argv = process.argv.slice(2);`,
+        `appendFileSync(${JSON.stringify(join(root, 'child.jsonl'))}, JSON.stringify({ argv,`,
+        `  env: { url: e.AGENT_SUPABASE_URL ?? null, key: !!e.AGENT_SUPABASE_ANON_KEY, gh: e.GH_TOKEN ?? null } }) + '\\n');`,
+        body
+      ].join('\n')
+    );
+  };
+  const OK = `console.log(JSON.stringify({ ok: true, result: ${JSON.stringify(RESULT)} }));`;
+  const calls = () =>
+    lines('child.jsonl').map((l) => JSON.parse(l) as Record<string, any>);
+
+  // Runs live_read on an entry; the Supabase credentials are unexported shell variables
+  const run = (entry: unknown, deadline = 3, ghToken = '') => {
+    writeFileSync(join(root, 'entry.json'), JSON.stringify(entry));
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; REPO="${root}/repo"`,
+      `AGENT_QUEUE_LIVE_DEADLINE=${deadline}`,
+      'AGENT_SUPABASE_URL=https://db.example; typeset +x AGENT_SUPABASE_URL',
+      'AGENT_SUPABASE_ANON_KEY=anon-x; typeset +x AGENT_SUPABASE_ANON_KEY',
+      `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+      `deploy_warn() { print -r -- "$1" >> "$ROOT/warns"; }`,
+      `watch() { jq -L "${DIR}" "$@"; }`,
+      source,
+      // The real call form: a command substitution waits for every writer of its pipe
+      'out="$(live_read "$(cat "$ROOT/entry.json")" COD-5)"',
+      'print -r -- "$out"'
+    ].join('\n');
+    const env = { ...process.env, GH_TOKEN: ghToken };
+    const res = spawnSync('zsh', ['-c', script], { encoding: 'utf8', env });
+    return {
+      res,
+      entry: res.stdout.trim() ? JSON.parse(res.stdout) : null
+    };
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'live-read-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('prints nothing and runs nothing when the read is not due', () => {
+    cdwr(OK);
+    const { res } = run(merged({ live: { at: ago(60_000), done: false } }));
+    expect(res.stdout.trim()).toBe('');
+    expect(calls()).toEqual([]);
+  });
+
+  it('stores what the command read as live, with its time and done', () => {
+    cdwr(OK);
+    const entry = merged();
+    const { entry: out } = run(entry);
+    expect(out).toEqual({
+      ...entry,
+      live: { at: RESULT.at, done: false, targets: TARGETS }
+    });
+  });
+
+  it('hands the merge commit and its merge time to the command', () => {
+    cdwr(OK);
+    const entry = merged();
+    run(entry);
+    expect(calls()[0]?.['argv']).toEqual([
+      'agent',
+      'deployed',
+      '--sha',
+      'cafe123',
+      '--merged-at',
+      entry.mergedAt,
+      '--yes',
+      '--json'
+    ]);
+  });
+
+  it('gives the Supabase credentials to the command, from unexported shell variables', () => {
+    cdwr(OK);
+    run(merged());
+    expect(calls()[0]?.['env']).toMatchObject({
+      url: 'https://db.example',
+      key: true
+    });
+  });
+
+  it('keeps the last read and notes a warn when the command fails', () => {
+    cdwr(`console.log('{"ok":false}'); process.exit(1);`);
+    const entry = merged({
+      live: { at: ago(700_000), done: false, targets: TARGETS }
+    });
+    const { entry: out } = run(entry);
+    expect(out).toEqual(entry);
+    expect(lines('notes')).toEqual([
+      'warn: watch: COD-5 where it is live not read: cdwr agent deployed failed (1)'
+    ]);
+    expect(lines('warns')).toEqual(['COD-5']);
+  });
+
+  it('retries once as the signed-in user when an App token is set', () => {
+    cdwr(`if (process.env.GH_TOKEN) process.exit(1); ${OK}`);
+    const entry = merged();
+    const { entry: out } = run(entry, 3, 'app-token');
+    expect(out.live.targets).toEqual(TARGETS);
+    expect(calls().map((c) => c['env'].gh)).toEqual(['app-token', '']);
+  });
+
+  it('stops the command at its deadline and keeps the entry', () => {
+    cdwr('setTimeout(() => undefined, 5000);');
+    const entry = merged();
+    const { entry: out } = run(entry, 1);
+    expect(out).toEqual(entry);
+    expect(lines('notes')).toEqual([
+      'warn: watch: COD-5 where it is live not read: timed out after 1s'
+    ]);
+  });
+});
+
 describe('deploy-watch.sh deploy_followup', () => {
   const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
   const source = cutFn('deploy_followup');

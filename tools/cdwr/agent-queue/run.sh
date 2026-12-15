@@ -1921,7 +1921,7 @@ watch_prs() {
   # One PR failing to read skips that PR, not the rest.
   setopt local_options no_err_exit
   local file="$HOME_DIR/watch.json" pages="$HOME_DIR/watch-pages.jsonl" after=null page
-  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift config entry filesRest list kept
+  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift config entry filesRest list kept live
   # Main's branch rules, read once a run on the first PR, whatever its reviewDecision says: GitHub
   # reads null for a required_reviewers rule (ruleset_gate)
   local rules=null rules_read=false
@@ -2109,6 +2109,9 @@ watch_prs() {
     # release (deploy_followup); then the revert PR's own merge (revert_tick)
     entry="$(deploy_followup "$(jq -c '.entry' <<<"$out")" "$id")"
     entry="$(revert_tick "$entry" "$id" "$holds" "$rules" "$config")"
+    # Where the merge commit is live, for the desk's ticket pane (live_read prints nothing when not due)
+    live="$(live_read "$entry" "$id")"
+    [[ -n "$live" ]] && entry="$live"
     [[ -n "$entry" ]] && jq -e 'type == "object"' >/dev/null 2>&1 <<<"$entry" &&
       out="$(jq -c --argjson e "$entry" '.entry = $e' <<<"$out")"
     state="$(jq -c --arg id "$id" --argjson e "$(jq -c '.entry' <<<"$out")" '.[$id] = $e' <<<"$state")"

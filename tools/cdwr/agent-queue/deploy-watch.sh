@@ -171,6 +171,48 @@ deploy_health() {
   jq -nc --arg k "$kind" --arg why "$why" '{check: $k, state: "unread", reason: $why}'
 }
 
+# live_read <entry> <ticket>: where a merged PR's merge commit is live, `cdwr agent deployed` from
+# $REPO when live_due says so (at most every 10 minutes for 7 days, until it is done). The GitHub
+# token it inherits is the one gh_read uses (a failed read is retried once as the signed-in user, as
+# gh_read does); the Supabase URL and keys are named on its command line only, as deploy_health
+# names its credentials, under a deadline of its own (AGENT_QUEUE_LIVE_DEADLINE, in seconds, default
+# 2 minutes). Prints the entry with .live = { at, done, targets }; not due, it prints nothing; a
+# timeout or a failure notes a warn, adds the hourly row and prints the entry as it was, so the last
+# read stays.
+live_read() {
+  setopt local_options no_err_exit
+  local entry="$1" id="$2" sha merged deadline="${AGENT_QUEUE_LIVE_DEADLINE:-120}" out="$HOME_DIR/live-read.$$.json" cpid watchdog rc res why try
+  watch -e --argjson now "$(date +%s)" 'include "watch"; include "guard"; live_due($now)' >/dev/null 2>&1 <<<"$entry" || return 0
+  sha="$(jq -r '.mergeCommit' <<<"$entry")"
+  merged="$(jq -r '.mergedAt' <<<"$entry")"
+  for try in 1 2; do
+    ( cd "$REPO" || exit 1
+      if [[ "$try" == 2 ]]; then export GH_TOKEN= GITHUB_TOKEN=; fi
+      AGENT_SUPABASE_URL="${AGENT_SUPABASE_URL:-}" AGENT_SUPABASE_ANON_KEY="${AGENT_SUPABASE_ANON_KEY:-}" \
+        AGENT_SUPABASE_SERVICE_KEY="${AGENT_SUPABASE_SERVICE_KEY:-}" \
+        exec node tools/cdwr/bin/cdwr.mjs agent deployed --sha "$sha" --merged-at "$merged" --yes --json ) > "$out" 2>/dev/null </dev/null &
+    cpid=$!
+    ( sleep "$deadline"; kill -TERM $cpid 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+    watchdog=$!
+    wait $cpid
+    rc=$?
+    kill $watchdog 2>/dev/null
+    res="$(jq -ce 'select(.ok == true) | .result | objects | select(.targets | type == "array")' "$out" 2>/dev/null)"
+    rm -f "$out"
+    # Only a failure with an App token set is retried as the signed-in user, never a timeout
+    [[ -n "$res" ]] || (( rc > 128 )) || [[ -z "${GH_TOKEN:-}" ]] || [[ "$try" == 2 ]] || continue
+    break
+  done
+  if [[ -n "$res" ]]; then
+    jq -c --argjson r "$res" '.live = {at: $r.at, done: ($r.done == true), targets: $r.targets}' <<<"$entry"
+    return 0
+  fi
+  if (( rc > 128 )); then why="timed out after ${deadline}s"; else why="cdwr agent deployed failed ($rc)"; fi
+  note "warn: watch: $id where it is live not read: $why"
+  deploy_warn "$id"
+  print -r -- "$entry"
+}
+
 # open_revert <ticket> <entry>: the revert PR of a self-merge whose deploy failed its health check
 # (README, "Merging on its own"). Main's merge queue rebases, so the PR's commits sit on main as a
 # straight run ending at the merge commit: they are reverted together as one `revert:` commit, after
