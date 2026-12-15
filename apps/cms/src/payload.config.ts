@@ -340,7 +340,7 @@ export default buildConfig({
       ),
       withJobScope(deleteExpiredFormSubmissionsTask),
       // The host in production and preview; the task checks again, and runs
-      // only in the slot that is 03:30 in Stockholm
+      // once a night between 03:00 and 06:00 in Stockholm
       withJobScope(
         runsShowcaseReset(env)
           ? {
@@ -362,7 +362,9 @@ export default buildConfig({
       ? [
           { cron: '5 3 * * *', queue: 'nightly', limit: 10 },
           ...(env.APP_MODE.type === 'host'
-            ? [{ cron: '10 3 * * *', queue: 'host-nightly', limit: 10 }]
+            ? // Also the showcase reset's catch-up when its own tick is
+              // missed, so keep it inside 03:00–06:00 in Stockholm
+              [{ cron: '10 3 * * *', queue: 'host-nightly', limit: 10 }]
             : []),
           ...(runsShowcaseReset(env)
             ? [
