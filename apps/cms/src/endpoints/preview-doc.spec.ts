@@ -137,6 +137,26 @@ describe('previewDocEndpoint', () => {
     });
   });
 
+  it("should send a page's linked and listed posts with author ids only", async () => {
+    const author = { id: 3, email: 'editor@moon.se' };
+    jest.mocked(getPageData).mockResolvedValue({
+      page: {
+        ...page,
+        layout: [{ blockType: 'card', link: { id: 6, authors: [author] } }]
+      },
+      blocksData: { posts: { block1: [{ id: 7, authors: [author, 4] }] } }
+    } as never);
+
+    expect((await call(request())).body).toEqual({
+      collection: 'pages',
+      doc: {
+        ...page,
+        layout: [{ blockType: 'card', link: { id: 6, authors: [3] } }]
+      },
+      blocksData: { posts: { block1: [{ id: 7, authors: [3, 4] }] } }
+    });
+  });
+
   it('should refuse a token minted by another admin origin', async () => {
     const token = createPreviewToken({
       payload: { ...grant, origin: 'https://cms-preview.example.com' },

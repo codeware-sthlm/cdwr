@@ -51,19 +51,7 @@ const fetchers = {
   },
   posts: async (runtime, id, locale) => {
     const doc = await getPost(runtime, id, { draft: true, locale });
-    // The draft read skips access control, so a populated author is the whole
-    // user document; the site renders none of it, so only the ids leave
-    return (
-      doc && {
-        collection: 'posts',
-        doc: {
-          ...doc,
-          authors: doc.authors?.map((author) =>
-            typeof author === 'object' ? author.id : author
-          )
-        }
-      }
-    );
+    return doc && { collection: 'posts', doc };
   },
   tours: async (runtime, id, locale) => {
     const doc = await getTour(runtime, id, { draft: true, locale });
@@ -75,6 +63,32 @@ const isRenderable = (
   collection: string | null
 ): collection is RenderableCollection =>
   collection !== null && Object.hasOwn(fetchers, collection);
+
+/**
+ * Every post's `authors` as ids, at any depth.
+ *
+ * The draft read skips access control, so a populated author is the whole user
+ * document, email included, wherever a post turns up: the previewed post, a
+ * post a page block links to, a listing. The site renders none of it.
+ */
+export const withAuthorIds = <T>(value: T): T => {
+  if (Array.isArray(value)) {
+    return value.map(withAuthorIds) as T;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      key === 'authors' && Array.isArray(entry)
+        ? entry.map((author) =>
+            typeof author === 'object' && author !== null ? author.id : author
+          )
+        : withAuthorIds(entry)
+    ])
+  ) as T;
+};
 
 const refuse = (status: StatusCodes) =>
   Response.json({ error: getReasonPhrase(status) }, { status });
@@ -191,7 +205,7 @@ export const previewDocEndpoint: Endpoint = {
       return refuse(StatusCodes.NOT_FOUND);
     }
 
-    return Response.json(data, {
+    return Response.json(withAuthorIds(data), {
       status: StatusCodes.OK,
       headers: headersWithCors({
         headers: new Headers({ 'Cache-Control': 'private, no-store' }),
