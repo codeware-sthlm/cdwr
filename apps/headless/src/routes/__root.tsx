@@ -1,5 +1,6 @@
 import {
   isClientPath,
+  previewTokenIn,
   readSearchParam
 } from '@codeware/app-headless/util/routing';
 import {
@@ -97,11 +98,15 @@ function RootDocument({ children }: { children: ReactNode }) {
   // loader; `stats` stands in for the Umami url, which stays on the server.
   // The scripts and their beacons all go to this app's own `/stats` relay
   const nonce = useRouter().options.ssr?.nonce;
-  const stats = statsScript({
-    umamiUrl: site?.stats ? STATS_PATH : undefined,
-    websiteId: site?.statsWebsiteId,
-    nonce
-  });
+  // The tracker would record the url with the token in it
+  const previewing = previewTokenIn(useLocation().searchStr) !== null;
+  const stats = previewing
+    ? null
+    : statsScript({
+        umamiUrl: site?.stats ? STATS_PATH : undefined,
+        websiteId: site?.statsWebsiteId,
+        nonce
+      });
 
   return (
     <html
