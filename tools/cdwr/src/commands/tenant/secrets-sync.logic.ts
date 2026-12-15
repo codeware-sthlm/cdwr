@@ -64,6 +64,7 @@ const sha256Hex = (value: string): string =>
  */
 const DIGEST_FORMS: ReadonlyArray<(value: string) => string> = [
   (value) => sha256Hex(value),
+  (value) => sha256Hex(value).slice(0, 32),
   (value) => sha256Hex(value).slice(0, 16)
 ];
 
@@ -164,8 +165,13 @@ export const describeApp = ({ flyApp, entries }: AppSync): string =>
  */
 export function safeError(error: unknown, values: string[]): string {
   let text = error instanceof Error ? error.message : String(error);
-  for (const value of values) {
-    if (value) text = text.split(value).join('…');
+  // fly-node escapes backslashes and spaces in the arguments it prints
+  const forms = values.flatMap((value) => [
+    value.replace(/\\/g, '\\\\').replace(/ /g, '\\ '),
+    value
+  ]);
+  for (const form of forms) {
+    if (form) text = text.split(form).join('…');
   }
   return flyErrorOf(new Error(text));
 }

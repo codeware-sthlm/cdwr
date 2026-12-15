@@ -17,6 +17,7 @@ const hex = (value: string) => createHash('sha256').update(value).digest('hex');
 describe('digestMatches', () => {
   it.each([
     ['the full sha256', hex('v'), true],
+    ['its first 32 hex characters', hex('v').slice(0, 32), true],
     ['its first 16 hex characters', hex('v').slice(0, 16), true],
     ['upper case', hex('v').toUpperCase(), true],
     ['another value', hex('w'), false],
@@ -201,6 +202,13 @@ describe('safeError', () => {
     );
     expect(safeError(error, ['hunter2', 's3cret', ''])).toBe(
       'Command failed: flyctl secrets set A=… B=…'
+    );
+  });
+
+  it('replaces a value in the escaped form fly-node prints', () => {
+    const error = new Error('flyctl secrets set A=hunter\\ 2 B=a\\\\b');
+    expect(safeError(error, ['hunter 2', 'a\\b'])).toBe(
+      'flyctl secrets set A=… B=…'
     );
   });
 });
