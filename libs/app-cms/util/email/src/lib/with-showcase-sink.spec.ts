@@ -170,4 +170,29 @@ describe('withShowcaseSink', () => {
 
     expect(sent().replyTo).toBeUndefined();
   });
+
+  it.each([
+    ['an object', { 'reply-to': 'visitor@example.com', 'X-Keep': 'yes' }],
+    [
+      'an array',
+      [
+        { key: 'Reply-To', value: 'visitor@example.com' },
+        { key: 'X-Keep', value: 'yes' }
+      ]
+    ],
+    [
+      'a map',
+      new Map([
+        ['REPLY-TO', 'visitor@example.com'],
+        ['X-Keep', 'yes']
+      ])
+    ]
+  ])('drops a Reply-To header given as %s', async (_, headers) => {
+    const adapter = await build(async () => true);
+    await adapter.sendEmail({ ...message, headers } as never);
+
+    const sentHeaders = JSON.stringify(sent().headers);
+    expect(sentHeaders).not.toMatch(/reply-to/i);
+    expect(sentHeaders).toContain('X-Keep');
+  });
 });
