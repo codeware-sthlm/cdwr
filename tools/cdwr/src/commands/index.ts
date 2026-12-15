@@ -173,6 +173,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./tenant/gate').then((m) => m.default)
   },
   {
+    path: ['tenant', 'secrets-sync'],
+    summary: "Push a tenant's changed Infisical values to its Fly app",
+    danger: 'mutate',
+    load: () => import('./tenant/secrets-sync').then((m) => m.default)
+  },
+  {
     path: ['tenant', 'stats-teams'],
     summary: "Give each workspace's statistics website its own Umami team",
     danger: 'mutate',

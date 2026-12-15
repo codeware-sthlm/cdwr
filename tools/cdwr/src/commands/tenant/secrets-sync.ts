@@ -1,0 +1,327 @@
+import { skipReasons } from '@codeware/shared/feature/tenancy';
+
+import { defineCommand } from '../../cli/command';
+import { CliError, EXIT } from '../../cli/errors';
+import { input } from '../../cli/inputs';
+import { DEPLOYED, environmentInput } from '../../services/environment';
+import {
+  fly,
+  flyAppName,
+  listPreviewCmsApps,
+  secretDigests,
+  stageSecrets,
+  startMachines
+} from '../../services/fly';
+import { currentPullRequest } from '../../services/github';
+import type { Environment } from '../../services/infisical';
+import { deployments, tenancyConfig } from '../../services/tenancy';
+
+import { flyErrorOf, pullRequestChoices } from './gate.logic';
+import {
+  type AppSync,
+  type SyncLive,
+  type SyncSource,
+  applyOf,
+  describeApp,
+  planSync,
+  safeError,
+  targetName,
+  writes
+} from './secrets-sync.logic';
+import { noTenantsError } from './tenants.logic';
+
+const SYNCED_APPS = ['cms', 'headless'] as const;
+
+/** Digests and live env of an app; the env stays undefined when the config can't be read */
+async function readLive(flyApp: string): Promise<SyncLive> {
+  const [digests, env] = await Promise.all([
+    secretDigests(flyApp),
+    fly()
+      .config.show({ app: flyApp })
+      .then(
+        (config) => config.env ?? {},
+        () => undefined
+      )
+  ]);
+  return env ? { digests, env } : { digests };
+}
+
+type Planned = AppSync & {
+  set: Record<string, string>;
+  unset: string[];
+};
+
+/**
+ * Push a tenant's folder to its running app: the same folder the deploy
+ * reads, written as Fly secrets, so a changed value needs only a restart.
+ */
+export default defineCommand({
+  summary: "Push a tenant's changed Infisical values to its Fly app",
+  description:
+    'Reads /tenants/<tenant>/apps/<app> the way the deploy does and sets what differs as Fly secrets on the running app, which restarts once on the same image. Names only, never values. A key deployed as an env var needs a deploy and is only listed. Secrets on Fly that the folder no longer holds are removed only with --prune, and never one the deploy itself sets.',
+  danger: 'mutate',
+  confirm: 'production',
+  needs: ['fly', 'infisical', 'gh'],
+  inputs: {
+    environment: environmentInput(DEPLOYED),
+    pullRequest: input.optional(
+      input.select<string>({
+        prompt: 'Which pull request?',
+        short: 'p',
+        description: 'Preview only; whose tenant apps to sync',
+        choices: async (ctx) => {
+          const apps = await listPreviewCmsApps();
+          const mine = await currentPullRequest(ctx.root);
+          return pullRequestChoices(apps, mine).map((n) => ({
+            value: String(n),
+            label: `PR #${n}`
+          }));
+        }
+      }),
+      (r) => r['environment'] === 'preview',
+      'applies only to preview'
+    ),
+    all: input.boolean({
+      prompt: 'Sync every tenant with deploys switched on?',
+      description: 'Every tenant with deploys switched on',
+      short: 'A'
+    }),
+    tenant: input.optional(
+      input.multiselect<string>({
+        prompt: 'Which tenants?',
+        description: 'Tenants to sync',
+        short: 't',
+        min: 1,
+        choices: async (ctx, resolved) => {
+          const environment = resolved['environment'] as Environment;
+          const { deployments: map } = await deployments(
+            tenancyConfig(ctx.env, environment),
+            [...SYNCED_APPS]
+          );
+          const tenants = new Map<string, string[]>();
+          for (const [app, entries] of Object.entries(map)) {
+            for (const { tenant } of entries) {
+              if (tenant)
+                tenants.set(tenant, [...(tenants.get(tenant) ?? []), app]);
+            }
+          }
+          if (tenants.size === 0) throw noTenantsError(environment);
+          return [...tenants.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([value, apps]) => ({ value, hint: apps.join(', ') }));
+        }
+      }),
+      (r) => !r['all'],
+      'applies only without --all'
+    ),
+    app: input.optional(
+      input.enum(SYNCED_APPS, {
+        prompt: 'Which app?',
+        description: 'Only this app of each tenant; both when omitted',
+        short: 'a',
+        flagOnly: true
+      }),
+      () => true
+    ),
+    prune: input.boolean({
+      prompt: 'Remove secrets the folder no longer holds?',
+      description:
+        'Remove Fly secrets the folder no longer holds; never one the deploy sets',
+      short: 'r',
+      default: false
+    })
+  },
+
+  async plan(ctx, { environment, pullRequest, all, tenant, app, prune }) {
+    const pr = pullRequest ? Number(pullRequest) : undefined;
+    if (environment === 'preview' && !pr) {
+      throw new CliError(
+        'Preview needs a pull request',
+        EXIT.usage,
+        'Pass --pull-request <n>: preview tenant apps carry its number'
+      );
+    }
+
+    const apps = app ? [app] : [...SYNCED_APPS];
+    const { deployments: map, skipped } = await ctx.ui.task(
+      `Reading tenant folders for ${environment} from Infisical`,
+      () => deployments(tenancyConfig(ctx.env, environment), apps),
+      ({ deployments: d }) =>
+        `${
+          Object.values(d)
+            .flat()
+            .filter((e) => e.tenant).length
+        } tenant deployment(s)`
+    );
+
+    const sources: SyncSource[] = [];
+    for (const [appName, entries] of Object.entries(map)) {
+      for (const entry of entries) {
+        if (!entry.tenant) continue;
+        if (!all && !tenant?.includes(entry.tenant)) continue;
+        sources.push({
+          tenant: entry.tenant,
+          app: appName,
+          flyApp: flyAppName(ctx.root, appName, entry.tenant, pr),
+          secrets: entry.secrets ?? {},
+          env: entry.env ?? {}
+        });
+      }
+    }
+    sources.sort(
+      (a, b) => a.tenant.localeCompare(b.tenant) || a.app.localeCompare(b.app)
+    );
+
+    // A tenant asked for by name that has nothing to sync says why
+    const notes: string[] = [];
+    for (const name of all ? [] : (tenant ?? [])) {
+      if (sources.some((s) => s.tenant === name)) continue;
+      const reasons = skipped
+        .filter((s) => s.tenant === name)
+        .map((s) => `${s.app}: ${skipReasons[s.reason]}`);
+      notes.push(
+        `${name} skipped: ${reasons.length ? reasons.join('; ') : 'no deployment for these apps'}`
+      );
+    }
+    if (sources.length === 0) {
+      if (all) throw noTenantsError(environment);
+      return { steps: [], notes, nothing: 'No tenant app to sync', data: [] };
+    }
+
+    const planned: Planned[] = [];
+    const unread: Array<{
+      tenant: string;
+      app: string;
+      flyApp: string;
+      error: string;
+    }> = [];
+    const envUnread: string[] = [];
+    await ctx.ui.task(
+      'Reading the running apps',
+      () =>
+        Promise.all(
+          sources.map(async (source) => {
+            try {
+              const live = await readLive(source.flyApp);
+              if (!live.env && Object.keys(source.env).length) {
+                envUnread.push(source.flyApp);
+              }
+              const entries = planSync(source, live, { prune });
+              planned.push({
+                tenant: source.tenant,
+                app: source.app,
+                flyApp: source.flyApp,
+                entries,
+                ...applyOf(entries, source.secrets)
+              });
+            } catch (error) {
+              unread.push({
+                tenant: source.tenant,
+                app: source.app,
+                flyApp: source.flyApp,
+                error: flyErrorOf(error)
+              });
+            }
+          })
+        ),
+      () => `${planned.length} app(s) read`
+    );
+    planned.sort((a, b) => a.flyApp.localeCompare(b.flyApp));
+
+    const kinds = new Set(planned.flatMap((p) => p.entries.map((e) => e.kind)));
+    if (kinds.has('changed (unverified)')) {
+      notes.push(
+        "changed (unverified): Fly's digest formula could not be confirmed on that app, so the value is set anyway; it costs no extra restart."
+      );
+    }
+    if (kinds.has('needs a deploy')) {
+      notes.push(
+        'needs a deploy: an env=true key is a Fly env var, which only a deploy changes. Sync does not touch it.'
+      );
+    }
+    if (kinds.has('prune-skipped')) {
+      notes.push(
+        'prune-skipped: on Fly but not in the folder. Kept; pass --prune to remove it.'
+      );
+    }
+    for (const { flyApp, error } of unread) {
+      notes.push(`${flyApp} not read, left alone: ${error}`);
+    }
+    for (const flyApp of envUnread.sort()) {
+      notes.push(
+        `${flyApp}: its live config could not be read, so its env=true keys were not compared`
+      );
+    }
+
+    const toWrite = planned.filter((p) => writes(p.entries));
+    const tenants = targetName(sources.map((s) => s.tenant));
+    const json = {
+      environment,
+      apps: planned.map(({ tenant: t, app: a, flyApp, entries }) => ({
+        tenant: t,
+        app: a,
+        flyApp,
+        entries
+      })),
+      ...(unread.length ? { unread } : {})
+    };
+
+    return {
+      steps: planned.map(describeApp),
+      notes,
+      target: { environment, name: tenants },
+      // Production restarts live sites: the tenant list is typed, not a yes
+      ...(environment === 'production' && { danger: 'destructive' as const }),
+      ...(toWrite.length === 0 && {
+        nothing: unread.length
+          ? 'Nothing to sync on the apps that could be read'
+          : 'Every app already holds its folder'
+      }),
+      // Names and kinds only: a dry run's JSON is read by scripts and the desk
+      json,
+      data: toWrite
+    };
+  },
+
+  async apply(ctx, data) {
+    const done: string[] = [];
+    const failed: Array<{ flyApp: string; error: string }> = [];
+
+    // App by app, woken right before: a preview machine left waiting while
+    // other apps stage can suspend again, and Fly can't update it then.
+    // Staging then deploying restarts each app once.
+    for (const { flyApp, set, unset } of data) {
+      try {
+        await ctx.ui.task(`Syncing ${flyApp}`, async () => {
+          await startMachines(flyApp);
+          await stageSecrets(flyApp, set, unset);
+          await fly().secrets.deploy(flyApp);
+        });
+        done.push(flyApp);
+      } catch (error) {
+        // The CLI's error can echo `KEY=value` arguments
+        const reason = safeError(error, Object.values(set));
+        ctx.ui.warn(`${flyApp} not synced: ${reason}`);
+        failed.push({ flyApp, error: reason });
+      }
+    }
+
+    if (failed.length) {
+      return {
+        summary: `Synced ${done.length} of ${data.length} app(s)`,
+        partial: true,
+        // A staged value already shows in the digests, so a rerun alone
+        // could read the app as synced and leave it staged
+        next: [
+          ...failed.map(({ flyApp }) => `fly secrets deploy --app ${flyApp}`),
+          'Then run the same command again: it sets only what still differs.'
+        ],
+        json: { synced: done, failed }
+      };
+    }
+    return {
+      summary: `Synced ${done.join(', ')}`,
+      json: { synced: done }
+    };
+  }
+});

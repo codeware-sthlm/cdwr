@@ -223,6 +223,21 @@ export async function setSecretsTogether(
   }
 }
 
+/**
+ * Stage what an app's secrets should become without restarting it; a
+ * `fly().secrets.deploy(app)` afterwards applies the lot in one restart.
+ */
+export async function stageSecrets(
+  app: string,
+  set: Record<string, string>,
+  unset: string[]
+): Promise<void> {
+  if (Object.keys(set).length) {
+    await fly().secrets.set(set, { app, stage: true });
+  }
+  if (unset.length) await fly().secrets.unset(unset, { app, stage: true });
+}
+
 /** The digest of each secret an app has; never a value */
 export async function secretDigests(
   app: string
