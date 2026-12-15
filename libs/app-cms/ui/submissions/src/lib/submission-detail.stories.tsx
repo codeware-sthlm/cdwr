@@ -13,7 +13,7 @@ const orphanedLabel = 'This field is no longer part of the form';
 
 export const Values: StoryObj = {
   render: () => (
-    <div className="bg-card border-border w-[34rem] rounded-xl border p-4">
+    <div className="w-[34rem] rounded-xl border border-border bg-card p-4">
       <SubmissionDetail
         emptyLabel="This message has no values."
         orphanedLabel={orphanedLabel}
@@ -63,7 +63,7 @@ export const Values: StoryObj = {
 
 export const Empty: StoryObj = {
   render: () => (
-    <div className="bg-card border-border w-[34rem] rounded-xl border p-4">
+    <div className="w-[34rem] rounded-xl border border-border bg-card p-4">
       <SubmissionDetail
         fields={[]}
         emptyLabel="This message has no values."
@@ -75,7 +75,7 @@ export const Empty: StoryObj = {
 
 export const NotificationFailed: StoryObj = {
   render: () => (
-    <div className="bg-card border-border w-[34rem] rounded-xl border p-4">
+    <div className="w-[34rem] rounded-xl border border-border bg-card p-4">
       <SubmissionDetail
         emptyLabel="This message has no values."
         orphanedLabel={orphanedLabel}
@@ -102,7 +102,7 @@ export const NotificationFailed: StoryObj = {
 
 export const NotificationNoRecipient: StoryObj = {
   render: () => (
-    <div className="bg-card border-border w-[34rem] rounded-xl border p-4">
+    <div className="w-[34rem] rounded-xl border border-border bg-card p-4">
       <SubmissionDetail
         emptyLabel="This message has no values."
         orphanedLabel={orphanedLabel}

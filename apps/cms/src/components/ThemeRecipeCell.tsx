@@ -58,7 +58,7 @@ export const ThemeRecipeCell: React.FC<
   ];
 
   return (
-    <span className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+    <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
       {parts.map(({ id, label, value }, index) => (
         <span key={id} className="whitespace-nowrap">
           <span title={label}>{value}</span>

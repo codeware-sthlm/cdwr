@@ -15,7 +15,7 @@ const tags = Array.from({ length: 30 }).map((_, i) => `v1.2.0-beta.${30 - i}`);
 
 export const Demo: StoryObj = {
   render: () => (
-    <ScrollArea className="border-border h-72 w-48 rounded-lg border">
+    <ScrollArea className="h-72 w-48 rounded-lg border border-border">
       <div className="p-4">
         <h4 className="text-sm leading-none font-medium">Tags</h4>
         {tags.map((tag) => (

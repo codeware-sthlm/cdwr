@@ -90,7 +90,7 @@ const Finding = ({
         )}
       />
       {position && (
-        <span className="text-muted-foreground shrink-0">{position}</span>
+        <span className="shrink-0 text-muted-foreground">{position}</span>
       )}
       <span className="whitespace-pre-wrap">{diagnostic.message}</span>
     </>
@@ -102,7 +102,7 @@ const Finding = ({
         <button
           type="button"
           onClick={() => onReveal(diagnostic.line, diagnostic.column)}
-          className="hover:bg-foreground/5 focus-visible:ring-ring/50 flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-hidden focus-visible:ring-2"
+          className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-hidden hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           {text}
         </button>
@@ -171,10 +171,10 @@ export const StatusStrip = ({
           )}
         />
         <span className="font-medium">{model.badge.label}</span>
-        <span className="text-muted-foreground min-w-0 flex-1">
+        <span className="min-w-0 flex-1 text-muted-foreground">
           {model.summary}
         </span>
-        <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {model.meta && <span>{model.meta}</span>}
           {model.meta && (model.hash || ago) && <span aria-hidden>·</span>}
           {model.hash && <code>{model.hash}</code>}
@@ -249,7 +249,7 @@ export const StatusStrip = ({
 
         {findings && listed.length > 0 && (
           <section className="flex max-h-72 flex-col gap-2 overflow-y-auto rounded-md border px-4 py-3">
-            <h3 className="text-muted-foreground m-0 text-xs font-medium tracking-wide uppercase">
+            <h3 className="m-0 text-xs font-medium tracking-wide text-muted-foreground uppercase">
               {findingOrigins(copy)[findings.origin]}
             </h3>
             <ul className="m-0 -mx-2 flex list-none flex-col p-0 font-mono text-[0.8rem] leading-5">

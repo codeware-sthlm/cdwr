@@ -170,7 +170,7 @@ function SettingsRow({
         <h2 id={id} className="font-semibold">
           {title}
         </h2>
-        <p className="text-muted-foreground text-sm">{help}</p>
+        <p className="text-sm text-muted-foreground">{help}</p>
       </div>
       <FieldGroup className="md:col-span-2">{children}</FieldGroup>
     </section>

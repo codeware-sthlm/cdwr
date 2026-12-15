@@ -205,7 +205,7 @@ export function FirstSite({
     <div className="codeware-admin twp mx-auto max-w-2xl p-8">
       <Card variant="bordered">
         <CardHeader>
-          <p className="text-muted-foreground text-xs font-medium">
+          <p className="text-xs font-medium text-muted-foreground">
             {t('firstSite:stepOf', { step, total: LAST_STEP })}
           </p>
           <CardTitle className="text-xl">{t('firstSite:heading')}</CardTitle>
@@ -228,14 +228,14 @@ export function FirstSite({
                   <Label
                     key={option}
                     htmlFor={`purpose-${option}`}
-                    className="border-border has-data-checked:border-primary flex cursor-pointer items-start gap-3 rounded-lg border p-3"
+                    className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 has-data-checked:border-primary"
                   >
                     <RadioGroupItem value={option} id={`purpose-${option}`} />
                     <span className="flex flex-col gap-0.5">
                       <span className="text-sm font-medium">
                         {t(PURPOSE_KEYS[option].label)}
                       </span>
-                      <span className="text-muted-foreground text-sm font-normal">
+                      <span className="text-sm font-normal text-muted-foreground">
                         {t(PURPOSE_KEYS[option].hint)}
                       </span>
                     </span>
@@ -250,7 +250,7 @@ export function FirstSite({
               <legend className="mb-2 text-sm font-medium">
                 {t('firstSite:pagesTitle')}
               </legend>
-              <div className="border-border flex items-start gap-3 rounded-lg border p-3">
+              <div className="flex items-start gap-3 rounded-lg border border-border p-3">
                 <Checkbox id="page-home" checked disabled />
                 <Label
                   htmlFor="page-home"
@@ -259,7 +259,7 @@ export function FirstSite({
                   <span className="text-sm font-medium">
                     {t('firstSite:pageHome')}
                   </span>
-                  <span className="text-muted-foreground text-sm font-normal">
+                  <span className="text-sm font-normal text-muted-foreground">
                     {t('firstSite:pageHomeHint')}
                   </span>
                 </Label>
@@ -267,7 +267,7 @@ export function FirstSite({
               {STARTER_PAGES.map((page) => (
                 <div
                   key={page}
-                  className="border-border flex items-start gap-3 rounded-lg border p-3"
+                  className="flex items-start gap-3 rounded-lg border border-border p-3"
                 >
                   <Checkbox
                     id={`page-${page}`}
@@ -283,7 +283,7 @@ export function FirstSite({
                     <span className="text-sm font-medium">
                       {t(PAGE_KEYS[page].label)}
                     </span>
-                    <span className="text-muted-foreground text-sm font-normal">
+                    <span className="text-sm font-normal text-muted-foreground">
                       {t(PAGE_KEYS[page].hint)}
                     </span>
                   </Label>
@@ -308,7 +308,7 @@ export function FirstSite({
                   <Label
                     key={choice.name}
                     htmlFor={`theme-${choice.name}`}
-                    className="border-border has-data-checked:border-primary flex cursor-pointer items-center gap-3 rounded-lg border p-3"
+                    className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3 has-data-checked:border-primary"
                   >
                     <RadioGroupItem
                       value={choice.name}
@@ -320,7 +320,7 @@ export function FirstSite({
                     <span
                       role="img"
                       aria-label={choice.primary}
-                      className="border-border size-5 shrink-0 rounded-full border"
+                      className="size-5 shrink-0 rounded-full border border-border"
                       style={{ background: choice.primary }}
                     />
                   </Label>
@@ -359,14 +359,14 @@ export function FirstSite({
                   {selectedTheme && (
                     <span
                       aria-hidden
-                      className="border-border size-4 rounded-full border"
+                      className="size-4 rounded-full border border-border"
                       style={{ background: selectedTheme.primary }}
                     />
                   )}
                   {selectedTheme?.label ?? theme}
                 </dd>
               </dl>
-              <p className="text-muted-foreground text-sm">
+              <p className="text-sm text-muted-foreground">
                 {t('firstSite:summaryNote')}
               </p>
 

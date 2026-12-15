@@ -162,7 +162,7 @@ export const ImportPicker = ({
                       {/* Two columns, so every hint starts on the same line */}
                       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,11rem)_minmax(0,1fr)] items-baseline gap-3">
                         <span className="truncate">{importLabel(entry)}</span>
-                        <span className="text-muted-foreground truncate font-mono text-xs">
+                        <span className="truncate font-mono text-xs text-muted-foreground">
                           {importHint(entry)}
                         </span>
                       </span>
@@ -194,7 +194,7 @@ const KitStatus = ({
       </Button>
     </div>
   ) : (
-    <div className="text-muted-foreground flex items-center gap-2 px-2 py-1.5 text-sm">
+    <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground">
       <LoaderCircleIcon className="size-4 animate-spin" />
       {copy.kitLoading}
     </div>

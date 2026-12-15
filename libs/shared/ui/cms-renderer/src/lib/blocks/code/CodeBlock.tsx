@@ -30,17 +30,17 @@ export const CodeBlock: React.FC<Props> = ({
     {(eyebrow || heading || intro) && (
       <div className="mb-6 max-w-xl">
         {eyebrow && (
-          <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+          <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
             {eyebrow}
           </p>
         )}
         {heading && (
-          <h2 className="text-core-headline mt-3 text-3xl font-semibold tracking-tight first:mt-0">
+          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-core-headline first:mt-0">
             {heading}
           </h2>
         )}
         {intro && (
-          <p className="text-muted-foreground mt-3.5 text-base leading-relaxed whitespace-pre-line first:mt-0">
+          <p className="mt-3.5 text-base leading-relaxed whitespace-pre-line text-muted-foreground first:mt-0">
             <InlineText text={intro} />
           </p>
         )}

@@ -83,7 +83,7 @@ export default async function MemberLoginPage({ searchParams }: Props) {
           <h1 className="text-2xl font-semibold">
             {t(locale, 'memberLogin.heading')}
           </h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             {t(locale, 'memberLogin.codeIntro')}
           </p>
         </div>
@@ -107,7 +107,7 @@ export default async function MemberLoginPage({ searchParams }: Props) {
         <h1 className="text-2xl font-semibold">
           {t(locale, 'memberLogin.heading')}
         </h1>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           {t(locale, 'memberLogin.intro')}
         </p>
       </div>
@@ -126,7 +126,7 @@ export default async function MemberLoginPage({ searchParams }: Props) {
             name="email"
             autoComplete="email"
             required
-            className="border-input bg-background rounded-md border px-3 py-2"
+            className="rounded-md border border-input bg-background px-3 py-2"
           />
         </label>
 
@@ -137,20 +137,20 @@ export default async function MemberLoginPage({ searchParams }: Props) {
             name="password"
             autoComplete="current-password"
             required
-            className="border-input bg-background rounded-md border px-3 py-2"
+            className="rounded-md border border-input bg-background px-3 py-2"
           />
         </label>
 
         <button
           type="submit"
-          className="bg-primary text-primary-foreground rounded-md px-4 py-2 font-medium"
+          className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground"
         >
           {t(locale, 'memberLogin.submit')}
         </button>
 
         {/* Below the action, where the eye already is after pressing it */}
         {message ? (
-          <p role="alert" className="text-destructive text-sm">
+          <p role="alert" className="text-sm text-destructive">
             {message}
           </p>
         ) : null}

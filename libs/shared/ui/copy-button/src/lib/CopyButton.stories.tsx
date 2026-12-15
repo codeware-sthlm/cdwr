@@ -10,7 +10,7 @@ const meta = {
     code: 'const greeting = "Hello, world!";'
   },
   render: (args) => (
-    <div className="border-border relative inline-block rounded-lg border">
+    <div className="relative inline-block rounded-lg border border-border">
       <pre className="p-4 pr-12 text-xs">{args.code}</pre>
       <CopyButton {...args} />
     </div>

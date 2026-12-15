@@ -75,10 +75,10 @@ function LiveTag() {
   const { locale } = usePayload();
 
   return (
-    <span className="text-core-link flex shrink-0 items-center gap-2 font-mono text-[11px] tracking-[0.12em] uppercase">
+    <span className="flex shrink-0 items-center gap-2 font-mono text-[11px] tracking-[0.12em] text-core-link uppercase">
       <span className="relative flex size-2" aria-hidden>
-        <span className="bg-core-link absolute inline-flex size-full animate-ping rounded-full opacity-60" />
-        <span className="bg-core-link relative inline-flex size-2 rounded-full" />
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-core-link opacity-60" />
+        <span className="relative inline-flex size-2 rounded-full bg-core-link" />
       </span>
       {t(locale, 'gallery.live')}
     </span>
@@ -247,7 +247,7 @@ function FieldRow({ field, depth }: { field: BlockFieldMeta; depth: number }) {
           { '--field-indent': `${depth * 0.875}rem` } as React.CSSProperties
         }
         className={cn(
-          'border-border/70 grid gap-x-4 gap-y-0.5 border-b px-4 last:border-b-0',
+          'grid gap-x-4 gap-y-0.5 border-b border-border/70 px-4 last:border-b-0',
           // Two columns from `sm`, where the name is indented and every
           // description keeps one left edge. Below that the pair stacks and
           // there is no column to align to, so the whole row moves instead —
@@ -261,8 +261,8 @@ function FieldRow({ field, depth }: { field: BlockFieldMeta; depth: number }) {
           className={cn(
             'font-mono sm:pl-[var(--field-indent)]',
             nested
-              ? 'text-muted-foreground text-[11px]'
-              : 'text-core-link text-xs'
+              ? 'text-[11px] text-muted-foreground'
+              : 'text-xs text-core-link'
           )}
         >
           {field.name}
@@ -270,7 +270,7 @@ function FieldRow({ field, depth }: { field: BlockFieldMeta; depth: number }) {
               gets, since the star alone is decoration */}
           {field.required && (
             <>
-              <span className="text-muted-foreground ml-0.5" aria-hidden>
+              <span className="ml-0.5 text-muted-foreground" aria-hidden>
                 *
               </span>
               <span className="sr-only">
@@ -281,7 +281,7 @@ function FieldRow({ field, depth }: { field: BlockFieldMeta; depth: number }) {
           {field.localized && (
             <span title={translated}>
               <LanguagesIcon
-                className="text-muted-foreground ml-1 inline size-3 align-[-2px]"
+                className="ml-1 inline size-3 align-[-2px] text-muted-foreground"
                 aria-hidden
               />
               <span className="sr-only">{` ${translated}`}</span>
@@ -290,7 +290,7 @@ function FieldRow({ field, depth }: { field: BlockFieldMeta; depth: number }) {
         </code>
         <div
           className={cn(
-            'text-muted-foreground leading-relaxed',
+            'leading-relaxed text-muted-foreground',
             nested ? 'text-xs' : 'text-[13px]'
           )}
         >
@@ -307,7 +307,7 @@ function FieldRow({ field, depth }: { field: BlockFieldMeta; depth: number }) {
             <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
               <span>{t(locale, 'gallery.accepts')}</span>
               {field.blocks.map((slug) => (
-                <code key={slug} className="text-core-link font-mono">
+                <code key={slug} className="font-mono text-core-link">
                   {slug}
                 </code>
               ))}
@@ -379,7 +379,7 @@ export function BlockGalleryEntry({
         preview
       />
     ) : (
-      <p className="text-muted-foreground text-sm italic">
+      <p className="text-sm text-muted-foreground italic">
         {t(
           locale,
           doc && 'ownBuild' in doc
@@ -393,23 +393,23 @@ export function BlockGalleryEntry({
 
   return (
     <article>
-      <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <button
           type="button"
           onClick={onBack}
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm font-medium transition-colors"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeftIcon className="size-4" />
           {t(locale, 'gallery.allBlocks')}
         </button>
 
         <div className="flex items-center gap-3">
-          <span className="text-muted-foreground font-mono text-xs tabular-nums">
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
             {position.index + 1} / {position.total}
           </span>
           <StepButtons
             onStep={onStep}
-            className="border-border text-foreground hover:border-core-interactive rounded-lg border p-1.5 transition-colors"
+            className="rounded-lg border border-border p-1.5 text-foreground transition-colors hover:border-core-interactive"
           />
         </div>
       </div>
@@ -419,12 +419,12 @@ export function BlockGalleryEntry({
           metadata jump vertically as the visitor stepped through */}
       <header className="mt-8 flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="max-w-2xl">
-          <code className="text-core-link font-mono text-xs">{meta.slug}</code>
-          <h3 className="text-core-headline mt-2.5 text-3xl font-semibold tracking-tight">
+          <code className="font-mono text-xs text-core-link">{meta.slug}</code>
+          <h3 className="mt-2.5 text-3xl font-semibold tracking-tight text-core-headline">
             {name ?? localized(meta.label, locale)}
           </h3>
           {doc && (
-            <p className="text-muted-foreground mt-3 text-base leading-relaxed">
+            <p className="mt-3 text-base leading-relaxed text-muted-foreground">
               {localized(doc.summary, locale)}
             </p>
           )}
@@ -440,7 +440,7 @@ export function BlockGalleryEntry({
           {name && (
             <div className="flex flex-col gap-1.5">
               <dt className={label}>{t(locale, 'gallery.nameInAdmin')}</dt>
-              <dd className="text-muted-foreground text-[13px]">
+              <dd className="text-[13px] text-muted-foreground">
                 {localized(meta.label, locale)}
               </dd>
             </div>
@@ -452,7 +452,7 @@ export function BlockGalleryEntry({
                 {meta.availableIn.map((host) => (
                   <span
                     key={host}
-                    className="border-border text-muted-foreground rounded-md border px-2 py-1 font-mono text-[11px]"
+                    className="rounded-md border border-border px-2 py-1 font-mono text-[11px] text-muted-foreground"
                   >
                     {host}
                   </span>
@@ -486,13 +486,13 @@ export function BlockGalleryEntry({
           {drawn ? (
             <LiveTag />
           ) : (
-            <span className="text-muted-foreground font-mono text-[11px] tracking-[0.12em] uppercase">
+            <span className="font-mono text-[11px] tracking-[0.12em] text-muted-foreground uppercase">
               {t(locale, 'gallery.example')}
             </span>
           )}
           <span className="flex items-center gap-2">
             {drawn && (
-              <span className="text-muted-foreground mr-1 hidden text-xs sm:inline">
+              <span className="mr-1 hidden text-xs text-muted-foreground sm:inline">
                 {t(locale, 'gallery.liveNote')}
               </span>
             )}
@@ -502,7 +502,7 @@ export function BlockGalleryEntry({
                 back to the heading */}
             <StepButtons
               onStep={onStep}
-              className="border-core-link/30 text-core-link hover:bg-core-link/10 rounded-md border p-1 transition-colors"
+              className="rounded-md border border-core-link/30 p-1 text-core-link transition-colors hover:bg-core-link/10"
             />
             {/* A block is drawn for a page, not for a panel inside one, so the
                 frame shows it smaller and hands over the whole viewport when
@@ -511,7 +511,7 @@ export function BlockGalleryEntry({
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="border-core-link/30 text-core-link hover:bg-core-link/10 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors"
+                className="rounded-md border border-core-link/30 px-2 py-0.5 text-[11px] font-medium text-core-link transition-colors hover:bg-core-link/10"
               >
                 {t(locale, 'gallery.expand')}
               </button>
@@ -544,7 +544,7 @@ export function BlockGalleryEntry({
           {/* The same tinted bar as the framed example, for the same reason:
               what is below it is the block itself, drawn by the renderer that
               serves a page */}
-          <DialogHeader className="border-core-link/20 bg-core-link/10 flex-row flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5">
+          <DialogHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-core-link/20 bg-core-link/10 px-4 py-2.5">
             <div className="flex min-w-0 items-center gap-3">
               <LiveTag />
               <div className="min-w-0">
@@ -553,16 +553,16 @@ export function BlockGalleryEntry({
                 {/* The block first: at full size the page's own heading is out
                     of sight, and the written name alone does not say which
                     block this is */}
-                <DialogTitle className="text-core-headline text-base leading-snug font-semibold tracking-tight sm:text-lg">
+                <DialogTitle className="text-base leading-snug font-semibold tracking-tight text-core-headline sm:text-lg">
                   {localized(meta.label, locale)}
                   {name && (
-                    <span className="text-muted-foreground font-normal">
+                    <span className="font-normal text-muted-foreground">
                       {' · '}
                       {name}
                     </span>
                   )}
                 </DialogTitle>
-                <DialogDescription className="text-muted-foreground mt-0.5 line-clamp-2 text-xs sm:line-clamp-1">
+                <DialogDescription className="mt-0.5 line-clamp-2 text-xs text-muted-foreground sm:line-clamp-1">
                   {doc
                     ? localized(doc.summary, locale)
                     : t(locale, 'gallery.liveNote')}
@@ -572,16 +572,16 @@ export function BlockGalleryEntry({
             <span className="flex shrink-0 items-center gap-3">
               {banded && <BandSwitch value={band} onChange={setBand} />}
               <SchemeSwitch />
-              <span className="text-muted-foreground font-mono text-xs tabular-nums">
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
                 {position.index + 1} / {position.total}
               </span>
               <StepButtons
                 onStep={onStep}
-                className="border-core-link/30 text-core-link hover:bg-core-link/10 rounded-md border p-1 transition-colors"
+                className="rounded-md border border-core-link/30 p-1 text-core-link transition-colors hover:bg-core-link/10"
               />
               <DialogClose
                 aria-label={t(locale, 'gallery.close')}
-                className="border-core-link/30 text-core-link hover:bg-core-link/10 rounded-md border p-1 transition-colors"
+                className="rounded-md border border-core-link/30 p-1 text-core-link transition-colors hover:bg-core-link/10"
               >
                 <XIcon className="size-4" />
               </DialogClose>
@@ -591,7 +591,7 @@ export function BlockGalleryEntry({
               than as far down as the last one was scrolled */}
           <div
             key={meta.slug}
-            className="bg-core-background-content flex-1 overflow-auto px-6 py-10 sm:px-10 sm:py-12"
+            className="flex-1 overflow-auto bg-core-background-content px-6 py-10 sm:px-10 sm:py-12"
           >
             {preview}
           </div>
@@ -601,7 +601,7 @@ export function BlockGalleryEntry({
       <div className="mt-11 grid gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div>
           <h4 className={label}>{t(locale, 'gallery.whenToUse')}</h4>
-          <p className="text-foreground/85 mt-3.5 text-[15px] leading-[1.75]">
+          <p className="mt-3.5 text-[15px] leading-[1.75] text-foreground/85">
             {doc ? (
               localized(doc.whenToUse, locale)
             ) : (
@@ -614,12 +614,12 @@ export function BlockGalleryEntry({
 
         <div>
           <h4 className={label}>{t(locale, 'gallery.fields')}</h4>
-          <div className="border-border bg-card/40 mt-3.5 overflow-hidden rounded-xl border">
+          <div className="mt-3.5 overflow-hidden rounded-xl border border-border bg-card/40">
             {meta.fields.map((field) => (
               <FieldRow key={field.name} field={field} depth={0} />
             ))}
           </div>
-          <p className="text-muted-foreground mt-3 text-[13px] leading-relaxed">
+          <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
             {t(locale, 'gallery.fieldsNote')}
           </p>
         </div>

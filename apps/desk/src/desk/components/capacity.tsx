@@ -72,7 +72,7 @@ export const PrsMeter = ({ m, onOpen }: { m: Model; onOpen: () => void }) => {
   return (
     <button
       type="button"
-      className="focus-visible:outline-ring flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-4"
+      className="flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       data-w="limit"
       data-tone={tone}
       onClick={onOpen}
@@ -125,9 +125,9 @@ export const CpuDay = ({ m }: { m: Model }) => {
   ].filter(Boolean);
   return (
     <div className="cap-cpu flex flex-col gap-2">
-      <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>{m.nuc?.host ?? 'nuc'} CPU, 24 h · shaded = agent runs</span>
-        <span className="cap-stats text-foreground font-mono text-xs">
+        <span className="cap-stats font-mono text-xs text-foreground">
           {stats.join(' · ')}
         </span>
       </div>
@@ -135,7 +135,7 @@ export const CpuDay = ({ m }: { m: Model }) => {
         <CpuChart day={day} />
       </div>
       {day.peak ? (
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           Peak {day.peak.ticket ? `during ${day.peak.ticket} ` : ''}at{' '}
           {hhmm(day.peak.at)}
         </p>

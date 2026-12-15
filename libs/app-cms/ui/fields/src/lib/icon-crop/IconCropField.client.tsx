@@ -111,11 +111,11 @@ export const IconCropField: React.FC<UploadFieldClientProps> = ({
           <img
             src={displayUrl}
             alt={t(locale, 'iconCrop.currentIconAlt')}
-            className="border-border h-12 w-12 rounded border object-contain"
+            className="h-12 w-12 rounded border border-border object-contain"
           />
         )}
         {currentId && !displayUrl && (
-          <span className="text-foreground text-xs">
+          <span className="text-xs text-foreground">
             {t(locale, 'iconCrop.mediaFallback', { id: String(currentId) })}
           </span>
         )}

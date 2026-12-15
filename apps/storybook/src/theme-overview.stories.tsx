@@ -19,7 +19,7 @@ const Swatch = ({ token }: { token: string }) => {
         className="h-4 w-4 shrink-0 rounded-sm border border-black/10"
         style={{ background: `var(${token})` }}
       />
-      <span className="text-foreground truncate font-mono text-[11px]">
+      <span className="truncate font-mono text-[11px] text-foreground">
         {token.slice(2)}
       </span>
     </div>
@@ -36,7 +36,7 @@ const SwatchGroup = ({
 }) => {
   return (
     <section>
-      <h3 className="text-foreground mb-1.5 text-[10px] font-bold tracking-widest uppercase">
+      <h3 className="mb-1.5 text-[10px] font-bold tracking-widest text-foreground uppercase">
         {label}
       </h3>
       <div className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -52,7 +52,7 @@ const SwatchGroup = ({
 const BrandPalette = () => {
   return (
     <section>
-      <h3 className="text-foreground mb-1.5 text-[10px] font-bold tracking-widest uppercase">
+      <h3 className="mb-1.5 text-[10px] font-bold tracking-widest text-foreground uppercase">
         brand
       </h3>
       <div className="flex gap-0.5 overflow-hidden rounded-sm">
@@ -85,18 +85,18 @@ const ThemePanel = ({
       data-sb-theme={theme}
       data-theme={isDark && strategy === 'attribute' ? 'dark' : undefined}
       className={[
-        'border-border bg-background space-y-3 rounded-lg border p-4',
+        'space-y-3 rounded-lg border border-border bg-background p-4',
         isDark && strategy === 'class' ? 'dark' : ''
       ]
         .join(' ')
         .trim()}
     >
-      <div className="border-border flex items-center justify-between border-b pb-2">
-        <span className="text-foreground text-xs font-semibold capitalize">
+      <div className="flex items-center justify-between border-b border-border pb-2">
+        <span className="text-xs font-semibold text-foreground capitalize">
           {mode}
         </span>
         {isDark && (
-          <code className="border-border text-foreground rounded border px-1 py-0.5 font-mono text-[9px]">
+          <code className="rounded border border-border px-1 py-0.5 font-mono text-[9px] text-foreground">
             {strategy === 'class' ? '.dark' : '[data-theme=dark]'}
           </code>
         )}
@@ -109,13 +109,13 @@ const ThemePanel = ({
       <SwatchGroup label="prose" tokens={PROSE_TOKENS} />
 
       <section>
-        <h3 className="text-foreground mb-1.5 text-[10px] font-bold tracking-widest uppercase">
+        <h3 className="mb-1.5 text-[10px] font-bold tracking-widest text-foreground uppercase">
           sample
         </h3>
-        <div className="border-border border-t pt-3">
-          <p className="text-foreground text-sm leading-relaxed">
+        <div className="border-t border-border pt-3">
+          <p className="text-sm leading-relaxed text-foreground">
             Body text.{' '}
-            <strong className="text-foreground font-semibold">Bold.</strong>{' '}
+            <strong className="font-semibold text-foreground">Bold.</strong>{' '}
             <a
               href="#"
               className="underline"
@@ -126,10 +126,10 @@ const ThemePanel = ({
             <span className="text-muted-foreground">Muted.</span>
           </p>
           <div className="mt-2 flex gap-2">
-            <div className="bg-primary h-7 flex-1 rounded-sm" />
-            <div className="bg-secondary h-7 flex-1 rounded-sm" />
-            <div className="bg-accent h-7 flex-1 rounded-sm" />
-            <div className="bg-muted h-7 flex-1 rounded-sm" />
+            <div className="h-7 flex-1 rounded-sm bg-primary" />
+            <div className="h-7 flex-1 rounded-sm bg-secondary" />
+            <div className="h-7 flex-1 rounded-sm bg-accent" />
+            <div className="h-7 flex-1 rounded-sm bg-muted" />
           </div>
         </div>
       </section>
@@ -153,7 +153,7 @@ const AllThemesOverview = () => {
     <div className="space-y-10 p-6">
       {STORYBOOK_THEMES.map((theme) => (
         <div key={theme}>
-          <h2 className="text-foreground mb-3 font-mono text-sm font-bold tracking-widest uppercase">
+          <h2 className="mb-3 font-mono text-sm font-bold tracking-widest text-foreground uppercase">
             {theme}
           </h2>
           <div className="grid grid-cols-2 gap-4">

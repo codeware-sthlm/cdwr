@@ -38,7 +38,7 @@ export const CopyButton = ({
       // The ghost hover is bg-muted (and muted/50 in dark), invisible on the muted
       // surfaces it often sits on
       className={cn(
-        'hover:bg-foreground/10 dark:hover:bg-foreground/10 absolute top-2 right-2',
+        'absolute top-2 right-2 hover:bg-foreground/10 dark:hover:bg-foreground/10',
         className
       )}
       aria-label={label}

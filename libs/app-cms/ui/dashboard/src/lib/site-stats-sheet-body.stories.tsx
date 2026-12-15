@@ -212,13 +212,13 @@ const Frame = ({
 }) => {
   const [period, setPeriod] = useState<SiteStatsPeriod>('week');
   return (
-    <div className="bg-background flex w-full max-w-2xl flex-col gap-4 py-4">
+    <div className="flex w-full max-w-2xl flex-col gap-4 bg-background py-4">
       <div className="flex flex-col gap-3 px-4">
         <div>
-          <h2 className="text-foreground text-base font-semibold">
+          <h2 className="text-base font-semibold text-foreground">
             {copy.title}
           </h2>
-          <p className="text-muted-foreground text-sm">{copy.sub}</p>
+          <p className="text-sm text-muted-foreground">{copy.sub}</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SiteStatsPeriodToggle

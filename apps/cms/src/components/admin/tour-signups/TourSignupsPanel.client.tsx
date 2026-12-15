@@ -293,7 +293,7 @@ export const TourSignupsPanel: React.FC<Props> = ({
           )}
           {row.status === 'cancelled' && (
             <ArrowUturnLeftIcon
-              className="text-muted-foreground size-4"
+              className="size-4 text-muted-foreground"
               aria-hidden
             />
           )}
@@ -346,7 +346,7 @@ export const TourSignupsPanel: React.FC<Props> = ({
           free seats and a queue at the same time — and only a promotion fills
           them. That is worth saying out loud rather than leaving to arithmetic. */}
       {seatsFree > 0 && waiting.length > 0 && (
-        <p className="border-border bg-muted/40 rounded-lg border px-3 py-2 text-sm">
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
           {t('tourSignups:seatsFreeWithQueue', {
             count: seatsFree,
             name: waiting[0].name
@@ -355,7 +355,7 @@ export const TourSignupsPanel: React.FC<Props> = ({
       )}
 
       {!signups.length && (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           {t('tourSignups:empty')}
         </p>
       )}
@@ -363,7 +363,7 @@ export const TourSignupsPanel: React.FC<Props> = ({
       {booked.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('tourSignups:booked')}</h3>
-          <div className="border-border divide-border divide-y rounded-lg border">
+          <div className="divide-y divide-border rounded-lg border border-border">
             {booked.map((row) => renderRow(row))}
           </div>
         </section>
@@ -374,10 +374,10 @@ export const TourSignupsPanel: React.FC<Props> = ({
           <h3 className="text-sm font-semibold">
             {t('tourSignups:waitingHeading')}
           </h3>
-          <p className="text-muted-foreground text-xs">
+          <p className="text-xs text-muted-foreground">
             {t('tourSignups:reorderHint')}
           </p>
-          <div className="border-border divide-border divide-y rounded-lg border">
+          <div className="divide-y divide-border rounded-lg border border-border">
             <DraggableSortable
               ids={waiting.map((row) => String(row.id))}
               onDragEnd={({ moveFromIndex, moveToIndex }) =>
@@ -392,7 +392,7 @@ export const TourSignupsPanel: React.FC<Props> = ({
                         row,
                         <button
                           type="button"
-                          className="text-muted-foreground hover:text-foreground shrink-0 cursor-grab"
+                          className="shrink-0 cursor-grab text-muted-foreground hover:text-foreground"
                           aria-label={t('tourSignups:moveUp')}
                           {...attributes}
                           {...listeners}
@@ -412,10 +412,10 @@ export const TourSignupsPanel: React.FC<Props> = ({
 
       {cancelled.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h3 className="text-muted-foreground text-sm font-semibold">
+          <h3 className="text-sm font-semibold text-muted-foreground">
             {t('tourSignups:cancelled')}
           </h3>
-          <div className="border-border divide-border divide-y rounded-lg border">
+          <div className="divide-y divide-border rounded-lg border border-border">
             {cancelled.map((row) => renderRow(row))}
           </div>
         </section>

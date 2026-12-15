@@ -93,12 +93,12 @@ const RelatedContentView: React.FC<DocumentViewServerProps> = async ({
             <p>{t('relatedContent:unsaved')}</p>
           ) : (
             <>
-              <p className="text-muted-foreground mb-4">
+              <p className="mb-4 text-muted-foreground">
                 {t(config.description)}
               </p>
               <Card>
                 <CardContent>
-                  <ul className="divide-border divide-y">
+                  <ul className="divide-y divide-border">
                     {rows.map(({ collection, count, label, href }) => (
                       <li
                         key={collection}

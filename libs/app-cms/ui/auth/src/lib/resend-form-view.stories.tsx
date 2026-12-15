@@ -36,7 +36,7 @@ const props: ResendFormViewProps = {
   email: '',
   status: 'idle',
   humanCheck: (
-    <div className="text-muted-foreground flex h-16 items-center justify-center rounded-md border border-dashed text-sm">
+    <div className="flex h-16 items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
       Human check
     </div>
   ),

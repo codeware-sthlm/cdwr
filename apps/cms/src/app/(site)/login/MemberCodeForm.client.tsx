@@ -66,7 +66,7 @@ export function MemberCodeForm({ returnTo, verifyPath, labels }: Props) {
           maxLength={8}
           required
           autoFocus
-          className="border-input bg-background rounded-md border px-3 py-2"
+          className="rounded-md border border-input bg-background px-3 py-2"
         />
       </label>
 
@@ -78,13 +78,13 @@ export function MemberCodeForm({ returnTo, verifyPath, labels }: Props) {
       <button
         type="submit"
         disabled={sending}
-        className="bg-primary text-primary-foreground rounded-md px-4 py-2 font-medium"
+        className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground"
       >
         {labels.submit}
       </button>
 
       {failed ? (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="text-sm text-destructive">
           {labels.failed}
         </p>
       ) : null}

@@ -51,7 +51,7 @@ export const FormNotificationRecipient: React.FC<Props> = ({
   const hasGenericRecipient = recipients.length > 0;
 
   return (
-    <div className="codeware-admin twp border-border text-muted-foreground mb-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+    <div className="codeware-admin twp mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground">
       <ExclamationTriangleIcon
         className={
           hasGenericRecipient

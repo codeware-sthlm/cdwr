@@ -72,11 +72,11 @@ function IconCell({
     <button
       onClick={onClick}
       className={cn(
-        'group focus-visible:ring-ring relative flex items-center justify-center overflow-hidden transition-all duration-150 focus-visible:ring-2 focus-visible:outline-none',
+        'group relative flex items-center justify-center overflow-hidden transition-all duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         rounding,
         selected
-          ? 'ring-primary scale-[1.02] shadow-md ring-2'
-          : 'ring-border hover:ring-primary/50 ring-1 hover:scale-[1.03]'
+          ? 'scale-[1.02] shadow-md ring-2 ring-primary'
+          : 'ring-1 ring-border hover:scale-[1.03] hover:ring-primary/50'
       )}
       style={{ width: size, height: size }}
       aria-pressed={selected}
@@ -106,8 +106,8 @@ function OptionPill({
       className={cn(
         'rounded-md border px-3 py-1.5 text-xs font-medium transition-all',
         active
-          ? 'bg-primary text-primary-foreground border-primary'
-          : 'bg-background text-muted-foreground border-border hover:border-foreground/40 hover:text-foreground'
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground'
       )}
     >
       {children}
@@ -206,15 +206,15 @@ export function SeedIconStudio({
     <TooltipProvider delayDuration={300}>
       <div
         ref={rootRef}
-        className="bg-background text-foreground flex h-screen overflow-hidden"
+        className="flex h-screen overflow-hidden bg-background text-foreground"
       >
         {/* ── Sidebar ── */}
-        <aside className="border-border bg-muted/30 flex shrink-0 flex-col border-r">
-          <div className="border-border border-b p-4">
-            <p className="text-muted-foreground mb-0.5 text-xs font-semibold tracking-widest uppercase">
+        <aside className="flex shrink-0 flex-col border-r border-border bg-muted/30">
+          <div className="border-b border-border p-4">
+            <p className="mb-0.5 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
               Seed Icon Studio
             </p>
-            <p className="text-muted-foreground/60 text-[11px]">
+            <p className="text-[11px] text-muted-foreground/60">
               Deterministic SVG icons
             </p>
           </div>
@@ -223,7 +223,7 @@ export function SeedIconStudio({
             <div className="space-y-6 p-4">
               {/* Seed input */}
               <div className="space-y-2">
-                <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   Seed
                 </Label>
                 <div className="flex gap-1.5">
@@ -269,7 +269,7 @@ export function SeedIconStudio({
 
               {/* Style */}
               <div className="space-y-2">
-                <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   Style
                 </Label>
                 <Tabs
@@ -298,7 +298,7 @@ export function SeedIconStudio({
 
               {/* Shape */}
               <div className="space-y-2">
-                <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   Shape
                 </Label>
                 <div className="flex gap-1.5">
@@ -325,7 +325,7 @@ export function SeedIconStudio({
               {/* Colour / theme options — vary by active style */}
               {style === 'solid' || style === 'vibrant' ? (
                 <div className="space-y-2">
-                  <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                  <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     Palette
                   </Label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -339,7 +339,7 @@ export function SeedIconStudio({
                         className={cn(
                           'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-all',
                           palette === p.value
-                            ? 'border-primary bg-primary/5 text-foreground font-medium'
+                            ? 'border-primary bg-primary/5 font-medium text-foreground'
                             : 'border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground'
                         )}
                       >
@@ -354,7 +354,7 @@ export function SeedIconStudio({
                 </div>
               ) : style === 'sketch' ? (
                 <div className="space-y-2">
-                  <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                  <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     Theme
                   </Label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -368,12 +368,12 @@ export function SeedIconStudio({
                         className={cn(
                           'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-all',
                           sketchTheme === t.value
-                            ? 'border-primary bg-primary/5 text-foreground font-medium'
+                            ? 'border-primary bg-primary/5 font-medium text-foreground'
                             : 'border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground'
                         )}
                       >
                         {t.value === 'current' ? (
-                          <span className="border-border from-muted-foreground/30 h-3.5 w-3.5 shrink-0 rounded-sm border bg-linear-to-br to-transparent" />
+                          <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-border bg-linear-to-br from-muted-foreground/30 to-transparent" />
                         ) : (
                           <span
                             className="h-3.5 w-3.5 shrink-0 rounded-sm border"
@@ -390,7 +390,7 @@ export function SeedIconStudio({
                 </div>
               ) : style === 'tech' ? (
                 <div className="space-y-2">
-                  <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                  <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     Background
                   </Label>
                   <div className="flex gap-1.5">
@@ -404,12 +404,12 @@ export function SeedIconStudio({
                         className={cn(
                           'flex flex-1 items-center justify-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-all',
                           techTheme === t
-                            ? 'border-primary bg-primary/5 text-foreground font-medium'
+                            ? 'border-primary bg-primary/5 font-medium text-foreground'
                             : 'border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground'
                         )}
                       >
                         {t === 'current' ? (
-                          <span className="border-border from-muted-foreground/30 h-3.5 w-3.5 shrink-0 rounded-sm border bg-linear-to-br to-transparent" />
+                          <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-border bg-linear-to-br from-muted-foreground/30 to-transparent" />
                         ) : (
                           <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-cyan-500/40 bg-slate-900" />
                         )}
@@ -425,7 +425,7 @@ export function SeedIconStudio({
               {/* Grid size */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                  <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     Count
                   </Label>
                   <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
@@ -447,8 +447,8 @@ export function SeedIconStudio({
             </div>
           </ScrollArea>
 
-          <div className="border-border border-t p-4">
-            <p className="text-muted-foreground/50 text-center text-[10px]">
+          <div className="border-t border-border p-4">
+            <p className="text-center text-[10px] text-muted-foreground/50">
               Same seed + options = same icon, always
             </p>
           </div>
@@ -457,9 +457,9 @@ export function SeedIconStudio({
         {/* ── Main area ── */}
         <main className="flex min-w-0 flex-1 flex-col">
           {/* Toolbar */}
-          <header className="border-border bg-background/80 flex h-12 shrink-0 items-center justify-between border-b px-5 backdrop-blur-sm">
+          <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background/80 px-5 backdrop-blur-sm">
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground max-w-50 truncate font-mono text-sm">
+              <span className="max-w-50 truncate font-mono text-sm text-muted-foreground">
                 {seed}
               </span>
               <Badge variant="outline" className="h-5 text-[10px]">
@@ -589,7 +589,7 @@ export function SeedIconStudio({
                   )}
                 </>
               ) : (
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   Select an icon to export
                 </p>
               )}
@@ -626,7 +626,7 @@ export function SeedIconStudio({
                         size={88}
                         shape={shape}
                       />
-                      <span className="text-muted-foreground/50 w-full truncate text-center font-mono text-[10px]">
+                      <span className="w-full truncate text-center font-mono text-[10px] text-muted-foreground/50">
                         {i === 0 ? seed.slice(0, 10) : `…::${i}`}
                       </span>
                     </div>
@@ -643,7 +643,7 @@ export function SeedIconStudio({
             className="flex w-95 flex-col gap-0 p-0"
             container={rootRef.current}
           >
-            <SheetHeader className="border-border border-b p-5">
+            <SheetHeader className="border-b border-border p-5">
               <SheetTitle className="text-sm font-medium">
                 Icon details
               </SheetTitle>
@@ -653,7 +653,7 @@ export function SeedIconStudio({
               <ScrollArea className="flex-1">
                 <div className="space-y-5 p-5">
                   {/* Preview */}
-                  <div className="bg-muted/40 flex items-center justify-center rounded-xl p-8">
+                  <div className="flex items-center justify-center rounded-xl bg-muted/40 p-8">
                     <div
                       className="h-32 w-32"
                       dangerouslySetInnerHTML={{ __html: selectedSvg }}
@@ -664,7 +664,7 @@ export function SeedIconStudio({
                   <div className="space-y-2">
                     <div className="flex justify-between text-xs">
                       <span className="text-muted-foreground">Seed</span>
-                      <span className="text-foreground max-w-50 truncate font-mono">
+                      <span className="max-w-50 truncate font-mono text-foreground">
                         {seeds[selected]}
                       </span>
                     </div>
@@ -702,10 +702,10 @@ export function SeedIconStudio({
 
                   {/* Usage snippet */}
                   <div className="space-y-2">
-                    <Label className="text-muted-foreground text-xs tracking-wide uppercase">
+                    <Label className="text-xs tracking-wide text-muted-foreground uppercase">
                       Usage
                     </Label>
-                    <pre className="bg-muted text-foreground/80 overflow-x-auto rounded-lg p-3 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+                    <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-foreground/80">
                       {`generateSeedIcon(\n  "${seeds[selected]}",\n  {\n    style: "${style}",\n    shape: "${shape}",${style === 'sketch' ? `\n    sketchTheme: "${sketchTheme}",` : style === 'tech' ? `\n    techTheme: "${techTheme}",` : palette !== 'auto' ? `\n    palette: "${palette}",` : ''}\n  }\n)`}
                     </pre>
                   </div>
@@ -714,10 +714,10 @@ export function SeedIconStudio({
 
                   {/* SVG source */}
                   <div className="space-y-2">
-                    <Label className="text-muted-foreground text-xs tracking-wide uppercase">
+                    <Label className="text-xs tracking-wide text-muted-foreground uppercase">
                       SVG source
                     </Label>
-                    <pre className="bg-muted text-foreground/70 max-h-48 overflow-x-auto rounded-lg p-3 font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap">
+                    <pre className="max-h-48 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap text-foreground/70">
                       {selectedSvg}
                     </pre>
                   </div>

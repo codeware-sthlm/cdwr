@@ -6,7 +6,7 @@ import { cva } from 'class-variance-authority';
 import { useCopy } from './use-copy';
 
 const copyText = cva(
-  'bg-muted text-foreground hover:bg-foreground/10 focus-visible:ring-ring inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-1.5 py-0.5 font-mono transition-colors focus-visible:ring-2 focus-visible:outline-none'
+  'inline-flex cursor-pointer items-center gap-1.5 rounded-sm bg-muted px-1.5 py-0.5 font-mono text-foreground transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 );
 
 const mark = cva('size-4 shrink-0', {

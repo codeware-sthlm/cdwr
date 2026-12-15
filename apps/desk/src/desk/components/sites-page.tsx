@@ -103,7 +103,7 @@ const stateText = cva('flex items-center gap-1.5 text-sm', {
 export const StateMark = ({ state }: { state: SiteState }) => {
   switch (state) {
     case 'up':
-      return <span className="bg-ok size-2 rounded-full" aria-hidden="true" />;
+      return <span className="size-2 rounded-full bg-ok" aria-hidden="true" />;
     case 'motion':
       return (
         <LoaderCircle
@@ -224,7 +224,7 @@ const SiteLine = ({
     >
       <TableCell>
         <div className="font-semibold">{r.name}</div>
-        <div className="text-muted-foreground truncate font-mono text-xs">
+        <div className="truncate font-mono text-xs text-muted-foreground">
           {r.apps.join(' · ')}
         </div>
       </TableCell>
@@ -232,7 +232,7 @@ const SiteLine = ({
         <StateLabel state={r.state} />
         {r.why ? (
           <div
-            className="text-muted-foreground max-w-48 truncate text-xs"
+            className="max-w-48 truncate text-xs text-muted-foreground"
             title={
               r.why.evidence ? `${r.why.why} · ${r.why.evidence}` : r.why.why
             }
@@ -251,13 +251,13 @@ const SiteLine = ({
       <TableCell className="font-mono text-xs">
         {versionText(r.version)}
       </TableCell>
-      <TableCell className={`text-muted-foreground text-xs ${HIDE.edge}`}>
+      <TableCell className={`text-xs text-muted-foreground ${HIDE.edge}`}>
         {certText(r.cert)}
       </TableCell>
-      <TableCell className={`text-muted-foreground text-xs ${HIDE.edge}`}>
+      <TableCell className={`text-xs text-muted-foreground ${HIDE.edge}`}>
         {r.gate ?? NONE}
       </TableCell>
-      <TableCell className="text-muted-foreground text-xs">
+      <TableCell className="text-xs text-muted-foreground">
         {healthText(r.health)}
       </TableCell>
       <TableCell
@@ -347,7 +347,7 @@ const Triage = ({
         {text}
       </Button>
       {note ? (
-        <span className="text-muted-foreground text-xs">{note}</span>
+        <span className="text-xs text-muted-foreground">{note}</span>
       ) : null}
     </span>
   );
@@ -374,7 +374,7 @@ const Problems = ({
       {rows.map((p) => (
         <Collapsible key={p.key} asChild>
           <Card
-            className="ring-border gap-2 px-4 py-3"
+            className="gap-2 px-4 py-3 ring-border"
             data-problem-key={p.key}
             data-severity={p.severity}
           >
@@ -393,17 +393,17 @@ const Problems = ({
                 {p.name}
               </Button>
               {p.since === null ? null : (
-                <span className="text-muted-foreground font-mono text-xs">
+                <span className="font-mono text-xs text-muted-foreground">
                   {shortAge((now.getTime() - p.since) / 6e4)}
                 </span>
               )}
             </div>
             {p.evidence[0] ? (
-              <p className="text-muted-foreground text-sm">{p.evidence[0]}</p>
+              <p className="text-sm text-muted-foreground">{p.evidence[0]}</p>
             ) : null}
             {p.motion ? (
               <span
-                className="text-info-text flex items-center gap-2 text-xs"
+                className="flex items-center gap-2 text-xs text-info-text"
                 data-motion={p.motion.kind}
               >
                 <LoaderCircle
@@ -411,7 +411,7 @@ const Problems = ({
                   aria-hidden="true"
                 />
                 {p.motion.label}
-                <span className="text-muted-foreground ml-auto font-mono">
+                <span className="ml-auto font-mono text-muted-foreground">
                   started {dayTime(p.motion.since, now.getTime())} ·{' '}
                   {elapsed(now.getTime() - p.motion.since)}
                 </span>
@@ -456,7 +456,7 @@ const Problems = ({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="text-muted-foreground w-fit"
+                className="w-fit text-muted-foreground"
               >
                 Why and what to do
                 <ChevronDown />
@@ -468,7 +468,7 @@ const Problems = ({
                   <li key={line}>{line}</li>
                 ))}
               </ul>
-              <p className="text-muted-foreground text-xs">{p.threshold}</p>
+              <p className="text-xs text-muted-foreground">{p.threshold}</p>
               <ul className="flex list-disc flex-col gap-1 pl-5">
                 {p.actions.map((line) => (
                   <li key={line}>{line}</li>
@@ -517,18 +517,18 @@ const Drift = ({
             <TableCell className="max-w-0 whitespace-normal">
               <div>{d.message}</div>
               {d.subject ? (
-                <div className="text-muted-foreground font-mono text-xs">
+                <div className="font-mono text-xs text-muted-foreground">
                   {d.subject}
                 </div>
               ) : null}
             </TableCell>
-            <TableCell className="text-muted-foreground font-mono text-xs max-lg:hidden">
+            <TableCell className="font-mono text-xs text-muted-foreground max-lg:hidden">
               {d.rule}
             </TableCell>
             <TableCell className="font-mono text-xs whitespace-normal">
               {d.fix}
             </TableCell>
-            <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+            <TableCell className="text-xs text-muted-foreground max-lg:hidden">
               {ageText((now.getTime() - Date.parse(d.at)) / 6e4)}
             </TableCell>
           </TableRow>
@@ -563,15 +563,15 @@ const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
             <TableCell>
               <StatusBadge tone={r.tone}>{r.label}</StatusBadge>
             </TableCell>
-            <TableCell className="text-muted-foreground text-xs">
+            <TableCell className="text-xs text-muted-foreground">
               {r.startedAt === null
                 ? NONE
                 : dayTime(r.startedAt, now.getTime())}
             </TableCell>
-            <TableCell className="text-muted-foreground font-mono text-xs max-lg:hidden">
+            <TableCell className="font-mono text-xs text-muted-foreground max-lg:hidden">
               {r.durationMs === null ? NONE : elapsed(r.durationMs)}
             </TableCell>
-            <TableCell className="text-muted-foreground text-xs max-lg:hidden">
+            <TableCell className="text-xs text-muted-foreground max-lg:hidden">
               {[r.event, r.branch].filter(Boolean).join(' · ') || NONE}
             </TableCell>
           </TableRow>
@@ -602,7 +602,7 @@ const Previews = ({ rows }: { rows: readonly PreviewRow[] }) => {
           <TableRow key={p.app} data-preview={p.app}>
             <TableCell className="font-mono text-xs">{p.app}</TableCell>
             <TableCell className="font-mono text-xs">#{p.pr}</TableCell>
-            <TableCell className="text-muted-foreground text-xs">
+            <TableCell className="text-xs text-muted-foreground">
               {p.state ?? NONE}
             </TableCell>
           </TableRow>
@@ -624,13 +624,13 @@ const Freshness = ({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {stale ? (
-        <span className="text-warn-text text-xs" role="status">
+        <span className="text-xs text-warn-text" role="status">
           {tenants.ageMin === null
             ? 'The platform data carries no readable time, so it may be stale'
             : `Last written ${ageText(tenants.ageMin)}, more than ${TENANTS_STALE_MIN} min ago: the NUC may be down`}
         </span>
       ) : (
-        <span className="text-muted-foreground text-xs">
+        <span className="text-xs text-muted-foreground">
           {tenants.kind !== 'ready'
             ? 'Facts from the NUC every 10 min'
             : `Facts from the NUC every 10 min · last written ${ageText(tenants.ageMin ?? 0)}`}
@@ -690,7 +690,7 @@ export const SitesPage = ({
               <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
                 {SITES_TAB_TITLE[t]}
                 {tenants.kind !== 'loading' && counts[t] !== null ? (
-                  <span className="text-muted-foreground font-mono text-xs">
+                  <span className="font-mono text-xs text-muted-foreground">
                     {counts[t]}
                   </span>
                 ) : null}
@@ -701,7 +701,7 @@ export const SitesPage = ({
             <Freshness tenants={tenants} motions={motions} />
             {state.errors.has('list:sentry') ? (
               <p
-                className="text-muted-foreground text-xs"
+                className="text-xs text-muted-foreground"
                 data-closed-sentry-unread
               >
                 The closed Sentry tickets couldn&apos;t load from Linear, so a
@@ -718,7 +718,7 @@ export const SitesPage = ({
                 onTriage={onTriage}
               />
             ) : (
-              <Card className="ring-border gap-0 py-0">
+              <Card className="gap-0 py-0 ring-border">
                 {tenants.kind === 'loading' ? (
                   <Loading />
                 ) : tenants.kind === 'empty' ? (

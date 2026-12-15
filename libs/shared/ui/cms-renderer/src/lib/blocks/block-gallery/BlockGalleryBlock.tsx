@@ -119,8 +119,8 @@ function BlockCard({
         onClick={onOpen}
         className="flex w-full flex-col gap-2.5 text-left outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']"
       >
-        <code className="text-core-link font-mono text-xs">{meta.slug}</code>
-        <p className="text-foreground text-base font-semibold tracking-tight">
+        <code className="font-mono text-xs text-core-link">{meta.slug}</code>
+        <p className="text-base font-semibold tracking-tight text-foreground">
           {doc?.name
             ? localized(doc.name, locale)
             : localized(meta.label, locale)}
@@ -130,7 +130,7 @@ function BlockCard({
             message for both makes an unoffered block look merely neglected */}
         <p
           className={cn(
-            'text-muted-foreground text-sm leading-relaxed',
+            'text-sm leading-relaxed text-muted-foreground',
             !doc && 'italic'
           )}
         >
@@ -151,7 +151,7 @@ function BlockCard({
           src={`${payloadUrl}/blocks/${meta.slug}.svg`}
           alt=""
           loading="lazy"
-          className="bg-core-background-content mt-auto h-40 w-full rounded-lg border object-contain p-4"
+          className="mt-auto h-40 w-full rounded-lg border bg-core-background-content object-contain p-4"
         />
       )}
       {/* A picture, not a control: inert and hidden from assistive tech, the
@@ -162,7 +162,7 @@ function BlockCard({
           ref={frame}
           aria-hidden
           inert
-          className="bg-core-background-content pointer-events-none mt-auto h-40 overflow-hidden rounded-lg border"
+          className="pointer-events-none mt-auto h-40 overflow-hidden rounded-lg border bg-core-background-content"
         >
           {/* Mounted on the client, once the card is near the screen: the
               server HTML carries the empty frame only */}
@@ -202,11 +202,11 @@ function Section({
 
   return (
     <section className="mt-12">
-      <h3 className="text-foreground text-sm font-semibold tracking-tight">
+      <h3 className="text-sm font-semibold tracking-tight text-foreground">
         {title}
       </h3>
       {note && (
-        <p className="text-muted-foreground mt-1.5 max-w-2xl text-sm leading-relaxed">
+        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
           {note}
         </p>
       )}
@@ -336,17 +336,17 @@ export const BlockGalleryBlock: React.FC<
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           {eyebrow && (
-            <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+            <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
               {eyebrow}
             </p>
           )}
           {heading && (
-            <h2 className="text-core-headline mt-3 text-3xl font-semibold tracking-tight">
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-core-headline">
               {heading}
             </h2>
           )}
           {intro && (
-            <p className="text-muted-foreground mt-3.5 text-base leading-relaxed whitespace-pre-line">
+            <p className="mt-3.5 text-base leading-relaxed whitespace-pre-line text-muted-foreground">
               <InlineText text={intro} />
             </p>
           )}
@@ -363,12 +363,12 @@ export const BlockGalleryBlock: React.FC<
           ].map(({ value, label }) => (
             <div key={label} className="flex flex-col">
               <dt className="sr-only">{label}</dt>
-              <dd className="text-core-headline text-3xl font-semibold tracking-tight">
+              <dd className="text-3xl font-semibold tracking-tight text-core-headline">
                 {value}
               </dd>
               <span
                 aria-hidden
-                className="text-muted-foreground mt-1 text-xs tracking-[0.12em] uppercase"
+                className="mt-1 text-xs tracking-[0.12em] text-muted-foreground uppercase"
               >
                 {label}
               </span>

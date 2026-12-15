@@ -14,7 +14,7 @@ const meta = {
   globals: { theme: 'payload-admin' },
   decorators: [
     (Story) => (
-      <div className="bg-background text-foreground flex min-h-screen justify-center p-6 sm:p-8">
+      <div className="flex min-h-screen justify-center bg-background p-6 text-foreground sm:p-8">
         <Story />
       </div>
     )
@@ -72,7 +72,7 @@ const props: SignupFormViewProps = {
   values: empty,
   status: 'idle',
   humanCheck: (
-    <div className="text-muted-foreground flex h-16 items-center justify-center rounded-md border border-dashed text-sm">
+    <div className="flex h-16 items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
       Human check
     </div>
   ),

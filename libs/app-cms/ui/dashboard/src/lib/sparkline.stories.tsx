@@ -10,7 +10,7 @@ const meta = {
 export default meta;
 
 const Frame = ({ children }: { children: React.ReactNode }) => (
-  <div className="text-foreground w-80">{children}</div>
+  <div className="w-80 text-foreground">{children}</div>
 );
 
 export const Series: StoryObj = {

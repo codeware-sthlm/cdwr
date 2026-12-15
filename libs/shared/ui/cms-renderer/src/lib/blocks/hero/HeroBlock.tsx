@@ -70,7 +70,7 @@ export const HeroBlock: React.FC<HeroBlockProps> = ({
       aria-hidden="true"
       // Behind the text: the fade is painted in the page colour, and over the
       // button it would wash it out
-      className="inset-x-band-reach pointer-events-none absolute bottom-0 -z-10 h-36 md:h-56"
+      className="pointer-events-none absolute inset-x-band-reach bottom-0 -z-10 h-36 md:h-56"
     >
       <svg
         viewBox="0 0 2400 260"
@@ -121,14 +121,14 @@ export const HeroBlock: React.FC<HeroBlockProps> = ({
         )}
       >
         {badge && (
-          <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+          <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
             {badge}
           </p>
         )}
-        <h1 className="text-core-headline mt-5 max-w-4xl text-5xl font-semibold tracking-tight text-balance md:text-7xl lg:text-8xl">
+        <h1 className="mt-5 max-w-4xl text-5xl font-semibold tracking-tight text-balance text-core-headline md:text-7xl lg:text-8xl">
           {heading}
         </h1>
-        <p className="text-muted-foreground mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line md:text-xl">
+        <p className="mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line text-muted-foreground md:text-xl">
           <InlineText text={lede} />
         </p>
         {buttons}
@@ -149,15 +149,15 @@ export const HeroBlock: React.FC<HeroBlockProps> = ({
       >
         <div>
           {badge && (
-            <div className="border-border bg-card text-core-link mb-6 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-sm text-core-link">
               <TenantIcon config={iconConfig} size={16} />
               <span>{badge}</span>
             </div>
           )}
-          <h1 className="text-core-headline max-w-3xl text-4xl font-semibold tracking-tight md:text-5xl lg:text-6xl">
+          <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-core-headline md:text-5xl lg:text-6xl">
             {heading}
           </h1>
-          <p className="text-muted-foreground mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line">
+          <p className="mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line text-muted-foreground">
             <InlineText text={lede} />
           </p>
           {buttons}

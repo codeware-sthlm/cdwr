@@ -90,7 +90,7 @@ export function ImageCrop({
         >
           {t(locale, 'imageCrop.chooseImage')}
         </Button>
-        <span className="text-muted-foreground truncate text-sm">
+        <span className="truncate text-sm text-muted-foreground">
           {fileName || t(locale, 'imageCrop.noFileChosen')}
         </span>
       </div>
@@ -132,7 +132,7 @@ export function ImageCrop({
       )}
 
       {displayError && (
-        <p className="text-destructive text-sm">{displayError}</p>
+        <p className="text-sm text-destructive">{displayError}</p>
       )}
 
       <div className="flex gap-2">

@@ -23,7 +23,7 @@ const Row = ({
   children: React.ReactNode;
 }) => (
   <div className="flex items-center gap-6">
-    <span className="text-muted-foreground w-40 shrink-0 text-xs">{note}</span>
+    <span className="w-40 shrink-0 text-xs text-muted-foreground">{note}</span>
     {children}
   </div>
 );
@@ -60,7 +60,7 @@ export const States: StoryObj = {
 
 export const ListCell: StoryObj = {
   render: () => (
-    <div className="border-border divide-border w-[26rem] divide-y rounded-lg border">
+    <div className="w-[26rem] divide-y divide-border rounded-lg border border-border">
       {[
         { title: 'Tuscany in autumn', booked: 12, max: 20, waiting: 0 },
         { title: 'Douro river cruise', booked: 20, max: 20, waiting: 3 },

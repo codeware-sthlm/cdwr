@@ -57,7 +57,7 @@ export function IssuedCertificates({
         </div>
       ))}
       {authority && (
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           {labels.issuedBy} <span className="font-mono">{authority}</span>
         </p>
       )}

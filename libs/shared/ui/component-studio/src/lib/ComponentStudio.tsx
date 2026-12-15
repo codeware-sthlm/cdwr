@@ -212,7 +212,7 @@ export const ComponentStudio = ({
         // Above Payload's nav, modals and status bar (20-40), below the
         // dialogs and popovers that portal out of the studio (50, 60)
         fullscreen &&
-          'bg-background text-foreground fixed inset-0 z-45 overflow-hidden p-4',
+          'fixed inset-0 z-45 overflow-hidden bg-background p-4 text-foreground',
         className
       )}
     >
@@ -278,12 +278,12 @@ export const ComponentStudio = ({
             <aside
               aria-label={copy.panelTitle}
               className={cn(
-                'bg-card flex shrink-0 flex-col rounded-lg border @2xl:w-72',
+                'flex shrink-0 flex-col rounded-lg border bg-card @2xl:w-72',
                 fullscreen ? 'max-h-1/2 @2xl:max-h-none' : '@2xl:max-h-160',
                 panelClassName
               )}
             >
-              <div className="bg-muted/40 flex items-center justify-between rounded-t-lg border-b py-1.5 pr-2 pl-3">
+              <div className="flex items-center justify-between rounded-t-lg border-b bg-muted/40 py-1.5 pr-2 pl-3">
                 <h2 className="m-0 text-sm font-medium">{copy.panelTitle}</h2>
                 <Button
                   type="button"

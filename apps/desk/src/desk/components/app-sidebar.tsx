@@ -63,12 +63,12 @@ export const AppSidebar = ({
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex h-10 items-center gap-2.5 px-1">
-          <div className="bg-primary text-primary-foreground flex size-7 flex-none items-center justify-center rounded-lg font-mono text-xs font-bold">
+          <div className="flex size-7 flex-none items-center justify-center rounded-lg bg-primary font-mono text-xs font-bold text-primary-foreground">
             C
           </div>
-          <div className="sidebar-icon:hidden flex min-w-0 flex-col leading-tight">
+          <div className="flex min-w-0 flex-col leading-tight sidebar-icon:hidden">
             <span className="truncate text-sm font-semibold">CDWR Desk</span>
-            <span className="text-muted-foreground truncate text-xs">
+            <span className="truncate text-xs text-muted-foreground">
               cdwr · production
             </span>
           </div>
@@ -129,7 +129,7 @@ export const AppSidebar = ({
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="sidebar-icon:hidden flex flex-col gap-1 px-2">
+        <div className="flex flex-col gap-1 px-2 sidebar-icon:hidden">
           <div
             id="status"
             className="flex min-w-0 flex-wrap items-center gap-x-2"
@@ -138,17 +138,17 @@ export const AppSidebar = ({
             <ConnectionLine m={m} connection={connection} />
           </div>
           {fresh ? (
-            <span id="fresh" className="text-muted-foreground truncate text-xs">
+            <span id="fresh" className="truncate text-xs text-muted-foreground">
               {fresh}
             </span>
           ) : null}
           <div
             id="version"
-            className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 text-xs"
+            className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
           >
             {desk ? (
               <a
-                className="hover:text-foreground font-mono underline-offset-2 hover:underline"
+                className="font-mono underline-offset-2 hover:text-foreground hover:underline"
                 href={GH_COMMIT + desk}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -164,7 +164,7 @@ export const AppSidebar = ({
                 title={`main has ${m.deskBehind.main}`}
               >
                 <i
-                  className="bg-warn size-2 flex-none rounded-full"
+                  className="size-2 flex-none rounded-full bg-warn"
                   aria-hidden="true"
                 ></i>
                 <span className="text-warn-text">update available</span>
@@ -172,7 +172,7 @@ export const AppSidebar = ({
             ) : null}
           </div>
           <a
-            className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-xs"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
             href="https://github.com/apps/codeware-agent"
             target="_blank"
             rel="noreferrer"

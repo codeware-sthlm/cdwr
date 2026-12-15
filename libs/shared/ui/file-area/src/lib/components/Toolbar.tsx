@@ -41,7 +41,7 @@ export const Toolbar = () => {
       <div className="flex items-center justify-between gap-3">
         {/* Search */}
         <div className="relative flex flex-1 md:max-w-md">
-          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2 transform" />
+          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 transform text-muted-foreground" />
           <Input
             type="text"
             placeholder={t(locale, 'fileArea.search')}

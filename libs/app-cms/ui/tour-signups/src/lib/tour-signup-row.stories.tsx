@@ -21,7 +21,7 @@ const labels = {
 
 export const Statuses: StoryObj = {
   render: () => (
-    <div className="border-border divide-border w-[46rem] divide-y overflow-hidden rounded-lg border">
+    <div className="w-[46rem] divide-y divide-border overflow-hidden rounded-lg border border-border">
       <TourSignupRow
         name="Anna Berg"
         email="anna@example.se"
@@ -70,7 +70,7 @@ export const Statuses: StoryObj = {
 
 export const ReorderedQueue: StoryObj = {
   render: () => (
-    <div className="border-border divide-border w-[46rem] divide-y overflow-hidden rounded-lg border">
+    <div className="w-[46rem] divide-y divide-border overflow-hidden rounded-lg border border-border">
       {/* The guide has moved a later signup to the front — the arrival dates
           stay put, which is what makes the reordering visible */}
       <TourSignupRow

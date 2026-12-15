@@ -47,11 +47,11 @@ export function MailFailureRow({
   return (
     <LinkComp
       href={href}
-      className="hover:bg-muted/60 focus-visible:ring-ring flex items-center gap-3 rounded-md px-2 py-2 focus-visible:ring-2 focus-visible:outline-none"
+      className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{formTitle}</p>
-        <p className="text-muted-foreground truncate text-xs">{owner}</p>
+        <p className="truncate text-xs text-muted-foreground">{owner}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {reason === 'failed' ? (
@@ -65,7 +65,7 @@ export function MailFailureRow({
             {reasonLabel}
           </Badge>
         )}
-        <time dateTime={receivedAt} className="text-muted-foreground text-xs">
+        <time dateTime={receivedAt} className="text-xs text-muted-foreground">
           {receivedLabel}
         </time>
       </div>

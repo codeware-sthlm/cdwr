@@ -30,9 +30,9 @@ export const TestimonialBlock: React.FC<TestimonialBlockProps> = ({
 
   return (
     <section>
-      <figure className="bg-card/50 border-border flex flex-col gap-6 rounded-xl border p-7 sm:flex-row sm:items-start sm:gap-9 sm:p-9">
+      <figure className="flex flex-col gap-6 rounded-xl border border-border bg-card/50 p-7 sm:flex-row sm:items-start sm:gap-9 sm:p-9">
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          <blockquote className="text-foreground text-lg leading-relaxed font-medium text-balance">
+          <blockquote className="text-lg leading-relaxed font-medium text-balance text-foreground">
             {`“${quote}”`}
           </blockquote>
 
@@ -45,11 +45,11 @@ export const TestimonialBlock: React.FC<TestimonialBlockProps> = ({
               </div>
             )}
             <div className="flex min-w-0 flex-col">
-              <span className="text-foreground truncate text-sm font-medium">
+              <span className="truncate text-sm font-medium text-foreground">
                 {author?.name}
               </span>
               {author?.role && (
-                <span className="text-muted-foreground truncate text-xs">
+                <span className="truncate text-xs text-muted-foreground">
                   {author.role}
                 </span>
               )}

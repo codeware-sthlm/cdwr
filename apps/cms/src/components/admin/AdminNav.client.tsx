@@ -86,7 +86,7 @@ const SIDEBAR_WIDTH_ICON = 74;
  * published for the `nova` registry style used by this workspace). */
 function InitialAvatar({ initial }: { initial: string }) {
   return (
-    <div className="from-brand-600 to-brand-400 flex size-8 shrink-0 items-center justify-center rounded-full bg-linear-to-br text-xs font-semibold text-white">
+    <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-brand-600 to-brand-400 text-xs font-semibold text-white">
       {initial}
     </div>
   );
@@ -122,7 +122,7 @@ function WorkspaceTile({
   }
   if (iconConfig) {
     return (
-      <div className="border-border bg-background flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
+      <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-background">
         <TenantIcon config={iconConfig} size={20} />
       </div>
     );
@@ -339,7 +339,7 @@ function AdminNavContent({
         style={
           drag && { transform: drag.transform, transition: drag.transition }
         }
-        className={cn(drag?.isDragging && 'bg-sidebar relative z-10 shadow-sm')}
+        className={cn(drag?.isDragging && 'relative z-10 bg-sidebar shadow-sm')}
       >
         {drag && (
           // Sits in the sidebar's side padding, so the row keeps its width and
@@ -349,7 +349,7 @@ function AdminNavContent({
             {...drag.attributes}
             {...drag.listeners}
             aria-label={t('nav:dragToReorder')}
-            className="text-muted-foreground focus-visible:ring-ring absolute top-1/2 -left-3.5 flex h-6 w-3.5 -translate-y-1/2 items-center justify-center opacity-0 group-hover/menu-item:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none"
+            className="absolute top-1/2 -left-3.5 flex h-6 w-3.5 -translate-y-1/2 items-center justify-center text-muted-foreground opacity-0 group-hover/menu-item:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <GripVerticalIcon className="size-3.5" />
           </button>
@@ -393,7 +393,7 @@ function AdminNavContent({
             <div className="flex min-w-0 items-center gap-2 group-data-[collapsible=icon]:hidden">
               <WorkspaceTile iconConfig={tenantIcon} name={tenantName} />
               {tenantName && (
-                <span className="text-foreground truncate text-sm font-medium">
+                <span className="truncate text-sm font-medium text-foreground">
                   {tenantName}
                 </span>
               )}
@@ -402,7 +402,7 @@ function AdminNavContent({
               type="button"
               onClick={toggleSidebar}
               title={t('nav:expandSidebar')}
-              className="focus-visible:ring-ring hidden cursor-pointer rounded-lg group-data-[collapsible=icon]:block focus-visible:ring-2 focus-visible:outline-none"
+              className="hidden cursor-pointer rounded-lg group-data-[collapsible=icon]:block focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <WorkspaceTile iconConfig={tenantIcon} name={tenantName} />
             </button>
@@ -410,7 +410,7 @@ function AdminNavContent({
               onClick={toggleSidebar}
               variant="ghost"
               size="icon-sm"
-              className="text-muted-foreground shrink-0 group-data-[collapsible=icon]:hidden"
+              className="shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
               title={t('nav:collapseSidebar')}
             >
               <ChevronDoubleLeftIcon className="size-4" />
@@ -427,9 +427,9 @@ function AdminNavContent({
             </div>
           )}
 
-          <InputGroup className="border-border bg-background h-9 group-data-[collapsible=icon]:hidden">
+          <InputGroup className="h-9 border-border bg-background group-data-[collapsible=icon]:hidden">
             <InputGroupAddon>
-              <MagnifyingGlassIcon className="text-muted-foreground size-4" />
+              <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
             </InputGroupAddon>
             <InputGroupInput
               placeholder={t('nav:searchPlaceholder')}
@@ -442,7 +442,7 @@ function AdminNavContent({
                 type="button"
                 onClick={openPalette}
                 title={t('palette:openPalette')}
-                className="border-border bg-muted text-muted-foreground hover:text-foreground focus-visible:ring-ring cursor-pointer rounded border px-1 py-px font-sans text-[10px] focus-visible:ring-2 focus-visible:outline-none"
+                className="cursor-pointer rounded border border-border bg-muted px-1 py-px font-sans text-[10px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 {paletteShortcutLabel()}
               </button>
@@ -478,7 +478,7 @@ function AdminNavContent({
             <SidebarGroup className="p-0">
               <SidebarGroupContent>
                 {starredCollections.length === 0 ? (
-                  <p className="text-muted-foreground px-2 py-1 text-xs group-data-[collapsible=icon]:hidden">
+                  <p className="px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
                     {noStarred ? (
                       <>
                         {noStarred.before}
@@ -525,7 +525,7 @@ function AdminNavContent({
             grouped.size === 0 &&
             starredMatches.length === 0 &&
             !(isSystemUser && platformLinks.length > 0) && (
-              <p className="text-muted-foreground px-2 py-1 text-xs">
+              <p className="px-2 py-1 text-xs text-muted-foreground">
                 {t('nav:noMatches')}
               </p>
             )}
@@ -605,7 +605,7 @@ function AdminNavContent({
                 <InitialAvatar initial={userInitial} />
                 <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
                   <p className="truncate text-xs font-medium">{userName}</p>
-                  <p className="text-muted-foreground text-xs">{userRole}</p>
+                  <p className="text-xs text-muted-foreground">{userRole}</p>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -624,7 +624,7 @@ function AdminNavContent({
               }}
               variant="ghost"
               size="icon-sm"
-              className="text-muted-foreground ml-auto shrink-0 group-data-[collapsible=icon]:hidden"
+              className="ml-auto shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
               title={t('nav:logOut')}
             >
               <ArrowLeftOnRectangleIcon className="size-4" />

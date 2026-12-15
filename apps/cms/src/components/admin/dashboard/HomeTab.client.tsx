@@ -109,11 +109,11 @@ export function HomeTab({
     <div className="flex flex-col gap-8">
       {pendingSite && <PendingSiteNotice />}
       <div>
-        <h1 className="text-foreground text-2xl leading-tight font-semibold tracking-tight">
+        <h1 className="text-2xl leading-tight font-semibold tracking-tight text-foreground">
           {t('dashboard:heading')}
         </h1>
         {!showBuildSite && (
-          <p className="text-muted-foreground mt-2 max-w-prose text-sm leading-relaxed">
+          <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
             {t('dashboard:lead', { name: userName })}
           </p>
         )}
@@ -181,7 +181,7 @@ export function HomeTab({
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.55fr_1fr]">
         {/* Recent activity */}
         <Card variant="bordered" className="gap-0 py-0">
-          <CardHeader className="border-border border-b py-3 [.border-b]:pb-3">
+          <CardHeader className="border-b border-border py-3 [.border-b]:pb-3">
             <CardTitle className="text-sm font-semibold">
               {t('dashboard:recentActivity')}
             </CardTitle>
@@ -226,7 +226,7 @@ export function HomeTab({
 
         {/* Continue editing */}
         <Card variant="bordered" className="gap-0 py-0">
-          <CardHeader className="border-border border-b py-3 [.border-b]:pb-3">
+          <CardHeader className="border-b border-border py-3 [.border-b]:pb-3">
             <CardTitle className="text-sm font-semibold">
               {t('dashboard:continueEditing')}
             </CardTitle>

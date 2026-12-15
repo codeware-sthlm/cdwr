@@ -162,7 +162,7 @@ export function TourSignupForm({ tour, onSuccess }: TourSignupFormProps) {
 
   if (tour.signupsClosed) {
     return (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {t(locale, 'tourSignup.signupsClosed')}
       </p>
     );
@@ -175,7 +175,7 @@ export function TourSignupForm({ tour, onSuccess }: TourSignupFormProps) {
           // page heading — so repeating it here would only stutter
           null
         : seatsLeft !== null && (
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground">
               {t(locale, 'tourSignup.seatsLeft', { count: String(seatsLeft) })}
             </p>
           )}
@@ -268,7 +268,7 @@ export function TourSignupForm({ tour, onSuccess }: TourSignupFormProps) {
                       label={t(locale, 'tourSignup.people')}
                       placeholder={null}
                     />
-                    <p className="text-muted-foreground mt-1 text-xs">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {t(locale, 'tourSignup.peopleHelp')}
                     </p>
                     <FormMessage />
@@ -294,7 +294,7 @@ export function TourSignupForm({ tour, onSuccess }: TourSignupFormProps) {
                       <LegalPageDialog
                         url={termsUrl}
                         label={t(locale, 'tourSignup.termsLink')}
-                        className="text-core-link cursor-pointer text-sm underline"
+                        className="cursor-pointer text-sm text-core-link underline"
                       />
                       <FormMessage />
                     </FormItem>
@@ -324,7 +324,7 @@ export function TourSignupForm({ tour, onSuccess }: TourSignupFormProps) {
 
       {/* Said at the moment the details are handed over, not buried in a page
           the customer has to go looking for */}
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         {t(locale, 'tourSignup.dataNotice')}
         {retentionDays
           ? ` ${t(locale, 'tourSignup.dataNoticeRetention', {
@@ -337,7 +337,7 @@ export function TourSignupForm({ tour, onSuccess }: TourSignupFormProps) {
             <LegalPageDialog
               url={privacyUrl}
               label={t(locale, 'tourSignup.privacyLink')}
-              className="text-core-link cursor-pointer underline"
+              className="cursor-pointer text-core-link underline"
             />
           </>
         )}

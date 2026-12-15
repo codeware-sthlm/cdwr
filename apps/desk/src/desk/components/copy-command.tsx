@@ -26,7 +26,7 @@ export const CopyCommand = ({
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <code
         ref={shown}
-        className="bg-muted min-w-0 rounded-sm px-1.5 py-0.5 font-mono text-xs break-all"
+        className="min-w-0 rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs break-all"
         data-command
       >
         {command}

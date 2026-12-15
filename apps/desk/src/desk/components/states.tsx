@@ -52,7 +52,7 @@ export const Loading = ({
   <p
     role="status"
     aria-live="polite"
-    className={cn('text-muted-foreground px-4 py-6 text-sm', className)}
+    className={cn('px-4 py-6 text-sm text-muted-foreground', className)}
     data-loading
   >
     {label}

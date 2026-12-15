@@ -17,8 +17,8 @@ export const ControlStatus = ({ view }: { view: ControlView }) => {
     <small
       className={
         view.state === 'refused'
-          ? `ctl-status ${view.state} text-warn-text text-xs`
-          : `ctl-status ${view.state} text-muted-foreground text-xs`
+          ? `ctl-status ${view.state} text-xs text-warn-text`
+          : `ctl-status ${view.state} text-xs text-muted-foreground`
       }
       role="status"
     >

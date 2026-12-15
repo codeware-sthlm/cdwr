@@ -175,7 +175,7 @@ export function HelpDrawer() {
         onClick={() => setOpen(true)}
         variant="ghost"
         size="sm"
-        className="border-border bg-background text-muted-foreground hover:text-foreground h-7 gap-1.5 rounded-full border px-2.5 text-xs font-medium"
+        className="h-7 gap-1.5 rounded-full border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         title={t('help:openHelp')}
         aria-label={t('help:drawerTitle')}
       >
@@ -190,7 +190,7 @@ export function HelpDrawer() {
         {/* `after:hidden` removes vaul's over-drag filler pseudo-element,
             which otherwise paints a solid strip in the floating gap */}
         <DrawerContent className="codeware-admin twp after:hidden data-[vaul-drawer-direction=right]:inset-y-2 data-[vaul-drawer-direction=right]:right-2 data-[vaul-drawer-direction=right]:rounded-xl data-[vaul-drawer-direction=right]:border data-[vaul-drawer-direction=right]:sm:max-w-140">
-          <DrawerHeader className="border-border border-b">
+          <DrawerHeader className="border-b border-border">
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-col gap-0.5">
                 <DrawerTitle>{t('help:drawerTitle')}</DrawerTitle>
@@ -224,17 +224,17 @@ export function HelpDrawer() {
               {t('onboarding:takeTour')}
             </Button>
             {status === 'loading' && (
-              <p className="text-muted-foreground text-sm">
+              <p className="text-sm text-muted-foreground">
                 {t('help:loading')}
               </p>
             )}
             {status === 'error' && (
-              <p className="text-muted-foreground text-sm">
+              <p className="text-sm text-muted-foreground">
                 {t('help:loadError')}
               </p>
             )}
             {status === 'success' && faqs.length === 0 && (
-              <p className="text-muted-foreground text-sm">{t('help:empty')}</p>
+              <p className="text-sm text-muted-foreground">{t('help:empty')}</p>
             )}
             {status === 'success' && faqs.length > 0 && (
               <Accordion
@@ -259,7 +259,7 @@ export function HelpDrawer() {
                       <Accordion
                         type="single"
                         collapsible
-                        className="border-border ml-1 w-auto border-l pl-4"
+                        className="ml-1 w-auto border-l border-border pl-4"
                       >
                         {entries.map((faq) => (
                           <AccordionItem key={faq.id} value={String(faq.id)}>
@@ -268,7 +268,7 @@ export function HelpDrawer() {
                                 topic's content height before measuring its own,
                                 which clips a long answer */}
                             <AccordionContent className="h-auto">
-                              <p className="text-muted-foreground wrap-break-word whitespace-pre-line">
+                              <p className="wrap-break-word whitespace-pre-line text-muted-foreground">
                                 {faq.answer}
                               </p>
                             </AccordionContent>
@@ -282,7 +282,7 @@ export function HelpDrawer() {
             )}
           </div>
           {user.role === 'system-user' && (
-            <div className="border-border border-t p-6 py-4">
+            <div className="border-t border-border p-6 py-4">
               <Link
                 href="/admin/collections/faq"
                 className="text-sm text-(--link) hover:underline"

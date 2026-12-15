@@ -14,7 +14,7 @@ export const AboutBlock: React.FC<AboutBlockProps> = ({ heading }) => {
   return (
     <section className="flex flex-col gap-4">
       {heading && (
-        <h2 className="text-core-headline text-2xl font-semibold tracking-tight">
+        <h2 className="text-2xl font-semibold tracking-tight text-core-headline">
           {heading}
         </h2>
       )}

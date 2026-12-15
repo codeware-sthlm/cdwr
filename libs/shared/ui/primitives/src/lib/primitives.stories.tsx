@@ -178,7 +178,7 @@ export const SocialIconGrid: StoryObj = {
       ).map((platform) => (
         <div key={platform} className="flex flex-col items-center gap-1">
           <SocialIcon platform={platform} />
-          <span className="text-muted-foreground text-xs">{platform}</span>
+          <span className="text-xs text-muted-foreground">{platform}</span>
         </div>
       ))}
     </div>
@@ -191,15 +191,15 @@ export const SocialIconSizes: StoryObj = {
     <div className="flex items-end gap-6">
       <div className="flex flex-col items-center gap-1">
         <SocialIcon platform="github" size="small" />
-        <span className="text-muted-foreground text-xs">small</span>
+        <span className="text-xs text-muted-foreground">small</span>
       </div>
       <div className="flex flex-col items-center gap-1">
         <SocialIcon platform="github" size="regular" />
-        <span className="text-muted-foreground text-xs">regular</span>
+        <span className="text-xs text-muted-foreground">regular</span>
       </div>
       <div className="flex flex-col items-center gap-1">
         <SocialIcon platform="github" size="large" />
-        <span className="text-muted-foreground text-xs">large</span>
+        <span className="text-xs text-muted-foreground">large</span>
       </div>
     </div>
   )

@@ -10,8 +10,8 @@ type Mail = { subject: string; html: string; text: string };
 /** The mail in a document of its own, as a client shows it, plus its text part */
 const MailPreview = ({ mail }: { mail: Mail }) => (
   <div className="flex w-full max-w-[46rem] flex-col gap-3">
-    <div className="border-border rounded-lg border">
-      <div className="text-foreground border-border border-b px-4 py-2 text-sm">
+    <div className="rounded-lg border border-border">
+      <div className="border-b border-border px-4 py-2 text-sm text-foreground">
         <span className="text-muted-foreground">Subject: </span>
         {mail.subject}
       </div>
@@ -21,7 +21,7 @@ const MailPreview = ({ mail }: { mail: Mail }) => (
         className="h-[26rem] w-full rounded-b-lg bg-white"
       />
     </div>
-    <details className="text-muted-foreground text-xs">
+    <details className="text-xs text-muted-foreground">
       <summary className="cursor-pointer">Plain text part</summary>
       <pre className="mt-2 font-mono text-[11px] whitespace-pre-wrap">
         {mail.text}

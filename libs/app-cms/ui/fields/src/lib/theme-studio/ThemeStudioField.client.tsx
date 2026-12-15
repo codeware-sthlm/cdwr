@@ -103,7 +103,7 @@ export const ThemeStudioField: React.FC<
         </Button>
 
         {stored && (
-          <span className="twp text-muted-foreground text-xs">
+          <span className="twp text-xs text-muted-foreground">
             {t('themeField:recipeSummary', {
               brand: recipe.brandFamily,
               base: recipe.baseFamily,

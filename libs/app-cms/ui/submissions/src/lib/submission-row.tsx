@@ -44,7 +44,7 @@ export function SubmissionRow({
     <button
       type="button"
       onClick={onClick}
-      className="hover:bg-muted/50 focus-visible:ring-ring relative flex w-full items-center gap-3 py-3 pr-4 pl-5 text-left focus-visible:ring-2 focus-visible:outline-none"
+      className="relative flex w-full items-center gap-3 py-3 pr-4 pl-5 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       {/* Sits in the row's left padding rather than a column of its own: an
           in-flow marker would have to stay (invisible) on read rows to keep
@@ -63,7 +63,7 @@ export function SubmissionRow({
         >
           {formTitle}
         </span>
-        <span className="text-muted-foreground truncate text-sm">
+        <span className="truncate text-sm text-muted-foreground">
           {preview}
         </span>
       </span>
@@ -73,7 +73,7 @@ export function SubmissionRow({
       )}
       <time
         dateTime={receivedAt}
-        className="text-muted-foreground shrink-0 text-sm"
+        className="shrink-0 text-sm text-muted-foreground"
       >
         {receivedLabel}
       </time>

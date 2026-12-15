@@ -99,7 +99,7 @@ export const NeedsYou = ({
   const deskMore = awake.length - DESKTOP_ROWS;
   return (
     <Card
-      className="ring-border gap-0 py-0 lg:col-span-3"
+      className="gap-0 py-0 ring-border lg:col-span-3"
       aria-label="Needs you"
     >
       <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
@@ -114,7 +114,7 @@ export const NeedsYou = ({
             type="button"
             variant="link"
             size="sm"
-            className="text-muted-foreground ml-auto h-auto p-0 text-xs"
+            className="ml-auto h-auto p-0 text-xs text-muted-foreground"
             onClick={onSnoozed}
           >
             Snoozed · {snoozed}
@@ -142,7 +142,7 @@ export const NeedsYou = ({
             <Button
               type="button"
               variant="ghost"
-              className="text-muted-foreground h-10 rounded-none border-t text-xs md:hidden"
+              className="h-10 rounded-none border-t text-xs text-muted-foreground md:hidden"
               onClick={onAll}
             >
               + {phoneMore} more · open all
@@ -152,7 +152,7 @@ export const NeedsYou = ({
             <Button
               type="button"
               variant="ghost"
-              className="text-muted-foreground h-10 rounded-none border-t text-xs max-md:hidden"
+              className="h-10 rounded-none border-t text-xs text-muted-foreground max-md:hidden"
               onClick={onAll}
             >
               + {deskMore} more · open all
@@ -203,7 +203,7 @@ export const SnoozedFold = ({
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <Card className="ring-border gap-0 py-0" aria-label="Snoozed">
+        <Card className="gap-0 py-0 ring-border" aria-label="Snoozed">
           {rows.map((r) => {
             const note = state.controls.snoozeNotes.get(r.ticket);
             return (
@@ -233,7 +233,7 @@ export const SnoozedFold = ({
                   </ItemTitle>
                   {note ? (
                     <ItemDescription
-                      className="text-muted-foreground truncate text-xs"
+                      className="truncate text-xs text-muted-foreground"
                       role="status"
                     >
                       {note}
@@ -323,7 +323,7 @@ const NeedsItem = ({
         {r.before.length ? (
           <div className="grid gap-1 text-xs" data-before>
             <span className="font-medium">Before the merge</span>
-            <ul className="text-muted-foreground grid gap-0.5 break-words">
+            <ul className="grid gap-0.5 break-words text-muted-foreground">
               {r.before.map((b, n) => (
                 <li key={n} className="min-w-0">
                   <Inline text={b} />
@@ -334,7 +334,7 @@ const NeedsItem = ({
         ) : null}
         {note ? (
           <ItemDescription
-            className="text-muted-foreground truncate text-xs"
+            className="truncate text-xs text-muted-foreground"
             role="status"
           >
             {note}
@@ -344,7 +344,7 @@ const NeedsItem = ({
       {r.ageMs === null ? null : (
         // On a phone the title keeps the room
         <span
-          className="text-muted-foreground font-mono text-xs max-md:hidden"
+          className="font-mono text-xs text-muted-foreground max-md:hidden"
           data-age
         >
           {shortAge(r.ageMs / 6e4)}

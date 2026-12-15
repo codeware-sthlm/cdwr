@@ -35,13 +35,13 @@ const connectionsTone = cva('font-mono text-xs', {
 const Freshness = ({ tenants }: { tenants: TenantsView }) => {
   const stale = tenants.kind === 'ready' && tenants.stale;
   return stale ? (
-    <span className="text-warn-text text-xs" role="status">
+    <span className="text-xs text-warn-text" role="status">
       {tenants.ageMin === null
         ? 'The platform data carries no readable time, so it may be stale'
         : `Last written ${ageText(tenants.ageMin)}, more than ${TENANTS_STALE_MIN} min ago: the NUC may be down`}
     </span>
   ) : (
-    <span className="text-muted-foreground text-xs">
+    <span className="text-xs text-muted-foreground">
       {tenants.kind !== 'ready'
         ? 'Facts from the NUC every 10 min'
         : `Facts from the NUC every 10 min · last written ${ageText(tenants.ageMin ?? 0)}`}
@@ -56,7 +56,7 @@ const DatabaseLine = ({ r }: { r: DatabaseRow }) => (
     <TableCell>
       <div className="font-semibold">{r.name}</div>
       {r.shared ? null : (
-        <div className="text-muted-foreground truncate font-mono text-xs">
+        <div className="truncate font-mono text-xs text-muted-foreground">
           {r.key}
         </div>
       )}
@@ -70,7 +70,7 @@ const DatabaseLine = ({ r }: { r: DatabaseRow }) => (
     <TableCell className={`${mono} max-lg:hidden`}>{r.pooler}</TableCell>
     <TableCell className={`${mono} max-lg:hidden`}>{r.backup.newest}</TableCell>
     <TableCell
-      className={`${r.backup.failed ? 'text-bad-text font-mono text-xs' : mono} max-lg:hidden`}
+      className={`${r.backup.failed ? 'font-mono text-xs text-bad-text' : mono} max-lg:hidden`}
     >
       {r.backup.lastRun}
     </TableCell>
@@ -109,7 +109,7 @@ export const DatabasePage = ({ tenants, now }: Props) => {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <Freshness tenants={tenants} />
-      <Card className="ring-border gap-0 py-0">
+      <Card className="gap-0 py-0 ring-border">
         {tenants.kind === 'loading' ? (
           <Loading />
         ) : tenants.kind === 'empty' ? (
@@ -122,7 +122,7 @@ export const DatabasePage = ({ tenants, now }: Props) => {
           <Nothing title="No database is recorded yet" icon={<Database />} />
         )}
       </Card>
-      <p className="text-muted-foreground text-xs" data-preview-volume>
+      <p className="text-xs text-muted-foreground" data-preview-volume>
         The preview volume has no data yet: the NUC's platform step does not
         read the preview database or its volume.
       </p>

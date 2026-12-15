@@ -11,7 +11,7 @@ export default meta;
 
 export const List: StoryObj = {
   render: () => (
-    <div className="border-border divide-border w-[46rem] divide-y overflow-hidden rounded-lg border">
+    <div className="w-[46rem] divide-y divide-border overflow-hidden rounded-lg border border-border">
       <SubmissionRow
         formTitle="Booking request"
         preview="Anna Berg · anna@example.se · 4"

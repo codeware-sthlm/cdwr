@@ -166,7 +166,7 @@
   }
   body {
     /* core-background-body separates page background from content surface (see spotlight theme) */
-    @apply bg-core-background-body text-core-text font-sans;
+    @apply bg-core-background-body font-sans text-core-text;
   }
   /* Headings follow their own token so a theme can pair a display face with a
      readable body one. Through the utility rather than `var(--font-heading)`:

@@ -54,17 +54,17 @@ export function ThemePreview({ id, dark, className }: ThemePreviewProps) {
       className={cn(
         // `font-sans` restates the body face here, where this pane's own
         // tokens apply; inherited, it would be the page's
-        'bg-core-background-body text-core-text overflow-hidden rounded-lg border font-sans',
+        'overflow-hidden rounded-lg border bg-core-background-body font-sans text-core-text',
         dark && 'dark',
         className
       )}
     >
-      <div className="border-core-navbar-border bg-core-navbar flex items-center justify-between border-b px-4 py-2.5">
-        <span className="text-core-header text-sm font-semibold">Acme</span>
+      <div className="flex items-center justify-between border-b border-core-navbar-border bg-core-navbar px-4 py-2.5">
+        <span className="text-sm font-semibold text-core-header">Acme</span>
         <div className="flex items-center gap-4 text-sm">
-          <span className="text-core-nav-link-active font-medium">Home</span>
+          <span className="font-medium text-core-nav-link-active">Home</span>
           <span className="text-core-nav-link">Articles</span>
-          <span className="border-core-action-btn-border bg-core-action-btn-background text-core-action-btn-foreground rounded-full border px-2 py-1 text-xs">
+          <span className="rounded-full border border-core-action-btn-border bg-core-action-btn-background px-2 py-1 text-xs text-core-action-btn-foreground">
             Aa
           </span>
         </div>
@@ -72,18 +72,18 @@ export function ThemePreview({ id, dark, className }: ThemePreviewProps) {
 
       {/* The content column sits inside the body surface, as RenderLayout does,
           so a layered theme reads as framed rather than uniform */}
-      <div className="bg-core-background-content border-core-content-border mx-4 my-4 space-y-5 rounded-lg border px-5 py-6">
+      <div className="mx-4 my-4 space-y-5 rounded-lg border border-core-content-border bg-core-background-content px-5 py-6">
         <div>
-          <h1 className="text-core-headline text-2xl font-bold tracking-tight">
+          <h1 className="text-2xl font-bold tracking-tight text-core-headline">
             The quick brown fox
           </h1>
-          <p className="text-core-text mt-2 text-sm leading-relaxed">
+          <p className="mt-2 text-sm leading-relaxed text-core-text">
             Body copy sits on the content surface, with{' '}
             <span className="text-core-link underline">a link</span> and{' '}
             <span className="text-muted-foreground">secondary text</span>{' '}
             alongside it.
           </p>
-          <blockquote className="border-border text-muted-foreground mt-3 border-l-2 pl-3 text-sm italic">
+          <blockquote className="mt-3 border-l-2 border-border pl-3 text-sm text-muted-foreground italic">
             Pull quotes and callouts take the prose tokens.
           </blockquote>
         </div>
@@ -115,7 +115,7 @@ export function ThemePreview({ id, dark, className }: ThemePreviewProps) {
               every interactive border the renderer actually draws — pill lists,
               tour places, card blocks — hovers to the link colour. Previewing a
               token nothing uses this way makes the preview a poor promise. */}
-          <Card className="hover:border-core-link hover:bg-accent/40 cursor-pointer transition-colors">
+          <Card className="cursor-pointer transition-colors hover:border-core-link hover:bg-accent/40">
             <CardHeader>
               <CardTitle className="text-base">Hover me</CardTitle>
               <CardDescription>
@@ -127,8 +127,8 @@ export function ThemePreview({ id, dark, className }: ThemePreviewProps) {
             </CardContent>
           </Card>
 
-          <div className="bg-muted text-muted-foreground rounded-lg p-4 text-sm">
-            <p className="text-foreground font-medium">Muted panel</p>
+          <div className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
+            <p className="font-medium text-foreground">Muted panel</p>
             <p className="mt-1">
               The pair most likely to fail contrast — muted text on a muted
               surface.
@@ -144,18 +144,18 @@ export function ThemePreview({ id, dark, className }: ThemePreviewProps) {
             <div
               key={row}
               className={cn(
-                'hover:bg-accent hover:text-accent-foreground flex items-center justify-between px-3 py-2 text-sm transition-colors',
+                'flex items-center justify-between px-3 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground',
                 index > 0 && 'border-t'
               )}
             >
               <span>{row}</span>
-              <span className="text-muted-foreground text-xs">Updated</span>
+              <span className="text-xs text-muted-foreground">Updated</span>
             </div>
           ))}
         </div>
 
         <div className="space-y-1.5">
-          <p className="text-muted-foreground text-xs">Chart series</p>
+          <p className="text-xs text-muted-foreground">Chart series</p>
           <div className="flex gap-1.5">
             {CHART_TOKENS.map((token) => (
               <div
@@ -168,12 +168,12 @@ export function ThemePreview({ id, dark, className }: ThemePreviewProps) {
           </div>
         </div>
 
-        <pre className="bg-secondary text-foreground rounded-lg border p-3 font-mono text-xs break-words whitespace-pre-wrap">
+        <pre className="rounded-lg border bg-secondary p-3 font-mono text-xs break-words whitespace-pre-wrap text-foreground">
           {'const theme = buildThemeTokens(recipe);'}
         </pre>
       </div>
 
-      <footer className="border-core-content-border text-muted-foreground border-t px-5 py-4 text-xs">
+      <footer className="border-t border-core-content-border px-5 py-4 text-xs text-muted-foreground">
         Footer sits on the body surface, like the margins around the content.
       </footer>
     </div>

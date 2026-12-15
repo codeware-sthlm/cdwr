@@ -258,7 +258,7 @@ export type ThemeStudioResult = {
  * which is right where the studio is the whole view. `content` is part of a
  * page: it is as tall as what it holds, and the page does the scrolling.
  */
-const studioFrame = cva('bg-background text-foreground flex', {
+const studioFrame = cva('flex bg-background text-foreground', {
   variants: {
     fit: {
       viewport: 'h-screen max-h-full overflow-hidden',
@@ -423,7 +423,7 @@ function SwatchGroups({
 
         return (
           <div key={caption} className="space-y-1">
-            <p className="text-muted-foreground text-[10px] tracking-wide uppercase">
+            <p className="text-[10px] tracking-wide text-muted-foreground uppercase">
               {caption}
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -460,9 +460,9 @@ function Swatch({
         aria-label={titleCase(family)}
         aria-pressed={selected}
         className={cn(
-          'focus-visible:ring-ring size-7 rounded-md border transition-all focus-visible:ring-2 focus-visible:outline-none',
+          'size-7 rounded-md border transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           selected
-            ? 'ring-ring border-transparent ring-2 ring-offset-2'
+            ? 'border-transparent ring-2 ring-ring ring-offset-2'
             : 'border-border hover:scale-110'
         )}
         style={{ background: shade(family, '500') }}
@@ -783,13 +783,13 @@ export function ThemeStudio({
           </style>
 
           {optionsOpen && (
-            <Aside className="border-border bg-muted/30 flex min-h-0 w-72 shrink-0 flex-col border-r">
+            <Aside className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border bg-muted/30">
               <div className="flex h-12 shrink-0 flex-col justify-center border-b px-4">
                 <h2 className="text-sm font-semibold">
                   {themeName ?? copy.title}
                 </h2>
                 {themeName && (
-                  <span className="text-muted-foreground text-[11px]">
+                  <span className="text-[11px] text-muted-foreground">
                     {copy.title}
                   </span>
                 )}
@@ -808,7 +808,7 @@ export function ThemeStudio({
                 >
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.baseColour}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.baseColourHint}
                     </p>
                     <SwatchGroups
@@ -821,7 +821,7 @@ export function ThemeStudio({
 
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.brandColour}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.brandColourHint}
                     </p>
                     <SwatchGroups
@@ -834,7 +834,7 @@ export function ThemeStudio({
 
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.headings}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.headingsHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -854,7 +854,7 @@ export function ThemeStudio({
 
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.bodyText}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.bodyTextHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -874,7 +874,7 @@ export function ThemeStudio({
 
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.pageSurface}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.pageSurfaceHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -892,7 +892,7 @@ export function ThemeStudio({
 
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.buttonsAndRings}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.buttonsAndRingsHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -910,7 +910,7 @@ export function ThemeStudio({
 
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.chartSeries}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.chartSeriesHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -945,7 +945,7 @@ export function ThemeStudio({
 
                   <div className="space-y-2">
                     <Label className="text-xs">{copy.linkColour}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.linkColourHint}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -968,12 +968,12 @@ export function ThemeStudio({
                     hidden={recipe.linkSource === 'primary'}
                   >
                     <Label className="text-xs">{copy.linkStrength}</Label>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {copy.linkStrengthHint}
                     </p>
                     {(['light', 'dark'] as const).map((forScheme) => (
                       <div key={forScheme} className="space-y-1">
-                        <span className="text-muted-foreground text-[11px]">
+                        <span className="text-[11px] text-muted-foreground">
                           {forScheme === 'light' ? copy.light : copy.dark}
                         </span>
                         <div className="flex flex-wrap gap-1.5">
@@ -1099,7 +1099,7 @@ export function ThemeStudio({
                               placeholder="my-theme"
                               className="h-8 font-mono text-xs"
                             />
-                            <p className="text-muted-foreground text-[11px]">
+                            <p className="text-[11px] text-muted-foreground">
                               {copy.themeNameHint}
                             </p>
                           </div>
@@ -1115,7 +1115,7 @@ export function ThemeStudio({
                                 <Label className="text-xs">
                                   {copy.exportTakeAway}
                                 </Label>
-                                <p className="text-muted-foreground text-[11px]">
+                                <p className="text-[11px] text-muted-foreground">
                                   {copy.exportTakeAwayHint}
                                 </p>
                               </div>
@@ -1135,20 +1135,20 @@ export function ThemeStudio({
 
                           <div className="space-y-2">
                             <Label className="text-xs">{copy.exportNew}</Label>
-                            <p className="text-muted-foreground text-[11px]">
+                            <p className="text-[11px] text-muted-foreground">
                               {copy.exportNewHint}
                             </p>
-                            <ol className="text-muted-foreground space-y-2 text-xs">
+                            <ol className="space-y-2 text-xs text-muted-foreground">
                               <li>
-                                <span className="text-foreground font-medium">
+                                <span className="font-medium text-foreground">
                                   {copy.exportUnpack}
                                 </span>
-                                <pre className="bg-muted mt-1 overflow-x-auto rounded-md p-2 font-mono text-[11px]">
+                                <pre className="mt-1 overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11px]">
                                   {`unzip ~/Downloads/${folder}.zip -d libs/shared/theme/src/lib/`}
                                 </pre>
                               </li>
                               <li>
-                                <span className="text-foreground font-medium">
+                                <span className="font-medium text-foreground">
                                   {copy.exportRegister}
                                 </span>
                                 <p className="mt-1">
@@ -1158,10 +1158,10 @@ export function ThemeStudio({
                                 </p>
                               </li>
                               <li>
-                                <span className="text-foreground font-medium">
+                                <span className="font-medium text-foreground">
                                   {copy.exportRegenerate}
                                 </span>
-                                <pre className="bg-muted mt-1 overflow-x-auto rounded-md p-2 font-mono text-[11px]">
+                                <pre className="mt-1 overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11px]">
                                   {'nx daemon --stop && nx sync'}
                                 </pre>
                                 <p className="mt-1">
@@ -1179,7 +1179,7 @@ export function ThemeStudio({
                                 <Label className="text-xs">
                                   {copy.exportReplace}
                                 </Label>
-                                <p className="text-muted-foreground text-[11px]">
+                                <p className="text-[11px] text-muted-foreground">
                                   {themeSlug
                                     ? copy.exportReplaceHint({
                                         theme: themeSlug
@@ -1201,10 +1201,10 @@ export function ThemeStudio({
                             </div>
                             {themeSlug && (
                               <>
-                                <pre className="bg-muted overflow-x-auto rounded-md p-2 font-mono text-[11px]">
+                                <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11px]">
                                   {`nx g dev-plugin:theme-write --from=~/Downloads/${folder}.theme.json`}
                                 </pre>
-                                <p className="text-muted-foreground text-[11px]">
+                                <p className="text-[11px] text-muted-foreground">
                                   <WithCode text={copy.exportReplaceAfter} />
                                 </p>
                               </>
@@ -1235,7 +1235,7 @@ export function ThemeStudio({
                         <div className="relative min-h-0 flex-1">
                           <CopyButton code={themeJson} label={copy.copyJson} />
                           <div className="h-full overflow-auto">
-                            <pre className="bg-muted rounded-md p-3 pr-12 font-mono text-[11px] leading-relaxed">
+                            <pre className="rounded-md bg-muted p-3 pr-12 font-mono text-[11px] leading-relaxed">
                               {themeJson}
                             </pre>
                           </div>
@@ -1249,7 +1249,7 @@ export function ThemeStudio({
           )}
 
           <Main className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="border-border flex h-12 shrink-0 items-center justify-between gap-3 border-b px-5">
+            <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
               <div className="flex items-center gap-3">
                 <Hint label={optionsOpen ? copy.hideOptions : copy.showOptions}>
                   <Button
@@ -1302,7 +1302,7 @@ export function ThemeStudio({
 
               <div className="flex items-center gap-2">
                 {failures > 0 && (
-                  <span className="border-destructive/40 bg-destructive/10 text-destructive-subtle flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium">
+                  <span className="text-destructive-subtle flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium">
                     <TriangleAlertIcon className="size-3.5" />
                     {failures === 1
                       ? copy.contrastIssueOne

@@ -23,13 +23,13 @@ export function PaletteRow({
 }: PaletteRowProps) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
-      <div className="bg-accent flex size-8 shrink-0 items-center justify-center rounded-lg">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent">
         <Icon className="size-4 text-(--link)" aria-hidden />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-foreground truncate text-sm font-medium">{title}</p>
+        <p className="truncate text-sm font-medium text-foreground">{title}</p>
         {meta && (
-          <p className="text-muted-foreground truncate text-xs">{meta}</p>
+          <p className="truncate text-xs text-muted-foreground">{meta}</p>
         )}
       </div>
       {badgeLabel && <StatusBadge label={badgeLabel} />}

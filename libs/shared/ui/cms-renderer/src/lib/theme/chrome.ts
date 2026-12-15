@@ -35,9 +35,9 @@ export const controlChrome = cva(
         // Sized to the segment track it stands beside — `h-7` of segment plus
         // the track's own `p-0.5` — so a tenant past the segment limit does
         // not get one control taller than the other
-        flat: 'bg-core-action-btn-track hover:bg-core-action-btn-background h-8 rounded-md px-2',
+        flat: 'h-8 rounded-md bg-core-action-btn-track px-2 hover:bg-core-action-btn-background',
         outlined:
-          'bg-core-action-btn-background shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover rounded-full px-3 py-2 shadow-lg ring-1'
+          'rounded-full bg-core-action-btn-background px-3 py-2 shadow-lg ring-1 shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover'
       }
     },
     defaultVariants: { chrome: 'outlined' }
@@ -46,7 +46,7 @@ export const controlChrome = cva(
 
 /** The icon inside one, which follows the box it sits in. */
 export const controlIcon = cva(
-  'stroke-core-action-btn-foreground fill-core-action-btn-icon-fill group-hover:stroke-core-action-btn-foreground-hover stroke-[1.5] transition',
+  'fill-core-action-btn-icon-fill stroke-core-action-btn-foreground stroke-[1.5] transition group-hover:stroke-core-action-btn-foreground-hover',
   {
     variants: {
       chrome: { flat: 'size-4', outlined: 'size-6' }
@@ -57,14 +57,14 @@ export const controlIcon = cva(
 
 /** The desktop navigation bar itself. */
 export const navChrome = cva(
-  'text-core-nav-link flex h-full px-3 text-sm font-medium backdrop-blur transition',
+  'flex h-full px-3 text-sm font-medium text-core-nav-link backdrop-blur transition',
   {
     variants: {
       chrome: {
         // Bare: no fill, no ring, no shadow. The links are the navigation
         flat: 'bg-transparent',
         outlined:
-          'bg-core-navbar shadow-core-navbar-shadow ring-core-navbar-border rounded-full shadow-lg ring-1'
+          'rounded-full bg-core-navbar shadow-lg ring-1 shadow-core-navbar-shadow ring-core-navbar-border'
       }
     },
     defaultVariants: { chrome: 'outlined' }
@@ -73,7 +73,7 @@ export const navChrome = cva(
 
 /** The mobile navigation trigger, which follows the toggles. */
 export const mobileNavChrome = cva(
-  'group text-core-nav-link flex items-center text-sm font-medium backdrop-blur transition',
+  'group flex items-center text-sm font-medium text-core-nav-link backdrop-blur transition',
   {
     variants: {
       chrome: {
@@ -81,9 +81,9 @@ export const mobileNavChrome = cva(
         // label where its neighbours carry icons, so `py-2` alone put it 4px
         // taller than the segments in flat and 4px shorter than the pills in
         // outlined. Both match their own siblings now
-        flat: 'bg-core-action-btn-track hover:bg-core-action-btn-background h-8 rounded-md px-3',
+        flat: 'h-8 rounded-md bg-core-action-btn-track px-3 hover:bg-core-action-btn-background',
         outlined:
-          'bg-core-navbar shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover h-10 rounded-full px-4 shadow-lg ring-1'
+          'h-10 rounded-full bg-core-navbar px-4 shadow-lg ring-1 shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover'
       }
     },
     defaultVariants: { chrome: 'outlined' }
@@ -112,7 +112,7 @@ export const segmentLimit = 3;
  * segment is the control's background at full strength on top of it.
  */
 export const segmentTrack = cva(
-  'bg-core-action-btn-track flex w-fit items-center gap-0.5 rounded-md p-0.5 backdrop-blur transition'
+  'flex w-fit items-center gap-0.5 rounded-md bg-core-action-btn-track p-0.5 backdrop-blur transition'
 );
 
 /**
@@ -122,5 +122,5 @@ export const segmentTrack = cva(
  * ink, unselected the muted one — so it never rests on a contrast step alone.
  */
 export const segment = cva(
-  'text-core-action-btn-foreground hover:text-core-action-btn-foreground-hover rounded-sm bg-transparent px-2 text-xs font-medium transition hover:bg-transparent data-[state=on]:bg-core-action-btn-background data-[state=on]:text-core-action-btn-foreground-hover data-[state=on]:shadow-sm'
+  'rounded-sm bg-transparent px-2 text-xs font-medium text-core-action-btn-foreground transition hover:bg-transparent hover:text-core-action-btn-foreground-hover data-[state=on]:bg-core-action-btn-background data-[state=on]:text-core-action-btn-foreground-hover data-[state=on]:shadow-sm'
 );

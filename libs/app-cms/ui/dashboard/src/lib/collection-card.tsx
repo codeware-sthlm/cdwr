@@ -56,7 +56,7 @@ export function CollectionCard({
   return (
     <Card variant="bordered" interactive className="relative h-full gap-3 py-4">
       <CardHeader className="flex flex-row items-center gap-3">
-        <div className="bg-accent flex size-10 shrink-0 items-center justify-center rounded-lg">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent">
           <Icon className="size-5 text-(--link)" aria-hidden />
         </div>
         <CardTitle className="text-sm leading-snug font-semibold">
@@ -88,13 +88,13 @@ export function CollectionCard({
       </CardHeader>
       <CardContent className="flex-1">
         {description && (
-          <p className="text-muted-foreground text-xs leading-normal">
+          <p className="text-xs leading-normal text-muted-foreground">
             {description}
           </p>
         )}
       </CardContent>
       <CardFooter className="justify-between py-3">
-        <span className="text-muted-foreground text-xs">{countLabel}</span>
+        <span className="text-xs text-muted-foreground">{countLabel}</span>
         {createHref && (
           <Button asChild variant="brand" size="sm" className="relative z-10">
             <LinkComp href={createHref}>

@@ -56,7 +56,7 @@ function IconGrid({
               style={{ width: size, height: size }}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
-            <span className="text-muted-foreground font-mono text-[10px]">
+            <span className="font-mono text-[10px] text-muted-foreground">
               {seed}
             </span>
           </div>
@@ -109,7 +109,7 @@ export const SketchThemes: StoryObj = {
     <div className="space-y-6 p-6">
       {SeedIconSketchThemes.map((theme) => (
         <div key={theme} className="space-y-2">
-          <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase">
+          <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
             {theme}
           </span>
           <div className="flex gap-3">
@@ -139,7 +139,7 @@ export const SketchShapes: StoryObj = {
     <div className="space-y-6 p-6">
       {SeedIconShapes.map((shape) => (
         <div key={shape} className="space-y-2">
-          <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase">
+          <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
             {shape}
           </span>
           <div className="flex gap-3">
@@ -170,7 +170,7 @@ export const Palettes: StoryObj = {
     <div className="space-y-6 p-6">
       {[...SeedIconPalettes, undefined].map((palette) => (
         <div key={palette ?? 'auto'} className="space-y-2">
-          <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase">
+          <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
             {palette ?? 'auto'}
           </span>
           <div className="flex gap-3">
@@ -210,7 +210,7 @@ export const Sizes: StoryObj = {
               })
             }}
           />
-          <span className="text-muted-foreground text-xs">{size}px</span>
+          <span className="text-xs text-muted-foreground">{size}px</span>
         </div>
       ))}
     </div>

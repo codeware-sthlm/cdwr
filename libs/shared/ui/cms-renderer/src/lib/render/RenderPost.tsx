@@ -65,13 +65,13 @@ export function RenderPost({ post, listingPath }: RenderPostProps) {
               href={listingHref}
               onClick={handleBackClick}
               aria-label={t(locale, 'posts.backToPosts')}
-              className="group bg-core-action-btn-background shadow-core-action-btn-shadow ring-core-action-btn-border hover:ring-core-action-btn-border-hover mb-8 flex h-10 w-10 items-center justify-center rounded-full shadow-md ring-1 transition lg:absolute lg:-left-5 lg:-mt-2 lg:mb-0 xl:-top-1.5 xl:left-0 xl:mt-0"
+              className="group mb-8 flex h-10 w-10 items-center justify-center rounded-full bg-core-action-btn-background shadow-md ring-1 shadow-core-action-btn-shadow ring-core-action-btn-border transition hover:ring-core-action-btn-border-hover lg:absolute lg:-left-5 lg:-mt-2 lg:mb-0 xl:-top-1.5 xl:left-0 xl:mt-0"
             >
               <svg
                 viewBox="0 0 16 16"
                 fill="none"
                 aria-hidden="true"
-                className="stroke-core-action-btn-foreground group-hover:stroke-core-action-btn-foreground-hover h-4 w-4 transition"
+                className="h-4 w-4 stroke-core-action-btn-foreground transition group-hover:stroke-core-action-btn-foreground-hover"
               >
                 <path
                   d="M7.25 11.25 3.75 8m0 0 3.5-3.25M3.75 8h8.5"
@@ -84,14 +84,14 @@ export function RenderPost({ post, listingPath }: RenderPostProps) {
           )}
           <article>
             <header className="flex flex-col">
-              <h1 className="text-core-headline mt-6 text-4xl font-bold tracking-tight sm:text-5xl">
+              <h1 className="mt-6 text-4xl font-bold tracking-tight text-core-headline sm:text-5xl">
                 {post.title}
               </h1>
               <time
                 dateTime={post.createdAt}
-                className="text-muted-foreground order-first flex items-center text-base"
+                className="order-first flex items-center text-base text-muted-foreground"
               >
-                <span className="bg-border h-4 w-0.5 rounded-full" />
+                <span className="h-4 w-0.5 rounded-full bg-border" />
                 <span className="ml-3">
                   {formatPostDate(post.createdAt, locale)}
                 </span>
@@ -102,7 +102,7 @@ export function RenderPost({ post, listingPath }: RenderPostProps) {
                 <ImageBlock media={post.heroImage} hideCaption />
               </div>
             )}
-            <div className="prose dark:prose-invert mt-8">
+            <div className="prose mt-8 dark:prose-invert">
               <RichText data={post.content} />
             </div>
           </article>

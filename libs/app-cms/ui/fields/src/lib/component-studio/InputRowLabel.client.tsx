@@ -21,7 +21,7 @@ const InputRowLabel: React.FC = () => {
 
   if (!input?.name) {
     return (
-      <span className="twp text-muted-foreground text-sm">
+      <span className="twp text-sm text-muted-foreground">
         {t('customComponents:newInput')}
       </span>
     );

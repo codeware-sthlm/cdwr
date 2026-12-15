@@ -31,10 +31,10 @@ const AfterLogin: React.FC<ServerProps> = async ({ i18n, payload }) => {
   const t = customT(i18n.t);
 
   return (
-    <p className="codeware-admin twp text-muted-foreground text-center text-sm">
+    <p className="codeware-admin twp text-center text-sm text-muted-foreground">
       {t('authentication:newHere')}{' '}
       <Link
-        className="hover:text-foreground underline underline-offset-4"
+        className="underline underline-offset-4 hover:text-foreground"
         href={SIGNUP_PATH}
         prefetch={false}
       >

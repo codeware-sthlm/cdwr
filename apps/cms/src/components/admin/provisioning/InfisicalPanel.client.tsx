@@ -182,7 +182,7 @@ export const InfisicalPanel: React.FC<{ language: string }> = ({
       </h4>
 
       {!deployment ? (
-        <p className="text-muted-foreground text-sm">
+        <p className="text-sm text-muted-foreground">
           {t('provisioning:noDeployment')}
         </p>
       ) : (
@@ -198,7 +198,7 @@ export const InfisicalPanel: React.FC<{ language: string }> = ({
               onOpen={status && !loading ? () => setOpen(true) : undefined}
             />
           </div>
-          <div className="text-muted-foreground flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <Button
               variant="outline"
               size="sm"

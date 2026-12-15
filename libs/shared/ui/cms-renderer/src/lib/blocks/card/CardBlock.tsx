@@ -83,11 +83,11 @@ export const CardBlock: React.FC<CardBlockProps> = ({ cards }) => {
           <Card
             key={index}
             className={cn(
-              'text-card-foreground relative overflow-hidden rounded-lg',
+              'relative overflow-hidden rounded-lg text-card-foreground',
               // Only a card that is itself the link answers the pointer; one
               // linking from its footer leaves that to the footer button.
               // `group` with it, so the icon stays still on the rest
-              cardLink ? ['group', interactiveSurface()] : 'bg-card/50 border',
+              cardLink ? ['group', interactiveSurface()] : 'border bg-card/50',
               {
                 // Limit card width when a single column have more than half the page width
                 'max-w-sm': maxColumns === 1 && effectiveFraction > 0.5
@@ -108,7 +108,7 @@ export const CardBlock: React.FC<CardBlockProps> = ({ cards }) => {
                     // theirs: `primary-foreground` is the text *on* a primary
                     // button, dark in dark mode, and left the icon unseen
                     className={cn(
-                      'bg-core-link/10 flex size-14 items-center justify-center rounded-full border transition-[border-color,box-shadow] duration-200 ease-out group-hover:shadow-md',
+                      'flex size-14 items-center justify-center rounded-full border bg-core-link/10 transition-[border-color,box-shadow] duration-200 ease-out group-hover:shadow-md',
                       !color &&
                         'border-core-link/20 group-hover:border-core-link/50'
                     )}
@@ -124,7 +124,7 @@ export const CardBlock: React.FC<CardBlockProps> = ({ cards }) => {
                   </div>
                 )}
                 {title && (
-                  <CardTitle className="text-core-headline mt-4 text-xl font-semibold">
+                  <CardTitle className="mt-4 text-xl font-semibold text-core-headline">
                     {stretchedLink(title) ?? title}
                   </CardTitle>
                 )}
@@ -152,7 +152,7 @@ export const CardBlock: React.FC<CardBlockProps> = ({ cards }) => {
               <CardFooter className="mt-auto">
                 <Button
                   variant="link"
-                  className="text-secondary-foreground group-hover:text-core-link flex h-auto items-center gap-2 p-0 text-sm transition-all duration-300 hover:cursor-pointer"
+                  className="flex h-auto items-center gap-2 p-0 text-sm text-secondary-foreground transition-all duration-300 group-hover:text-core-link hover:cursor-pointer"
                   onClick={() => navigate(linkDetails.url, linkDetails.newTab)}
                 >
                   {(linkDetails.newTab && (

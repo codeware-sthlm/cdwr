@@ -32,7 +32,7 @@ export function LanguageSwitchView({
           aria-current={code === current ? 'true' : undefined}
           className={
             code === current
-              ? 'text-foreground font-semibold'
+              ? 'font-semibold text-foreground'
               : 'text-muted-foreground'
           }
           onClick={() => onSelect(code)}

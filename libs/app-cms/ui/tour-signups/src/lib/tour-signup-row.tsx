@@ -81,20 +81,20 @@ export function TourSignupRow({
   return (
     <div
       className={cn(
-        'hover:bg-muted/50 flex items-center gap-3 px-4 py-3',
+        'flex items-center gap-3 px-4 py-3 hover:bg-muted/50',
         status === 'cancelled' && 'opacity-60'
       )}
     >
       {dragHandle}
       {typeof queuePosition === 'number' && status === 'waiting' && (
-        <span className="text-muted-foreground w-6 shrink-0 text-sm tabular-nums">
+        <span className="w-6 shrink-0 text-sm text-muted-foreground tabular-nums">
           #{queuePosition}
         </span>
       )}
       <button
         type="button"
         onClick={onClick}
-        className="focus-visible:ring-ring flex min-w-0 flex-1 flex-col gap-0.5 text-left focus-visible:ring-2 focus-visible:outline-none"
+        className="flex min-w-0 flex-1 flex-col gap-0.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <span className="flex items-center gap-2">
           <span
@@ -105,11 +105,11 @@ export function TourSignupRow({
           >
             {name}
           </span>
-          <span className="text-muted-foreground shrink-0 text-sm">
+          <span className="shrink-0 text-sm text-muted-foreground">
             {labels.people(people)}
           </span>
         </span>
-        <span className="text-muted-foreground truncate text-sm">
+        <span className="truncate text-sm text-muted-foreground">
           {anonymized ? labels.anonymized : contact}
         </span>
       </button>
@@ -117,7 +117,7 @@ export function TourSignupRow({
         <Badge variant={statusTone[status]}>{labels.status[status]}</Badge>
         {/* Two timestamps that look alike and mean different things, so each
             says which it is on hover and to a screen reader */}
-        <span className="text-muted-foreground text-xs whitespace-nowrap">
+        <span className="text-xs whitespace-nowrap text-muted-foreground">
           <time dateTime={signedUpAt} title={signedUpTitle}>
             {signedUpTitle && (
               <span className="sr-only">{signedUpTitle}: </span>

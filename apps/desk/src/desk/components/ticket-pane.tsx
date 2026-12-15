@@ -174,7 +174,7 @@ const mark = cva(
     variants: {
       mark: {
         done: 'border-ok bg-ok text-primary-foreground',
-        now: 'border-foreground border-2',
+        now: 'border-2 border-foreground',
         next: 'border-border'
       } satisfies Record<PlanStep['mark'], string>
     }
@@ -202,11 +202,11 @@ export const Section = ({
   const shown = !collapsible || open;
   return (
     <Collapsible open={shown} onOpenChange={setOpen}>
-      <Card className="ring-border gap-2 py-3">
+      <Card className="gap-2 py-3 ring-border">
         <CardHeader className="flex items-center gap-2 px-4">
           {collapsible ? (
             // A plain title with a chevron, no button background, like the other cards' titles
-            <CollapsibleTrigger className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex items-center gap-1 rounded-sm text-xs font-semibold outline-none focus-visible:ring-3">
+            <CollapsibleTrigger className="flex items-center gap-1 rounded-sm text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
               <ChevronRight
                 className={cn(
                   'size-3.5 transition-transform',
@@ -216,12 +216,12 @@ export const Section = ({
               {title}
             </CollapsibleTrigger>
           ) : (
-            <CardTitle className="text-muted-foreground text-xs font-semibold">
+            <CardTitle className="text-xs font-semibold text-muted-foreground">
               {title}
             </CardTitle>
           )}
           {aside ? (
-            <span className="text-muted-foreground ml-auto font-mono text-xs">
+            <span className="ml-auto font-mono text-xs text-muted-foreground">
               {aside}
             </span>
           ) : null}
@@ -280,7 +280,7 @@ const RelativeList = ({
         .filter(([, rows]) => rows.length)
         .map(([label, rows]) => (
           <div key={label} className="grid gap-1">
-            <span className="text-muted-foreground text-xs">{label}</span>
+            <span className="text-xs text-muted-foreground">{label}</span>
             <ul className="grid" aria-label={label}>
               {rows.map((r) => (
                 <RelativeLine key={r.id} row={r} onPress={onPress} />
@@ -289,7 +289,7 @@ const RelativeList = ({
           </div>
         ))}
       {relatives.truncated ? (
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           The scheduler listed only part of this tree.
         </p>
       ) : null}
@@ -308,11 +308,11 @@ const HistoryList = ({
   <ol className="grid gap-1.5 text-xs" aria-label="History">
     {rows.map((h, n) => (
       <li key={n} className="flex min-w-0 items-baseline gap-2">
-        <span className="text-muted-foreground flex-none font-mono">
+        <span className="flex-none font-mono text-muted-foreground">
           {dayTime(h.at, now.getTime())}
         </span>
         <span className="min-w-0 flex-1">{h.text}</span>
-        <span className="text-muted-foreground flex-none">{h.source}</span>
+        <span className="flex-none text-muted-foreground">{h.source}</span>
       </li>
     ))}
   </ol>
@@ -330,7 +330,7 @@ const ActivityLink = ({
     type="button"
     variant="link"
     size="sm"
-    className="text-muted-foreground h-auto p-0 text-xs"
+    className="h-auto p-0 text-xs text-muted-foreground"
     onClick={() => onActivity(ticket)}
   >
     Activity for this ticket →
@@ -366,7 +366,7 @@ const Steps = ({ steps }: { steps: readonly PlanStep[] }) => (
         </span>
         <span className="min-w-0 flex-1">{s.text}</span>
         {s.mark === 'now' ? (
-          <span className="text-muted-foreground text-xs">running</span>
+          <span className="text-xs text-muted-foreground">running</span>
         ) : null}
       </li>
     ))}
@@ -435,7 +435,7 @@ const paneActions = ({
             />
           ) : null}
           {row?.note ? (
-            <p className="text-muted-foreground w-full text-xs" role="status">
+            <p className="w-full text-xs text-muted-foreground" role="status">
               {row.note}
             </p>
           ) : null}
@@ -569,7 +569,7 @@ export const TicketPane = ({
           ) : null}
           {view.spend ? (
             <Section title="Spend" aside={view.spend.total} collapsible>
-              <p className="text-muted-foreground text-xs">
+              <p className="text-xs text-muted-foreground">
                 {view.spend.split}
               </p>
             </Section>
@@ -633,7 +633,7 @@ export const TicketPane = ({
         </Fragment>
       ) : (
         <Section title="Where it stands">
-          <p className="text-muted-foreground text-xs">
+          <p className="text-xs text-muted-foreground">
             The desk holds nothing more for this ticket.
           </p>
         </Section>

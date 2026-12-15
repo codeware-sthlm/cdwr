@@ -13,7 +13,7 @@ export default meta;
 
 export const Default: StoryObj = {
   render: () => (
-    <div className="bg-card border-border w-96 rounded-xl border">
+    <div className="w-96 rounded-xl border border-border bg-card">
       <EmptyState
         icon={InboxIcon}
         title="No activity yet"
@@ -25,7 +25,7 @@ export const Default: StoryObj = {
 
 export const WithAction: StoryObj = {
   render: () => (
-    <div className="bg-card border-border w-96 rounded-xl border">
+    <div className="w-96 rounded-xl border border-border bg-card">
       <EmptyState
         icon={InboxIcon}
         title="No drafts to resume"

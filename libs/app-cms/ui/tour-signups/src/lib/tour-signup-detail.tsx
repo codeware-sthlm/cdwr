@@ -84,22 +84,22 @@ export function TourSignupDetail({
 
   return (
     <div className="flex flex-col gap-6">
-      <dl className="divide-border divide-y">
+      <dl className="divide-y divide-border">
         {rows.map(([label, value]) => (
           <div
             key={label}
             className="grid gap-1 py-3 sm:grid-cols-[minmax(0,12rem)_1fr] sm:gap-4"
           >
-            <dt className="text-muted-foreground text-sm font-medium">
+            <dt className="text-sm font-medium text-muted-foreground">
               {label}
             </dt>
-            <dd className="text-foreground text-sm break-words">{value}</dd>
+            <dd className="text-sm break-words text-foreground">{value}</dd>
           </div>
         ))}
       </dl>
       {notesField && (
         <div className="flex flex-col gap-2">
-          <span className="text-muted-foreground text-sm font-medium">
+          <span className="text-sm font-medium text-muted-foreground">
             {labels.notes}
           </span>
           {notesField}

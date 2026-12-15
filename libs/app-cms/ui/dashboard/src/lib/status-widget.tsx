@@ -78,15 +78,15 @@ export function StatusWidget({
           <Icon className="size-6" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-muted-foreground text-xs font-medium">{title}</p>
-          <p className="text-foreground text-sm font-semibold">{metric}</p>
-          <p className="text-muted-foreground mt-0.5 text-xs leading-snug">
+          <p className="text-xs font-medium text-muted-foreground">{title}</p>
+          <p className="text-sm font-semibold text-foreground">{metric}</p>
+          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
             {detail}
           </p>
         </div>
         {interactive && (
           <ArrowRightIcon
-            className="text-muted-foreground size-4 shrink-0 transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
+            className="size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
             aria-hidden
           />
         )}
@@ -109,7 +109,7 @@ export function StatusWidget({
       type="button"
       onClick={onOpen}
       className={cn(
-        'group ring-offset-background focus-visible:ring-ring block h-full w-full rounded-xl text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
+        'group block h-full w-full rounded-xl text-left ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none',
         className
       )}
     >

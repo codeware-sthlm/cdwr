@@ -21,7 +21,7 @@ import { InlineText } from '../../utils/InlineText';
 const ThemeStudioEmbed = lazy(() => import('./ThemeStudioEmbed'));
 
 const Loading = () => (
-  <p className="text-muted-foreground px-6 py-16 text-center text-sm">
+  <p className="px-6 py-16 text-center text-sm text-muted-foreground">
     Loading the studio…
   </p>
 );
@@ -60,17 +60,17 @@ export const ThemeStudioBlock: React.FC<ThemeStudioBlockProps> = ({
       {(eyebrow || heading || intro) && (
         <div className="mb-8 max-w-2xl">
           {eyebrow && (
-            <p className="text-core-link text-sm font-semibold tracking-[0.14em] uppercase">
+            <p className="text-sm font-semibold tracking-[0.14em] text-core-link uppercase">
               {eyebrow}
             </p>
           )}
           {heading && (
-            <h2 className="text-core-headline mt-3 text-3xl font-semibold tracking-tight">
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight text-core-headline">
               {heading}
             </h2>
           )}
           {intro && (
-            <p className="text-muted-foreground mt-3.5 text-base leading-relaxed whitespace-pre-line">
+            <p className="mt-3.5 text-base leading-relaxed whitespace-pre-line text-muted-foreground">
               <InlineText text={intro} />
             </p>
           )}
@@ -80,8 +80,8 @@ export const ThemeStudioBlock: React.FC<ThemeStudioBlockProps> = ({
       {/* The same tinted bar the block gallery puts above a live example, for
         the same reason: what is below it is the thing itself */}
       {note && (
-        <p className="border-core-link/20 bg-core-link/10 text-foreground rounded-t-xl border border-b-0 px-4 py-2.5 text-sm">
-          <span className="bg-core-link mr-2 inline-block size-2 rounded-full align-middle" />
+        <p className="rounded-t-xl border border-b-0 border-core-link/20 bg-core-link/10 px-4 py-2.5 text-sm text-foreground">
+          <span className="mr-2 inline-block size-2 rounded-full bg-core-link align-middle" />
           {note}
         </p>
       )}
@@ -89,7 +89,7 @@ export const ThemeStudioBlock: React.FC<ThemeStudioBlockProps> = ({
       {/* Framed rather than full-screen: in the admin the studio owns the
         viewport, here it sits in a page that has its own theme around it */}
       <div
-        className={`border-border bg-background overflow-hidden border ${
+        className={`overflow-hidden border border-border bg-background ${
           note ? 'rounded-b-xl' : 'rounded-xl'
         }`}
       >
@@ -99,7 +99,7 @@ export const ThemeStudioBlock: React.FC<ThemeStudioBlockProps> = ({
           </Suspense>
         ) : (
           <>
-            <p className="text-muted-foreground px-6 py-16 text-center text-sm lg:hidden">
+            <p className="px-6 py-16 text-center text-sm text-muted-foreground lg:hidden">
               The theme studio is built for a desktop screen. Open this page on
               one to try it.
             </p>

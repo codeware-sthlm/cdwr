@@ -72,7 +72,7 @@ export const AppAbout: React.FC<{ appInfo: AppInfo; locale: string }> = ({
       {rows.map(({ label, value }) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="text-foreground font-medium break-all">{value}</dd>
+          <dd className="font-medium break-all text-foreground">{value}</dd>
         </div>
       ))}
     </dl>

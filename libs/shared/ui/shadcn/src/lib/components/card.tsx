@@ -34,9 +34,9 @@ function Card({
       data-variant={variant}
       data-interactive={interactive || undefined}
       className={cn(
-        'group/card bg-card text-card-foreground ring-foreground/10 flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm ring-1 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl',
-        'data-[variant=bordered]:border-border data-[variant=bordered]:border data-[variant=bordered]:shadow-xs data-[variant=bordered]:ring-0',
-        'data-[interactive]:hover:border-core-interactive data-[interactive]:focus-within:border-core-interactive data-[interactive]:group-hover:border-core-interactive data-[interactive]:group-focus-within:border-core-interactive data-[interactive]:transition-[border-color,box-shadow] data-[interactive]:duration-150 data-[interactive]:group-focus-within:shadow-md data-[interactive]:group-hover:shadow-md data-[interactive]:focus-within:shadow-md data-[interactive]:hover:shadow-md',
+        'group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl',
+        'data-[variant=bordered]:border data-[variant=bordered]:border-border data-[variant=bordered]:shadow-xs data-[variant=bordered]:ring-0',
+        'data-[interactive]:transition-[border-color,box-shadow] data-[interactive]:duration-150 data-[interactive]:group-focus-within:border-core-interactive data-[interactive]:group-focus-within:shadow-md data-[interactive]:group-hover:border-core-interactive data-[interactive]:group-hover:shadow-md data-[interactive]:focus-within:border-core-interactive data-[interactive]:focus-within:shadow-md data-[interactive]:hover:border-core-interactive data-[interactive]:hover:shadow-md',
         className
       )}
       {...props}
@@ -74,7 +74,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-description"
-      className={cn('text-muted-foreground text-sm', className)}
+      className={cn('text-sm text-muted-foreground', className)}
       {...props}
     />
   );
@@ -108,7 +108,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="card-footer"
       className={cn(
-        'bg-muted/50 flex items-center rounded-b-xl border-t p-(--card-spacing)',
+        'flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing)',
         className
       )}
       {...props}

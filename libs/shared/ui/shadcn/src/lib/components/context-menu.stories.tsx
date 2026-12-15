@@ -20,7 +20,7 @@ export default meta;
 export const Demo: StoryObj = {
   render: () => (
     <ContextMenu>
-      <ContextMenuTrigger className="border-border text-muted-foreground flex h-36 w-80 items-center justify-center rounded-lg border border-dashed text-sm">
+      <ContextMenuTrigger className="flex h-36 w-80 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
         Right click here
       </ContextMenuTrigger>
       <ContextMenuContent className="w-52">

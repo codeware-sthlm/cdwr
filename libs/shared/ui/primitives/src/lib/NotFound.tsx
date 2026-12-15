@@ -58,14 +58,14 @@ export function NotFound({ onGoHome, locale = 'en' }: NotFoundProps) {
           dangerouslySetInnerHTML={{ __html: lostPageSvg }}
         />
         <div className="mb-8">
-          <h1 className="text-foreground/10 mb-2 text-9xl font-bold tracking-tight">
+          <h1 className="mb-2 text-9xl font-bold tracking-tight text-foreground/10">
             404
           </h1>
           <div className="relative -mt-20">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
               {t(locale, 'notFound.title')}
             </h2>
-            <p className="text-muted-foreground mt-4 text-lg">
+            <p className="mt-4 text-lg text-muted-foreground">
               {t(locale, 'notFound.description')}
             </p>
           </div>

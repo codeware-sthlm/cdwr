@@ -85,7 +85,7 @@ export const AgentHeader = ({
   const c = m.controls;
   return (
     <Card
-      className="ring-border gap-4 px-4 py-3 md:flex-row md:items-center"
+      className="gap-4 px-4 py-3 ring-border md:flex-row md:items-center"
       data-agent-header=""
     >
       <div className="md:flex-1">
@@ -115,7 +115,7 @@ export const AgentHeader = ({
             <ControlStatus view={c.states.run} />
           </>
         ) : m.runs ? (
-          <span className="text-muted-foreground text-xs">
+          <span className="text-xs text-muted-foreground">
             {m.limits.paused ? 'Queue paused' : 'Queue running'} · read-only
           </span>
         ) : null}
@@ -189,13 +189,13 @@ const RunsTable = ({
           onSelect={onSelect}
           data={{ 'data-run': r.id }}
         >
-          <TableCell className="text-muted-foreground font-mono text-xs">
+          <TableCell className="font-mono text-xs text-muted-foreground">
             {r.when}
           </TableCell>
           <TableCell className="max-w-0 whitespace-normal">
             <StatusBadge tone={r.tone}>{r.outcome}</StatusBadge>
             {r.detail ? (
-              <div className="text-muted-foreground mt-1 truncate text-xs">
+              <div className="mt-1 truncate text-xs text-muted-foreground">
                 {r.detail}
               </div>
             ) : null}
@@ -203,7 +203,7 @@ const RunsTable = ({
           <TableCell className="font-mono text-xs">
             {r.ticket ?? NONE}
           </TableCell>
-          <TableCell className="text-muted-foreground font-mono text-xs">
+          <TableCell className="font-mono text-xs text-muted-foreground">
             {r.durationMs !== null
               ? elapsed(r.durationMs)
               : runOpen(r, now)
@@ -249,14 +249,14 @@ const HostsTable = ({
         >
           <TableCell>
             <div className="font-mono font-semibold">{h.id}</div>
-            <div className="text-muted-foreground text-xs">
+            <div className="text-xs text-muted-foreground">
               {h.kind === 'nuc' ? 'runs the queue' : 'attended sessions'}
             </div>
           </TableCell>
           <TableCell>
             <StatusBadge tone={h.tone}>{h.state}</StatusBadge>
           </TableCell>
-          <TableCell className="text-muted-foreground font-mono text-xs">
+          <TableCell className="font-mono text-xs text-muted-foreground">
             {h.ageMin === null ? NONE : `${shortAge(h.ageMin)} ago`}
           </TableCell>
           <TableCell className="font-mono text-xs">{share(h.cpu)}</TableCell>
@@ -274,7 +274,7 @@ const HostsTable = ({
 
 /** A tab's body in a card */
 const BodyCard = ({ children }: { children: ReactNode }) => (
-  <Card className="ring-border gap-3 px-4 py-4" data-agent-body="">
+  <Card className="gap-3 px-4 py-4 ring-border" data-agent-body="">
     {children}
   </Card>
 );
@@ -303,7 +303,7 @@ const TabBody = ({
       return (
         <>
           {m.runs ? <RunsFigures m={m} /> : null}
-          <Card className="ring-border gap-0 py-0">
+          <Card className="gap-0 py-0 ring-border">
             {!m.runs ? (
               <Loading />
             ) : rows.length ? (
@@ -362,11 +362,11 @@ const TabBody = ({
           <HealthStats m={m} />
           {/* CpuDay draws nothing below two samples, and its card neither */}
           {m.cpuDay && m.cpuDay.points.length >= 2 ? (
-            <Card className="ring-border px-4 py-3">
+            <Card className="px-4 py-3 ring-border">
               <CpuDay m={m} />
             </Card>
           ) : null}
-          <Card className="ring-border gap-0 py-0">
+          <Card className="gap-0 py-0 ring-border">
             {rows.length ? (
               <HostsTable rows={rows} selected={selected} onSelect={onSelect} />
             ) : (

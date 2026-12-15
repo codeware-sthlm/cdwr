@@ -68,13 +68,13 @@ export function AllContentTab({
 
   return (
     <div className="flex flex-col gap-8">
-      <p className="text-muted-foreground max-w-prose text-sm leading-relaxed">
+      <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
         {t('dashboard:contentLead')}
       </p>
 
       {[...grouped.entries()].map(([groupName, collections]) => (
         <section key={groupName}>
-          <h2 className="text-muted-foreground mb-3 text-xs font-semibold tracking-widest uppercase">
+          <h2 className="mb-3 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             {groupName}
           </h2>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(244px,1fr))] gap-4">

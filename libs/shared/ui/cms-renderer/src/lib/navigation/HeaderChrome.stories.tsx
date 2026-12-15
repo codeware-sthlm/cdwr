@@ -120,7 +120,7 @@ function AtChrome({
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>
-      <p className="text-muted-foreground text-xs tracking-[0.12em] uppercase">
+      <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">
         {label}
       </p>
       <PayloadProvider
@@ -198,7 +198,7 @@ export const IconStyles: StoryObj = {
             <span className={siteIconStyle({ style })}>
               <TenantIcon config={iconConfig} size={32} />
             </span>
-            <p className="text-muted-foreground text-xs tracking-[0.12em] uppercase">
+            <p className="text-xs tracking-[0.12em] text-muted-foreground uppercase">
               {style}
             </p>
           </div>

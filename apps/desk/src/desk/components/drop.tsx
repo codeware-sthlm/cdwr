@@ -100,7 +100,7 @@ export const DropControl = ({
   const note =
     c.dropNotes.get(key) ?? (sent?.state === 'refused' ? sent.note : '');
   if (sent?.state === 'applied')
-    return <span className="text-muted-foreground text-xs">dropped</span>;
+    return <span className="text-xs text-muted-foreground">dropped</span>;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <Input
@@ -124,7 +124,7 @@ export const DropControl = ({
         {busy ? 'Dropping…' : 'Drop'}
       </Button>
       {note ? (
-        <span className="text-muted-foreground text-xs">{note}</span>
+        <span className="text-xs text-muted-foreground">{note}</span>
       ) : null}
     </span>
   );
@@ -152,13 +152,13 @@ export const ApplyExtras = ({
   return (
     <>
       {isRefused(a) ? (
-        <span className="text-muted-foreground text-xs" data-refused-hint="">
+        <span className="text-xs text-muted-foreground" data-refused-hint="">
           Refused items are never retried: drop it, or do it by hand:{' '}
           {byHand(a)}
         </span>
       ) : null}
       {since ? (
-        <span className="text-muted-foreground text-xs" data-deployed-since="">
+        <span className="text-xs text-muted-foreground" data-deployed-since="">
           deployed since: {since.tag} at{' '}
           {dayTime(Date.parse(since.at), ctx.now.getTime())}, safe to drop
         </span>

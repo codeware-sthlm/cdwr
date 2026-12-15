@@ -57,7 +57,7 @@ const band = cva('', {
       // The colour is repeated on a layer the theme lets reach past the sheet,
       // so a flat theme's band crosses the page while its content stays put
       className:
-        'relative isolate py-12 before:absolute before:inset-y-0 before:inset-x-band-reach before:-z-10 before:bg-inherit md:py-16'
+        'relative isolate py-12 before:absolute before:inset-x-band-reach before:inset-y-0 before:-z-10 before:bg-inherit md:py-16'
     },
     {
       band: ['subtle', 'strong', 'gradient'],
@@ -101,7 +101,7 @@ const gradientText = cva([
   // Blocks
   '[--core-header:var(--core-band-gradient-text)] [--core-headline:var(--core-band-gradient-text)] [--core-link:var(--core-band-gradient-text)] [--core-text:var(--core-band-gradient-text)] [--foreground:var(--core-band-gradient-text)] [--muted-foreground:var(--core-band-gradient-muted)]',
   // Rich text
-  '[--body:var(--core-band-gradient-text)] [--bold:var(--core-band-gradient-text)] [--headings:var(--core-band-gradient-text)] [--links:var(--core-band-gradient-text)] [--links-hover:var(--core-band-gradient-text)] [--underline:var(--core-band-gradient-text)] [--underline-hover:var(--core-band-gradient-text)] [--bullets:var(--core-band-gradient-muted)] [--counters:var(--core-band-gradient-muted)] [--captions:var(--core-band-gradient-muted)]'
+  '[--body:var(--core-band-gradient-text)] [--bold:var(--core-band-gradient-text)] [--bullets:var(--core-band-gradient-muted)] [--captions:var(--core-band-gradient-muted)] [--counters:var(--core-band-gradient-muted)] [--headings:var(--core-band-gradient-text)] [--links-hover:var(--core-band-gradient-text)] [--links:var(--core-band-gradient-text)] [--underline-hover:var(--core-band-gradient-text)] [--underline:var(--core-band-gradient-text)]'
 ]);
 
 /**

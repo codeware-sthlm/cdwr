@@ -48,7 +48,7 @@ export function ColorSchemeSwitch() {
   const current: ColorSchemeOption = autoMode ? 'auto' : colorScheme;
 
   return (
-    <div className="codeware-admin twp border-border bg-background flex items-center gap-0.5 rounded-full border p-0.5">
+    <div className="codeware-admin twp flex items-center gap-0.5 rounded-full border border-border bg-background p-0.5">
       {options.map(({ value, icon: Icon, label }) => {
         const active = current === value;
         return (

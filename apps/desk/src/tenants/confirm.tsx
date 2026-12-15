@@ -77,7 +77,7 @@ export const SlugConfirm = ({
       }}
     >
       {explain?.map((line) => (
-        <p key={line} className="text-muted-foreground basis-full text-xs">
+        <p key={line} className="basis-full text-xs text-muted-foreground">
           {line}
         </p>
       ))}

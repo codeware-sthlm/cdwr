@@ -23,7 +23,7 @@ export const GridViewItem = ({ file }: BaseProps) => {
 
   return (
     <div
-      className="group bg-card hover:border-core-link/40 cursor-pointer overflow-hidden rounded-xl border shadow-xs transition-colors"
+      className="group cursor-pointer overflow-hidden rounded-xl border bg-card shadow-xs transition-colors hover:border-core-link/40"
       onClick={() => selectFile(file)}
     >
       <AspectRatio ratio={4 / 3}>
@@ -36,19 +36,19 @@ export const GridViewItem = ({ file }: BaseProps) => {
             />
           </div>
         ) : (
-          <div className="bg-core-link/5 text-core-link flex h-full w-full items-center justify-center">
+          <div className="flex h-full w-full items-center justify-center bg-core-link/5 text-core-link">
             <FileIcon className="size-8 stroke-[1.5] transition-transform motion-safe:group-hover:scale-110" />
           </div>
         )}
       </AspectRatio>
       <div className="space-y-1.5 p-3">
         <div
-          className="text-foreground truncate text-sm font-medium"
+          className="truncate text-sm font-medium text-foreground"
           title={file.name}
         >
           {file.name}
         </div>
-        <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>{formatFileSize(file.size)}</span>
           {/* The extension says more than a family name: a CSV and a markdown
               file are both "other" */}

@@ -43,7 +43,7 @@ export function AuthCard({
             <AuthBrand />
             <h1 className="text-2xl font-semibold">{title}</h1>
             {description && (
-              <p className="text-muted-foreground max-w-prose text-balance">
+              <p className="max-w-prose text-balance text-muted-foreground">
                 {description}
               </p>
             )}
@@ -66,7 +66,7 @@ export function AuthCard({
         </>
       )}
       {footer && (
-        <div className="text-muted-foreground [&_a:hover]:text-foreground flex flex-col items-center gap-2 text-center text-sm [&_a]:underline [&_a]:underline-offset-4">
+        <div className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-foreground">
           {footer}
         </div>
       )}

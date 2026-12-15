@@ -35,7 +35,7 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
           aria-hidden="true"
         ></i>
         <span>
-          <b className="text-bad-text font-normal">Offline</b>
+          <b className="font-normal text-bad-text">Offline</b>
           <span className="at">
             {' · '}
             <span className={LONG}>{longText}</span>
@@ -55,7 +55,7 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
         aria-hidden="true"
       ></i>
       <span>
-        <b className="text-ok-text font-normal">Live</b>
+        <b className="font-normal text-ok-text">Live</b>
         {at ? <span className="at"> · {hhmm(at)}</span> : null}
       </span>
     </span>
@@ -66,7 +66,7 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
     >
       {/* Not connected: the unknown state, a dashed ring */}
       <i
-        className={`dot ${DOT} border-muted-foreground border border-dashed bg-transparent`}
+        className={`dot ${DOT} border border-dashed border-muted-foreground bg-transparent`}
         aria-hidden="true"
       ></i>
       <span>

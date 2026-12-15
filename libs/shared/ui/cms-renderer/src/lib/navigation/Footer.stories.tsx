@@ -24,16 +24,16 @@ import { Footer } from './Footer';
  * reaches the canvas edges.
  */
 const withPageContext: Decorator = (Story) => (
-  <div className="bg-core-background-body relative -m-6 flex min-h-screen flex-col">
+  <div className="relative -m-6 flex min-h-screen flex-col bg-core-background-body">
     <div className="absolute inset-0 flex justify-center sm:px-8">
       <div className="flex w-full max-w-7xl lg:px-8">
-        <div className="bg-core-background-content ring-core-sheet-edge w-full ring-1" />
+        <div className="w-full bg-core-background-content ring-1 ring-core-sheet-edge" />
       </div>
     </div>
     <div className="relative flex flex-1 flex-col">
       {/* Same container as page content, so you can see the footer line up */}
       <Container className="flex-1 py-8">
-        <p className="text-muted-foreground text-sm">Page content</p>
+        <p className="text-sm text-muted-foreground">Page content</p>
       </Container>
       <Story />
     </div>

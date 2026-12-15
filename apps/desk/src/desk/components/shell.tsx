@@ -132,7 +132,7 @@ export const Shell = ({
         />
         <div
           className={cn(
-            'pb-above-bar flex flex-1 flex-col gap-4 px-4 pt-4 md:px-6 md:pt-5 md:pb-6',
+            'flex flex-1 flex-col gap-4 px-4 pt-4 pb-above-bar md:px-6 md:pt-5 md:pb-6',
             bounded && 'xl:min-h-0 xl:overflow-y-auto'
           )}
         >

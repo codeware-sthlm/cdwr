@@ -48,7 +48,7 @@ import {
 
 /** The step's hue as a soft band behind the heading */
 const band = cva(
-  'flex flex-col gap-4 px-6 pt-6 pb-5 bg-linear-to-br to-transparent',
+  'flex flex-col gap-4 bg-linear-to-br to-transparent px-6 pt-6 pb-5',
   {
     variants: {
       tone: {
@@ -98,8 +98,8 @@ const ink = cva('', {
 const dot = cva('h-2 rounded-full transition-all', {
   variants: {
     active: {
-      true: 'bg-current w-6',
-      false: 'bg-muted-foreground/25 hover:bg-muted-foreground/50 w-2'
+      true: 'w-6 bg-current',
+      false: 'w-2 bg-muted-foreground/25 hover:bg-muted-foreground/50'
     }
   }
 });
@@ -259,7 +259,7 @@ export function OnboardingTourHost() {
           // Not modal: the page "Show me" led to stays usable underneath
           <section
             aria-label={t('onboarding:dialogTitle')}
-            className="codeware-admin twp bg-background fixed inset-x-4 bottom-4 z-40 flex flex-col gap-3 rounded-xl border p-4 shadow-lg sm:left-auto sm:w-80"
+            className="codeware-admin twp fixed inset-x-4 bottom-4 z-40 flex flex-col gap-3 rounded-xl border bg-background p-4 shadow-lg sm:left-auto sm:w-80"
           >
             <div className="flex items-center gap-3">
               <span
@@ -271,10 +271,10 @@ export function OnboardingTourHost() {
                 <CardIcon className="size-5" strokeWidth={1.5} aria-hidden />
               </span>
               <div className="flex min-w-0 flex-col">
-                <span className="text-muted-foreground text-sm">
+                <span className="text-sm text-muted-foreground">
                   {t('onboarding:stepLabel', { step: cardIndex + 1, total })}
                 </span>
-                <span className="text-foreground text-base font-medium">
+                <span className="text-base font-medium text-foreground">
                   {t(cardStep ? cardStep.titleKey : 'onboarding:moreTitle')}
                 </span>
               </div>
@@ -311,7 +311,7 @@ export function OnboardingTourHost() {
             aria-live="polite"
           >
             <DialogHeader className="gap-1">
-              <DialogTitle className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+              <DialogTitle className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
                 {t('onboarding:dialogTitle')}
               </DialogTitle>
               <DialogDescription className="sr-only">
@@ -323,7 +323,7 @@ export function OnboardingTourHost() {
                 className={ink({
                   tone,
                   className:
-                    'bg-background/60 flex h-28 items-center justify-center rounded-xl p-2 sm:h-40'
+                    'flex h-28 items-center justify-center rounded-xl bg-background/60 p-2 sm:h-40'
                 })}
               >
                 <Illustration className="h-full w-auto" />
@@ -334,10 +334,10 @@ export function OnboardingTourHost() {
                 <Icon className="size-5" strokeWidth={1.5} aria-hidden />
               </span>
               <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-muted-foreground text-sm">
+                <span className="text-sm text-muted-foreground">
                   {t('onboarding:stepLabel', { step: current + 1, total })}
                 </span>
-                <h3 className="text-foreground text-xl font-semibold text-balance">
+                <h3 className="text-xl font-semibold text-balance text-foreground">
                   {t(step ? step.titleKey : 'onboarding:moreTitle')}
                 </h3>
               </div>
@@ -345,7 +345,7 @@ export function OnboardingTourHost() {
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
-            <p className="text-foreground/80 text-base leading-relaxed">
+            <p className="text-base leading-relaxed text-foreground/80">
               {splitShortcuts(
                 t(step ? step.bodyKey : 'onboarding:moreBody')
               ).map((part, i) =>
@@ -382,7 +382,7 @@ export function OnboardingTourHost() {
                   return (
                     <li
                       key={more.topic}
-                      className="border-border flex items-start gap-3 rounded-xl border p-3"
+                      className="flex items-start gap-3 rounded-xl border border-border p-3"
                     >
                       <span className={tile({ tone: more.tone, size: 'sm' })}>
                         <MoreIcon
@@ -393,7 +393,7 @@ export function OnboardingTourHost() {
                       </span>
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-foreground text-base font-medium">
+                          <span className="text-base font-medium text-foreground">
                             {t(more.titleKey)}
                           </span>
                           <Button
@@ -416,7 +416,7 @@ export function OnboardingTourHost() {
             )}
           </div>
 
-          <div className="bg-muted/40 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-6 py-4">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-muted/40 px-6 py-4">
             <Button variant="ghost" onClick={close}>
               {t('onboarding:skip')}
             </Button>

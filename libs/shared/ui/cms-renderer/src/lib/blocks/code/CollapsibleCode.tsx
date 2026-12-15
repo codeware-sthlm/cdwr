@@ -50,7 +50,7 @@ export function CollapsibleCode({
           aria-controls={id}
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
-          className="text-core-link text-sm font-medium hover:underline hover:underline-offset-4"
+          className="text-sm font-medium text-core-link hover:underline hover:underline-offset-4"
         >
           {expanded
             ? t(locale, 'code.showLess')

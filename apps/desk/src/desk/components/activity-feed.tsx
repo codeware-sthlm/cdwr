@@ -38,14 +38,14 @@ type Props = {
 
 /** The card of the latest activity: when, who, which ticket, what */
 export const ActivityFeed = ({ rows, loaded, onAll }: Props) => (
-  <Card className="ring-border gap-0 py-0 lg:col-span-2" aria-label="Activity">
+  <Card className="gap-0 py-0 ring-border lg:col-span-2" aria-label="Activity">
     <div className="flex items-center gap-2.5 px-4 pt-4 pb-3">
       <h2 className="text-sm font-semibold">Activity</h2>
       <Button
         type="button"
         variant="link"
         size="sm"
-        className="text-muted-foreground ml-auto h-auto p-0 text-xs"
+        className="ml-auto h-auto p-0 text-xs text-muted-foreground"
         onClick={onAll}
       >
         All →
@@ -57,7 +57,7 @@ export const ActivityFeed = ({ rows, loaded, onAll }: Props) => (
           key={`${r.at}-${n}`}
           className={line({ late: n >= PHONE_ACTIVITY })}
         >
-          <time className="text-muted-foreground flex-none font-mono whitespace-nowrap">
+          <time className="flex-none font-mono whitespace-nowrap text-muted-foreground">
             {hhmm(r.at)}
           </time>
           <span className="min-w-0 flex-1 truncate">

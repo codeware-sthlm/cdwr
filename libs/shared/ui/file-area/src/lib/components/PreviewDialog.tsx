@@ -40,7 +40,7 @@ export const PreviewDialog = () => {
         </DialogHeader>
 
         {(selectedFile.type === 'image' && (
-          <div className="bg-border flex max-h-96 items-center justify-center overflow-hidden rounded-lg p-4">
+          <div className="flex max-h-96 items-center justify-center overflow-hidden rounded-lg bg-border p-4">
             <img
               src={selectedFile.previewUrl}
               alt={selectedFile.name}
@@ -48,7 +48,7 @@ export const PreviewDialog = () => {
             />
           </div>
         )) || (
-          <div className="bg-border flex flex-col items-center justify-center rounded-lg p-16">
+          <div className="flex flex-col items-center justify-center rounded-lg bg-border p-16">
             <FileIcon className="mb-4 size-16" />
             <p className="text-center">
               {t(locale, 'fileArea.previewNotAvailable')}

@@ -251,7 +251,7 @@ export function OverridePanel({
                     className={cn(
                       'min-w-0 flex-1 truncate text-xs',
                       overridden
-                        ? 'text-foreground font-medium'
+                        ? 'font-medium text-foreground'
                         : 'text-muted-foreground'
                     )}
                     title={name}
@@ -260,7 +260,7 @@ export function OverridePanel({
                   </code>
                   {tokenIssues.length > 0 && (
                     <span
-                      className="bg-destructive/10 text-destructive-subtle flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] font-medium"
+                      className="text-destructive-subtle flex shrink-0 items-center gap-1 rounded-sm bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium"
                       title={tokenIssues.join('\n')}
                     >
                       <TriangleAlertIcon className="size-3" />
@@ -270,7 +270,7 @@ export function OverridePanel({
                     </span>
                   )}
                   {overridden && (
-                    <span className="bg-primary/10 text-primary shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-medium">
+                    <span className="shrink-0 rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                       {copy.edited}
                     </span>
                   )}
@@ -310,7 +310,7 @@ export function OverridePanel({
           })}
 
           {names.length === 0 && (
-            <p className="text-muted-foreground py-4 text-center text-xs">
+            <p className="py-4 text-center text-xs text-muted-foreground">
               {onlyIssues && !filter.trim()
                 ? copy.noneFlagged
                 : copy.noTokenMatches({ filter })}

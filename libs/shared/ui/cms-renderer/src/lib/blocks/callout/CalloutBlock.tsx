@@ -64,11 +64,11 @@ export const CalloutBlock: React.FC<CalloutBlockProps> = ({
             />
           </div>
         )}
-        <h2 className="text-core-headline max-w-2xl text-3xl font-semibold tracking-tight md:text-4xl">
+        <h2 className="max-w-2xl text-3xl font-semibold tracking-tight text-core-headline md:text-4xl">
           {heading}
         </h2>
         {body && (
-          <p className="text-muted-foreground mt-4 max-w-md text-base leading-relaxed">
+          <p className="mt-4 max-w-md text-base leading-relaxed text-muted-foreground">
             <InlineText text={body} />
           </p>
         )}

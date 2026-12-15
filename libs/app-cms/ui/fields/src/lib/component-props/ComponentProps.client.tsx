@@ -191,20 +191,20 @@ const ComponentProps: React.FC<JSONFieldClientProps> = (props) => {
   let body: React.ReactNode;
   if (componentId === null) {
     body = (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {t('customComponents:propsPickComponent')}
       </p>
     );
   } else if (!current) {
     body = (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {t('customComponents:propsLoading')}
       </p>
     );
   } else if (!schema) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="twp text-destructive text-sm">
+        <p className="twp text-sm text-destructive">
           {t('customComponents:propsLoadFailed')}
         </p>
         <JSONField {...props} />
@@ -212,7 +212,7 @@ const ComponentProps: React.FC<JSONFieldClientProps> = (props) => {
     );
   } else if (schema.declarations.length === 0) {
     body = (
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {t('customComponents:propsNone')}
       </p>
     );
@@ -234,7 +234,7 @@ const ComponentProps: React.FC<JSONFieldClientProps> = (props) => {
           />
         ))}
         {unknownKeys.length > 0 && (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             {t('customComponents:propsUndeclared', {
               names: unknownKeys.join(', ')
             })}

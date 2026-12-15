@@ -52,7 +52,7 @@ export function RenderPage({ page, blocksData }: RenderPageProps) {
       {page.header && (
         <ContainerInner>
           <header className="max-w-2xl">
-            <h1 className="text-core-headline text-4xl font-bold tracking-tight sm:text-5xl">
+            <h1 className="text-4xl font-bold tracking-tight text-core-headline sm:text-5xl">
               {page.header}
             </h1>
           </header>

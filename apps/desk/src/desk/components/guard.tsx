@@ -102,7 +102,7 @@ const Code = ({ children }: { children: ReactNode }) => (
 );
 
 const Globs = ({ globs }: { globs: readonly string[] }) => (
-  <span className="text-muted-foreground flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
+  <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-0.5 text-muted-foreground">
     {globs.map((g) => (
       <Code key={g}>{g}</Code>
     ))}
@@ -111,13 +111,13 @@ const Globs = ({ globs }: { globs: readonly string[] }) => (
 
 const Note = ({ text }: { text: string | undefined }) =>
   text ? (
-    <small className="text-warn-text text-xs" role="status">
+    <small className="text-xs text-warn-text" role="status">
       {text}
     </small>
   ) : null;
 
 const Line = ({ children }: { children: ReactNode }) => (
-  <p className="text-muted-foreground text-xs">{children}</p>
+  <p className="text-xs text-muted-foreground">{children}</p>
 );
 
 const ROW =
@@ -133,11 +133,11 @@ const GuardCard = ({
   src?: string;
   children: ReactNode;
 }) => (
-  <Card className="ring-border gap-3 py-3" data-section={title}>
+  <Card className="gap-3 py-3 ring-border" data-section={title}>
     <CardHeader className="flex items-center gap-2 px-4">
-      <h2 className="text-muted-foreground text-xs font-semibold">{title}</h2>
+      <h2 className="text-xs font-semibold text-muted-foreground">{title}</h2>
       {src ? (
-        <span className="text-muted-foreground ml-auto font-mono text-xs">
+        <span className="ml-auto font-mono text-xs text-muted-foreground">
           {src}
         </span>
       ) : null}
@@ -152,7 +152,7 @@ const GuardCard = ({
 
 const ConfigError = ({ error }: { error: string }) => (
   <div
-    className="guard-config-error bg-warn/12 text-warn-text rounded-lg px-4 py-3 text-sm"
+    className="guard-config-error rounded-lg bg-warn/12 px-4 py-3 text-sm text-warn-text"
     role="alert"
   >
     <b>{error}.</b> No PR merges on its own until it reads cleanly.
@@ -219,7 +219,7 @@ const HoldForm = ({
         submit();
       }}
     >
-      <h3 className="text-muted-foreground text-xs font-semibold">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         Add a hold
       </h3>
       <div className="flex flex-wrap items-start gap-2">
@@ -378,7 +378,7 @@ const AreaLine = ({
         </span>
       </TableCell>
       <TableCell
-        className="text-muted-foreground text-xs max-lg:hidden"
+        className="text-xs text-muted-foreground max-lg:hidden"
         data-record={record?.length ? area : undefined}
       >
         {record?.length ? recordLine(recordOf(record, area)) : ''}
@@ -406,10 +406,10 @@ const Areas = ({
 }) => {
   const other = recordOf(m.guardRows?.record, OTHER_AREA);
   return (
-    <Card className="ring-border gap-3 py-3" data-section="AREAS">
+    <Card className="gap-3 py-3 ring-border" data-section="AREAS">
       <CardHeader className="flex items-center gap-2 px-4">
-        <h2 className="text-muted-foreground text-xs font-semibold">AREAS</h2>
-        <span className="text-muted-foreground ml-auto font-mono text-xs">
+        <h2 className="text-xs font-semibold text-muted-foreground">AREAS</h2>
+        <span className="ml-auto font-mono text-xs text-muted-foreground">
           guard_areas + guard_record
         </span>
       </CardHeader>
@@ -452,7 +452,7 @@ const Areas = ({
               </TableCell>
               <TableCell className="text-muted-foreground">{NONE}</TableCell>
               <TableCell
-                className="text-muted-foreground text-xs max-lg:hidden"
+                className="text-xs text-muted-foreground max-lg:hidden"
                 data-record={OTHER_AREA}
               >
                 {recordLine(other)}
@@ -539,9 +539,9 @@ export const GuardAreaPane = ({
       }
       onClose={onClose}
     >
-      <Card className="ring-border gap-2 py-3" data-section="globs">
+      <Card className="gap-2 py-3 ring-border" data-section="globs">
         <CardHeader className="px-4">
-          <h3 className="text-muted-foreground text-xs font-semibold">Globs</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">Globs</h3>
         </CardHeader>
         <CardContent className="px-4">
           {p.globs.length ? (
@@ -551,9 +551,9 @@ export const GuardAreaPane = ({
           )}
         </CardContent>
       </Card>
-      <Card className="ring-border gap-2 py-3" data-section="record">
+      <Card className="gap-2 py-3 ring-border" data-section="record">
         <CardHeader className="px-4">
-          <h3 className="text-muted-foreground text-xs font-semibold">
+          <h3 className="text-xs font-semibold text-muted-foreground">
             Last 30 days
           </h3>
         </CardHeader>
@@ -569,11 +569,11 @@ export const GuardAreaPane = ({
         return (
           <Card
             key={s.id}
-            className="ring-border gap-2 py-3"
+            className="gap-2 py-3 ring-border"
             data-suggestion={s.id}
           >
             <CardHeader className="flex items-center gap-2 px-4">
-              <h3 className="text-muted-foreground text-xs font-semibold">
+              <h3 className="text-xs font-semibold text-muted-foreground">
                 Suggested by the agent
               </h3>
               <StatusBadge tone="info">suggested</StatusBadge>
@@ -670,13 +670,13 @@ const Capabilities = ({ m }: { m: Model }) => {
             file. A change that widens any of this waits for you.
           </Line>
           {view.unreadable.length ? (
-            <p className="text-warn-text text-xs">
+            <p className="text-xs text-warn-text">
               Not read, so treated as widening: {view.unreadable.join(', ')}
             </p>
           ) : null}
           {view.groups.map((g) => (
             <div key={g.source} className="flex flex-col gap-1.5">
-              <h3 className="text-muted-foreground font-mono text-xs font-medium">
+              <h3 className="font-mono text-xs font-medium text-muted-foreground">
                 {g.source}
               </h3>
               <div className="flex flex-col">
@@ -741,12 +741,12 @@ const Held = ({ m, now }: { m: Model; now: Date }) => {
                 </span>
                 <Line>{h.reason}</Line>
                 {h.widened.length ? (
-                  <span className="text-muted-foreground text-xs">
+                  <span className="text-xs text-muted-foreground">
                     widened: <Globs globs={h.widened} />
                   </span>
                 ) : null}
               </div>
-              <span className="text-muted-foreground flex-none font-mono text-xs">
+              <span className="flex-none font-mono text-xs text-muted-foreground">
                 {when(h.at, now)}
               </span>
             </div>
@@ -803,7 +803,7 @@ export const GuardPage = ({
           <h1 id="guard-title" tabIndex={-1} className="sr-only">
             Guard
           </h1>
-          <p className="text-muted-foreground text-xs">
+          <p className="text-xs text-muted-foreground">
             what keeps a PR from merging itself
             {heads ? ` · ${heads} in the file` : ''}
             {edit.can

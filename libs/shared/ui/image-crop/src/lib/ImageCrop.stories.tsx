@@ -31,7 +31,7 @@ function DefaultDemo() {
       />
       {resultUrl && (
         <div className="flex flex-col gap-2">
-          <p className="text-muted-foreground text-sm">Cropped result:</p>
+          <p className="text-sm text-muted-foreground">Cropped result:</p>
           <img
             src={resultUrl}
             alt="Cropped"
