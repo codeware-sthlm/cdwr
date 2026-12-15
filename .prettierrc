@@ -2,11 +2,19 @@
   "plugins": ["prettier-plugin-tailwindcss"],
   "singleQuote": true,
   "trailingComma": "none",
+  "tailwindStylesheet": "./apps/cms/src/app/(site)/site.css",
+  "tailwindFunctions": ["cva", "cn", "cx"],
   "overrides": [
     {
       "files": "*.{yml,yaml}",
       "options": {
         "singleQuote": false
+      }
+    },
+    {
+      "files": "apps/desk/**",
+      "options": {
+        "tailwindStylesheet": "./apps/desk/src/styles.css"
       }
     }
   ]
