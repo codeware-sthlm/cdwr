@@ -16,6 +16,8 @@ import type {
   Idea,
   Job,
   JobHost,
+  LiveState,
+  LiveTarget,
   NotifyDial,
   NotifyLevel,
   PlanProgress,
@@ -1008,6 +1010,52 @@ const MERGEABLE_STATES: readonly NonNullable<WatchEntry['mergeable']>[] = [
 const num = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
+const LIVE_KINDS: readonly LiveTarget['kind'][] = [
+  'fly',
+  'agent-image',
+  'desk-image'
+];
+const LIVE_STATES: readonly LiveTarget['state'][] = [
+  'live',
+  'deploying',
+  'failed',
+  'not affected',
+  'unknown'
+];
+
+/** One target of a watch entry's `live`; one without a name or a known state is dropped, an unknown kind reads as `fly` */
+const parseLiveTarget = (raw: unknown): LiveTarget | null => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    return null;
+  const t: Record<string, unknown> = { ...raw };
+  const state = LIVE_STATES.find((s) => s === t.state);
+  if (typeof t.target !== 'string' || t.target === '' || !state) return null;
+  return {
+    target: t.target,
+    kind: LIVE_KINDS.find((k) => k === t.kind) ?? 'fly',
+    sha: typeof t.sha === 'string' && t.sha !== '' ? t.sha : null,
+    state,
+    reason: typeof t.reason === 'string' && t.reason !== '' ? t.reason : null,
+    run:
+      typeof t.run === 'string' && t.run.startsWith('https://github.com/')
+        ? t.run
+        : null
+  };
+};
+
+/** A watch entry's `live`; anything malformed, without a time or a target reads as undefined, so it never breaks the entry */
+const parseLive = (json: unknown): LiveState | undefined => {
+  if (typeof json !== 'object' || json === null || Array.isArray(json))
+    return undefined;
+  const l: Record<string, unknown> = { ...json };
+  if (typeof l.at !== 'string' || !Array.isArray(l.targets)) return undefined;
+  const targets = l.targets
+    .map(parseLiveTarget)
+    .filter((t): t is LiveTarget => t !== null);
+  if (!targets.length) return undefined;
+  return { at: l.at, done: l.done === true, targets };
+};
+
 /**
  * A host's watch.json by ticket. An entry without a PR number or a known state is dropped alone;
  * a field of the wrong type reads as missing, and older entries lack `ci`, `threads`, `copilot`, `draft`, `mergeable`, `reviewNeeded`, `reviewPaths` and `reviewWhy`.
@@ -1022,6 +1070,7 @@ export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
     const pr = num(e.pr);
     const state = WATCH_STATES.find((s) => s === e.state);
     if (pr === null || state === undefined) continue;
+    const live = parseLive(e.live);
     entries.set(ticket, {
       pr,
       state,
@@ -1037,7 +1086,8 @@ export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
       reviewPaths: Array.isArray(e.reviewPaths)
         ? e.reviewPaths.filter((x): x is string => typeof x === 'string')
         : null,
-      at: typeof e.at === 'string' ? e.at : null
+      at: typeof e.at === 'string' ? e.at : null,
+      ...(live ? { live } : {})
     });
   }
   return entries;

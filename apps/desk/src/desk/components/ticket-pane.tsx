@@ -16,10 +16,10 @@ import { cva } from 'class-variance-authority';
 import { Check, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 
-import { dayTime } from '../format';
+import { dayTime, seenAgo } from '../format';
 import type { Model } from '../model';
 import type { DeskState } from '../state';
-import type { PlanStep } from '../types';
+import type { LiveState, LiveTarget, PlanStep } from '../types';
 import { type Press, rowButtons } from '../view/needs-buttons';
 import {
   type ApplyRow,
@@ -142,6 +142,49 @@ const ApplyList = ({
       </li>
     ))}
   </ul>
+);
+
+const LIVE_TONE: Readonly<Record<LiveTarget['state'], StatusTone>> = {
+  live: 'ok',
+  deploying: 'info',
+  failed: 'bad',
+  'not affected': 'muted',
+  unknown: 'warn'
+};
+
+/** Where a merged ticket's merge commit is live: a row per target, and when the scheduler read it */
+const LiveRows = ({ live, now }: { live: LiveState; now: Date }) => (
+  <>
+    <ul className="grid gap-2 text-xs">
+      {live.targets.map((t) => (
+        <li key={t.target} className="grid min-w-0 gap-1">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="font-medium">{t.target}</span>
+            <StatusBadge tone={LIVE_TONE[t.state]}>{t.state}</StatusBadge>
+            {t.sha ? (
+              <code className="font-mono">{t.sha.slice(0, 7)}</code>
+            ) : null}
+            {t.run ? (
+              <a
+                className="underline"
+                href={t.run}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                run
+              </a>
+            ) : null}
+          </span>
+          {t.reason ? (
+            <span className="text-muted-foreground">{t.reason}</span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+    <p className="text-muted-foreground mt-2 text-xs">
+      read {seenAgo(live.at, now)}
+    </p>
+  </>
 );
 
 const GapList = ({ rows }: { rows: readonly GapRow[] }) => (
@@ -462,6 +505,7 @@ export const TicketPane = ({
 }: Props) => {
   const view = paneOf(m, state, ticket, now, waits);
   const drop = dropCtx(m, state, now, onDrop);
+  const watched = m.watch.get(ticket)?.entry;
   const { controls } = state;
   const { actions, menu } = paneActions({ m, state, now, view, onPress });
   return (
@@ -565,6 +609,11 @@ export const TicketPane = ({
                 done={view.done}
                 completedAt={view.completedAt}
               />
+            </Section>
+          ) : null}
+          {watched?.state === 'merged' && watched.live?.targets.length ? (
+            <Section title="Where it is live">
+              <LiveRows live={watched.live} now={now} />
             </Section>
           ) : null}
           {view.spend ? (
