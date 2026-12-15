@@ -9,8 +9,10 @@ const CACHE_TTL_MS = 30_000;
 
 /** The read in flight or settled, shared by every send until it expires */
 let current: { at: number; sink: Promise<string> } | undefined;
-/** The last sink read, the fallback while the settings can't be read */
-let lastRead: string | undefined;
+/** The newest sink read, the fallback while the settings can't be read */
+let lastRead: { seq: number; sink: string } | undefined;
+/** Orders the reads, so a slow older one never replaces a newer sink */
+let reads = 0;
 
 /**
  * Read the mailbox every email of a showcase app goes to, from the platform
@@ -30,6 +32,7 @@ export function getShowcaseMailSink(payload: BasePayload): Promise<string> {
     return current.sink;
   }
 
+  const seq = ++reads;
   const entry = {
     at: Date.now(),
     sink: payload
@@ -42,15 +45,18 @@ export function getShowcaseMailSink(payload: BasePayload): Promise<string> {
       })
       .then(
         ({ docs }) => {
-          lastRead =
+          const sink =
             docs[0]?.showcaseMailSink?.trim() || SHOWCASE_MAIL_SINK_DEFAULT;
-          return lastRead;
+          if (!lastRead || lastRead.seq < seq) {
+            lastRead = { seq, sink };
+          }
+          return sink;
         },
         (error: unknown) => {
           if (current === entry) {
             current = undefined;
           }
-          const fallback = lastRead ?? SHOWCASE_MAIL_SINK_DEFAULT;
+          const fallback = lastRead?.sink ?? SHOWCASE_MAIL_SINK_DEFAULT;
           payload.logger.warn(
             `[showcaseMailSink] Could not read platform settings, the email goes to ${fallback}: ${
               error instanceof Error ? error.message : String(error)
@@ -69,4 +75,5 @@ export function getShowcaseMailSink(payload: BasePayload): Promise<string> {
 export const resetShowcaseMailSinkCache = (): void => {
   current = undefined;
   lastRead = undefined;
+  reads = 0;
 };
