@@ -350,6 +350,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./agent/deploy-health').then((m) => m.default)
   },
   {
+    path: ['agent', 'deployed'],
+    summary: 'Where a merged ticket is live: one row per deploy target',
+    danger: 'read',
+    load: () => import('./agent/deployed').then((m) => m.default)
+  },
+  {
     path: ['agent', 'sentry-issues'],
     summary:
       'Fetch Sentry issues, their latest event and nearby releases into a file',
