@@ -97,6 +97,7 @@ import { userOrApiKeyAccess } from './security/user-or-api-key-access';
 import { adoptPlatformDomains } from './utils/adopt-platform-domains';
 import { adoptTenantDomains } from './utils/adopt-tenant-domains';
 import { followAdoptedDomains } from './utils/adopted-domains';
+import { headlessPreviewUrl } from './utils/headless-preview-url';
 import { bootSeed } from './utils/boot-seed';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
@@ -201,10 +202,15 @@ export default buildConfig({
         { label: 'Desktop', name: 'desktop', width: 1440, height: 900 }
       ],
       collections: ['pages', 'posts', 'tours'],
-      url: ({ data, collectionConfig, locale }) => {
-        // Live preview is not enabled in host mode
+      url: ({ data, collectionConfig, locale, req }) => {
+        // The host previews only a tenant served by headless, on its origin
         if (env.APP_MODE.type === 'host') {
-          return null;
+          return headlessPreviewUrl({
+            collection: collectionConfig?.slug,
+            data,
+            locale: locale.code,
+            req
+          });
         }
         // Pages live at the root, other collections below their own slug
         const prefix =
