@@ -154,7 +154,7 @@ export function mailboxDns(
       { type: 'TXT', host: `_dmarc.${domain}`, value: 'v=DMARC1; p=none' }
     ],
     notes: [
-      `SPF: replace any SPF record already on ${domain}. A domain has one, so every sender's include goes in it`,
+      `SPF: a domain has one SPF record. When ${domain} already has one, merge these includes into it and keep the mechanisms already there, for senders this command can't see`,
       `DMARC: one record on _dmarc.${domain}. When it already has one with p=quarantine or p=reject, keep that one. Add rua=mailto: and a mailbox you read to get reports, and move to p=quarantine once a few weeks of them show only ${senders} sending`,
       ...(provider?.notes(domain) ?? []),
       ...(brevo
