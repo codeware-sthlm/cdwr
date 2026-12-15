@@ -90,6 +90,29 @@ async function run(argv: string[]) {
 }
 
 describe('tenant secrets-sync', () => {
+  it('shows an env key that needs a deploy even with nothing to write', async () => {
+    const { stageSecrets } = await arrange(
+      { cms: [{}, { ...acmeCms, env: { E: '2' } }], headless: [] },
+      { A: sha('new'), B: sha('same') }
+    );
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(out.nothing).toBeUndefined();
+    expect(out.plan.json.apps[0].entries).toEqual([
+      { name: 'E', kind: 'needs a deploy' }
+    ]);
+    expect(stageSecrets).not.toHaveBeenCalled();
+  });
+
   it('lists names and kinds in a dry run, never a value', async () => {
     const { stageSecrets } = await arrange();
 
