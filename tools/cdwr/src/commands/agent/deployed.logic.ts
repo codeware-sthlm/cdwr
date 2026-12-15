@@ -37,6 +37,8 @@ export type RunInfo = {
   createdAt: string;
   /** When it last changed, the finish of a completed run */
   updatedAt?: string;
+  /** The commit it ran on; a later run counts only when this contains the merge */
+  headSha?: string;
 };
 
 /** A Fly app's machines as stored in tenant_state; null when they were not read */
@@ -203,6 +205,44 @@ const containment = (
 const needRuns = (runs: RunsInput | null): RunsInput =>
   runs ?? { ok: false, reason: 'not read' };
 
+const isMerge = (sha: string, mergeSha: string) =>
+  key(mergeSha).startsWith(key(sha)) || key(sha).startsWith(key(mergeSha));
+
+/** The Fly runs on main after the merge, its own runs excluded */
+const laterFly = (
+  read: { own: RunInfo[]; later: RunInfo[] },
+  mergedAt: string | null
+) =>
+  read.later.filter(
+    (r) =>
+      !read.own.includes(r) &&
+      onWorkflow(r, FLY_WORKFLOW) &&
+      (!mergedAt || r.createdAt >= mergedAt)
+  );
+
+/**
+ * The heads of the later Fly runs the verdict may rest on, other than the merge itself:
+ * every unfinished run, the newest run and the newest green one. Compare these with the merge.
+ */
+export const laterHeads = (
+  runs: RunsInput | null,
+  mergeSha: string,
+  mergedAt: string | null
+): string[] => {
+  if (!runs?.ok) return [];
+  const later = laterFly(runs, mergedAt);
+  const picked = [
+    ...later.filter((r) => r.status !== 'completed'),
+    newest(later),
+    newest(later.filter((r) => r.conclusion === 'success'))
+  ];
+  return unique(
+    picked.flatMap((r) =>
+      r?.headSha && !isMerge(r.headSha, mergeSha) ? [r.headSha] : []
+    )
+  );
+};
+
 const flyVerdict = (input: DecideInput): ((app: FlyInput) => TargetRow) => {
   const { mergedAt, runs, mergeSha } = input;
   return (app) => {
@@ -236,11 +276,17 @@ const flyVerdict = (input: DecideInput): ((app: FlyInput) => TargetRow) => {
         verdict('unknown', `workflow runs not read: ${read.reason}`)
       );
     }
-    const later = [...read.own, ...read.later].filter(
+    // A later run speaks for the merge only when its commit contains it, never after a force-push
+    const carries = laterFly(read, mergedAt).filter(
       (r) =>
-        onWorkflow(r, FLY_WORKFLOW) &&
-        (!mergedAt || r.createdAt >= mergedAt || read.own.includes(r))
+        !!r.headSha &&
+        (isMerge(r.headSha, mergeSha) ||
+          input.contains[key(r.headSha)] === true)
     );
+    const later = [
+      ...read.own.filter((r) => onWorkflow(r, FLY_WORKFLOW)),
+      ...carries
+    ];
     const running = later.find((r) => r.status !== 'completed');
     if (running) {
       return row(
@@ -275,6 +321,17 @@ const flyVerdict = (input: DecideInput): ((app: FlyInput) => TargetRow) => {
           'failed',
           `the later Fly deployment ${after.conclusion}`,
           after.url
+        )
+      );
+    }
+    // Cancelled with nothing after it yet: the deployment that carries it has not run
+    if (own?.conclusion === 'cancelled' && !after) {
+      return row(
+        sha,
+        verdict(
+          'deploying',
+          'its Fly deployment was cancelled; waiting for the next one',
+          own.url
         )
       );
     }

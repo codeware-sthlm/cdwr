@@ -182,4 +182,65 @@ describe('agent deployed', () => {
     );
     expect(states).toEqual(['unknown', 'unknown', 'unknown']);
   });
+
+  it('compares a later run with the merge before it counts as recovery', async () => {
+    const NEWER = 'b'.repeat(40);
+    const fly = (conclusion: string, createdAt: string, headSha: string) => ({
+      path: '.github/workflows/fly-deployment.yml',
+      event: 'push',
+      status: 'completed',
+      conclusion,
+      url: `https://github.com/x/${conclusion}`,
+      createdAt,
+      headSha
+    });
+    const run = async (contained: string) => {
+      shell.run.mockImplementation(async (_bin, args: string[]) => {
+        const text = args.join(' ');
+        if (text.includes('/compare/')) {
+          const running = text.split('...')[1]?.split(' ')[0];
+          return {
+            stdout:
+              running === MERGE
+                ? 'identical'
+                : running === NEWER
+                  ? contained
+                  : 'behind',
+            stderr: ''
+          };
+        }
+        if (text.includes('head_sha=')) {
+          return {
+            stdout: JSON.stringify([
+              fly('failure', '2026-12-15T10:01:00Z', MERGE)
+            ]),
+            stderr: ''
+          };
+        }
+        if (text.includes('/workflows/')) {
+          return {
+            stdout: JSON.stringify([
+              fly('success', '2026-12-15T11:00:00Z', NEWER)
+            ]),
+            stderr: ''
+          };
+        }
+        return { stdout: '[]', stderr: '' };
+      });
+      out = [];
+      await deployed([
+        '--sha',
+        MERGE,
+        '--merged-at',
+        '2026-12-15T10:00:00Z',
+        '--yes',
+        '--json'
+      ]);
+      return JSON.parse(out.join('')).result.targets.find(
+        (t: { target: string }) => t.target === 'cdwr-cms-moon'
+      ).state;
+    };
+    expect(await run('ahead')).toBe('not affected');
+    expect(await run('diverged')).toBe('failed');
+  });
 });
