@@ -30,10 +30,11 @@ const message = {
 /** The adapter wrapped, built the way Payload builds it */
 const build = async (
   isShowcase: (p: typeof payload) => Promise<boolean>,
-  adapter: EmailAdapter | Promise<EmailAdapter> = fakeAdapter
+  adapter: EmailAdapter | Promise<EmailAdapter> = fakeAdapter,
+  sink: (p: typeof payload) => Promise<string> = async () => SINK
 ) => {
   const factory = await Promise.resolve(
-    withShowcaseSink(adapter, { sink: SINK, isShowcase })
+    withShowcaseSink(adapter, { sink, isShowcase })
   );
   return factory({ payload });
 };
@@ -152,6 +153,43 @@ describe('withShowcaseSink', () => {
 
     expect(sendEmail.mock.calls[0][0].to).toBe(SINK);
     expect(sendEmail.mock.calls[1][0].to).toBe(SINK);
+  });
+
+  it('asks for the sink on every showcase send', async () => {
+    const sink = vi
+      .fn()
+      .mockResolvedValueOnce('one@example.com')
+      .mockResolvedValue('two@example.com');
+    const adapter = await build(async () => true, fakeAdapter, sink);
+
+    await adapter.sendEmail(message);
+    await adapter.sendEmail(message);
+
+    expect(sendEmail.mock.calls[0][0].to).toBe('one@example.com');
+    expect(sendEmail.mock.calls[1][0].to).toBe('two@example.com');
+  });
+
+  it('never asks for the sink when it is not a showcase', async () => {
+    const sink = vi.fn();
+    const adapter = await build(async () => false, fakeAdapter, sink);
+    await adapter.sendEmail(message);
+
+    expect(sink).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the default sink and logs when the sink throws', async () => {
+    const err = new Error('db down');
+    const adapter = await build(
+      async () => true,
+      fakeAdapter,
+      async () => {
+        throw err;
+      }
+    );
+    await adapter.sendEmail(message);
+
+    expect(sent().to).toBe('showcase@cdwr.io');
+    expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ err }));
   });
 
   it('drops an explicit envelope', async () => {
