@@ -1,5 +1,8 @@
 import type { Env } from '@codeware/app-cms/util/env-schema';
-import { isCatcherHost } from '@codeware/shared/util/pure';
+import {
+  SHOWCASE_MAIL_SINK_DEFAULT,
+  isCatcherHost
+} from '@codeware/shared/util/pure';
 import { nodemailerAdapter } from '@payloadcms/email-nodemailer';
 import nodemailer from 'nodemailer';
 import type { EmailAdapter, Payload } from 'payload';
@@ -24,19 +27,20 @@ import { withShowcaseSink } from './with-showcase-sink';
  * a transport failure is always logged and reported rather than only ever
  * reaching whichever caller happens to be swallowing it.
  *
- * With `options.isShowcase`, every message is redirected to
- * `env.SHOWCASE_MAIL_SINK` while that resolves true, see
- * {@link withShowcaseSink}.
+ * With `options.isShowcase`, every message is redirected to the showcase sink
+ * while that resolves true, see {@link withShowcaseSink}.
  *
  * @param env - The environment variables.
  * @param options - `isShowcase` decides, per send, whether to use the sink;
- *   `onResult` is told how each send went (see {@link withDeliveryReporting}).
+ *   `showcaseSink` names it, the default mailbox when left out; `onResult` is
+ *   told how each send went (see {@link withDeliveryReporting}).
  * @returns The email adapter or undefined.
  */
 export const getEmailAdapter = (
   env: Env,
   options?: {
     isShowcase?: (payload: Payload) => Promise<boolean>;
+    showcaseSink?: (payload: Payload) => Promise<string>;
     onResult?: SendResultHandler;
   }
 ) => {
@@ -99,7 +103,8 @@ export const getEmailAdapter = (
   return withDeliveryReporting(
     options?.isShowcase
       ? withShowcaseSink(adapter, {
-          sink: env.SHOWCASE_MAIL_SINK,
+          sink:
+            options.showcaseSink ?? (async () => SHOWCASE_MAIL_SINK_DEFAULT),
           isShowcase: options.isShowcase
         })
       : adapter,

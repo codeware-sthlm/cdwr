@@ -1,6 +1,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { getShowcaseMailSink } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { applyPlatformFaq, seed } from '@codeware/app-cms/feature/seed';
 import {
@@ -116,12 +117,14 @@ const dirname = path.dirname(filename);
 const env = getEnv();
 
 // A showcase tenant app mails only the sink. The host is never a showcase, and
-// the tenant lookup is cached briefly, so a flag set after boot is still seen
+// the tenant lookup and the sink are cached briefly, so a flag set or a sink
+// changed after boot is still seen
 const tenantApiKey = env.APP_MODE.type === 'tenant' ? env.APP_MODE.apiKey : '';
 const emailAdapter = getEmailAdapter(env, {
   ...(tenantApiKey && {
     isShowcase: async (payload) =>
-      Boolean((await findTenantByApiKey(payload, tenantApiKey))?.showcase)
+      Boolean((await findTenantByApiKey(payload, tenantApiKey))?.showcase),
+    showcaseSink: getShowcaseMailSink
   }),
   // Each send is counted on the app's mail-status row, which the desk reads
   onResult: recordMailSend

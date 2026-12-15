@@ -1,3 +1,4 @@
+import { SHOWCASE_MAIL_SINK_DEFAULT } from '@codeware/shared/util/pure';
 import type { EmailAdapter, Payload, SendEmailOptions } from 'payload';
 
 import { listRecipients } from './list-recipients';
@@ -6,8 +7,12 @@ const SUBJECT_PREFIX = '[showcase]';
 const ORIGINAL_TO_HEADER = 'X-Showcase-Original-To';
 
 type ShowcaseSinkOptions = {
-  /** The one mailbox a showcase's mail goes to */
-  sink: string;
+  /**
+   * The one mailbox a showcase's mail goes to, asked only for a showcase send:
+   * it can change after the app booted, so the caller caches it briefly if at
+   * all
+   */
+  sink: (payload: Payload) => Promise<string>;
   /**
    * Whether the app is a showcase, asked on every send: the flag can be set
    * after the app booted, so the caller caches it briefly if at all
@@ -85,6 +90,20 @@ export const withShowcaseSink = (
       }
     };
 
+    // The getter is not meant to throw; if it does, the default sink still
+    // keeps the mail away from its real recipients
+    const resolveSink = async (): Promise<string> => {
+      try {
+        return await sink(args.payload);
+      } catch (err) {
+        args.payload.logger.error({
+          err,
+          msg: `[email] could not read the showcase sink; using ${SHOWCASE_MAIL_SINK_DEFAULT}`
+        });
+        return SHOWCASE_MAIL_SINK_DEFAULT;
+      }
+    };
+
     return {
       ...inner,
       sendEmail: async (message) => {
@@ -99,7 +118,7 @@ export const withShowcaseSink = (
 
         return inner.sendEmail({
           ...message,
-          to: sink,
+          to: await resolveSink(),
           cc: undefined,
           bcc: undefined,
           // An explicit SMTP envelope would still reach the real addresses

@@ -130,11 +130,7 @@ describe('getEmailAdapter — SMTP transport', () => {
 describe('getEmailAdapter — showcase sink', () => {
   const sendEmail = vi.fn().mockResolvedValue({});
   const payload = { logger: { error: vi.fn() } } as never;
-  const withSink = (sink: string) =>
-    ({
-      ...env({ host: 'localhost', port: 1025 }),
-      SHOWCASE_MAIL_SINK: sink
-    }) as unknown as Parameters<typeof getEmailAdapter>[0];
+  const catcher = env({ host: 'localhost', port: 1025 });
 
   beforeEach(() => {
     createTransport.mockClear();
@@ -144,8 +140,9 @@ describe('getEmailAdapter — showcase sink', () => {
   });
 
   it('sends to the sink while it is a showcase', async () => {
-    const factory = await getEmailAdapter(withSink('sink@cdwr.io'), {
-      isShowcase: async () => true
+    const factory = await getEmailAdapter(catcher, {
+      isShowcase: async () => true,
+      showcaseSink: async () => 'sink@cdwr.io'
     });
 
     await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
@@ -153,9 +150,35 @@ describe('getEmailAdapter — showcase sink', () => {
     expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: 'sink@cdwr.io' });
   });
 
+  it('sends to the default sink when none is given', async () => {
+    const factory = await getEmailAdapter(catcher, {
+      isShowcase: async () => true
+    });
+
+    await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
+
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({
+      to: 'showcase@cdwr.io'
+    });
+  });
+
+  it('sends to the default sink when the sink rejects', async () => {
+    const factory = await getEmailAdapter(catcher, {
+      isShowcase: async () => true,
+      showcaseSink: () => Promise.reject(new Error('db down'))
+    });
+
+    await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
+
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({
+      to: 'showcase@cdwr.io'
+    });
+  });
+
   it('leaves the message alone when it is not a showcase', async () => {
-    const factory = await getEmailAdapter(withSink('sink@cdwr.io'), {
-      isShowcase: async () => false
+    const factory = await getEmailAdapter(catcher, {
+      isShowcase: async () => false,
+      showcaseSink: async () => 'sink@cdwr.io'
     });
 
     await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
@@ -164,7 +187,7 @@ describe('getEmailAdapter — showcase sink', () => {
   });
 
   it('leaves the message alone without the option', async () => {
-    const factory = await getEmailAdapter(withSink('sink@cdwr.io'));
+    const factory = await getEmailAdapter(catcher);
 
     await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
 
