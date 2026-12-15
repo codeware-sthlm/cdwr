@@ -22,6 +22,9 @@ const emailPattern = /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+$/;
 const domainPattern =
   /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
+/** Whether a lowercased string is a domain name the Tenants field accepts */
+export const isDomain = (domain: string): boolean => domainPattern.test(domain);
+
 /**
  * The sender to write, from the command's flags, or the reason it is refused.
  *
@@ -59,7 +62,7 @@ export function senderFromInput(input: {
   const addressDomain = address.slice(address.lastIndexOf('@') + 1);
   const domain = input.domain?.trim().toLowerCase() || addressDomain;
 
-  if (!domainPattern.test(domain)) {
+  if (!isDomain(domain)) {
     return `'${domain}' is not a domain name`;
   }
   if (addressDomain !== domain) {
@@ -97,8 +100,11 @@ export function parseMailReport(stdout: string): MailSenderReport {
  * Brevo has no say in the write: the cms only names the sender. Until the
  * domain is authenticated and the sender added in Brevo, the relay refuses
  * the workspace's mail, so these come before anyone submits a form.
+ *
+ * With `dns` false the DNS lines are left out: a mailbox's record set holds
+ * Brevo's too, so DMARC is printed once.
  */
-export function brevoSteps(sender: MailSender): string[] {
+export function brevoSteps(sender: MailSender, dns = true): string[] {
   if (sender.kind !== 'own' || !sender.domain) {
     return [];
   }
@@ -107,10 +113,14 @@ export function brevoSteps(sender: MailSender): string[] {
 
   return [
     `In Brevo, Senders, Domains & Dedicated IPs → Domains: add ${domain} and authenticate it`,
-    `Add the DNS records Brevo shows for ${domain} at its DNS host:`,
-    `  TXT  ${domain}  brevo-code:<the code Brevo shows>`,
-    `  TXT  brevo._domainkey.${domain}  <the DKIM key Brevo shows>`,
-    `  TXT  _dmarc.${domain}  v=DMARC1; p=none; rua=mailto:<a mailbox you read>`,
+    ...(dns
+      ? [
+          `Add the DNS records Brevo shows for ${domain} at its DNS host:`,
+          `  TXT  ${domain}  brevo-code:<the code Brevo shows>`,
+          `  TXT  brevo._domainkey.${domain}  <the DKIM key Brevo shows>`,
+          `  TXT  _dmarc.${domain}  v=DMARC1; p=none; rua=mailto:<a mailbox you read>`
+        ]
+      : [`Add the DNS records for ${domain} below, Brevo's included`]),
     `In Brevo, Senders: add ${address} and verify it`,
     'No redeploy is needed: the cms reads the sender on every mail'
   ];

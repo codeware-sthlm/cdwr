@@ -4,6 +4,7 @@ import { memoryPrefs } from '../../cli/prefs';
 import { fakeUi } from '../../testing/fake-ui';
 
 import command from './mail';
+import { mailboxDns } from './mail-dns.logic';
 import type { MailSender, MailSenderReport } from './mail.logic';
 
 const database = vi.hoisted(() => ({
@@ -114,6 +115,79 @@ describe('tenant mail plan', () => {
 
     expect(plan.nothing).toContain('already sends from');
   });
+
+  it('prints one record set for an own sender and a mailbox', async () => {
+    reportsOutcome('dry-run', own);
+
+    const plan = await command.plan(ctx, inputs({ mailbox: 'google' }));
+    const notes = plan.notes?.join('\n') ?? '';
+
+    expect(notes).toContain(
+      'v=spf1 include:_spf.google.com include:spf.brevo.com ~all'
+    );
+    expect(notes.match(/v=DMARC1/g)).toHaveLength(1);
+    expect(plan.json).toMatchObject({
+      mailbox: 'google',
+      domain: 'moon.example',
+      records: expect.arrayContaining([
+        expect.objectContaining({ type: 'MX', value: 'smtp.google.com' })
+      ])
+    });
+  });
+
+  it('still prints the records when the sender is unchanged', async () => {
+    reportsOutcome('unchanged', own);
+
+    const plan = await command.plan(ctx, inputs({ mailbox: 'fastmail' }));
+
+    expect(plan.nothing).toBeUndefined();
+    expect(plan.steps[0]).toContain('(unchanged)');
+    expect(plan.notes?.join('\n')).toContain('fm1._domainkey.moon.example');
+    expect(plan.data).toMatchObject({ unchanged: true });
+  });
+
+  it('prints a mailbox on the domain given with the default sender', async () => {
+    reportsOutcome('dry-run', { kind: 'default' });
+
+    const plan = await command.plan(
+      ctx,
+      inputs({
+        sender: 'default',
+        address: undefined,
+        name: undefined,
+        mailbox: 'zoho',
+        domain: 'Sun.Example'
+      })
+    );
+
+    expect(plan.json).toMatchObject({ domain: 'sun.example' });
+    expect(plan.notes?.join('\n')).toContain('v=spf1 include:zohomail.eu ~all');
+  });
+
+  it.each([
+    [undefined, 'needs the domain'],
+    ['not a domain', 'is not a domain name']
+  ])(
+    'refuses a mailbox with the default sender and domain %s',
+    async (domain, message) => {
+      const error = await command
+        .plan(
+          ctx,
+          inputs({
+            sender: 'default',
+            address: undefined,
+            name: undefined,
+            mailbox: 'google',
+            domain
+          })
+        )
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(CliError);
+      expect((error as Error).message).toContain(message);
+      expect(database.runCmsScript).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('tenant mail apply', () => {
@@ -154,5 +228,19 @@ describe('tenant mail apply', () => {
       MAIL_SENDER_ADDRESS: ''
     });
     expect(result.next).toEqual([]);
+  });
+
+  it('skips the write of an unchanged sender and returns the records', async () => {
+    const dns = mailboxDns('moon.example', 'improvmx', true);
+
+    const result = await command.apply(
+      ctx,
+      { ...data, sender: own, dns, unchanged: true },
+      inputs({ mailbox: 'improvmx' })
+    );
+
+    expect(database.runCmsScript).not.toHaveBeenCalled();
+    expect(result.next?.join('\n')).toContain('mx1.improvmx.com');
+    expect(result.next?.join('\n').match(/v=DMARC1/g)).toHaveLength(1);
   });
 });

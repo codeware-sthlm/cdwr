@@ -144,6 +144,22 @@ describe('brevoSteps', () => {
     expect(brevoSteps({ kind: 'default' })).toEqual([]);
   });
 
+  it('leaves the DNS lines to a mailbox record set', () => {
+    const steps = brevoSteps(
+      {
+        kind: 'own',
+        name: 'Example',
+        address: 'noreply@example.com',
+        domain: 'example.com'
+      },
+      false
+    ).join('\n');
+
+    expect(steps).not.toContain('_domainkey');
+    expect(steps).not.toContain('DMARC');
+    expect(steps).toContain('add noreply@example.com and verify it');
+  });
+
   it('lists the Brevo and DNS steps for an own sender', () => {
     const steps = brevoSteps({
       kind: 'own',

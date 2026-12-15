@@ -14,11 +14,18 @@ import {
 import type { Environment } from '../../services/infisical';
 
 import {
+  MAILBOX_PROVIDERS,
+  type MailboxDns,
+  dnsLines,
+  mailboxDns
+} from './mail-dns.logic';
+import {
   type MailSender,
   type MailSenderReport,
   SENDER_KINDS,
   brevoSteps,
   describeSender,
+  isDomain,
   parseMailReport,
   senderFromInput
 } from './mail.logic';
@@ -54,11 +61,50 @@ async function mailSenderInPayload(
 const isOwn = (resolved: Record<string, unknown>) =>
   resolved['sender'] === 'own';
 
+/** A domain is needed for an own sender, or for a mailbox's records */
+const needsDomain = (resolved: Record<string, unknown>) =>
+  isOwn(resolved) ||
+  (resolved['mailbox'] !== undefined && resolved['mailbox'] !== 'none');
+
+/**
+ * The record set to print, or the reason it can't be. One zone gets one set,
+ * so an own sender's domain is the mailbox's too.
+ */
+function mailboxDnsFor(
+  wanted: MailSender,
+  mailbox: (typeof MAILBOX_PROVIDERS)[number] | undefined,
+  domain: string | undefined
+): MailboxDns | undefined {
+  if (!mailbox) {
+    return undefined;
+  }
+  if (wanted.kind === 'own' && wanted.domain) {
+    return mailboxDns(wanted.domain, mailbox, true);
+  }
+  if (mailbox === 'none') {
+    return undefined;
+  }
+
+  const zone = domain?.trim().toLowerCase();
+  if (!zone) {
+    throw new CliError(`A mailbox needs the domain it receives on (--domain)`);
+  }
+  if (!isDomain(zone)) {
+    throw new CliError(`'${zone}' is not a domain name`);
+  }
+
+  return mailboxDns(zone, mailbox, false);
+}
+
 interface PlanData {
   environment: Environment;
   databaseUrl: string;
   tenant: string;
   sender: MailSender;
+  /** Printed only: nothing writes a DNS record */
+  dns?: MailboxDns;
+  /** The sender is already the one wanted; only the records are printed */
+  unchanged?: boolean;
 }
 
 /**
@@ -78,6 +124,9 @@ export default defineCommand<
     sender: ReturnType<typeof input.enum<typeof SENDER_KINDS>>;
     address: ReturnType<typeof input.optional<string>>;
     name: ReturnType<typeof input.optional<string>>;
+    mailbox: ReturnType<
+      typeof input.optional<(typeof MAILBOX_PROVIDERS)[number]>
+    >;
     domain: ReturnType<typeof input.optional<string>>;
   },
   PlanData
@@ -124,12 +173,22 @@ export default defineCommand<
       isOwn,
       'only an own sender has a name'
     ),
+    mailbox: input.optional(
+      input.enum(MAILBOX_PROVIDERS, {
+        prompt: 'Which mailbox provider?',
+        short: 'm',
+        description:
+          "The provider the domain's mailboxes are at; prints the domain's DNS records, writes nothing",
+        flagOnly: true
+      }),
+      () => true
+    ),
     domain: input.optional(
       input.string({
-        prompt: 'Sender domain? Empty takes the address domain',
+        prompt: 'Which domain? An own sender defaults to its address domain',
         short: 'D',
         description:
-          "The domain Brevo authenticates; defaults to the address's",
+          "The domain Brevo authenticates, or the mailbox receives on; defaults to the address's",
         default: (resolved) =>
           typeof resolved['address'] === 'string'
             ? resolved['address'].slice(
@@ -137,19 +196,21 @@ export default defineCommand<
               )
             : undefined
       }),
-      isOwn,
-      'only an own sender has a domain'
+      needsDomain,
+      'only an own sender or a mailbox has a domain'
     )
   },
 
   async plan(
     ctx,
-    { environment, previewApp, tenant, sender, address, name, domain }
+    { environment, previewApp, tenant, sender, address, name, mailbox, domain }
   ) {
     const wanted = senderFromInput({ sender, address, name, domain });
     if (typeof wanted === 'string') {
       throw new CliError(wanted);
     }
+    const dns = mailboxDnsFor(wanted, mailbox, domain);
+    const records = dns ? dnsLines(dns) : [];
 
     const databaseUrl = await resolveDatabaseUrl(environment, previewApp);
 
@@ -162,9 +223,13 @@ export default defineCommand<
       (r) => `Now: ${describeSender(r.current)}`
     );
 
+    const unchanged = report.outcome === 'unchanged';
+
     return {
       steps: [
-        `Set the mail sender of '${report.tenant.slug}' to ${describeSender(wanted)}`
+        unchanged
+          ? `Keep the mail sender of '${report.tenant.slug}', ${describeSender(wanted)} (unchanged)`
+          : `Set the mail sender of '${report.tenant.slug}' to ${describeSender(wanted)}`
       ],
       // The write takes effect on the next mail, and the relay refuses an
       // unauthenticated domain, so Brevo comes first
@@ -173,20 +238,43 @@ export default defineCommand<
         ...(wanted.kind === 'own'
           ? [
               'Do this in Brevo before applying, or the relay refuses the workspace mail:',
-              ...brevoSteps(wanted).map((step) => `  ${step}`)
+              ...brevoSteps(wanted, !dns).map((step) => `  ${step}`)
             ]
-          : [])
+          : []),
+        ...records
       ],
       target: { environment, name: tenant },
+      // A mailbox's records are printed even when the sender stays: `nothing`
+      // would drop the notes
       nothing:
-        report.outcome === 'unchanged'
+        unchanged && !records.length
           ? `'${tenant}' already sends from ${describeSender(wanted)}`
           : undefined,
-      data: { environment, databaseUrl, tenant, sender: wanted }
+      json: {
+        sender: wanted,
+        mailbox: mailbox ?? null,
+        domain: dns?.domain ?? wanted.domain ?? null,
+        records: dns?.records ?? [],
+        notes: dns?.notes ?? []
+      },
+      data: { environment, databaseUrl, tenant, sender: wanted, dns, unchanged }
     };
   },
 
-  async apply(ctx, { environment, databaseUrl, tenant, sender }) {
+  async apply(
+    ctx,
+    { environment, databaseUrl, tenant, sender, dns, unchanged }
+  ) {
+    const records = dns ? dnsLines(dns) : [];
+
+    if (unchanged) {
+      return {
+        summary: `'${tenant}' already sends from ${describeSender(sender)}`,
+        next: [...brevoSteps(sender, !dns), ...records],
+        json: { tenant, wanted: sender, outcome: 'unchanged', dns }
+      };
+    }
+
     const report = await ctx.ui.task(
       `Setting the mail sender of '${tenant}'`,
       () =>
@@ -198,8 +286,8 @@ export default defineCommand<
 
     return {
       summary: `'${report.tenant.slug}' sends from ${describeSender(report.wanted)}`,
-      next: brevoSteps(report.wanted),
-      json: report
+      next: [...brevoSteps(report.wanted, !dns), ...records],
+      json: dns ? { ...report, dns } : report
     };
   }
 });
