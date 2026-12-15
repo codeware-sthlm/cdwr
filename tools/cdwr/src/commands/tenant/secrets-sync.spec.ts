@@ -1,0 +1,236 @@
+import { createHash } from 'node:crypto';
+
+import { EXIT } from '../../cli/errors';
+import { memoryPrefs } from '../../cli/prefs';
+import { runCommand } from '../../cli/run';
+import { fakeUi } from '../../testing/fake-ui';
+
+const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+
+const deploy = vi.fn().mockResolvedValue(undefined);
+const show = vi.fn().mockResolvedValue({ env: { E: '1' } });
+
+vi.mock('../../cli/preflight', () => ({ preflight: vi.fn() }));
+
+vi.mock('../../services/fly', () => ({
+  fly: vi.fn(() => ({
+    config: { show },
+    secrets: { deploy }
+  })),
+  flyAppName: vi.fn(
+    (_root: string, app: string, tenant: string) => `cdwr-${app}-${tenant}`
+  ),
+  listPreviewCmsApps: vi.fn().mockResolvedValue(['cdwr-cms-pr-12']),
+  pullRequestOf: (name: string) => Number(/-pr-(\d+)/.exec(name)?.[1]),
+  secretDigests: vi.fn(),
+  stageSecrets: vi.fn().mockResolvedValue(undefined),
+  startMachines: vi.fn().mockResolvedValue(undefined)
+}));
+
+vi.mock('../../services/github', () => ({
+  currentPullRequest: vi.fn().mockResolvedValue(undefined)
+}));
+
+vi.mock('../../services/tenancy', () => ({
+  deployments: vi.fn(),
+  tenancyConfig: vi.fn(() => ({}))
+}));
+
+const acmeCms = {
+  tenant: 'acme',
+  secrets: { A: 'new', B: 'same' },
+  env: { E: '1' }
+};
+
+async function arrange(
+  map: Record<string, Array<Record<string, unknown>>> = {
+    cms: [{}, acmeCms],
+    headless: []
+  },
+  digests: Record<string, string> = {
+    A: sha('old'),
+    B: sha('same'),
+    OLD: sha('x'),
+    DATABASE_URL: sha('db')
+  }
+) {
+  const { deployments } = await import('../../services/tenancy');
+  const { secretDigests, stageSecrets, startMachines } =
+    await import('../../services/fly');
+  vi.mocked(deployments).mockResolvedValue({
+    deployments: map,
+    skipped: []
+  } as unknown as Awaited<ReturnType<typeof deployments>>);
+  vi.mocked(secretDigests).mockResolvedValue(digests);
+  vi.mocked(stageSecrets).mockClear();
+  vi.mocked(startMachines).mockClear();
+  deploy.mockClear();
+  return {
+    stageSecrets: vi.mocked(stageSecrets),
+    startMachines: vi.mocked(startMachines)
+  };
+}
+
+async function run(argv: string[]) {
+  const command = (await import('./secrets-sync')).default;
+  const stdout: string[] = [];
+  const exit = await runCommand({
+    name: 'tenant secrets-sync',
+    command,
+    argv,
+    root: '/repo',
+    env: {},
+    prefs: memoryPrefs(),
+    interactive: false,
+    ui: fakeUi([], false),
+    history: () => undefined,
+    stdout: (t) => stdout.push(t)
+  });
+  return { exit, stdout, out: JSON.parse(stdout[0] ?? 'null') };
+}
+
+describe('tenant secrets-sync', () => {
+  it('lists names and kinds in a dry run, never a value', async () => {
+    const { stageSecrets } = await arrange();
+
+    const { exit, stdout, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--dry-run',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(out.plan.json.apps).toEqual([
+      {
+        tenant: 'acme',
+        app: 'cms',
+        flyApp: 'cdwr-cms-acme',
+        entries: [
+          { name: 'A', kind: 'changed' },
+          { name: 'OLD', kind: 'prune-skipped' }
+        ]
+      }
+    ]);
+    const text = stdout.join('');
+    expect(text).not.toContain('DATABASE_URL');
+    expect(text).not.toContain('"new"');
+    expect(text).not.toContain('same');
+    expect(stageSecrets).not.toHaveBeenCalled();
+  });
+
+  it('stages and applies changed secrets and pruned names', async () => {
+    const { stageSecrets, startMachines } = await arrange();
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--prune',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(stageSecrets).toHaveBeenCalledWith('cdwr-cms-acme', { A: 'new' }, [
+      'OLD'
+    ]);
+    expect(startMachines).toHaveBeenCalledWith('cdwr-cms-acme');
+    expect(startMachines.mock.invocationCallOrder[0]).toBeLessThan(
+      stageSecrets.mock.invocationCallOrder[0] as number
+    );
+    expect(deploy).toHaveBeenCalledWith('cdwr-cms-acme');
+    expect(out.result).toEqual({ synced: ['cdwr-cms-acme'] });
+  });
+
+  it('keeps pruned names out of the write without --prune', async () => {
+    const { stageSecrets } = await arrange();
+
+    await run(['--env', 'production', '--tenant', 'acme', '--yes', '--json']);
+
+    expect(stageSecrets).toHaveBeenCalledWith(
+      'cdwr-cms-acme',
+      { A: 'new' },
+      []
+    );
+  });
+
+  it('needs a pull request on preview', async () => {
+    await arrange();
+
+    const { exit, out } = await run([
+      '--env',
+      'preview',
+      '--tenant',
+      'acme',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.usage);
+    expect(out.error.message).toBe('Preview needs a pull request');
+  });
+
+  it('syncs a preview with its pull request', async () => {
+    const { stageSecrets } = await arrange();
+
+    const { exit } = await run([
+      '--env',
+      'preview',
+      '--pull-request',
+      '12',
+      '--tenant',
+      'acme',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(stageSecrets).toHaveBeenCalledTimes(1);
+  });
+
+  it('plans every tenant with --all', async () => {
+    await arrange({
+      cms: [{}, acmeCms, { ...acmeCms, tenant: 'beta' }],
+      headless: []
+    });
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--all',
+      '--dry-run',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(out.plan.json.apps.map((a: { flyApp: string }) => a.flyApp)).toEqual(
+      ['cdwr-cms-acme', 'cdwr-cms-beta']
+    );
+    expect(out.plan.target.name).toBe('acme,beta');
+  });
+
+  it('does nothing when the folder is already in sync', async () => {
+    const { stageSecrets } = await arrange(undefined, {
+      A: sha('new'),
+      B: sha('same')
+    });
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(out.nothing).toBe('Every app already holds its folder');
+    expect(stageSecrets).not.toHaveBeenCalled();
+    expect(deploy).not.toHaveBeenCalled();
+  });
+});
