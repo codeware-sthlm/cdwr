@@ -29,6 +29,7 @@ const AGENT = '.claude/agents/b.md';
 const IMPLEMENT = 'tools/cdwr/agent-queue/implement.sh';
 const RUN = 'tools/cdwr/agent-queue/run.sh';
 const TRIAGE = 'tools/cdwr/agent-queue/triage.sh';
+const APPLY = 'tools/cdwr/agent-queue/apply.sh';
 const LINEAR = 'tools/cdwr/agent-queue/linear-tools.txt';
 const LIB = 'tools/cdwr/agent-queue/lib.sh';
 const CI = '.github/workflows/ci.yml';
@@ -117,6 +118,7 @@ triage_run() {
   ) > "$result" 2> "$log" || rc=$?
 }
 `,
+  [APPLY]: '#!/bin/zsh\napply_run() { :; }\n',
   '.claude/commands/run.md':
     '---\nallowed-tools: Bash(tools/cdwr/agent-queue/gh-review.sh *), Bash($REPO/tools/pref.sh), Bash(tools/glob-*), Bash(tools/missing.sh), Bash(git status)\n---\nbody\n',
   'tools/cdwr/agent-queue/gh-review.sh': 'echo review\n',
@@ -666,6 +668,15 @@ describe('capabilities.sh', () => {
           )
         },
         widened: ['triage.sh $TRIAGE_BUDGET_USD: --tools +Bash']
+      },
+      {
+        name: 'an invocation added in apply.sh, which run.sh sources, widens',
+        changes: {
+          [APPLY]:
+            BASE[APPLY] +
+            '"${claude_launch[@]}" -p "x" \\\n  --max-budget-usd "$APPLY_BUDGET_USD" \\\n  --allowedTools Skill \\\n  > "$result"\n'
+        },
+        widened: ['apply.sh $APPLY_BUDGET_USD: new invocation']
       }
     ]);
   });

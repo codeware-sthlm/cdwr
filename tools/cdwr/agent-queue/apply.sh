@@ -1,0 +1,356 @@
+#!/bin/zsh
+# Sourced by run.sh, after lib.sh, waits.sh, deploy-watch.sh and triage.sh: the apply list (the items
+# of a merged ticket's PR-ready comment, applied in order with the desk's write credentials: the
+# closed argument patterns, the dry runs, the waits and the ticking). It uses run.sh's helpers (note,
+# linear, watch, $HOME_DIR, $REPO, COMMENT_READ and COMMENT_UPDATE…), so it never runs on its own.
+
+# The apply list (README, "Apply list"): the items of the agent's PR-ready comment that step stored
+# in watch.json at the merge, applied here in order with the desk's write credentials. Each item's
+# arguments must match a closed pattern again here (apply_argv), whatever the session checked: the
+# list is the only thing that crosses from a session to these credentials. Each goes through its
+# command's dry run (apply_verdict), then the real call, and is ticked in the comment with its
+# outcome. The first refusal stops the list. An item waits while the checkout lacks the merge, and
+# an after-deploy one until the production deploy of the merge commit finished, at most
+# APPLY_WAIT_SECS after the merge was seen.
+APPLY_WAIT_SECS=10800
+
+apply_app() { [[ "$1" == cdwr-cms || "$1" == cdwr-(cms|headless)-[a-z0-9][a-z0-9-]# ]]; }
+
+# apply_secret_argv <kind> <args>...: the cdwr arguments of a secret-copy, secret-rewrite or
+# secret-set item, one per line; returns 1 when an argument breaks the closed patterns. Only the
+# set value can be printed: copy and rewrite never carry one.
+apply_secret_argv() {
+  setopt local_options no_err_exit extended_glob
+  local kind=$1 env folder key part v rest p seen=""
+  shift
+  local -a out parts
+  local seg='[a-z0-9][a-z0-9-]#'
+  (( $# >= 4 )) || return 1
+  env=$1 folder=$2
+  [[ "$env" == (production|preview) ]] || return 1
+  [[ "$folder" == /apps/${~seg} || "$folder" == /tenants/${~seg}/apps/${~seg} ]] || return 1
+  shift 2
+  out=(--env "$env" --folder "$folder")
+  case "$kind" in
+    secret-copy)
+      (( $# == 2 )) || return 1
+      for key in "$@"; do apply_secret_key "$key" || return 1; done
+      print -rl -- infisical copy-secret "${out[@]}" --from "$1" --to "$2" ;;
+    secret-rewrite)
+      (( $# >= 2 && $# <= 4 )) || return 1
+      key=$1; shift
+      apply_secret_key "$key" || return 1
+      parts=()
+      for part in "$@"; do
+        case "$part" in
+          host=[a-z0-9.-]##) [[ "$seen" != *h* ]] && seen+=h && parts+=(--host "${part#host=}") || return 1 ;;
+          port=[1-9][0-9](#c0,4)) p=${part#port=}; (( p <= 65535 )) && [[ "$seen" != *p* ]] && seen+=p && parts+=(--port "$p") || return 1 ;;
+          user=[a-z0-9._-]##) [[ "$seen" != *u* ]] && seen+=u && parts+=(--user "${part#user=}") || return 1 ;;
+          *) return 1 ;;
+        esac
+      done
+      print -rl -- infisical rewrite-url "${out[@]}" --key "$key" "${parts[@]}" ;;
+    secret-set)
+      (( $# == 2 )) || return 1
+      key=$1 v=$2
+      apply_secret_key "$key" || return 1
+      [[ "$key" == *_(SECRET|PASSWORD|TOKEN|KEY) ]] && return 1
+      if [[ "$v" == https://* ]]; then
+        rest=${v#https://}
+        [[ -n "$rest" && "${rest%%/*}" != *@* && "$v" != *[[:space:][:cntrl:]?#]* ]] || return 1
+      else
+        [[ "$key" == *_URL ]] && return 1
+        [[ "$v" == ([0-9]##|true|false) ]] || return 1
+      fi
+      print -rl -- infisical set-config "${out[@]}" --key "$key" --value "$v" ;;
+  esac
+}
+
+# apply_secret_key <key>: an environment variable name the apply list may touch
+apply_secret_key() { [[ "$1" == [A-Z][A-Z0-9_]# && "$1" != (DEPLOY_ENABLED|SITE_GATE_PASSWORD) ]]; }
+
+# apply_argv <item json>: the cdwr arguments, one per line, and nothing for the kinds that run no
+# command. Returns 1 when the kind or an argument breaks the vocabulary.
+apply_argv() {
+  setopt local_options no_err_exit extended_glob
+  local kind n a1 a2
+  kind="$(jq -r '.kind // ""' <<<"$1" 2>/dev/null)"
+  n="$(jq -r '.args | length' <<<"$1" 2>/dev/null)"
+  a1="$(jq -r '.args[0] // ""' <<<"$1" 2>/dev/null)"
+  a2="$(jq -r '.args[1] // ""' <<<"$1" 2>/dev/null)"
+  case "$kind" in
+    restart) [[ "$n" == 1 ]] && apply_app "$a1" && print -rl -- fly restart "$a1" ;;
+    scale) [[ "$n" == 2 && "$a2" == [1-4] ]] && apply_app "$a1" && print -rl -- fly scale "$a1" "$a2" ;;
+    deploy-workflow)
+      [[ "$n" == 2 && "$a2" == production && "$a1" == [a-z0-9][a-z0-9-]# ]] &&
+        jq -e --arg p "$a1" '.release.groups.apps.projects | index($p) != null' "$REPO/nx.json" >/dev/null 2>&1 &&
+        print -rl -- fly deploy "$a1" --env production ;;
+    supabase-migration)
+      [[ "$n" == 1 && "$a1" == tools/cdwr/agent-queue/supabase/migrations/[0-9](#c14)_[a-z0-9_]##.sql ]] &&
+        print -rl -- agent supabase-migrate "$a1" ;;
+    supabase-function)
+      [[ "$n" == 1 && "$a1" == [a-z0-9][a-z0-9-]# && -d "$REPO/tools/cdwr/agent-queue/supabase/functions/$a1" ]] ;;
+    agent-deploy|nuc-install) [[ "$n" == 0 ]] ;;
+    secret-copy|secret-rewrite|secret-set)
+      local -a sargs
+      sargs=("${(@f)$(jq -r '.args[]' <<<"$1" 2>/dev/null)}")
+      [[ "$n" == "${#sargs}" ]] && apply_secret_argv "$kind" "${sargs[@]}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# apply_cdwr <kind> <cdwr args>...: the call with the one credential its kind uses. Restart and
+# scale go through desk_cdwr, as the desk's restart does; the others name every desk credential
+# empty, so dotenv fills none in from tools/cdwr/.env.
+apply_cdwr() {
+  local kind=$1; shift
+  case "$kind" in
+    restart|scale) desk_cdwr "$@" ;;
+    deploy-workflow)
+      ( gh_identity || exit 1
+        cd "$REPO" && FLY_API_TOKEN="" FLY_ACCESS_TOKEN="" INFISICAL_SERVICE_TOKEN="" \
+          node tools/cdwr/bin/cdwr.mjs "$@" --yes --json 2>/dev/null </dev/null ) ;;
+    supabase-migration)
+      ( cd "$REPO" && AGENT_SUPABASE_DB_URL="$DESK_SUPABASE_DB_URL" FLY_API_TOKEN="" FLY_ACCESS_TOKEN="" \
+          INFISICAL_SERVICE_TOKEN="" node tools/cdwr/bin/cdwr.mjs "$@" --yes --json 2>/dev/null </dev/null ) ;;
+    # The NUC's Infisical identity only: the commands write derived or non-secret values
+    secret-copy|secret-rewrite|secret-set)
+      ( cd "$REPO" && INFISICAL_CLIENT_ID="$DESK_INFISICAL_CLIENT_ID" INFISICAL_CLIENT_SECRET="$DESK_INFISICAL_CLIENT_SECRET" \
+          INFISICAL_PROJECT_ID="$DESK_INFISICAL_PROJECT_ID" INFISICAL_SERVICE_TOKEN="" \
+          FLY_API_TOKEN="" FLY_ACCESS_TOKEN="" AGENT_SUPABASE_DB_URL="" \
+          node tools/cdwr/bin/cdwr.mjs "$@" --yes --json 2>/dev/null </dev/null ) ;;
+    *) return 1 ;;
+  esac
+}
+
+# apply_deploy_state <sha>: `ok`, `wait` or `failed` for the fly-deployment.yml run of the merge
+# commit, read as the app. A run that skipped the app is ok. Run it in a command substitution.
+apply_deploy_state() {
+  setopt local_options no_err_exit
+  local runs
+  gh_identity || { print -r -- wait; return 0; }
+  runs="$(gh api "repos/codeware-sthlm/cdwr/actions/workflows/fly-deployment.yml/runs?head_sha=$1&per_page=5" \
+    --jq '[.workflow_runs[] | {status, conclusion}] | first // {}' 2>/dev/null)" || { print -r -- wait; return 0; }
+  # A run cancelled by a newer push waits: the newer deploy carries the merge, within the time limit
+  jq -r 'if .status != "completed" or .conclusion == "cancelled" then "wait"
+    elif (.conclusion | IN("success", "skipped")) then "ok" else "failed" end' <<<"$runs" 2>/dev/null || print -r -- wait
+}
+
+# apply_self_deploy <sha>: the agent-deploy item from the self-deploy's deploy.json: `ok <tag>`
+# once a healthy deploy runs the merge commit or a newer one, `refused <why>`, or `wait`
+apply_self_deploy() {
+  setopt local_options no_err_exit
+  local phase tag
+  [[ -r "$HOME_DIR/deploy.json" ]] || { print -r -- "refused no self-deploy on this host"; return 0; }
+  phase="$(jq -r '.phase // ""' "$HOME_DIR/deploy.json" 2>/dev/null)"
+  tag="$(jq -r '.tag // ""' "$HOME_DIR/deploy.json" 2>/dev/null)"
+  [[ "$tag" == sha-[0-9a-f](#c7,40) ]] || { print -r -- wait; return 0; }
+  git -C "$REPO" merge-base --is-ancestor "$1" "${tag#sha-}" 2>/dev/null || { print -r -- wait; return 0; }
+  case "$phase" in
+    ok) print -r -- "ok $tag" ;;
+    roll*|stuck|fail*) print -r -- "refused self-deploy of $tag: $phase" ;;
+    *) print -r -- wait ;;
+  esac
+}
+
+# apply_nuc <sha>: the nuc-install item from nuc-apply.json, which the host's nuc-sync.sh records
+# through deploy-gate.sh: `ok <short sha>` once nuc-apply ran clean on a main that contains the merge
+# commit, `refused <why>`, or `wait`. Its `main` is the head the applied folder commit was read at.
+apply_nuc() {
+  setopt local_options no_err_exit
+  local file="$HOME_DIR/nuc-apply.json" phase sha main
+  [[ -r "$file" ]] || { print -r -- "refused no nuc-apply on this host"; return 0; }
+  phase="$(jq -r '.phase // ""' "$file" 2>/dev/null)"
+  sha="$(jq -r '.sha // ""' "$file" 2>/dev/null)"
+  main="$(jq -r '.main // ""' "$file" 2>/dev/null)"
+  [[ "$sha" == [0-9a-f](#c40) && "$main" == [0-9a-f](#c40) ]] || { print -r -- wait; return 0; }
+  git -C "$REPO" merge-base --is-ancestor "$1" "$main" 2>/dev/null || { print -r -- wait; return 0; }
+  case "$phase" in
+    ok) print -r -- "ok ${sha[1,7]}" ;;
+    failed) print -r -- "refused nuc-apply of ${sha[1,7]}: failed" ;;
+    *) print -r -- wait ;;
+  esac
+}
+
+# apply_item <entry json> <item json>: one item. Prints `wait`, `applied <outcome>` or
+# `refused <why>`. Run it in a command substitution.
+apply_item() {
+  setopt local_options no_err_exit extended_glob
+  local entry=$1 item=$2 kind sha seen now out ok verdict state v
+  local -a cmd
+  kind="$(jq -r '.kind' <<<"$item")"
+  sha="$(jq -r '.apply.sha // ""' <<<"$entry")"
+  [[ "$sha" == [0-9a-f](#c40) ]] || { print -r -- "refused no merge commit"; return 0; }
+  # The merged code runs the item: a scale or a migration may only exist from this merge on
+  git -C "$REPO" merge-base --is-ancestor "$sha" HEAD 2>/dev/null || { print -r -- wait; return 0; }
+  seen="$(jq -r '.apply.at // "" | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // 0' <<<"$entry")"
+  now="$(date +%s)"
+  if [[ "$(jq -r '.afterDeploy' <<<"$item")" == true ]]; then
+    state="$(apply_deploy_state "$sha")"
+    [[ "$state" == failed ]] && { print -r -- "refused production deploy failed"; return 0; }
+    if [[ "$state" != ok ]]; then
+      (( now - seen > APPLY_WAIT_SECS )) && { print -r -- "refused no production deploy within 3 hours"; return 0; }
+      print -r -- wait; return 0
+    fi
+  fi
+  case "$kind" in
+    supabase-function) print -r -- "refused not enabled"; return 0 ;;
+    agent-deploy)
+      out="$(apply_self_deploy "$sha")"
+      if [[ "$out" == ok\ * ]]; then print -r -- "applied deployed ${out#ok }"
+      elif [[ "$out" == wait ]] && (( now - seen > APPLY_WAIT_SECS )); then print -r -- "refused no self-deploy within 3 hours"
+      else print -r -- "$out"; fi
+      return 0 ;;
+    nuc-install)
+      out="$(apply_nuc "$sha")"
+      if [[ "$out" == ok\ * ]]; then print -r -- "applied installed ${out#ok }"
+      elif [[ "$out" == wait ]] && (( now - seen > APPLY_WAIT_SECS )); then print -r -- "refused no nuc-apply within 3 hours"
+      else print -r -- "$out"; fi
+      return 0 ;;
+    # Restart and scale read no Infisical, so the Fly token is all they need
+    restart|scale) [[ -n "${DESK_FLY_TOKEN:-}" ]] || { print -r -- "refused no DESK_FLY_TOKEN on $(telemetry_host)"; return 0; } ;;
+    supabase-migration)
+      [[ -n "${DESK_SUPABASE_DB_URL:-}" ]] || { print -r -- "refused no DESK_SUPABASE_DB_URL on $(telemetry_host)"; return 0; }
+      # The checkout moves on with main: the file must still read as it was merged
+      git -C "$REPO" diff --quiet "$sha" HEAD -- "$(jq -r '.args[0]' <<<"$item")" 2>/dev/null ||
+        { print -r -- "refused the file changed after the merge"; return 0; } ;;
+    deploy-workflow) ( gh_identity ) || { print -r -- "refused no GitHub app"; return 0; } ;;
+    secret-copy|secret-rewrite|secret-set)
+      for v in DESK_INFISICAL_CLIENT_ID DESK_INFISICAL_CLIENT_SECRET DESK_INFISICAL_PROJECT_ID; do
+        [[ -n "${(P)v:-}" ]] || { print -r -- "refused no $v on $(telemetry_host)"; return 0; }
+      done ;;
+  esac
+  cmd=("${(@f)$(apply_argv "$item")}")
+  [[ -n "${cmd[1]}" ]] || { print -r -- "refused bad args"; return 0; }
+  out="$(apply_cdwr "$kind" "${cmd[@]}" --dry-run)"
+  [[ -n "$out" ]] || { print -r -- "refused the dry run printed nothing"; return 0; }
+  verdict="$(watch -r --argjson item "$item" 'include "watch"; include "guard"; apply_verdict($item)' <<<"$out")" ||
+    verdict="watch.jq failed$(watch_err)"
+  [[ "$verdict" == already\ <-> ]] && { print -r -- "applied $verdict"; return 0; }
+  # The secret kinds' verdicts hold no value but a set one, which the PR states
+  [[ "$kind" == secret-* && "$verdict" == already\ * ]] && { print -r -- "applied ${verdict%%$'\n'*}"; return 0; }
+  [[ "$verdict" == ok ]] || { print -r -- "refused ${verdict%%$'\n'*}"; return 0; }
+  # Only .ok, the run url or outcome and the error message leave the call, on one line each
+  out="$(apply_cdwr "$kind" "${cmd[@]}" | jq -r '(.ok | tostring),
+    (if .ok == true then (.result | objects | [.runUrl, .outcome | strings] | join(", ")) // "" else (.error.message // "cdwr failed") end
+     | gsub("[\\r\\n]+"; " "))' 2>/dev/null)"
+  # $( ) drops an empty second line, so `true` may be the whole of it
+  ok="${out%%$'\n'*}"
+  [[ "$out" == *$'\n'* ]] && out="${out#*$'\n'}" || out=""
+  if [[ "$ok" == true ]]; then
+    print -r -- "applied $(date -u +%Y-%m-%dT%H:%MZ)${out:+, $out}"
+  else
+    out="${out//·/-}"
+    print -r -- "refused ${${out:-cdwr failed}[1,160]}"
+  fi
+}
+
+# apply_tick <comment id> <spec> <outcome> <ticked>: the item's line in the comment, rewritten by
+# apply_mark. True only when Linear took it.
+apply_tick() {
+  local vars resp
+  vars="$(linear "$COMMENT_READ" "$(jq -nc --arg id "$1" '{id: $id}')" |
+    watch -c --arg id "$1" --arg s "$2" --arg o "$3" --argjson t "$4" \
+      'include "watch"; include "guard"; .data.comment.body // error("no comment") | {id: $id, body: apply_mark($s; $o; $t)}')" || return 1
+  resp="$(linear "$COMMENT_UPDATE" "$vars")"
+  jq -e '.data.commentUpdate.success == true' >/dev/null 2>&1 <<<"$resp"
+}
+
+# apply_list <id> <entry json>: works the ticket's list as far as it goes this tick and prints the
+# entry with its apply updated. Sends the summary notice once the list is done.
+apply_list() {
+  setopt local_options no_err_exit extended_glob
+  local id=$1 entry=$2 pr item spec i n res st outcome bad added summary sha ticked
+  pr="$(jq -r '.pr' <<<"$entry")"
+  # The whole list is checked once, before anything runs: one item outside the vocabulary, or a
+  # migration the merged PR did not add, and nothing from it is applied. Checked against the merged
+  # checkout, and tried again next tick while that or the PR's files can't be read; without a merge
+  # commit apply_item refuses the first item.
+  sha="$(jq -r '.apply.sha // ""' <<<"$entry")"
+  if [[ "$(jq -r '.apply.checked // false' <<<"$entry")" != true && "$sha" == [0-9a-f](#c40) ]]; then
+    bad=""
+    git -C "$REPO" merge-base --is-ancestor "$sha" HEAD 2>/dev/null || { print -r -- "$entry"; return 0; }
+    added="$( ( gh_identity && gh api --paginate "repos/codeware-sthlm/cdwr/pulls/$pr/files" \
+      --jq '.[] | select(.status == "added") | .filename' ) 2>/dev/null )" ||
+      { print -r -- "$entry"; return 0; }
+    for item in ${(f)"$(jq -c '.apply.items[]' <<<"$entry")"}; do
+      spec="$(jq -r '.spec' <<<"$item")"
+      apply_argv "$item" >/dev/null || { bad="$spec: not in the vocabulary"; break; }
+      if [[ "$(jq -r '.kind' <<<"$item")" == supabase-migration ]] &&
+        ! (( ${${(f)added}[(Ie)$(jq -r '.args[0]' <<<"$item")]} )); then
+        bad="$spec: PR $pr did not add it"; break
+      fi
+    done
+    entry="$(jq -c --arg bad "$bad" '.apply.checked = true
+      | if $bad != "" then .apply.invalid = $bad | .apply.done = true else . end' <<<"$entry")"
+    [[ -n "$bad" ]] && own_event "$(jq -c --arg id "$id" --arg bad "$bad" '{event_id: "apply:\($id):\(.apply.commentId):invalid",
+      kind: "apply", ticket: $id, pr, target: "the apply list", result: "refused", reason: $bad}' <<<"$entry")"
+  fi
+  n="$(jq '.apply.items | length' <<<"$entry")"
+  # A tick Linear did not take is tried again, never the item itself
+  for (( i = 0; i < n; i++ )); do
+    item="$(jq -c --argjson i "$i" '.apply.items[$i]' <<<"$entry")"
+    [[ "$(jq -r '.ticked' <<<"$item")" == false ]] || continue
+    apply_tick "$(jq -r '.apply.commentId' <<<"$entry")" "$(jq -r '.spec' <<<"$item")" "$(jq -r '.outcome' <<<"$item")" \
+      "$(jq -r '.status == "applied"' <<<"$item")" &&
+      entry="$(jq -c --argjson i "$i" '.apply.items[$i].ticked = true' <<<"$entry")"
+  done
+  for (( i = 0; i < n; i++ )); do
+    [[ "$(jq -r '.apply.done' <<<"$entry")" == true ]] && break
+    st="$(jq -r --argjson i "$i" '.apply.items[$i].status' <<<"$entry")"
+    [[ "$st" == pending ]] || continue
+    item="$(jq -c --argjson i "$i" '.apply.items[$i]' <<<"$entry")"
+    spec="$(jq -r '.spec' <<<"$item")"
+    res="$(apply_item "$entry" "$item")"
+    [[ "$res" == wait || -z "$res" ]] && break
+    if [[ "$res" == applied\ * ]]; then st=applied outcome="${res#applied }"
+    else st=refused outcome="refused: ${res#refused }"; fi
+    note "apply: $id $spec: $outcome"
+    own_event "$(jq -c --arg id "$id" --argjson i "$i" --arg spec "$spec" --arg st "$st" --arg why "${res#refused }" '
+      {event_id: "apply:\($id):\(.apply.commentId):\($i)", kind: "apply", ticket: $id, pr, target: $spec,
+       result: $st, reason: (if $st == "refused" then $why else null end)}' <<<"$entry")"
+    entry="$(jq -c --argjson i "$i" --arg st "$st" --arg o "$outcome" '
+      .apply.items[$i].status = $st | .apply.items[$i].outcome = $o
+      | if $st == "refused" then .apply.done = true else . end' <<<"$entry")"
+    # Saved before the next item runs, so a tick that dies part way never repeats this one; when
+    # it can't be saved, nothing more runs
+    apply_save "$id" "$entry" || {
+      note "warn: apply: $id: watch.json not saved after $spec"; record warn "$id" "apply: watch.json not saved"
+      print -r -- "$entry"; return 1
+    }
+    ticked=true
+    apply_tick "$(jq -r '.apply.commentId' <<<"$entry")" "$spec" "$outcome" "$([[ $st == applied ]] && print true || print false)" ||
+      { ticked=false; note "warn: apply: $id: the comment was not updated for $spec"; record warn "$id" "apply: comment not updated"; }
+    entry="$(jq -c --argjson i "$i" --argjson t "$ticked" '.apply.items[$i].ticked = $t' <<<"$entry")"
+  done
+  [[ "$(jq '[.apply.items[] | select(.status == "pending")] | length' <<<"$entry")" == 0 ]] &&
+    entry="$(jq -c '.apply.done = true' <<<"$entry")"
+  # Once only: a done list comes back while a tick is left to retry
+  if [[ "$(jq -r '.apply.done == true and .apply.told != true' <<<"$entry")" == true ]]; then
+    summary="$(watch -r --arg id "$id" 'include "watch"; include "guard"; .apply | apply_summary($id) | "\(.level)\t\(.message)"' <<<"$entry")" &&
+      { note "watch: ${summary/$'\t'/ }"; notice "${summary%%$'\t'*}" watch "${summary#*$'\t'}"; }
+    entry="$(jq -c '.apply.told = true' <<<"$entry")"
+  fi
+  print -r -- "$entry"
+}
+
+# apply_save <id> <entry json>: the ticket's entry written back to watch.json
+apply_save() {
+  local file="$HOME_DIR/watch.json"
+  jq -e '.apply' >/dev/null 2>&1 <<<"$2" || return 0
+  jq -c --arg id "$1" --argjson e "$2" '.[$id] = $e' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+}
+
+# Every unfinished list in watch.json, or one with a tick left to retry, each written back as soon
+# as it moved. Nothing while paused.
+apply_lists() {
+  setopt local_options no_err_exit
+  local file="$HOME_DIR/watch.json" id entry
+  [[ -e "$HOME_DIR/paused" || ! -r "$file" ]] && return 0
+  for id in ${(f)"$(jq -r 'to_entries[] | select(.value.apply != null and (.value.apply.done != true or any(.value.apply.items[]; .ticked == false))) | .key' "$file" 2>/dev/null)"}; do
+    [[ "$id" == COD-<-> ]] || continue
+    entry="$(apply_list "$id" "$(jq -c --arg id "$id" '.[$id]' "$file")")"
+    apply_save "$id" "$entry"
+  done
+  return 0
+}

@@ -7,6 +7,7 @@
 !/tools/cdwr/agent-queue/waits.sh
 !/tools/cdwr/agent-queue/deploy-watch.sh
 !/tools/cdwr/agent-queue/triage.sh
+!/tools/cdwr/agent-queue/apply.sh
 !/tools/cdwr/agent-queue/implement.sh
 !/tools/cdwr/agent-queue/github-app.sh
 !/tools/cdwr/agent-queue/notify.sh
