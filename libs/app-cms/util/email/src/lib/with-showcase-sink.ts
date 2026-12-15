@@ -15,22 +15,35 @@ type ShowcaseSinkOptions = {
   isShowcase: (payload: Payload) => Promise<boolean>;
 };
 
-/** The message's existing headers plus one, whatever shape they came in */
-const addHeader = (
+/** A reply from the sink would reach whatever address a visitor typed */
+const isReplyTo = (key: unknown) => String(key).toLowerCase() === 'reply-to';
+
+/**
+ * The message's existing headers plus one, whatever shape they came in,
+ * without a Reply-To header
+ */
+const sinkHeaders = (
   headers: SendEmailOptions['headers'],
   key: string,
   value: string
 ): SendEmailOptions['headers'] => {
   if (Array.isArray(headers)) {
-    return [...headers, { key, value }];
+    return [...headers.filter((h) => !isReplyTo(h.key)), { key, value }];
   }
   if (headers instanceof Map) {
     return [
-      ...Array.from(headers, ([k, v]) => ({ key: String(k), value: v })),
+      ...Array.from(headers, ([k, v]) => ({ key: String(k), value: v })).filter(
+        (h) => !isReplyTo(h.key)
+      ),
       { key, value }
     ];
   }
-  return { ...headers, [key]: value };
+  return {
+    ...Object.fromEntries(
+      Object.entries(headers ?? {}).filter(([k]) => !isReplyTo(k))
+    ),
+    [key]: value
+  };
 };
 
 /**
@@ -91,10 +104,11 @@ export const withShowcaseSink = (
           bcc: undefined,
           // An explicit SMTP envelope would still reach the real addresses
           envelope: undefined,
-          // A reply from the sink would reach whatever address a visitor typed
+          // A reply from the sink would reach whatever address a visitor
+          // typed, as an option or as a header
           replyTo: undefined,
           subject: `${SUBJECT_PREFIX} ${message.subject ?? ''}`.trimEnd(),
-          headers: addHeader(message.headers, ORIGINAL_TO_HEADER, original)
+          headers: sinkHeaders(message.headers, ORIGINAL_TO_HEADER, original)
         });
       }
     };
