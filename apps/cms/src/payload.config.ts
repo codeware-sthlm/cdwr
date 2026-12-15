@@ -63,6 +63,7 @@ import { paletteSearchEndpoint } from './endpoints/palette-search';
 import { perfStatsEndpoint } from './endpoints/perf-stats';
 import { platformDomainCertificateEndpoint } from './endpoints/platform-domain-certificate';
 import { platformMachineRestartEndpoint } from './endpoints/platform-machine-restart';
+import { previewDocEndpoint } from './endpoints/preview-doc';
 import { siteStatsEndpoint } from './endpoints/site-stats';
 import { siteStatsAccountEndpoint } from './endpoints/site-stats-account';
 import { tenantConfigEndpoint } from './endpoints/tenant-config';
@@ -292,6 +293,7 @@ export default buildConfig({
     perfStatsEndpoint,
     platformDomainCertificateEndpoint,
     platformMachineRestartEndpoint,
+    previewDocEndpoint,
     siteStatsEndpoint,
     siteStatsAccountEndpoint,
     tenantConfigEndpoint,
