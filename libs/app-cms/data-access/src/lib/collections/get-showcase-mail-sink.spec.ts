@@ -134,6 +134,28 @@ describe('getShowcaseMailSink', () => {
     );
   });
 
+  it('keeps the newer sink when an older read settles last', async () => {
+    vi.useFakeTimers();
+    let settleOld: (value: unknown) => void = () => undefined;
+    const find = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((resolve) => (settleOld = resolve)))
+      .mockResolvedValueOnce({
+        docs: [{ showcaseMailSink: 'new@example.com' }]
+      })
+      .mockRejectedValue(new Error('connection lost'));
+    const { payload } = fakePayload(find);
+
+    const old = getShowcaseMailSink(payload);
+    vi.advanceTimersByTime(30_001);
+    await getShowcaseMailSink(payload);
+    settleOld({ docs: [{ showcaseMailSink: 'old@example.com' }] });
+    await old;
+    vi.advanceTimersByTime(30_001);
+
+    expect(await getShowcaseMailSink(payload)).toBe('new@example.com');
+  });
+
   it('does not cache a failed read', async () => {
     const find = vi
       .fn()
