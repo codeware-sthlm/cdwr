@@ -1,4 +1,5 @@
 import type { PlatformSetting } from '@codeware/shared/util/payload-types';
+import { SHOWCASE_MAIL_SINK_DEFAULT } from '@codeware/shared/util/pure';
 import type { Payload } from 'payload';
 
 export type PlatformSettingsData = Pick<
@@ -40,7 +41,12 @@ export async function ensurePlatformSettings(
 
   return await payload.create({
     collection: 'platform-settings',
-    data: { emailName, signupOpen, signupNotifyEmail },
+    data: {
+      emailName,
+      signupOpen,
+      signupNotifyEmail,
+      showcaseMailSink: SHOWCASE_MAIL_SINK_DEFAULT
+    },
     context: { seedAction: true },
     req: { transactionID }
   });
