@@ -24,6 +24,7 @@ export { findDoc } from './lib/find-doc';
 export { findLandingDoc } from './lib/find-landing-doc';
 export { findPages } from './lib/find-pages';
 export { findPosts } from './lib/find-posts';
+export { type PreviewDocGrant, findPreviewDoc } from './lib/find-preview-doc';
 export { findTours } from './lib/find-tours';
 export { getBlocksData } from './lib/get-blocks-data';
 export { getShallow } from './lib/get-shallow';
