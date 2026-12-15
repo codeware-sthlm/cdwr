@@ -108,6 +108,18 @@ member and moves the website into the team. It needs an admin user's key as `PRO
 or `acme  ok`). Applying continues past a failing workspace, ends with a done / ok / failed
 summary and exits non-zero if any failed. It is idempotent, so a rerun only does what is missing.
 
+## Secrets sync
+
+`cdwr tenant secrets-sync --env <env> (--tenant a,b | --all) [--app cms|headless] [--pull-request n] [--prune]`
+pushes what the deploy would set from `/tenants/<tenant>/apps/<app>` as Fly secrets on the running
+app, so a changed value needs one restart on the same image instead of a deploy. It prints names
+only, never values. Each secret's digest on Fly is compared with the folder's value: `added`,
+`changed`, or `changed (unverified)` when Fly's undocumented digest form can't be confirmed on that
+app, in which case the value is set anyway. A key stored with `env=true` is a Fly env var, so it is
+listed as `needs a deploy` and left alone. `--prune` removes names the folder no longer holds
+(otherwise `prune-skipped`), but never `DEPLOY_OWNED_SECRETS` such as `DATABASE_URL`. Preview needs
+`--pull-request`. Run `--dry-run` first; on production you type the tenant list.
+
 ## Statistics accounts
 
 `cdwr tenant stats-accounts` compares each statistics team's members with the admins of its workspace.
