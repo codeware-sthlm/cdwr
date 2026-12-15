@@ -2557,6 +2557,10 @@ export interface PlatformSetting {
    */
   signupNotifyEmail?: string | null;
   /**
+   * Every email a showcase app sends goes to this mailbox instead of its real recipients, so nothing a visitor types reaches a person. A change applies within a minute.
+   */
+  showcaseMailSink: string;
+  /**
    * Self-serve workspaces that still have no page this many days after signup are deleted, after a warning to their admins a week before. Leave empty to turn the cleanup off.
    */
   idleWorkspaceDays?: number | null;
@@ -3801,6 +3805,7 @@ export interface PlatformSettingsSelect<T extends boolean = true> {
   emailName?: T;
   signupOpen?: T;
   signupNotifyEmail?: T;
+  showcaseMailSink?: T;
   idleWorkspaceDays?: T;
   domains?:
     | T

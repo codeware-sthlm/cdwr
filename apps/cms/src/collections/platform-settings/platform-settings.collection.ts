@@ -6,6 +6,7 @@ import {
 import { systemUserAccess } from '@codeware/app-cms/util/access';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
 import { hasRole } from '@codeware/app-cms/util/misc';
+import { SHOWCASE_MAIL_SINK_DEFAULT } from '@codeware/shared/util/pure';
 import type { CollectionConfig } from 'payload';
 
 import { ensureSingleRow } from './hooks/ensure-single-row';
@@ -96,6 +97,22 @@ const platformSettings: CollectionConfig<'platform-settings'> = {
         description: {
           en: 'Gets a short notice for each self-serve signup; empty means the signup is only logged.',
           sv: 'Får en kort avisering för varje egen registrering; tomt betyder att registreringen bara loggas.'
+        }
+      }
+    },
+    {
+      name: 'showcaseMailSink',
+      type: 'email',
+      required: true,
+      defaultValue: SHOWCASE_MAIL_SINK_DEFAULT,
+      label: {
+        en: 'Showcase mail sink',
+        sv: 'Brevlåda för showcase-mejl'
+      },
+      admin: {
+        description: {
+          en: 'Every email a showcase app sends goes to this mailbox instead of its real recipients, so nothing a visitor types reaches a person. A change applies within a minute.',
+          sv: 'Varje mejl som en showcase-app skickar går till den här brevlådan i stället för till de verkliga mottagarna, så att inget en besökare skriver når en person. En ändring gäller inom en minut.'
         }
       }
     },

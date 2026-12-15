@@ -80,6 +80,12 @@ export const isShowcaseDeployment = (name: string): boolean =>
 export const demoEmail = (slug: ShowcaseSlug): string =>
   `demo@${SHOWCASE_LISTING[slug].domain}`;
 
+/**
+ * The mailbox a showcase's mail goes to until the platform settings name
+ * another, and whenever they can't be read
+ */
+export const SHOWCASE_MAIL_SINK_DEFAULT = 'showcase@cdwr.io';
+
 /** Whether an email is the demo login of a showcase */
 export const isShowcaseDemoEmail = (email: unknown): boolean =>
   typeof email === 'string' &&
