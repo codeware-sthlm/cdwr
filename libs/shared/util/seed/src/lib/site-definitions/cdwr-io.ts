@@ -604,11 +604,11 @@ export function defineCdwrIo({ devlog }: { devlog: boolean }): SiteDefinition {
               },
               {
                 title: 'One database, kept apart',
-                body: 'The sites share one database, and the platform keeps each site to its own content.'
+                body: 'Every site’s content lives in one database, and the platform keeps each site to its own content.'
               },
               {
-                title: 'The same software, twice',
-                body: '`codeware.se` and `cdwr.io` run the same `cms` build. A third site would run it too, with its own domain, content and theme.'
+                title: 'Our own sites run it too',
+                body: '`cdwr.io` runs on the `cms` build and `codeware.se` on the `headless` build, the same builds any other site on those blueprints starts, each with its own domain, content and theme.'
               }
             ]
           },
