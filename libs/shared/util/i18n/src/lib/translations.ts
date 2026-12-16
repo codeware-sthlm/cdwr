@@ -6,6 +6,11 @@ export type TranslationKey =
   | 'about.environment'
   | 'about.release'
   | 'about.version'
+  | 'alert.caution'
+  | 'alert.important'
+  | 'alert.note'
+  | 'alert.tip'
+  | 'alert.warning'
   | 'code.showAll'
   | 'code.showLess'
   | 'colorScheme.currentClickFor'
@@ -337,6 +342,11 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'about.environment': 'Environment',
     'about.release': 'Release',
     'about.version': 'Version',
+    'alert.caution': 'Caution',
+    'alert.important': 'Important',
+    'alert.note': 'Note',
+    'alert.tip': 'Tip',
+    'alert.warning': 'Warning',
     'code.showAll': 'Show all {{count}} lines',
     'code.showLess': 'Show fewer lines',
     'colorScheme.currentClickFor': 'Current: {{current}}, click for {{next}}',
@@ -731,6 +741,11 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'about.environment': 'Miljö',
     'about.release': 'Utgåva',
     'about.version': 'Version',
+    'alert.caution': 'Försiktighet',
+    'alert.important': 'Viktigt',
+    'alert.note': 'Notering',
+    'alert.tip': 'Tips',
+    'alert.warning': 'Varning',
     'code.showAll': 'Visa alla {{count}} rader',
     'code.showLess': 'Visa färre rader',
     'colorScheme.currentClickFor':
