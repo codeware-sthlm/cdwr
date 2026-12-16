@@ -20,6 +20,7 @@ import { markMediaExternal } from '../media/hooks/mark-media-external.hook';
 const blocks: Record<BlockSlug, boolean> = {
   'block-gallery': true,
   about: true,
+  alert: false,
   callout: true,
   card: true,
   code: true,
@@ -33,6 +34,7 @@ const blocks: Record<BlockSlug, boolean> = {
   gallery: true,
   hero: true,
   image: true,
+  mermaid: false,
   'pill-list': true,
   posts: true,
   'reusable-content': true,

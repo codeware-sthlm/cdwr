@@ -30,11 +30,13 @@ const blocks: Record<BlockSlug, boolean> = {
   testimonial: false,
   'theme-studio': false,
   // Unsupported blocks
+  alert: false,
   callout: false,
   'coming-soon': false,
   'feature-cards': false,
   'feature-section': false,
   hero: false,
+  mermaid: false,
   'pill-list': false,
   posts: false,
   'reusable-content': false,

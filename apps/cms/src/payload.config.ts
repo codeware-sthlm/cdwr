@@ -5,6 +5,7 @@ import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { applyPlatformFaq, seed } from '@codeware/app-cms/feature/seed';
 import {
   aboutBlock,
+  alertBlock,
   blockGalleryBlock,
   calloutBlock,
   cardBlock,
@@ -19,6 +20,7 @@ import {
   galleryBlock,
   heroBlock,
   imageBlock,
+  mermaidBlock,
   pillListBlock,
   postsBlock,
   reusableContentBlock,
@@ -232,6 +234,7 @@ export default buildConfig({
   // https://payloadcms.com/docs/fields/blocks#block-references
   blocks: [
     aboutBlock,
+    alertBlock,
     blockGalleryBlock,
     calloutBlock,
     cardBlock,
@@ -246,6 +249,7 @@ export default buildConfig({
     galleryBlock,
     heroBlock,
     imageBlock,
+    mermaidBlock,
     pillListBlock,
     postsBlock,
     reusableContentBlock,

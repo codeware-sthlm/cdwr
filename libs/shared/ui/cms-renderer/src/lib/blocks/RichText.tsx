@@ -1,9 +1,11 @@
 import type {
+  AlertBlock as AlertBlockProps,
   CardBlock as CardBlockProps,
   CodeBlock as CodeBlockProps,
   CollectionSlug,
   FormBlock as FormBlockProps,
   ImageBlock as ImageBlockProps,
+  MermaidBlock as MermaidBlockProps,
   SocialMediaBlock as SocialMediaBlockProps,
   SpacingBlock as SpacingBlockProps
 } from '@codeware/shared/util/payload-types';
@@ -23,20 +25,24 @@ import { useMemo } from 'react';
 
 import { usePayload } from '../providers/PayloadProvider';
 
+import { AlertBlock } from './alert/AlertBlock';
 import { CardBlock } from './card/CardBlock';
 import { CodeBlock } from './code/CodeBlock';
 import { FormBlock } from './form/FormBlock';
 import { ImageBlock } from './image/ImageBlock';
+import { MermaidBlock } from './mermaid/MermaidBlock';
 import { SocialMediaBlock } from './social-media/SocialMediaBlock';
 import { SpacingBlock } from './spacing/SpacingBlock';
 
 type NodeTypes =
   | DefaultNodeTypes
   | SerializedBlockNode<
+      | AlertBlockProps
       | CardBlockProps
       | CodeBlockProps
       | FormBlockProps
       | ImageBlockProps
+      | MermaidBlockProps
       | SocialMediaBlockProps
       | SpacingBlockProps
     >;
@@ -100,10 +106,17 @@ const createJsxConverters =
             })
           : links.link,
       blocks: {
+        alert: ({ node }) => (
+          <AlertBlock
+            {...node.fields}
+            renderContent={(data) => <RichText data={data} disableProse />}
+          />
+        ),
         card: ({ node }) => <CardBlock {...node.fields} />,
         code: ({ node }) => <CodeBlock {...node.fields} />,
         form: ({ node }) => <FormBlock {...node.fields} />,
         image: ({ node }) => <ImageBlock {...node.fields} />,
+        mermaid: ({ node }) => <MermaidBlock {...node.fields} />,
         'social-media': ({ node }) => <SocialMediaBlock {...node.fields} />,
         spacing: ({ node }) => <SpacingBlock {...node.fields} />
       }

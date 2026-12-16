@@ -90,6 +90,20 @@ export const BLOCK_IMAGES: Record<string, BlockImages> = {
     ],
     icon: [circlePath(12, 12, 10), 'M12 16v-4', 'M12 8h.01']
   },
+  alert: {
+    thumbnail: [
+      ...panel(28, 92, 424, 136, 12),
+      bar(28, 92, 8, 136, 'fill'),
+      ...dot(72, 128, 10),
+      ...heading(96, 128, 120),
+      ...textLines(96, 160, 320, 3, 18)
+    ],
+    icon: [
+      'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
+      'M12 9v4',
+      'M12 17h.01'
+    ]
+  },
   'block-gallery': {
     thumbnail: [28, 174, 320].flatMap((x) =>
       [36, 120, 204].flatMap((y) => [
@@ -273,6 +287,23 @@ export const BLOCK_IMAGES: Record<string, BlockImages> = {
       roundRect(3, 3, 18, 18, 2),
       circlePath(9, 9, 2),
       'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21'
+    ]
+  },
+  mermaid: {
+    thumbnail: [
+      ...panel(178, 36, 124, 56, 10),
+      bar(239, 92, 2, 40, 'fill'),
+      bar(104, 132, 272, 2, 'fill'),
+      bar(104, 132, 2, 40, 'fill'),
+      bar(374, 132, 2, 40, 'fill'),
+      ...panel(42, 172, 124, 56, 10),
+      ...panel(314, 172, 124, 56, 10),
+      ...textLines(150, 268, 180, 1)
+    ],
+    icon: [
+      roundRect(3, 3, 8, 8, 2),
+      'M7 11v4a2 2 0 0 0 2 2h4',
+      roundRect(13, 13, 8, 8, 2)
     ]
   },
   'pill-list': {

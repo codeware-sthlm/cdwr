@@ -1,4 +1,5 @@
 export { aboutBlock } from './lib/about/about.block';
+export { alertBlock } from './lib/alert/alert.block';
 export { blockGalleryBlock } from './lib/block-gallery/block-gallery.block';
 export { calloutBlock } from './lib/callout/callout.block';
 export { cardBlock } from './lib/card/card.block';
@@ -13,6 +14,7 @@ export { formBlock } from './lib/form/form.block';
 export { galleryBlock } from './lib/gallery/gallery.block';
 export { heroBlock } from './lib/hero/hero.block';
 export { imageBlock } from './lib/image/image.block';
+export { mermaidBlock } from './lib/mermaid/mermaid.block';
 export { pillListBlock } from './lib/pill-list/pill-list.block';
 export { postsBlock } from './lib/posts/posts.block';
 export { reusableContentBlock } from './lib/reusable-content/reusable-content.block';

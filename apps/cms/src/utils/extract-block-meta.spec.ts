@@ -66,13 +66,15 @@ describe('extract-block-meta', () => {
 
   // The retired media block was the one registered block no host offered.
   // With it gone every block is offered somewhere, so a new block that is
-  // registered but wired into no layout fails here rather than hiding
+  // registered but wired into no layout fails here rather than hiding. The
+  // docs blocks are the exception: only the rich text of docs offers them,
+  // which no host's layout field shows
   it('finds every registered block offered by at least one host', () => {
     const nowhere = Object.entries(extracted.meta)
       .filter(([, { availableIn }]) => availableIn.length === 0)
       .map(([slug]) => slug);
 
-    expect(nowhere).toEqual([]);
+    expect(nowhere).toEqual(['alert', 'mermaid']);
   });
 
   it('lifts admin layout containers out of the field shape', () => {
