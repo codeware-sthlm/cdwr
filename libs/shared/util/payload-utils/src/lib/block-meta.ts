@@ -79,6 +79,34 @@ export const BLOCK_META: Record<BlockSlug, BlockMeta> = {
       }
     ]
   },
+  alert: {
+    slug: 'alert',
+    label: {
+      en: 'Alert',
+      sv: 'Varning'
+    },
+    availableIn: [],
+    fields: [
+      {
+        name: 'kind',
+        type: 'select',
+        required: true,
+        label: {
+          en: 'Kind',
+          sv: 'Typ'
+        }
+      },
+      {
+        name: 'content',
+        type: 'richText',
+        required: true,
+        label: {
+          en: 'Content',
+          sv: 'Innehåll'
+        }
+      }
+    ]
+  },
   'block-gallery': {
     slug: 'block-gallery',
     label: {
@@ -1170,8 +1198,8 @@ export const BLOCK_META: Record<BlockSlug, BlockMeta> = {
           sv: 'Etiketter'
         },
         description: {
-          en: 'Select tags that represent the files to show in the file area.',
-          sv: 'Välj etiketter som representerar de filer som ska visas i filområdet.'
+          en: 'Select tags that represent the files to show in the file area. The tagged files need External access ticked to reach visitors.',
+          sv: 'Välj etiketter som representerar de filer som ska visas i filytan. Filerna behöver ha Extern åtkomst ikryssad för att nå besökare.'
         }
       },
       {
@@ -1601,6 +1629,37 @@ export const BLOCK_META: Record<BlockSlug, BlockMeta> = {
         description: {
           en: 'Sets the block apart with a background across the page. Strong shows it in the site’s dark colours and Gradient in a deep run of its brand colour, both also in light mode.',
           sv: 'Lyfter fram blocket med en bakgrund över hela sidan. Kraftig visar det i webbplatsens mörka färger och Färgtoning i en djup toning av dess profilfärg, båda även i ljust läge.'
+        }
+      }
+    ]
+  },
+  mermaid: {
+    slug: 'mermaid',
+    label: {
+      en: 'Mermaid diagram',
+      sv: 'Mermaid-diagram'
+    },
+    availableIn: [],
+    fields: [
+      {
+        name: 'code',
+        type: 'textarea',
+        required: true,
+        label: {
+          en: 'Diagram',
+          sv: 'Diagram'
+        },
+        description: {
+          en: 'Mermaid syntax, for example `flowchart LR` followed by its nodes. Shown as plain code until the diagram is drawn.',
+          sv: 'Mermaid-syntax, till exempel `flowchart LR` följt av noderna. Visas som vanlig kod tills diagrammet är ritat.'
+        }
+      },
+      {
+        name: 'caption',
+        type: 'text',
+        label: {
+          en: 'Caption',
+          sv: 'Bildtext'
         }
       }
     ]

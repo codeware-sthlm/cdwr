@@ -10,6 +10,7 @@ import { cn } from '@codeware/shared/util/ui';
 import { useRef } from 'react';
 
 import { AboutBlock } from './blocks/about/AboutBlock';
+import { AlertBlock } from './blocks/alert/AlertBlock';
 import { BlockGalleryBlock } from './blocks/block-gallery/BlockGalleryBlock';
 import { CalloutBlock } from './blocks/callout/CalloutBlock';
 import { CardBlock } from './blocks/card/CardBlock';
@@ -23,6 +24,7 @@ import { FormBlock } from './blocks/form/FormBlock';
 import { GalleryBlock } from './blocks/gallery/GalleryBlock';
 import { HeroBlock } from './blocks/hero/HeroBlock';
 import { ImageBlock } from './blocks/image/ImageBlock';
+import { MermaidBlock } from './blocks/mermaid/MermaidBlock';
 import { PillListBlock } from './blocks/pill-list/PillListBlock';
 import { PostsBlock } from './blocks/posts/PostsBlock';
 import { RichText } from './blocks/RichText';
@@ -180,6 +182,7 @@ const blocksMap: Record<
   React.JSXElementConstructor<any>
 > = {
   about: AboutBlock,
+  alert: AlertBlock,
   'block-gallery': BlockGalleryBlock,
   callout: CalloutBlock,
   card: CardBlock,
@@ -194,6 +197,7 @@ const blocksMap: Record<
   gallery: GalleryBlock,
   hero: HeroBlock,
   image: ImageBlock,
+  mermaid: MermaidBlock,
   'pill-list': PillListBlock,
   posts: PostsBlock,
   'reusable-content': ReusableContentBlock,

@@ -35,6 +35,7 @@ const blocks: Record<BlockSlug, boolean> = {
   testimonial: false,
   'theme-studio': false,
   // Unsupported blocks
+  alert: false,
   callout: false,
   'coming-soon': false,
   content: false,
@@ -44,6 +45,7 @@ const blocks: Record<BlockSlug, boolean> = {
   form: false,
   gallery: false,
   hero: false,
+  mermaid: false,
   'pill-list': false,
   posts: false,
   'reusable-content': false,

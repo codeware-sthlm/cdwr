@@ -6,12 +6,14 @@ import * as blocks from '../index';
 
 /**
  * The blocks that never draw a band: a gap, a container whose own blocks carry
- * theirs, the gallery, which frames every example itself, and a full-screen
- * landing page.
+ * theirs, the gallery, which frames every example itself, a full-screen
+ * landing page, and the docs blocks, which only sit inside rich text.
  */
 const unbanded = [
+  'alert',
   'block-gallery',
   'coming-soon',
+  'mermaid',
   'reusable-content',
   'spacing'
 ];
