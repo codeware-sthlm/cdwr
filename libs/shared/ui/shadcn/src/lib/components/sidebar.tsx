@@ -1,3 +1,19 @@
+/**
+ * shadcn `sidebar`, with local extensions.
+ *
+ * Deviations from upstream — keep this list current so re-running
+ * `nx shadcn:add -- sidebar` stays a small, reviewable diff:
+ *
+ * 1. `SidebarProvider` renders its own `TooltipProvider`, so
+ *    `SidebarMenuButton` tooltips work without one at the app root.
+ * 2. On mobile, `className` reaches the sheet, which renders in a portal
+ *    outside any styling scope an app puts on the provider.
+ * 3. `Sidebar` takes `mobileTitle` and `mobileDescription` props, the
+ *    screen-reader title and description of the mobile sheet. They default to
+ *    upstream's "Sidebar" and "Displays the mobile sidebar.".
+ *
+ * Everything else is byte-identical to upstream on purpose.
+ */
 import { cn } from '@codeware/shared/util/ui';
 import { type VariantProps, cva } from 'class-variance-authority';
 import { PanelLeftIcon } from 'lucide-react';
@@ -160,11 +176,17 @@ function Sidebar({
   className,
   children,
   dir,
+  mobileTitle = 'Sidebar',
+  mobileDescription = 'Displays the mobile sidebar.',
   ...props
 }: React.ComponentProps<'div'> & {
   side?: 'left' | 'right';
   variant?: 'sidebar' | 'floating' | 'inset';
   collapsible?: 'offcanvas' | 'icon' | 'none';
+  /** Local extension: screen-reader title of the mobile sheet, in the page's locale. */
+  mobileTitle?: string;
+  /** Local extension: screen-reader description of the mobile sheet, in the page's locale. */
+  mobileDescription?: string;
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 
@@ -206,8 +228,8 @@ function Sidebar({
           side={side}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
+            <SheetTitle>{mobileTitle}</SheetTitle>
+            <SheetDescription>{mobileDescription}</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
