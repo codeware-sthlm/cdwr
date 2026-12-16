@@ -8868,8 +8868,10 @@ describe('run.sh platform step', () => {
     });
     expect(res.status).toBe(0);
     expect(read('vars')).toBe('from-file|from-env|file-secret|unset|unset\n');
+    // Whole values only: CI's own variables carry the branch name, which may
+    // hold a word such as from-env
     expect(read('sibling.env')).not.toMatch(
-      /DESK_|from-file|from-env|file-secret/
+      /DESK_|=(from-file|from-env|file-secret)$/m
     );
   });
 
