@@ -101,6 +101,7 @@ const expectedOrder = [
   'navigation',
   'tours',
   'places',
+  'docs',
   'posts',
   'pages',
   'reusable-content',

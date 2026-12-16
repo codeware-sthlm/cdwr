@@ -13,6 +13,7 @@ export const tenantCollectionSlugs = [
   'categories',
   'custom-components',
   'custom-themes',
+  'docs',
   'form-submissions',
   'forms',
   'media',

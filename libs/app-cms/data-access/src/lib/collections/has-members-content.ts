@@ -4,7 +4,7 @@ import type { Payload, Where } from 'payload';
 import type { PayloadRuntime } from '../payload-runtime.types';
 
 /** Collections that can carry a `visibility` field */
-const GATED_COLLECTIONS = ['pages', 'posts'] as const;
+const GATED_COLLECTIONS = ['docs', 'pages', 'posts'] as const;
 
 /**
  * Whether this tenant has any members-only content at all.

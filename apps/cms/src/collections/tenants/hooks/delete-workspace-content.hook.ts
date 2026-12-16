@@ -37,15 +37,16 @@ const deleteRank = {
   navigation: 4,
   tours: 5,
   places: 6,
-  posts: 7,
-  pages: 8,
-  'reusable-content': 9,
-  forms: 10,
-  'custom-themes': 11,
-  'custom-components': 12,
-  categories: 13,
-  tags: 14,
-  media: 15
+  docs: 7,
+  posts: 8,
+  pages: 9,
+  'reusable-content': 10,
+  forms: 11,
+  'custom-themes': 12,
+  'custom-components': 13,
+  categories: 14,
+  tags: 15,
+  media: 16
 } as const satisfies Record<TenantCollectionSlug, number>;
 
 const deleteOrder = [...tenantCollectionSlugs].sort(

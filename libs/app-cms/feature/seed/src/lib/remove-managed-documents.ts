@@ -265,6 +265,8 @@ export const RESET_POLICY = {
   'form-submissions': 'delete-all',
   tours: 'delete-all',
   places: 'delete-all',
+  // No definition holds docs, so whatever a visitor wrote goes
+  docs: 'delete-all',
   posts: 'delete-unowned',
   pages: 'delete-unowned',
   'reusable-content': 'delete-unowned',
@@ -293,6 +295,7 @@ const RESET_ORDER = [
   'form-submissions',
   'tours',
   'places',
+  'docs',
   'posts',
   'pages',
   'reusable-content',

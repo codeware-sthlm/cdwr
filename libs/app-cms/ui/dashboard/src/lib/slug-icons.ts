@@ -1,6 +1,7 @@
 import { CollectionSlug } from '@codeware/shared/util/payload-types';
 import {
   Bars3Icon,
+  BookOpenIcon,
   ClipboardDocumentListIcon,
   CodeBracketSquareIcon,
   Cog6ToothIcon,
@@ -32,6 +33,7 @@ const SLUG_ICON: Record<CollectionSlug, IconComponent> = {
   categories: RectangleGroupIcon,
   'custom-components': CodeBracketSquareIcon,
   'custom-themes': PaintBrushIcon,
+  docs: BookOpenIcon,
   faq: QuestionMarkCircleIcon,
   forms: ClipboardDocumentListIcon,
   'form-submissions': InboxIcon,
