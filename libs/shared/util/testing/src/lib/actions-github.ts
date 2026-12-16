@@ -1,12 +1,14 @@
 /**
  * Mocks for `@actions/github` module for Vitest.
  *
- * TODO: Needs to be properly setup in Vitest configuration.
+ * ```ts
+ * vi.mock('@actions/github', () => import('@codeware/shared/util/testing/actions-github'));
+ * ```
  */
 
 import type { RestEndpointMethodTypes } from '@octokit/plugin-rest-endpoint-methods';
 import type { PartialDeep } from 'type-fest';
-import { vi } from 'vitest';
+import { type Mock, vi } from 'vitest';
 
 type UnwrapPromise<T> = T extends Promise<infer U> ? U : T;
 
@@ -17,9 +19,9 @@ type ResponseType<
   ? UnwrapPromise<ReturnType<RestEndpointMethodTypes[K][M]>>
   : UnwrapPromise<RestEndpointMethodTypes[K][M]>;
 
-type ViMockFunction<TArgs extends any[] = any[], TReturn = any> = {
-  (...args: TArgs): TReturn;
-} & ReturnType<typeof vi.fn>;
+type ViMockFunction<TArgs extends any[] = any[], TReturn = any> = Mock<
+  (...args: TArgs) => TReturn
+>;
 
 type ToVitestMock<T> = T extends (...args: infer P) => infer R
   ? ViMockFunction<P, Promise<UnwrapPromise<R>>>
@@ -128,9 +130,9 @@ const mockOctokit: MockOctokit = {
       })
     }
   },
-  graphql: vi.fn(),
-  request: vi.fn().mockResolvedValue({}),
-  paginate: vi.fn()
+  graphql: vi.fn<(...args: any[]) => any>(),
+  request: vi.fn<(...args: any[]) => any>().mockResolvedValue({}),
+  paginate: vi.fn<(...args: any[]) => any>()
 };
 
 const mockContext = {

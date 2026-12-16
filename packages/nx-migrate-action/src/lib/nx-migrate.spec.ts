@@ -25,8 +25,7 @@ vi.mock('@actions/exec');
 // Root Vitest mock of the Octokit client
 vi.mock(
   '@actions/github',
-  // eslint-disable-next-line @nx/enforce-module-boundaries
-  () => import('../../../../__mocks__/@actions/github')
+  () => import('@codeware/shared/util/testing/actions-github')
 );
 vi.mock('@nx/devkit');
 vi.mock('replace-in-file', () => ({ default: vi.fn() }));
