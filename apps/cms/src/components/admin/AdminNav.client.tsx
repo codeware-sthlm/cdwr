@@ -379,6 +379,8 @@ function AdminNavContent({
       <Sidebar
         collapsible="icon"
         className="codeware-admin twp border-border md:z-40"
+        mobileTitle={t('nav:sidebarTitle')}
+        mobileDescription={t('nav:sidebarDescription')}
       >
         {/* ── Header: brand row, workspace switcher, filter ── */}
         <SidebarHeader className="gap-4 p-3.5">
