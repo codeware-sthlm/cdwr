@@ -20,6 +20,7 @@ const renderable = {
   faq: false,
   'custom-components': false,
   'custom-themes': false,
+  docs: false,
   'form-submissions': false,
   forms: false,
   'idle-cleanup-runs': false,

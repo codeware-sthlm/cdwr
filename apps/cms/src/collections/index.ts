@@ -4,6 +4,7 @@ import agents from './agents/agents.collection';
 import categories from './categories/categories.collection';
 import customComponents from './custom-components/custom-components.collection';
 import customThemes from './custom-themes/custom-themes.collection';
+import docs from './docs/docs.collection';
 import faq from './faq/faq.collection';
 import idleCleanupRuns from './idle-cleanup-runs/idle-cleanup-runs.collection';
 import inviteCodes from './invite-codes/invite-codes.collection';
@@ -36,6 +37,7 @@ export const collections: Array<CollectionConfig> = [
   categories,
   customComponents,
   customThemes,
+  docs,
   faq,
   idleCleanupRuns,
   inviteCodes,

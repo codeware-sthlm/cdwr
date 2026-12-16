@@ -162,6 +162,7 @@ export interface Config {
   };
   blocks: {
     about: AboutBlock;
+    alert: AlertBlock;
     'block-gallery': BlockGalleryBlock;
     callout: CalloutBlock;
     card: CardBlock;
@@ -176,6 +177,7 @@ export interface Config {
     gallery: GalleryBlock;
     hero: HeroBlock;
     image: ImageBlock;
+    mermaid: MermaidBlock;
     'pill-list': PillListBlock;
     posts: PostsBlock;
     'reusable-content': ReusableContentBlock;
@@ -191,6 +193,7 @@ export interface Config {
     categories: Category;
     'custom-components': CustomComponent;
     'custom-themes': CustomTheme;
+    docs: Doc;
     faq: Faq;
     'idle-cleanup-runs': IdleCleanupRun;
     'invite-codes': InviteCode;
@@ -226,6 +229,7 @@ export interface Config {
     'custom-components':
       CustomComponentsSelect<false> | CustomComponentsSelect<true>;
     'custom-themes': CustomThemesSelect<false> | CustomThemesSelect<true>;
+    docs: DocsSelect<false> | DocsSelect<true>;
     faq: FaqSelect<false> | FaqSelect<true>;
     'idle-cleanup-runs':
       IdleCleanupRunsSelect<false> | IdleCleanupRunsSelect<true>;
@@ -367,6 +371,31 @@ export interface AboutBlock {
   id?: string | null;
   blockName?: string | null;
   blockType: 'about';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "AlertBlock".
+ */
+export interface AlertBlock {
+  kind: 'note' | 'tip' | 'important' | 'warning' | 'caution';
+  content: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  };
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'alert';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -995,7 +1024,16 @@ export interface CodeBlock {
    * Short paragraph below the heading. Wrap code in `backticks`, and leave an empty line to start a new paragraph.
    */
   intro?: string | null;
-  language: 'ts' | 'plaintext' | 'tsx' | 'js' | 'jsx' | 'shell';
+  language:
+    | 'ts'
+    | 'plaintext'
+    | 'tsx'
+    | 'js'
+    | 'jsx'
+    | 'shell'
+    | 'bash'
+    | 'json'
+    | 'yaml';
   code: string;
   /**
    * Longer code is cut off here and fades out, with a button to show all of it. Leave it empty to always show every line.
@@ -2162,6 +2200,20 @@ export interface ToursBlock {
   blockType: 'tours';
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MermaidBlock".
+ */
+export interface MermaidBlock {
+  /**
+   * Mermaid syntax, for example `flowchart LR` followed by its nodes. Shown as plain code until the diagram is drawn.
+   */
+  code: string;
+  caption?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'mermaid';
+}
+/**
  * Your own themes. Select them in Site Settings to make them available on the site.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2226,6 +2278,56 @@ export interface CustomTheme {
   slug: string;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * Technical documentation, organised in a tree. Docs imported from a repo are read-only here.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "docs".
+ */
+export interface Doc {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  title: string;
+  /**
+   * Where the doc lives under /docs, such as agent-queue/map.
+   */
+  path: string;
+  /**
+   * Controls who can open this on the website. Choose Public to let anyone read it. Choose Members only to hide it from the public site — a visitor then has to sign in on the website, and only members of this workspace can read it. Everyone else, search engines included, never sees it.
+   */
+  visibility: 'public' | 'members';
+  parent?: (number | null) | Doc;
+  /**
+   * Lower comes first among docs with the same parent.
+   */
+  order?: number | null;
+  content?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  markdown?: string | null;
+  /**
+   * Set by the import. A doc with a source is read-only.
+   */
+  source?: {
+    path?: string | null;
+    commit?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * Questions and answers shown to all users in the admin help drawer, grouped by topic. The platform entries are restored from the code at every start, so change them there; an edit here is overwritten.
@@ -3188,6 +3290,10 @@ export interface PayloadLockedDocument {
         value: number | CustomTheme;
       } | null)
     | ({
+        relationTo: 'docs';
+        value: number | Doc;
+      } | null)
+    | ({
         relationTo: 'faq';
         value: number | Faq;
       } | null)
@@ -3404,6 +3510,29 @@ export interface CustomThemesSelect<T extends boolean = true> {
   slug?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "docs_select".
+ */
+export interface DocsSelect<T extends boolean = true> {
+  tenant?: T;
+  title?: T;
+  path?: T;
+  visibility?: T;
+  parent?: T;
+  order?: T;
+  content?: T;
+  markdown?: T;
+  source?:
+    | T
+    | {
+        path?: T;
+        commit?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
