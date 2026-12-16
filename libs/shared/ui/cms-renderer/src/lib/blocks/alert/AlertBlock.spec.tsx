@@ -3,6 +3,16 @@ import { render, screen } from '@testing-library/react';
 
 import { AlertBlock } from './AlertBlock';
 
+const payload = vi.hoisted(() => ({ locale: 'en' }));
+
+vi.mock('../../providers/PayloadProvider', () => ({
+  usePayload: () => payload
+}));
+
+beforeEach(() => {
+  payload.locale = 'en';
+});
+
 const body = (text: string): AlertBlockProps['content'] =>
   ({
     root: {
@@ -47,6 +57,16 @@ describe('AlertBlock', () => {
     );
 
     expect(screen.getByText(title)).toBeTruthy();
+  });
+
+  it("draws the title in the reader's language", () => {
+    payload.locale = 'sv';
+
+    render(
+      <AlertBlock blockType="alert" kind="warning" content={body('Akta')} />
+    );
+
+    expect(screen.getByText('Varning')).toBeTruthy();
   });
 
   it('draws the body text', () => {

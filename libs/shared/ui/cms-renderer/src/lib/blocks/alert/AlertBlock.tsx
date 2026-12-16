@@ -3,6 +3,7 @@ import {
   AlertDescription,
   AlertTitle
 } from '@codeware/shared/ui/shadcn/components/alert';
+import { type TranslationKey, t } from '@codeware/shared/util/i18n';
 import type { AlertBlock as AlertBlockProps } from '@codeware/shared/util/payload-types';
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical';
 import { RichText as RichTextWithoutBlocks } from '@payloadcms/richtext-lexical/react';
@@ -14,6 +15,8 @@ import {
   TriangleAlert
 } from 'lucide-react';
 
+import { usePayload } from '../../providers/PayloadProvider';
+
 type Props = AlertBlockProps & {
   /**
    * Draws the body. `RichText` passes itself, so links keep the reader's
@@ -24,16 +27,27 @@ type Props = AlertBlockProps & {
 };
 
 const kinds = {
-  note: { title: 'Note', Icon: Info, variant: 'default' },
-  tip: { title: 'Tip', Icon: Lightbulb, variant: 'default' },
+  note: { title: 'alert.note', Icon: Info, variant: 'default' },
+  tip: { title: 'alert.tip', Icon: Lightbulb, variant: 'default' },
   important: {
-    title: 'Important',
+    title: 'alert.important',
     Icon: MessageSquareWarning,
     variant: 'default'
   },
-  warning: { title: 'Warning', Icon: TriangleAlert, variant: 'destructive' },
-  caution: { title: 'Caution', Icon: Flame, variant: 'destructive' }
-} as const;
+  warning: {
+    title: 'alert.warning',
+    Icon: TriangleAlert,
+    variant: 'destructive'
+  },
+  caution: { title: 'alert.caution', Icon: Flame, variant: 'destructive' }
+} as const satisfies Record<
+  string,
+  {
+    title: TranslationKey;
+    Icon: React.ElementType;
+    variant: 'default' | 'destructive';
+  }
+>;
 
 /**
  * A GitHub-style alert: an icon and a title for the kind, then the body.
@@ -46,13 +60,14 @@ export const AlertBlock: React.FC<Props> = ({
   content,
   renderContent
 }) => {
+  const { locale } = usePayload();
   const { title, Icon, variant } = kinds[kind ?? 'note'] ?? kinds.note;
   const data = content as unknown as SerializedEditorState;
 
   return (
     <Alert variant={variant} className="not-prose p-4" data-kind={kind}>
       <Icon aria-hidden />
-      <AlertTitle>{title}</AlertTitle>
+      <AlertTitle>{t(locale, title)}</AlertTitle>
       <AlertDescription className="text-inherit">
         {renderContent ? (
           renderContent(data)
