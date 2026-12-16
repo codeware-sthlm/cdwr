@@ -15,3 +15,6 @@ Prism.languages['shell'] ??= {
   property: { pattern: /(\s)--?[\w-]+/, lookbehind: true },
   operator: /&&|\|\||[|;<>]/
 };
+
+// Bash reads the same as the shell grammar
+Prism.languages['bash'] ??= Prism.languages['shell'];

@@ -7,7 +7,10 @@ export const codeLanguages = {
   tsx: 'TSX',
   js: 'JavaScript',
   jsx: 'JSX',
-  shell: 'Shell'
+  shell: 'Shell',
+  bash: 'Bash',
+  json: 'JSON',
+  yaml: 'YAML'
 } as const;
 
 /**
@@ -17,9 +20,11 @@ export const codeLanguages = {
  */
 export const monacoLanguages = [
   'javascript',
+  'json',
   'plaintext',
   'shell',
-  'typescript'
+  'typescript',
+  'yaml'
 ] as const;
 
 /**
@@ -31,7 +36,10 @@ export const languageMap: Record<CodeLanguage, MonacoLanguage> = {
   tsx: 'typescript',
   js: 'javascript',
   jsx: 'javascript',
-  shell: 'shell'
+  shell: 'shell',
+  bash: 'shell',
+  json: 'json',
+  yaml: 'yaml'
 };
 
 /**
