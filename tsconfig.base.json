@@ -187,6 +187,9 @@
       "@codeware/shared/util/testing": [
         "./libs/shared/util/testing/src/index.ts"
       ],
+      "@codeware/shared/util/testing/actions-github": [
+        "./libs/shared/util/testing/src/actions-github.ts"
+      ],
       "@codeware/shared/util/testing/vitest": [
         "./libs/shared/util/testing/src/vitest.ts"
       ],
