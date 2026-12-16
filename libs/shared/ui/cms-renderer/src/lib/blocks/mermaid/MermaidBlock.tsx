@@ -17,7 +17,12 @@ type Props = MermaidBlockProps;
  */
 export const MermaidBlock: React.FC<Props> = ({ code, caption }) => {
   const id = `mermaid-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
-  const [svg, setSvg] = useState<string | null>(null);
+  // The svg belongs to the source it was drawn from, so changed source shows
+  // as code until its own diagram is drawn, or for good when drawing fails
+  const [drawn, setDrawn] = useState<{ code: string; svg: string } | null>(
+    null
+  );
+  const svg = drawn?.code === code ? drawn.svg : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -26,7 +31,7 @@ export const MermaidBlock: React.FC<Props> = ({ code, caption }) => {
       const { default: mermaid } = await import('mermaid');
       mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
       const result = await mermaid.render(id, code);
-      if (!cancelled) setSvg(result.svg);
+      if (!cancelled) setDrawn({ code, svg: result.svg });
     })().catch(() => {
       // Keep showing the source, and drop what mermaid left in the body while
       // drawing, its error graphic included

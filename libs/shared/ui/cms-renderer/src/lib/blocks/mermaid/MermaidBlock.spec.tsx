@@ -49,6 +49,23 @@ describe('MermaidBlock', () => {
     );
   });
 
+  it('shows changed source until its own diagram is drawn', async () => {
+    mermaid.render.mockResolvedValueOnce({
+      svg: '<svg data-testid="drawn"></svg>'
+    });
+
+    const { container, rerender } = render(
+      <MermaidBlock blockType="mermaid" code={source} />
+    );
+    expect(await screen.findByTestId('drawn')).toBeTruthy();
+
+    mermaid.render.mockRejectedValueOnce(new Error('Parse error'));
+    rerender(<MermaidBlock blockType="mermaid" code="flowchart TD" />);
+
+    expect(container.textContent).toContain('flowchart TD');
+    expect(screen.queryByTestId('mermaid-diagram')).toBeNull();
+  });
+
   it('keeps the source when drawing fails', async () => {
     mermaid.render.mockRejectedValue(new Error('Parse error'));
 
