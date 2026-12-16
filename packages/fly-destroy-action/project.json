@@ -13,7 +13,7 @@
           "packages/fly-destroy-action/action.yml"
         ],
         "additionalEntryPoints": ["packages/fly-destroy-action/src/action.ts"],
-        "format": ["cjs", "esm"],
+        "format": ["esm"],
         "external": ["@homebridge/node-pty-prebuilt-multiarch"]
       }
     }

@@ -33,8 +33,7 @@
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
-      "import": "./index.js",
-      "require": "./index.cjs"
+      "import": "./index.js"
     }
   },
   "types": "./src/index.d.ts",

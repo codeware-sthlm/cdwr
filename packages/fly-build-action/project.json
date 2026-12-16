@@ -13,7 +13,7 @@
           "packages/fly-build-action/action.yml"
         ],
         "additionalEntryPoints": ["packages/fly-build-action/src/action.ts"],
-        "format": ["cjs", "esm"],
+        "format": ["esm"],
         "external": ["@homebridge/node-pty-prebuilt-multiarch"]
       }
     }

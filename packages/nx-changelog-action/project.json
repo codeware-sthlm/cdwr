@@ -13,7 +13,7 @@
           "packages/nx-changelog-action/action.yml"
         ],
         "additionalEntryPoints": ["packages/nx-changelog-action/src/action.ts"],
-        "format": ["cjs", "esm"]
+        "format": ["esm"]
       }
     }
   }
