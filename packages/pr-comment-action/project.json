@@ -13,7 +13,7 @@
           "packages/pr-comment-action/action.yml"
         ],
         "additionalEntryPoints": ["packages/pr-comment-action/src/action.ts"],
-        "format": ["cjs", "esm"]
+        "format": ["esm"]
       }
     }
   }

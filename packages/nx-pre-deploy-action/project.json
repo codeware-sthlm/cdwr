@@ -15,7 +15,7 @@
         "additionalEntryPoints": [
           "packages/nx-pre-deploy-action/src/action.ts"
         ],
-        "format": ["cjs", "esm"]
+        "format": ["esm"]
       }
     },
     "act": {

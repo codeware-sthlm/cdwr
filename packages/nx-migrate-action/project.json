@@ -13,7 +13,7 @@
           "packages/nx-migrate-action/action.yml"
         ],
         "additionalEntryPoints": ["packages/nx-migrate-action/src/action.ts"],
-        "format": ["cjs", "esm"]
+        "format": ["esm"]
       }
     },
     "act": {
