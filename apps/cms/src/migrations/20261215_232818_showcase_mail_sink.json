@@ -16965,7 +16965,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": true,
-          "default": "'showcase@cdwr.io'"
+          "default": "'showcase@codeware.se'"
         },
         "idle_workspace_days": {
           "name": "idle_workspace_days",

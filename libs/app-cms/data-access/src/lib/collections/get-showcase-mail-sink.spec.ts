@@ -41,23 +41,23 @@ describe('getShowcaseMailSink', () => {
     async (sink) => {
       const { payload } = fakePayload(found(sink));
 
-      expect(await getShowcaseMailSink(payload)).toBe('showcase@cdwr.io');
+      expect(await getShowcaseMailSink(payload)).toBe('showcase@codeware.se');
     }
   );
 
   it('returns the default when there is no row', async () => {
     const { payload } = fakePayload(vi.fn().mockResolvedValue({ docs: [] }));
 
-    expect(await getShowcaseMailSink(payload)).toBe('showcase@cdwr.io');
+    expect(await getShowcaseMailSink(payload)).toBe('showcase@codeware.se');
   });
 
   it('returns the default and warns when the read throws', async () => {
     const find = vi.fn().mockRejectedValue(new Error('connection lost'));
     const { payload, warn } = fakePayload(find);
 
-    expect(await getShowcaseMailSink(payload)).toBe('showcase@cdwr.io');
+    expect(await getShowcaseMailSink(payload)).toBe('showcase@codeware.se');
     expect(warn).toHaveBeenCalledWith(
-      '[showcaseMailSink] Could not read platform settings, the email goes to showcase@cdwr.io: connection lost'
+      '[showcaseMailSink] Could not read platform settings, the email goes to showcase@codeware.se: connection lost'
     );
   });
 
