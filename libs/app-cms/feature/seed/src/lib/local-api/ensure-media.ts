@@ -12,6 +12,34 @@ export type MediaData = Pick<Media, 'alt' | 'external' | 'tags' | 'tenant'> & {
 };
 
 /**
+ * Find the media file seeded with the given filename and tenant.
+ *
+ * File names should be unique by design, so the match ignores the extension.
+ *
+ * @returns The id of the media file, or undefined when none exists
+ */
+export async function findMediaId(
+  payload: Payload,
+  data: Pick<MediaData, 'filename' | 'tenant'>,
+  transactionID: string | number | undefined
+): Promise<number | undefined> {
+  const { filename, tenant } = data;
+  const media = await payload.find({
+    collection: 'media',
+    where: {
+      and: [
+        { filename: { contains: withoutExtension(filename) } },
+        tenant ? { tenant: { in: [getId(tenant)] } } : {}
+      ]
+    },
+    depth: 0,
+    limit: 1,
+    req: { transactionID }
+  });
+  return media.totalDocs ? media.docs[0].id : undefined;
+}
+
+/**
  * Ensure that a media file exists with the given filename from the file path.
  *
  * It's assumed that seeded file names are not reused across file types.
@@ -35,27 +63,16 @@ export async function ensureMedia(
   const { locale, transactionID, managedBy } = options;
   const { alt, external, filename, filePath, tags, tenant } = data;
 
-  // File names should be unique by design
-  const filenameWithoutExtension = withoutExtension(filename);
-
   // Check if the media file exists with the given filename and tenant, before
   // touching the file at all — a delta seed should not fetch or read what it
   // is about to throw away
-  const media = await payload.find({
-    collection: 'media',
-    where: {
-      and: [
-        { filename: { contains: filenameWithoutExtension } },
-        tenant ? { tenant: { in: [getId(tenant)] } } : {}
-      ]
-    },
-    depth: 0,
-    limit: 1,
-    req: { transactionID }
-  });
-
-  if (media.totalDocs) {
-    return media.docs[0].id;
+  const existingId = await findMediaId(
+    payload,
+    { filename, tenant },
+    transactionID
+  );
+  if (existingId !== undefined) {
+    return existingId;
   }
 
   // No media file found, resolve and upload it
