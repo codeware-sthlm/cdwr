@@ -57,7 +57,7 @@ Tickets with a Linear `agent:*` label are worked by `/work-queue` (`.claude/skil
 ## Common Commands
 
 ```sh
-pnpm cdwr                       # cdwr <group> <command> --help: db, fly, tenant, infisical, signature, media, agent, release
+pnpm cdwr                       # cdwr <group> <command> --help: db, fly, tenant, docs, infisical, signature, media, agent, release
 nx dx:postgres cms              # Postgres for the cms
 nx dev cms                      # admin on localhost:3000/admin (auto-seeds)
 nx reset-db cms                 # fresh database
