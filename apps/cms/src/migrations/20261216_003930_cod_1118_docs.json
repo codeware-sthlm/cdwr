@@ -17609,6 +17609,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "showcase_mail_sink": {
+          "name": "showcase_mail_sink",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'showcase@codeware.se'"
         }
       },
       "indexes": {
