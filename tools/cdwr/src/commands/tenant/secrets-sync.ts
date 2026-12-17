@@ -32,10 +32,14 @@ import { noTenantsError } from './tenants.logic';
 
 const SYNCED_APPS = ['cms', 'headless'] as const;
 
-/** Digests and live env of an app; the env stays undefined when the config can't be read */
+/**
+ * Secret names and live env of an app; the env stays undefined when the
+ * config can't be read. The digests are dropped: Fly keys them, so they can't
+ * be compared with a folder value.
+ */
 async function readLive(flyApp: string): Promise<SyncLive> {
-  const [digests, env] = await Promise.all([
-    secretDigests(flyApp),
+  const [names, env] = await Promise.all([
+    secretDigests(flyApp).then(Object.keys),
     fly()
       .config.show({ app: flyApp })
       .then(
@@ -43,7 +47,7 @@ async function readLive(flyApp: string): Promise<SyncLive> {
         () => undefined
       )
   ]);
-  return env ? { digests, env } : { digests };
+  return env ? { names, env } : { names };
 }
 
 type Planned = AppSync & {
@@ -56,9 +60,9 @@ type Planned = AppSync & {
  * reads, written as Fly secrets, so a changed value needs only a restart.
  */
 export default defineCommand({
-  summary: "Push a tenant's changed Infisical values to its Fly app",
+  summary: "Push a tenant's Infisical values to its Fly app",
   description:
-    'Reads /tenants/<tenant>/apps/<app> the way the deploy does and sets what differs as Fly secrets on the running app, which restarts once on the same image. Names only, never values. A key deployed as an env var needs a deploy and is only listed. Secrets on Fly that the folder no longer holds are removed only with --prune, and never one the deploy itself sets.',
+    "Reads /tenants/<tenant>/apps/<app> the way the deploy does and sets every secret in it as a Fly secret on the running app, which restarts once on the same image. Fly's digests can't tell whether a value differs, so the whole folder is pushed. Names only, never values. A key deployed as an env var needs a deploy and is only listed. Secrets on Fly that the folder no longer holds are removed only with --prune, and never one the deploy itself sets.",
   danger: 'mutate',
   confirm: 'production',
   needs: ['fly', 'infisical', 'gh'],
@@ -233,12 +237,13 @@ export default defineCommand({
     );
     planned.sort((a, b) => a.flyApp.localeCompare(b.flyApp));
 
-    const kinds = new Set(planned.flatMap((p) => p.entries.map((e) => e.kind)));
-    if (kinds.has('changed (unverified)')) {
+    const toWrite = planned.filter((p) => writes(p.entries));
+    if (toWrite.length) {
       notes.push(
-        "changed (unverified): Fly's digest formula could not be confirmed on that app, so the value is set anyway; it costs no extra restart."
+        "Fly's digests can't tell whether a value differs, so every folder secret is pushed and each app that is written restarts once."
       );
     }
+    const kinds = new Set(planned.flatMap((p) => p.entries.map((e) => e.kind)));
     if (kinds.has('needs a deploy')) {
       notes.push(
         'needs a deploy: an env=true key is a Fly env var, which only a deploy changes. Sync does not touch it.'
@@ -258,7 +263,6 @@ export default defineCommand({
       );
     }
 
-    const toWrite = planned.filter((p) => writes(p.entries));
     const tenants = targetName(sources.map((s) => s.tenant));
     const json = {
       environment,
@@ -281,7 +285,7 @@ export default defineCommand({
       // Only when there is nothing to say either: `nothing` skips the notes
       ...(planned.every((p) => p.entries.length === 0) &&
         notes.length === 0 && {
-          nothing: 'Every app already holds its folder'
+          nothing: 'Nothing to push'
         }),
       // Names and kinds only: a dry run's JSON is read by scripts and the desk
       json,
@@ -292,18 +296,19 @@ export default defineCommand({
   async apply(ctx, data) {
     if (data.length === 0) {
       return {
-        summary: 'Nothing to write; the notes say what differs',
+        summary: 'Nothing to push; the notes say why',
         json: { synced: [] }
       };
     }
 
     const done: string[] = [];
     const failed: Array<{ flyApp: string; error: string }> = [];
+    const rerun: string[] = [];
 
     // App by app, woken right before: a preview machine left waiting while
     // other apps stage can suspend again, and Fly can't update it then.
     // Staging then deploying restarts each app once.
-    for (const { flyApp, set, unset } of data) {
+    for (const { tenant, app, flyApp, set, unset } of data) {
       try {
         await ctx.ui.task(`Syncing ${flyApp}`, async () => {
           try {
@@ -321,6 +326,7 @@ export default defineCommand({
         const reason = error instanceof Error ? error.message : String(error);
         ctx.ui.warn(`${flyApp} not synced: ${reason}`);
         failed.push({ flyApp, error: reason });
+        rerun.push(`--tenant ${tenant} --app ${app}`);
       }
     }
 
@@ -328,11 +334,12 @@ export default defineCommand({
       return {
         summary: `Synced ${done.length} of ${data.length} app(s)`,
         partial: true,
-        // A staged value already shows in the digests, so a rerun alone
-        // could read the app as synced and leave it staged
+        // A value staged before the failure waits for a deploy. A rerun
+        // pushes every folder secret again, so it names only the failed
+        // apps: the synced ones would restart once more
         next: [
           ...failed.map(({ flyApp }) => `fly secrets deploy --app ${flyApp}`),
-          'Then run the same command again: it sets only what still differs.'
+          `Or run the same command again for each failed app only: ${rerun.join('; ')}`
         ],
         json: { synced: done, failed }
       };
