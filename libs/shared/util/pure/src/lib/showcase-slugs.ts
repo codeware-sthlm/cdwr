@@ -82,9 +82,10 @@ export const demoEmail = (slug: ShowcaseSlug): string =>
 
 /**
  * The mailbox a showcase's mail goes to until the platform settings name
- * another, and whenever they can't be read
+ * another, and whenever they can't be read. A shared mailbox on codeware.se:
+ * cdwr.io has no mail, so it bounced there
  */
-export const SHOWCASE_MAIL_SINK_DEFAULT = 'showcase@cdwr.io';
+export const SHOWCASE_MAIL_SINK_DEFAULT = 'showcase@codeware.se';
 
 /** Whether an email is the demo login of a showcase */
 export const isShowcaseDemoEmail = (email: unknown): boolean =>

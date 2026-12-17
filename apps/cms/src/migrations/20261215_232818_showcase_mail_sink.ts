@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
-   ALTER TABLE "payload"."platform_settings" ADD COLUMN IF NOT EXISTS "showcase_mail_sink" varchar DEFAULT 'showcase@cdwr.io' NOT NULL;`);
+   ALTER TABLE "payload"."platform_settings" ADD COLUMN IF NOT EXISTS "showcase_mail_sink" varchar DEFAULT 'showcase@codeware.se' NOT NULL;`);
 
   // The sink moves here from SHOWCASE_MAIL_SINK: a host that set another
   // mailbox keeps it, so nothing changes on the day of the switch. Checked

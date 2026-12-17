@@ -158,7 +158,7 @@ describe('getEmailAdapter — showcase sink', () => {
     await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
 
     expect(sendEmail.mock.calls[0][0]).toMatchObject({
-      to: 'showcase@cdwr.io'
+      to: 'showcase@codeware.se'
     });
   });
 
@@ -171,7 +171,7 @@ describe('getEmailAdapter — showcase sink', () => {
     await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
 
     expect(sendEmail.mock.calls[0][0]).toMatchObject({
-      to: 'showcase@cdwr.io'
+      to: 'showcase@codeware.se'
     });
   });
 

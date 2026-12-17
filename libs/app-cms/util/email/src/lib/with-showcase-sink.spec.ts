@@ -188,7 +188,7 @@ describe('withShowcaseSink', () => {
     );
     await adapter.sendEmail(message);
 
-    expect(sent().to).toBe('showcase@cdwr.io');
+    expect(sent().to).toBe('showcase@codeware.se');
     expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ err }));
   });
 
