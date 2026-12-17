@@ -1,3 +1,4 @@
+import type { SanitizedServerEditorConfig } from '@payloadcms/richtext-lexical';
 import {
   $convertFromMarkdownString,
   defaultEditorFeatures,
@@ -18,11 +19,14 @@ import type { SanitizedConfig } from 'payload';
  * or saved to a Payload collection editor field.
  *
  * @param markdown - The markdown string to convert.
+ * @param editorConfig - A field's own sanitized editor config, so the result
+ * holds exactly that field's nodes. Defaults to the default editor features.
  * @returns The lexical JSON object or undefined if markdown is not provided.
  */
 export const convertMarkdownToLexical = async (
   config: SanitizedConfig,
-  markdown?: string
+  markdown?: string,
+  editorConfig?: SanitizedServerEditorConfig
 ): Promise<
   SerializedEditorState<SerializedLexicalNode> & Record<string, unknown>
 > => {
@@ -39,23 +43,25 @@ export const convertMarkdownToLexical = async (
     };
   }
 
-  const editorConfig = await sanitizeServerEditorConfig(
-    {
-      // Might not be exactly the same as being used by the app,
-      // but it's meant for seeding data and not for rendering in the UI
-      features: defaultEditorFeatures
-    },
-    config
-  );
+  const sanitizedConfig =
+    editorConfig ??
+    (await sanitizeServerEditorConfig(
+      {
+        // Might not be exactly the same as being used by the app,
+        // but it's meant for seeding data and not for rendering in the UI
+        features: defaultEditorFeatures
+      },
+      config
+    ));
   const headlessEditor = createHeadlessEditor({
-    nodes: getEnabledNodes({ editorConfig })
+    nodes: getEnabledNodes({ editorConfig: sanitizedConfig })
   });
 
   headlessEditor.update(
     () => {
       $convertFromMarkdownString(
         markdown,
-        editorConfig.features.markdownTransformers
+        sanitizedConfig.features.markdownTransformers
       );
     },
     { discrete: true }
