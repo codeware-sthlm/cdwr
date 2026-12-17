@@ -31,6 +31,34 @@ describe('manifest', () => {
     expect(() => parseManifest(bad)).toThrow(/sections\[1\]\.path:/);
   });
 
+  it.each(['/etc/x.md', '../x.md', 'a/../../x.md'])(
+    'refuses the doc file %s',
+    (file) => {
+      const manifest = {
+        sections: [{ title: 'A', path: 'a', docs: [{ file }] }]
+      };
+      expect(() => parseManifest(manifest)).toThrow(
+        /sections\[0\]\.docs\[0\]\.file: must be a relative path inside the repo/
+      );
+    }
+  );
+
+  it('refuses an index file outside the repo', () => {
+    const manifest = {
+      sections: [{ title: 'A', path: 'a', index: '../x.md', docs: [] }]
+    };
+    expect(() => parseManifest(manifest)).toThrow(/sections\[0\]\.index:/);
+  });
+
+  it.each(['/etc/passwd', '../docs.manifest.json'])(
+    'refuses to read the manifest from %s',
+    async (file) => {
+      await expect(readManifest(root, file)).rejects.toThrow(
+        /relative path inside the repo/
+      );
+    }
+  );
+
   it('reports a wrong root', () => {
     expect(() => parseManifest([])).toThrow(/\(root\)/);
   });

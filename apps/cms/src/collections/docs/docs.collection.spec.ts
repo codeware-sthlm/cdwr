@@ -18,11 +18,12 @@ jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
 }));
 // The editor and fields are ESM-only too, and access needs neither
 jest.mock('@payloadcms/richtext-lexical', () => ({
-  BlocksFeature: jest.fn(),
-  lexicalEditor: jest.fn()
+  BlocksFeature: () => 'blocks-feature',
+  EXPERIMENTAL_TableFeature: () => 'table-feature',
+  lexicalEditor: (config: unknown) => config
 }));
 jest.mock('@codeware/app-cms/ui/lexical', () => ({
-  multiTenantLinkFeature: jest.fn()
+  multiTenantLinkFeature: () => 'link-feature'
 }));
 jest.mock('@codeware/app-cms/ui/fields', () => ({
   visibilityField: () => ({ name: 'visibility', type: 'select' })
@@ -120,5 +121,24 @@ describe('docs access', () => {
         and: [{ tenant: { in: [7] } }, notImported]
       });
     });
+  });
+});
+
+describe('docs content field', () => {
+  it('has the table feature in its editor', () => {
+    const content = docs.fields.find(
+      (field) => 'name' in field && field.name === 'content'
+    ) as unknown as {
+      editor: {
+        features: (args: { rootFeatures: unknown[] }) => unknown[];
+      };
+    };
+
+    expect(content.editor.features({ rootFeatures: ['root'] })).toEqual([
+      'root',
+      'blocks-feature',
+      'table-feature',
+      'link-feature'
+    ]);
   });
 });

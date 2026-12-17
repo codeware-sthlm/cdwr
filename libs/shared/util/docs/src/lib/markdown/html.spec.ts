@@ -27,6 +27,12 @@ describe('stripHtml', () => {
     expect(stripHtml('a\n<!-- one\ntwo -->\nb')).toBe('a\n\nb');
   });
 
+  it('removes a comment that another comment hides', () => {
+    const result = stripHtml('a <!-<!-- x -->-> b');
+    expect(result).not.toContain('<!--');
+    expect(result).toBe('a > b');
+  });
+
   it('keeps inline html that is not a block start', () => {
     expect(stripHtml('Press <kbd>x</kbd>')).toBe('Press <kbd>x</kbd>');
   });

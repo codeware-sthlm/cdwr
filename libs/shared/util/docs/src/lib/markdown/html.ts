@@ -24,13 +24,24 @@ const dropHtmlBlocks = (lines: string[]): string[] => {
   return out;
 };
 
+// A whole comment, or a lone opener left by removing a nested one
+const COMMENT = /<!--[\s\S]*?-->|<!--/g;
+
+/** Repeat until stable, since removing one comment can join the pieces of another. */
+const stripComments = (text: string): string => {
+  let previous: string;
+  let current = text;
+  do {
+    previous = current;
+    current = previous.replace(COMMENT, '');
+  } while (current !== previous);
+  return current;
+};
+
 /** Remove comments and HTML blocks, and turn `<br>` into a space; code fences stay. */
 export const stripHtml = (body: string): string =>
   mapOutsideFences(body, (lines) =>
-    dropHtmlBlocks(
-      lines
-        .join('\n')
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .split('\n')
-    ).map((line) => line.replace(/<br\s*\/?>/gi, ' '))
+    dropHtmlBlocks(stripComments(lines.join('\n')).split('\n')).map((line) =>
+      line.replace(/<br\s*\/?>/gi, ' ')
+    )
   );

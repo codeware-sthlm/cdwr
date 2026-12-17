@@ -36,6 +36,20 @@ describe('rewriteLinks', () => {
     expect(rewrite('[r](README.md)').markdown).toBe('[r](/docs/start)');
   });
 
+  it('never resolves a link outside the repo', () => {
+    const outside: LinkContext = {
+      ...ctx,
+      file: 'intro.md',
+      exists: () => true
+    };
+    for (const target of ['../secret.md', '../../etc/x.md']) {
+      expect(rewrite(`[x](${target})`, outside)).toEqual({
+        markdown: `[x](${target})`,
+        warnings: [`intro.md: link to '${target}' leads nowhere`]
+      });
+    }
+  });
+
   it('keeps a missing link and warns', () => {
     expect(rewrite('[m](missing.md)')).toEqual({
       markdown: '[m](missing.md)',

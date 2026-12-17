@@ -54,10 +54,14 @@ const resolveImage = (
   file: string,
   root: string
 ): string | undefined =>
-  [
-    posix.normalize(posix.join(posix.dirname(file), src)),
-    posix.normalize(src)
-  ].find((candidate) => existsSync(join(root, candidate)));
+  [posix.normalize(posix.join(posix.dirname(file), src)), posix.normalize(src)]
+    .filter(
+      (candidate) =>
+        !posix.isAbsolute(candidate) &&
+        candidate !== '..' &&
+        !candidate.startsWith('../')
+    )
+    .find((candidate) => existsSync(join(root, candidate)));
 
 export const segmentsToLexical = async (
   ctx: LexicalContext,
