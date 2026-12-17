@@ -126,4 +126,11 @@ describe('humaniseFilename', () => {
       'Getting started now'
     );
   });
+
+  it('uses the folder name for README and SKILL', () => {
+    expect(humaniseFilename('packages/fly-node/README.md')).toBe('Fly node');
+    expect(humaniseFilename('.claude/skills/work-queue/SKILL.md')).toBe(
+      'Work queue'
+    );
+  });
 });

@@ -1,0 +1,95 @@
+{
+  "sections": [
+    {
+      "title": "Platform",
+      "path": "platform",
+      "index": "README.md",
+      "docs": [
+        { "file": "ARCHITECTURE.md" },
+        { "file": "apps/cms/README.md", "path": "cms" },
+        { "file": "apps/cms/DEVELOPMENT.md", "path": "cms-development" },
+        { "file": "apps/cms-e2e/PERMISSIONS.md" },
+        {
+          "file": ".github/workflows/README.md",
+          "path": "ci",
+          "title": "CI workflows"
+        },
+        {
+          "file": "libs/app-cms/data-access/src/lib/collections/README.md",
+          "path": "data-access"
+        },
+        { "file": "libs/shared/ui/cms-renderer/README.md" },
+        { "file": "libs/shared/ui/color-picker/README.md" },
+        { "file": "libs/shared/util/seed/README.md" }
+      ]
+    },
+    {
+      "title": "Tooling",
+      "path": "tooling",
+      "index": "tools/README.md",
+      "docs": [{ "file": "tools/cdwr/README.md", "path": "cdwr" }]
+    },
+    {
+      "title": "Agent queue",
+      "path": "agent-queue",
+      "index": "tools/cdwr/agent-queue/README.md",
+      "docs": [{ "file": "apps/agent-host/README.md", "path": "agent-host" }]
+    },
+    {
+      "title": "Agent rules",
+      "path": "agent-rules",
+      "index": "CLAUDE.md",
+      "docs": [
+        { "file": ".claude/skills/work-queue/SKILL.md" },
+        { "file": ".claude/skills/triage-sentry/SKILL.md" },
+        { "file": ".claude/skills/suggest-improvement/SKILL.md" },
+        { "file": ".claude/skills/review-backlog/SKILL.md" },
+        { "file": ".claude/skills/devlog-draft/SKILL.md" }
+      ]
+    },
+    {
+      "title": "Packages",
+      "path": "packages",
+      "docs": [
+        {
+          "file": "packages/nx-payload/README.md",
+          "title": "@cdwr/nx-payload"
+        },
+        { "file": "packages/nx-payload/docs/application-examples.md" },
+        {
+          "file": "packages/create-nx-payload/README.md",
+          "title": "create-nx-payload"
+        },
+        { "file": "packages/fly-node/README.md", "title": "@cdwr/fly-node" },
+        {
+          "file": "packages/fly-build-action/README.md",
+          "title": "Fly Build Action"
+        },
+        {
+          "file": "packages/fly-conditions-action/README.md",
+          "title": "Fly Conditions Action"
+        },
+        {
+          "file": "packages/fly-deployment-action/README.md",
+          "title": "Fly Deployment Action"
+        },
+        {
+          "file": "packages/fly-destroy-action/README.md",
+          "title": "Fly Destroy Action"
+        },
+        {
+          "file": "packages/nx-migrate-action/README.md",
+          "title": "Nx Migrate"
+        },
+        {
+          "file": "packages/nx-pre-deploy-action/README.md",
+          "title": "Nx Pre-deploy Action"
+        },
+        {
+          "file": "packages/pr-comment-action/README.md",
+          "title": "PR Comment Action"
+        }
+      ]
+    }
+  ]
+}
