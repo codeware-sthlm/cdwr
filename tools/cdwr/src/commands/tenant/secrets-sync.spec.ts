@@ -1,11 +1,7 @@
-import { createHash } from 'node:crypto';
-
 import { EXIT } from '../../cli/errors';
 import { memoryPrefs } from '../../cli/prefs';
 import { runCommand } from '../../cli/run';
 import { fakeUi } from '../../testing/fake-ui';
-
-const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
 const deploy = vi.fn().mockResolvedValue(undefined);
 const show = vi.fn().mockResolvedValue({ env: { E: '1' } });
@@ -47,11 +43,11 @@ async function arrange(
     cms: [{}, acmeCms],
     headless: []
   },
+  // Fly's digests are keyed: sync reads only their names
   digests: Record<string, string> = {
-    A: sha('old'),
-    B: sha('same'),
-    OLD: sha('x'),
-    DATABASE_URL: sha('db')
+    B: 'd1',
+    OLD: 'd2',
+    DATABASE_URL: 'd3'
   }
 ) {
   const { deployments } = await import('../../services/tenancy');
@@ -92,8 +88,8 @@ async function run(argv: string[]) {
 describe('tenant secrets-sync', () => {
   it('shows an env key that needs a deploy even with nothing to write', async () => {
     const { stageSecrets } = await arrange(
-      { cms: [{}, { ...acmeCms, env: { E: '2' } }], headless: [] },
-      { A: sha('new'), B: sha('same') }
+      { cms: [{}, { ...acmeCms, secrets: {}, env: { E: '2' } }], headless: [] },
+      {}
     );
 
     const { exit, out } = await run([
@@ -132,7 +128,8 @@ describe('tenant secrets-sync', () => {
         app: 'cms',
         flyApp: 'cdwr-cms-acme',
         entries: [
-          { name: 'A', kind: 'changed' },
+          { name: 'A', kind: 'added' },
+          { name: 'B', kind: 'set' },
           { name: 'OLD', kind: 'prune-skipped' }
         ]
       }
@@ -144,7 +141,7 @@ describe('tenant secrets-sync', () => {
     expect(stageSecrets).not.toHaveBeenCalled();
   });
 
-  it('stages and applies changed secrets and pruned names', async () => {
+  it('stages and applies every folder secret and pruned names', async () => {
     const { stageSecrets, startMachines } = await arrange();
 
     const { exit, out } = await run([
@@ -158,9 +155,11 @@ describe('tenant secrets-sync', () => {
     ]);
 
     expect(exit).toBe(EXIT.ok);
-    expect(stageSecrets).toHaveBeenCalledWith('cdwr-cms-acme', { A: 'new' }, [
-      'OLD'
-    ]);
+    expect(stageSecrets).toHaveBeenCalledWith(
+      'cdwr-cms-acme',
+      { A: 'new', B: 'same' },
+      ['OLD']
+    );
     expect(startMachines).toHaveBeenCalledWith('cdwr-cms-acme');
     expect(startMachines.mock.invocationCallOrder[0]).toBeLessThan(
       stageSecrets.mock.invocationCallOrder[0] as number
@@ -176,7 +175,7 @@ describe('tenant secrets-sync', () => {
 
     expect(stageSecrets).toHaveBeenCalledWith(
       'cdwr-cms-acme',
-      { A: 'new' },
+      { A: 'new', B: 'same' },
       []
     );
   });
@@ -236,11 +235,11 @@ describe('tenant secrets-sync', () => {
     expect(out.plan.target.name).toBe('acme,beta');
   });
 
-  it('does nothing when the folder is already in sync', async () => {
-    const { stageSecrets } = await arrange(undefined, {
-      A: sha('new'),
-      B: sha('same')
-    });
+  it('does nothing when the folder has nothing to push', async () => {
+    const { stageSecrets } = await arrange(
+      { cms: [{}, { ...acmeCms, secrets: {} }], headless: [] },
+      { DATABASE_URL: 'd3' }
+    );
 
     const { exit, out } = await run([
       '--env',
@@ -252,7 +251,7 @@ describe('tenant secrets-sync', () => {
     ]);
 
     expect(exit).toBe(EXIT.ok);
-    expect(out.nothing).toBe('Every app already holds its folder');
+    expect(out.nothing).toBe('Nothing to push');
     expect(stageSecrets).not.toHaveBeenCalled();
     expect(deploy).not.toHaveBeenCalled();
   });
