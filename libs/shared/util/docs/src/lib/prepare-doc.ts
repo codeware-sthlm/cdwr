@@ -25,12 +25,16 @@ export type PrepareContext = {
   exists: (repoPath: string) => boolean;
 };
 
-/** `guide/getting-started.md` becomes `Getting started`. */
+/**
+ * `guide/getting-started.md` becomes `Getting started`; a README or SKILL
+ * takes its folder's name.
+ */
 export const humaniseFilename = (file: string): string => {
-  const words = posix
-    .basename(file, posix.extname(file))
-    .replace(/[-_]+/g, ' ')
-    .trim();
+  const base = posix.basename(file, posix.extname(file));
+  const name = /^(readme|skill)$/i.test(base)
+    ? posix.basename(posix.dirname(file))
+    : base;
+  const words = name.replace(/[-_]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
