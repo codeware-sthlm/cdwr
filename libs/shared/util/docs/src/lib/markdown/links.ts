@@ -27,6 +27,9 @@ const mapOutsideInlineCode = (
     .map((part, i) => (i % 2 === 1 ? part : fn(part)))
     .join('');
 
+const isOutsideRepo = (repoPath: string): boolean =>
+  posix.isAbsolute(repoPath) || repoPath === '..' || repoPath.startsWith('../');
+
 /** Point relative links at docs pages or the repo; report links that lead nowhere. */
 export const rewriteLinks = (
   markdown: string,
@@ -47,6 +50,9 @@ export const rewriteLinks = (
       posix.normalize(path)
     ];
     for (const candidate of candidates) {
+      if (isOutsideRepo(candidate)) {
+        continue;
+      }
       const docPath = ctx.docPathByFile.get(candidate);
       if (docPath !== undefined) {
         return docsUrl(docPath, anchor);

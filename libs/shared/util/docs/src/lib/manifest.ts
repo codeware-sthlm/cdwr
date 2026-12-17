@@ -1,11 +1,20 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 import { z } from 'zod';
 
 export const slugSegmentSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 
-const markdownFileSchema = z.string().min(1).endsWith('.md');
+const isInsideRepo = (path: string): boolean =>
+  !isAbsolute(path) &&
+  !path.startsWith('/') &&
+  !path.split(/[\\/]/).includes('..');
+
+const markdownFileSchema = z
+  .string()
+  .min(1)
+  .endsWith('.md')
+  .refine(isInsideRepo, { message: 'must be a relative path inside the repo' });
 
 const manifestDocSchema = z
   .object({
@@ -58,5 +67,11 @@ export const parseManifest = (json: unknown): DocsManifest => {
 export const readManifest = async (
   root: string,
   file = 'docs.manifest.json'
-): Promise<DocsManifest> =>
-  parseManifest(JSON.parse(await readFile(join(root, file), 'utf-8')));
+): Promise<DocsManifest> => {
+  if (!isInsideRepo(file)) {
+    throw new Error(
+      `Manifest file '${file}' must be a relative path inside the repo`
+    );
+  }
+  return parseManifest(JSON.parse(await readFile(join(root, file), 'utf-8')));
+};
