@@ -1,0 +1,22 @@
+{
+  "sections": [
+    {
+      "title": "Start",
+      "path": "start",
+      "index": "README.md",
+      "docs": [
+        { "file": "guide/intro.md" },
+        {
+          "file": "guide/details.md",
+          "path": "more-details",
+          "title": "More details"
+        }
+      ]
+    },
+    {
+      "title": "Other",
+      "path": "other",
+      "docs": [{ "file": "other/notes.md" }]
+    }
+  ]
+}
