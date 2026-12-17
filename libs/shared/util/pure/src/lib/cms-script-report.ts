@@ -6,6 +6,7 @@
 export type CmsReportKey =
   | 'APPLY_REPORT'
   | 'CREATED_TENANT'
+  | 'DOCS_REPORT'
   | 'RESET_REPORT'
   | 'RESOLVED_TENANT'
   | 'ROTATED_API_KEY'
@@ -20,9 +21,9 @@ export type CmsReportKey =
 /**
  * The reports whose script may be run again when its report went missing.
  *
- * Reading is safe to repeat, and so is applying a definition or resetting a
- * showcase to it, which converge on the same result, or setting a tenant's
- * statistics website, which only fills an empty field and reports `unchanged`
+ * Reading is safe to repeat, and so is applying a definition, resetting a
+ * showcase to it or importing the docs, which converge on the same result, or
+ * setting a tenant's statistics website, which only fills an empty field and reports `unchanged`
  * the second time, or activating a pending tenant, which reports `unchanged`
  * once it is active, or retiring a tenant, which reports `unchanged` once its
  * deployment name is gone, or setting a tenant's mail sender, which reports
@@ -33,6 +34,7 @@ export type CmsReportKey =
 export type RetryableCmsReportKey = Extract<
   CmsReportKey,
   | 'APPLY_REPORT'
+  | 'DOCS_REPORT'
   | 'RESET_REPORT'
   | 'STATS_ACCOUNTS'
   | 'STATS_WEBSITE_SET'

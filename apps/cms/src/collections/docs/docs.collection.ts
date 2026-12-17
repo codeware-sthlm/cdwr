@@ -2,7 +2,11 @@ import { visibilityField } from '@codeware/app-cms/ui/fields';
 import { multiTenantLinkFeature } from '@codeware/app-cms/ui/lexical';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
 import { filterByTenantScope } from '@codeware/app-cms/util/filters';
-import { BlocksFeature, lexicalEditor } from '@payloadcms/richtext-lexical';
+import {
+  BlocksFeature,
+  EXPERIMENTAL_TableFeature,
+  lexicalEditor
+} from '@payloadcms/richtext-lexical';
 import type { CollectionConfig, Where } from 'payload';
 
 import { userOnlyAccess } from '../../security/user-only-access';
@@ -114,6 +118,8 @@ const docs: CollectionConfig<'docs'> = {
         features: ({ rootFeatures }) => [
           ...rootFeatures,
           BlocksFeature({ blocks: ['alert', 'code', 'image', 'mermaid'] }),
+          // Imported docs carry GFM tables
+          EXPERIMENTAL_TableFeature(),
           multiTenantLinkFeature()
         ]
       }),
