@@ -12,6 +12,10 @@ export const GROUPS: Group[] = [
     summary: 'Tenant lifecycle: provisioning, keys, site gate'
   },
   {
+    name: 'docs',
+    summary: "Technical docs: import the repo's markdown into a tenant"
+  },
+  {
     name: 'infisical',
     summary: 'Look at what Infisical holds, and cache it for offline work'
   },
@@ -189,6 +193,12 @@ export const ENTRIES: Entry[] = [
     summary: "Compare the statistics teams' members with the workspace admins",
     danger: 'read',
     load: () => import('./tenant/stats-accounts').then((m) => m.default)
+  },
+  {
+    path: ['docs', 'sync'],
+    summary: "Import the repo's markdown docs into a tenant",
+    danger: 'mutate',
+    load: () => import('./docs/sync').then((m) => m.default)
   },
   {
     path: ['infisical', 'tenants'],

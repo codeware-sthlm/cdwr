@@ -69,6 +69,26 @@ The plan runs the reset and rolls it back, so it shows what the write would do, 
 `--dry-run` stops there. Otherwise it confirms as destructive, and on production you type the
 tenant's name. Only the showcases in the registry are offered.
 
+## Docs sync
+
+`cdwr docs sync --env <environment> --tenant <slug>` imports the repo's markdown docs into a
+tenant's workspace, for its members to read under `/docs` once the docs pages ship (part 3 of the
+docs work). The manifest, `docs.manifest.json` at
+the repo root (`--manifest` names another, relative to the root), lists which markdown files go
+where; the doc's path, title and order come from it and the files' front matter.
+
+The plan is the real import, rolled back, so Payload has validated every doc before anything is
+written. `--dry-run` stops there and prints what an apply would do: the docs to create, update (with
+what changes) and delete, how many are left as they are, the images to upload, and a line per
+warning. A hand-written doc at an imported path is a conflict: the run stops with nothing written,
+and you move or delete that doc in the admin. A doc is deleted only when an earlier import wrote it
+and the manifest no longer names it; any delete confirms as destructive. The import is idempotent:
+running it again on the same commit changes nothing. Every imported doc is members-only.
+
+```sh
+pnpm cdwr docs sync --env production --tenant cdwr-io --dry-run
+```
+
 ## A workspace's mail sender
 
 `cdwr tenant mail --env <environment> --tenant <slug> --sender own --address <address> --name <name>`
