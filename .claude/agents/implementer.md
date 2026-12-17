@@ -29,8 +29,8 @@ even when each part alone is allowed.
 - Send long output to a file inside the worktree, `… > <worktree>/x.log 2>&1`, then Grep
   the log. A redirect outside the repo and the worktrees is denied.
 - Read, Grep and Glob, never `cat`, `grep`, `head`, `tail`, `wc -l` or `ls`.
-- Review with a bare `git -C <worktree> diff` (or `diff --stat`); `diff <path>` is denied.
-  New files don't show there: Read them.
+- Review with a bare `git -C <worktree> diff` or `git -C <worktree> diff --stat`; a path
+  argument after `diff` is denied. New files don't show there: Read them.
 - No `tsc`, `prettier`, `python3` or `zsh -c`: typecheck and format go through nx.
 - A denied call is not "no Bash". Retry once in the form above. Report "no Bash" only when
   the tool itself is missing, and name the exact command that was denied.
