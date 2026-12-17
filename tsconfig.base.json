@@ -23,6 +23,9 @@
       "@codeware/app-cms/feature/component-builder": [
         "./libs/app-cms/feature/component-builder/src/index.ts"
       ],
+      "@codeware/app-cms/feature/docs-import": [
+        "./libs/app-cms/feature/docs-import/src/index.ts"
+      ],
       "@codeware/app-cms/feature/domains": [
         "./libs/app-cms/feature/domains/src/index.ts"
       ],

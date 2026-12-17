@@ -1,0 +1,8 @@
+{
+  "name": "app-cms-feature-docs-import",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/app-cms/feature/docs-import/src",
+  "projectType": "library",
+  "tags": ["scope:app-cms", "type:feature"],
+  "targets": {}
+}

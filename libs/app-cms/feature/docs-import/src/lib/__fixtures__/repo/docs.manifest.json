@@ -1,0 +1,15 @@
+{
+  "sections": [
+    {
+      "title": "Start",
+      "path": "start",
+      "index": "README.md",
+      "docs": [{ "file": "guide/intro.md" }]
+    },
+    {
+      "title": "Packages",
+      "path": "packages",
+      "docs": [{ "file": "guide/notes.md" }]
+    }
+  ]
+}

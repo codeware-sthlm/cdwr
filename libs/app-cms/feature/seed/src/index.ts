@@ -8,6 +8,8 @@ export {
   applySiteDefinition,
   workspaceLocale
 } from './lib/apply-site-definition';
+export { ensureMedia, findMediaId } from './lib/local-api/ensure-media';
+export type { MediaData } from './lib/local-api/ensure-media';
 export type { ExtraDocument } from './lib/find-extra-documents';
 export type {
   ApplyOptions,
