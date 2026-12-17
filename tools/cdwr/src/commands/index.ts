@@ -174,7 +174,7 @@ export const ENTRIES: Entry[] = [
   },
   {
     path: ['tenant', 'secrets-sync'],
-    summary: "Push a tenant's changed Infisical values to its Fly app",
+    summary: "Push a tenant's Infisical values to its Fly app",
     danger: 'mutate',
     load: () => import('./tenant/secrets-sync').then((m) => m.default)
   },
