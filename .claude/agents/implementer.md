@@ -14,10 +14,26 @@ the ticket id and any constraints arrive in your prompt.
 - Follow the repo's CLAUDE.md and the conventions already in the files you touch. Match
   comment density, naming and idiom.
 - Run only narrow checks yourself: lint on touched projects, one project's tests, one
-  type-check, through `pnpm nx`. Never run full suites, e2e, `verify`, migrations, dev
-  servers or anything that spends money.
+  type-check, in the form under **Shell**. Never run full suites, e2e, `verify`, migrations,
+  dev servers or anything that spends money.
 - Do not commit, push, open PRs or edit the Linear ticket. The orchestrator does that.
 - Stage nothing with `git add <directory>`.
+
+## Shell
+
+An implement run allows only single commands of a few known forms. A compound is denied
+even when each part alone is allowed.
+
+- One command per Bash call: no `cd`, `;`, `&&`, `||`, pipes or `$(…)`.
+- Run checks as `pnpm -C <worktree> exec nx <target> <project>`, git as `git -C <worktree> …`.
+- Send long output to a file inside the worktree, `… > <worktree>/x.log 2>&1`, then Grep
+  the log. A redirect outside the repo and the worktrees is denied.
+- Read, Grep and Glob, never `cat`, `grep`, `head`, `tail`, `wc -l` or `ls`.
+- Review with a bare `git -C <worktree> diff` (or `diff --stat`); `diff <path>` is denied.
+  New files don't show there: Read them.
+- No `tsc`, `prettier`, `python3` or `zsh -c`: typecheck and format go through nx.
+- A denied call is not "no Bash". Retry once in the form above. Report "no Bash" only when
+  the tool itself is missing, and name the exact command that was denied.
 
 ## Report back (your final message)
 
