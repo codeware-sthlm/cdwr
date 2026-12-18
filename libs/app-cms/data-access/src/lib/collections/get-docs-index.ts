@@ -30,11 +30,11 @@ export async function getDocsIndex(
 ): Promise<Array<DocsIndexEntry>> {
   const { payload } = runtime;
   const { draft } = options;
-  const { overrideAccess, where } = docsReadQuery(
-    runtime,
-    draft,
-    options.where
-  );
+  const query = docsReadQuery(runtime, draft, options.where);
+  if (!query) {
+    return [];
+  }
+  const { overrideAccess, where } = query;
 
   const result = await payload.find({
     collection: 'docs',

@@ -18,16 +18,23 @@ import { resolveDraftQuery } from './resolve-draft-query';
  *   cookie outlives the editor's session, so draft mode alone proves nothing.
  * - The tenant being served, always: the docs index lists every doc it gets,
  *   so a user who belongs to several tenants must not get the others' docs.
+ *
+ * Without a tenant being served there is nothing to scope to, so `null`: the
+ * caller reads nothing rather than every tenant's docs.
  */
 export function docsReadQuery(
   runtime: PayloadRuntime,
   draft: boolean | undefined,
   where?: Where
-): { overrideAccess: boolean; where: Where | undefined } {
-  const tenant = runtime.tenantConfig?.tenant.id;
+): { overrideAccess: boolean; where: Where | undefined } | null {
+  const tenant = runtime.tenantConfig?.tenant.id ?? runtime.payload.tenant?.id;
+  if (tenant == null) {
+    return null;
+  }
+
   const constraints = [
     where,
-    tenant != null ? { tenant: { equals: tenant } } : undefined,
+    { tenant: { equals: tenant } },
     isUser(runtime.payload.authenticatedUser)
       ? undefined
       : publicVisibilityWhere
