@@ -22,6 +22,13 @@ export type TranslationKey =
   | 'comingSoon.contact'
   | 'comingSoon.opening'
   | 'dialog.close'
+  | 'docs.breadcrumb'
+  | 'docs.lastUpdated'
+  | 'docs.menu'
+  | 'docs.next'
+  | 'docs.onThisPage'
+  | 'docs.previous'
+  | 'docs.viewSource'
   | 'error.contactAdmin'
   | 'error.landingPageNotFound'
   | 'error.landingPageNotFoundDescription'
@@ -358,6 +365,13 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'comingSoon.contact': 'Get in touch',
     'comingSoon.opening': 'Opening {{date}}',
     'dialog.close': 'Close',
+    'docs.breadcrumb': 'Breadcrumb',
+    'docs.lastUpdated': 'Last updated {{date}}',
+    'docs.menu': 'Docs menu',
+    'docs.next': 'Next',
+    'docs.onThisPage': 'On this page',
+    'docs.previous': 'Previous',
+    'docs.viewSource': 'View source',
     'error.contactAdmin':
       'Please contact the administrator if the problem persists.',
     'error.landingPageNotFound': 'Landing page was not found',
@@ -758,6 +772,13 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'comingSoon.contact': 'Kontakta oss',
     'comingSoon.opening': 'Öppnar {{date}}',
     'dialog.close': 'Stäng',
+    'docs.breadcrumb': 'Brödsmulor',
+    'docs.lastUpdated': 'Senast uppdaterad {{date}}',
+    'docs.menu': 'Dokumentationsmeny',
+    'docs.next': 'Nästa',
+    'docs.onThisPage': 'På den här sidan',
+    'docs.previous': 'Föregående',
+    'docs.viewSource': 'Visa källa',
     'error.contactAdmin': 'Kontakta administratören om problemet kvarstår.',
     'error.landingPageNotFound': 'Startsida hittades inte',
     'error.landingPageNotFoundDescription':

@@ -1,4 +1,4 @@
-import { REPO_URL, docsUrl, repoFileUrl } from './urls';
+import { REPO_URL, docsUrl, repoBlobUrl, repoFileUrl } from './urls';
 
 describe('urls', () => {
   it('builds docs urls', () => {
@@ -9,5 +9,11 @@ describe('urls', () => {
   it('builds repo file urls', () => {
     expect(repoFileUrl('a/b.md')).toBe(`${REPO_URL}/blob/main/a/b.md`);
     expect(repoFileUrl('a/b.md', 'x')).toBe(`${REPO_URL}/blob/main/a/b.md#x`);
+  });
+
+  it('builds repo blob urls at a ref', () => {
+    expect(repoBlobUrl('a/b.md', 'abc123')).toBe(
+      `${REPO_URL}/blob/abc123/a/b.md`
+    );
   });
 });

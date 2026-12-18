@@ -9,3 +9,7 @@ export const docsUrl = (path: string, anchor?: string): string =>
 
 export const repoFileUrl = (repoPath: string, anchor?: string): string =>
   withAnchor(`${REPO_URL}/blob/main/${repoPath}`, anchor);
+
+/** A file at a given ref, such as the commit a doc was imported from. */
+export const repoBlobUrl = (repoPath: string, ref: string): string =>
+  `${REPO_URL}/blob/${ref}/${repoPath}`;
