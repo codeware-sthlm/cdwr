@@ -34,6 +34,19 @@ export type ImportDocsOptions = {
   dryRun: boolean;
 };
 
+/** Run a write, and say which file it was for when it fails. */
+async function namingFile<T>(
+  name: string,
+  write: () => Promise<T>
+): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Import of ${name} failed: ${message}`, { cause: error });
+  }
+}
+
 /**
  * Import the repo's docs into a tenant's docs collection in one transaction.
  *
@@ -171,13 +184,15 @@ export async function importDocs(
       const existing = existingByPath.get(path);
 
       if (!existing) {
-        const created = await payload.create({
-          collection: 'docs',
-          data,
-          draft: false,
-          overrideAccess: true,
-          req
-        });
+        const created = await namingFile(file ?? path, () =>
+          payload.create({
+            collection: 'docs',
+            data,
+            draft: false,
+            overrideAccess: true,
+            req
+          })
+        );
         idByPath.set(path, created.id);
         outcomes.push({ ...outcome, action: 'created' });
         continue;
@@ -195,19 +210,21 @@ export async function importDocs(
         continue;
       }
 
-      await payload.update({
-        collection: 'docs',
-        id: existing.id,
-        data: {
-          ...(Object.fromEntries(
-            changes.map((name) => [name, next[name as keyof NextDoc]])
-          ) as Partial<Doc>),
-          source
-        },
-        draft: false,
-        overrideAccess: true,
-        req
-      });
+      await namingFile(file ?? path, () =>
+        payload.update({
+          collection: 'docs',
+          id: existing.id,
+          data: {
+            ...(Object.fromEntries(
+              changes.map((name) => [name, next[name as keyof NextDoc]])
+            ) as Partial<Doc>),
+            source
+          },
+          draft: false,
+          overrideAccess: true,
+          req
+        })
+      );
       outcomes.push({ ...outcome, action: 'updated', changes });
     }
 
