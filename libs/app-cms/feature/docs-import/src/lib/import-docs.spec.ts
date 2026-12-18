@@ -187,6 +187,7 @@ describe('importDocs', () => {
     for (const doc of docs) {
       expect(doc['visibility']).toBe(DOCS_VISIBILITY);
       expect(doc['tenant']).toBe(7);
+      expect(doc['_status']).toBe('published');
       expect(doc['source']).toMatchObject({ commit: 'abc123' });
     }
     expect(docs[0]?.['source']).toEqual({
@@ -315,6 +316,29 @@ describe('importDocs', () => {
       'markdown',
       'source'
     ]);
+  });
+
+  it('publishes a stored draft with the same content', async () => {
+    const first = fakePayload();
+    await importDocs(first.payload, options());
+    const docs = stored(first.writes).map((doc) =>
+      doc.path === 'start/intro' ? { ...doc, _status: 'draft' as const } : doc
+    );
+
+    const second = fakePayload(docs);
+    const report = await importDocs(second.payload, options());
+
+    expect(report.outcomes.map((o) => [o.path, o.action, o.changes])).toEqual([
+      ['start', 'unchanged', undefined],
+      ['start/intro', 'updated', ['_status']],
+      ['packages', 'unchanged', undefined],
+      ['packages/notes', 'unchanged', undefined]
+    ]);
+    expect(second.writes).toHaveLength(1);
+    expect(second.writes[0]?.data).toEqual({
+      _status: 'published',
+      source: { path: expect.any(String), commit: 'abc123' }
+    });
   });
 
   it('deletes a stale imported doc', async () => {
