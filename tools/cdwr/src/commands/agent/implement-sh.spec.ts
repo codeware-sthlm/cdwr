@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { libWithTempLauncher } from '../../testing/lib-sh-copy';
 import { requireTools } from '../../testing/require-tools';
 
 const SCRIPT_PATH = fileURLToPath(
@@ -432,10 +433,7 @@ describe('implement.sh', () => {
         ''
       );
       copyFileSync(SCRIPT_PATH, join(scripts, 'implement.sh'));
-      copyFileSync(
-        fileURLToPath(new URL('../../../agent-queue/lib.sh', import.meta.url)),
-        join(scripts, 'lib.sh')
-      );
+      libWithTempLauncher(scripts);
       copyFileSync(
         fileURLToPath(
           new URL('../../../agent-queue/telemetry.sh', import.meta.url)

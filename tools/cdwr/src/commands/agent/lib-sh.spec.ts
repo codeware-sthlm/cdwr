@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { libWithTempLauncher } from '../../testing/lib-sh-copy';
 import { requireTools } from '../../testing/require-tools';
 
 const LIB = fileURLToPath(
@@ -61,8 +62,8 @@ describe('lib.sh', () => {
     const bin = (): string => join(dir, 'bin');
     let keyFile: string;
 
-    const run = (script: string, env: Record<string, string> = {}) =>
-      spawnSync('zsh', ['-c', `source "${LIB}"\n${script}`], {
+    const run = (script: string, env: Record<string, string> = {}, lib = LIB) =>
+      spawnSync('zsh', ['-c', `source "${lib}"\n${script}`], {
         encoding: 'utf8',
         env: {
           PATH: `${join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
@@ -709,8 +710,14 @@ describe('lib.sh', () => {
       });
 
       describe('claude_launch', () => {
+        let copy: string;
+
+        beforeEach(() => {
+          copy = libWithTempLauncher(dir);
+        });
+
         const launch = (env: Record<string, string>) =>
-          run('print -r -- "${(j: :)claude_launch}"', env).stdout.trim();
+          run('print -r -- "${(j: :)claude_launch}"', env, copy).stdout.trim();
 
         it('is the override when set, split on spaces', () => {
           expect(
@@ -729,6 +736,23 @@ describe('lib.sh', () => {
 
         it('is claude elsewhere', () => {
           expect(launch({})).toBe('claude');
+        });
+
+        it('refuses the override where the launcher exists', () => {
+          writeFileSync(join(dir, 'session-launch.sh'), '');
+          expect(
+            launch({
+              AGENT_QUEUE_SESSION_LAUNCH: 'stub-launch --x',
+              AGENT_QUEUE_HOST: 'container'
+            })
+          ).toBe('sudo -n -u session /opt/agent-host/session-launch.sh');
+        });
+
+        it('refuses the override where the launcher exists, without sudo off the container', () => {
+          writeFileSync(join(dir, 'session-launch.sh'), '');
+          expect(
+            launch({ AGENT_QUEUE_SESSION_LAUNCH: 'stub-launch --x' })
+          ).toBe('claude');
         });
       });
 
