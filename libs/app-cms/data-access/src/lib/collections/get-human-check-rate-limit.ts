@@ -16,6 +16,8 @@ let current: { at: number; limit: Promise<number> } | undefined;
 let lastRead: { seq: number; limit: number } | undefined;
 /** Orders the reads, so a slow older one never replaces a newer limit */
 let reads = 0;
+/** The first read number after the last reset; an older read started before it */
+let since = 1;
 
 /**
  * Read how many submissions one address may send to a public endpoint in a
@@ -54,7 +56,8 @@ export function getHumanCheckRateLimit(payload: BasePayload): Promise<number> {
             typeof value === 'number' && Number.isInteger(value) && value >= 1
               ? value
               : HUMAN_CHECK_RATE_LIMIT_DEFAULT;
-          if (!lastRead || lastRead.seq < seq) {
+          // A read from before a settings save holds the old value
+          if (seq >= since && (!lastRead || lastRead.seq < seq)) {
             lastRead = { seq, limit };
           }
           return limit;
@@ -81,9 +84,11 @@ export function getHumanCheckRateLimit(payload: BasePayload): Promise<number> {
 /**
  * Forget the cached limit, so the next read goes to the settings; called by
  * the settings hook and specs. `reads` keeps counting, so a read in flight
- * from before the reset never shares a number with a newer one.
+ * from before the reset never shares a number with a newer one, and never
+ * becomes the fallback.
  */
 export const resetHumanCheckRateLimitCache = (): void => {
   current = undefined;
   lastRead = undefined;
+  since = reads + 1;
 };

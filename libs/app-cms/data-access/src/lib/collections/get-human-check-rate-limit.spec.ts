@@ -149,6 +149,22 @@ describe('getHumanCheckRateLimit', () => {
     expect(await getHumanCheckRateLimit(payload)).toBe(200);
   });
 
+  it('never falls back to a read from before a reset', async () => {
+    let settleOld: (value: unknown) => void = () => undefined;
+    const find = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((resolve) => (settleOld = resolve)))
+      .mockRejectedValue(new Error('connection lost'));
+    const { payload } = fakePayload(find);
+
+    const old = getHumanCheckRateLimit(payload);
+    resetHumanCheckRateLimitCache();
+    settleOld({ docs: [{ humanCheckRateLimit: 100 }] });
+    await old;
+
+    expect(await getHumanCheckRateLimit(payload)).toBe(60);
+  });
+
   it('does not cache a failed read', async () => {
     const find = vi
       .fn()
