@@ -178,7 +178,7 @@ export async function searchDocs(
     const rows = await run(sql`
       SELECT d.id, ts_headline(
         'simple',
-        left(coalesce(nullif(d.markdown, ''), d.title, ''), 20000),
+        left(coalesce(nullif(d.markdown, ''), d.search_text, d.title, ''), 20000),
         to_tsquery('simple', ${tsquery}),
         'MaxFragments=1, MaxWords=24, MinWords=10, StartSel=<<, StopSel=>>'
       ) AS snippet
