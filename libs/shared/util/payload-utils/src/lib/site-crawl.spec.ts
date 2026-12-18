@@ -117,6 +117,22 @@ describe('sitemapEntries in more than one language', () => {
       })
     ).toEqual([{ url: `${origin}/om`, lastModified: undefined }]);
   });
+
+  it('lists a doc at its one address, with no alternates', () => {
+    expect(
+      sitemapEntries({
+        pages: [],
+        posts: [],
+        tours: [],
+        docs: [{ path: 'guide/start' }],
+        origin,
+        alternates: (path) => [
+          { hreflang: 'en', path },
+          { hreflang: 'sv', path: `/sv${path}` }
+        ]
+      })
+    ).toEqual([{ url: `${origin}/docs/guide/start`, lastModified: undefined }]);
+  });
 });
 
 describe('robotsRules', () => {

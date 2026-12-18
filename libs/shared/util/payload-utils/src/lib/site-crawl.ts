@@ -60,22 +60,39 @@ export function sitemapEntries({
   origin: string;
   alternates?: (path: string) => ReadonlyArray<SiteAlternate>;
 }): Array<SitemapEntry> {
-  const paths = [
-    ...pages.map((doc) => ({ path: sitePath('pages', doc, landingId), doc })),
-    ...posts.map((doc) => ({ path: sitePath('posts', doc), doc })),
-    ...tours.map((doc) => ({ path: sitePath('tours', doc), doc })),
-    ...docs.map((doc) => ({ path: docsUrl(doc.path), doc }))
+  const paths: Array<{
+    path: string;
+    doc: { updatedAt?: string | null };
+    localized: boolean;
+  }> = [
+    ...pages.map((doc) => ({
+      path: sitePath('pages', doc, landingId),
+      doc,
+      localized: true
+    })),
+    ...posts.map((doc) => ({
+      path: sitePath('posts', doc),
+      doc,
+      localized: true
+    })),
+    ...tours.map((doc) => ({
+      path: sitePath('tours', doc),
+      doc,
+      localized: true
+    })),
+    // Docs are not localized: one address each, with no alternates
+    ...docs.map((doc) => ({ path: docsUrl(doc.path), doc, localized: false }))
   ];
 
   const seen = new Set<string>();
-  return paths.flatMap(({ path, doc }) => {
+  return paths.flatMap(({ path, doc, localized }) => {
     if (seen.has(path)) {
       return [];
     }
     seen.add(path);
 
     const absolute = (to: string) => new URL(to, origin).toString();
-    const languages = alternates?.(path) ?? [];
+    const languages = (localized && alternates?.(path)) || [];
     if (!languages.length) {
       return [{ url: absolute(path), lastModified: doc.updatedAt }];
     }
