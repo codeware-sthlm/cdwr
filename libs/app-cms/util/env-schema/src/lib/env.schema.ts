@@ -72,16 +72,6 @@ export const EnvSchema = withEnvVars(
         .enum(['development', 'production', 'test'])
         .default('development'),
 
-      // How many submissions one address may send to a public endpoint in ten
-      // minutes. Generous on purpose — a mobile carrier can put a whole city
-      // behind a few addresses, and a tour going on sale is a rush of honest
-      // signups. Raised further for e2e, where every request shares one address
-      HUMAN_CHECK_RATE_LIMIT: z.coerce
-        .number()
-        .int()
-        .positive()
-        .default(60)
-        .describe('Submissions allowed per address, per endpoint'),
       // Set by the env loader alone, never as a secret: the folder the
       // Turnstile pair came from, for the half-pair warning at boot
       HUMAN_CHECK_SOURCE: z
