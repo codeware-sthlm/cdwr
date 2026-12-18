@@ -11,6 +11,17 @@
       },
       "command": "(docker ps -q -f name=postgres-cms-e2e | grep -q . || docker run --name postgres-cms-e2e --rm -d --env-file apps/cms-e2e/.env.e2e -p 5433:5432 postgres) && until docker exec postgres-cms-e2e pg_isready -q; do sleep 1; done"
     },
+    "docs-shots": {
+      "metadata": {
+        "description": "Capture screenshots of the docs on a running cms at BASE_URL (default http://localhost:3000) and of the reference docs sites. Never part of the e2e suites, and does not re-seed, as that would wipe the synced docs"
+      },
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "pnpm exec playwright test -c playwright.docs-shots.config.ts",
+        "cwd": "apps/cms-e2e"
+      }
+    },
     "e2e": {
       "dependsOn": ["re-seed"]
     },
