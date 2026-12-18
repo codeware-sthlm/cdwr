@@ -3,6 +3,9 @@ import { normaliseForSearch } from './normalise';
 /** The most characters of title and body that are indexed */
 export const DOC_SEARCH_TEXT_LIMIT = 200_000;
 
+/** The longest search text kept, since normalising can grow the text */
+export const DOC_SEARCH_TEXT_MAX_LENGTH = 1_000_000;
+
 type LexicalNode = {
   type?: string;
   text?: unknown;
@@ -57,7 +60,18 @@ export function docSearchText(doc: {
       ? doc.markdown
       : lexicalText(doc.content);
 
-  return normaliseForSearch(
-    `${doc.title ?? ''}\n${body}`.slice(0, DOC_SEARCH_TEXT_LIMIT)
+  return cutAtWord(
+    normaliseForSearch(
+      `${doc.title ?? ''}\n${body}`.slice(0, DOC_SEARCH_TEXT_LIMIT)
+    ),
+    DOC_SEARCH_TEXT_MAX_LENGTH
   );
+}
+
+/** Cuts space-separated words to at most `max` characters, at a whole word */
+export function cutAtWord(text: string, max: number): string {
+  if (text.length <= max) return text;
+
+  const cut = text.lastIndexOf(' ', max);
+  return text.slice(0, cut > 0 ? cut : max);
 }

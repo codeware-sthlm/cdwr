@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
+import { DOC_SEARCH_TEXT_MAX_LENGTH } from '@codeware/shared/util/docs/search';
 import { publicVisibilityWhere } from '@codeware/shared/util/payload-utils';
 import type { Access, AccessArgs, Where } from 'payload';
 
@@ -143,12 +144,16 @@ describe('docs content field', () => {
   });
 });
 
-describe('docs markdown field', () => {
-  it("lifts Payload's default limit of 40,000 characters", () => {
-    const markdown = docs.fields.find(
-      (field) => 'name' in field && field.name === 'markdown'
+describe('docs fields that hold a whole doc', () => {
+  it.each([
+    ['markdown', 1_000_000],
+    ['searchText', DOC_SEARCH_TEXT_MAX_LENGTH]
+  ])("%s lifts Payload's default limit of 40,000 characters", (name, max) => {
+    const field = docs.fields.find(
+      (candidate) => 'name' in candidate && candidate.name === name
     );
 
-    expect(markdown).toMatchObject({ maxLength: 1_000_000 });
+    expect(field).toMatchObject({ maxLength: max });
+    expect(max).toBeGreaterThan(40_000);
   });
 });
