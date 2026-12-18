@@ -417,4 +417,30 @@ describe('importDocs', () => {
     await expect(importDocs(payload, options())).rejects.toThrow('boom');
     expect(tx).toEqual(['rollback']);
   });
+
+  it('names the file when a create fails', async () => {
+    const { payload, tx, mocks } = fakePayload();
+    mocks.create.mockRejectedValueOnce(new Error('Markdown is invalid'));
+    await expect(importDocs(payload, options())).rejects.toThrow(
+      'Import of README.md failed: Markdown is invalid'
+    );
+    expect(tx).toEqual(['rollback']);
+  });
+
+  it('names the file when an update fails', async () => {
+    const first = fakePayload();
+    await importDocs(first.payload, options());
+    const docs = stored(first.writes, 'old');
+    const target = docs.find((d) => d.path === 'packages/notes');
+    if (target) {
+      target.markdown = '# Notes\n\nOlder notes.\n';
+    }
+
+    const second = fakePayload(docs);
+    second.mocks.update.mockRejectedValueOnce(new Error('Markdown is invalid'));
+    await expect(importDocs(second.payload, options())).rejects.toThrow(
+      'Import of guide/notes.md failed: Markdown is invalid'
+    );
+    expect(second.tx).toEqual(['rollback']);
+  });
 });
