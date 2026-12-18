@@ -226,6 +226,9 @@
       ],
       "@codeware/shared/util/csp": ["./libs/shared/util/csp/src/index.ts"],
       "@codeware/shared/util/docs": ["./libs/shared/util/docs/src/index.ts"],
+      "@codeware/shared/util/docs/navigation": [
+        "./libs/shared/util/docs/src/navigation.ts"
+      ],
       "@codeware/shared/util/signature": [
         "./libs/shared/util/signature/src/index.ts"
       ],
