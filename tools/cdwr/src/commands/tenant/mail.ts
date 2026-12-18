@@ -150,7 +150,7 @@ export default defineCommand<
       description:
         "default (the app's own sender) or own (the workspace's domain)",
       hints: {
-        default: 'the sender the app is configured with (SMTP_FROM_*)',
+        default: "the platform's sender from Platform Settings",
         own: "the workspace's own domain"
       }
     }),

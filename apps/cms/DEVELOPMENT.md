@@ -25,8 +25,6 @@ Point `apps/cms/.env.local` at it (personal overrides; `.env` holds the shared d
 ```sh
 SMTP_HOST=localhost
 SMTP_PORT=1025
-SMTP_FROM_ADDRESS=dev@codeware.local
-SMTP_FROM_NAME=Codeware Dev
 ```
 
 `SMTP_HOST`/`SMTP_PORT` take any relay, not just a credential-less local
@@ -35,7 +33,8 @@ such as Mailtrap. With nothing configured at all, development falls back to
 a disposable Ethereal inbox created on the first send, and logs a per-message
 preview link. Nothing is dropped silently.
 
-`SMTP_FROM_*` is the app's default sender. A workspace set to its own domain (the Email tab on
+The app's default sender is Platform Settings' Email address and Email name (the seed sets
+the name `Codeware CMS` but no address, so development falls back to `no-reply@localhost`, and `APP_NAME` for an empty name; Mailpit accepts any sender, set Email address in Platform Settings in the admin to send from something else). A workspace set to its own domain (the Email tab on
 Workspaces, or `cdwr tenant mail --env development`) sends its form and tour signup mail from
 that sender instead; Mailpit accepts any sender, so it shows up there as it would in production.
 

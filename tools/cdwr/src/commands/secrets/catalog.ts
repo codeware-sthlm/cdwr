@@ -641,20 +641,6 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     project: 'codeware',
     path: '/apps/cms',
-    key: 'SMTP_FROM_ADDRESS',
-    kind: 'setting',
-    purpose: 'From address of outgoing email'
-  },
-  {
-    project: 'codeware',
-    path: '/apps/cms',
-    key: 'SMTP_FROM_NAME',
-    kind: 'setting',
-    purpose: 'From name of outgoing email'
-  },
-  {
-    project: 'codeware',
-    path: '/apps/cms',
     key: 'SMTP_HOST',
     kind: 'setting',
     purpose:
