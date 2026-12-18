@@ -19,6 +19,7 @@ import { deploymentField } from './fields/deployment.field';
 import { idleReportedAtField } from './fields/idle-reported-at.field';
 import { idleWarnedAtField } from './fields/idle-warned-at.field';
 import { mailSenderField } from './fields/mail-sender.field';
+import { restrictedFontsField } from './fields/restricted-fonts.field';
 import {
   showcaseResetAtField,
   showcaseResetOutcomeField
@@ -159,7 +160,8 @@ const tenants: CollectionConfig = {
             showcaseField,
             showcaseResetAtField,
             showcaseResetOutcomeField,
-            demoPasswordField
+            demoPasswordField,
+            restrictedFontsField
           ]
         },
         {

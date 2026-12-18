@@ -597,6 +597,10 @@ export interface Tenant {
   showcaseResetOutcome?: string | null;
   demoPassword?: string | null;
   /**
+   * The licensed typefaces this workspace's sites may embed. Grant one only where Codeware's licence covers the site.
+   */
+  restrictedFonts?: 'nasalization'[] | null;
+  /**
    * The name this workspace is deployed under: its folder in Infisical and the end of its Fly app names, so "demo" deploys as "cdwr-cms-demo". Lowercase letters, digits and hyphens. It cannot be changed once saved, because a new name would leave the old apps and settings behind.
    */
   deployment?: string | null;
@@ -4123,6 +4127,7 @@ export interface TenantsSelect<T extends boolean = true> {
   showcaseResetAt?: T;
   showcaseResetOutcome?: T;
   demoPassword?: T;
+  restrictedFonts?: T;
   deployment?: T;
   domains?:
     | T
