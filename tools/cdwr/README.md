@@ -502,17 +502,19 @@ Fly lists a secret's digest keyed by Fly, which can't be compared with a value. 
 - An app with nothing to write is left alone.
 - A key stored with `env=true` is a Fly env var, so it is listed as `needs a deploy` and left alone.
 - `--prune` removes names the folder no longer holds (otherwise they read `prune-skipped`), but never `DEPLOY_OWNED_SECRETS` such as `DATABASE_URL`.
+- `--name` pushes only those names, so the plan lists nothing else. It can't be combined with `--prune`, and a name that no chosen folder holds a value for is refused.
 
 Run `--dry-run` first.
 
-| Flag                 | Type    | Default | What it does                                                              |
-| -------------------- | ------- | ------- | ------------------------------------------------------------------------- |
-| `-e, --env`          | enum    | –       | `preview` or `production`.                                                |
-| `-p, --pull-request` | string  | –       | Preview only, and required there: whose tenant apps to sync.              |
-| `-A, --all`          | boolean | –       | Every tenant with deploys switched on.                                    |
-| `-t, --tenant`       | list    | –       | Tenants to sync, comma separated. Does not apply with `--all`.            |
-| `-a, --app`          | enum    | both    | Only this app of each tenant: `cms` or `headless`.                        |
-| `-r, --prune`        | boolean | `false` | Remove Fly secrets the folder no longer holds; never one the deploy sets. |
+| Flag                 | Type    | Default | What it does                                                                                            |
+| -------------------- | ------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `-e, --env`          | enum    | –       | `preview` or `production`.                                                                              |
+| `-p, --pull-request` | string  | –       | Preview only, and required there: whose tenant apps to sync.                                            |
+| `-A, --all`          | boolean | –       | Every tenant with deploys switched on.                                                                  |
+| `-t, --tenant`       | list    | –       | Tenants to sync, comma separated. Does not apply with `--all`.                                          |
+| `-a, --app`          | enum    | both    | Only this app of each tenant: `cms` or `headless`.                                                      |
+| `-n, --name`         | list    | –       | Push only these names, comma separated or repeated. Never prompted.                                     |
+| `-r, --prune`        | boolean | `false` | Remove Fly secrets the folder no longer holds; never one the deploy sets. Does not apply with `--name`. |
 
 ### tenant stats-teams
 

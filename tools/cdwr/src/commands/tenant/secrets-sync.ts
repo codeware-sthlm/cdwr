@@ -26,6 +26,7 @@ import {
   planSync,
   safeError,
   targetName,
+  unknownNames,
   writes
 } from './secrets-sync.logic';
 import { noTenantsError } from './tenants.logic';
@@ -53,6 +54,8 @@ async function readLive(flyApp: string): Promise<SyncLive> {
 type Planned = AppSync & {
   set: Record<string, string>;
   unset: string[];
+  /** With `--name`, the names this app pushes, for a rerun hint */
+  names?: string[];
 };
 
 /**
@@ -62,7 +65,7 @@ type Planned = AppSync & {
 export default defineCommand({
   summary: "Push a tenant's Infisical values to its Fly app",
   description:
-    "Reads /tenants/<tenant>/apps/<app> the way the deploy does and sets every secret in it as a Fly secret on the running app, which restarts once on the same image. Fly's digests can't tell whether a value differs, so the whole folder is pushed. Names only, never values. A key deployed as an env var needs a deploy and is only listed. Secrets on Fly that the folder no longer holds are removed only with --prune, and never one the deploy itself sets.",
+    "Reads /tenants/<tenant>/apps/<app> the way the deploy does and sets every secret in it as a Fly secret on the running app, which restarts once on the same image. Fly's digests can't tell whether a value differs, so the whole folder is pushed. Names only, never values. A key deployed as an env var needs a deploy and is only listed. Secrets on Fly that the folder no longer holds are removed only with --prune, and never one the deploy itself sets. --name pushes only those names and can't be combined with --prune.",
   danger: 'mutate',
   confirm: 'production',
   needs: ['fly', 'infisical', 'gh'],
@@ -127,16 +130,32 @@ export default defineCommand({
       }),
       () => true
     ),
-    prune: input.boolean({
-      prompt: 'Remove secrets the folder no longer holds?',
-      description:
-        'Remove Fly secrets the folder no longer holds; never one the deploy sets',
-      short: 'r',
-      default: false
-    })
+    name: input.optional(
+      input.multiselect<string>({
+        prompt: 'Which secret names?',
+        description: 'Push only these names; not with --prune',
+        short: 'n',
+        flagOnly: true,
+        trustFlag: true,
+        min: 1,
+        choices: () => []
+      }),
+      () => true
+    ),
+    prune: input.optional(
+      input.boolean({
+        prompt: 'Remove secrets the folder no longer holds?',
+        description:
+          'Remove Fly secrets the folder no longer holds; never one the deploy sets',
+        short: 'r',
+        default: false
+      }),
+      (r) => !r['name'],
+      'applies only without --name'
+    )
   },
 
-  async plan(ctx, { environment, pullRequest, all, tenant, app, prune }) {
+  async plan(ctx, { environment, pullRequest, all, tenant, app, name, prune }) {
     const pr = pullRequest ? Number(pullRequest) : undefined;
     if (environment === 'preview' && !pr) {
       throw new CliError(
@@ -197,6 +216,26 @@ export default defineCommand({
       );
     }
 
+    if (name) {
+      const unknown = unknownNames(name, sources);
+      if (unknown.length) {
+        throw new CliError(
+          `Not in any chosen folder: ${unknown.join(', ')}`,
+          EXIT.usage,
+          "A name is refused unless some chosen tenant app's folder holds a value for it"
+        );
+      }
+      // An app whose folder lacks a chosen name plans nothing for it
+      for (const source of sources) {
+        const missing = unknownNames(name, [source]);
+        if (missing.length) {
+          notes.push(
+            `${source.flyApp}: not in its folder: ${missing.join(', ')}`
+          );
+        }
+      }
+    }
+
     const planned: Planned[] = [];
     const unread: Array<{
       tenant: string;
@@ -215,13 +254,18 @@ export default defineCommand({
               if (!live.env && Object.keys(source.env).length) {
                 envUnread.push(source.flyApp);
               }
-              const entries = planSync(source, live, { prune });
+              const entries = planSync(source, live, {
+                prune: prune ?? false,
+                names: name
+              });
+              const write = applyOf(entries, source.secrets);
               planned.push({
                 tenant: source.tenant,
                 app: source.app,
                 flyApp: source.flyApp,
                 entries,
-                ...applyOf(entries, source.secrets)
+                ...write,
+                ...(name && { names: Object.keys(write.set) })
               });
             } catch (error) {
               unread.push({
@@ -240,7 +284,9 @@ export default defineCommand({
     const toWrite = planned.filter((p) => writes(p.entries));
     if (toWrite.length) {
       notes.push(
-        "Fly's digests can't tell whether a value differs, so every folder secret is pushed and each app that is written restarts once, even when nothing changed."
+        name
+          ? 'Only the chosen names are pushed, and each app that is written restarts once, even when nothing changed.'
+          : "Fly's digests can't tell whether a value differs, so every folder secret is pushed and each app that is written restarts once, even when nothing changed."
       );
     }
     const kinds = new Set(planned.flatMap((p) => p.entries.map((e) => e.kind)));
@@ -266,6 +312,7 @@ export default defineCommand({
     const tenants = targetName(sources.map((s) => s.tenant));
     const json = {
       environment,
+      ...(name && { names: name }),
       apps: planned.map(({ tenant: t, app: a, flyApp, entries }) => ({
         tenant: t,
         app: a,
@@ -308,7 +355,7 @@ export default defineCommand({
     // App by app, woken right before: a preview machine left waiting while
     // other apps stage can suspend again, and Fly can't update it then.
     // Staging then deploying restarts each app once.
-    for (const { tenant, app, flyApp, set, unset } of data) {
+    for (const { tenant, app, flyApp, set, unset, names } of data) {
       try {
         await ctx.ui.task(`Syncing ${flyApp}`, async () => {
           try {
@@ -326,7 +373,10 @@ export default defineCommand({
         const reason = error instanceof Error ? error.message : String(error);
         ctx.ui.warn(`${flyApp} not synced: ${reason}`);
         failed.push({ flyApp, error: reason });
-        rerun.push(`--tenant ${tenant} --app ${app}`);
+        // With --name only this app's own names, which its folder holds
+        rerun.push(
+          `--tenant ${tenant} --app ${app}${names ? ` --name ${names.join(',')}` : ''}`
+        );
       }
     }
 
@@ -335,7 +385,7 @@ export default defineCommand({
         summary: `Synced ${done.length} of ${data.length} app(s)`,
         partial: true,
         // A value staged before the failure waits for a deploy. A rerun
-        // pushes every folder secret again, so it names only the failed
+        // pushes the same secrets again, so it names only the failed
         // apps: the synced ones would restart once more
         next: [
           ...failed.map(({ flyApp }) => `fly secrets deploy --app ${flyApp}`),
