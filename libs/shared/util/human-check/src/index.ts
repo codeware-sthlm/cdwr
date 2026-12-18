@@ -6,6 +6,7 @@ export {
   guardSubmit
 } from './lib/guard-submit';
 export {
+  DEFAULT_LIMIT as DEFAULT_RATE_LIMIT,
   type RateLimitConfig,
   type RateLimitResult,
   isRateLimited,

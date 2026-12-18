@@ -15,6 +15,9 @@ import { faq } from './faq';
  */
 export const platform = {
   emailName: 'Codeware CMS',
+  // Every e2e request comes from one address, so the seeded databases (e2e,
+  // local dev) allow more; previews keep the default
+  humanCheckRateLimit: 1000,
   labels: [
     { type: 'stock-subject', name: 'vineyard hut', icon: 'PhotoIcon' },
     { type: 'stock-subject', name: 'river valley', icon: 'PhotoIcon' },

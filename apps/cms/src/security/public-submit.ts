@@ -1,3 +1,7 @@
+import {
+  HUMAN_CHECK_RATE_LIMIT_DEFAULT,
+  getHumanCheckRateLimit
+} from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import type { Env } from '@codeware/app-cms/util/env-schema';
 import {
@@ -11,6 +15,9 @@ import {
   verifySiteGateToken
 } from '@codeware/shared/util/site-gate';
 import { type NextRequest, NextResponse } from 'next/server';
+import { getPayload } from 'payload';
+
+import configPromise from '../payload.config';
 
 /**
  * Whether this request was signed by a first-party app forwarding a visitor.
@@ -41,6 +48,25 @@ function isForwardedByFirstParty(request: NextRequest, env: Env | undefined) {
 const REFUSED = 'Could not accept this submission';
 
 /**
+ * The limit in the platform settings. Never throws: a submission is not
+ * refused because Payload could not start, it is counted against the default.
+ */
+async function platformRateLimit(): Promise<number> {
+  try {
+    return await getHumanCheckRateLimit(
+      await getPayload({ config: configPromise })
+    );
+  } catch (error) {
+    console.warn(
+      `[publicSubmit] Could not read the rate limit, using ${HUMAN_CHECK_RATE_LIMIT_DEFAULT}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return HUMAN_CHECK_RATE_LIMIT_DEFAULT;
+  }
+}
+
+/**
  * Stand in front of a public submit endpoint.
  *
  * Every unauthenticated write the platform accepts goes through here, so the
@@ -52,7 +78,7 @@ const REFUSED = 'Could not accept this submission';
  *
  * @param scope - What is being posted to, for the allowance and the log line
  * @param options.limit - Submissions allowed per window for this scope, in
- *   place of `HUMAN_CHECK_RATE_LIMIT`
+ *   place of the platform settings' limit
  */
 export async function refuseUnlessHuman(
   request: NextRequest,
@@ -86,7 +112,12 @@ export async function refuseUnlessHuman(
     fields: fields ?? {},
     forwarded,
     headers: request.headers,
-    rateLimit: { limit: options?.limit ?? env?.HUMAN_CHECK_RATE_LIMIT },
+    // A first-party forward is never counted, so it needs no limit read
+    rateLimit: {
+      limit: forwarded
+        ? undefined
+        : (options?.limit ?? (await platformRateLimit()))
+    },
     scope,
     secretKey: env?.HUMAN_CHECK?.secretKey
   });

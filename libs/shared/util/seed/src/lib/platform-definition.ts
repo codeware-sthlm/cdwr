@@ -126,6 +126,8 @@ export type PlatformDefinition = {
   /** Signs every email the platform sends on its own behalf */
   emailName: string;
   emailAddress?: string;
+  /** Submissions one address may send to a public form in ten minutes; unset keeps the platform default */
+  humanCheckRateLimit?: number;
   labels: ReadonlyArray<PlatformLabelDefinition>;
   stockMedia: ReadonlyArray<StockMediaDefinition>;
   faq: ReadonlyArray<FaqDefinition>;

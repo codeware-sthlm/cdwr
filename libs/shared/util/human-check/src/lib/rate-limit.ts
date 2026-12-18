@@ -6,8 +6,7 @@ export type RateLimitConfig = {
 };
 
 export type RateLimitResult =
-  | { ok: true }
-  | { ok: false; retryAfterSeconds: number };
+  { ok: true } | { ok: false; retryAfterSeconds: number };
 
 /**
  * What one address may send in the window.
@@ -19,7 +18,7 @@ export type RateLimitResult =
  * that tells the tenth person to come back in ten minutes is a broken form,
  * and a thousand-a-minute flood is stopped just as dead at sixty as at five.
  */
-const DEFAULT_LIMIT = 60;
+export const DEFAULT_LIMIT = 60;
 const DEFAULT_WINDOW_MS = 10 * 60 * 1000;
 
 /**
