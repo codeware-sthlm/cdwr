@@ -2,11 +2,13 @@ import {
   DOCS_SEARCH_MAX_LENGTH,
   searchDocs
 } from '@codeware/app-cms/data-access';
+import { SITE_GATE_COOKIE } from '@codeware/shared/util/site-gate';
 import { draftMode } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { payloadRuntime } from '../../../security/payload-runtime';
 import { errorKind } from '../../../utils/error-kind';
+import { passesSiteGate } from '../../../utils/site-gated';
 
 const noStore = { 'Cache-Control': 'no-store' };
 
@@ -23,6 +25,15 @@ export async function GET(request: NextRequest) {
     0,
     DOCS_SEARCH_MAX_LENGTH
   );
+
+  // The proxy leaves `/api` open, so the gate a gated site's pages sit behind
+  // is checked here: docs are site content
+  if (!passesSiteGate(request.cookies.get(SITE_GATE_COOKIE)?.value)) {
+    return NextResponse.json(
+      { error: 'Site gated', results: [] },
+      { status: 401, headers: noStore }
+    );
+  }
 
   try {
     const { isEnabled: draft } = await draftMode();
