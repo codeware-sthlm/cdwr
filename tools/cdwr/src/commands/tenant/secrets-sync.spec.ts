@@ -168,6 +168,31 @@ describe('tenant secrets-sync', () => {
     expect(out.result).toEqual({ synced: ['cdwr-cms-acme'] });
   });
 
+  it('stages only the chosen names with --name', async () => {
+    const { stageSecrets } = await arrange();
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--name',
+      'B',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(stageSecrets).toHaveBeenCalledTimes(1);
+    expect(stageSecrets).toHaveBeenCalledWith(
+      'cdwr-cms-acme',
+      { B: 'same' },
+      []
+    );
+    expect(deploy).toHaveBeenCalledWith('cdwr-cms-acme');
+    expect(out.result).toEqual({ synced: ['cdwr-cms-acme'] });
+  });
+
   it('keeps pruned names out of the write without --prune', async () => {
     const { stageSecrets } = await arrange();
 
