@@ -151,8 +151,8 @@ app, so a changed value needs one restart on the same image instead of a deploy.
 only, never values. The digest `fly secrets list` prints is keyed by Fly and can't be compared with a
 value, so the command can't tell which values differ: it pushes every secret in the folder, `added`
 when the name is new on the app and `set` when it is already there, and each app it writes restarts
-once (`<app>: push and restart once: …` in the plan). Fly makes a release and restarts the app on
-every apply, even when every staged value equals the live one. A key stored with `env=true` is a Fly
+once (`<app>: push and restart once: …` in the plan). Fly makes a release and restarts each app it
+writes, even when every staged value equals the live one; an app with nothing to write is left alone. A key stored with `env=true` is a Fly
 env var, so it is
 listed as `needs a deploy` and left alone. `--prune` removes names the folder no longer holds
 (otherwise `prune-skipped`), but never `DEPLOY_OWNED_SECRETS` such as `DATABASE_URL`. Preview needs
