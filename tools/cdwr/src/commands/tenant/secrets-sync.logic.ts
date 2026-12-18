@@ -53,11 +53,12 @@ const SETS: ReadonlyArray<SyncKind> = ['added', 'set'];
  * Compare one app's folder with the names Fly holds. Every folder secret is
  * pushed: Fly's digest is a keyed change hint, so nothing here can tell
  * whether a live value differs, and the machines restart once whatever is set.
+ * With `names` only those are listed and nothing is pruned.
  */
 export function planSync(
   source: Pick<SyncSource, 'secrets' | 'env'>,
   live: SyncLive,
-  { prune }: { prune: boolean }
+  { prune, names }: { prune: boolean; names?: string[] }
 ): SyncEntry[] {
   const entries: SyncEntry[] = [];
   const onFly = new Set(live.names);
@@ -76,6 +77,12 @@ export function planSync(
     }
   }
 
+  if (names) {
+    return entries
+      .filter(({ name }) => names.includes(name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   for (const name of live.names) {
     if (
       Object.hasOwn(source.secrets, name) ||
@@ -88,6 +95,23 @@ export function planSync(
 
   return entries.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * The names that no source holds as a secret with a value or as an env key, in
+ * the order given: sync never pushes a blank secret
+ */
+export const unknownNames = (
+  names: string[],
+  sources: Array<Pick<SyncSource, 'secrets' | 'env'>>
+): string[] =>
+  names.filter(
+    (name) =>
+      !sources.some(
+        ({ secrets, env }) =>
+          (Object.hasOwn(secrets, name) && secrets[name] !== '') ||
+          Object.hasOwn(env, name)
+      )
+  );
 
 /** The secrets to set and the names to unset on one app */
 export function applyOf(

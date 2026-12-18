@@ -1,11 +1,13 @@
 import {
   type SyncEntry,
   type SyncKind,
+  type SyncSource,
   applyOf,
   describeApp,
   planSync,
   safeError,
   targetName,
+  unknownNames,
   writes
 } from './secrets-sync.logic';
 
@@ -17,6 +19,8 @@ describe('planSync', () => {
     names: string[];
     liveEnv?: Record<string, string>;
     prune?: boolean;
+    /** The chosen names, as `--name` gives them */
+    only?: string[];
     expected: SyncEntry[];
   }> = [
     {
@@ -84,17 +88,48 @@ describe('planSync', () => {
         { name: 'M', kind: 'prune-skipped' },
         { name: 'Z', kind: 'set' }
       ]
+    },
+    {
+      name: 'a chosen name not on Fly is added',
+      secrets: { A: 'a', C: 'c' },
+      names: ['A'],
+      only: ['C'],
+      expected: [{ name: 'C', kind: 'added' }]
+    },
+    {
+      name: 'a chosen name on Fly is set, the other folder names are not listed',
+      secrets: { A: 'a', B: 'b' },
+      names: ['A', 'B'],
+      only: ['A'],
+      expected: [{ name: 'A', kind: 'set' }]
+    },
+    {
+      name: 'a chosen env key that differs needs a deploy',
+      secrets: { A: 'a' },
+      env: { E: 'new', F: 'new' },
+      names: [],
+      liveEnv: { E: 'old', F: 'old' },
+      only: ['E'],
+      expected: [{ name: 'E', kind: 'needs a deploy' }]
+    },
+    {
+      name: 'chosen names list no Fly name outside the folder, with --prune',
+      secrets: { A: 'a' },
+      names: ['A', 'OLD'],
+      prune: true,
+      only: ['A'],
+      expected: [{ name: 'A', kind: 'set' }]
     }
   ];
 
   it.each(cases)(
     '$name',
-    ({ secrets, env = {}, names, liveEnv, prune = false, expected }) => {
+    ({ secrets, env = {}, names, liveEnv, prune = false, only, expected }) => {
       expect(
         planSync(
           { secrets, env },
           { names, ...(liveEnv && { env: liveEnv }) },
-          { prune }
+          { prune, names: only }
         )
       ).toEqual(expected);
     }
@@ -117,6 +152,22 @@ describe('planSync', () => {
         { name: 'B', kind: 'remove' }
       ]
     ]);
+  });
+});
+
+describe('unknownNames', () => {
+  const sources: Array<Pick<SyncSource, 'secrets' | 'env'>> = [
+    { secrets: { A: 'a' }, env: {} },
+    { secrets: { BLANK: '' }, env: { E: '1' } }
+  ];
+
+  it.each<[string, string[], string[]]>([
+    ['only a name no source holds', ['A', 'E', 'NOPE'], ['NOPE']],
+    ['every name known', ['E', 'A'], []],
+    ['the given order', ['Z', 'A', 'Y'], ['Z', 'Y']],
+    ['a blank secret, which sync never pushes', ['BLANK'], ['BLANK']]
+  ])('%s', (_, names, expected) => {
+    expect(unknownNames(names, sources)).toEqual(expected);
   });
 });
 

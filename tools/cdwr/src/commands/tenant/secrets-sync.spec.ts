@@ -168,6 +168,31 @@ describe('tenant secrets-sync', () => {
     expect(out.result).toEqual({ synced: ['cdwr-cms-acme'] });
   });
 
+  it('stages only the chosen names with --name', async () => {
+    const { stageSecrets } = await arrange();
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--name',
+      'B',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(stageSecrets).toHaveBeenCalledTimes(1);
+    expect(stageSecrets).toHaveBeenCalledWith(
+      'cdwr-cms-acme',
+      { B: 'same' },
+      []
+    );
+    expect(deploy).toHaveBeenCalledWith('cdwr-cms-acme');
+    expect(out.result).toEqual({ synced: ['cdwr-cms-acme'] });
+  });
+
   it('keeps pruned names out of the write without --prune', async () => {
     const { stageSecrets } = await arrange();
 
@@ -178,6 +203,86 @@ describe('tenant secrets-sync', () => {
       { A: 'new', B: 'same' },
       []
     );
+  });
+
+  it('lists only the chosen names with --name', async () => {
+    const { stageSecrets } = await arrange();
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--name',
+      'A',
+      '--dry-run',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(out.plan.json.apps[0].entries).toEqual([
+      { name: 'A', kind: 'added' }
+    ]);
+    expect(out.plan.json.names).toEqual(['A']);
+    expect(stageSecrets).not.toHaveBeenCalled();
+  });
+
+  it('notes an app whose folder lacks a chosen name', async () => {
+    await arrange({
+      cms: [acmeCms, { tenant: 'beta', secrets: { B: 'b' }, env: {} }],
+      headless: []
+    });
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--all',
+      '--name',
+      'A',
+      '--dry-run',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.ok);
+    expect(out.plan.notes).toContain('cdwr-cms-beta: not in its folder: A');
+  });
+
+  it('refuses a name no chosen folder holds', async () => {
+    const { stageSecrets } = await arrange();
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--name',
+      'NOPE',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.usage);
+    expect(out.error.message).toBe('Not in any chosen folder: NOPE');
+    expect(stageSecrets).not.toHaveBeenCalled();
+  });
+
+  it('refuses --prune together with --name', async () => {
+    await arrange();
+
+    const { exit, out } = await run([
+      '--env',
+      'production',
+      '--tenant',
+      'acme',
+      '--name',
+      'A',
+      '--prune',
+      '--yes',
+      '--json'
+    ]);
+
+    expect(exit).toBe(EXIT.usage);
+    expect(out.error.message).toContain('--name');
   });
 
   it('needs a pull request on preview', async () => {
