@@ -45,7 +45,7 @@ The deploy workflow's shared secrets are the read-everything Infisical identity 
 
 A pushed value changes on the app's next deploy or on `cdwr tenant secrets-sync`, not on a plain restart: after rotating a value a tenant app imports, dispatch `Fly Deployment` for that app or run `cdwr tenant secrets-sync`.
 
-`SMTP_FROM_ADDRESS` and `SMTP_FROM_NAME` are only an app's default sender. A workspace that sends as its own business has its sender on the workspace in Payload (`mailSender` on Tenants, admin only), not in an Infisical folder: its form and tour signup mail go out from it in every cms app, the host included, which is what sends a headless site's form mail. `cdwr tenant mail` sets it, and a change needs no redeploy.
+The platform's own sender (Email address and Email name in Platform Settings) is only the default. A workspace that sends as its own business has its sender on the workspace in Payload (`mailSender` on Tenants, admin only), not in an Infisical folder: its form and tour signup mail go out from it in every cms app, the host included, which is what sends a headless site's form mail. `cdwr tenant mail` sets it, and a change needs no redeploy.
 
 ## Where config lives
 
@@ -55,7 +55,7 @@ An env variable reaches a tenant app only on its deploy, so a platform-wide chan
 | ------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Secret                    | env, from Infisical; Payload never stores it                                       | `DATABASE_URL`, `PAYLOAD_SECRET_KEY`, `SMTP_PASSWORD`, `TURNSTILE_SECRET_KEY`, `SENTRY_DSN` |
 | Boot or infrastructure    | env: read before Payload is up, built into its config, or paired with a credential | `TENANT_ID`, `DATABASE_SCHEMA`, `S3_*`, `SMTP_HOST`, `CORS_URLS`, `LOG_LEVEL`, `UMAMI_URL`  |
-| Platform-wide, not secret | platform settings (`platform-settings`, one row, admin only)                       | `emailName`, `showcaseMailSink`; planned: the sender address, the human-check rate limit    |
+| Platform-wide, not secret | platform settings (`platform-settings`, one row, admin only)                       | `emailName`, `emailAddress`, `showcaseMailSink`; planned: the human-check rate limit        |
 | Per site, not secret      | the workspace (Tenants), admin only unless it is clearly the editor's              | `mailSender`; planned: restricted fonts                                                     |
 
 A value in Payload is read when it is used, with a short in-process cache where it is read on every send or request, so a change applies without a deploy or a restart. The read runs outside the request's transaction, and a failed read is logged and falls back to a safe default: it never throws on a send or a request. A move from env adds the field with today's default, the new read, and drops the variable from the env schema. A migration only sees what the release machine's env holds, never a tenant folder, so a value set in Infisical is carried over by hand, and the keys left there are a hand-off to delete.

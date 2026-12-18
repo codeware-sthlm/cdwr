@@ -97,7 +97,7 @@ whether its site is a cms tenant app or headless (headless forms post to the hos
 sender lives on the workspace in Payload, so the next mail uses it without a redeploy.
 `--domain` defaults to the address's domain, and the address must be on it exactly: Brevo
 authenticates each domain on its own, so a subdomain is refused. `--sender default` goes back to
-the app's own sender (`SMTP_FROM_*`) and keeps the stored values. The plan reads the current
+the app's own sender (Platform Settings' email address and name) and keeps the stored values. The plan reads the current
 sender and, for an own one, what Brevo needs first: authenticate the domain, add its DNS records
 (the Brevo code, DKIM on `brevo._domainkey`, DMARC) and add the sender. The write applies to the
 next mail and the relay refuses an unauthenticated domain, so run `--dry-run`, do the Brevo steps,
