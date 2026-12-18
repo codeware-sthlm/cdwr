@@ -13,6 +13,8 @@ import type { Payload } from 'payload';
 import { applyPlatformDefinition } from './apply-platform-definition';
 import { applySiteDefinition } from './apply-site-definition';
 import { SITE_BY_TENANT } from './definition-for';
+import { DOC_FIXTURES } from './doc-fixtures';
+import { ensureDoc } from './local-api/ensure-doc';
 import { ensureTourSignups } from './local-api/ensure-tour-signups';
 import { withSeedLock } from './seed-lock';
 import { showcaseFor } from './showcases';
@@ -219,6 +221,36 @@ const seedLocked = async (args: {
   // but no `demoPassword`: the seeded users share one password, and the banner
   // would print it. Its banner says a demo login is coming
   let hadIssues = contentFailed > 0;
+
+  // DOCS
+
+  // Demo data rather than site structure, like the tour signups below: a few
+  // docs for the docs search to find, in the sites that exist for the e2e suite
+  let docsFailed = 0;
+
+  for (const tenant of seededTenants) {
+    const fixtures = DOC_FIXTURES[tenant.slug] ?? [];
+    const tenantId = platformReport.tenants.get(tenant.slug)?.id;
+    if (!fixtures.length || tenantId === undefined) continue;
+
+    for (const fixture of fixtures) {
+      try {
+        await ensureDoc(payload, tenantId, fixture, {
+          transactionID: undefined
+        });
+      } catch (e) {
+        docsFailed++;
+        payload.logger.error((e as Error).message);
+      }
+    }
+  }
+
+  payload.logger.info(
+    docsFailed
+      ? `[SEED] Problem occurred for ${docsFailed} docs`
+      : '[SEED] >> Docs up to date'
+  );
+  hadIssues = hadIssues || docsFailed > 0;
 
   // TOUR CAPACITY AND SIGNUPS
 
