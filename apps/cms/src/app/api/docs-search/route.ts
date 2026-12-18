@@ -3,7 +3,6 @@ import {
   searchDocs
 } from '@codeware/app-cms/data-access';
 import { SITE_GATE_COOKIE } from '@codeware/shared/util/site-gate';
-import { draftMode } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { payloadRuntime } from '../../../security/payload-runtime';
@@ -36,9 +35,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { isEnabled: draft } = await draftMode();
+    // Published docs only, draft mode or not: the proxy's stale-draft cleanup
+    // skips `/api`, so a leftover draft cookie proves no editor, and the ranked
+    // text is the live doc's anyway
     const runtime = await payloadRuntime({ asVisitor: true });
-    const results = await searchDocs(runtime, query, { draft });
+    const results = await searchDocs(runtime, query, { draft: false });
 
     return NextResponse.json({ results }, { headers: noStore });
   } catch (error) {
