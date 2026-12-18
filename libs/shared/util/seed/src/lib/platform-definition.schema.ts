@@ -131,6 +131,7 @@ const UserSchema = z.object({
 export const PlatformDefinitionSchema = z
   .object({
     emailName: z.string().min(1),
+    emailAddress: z.string().email().optional(),
     labels: z.array(LabelSchema),
     stockMedia: z.array(StockMediaSchema),
     faq: z.array(FaqSchema),

@@ -2549,6 +2549,10 @@ export interface PlatformSetting {
    */
   emailName: string;
   /**
+   * The address every email the platform sends on its own behalf goes out from. Empty means no-reply@localhost.
+   */
+  emailAddress?: string | null;
+  /**
    * Self-serve signup accepts invite codes.
    */
   signupOpen?: boolean | null;
@@ -3803,6 +3807,7 @@ export interface PlatformLabelsSelect<T extends boolean = true> {
  */
 export interface PlatformSettingsSelect<T extends boolean = true> {
   emailName?: T;
+  emailAddress?: T;
   signupOpen?: T;
   signupNotifyEmail?: T;
   showcaseMailSink?: T;

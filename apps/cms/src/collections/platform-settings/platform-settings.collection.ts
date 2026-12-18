@@ -75,6 +75,17 @@ const platformSettings: CollectionConfig<'platform-settings'> = {
       }
     },
     {
+      name: 'emailAddress',
+      type: 'email',
+      label: { en: 'Email address', sv: 'E-postadress' },
+      admin: {
+        description: {
+          en: 'The address every email the platform sends on its own behalf goes out from. Empty means no-reply@localhost.',
+          sv: 'Adressen som varje mejl plattformen skickar för egen räkning går ut från. Tomt betyder no-reply@localhost.'
+        }
+      }
+    },
+    {
       name: 'signupOpen',
       type: 'checkbox',
       defaultValue: false,
