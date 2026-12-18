@@ -7,6 +7,8 @@ import type { Doc } from '@codeware/shared/util/payload-types';
 
 import { LivePreview } from '../../../../components/LivePreview.client';
 
+import { DocsSearch } from './docs-search.client';
+
 type Props = {
   doc: Doc;
   tree: Array<DocsTreeNode<DocsIndexEntry>>;
@@ -16,7 +18,9 @@ type Props = {
 export function DocPreview({ doc, tree, live }: Props) {
   return (
     <LivePreview initialData={doc} enabled={live}>
-      {(data) => <RenderDocsPage doc={data} tree={tree} />}
+      {(data) => (
+        <RenderDocsPage doc={data} tree={tree} search={<DocsSearch />} />
+      )}
     </LivePreview>
   );
 }

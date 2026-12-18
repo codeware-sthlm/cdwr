@@ -28,6 +28,12 @@ export type TranslationKey =
   | 'docs.next'
   | 'docs.onThisPage'
   | 'docs.previous'
+  | 'docs.search'
+  | 'docs.searchEmpty'
+  | 'docs.searchError'
+  | 'docs.searchHint'
+  | 'docs.searchLoading'
+  | 'docs.searchPlaceholder'
   | 'docs.viewSource'
   | 'error.contactAdmin'
   | 'error.landingPageNotFound'
@@ -371,6 +377,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.next': 'Next',
     'docs.onThisPage': 'On this page',
     'docs.previous': 'Previous',
+    'docs.search': 'Search docs',
+    'docs.searchEmpty': 'No results',
+    'docs.searchError': 'Search failed',
+    'docs.searchHint': 'Type at least two characters to search',
+    'docs.searchLoading': 'Searching...',
+    'docs.searchPlaceholder': 'Search the docs...',
     'docs.viewSource': 'View source',
     'error.contactAdmin':
       'Please contact the administrator if the problem persists.',
@@ -778,6 +790,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.next': 'Nästa',
     'docs.onThisPage': 'På den här sidan',
     'docs.previous': 'Föregående',
+    'docs.search': 'Sök i dokumentationen',
+    'docs.searchEmpty': 'Inga resultat',
+    'docs.searchError': 'Sökningen misslyckades',
+    'docs.searchHint': 'Skriv minst två tecken för att söka',
+    'docs.searchLoading': 'Söker...',
+    'docs.searchPlaceholder': 'Sök i dokumentationen...',
     'docs.viewSource': 'Visa källa',
     'error.contactAdmin': 'Kontakta administratören om problemet kvarstår.',
     'error.landingPageNotFound': 'Startsida hittades inte',
