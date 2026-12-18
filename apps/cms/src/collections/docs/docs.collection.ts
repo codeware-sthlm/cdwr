@@ -141,7 +141,9 @@ const docs: CollectionConfig<'docs'> = {
       // What the docs search matches, made from the title and body on save
       name: 'searchText',
       type: 'textarea',
+      // Read by the search's SQL only: no read ships it to a client
       access: {
+        read: () => false,
         create: () => false,
         update: () => false
       },

@@ -40,6 +40,9 @@ export async function getDoc(
     draft,
     limit: 1,
     overrideAccess,
+    // The search text is for the search's SQL; a visitor's read overrides the
+    // field's access, so it is left out here
+    select: { searchText: false },
     user: payload.authenticatedUser,
     disableErrors: true
   });

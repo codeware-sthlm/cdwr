@@ -42,7 +42,9 @@ const strip = (token: string) => token.replace(/[^\p{L}\p{N}]/gu, '');
 export function docsTsQuery(query: string): string | null {
   const words = query
     .slice(0, DOCS_SEARCH_MAX_LENGTH)
-    .split(/\s+/)
+    // Split where `normaliseForSearch` ends an identifier, so `apps/cms` is
+    // two words that must both match, not one identifier with parts
+    .split(/[^\p{L}\p{N}_.-]+/u)
     .map((word) => normaliseForSearch(word).split(' ').map(strip))
     .map((tokens) => tokens.filter(Boolean))
     .filter((tokens) => tokens.length > 0)
@@ -143,6 +145,9 @@ export async function searchDocs(
     return [];
   }
 
+  // The fallback may add past the cap; the read's limit must not drop the
+  // best ranked, so the cut is made here, in rank order
+  ids.splice(CANDIDATES);
   const read = docsReadQuery(runtime, draft, { id: { in: ids } });
   if (!read) {
     return [];
@@ -196,9 +201,12 @@ export async function searchDocs(
 
 /** The snippet as plain text: no hit markers, no markdown syntax, one line */
 export function plainSnippet(snippet: string): string {
-  return snippet
-    .replace(/<<|>>/g, '')
-    .replace(/[#*_`>|[\]]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    snippet
+      .replace(/<<|>>/g, '')
+      // `_` stays: it joins identifiers such as `get_tenant_context`
+      .replace(/[#*`>|[\]]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }

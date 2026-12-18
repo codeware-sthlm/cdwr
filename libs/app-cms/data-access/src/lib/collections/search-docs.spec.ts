@@ -37,6 +37,10 @@ describe('docsTsQuery', () => {
     expect(docsTsQuery('getTen')).toBe('(getten:* | (get & ten:*))');
   });
 
+  it('needs every part of a path to match', () => {
+    expect(docsTsQuery('apps/cms')).toBe('apps & cms:*');
+  });
+
   it('never passes tsquery syntax through', () => {
     expect(docsTsQuery("a & b | !c ' :*")).toBe('a & b & c:*');
     expect(docsTsQuery('& | ! ()')).toBeNull();
