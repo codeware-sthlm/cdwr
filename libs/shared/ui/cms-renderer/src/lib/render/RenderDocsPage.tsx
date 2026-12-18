@@ -52,6 +52,11 @@ type RenderDocsPageProps = {
    * (`buildDocsTree` from `@codeware/shared/util/docs/navigation`).
    */
   tree: Array<DocsTreeNode<DocsNavItem>>;
+  /**
+   * A search of the docs, such as the app's search dialog.
+   * Shown above the navigation, in the sidebar and above the menu button.
+   */
+  search?: React.ReactNode;
 };
 
 const DocsNav = ({
@@ -118,7 +123,7 @@ const DocsNav = ({
  * - Handling 404 cases (if the doc is null/undefined)
  * - Providing PayloadProvider context
  */
-export function RenderDocsPage({ doc, tree }: RenderDocsPageProps) {
+export function RenderDocsPage({ doc, tree, search }: RenderDocsPageProps) {
   const { locale, localizePath, navigate } = usePayload();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -169,10 +174,13 @@ export function RenderDocsPage({ doc, tree }: RenderDocsPageProps) {
             aria-label={t(locale, 'navigation.title')}
             className="sticky top-24 hidden max-h-[calc(100vh-7rem)] self-start overflow-y-auto pb-8 lg:block"
           >
+            {search && <div className="mb-4">{search}</div>}
             <DocsNav tree={tree} currentPath={doc.path} />
           </nav>
 
           <div className="min-w-0">
+            {/* Outside the sheet so the dialog stays open while the menu closes */}
+            {search && <div className="mb-4 lg:hidden">{search}</div>}
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
                 <Button variant="outline" className="mb-6 lg:hidden">
