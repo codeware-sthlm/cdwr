@@ -1,4 +1,4 @@
-import type { PostgresSchemaHook } from '@payloadcms/db-postgres';
+import type { PostgresAdapterArgs } from '@payloadcms/db-postgres';
 import { sql } from '@payloadcms/db-postgres/drizzle';
 import { index } from '@payloadcms/db-postgres/drizzle/pg-core';
 
@@ -9,6 +9,10 @@ import { index } from '@payloadcms/db-postgres/drizzle/pg-core';
  * - Full text over the search text, with the `simple` configuration
  * - Trigrams over title and path, for the fallback on typos and partial words
  */
+type PostgresSchemaHook = NonNullable<
+  PostgresAdapterArgs['afterSchemaInit']
+>[number];
+
 export const docsSearchSchema: PostgresSchemaHook = ({
   schema,
   extendTable
