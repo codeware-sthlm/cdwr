@@ -132,6 +132,8 @@ const docs: CollectionConfig<'docs'> = {
       // The markdown the content was imported from, kept for search and diffs
       name: 'markdown',
       type: 'textarea',
+      // Payload's default limit of 40,000 characters is too small for a long doc
+      maxLength: 1_000_000,
       admin: {
         hidden: true
       }
