@@ -229,6 +229,9 @@
       "@codeware/shared/util/docs/navigation": [
         "./libs/shared/util/docs/src/navigation.ts"
       ],
+      "@codeware/shared/util/docs/search": [
+        "./libs/shared/util/docs/src/search.ts"
+      ],
       "@codeware/shared/util/signature": [
         "./libs/shared/util/signature/src/index.ts"
       ],
