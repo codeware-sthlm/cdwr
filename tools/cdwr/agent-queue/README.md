@@ -2,6 +2,37 @@
 
 How the agent queue schedules, launches and reports on Linear tickets, and what it writes where.
 
+A ticket moves through the `agent:*` labels like this:
+
+```mermaid
+stateDiagram-v2
+    state "agent:ready" as ready
+    state "agent:planned" as planned
+    state "agent:working" as working
+    state "agent:needs-input" as needsInput
+    state "agent:review" as review
+
+    [*] --> ready : Håkan labels, or label_parts labels a split part
+    ready --> planned : plan approved (plan-only run, or promote_plans)
+    ready --> needsInput : plan ready gate, the report asks first
+    planned --> working : claimed by an implement run or a session
+    planned --> needsInput : a comment stops the plan
+    needsInput --> working : Håkan answers
+    working --> needsInput : gate
+    working --> review : PR ready
+    working --> review : merged outside review (relabel_merged)
+    needsInput --> review : merged outside review (relabel_merged)
+    review --> review : review feedback addressed
+    review --> [*] : merged, hand-offs ticked or dropped, no deploy hold (clear_labels)
+
+    note right of working
+        Parked on Copilot or CI, the ticket keeps agent:working.
+    end note
+    note left of ready
+        A Done, Canceled or Duplicate ticket loses any of the other labels too (clear_labels).
+    end note
+```
+
 Tickets carrying a Linear `agent:*` label (Agent group, Codeware team) are worked by the
 `/work-queue` skill (`.claude/skills/work-queue`). It plans into the ticket, hands planned
 steps to the `implementer` subagent (`.claude/agents/implementer.md`, Sonnet) in a worktree
