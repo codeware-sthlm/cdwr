@@ -1,3 +1,5 @@
+import { docsUrl } from '@codeware/shared/util/docs/navigation';
+
 import type { SiteAlternate } from './document-seo';
 import { sitePath } from './site-path';
 
@@ -21,8 +23,14 @@ type CrawledDoc = {
   updatedAt?: string | null;
 };
 
+/** What a sitemap reads of a doc, which lives at its path under `/docs` */
+type CrawledTechDoc = {
+  path: string;
+  updatedAt?: string | null;
+};
+
 /**
- * The addresses a sitemap lists for the site's pages, posts and tours.
+ * The addresses a sitemap lists for the site's pages, posts, tours and docs.
  *
  * Fetching is the caller's: pass only what a crawler may see. An address
  * listed twice, such as a page that is also the landing page, is listed once,
@@ -39,6 +47,7 @@ export function sitemapEntries({
   pages,
   posts,
   tours,
+  docs = [],
   landingId,
   origin,
   alternates
@@ -46,6 +55,7 @@ export function sitemapEntries({
   pages: ReadonlyArray<CrawledDoc>;
   posts: ReadonlyArray<CrawledDoc>;
   tours: ReadonlyArray<CrawledDoc>;
+  docs?: ReadonlyArray<CrawledTechDoc>;
   landingId?: number | string | null;
   origin: string;
   alternates?: (path: string) => ReadonlyArray<SiteAlternate>;
@@ -53,7 +63,8 @@ export function sitemapEntries({
   const paths = [
     ...pages.map((doc) => ({ path: sitePath('pages', doc, landingId), doc })),
     ...posts.map((doc) => ({ path: sitePath('posts', doc), doc })),
-    ...tours.map((doc) => ({ path: sitePath('tours', doc), doc }))
+    ...tours.map((doc) => ({ path: sitePath('tours', doc), doc })),
+    ...docs.map((doc) => ({ path: docsUrl(doc.path), doc }))
   ];
 
   const seen = new Set<string>();

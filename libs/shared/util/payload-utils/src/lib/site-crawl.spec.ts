@@ -11,6 +11,7 @@ describe('sitemapEntries', () => {
         pages: [{ id: 2, slug: 'om', updatedAt: '2026-01-02T03:04:05.000Z' }],
         posts: [{ id: 3, slug: 'nyheter' }],
         tours: [{ id: 4, slug: 'fjallen', updatedAt: null }],
+        docs: [{ path: 'guide/start', updatedAt: 'doc' }],
         origin
       })
     ).toEqual([
@@ -19,7 +20,8 @@ describe('sitemapEntries', () => {
         lastModified: '2026-01-02T03:04:05.000Z'
       },
       { url: 'https://moon.example/posts/nyheter', lastModified: undefined },
-      { url: 'https://moon.example/tours/fjallen', lastModified: null }
+      { url: 'https://moon.example/tours/fjallen', lastModified: null },
+      { url: 'https://moon.example/docs/guide/start', lastModified: 'doc' }
     ]);
   });
 
