@@ -1,4 +1,5 @@
 export * from './lib/code-language';
+export * from './lib/headings';
 export * from './lib/manifest';
 export * from './lib/markdown/frontmatter';
 export * from './lib/markdown/html';
@@ -8,4 +9,5 @@ export * from './lib/markdown/title';
 export * from './lib/plan-docs';
 export * from './lib/prepare-doc';
 export * from './lib/report';
+export * from './lib/tree';
 export * from './lib/urls';
