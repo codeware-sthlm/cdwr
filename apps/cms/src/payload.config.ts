@@ -46,6 +46,7 @@ import {
   getPlugins,
   withSubmissionDeliveryTracking
 } from '@codeware/app-cms/util/plugins';
+import { docsUrl } from '@codeware/shared/util/docs/navigation';
 import type { Tenant } from '@codeware/shared/util/payload-types';
 import { postgresAdapter } from '@payloadcms/db-postgres';
 import { getTenantFromCookie } from '@payloadcms/plugin-multi-tenant/utilities';
@@ -210,8 +211,15 @@ export default buildConfig({
         { label: 'Tablet', name: 'tablet', width: 768, height: 1024 },
         { label: 'Desktop', name: 'desktop', width: 1440, height: 900 }
       ],
-      collections: ['pages', 'posts', 'tours'],
+      collections: ['docs', 'pages', 'posts', 'tours'],
       url: ({ data, collectionConfig, locale, req }) => {
+        // Docs live at their path and are cms only, so the host has no
+        // headless address for them
+        if (collectionConfig?.slug === 'docs') {
+          return env.APP_MODE.type === 'host' || !data.path
+            ? null
+            : `/api/preview?redirect=${encodeURIComponent(docsUrl(data.path))}`;
+        }
         // The host previews only a tenant served by headless, on its origin
         if (env.APP_MODE.type === 'host') {
           return HEADLESS_LIVE_PREVIEW

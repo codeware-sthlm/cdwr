@@ -1,4 +1,5 @@
 import {
+  getDocsIndex,
   getPages,
   getPosts,
   getTours,
@@ -19,7 +20,7 @@ import { localeAlternates } from '../../utils/site-locale';
 export const dynamic = 'force-dynamic';
 
 /**
- * The tenant's published, public pages, posts and tours.
+ * The tenant's published, public pages, posts, tours and docs.
  *
  * Read as a visitor, so a signed-in editor gets the same list a crawler would;
  * the visibility rule is applied on top because access control lets an editor
@@ -48,16 +49,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const query = { depth: 0, limit: SITEMAP_LIMIT };
   // Tours have no visibility field, and Payload refuses a query on one
   const visible = { ...query, where: publicVisibilityWhere };
-  const [pages, posts, tours] = await Promise.all([
+  const [pages, posts, tours, docs] = await Promise.all([
     getPages(runtime, visible),
     getPosts(runtime, visible),
-    getTours(runtime, query)
+    getTours(runtime, query),
+    getDocsIndex(runtime, { where: publicVisibilityWhere })
   ]);
 
   return sitemapEntries({
     pages: pages?.docs ?? [],
     posts: posts?.docs ?? [],
     tours: tours?.docs ?? [],
+    docs,
     landingId: runtime.tenantConfig.landingPage.id,
     origin,
     alternates: (path) =>
