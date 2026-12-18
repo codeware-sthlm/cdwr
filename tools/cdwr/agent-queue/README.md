@@ -14,6 +14,7 @@ stateDiagram-v2
 
     [*] --> ready : Håkan labels, or label_parts labels a split part
     ready --> planned : plan approved (plan-only run, or promote_plans)
+    ready --> working : claimed by an attended session, which plans it
     ready --> needsInput : plan ready gate, the report asks first
     planned --> working : claimed by an implement run or a session
     planned --> needsInput : a comment stops the plan
@@ -23,7 +24,7 @@ stateDiagram-v2
     working --> review : merged outside review (relabel_merged)
     needsInput --> review : merged outside review (relabel_merged)
     review --> review : review feedback addressed
-    review --> [*] : merged, hand-offs ticked or dropped, no deploy hold (clear_labels)
+    review --> [*] : merged with a PR-ready comment, hand-offs ticked or dropped, no deploy hold (clear_labels)
 
     note right of working
         Parked on Copilot or CI, the ticket keeps agent:working.
