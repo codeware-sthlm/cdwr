@@ -52,6 +52,12 @@ export {
   type DocsIndexEntry,
   getDocsIndex
 } from './lib/collections/get-docs-index';
+export {
+  DOCS_SEARCH_MAX_LENGTH,
+  DOCS_SEARCH_MIN_LENGTH,
+  type DocSearchResult,
+  searchDocs
+} from './lib/collections/search-docs';
 
 export { getFooter } from './lib/collections/get-footer';
 
