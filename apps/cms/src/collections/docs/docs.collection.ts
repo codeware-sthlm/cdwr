@@ -2,6 +2,7 @@ import { visibilityField } from '@codeware/app-cms/ui/fields';
 import { multiTenantLinkFeature } from '@codeware/app-cms/ui/lexical';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
 import { filterByTenantScope } from '@codeware/app-cms/util/filters';
+import { DOC_SEARCH_TEXT_MAX_LENGTH } from '@codeware/shared/util/docs/search';
 import {
   BlocksFeature,
   EXPERIMENTAL_TableFeature,
@@ -143,6 +144,9 @@ const docs: CollectionConfig<'docs'> = {
       // What the docs search matches, made from the title and body on save
       name: 'searchText',
       type: 'textarea',
+      // Payload's default limit of 40,000 characters is too small for a long
+      // doc; the hook cuts the text to this length
+      maxLength: DOC_SEARCH_TEXT_MAX_LENGTH,
       // Read by the search's SQL only: no read ships it to a client
       access: {
         read: () => false,

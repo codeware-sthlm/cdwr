@@ -1,4 +1,9 @@
-import { DOC_SEARCH_TEXT_LIMIT, docSearchText } from './doc-search-text';
+import {
+  DOC_SEARCH_TEXT_LIMIT,
+  DOC_SEARCH_TEXT_MAX_LENGTH,
+  cutAtWord,
+  docSearchText
+} from './doc-search-text';
 
 const lexical = {
   root: {
@@ -76,5 +81,29 @@ describe('docSearchText', () => {
       markdown: 'a'.repeat(DOC_SEARCH_TEXT_LIMIT * 2)
     });
     expect(text.length).toBeLessThanOrEqual(DOC_SEARCH_TEXT_LIMIT);
+  });
+
+  it('indexes one identifier of 100,000 camel parts', () => {
+    // Normalising grows it, since `İ` lowercases to two units
+    const text = docSearchText({
+      markdown: 'aİ'.repeat(DOC_SEARCH_TEXT_LIMIT)
+    });
+    expect(text.length).toBeGreaterThan(DOC_SEARCH_TEXT_LIMIT * 3);
+    expect(text.length).toBeLessThanOrEqual(DOC_SEARCH_TEXT_MAX_LENGTH);
+  });
+});
+
+describe('cutAtWord', () => {
+  it('keeps a text that fits', () => {
+    expect(cutAtWord('one two', 7)).toBe('one two');
+  });
+
+  it('cuts at the last whole word that fits', () => {
+    expect(cutAtWord('one two three', 10)).toBe('one two');
+    expect(cutAtWord('one two three', 7)).toBe('one two');
+  });
+
+  it('cuts a single word that is too long', () => {
+    expect(cutAtWord('onetwothree', 6)).toBe('onetwo');
   });
 });
