@@ -1,3 +1,4 @@
+import { HUMAN_CHECK_RATE_LIMIT_DEFAULT } from '@codeware/app-cms/data-access';
 import {
   domainsField,
   guardDomainConflicts,
@@ -5,12 +6,21 @@ import {
 } from '@codeware/app-cms/feature/domains';
 import { systemUserAccess } from '@codeware/app-cms/util/access';
 import { adminGroups } from '@codeware/app-cms/util/definitions';
+import { customT } from '@codeware/app-cms/util/i18n';
 import { hasRole } from '@codeware/app-cms/util/misc';
 import { SHOWCASE_MAIL_SINK_DEFAULT } from '@codeware/shared/util/pure';
-import type { CollectionConfig } from 'payload';
+import type { CollectionConfig, NumberFieldSingleValidation } from 'payload';
 
 import { ensureSingleRow } from './hooks/ensure-single-row';
 import { refreshPlatformSender } from './hooks/refresh-platform-sender';
+import { resetHumanCheckRateLimit } from './hooks/reset-human-check-rate-limit';
+
+/** A fraction has no meaning as a count of submissions */
+const wholeNumber: NumberFieldSingleValidation = (value, { req }) =>
+  value === null ||
+  value === undefined ||
+  (Number.isInteger(value) && value >= 1) ||
+  customT(req.t)('validation:inviteCodeWholeNumber');
 
 /**
  * Platform settings collection.
@@ -61,7 +71,7 @@ const platformSettings: CollectionConfig<'platform-settings'> = {
   hooks: {
     beforeValidate: [normalizeDomains, ensureSingleRow],
     beforeChange: [guardDomainConflicts],
-    afterChange: [refreshPlatformSender]
+    afterChange: [refreshPlatformSender, resetHumanCheckRateLimit]
   },
   fields: [
     {
@@ -126,6 +136,21 @@ const platformSettings: CollectionConfig<'platform-settings'> = {
         description: {
           en: 'Every email a showcase app sends goes to this mailbox instead of its real recipients, so nothing a visitor types reaches a person. A change applies within a minute.',
           sv: 'Varje mejl som en showcase-app skickar går till den här brevlådan i stället för till de verkliga mottagarna, så att inget en besökare skriver når en person. En ändring gäller inom en minut.'
+        }
+      }
+    },
+    {
+      name: 'humanCheckRateLimit',
+      type: 'number',
+      defaultValue: HUMAN_CHECK_RATE_LIMIT_DEFAULT,
+      min: 1,
+      validate: wholeNumber,
+      label: { en: 'Submissions per address', sv: 'Inskick per adress' },
+      admin: {
+        step: 1,
+        description: {
+          en: 'How many submissions one address may send to a public form in ten minutes. Generous on purpose: a mobile carrier can put a whole city behind a few addresses.',
+          sv: 'Hur många inskick en adress får skicka till ett publikt formulär på tio minuter. Frikostigt med flit: en mobiloperatör kan låta en hel stad dela på ett fåtal adresser.'
         }
       }
     },

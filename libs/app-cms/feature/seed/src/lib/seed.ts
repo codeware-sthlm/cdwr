@@ -124,13 +124,21 @@ const seedLocked = async (args: {
 
   // Tenants, users, platform labels, stock media and the FAQ — everything
   // no single site owns
-  const platformReport = await applyPlatformDefinition(payload, platform, {
-    password,
-    mediaBaseUrl: mediaUrl,
-    // A preview database outlives a change of password; reset the users it
-    // holds, but never to a random one, which would only lock them out
-    resetPassword: preview && Boolean(args.password)
-  });
+  // A preview serves real visitors, so it keeps the platform's own limit
+  const platformDefinition = preview
+    ? { ...platform, humanCheckRateLimit: undefined }
+    : platform;
+  const platformReport = await applyPlatformDefinition(
+    payload,
+    platformDefinition,
+    {
+      password,
+      mediaBaseUrl: mediaUrl,
+      // A preview database outlives a change of password; reset the users it
+      // holds, but never to a random one, which would only lock them out
+      resetPassword: preview && Boolean(args.password)
+    }
+  );
 
   if (platformReport.unresolved.length) {
     // The sites resolve place kinds and hero images against what was just

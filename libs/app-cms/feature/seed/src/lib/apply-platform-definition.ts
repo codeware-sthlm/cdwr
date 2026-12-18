@@ -203,6 +203,7 @@ export async function applyPlatformDefinition(
         {
           emailName: definition.emailName,
           emailAddress: definition.emailAddress,
+          humanCheckRateLimit: definition.humanCheckRateLimit,
           signupOpen: definition.signup.open,
           signupNotifyEmail: definition.signup.notifyEmail ?? null
         },

@@ -82,6 +82,11 @@ export { getPosts } from './lib/collections/get-posts';
 
 export { getPreference } from './lib/collections/get-preference';
 
+export {
+  HUMAN_CHECK_RATE_LIMIT_DEFAULT,
+  getHumanCheckRateLimit,
+  resetHumanCheckRateLimitCache
+} from './lib/collections/get-human-check-rate-limit';
 export { getPlatformEmailName } from './lib/collections/get-platform-email-name';
 export {
   getPlatformSender,

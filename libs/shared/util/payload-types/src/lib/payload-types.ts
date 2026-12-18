@@ -2566,6 +2566,10 @@ export interface PlatformSetting {
    */
   showcaseMailSink: string;
   /**
+   * How many submissions one address may send to a public form in ten minutes. Generous on purpose: a mobile carrier can put a whole city behind a few addresses.
+   */
+  humanCheckRateLimit?: number | null;
+  /**
    * Self-serve workspaces that still have no page this many days after signup are deleted, after a warning to their admins a week before. Leave empty to turn the cleanup off.
    */
   idleWorkspaceDays?: number | null;
@@ -3813,6 +3817,7 @@ export interface PlatformSettingsSelect<T extends boolean = true> {
   signupOpen?: T;
   signupNotifyEmail?: T;
   showcaseMailSink?: T;
+  humanCheckRateLimit?: T;
   idleWorkspaceDays?: T;
   domains?:
     | T
