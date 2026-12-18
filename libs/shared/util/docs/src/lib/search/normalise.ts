@@ -30,7 +30,8 @@ export function normaliseForSearch(text: string): string {
 
     out.push(whole);
     if (parts.length > 1) {
-      out.push(...parts);
+      // Not a spread: a run of over 100,000 parts overflows the call stack
+      for (const part of parts) out.push(part);
       const joined = parts.join('');
       if (joined !== whole) out.push(joined);
     }
