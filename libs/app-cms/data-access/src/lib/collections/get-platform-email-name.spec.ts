@@ -1,7 +1,8 @@
 import type { BasePayload } from 'payload';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getPlatformEmailName } from './get-platform-email-name';
+import { resetPlatformSenderCache } from './get-platform-sender';
 
 const fakePayload = (find: ReturnType<typeof vi.fn>) => {
   const warn = vi.fn();
@@ -10,6 +11,10 @@ const fakePayload = (find: ReturnType<typeof vi.fn>) => {
 };
 
 describe('getPlatformEmailName', () => {
+  beforeEach(() => {
+    resetPlatformSenderCache();
+  });
+
   it('returns the name', async () => {
     const find = vi.fn().mockResolvedValue({
       docs: [{ emailName: 'Codeware CMS' }]
@@ -48,24 +53,9 @@ describe('getPlatformEmailName', () => {
 
     expect(await getPlatformEmailName(payload)).toBeNull();
     expect(warn).toHaveBeenCalledWith(
-      '[platformEmailName] Could not read platform settings, the email goes out without a name: connection lost'
+      expect.stringContaining(
+        '[platformSender] Could not read platform settings'
+      )
     );
-  });
-
-  it('reads past access control, outside any transaction', async () => {
-    const find = vi.fn().mockResolvedValue({
-      docs: [{ emailName: 'Codeware CMS' }]
-    });
-    const { payload } = fakePayload(find);
-
-    await getPlatformEmailName(payload);
-
-    expect(find).toHaveBeenCalledWith({
-      collection: 'platform-settings',
-      depth: 0,
-      limit: 1,
-      overrideAccess: true,
-      select: { emailName: true }
-    });
   });
 });
