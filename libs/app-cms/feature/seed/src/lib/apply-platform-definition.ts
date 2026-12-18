@@ -202,6 +202,7 @@ export async function applyPlatformDefinition(
         payload,
         {
           emailName: definition.emailName,
+          emailAddress: definition.emailAddress,
           signupOpen: definition.signup.open,
           signupNotifyEmail: definition.signup.notifyEmail ?? null
         },

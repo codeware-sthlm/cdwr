@@ -109,6 +109,7 @@ import * as migration_20261214_221933_cod_1071_idle_cleanup_runs from './2026121
 import * as migration_20261214_232319_cod_1078_applied_at from './20261214_232319_cod_1078_applied_at';
 import * as migration_20261215_232818_showcase_mail_sink from './20261215_232818_showcase_mail_sink';
 import * as migration_20261216_003930_cod_1118_docs from './20261216_003930_cod_1118_docs';
+import * as migration_20261218_003018_email_address from './20261218_003018_email_address';
 
 export const migrations = [
   {
@@ -665,5 +666,10 @@ export const migrations = [
     up: migration_20261216_003930_cod_1118_docs.up,
     down: migration_20261216_003930_cod_1118_docs.down,
     name: '20261216_003930_cod_1118_docs'
+  },
+  {
+    up: migration_20261218_003018_email_address.up,
+    down: migration_20261218_003018_email_address.down,
+    name: '20261218_003018_email_address'
   }
 ];

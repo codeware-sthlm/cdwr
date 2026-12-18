@@ -19,6 +19,7 @@ export * from './lib/is-object';
 export * from './lib/is-regex-pattern';
 export * from './lib/is-safe-link-href';
 export * from './lib/join-names';
+export * from './lib/platform-sender';
 export * from './lib/postgres';
 export * from './lib/sanitize-svg';
 export * from './lib/site-icon';
