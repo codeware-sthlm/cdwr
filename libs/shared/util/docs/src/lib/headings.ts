@@ -52,20 +52,39 @@ export const headingText = (node: HeadingNode): string =>
 /** Every top-level heading in document order, with unique anchor ids. */
 export const docHeadings = (
   content: HeadingContent | undefined
-): Array<DocHeading> => {
+): Array<DocHeading> =>
+  [...headingIds(content)].map(([node, id]) => ({
+    level: Number(node.tag?.slice(1)) as HeadingLevel,
+    text: headingText(node),
+    id
+  }));
+
+/**
+ * The anchor id of each top-level heading node, keyed by the node itself.
+ *
+ * A renderer looks its heading up here rather than slugging as it goes, so a
+ * render that runs twice gives the same ids, and they match the table of
+ * contents.
+ */
+export const headingIds = (
+  content: HeadingContent | undefined
+): Map<HeadingNode, string> => {
   const slug = createHeadingSlugger();
-  const headings: Array<DocHeading> = [];
+  const ids = new Map<HeadingNode, string>();
 
   for (const node of content?.root?.children ?? []) {
     if (node.type !== 'heading') continue;
     const level = Number(node.tag?.slice(1));
     if (!Number.isInteger(level) || level < 1 || level > 6) continue;
 
+    // A heading of only symbols or emoji has no slug, so nothing to link to
     const text = headingText(node);
-    headings.push({ level: level as HeadingLevel, text, id: slug(text) });
+    if (!headingSlug(text)) continue;
+
+    ids.set(node, slug(text));
   }
 
-  return headings;
+  return ids;
 };
 
 /** The headings the table of contents lists: levels 2 and 3. */

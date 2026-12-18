@@ -1,3 +1,9 @@
+import {
+  type HeadingContent,
+  type HeadingNode,
+  docsUrl,
+  headingIds
+} from '@codeware/shared/util/docs/navigation';
 import type {
   AlertBlock as AlertBlockProps,
   CardBlock as CardBlockProps,
@@ -59,6 +65,11 @@ const createInternalDocToHref =
       throw new Error('Expected link value to be an object');
     }
 
+    // A doc has no slug: it lives at its path under `/docs`
+    if (relationTo === 'docs' && 'path' in value) {
+      return localizePath(docsUrl(String(value.path)));
+    }
+
     if (!('slug' in value)) {
       throw new Error('Expected link value to have a slug property');
     }
@@ -79,7 +90,10 @@ const createInternalDocToHref =
  * Blocks defined in `app-cms-ui-blocks` must be added here to be rendered in a client.
  */
 const createJsxConverters =
-  (localizePath: (path: string) => string): JSXConvertersFunction<NodeTypes> =>
+  (
+    localizePath: (path: string) => string,
+    headingAnchors?: Map<HeadingNode, string>
+  ): JSXConvertersFunction<NodeTypes> =>
   ({ defaultConverters }) => {
     const links = LinkJSXConverter({
       internalDocToHref: createInternalDocToHref(localizePath)
@@ -88,6 +102,28 @@ const createJsxConverters =
     return {
       ...defaultConverters,
       ...links,
+      // Each heading carries its anchor id and a link to itself
+      ...(headingAnchors && {
+        heading: ({ node, nodesToJSX }) => {
+          const Tag = node.tag;
+          const id = headingAnchors.get(node as HeadingNode);
+          const children = nodesToJSX({ nodes: node.children });
+          return id ? (
+            <Tag id={id} className="group scroll-mt-20">
+              {children}
+              <a
+                href={`#${id}`}
+                aria-label="Link to this section"
+                className="ml-2 font-normal text-muted-foreground no-underline opacity-0 group-hover:opacity-100 focus:opacity-100"
+              >
+                #
+              </a>
+            </Tag>
+          ) : (
+            <Tag>{children}</Tag>
+          );
+        }
+      }),
       // A custom link an editor typed as a site path, such as `/contact`,
       // keeps the reader's language like a link to a document does
       link: (args) =>
@@ -125,7 +161,11 @@ const createJsxConverters =
 
 type Props = {
   data: SerializedEditorState;
-} & React.HTMLAttributes<HTMLDivElement> & { disableProse?: boolean };
+} & React.HTMLAttributes<HTMLDivElement> & {
+    disableProse?: boolean;
+    /** Give each heading an anchor id and a link to itself, as docs have */
+    headingAnchors?: boolean;
+  };
 
 /**
  * Rich text component to render Payload Lexical editor data.
@@ -137,11 +177,20 @@ type Props = {
  * user generated and should be formatted manually.
  */
 export const RichText = (props: Props) => {
-  const { className = '', disableProse = false, ...rest } = props;
+  const {
+    className = '',
+    disableProse = false,
+    headingAnchors = false,
+    ...rest
+  } = props;
   const { localizePath } = usePayload();
   const converters = useMemo(
-    () => createJsxConverters(localizePath),
-    [localizePath]
+    () =>
+      createJsxConverters(
+        localizePath,
+        headingAnchors ? headingIds(rest.data as HeadingContent) : undefined
+      ),
+    [localizePath, headingAnchors, rest.data]
   );
 
   return (

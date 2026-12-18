@@ -62,6 +62,19 @@ describe('headingText', () => {
 });
 
 describe('docHeadings', () => {
+  it('leaves out a heading with nothing to slug', () => {
+    const content = {
+      root: {
+        children: [
+          heading('h2', '🚀'),
+          heading('h2', '***'),
+          heading('h2', 'A')
+        ]
+      }
+    };
+    expect(docHeadings(content)).toEqual([{ level: 2, text: 'A', id: 'a' }]);
+  });
+
   const content = {
     root: {
       children: [
