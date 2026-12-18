@@ -13,6 +13,8 @@ import {
 import type { Config, Tenant } from '@codeware/shared/util/payload-types';
 import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant';
 
+import { syncDraftTenant } from './sync-draft-tenant';
+
 // Map global collections to the multi-tenant collections config
 const globalCollectionsConfig = globalCollectionSlugs.reduce(
   (acc, slug) => {
@@ -67,7 +69,9 @@ export const getMultiTenantPlugin = () =>
           const userTenantIds = getUserTenantIDs(user, editorTenantRoles);
           return userTenantIds.includes(siblingData?.['tenant'] as number);
         }
-      }
+      },
+      // A draft save leaves the main row behind, see the hook
+      hooks: { afterChange: [syncDraftTenant] }
     },
     collections: {
       ...tenantCollections,
