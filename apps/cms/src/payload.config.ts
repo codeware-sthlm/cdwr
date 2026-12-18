@@ -62,6 +62,7 @@ import sharp from 'sharp';
 
 import { getAppInfo } from './app-info';
 import { collections, users } from './collections';
+import { docsSearchSchema } from './collections/docs/docs-search-schema';
 import { createLegalPageEndpoint } from './endpoints/create-legal-page';
 import { domainDnsComparisonEndpoint } from './endpoints/domain-dns-comparison';
 import { firstSiteEndpoint } from './endpoints/first-site';
@@ -305,6 +306,9 @@ export default buildConfig({
     },
     schemaName: env.DATABASE_SCHEMA,
     migrationDir: path.resolve(dirname, 'migrations'),
+    // The docs search's trigram fallback; also created by its migration
+    extensions: ['pg_trgm'],
+    afterSchemaInit: [docsSearchSchema],
     // Ensure db push is disabled during build-time
     push: env.DISABLE_DB_PUSH === false && env.NX_RUN_TARGET !== 'build',
     // Installed on dev boots only; records nothing until started from

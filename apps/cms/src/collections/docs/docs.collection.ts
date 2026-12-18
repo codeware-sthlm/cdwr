@@ -13,6 +13,7 @@ import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
 
 import { unlessImported } from './access/unless-imported';
+import { searchTextHook } from './hooks/search-text';
 
 /**
  * Docs collection
@@ -136,6 +137,21 @@ const docs: CollectionConfig<'docs'> = {
       maxLength: 1_000_000,
       admin: {
         hidden: true
+      }
+    },
+    {
+      // What the docs search matches, made from the title and body on save
+      name: 'searchText',
+      type: 'textarea',
+      access: {
+        create: () => false,
+        update: () => false
+      },
+      admin: {
+        hidden: true
+      },
+      hooks: {
+        beforeChange: [searchTextHook]
       }
     },
     {
