@@ -47,6 +47,12 @@ export { getCategories } from './lib/collections/get-categories';
 
 export { getCustomThemes } from './lib/collections/get-custom-themes';
 
+export { getDoc } from './lib/collections/get-doc';
+export {
+  type DocsIndexEntry,
+  getDocsIndex
+} from './lib/collections/get-docs-index';
+
 export { getFooter } from './lib/collections/get-footer';
 
 export { getMedia } from './lib/collections/get-media';
