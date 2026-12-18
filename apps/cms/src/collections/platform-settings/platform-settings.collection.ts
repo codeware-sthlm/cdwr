@@ -10,6 +10,7 @@ import { SHOWCASE_MAIL_SINK_DEFAULT } from '@codeware/shared/util/pure';
 import type { CollectionConfig } from 'payload';
 
 import { ensureSingleRow } from './hooks/ensure-single-row';
+import { refreshPlatformSender } from './hooks/refresh-platform-sender';
 
 /**
  * Platform settings collection.
@@ -59,7 +60,8 @@ const platformSettings: CollectionConfig<'platform-settings'> = {
   },
   hooks: {
     beforeValidate: [normalizeDomains, ensureSingleRow],
-    beforeChange: [guardDomainConflicts]
+    beforeChange: [guardDomainConflicts],
+    afterChange: [refreshPlatformSender]
   },
   fields: [
     {

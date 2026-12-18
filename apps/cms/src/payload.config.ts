@@ -1,7 +1,10 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { getShowcaseMailSink } from '@codeware/app-cms/data-access';
+import {
+  getPlatformSender,
+  getShowcaseMailSink
+} from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { applyPlatformFaq, seed } from '@codeware/app-cms/feature/seed';
 import {
@@ -35,6 +38,7 @@ import {
 import { defaultLexical } from '@codeware/app-cms/ui/fields';
 import { isSecondFactorPending } from '@codeware/app-cms/util/access';
 import {
+  formatPlatformSender,
   getEmailAdapter,
   recordMailSend,
   recordMailState,
@@ -47,6 +51,7 @@ import {
   withSubmissionDeliveryTracking
 } from '@codeware/app-cms/util/plugins';
 import type { Tenant } from '@codeware/shared/util/payload-types';
+import { PLATFORM_SENDER_NONE } from '@codeware/shared/util/pure';
 import { postgresAdapter } from '@payloadcms/db-postgres';
 import { getTenantFromCookie } from '@payloadcms/plugin-multi-tenant/utilities';
 import { en } from '@payloadcms/translations/languages/en';
@@ -126,6 +131,7 @@ const emailAdapter = getEmailAdapter(env, {
       Boolean((await findTenantByApiKey(payload, tenantApiKey))?.showcase),
     showcaseSink: getShowcaseMailSink
   }),
+  platformSender: getPlatformSender,
   // Each send is counted on the app's mail-status row, which the desk reads
   onResult: recordMailSend
 });
@@ -538,13 +544,15 @@ export default buildConfig({
     // intended. A serving process only, so a script leaves the row alone
     if (serves) {
       const smtp = env.EMAIL?.smtp;
+      // The desk shows the sender read at boot
+      const platformSender = smtp
+        ? await getPlatformSender(payload)
+        : PLATFORM_SENDER_NONE;
       await recordMailState(payload, {
         enabled: Boolean(emailAdapter),
         relayHost: smtp?.host ?? null,
         relayPort: smtp?.port ?? null,
-        sender: smtp
-          ? `${smtp.defaultFromName} <${smtp.defaultFromAddress}>`
-          : null
+        sender: smtp ? formatPlatformSender(platformSender, env.APP_NAME) : null
       });
     }
 

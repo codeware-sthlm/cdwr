@@ -9,16 +9,14 @@ import type { BeforeEmail } from '@payloadcms/plugin-form-builder/types';
  * Fill in the sender the form itself leaves empty.
  *
  * A form's own "Email From" always wins. Otherwise the sender is the form's
- * workspace's own sender, when it is on its own domain, and else the
- * configured default of the deployment.
+ * workspace's own sender, when it is on its own domain. With neither, the
+ * message gets no `from` at all and the email adapter applies the platform
+ * sender on send.
  *
  * `emailFrom` is optional, and the plugin still puts the key on the message as
  * `undefined`. The nodemailer adapter merges as `{ from: default, ...message }`,
- * so that `undefined` wins over `defaultFromAddress` and the mail goes out with
- * no sender at all — which a real relay rejects.
- *
- * The sender also has to be an address the deployment has authenticated with
- * its mail provider, so the configured default is the right fallback.
+ * so that `undefined` would win over its default and the mail would go out with
+ * no sender at all, which a real relay rejects. The key is therefore dropped.
  *
  * A reply goes to the visitor, so the workspace answers straight from its
  * inbox: when the form sets no Reply-To and the submission's `email` field
@@ -29,7 +27,6 @@ import type { BeforeEmail } from '@payloadcms/plugin-form-builder/types';
 export const applyDefaultSender: BeforeEmail = async (emails, params) => {
   const { data, req } = params;
   const { payload } = req;
-  const { defaultFromAddress, defaultFromName } = payload.email ?? {};
 
   // The submission's tenant is the form's: `verifyFormTenant` refused any other.
   // The resolver never throws, so a failed read still sends from the default
@@ -42,8 +39,6 @@ export const applyDefaultSender: BeforeEmail = async (emails, params) => {
     listRecipients(email.to).some(
       (to) => bareAddress(to.toLowerCase()) === visitor
     );
-  const replyTo = (email: (typeof emails)[number], sender: string) =>
-    email.replyTo || (visitor && !toVisitor(email) ? visitor : sender);
 
   return emails.map((email) => {
     if (email.from) {
@@ -54,23 +49,21 @@ export const applyDefaultSender: BeforeEmail = async (emails, params) => {
       return {
         ...email,
         from: tenantSender,
-        replyTo: replyTo(email, tenantSender)
+        replyTo:
+          email.replyTo ||
+          (visitor && !toVisitor(email) ? visitor : tenantSender)
       };
     }
 
-    if (!defaultFromAddress) {
-      payload.logger.error(
-        'No sender configured for form email — set the form\'s "Email From" or a default from address'
-      );
-      return email;
-    }
+    // The adapter fills in the platform sender when `from` is missing, which
+    // the plugin's type does not allow for
+    const { from: _from, ...rest } = email;
 
-    const from = defaultFromName
-      ? `${defaultFromName} <${defaultFromAddress}>`
-      : defaultFromAddress;
-
-    // Without a visitor, `replyTo` mirrors the plugin, which defaults it to the sender
-    return { ...email, from, replyTo: replyTo(email, from) };
+    return {
+      ...rest,
+      replyTo:
+        email.replyTo || (visitor && !toVisitor(email) ? visitor : undefined)
+    } as (typeof emails)[number];
   });
 };
 

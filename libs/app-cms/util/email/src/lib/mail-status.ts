@@ -72,6 +72,39 @@ export async function recordMailState(
 }
 
 /**
+ * Update the sender on the app's row, when it has one.
+ *
+ * No insert: a missing row is left alone, the boot writes it. Never throws, a
+ * settings change must not fail over its own report.
+ */
+export async function recordMailSender(
+  payload: BasePayload,
+  sender: string | null
+): Promise<void> {
+  try {
+    const found = mailStatusTable(payload);
+    if (!found) {
+      throw new Error('the mail_status table is missing');
+    }
+    const { adapter, table } = found;
+    const sql = await loadSql();
+
+    await adapter.execute({
+      db: adapter.drizzle,
+      sql: sql`
+        UPDATE ${table}
+        SET sender = ${sender}, updated_at = now()
+        WHERE app = ${mailStatusApp()}`
+    });
+  } catch (err) {
+    payload.logger.warn({
+      err,
+      msg: '[email] Could not record the mail sender'
+    });
+  }
+}
+
+/**
  * Count one send on the app's row.
  *
  * A single statement, so concurrent sends never lose a count; the day's

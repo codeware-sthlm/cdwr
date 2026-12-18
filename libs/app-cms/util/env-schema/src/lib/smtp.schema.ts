@@ -11,13 +11,6 @@ import { z } from 'zod';
  * both.
  */
 export const SmtpSchema = z.object({
-  SMTP_FROM_ADDRESS: z
-    .string()
-    .email()
-    .describe('Default from address')
-    .optional()
-    .or(z.literal('')),
-  SMTP_FROM_NAME: z.string().optional().describe('Default from name'),
   SMTP_HOST: z.string().describe('SMTP host'),
   SMTP_PORT: z.coerce
     .number()

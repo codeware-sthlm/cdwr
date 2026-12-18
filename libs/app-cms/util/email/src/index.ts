@@ -3,6 +3,7 @@ export { getEmailAdapter } from './lib/get-email-adapter';
 export {
   type MailState,
   recordMailSend,
+  recordMailSender,
   recordMailState
 } from './lib/mail-status';
 export {
@@ -62,6 +63,11 @@ export {
   siteIconUrl
 } from './lib/email-brand';
 export { listRecipients } from './lib/list-recipients';
-export { formatSender, resolveTenantSender } from './lib/resolve-tenant-sender';
+export {
+  formatPlatformSender,
+  formatSender,
+  resolveTenantSender
+} from './lib/resolve-tenant-sender';
 export { withTextPart } from './lib/with-text-part';
 export { withShowcaseSink } from './lib/with-showcase-sink';
+export { withPlatformSender } from './lib/with-platform-sender';
