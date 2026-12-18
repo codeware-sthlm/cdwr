@@ -77,6 +77,10 @@ export { getPosts } from './lib/collections/get-posts';
 export { getPreference } from './lib/collections/get-preference';
 
 export { getPlatformEmailName } from './lib/collections/get-platform-email-name';
+export {
+  getPlatformSender,
+  resetPlatformSenderCache
+} from './lib/collections/get-platform-sender';
 export { getShowcaseMailSink } from './lib/collections/get-showcase-mail-sink';
 export { getSignupPolicy } from './lib/collections/get-signup-policy';
 export {
