@@ -322,8 +322,6 @@ export const EnvSchema = withEnvVars(
   // Transform environment variables to internal and structured format
   ({
     APP_NAME,
-    SMTP_FROM_ADDRESS,
-    SMTP_FROM_NAME,
     SMTP_HOST,
     SMTP_PORT,
     SMTP_USERNAME,
@@ -411,10 +409,6 @@ export const EnvSchema = withEnvVars(
       SMTP_HOST && Number.isFinite(Number(SMTP_PORT))
         ? {
             smtp: {
-              // Falling back rather than stringifying: `String(undefined)`
-              // would put the literal 'undefined' in the From header
-              defaultFromAddress: SMTP_FROM_ADDRESS || 'no-reply@localhost',
-              defaultFromName: SMTP_FROM_NAME || APP_NAME,
               host: SMTP_HOST,
               port: Number(SMTP_PORT),
               // Authenticating still needs both — the adapter checks that —

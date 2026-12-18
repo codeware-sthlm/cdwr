@@ -1,7 +1,11 @@
 import type { BasePayload } from 'payload';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { recordMailSend, recordMailState } from './mail-status';
+import {
+  recordMailSend,
+  recordMailSender,
+  recordMailState
+} from './mail-status';
 
 // The statement as text with `?` for each bound value, so a spec can read it
 vi.mock('@payloadcms/db-postgres', () => ({
@@ -91,6 +95,40 @@ describe('mail status', () => {
         relayPort: null,
         sender: null
       });
+      expect(execute).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalled();
+    });
+  });
+
+  describe('recordMailSender', () => {
+    it('updates the sender of the app row and never inserts', async () => {
+      await recordMailSender(
+        payloadWith({ mail_status: table }),
+        'Moon <no-reply@moon.se>'
+      );
+
+      const { text, values } = lastQuery();
+      expect(text).toContain('UPDATE');
+      expect(text).not.toContain('INSERT');
+      expect(values).toEqual([
+        table,
+        'Moon <no-reply@moon.se>',
+        'cdwr-cms-moon'
+      ]);
+    });
+
+    it('logs a warning instead of throwing when the write fails', async () => {
+      execute.mockRejectedValue(new Error('denied'));
+
+      await expect(
+        recordMailSender(payloadWith({ mail_status: table }), null)
+      ).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalled();
+    });
+
+    it('logs a warning when the table is missing', async () => {
+      await recordMailSender(payloadWith({}), null);
+
       expect(execute).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalled();
     });

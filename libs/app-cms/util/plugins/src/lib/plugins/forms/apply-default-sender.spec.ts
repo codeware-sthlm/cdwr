@@ -6,12 +6,6 @@ type Args = Parameters<typeof applyDefaultSender>;
 
 const logger = { error: vi.fn() };
 
-/** A fully configured email adapter */
-const configured = {
-  defaultFromAddress: 'no-reply@codeware.se',
-  defaultFromName: 'Codeware'
-};
-
 const ownSender = {
   mailSender: {
     kind: 'own',
@@ -27,14 +21,13 @@ const readsFor = (tenant: Record<string, unknown>) =>
 
 const invoke = (
   emails: Array<Record<string, unknown>>,
-  email: Record<string, unknown> | undefined = configured,
   data: Record<string, unknown> = { form: 3, tenant: 7 }
 ) =>
   applyDefaultSender(
     emails as Args[0],
     {
       data,
-      req: { payload: { email, logger, findByID } }
+      req: { payload: { logger, findByID } }
     } as unknown as Args[1]
   );
 
@@ -53,14 +46,15 @@ describe('applyDefaultSender', () => {
     readsFor({ mailSender: { kind: 'default' } });
   });
 
-  it('fills in the configured sender when the form has none', async () => {
-    expect(await invoke([noSender])).toEqual([
-      {
-        ...noSender,
-        from: 'Codeware <no-reply@codeware.se>',
-        replyTo: 'Codeware <no-reply@codeware.se>'
-      }
-    ]);
+  it('leaves the sender to the adapter when the form has none', async () => {
+    const [result] = await invoke([noSender]);
+
+    expect(result).not.toHaveProperty('from');
+    expect(result).toEqual({
+      replyTo: undefined,
+      to: 'cloud@codeware.se',
+      subject: 'New message'
+    });
   });
 
   it('uses the workspace sender when it is on its own domain', async () => {
@@ -74,10 +68,10 @@ describe('applyDefaultSender', () => {
     });
   });
 
-  it('falls back to the default for a workspace on the default sender', async () => {
+  it('leaves the sender to the adapter for a workspace on the default sender', async () => {
     const [result] = await invoke([noSender]);
 
-    expect(result).toMatchObject({ from: 'Codeware <no-reply@codeware.se>' });
+    expect(result).not.toHaveProperty('from');
   });
 
   it('leaves a sender the form set alone, without reading anything', async () => {
@@ -87,20 +81,20 @@ describe('applyDefaultSender', () => {
     expect(findByID).not.toHaveBeenCalled();
   });
 
-  it('falls back to the default when the tenant cannot be read', async () => {
+  it('leaves the sender to the adapter when the tenant cannot be read', async () => {
     findByID.mockRejectedValue(new Error('connection reset'));
 
     const [result] = await invoke([noSender]);
 
-    expect(result).toMatchObject({ from: 'Codeware <no-reply@codeware.se>' });
+    expect(result).not.toHaveProperty('from');
   });
 
-  it('uses the default when the submission names no tenant', async () => {
+  it('leaves the sender to the adapter when the submission names no tenant', async () => {
     readsFor(ownSender);
 
-    const [result] = await invoke([noSender], configured, {});
+    const [result] = await invoke([noSender], {});
 
-    expect(result).toMatchObject({ from: 'Codeware <no-reply@codeware.se>' });
+    expect(result).not.toHaveProperty('from');
     expect(findByID).not.toHaveBeenCalled();
   });
 
@@ -108,10 +102,8 @@ describe('applyDefaultSender', () => {
     const [result] = await invoke([
       { ...noSender, replyTo: 'ask@codeware.se' }
     ]);
-    expect(result).toMatchObject({
-      from: 'Codeware <no-reply@codeware.se>',
-      replyTo: 'ask@codeware.se'
-    });
+    expect(result).not.toHaveProperty('from');
+    expect(result).toMatchObject({ replyTo: 'ask@codeware.se' });
   });
 
   describe('the visitor as Reply-To', () => {
@@ -127,14 +119,11 @@ describe('applyDefaultSender', () => {
     it('replies to the visitor from the default sender', async () => {
       const [result] = await invoke(
         [noSender],
-        configured,
         submission(' Ada@Visitor.example ')
       );
 
-      expect(result).toMatchObject({
-        from: 'Codeware <no-reply@codeware.se>',
-        replyTo: 'ada@visitor.example'
-      });
+      expect(result).not.toHaveProperty('from');
+      expect(result).toMatchObject({ replyTo: 'ada@visitor.example' });
     });
 
     it('replies to the visitor from the workspace sender', async () => {
@@ -142,7 +131,6 @@ describe('applyDefaultSender', () => {
 
       const [result] = await invoke(
         [noSender],
-        configured,
         submission('ada@visitor.example')
       );
 
@@ -155,7 +143,6 @@ describe('applyDefaultSender', () => {
     it('keeps a reply-to the form set', async () => {
       const [result] = await invoke(
         [{ ...noSender, replyTo: 'ask@codeware.se' }],
-        configured,
         submission('ada@visitor.example')
       );
 
@@ -165,7 +152,6 @@ describe('applyDefaultSender', () => {
     it('replies to a visitor whose address is a suffix of the recipient', async () => {
       const [result] = await invoke(
         [{ ...noSender, to: 'Lisa <lisa@moon.example>' }],
-        configured,
         submission('a@moon.example')
       );
 
@@ -175,25 +161,21 @@ describe('applyDefaultSender', () => {
     it('keeps the sender on a named confirmation to the visitor', async () => {
       const [result] = await invoke(
         [{ ...noSender, to: 'Ada <Ada@visitor.example>' }],
-        configured,
         submission('ada@visitor.example')
       );
 
-      expect(result).toMatchObject({
-        replyTo: 'Codeware <no-reply@codeware.se>'
-      });
+      expect(result).not.toHaveProperty('from');
+      expect(result.replyTo).toBeUndefined();
     });
 
     it('keeps the sender on a confirmation to the visitor', async () => {
       const [result] = await invoke(
         [{ ...noSender, to: 'Ada@visitor.example' }],
-        configured,
         submission('ada@visitor.example')
       );
 
-      expect(result).toMatchObject({
-        replyTo: 'Codeware <no-reply@codeware.se>'
-      });
+      expect(result).not.toHaveProperty('from');
+      expect(result.replyTo).toBeUndefined();
     });
 
     it.each([
@@ -202,11 +184,10 @@ describe('applyDefaultSender', () => {
       '<ada@visitor.example>',
       42
     ])('ignores an email field of %j', async (email) => {
-      const [result] = await invoke([noSender], configured, submission(email));
+      const [result] = await invoke([noSender], submission(email));
 
-      expect(result).toMatchObject({
-        replyTo: 'Codeware <no-reply@codeware.se>'
-      });
+      expect(result).not.toHaveProperty('from');
+      expect(result.replyTo).toBeUndefined();
     });
 
     it('leaves a form with its own sender alone', async () => {
@@ -217,39 +198,8 @@ describe('applyDefaultSender', () => {
       };
 
       expect(
-        await invoke(
-          [withSender],
-          configured,
-          submission('ada@visitor.example')
-        )
+        await invoke([withSender], submission('ada@visitor.example'))
       ).toEqual([withSender]);
     });
-  });
-
-  it('omits the name when only an address is configured', async () => {
-    const [result] = await invoke([noSender], {
-      defaultFromAddress: 'no-reply@codeware.se'
-    });
-    expect(result).toMatchObject({ from: 'no-reply@codeware.se' });
-  });
-
-  it('reports the misconfiguration when no sender is configured either', async () => {
-    // An adapter configured without a sender yields an empty address —
-    // sending it as `Codeware <>` would only fail further downstream
-    expect(await invoke([noSender], { defaultFromAddress: '' })).toEqual([
-      noSender
-    ]);
-    expect(logger.error).toHaveBeenCalled();
-  });
-
-  it('handles an email adapter not being configured at all', async () => {
-    const result = await applyDefaultSender(
-      [noSender] as Args[0],
-      {
-        data: {},
-        req: { payload: { logger, findByID } }
-      } as unknown as Args[1]
-    );
-    expect(result).toEqual([noSender]);
   });
 });

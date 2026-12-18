@@ -1,3 +1,7 @@
+import {
+  PLATFORM_SENDER_ADDRESS_DEFAULT,
+  type PlatformSender
+} from '@codeware/shared/util/pure';
 import type { Payload, PayloadRequest } from 'payload';
 
 type MailSender = {
@@ -13,6 +17,16 @@ type MailSender = {
 export const formatSender = (name: string, address: string) =>
   // eslint-disable-next-line no-control-regex
   `"${name.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/["\\]/g, '\\$&')}" <${address}>`;
+
+/** The platform's sender as a header, each missing part replaced by its default */
+export const formatPlatformSender = (
+  sender: PlatformSender,
+  fallbackName: string
+) =>
+  formatSender(
+    sender.name ?? fallbackName,
+    sender.address ?? PLATFORM_SENDER_ADDRESS_DEFAULT
+  );
 
 /**
  * The sender a workspace's own mail goes out from, or `undefined` for the

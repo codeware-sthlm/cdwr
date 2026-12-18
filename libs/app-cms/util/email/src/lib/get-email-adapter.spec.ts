@@ -19,9 +19,8 @@ const env = (smtp: Record<string, unknown>) =>
   ({
     DEPLOY_ENV: 'preview',
     NX_RUN_TARGET: '',
-    EMAIL: {
-      smtp: { defaultFromAddress: 'a@b.se', defaultFromName: 'X', ...smtp }
-    }
+    APP_NAME: 'Codeware',
+    EMAIL: { smtp }
   }) as unknown as Parameters<typeof getEmailAdapter>[0];
 
 /** The options handed to `nodemailer.createTransport` */
@@ -192,5 +191,48 @@ describe('getEmailAdapter — showcase sink', () => {
     await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
 
     expect(sendEmail.mock.calls[0][0]).toMatchObject({ to: 'a@b.se' });
+  });
+});
+
+describe('getEmailAdapter — platform sender', () => {
+  const sendEmail = vi.fn().mockResolvedValue({});
+  const payload = { logger: { error: vi.fn() } } as never;
+  const catcher = env({ host: 'localhost', port: 1025 });
+
+  beforeEach(() => {
+    nodemailerAdapter.mockClear();
+    sendEmail.mockClear();
+    nodemailerAdapter.mockReturnValueOnce(() => ({ name: 'fake', sendEmail }));
+  });
+
+  it('hands the static fallbacks to the nodemailer adapter', () => {
+    getEmailAdapter(catcher);
+
+    expect(adapterOptions()).toMatchObject({
+      defaultFromAddress: 'no-reply@localhost',
+      defaultFromName: 'Codeware'
+    });
+  });
+
+  it('gives a message without from the platform sender', async () => {
+    const factory = await getEmailAdapter(catcher, {
+      platformSender: async () => ({ address: 'hi@cdwr.io', name: 'Cdwr' })
+    });
+
+    await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
+
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({
+      from: '"Cdwr" <hi@cdwr.io>'
+    });
+  });
+
+  it('falls back to the app name and default address without the option', async () => {
+    const factory = await getEmailAdapter(catcher);
+
+    await factory?.({ payload }).sendEmail({ to: 'a@b.se', subject: 'Hi' });
+
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({
+      from: '"Codeware" <no-reply@localhost>'
+    });
   });
 });
