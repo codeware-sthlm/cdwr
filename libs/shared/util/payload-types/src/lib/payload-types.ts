@@ -2318,6 +2318,7 @@ export interface Doc {
     [k: string]: unknown;
   } | null;
   markdown?: string | null;
+  searchText?: string | null;
   /**
    * Set by the import. A doc with a source is read-only.
    */
@@ -3532,6 +3533,7 @@ export interface DocsSelect<T extends boolean = true> {
   order?: T;
   content?: T;
   markdown?: T;
+  searchText?: T;
   source?:
     | T
     | {
