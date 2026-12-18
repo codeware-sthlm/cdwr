@@ -194,6 +194,31 @@ describe('getPlatformSender', () => {
     });
   });
 
+  it('keeps the newer sender when an older read settles last after a reset', async () => {
+    let settleSlow: (value: unknown) => void = () => undefined;
+    const find = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((resolve) => (settleSlow = resolve)))
+      .mockResolvedValueOnce({
+        docs: [{ emailAddress: 'fast@example.com', emailName: 'Fast' }]
+      });
+    const { payload } = fakePayload(find);
+
+    const slow = getPlatformSender(payload);
+    resetPlatformSenderCache();
+    await getPlatformSender(payload);
+    settleSlow({
+      docs: [{ emailAddress: 'slow@example.com', emailName: 'Slow' }]
+    });
+    await slow;
+
+    expect(await getPlatformSender(payload)).toEqual({
+      address: 'fast@example.com',
+      name: 'Fast'
+    });
+    expect(find).toHaveBeenCalledTimes(2);
+  });
+
   it('does not cache a failed read', async () => {
     const find = vi
       .fn()

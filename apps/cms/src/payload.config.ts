@@ -52,7 +52,6 @@ import {
 } from '@codeware/app-cms/util/plugins';
 import { docsUrl } from '@codeware/shared/util/docs/navigation';
 import type { Tenant } from '@codeware/shared/util/payload-types';
-import { PLATFORM_SENDER_NONE } from '@codeware/shared/util/pure';
 import { postgresAdapter } from '@payloadcms/db-postgres';
 import { getTenantFromCookie } from '@payloadcms/plugin-multi-tenant/utilities';
 import { en } from '@payloadcms/translations/languages/en';
@@ -553,14 +552,14 @@ export default buildConfig({
     if (serves) {
       const smtp = env.EMAIL?.smtp;
       // The desk shows the sender read at boot
-      const platformSender = smtp
-        ? await getPlatformSender(payload)
-        : PLATFORM_SENDER_NONE;
+      const sender = emailAdapter
+        ? formatPlatformSender(await getPlatformSender(payload), env.APP_NAME)
+        : null;
       await recordMailState(payload, {
         enabled: Boolean(emailAdapter),
         relayHost: smtp?.host ?? null,
         relayPort: smtp?.port ?? null,
-        sender: smtp ? formatPlatformSender(platformSender, env.APP_NAME) : null
+        sender
       });
     }
 
