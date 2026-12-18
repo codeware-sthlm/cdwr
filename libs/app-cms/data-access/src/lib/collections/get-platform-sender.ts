@@ -79,9 +79,12 @@ export function getPlatformSender(
   return entry.sender;
 }
 
-/** Forget the cached sender; for specs */
+/**
+ * Forget the cached sender, so the next read goes to the settings; called by
+ * the settings hook and specs. `reads` keeps counting, so a read in flight
+ * from before the reset never shares a number with a newer one.
+ */
 export const resetPlatformSenderCache = (): void => {
   current = undefined;
   lastRead = undefined;
-  reads = 0;
 };

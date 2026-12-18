@@ -15,10 +15,17 @@ type PlatformSenderOptions = {
 };
 
 /**
- * Whether `from` is missing or is the adapter's static default address.
- * Payload's own auth mails set `from` to `"Name" <default address>`.
+ * Whether `from` is missing or is a static default address: the wrapped
+ * adapter's own default, whichever adapter it is, or the platform's built-in
+ * one. Payload's own auth mails set `from` to `"Name" <default address>`.
+ *
+ * @param from - The message's `from`
+ * @param defaultAddress - The wrapped adapter's default address
  */
-export const isStaticDefaultSender = (from: unknown): boolean => {
+export const isStaticDefaultSender = (
+  from: unknown,
+  defaultAddress: string
+): boolean => {
   if (from === undefined || from === null || from === '') {
     return true;
   }
@@ -26,8 +33,10 @@ export const isStaticDefaultSender = (from: unknown): boolean => {
     return false;
   }
   const value = from.trim().toLowerCase();
-  const fallback = PLATFORM_SENDER_ADDRESS_DEFAULT.toLowerCase();
-  return value === fallback || value.includes(`<${fallback}>`);
+  return [defaultAddress, PLATFORM_SENDER_ADDRESS_DEFAULT].some((address) => {
+    const known = address.toLowerCase();
+    return value === known || value.includes(`<${known}>`);
+  });
 };
 
 /**
@@ -39,8 +48,9 @@ export const isStaticDefaultSender = (from: unknown): boolean => {
  * wrapper.
  *
  * Payload's auth mails (password reset, verification) set `from` from the
- * adapter's static defaults, so a `from` with that default address is
- * recognised and replaced as well.
+ * adapter's static defaults, so a `from` with the wrapped adapter's own
+ * default address, or the platform's built-in one, is recognised and replaced
+ * as well.
  *
  * A message with any other `from` passes through untouched. If reading the sender
  * throws, the error is logged and the built-in defaults are used, so the mail
@@ -71,7 +81,7 @@ export const withPlatformSender = (
     return {
       ...inner,
       sendEmail: async (message) => {
-        if (!isStaticDefaultSender(message.from)) {
+        if (!isStaticDefaultSender(message.from, inner.defaultFromAddress)) {
           return inner.sendEmail(message);
         }
 

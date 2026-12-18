@@ -98,6 +98,29 @@ describe('withPlatformSender', () => {
     );
   });
 
+  it("replaces the wrapped adapter's own default from", async () => {
+    const ethereal: EmailAdapter = () => ({
+      name: 'ethereal-fallback',
+      defaultFromAddress: 'dev@ethereal.email',
+      defaultFromName: 'Dev',
+      sendEmail
+    });
+    const adapter = await build(platform, ethereal);
+
+    await adapter.sendEmail({ ...message, from: '"X" <dev@ethereal.email>' });
+    await adapter.sendEmail({
+      ...message,
+      from: '"X" <no-reply@localhost>'
+    });
+
+    expect(sendEmail.mock.calls[0][0].from).toBe(
+      '"Codeware" <hello@codeware.se>'
+    );
+    expect(sendEmail.mock.calls[1][0].from).toBe(
+      '"Codeware" <hello@codeware.se>'
+    );
+  });
+
   it('leaves a real from with a name untouched', async () => {
     const adapter = await build(platform);
     const from = '"Sales" <sales@codeware.se>';
@@ -144,10 +167,12 @@ describe('isStaticDefaultSender', () => {
     ['NO-Reply@Localhost', true],
     ['"Name" <no-reply@localhost>', true],
     ['"Name" <No-Reply@LOCALHOST>', true],
+    ['dev@ethereal.email', true],
+    ['"X" <Dev@Ethereal.email>', true],
     ['sales@codeware.se', false],
     ['"Sales" <sales@codeware.se>', false],
     ['"no-reply@localhost" <sales@codeware.se>', false]
   ])('%j -> %s', (from, expected) => {
-    expect(isStaticDefaultSender(from)).toBe(expected);
+    expect(isStaticDefaultSender(from, 'dev@ethereal.email')).toBe(expected);
   });
 });
