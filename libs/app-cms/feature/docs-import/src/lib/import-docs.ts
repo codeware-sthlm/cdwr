@@ -177,7 +177,9 @@ export async function importDocs(
         order: prepared.order,
         visibility: DOCS_VISIBILITY,
         markdown: prepared.markdown ?? null,
-        content: lexical.content
+        content: lexical.content,
+        // `draft: false` alone saves a draft
+        _status: 'published'
       };
       const data = { tenant: tenant.id, path, ...next, source };
 

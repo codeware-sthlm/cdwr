@@ -7,6 +7,8 @@ export type NextDoc = {
   visibility: Doc['visibility'];
   markdown: string | null | undefined;
   content: Doc['content'];
+  /** The site reads only published docs */
+  _status: 'published';
 };
 
 /** JSON with object keys sorted, since Postgres jsonb does not keep their order. */
@@ -90,6 +92,10 @@ export const docChanges = (existing: Doc, next: NextDoc): string[] => {
     stableStringify(next.content)
   ) {
     changed.push('content');
+  }
+  // A doc saved as a draft is not on the site, so a re-sync publishes it
+  if (existing._status !== next._status) {
+    changed.push('_status');
   }
   return changed;
 };

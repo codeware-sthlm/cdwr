@@ -21,7 +21,11 @@ const content = (...children: unknown[]) =>
     root: { type: 'root', version: 1, children: [...children] }
   }) as unknown as Doc['content'];
 
-const doc = (stored: Doc['content'], next: Doc['content']) => {
+const doc = (
+  stored: Doc['content'],
+  next: Doc['content'],
+  status: Doc['_status'] = 'published'
+) => {
   const base = {
     title: 'T',
     parent: null,
@@ -30,8 +34,8 @@ const doc = (stored: Doc['content'], next: Doc['content']) => {
     markdown: 'm'
   } as const;
   return docChanges(
-    { ...base, content: stored } as unknown as Doc,
-    { ...base, content: next } as NextDoc
+    { ...base, content: stored, _status: status } as unknown as Doc,
+    { ...base, content: next, _status: 'published' } as NextDoc
   );
 };
 
@@ -62,4 +66,12 @@ describe('docChanges', () => {
     const stored = content(codeBlock({ code: 'a', band: 'none' }));
     expect(doc(stored, next)).toEqual(['content']);
   });
+
+  it.each(['draft', null] as const)(
+    'reports a stored %s status as a change',
+    (status) => {
+      const same = content(codeBlock({ code: 'a' }));
+      expect(doc(same, same, status)).toEqual(['_status']);
+    }
+  );
 });
