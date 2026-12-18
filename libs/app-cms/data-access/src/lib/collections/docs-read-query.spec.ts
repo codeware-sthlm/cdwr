@@ -70,6 +70,24 @@ describe('docsReadQuery', () => {
     });
   });
 
+  it('reads nothing without a tenant being served', () => {
+    const runtime = {
+      payload: { authenticatedUser: tenantIdentity, tenant: null },
+      tenantConfig: null
+    } as unknown as PayloadRuntime;
+    expect(docsReadQuery(runtime, true, byPath)).toBeNull();
+  });
+
+  it('scopes to the served tenant when its config could not load', () => {
+    const runtime = {
+      payload: { authenticatedUser: null, tenant: { id: 7 } },
+      tenantConfig: null
+    } as unknown as PayloadRuntime;
+    expect(docsReadQuery(runtime, false)?.where).toEqual({
+      and: [{ tenant: { equals: 7 } }, publicVisibilityWhere]
+    });
+  });
+
   it('lets an editor preview a members doc', () => {
     const query = docsReadQuery(makeRuntime(member), true, byPath);
     expect(query.overrideAccess).toBe(false);

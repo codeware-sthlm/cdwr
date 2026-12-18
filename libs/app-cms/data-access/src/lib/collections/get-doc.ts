@@ -26,9 +26,11 @@ export async function getDoc(
 ): Promise<Doc | null> {
   const { payload } = runtime;
   const { depth = 2, draft } = options;
-  const { overrideAccess, where } = docsReadQuery(runtime, draft, {
-    path: { equals: path }
-  });
+  const query = docsReadQuery(runtime, draft, { path: { equals: path } });
+  if (!query) {
+    return null;
+  }
+  const { overrideAccess, where } = query;
 
   // Docs are not localized, so no locale is passed
   const result = await payload.find({
