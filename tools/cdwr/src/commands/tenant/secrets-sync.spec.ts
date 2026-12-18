@@ -134,6 +134,9 @@ describe('tenant secrets-sync', () => {
         ]
       }
     ]);
+    expect(out.plan.notes).toContain(
+      "Fly's digests can't tell whether a value differs, so every folder secret is pushed and each app that is written restarts once, even when nothing changed."
+    );
     const text = stdout.join('');
     expect(text).not.toContain('DATABASE_URL');
     expect(text).not.toContain('"new"');

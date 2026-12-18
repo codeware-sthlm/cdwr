@@ -240,7 +240,7 @@ export default defineCommand({
     const toWrite = planned.filter((p) => writes(p.entries));
     if (toWrite.length) {
       notes.push(
-        "Fly's digests can't tell whether a value differs, so every folder secret is pushed and each app that is written restarts once."
+        "Fly's digests can't tell whether a value differs, so every folder secret is pushed and each app that is written restarts once, even when nothing changed."
       );
     }
     const kinds = new Set(planned.flatMap((p) => p.entries.map((e) => e.kind)));
