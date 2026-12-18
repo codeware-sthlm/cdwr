@@ -48,33 +48,38 @@ export const syncDraftTenant: FieldHook<
   const current = row.tenant ?? null;
   if (current === tenant) return value;
 
-  const uniqueIndexes =
-    collection.indexes?.filter(
-      (index) => index.unique && index.fields.includes('tenant')
-    ) ?? [];
+  // NULLs never clash in a unique index
+  if (tenant !== null) {
+    const uniqueIndexes =
+      collection.indexes?.filter(
+        (index) => index.unique && index.fields.includes('tenant')
+      ) ?? [];
 
-  for (const index of uniqueIndexes) {
-    const others = index.fields.filter((field) => field !== 'tenant');
-    const values = others.map((field) => data?.[field] ?? originalDoc?.[field]);
-    if (values.some((v) => v === undefined || v === null)) continue;
-
-    const clash = await req.payload.db.findOne<{ id: number | string }>({
-      collection: collection.slug,
-      req,
-      select: { id: true },
-      where: {
-        and: [
-          { tenant: { equals: tenant } },
-          ...others.map((field, i) => ({ [field]: { equals: values[i] } })),
-          { id: { not_equals: id } }
-        ]
-      }
-    });
-    if (clash) {
-      req.payload.logger.warn(
-        `syncDraftTenant: skipped ${collection.slug} ${id}, tenant ${tenant} would clash on unique index (${index.fields.join(', ')})`
+    for (const index of uniqueIndexes) {
+      const others = index.fields.filter((field) => field !== 'tenant');
+      const values = others.map(
+        (field) => data?.[field] ?? originalDoc?.[field]
       );
-      return value;
+      if (values.some((v) => v === undefined || v === null)) continue;
+
+      const clash = await req.payload.db.findOne<{ id: number | string }>({
+        collection: collection.slug,
+        req,
+        select: { id: true },
+        where: {
+          and: [
+            { tenant: { equals: tenant } },
+            ...others.map((field, i) => ({ [field]: { equals: values[i] } })),
+            { id: { not_equals: id } }
+          ]
+        }
+      });
+      if (clash) {
+        req.payload.logger.warn(
+          `syncDraftTenant: skipped ${collection.slug} ${id}, tenant ${tenant} would clash on unique index (${index.fields.join(', ')})`
+        );
+        return value;
+      }
     }
   }
 
