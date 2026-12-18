@@ -145,7 +145,7 @@ summary and exits non-zero if any failed. It is idempotent, so a rerun only does
 
 ## Secrets sync
 
-`cdwr tenant secrets-sync --env <env> (--tenant a,b | --all) [--app cms|headless] [--pull-request n] [--prune]`
+`cdwr tenant secrets-sync --env <env> (--tenant a,b | --all) [--app cms|headless] [--pull-request n] [--name a,b] [--prune]`
 pushes what the deploy would set from `/tenants/<tenant>/apps/<app>` as Fly secrets on the running
 app, so a changed value needs one restart on the same image instead of a deploy. It prints names
 only, never values. The digest `fly secrets list` prints is keyed by Fly and can't be compared with a
@@ -155,8 +155,10 @@ once (`<app>: push and restart once: …` in the plan). Whether Fly skips the re
 value equals the live one is not confirmed; until it is, expect every apply to restart the app. A
 key stored with `env=true` is a Fly env var, so it is
 listed as `needs a deploy` and left alone. `--prune` removes names the folder no longer holds
-(otherwise `prune-skipped`), but never `DEPLOY_OWNED_SECRETS` such as `DATABASE_URL`. Preview needs
-`--pull-request`. Run `--dry-run` first; on production you type the tenant list.
+(otherwise `prune-skipped`), but never `DEPLOY_OWNED_SECRETS` such as `DATABASE_URL`. `--name`
+pushes only those names (comma-joined or repeated), can't be combined with `--prune` and refuses a
+name that no chosen folder holds a value for. Preview needs `--pull-request`. Run `--dry-run`
+first; on production you type the tenant list.
 
 ## Statistics accounts
 
