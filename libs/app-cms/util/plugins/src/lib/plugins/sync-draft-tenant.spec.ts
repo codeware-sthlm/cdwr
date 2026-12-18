@@ -149,6 +149,23 @@ describe('syncDraftTenant', () => {
       expect(warn).toHaveBeenCalledTimes(1);
     });
 
+    it('skips the clash check for a cleared tenant', async () => {
+      const { args, findOne, updateOne } = setup(
+        { tenant: 3 },
+        {
+          ...indexed,
+          value: null,
+          data: { _status: 'draft', path: 'x' }
+        },
+        { id: 2 }
+      );
+      expect(await syncDraftTenant(args)).toBeNull();
+      expect(findOne).toHaveBeenCalledTimes(1);
+      expect(updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { tenant: null } })
+      );
+    });
+
     it('writes when no row clashes', async () => {
       const { args, updateOne, warn } = setup({ tenant: 3 }, indexed);
       expect(await syncDraftTenant(args)).toBe(5);
