@@ -142,3 +142,13 @@ describe('docs content field', () => {
     ]);
   });
 });
+
+describe('docs markdown field', () => {
+  it("lifts Payload's default limit of 40,000 characters", () => {
+    const markdown = docs.fields.find(
+      (field) => 'name' in field && field.name === 'markdown'
+    );
+
+    expect(markdown).toMatchObject({ maxLength: 1_000_000 });
+  });
+});
