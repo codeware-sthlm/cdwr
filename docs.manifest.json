@@ -24,6 +24,8 @@
         { "file": "libs/shared/ui/cms-renderer/README.md" },
         { "file": "libs/shared/ui/color-picker/README.md" },
         { "file": "libs/shared/util/seed/README.md" },
+        { "file": "libs/shared/util/seed/ROLLOUT.md", "path": "seed-rollout" },
+        { "file": "libs/shared/util/seed/BLOCKS.md", "path": "seed-blocks" },
         { "file": "libs/shared/util/docs/WRITING.md", "path": "writing-docs" }
       ]
     },
