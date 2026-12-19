@@ -63,8 +63,8 @@ export function ThemeLibrary({
   themes: Array<BuiltInTheme>;
   /** Where self-hosted faces are served from, so the studio can draw them */
   fontAssetsBaseUrl?: string;
-  /** The licensed faces this deployment may embed */
-  grantedFonts?: string;
+  /** The licensed faces the studio may draw */
+  grantedFonts?: ReadonlyArray<string>;
 }) {
   const { t } = useTranslation<TranslationsObject, TranslationsKeys>();
   const studioCopy = useThemeStudioCopy();

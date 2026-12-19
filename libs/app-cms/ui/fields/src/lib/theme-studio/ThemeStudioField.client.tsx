@@ -49,7 +49,10 @@ const asOverrides = (value: unknown): Overrides =>
  * all four together or none of them.
  */
 export const ThemeStudioField: React.FC<
-  JSONFieldClientProps & { fontAssetsBaseUrl?: string; grantedFonts?: string }
+  JSONFieldClientProps & {
+    fontAssetsBaseUrl?: string;
+    grantedFonts?: ReadonlyArray<string> | null;
+  }
 > = ({ field, path, readOnly, fontAssetsBaseUrl, grantedFonts }) => {
   const { value, setValue } = useField<unknown>({ path });
   const { setValue: setOverrides, value: overridesValue } = useField<unknown>({
