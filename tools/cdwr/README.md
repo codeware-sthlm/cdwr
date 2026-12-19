@@ -121,11 +121,11 @@ Destructive. Lists the databases on a Fly Postgres cluster over SSH and drops th
 cdwr db drop --cluster pg-preview --password <password> --databases cdwr_pr_123,cdwr_pr_124
 ```
 
-| Flag              | Type   | Default      | What it does                                                                       |
-| ----------------- | ------ | ------------ | ---------------------------------------------------------------------------------- |
-| `-c, --cluster`   | string | `pg-preview` | Fly Postgres cluster holding the databases. The last value you used is remembered. |
-| `-p, --password`  | secret | –            | Password of the cluster database user, at least 8 characters.                      |
-| `-D, --databases` | list   | –            | Databases to drop, comma separated. Pick at least one.                             |
+| Flag              | Type   | Default      | What it does                                                  |
+| ----------------- | ------ | ------------ | ------------------------------------------------------------- |
+| `-c, --cluster`   | string | `pg-preview` | Fly Postgres cluster holding the databases.                   |
+| `-p, --password`  | secret | –            | Password of the cluster database user, at least 8 characters. |
+| `-D, --databases` | list   | –            | Databases to drop, comma separated. Pick at least one.        |
 
 ## fly: Fly apps
 
@@ -174,7 +174,7 @@ A rollback takes 1–3 minutes instead of a revert pull request's 20–40, with 
 - A cms rolled back past a database migration runs old code on the newer schema.
 - `GIT_SHA` is set empty, since a Fly release doesn't record its commit. The app shows no commit until its next deploy.
 
-The dry run names both images. On production you type the app's name.
+The dry run names both images. It always asks, production included, as a yes/no.
 
 ### fly scale
 
@@ -350,7 +350,7 @@ cdwr tenant apply-site --env development --tenant moon --definition <path> --fre
 
 The plan is produced by applying the definition and rolling it back, so it is what the write actually did rather than a guess. A plain apply creates what is missing and updates what nobody has edited since an apply last wrote it. Nothing is deleted, except with `--fresh`, which first removes what this definition created.
 
-`--update` overwrites a named page or post whatever its record. Development asks for `--fresh`; elsewhere it must be passed. `--fresh` and `--update` confirm as destructive.
+`--update` overwrites a named page or post whatever its record. Development asks for `--fresh`; elsewhere it must be passed. `--fresh` and `--update` confirm as destructive outside development, which on production means typing the tenant's name.
 
 | Flag                | Type    | Default                            | What it does                                                                                                             |
 | ------------------- | ------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -561,7 +561,7 @@ Import the repo's markdown into a tenant's workspace.
 
 ### docs sync
 
-Imports the repo's markdown docs into a tenant's workspace, for its members to read under `/docs` once the docs pages ship (part 3 of the docs work). The manifest, `docs.manifest.json` at the repo root, lists which markdown files go where; each doc's path, title and order come from it and the files' front matter. How to write a page and the manifest's fields: [Writing docs](../../libs/shared/util/docs/WRITING.md).
+Imports the repo's markdown docs into a tenant's workspace, for its members to read under `/docs`. The manifest, `docs.manifest.json` at the repo root, lists which markdown files go where; each doc's path, title and order come from it and the files' front matter. How to write a page and the manifest's fields: [Writing docs](../../libs/shared/util/docs/WRITING.md).
 
 ```sh
 pnpm cdwr docs sync --env production --tenant cdwr-io --dry-run
@@ -587,7 +587,7 @@ A hand-written doc at an imported path is a conflict: the run stops with nothing
 
 Look at what Infisical holds for tenants and apps, and cache it for offline work. Values are masked unless `--reveal` is given.
 
-`session`, `resolve`, `deploy-config` and `cache` work on your own CLI session (`infisical login`, no token involved) and share their core with the `dev-plugin:infisical-run` executor.
+`session`, `resolve` and `cache` work on your own CLI session (`infisical login`, no token involved) and share their core with the `dev-plugin:infisical-run` executor.
 
 `copy-secret`, `rewrite-url` and `set-config` let the agent host write derived or non-secret values at an app folder. They work on production or preview only, on `/apps/<app>` or `/tenants/<slug>/apps/<app>`, never on `DEPLOY_ENABLED` or `SITE_GATE_PASSWORD`. None prints a value. They back the `secret-*` apply-list kinds.
 
@@ -630,7 +630,7 @@ cdwr infisical analysis
 
 ### infisical deploy-config
 
-Shows what a tenant app gets at deploy, key by key with its source. Values are masked.
+Shows what a tenant app gets at deploy, key by key with its source. Values are masked. It reads with the Infisical credentials in `tools/cdwr/.env`, not your `infisical login` session.
 
 ```sh
 cdwr infisical deploy-config -t moon -a cms
@@ -655,7 +655,7 @@ cdwr infisical cache --path=/apps/cms
 
 | Flag         | Type   | Default        | What it does                                                                                                                           |
 | ------------ | ------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `-p, --path` | string | `/apps/cms`    | The app folder, sub-folders included. The last value you used is remembered.                                                           |
+| `-p, --path` | string | `/apps/cms`    | The app folder, sub-folders included.                                                                                                  |
 | `-a, --app`  | string | the path's app | The app that runs, when it reads another app's folder. `--path=/apps/cms --app=headless` uses `apps/headless/.env.offline` and `.env`. |
 
 ### infisical resolve
@@ -668,7 +668,7 @@ cdwr infisical resolve --path=/apps/cms
 
 | Flag         | Type   | Default        | What it does                                                                                               |
 | ------------ | ------ | -------------- | ---------------------------------------------------------------------------------------------------------- |
-| `-p, --path` | string | `/apps/cms`    | The app folder, sub-folders included. The last value you used is remembered.                               |
+| `-p, --path` | string | `/apps/cms`    | The app folder, sub-folders included.                                                                      |
 | `-a, --app`  | string | the path's app | The app owning the offline cache and `.env`, when it differs from the one in `--path`, such as `headless`. |
 
 ### infisical delete-folder
@@ -860,7 +860,7 @@ cdwr devlog draft --file post.md --covers 412,415
 
 The first `# ` line is the title, followed by a `Meta title:` line and a `Description:` line, and the rest is the body. A code fence is refused, since a post takes code as a cms block that markdown can't produce. Each draft is recorded with the pull requests it covers in `devlog-covered.jsonl` in the agent queue home.
 
-The `/devlog-draft` skill (`.claude/skills/devlog-draft`) is what writes the drafts. It reads the covered file and the pull requests merged since the newest covered one, keeps what a visitor or tenant would notice, writes at most two drafts under `devlog-drafts/` in the queue home and posts each with `cdwr devlog draft`. It ends with `DRAFTED <post id> <title>` per draft, or `nothing this week`. Run it by hand as `/devlog-draft home=<queue home>`; the scheduler's weekly slot is a later step.
+The `/devlog-draft` skill (`.claude/skills/devlog-draft`) is what writes the drafts. It reads the covered file and the pull requests merged since the newest covered one, keeps what a visitor or tenant would notice, writes at most two drafts under `devlog-drafts/` in the queue home and posts each with `cdwr devlog draft`. It ends with `DRAFTED <post id> <title>` per draft, or `nothing this week`. Run it by hand as `/devlog-draft home=<queue home>`; the scheduler runs it weekly, see [The devlog](agent-queue/TICK.md#the-devlog).
 
 | Flag           | Type   | Default | What it does                                                            |
 | -------------- | ------ | ------- | ----------------------------------------------------------------------- |
@@ -1050,7 +1050,7 @@ Confirmation follows the command's danger level by default:
 - Everything else asks wherever it runs.
 - Destructive commands also make you type the target's name on production.
 
-A command can override the default: `setup` and `db test-migration` never ask, and `tenant secrets-sync` asks only on production. The command's own section says when it differs.
+A command can override the default: `setup`, `db test-migration`, `media generate-documents`, `agent attend`, `agent notify` and `agent exec` never ask, and `tenant secrets-sync` asks only on production. The command's own section says when it differs.
 
 A command prints its plan before asking, so the question is about what you have just read.
 
