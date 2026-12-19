@@ -236,24 +236,33 @@ export const previewApps = (names: string[]): string[] =>
 /** Previews read at once: each is one `fly status`, and a repo has a handful */
 const PREVIEW_CONCURRENCY = 4;
 
-/** `fn` over `items` with at most `limit` running at once, results in item order */
-async function mapLimit<T, R>(
+/**
+ * `fn` over `items` with at most `limit` running at once, results in item order.
+ * A worker starts its next item only once the `settled` of its last has, so a
+ * call still running after its reading was given (a timeout) keeps its slot; the
+ * result is returned as soon as every item has its reading.
+ */
+function mapLimit<T, R>(
   items: T[],
   limit: number,
-  fn: (item: T) => Promise<R>
+  fn: (item: T) => Promise<{ value: R; settled: Promise<unknown> }>
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
-  const worker = async (): Promise<void> => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await fn(items[index] as T);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, worker)
-  );
-  return results;
+  let done = 0;
+  return new Promise((resolve) => {
+    if (items.length === 0) return resolve(results);
+    const worker = async (): Promise<void> => {
+      while (next < items.length) {
+        const index = next++;
+        const { value, settled } = await fn(items[index] as T);
+        results[index] = value;
+        if (++done === items.length) resolve(results);
+        await settled;
+      }
+    };
+    for (let i = 0; i < Math.min(limit, items.length); i++) void worker();
+  });
 }
 
 /** No new preview read starts after this, so the command's deadline holds; the rest read again next run */
@@ -262,7 +271,7 @@ const PREVIEW_BUDGET_MS = 60_000;
 const PREVIEW_CALL_MS = 20_000;
 const PREVIEW_OUT_OF_TIME = 'out of time, read again next run';
 
-/** `work` or a failed reading after `ms` */
+/** `work` or a failed reading after `ms`; fly-node cannot stop the call, so the caller waits on `work` itself before starting another */
 const withinMs = async <T>(
   work: Promise<Reading<T>>,
   ms: number
@@ -287,31 +296,28 @@ async function readPreviews(
   callMs: number
 ): Promise<FlyAppRead[]> {
   const started = Date.now();
-  return mapLimit(
-    previewApps(names),
-    PREVIEW_CONCURRENCY,
-    async (name): Promise<FlyAppRead> => {
-      const preview = pullRequestOf(name);
-      const machines: Reading<MachineInput[]> =
-        Date.now() - started > budgetMs
-          ? failed(PREVIEW_OUT_OF_TIME)
-          : await withinMs(
-              fly()
-                .status({ app: name })
-                .then((status) =>
-                  status ? ok(status.machines) : failed(`${name} was not found`)
-                )
-                .catch(failed),
-              callMs
-            );
-      return {
-        name,
-        ...(preview === undefined ? {} : { preview }),
-        machines,
-        certs: failed('not read')
-      };
-    }
-  );
+  return mapLimit(previewApps(names), PREVIEW_CONCURRENCY, async (name) => {
+    const preview = pullRequestOf(name);
+    const work: Promise<Reading<MachineInput[]>> | null =
+      Date.now() - started > budgetMs
+        ? null
+        : fly()
+            .status({ app: name })
+            .then((status) =>
+              status ? ok(status.machines) : failed(`${name} was not found`)
+            )
+            .catch(failed);
+    const machines = work
+      ? await withinMs(work, callMs)
+      : failed(PREVIEW_OUT_OF_TIME);
+    const value: FlyAppRead = {
+      name,
+      ...(preview === undefined ? {} : { preview }),
+      machines,
+      certs: failed('not read')
+    };
+    return { value, settled: work ?? Promise.resolve() };
+  });
 }
 
 /**
