@@ -630,7 +630,7 @@ cdwr infisical analysis
 
 ### infisical deploy-config
 
-Shows what a tenant app gets at deploy, key by key with its source. Values are masked. It reads with the Infisical credentials in `tools/cdwr/.env`, not your `infisical login` session.
+Shows what a tenant app gets at deploy, key by key with its source. Values are masked. It reads with the Infisical credentials in the environment, which `tools/cdwr/.env` fills unless your shell already exports them, not your `infisical login` session.
 
 ```sh
 cdwr infisical deploy-config -t moon -a cms
