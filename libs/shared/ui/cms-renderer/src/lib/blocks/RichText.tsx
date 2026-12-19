@@ -156,6 +156,7 @@ const createJsxConverters =
               rowSpan={
                 node.rowSpan && node.rowSpan > 1 ? node.rowSpan : undefined
               }
+              style={{ backgroundColor: node.backgroundColor || undefined }}
               className={cn(
                 'h-auto px-4 py-2 align-top whitespace-normal [&_p]:my-0',
                 node.headerState > 0 && 'text-muted-foreground'
@@ -197,7 +198,9 @@ const createJsxConverters =
         code: ({ node }) => <CodeBlock {...node.fields} variant={variant} />,
         form: ({ node }) => <FormBlock {...node.fields} />,
         image: ({ node }) => <ImageBlock {...node.fields} />,
-        mermaid: ({ node }) => <MermaidBlock {...node.fields} />,
+        mermaid: ({ node }) => (
+          <MermaidBlock {...node.fields} variant={variant} />
+        ),
         'social-media': ({ node }) => <SocialMediaBlock {...node.fields} />,
         spacing: ({ node }) => <SpacingBlock {...node.fields} />
       }
