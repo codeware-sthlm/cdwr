@@ -8,8 +8,7 @@
 <h1 align='center'>cdwr</h1>
 
 <p align='center'>
-  The Codeware Sthlm platform monorepo — a multi-tenant Payload CMS in production,
-  and the Nx tooling that builds and ships it.
+  The Codeware platform monorepo: a multi-tenant cms and the tools that build and ship it.
   <br />
   <br />
   <a href='https://www.npmjs.com/package/@cdwr/nx-payload'><img src='https://img.shields.io/npm/v/@cdwr/nx-payload?label=%40cdwr%2Fnx-payload' alt='@cdwr/nx-payload npm'></a>
@@ -21,86 +20,43 @@
   <br />
 </p>
 
-Three things live here, at different levels of maturity:
+You need Node 22, pnpm, Docker and an Infisical login to work in it.
 
-- **The platform** — a multi-tenant CMS built on [Payload](https://payloadcms.com) v3 and
-  Next.js, serving tenant sites and their admin from one app. Custom domains with automated
-  certificate issuance, per-tenant content scoping, forms, bookings and a themed admin.
-- **[`@cdwr/nx-payload`](packages/nx-payload) and
-  [`create-nx-payload`](packages/create-nx-payload)** — published Nx plugins that add Payload
-  support to any Nx workspace. Developed here, against the platform that actually uses them.
-- **The delivery pipeline** — release-driven deploys to [Fly.io](https://fly.io), where an app ships
-  when its conventional commits produce a version bump. Per-pull-request preview environments, and
-  the internal GitHub Actions that drive them.
+## The cms
 
-## Contents <!-- omit in toc -->
-
-- [Packages](#packages)
-  - [Nx Plugins](#nx-plugins)
-  - [GitHub Actions](#github-actions)
-  - [Node Libraries](#node-libraries)
-- [Development](#development)
-- [Releases](#releases)
-- [Deployment](#deployment)
+A multi-tenant cms built on [Payload](https://payloadcms.com) v3 and Next.js. One app serves
+each tenant's site and its admin. Tenants get custom domains with automatic certificates, content
+scoped to their workspace, forms, bookings and a themed admin.
 
 ## Packages
 
-### Nx Plugins
+Three packages are published to npm. They are developed here, against the platform that uses
+them.
 
-#### [`nx-payload`](packages/nx-payload) <!-- omit in toc -->
+| Package                                                   | What it does                                                                 | Get started                   |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------- |
+| [@cdwr/nx-payload](packages/nx-payload/README.md)         | Adds [Payload](https://payloadcms.com) to an [Nx](https://nx.dev) workspace. | `npx nx add @cdwr/nx-payload` |
+| [create-nx-payload](packages/create-nx-payload/README.md) | Creates a new Nx workspace with a Payload app.                               | `npx create-nx-payload`       |
+| [@cdwr/fly-node](packages/fly-node/README.md)             | Runs the Fly CLI from Node, for deploys to [Fly.io](https://fly.io).         | `npm i @cdwr/fly-node`        |
 
-Add support for [Payload](https://payloadcms.com) in your existing [Nx](https://nx.dev) workspace.
-
-```sh
-npx add @cdwr/nx-payload
-```
-
-##### [`create-nx-payload`](packages/create-nx-payload) <!-- omit in toc -->
-
-Quickly create a new [Nx](https://nx.dev) workspace with a [Payload](https://payloadcms.com) application, using the plugin as a preset.
-
-```sh
-npx create-nx-payload
-```
-
-### GitHub Actions
-
-A set of **internal** actions drives this repository's own delivery pipeline — gating,
-image build, deploy, preview teardown, PR status and automatic Nx migrations. They are
-consumed locally via `uses: ./packages/<name>` and are not published to npm or the GitHub
-Marketplace; a GitHub Action is not installable from npm.
-
-### Node Libraries
-
-#### [`fly-node`](packages/fly-node) <!-- omit in toc -->
-
-Fly CLI node wrapper for programmatic deployments to [Fly.io](https://fly.io).
-
-## Development
-
-Local setup, the CMS host/tenant modes, database and seed commands, dev email and the admin
-import-map rule are documented in [apps/cms/DEVELOPMENT.md](apps/cms/DEVELOPMENT.md), which is kept current as the
-workspace changes. It is the single source for how to run things here — this file deliberately
-does not repeat it.
-
-Interactive CLIs for managing deployments and workspace configuration:
-
-```sh
-pnpm cdwr
-```
-
-## Releases
-
-Releases are cut from a developer's machine; GitHub Actions publishes to npm on the resulting
-tags.
-
-```sh
-nx release-cli
-```
+The other packages are GitHub Actions for this repo's own pipeline, and are not published.
+[Packages](libs/shared/util/docs/sections/packages.md) says what they do.
 
 ## Deployment
 
-Applications deploy to [Fly.io](https://fly.io) from GitHub Actions, for both single-tenant and
-multi-tenant setups. The pipeline detects affected applications with Nx, resolves the target
-environment, and deploys production on merge or an isolated preview environment per pull
-request.
+Apps deploy to [Fly.io](https://fly.io) from GitHub Actions. An app ships when its conventional
+commits produce a version bump. Merging to `main` deploys production, and a pull request with the
+`preview-deploy` label gets its own preview environment.
+
+## Tooling
+
+`pnpm cdwr` is the developer CLI for deployments, databases, tenants, secrets and releases. Its
+commands are in [tools/cdwr/README.md](tools/cdwr/README.md).
+
+Releases are cut from a developer's machine with `pnpm cdwr release`. GitHub Actions then publishes
+the tagged packages to npm.
+
+## Docs
+
+- [Run the cms on your machine](apps/cms/README.md).
+- [How the workspace is built, deployed and configured](ARCHITECTURE.md).

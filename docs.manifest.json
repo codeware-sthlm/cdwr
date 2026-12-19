@@ -3,7 +3,7 @@
     {
       "title": "Platform",
       "path": "platform",
-      "index": "README.md",
+      "intro": "README.md",
       "docs": [
         { "file": "ARCHITECTURE.md" },
         { "file": "apps/cms/README.md", "path": "cms" },
@@ -52,6 +52,7 @@
     {
       "title": "Packages",
       "path": "packages",
+      "intro": "libs/shared/util/docs/sections/packages.md",
       "docs": [
         {
           "file": "packages/nx-payload/README.md",
