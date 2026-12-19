@@ -50,6 +50,15 @@
           "path": "how-it-works"
         },
         { "file": "tools/cdwr/agent-queue/TICK.md", "path": "tick" },
+        { "file": "tools/cdwr/agent-queue/DESK.md", "path": "desk" },
+        {
+          "file": "tools/cdwr/agent-queue/TELEMETRY.md",
+          "path": "telemetry"
+        },
+        {
+          "file": "tools/cdwr/agent-queue/CREDENTIALS.md",
+          "path": "credentials"
+        },
         {
           "file": "tools/cdwr/agent-queue/MAP.md",
           "path": "agent-queue-map",
