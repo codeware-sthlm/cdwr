@@ -229,6 +229,37 @@ describe('rowsNow', () => {
     expect(only?.failing).toBe(true);
   });
 
+  it('does not flag a row whose only failed read is a preview', () => {
+    const now = Date.parse(T1);
+    const [only] = rowsNow(
+      [
+        {
+          key: 'acme',
+          at: now,
+          name: null,
+          deployment: null,
+          status: null,
+          apps: [],
+          previews: [],
+          domains: [],
+          switches: [],
+          db: null,
+          sentry: null,
+          visitors: null,
+          deploy: null,
+          backup: null,
+          drift: null,
+          showcase: null,
+          mail: null,
+          changedAt: null,
+          errors: { previews: 'cdwr-cms-pr-12: out of time' }
+        }
+      ],
+      now
+    );
+    expect(only?.failing).toBe(false);
+  });
+
   it('reads the status and the problem keys of each row', () => {
     const base = {
       at: Date.parse(T0),

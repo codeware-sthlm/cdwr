@@ -473,7 +473,8 @@ describe('readFly', () => {
     if (!read.ok) throw new Error('expected an ok read');
     expect(read.value.map((a) => a.name)).toEqual([
       'cdwr-cms',
-      'cdwr-headless-acme'
+      'cdwr-headless-acme',
+      'cdwr-cms-pr-12'
     ]);
     expect(read.value[0]).toEqual({
       name: 'cdwr-cms',
@@ -495,6 +496,56 @@ describe('readFly', () => {
     });
     expect(read.value[0]).not.toHaveProperty('health');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads a preview app by its machines alone, marked with its pull request, and a failure stays its own', async () => {
+    flyMock.status.mockImplementation(({ app }: { app: string }) =>
+      app === 'cdwr-cms-pr-13-acme'
+        ? Promise.reject(new Error('fly timed out'))
+        : Promise.resolve({ machines: [] })
+    );
+    const read = await readFly(
+      ok(['cdwr-cms-pr-12', 'cdwr-cms-pr-13-acme', 'cdwr-cms-pr-14'])
+    );
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(read.value.map((a) => [a.name, a.preview])).toEqual([
+      ['cdwr-cms-pr-12', 12],
+      ['cdwr-cms-pr-13-acme', 13],
+      ['cdwr-cms-pr-14', 14]
+    ]);
+    expect(read.value[0]?.machines).toEqual({ ok: true, value: [] });
+    expect(read.value[1]?.machines.ok).toBe(false);
+    expect(read.value[2]?.machines.ok).toBe(true);
+    expect(flyMock.certs.list).not.toHaveBeenCalled();
+  });
+
+  it('starts no preview read once the budget is spent, and says so', async () => {
+    const read = await readFly(ok(['cdwr-cms-pr-12', 'cdwr-cms-pr-13']), {
+      budgetMs: -1
+    });
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(read.value.map((a) => a.machines)).toEqual([
+      { ok: false, reason: 'out of time, read again next run' },
+      { ok: false, reason: 'out of time, read again next run' }
+    ]);
+    expect(flyMock.status).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a preview whose status does not answer, leaving production alone', async () => {
+    flyMock.status.mockImplementation(({ app }: { app: string }) =>
+      app === 'cdwr-cms-pr-12'
+        ? new Promise(() => undefined)
+        : Promise.resolve({ machines: [] })
+    );
+    const read = await readFly(ok(['cdwr-cms', 'cdwr-cms-pr-12']), {
+      callMs: 10
+    });
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(read.value[0]?.machines.ok).toBe(true);
+    expect(read.value[1]?.machines).toEqual({
+      ok: false,
+      reason: 'no answer in 10 ms'
+    });
   });
 
   it('fails when the names were not read, and a missing app reads as a failed machine reading', async () => {

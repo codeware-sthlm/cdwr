@@ -1,6 +1,7 @@
 import * as TOML from 'smol-toml';
 import { z } from 'zod';
 
+import { pullRequestOf } from '../../services/fly';
 import { libpqEnv } from '../../services/libpq';
 import { APPS, summarize } from '../infisical/analysis.logic';
 import { GATE_KEY } from '../tenant/gate.logic';
@@ -209,6 +210,9 @@ export type MachineInput = {
   id: string;
   state: string;
   region: string;
+  /** ISO times, as Fly gives them */
+  createdAt?: string;
+  updatedAt?: string;
   imageRef?: { repository?: string; tag?: string };
   config?: {
     env?: Record<string, string>;
@@ -251,6 +255,8 @@ export type HealthInput = {
 /** What Fly reports of an app; its health is worked out from it afterwards */
 export type FlyAppRead = {
   name: string;
+  /** The pull request number of a preview app; absent on a production app */
+  preview?: number;
   machines: Reading<MachineInput[]>;
   certs: Reading<CertInput[]>;
 };
@@ -273,6 +279,8 @@ export const machineState = (m: MachineInput) => ({
   id: m.id,
   state: m.state,
   region: m.region,
+  ...(m.createdAt ? { createdAt: m.createdAt } : {}),
+  ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}),
   memoryMb: m.config?.guest?.memory_mb ?? null,
   image: m.imageRef?.repository
     ? m.imageRef.tag
@@ -300,6 +308,7 @@ const appState = (
 ) => ({
   app: reading.name,
   kind,
+  ...(reading.preview === undefined ? {} : { preview: reading.preview }),
   ...(gated === undefined ? {} : { gated }),
   machines: reading.machines.ok
     ? reading.machines.value.map((m) => machineWithVersion(m, release))
@@ -338,7 +347,8 @@ type AppState = ReturnType<typeof appState>;
  * What a Fly app is: `cdwr-<app>` is a host app and `cdwr-<app>-<tenant>` a
  * tenant's, the suffix being the tenant's deployment name (or slug). A host app
  * and an app of no known tenant belong to the shared row; with the tenants
- * unread, a suffixed app can't be placed and is left out.
+ * unread, a suffixed app can't be placed and is left out. A preview app has
+ * `pr-<n>` before the tenant suffix.
  */
 export const appOwner = (
   app: string,
@@ -348,8 +358,10 @@ export const appOwner = (
     const prefix = `cdwr-${base}`;
     if (app === prefix) return { key: SHARED_KEY, kind: base };
     if (app.startsWith(`${prefix}-`)) {
+      // A preview's `pr-<n>` is no part of the tenant's name
+      const suffix = app.slice(prefix.length + 1).replace(/^pr-\d+(?:-|$)/, '');
+      if (suffix === '') return { key: SHARED_KEY, kind: base };
       if (!tenants) return null;
-      const suffix = app.slice(prefix.length + 1);
       const tenant = tenantOf(suffix, tenants);
       return { key: tenant?.slug ?? SHARED_KEY, kind: base };
     }
@@ -737,6 +749,7 @@ export const releaseShas = (
 ): Record<string, string[]> => {
   const shas: Record<string, Set<string>> = {};
   for (const app of apps) {
+    if (app.preview !== undefined) continue;
     const project = projectOf(appOwner(app.name, [])?.kind ?? '');
     if (!project || !app.machines.ok) continue;
     for (const m of app.machines.value) {
@@ -1005,6 +1018,7 @@ const mailSignals = (
   const day = at.slice(0, 10);
   const appOf = new Map<string, ReturnType<typeof mailAppSignal>>();
   for (const app of read.apps) {
+    if (pullRequestOf(app.name) !== undefined) continue;
     const owner = appOwner(app.name, known);
     if (owner?.kind !== 'cms') continue;
     if (owner.key === SHARED_KEY && app.name !== 'cdwr-cms') continue;
@@ -1139,6 +1153,8 @@ export const buildRows = (
     return own;
   };
   const apps = new Map<string, AppState[]>();
+  // Preview apps by owner, kept apart from `apps` so domains and certificates see production only
+  const previews = new Map<string, AppState[]>();
   // Every app read, by name, with its owner and why its certificates weren't read
   const byName = new Map<string, AppState>();
   const appInfo = new Map<string, { key: string; certsReason?: string }>();
@@ -1206,6 +1222,19 @@ export const buildRows = (
     for (const reading of fly.value) {
       const owner = appOwner(reading.name, known);
       if (!owner) continue;
+      if (reading.preview !== undefined) {
+        // A preview rides along in the row's apps, marked; it has no release to be behind. A failed read is noted under a key of its own, which no problem rule reads
+        if (!reading.machines.ok) {
+          note(
+            errorsOf(owner.key),
+            'previews',
+            `${reading.name}: ${reading.machines.reason}`
+          );
+        }
+        const state = appState(reading, owner.kind, null, null);
+        previews.set(owner.key, [...(previews.get(owner.key) ?? []), state]);
+        continue;
+      }
       const own = errorsOf(owner.key);
       const { behind, error } = behindFlag(
         owner.kind,
@@ -1300,7 +1329,7 @@ export const buildRows = (
         name: t.name,
         deployment: t.deployment,
         status: t.status,
-        apps: own,
+        apps: [...own, ...(previews.get(t.slug) ?? [])],
         domains,
         switches: switchState(t.slug),
         db: {},
@@ -1321,7 +1350,10 @@ export const buildRows = (
     name: null,
     deployment: null,
     status: null,
-    apps: apps.get(SHARED_KEY) ?? [],
+    apps: [
+      ...(apps.get(SHARED_KEY) ?? []),
+      ...(previews.get(SHARED_KEY) ?? [])
+    ],
     domains: hostDomains(
       apps.get(SHARED_KEY) ?? [],
       new Set((known ?? []).flatMap((t) => t.domains.map((d) => d.hostname)))

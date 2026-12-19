@@ -12,7 +12,12 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { backupsRoot, listBackups } from '../../services/backups';
-import { belongsTo, fly, listAppNames } from '../../services/fly';
+import {
+  belongsTo,
+  fly,
+  listAppNames,
+  pullRequestOf
+} from '../../services/fly';
 import { CommandError, childEnv, run } from '../../services/shell';
 import { deployments, tenancyConfig } from '../../services/tenancy';
 import { websiteDays, websiteStats } from '../../services/umami';
@@ -26,6 +31,7 @@ import {
   type DbRecord,
   type DeployRead,
   type FlyAppRead,
+  type MachineInput,
   type MachineRelease,
   type MailRead,
   type PlatformHealth,
@@ -221,15 +227,106 @@ export const productionApps = (names: string[]): string[] =>
     (name) => name.startsWith('cdwr-') && belongsTo(name, 'production')
   );
 
+/** The preview `cdwr-*` apps among all the names on Fly */
+export const previewApps = (names: string[]): string[] =>
+  names.filter(
+    (name) => name.startsWith('cdwr-') && pullRequestOf(name) !== undefined
+  );
+
+/** Previews read at once: each is one `fly status`, and a repo has a handful */
+const PREVIEW_CONCURRENCY = 4;
+
+/** `fn` over `items` with at most `limit` running at once, results in item order */
+async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index] as T);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker)
+  );
+  return results;
+}
+
+/** No new preview read starts after this, so the command's deadline holds; the rest read again next run */
+const PREVIEW_BUDGET_MS = 60_000;
+/** One preview's `fly status`; the call itself has no timeout */
+const PREVIEW_CALL_MS = 20_000;
+const PREVIEW_OUT_OF_TIME = 'out of time, read again next run';
+
+/** `work` or a failed reading after `ms` */
+const withinMs = async <T>(
+  work: Promise<Reading<T>>,
+  ms: number
+): Promise<Reading<T>> => {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<Reading<T>>((resolve) => {
+        timer = setTimeout(() => resolve(failed(`no answer in ${ms} ms`)), ms);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** The machines of each preview app, a few at a time, none started once the budget is spent */
+async function readPreviews(
+  names: string[],
+  budgetMs: number,
+  callMs: number
+): Promise<FlyAppRead[]> {
+  const started = Date.now();
+  return mapLimit(
+    previewApps(names),
+    PREVIEW_CONCURRENCY,
+    async (name): Promise<FlyAppRead> => {
+      const preview = pullRequestOf(name);
+      const machines: Reading<MachineInput[]> =
+        Date.now() - started > budgetMs
+          ? failed(PREVIEW_OUT_OF_TIME)
+          : await withinMs(
+              fly()
+                .status({ app: name })
+                .then((status) =>
+                  status ? ok(status.machines) : failed(`${name} was not found`)
+                )
+                .catch(failed),
+              callMs
+            );
+      return {
+        name,
+        ...(preview === undefined ? {} : { preview }),
+        machines,
+        certs: failed('not read')
+      };
+    }
+  );
+}
+
 /**
  * Machines (with the result of Fly's checks on each) and certificates of every
- * production `cdwr-*` app among the names read. No request goes to an app, so
- * a suspended one stays asleep.
+ * production `cdwr-*` app among the names read, and alongside them the machines
+ * of every preview app, a few at a time, without certificates and within a
+ * budget of their own. No request goes to an app, so a suspended one stays
+ * asleep.
  */
 export async function readFly(
-  allNames: Reading<string[]>
+  allNames: Reading<string[]>,
+  { budgetMs = PREVIEW_BUDGET_MS, callMs = PREVIEW_CALL_MS } = {}
 ): Promise<Reading<FlyAppRead[]>> {
   if (!allNames.ok) return failed(allNames.reason);
+  const previews = readPreviews(allNames.value, budgetMs, callMs);
   const apps: FlyAppRead[] = [];
   for (const name of productionApps(allNames.value)) {
     const [machines, certs] = await Promise.all([
@@ -253,7 +350,7 @@ export async function readFly(
     ]);
     apps.push({ name, machines, certs });
   }
-  return ok(apps);
+  return ok([...apps, ...(await previews)]);
 }
 
 /**
