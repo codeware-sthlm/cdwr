@@ -28,7 +28,12 @@ On the NUC (`ssh cdwr@agent-host`):
 ```sh
 systemctl show -p RuntimeWatchdogUSec
 cat /sys/class/watchdog/watchdog0/identity
-journalctl -u cdwr-nuc-config -n 20 --no-pager
+```
+
+The log is in the system journal, which `cdwr` cannot read. Read it through `ssh -t hakans@cdwr-nuc`:
+
+```sh
+sudo journalctl -u cdwr-nuc-config -n 20 --no-pager
 ```
 
 `RuntimeWatchdogUSec=2min` and a driver name (`iTCO_wdt`) mean it is on.
@@ -64,7 +69,7 @@ itself hung: the card was wedged.
 
 The state is in `/var/lib/cdwr-nuc/netcheck.json`, the last reboot the check made in
 `/var/lib/cdwr-nuc/last-reboot.json`, and the history in
-`journalctl -u cdwr-nuc-netcheck --since today --no-pager`.
+`sudo journalctl -u cdwr-nuc-netcheck --since today --no-pager` (through `ssh -t hakans@cdwr-nuc`).
 
 ## See why the last boot ended
 
@@ -93,7 +98,7 @@ the restart at about 10–12 minutes, before the reboot at 15.
 2. After 15 minutes, check:
 
    ```sh
-   journalctl -u cdwr-nuc-netcheck --since '20 min ago' --no-pager
+   sudo journalctl -u cdwr-nuc-netcheck --since '20 min ago' --no-pager
    ls -l /var/lib/cdwr-nuc/snapshots
    cat /var/lib/cdwr-nuc/netcheck.json
    uptime
