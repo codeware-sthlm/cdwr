@@ -17,6 +17,7 @@
           "path": "ci",
           "title": "CI workflows"
         },
+        { "file": ".github/workflows/ACT.md", "path": "ci-act" },
         {
           "file": "libs/app-cms/data-access/src/lib/collections/README.md",
           "path": "data-access"
