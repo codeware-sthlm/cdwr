@@ -380,12 +380,14 @@ export const SURFACE_DARK: Record<
  */
 export const SUBTLE_LIGHT: Record<string, TokenSource> = {
   '--destructive-subtle': { palette: 'red-700' },
+  '--important-subtle': { palette: 'violet-700' },
   '--success-subtle': { palette: 'green-700' },
   '--warning-subtle': { palette: 'amber-700' }
 };
 
 export const SUBTLE_DARK: Record<string, TokenSource> = {
   '--destructive-subtle': { palette: 'red-400' },
+  '--important-subtle': { palette: 'violet-400' },
   '--success-subtle': { palette: 'green-400' },
   '--warning-subtle': { palette: 'amber-400' }
 };

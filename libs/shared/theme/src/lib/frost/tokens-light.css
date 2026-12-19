@@ -33,6 +33,7 @@
   --destructive-foreground: oklch(1 0 0);
   /* text on tinted destructive surfaces (badge/button/alert soft variants) */
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   /* text on tinted success surfaces (badge/alert soft variants) */
   --success-subtle: var(--color-green-700);
   /* text on tinted warning surfaces (badge/alert soft variants) */
