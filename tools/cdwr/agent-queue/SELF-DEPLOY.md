@@ -62,7 +62,7 @@ The health check judges the first run of the new container:
 | rollback   | the container is not running (after 2 minutes), or there is no healthy run in 20 minutes (a `differs` that stands until then included)                                                                                                                                                                         |
 | superseded | `image.env` names another tag, so a deploy by hand took over and there is nothing to check                                                                                                                                                                                                                     |
 
-On a rollback the script puts the `.previous` files back, runs `up -d agent`, remembers the tag as failed and sends an action notice (through `secrets.sh`, which holds the Slack webhook). Without `.previous` files it goes `stuck`, which the desk shows as a problem, and sends the same notice.
+On a rollback the script puts the `.previous` files back, runs `up -d agent`, remembers the tag as failed and sends an urgent notice (through `secrets.sh`, which holds the Slack webhook). Without `.previous` files it goes `stuck`, which the desk shows as a problem, and sends the same notice.
 
 ## State and holds
 
@@ -86,6 +86,6 @@ What runs on the host itself, the scripts and systemd units in `apps/agent-host/
 2. When that commit is not the one it last applied or failed, it runs `sudo -n /usr/local/sbin/nuc-apply <sha>`, the only thing `cdwr` may run as root.
 3. It writes the outcome (`sha`, `main`, `at`, `phase`, `changed`, `reason`) to `/opt/cdwr-agent/nuc-apply.json` and, through `deploy-gate.sh nuc-record`, to `nuc-apply.json` in the queue home, where the apply kind `nuc-install` reads it. A record the container did not take (a self-deploy may be restarting it) is sent again on later ticks.
 
-A failure sends one action notice and is not retried until main changes the folder again, or `/opt/cdwr-agent/nuc-apply.json` is removed. A failed GitHub read, a rate-limited `nuc-apply` (exit 75) included, is no failure: it is tried again next tick, leaves `nuc-apply.json` alone, and sends one notice once it has lasted 30 minutes.
+A failure sends one urgent notice and is not retried until main changes the folder again, or `/opt/cdwr-agent/nuc-apply.json` is removed. A failed GitHub read, a rate-limited `nuc-apply` (exit 75) included, is no failure: it is tried again next tick, leaves `nuc-apply.json` alone, and sends one notice once it has lasted 30 minutes.
 
 What `nuc-apply` installs, and what it will not do, is in `apps/agent-host/README.md`, "The root installer".
