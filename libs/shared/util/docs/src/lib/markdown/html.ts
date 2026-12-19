@@ -5,22 +5,93 @@ const BLOCK_START =
 const BLOCK_END =
   /^<\/(p|h[1-6]|div|details|summary|a|table|picture|center)>\s*$/i;
 
+// Blocks that hold text worth keeping: paragraphs, headings and centered text
+const TEXT_BLOCK = /^<(p|h([1-6])|center)(?:\s|>|\/|$)/i;
+
+// `&lt;`, `&gt;` and `&amp;` stay encoded, since decoded text can read as markup
+const ENTITIES: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&quot;': '"',
+  '&#39;': "'"
+};
+
+const TAG = /<\/?[a-zA-Z][^>]*>/g;
+const ANCHOR = /<a\s[^>]*?href=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi;
+
+/** An anchor with text becomes a markdown link; one without (a badge) is dropped. */
+const anchorToLink = (html: string): string =>
+  html.replace(ANCHOR, (_match, _quote, href: string, inner: string) => {
+    const text = inner.replace(TAG, '').replace(/\s+/g, ' ').trim();
+    return text ? `[${text}](${href})` : '';
+  });
+
+/** The text of an HTML block: links kept, other tags removed, `<br>` as a space, entities decoded. */
+const blockText = (html: string): string =>
+  anchorToLink(html.replace(/<br\s*\/?>/gi, ' '))
+    .replace(TAG, '')
+    .replace(/&(?:nbsp|quot|#39);/g, (entity) => ENTITIES[entity])
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** A heading block becomes a markdown heading, any other a paragraph line; no text drops it. */
+const keepBlockText = (block: string[]): string[] => {
+  const text = blockText(block.join(' '));
+  if (!text) {
+    return [];
+  }
+  const level = TEXT_BLOCK.exec(block[0].trim())?.[2];
+  return [level ? `${'#'.repeat(Number(level))} ${text}` : text];
+};
+
 const dropHtmlBlocks = (lines: string[]): string[] => {
   const out: string[] = [];
-  let skipping = false;
+  let block: string[] | undefined;
+  let keepText = false;
+  // Closing tag of the kept text block being read
+  let closing: RegExp | undefined;
+  // A text block ended at its closing tag: keep what follows apart from it
+  let separate = false;
+  const push = (line: string) => {
+    if (separate && line.trim() !== '') {
+      out.push('');
+    }
+    separate = false;
+    out.push(line);
+  };
+  const flush = (closed = false) => {
+    if (block && keepText) {
+      const kept = keepBlockText(block);
+      kept.forEach(push);
+      separate = closed && kept.length > 0;
+    }
+    block = undefined;
+  };
+  const endsBlock = (trimmed: string) => closing?.test(trimmed) ?? false;
   for (const line of lines) {
     const trimmed = line.trim();
-    if (skipping) {
+    if (block) {
       if (trimmed === '') {
-        skipping = false;
-        out.push(line);
+        flush();
+        push(line);
+      } else {
+        block.push(trimmed);
+        if (endsBlock(trimmed)) {
+          flush(true);
+        }
       }
     } else if (BLOCK_START.test(trimmed)) {
-      skipping = true;
+      block = [trimmed];
+      const tag = TEXT_BLOCK.exec(trimmed)?.[1];
+      keepText = tag !== undefined;
+      closing = tag ? new RegExp(`</${tag}>\\s*$`, 'i') : undefined;
+      if (endsBlock(trimmed)) {
+        flush(true);
+      }
     } else if (!BLOCK_END.test(trimmed)) {
-      out.push(line);
+      push(line);
     }
   }
+  flush();
   return out;
 };
 
