@@ -1020,6 +1020,7 @@ Without `--tag` it takes the latest image built on main. `--dry-run` prints the 
 
 | Flag      | Type    | Default              | What it does                                                                 |
 | --------- | ------- | -------------------- | ---------------------------------------------------------------------------- |
+| `--host`  | string  | asked                | The ssh name of the host, such as its Tailscale name (`agent-host`).         |
 | `--wait`  | number  | `30`                 | Minutes to wait for the running job to finish.                               |
 | `--tag`   | string  | latest image on main | The image tag to deploy.                                                     |
 | `--force` | boolean | `false`              | Skips the checks for a working session and cuts it. Prompted as destructive. |
