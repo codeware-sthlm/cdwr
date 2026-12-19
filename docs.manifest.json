@@ -20,7 +20,8 @@
         },
         { "file": "libs/shared/ui/cms-renderer/README.md" },
         { "file": "libs/shared/ui/color-picker/README.md" },
-        { "file": "libs/shared/util/seed/README.md" }
+        { "file": "libs/shared/util/seed/README.md" },
+        { "file": "libs/shared/util/docs/WRITING.md", "path": "writing-docs" }
       ]
     },
     {
@@ -38,8 +39,9 @@
     {
       "title": "Agent rules",
       "path": "agent-rules",
-      "index": "CLAUDE.md",
+      "intro": "libs/shared/util/docs/sections/agent-rules.md",
       "docs": [
+        { "file": "CLAUDE.md", "path": "claude-md", "title": "CLAUDE.md" },
         { "file": ".claude/skills/work-queue/SKILL.md" },
         { "file": ".claude/skills/triage-sentry/SKILL.md" },
         { "file": ".claude/skills/suggest-improvement/SKILL.md" },
