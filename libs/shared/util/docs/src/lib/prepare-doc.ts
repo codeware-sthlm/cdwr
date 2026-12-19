@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 
+import { dropContentsLists } from './markdown/contents';
 import { splitFrontmatter } from './markdown/frontmatter';
 import { stripHtml } from './markdown/html';
 import { rewriteLinks } from './markdown/links';
@@ -49,7 +50,7 @@ export const prepareDoc = (
   }
 
   const { frontmatter, body } = splitFrontmatter(raw);
-  const extracted = extractTitle(stripHtml(body));
+  const extracted = extractTitle(stripHtml(dropContentsLists(body)));
   const links = rewriteLinks(extracted.body, { file, ...ctx });
 
   return {
