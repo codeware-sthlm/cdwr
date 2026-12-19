@@ -8,6 +8,9 @@
         { "file": "ARCHITECTURE.md" },
         { "file": "apps/cms/README.md", "path": "cms" },
         { "file": "apps/cms/DEVELOPMENT.md", "path": "cms-development" },
+        { "file": "apps/cms/CONFIG.md", "path": "cms-config" },
+        { "file": "apps/builder/README.md" },
+        { "file": "apps/umami/README.md" },
         { "file": "apps/cms-e2e/PERMISSIONS.md" },
         {
           "file": ".github/workflows/README.md",
