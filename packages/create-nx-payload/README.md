@@ -18,14 +18,14 @@
   <br />
 </p>
 
+Create a new Nx workspace with a Payload application in one command.
+
 ## Prerequisites
 
-- Node 20+
+- Node 22 or 24
 - Docker
 
-## Usage
-
-### Create a workspace with a Payload application
+## Create a workspace with a Payload application
 
 ```sh
 npx create-nx-payload
@@ -37,6 +37,7 @@ or
 npx create-nx-workspace --preset @cdwr/nx-payload
 ```
 
-> It's always the latest version of `@cdwr/nx-payload` that gets installed
+> [!NOTE]
+> It's always the latest version of `@cdwr/nx-payload` that gets installed.
 
 Visit [`@cdwr/nx-payload`](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-payload/README.md) for instructions how to use the plugin and the application it generates.
