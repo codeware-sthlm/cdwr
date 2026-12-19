@@ -42,6 +42,10 @@
       "docs": [
         { "file": "apps/agent-host/README.md", "path": "agent-host" },
         {
+          "file": "tools/cdwr/agent-queue/HOW-IT-WORKS.md",
+          "path": "how-it-works"
+        },
+        {
           "file": "tools/cdwr/agent-queue/MAP.md",
           "path": "agent-queue-map",
           "title": "Technical map"
