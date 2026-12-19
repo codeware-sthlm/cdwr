@@ -114,7 +114,7 @@ import {
 } from './utils/headless-preview-url';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
-import { installPoolErrorGuard } from './utils/pool-errors';
+import { installPoolErrorGuard, reportPoolError } from './utils/pool-errors';
 import { installPoolHolders } from './utils/pool-holders';
 import { installStaleClientGuard } from './utils/stale-clients';
 
@@ -508,18 +508,12 @@ export default buildConfig({
     // every holder of a full pool, and no checkout gets a client that slept
     // through a machine suspend, and a client's socket error is reported
     // instead of thrown uncaught
-    installPoolErrorGuard(payload.db.pool, (poolError) => {
-      const { error, state, code, host, port, holder } = poolError;
-      const socket = host ? `${host}:${port ?? '?'}` : 'an unknown socket';
-      payload.logger.warn(
-        `Pool client socket error (${state}) on ${socket}: ${code ? `${code} ` : ''}${error.message}`
-      );
-      Sentry.captureException(error, {
-        level: 'warning',
-        tags: { 'pool.error': state },
-        extra: { code, host, port, holder }
-      });
-    });
+    installPoolErrorGuard(payload.db.pool, (poolError) =>
+      reportPoolError(poolError, {
+        warn: (message) => payload.logger.warn(message),
+        capture: Sentry.captureException
+      })
+    );
     installPoolHolders(payload.db.pool);
     installStaleClientGuard(payload.db.pool);
 

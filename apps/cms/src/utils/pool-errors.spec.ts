@@ -1,9 +1,15 @@
 /** @jest-environment node */
 import { EventEmitter } from 'node:events';
 
-import { type ErrorPool, installPoolErrorGuard } from './pool-errors';
+import {
+  type ErrorPool,
+  type PoolError,
+  installPoolErrorGuard,
+  reportPoolError
+} from './pool-errors';
 import {
   type HolderPool,
+  type PoolHolder,
   installPoolHolders,
   resetPoolHolders
 } from './pool-holders';
@@ -43,6 +49,69 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+describe('reportPoolError', () => {
+  const poolError = (overrides: Partial<PoolError>): PoolError => ({
+    error: timeout(),
+    state: 'idle',
+    code: 'ETIMEDOUT',
+    host: 'pg.internal',
+    port: 5432,
+    holder: null,
+    ...overrides
+  });
+  const sinks = () => ({ warn: jest.fn(), capture: jest.fn() });
+
+  it('logs an idle error without sending it to Sentry', () => {
+    const s = sinks();
+    reportPoolError(poolError({}), s);
+
+    expect(s.warn).toHaveBeenCalledWith(
+      'Pool client socket error (idle) on pg.internal:5432: ETIMEDOUT read ETIMEDOUT'
+    );
+    expect(s.capture).not.toHaveBeenCalled();
+  });
+
+  it('logs a held error and sends it with its own fingerprint', () => {
+    const s = sinks();
+    const error = timeout();
+    const holder = {
+      heldMs: 2_000,
+      query: 'select 1',
+      queryMs: 1_500,
+      running: true,
+      inTransaction: false
+    } satisfies PoolHolder;
+    reportPoolError(poolError({ error, state: 'held', holder }), s);
+
+    expect(s.warn).toHaveBeenCalledWith(
+      'Pool client socket error (held) on pg.internal:5432: ETIMEDOUT read ETIMEDOUT'
+    );
+    expect(s.capture).toHaveBeenCalledWith(error, {
+      level: 'warning',
+      tags: { 'pool.error': 'held' },
+      extra: { code: 'ETIMEDOUT', host: 'pg.internal', port: 5432, holder },
+      fingerprint: ['pool-error', 'held', 'ETIMEDOUT']
+    });
+  });
+
+  it('names an unknown socket and leaves out a missing code', () => {
+    const s = sinks();
+    reportPoolError(
+      poolError({
+        error: new Error('boom'),
+        code: null,
+        host: null,
+        port: null
+      }),
+      s
+    );
+
+    expect(s.warn).toHaveBeenCalledWith(
+      'Pool client socket error (idle) on an unknown socket: boom'
+    );
+  });
 });
 
 describe('installPoolErrorGuard', () => {
