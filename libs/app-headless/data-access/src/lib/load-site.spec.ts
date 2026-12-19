@@ -57,6 +57,52 @@ describe('loadSiteData', () => {
     expect(loadSiteContent).toHaveBeenCalledWith(landingPage, 'sv');
   });
 
+  describe("the workspace's licensed fonts", () => {
+    const load = (tenant: Record<string, unknown>) =>
+      loadSiteData(() =>
+        testContext({
+          env: {
+            PAYLOAD_URL: 'http://cms.test',
+            TENANT_ID: 'moon',
+            FONT_ASSETS_BASE_URL: 'https://fonts.example.com/'
+          } as never,
+          loadTenantConfig: async () =>
+            ({
+              appName: 'Moon',
+              landingPage: { collection: 'pages', id: 7 },
+              locale: 'en',
+              customThemes: [
+                {
+                  slug: 'brand',
+                  name: 'Brand',
+                  tokensLight: { '--core-font-heading': 'Nasalization' },
+                  tokensDark: {}
+                }
+              ],
+              themes: ['brand'],
+              tenant: { domains: [], ...tenant }
+            }) as unknown as TenantConfig
+        })
+      );
+
+    it('embeds a face the tenant is granted', async () => {
+      const site = await load({ restrictedFonts: ['nasalization'] });
+
+      expect(site.ok && site.site.fontFaceCss).toContain(
+        'font-family:Nasalization;'
+      );
+    });
+
+    it.each([{}, { restrictedFonts: null }, { restrictedFonts: [] }])(
+      'embeds nothing for %p',
+      async (tenant) => {
+        const site = await load(tenant);
+
+        expect(site.ok && site.site.fontFaceCss).toBe('');
+      }
+    );
+  });
+
   it('logs and returns a failure when the context cannot be built', async () => {
     const boom = new Error('no env');
 
