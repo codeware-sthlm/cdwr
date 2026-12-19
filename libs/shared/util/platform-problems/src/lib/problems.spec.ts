@@ -939,3 +939,48 @@ describe('allProblems', () => {
     expect(found[0].evidence[0]).toContain('newest deploy of main is ccccccc');
   });
 });
+
+describe('preview apps', () => {
+  const preview = flyApp('cdwr-cms-pr-12-acme', 'cms', {
+    preview: 12,
+    behind: null,
+    health: { ok: false, status: null, ms: null, reason: 'Machine m1 failed' },
+    machines: null
+  });
+  const row = parseTenantRow(
+    tenant('acme', {
+      apps: [flyApp('cdwr-cms-acme', 'cms'), preview]
+    })
+  );
+
+  it('are held apart from the production apps', () => {
+    expect(row.apps.map((a) => a.app)).toEqual(['cdwr-cms-acme']);
+    expect(row.previews.map((a) => [a.app, a.preview])).toEqual([
+      ['cdwr-cms-pr-12-acme', 12]
+    ]);
+  });
+
+  it('raise no problem when their read failed and was noted under previews', () => {
+    const noted = parseTenantRow(
+      tenant('acme', {
+        apps: [flyApp('cdwr-cms-acme', 'cms'), preview],
+        errors: { previews: 'cdwr-cms-pr-12-acme: no answer in 20000 ms' }
+      })
+    );
+    const clean = parseTenantRow(
+      tenant('acme', { apps: [flyApp('cdwr-cms-acme', 'cms')] })
+    );
+    expect(allProblems([{ row: noted }], NOW.getTime())).toEqual([]);
+    expect(statusOf(noted, NOW.getTime())).toBe(statusOf(clean, NOW.getTime()));
+  });
+
+  it('raise no problem and leave the status alone, however they fail', () => {
+    const without = parseTenantRow(
+      tenant('acme', { apps: [flyApp('cdwr-cms-acme', 'cms')] })
+    );
+    expect(allProblems([{ row }], NOW.getTime())).toEqual(
+      allProblems([{ row: without }], NOW.getTime())
+    );
+    expect(statusOf(row, NOW.getTime())).toBe(statusOf(without, NOW.getTime()));
+  });
+});
