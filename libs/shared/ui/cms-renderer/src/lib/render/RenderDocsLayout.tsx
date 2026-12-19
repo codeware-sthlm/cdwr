@@ -61,8 +61,10 @@ type RenderDocsLayoutProps = {
   /**
    * A search of the docs, such as the app's search dialog.
    * `field` goes in the sidebar, `icon` in the phone header.
+   *
+   * Nodes rather than a render function, so a server layout can pass them
    */
-  renderSearch?: (variant: 'field' | 'icon') => React.ReactNode;
+  search?: { field: React.ReactNode; icon: React.ReactNode };
   children: React.ReactNode;
 };
 
@@ -83,7 +85,7 @@ type Overrides = { path: string; open: Record<string, boolean> };
 function DocsLayoutBody({
   banner,
   tree,
-  renderSearch,
+  search,
   children
 }: RenderDocsLayoutProps) {
   const { getCurrentPath, locale, localizePath, navigate } = usePayload();
@@ -229,7 +231,7 @@ function DocsLayoutBody({
           </a>
           {/* On a phone the header's icon searches; one in the sheet would
               open a second dialog and leave the sheet over the result */}
-          {!isMobile && renderSearch?.('field')}
+          {!isMobile && search?.field}
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label={t(locale, 'navigation.title')}>
@@ -303,7 +305,7 @@ function DocsLayoutBody({
           <span className="flex-1 font-semibold text-core-headline">
             {t(locale, 'docs.title')}
           </span>
-          {renderSearch?.('icon')}
+          {search?.icon}
           <ColorSchemeSwitch />
         </header>
 
@@ -328,13 +330,13 @@ function DocsLayoutBody({
 export function RenderDocsLayout({
   banner,
   tree,
-  renderSearch,
+  search,
   children
 }: RenderDocsLayoutProps) {
   return (
     // The sidebar's own 16rem width is the docs' navigation width
     <SidebarProvider>
-      <DocsLayoutBody banner={banner} tree={tree} renderSearch={renderSearch}>
+      <DocsLayoutBody banner={banner} tree={tree} search={search}>
         {children}
       </DocsLayoutBody>
     </SidebarProvider>
