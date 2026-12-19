@@ -277,6 +277,101 @@ describe('appOwner', () => {
   it('leaves a tenant app out when the tenants were not read', () => {
     expect(appOwner('cdwr-cms-acme-dep', null)).toBeNull();
   });
+
+  it('drops the pull request of a preview before looking up the tenant', () => {
+    expect(appOwner('cdwr-cms-pr-12', tenants)).toEqual({
+      key: SHARED_KEY,
+      kind: 'cms'
+    });
+    expect(appOwner('cdwr-cms-pr-12', null)).toEqual({
+      key: SHARED_KEY,
+      kind: 'cms'
+    });
+    expect(appOwner('cdwr-headless-pr-12-acme-dep', tenants)).toEqual({
+      key: 'acme',
+      kind: 'headless'
+    });
+  });
+});
+
+describe('preview apps', () => {
+  const previews = () => {
+    const plain = readings().fly;
+    return readings({
+      fly: ok([
+        ...(plain.ok ? plain.value : []),
+        flyApp('cdwr-cms-pr-12', {
+          preview: 12,
+          certs: failed('not read'),
+          machines: ok([
+            {
+              ...machine,
+              createdAt: '2026-11-15T08:00:00Z',
+              updatedAt: '2026-11-15T08:05:00Z'
+            }
+          ])
+        }),
+        flyApp('cdwr-cms-pr-12-acme-dep', {
+          preview: 12,
+          certs: failed('not read')
+        })
+      ])
+    });
+  };
+
+  it('land on the owner row marked with the pull request, not behind, without certificates', () => {
+    const { rows } = buildRows(previews());
+    const host = row(rows, SHARED_KEY).apps as Array<Record<string, unknown>>;
+    const hostPreview = host.find((a) => a['app'] === 'cdwr-cms-pr-12');
+    expect(hostPreview).toMatchObject({
+      kind: 'cms',
+      preview: 12,
+      behind: null,
+      certs: null
+    });
+    expect(hostPreview?.['machines']).toMatchObject([
+      { createdAt: '2026-11-15T08:00:00Z', updatedAt: '2026-11-15T08:05:00Z' }
+    ]);
+    const own = row(rows, 'acme').apps as Array<Record<string, unknown>>;
+    expect(
+      own.find((a) => a['app'] === 'cdwr-cms-pr-12-acme-dep')
+    ).toMatchObject({ preview: 12, behind: null });
+    // Production apps carry no marker
+    expect(host.find((a) => a['app'] === 'cdwr-cms')).not.toHaveProperty(
+      'preview'
+    );
+  });
+
+  it('name a failed read under previews, never under fly', () => {
+    const plain = readings().fly;
+    const { rows } = buildRows(
+      readings({
+        fly: ok([
+          ...(plain.ok ? plain.value : []),
+          flyApp('cdwr-cms-pr-12', {
+            preview: 12,
+            certs: failed('not read'),
+            machines: failed('no answer in 20000 ms')
+          })
+        ])
+      })
+    );
+    expect(row(rows, SHARED_KEY).errors).toEqual({
+      previews: 'cdwr-cms-pr-12: no answer in 20000 ms'
+    });
+  });
+
+  it('raise no error on the row and give the host domains no preview', () => {
+    const { rows } = buildRows(previews());
+    const plain = buildRows(readings()).rows;
+    expect(row(rows, SHARED_KEY).errors).toEqual(row(plain, SHARED_KEY).errors);
+    expect(row(rows, 'acme').errors).toEqual(row(plain, 'acme').errors);
+    expect(
+      (row(rows, SHARED_KEY).domains as Array<{ app: string }>).map(
+        (d) => d.app
+      )
+    ).not.toContain('cdwr-cms-pr-12');
+  });
 });
 
 describe('health check paths', () => {
@@ -1603,6 +1698,23 @@ describe('the mail column', () => {
     });
   });
 
+  it('leaves a preview app out of a row mail, though its owner is the tenant', () => {
+    const { rows } = buildRows(
+      readings({
+        mail: ok({
+          apps: [
+            app('cdwr-cms-acme-dep', { sentDay: 40 }),
+            app('cdwr-cms-pr-12-acme-dep', { sentDay: 3 })
+          ],
+          senders: []
+        })
+      })
+    );
+    expect(row(rows, 'acme').mail).toMatchObject({
+      app: { name: 'cdwr-cms-acme-dep' }
+    });
+  });
+
   it('reads an unknown sender kind as the default', () => {
     const { rows } = buildRows(
       readings({
@@ -1935,6 +2047,15 @@ describe('behind main', () => {
           })
         ])
       ).toEqual({ cms: [old, newer] });
+    });
+
+    it('skips preview apps', () => {
+      expect(
+        releaseShas([
+          flyApp('cdwr-cms', { machines: ok([on(old)]) }),
+          flyApp('cdwr-cms-pr-12', { preview: 12, machines: ok([on(newer)]) })
+        ])
+      ).toEqual({ cms: [old] });
     });
 
     it('skips failed machine reads, other kinds and machines without a sha', () => {

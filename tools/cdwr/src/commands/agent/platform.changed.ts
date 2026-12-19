@@ -80,7 +80,8 @@ export const rowsNow = (rows: readonly TenantRow[], now: number): RowNow[] => {
       key: row.key,
       status: statusFromProblems(row, own),
       problems: own.map((p) => p.key),
-      failing: Object.keys(row.errors).length > 0
+      // A preview that failed to read says nothing of the production status
+      failing: Object.keys(row.errors).some((source) => source !== 'previews')
     };
   });
 };
