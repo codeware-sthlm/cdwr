@@ -1,6 +1,7 @@
 'use client';
 
 import { usePayload } from '@codeware/shared/ui/cms-renderer';
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import {
   Command,
   CommandDialog,
@@ -62,7 +63,12 @@ const isTyping = (target: EventTarget | null) =>
  * Opens on its button, on Cmd/Ctrl+K and on `/` outside of fields. The server
  * ranks the results, so the command list does not filter them again.
  */
-export function DocsSearch() {
+export function DocsSearch({
+  variant = 'field'
+}: {
+  /** `icon` is a button without text, for the phone header */
+  variant?: 'field' | 'icon';
+}) {
   const { locale, localizePath } = usePayload();
   const router = useRouter();
 
@@ -80,8 +86,8 @@ export function DocsSearch() {
     abortRef.current?.abort();
   }, []);
 
-  // The page renders the search twice (sidebar and mobile bar), one of them
-  // hidden: only the visible one answers the shortcuts
+  // The layout renders the search twice (sidebar field and phone header icon),
+  // one of them hidden: only the visible one answers the shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (buttonRef.current?.offsetParent === null) return;
@@ -165,18 +171,31 @@ export function DocsSearch() {
 
   return (
     <>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-2 rounded-md border border-border/60 px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-border hover:text-core-headline"
-      >
-        <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
-        <span className="flex-1 text-left">{t(locale, 'docs.search')}</span>
-        <kbd className="rounded-sm border border-border/60 px-1.5 font-sans text-xs">
-          ⌘K
-        </kbd>
-      </button>
+      {variant === 'icon' ? (
+        <Button
+          ref={buttonRef}
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t(locale, 'docs.search')}
+          onClick={() => setOpen(true)}
+        >
+          <SearchIcon aria-hidden="true" />
+        </Button>
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex w-full items-center gap-2 rounded-md border border-border/60 px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-border hover:text-core-headline"
+        >
+          <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1 text-left">{t(locale, 'docs.search')}</span>
+          <kbd className="rounded-sm border border-border/60 px-1.5 font-sans text-xs">
+            ⌘K
+          </kbd>
+        </button>
+      )}
 
       <CommandDialog
         open={open}
@@ -191,7 +210,7 @@ export function DocsSearch() {
             placeholder={t(locale, 'docs.searchPlaceholder')}
             maxLength={MAX_QUERY_LENGTH}
           />
-          <CommandList className="max-h-[min(60vh,480px)]">
+          <CommandList className="max-h-96">
             {status === 'idle' && (
               <p className="px-3 py-4 text-sm text-muted-foreground">
                 {t(locale, 'docs.searchHint')}

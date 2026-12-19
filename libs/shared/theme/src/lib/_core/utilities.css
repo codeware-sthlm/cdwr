@@ -22,6 +22,18 @@
 }
 
 /*
+ * Inline code on the theme's code background; code blocks keep their own panel.
+ * Used by rich text, in place of an arbitrary class there.
+ */
+@utility inline-code-surface {
+  & :not(pre) > code {
+    border-radius: 0.25rem;
+    background-color: var(--code-bg, var(--muted));
+    padding: 0.125rem 0.25rem;
+  }
+}
+
+/*
  * Scroll without the bar.
  *
  * `command` and `sidebar` already reach for this class; nothing defined it, so

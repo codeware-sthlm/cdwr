@@ -22,6 +22,7 @@ export type TranslationKey =
   | 'comingSoon.contact'
   | 'comingSoon.opening'
   | 'dialog.close'
+  | 'docs.backToSite'
   | 'docs.breadcrumb'
   | 'docs.lastUpdated'
   | 'docs.menu'
@@ -34,7 +35,12 @@ export type TranslationKey =
   | 'docs.searchHint'
   | 'docs.searchLoading'
   | 'docs.searchPlaceholder'
+  | 'docs.title'
+  | 'docs.toggleSection'
   | 'docs.viewSource'
+  | 'docs.inThisSection'
+  | 'docs.lead'
+  | 'docs.recentlyUpdated'
   | 'error.contactAdmin'
   | 'error.landingPageNotFound'
   | 'error.landingPageNotFoundDescription'
@@ -371,6 +377,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'comingSoon.contact': 'Get in touch',
     'comingSoon.opening': 'Opening {{date}}',
     'dialog.close': 'Close',
+    'docs.backToSite': 'Back to site',
     'docs.breadcrumb': 'Breadcrumb',
     'docs.lastUpdated': 'Last updated {{date}}',
     'docs.menu': 'Docs menu',
@@ -383,7 +390,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.searchHint': 'Type at least two characters to search',
     'docs.searchLoading': 'Searching...',
     'docs.searchPlaceholder': 'Search the docs...',
+    'docs.title': 'Documentation',
+    'docs.toggleSection': 'Toggle {{title}}',
     'docs.viewSource': 'View source',
+    'docs.inThisSection': 'In this section',
+    'docs.lead': 'Guides and reference for the platform.',
+    'docs.recentlyUpdated': 'Recently updated',
     'error.contactAdmin':
       'Please contact the administrator if the problem persists.',
     'error.landingPageNotFound': 'Landing page was not found',
@@ -784,6 +796,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'comingSoon.contact': 'Kontakta oss',
     'comingSoon.opening': 'Öppnar {{date}}',
     'dialog.close': 'Stäng',
+    'docs.backToSite': 'Tillbaka till sidan',
     'docs.breadcrumb': 'Brödsmulor',
     'docs.lastUpdated': 'Senast uppdaterad {{date}}',
     'docs.menu': 'Dokumentationsmeny',
@@ -796,7 +809,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.searchHint': 'Skriv minst två tecken för att söka',
     'docs.searchLoading': 'Söker...',
     'docs.searchPlaceholder': 'Sök i dokumentationen...',
+    'docs.title': 'Dokumentation',
+    'docs.toggleSection': 'Visa eller dölj {{title}}',
     'docs.viewSource': 'Visa källa',
+    'docs.inThisSection': 'I det här avsnittet',
+    'docs.lead': 'Guider och referens för plattformen.',
+    'docs.recentlyUpdated': 'Nyligen uppdaterat',
     'error.contactAdmin': 'Kontakta administratören om problemet kvarstår.',
     'error.landingPageNotFound': 'Startsida hittades inte',
     'error.landingPageNotFoundDescription':
