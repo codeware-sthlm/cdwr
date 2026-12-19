@@ -56,21 +56,6 @@ export const EnvSchema = z.object({
     .string()
     .optional()
     .describe('Where the platform serves its own font files from'),
-  /**
-   * The licensed typefaces this deployment's site may embed.
-   *
-   * The font licence permits embedding only on sites the licensee owns or
-   * controls, so the entitlement belongs to the site being served: set it
-   * under `/tenants/<tenant>/apps/headless/` and it reaches that deployment
-   * and no other. Named per font because each licence covers one typeface on
-   * its own terms.
-   */
-  RESTRICTED_FONTS: z
-    .string()
-    .optional()
-    .describe(
-      'Comma-separated ids of the licensed typefaces this deployment may embed'
-    ),
   FLY_APP_NAME: z
     .string()
     .optional()

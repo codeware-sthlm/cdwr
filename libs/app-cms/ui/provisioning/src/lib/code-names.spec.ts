@@ -11,13 +11,13 @@ describe('splitCodeNames', () => {
   it('marks several names in one line', () => {
     expect(
       splitCodeNames(
-        '1 without PAYLOAD_API_KEY · Optional settings: RESTRICTED_FONTS'
+        '1 without PAYLOAD_API_KEY · Optional settings: EXAMPLE_SETTING'
       )
     ).toEqual([
       { text: '1 without ', code: false },
       { text: 'PAYLOAD_API_KEY', code: true },
       { text: ' · Optional settings: ', code: false },
-      { text: 'RESTRICTED_FONTS', code: true }
+      { text: 'EXAMPLE_SETTING', code: true }
     ]);
   });
 

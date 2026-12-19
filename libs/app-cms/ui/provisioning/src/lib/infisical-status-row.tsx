@@ -19,7 +19,7 @@ export type InfisicalStatusRowProps = {
   labels: {
     states: Record<InfisicalRowState, string>;
     environments: Record<ProvisioningEnvironment, string>;
-    /** Pre-formatted with the keys, e.g. "Optional settings: RESTRICTED_FONTS" */
+    /** Pre-formatted with the keys, e.g. "Optional settings: EXAMPLE_SETTING" */
     optionalKeys: (keys: string) => string;
   };
 };

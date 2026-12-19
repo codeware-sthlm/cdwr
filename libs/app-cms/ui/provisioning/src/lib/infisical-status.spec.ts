@@ -33,7 +33,7 @@ describe('toInfisicalStatusItems', () => {
           environment: 'production',
           access: 'ok',
           apps: [
-            app({ optionalKeys: ['RESTRICTED_FONTS'] }),
+            app({ optionalKeys: ['EXAMPLE_SETTING'] }),
             app({ app: 'web', apiKey: 'mismatch' })
           ]
         },
@@ -50,7 +50,7 @@ describe('toInfisicalStatusItems', () => {
       ['web', 'key-mismatch'],
       ['cms', 'not-deployed']
     ]);
-    expect(items[0].optionalKeys).toEqual(['RESTRICTED_FONTS']);
+    expect(items[0].optionalKeys).toEqual(['EXAMPLE_SETTING']);
   });
 
   it('reads an environment without folders as not provisioned', () => {

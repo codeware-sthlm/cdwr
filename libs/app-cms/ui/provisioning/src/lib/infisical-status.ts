@@ -15,7 +15,7 @@ export type InfisicalAppFacts = {
   /** Whether the folder's `DEPLOY_ENABLED` is on */
   included: boolean;
   apiKey: ApiKeyState;
-  /** Optional keys that are set, e.g. `RESTRICTED_FONTS` */
+  /** Optional keys that are set, e.g. `EXAMPLE_SETTING` */
   optionalKeys: Array<string>;
 };
 

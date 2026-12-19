@@ -587,13 +587,6 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     project: 'codeware',
     path: '/tenants/<tenant>/apps/cms',
-    key: 'RESTRICTED_FONTS',
-    kind: 'setting',
-    purpose: 'Restricted theme fonts this tenant is granted'
-  },
-  {
-    project: 'codeware',
-    path: '/tenants/<tenant>/apps/cms',
     key: 'SITE_GATE_PASSWORD',
     kind: 'password',
     purpose: 'Password of the tenant site gate',
@@ -617,13 +610,6 @@ export const CATALOG: readonly CatalogEntry[] = [
     purpose: 'API key the tenant app authenticates to the cms with',
     rotation: { command: ['tenant', 'rotate-key'] },
     expiry: { source: 'none' }
-  },
-  {
-    project: 'codeware',
-    path: '/tenants/<tenant>/apps/headless',
-    key: 'RESTRICTED_FONTS',
-    kind: 'setting',
-    purpose: 'Restricted theme fonts this tenant is granted'
   },
   {
     project: 'codeware',

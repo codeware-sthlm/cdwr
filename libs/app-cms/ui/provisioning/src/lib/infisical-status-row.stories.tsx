@@ -40,7 +40,7 @@ const status: InfisicalStatus = {
           flyApp: 'cdwr-cms-demo',
           included: true,
           apiKey: 'matches',
-          optionalKeys: ['RESTRICTED_FONTS']
+          optionalKeys: ['EXAMPLE_SETTING']
         },
         {
           app: 'web',
