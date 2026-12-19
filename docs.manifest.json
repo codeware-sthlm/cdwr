@@ -39,7 +39,14 @@
       "title": "Agent queue",
       "path": "agent-queue",
       "index": "tools/cdwr/agent-queue/README.md",
-      "docs": [{ "file": "apps/agent-host/README.md", "path": "agent-host" }]
+      "docs": [
+        { "file": "apps/agent-host/README.md", "path": "agent-host" },
+        {
+          "file": "tools/cdwr/agent-queue/MAP.md",
+          "path": "agent-queue-map",
+          "title": "Technical map"
+        }
+      ]
     },
     {
       "title": "Agent rules",
