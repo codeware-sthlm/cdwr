@@ -72,7 +72,9 @@ const main = async (): Promise<void> => {
     await import('./admin.css');
   }
 
-  const load = mockups[`./.reel/${file}`];
+  // Only a key the glob found, so a crafted `file` never reaches an inherited property
+  const key = `./.reel/${file}`;
+  const load = Object.hasOwn(mockups, key) ? mockups[key] : undefined;
   if (!file || !load) {
     fail(`No mockup file ${file || '(none given)'} in the reel`);
     return;
