@@ -504,31 +504,68 @@ export type PreviewRow = {
   app: string;
   /** The pull request the app is for */
   pr: number;
-  row: string;
-  state: string | null;
+  /** What Fly's checks and the machines say; null when no machine was read */
+  state: AppState | null;
+  /** When the oldest machine was created, in ms (the preview's age); null when no machine carries a time */
+  at: number | null;
+  /** The command that removes an app whose pull request is closed, from the sweep's finding; null when it is not orphaned */
+  orphan: string | null;
 };
 
-const PREVIEW_APP = /^cdwr-.+-pr-(\d+)$/;
+/** A preview app's state the way an app's is: down on a failing check or machine, else started, else asleep */
+const previewState = (app: TenantApp): AppState | null => {
+  const states = (app.machines ?? []).map((m) => m.state);
+  if (!states.length && app.health?.ok !== false) return null;
+  if (app.health?.ok === false || states.includes('failed'))
+    return { text: 'failed', tone: 'bad' };
+  if (states.includes('started')) return { text: 'started', tone: 'ok' };
+  if (
+    app.health?.asleep === true ||
+    states.every((s) => s === 'suspended' || s === 'stopped')
+  )
+    return { text: 'asleep', tone: 'muted' };
+  return { text: states[0] ?? 'unknown', tone: 'muted' };
+};
 
-/** The preview apps among the apps the platform step reads; it reads none today, so this is empty until it does */
+/** The preview apps the platform step reads, of every row, newest first */
 export const previewRows = (view: TenantsView): PreviewRow[] => {
   const v = ready(view);
   if (!v) return [];
-  return entriesOf(v).flatMap(({ row }) =>
-    row.apps.flatMap((a) => {
-      const pr = PREVIEW_APP.exec(a.app)?.[1];
-      return pr
-        ? [
-            {
-              app: a.app,
-              pr: Number(pr),
-              row: row.key,
-              state: a.machines?.[0]?.state ?? null
-            }
-          ]
-        : [];
+  const orphans = new Map(
+    driftRows(view)
+      .filter((d) => d.rule === 'orphan-app')
+      .map((d) => [d.subject, d.fix])
+  );
+  return entriesOf(v)
+    .flatMap(({ row }) =>
+      row.previews.map((a): PreviewRow => {
+        const times = (a.machines ?? []).flatMap((m) => {
+          const t = Date.parse(m.createdAt ?? '');
+          return Number.isFinite(t) ? [t] : [];
+        });
+        return {
+          app: a.app,
+          pr: a.preview,
+          state: previewState(a),
+          at: times.length ? Math.min(...times) : null,
+          orphan: orphans.get(a.app) ?? null
+        };
+      })
+    )
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || b.pr - a.pr);
+};
+
+/** Why the preview apps may be missing: what the platform step could not read, one line each; null when it read them all */
+export const previewsUnread = (view: TenantsView): string | null => {
+  const v = ready(view);
+  if (!v) return null;
+  const reasons = entriesOf(v).flatMap(({ row }) =>
+    (['previews', 'fly', 'tenants'] as const).flatMap((source) => {
+      const reason = row.errors[source];
+      return reason ? [`${source}: ${reason}`] : [];
     })
   );
+  return reasons.length ? [...new Set(reasons)].join('; ') : null;
 };
 
 /** The tab strip's counts of the rows already worked out; null for a tab that has none */

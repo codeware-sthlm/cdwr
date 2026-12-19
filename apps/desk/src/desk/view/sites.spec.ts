@@ -30,6 +30,7 @@ import {
   deployRows,
   driftRows,
   previewRows,
+  previewsUnread,
   problemLink,
   problemRows,
   sitePane,
@@ -342,6 +343,36 @@ describe('problemRows and driftRows', () => {
   });
 });
 
+describe('previewsUnread', () => {
+  it('is null when every read went through', () => {
+    expect(previewsUnread(view(tenant('a'), shared()))).toBeNull();
+  });
+
+  it('names a failed preview read, a failed Fly read and unread tenants, once each', () => {
+    expect(
+      previewsUnread(
+        view(
+          tenant('a', { errors: { fly: 'fly down' } }),
+          tenant('b', { errors: { fly: 'fly down' } }),
+          shared({
+            errors: {
+              previews: 'cdwr-cms-pr-1: out of time',
+              tenants: 'psql failed',
+              fly: 'fly down'
+            }
+          })
+        )
+      )
+    ).toBe(
+      'fly: fly down; previews: cdwr-cms-pr-1: out of time; tenants: psql failed'
+    );
+  });
+
+  it('says nothing before the rows arrive', () => {
+    expect(previewsUnread({ kind: 'loading' })).toBeNull();
+  });
+});
+
 const ticket: SentryRow = {
   id: 'COD-9',
   title: 'CMS-4F TypeError: x is undefined',
@@ -620,21 +651,171 @@ describe('deployRows', () => {
 });
 
 describe('previewRows', () => {
-  it('is empty while the platform step reads no preview app', () => {
+  const preview = (
+    app: string,
+    pr: number,
+    over: Record<string, unknown> = {}
+  ) => flyApp(app, 'cms', { preview: pr, ...over });
+  const stamped = (min: number, state = 'started') => [
+    machine({
+      state,
+      createdAt: minutesAgo(min + 5),
+      updatedAt: minutesAgo(min)
+    })
+  ];
+
+  it('is empty while no preview app is read', () => {
     expect(previewRows(view(tenant('a'), shared()))).toEqual([]);
   });
 
-  it('lists an app named like a preview', () => {
+  it('lists the host and the tenant previews, newest first, with state and age', () => {
     const rows = previewRows(
       view(
+        tenant('moon', {
+          apps: [
+            flyApp('cdwr-cms-moon', 'cms'),
+            preview('cdwr-cms-pr-12-moon', 12, { machines: stamped(30) })
+          ]
+        }),
         shared({
-          apps: [flyApp('cdwr-cms', 'cms'), flyApp('cdwr-cms-pr-12', 'cms')]
+          apps: [
+            flyApp('cdwr-cms', 'cms'),
+            preview('cdwr-cms-pr-9', 9, {
+              machines: stamped(120, 'suspended')
+            }),
+            preview('cdwr-cms-pr-14', 14, {
+              machines: stamped(10, 'failed')
+            })
+          ]
         })
       )
     );
-    expect(rows).toEqual([
-      { app: 'cdwr-cms-pr-12', pr: 12, row: SHARED_KEY, state: 'started' }
+    expect(rows.map((r) => [r.app, r.pr, r.state, r.at])).toEqual([
+      [
+        'cdwr-cms-pr-14',
+        14,
+        { text: 'failed', tone: 'bad' },
+        Date.parse(minutesAgo(15))
+      ],
+      [
+        'cdwr-cms-pr-12-moon',
+        12,
+        { text: 'started', tone: 'ok' },
+        Date.parse(minutesAgo(35))
+      ],
+      [
+        'cdwr-cms-pr-9',
+        9,
+        { text: 'asleep', tone: 'muted' },
+        Date.parse(minutesAgo(125))
+      ]
     ]);
+  });
+
+  it('ages a preview by its oldest machine, not its latest change', () => {
+    const [row] = previewRows(
+      view(
+        shared({
+          apps: [
+            preview('cdwr-cms-pr-5', 5, {
+              machines: [
+                machine({
+                  id: 'a',
+                  createdAt: minutesAgo(300),
+                  updatedAt: minutesAgo(1)
+                }),
+                machine({
+                  id: 'b',
+                  createdAt: minutesAgo(40),
+                  updatedAt: minutesAgo(2)
+                })
+              ]
+            })
+          ]
+        })
+      )
+    );
+    expect(row?.at).toBe(Date.parse(minutesAgo(300)));
+  });
+
+  it('reads the state from the stored health and the machines together', () => {
+    const state = (over: Record<string, unknown>) =>
+      previewRows(
+        view(shared({ apps: [preview('cdwr-cms-pr-1', 1, over)] }))
+      )[0]?.state;
+    // A critical check on a started machine
+    expect(
+      state({
+        machines: stamped(5),
+        health: { ok: false, status: null, ms: null, reason: 'check failed' }
+      })
+    ).toEqual({ text: 'failed', tone: 'bad' });
+    // One started and one failed machine
+    expect(
+      state({
+        machines: [
+          machine({ id: 'a', state: 'started', createdAt: minutesAgo(9) }),
+          machine({ id: 'b', state: 'failed', createdAt: minutesAgo(9) })
+        ]
+      })
+    ).toEqual({ text: 'failed', tone: 'bad' });
+    // All stopped, and all suspended with Fly saying asleep
+    expect(state({ machines: stamped(5, 'stopped') })).toEqual({
+      text: 'asleep',
+      tone: 'muted'
+    });
+    expect(
+      state({
+        machines: stamped(5, 'suspended'),
+        health: { ok: true, status: 200, ms: 1, asleep: true }
+      })
+    ).toEqual({ text: 'asleep', tone: 'muted' });
+    // Unread machines say nothing
+    expect(state({ machines: null })).toBeNull();
+  });
+
+  it('carries the fix of the orphan finding for an app the sweep flagged', () => {
+    const rows = previewRows(
+      view(
+        shared({
+          apps: [preview('cdwr-cms-pr-12', 12), preview('cdwr-cms-pr-13', 13)],
+          drift: {
+            at: minutesAgo(60),
+            findings: [
+              {
+                key: 'orphan-app:cdwr-cms-pr-12',
+                rule: 'orphan-app',
+                subject: 'cdwr-cms-pr-12',
+                message: 'Preview app outlived its PR',
+                fix: 'fly apps destroy cdwr-cms-pr-12 --yes'
+              }
+            ],
+            unchecked: []
+          }
+        })
+      )
+    );
+    expect(rows.find((r) => r.pr === 12)?.orphan).toBe(
+      'fly apps destroy cdwr-cms-pr-12 --yes'
+    );
+    expect(rows.find((r) => r.pr === 13)?.orphan).toBeNull();
+  });
+
+  it('keeps a preview out of the production site rows', () => {
+    const down = preview('cdwr-cms-pr-12', 12, {
+      health: { ok: false, status: 502, ms: 9 },
+      machines: stamped(5, 'failed')
+    });
+    const rows = siteRows(
+      view(shared({ apps: [flyApp('cdwr-cms', 'cms'), down] })),
+      [],
+      [],
+      []
+    );
+    expect(rows.find((r) => r.key === SHARED_KEY)).toMatchObject({
+      state: 'up',
+      apps: ['cdwr-cms']
+    });
   });
 });
 

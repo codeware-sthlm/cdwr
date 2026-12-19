@@ -453,6 +453,7 @@ export const App = () => {
                 onSelect={selectSite}
                 onPress={press}
                 onTriage={requestTriage}
+                onCopy={copyText}
                 pane={
                   sitePaneView === null ? null : (
                     <SitePane
