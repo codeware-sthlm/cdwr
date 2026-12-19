@@ -6,7 +6,7 @@ Every machine, service and file that takes part in working a Linear ticket witho
 
 The drawing shows two shores and the cloud between them. Green arrows are work moving: tickets, answers, code. Grey arrows are signals: events, notices and reads. Claude runs every session, on both shores.
 
-The views below hold the detail behind each box. How the queue decides, labels and merges is in the [agent queue README](README.md). The NUC's container is in the [agent host README](../../../apps/agent-host/README.md), and the skill that works a ticket is the [work-queue skill](../../../.claude/skills/work-queue/SKILL.md).
+The views below hold the detail behind each box. How the queue decides, labels and merges is in the [agent queue overview](README.md), and what the scheduler does on each run is on [The tick](TICK.md). The NUC's container is in the [agent host README](../../../apps/agent-host/README.md), and the skill that works a ticket is the [work-queue skill](../../../.claude/skills/work-queue/SKILL.md).
 
 ## Who does what
 
