@@ -1,7 +1,8 @@
 export { buildTenantConfig } from './lib/build-tenant-config';
 export {
   type AuthenticatedPayloadOptions,
-  getAuthenticatedPayload
+  getAuthenticatedPayload,
+  sessionHeaders
 } from './lib/get-authenticated-payload';
 export {
   type PayloadRuntimeOptions,

@@ -28,6 +28,44 @@ const asRuntime = (
   }
 ): AuthenticatedPayload => Object.assign(Object.create(payload), identity);
 
+/**
+ * The headers a site render reads the visitor's session with.
+ *
+ * With a CSRF allowlist (`CSRF_URLS`, and the domains adoption adds at boot),
+ * Payload drops the session cookie from a request without `Origin` unless
+ * `Sec-Fetch-Site` is same-origin, same-site or none. A member who clicks a
+ * link from webmail or a search result arrives cross-site, so they would read
+ * the page as a stranger until they reload.
+ *
+ * A top-level navigation the user started (`Sec-Fetch-User: ?1`, which a
+ * script-opened window lacks) reads the session as same-origin. It changes
+ * nothing, and the other site cannot read the response. An iframe is
+ * excluded, so a framed page never renders as the member, and a request with
+ * an `Origin` (every POST) keeps Payload's own check. That safety rests on
+ * the cookie staying `SameSite=Lax`, which withholds it from a cross-site
+ * POST; `headers()` does not say the method.
+ *
+ * Use it only for a read whose result is rendered, never on a write path.
+ * The `asVisitor` callers include route handlers (docs search, images), so a
+ * cross-site navigation to one of those also answers as the member.
+ */
+export const sessionHeaders = (request: Headers): Headers => {
+  const crossSiteNavigation =
+    request.get('Sec-Fetch-Mode') === 'navigate' &&
+    request.get('Sec-Fetch-Dest') === 'document' &&
+    request.get('Sec-Fetch-Site') === 'cross-site' &&
+    request.get('Sec-Fetch-User') === '?1' &&
+    !request.has('Origin');
+
+  if (!crossSiteNavigation) {
+    return request;
+  }
+
+  const headers = new Headers(request);
+  headers.set('Sec-Fetch-Site', 'same-origin');
+  return headers;
+};
+
 export type AuthenticatedPayloadOptions = {
   /**
    * Authenticate as the signed-in visitor when they are a member of this
@@ -94,7 +132,9 @@ export async function getAuthenticatedPayload(
       const tenant = tenantResult.user as unknown as Tenant;
 
       if (asVisitor) {
-        const sessionUser = (await payload.auth({ headers: headersList })).user;
+        const sessionUser = (
+          await payload.auth({ headers: sessionHeaders(headersList) })
+        ).user;
 
         // Any member of *this* workspace takes over the identity, editors
         // included — a board member who also edits still reads the member
@@ -128,7 +168,9 @@ export async function getAuthenticatedPayload(
   }
 
   // Fallback to admin session (host mode or unauthenticated)
-  const authResult = await payload.auth({ headers: headersList });
+  const authResult = await payload.auth({
+    headers: asVisitor ? sessionHeaders(headersList) : headersList
+  });
   return asRuntime(payload, {
     authenticatedUser: authResult.user,
     tenant: null,

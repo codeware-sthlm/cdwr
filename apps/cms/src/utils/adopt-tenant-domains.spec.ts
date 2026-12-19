@@ -45,6 +45,14 @@ describe('payload reads request-time config', () => {
     );
   });
 
+  it('accepts a cookie without Origin when Sec-Fetch-Site is same-origin', () => {
+    // What `sessionHeaders` in app-cms/data-access relies on to keep a
+    // member's session on a cross-site link click
+    expect(source('auth/extractJWT.js')).toContain(
+      "secFetchSite === 'same-origin'"
+    );
+  });
+
   it('seeds csrf with the serverURL it was sanitized with', () => {
     // Adoption appends to that list rather than replacing it, which is what
     // keeps the Fly url accepting logins once a custom domain is adopted

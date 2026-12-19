@@ -1,3 +1,4 @@
+import { sessionHeaders } from '@codeware/app-cms/data-access';
 import { t } from '@codeware/shared/util/i18n';
 import { resolveReturnPath } from '@codeware/shared/util/site-gate';
 import type { Metadata } from 'next';
@@ -69,7 +70,7 @@ export default async function MemberLoginPage({ searchParams }: Props) {
   const next = loginPageStep(
     stepName,
     stepName === MEMBER_LOGIN_CODE_STEP
-      ? (await payload.auth({ headers: await headers() })).user
+      ? (await payload.auth({ headers: sessionHeaders(await headers()) })).user
       : null
   );
   if (next === 'continue') {
