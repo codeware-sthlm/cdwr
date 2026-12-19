@@ -18,18 +18,7 @@
   <br />
 </p>
 
-## Contents <!-- omit in toc -->
-
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Generate a Payload application](#generate-a-payload-application)
-- [Inferred targets](#inferred-targets)
-- [Next.js Version](#nextjs-version)
-- [Changing the database](#changing-the-database)
-- [Local development](#local-development)
-- [Upgrading to 5.0](#upgrading-to-50)
-- [You don't have an Nx workspace?](#you-dont-have-an-nx-workspace)
-- [Versions Compatibility](#versions-compatibility)
+Generate a Payload application on Next.js in your Nx workspace, with Docker files and inferred targets for the Payload CLI.
 
 ## Prerequisites
 
@@ -49,15 +38,17 @@
 nx add @cdwr/nx-payload
 ```
 
-This installs the plugin and registers it in `nx.json`, unless inference is turned off (see [Opt out from automatic inference](#opt-out-from-automatic-inference)). No Nx workspace yet? See [below](#you-dont-have-an-nx-workspace).
+This installs the plugin and registers it in `nx.json`, unless inference is turned off (see [Opt out from automatic inference](#opt-out-from-automatic-inference)). No Nx workspace yet? See [You don't have an Nx workspace?](#you-dont-have-an-nx-workspace).
 
 ## Generate a Payload application
+
+Create a Payload application on Next.js, with a Dockerfile and a `docker-compose.yml`.
 
 ```sh
 nx g @cdwr/nx-payload:app [name]
 ```
 
-The generator is `application`, alias `app`. It creates a Payload application on Next.js, with a Dockerfile and a `docker-compose.yml`. `init` and `preset` also exist, but are internal.
+The generator is `application`, alias `app`. `init` and `preset` also exist, but are internal.
 
 | Option           | Type    | Required | Default   | Description                                                  |
 | ---------------- | ------- | :------: | --------- | ------------------------------------------------------------ |
@@ -69,6 +60,20 @@ The generator is `application`, alias `app`. It creates a Payload application on
 | `unitTestRunner` | string  |          | `jest`    | Test runner for unit tests: `jest` or `none`.                |
 | `tags`           | string  |          |           | Comma separated tags for the project (alias `-t`).           |
 | `skipFormat`     | boolean |          | `false`   | Skip formatting the application files.                       |
+
+### Examples
+
+Generate `myapp` in the `apps` directory:
+
+```sh
+nx g @cdwr/nx-payload:app myapp --directory=apps/myapp
+```
+
+Apply tags:
+
+```sh
+nx g @cdwr/nx-payload:app myapp --directory=apps/myapp --tags=scope:apps,type:app
+```
 
 ## Inferred targets
 
@@ -88,7 +93,7 @@ Show all targets of an application:
 nx show project [app-name]
 ```
 
-### Configuration <!-- omit in toc -->
+### Configuration
 
 The plugin is registered in `nx.json`. Every option is a target name and can be changed. These are the defaults.
 
@@ -107,25 +112,25 @@ The plugin is registered in `nx.json`. Every option is a target name and can be 
 }
 ```
 
-#### Opt out from automatic inference <!-- omit in toc -->
+### Opt out from automatic inference
 
 To write explicit targets to `project.json` instead, use one of these:
 
 - Set `useInferencePlugins` in `nx.json` to `false`
 - Set the environment variable `NX_ADD_PLUGINS` to `false`
 
-## Next.js Version
+## Next.js version
 
 > [!IMPORTANT]
 > This plugin installs **Next.js v16** when generating a new Payload application, unless your workspace already has a Next.js version installed.
 
-**Next.js v16 is not required — Next.js v15 still works.** The plugin installs Payload v3.90, whose `@payloadcms/next` package supports both Next.js v16 (`>=16.3.3`) and the patched Next.js v15 lines (`15.2.9+`, `15.3.9+` or `15.4.11+`; not `15.5`). v16 is simply the new default for fresh installs.
+Next.js v16 is not required: Next.js v15 still works. The plugin installs Payload v3.90, whose `@payloadcms/next` package supports both Next.js v16 (`>=16.3.3`) and the patched Next.js v15 lines (`15.2.9+`, `15.3.9+` or `15.4.11+`; not `15.5`). v16 is simply the new default for fresh installs.
 
-### Can I stay on Next.js v15? <!-- omit in toc -->
+### Stay on Next.js v15
 
-Yes. If your workspace already has Next.js v15 installed, the generator **will not upgrade or downgrade** it — it only adds Next.js when none is present. It has to be on a line the installed Payload release supports: `15.2.9+`, `15.3.9+` or `15.4.11+`. Next.js `15.5` is not supported.
+If your workspace already has Next.js v15 installed, the generator **will not upgrade or downgrade** it. It only adds Next.js when none is present. The installed version has to be on a line the installed Payload release supports: `15.2.9+`, `15.3.9+` or `15.4.11+`. Next.js `15.5` is not supported.
 
-### Notes <!-- omit in toc -->
+### Notes
 
 - Payload **v3.90** (installed by this plugin) is required for Next.js v16 support
 - Next.js v16 builds with **Turbopack** by default; the generated `next.config.mjs` is compatible with it
@@ -138,15 +143,13 @@ Yes. If your workspace already has Next.js v15 installed, the generator **will n
 Payload has official support for database adapters [MongoDB](https://www.mongodb.com/), [Postgres](https://www.postgresql.org/about/) and [SQLite](https://www.sqlite.org).
 
 > [!TIP]
->
 > [Supabase](https://supabase.com/docs) is set up using the Postgres adapter
 
-Changing the adapter for a generated application must be done manually in `payload.config.ts`.
+Changing the adapter for a generated application must be done manually in `payload.config.ts`. The plugin doesn't infer opinionated complexity into the Payload configuration: a new application is a working template that you customize and evolve to your needs.
 
-> [!IMPORTANT]
-> We don't want to infer opinionated complexity into the Payload configuration. A new application is just a working template that you will customize and evolve to your needs.
+Changing the database is straightforward, and only a few parts need to be replaced.
 
-Fortunately, changing the database is straightforward, and only a few parts need to be replaced.
+MongoDB:
 
 ```ts
 // MongoDB @ payload.config.ts
@@ -159,6 +162,8 @@ export default buildConfig({
   })
 });
 ```
+
+Postgres or Supabase:
 
 ```ts
 // Postgres/Supabase @ payload.config.ts
@@ -181,170 +186,124 @@ export default buildConfig({
 
 The application comes with a `docker-compose.yml` that runs Payload, MongoDB (`mongo:8`) and Postgres (`postgres:18`). It is your file: change the images, ports and volumes as you like. Run the commands from the workspace root.
 
-### Start Payload and database in Docker <!-- omit in toc -->
+### Start Payload and the database in Docker
 
-This is the quickest way to get Payload up and running in no time.
+This is the quickest way to get Payload up and running in no time. MongoDB and Postgres each start in their own container, together with the Payload application. A newly generated application waits only for the database it uses.
 
-Using docker compose, MongoDB and Postgres each start in their own container, together with the Payload application. A newly generated application waits only for the database it uses.
+1. Start the containers:
 
-```sh
-docker compose -f [app-directory]/docker-compose.yml up -d
-```
+   ```sh
+   docker compose -f [app-directory]/docker-compose.yml up -d
+   ```
 
-Open your browser and navigate to <http://localhost:3000> to setup your first user.
+2. Open <http://localhost:3000> in your browser and set up your first user.
 
-#### Stop <!-- omit in toc -->
+### Stop the containers
 
-Shutdown database and Payload containers.
+Shut down the database and Payload containers:
 
 ```sh
 docker compose -f [app-directory]/docker-compose.yml down
 ```
 
-Database volumes are persistent, hence all data is available on next launch.
+Database volumes are persistent, so all data is available on the next launch.
 
-### Start a local database instance of choice <!-- omit in toc -->
+### Start a local database
 
 You can also start the preferred database alone, to be properly initialized before Payload is served.
 
-#### MongoDB <!-- omit in toc -->
+#### MongoDB
 
 ```sh
 docker compose -f [app-directory]/docker-compose.yml up -d mongodb
 ```
 
-#### Postgres <!-- omit in toc -->
+#### Postgres
 
 ```sh
 docker compose -f [app-directory]/docker-compose.yml up -d postgres
 ```
 
-#### Supabase <!-- omit in toc -->
+#### Supabase
 
-Supabase has its own powerful toolset running [local dev with CLI](https://supabase.com/docs/guides/cli)
+Supabase has its own powerful toolset running [local dev with CLI](https://supabase.com/docs/guides/cli).
 
-```sh
-npx supabase init
-```
+1. Initialize Supabase:
 
-```sh
-npx supabase start
-```
+   ```sh
+   npx supabase init
+   ```
 
-Edit `DATABASE_URI` in `.env.local` when needed.
+2. Start it:
 
-### Serve Payload application in development mode <!-- omit in toc -->
+   ```sh
+   npx supabase start
+   ```
 
-Payload application is served in watch mode.
+3. Edit `DATABASE_URI` in `.env.local` when needed.
+
+### Serve Payload in development mode
+
+Payload is served in watch mode.
 
 > [!NOTE]
-> The configured database must have been started, see [local database](#start-a-local-database-instance-of-choice)
+> The configured database must have been started, see [Start a local database](#start-a-local-database).
 
-```sh
-nx dev [app-name]
-```
+1. Start the application:
 
-Open your browser and navigate to <http://localhost:3000>.
+   ```sh
+   nx dev [app-name]
+   ```
 
-### Run Payload commands <!-- omit in toc -->
+2. Open <http://localhost:3000> in your browser.
 
-All commands available from Payload can be used for the application via targets `payload` and `payload-graphql`.
+### Run Payload commands
+
+All commands available from Payload can be used for the application via the targets `payload` and `payload-graphql`.
 
 ```sh
 nx payload [app-name] [payload-command]
 ```
 
-This is specially useful for managing [migrations](https://payloadcms.com/docs/database/migrations#commands), for example to check database migration status.
+This is especially useful for managing [migrations](https://payloadcms.com/docs/database/migrations#commands), for example to check the database migration status:
 
 ```sh
 nx payload [app-name] migrate:status
 ```
 
-### Generate TypeScript types and GraphQL schema <!-- omit in toc -->
+### Generate TypeScript types and GraphQL schema
 
 To provide a better developer experience for client development, the plugin can generate TypeScript types and GraphQL schema files from the Payload configuration.
-
-> [!IMPORTANT]
-> GraphQL schema will not be generated if `graphQL.disable` is set to `true` in `payload.config.ts`
 
 ```sh
 nx gen [app-name]
 ```
 
-The generated files are written to the `generated` folder.
-The types can be distributed to the client developer manually or saved to a shared library in the monorepo.
-
-> [!NOTE]
-> The `gen` target is actually an alias for the following commands.
->
-> ```sh
-> nx payload [app-name] generate:types
-> nx payload-graphql [app-name] generate:schema
-> ```
->
-> The generated app includes a `package.json` with `"type": "module"` to ensure the Payload config loads as ESM when running CLI targets on Node ≥ 20.11. If your workspace root `package.json` already has `"type": "module"`, this file is redundant but harmless.
-
-### Troubleshooting <!-- omit in toc -->
-
-#### I can't get Payload to start properly with Postgres in prod mode <!-- omit in toc -->
-
-Using Postgres in development mode enables automatic database synchronization with the Payload collections. But when starting in production mode it's turned off and the database is expected to have been setup with the collections. So when Postgres is started without a database, Payload will encounter errors.
-
-The solution is to have a migration ready for Payload to load during startup. A Postgres app from the generator ships its initial migration in `src/migrations`, matching the generated collections, so it starts in Docker as generated. Once you change the collections, create a new migration.
-
-##### Create a migration <!-- omit in toc -->
-
-After changing the collections, create a migration. Payload compares them with the previous migration's snapshot, so no database is needed.
-
-```sh
-nx payload [app-name] migrate:create
-```
-
-Now Payload will run migrations automatically when starting in production mode.
-
-> [!WARNING]
-> `nx dev` pushes the schema to its database without migrations. Don't start a production build on a database that `nx dev` has set up: the migrations would create the same tables again.
+The generated files are written to the `generated` folder. The types can be distributed to the client developer manually or saved to a shared library in the monorepo.
 
 > [!IMPORTANT]
-> The property `db.prodMigrations` in `payload.config.ts` must be set for this to work.
+> The GraphQL schema is not generated if `graphQL.disable` is set to `true` in `payload.config.ts`.
 
-#### pnpm stops with `ERR_PNPM_IGNORED_BUILDS` <!-- omit in toc -->
-
-pnpm 10 and later only run the build scripts of dependencies you have approved, and fail the install otherwise. Payload and Next.js depend on packages that have them, such as `esbuild` and `sharp`.
-
-When it happens while creating a workspace with the preset, the workspace is created but the preset never runs, so there is no application. Approve the builds in the new workspace and generate the application yourself:
+The `gen` target is an alias for these commands:
 
 ```sh
-pnpm approve-builds
-pnpm install
-nx g @cdwr/nx-payload:app [app-name]
+nx payload [app-name] generate:types
+nx payload-graphql [app-name] generate:schema
 ```
 
-When it happens while adding the plugin, approve the builds and run `nx add @cdwr/nx-payload` again.
+> [!NOTE]
+> The generated app includes a `package.json` with `"type": "module"` to ensure the Payload config loads as ESM when running CLI targets on Node ≥ 20.11. If your workspace root `package.json` already has `"type": "module"`, this file is redundant but harmless.
 
-#### pnpm installs an older version than the latest release <!-- omit in toc -->
+## Troubleshooting
 
-pnpm 11 does not install a version published less than a day ago (`minimumReleaseAge`) and quietly picks the newest one old enough. A new release of the plugin is therefore available a day after it is published. To take it sooner, add it to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+Fixes for Postgres in production mode, `ERR_PNPM_IGNORED_BUILDS` and a pnpm that installs an older release are in [Troubleshooting](https://github.com/codeware-sthlm/cdwr/blob/main/packages/nx-payload/docs/troubleshooting.md).
 
 ## Upgrading to 5.0
 
-Version 5 no longer infers the `dx:mongodb`, `dx:postgres`, `dx:start` and `dx:stop` targets. Docker is yours to run, with the generated `docker-compose.yml` (see [Local development](#local-development)).
-
-Upgrade with `nx migrate`, and nothing stops working:
-
-```sh
-nx migrate @cdwr/nx-payload@5
-nx migrate --run-migrations
-```
-
-The migration:
-
-- writes the four `dx:` targets into each Payload application's `project.json`, with the same commands as before. They are now yours to change, or delete when you don't use them
-- moves a generated `docker-compose.yml` to `postgres:18`, whose data mount is `/var/lib/postgresql`. A file you have changed is left alone
-- removes the `dx*TargetName` options from the plugin in `nx.json`
+Run `nx migrate @cdwr/nx-payload@5` and `nx migrate --run-migrations`; the steps and what the migration changes are in [Upgrading to 5.0](https://github.com/codeware-sthlm/cdwr/blob/main/packages/nx-payload/docs/upgrading.md).
 
 > [!IMPORTANT]
-> Upgrading without `nx migrate` drops the `dx:` targets. Postgres 18 refuses the old `/var/lib/postgresql/data` mount, so an existing `pgdata` volume from an older Postgres needs a dump and restore, or a pinned older image in `docker-compose.yml`.
+> Upgrading without `nx migrate` drops the `dx:` targets. Postgres 18 refuses the old `/var/lib/postgresql/data` mount, so an existing `pgdata` volume needs a dump and restore.
 
 ## You don't have an Nx workspace?
 
@@ -368,7 +327,7 @@ readme-compatibility.spec.ts checks the top row against package.json and the not
 
 The Nx column is the supported range. The plugin is tested on Nx 23 only. Nx 22 and 24 are in range, but not tested.
 
-The plugin installs Payload 3.90.2 and, when the workspace has no Next.js, Next.js `^16.3.6`. The table lists the peer ranges, not every working combination: Next.js 16 needs Payload 3.90 or later, and Next.js 15.5 is not supported. See [Next.js Version](#nextjs-version).
+The plugin installs Payload 3.90.2 and, when the workspace has no Next.js, Next.js `^16.3.6`. The table lists the peer ranges, not every working combination: Next.js 16 needs Payload 3.90 or later, and Next.js 15.5 is not supported. See [Next.js version](#nextjs-version).
 
 | Plugin    | Nx                                               | Payload          | React     | Next.js            |
 | --------- | ------------------------------------------------ | ---------------- | --------- | ------------------ |

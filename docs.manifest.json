@@ -63,7 +63,14 @@
           "file": "packages/nx-payload/README.md",
           "title": "@cdwr/nx-payload"
         },
-        { "file": "packages/nx-payload/docs/application-examples.md" },
+        {
+          "file": "packages/nx-payload/docs/troubleshooting.md",
+          "path": "nx-payload-troubleshooting"
+        },
+        {
+          "file": "packages/nx-payload/docs/upgrading.md",
+          "path": "nx-payload-upgrading"
+        },
         {
           "file": "packages/create-nx-payload/README.md",
           "title": "create-nx-payload"
