@@ -1335,9 +1335,7 @@ the second first and takes an empty one as set) and the identity as `INFISICAL_*
 `INFISICAL_SERVICE_TOKEN` emptied so `tools/cdwr/.env` fills in no other credential. Without all four
 the command is refused (`no write credentials on <host>`).
 
-The daily suggest session is set by `AGENT_QUEUE_SUGGEST_BUDGET_USD` (5), `AGENT_QUEUE_SUGGEST_HOUR` (6) and `AGENT_QUEUE_SUGGEST_DAYS` (1; 0 switches it off), read by `cdwr agent install --scheduler` into the job: `AGENT_QUEUE_SUGGEST_DAYS=7 cdwr agent install --scheduler` makes it weekly, `0` turns it off; review whether it earns its keep on 2026-11-16.
-
-The weekly devlog session is set by `AGENT_QUEUE_DEVLOG_BUDGET_USD` (5) and `AGENT_QUEUE_DEVLOG_DAYS` (7; 0 switches it off), read the same way; it starts after `AGENT_QUEUE_SUGGEST_HOUR` on an idle run where the suggestion does not run. `cdwr devlog` needs `CMS_URL` and `CMS_AGENT_API_KEY` in `tools/cdwr/.env`; in the container they come from the agent-host vault through `secrets.sh`, and without them the run ends `failed:` and sends a notice.
+The daily suggest and weekly devlog sessions, and the variables that set them, are in [Idle runs](agent-queue/TICK.md#idle-runs).
 
 A launched implementing session acts on GitHub as the `codeware-agent` GitHub App, never as you:
 you sit in the `release` team that bypasses main's rulesets, and an app in no bypass list gets
@@ -1449,112 +1447,8 @@ The entrypoint also supervises the Linear proxy (`supervise_proxy`, restarted li
 the claude runs reach Linear without holding the token. On a Mac nothing changes: the
 `headersHelper` stays.
 
-In the container the loop wakes on events rather than on the clock. `cdwr agent listen`, started and
-restarted by the entrypoint (back-off from 5 s to 5 min), subscribes to `issue_events` and
-`github_events` over Supabase Realtime with the publishable key `AGENT_SUPABASE_ANON_KEY` (with
-`AGENT_SUPABASE_URL`, both in `/agent-queue`) and sends the loop `SIGUSR1`: 15 s after the first
-event, at most once a minute, and once on every (re)subscribe. It only wakes the loop; `run.sh`
-still decides, so pause, the lock, the live-session check and the spend caps apply as before. A
-wake during a run starts the next run right after it, never beside it. `cdwr agent run` in the
-container (`--host` from the Mac) sends the same wake, to the pid the entrypoint keeps in `loop.pid`
-in the queue home. The loop sleeps in steps of
-`RUN_INTERVAL_SECONDS` (600): while `listener.json` in the queue home says live with a beat under 2
-minutes it keeps sleeping, up to `RUN_FALLBACK_SECONDS` (3600), and checks in with the Sentry monitor
-at each step so its 10-minute schedule holds; a step that finds the listener down runs at once, so
-without it, or without the two env vars, it polls every 10 minutes as before. A woken run reads
-Linear's history for the activity rows at most every 10 minutes; a read it skips is owed, and the
-next step runs for it. The agent's own Linear writes wake the loop too, and so does every check or
-status change on a PR (`github_events` is upserted per PR): during a CI run that is a run a minute,
-cheap since it starts no session, and it ends idle when nothing changed. The listener runs from the checkout, not the image, so a merged
-change to it takes effect when it restarts (a `cdwr agent deploy`), not at the next run. `status` and
-the desk show `live (events), fallback every 60 min` or that it is polling, and why.
-
-An attended session's `wait.sh` (the watcher the work-queue skill starts between tickets) wakes
-the same way: it starts `cdwr agent listen --notify-pid <its pid> --state-file <temp file>` from its
-own checkout, so the Mac's `tools/cdwr/.env` needs the same two variables, and re-picks on
-`SIGUSR1`. While that listener is live it re-picks every 10 minutes (`--fallback`) as well; without
-it, or once it exited, every minute (`--interval`) as before. The state file is a temp file of the
-wait's own, never the queue home's `listener.json`, which is the scheduler's. The listener is not
-restarted mid-wait; each `wait.sh` starts a fresh one and kills it on exit.
-
-Before it plans, the scheduler watches the PRs of every ticket an agent label still claims
-(`agent:working`, `agent:needs-input`, `agent:review`; open, or done within 14 days) without
-starting Claude. It sends one notice per change: a PR that left the merge queue, has failing
-checks or conflicts with main (`action`, `agent:review` only, since a working ticket has a session on it), a merge with
-hand-offs still unticked (`action`), and a plain merge or a close (`info`, which follows the
-level). The hand-offs come from the agent's `**Agent: PR ready**` comment, or from the Status
-table's `Hand-off` rows when none was posted. A hand-off you won't do is dropped, not ticked:
-use Drop on the open item on the desk, or reply to the PR-ready comment with `drop: <number or text>`
-on the first line and the reason after it (the scheduler strikes it through, `- [ ] ~~item~~ dropped:
-<reason>`; see "Dropping an item" in `tools/cdwr/agent-queue/README.md`), or set its Status row to
-`Dropped`. A dropped item no longer waits, in the merge notice, on the Desk or in
-"Queue waiting on you". Outside review only the PR attached in Linear
-counts. A ticket whose PR merged outside review, as when you merge from a gate, gets the watch's
-one Linear write: `agent:review` replaces its agent label and its **Next:** line says when it
-merged and what is handed off. `~/.cdwr/agent-queue/watch.json` remembers what was last sent and
-whether the relabel went through, so a failed write is tried again on the next run.
-
-On a Mac without the scheduler nothing refreshes the local `watch.json`, so `run.sh --check` (and so
-`status`) and the attended session's `wait.sh` read the freshest other host's `watch` from
-`queue_state` instead: one GET per check or pick, with the service key from `tools/cdwr/.env`, found as
-the status line finds it (`AGENT_QUEUE_ENV_FILE`, the checkout's, else the main checkout's). `status`
-shows a `watch` row with the host and the age of that row, and a warn when it is older than 2 h or when
-the remote row is unreadable and the local file is used instead.
-
-After the watch, the scheduler closes a parent whose agent split finished, its other Linear write,
-so no session has to come by for it. A parent closes when it is open in this team and repo, carries
-no agent label of its own (a split clears it), and its sub-issues (read from those closed in the
-last 14 days) are all Done, Canceled or Duplicate, at least one Done and at least one carrying an agent label.
-It is set to the team's Done state and gets an `**Agent: closed**` comment naming the sub-issues,
-with an `info` notice. A split whose sub-issues were all canceled or duplicates stays for you. A failed close is a
-warn and is tried again on the next run; the comment follows only a close Linear took.
-`~/.cdwr/agent-queue/closed-parents` lists every parent closed this way, so one you reopen stays
-open. Linear's own
-parent auto-close stays off, since it would also close epics no agent split started.
-
-Right after, the scheduler clears the agent labels a closed ticket keeps for no reason, the audit's
-`label-on-closed` gap: `agent:ready`, `agent:planned`, `agent:working` or `agent:needs-input` on a
-closed ticket, and `agent:review` on a Done one whose PR-ready comment has no hand-offs left and
-whose deploy doesn't hold. Each clear gets an `**Agent: label cleared**` comment and no notice;
-that comment keeps a cleared blocker agent work for the split part it blocks. `agent:review` stays on
-a Canceled or Duplicate ticket, or on a ticket merged within 7 days that this host's watch doesn't
-hold: those stay on the desk's Cleanup row for you.
-
-The Renovate watch comes next, and writes nothing to Linear. It reads Renovate's open PRs
-(`gh pr list --author app/renovate`) and the `renovate`-labelled tickets with their attachments, and
-`watch.jq` `renovate_step` gives each PR a state: `tended` when a ticket carries the PR as an
-attachment (it is never offered again), `failing` when a check failed, `conflicting` when it
-conflicts with main and carries a commit not by Renovate (Renovate rebases its own unmodified
-branches), `fine` otherwise. `~/.cdwr/agent-queue/renovate.json` keeps one entry per open PR, and a
-PR that turns failing or conflicting sends one `info` notice. An untended broken PR is queue work,
-`PR 754` in the queue view after merged comments and before ready tickets, held by the limit like a
-new ticket. A failing one launches an implementing session, which diagnoses it and files a
-`renovate` ticket; a conflict waits for an attended one. `status` shows a `renovate` row and the desk
-a "Renovate PRs" group. A mechanical fix goes on a `cod-<n>-…` branch cut from Renovate's, with its
-own PR, never on Renovate's branch: Renovate automerges an edited non-major PR once it is green.
-
-`gh` runs as you here, so the script only lists and queries; a spec fails on anything else, and on
-a Linear mutation beyond its three named ones (`RELABEL`, `CLOSE_PARENT`, `CLOSE_COMMENT`), each
-used in one function. The watch's decisions live in `agent-queue/watch.jq`, installed beside `run.sh`, rather
-than in a `*.logic.ts`: what runs unattended stays behind `install`, and jq is already a
-dependency of the script. Its spec runs it through `jq`.
-
-The review's daily notice of what the queue did on its own ends with the desk's address when
-`AGENT_DESK_URL` is set, the desk's `https://cdwr-nuc.<tailnet>.ts.net` url (the agent container
-reads it from `/agent-queue` in Infisical, a Mac from the environment or `tools/cdwr/.env`; unset,
-the notice says `See the desk.`).
-
-A run reports to a Sentry cron monitor, `agent-queue`, when `SENTRY_DSN` is set (the agent
-container reads it from `/agent-queue` in Infisical; unset, as on the Mac, nothing is sent).
-`agent-queue/checkin.sh`, sourced by `run.sh`, posts to Sentry's HTTP check-in endpoint with curl:
-`in_progress` once the run holds its lock, `ok` or `error` by exit status when it ends. Every
-check-in carries the monitor's config, so whichever reaches Sentry first creates the monitor and
-the rest keep it in step (upsert): every 10 minutes, a
-15-minute margin, which makes a missed check-in alert after 25 minutes, and a 60-minute max
-runtime. A paused queue still sends an `ok` on each tick, since a pause is deliberate; a tick that
-finds a run in progress, a `--check`, and a run that skips for a missing Linear key or no network
-send nothing, so a key that stays missing alerts as missed check-ins. A failed check-in is logged once to
-`scheduler.log` and never fails the run.
+How the loop wakes on events, the PR watch, the parent close, the label clear, the Renovate watch
+and the Sentry cron monitor are on [The tick](agent-queue/TICK.md).
 
 `cdwr agent logs --host <name>` reads the log of the agent container instead of a local file: it
 runs `ssh <name> docker exec cdwr-agent` to list `/home/agent/.cdwr/agent-queue/logs`, picks the
