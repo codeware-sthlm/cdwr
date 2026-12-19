@@ -111,8 +111,7 @@ export default defineCommand<
           'Base URL of a running Storybook, instead of the static build',
         flagOnly: true
       }),
-      () => false,
-      'is a flag only'
+      () => true
     ),
     out: input.string({
       prompt: 'Where to write the images?',
