@@ -270,23 +270,23 @@ describe('entitledFonts', () => {
   });
 
   it('allows a family the grant names', () => {
-    expect(entitledFonts(all, 'nasalization')).toEqual(all);
+    expect(entitledFonts(all, ['nasalization'])).toEqual(all);
   });
 
   // The whole point of naming ids: a grant is for one font, not for the
-  // deployment's whole future
+  // workspace's whole future
   it('does not extend a grant to another licensed family', () => {
     const other = { ...restricted, id: 'other-licensed' };
 
-    expect(entitledFonts([other as never], 'nasalization')).toEqual([]);
+    expect(entitledFonts([other as never], ['nasalization'])).toEqual([]);
   });
 
-  it('reads several ids, and tolerates spacing', () => {
-    expect(entitledFonts(all, ' other-licensed , nasalization ')).toEqual(all);
+  it('reads several ids', () => {
+    expect(entitledFonts(all, ['other-licensed', 'nasalization'])).toEqual(all);
   });
 
-  // Malformed config must narrow, never widen
-  it.each(['', ',,', '   ', 'nasalizationish'])(
+  // An unset or stale grant must narrow, never widen
+  it.each([[null], [[]], [['nasalizationish']]])(
     'grants nothing for %p',
     (granted) => {
       expect(entitledFonts(all, granted)).toEqual([open]);

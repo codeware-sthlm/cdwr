@@ -11,7 +11,7 @@ type CustomTheme = { tokensLight: Tokens; tokensDark: Tokens };
 
 /**
  * The `@font-face` rules for the licensed typefaces the site's themes name,
- * written only for a deployment entitled to them.
+ * written only for a workspace entitled to them.
  *
  * Driven off the tokens because those are what renders, and only for a family
  * the platform serves itself: Inter comes from the bundle.
@@ -19,7 +19,7 @@ type CustomTheme = { tokensLight: Tokens; tokensDark: Tokens };
 export function siteFontFaceCss(
   themes: ReadonlyArray<string>,
   customThemes: ReadonlyArray<CustomTheme>,
-  restrictedFonts: string | undefined,
+  restrictedFonts: ReadonlyArray<string> | null | undefined,
   assetsBase: string | undefined
 ): string {
   return entitledFonts(

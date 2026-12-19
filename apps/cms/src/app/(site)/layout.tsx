@@ -138,12 +138,12 @@ export default async function RootLayout({
   const customCss = customThemeCss(customThemes);
 
   // A licensed face may only be embedded on a site Codeware owns or controls,
-  // so the entitlement belongs to the deployment rather than to whoever chose
-  // the font — and which deployment is settled by where the secret lives.
+  // so the entitlement belongs to the workspace being served rather than to
+  // whoever chose the font. No tenant config means no grant.
   const fontFaces = siteFontFaceCss(
     themes,
     customThemes,
-    env.RESTRICTED_FONTS,
+    runtime.tenantConfig?.tenant.restrictedFonts,
     env.FONT_ASSETS_BASE_URL
   );
   const customLabels = new Map(

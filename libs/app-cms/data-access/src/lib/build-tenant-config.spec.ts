@@ -43,6 +43,17 @@ describe('buildTenantConfig', () => {
     expect(config.themes).toEqual(['spotlight', 'codeware', 'ocean']);
   });
 
+  // The site reads its licensed fonts from here, cms and headless alike
+  it("keeps the workspace's licensed fonts on the tenant", () => {
+    const config = buildTenantConfig({
+      settings: settings(),
+      customThemes: [],
+      tenant: { ...tenant, restrictedFonts: ['nasalization'] }
+    });
+
+    expect(config.tenant.restrictedFonts).toEqual(['nasalization']);
+  });
+
   // Site settings cannot store an authored name in `defaultTheme`'s enum, so a
   // custom-only site is the case that proves the resolution spans both lists
   it('lets a site offer only authored themes', () => {
