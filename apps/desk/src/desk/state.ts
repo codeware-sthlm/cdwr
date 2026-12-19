@@ -61,35 +61,51 @@ export type Detail = PlanProgress & {
 /** The Notices tab's filter: every notice, or one level */
 export type NoticeFilter = 'all' | NoticeLevel;
 
-/**
- * The Ticket tree's filters, each a toggle over the open roots: `closed` adds the roots finished in
- * full with no gap, `gaps` keeps the roots with a gap, `unqueued` those the queue would never pick
- */
-export type TreeFilter = { closed: boolean; gaps: boolean; unqueued: boolean };
+export const TREE_SHOWS = ['open', 'gaps', 'unqueued'] as const;
 
-export const NO_TREE_FILTER: TreeFilter = {
-  closed: false,
-  gaps: false,
-  unqueued: false
-};
+/** Which roots the Ticket tree lists: the open ones, those with a gap, or those the queue would never pick */
+export type TreeShow = (typeof TREE_SHOWS)[number];
 
-/** A stored filter in the current shape, or in the old `{ scope, gaps }` one; null for anything else */
+/** The Ticket tree's filters: one set of roots to show, and whether finished roots and branches come back */
+export type TreeFilter = { show: TreeShow; finished: boolean };
+
+export const NO_TREE_FILTER: TreeFilter = { show: 'open', finished: false };
+
+const isTreeShow = (value: unknown): value is TreeShow =>
+  TREE_SHOWS.some((s) => s === value);
+
+/** A stored filter in the current shape or one of the two older ones; null for anything else */
 export const treeFilterOf = (value: unknown): TreeFilter | null => {
   if (typeof value !== 'object' || value === null) return null;
-  if (!('gaps' in value) || typeof value.gaps !== 'boolean') return null;
-  if ('scope' in value && (value.scope === 'open' || value.scope === 'all'))
-    return {
-      ...NO_TREE_FILTER,
-      closed: value.scope === 'all',
-      gaps: value.gaps
-    };
+  if (
+    'show' in value &&
+    isTreeShow(value.show) &&
+    'finished' in value &&
+    typeof value.finished === 'boolean'
+  )
+    return { show: value.show, finished: value.finished };
   if (
     'closed' in value &&
     typeof value.closed === 'boolean' &&
+    'gaps' in value &&
+    typeof value.gaps === 'boolean' &&
     'unqueued' in value &&
     typeof value.unqueued === 'boolean'
   )
-    return { closed: value.closed, gaps: value.gaps, unqueued: value.unqueued };
+    return {
+      show: value.gaps ? 'gaps' : value.unqueued ? 'unqueued' : 'open',
+      finished: value.closed
+    };
+  if (
+    'scope' in value &&
+    (value.scope === 'open' || value.scope === 'all') &&
+    'gaps' in value &&
+    typeof value.gaps === 'boolean'
+  )
+    return {
+      show: value.gaps ? 'gaps' : 'open',
+      finished: value.scope === 'all'
+    };
   return null;
 };
 
@@ -497,6 +513,10 @@ export type DeskUi = {
   tree: TreeFilter;
   /** The roots the viewer opened (true) or closed (false) by hand, over the default of their state */
   treeOpen: Record<string, boolean>;
+  /** The Review panel on the Tree tab is open; never kept */
+  reviewOpen: boolean;
+  /** The parents whose finished sub-issues the viewer showed, for that branch only; never kept */
+  treeFinished: Record<string, boolean>;
   /** The Activity page's ticket filter, `all` or a ticket id */
   actFilter: string;
   /** The Notices tab's filter */
@@ -666,6 +686,8 @@ export const createState = (): DeskState => ({
   ui: {
     tree: NO_TREE_FILTER,
     treeOpen: {},
+    reviewOpen: false,
+    treeFinished: {},
     actFilter: 'all',
     noticeFilter: 'all',
     view: 'overview',

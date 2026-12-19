@@ -1,5 +1,5 @@
 import { isClosed } from '../../linear';
-import type { TreeFilter } from '../state';
+import type { TreeFilter, TreeShow } from '../state';
 import type { QueueTreeNode } from '../types';
 
 import type { StatusTone } from './queue';
@@ -30,13 +30,25 @@ export const hasGap = (root: QueueTreeNode): boolean =>
 export const hasPosition = (root: QueueTreeNode): boolean =>
   nodes(root).some(queued);
 
-/** Finished in full and nothing to check: the roots Closed adds */
-export const closedRoot = (root: QueueTreeNode): boolean =>
-  finishedInFull(root) && !hasGap(root);
+/** A blocker on the root or a descendant */
+export const hasBlocker = (root: QueueTreeNode): boolean =>
+  nodes(root).some((n) => n.blockers.length > 0);
+
+/** Finished in full with no gap or blocker anywhere in it: folded away unless finished ones are shown */
+export const closedBranch = (node: QueueTreeNode): boolean =>
+  finishedInFull(node) && !hasGap(node) && !hasBlocker(node);
+
+/** Whether a root belongs to a show */
+const SHOWS: Record<TreeShow, (root: QueueTreeNode) => boolean> = {
+  open: () => true,
+  gaps: hasGap,
+  unqueued: (root) => !hasPosition(root)
+};
 
 /**
- * The roots to list: the open ones, plus the closed ones with Closed. Gaps keeps a root with a gap
- * itself or in a child, Not queued one the queue would never pick. A kept root keeps all its children.
+ * The roots to list: those the show keeps (open: all, gaps: a gap in the root or a child, unqueued:
+ * one the queue would never pick), without the closed ones unless finished ones are shown. A kept
+ * root keeps all its children.
  */
 export const filterTree = (
   tree: readonly QueueTreeNode[],
@@ -44,10 +56,80 @@ export const filterTree = (
 ): QueueTreeNode[] =>
   tree.filter(
     (root) =>
-      (filter.closed || !closedRoot(root)) &&
-      (!filter.gaps || hasGap(root)) &&
-      (!filter.unqueued || !hasPosition(root))
+      (filter.finished || !closedBranch(root)) && SHOWS[filter.show](root)
   );
+
+/** How many roots each show lists, so a count always equals what a click lists */
+export const showCounts = (
+  tree: readonly QueueTreeNode[],
+  finishedShown: boolean
+): Record<TreeShow, number> => ({
+  open: filterTree(tree, { show: 'open', finished: finishedShown }).length,
+  gaps: filterTree(tree, { show: 'gaps', finished: finishedShown }).length,
+  unqueued: filterTree(tree, { show: 'unqueued', finished: finishedShown })
+    .length
+});
+
+const NO_KEEP: ReadonlySet<string> = new Set();
+
+/** The children to list, and how many direct children are folded; all shown with `showFinished`, and a child in `keep` is never folded */
+export const visibleChildren = (
+  node: QueueTreeNode,
+  showFinished: boolean,
+  keep: ReadonlySet<string> = NO_KEEP
+): { shown: QueueTreeNode[]; hidden: number } => {
+  if (showFinished) return { shown: node.children, hidden: 0 };
+  const shown = node.children.filter(
+    (c) => !closedBranch(c) || keep.has(c.ticket)
+  );
+  return { shown, hidden: node.children.length - shown.length };
+};
+
+/** The closed branches under a node, each counted once and not descended into */
+const foldedBranches = (node: QueueTreeNode): number =>
+  node.children.reduce(
+    (sum, c) => sum + (closedBranch(c) ? 1 : foldedBranches(c)),
+    0
+  );
+
+/** The branches Show finished adds back for a show; per-branch overrides are ignored */
+export const hiddenBranches = (
+  tree: readonly QueueTreeNode[],
+  show: TreeShow
+): number =>
+  filterTree(tree, { show, finished: true }).reduce(
+    (sum, root) => sum + (closedBranch(root) ? 1 : foldedBranches(root)),
+    0
+  );
+
+/** How many of a node's direct children are finished, and whether more were cut short */
+export const childProgress = (
+  node: QueueTreeNode
+): { done: number; total: number; more: boolean } => ({
+  done: node.children.filter(finished).length,
+  total: node.children.length,
+  more: node.truncated === true
+});
+
+/** The tickets from the root down to the ticket's parent; empty for a root or an unknown ticket */
+export const pathTo = (
+  tree: readonly QueueTreeNode[],
+  ticket: string
+): string[] => {
+  const walk = (node: QueueTreeNode, trail: string[]): string[] | null => {
+    if (node.ticket === ticket) return trail;
+    for (const child of node.children) {
+      const found = walk(child, [...trail, node.ticket]);
+      if (found) return found;
+    }
+    return null;
+  };
+  for (const root of tree) {
+    const found = walk(root, []);
+    if (found) return found;
+  }
+  return [];
+};
 
 /** What a closed root shows of its children: the worst thing on any of them, as a chip kind and text */
 export type Worst = { kind: 'conflict' | 'held' | 'blocked'; text: string };
