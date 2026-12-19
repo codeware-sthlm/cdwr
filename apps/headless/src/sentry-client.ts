@@ -1,3 +1,7 @@
+import {
+  sentryBrowserDenyUrls,
+  sentryBrowserIgnoreErrors
+} from '@codeware/shared/util/pure';
 import * as Sentry from '@sentry/tanstackstart-react';
 import type { AnyRouter } from '@tanstack/react-router';
 import { createIsomorphicFn } from '@tanstack/react-start';
@@ -32,6 +36,10 @@ export const initSentryClient = createIsomorphicFn().client(
         environment: import.meta.env.DEPLOY_ENV,
         release: import.meta.env.SENTRY_RELEASE || undefined
       }),
+      // Visitors' browser extensions, which we can't fix. Browser only: the
+      // server never sees them
+      ignoreErrors: sentryBrowserIgnoreErrors,
+      denyUrls: sentryBrowserDenyUrls,
       integrations: [Sentry.tanstackRouterBrowserTracingIntegration(router)]
     });
   }
