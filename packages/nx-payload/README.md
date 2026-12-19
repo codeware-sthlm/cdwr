@@ -303,7 +303,7 @@ Fixes for Postgres in production mode, `ERR_PNPM_IGNORED_BUILDS` and a pnpm that
 Run `nx migrate @cdwr/nx-payload@5` and `nx migrate --run-migrations`; the steps and what the migration changes are in [Upgrading to 5.0](https://github.com/codeware-sthlm/cdwr/blob/main/packages/nx-payload/docs/upgrading.md).
 
 > [!IMPORTANT]
-> Upgrading without `nx migrate` drops the `dx:` targets. Postgres 18 refuses the old `/var/lib/postgresql/data` mount, so an existing `pgdata` volume needs a dump and restore.
+> Upgrading without `nx migrate` drops the `dx:` targets. Postgres 18 refuses the old `/var/lib/postgresql/data` mount, so an existing `pgdata` volume from an older Postgres needs a dump and restore, or a pinned older image in `docker-compose.yml`.
 
 ## You don't have an Nx workspace?
 
