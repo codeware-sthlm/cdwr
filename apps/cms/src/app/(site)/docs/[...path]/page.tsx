@@ -1,4 +1,4 @@
-import { getDoc, getDocsIndex } from '@codeware/app-cms/data-access';
+import { getDoc } from '@codeware/app-cms/data-access';
 import { buildDocsTree, docsUrl } from '@codeware/shared/util/docs/navigation';
 import type { Metadata } from 'next';
 import { draftMode } from 'next/headers';
@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 
 import { payloadRuntime } from '../../../../security/payload-runtime';
 import { documentMetadata } from '../../../../utils/page-metadata';
+import { loadDocsIndex } from '../docs-index';
 
 import { DocPreview } from './doc-preview.client';
 
@@ -49,7 +50,7 @@ export default async function Doc({ params }: Props) {
   const runtime = await payloadRuntime({ asVisitor: true });
   const [doc, index] = await Promise.all([
     getDoc(runtime, path.join('/'), { draft }),
-    getDocsIndex(runtime, { draft })
+    loadDocsIndex(draft)
   ]);
 
   if (!doc) {

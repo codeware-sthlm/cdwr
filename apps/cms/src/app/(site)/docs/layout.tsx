@@ -1,4 +1,3 @@
-import { getDocsIndex } from '@codeware/app-cms/data-access';
 import { RenderDocsLayout } from '@codeware/shared/ui/cms-renderer';
 import { buildDocsTree } from '@codeware/shared/util/docs/navigation';
 import { draftMode } from 'next/headers';
@@ -7,6 +6,7 @@ import { DemoBanner } from '../../../components/demo-banner';
 import { demoBannerProps } from '../../../components/demo-banner-copy';
 import { payloadRuntime } from '../../../security/payload-runtime';
 
+import { loadDocsIndex } from './docs-index';
 import { DocsSearch } from './docs-search.client';
 
 /**
@@ -23,7 +23,7 @@ export default async function DocsLayout({
 }) {
   const { isEnabled: draft } = await draftMode();
   const runtime = await payloadRuntime({ asVisitor: true });
-  const index = await getDocsIndex(runtime, { draft });
+  const index = await loadDocsIndex(draft);
   const demo = demoBannerProps(runtime.tenantConfig);
 
   return (
