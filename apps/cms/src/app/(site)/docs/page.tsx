@@ -1,27 +1,47 @@
-import { getDocsIndex } from '@codeware/app-cms/data-access';
-import { buildDocsTree, docsUrl } from '@codeware/shared/util/docs/navigation';
-import { localizePath } from '@codeware/shared/util/i18n';
+import { RenderDocsLanding } from '@codeware/shared/ui/cms-renderer';
+import { buildDocsTree } from '@codeware/shared/util/docs/navigation';
+import type { Metadata } from 'next';
 import { draftMode } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 
 import { payloadRuntime } from '../../../security/payload-runtime';
+import { documentMetadata } from '../../../utils/page-metadata';
+
+import { loadDocsIndex } from './docs-index';
+
+/** The most docs listed as recently updated */
+const RECENT_DOCS = 5;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const runtime = await payloadRuntime({ asVisitor: true });
+
+  // Docs are not localized, so the landing page has one address too
+  return documentMetadata(
+    { name: 'Docs' },
+    {
+      siteName: runtime.tenantConfig?.appName,
+      origin: runtime.payload.config.serverURL,
+      locale: runtime.tenantConfig?.locale,
+      path: '/docs'
+    }
+  );
+}
 
 /**
- * `/docs` opens the first doc of the tree the visitor may read, in the
- * language the visitor came in with
+ * `/docs` lists the sections of the docs the visitor may read, and the docs
+ * changed last.
  */
 export default async function DocsIndex() {
   const { isEnabled: draft } = await draftMode();
-  const runtime = await payloadRuntime({ asVisitor: true });
-  const [first] = buildDocsTree(await getDocsIndex(runtime, { draft }));
+  const index = await loadDocsIndex(draft);
 
-  if (!first) {
+  if (index.length === 0) {
     notFound();
   }
 
-  const config = runtime.tenantConfig;
-  const path = docsUrl(first.path);
-  redirect(
-    config ? localizePath(path, config.locale, config.defaultLocale) : path
-  );
+  const recent = [...index]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, RECENT_DOCS);
+
+  return <RenderDocsLanding tree={buildDocsTree(index)} recent={recent} />;
 }

@@ -136,6 +136,12 @@
      `inset-x-band-reach` */
   --spacing-band-reach: var(--core-band-reach);
 
+  /* The docs' table of contents beside the content (`w-docs-toc`), and the
+     height a sticky column may take under the docs header
+     (`max-h-docs-sticky`) */
+  --spacing-docs-toc: 13rem;
+  --spacing-docs-sticky: calc(100svh - 6rem);
+
   /* Typefaces. `--font-*` is Tailwind's own namespace, so these also generate
      the `font-sans` / `font-heading` / `font-mono` utilities. No `--font-serif`:
      nothing in the codebase uses it, and an unread token would still be one
