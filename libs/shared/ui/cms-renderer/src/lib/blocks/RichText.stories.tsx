@@ -90,6 +90,72 @@ export const Prose: Story = {
   args: { data: proseContent }
 };
 
+const cell = (text: string, headerState: number) => ({
+  type: 'tablecell',
+  version: 1,
+  headerState,
+  colSpan: 1,
+  rowSpan: 1,
+  children: [paragraph(text)]
+});
+
+const row = (cells: Array<unknown>) => ({
+  type: 'tablerow',
+  version: 1,
+  children: cells
+});
+
+const block = (fields: Record<string, unknown>) => ({
+  type: 'block',
+  version: 2,
+  format: '' as const,
+  fields
+});
+
+const alert = (kind: string, text: string) =>
+  block({ blockType: 'alert', kind, content: lexical([paragraph(text)]) });
+
+/** Code with a header, the five alert kinds and a table, as a doc page draws them */
+export const Docs: Story = {
+  args: {
+    variant: 'docs',
+    data: lexical([
+      heading('Run the cms locally', 'h2'),
+      block({
+        blockType: 'code',
+        language: 'sh',
+        code: `# Postgres in Docker, kept between runs
+pnpm nx dx:postgres cms
+
+# Secrets from Infisical instead of .env.local
+infisical run --projectId=$INFISICAL_PROJECT_ID --env=dev --path=/apps/cms --recursive -- pnpm nx dev cms --port=3000`
+      }),
+      alert('note', 'Locally the cms seeds itself on first start.'),
+      alert('tip', 'Log in with a seeded user.'),
+      alert('important', 'Secrets come from Infisical.'),
+      alert('warning', 'Reset deletes local content.'),
+      alert('caution', 'Never run a reset against production.'),
+      {
+        type: 'table',
+        version: 1,
+        children: [
+          row([cell('Flag', 1), cell('Default', 1), cell('What it does', 1)]),
+          row([
+            cell('-d, --dry-run', 0),
+            cell('off', 0),
+            cell('Prints what would change and changes nothing.', 0)
+          ]),
+          row([
+            cell('-y, --yes', 0),
+            cell('off', 0),
+            cell('Skips the confirmation prompts.', 0)
+          ])
+        ]
+      }
+    ])
+  }
+};
+
 export const DisabledProse: Story = {
   name: 'Prose disabled',
   args: {

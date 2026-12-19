@@ -1,11 +1,14 @@
-import { Code } from '@codeware/shared/ui/code';
+import { Code, DOCS_HEADER_REM } from '@codeware/shared/ui/code';
 import type { CodeBlock as CodeBlockProps } from '@codeware/shared/util/payload-types';
 
 import { InlineText } from '../../utils/InlineText';
 
 import { CollapsibleCode } from './CollapsibleCode';
 
-type Props = CodeBlockProps;
+type Props = CodeBlockProps & {
+  /** `docs` gives the code a header with the language and a copy button */
+  variant?: 'default' | 'docs';
+};
 
 /**
  * Drawn in both highlight themes, with CSS showing the one that fits.
@@ -24,9 +27,11 @@ export const CodeBlock: React.FC<Props> = ({
   intro,
   code,
   language,
-  visibleLines
+  visibleLines,
+  variant = 'default'
 }) => (
-  <div>
+  // The docs margin sits outside the clipped box, so it never eats a line
+  <div className={variant === 'docs' ? 'my-5' : undefined}>
     {(eyebrow || heading || intro) && (
       <div className="mb-6 max-w-xl">
         {eyebrow && (
@@ -49,6 +54,7 @@ export const CodeBlock: React.FC<Props> = ({
     <CollapsibleCode
       lineCount={code?.split('\n').length ?? 0}
       visibleLines={visibleLines}
+      headerRem={variant === 'docs' ? DOCS_HEADER_REM : 0}
     >
       <div className="dark:hidden">
         <Code
@@ -56,6 +62,7 @@ export const CodeBlock: React.FC<Props> = ({
           language={language}
           theme="vsLight"
           className="w-full"
+          variant={variant}
         />
       </div>
       <div className="hidden dark:block">
@@ -64,6 +71,7 @@ export const CodeBlock: React.FC<Props> = ({
           language={language}
           theme="vsDark"
           className="w-full"
+          variant={variant}
         />
       </div>
     </CollapsibleCode>

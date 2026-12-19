@@ -1,4 +1,11 @@
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow
+} from '@codeware/shared/ui/shadcn/components/table';
+import {
   type HeadingContent,
   type HeadingNode,
   docsUrl,
@@ -92,7 +99,8 @@ const createInternalDocToHref =
 const createJsxConverters =
   (
     localizePath: (path: string) => string,
-    headingAnchors?: Map<HeadingNode, string>
+    headingAnchors?: Map<HeadingNode, string>,
+    variant: 'default' | 'docs' = 'default'
   ): JSXConvertersFunction<NodeTypes> =>
   ({ defaultConverters }) => {
     const links = LinkJSXConverter({
@@ -124,6 +132,40 @@ const createJsxConverters =
           );
         }
       }),
+      // A table scrolls sideways inside a bordered box, with compact rows
+      ...(variant === 'docs' && {
+        table: ({ node, nodesToJSX }) => (
+          <div className="my-6 overflow-hidden rounded-lg border border-border">
+            <Table className="my-0">
+              <TableBody>{nodesToJSX({ nodes: node.children })}</TableBody>
+            </Table>
+          </div>
+        ),
+        tablerow: ({ node, nodesToJSX }) => (
+          <TableRow className="hover:bg-transparent">
+            {nodesToJSX({ nodes: node.children })}
+          </TableRow>
+        ),
+        tablecell: ({ node, nodesToJSX }) => {
+          const Cell = node.headerState > 0 ? TableHead : TableCell;
+          return (
+            <Cell
+              colSpan={
+                node.colSpan && node.colSpan > 1 ? node.colSpan : undefined
+              }
+              rowSpan={
+                node.rowSpan && node.rowSpan > 1 ? node.rowSpan : undefined
+              }
+              className={cn(
+                'h-auto px-4 py-2 align-top whitespace-normal [&_p]:my-0',
+                node.headerState > 0 && 'text-muted-foreground'
+              )}
+            >
+              {nodesToJSX({ nodes: node.children })}
+            </Cell>
+          );
+        }
+      }),
       // A custom link an editor typed as a site path, such as `/contact`,
       // keeps the reader's language like a link to a document does
       link: (args) =>
@@ -145,11 +187,14 @@ const createJsxConverters =
         alert: ({ node }) => (
           <AlertBlock
             {...node.fields}
-            renderContent={(data) => <RichText data={data} disableProse />}
+            variant={variant}
+            renderContent={(data) => (
+              <RichText data={data} disableProse variant={variant} />
+            )}
           />
         ),
         card: ({ node }) => <CardBlock {...node.fields} />,
-        code: ({ node }) => <CodeBlock {...node.fields} />,
+        code: ({ node }) => <CodeBlock {...node.fields} variant={variant} />,
         form: ({ node }) => <FormBlock {...node.fields} />,
         image: ({ node }) => <ImageBlock {...node.fields} />,
         mermaid: ({ node }) => <MermaidBlock {...node.fields} />,
@@ -191,9 +236,10 @@ export const RichText = (props: Props) => {
     () =>
       createJsxConverters(
         localizePath,
-        headingAnchors ? headingIds(rest.data as HeadingContent) : undefined
+        headingAnchors ? headingIds(rest.data as HeadingContent) : undefined,
+        variant
       ),
-    [localizePath, headingAnchors, rest.data]
+    [localizePath, headingAnchors, rest.data, variant]
   );
 
   return (
