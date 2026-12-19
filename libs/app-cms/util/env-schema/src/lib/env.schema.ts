@@ -79,6 +79,14 @@ export const EnvSchema = withEnvVars(
         .or(z.literal('*'))
         .default('*')
         .describe('List of allowed URLs for CORS'),
+      // Payload's CSRF allowlist. Domain adoption adds the app's own domains
+      // at boot, so an app with an adopted domain has a list even when this
+      // is empty; without either, the list is empty and Payload accepts the
+      // session cookie from any Origin. The list is what refuses a POST from
+      // a sibling tenant: every *.cdwr.io site is same-site, so the cookie's
+      // `SameSite=Lax` sends it. A non-empty list also refuses the cookie on
+      // a cross-site link click; `sessionHeaders` in app-cms/data-access lets
+      // that through for a site render
       CSRF_URLS: z
         .string()
         .default('')
