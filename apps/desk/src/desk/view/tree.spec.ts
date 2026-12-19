@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { NO_TREE_FILTER, type TreeFilter } from '../state';
+import { NO_TREE_FILTER, type TreeFilter, type TreeShow } from '../state';
 import type { QueueTreeNode } from '../types';
 
 import {
+  childProgress,
+  closedBranch,
   filterTree,
   finished,
   gapTone,
   hasGap,
   hasPosition,
+  hiddenBranches,
+  pathTo,
   placeText,
+  showCounts,
   stateName,
   stateTone,
+  visibleChildren,
   worstChild,
   worstTone
 } from './tree';
@@ -60,27 +66,83 @@ const only = (over: Partial<TreeFilter>): TreeFilter => ({
   ...over
 });
 
+describe('closedBranch', () => {
+  it.each([
+    [
+      'finished with finished children',
+      node('X', 'completed', {
+        children: [node('X1', 'completed')]
+      }),
+      true
+    ],
+    [
+      'finished with a gap',
+      node('X', 'completed', { gaps: [real('x')] }),
+      false
+    ],
+    [
+      'finished with a gap in a child',
+      node('X', 'completed', {
+        children: [node('X1', 'completed', { gaps: [cand('x')] })]
+      }),
+      false
+    ],
+    [
+      'finished with a blocker',
+      node('X', 'completed', { blockers: ['COD-9'] }),
+      false
+    ],
+    [
+      'finished with a blocker in a child',
+      node('X', 'completed', {
+        children: [node('X1', 'completed', { blockers: ['COD-9'] })]
+      }),
+      false
+    ],
+    [
+      'finished with children cut short',
+      node('X', 'completed', { truncated: true }),
+      false
+    ],
+    [
+      'finished with an open child',
+      node('X', 'completed', { children: [node('X1', 'started')] }),
+      false
+    ],
+    ['open', node('X', 'started'), false]
+  ] satisfies [string, QueueTreeNode, boolean][])(
+    'a node %s: %s',
+    (_name, n, expected) => {
+      expect(closedBranch(n)).toBe(expected);
+    }
+  );
+});
+
 describe('filterTree', () => {
   it.each([
-    ['nothing: the open roots', {}, ['B', 'C', 'E', 'F']],
+    ['open', { show: 'open', finished: false }, ['B', 'C', 'E', 'F']],
     [
-      'Closed: adds the finished roots with no gap',
-      { closed: true },
+      'open with finished',
+      { show: 'open', finished: true },
       ['A', 'B', 'C', 'D', 'E', 'F']
     ],
-    ['Gaps', { gaps: true }, ['C', 'E', 'F']],
-    ['Not queued', { unqueued: true }, ['E', 'F']],
-    ['Gaps and Not queued', { gaps: true, unqueued: true }, ['E', 'F']],
-    ['Closed and Gaps', { closed: true, gaps: true }, ['C', 'E', 'F']]
-  ] satisfies [string, Partial<TreeFilter>, string[]][])(
+    ['gaps', { show: 'gaps', finished: false }, ['C', 'E', 'F']],
+    ['gaps with finished', { show: 'gaps', finished: true }, ['C', 'E', 'F']],
+    ['unqueued', { show: 'unqueued', finished: false }, ['E', 'F']],
+    [
+      'unqueued with finished',
+      { show: 'unqueued', finished: true },
+      ['A', 'D', 'E', 'F']
+    ]
+  ] satisfies [string, TreeFilter, string[]][])(
     'keeps the roots for %s',
-    (_name, over, kept) => {
-      expect(filterTree(TREE, only(over)).map((r) => r.ticket)).toEqual(kept);
+    (_name, filter, kept) => {
+      expect(filterTree(TREE, filter).map((r) => r.ticket)).toEqual(kept);
     }
   );
 
   it('keeps all the children of a kept root', () => {
-    const [root] = filterTree(TREE, only({ gaps: true })).slice(1);
+    const [root] = filterTree(TREE, only({ show: 'gaps' })).slice(1);
     expect(root?.children.map((c) => c.ticket)).toEqual(['E1', 'E2']);
   });
 
@@ -140,10 +202,130 @@ describe('Not queued', () => {
     });
     const plain = node('P', 'started');
     expect(
-      filterTree([waiting, deep, plain], only({ unqueued: true })).map(
+      filterTree([waiting, deep, plain], only({ show: 'unqueued' })).map(
         (n) => n.ticket
       )
     ).toEqual(['P']);
+  });
+});
+
+describe('showCounts', () => {
+  it.each([
+    [false, { open: 4, gaps: 3, unqueued: 2 }],
+    [true, { open: 6, gaps: 3, unqueued: 4 }]
+  ])('with finished %s counts what each show lists', (shown, expected) => {
+    expect(showCounts(TREE, shown)).toEqual(expected);
+  });
+});
+
+describe('visibleChildren', () => {
+  const closed = (id: string, kids: QueueTreeNode[] = []) =>
+    node(id, 'completed', { children: kids });
+  const parent = node('P', 'started', {
+    children: [
+      node('P1', 'started'),
+      closed('P2', [closed('P21'), closed('P22')]),
+      closed('P3')
+    ]
+  });
+
+  it('folds the closed children and counts them, not their descendants', () => {
+    const { shown, hidden } = visibleChildren(parent, false);
+    expect(shown.map((c) => c.ticket)).toEqual(['P1']);
+    expect(hidden).toBe(2);
+  });
+
+  it('never folds a child in keep', () => {
+    const { shown, hidden } = visibleChildren(parent, false, new Set(['P2']));
+    expect(shown.map((c) => c.ticket)).toEqual(['P1', 'P2']);
+    expect(hidden).toBe(1);
+  });
+
+  it('lists all of them when finished ones are shown', () => {
+    const { shown, hidden } = visibleChildren(parent, true);
+    expect(shown.map((c) => c.ticket)).toEqual(['P1', 'P2', 'P3']);
+    expect(hidden).toBe(0);
+  });
+
+  it('keeps a finished child that has a gap', () => {
+    const gapped = node('G', 'started', {
+      children: [node('G1', 'completed', { gaps: [real('x')] })]
+    });
+    expect(visibleChildren(gapped, false)).toEqual({
+      shown: gapped.children,
+      hidden: 0
+    });
+  });
+});
+
+describe('hiddenBranches', () => {
+  const tree = [
+    node('A', 'completed', {
+      children: [node('A1', 'completed'), node('A2', 'completed')]
+    }),
+    node('B', 'started', {
+      children: [
+        node('B1', 'started', {
+          children: [node('B11', 'completed'), node('B12', 'started')]
+        }),
+        node('B2', 'completed', { children: [node('B21', 'completed')] })
+      ]
+    })
+  ];
+
+  it.each([
+    ['open', 3],
+    ['gaps', 0],
+    ['unqueued', 3]
+  ] satisfies [TreeShow, number][])(
+    'counts the branches Show finished adds for %s',
+    (show, expected) => {
+      expect(hiddenBranches(tree, show)).toBe(expected);
+    }
+  );
+});
+
+describe('childProgress', () => {
+  it('counts the finished direct children', () => {
+    const n = node('P', 'started', {
+      children: [
+        node('P1', 'completed', { children: [node('P11', 'started')] }),
+        node('P2', 'canceled'),
+        node('P3', 'started')
+      ]
+    });
+    expect(childProgress(n)).toEqual({ done: 2, total: 3, more: false });
+    expect(childProgress(node('X', 'started'))).toEqual({
+      done: 0,
+      total: 0,
+      more: false
+    });
+  });
+
+  it('says when the children were cut short', () => {
+    const n = node('P', 'started', {
+      truncated: true,
+      children: [node('P1', 'completed')]
+    });
+    expect(childProgress(n)).toEqual({ done: 1, total: 1, more: true });
+  });
+});
+
+describe('pathTo', () => {
+  const tree = [
+    node('A', 'started'),
+    node('B', 'started', {
+      children: [node('B1', 'started', { children: [node('B11', 'started')] })]
+    })
+  ];
+
+  it.each([
+    ['a root', 'B', []],
+    ['a child', 'B1', ['B']],
+    ['a grandchild', 'B11', ['B', 'B1']],
+    ['a missing ticket', 'Z', []]
+  ])('is the ancestors of %s', (_name, ticket, expected) => {
+    expect(pathTo(tree, ticket)).toEqual(expected);
   });
 });
 

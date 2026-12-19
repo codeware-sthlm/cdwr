@@ -884,7 +884,30 @@ export function setTreeFilter(tree: TreeFilter): void {
 
 /** Opens or closes a root's sub-issues by hand, kept for the next visit */
 export function setTreeOpen(ticket: string, open: boolean): void {
-  state.ui.treeOpen = { ...state.ui.treeOpen, [ticket]: open };
+  setTreeOpenAll([ticket], open);
+}
+
+/** Opens or closes the Review panel on the Tree tab */
+export function setReviewOpen(open: boolean): void {
+  state.ui.reviewOpen = open;
+  render();
+}
+
+/** Shows or hides one parent's finished sub-issues */
+export function setTreeFinished(ticket: string, show: boolean): void {
+  state.ui.treeFinished = { ...state.ui.treeFinished, [ticket]: show };
+  render();
+}
+
+/** Opens or closes the sub-issues of every given root at once, kept for the next visit */
+export function setTreeOpenAll(
+  tickets: readonly string[],
+  open: boolean
+): void {
+  state.ui.treeOpen = {
+    ...state.ui.treeOpen,
+    ...Object.fromEntries(tickets.map((t) => [t, open]))
+  };
   try {
     localStorage.setItem(TREE_OPEN_KEY, JSON.stringify(state.ui.treeOpen));
   } catch {

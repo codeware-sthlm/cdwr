@@ -369,15 +369,39 @@ describe('activityOf and hashOfActivity', () => {
 
 describe('treeFilterOf', () => {
   it('reads the current shape', () => {
-    const f = { closed: true, gaps: false, unqueued: true };
+    const f = { show: 'unqueued', finished: true };
     expect(treeFilterOf(f)).toEqual(f);
   });
 
-  it('migrates the old shape: All becomes Closed, Open nothing', () => {
+  it.each([
+    [
+      'Closed alone',
+      { closed: true, gaps: false, unqueued: false },
+      { show: 'open', finished: true }
+    ],
+    [
+      'Gaps',
+      { closed: false, gaps: true, unqueued: false },
+      { show: 'gaps', finished: false }
+    ],
+    [
+      'Not queued',
+      { closed: false, gaps: false, unqueued: true },
+      { show: 'unqueued', finished: false }
+    ],
+    [
+      'Gaps winning over Not queued',
+      { closed: true, gaps: true, unqueued: true },
+      { show: 'gaps', finished: true }
+    ]
+  ])('migrates the three-toggle shape: %s', (_name, old, expected) => {
+    expect(treeFilterOf(old)).toEqual(expected);
+  });
+
+  it('migrates the oldest shape: All becomes finished, Open nothing', () => {
     expect(treeFilterOf({ scope: 'all', gaps: true })).toEqual({
-      closed: true,
-      gaps: true,
-      unqueued: false
+      show: 'gaps',
+      finished: true
     });
     expect(treeFilterOf({ scope: 'open', gaps: false })).toEqual(
       NO_TREE_FILTER
@@ -390,7 +414,10 @@ describe('treeFilterOf', () => {
     {},
     { scope: 'weird', gaps: true },
     { closed: true, gaps: true },
-    { closed: 1, gaps: true, unqueued: false }
+    { closed: 1, gaps: true, unqueued: false },
+    { show: 'all', finished: false },
+    { show: 'open', finished: 'yes' },
+    { show: 'open' }
   ])('rejects %j', (value) => {
     expect(treeFilterOf(value)).toBeNull();
   });
