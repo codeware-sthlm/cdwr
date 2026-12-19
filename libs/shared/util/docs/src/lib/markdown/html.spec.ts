@@ -107,6 +107,14 @@ describe('stripHtml', () => {
     );
   });
 
+  it('ends a dropped block at its closing tag', () => {
+    expect(stripHtml('<div>metadata</div>\nAfter')).toBe('After');
+  });
+
+  it('leaves no tag that removing another one joins', () => {
+    expect(stripHtml('<p>a <scr<b>ipt>x</p>')).not.toContain('<script');
+  });
+
   it('still drops div, details, summary, table and picture blocks', () => {
     for (const tag of ['div', 'details', 'summary', 'table', 'picture']) {
       expect(stripHtml(`<${tag}>text</${tag}>\n\nAfter`)).toBe('\nAfter');
