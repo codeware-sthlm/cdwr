@@ -806,6 +806,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      suggestion_cards: {
+        Row: {
+          ticket: string;
+          reel_on: string;
+          kind: string;
+          area: string;
+          wild: boolean;
+          title: string;
+          why: string;
+          before_path: string | null;
+          after_path: string | null;
+          diff: string | null;
+          created_at: string;
+        };
+        Insert: {
+          ticket: string;
+          reel_on: string;
+          kind: string;
+          area: string;
+          wild?: boolean;
+          title: string;
+          why: string;
+          before_path?: string | null;
+          after_path?: string | null;
+          diff?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          ticket?: string;
+          reel_on?: string;
+          kind?: string;
+          area?: string;
+          wild?: boolean;
+          title?: string;
+          why?: string;
+          before_path?: string | null;
+          after_path?: string | null;
+          diff?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       gap_dismissals: {
         Row: {
           gap_id: string;
