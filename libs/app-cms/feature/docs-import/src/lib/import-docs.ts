@@ -17,6 +17,7 @@ import {
 import type { Doc } from '@codeware/shared/util/payload-types';
 import type { Payload } from 'payload';
 
+import { committedDates } from './committed-dates';
 import { type NextDoc, docChanges } from './compare';
 import { alertEditorConfig, docsEditorConfig } from './docs-editor-config';
 import { segmentsToLexical } from './lexical';
@@ -32,6 +33,11 @@ export type ImportDocsOptions = {
   manifestFile: string;
   commit: string;
   dryRun: boolean;
+  /**
+   * Repo path to the file's last commit date (ISO 8601); a file without an
+   * entry has no date. Required, since leaving it out would clear every stored date.
+   */
+  fileDates: Record<string, string>;
 };
 
 /** Run a write, and say which file it was for when it fails. */
@@ -56,7 +62,7 @@ export async function importDocs(
   payload: Payload,
   options: ImportDocsOptions
 ): Promise<DocsSyncReport> {
-  const { tenantSlug, root, manifestFile, commit, dryRun } = options;
+  const { tenantSlug, root, manifestFile, commit, dryRun, fileDates } = options;
 
   const tenants = await payload.find({
     collection: 'tenants',
@@ -72,6 +78,7 @@ export async function importDocs(
 
   const manifest = await readManifest(root, manifestFile);
   const planned = planDocs(manifest);
+  const dates = committedDates(planned, fileDates);
   const ctx = {
     docPathByFile: docPathByFile(planned),
     exists: (repoPath: string) => existsSync(join(root, repoPath))
@@ -194,14 +201,16 @@ export async function importDocs(
         }))
       );
 
+      const committedAt = dates.get(path) ?? null;
       const source = {
         path: file ?? `${manifestFile}#${path}`,
-        commit
+        commit,
+        committedAt
       };
       const parent = prepared.parentPath
         ? (idByPath.get(prepared.parentPath) ?? null)
         : null;
-      const next: NextDoc = {
+      const next = {
         title,
         parent,
         order: prepared.order,
@@ -210,8 +219,10 @@ export async function importDocs(
         content: lexical.content,
         // `draft: false` alone saves a draft
         _status: 'published'
-      };
+      } as const satisfies NextDoc;
       const data = { tenant: tenant.id, path, ...next, source };
+      // `committedAt` is stored in `source`, so it names no doc field
+      const isDocField = (name: string): name is keyof NextDoc => name in next;
 
       const existing = existingByPath.get(path);
 
@@ -236,7 +247,7 @@ export async function importDocs(
         continue;
       }
 
-      const changes = docChanges(existing, next);
+      const changes = docChanges(existing, next, committedAt);
       if (!changes.length) {
         outcomes.push({ ...outcome, action: 'unchanged' });
         continue;
@@ -248,7 +259,7 @@ export async function importDocs(
           id: existing.id,
           data: {
             ...(Object.fromEntries(
-              changes.map((name) => [name, next[name as keyof NextDoc]])
+              changes.filter(isDocField).map((name) => [name, next[name]])
             ) as Partial<Doc>),
             source
           },

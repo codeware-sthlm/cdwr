@@ -69,9 +69,18 @@ const parentId = (parent: Doc['parent']): number | null =>
       ? parent.id
       : parent;
 
-/** Names of the fields whose stored value differs from the next one. */
-export const docChanges = (existing: Doc, next: NextDoc): string[] => {
-  const changed: string[] = [];
+/**
+ * Names of the fields whose stored value differs from the next one.
+ *
+ * `committedAt` is the source's last commit date as UTC ISO; it is stored in
+ * `source`, so it is compared here but is not a field of `NextDoc`.
+ */
+export const docChanges = (
+  existing: Doc,
+  next: NextDoc,
+  committedAt: string | null
+): Array<keyof NextDoc | 'committedAt'> => {
+  const changed: Array<keyof NextDoc | 'committedAt'> = [];
   if (existing.title !== next.title) {
     changed.push('title');
   }
@@ -92,6 +101,12 @@ export const docChanges = (existing: Doc, next: NextDoc): string[] => {
     stableStringify(next.content)
   ) {
     changed.push('content');
+  }
+  const storedDate = existing.source?.committedAt;
+  if (
+    (storedDate ? new Date(storedDate).toISOString() : null) !== committedAt
+  ) {
+    changed.push('committedAt');
   }
   // A doc saved as a draft is not on the site, so a re-sync publishes it
   if (existing._status !== next._status) {

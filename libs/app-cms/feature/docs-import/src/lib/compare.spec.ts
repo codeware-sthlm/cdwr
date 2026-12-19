@@ -24,7 +24,8 @@ const content = (...children: unknown[]) =>
 const doc = (
   stored: Doc['content'],
   next: Doc['content'],
-  status: Doc['_status'] = 'published'
+  status: Doc['_status'] = 'published',
+  dates: { stored?: string | null; next?: string | null } = {}
 ) => {
   const base = {
     title: 'T',
@@ -34,8 +35,18 @@ const doc = (
     markdown: 'm'
   } as const;
   return docChanges(
-    { ...base, content: stored, _status: status } as unknown as Doc,
-    { ...base, content: next, _status: 'published' } as NextDoc
+    {
+      ...base,
+      content: stored,
+      _status: status,
+      source: { path: 'a.md', commit: 'c', committedAt: dates.stored ?? null }
+    } as unknown as Doc,
+    {
+      ...base,
+      content: next,
+      _status: 'published'
+    } as NextDoc,
+    dates.next ?? null
   );
 };
 
@@ -65,6 +76,42 @@ describe('docChanges', () => {
     const next = content(codeBlock({ code: 'a' }), codeBlock({ code: 'b' }));
     const stored = content(codeBlock({ code: 'a', band: 'none' }));
     expect(doc(stored, next)).toEqual(['content']);
+  });
+
+  it.each([
+    {
+      name: 'the same instant in another offset',
+      stored: '2026-12-01T09:00:00.000Z',
+      next: new Date('2026-12-01T10:00:00+01:00').toISOString(),
+      changes: []
+    },
+    {
+      name: 'a stored offset form of the same instant',
+      stored: '2026-12-01T10:00:00+01:00',
+      next: '2026-12-01T09:00:00.000Z',
+      changes: []
+    },
+    {
+      name: 'a changed date',
+      stored: '2026-12-01T09:00:00.000Z',
+      next: '2026-12-02T09:00:00.000Z',
+      changes: ['committedAt']
+    },
+    {
+      name: 'a stored null and a new date',
+      stored: null,
+      next: '2026-12-02T09:00:00.000Z',
+      changes: ['committedAt']
+    },
+    {
+      name: 'a stored date and no new date',
+      stored: '2026-12-02T09:00:00.000Z',
+      next: null,
+      changes: ['committedAt']
+    }
+  ])('compares committedAt for $name', ({ stored, next, changes }) => {
+    const same = content(codeBlock({ code: 'a' }));
+    expect(doc(same, same, 'published', { stored, next })).toEqual(changes);
   });
 
   it.each(['draft', null] as const)(
