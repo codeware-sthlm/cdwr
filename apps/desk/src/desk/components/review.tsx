@@ -1,5 +1,10 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card, CardContent } from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@codeware/shared/ui/shadcn/components/collapsible';
 import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import {
   OWN_TROUBLE,
@@ -7,11 +12,13 @@ import {
   type ReviewOwn,
   type ReviewOwnItem
 } from '@codeware/shared/util/agent-review';
+import { cn } from '@codeware/shared/util/ui';
+import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import { dayKey, dayLabel, seenAgo, usd } from '../format';
 import type { ReviewRecord } from '../types';
-import { NOTE_MAX, findingChip } from '../view/review';
+import { NOTE_MAX, findingChip, firstSentence } from '../view/review';
 
 import { IdLink, Inline, TicketButton } from './links';
 import { Nothing } from './states';
@@ -146,9 +153,12 @@ type PanelProps = {
   note: string | null;
   onReview: () => void;
   onTicket: (id: string) => void;
+  /** Whether the whole review shows under its header line */
+  open: boolean;
+  onOpen: (open: boolean) => void;
 };
 
-/** The newest review: the brief, what to do in order, stale tickets and suggestions, then when it ran and what it cost */
+/** The newest review: a header line with the brief's first sentence and the counts; opened, the brief, what to do in order, stale tickets and suggestions, then when it ran and what it cost */
 export const ReviewPanel = ({
   review,
   now,
@@ -156,7 +166,9 @@ export const ReviewPanel = ({
   busy,
   note,
   onReview,
-  onTicket
+  onTicket,
+  open,
+  onOpen
 }: PanelProps) => {
   if (!review)
     return (
@@ -170,65 +182,109 @@ export const ReviewPanel = ({
       </Panel>
     );
   const ran = seenAgo(review.at, now);
+  const sizes: [string, number][] = [
+    ['Do next', review.actions.length],
+    ['Stale', review.stale.length],
+    ['Suggestions', review.suggestions.length]
+  ];
+  const counts = sizes
+    .filter(([, n]) => n > 0)
+    .map(([what, n]) => `${what} ${n}`);
+  const failed =
+    review.own?.items.filter((o) => OWN_TROUBLE.includes(o.result)).length ?? 0;
   return (
     <Panel>
-      <OwnPart own={review.own} />
-      <p className="text-sm">{review.brief}</p>
-      {review.actions.length ? (
-        <Section title="Do next">
-          <ol className="grid gap-1.5 pl-5">
-            {review.actions.map((a, n) => (
-              <li key={`${a.ticket}-${n}`} className={ROW}>
-                <IdLink id={a.ticket} />
-                <TicketButton id={a.ticket} onOpen={onTicket}>
-                  {a.action}
-                </TicketButton>
-                <span className={META}>{a.why}</span>
-              </li>
-            ))}
-          </ol>
-        </Section>
-      ) : null}
-      {review.stale.length ? (
-        <Section title="Stale">
-          <ul className="grid gap-1.5">
-            {review.stale.map((s, n) => (
-              <li key={`${s.ticket}-${n}`} className={ROW}>
-                <IdLink id={s.ticket} />
-                <span>
-                  <Inline text={s.why} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-      {review.suggestions.length ? (
-        <Section title="Suggestions">
-          <ul className="grid gap-1.5">
-            {review.suggestions.map((s, n) => (
-              <li key={`${s.ticket}-${n}`} className={ROW}>
-                <IdLink id={s.ticket} />
-                <span>
-                  <Inline text={s.why} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className={META}>
-          {[
-            `reviewed ${ran}`,
-            review.cost === null ? null : usd(review.cost, 2),
-            review.model
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-        <ReviewNow can={can} busy={busy} note={note} onReview={onReview} />
-      </div>
+      <Collapsible open={open} onOpenChange={onOpen}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-w-0 flex-1 justify-start"
+              data-review-toggle
+            >
+              <ChevronRight
+                className={cn('transition-transform', open && 'rotate-90')}
+              />
+              <span className="min-w-0 flex-1 truncate text-left font-normal">
+                {firstSentence(review.brief)}
+              </span>
+            </Button>
+          </CollapsibleTrigger>
+          {failed > 0 ? (
+            <span data-review-own-failed>
+              <StatusBadge tone="warn">
+                {failed === 1
+                  ? '1 own action to check'
+                  : `${failed} own actions to check`}
+              </StatusBadge>
+            </span>
+          ) : null}
+          <span
+            data-review-counts
+            className="text-xs text-muted-foreground tabular-nums"
+          >
+            {[...counts, ran].join(' · ')}
+          </span>
+          <ReviewNow can={can} busy={busy} note={note} onReview={onReview} />
+        </div>
+        <CollapsibleContent className="flex flex-col gap-3 pt-3">
+          <OwnPart own={review.own} />
+          <p className="text-sm">{review.brief}</p>
+          {review.actions.length ? (
+            <Section title="Do next">
+              <ol className="grid gap-1.5 pl-5">
+                {review.actions.map((a, n) => (
+                  <li key={`${a.ticket}-${n}`} className={ROW}>
+                    <IdLink id={a.ticket} />
+                    <TicketButton id={a.ticket} onOpen={onTicket}>
+                      {a.action}
+                    </TicketButton>
+                    <span className={META}>{a.why}</span>
+                  </li>
+                ))}
+              </ol>
+            </Section>
+          ) : null}
+          {review.stale.length ? (
+            <Section title="Stale">
+              <ul className="grid gap-1.5">
+                {review.stale.map((s, n) => (
+                  <li key={`${s.ticket}-${n}`} className={ROW}>
+                    <IdLink id={s.ticket} />
+                    <span>
+                      <Inline text={s.why} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+          {review.suggestions.length ? (
+            <Section title="Suggestions">
+              <ul className="grid gap-1.5">
+                {review.suggestions.map((s, n) => (
+                  <li key={`${s.ticket}-${n}`} className={ROW}>
+                    <IdLink id={s.ticket} />
+                    <span>
+                      <Inline text={s.why} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+          <span className={META}>
+            {[
+              `reviewed ${ran}`,
+              review.cost === null ? null : usd(review.cost, 2),
+              review.model
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </CollapsibleContent>
+      </Collapsible>
     </Panel>
   );
 };

@@ -6,6 +6,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@codeware/shared/ui/shadcn/components/collapsible';
+import { Label } from '@codeware/shared/ui/shadcn/components/label';
+import { Switch } from '@codeware/shared/ui/shadcn/components/switch';
 import {
   ToggleGroup,
   ToggleGroupItem
@@ -17,18 +19,29 @@ import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { type Model, prOf } from '../model';
-import type { DeskState, TreeFilter } from '../state';
+import {
+  type DeskState,
+  TREE_SHOWS,
+  type TreeFilter,
+  type TreeShow
+} from '../state';
 import type { QueueTreeNode } from '../types';
 import { findingChip } from '../view/review';
 import { whereText } from '../view/session';
 import {
+  childProgress,
+  closedBranch,
   filterTree,
   finished,
   finishedInFull,
   gapTone,
+  hiddenBranches,
+  pathTo,
   placeText,
+  showCounts,
   stateName,
   stateTone,
+  visibleChildren,
   worstChild,
   worstTone
 } from '../view/tree';
@@ -42,6 +55,11 @@ type Props = {
   now: Date;
   filter: TreeFilter;
   onFilter: (filter: TreeFilter) => void;
+  /** The parents whose finished sub-issues the viewer showed by hand */
+  finishedOpen: Readonly<Record<string, boolean>>;
+  onFinishedOpen: (ticket: string, show: boolean) => void;
+  /** Opens or closes the sub-issues of every given ticket */
+  onOpenAll: (tickets: readonly string[], open: boolean) => void;
   /** The roots the viewer opened or closed by hand */
   open: Readonly<Record<string, boolean>>;
   onOpen: (ticket: string, open: boolean) => void;
@@ -57,22 +75,38 @@ type Props = {
 
 const NO_FINDINGS: ReadonlyMap<string, readonly ReviewFinding[]> = new Map();
 
-const TOGGLES: readonly (readonly [keyof TreeFilter, string])[] = [
-  ['closed', 'Closed'],
-  ['gaps', 'Gaps'],
-  ['unqueued', 'Not queued']
-];
+/** What each show is called */
+const SHOW_LABEL: Record<TreeShow, string> = {
+  open: 'Open',
+  gaps: 'Gaps',
+  unqueued: 'Not queued'
+};
 
-/** A root's sub-issues are open unless the viewer chose otherwise; a finished root starts closed */
-const expanded = (
-  root: QueueTreeNode,
-  open: Readonly<Record<string, boolean>>
-): boolean => open[root.ticket] ?? !finishedInFull(root);
+/** A ticket and every descendant of it that has sub-issues */
+const parentsIn = (node: QueueTreeNode): string[] =>
+  node.children.length
+    ? [node.ticket, ...node.children.flatMap(parentsIn)]
+    : [];
 
 type NodeProps = Pick<
   Props,
-  'm' | 'details' | 'now' | 'open' | 'onOpen' | 'selected' | 'onSelect'
-> & { findings: NonNullable<Props['findings']> };
+  | 'm'
+  | 'details'
+  | 'now'
+  | 'filter'
+  | 'finishedOpen'
+  | 'onFinishedOpen'
+  | 'open'
+  | 'onOpen'
+  | 'selected'
+  | 'onSelect'
+> & {
+  findings: NonNullable<Props['findings']>;
+  /** The tickets on the path to the live session's ticket, always open */
+  forced: ReadonlySet<string>;
+  /** The forced tickets and the live ticket itself, never folded */
+  keep: ReadonlySet<string>;
+};
 
 /** What a row says besides its title: gaps first, then everything else, one badge each */
 const Badges = ({
@@ -101,6 +135,7 @@ const Badges = ({
     entry && (pr === null || String(entry.pr) === String(pr)) ? entry : null;
   const blocker = watched ? mergeBlocker(watched) : null;
   const worst = node.children.length && !isOpen ? worstChild(node) : null;
+  const progress = node.children.length ? childProgress(node) : null;
   return (
     <>
       {node.gaps.map((g) => (
@@ -158,9 +193,9 @@ const Badges = ({
           {blocker ?? 'mergeable'}
         </StatusBadge>
       ) : null}
-      {node.children.length && !isOpen ? (
+      {progress ? (
         <span className="font-mono text-xs text-muted-foreground">
-          {node.children.length}
+          {`${progress.done}/${progress.total}${progress.more ? '+' : ''} done`}
         </span>
       ) : null}
       {worst ? (
@@ -172,10 +207,27 @@ const Badges = ({
 
 /** One ticket's row and, under it, its children */
 const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
-  const { m, now, open, onOpen, selected, onSelect } = rest;
+  const {
+    m,
+    now,
+    filter,
+    finishedOpen,
+    onFinishedOpen,
+    forced,
+    keep,
+    open,
+    onOpen,
+    selected,
+    onSelect
+  } = rest;
   const i = m.get(node.ticket);
   const title = node.title || i.title;
-  const isOpen = expanded(node, open);
+  const pinned = forced.has(node.ticket);
+  const isOpen = pinned || (open[node.ticket] ?? !finishedInFull(node));
+  const own = finishedOpen[node.ticket] === true;
+  const { shown, hidden } = visibleChildren(node, filter.finished || own, keep);
+  const pinnedNote = `${node.ticket} sub-issues stay open: the live session is under it`;
+  const foldable = node.children.some(closedBranch);
   const age = i.updatedAt
     ? shortAge((now.getTime() - Date.parse(i.updatedAt)) / 6e4)
     : null;
@@ -183,7 +235,9 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
     <Collapsible
       asChild
       open={isOpen}
-      onOpenChange={(o) => onOpen(node.ticket, o)}
+      onOpenChange={(o) => {
+        if (!pinned) onOpen(node.ticket, o);
+      }}
     >
       <li>
         <div
@@ -204,7 +258,13 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${node.ticket} sub-issues`}
+                disabled={pinned}
+                title={pinned ? pinnedNote : undefined}
+                aria-label={
+                  pinned
+                    ? pinnedNote
+                    : `${isOpen ? 'Collapse' : 'Expand'} ${node.ticket} sub-issues`
+                }
                 onClick={(e) => e.stopPropagation()}
               >
                 <ChevronRight
@@ -249,9 +309,36 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
         {node.children.length ? (
           <CollapsibleContent asChild>
             <ul className="ml-4 grid gap-1.5 border-l border-border pl-2">
-              {node.children.map((c) => (
+              {shown.map((c) => (
                 <Node key={c.ticket} node={c} {...rest} />
               ))}
+              {hidden > 0 ? (
+                <li className="pl-11">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-muted-foreground"
+                    data-finished-more={node.ticket}
+                    onClick={() => onFinishedOpen(node.ticket, true)}
+                  >
+                    {`⋯ ${hidden} finished sub-issue${hidden === 1 ? '' : 's'}`}
+                  </Button>
+                </li>
+              ) : own && !filter.finished && foldable ? (
+                <li className="pl-11">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-muted-foreground"
+                    data-finished-less={node.ticket}
+                    onClick={() => onFinishedOpen(node.ticket, false)}
+                  >
+                    Hide finished
+                  </Button>
+                </li>
+              ) : null}
             </ul>
           </CollapsibleContent>
         ) : null}
@@ -260,28 +347,114 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
   );
 };
 
-/** The filters: independent toggles drawn as one group, as tall as the Queue page's other filters */
-const Filters = ({ filter, onFilter }: Pick<Props, 'filter' | 'onFilter'>) => (
-  <ToggleGroup
-    type="multiple"
-    variant="outline"
-    spacing={0}
-    aria-label="Filter"
-    value={TOGGLES.filter(([key]) => filter[key]).map(([key]) => key)}
-    onValueChange={(v) =>
-      onFilter({
-        closed: v.includes('closed'),
-        gaps: v.includes('gaps'),
-        unqueued: v.includes('unqueued')
-      })
-    }
+/** The filters: which roots to show, whether finished work comes back, and Expand all and Collapse all */
+const Filters = ({
+  m,
+  filter,
+  onFilter,
+  onExpand
+}: Pick<Props, 'm' | 'filter' | 'onFilter'> & {
+  onExpand: (open: boolean) => void;
+}) => {
+  const counts = showCounts(m.tree, filter.finished);
+  const hidden = hiddenBranches(m.tree, filter.show);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div
+        className="flex items-center gap-2"
+        title="Which roots to list. One at a time; each narrows the list."
+      >
+        <span className="text-xs text-muted-foreground">Show</span>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          spacing={0}
+          aria-label="Show"
+          value={filter.show}
+          onValueChange={(v) => {
+            // Pressing the active item again reports an empty value: keep the show
+            const show = TREE_SHOWS.find((s) => s === v);
+            if (show) onFilter({ ...filter, show });
+          }}
+        >
+          {TREE_SHOWS.map((show) => (
+            <ToggleGroupItem key={show} value={show} data-filter={show}>
+              {SHOW_LABEL[show]}
+              <span className="font-mono text-xs text-muted-foreground">
+                {counts[show]}
+              </span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <div
+        className="flex items-center gap-2"
+        title="Adds the finished roots and branches back. Finished work with a gap or a blocker always shows."
+      >
+        <Switch
+          id="tree-finished"
+          aria-label="Show finished"
+          data-filter="finished"
+          checked={filter.finished}
+          onCheckedChange={(finished) => onFilter({ ...filter, finished })}
+        />
+        <Label htmlFor="tree-finished">Show finished</Label>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {filter.finished ? `(${hidden} shown)` : `(${hidden} hidden)`}
+        </span>
+      </div>
+      <div className="ml-auto flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground"
+          data-expand-all
+          onClick={() => onExpand(true)}
+        >
+          Expand all
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground"
+          data-collapse-all
+          onClick={() => onExpand(false)}
+        >
+          Collapse all
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+/** One line of what the badges and numbers on the rows mean */
+const Legend = () => (
+  <div
+    aria-label="Legend"
+    className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
   >
-    {TOGGLES.map(([key, text]) => (
-      <ToggleGroupItem key={key} value={key} data-filter={key}>
-        {text}
-      </ToggleGroupItem>
-    ))}
-  </ToggleGroup>
+    <span className="inline-flex items-center gap-1.5">
+      <span className="font-mono">#2</span> place in the queue
+    </span>
+    <span className="inline-flex items-center gap-1.5">
+      <StatusBadge tone="bad">gap</StatusBadge> from the audit, hover for the
+      fix
+    </span>
+    <span className="inline-flex items-center gap-1.5">
+      <StatusBadge tone="warn">candidate</StatusBadge> gap to check
+    </span>
+    <span className="inline-flex items-center gap-1.5">
+      <StatusBadge tone="warn">blocked by</StatusBadge>
+    </span>
+    <span className="inline-flex items-center gap-1.5">
+      <span className="font-mono">3/5 done</span> sub-issues
+    </span>
+    <span className="inline-flex items-center gap-1.5">
+      <StatusBadge tone="info">session</StatusBadge> live, path kept open
+    </span>
+  </div>
 );
 
 /** The Tree tab: the Review panel, the filters and each root with its sub-issues, a badge column that lines up */
@@ -291,6 +464,9 @@ export const QueueTree = ({
   now,
   filter,
   onFilter,
+  finishedOpen,
+  onFinishedOpen,
+  onOpenAll,
   open,
   onOpen,
   selected,
@@ -299,10 +475,27 @@ export const QueueTree = ({
   review
 }: Props) => {
   const roots = filterTree(m.tree, filter);
+  const s = m.session;
+  const live =
+    s && (s.state === 'alive' || s.state === 'waiting') && s.ticket
+      ? s.ticket
+      : null;
+  const forced = new Set(live ? pathTo(m.tree, live) : []);
+  const keep = new Set(live ? [...forced, live] : []);
   return (
     <>
       {review ? <Card className="gap-0 px-4 ring-border">{review}</Card> : null}
-      <Filters filter={filter} onFilter={onFilter} />
+      <Filters
+        m={m}
+        filter={filter}
+        onFilter={onFilter}
+        onExpand={(o) =>
+          onOpenAll(
+            roots.flatMap(parentsIn).filter((t) => !forced.has(t)),
+            o
+          )
+        }
+      />
       <Card className="gap-0 py-2 ring-border">
         {roots.length ? (
           <ul className="grid gap-1.5">
@@ -313,6 +506,11 @@ export const QueueTree = ({
                 m={m}
                 details={details}
                 now={now}
+                filter={filter}
+                finishedOpen={finishedOpen}
+                onFinishedOpen={onFinishedOpen}
+                forced={forced}
+                keep={keep}
                 open={open}
                 onOpen={onOpen}
                 selected={selected}
@@ -329,15 +527,7 @@ export const QueueTree = ({
           </p>
         )}
       </Card>
-      <p className="text-xs text-muted-foreground">
-        Open tickets with their sub-issues, Done ones for 14 days, in the order
-        the queue picks them: #n is the place, waiting an agent ticket the queue
-        waits on, not queued one it would never pick. Red and amber badges are
-        gaps from the audit (hover for the fix; amber is a candidate to check),
-        blockers and review findings. Closed adds the finished roots with no
-        gap, Gaps keeps the roots with a gap, Not queued those the queue would
-        never pick.
-      </p>
+      <Legend />
     </>
   );
 };

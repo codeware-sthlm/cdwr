@@ -35,7 +35,7 @@ const node = (
   ...over
 });
 
-const ALL: TreeFilter = { ...NO_TREE_FILTER, closed: true };
+const ALL: TreeFilter = { ...NO_TREE_FILTER, finished: true };
 
 /** The tab over `tree`; `prepare` adjusts the state (details, session, watches) first */
 const mountWith = (
@@ -44,6 +44,9 @@ const mountWith = (
     onFilter = vi.fn(),
     onSelect = vi.fn(),
     filter = ALL,
+    finishedOpen = {},
+    onFinishedOpen = vi.fn(),
+    onOpenAll = vi.fn(),
     open = {},
     onOpen = vi.fn(),
     selected = null,
@@ -55,6 +58,9 @@ const mountWith = (
     onFilter?: (filter: TreeFilter) => void;
     onSelect?: (id: string) => void;
     filter?: TreeFilter;
+    finishedOpen?: Record<string, boolean>;
+    onFinishedOpen?: (ticket: string, show: boolean) => void;
+    onOpenAll?: (tickets: readonly string[], open: boolean) => void;
     open?: Record<string, boolean>;
     onOpen?: (ticket: string, open: boolean) => void;
     selected?: string | null;
@@ -74,6 +80,9 @@ const mountWith = (
       now={NOW}
       filter={filter}
       onFilter={onFilter}
+      finishedOpen={finishedOpen}
+      onFinishedOpen={onFinishedOpen}
+      onOpenAll={onOpenAll}
       open={open}
       onOpen={onOpen}
       selected={selected}
@@ -315,6 +324,9 @@ describe('QueueTree', () => {
         now={NOW}
         filter={ALL}
         onFilter={vi.fn()}
+        finishedOpen={{}}
+        onFinishedOpen={vi.fn()}
+        onOpenAll={vi.fn()}
         open={{}}
         onOpen={vi.fn()}
         selected={null}
@@ -322,9 +334,9 @@ describe('QueueTree', () => {
       />
     ).container;
     expect(text(c)).toContain('No open ticket.');
-    expect(text(c)).toContain('Done ones for 14 days');
+    expect(text(c)).toContain('place in the queue');
     cleanup();
-    expect(text(mount([node('COD-10')]))).toContain('Done ones for 14 days');
+    expect(text(mount([node('COD-10')]))).toContain('place in the queue');
   });
 
   it('shows the plan progress only for a ticket with a plan', () => {
@@ -408,39 +420,319 @@ describe('QueueTree', () => {
     expect(text(badges(other, 'COD-10'))).not.toContain('mergeable');
   });
 
-  it('shows the filters as one group, and calls back on a press', () => {
+  it('shows Show as one single choice and calls back on a press', () => {
     const onFilter = vi.fn();
     const c = mountWith([node('COD-10')], {
       onFilter,
-      filter: { closed: false, gaps: true, unqueued: false }
+      filter: { show: 'open', finished: true }
     });
-    const buttons = [
-      ...c.querySelectorAll('[data-slot="toggle-group"] button')
+    const group = c.querySelector('[data-slot="toggle-group"]') as HTMLElement;
+    expect(group.getAttribute('aria-label')).toBe('Show');
+    const item = (show: string) =>
+      c.querySelector(`[data-filter="${show}"]`) as HTMLElement;
+    expect(item('open').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(item('gaps'));
+    expect(onFilter).toHaveBeenLastCalledWith({ show: 'gaps', finished: true });
+    fireEvent.click(item('unqueued'));
+    expect(onFilter).toHaveBeenLastCalledWith({
+      show: 'unqueued',
+      finished: true
+    });
+    // Pressing the active one again keeps it
+    onFilter.mockClear();
+    fireEvent.click(item('open'));
+    expect(onFilter).not.toHaveBeenCalled();
+  });
+
+  it('counts the roots each show lists', () => {
+    const c = mountWith(
+      [
+        node('COD-10', { gaps: [{ kind: 'stale', candidate: false }] }),
+        node('COD-20', { position: 1 })
+      ],
+      { filter: NO_TREE_FILTER }
+    );
+    const n = (show: string) =>
+      text(c.querySelector(`[data-filter="${show}"]`));
+    expect(n('open')).toBe('Open2');
+    expect(n('gaps')).toBe('Gaps1');
+    expect(n('unqueued')).toBe('Not queued1');
+  });
+
+  it('toggles finished from the switch and says how many rows it hides', () => {
+    const onFilter = vi.fn();
+    const tree = [node('COD-10', { state: 'completed' }), node('COD-20')];
+    const off = mountWith(tree, { onFilter, filter: NO_TREE_FILTER });
+    const sw = off.querySelector('[data-filter="finished"]') as HTMLElement;
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    expect(text(off)).toContain('Show finished');
+    expect(text(off)).toContain('(1 hidden)');
+    fireEvent.click(sw);
+    expect(onFilter).toHaveBeenLastCalledWith({ show: 'open', finished: true });
+    cleanup();
+    const on = mountWith(tree, { filter: ALL });
+    expect(
+      on.querySelector('[data-filter="finished"]')?.getAttribute('aria-checked')
+    ).toBe('true');
+    expect(text(on)).toContain('(1 shown)');
+  });
+
+  it('folds a finished sub-tree into one line that shows it on a click', () => {
+    const onFinishedOpen = vi.fn();
+    const tree = [
+      node('COD-10', {
+        children: [
+          node('COD-11'),
+          node('COD-12', {
+            state: 'completed',
+            children: [node('COD-13', { state: 'completed' })]
+          })
+        ]
+      })
     ];
-    expect(buttons.map(text)).toEqual(['Closed', 'Gaps', 'Not queued']);
-    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'true',
-      'false'
+    const c = mountWith(tree, { filter: NO_TREE_FILTER, onFinishedOpen });
+    expect(c.querySelector('#tree-row-COD-12')).toBeNull();
+    const more = c.querySelector('[data-finished-more]') as HTMLElement;
+    expect(text(more)).toBe('⋯ 1 finished sub-issue');
+    fireEvent.click(more);
+    expect(onFinishedOpen).toHaveBeenLastCalledWith('COD-10', true);
+  });
+
+  it('counts the folded direct children, not their descendants', () => {
+    const closed = (id: string) => node(id, { state: 'completed' });
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [
+            node('COD-11'),
+            { ...closed('COD-12'), children: [closed('COD-13')] },
+            closed('COD-14')
+          ]
+        })
+      ],
+      { filter: NO_TREE_FILTER }
+    );
+    expect(text(c.querySelector('[data-finished-more]'))).toBe(
+      '⋯ 2 finished sub-issues'
+    );
+  });
+
+  it('never folds the live ticket, even when it is a finished branch', () => {
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [node('COD-11'), node('COD-12', { state: 'completed' })]
+        })
+      ],
+      {
+        filter: NO_TREE_FILTER,
+        session: { state: 'alive', ticket: 'COD-12', id: 's1' }
+      }
+    );
+    expect(c.querySelector('#tree-row-COD-12')).not.toBeNull();
+    expect(c.querySelector('[data-finished-more]')).toBeNull();
+  });
+
+  it('never folds a finished branch on the path to the live ticket', () => {
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [
+            node('COD-11'),
+            node('COD-12', {
+              state: 'completed',
+              children: [node('COD-13', { state: 'completed' })]
+            })
+          ]
+        })
+      ],
+      {
+        filter: NO_TREE_FILTER,
+        session: { state: 'waiting', ticket: 'COD-13' }
+      }
+    );
+    expect(c.querySelector('#tree-row-COD-12')).not.toBeNull();
+    expect(c.querySelector('#tree-row-COD-13')).not.toBeNull();
+  });
+
+  it('words one folded row in the singular', () => {
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [node('COD-11'), node('COD-12', { state: 'completed' })]
+        })
+      ],
+      { filter: NO_TREE_FILTER }
+    );
+    expect(text(c.querySelector('[data-finished-more]'))).toBe(
+      '⋯ 1 finished sub-issue'
+    );
+  });
+
+  it('shows the folded branches of a parent the viewer opened, with Hide finished', () => {
+    const onFinishedOpen = vi.fn();
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [node('COD-11'), node('COD-12', { state: 'completed' })]
+        })
+      ],
+      {
+        filter: NO_TREE_FILTER,
+        finishedOpen: { 'COD-10': true },
+        onFinishedOpen
+      }
+    );
+    expect(c.querySelector('#tree-row-COD-12')).not.toBeNull();
+    expect(c.querySelector('[data-finished-more]')).toBeNull();
+    fireEvent.click(c.querySelector('[data-finished-less]') as HTMLElement);
+    expect(onFinishedOpen).toHaveBeenLastCalledWith('COD-10', false);
+  });
+
+  it('has no Hide finished when the switch shows everything', () => {
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [node('COD-11'), node('COD-12', { state: 'completed' })]
+        })
+      ],
+      { filter: ALL, finishedOpen: { 'COD-10': true } }
+    );
+    expect(c.querySelector('[data-finished-less]')).toBeNull();
+  });
+
+  it('keeps a finished branch with a blocker or a gap in the list', () => {
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [
+            node('COD-11'),
+            node('COD-12', { state: 'completed', blockers: ['COD-9'] }),
+            node('COD-13', {
+              state: 'completed',
+              gaps: [{ kind: 'stale', candidate: false }]
+            })
+          ]
+        })
+      ],
+      { filter: NO_TREE_FILTER }
+    );
+    expect(c.querySelector('#tree-row-COD-12')).not.toBeNull();
+    expect(c.querySelector('#tree-row-COD-13')).not.toBeNull();
+    expect(c.querySelector('[data-finished-more]')).toBeNull();
+  });
+
+  it('shows how many direct sub-issues are done on every parent', () => {
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [
+            node('COD-11', { state: 'completed' }),
+            node('COD-12', {
+              children: [node('COD-13', { state: 'completed' })]
+            }),
+            node('COD-14')
+          ]
+        })
+      ],
+      { open: { 'COD-10': true } }
+    );
+    expect(text(badges(c, 'COD-10'))).toContain('1/3 done');
+    expect(text(badges(c, 'COD-12'))).toContain('1/1 done');
+    expect(text(badges(c, 'COD-11'))).not.toMatch(/\d+\/\d+ done/);
+  });
+
+  it('marks a truncated parent’s progress with a plus', () => {
+    const c = mountWith([
+      node('COD-10', {
+        truncated: true,
+        children: [node('COD-11', { state: 'completed' }), node('COD-12')]
+      })
     ]);
-    fireEvent.click(buttons[0] as HTMLElement);
-    expect(onFilter).toHaveBeenLastCalledWith({
-      closed: true,
-      gaps: true,
-      unqueued: false
-    });
-    fireEvent.click(buttons[1] as HTMLElement);
-    expect(onFilter).toHaveBeenLastCalledWith({
-      closed: false,
-      gaps: false,
-      unqueued: false
-    });
-    fireEvent.click(buttons[2] as HTMLElement);
-    expect(onFilter).toHaveBeenLastCalledWith({
-      closed: false,
-      gaps: true,
-      unqueued: true
-    });
+    expect(text(badges(c, 'COD-10'))).toContain('1/2+ done');
+  });
+
+  it('opens or closes every parent in the list from Expand all and Collapse all', () => {
+    const onOpenAll = vi.fn();
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [
+            node('COD-11', { children: [node('COD-12')] }),
+            node('COD-13')
+          ]
+        }),
+        node('COD-20')
+      ],
+      { onOpenAll }
+    );
+    fireEvent.click(c.querySelector('[data-expand-all]') as HTMLElement);
+    expect(onOpenAll).toHaveBeenLastCalledWith(['COD-10', 'COD-11'], true);
+    fireEvent.click(c.querySelector('[data-collapse-all]') as HTMLElement);
+    expect(onOpenAll).toHaveBeenLastCalledWith(['COD-10', 'COD-11'], false);
+  });
+
+  it('keeps the path to the live session open whatever the viewer chose', () => {
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [node('COD-11', { children: [node('COD-12')] })]
+        })
+      ],
+      {
+        open: { 'COD-10': false, 'COD-11': false },
+        session: { state: 'waiting', ticket: 'COD-12' }
+      }
+    );
+    expect(c.querySelector('#tree-row-COD-12')).not.toBeNull();
+    expect(toggle(c, 'COD-10')?.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle(c, 'COD-11')?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('disables the chevron of a forced node and leaves it out of Expand all and Collapse all', () => {
+    const onOpen = vi.fn();
+    const onOpenAll = vi.fn();
+    const c = mountWith(
+      [
+        node('COD-10', {
+          children: [
+            node('COD-11', { children: [node('COD-12')] }),
+            node('COD-13', { children: [node('COD-14')] })
+          ]
+        })
+      ],
+      {
+        onOpen,
+        onOpenAll,
+        session: { state: 'alive', ticket: 'COD-12', id: 's1' }
+      }
+    );
+    const forced = toggle(c, 'COD-11') as HTMLButtonElement;
+    const note = 'COD-11 sub-issues stay open: the live session is under it';
+    expect(forced.disabled).toBe(true);
+    expect(forced.getAttribute('aria-label')).toBe(note);
+    expect(forced.getAttribute('title')).toBe(note);
+    fireEvent.click(forced);
+    expect(onOpen).not.toHaveBeenCalled();
+    const free = toggle(c, 'COD-13') as HTMLButtonElement;
+    expect(free.disabled).toBe(false);
+    expect(free.getAttribute('aria-label')).toBe('Collapse COD-13 sub-issues');
+    fireEvent.click(c.querySelector('[data-expand-all]') as HTMLElement);
+    expect(onOpenAll).toHaveBeenLastCalledWith(['COD-13'], true);
+    fireEvent.click(c.querySelector('[data-collapse-all]') as HTMLElement);
+    expect(onOpenAll).toHaveBeenLastCalledWith(['COD-13'], false);
+  });
+
+  it('shows the legend as one line of badges', () => {
+    const t = text(mount([node('COD-10')]));
+    for (const words of [
+      'gap',
+      'candidate',
+      'blocked by',
+      '3/5 done',
+      'session'
+    ])
+      expect(t).toContain(words);
   });
 
   it('collapses a finished root by default and expands an open one', () => {
@@ -500,7 +792,7 @@ describe('QueueTree', () => {
       { open: { 'COD-10': false } }
     );
     const col = badges(c, 'COD-10');
-    expect(text(col)).toContain('2');
+    expect(text(col)).toContain('0/2 done');
     expect(text(col)).toContain('stale');
     expect(text(col)).not.toContain('untouched');
   });
@@ -543,7 +835,7 @@ describe('QueueTree', () => {
     expect(c.querySelectorAll('[data-gap="stale"]')).toHaveLength(0);
     expect(c.querySelectorAll('[data-gap="untouched"]')).toHaveLength(1);
     cleanup();
-    const onlyGaps = gapped({ ...NO_TREE_FILTER, gaps: true });
+    const onlyGaps = gapped({ show: 'gaps', finished: false });
     expect(onlyGaps.querySelector('#tree-row-COD-10')).toBeNull();
     expect(onlyGaps.querySelector('#tree-row-COD-11')).not.toBeNull();
   });
@@ -553,7 +845,7 @@ describe('QueueTree', () => {
     const none = mountWith([done], { filter: NO_TREE_FILTER });
     expect(none.querySelector('#tree-row-COD-10')).toBeNull();
     expect(text(none)).toContain('No ticket matches the filter.');
-    expect(text(none)).toContain('Done ones for 14 days');
+    expect(text(none)).toContain('place in the queue');
     cleanup();
     expect(
       mountWith([done], { filter: ALL }).querySelector('#tree-row-COD-10')

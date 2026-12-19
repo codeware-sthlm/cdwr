@@ -4,6 +4,7 @@ import { reviewRecord } from './fixtures';
 import {
   findingChip,
   findingsByTicket,
+  firstSentence,
   openFindings,
   openFlowReviewFindings
 } from './review';
@@ -102,6 +103,21 @@ describe('flow findings', () => {
       'flow:flow:00000001'
     ]);
     expect(openFlowReviewFindings(null, [])).toEqual([]);
+  });
+});
+
+describe('firstSentence', () => {
+  it.each([
+    ['Two PRs wait. COD-1 failed.', 'Two PRs wait.'],
+    ['Is it done? Yes.', 'Is it done?'],
+    ['Stop! Now.', 'Stop!'],
+    ['COD-1.2 is fine. Next.', 'COD-1.2 is fine.'],
+    ['v1.5 shipped. Next…', 'v1.5 shipped.'],
+    ['Ends at the end.', 'Ends at the end.'],
+    ['  no stop here  ', 'no stop here'],
+    ['', '']
+  ])('reads %j as %j', (text, expected) => {
+    expect(firstSentence(text)).toBe(expected);
   });
 });
 
