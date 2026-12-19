@@ -6,7 +6,7 @@ import type {
   PayloadRuntime
 } from '../payload-runtime.types';
 
-import { docsTsQuery, plainSnippet, searchDocs } from './search-docs';
+import { docsTsQuery, searchDocs } from './search-docs';
 
 vi.mock('@payloadcms/db-postgres', () => {
   const sql = Object.assign(
@@ -44,14 +44,6 @@ describe('docsTsQuery', () => {
   it('never passes tsquery syntax through', () => {
     expect(docsTsQuery("a & b | !c ' :*")).toBe('a & b & c:*');
     expect(docsTsQuery('& | ! ()')).toBeNull();
-  });
-});
-
-describe('plainSnippet', () => {
-  it('drops hit markers and markdown syntax', () => {
-    expect(
-      plainSnippet('## Run <<apply-site>> with `--dry-run`\n**now**')
-    ).toBe('Run apply-site with --dry-run now');
   });
 });
 

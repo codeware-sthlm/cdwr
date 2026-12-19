@@ -4,6 +4,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres';
 import type { PayloadRuntime } from '../payload-runtime.types';
 
 import { docsReadQuery } from './docs-read-query';
+import { plainSnippet } from './plain-snippet';
 
 /** One search hit, as the site shows it */
 export type DocSearchResult = {
@@ -197,16 +198,4 @@ export async function searchDocs(
     path: doc.path,
     snippet: snippets.get(String(doc.id)) ?? ''
   }));
-}
-
-/** The snippet as plain text: no hit markers, no markdown syntax, one line */
-export function plainSnippet(snippet: string): string {
-  return (
-    snippet
-      .replace(/<<|>>/g, '')
-      // `_` stays: it joins identifiers such as `get_tenant_context`
-      .replace(/[#*`>|[\]]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-  );
 }
