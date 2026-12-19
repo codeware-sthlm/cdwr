@@ -645,6 +645,19 @@ describe('flyInputsOf and runningShas', () => {
     ]);
   });
 
+  it('skips an app marked as a preview', () => {
+    expect(
+      flyInputsOf([
+        {
+          apps: [
+            { app: 'cdwr-cms-pr-12-moon', preview: 12, machines: [] },
+            { app: 'cdwr-cms-moon', machines: null }
+          ]
+        }
+      ]).map((a) => a.app)
+    ).toEqual(['cdwr-cms-moon']);
+  });
+
   it('lists each running commit once', () => {
     expect(
       runningShas(

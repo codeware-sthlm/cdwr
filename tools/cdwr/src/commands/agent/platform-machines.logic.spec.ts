@@ -63,6 +63,17 @@ describe('refreshMachines', () => {
     expect(apps[2]).toEqual({ name: 'no app field' });
   });
 
+  it('leaves a preview app as stored', () => {
+    const preview = { app: 'cdwr-cms-pr-12', preview: 12, machines: [] };
+    const result = refreshMachines(
+      [{ key: '_shared', apps: [preview] }],
+      { 'cdwr-cms-pr-12': ok([machine('m1', OLD)]) },
+      AT
+    );
+    expect(result.rows).toEqual([]);
+    expect(result.read).toEqual([]);
+  });
+
   it('carries the version for the same commit and none for a new one', () => {
     const result = refreshMachines(
       stored(),

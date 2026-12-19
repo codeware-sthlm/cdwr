@@ -1,3 +1,4 @@
+import { isPreviewEntry } from '@codeware/shared/util/platform-problems';
 import { z } from 'zod';
 
 import { splitMulti } from '../../cli/args';
@@ -103,7 +104,9 @@ export default defineCommand({
 
     const names = new Set(
       stored.flatMap((row) =>
-        (row.apps ?? []).flatMap((a) => storedAppName(a) ?? [])
+        (row.apps ?? []).flatMap((a) =>
+          isPreviewEntry(a) ? [] : (storedAppName(a) ?? [])
+        )
       )
     );
     let chosen = [...names];
