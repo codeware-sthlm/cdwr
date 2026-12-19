@@ -11,11 +11,13 @@ The runtime does the rest: flags, prompts, the plan, confirmation, `--json` outp
    ```ts
    export default defineCommand({
      summary: 'Back up the CMS database with pg_dump',
+     description: 'Dumps the schema and data of an environment into a local directory.',
      danger: 'read',
      needs: ['pg_dump', 'infisical'],
      inputs: { environment: environmentInput() },
      async plan(ctx, { environment }) {
-       return { steps: ['Dump schema', 'Dump data'], target: { environment }, data: {...} };
+       const dir = `backups/${environment}`;
+       return { steps: ['Dump schema', 'Dump data'], target: { environment }, data: { dir } };
      },
      async apply(ctx, data) {
        return { summary: 'Backup written', next: [], json: data };
@@ -37,14 +39,16 @@ The runtime does the rest: flags, prompts, the plan, confirmation, `--json` outp
 
 ## The definition
 
-| Field     | What it does                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| `summary` | The one line the menu, help and completion show.                                                 |
-| `danger`  | `read`, `mutate`, `destructive` or `spends-money`. Decides when the run asks for confirmation.   |
-| `needs`   | Binaries and credentials checked before anything runs.                                           |
-| `inputs`  | The flags the command takes. A missing input is prompted for, or is a usage error.               |
-| `plan`    | Reads only. Returns the steps, the target and the data `apply` gets. `--dry-run` stops after it. |
-| `apply`   | Writes, reports through `ctx.ui`, and returns the summary, the next steps and the JSON result.   |
+| Field         | What it does                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| `summary`     | The one line the menu, help and completion show.                                                 |
+| `description` | The longer text `--help` shows.                                                                  |
+| `danger`      | `read`, `mutate`, `destructive` or `spends-money`. Decides when the run asks for confirmation.   |
+| `confirm`     | Overrides the danger's default: `never`, `production` (asks only on production) or `always`.     |
+| `needs`       | Binaries and credentials checked before anything runs.                                           |
+| `inputs`      | The flags the command takes. A missing input is prompted for, or is a usage error.               |
+| `plan`        | Reads only. Returns the steps, the target and the data `apply` gets. `--dry-run` stops after it. |
+| `apply`       | Writes, reports through `ctx.ui`, and returns the summary, the next steps and the JSON result.   |
 
 ## What the runtime does
 
