@@ -13,12 +13,13 @@ import type {
 /** A plan step: the line, and what it covers. */
 export type PlanStep = { label: string; detail?: Array<string> };
 
-/** Every markdown file the manifest names: section indexes and docs, each once. */
+/** Every markdown file the manifest names: section indexes, intros and docs, each once. */
 export function manifestFiles(manifest: DocsManifest): Array<string> {
   return [
     ...new Set(
       manifest.sections.flatMap((section) => [
         ...(section.index ? [section.index] : []),
+        ...(section.intro ? [section.intro] : []),
         ...section.docs.map((doc) => doc.file)
       ])
     )
