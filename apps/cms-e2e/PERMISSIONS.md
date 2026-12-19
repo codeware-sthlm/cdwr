@@ -1,9 +1,10 @@
-# CMS Permission Model
+# CMS permission model
 
-> **Source of truth for e2e permission tests.**
-> Each scenario is identified by an ID (e.g. `[T-01]`) that test descriptions reference directly.
+Who can read and write what in the cms, as the source of truth for the e2e permission tests.
 
-## User Types
+Each scenario has an ID, such as `[T-01]`, that test descriptions reference directly.
+
+## User types
 
 The CMS has two independent role dimensions that combine to define effective permissions.
 
@@ -31,9 +32,7 @@ These three personas are what the tests exercise:
 | **Tenant admin** | `user`        | `admin` (≥1 tenant) | Manages users and content within their tenants. |
 | **Tenant user**  | `user`        | `user` (≥1 tenant)  | Creates and edits content. Cannot manage users. |
 
----
-
-## How Access Is Determined
+## How access is determined
 
 ### Tenant API keys are read-only clients
 
@@ -112,9 +111,7 @@ The `payload-tenant` cookie is read on **every API request** for plugin-managed 
 
 After password auth, the `verifyTenantModeAccessHook` (afterLogin) checks that the user belongs to the active tenant when the server is running in tenant mode. Skipped for `system-user` and users with no tenant memberships. Users who fail this check receive a 403 before any session token is issued.
 
----
-
-## Test Users
+## Test users
 
 All users are seeded by `libs/shared/util/seed/src/lib/platform/platform.ts`.
 Password for every seed user: **`dev`** (locally and in e2e; the seed sets it per environment).
@@ -131,9 +128,7 @@ Password for every seed user: **`dev`** (locally and in e2e; the seed sets it pe
 > **`otherAdmin` is the primary "no access" actor** for moon-scoped tests. They are a valid admin
 > in a different tenant, so any denial is specifically about moon access, not about being unauthenticated.
 
----
-
-## Permission Matrix
+## Permission matrix
 
 `✓` = allowed · `✗` = denied · `~` = partial (see notes)
 
@@ -173,17 +168,17 @@ Password for every seed user: **`dev`** (locally and in e2e; the seed sets it pe
 | [C-05] Multi-tenant user restricted to moon in tenant mode | ✓           | ✓            | ✓           | —              |
 | [C-06] Write to a document outside the active tenant       | ✗           | ✗            | ✗           | ✗              |
 
-> **No moon access column:** All denials happen at login — `verifyTenantModeAccessHook` rejects
-> users without moon membership before a session token is issued. See `auth.spec.ts`.
->
-> **Defense-in-depth (C-02):** Even if login were bypassed, the multi-tenant plugin overrides any
-> injected `tenant` body field with the cookie-derived value, so content can never land in a tenant
-> the user doesn't own.
->
-> **[C-05] note:** In tenant mode `userOrApiKeyAccess` returns `{ tenant: equals moonId }` for all
-> authenticated users. The plugin AND's this with `{ tenant: in userTenantIds }`. Multi-tenant users
-> (e.g. `multiAdmin` with moon+star) therefore only receive moon content — server-enforced,
-> independent of the `payload-tenant` cookie.
+#### No moon access column
+
+All denials happen at login: `verifyTenantModeAccessHook` rejects users without moon membership before a session token is issued. See `auth.spec.ts`.
+
+#### Defense in depth for C-02
+
+Even if login were bypassed, the multi-tenant plugin overrides any injected `tenant` body field with the cookie-derived value, so content can never land in a tenant the user doesn't own.
+
+#### How [C-05] is enforced
+
+In tenant mode `userOrApiKeyAccess` returns `{ tenant: equals moonId }` for all authenticated users. The plugin AND's this with `{ tenant: in userTenantIds }`. Multi-tenant users (e.g. `multiAdmin` with moon+star) therefore only receive moon content, server-enforced and independent of the `payload-tenant` cookie.
 
 ### Platform-owned collections (faq, platform-labels, stock-media)
 
@@ -197,11 +192,13 @@ content, a foreign key is _supposed_ to see these.
 | [P-03] Maintain labels as a system user      | ✓           | ✗            | ✗           | ✗           | ✗               |
 | [P-06] Fetch a stock media **file**          | ✓           | ✓            | ✓           | ✓           | ✓               |
 
-> **Platform settings** are platform owned too, but hold the signup notice address, so only system
-> users read them ([P-01] and [P-04] assert the `403`). The platform's own readers override access.
+#### Platform settings
 
-> **[P-03] uniqueness:** a label name is unique _within its type_, not globally — the same word can
-> serve two vocabularies. Both halves of that are asserted.
+Platform settings are platform owned too, but hold the signup notice address, so only system users read them ([P-01] and [P-04] assert the `403`). The platform's own readers override access.
+
+#### Label uniqueness in [P-03]
+
+A label name is unique _within its type_, not globally: the same word can serve two vocabularies. Both halves of that are asserted.
 
 ### Tenant API keys
 
@@ -221,9 +218,7 @@ clients present. `moon` is the deployment's own tenant, `star` is a foreign one.
 | [F-04] Export a form's submissions      | ✗            | ✗            | ✗               |
 | Create a form submission (site route)   | ✓            | —            | —               |
 
----
-
-## Implementation Notes
+## Implementation notes
 
 - All `[T-*]`, `[U-*]`, `[C-*]` tests are **API-level** (`page.request`, `{ navigate: false }`) — faster and more precise, no admin page load interference.
 - `[K-*]` and `[F-*]` tests use tenant API keys on a plain request context instead of a user session, since that is how external clients authenticate. They must never share a context with `loginAs`, which sets an `Authorization` header on the whole browser context.
