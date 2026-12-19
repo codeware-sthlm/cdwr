@@ -33,8 +33,11 @@
     {
       "title": "Tooling",
       "path": "tooling",
-      "index": "tools/README.md",
-      "docs": [{ "file": "tools/cdwr/README.md", "path": "cdwr" }]
+      "intro": "tools/README.md",
+      "docs": [
+        { "file": "tools/cdwr/README.md", "path": "cdwr" },
+        { "file": "tools/cdwr/COMMANDS.md", "path": "cdwr-write-a-command" }
+      ]
     },
     {
       "title": "Agent queue",
