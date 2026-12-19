@@ -214,7 +214,7 @@ live_read() {
 }
 
 # open_revert <ticket> <entry>: the revert PR of a self-merge whose deploy failed its health check
-# (README, "Merging on its own"). Main's merge queue rebases, so the PR's commits sit on main as a
+# (GUARD.md, "Merging on its own"). Main's merge queue rebases, so the PR's commits sit on main as a
 # straight run ending at the merge commit: they are reverted together as one `revert:` commit, after
 # checking that the run touches exactly the PR's files. The work happens in a scratch worktree from
 # origin/main under $HOME_DIR/revert, never the checkout's own tree, and the branch

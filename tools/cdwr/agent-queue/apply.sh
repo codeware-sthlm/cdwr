@@ -4,7 +4,7 @@
 # closed argument patterns, the dry runs, the waits and the ticking). It uses run.sh's helpers (note,
 # linear, watch, $HOME_DIR, $REPO, COMMENT_READ and COMMENT_UPDATE…), so it never runs on its own.
 
-# The apply list (README, "Apply list"): the items of the agent's PR-ready comment that step stored
+# The apply list (GUARD.md, "Apply list"): the items of the agent's PR-ready comment that step stored
 # in watch.json at the merge, applied here in order with the desk's write credentials. Each item's
 # arguments must match a closed pattern again here (apply_argv), whatever the session checked: the
 # list is the only thing that crosses from a session to these credentials. Each goes through its
