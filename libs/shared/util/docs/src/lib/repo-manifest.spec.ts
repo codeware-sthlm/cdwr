@@ -18,6 +18,7 @@ describe('docs.manifest.json', () => {
     const missing = manifest.sections
       .flatMap((section) => [
         ...(section.index ? [section.index] : []),
+        ...(section.intro ? [section.intro] : []),
         ...section.docs.map((doc) => doc.file)
       ])
       .filter((file) => !existsSync(resolve(root, file)));

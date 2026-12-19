@@ -75,7 +75,8 @@ tenant's name. Only the showcases in the registry are offered.
 tenant's workspace, for its members to read under `/docs` once the docs pages ship (part 3 of the
 docs work). The manifest, `docs.manifest.json` at
 the repo root (`--manifest` names another, relative to the root), lists which markdown files go
-where; the doc's path, title and order come from it and the files' front matter.
+where; the doc's path, title and order come from it and the files' front matter. How to write a
+page and the manifest's fields: [Writing docs](../../libs/shared/util/docs/WRITING.md).
 
 The plan is the real import, rolled back, so Payload has validated every doc before anything is
 written. `--dry-run` stops there and prints what an apply would do: the docs to create, update (with
