@@ -40,8 +40,21 @@ describe('forgetTrustOnPasswordChangeHook', () => {
     }
   );
 
+  // The admin's account form drops `password` unless Change password is open,
+  // and Payload's update adds nothing to `data` before this hook
   it.each([
     ['without a password', { name: 'Ada' }],
+    [
+      'that is an ordinary profile save',
+      {
+        name: 'Ada',
+        email: 'ada@example.com',
+        description: 'Editor',
+        role: 'user',
+        tenants: [{ tenant: 1, role: 'admin' }],
+        hasTotp: true
+      }
+    ],
     ['with an empty password', { password: '' }]
   ])('leaves an update %s alone', (_, data) => {
     expect(run('update', data)).toEqual(data);
