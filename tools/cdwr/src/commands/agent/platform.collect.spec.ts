@@ -548,6 +548,31 @@ describe('readFly', () => {
     });
   });
 
+  it('keeps a hung preview call in its worker slot: at most four run, and the others are still read', async () => {
+    let running = 0;
+    let most = 0;
+    flyMock.status.mockImplementation(({ app }: { app: string }) => {
+      running++;
+      most = Math.max(most, running);
+      if (app === 'cdwr-cms-pr-1') return new Promise(() => undefined);
+      return new Promise((resolve) =>
+        setTimeout(() => {
+          running--;
+          resolve({ machines: [] });
+        }, 5)
+      );
+    });
+    const names = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `cdwr-cms-pr-${n}`);
+    const read = await readFly(ok(names), { callMs: 30 });
+    if (!read.ok) throw new Error('expected an ok read');
+    expect(read.value[0]?.machines).toEqual({
+      ok: false,
+      reason: 'no answer in 30 ms'
+    });
+    expect(read.value.slice(1).every((a) => a.machines.ok)).toBe(true);
+    expect(most).toBe(4);
+  });
+
   it('fails when the names were not read, and a missing app reads as a failed machine reading', async () => {
     expect(await readFly(failed('fly down'))).toEqual({
       ok: false,
