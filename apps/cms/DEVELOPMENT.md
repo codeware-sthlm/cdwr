@@ -140,7 +140,7 @@ that folder's imports resolved, and the app exits at boot when a required variab
 
 | Where                                               | What                                                                                   |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `/tenants/<tenant>/apps/headless`                   | `PAYLOAD_API_KEY`, `DEPLOY_ENABLED`, `RESTRICTED_FONTS`, `SITE_GATE_PASSWORD`          |
+| `/tenants/<tenant>/apps/headless`                   | `PAYLOAD_API_KEY`, `DEPLOY_ENABLED`, `SITE_GATE_PASSWORD`                              |
 | `/apps/headless`, imported                          | `PAYLOAD_URL`, `UMAMI_URL`, `FONT_ASSETS_BASE_URL`, `CSP_ENFORCE`, metadata `env=true` |
 | `/apps/cms/signature`, imported by `/apps/headless` | `SIGNATURE_SECRET`                                                                     |
 | the deploy                                          | `TENANT_ID`, `DEPLOY_ENV`, Sentry, `PR_NUMBER`                                         |

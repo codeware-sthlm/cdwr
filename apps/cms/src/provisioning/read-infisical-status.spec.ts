@@ -77,7 +77,8 @@ const read = (
     projectId: 'project',
     deployment,
     apiKey,
-    statusOf: (error) => (error as { status?: number }).status
+    statusOf: (error) => (error as { status?: number }).status,
+    optionalKeys: ['EXAMPLE_SETTING']
   });
 
 describe('readInfisicalStatus', () => {
@@ -106,7 +107,7 @@ describe('readInfisicalStatus', () => {
         'production|/tenants/demo/apps/cms': [
           enabled('true'),
           { secretKey: 'PAYLOAD_API_KEY', secretValue: 'own-key' },
-          { secretKey: 'RESTRICTED_FONTS', secretValue: 'x' }
+          { secretKey: 'EXAMPLE_SETTING', secretValue: 'x' }
         ],
         'preview|/tenants/demo/apps/cms': [enabled('false')]
       },
@@ -128,7 +129,7 @@ describe('readInfisicalStatus', () => {
             flyApp: 'cdwr-cms-demo',
             included: true,
             apiKey: 'matches',
-            optionalKeys: ['RESTRICTED_FONTS']
+            optionalKeys: ['EXAMPLE_SETTING']
           }
         ]
       },

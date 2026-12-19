@@ -242,12 +242,15 @@ describe('loadEnv', () => {
     it('keeps only the Turnstile keys from the app folder', async () => {
       serve({
         '/apps/cms': { PAYLOAD_SECRET_KEY: 'x' },
-        '/tenants/moon/apps/cms': { RESTRICTED_FONTS: 'a', ...pair('app') }
+        '/tenants/moon/apps/cms': {
+          FONT_ASSETS_BASE_URL: 'https://fonts.example',
+          ...pair('app')
+        }
       });
 
       const env = await loadEnv();
 
-      expect(env?.['RESTRICTED_FONTS' as keyof typeof env]).toBeUndefined();
+      expect(env?.FONT_ASSETS_BASE_URL).toBeUndefined();
     });
 
     it('never mixes a half tenant pair with the shared half', async () => {

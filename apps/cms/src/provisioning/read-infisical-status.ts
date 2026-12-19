@@ -27,8 +27,8 @@ export const isProvisioningEnvironment = (
 ): value is ProvisioningEnvironment =>
   (PROVISIONING_ENVIRONMENTS as ReadonlyArray<string>).includes(value);
 
-/** Keys a workspace may set, reported when present */
-export const OPTIONAL_KEYS = ['RESTRICTED_FONTS'] as const;
+/** Keys a workspace may set, reported when present. None are named today */
+export const OPTIONAL_KEYS: ReadonlyArray<string> = [];
 
 type Options = {
   client: InfisicalSDK;
@@ -43,6 +43,8 @@ type Options = {
   apiKey: string | null | undefined;
   /** HTTP status behind a rejected SDK call */
   statusOf: (error: unknown) => number | undefined;
+  /** Keys reported when present, defaulting to `OPTIONAL_KEYS` */
+  optionalKeys?: ReadonlyArray<string>;
 };
 
 /** Statuses that mean "this identity cannot see it", not "something broke" */
@@ -102,7 +104,8 @@ export async function readInfisicalStatus({
   environments,
   deployment,
   apiKey,
-  statusOf
+  statusOf,
+  optionalKeys = OPTIONAL_KEYS
 }: Options): Promise<InfisicalStatus> {
   const readEnvironment = async (
     environment: ProvisioningEnvironment
@@ -150,7 +153,7 @@ export async function readInfisicalStatus({
             flyApp: flyAppName(app, environment, deployment),
             included: isDeployEnabled(ownDeployFlag(secrets, folderPath)),
             apiKey: compareKey(keys.get('PAYLOAD_API_KEY'), apiKey),
-            optionalKeys: OPTIONAL_KEYS.filter((key) => keys.has(key))
+            optionalKeys: optionalKeys.filter((key) => keys.has(key))
           };
         }
       )

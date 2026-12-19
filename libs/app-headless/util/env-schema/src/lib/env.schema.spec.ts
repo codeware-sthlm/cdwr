@@ -33,13 +33,11 @@ describe('EnvSchema', () => {
         ...valid,
         UMAMI_URL: 'https://umami.example',
         FONT_ASSETS_BASE_URL: 'https://fonts.example',
-        RESTRICTED_FONTS: 'sohne',
         FLY_APP_NAME: 'cdwr-headless-moon'
       })
     ).toMatchObject({
       UMAMI_URL: 'https://umami.example',
       FONT_ASSETS_BASE_URL: 'https://fonts.example',
-      RESTRICTED_FONTS: 'sohne',
       FLY_APP_NAME: 'cdwr-headless-moon'
     });
     expect(
