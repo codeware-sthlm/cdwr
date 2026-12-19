@@ -7,13 +7,13 @@ your machine, see [Run workflows locally with act](ACT.md).
 
 ## Checks
 
-| Workflow                       | Starts on                                                           | What it does                                                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| [CI](ci.yml)                   | pull request, merge queue, push to `main` or a `renovate/**` branch | Format check, then lint, typecheck, test and build of the affected projects. Reads the capability diff on PRs.                     |
-| [CI Extended](ci-extended.yml) | pull request, merge queue, push to `main`                           | E2E and integration tests of the affected projects, and the quick `nx-payload` e2e.                                                |
-| [E2E Matrix](e2e-matrix.yml)   | weekdays at 05:00 UTC, push to `main`, pull request                 | The affected e2e tests on Linux, macOS and Windows with npm, pnpm and yarn. A pull request runs it only with the `full-e2e` label. |
-| [Chromatic](chromatic.yml)     | pull request, push to `main`                                        | Publishes the Storybook of the affected projects to Chromatic.                                                                     |
-| [CDWR Desk](desk.yml)          | pull request or push to `main` that touches `apps/desk`             | Builds the desk app.                                                                                                               |
+| Workflow                       | Starts on                                                                                               | What it does                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [CI](ci.yml)                   | pull request, merge queue, push to `main` or a `renovate/**` branch                                     | Format check, then lint, typecheck, test and build of the affected projects. Reads the capability diff on PRs.                     |
+| [CI Extended](ci-extended.yml) | pull request, merge queue, push to `main`                                                               | E2E and integration tests of the affected projects, and the quick `nx-payload` e2e.                                                |
+| [E2E Matrix](e2e-matrix.yml)   | weekdays at 05:00 UTC, push to `main`, pull request                                                     | The affected e2e tests on Linux, macOS and Windows with npm, pnpm and yarn. A pull request runs it only with the `full-e2e` label. |
+| [Chromatic](chromatic.yml)     | pull request, push to `main`                                                                            | Publishes the Storybook of the affected projects to Chromatic.                                                                     |
+| [CDWR Desk](desk.yml)          | pull request or push to `main` that touches `apps/desk`, `desk.yml`, `package.json` or `pnpm-lock.yaml` | Builds the desk app.                                                                                                               |
 
 ## Deploys and images
 
