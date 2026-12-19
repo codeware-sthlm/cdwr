@@ -45,6 +45,12 @@
       "intro": "tools/cdwr/agent-queue/README.md",
       "docs": [
         { "file": "apps/agent-host/README.md", "path": "agent-host" },
+        { "file": "apps/agent-host/NUC.md", "path": "nuc" },
+        {
+          "file": "apps/agent-host/NUC-TROUBLESHOOTING.md",
+          "path": "nuc-troubleshooting"
+        },
+        { "file": "apps/agent-host/PHONE.md", "path": "desk-phone" },
         {
           "file": "tools/cdwr/agent-queue/HOW-IT-WORKS.md",
           "path": "how-it-works"

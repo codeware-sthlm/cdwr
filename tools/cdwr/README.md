@@ -967,7 +967,7 @@ cdwr history --limit 50
 
 ## agent: the agent queue
 
-The `agent` commands run and look after the scheduled agent queue. The queue, the NUC and how these commands are used are under "The agent queue" and "The NUC" below.
+The `agent` commands run and look after the scheduled agent queue. The queue and how these commands are used are under "The agent queue" below, and the machine is set up in [Set up the NUC](../../apps/agent-host/NUC.md).
 
 | Command                    | What it does                                                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -1007,6 +1007,30 @@ The `agent` commands run and look after the scheduled agent queue. The queue, th
 | `agent mirror set`         | Mirror attended session files into the agent container                                                                    |
 | `agent mirror clear`       | Stop mirroring attended session files                                                                                     |
 | `agent statusline install` | Show the plan's usage in the Claude status line and send it to the desk; never replaces a status line that isn't this one |
+
+### agent deploy
+
+Updates the agent container on a host to a new image by hand. It ships `apps/agent-host/compose.yaml`, pauses the queue, waits up to `--wait` minutes for the running job to finish, writes the tag to `image.env`, pulls, restarts and resumes.
+
+```sh
+cdwr agent deploy --host agent-host
+```
+
+Without `--tag` it takes the latest image built on main. `--dry-run` prints the plan with the resolved tag. When the queue stays busy it resumes and changes nothing.
+
+| Flag      | Type    | Default              | What it does                                                                 |
+| --------- | ------- | -------------------- | ---------------------------------------------------------------------------- |
+| `--wait`  | number  | `30`                 | Minutes to wait for the running job to finish.                               |
+| `--tag`   | string  | latest image on main | The image tag to deploy.                                                     |
+| `--force` | boolean | `false`              | Skips the checks for a working session and cuts it. Prompted as destructive. |
+
+An implementing session that only waits in `wait.sh` does not hold a deploy up. While it waits, `wait.sh` writes its pid to `implement.lock/waiting`, and the deploy reads the session as idle when that pid is alive and is a `wait.sh`. It restarts at once and names the ticket it interrupted, from `implement.lock/key`.
+
+The deploy checks once more right before the restart, since the pull can take minutes. A session that went back to work is waited for with what is left of `--wait`. If that runs out, the image is pulled but the container is not restarted, so the same deploy finishes the job.
+
+`implement.sh` records a session cut by a deploy or a container stop as `interrupted`, sends no failure notice and gives the launch back once per key. `--force` skips both checks and cuts a working session too.
+
+Both queue locks hold their owner's pid, so a lock whose run was killed is cleared by the next run (`warn: cleared lock; its run <pid> is gone`) instead of blocking every run and deploy until the container restarts.
 
 ## Global options
 
@@ -1103,7 +1127,7 @@ cdwr agent notify [all|action]   # which notices are sent; no argument shows the
 cdwr agent attend [COD-n] [--path <dir>] [--no-start]   # refresh codeware-queue to origin/main, then start /work-queue there
 cdwr agent worktree add COD-529 --branch <name>   # codeware-cod-529 beside this checkout
 cdwr agent worktree prune          # remove ticket worktrees whose PR is merged or closed
-cdwr agent desk install [--pr <n>] # install the CDWR Desk from the newest CI build of main, or of a PR (the phone gets it from the NUC, see The desk on the phone)
+cdwr agent desk install [--pr <n>] # install the CDWR Desk from the newest CI build of main, or of a PR (the phone gets it from the NUC, see apps/agent-host/PHONE.md)
 ```
 
 `worktree add` gives each ticket its own checkout, so starting the next never disturbs an earlier
@@ -1217,243 +1241,15 @@ scheduler log or, with `--run`, the latest run, and tails it. It needs no local 
 
 ## The NUC
 
-The agent container runs on a NUC. Everything below is done once; after that the self-deploy timer
-updates it, and `cdwr agent deploy` does it by hand. The machine is named after its hardware (`cdwr-nuc`); everything the queue reaches it by
-is named after its role, `agent-host`, so moving to another box changes only the machine.
+The agent container runs on a NUC. Three pages hold its runbooks, in `apps/agent-host`:
 
-1. Install Ubuntu Server 24.04 LTS.
-2. Install Docker Engine from Docker's apt repository, following
-   [the official guide](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository).
-3. Keep the host patched: `apt install unattended-upgrades`, then in
-   `/etc/apt/apt.conf.d/50unattended-upgrades`:
+- [Set up the NUC](../../apps/agent-host/NUC.md): the one-time install and the first deploy
+- [NUC troubleshooting](../../apps/agent-host/NUC-TROUBLESHOOTING.md): the watchdog and the network
+  check, and what to do when the NUC hangs or loses its network
+- [The desk on the phone](../../apps/agent-host/PHONE.md): the CDWR Desk as a web app served to the
+  tailnet
 
-   ```txt
-   Unattended-Upgrade::Automatic-Reboot "true";
-   Unattended-Upgrade::Automatic-Reboot-Time "04:00";
-   ```
-
-4. In the BIOS, set power on after AC loss.
-5. Join the tailnet with Tailscale SSH and the role's tag, and forward no router ports:
-
-   ```sh
-   sudo tailscale up --ssh --advertise-tags=tag:agent-host
-   ```
-
-   The tailnet policy needs `"tagOwners": {"tag:agent-host": ["autogroup:admin"]}` first. A tagged
-   device has key expiry off.
-
-6. Create the deploy user `cdwr`, in the `docker` group, and its directory:
-
-   ```sh
-   sudo adduser --disabled-password cdwr
-   sudo usermod -aG docker cdwr
-   sudo install -d -o cdwr -g cdwr /opt/cdwr-agent
-   ```
-
-   Tailscale SSH needs a rule letting you in as `cdwr`, aimed at the tag rather than the machine:
-
-   ```json
-   { "action": "accept", "src": ["autogroup:admin"], "dst": ["tag:agent-host"], "users": ["cdwr"] }
-   ```
-
-   On the Mac, an ssh alias names the role, so `--host agent-host` outlives the hardware:
-
-   ```txt
-   Host agent-host
-     HostName cdwr-nuc
-     User cdwr
-   ```
-
-7. Write `/opt/cdwr-agent/.env` from `apps/agent-host/.env.example`, with the Infisical identity
-   (`INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`, `INFISICAL_SITE=eu`).
-   It is owned by `cdwr`, not root, with mode 600, since `docker compose` reads `env_file` as
-   the user who runs it:
-
-   ```sh
-   sudo install -m 600 -o cdwr -g cdwr /dev/null /opt/cdwr-agent/.env
-   ```
-
-8. Install the root installer and its sudoers line, once, as in `apps/agent-host/README.md`,
-   "Installing it once". Read its warning first: it waits until the host's GitHub reads no longer
-   share the anonymous rate limit. The host needs `curl`, `jq` and `flock` (util-linux), and
-   `cdwr agent deploy` needs `flock` there too. Its first run installs and enables everything in
-   `apps/agent-host/nuc`, and every later merge that changes that folder reaches the host on its own:
-   - the nightly backup of the `agent-home` volume (`cdwr-agent-backup.timer`, 03:30, the newest
-     14 tarballs kept in `/var/backups/cdwr-agent`)
-   - the self-deploy (`cdwr-agent-deploy.timer`, every 5 minutes; the newest green image build on
-     main is deployed once the queue is quiet, and rolled back if its first run is not healthy).
-     How it decides and rolls back is in `tools/cdwr/agent-queue/SELF-DEPLOY.md`
-   - the installer's own trigger (`cdwr-agent-nuc.timer`, every 5 minutes)
-   - the host settings (`cdwr-nuc-config.timer`, a minute after boot, then hourly): the hardware
-     watchdog, the journal synced every 30 s, `/var/lib/cdwr-nuc`
-   - the network check (`cdwr-nuc-netcheck.timer`, every minute from 3 minutes after boot)
-   - the boot report (`cdwr-nuc-boot-report.timer`, 2 minutes after boot, then every 5 until the
-     container has it)
-
-9. Check the timers: `systemctl list-timers 'cdwr-*'`. The logs are
-   `journalctl -u cdwr-agent-deploy`, `journalctl -u cdwr-agent-nuc`, `journalctl -u cdwr-nuc-config`,
-   `journalctl -u cdwr-nuc-netcheck` and `journalctl -u cdwr-nuc-boot-report`.
-
-10. From the Mac, the first deploy. The image is public, so the NUC pulls without a login. The
-    timer does nothing until this has run once:
-
-    ```sh
-    cdwr agent deploy --host agent-host
-    ```
-
-11. Check it. `cdwr agent logs --host agent-host` lands with COD-592; until then, on the NUC:
-
-    ```sh
-    docker logs cdwr-agent
-    cd /opt/cdwr-agent && docker compose --env-file image.env run --rm agent claude -p 'say ok'
-    ```
-
-    The second answers without a login prompt.
-
-`cdwr agent deploy` ships `apps/agent-host/compose.yaml`, pauses the queue, waits up to `--wait`
-minutes (default 30) for the running job to finish, writes the tag to `image.env`, pulls,
-restarts and resumes. Without `--tag` it takes the latest image built on main; `--dry-run` prints
-the plan with the resolved tag. When the queue stays busy it resumes and changes nothing.
-
-An implementing session that only waits in `wait.sh` does not hold a deploy up: while it waits,
-`wait.sh` writes its pid to `implement.lock/waiting`, and the deploy reads the session as idle when
-that pid is alive and is a `wait.sh`. It restarts at once and names the ticket it interrupted, from
-`implement.lock/key`. It checks once more right before the restart, since the pull can take
-minutes: a session that went back to work is waited for with what is left of `--wait`, and if that
-runs out the image is pulled but the container is not restarted, so the same deploy finishes the
-job. `implement.sh` records a session cut by a deploy or a container stop as `interrupted`, sends no
-failure notice and gives the launch back once per key. `--force` skips both checks and cuts a
-working session too; it is prompted as destructive. Both queue locks hold their owner's pid, so a
-lock whose run was killed is cleared by the next run (`warn: cleared lock; its run <pid> is gone`)
-instead of blocking every run and deploy until the container restarts.
-
-### When the NUC hangs or loses its network
-
-Two layers bring it back without a hand on the plug:
-
-- **A hung host.** systemd feeds the board's watchdog every 2 minutes (`RuntimeWatchdogSec=2min`); a
-  hung kernel or systemd stops feeding it and the board resets the NUC. `nuc-host-config.sh` loads
-  `iTCO_wdt` and writes the setting only while `/dev/watchdog0` exists, and puts it back hourly.
-- **A running host that lost its network.** `nuc-netcheck.sh` probes DNS (`resolvectl query
---cache=no github.com`) and HTTPS to `https://1.1.1.1` each minute. When both have failed for 10
-  minutes it writes a snapshot, then restarts the network through networkd (`networkctl down`, `up`,
-  `reconfigure enp88s0`, then `systemd-resolved`). Still down 5 minutes later, it reboots, at most
-  once an hour; an ISP or router outage writes one snapshot per outage and does not loop.
-
-After the next boot, `nuc-boot-report.sh` names why the boot before ended (`network`, `watchdog`,
-`unclean` for a hang or power cut with no watchdog to catch it, `clean`, or `unknown`) and hands it
-to the container. Anything but `clean` and `unknown` sends one urgent notice, and for a day the
-desk's NUC tile says so.
-
-**Is the watchdog on?** On the NUC (`ssh cdwr@agent-host`):
-
-```sh
-systemctl show -p RuntimeWatchdogUSec
-cat /sys/class/watchdog/watchdog0/identity
-journalctl -u cdwr-nuc-config -n 20 --no-pager
-```
-
-`RuntimeWatchdogUSec=2min` and a driver name (`iTCO_wdt`) mean it is on. `RuntimeWatchdogUSec=0` with
-`no hardware watchdog` in the log means the driver did not bind: in the BIOS (F2 at boot), turn on
-the watchdog timer or TCO setting under Power or Advanced, then reboot. The config timer loads the
-driver and writes the setting within the hour, or at once with `sudo systemctl start
-cdwr-nuc-config.service` (sudo through `ssh -t hakans@cdwr-nuc`).
-
-**Reading a snapshot.** Snapshots are in `/var/lib/cdwr-nuc/snapshots`, named by UTC time, the
-newest 20 kept. The newest, from the Mac:
-
-```sh
-ssh cdwr@agent-host 'cat "$(ls -t /var/lib/cdwr-nuc/snapshots/*.txt | head -1)"'
-```
-
-Read it top down:
-
-- `## ip addr`: `enp88s0` should be `state UP` with an `inet` address. `NO-CARRIER` or `state DOWN`
-  is the link itself; no `inet` line is DHCP.
-- `## ip route`: a `default via` line, else nothing leaves the LAN.
-- `## resolvectl status`: a `Current DNS Server` on `enp88s0`.
-- `## kernel, last 50 lines`: `igc` lines such as `Tx Unit Hang`, `PCIe link lost` or `Reset adapter`
-  point at the card or its driver.
-- `## ethtool enp88s0`: `Link detected: no` is the cable, switch port or card.
-- `## ethtool -S enp88s0`: growing `tx_timeout`, `rx_crc_errors` or `tx_hang` counters.
-
-The section that touches the card comes last, so a snapshot that ends early means `ethtool`
-itself hung: the card was wedged. The state is in `/var/lib/cdwr-nuc/netcheck.json`, the last reboot
-the check made in `/var/lib/cdwr-nuc/last-reboot.json`, and the history in
-`journalctl -u cdwr-nuc-netcheck --since today --no-pager`.
-
-**Why the last boot ended:**
-
-```sh
-ssh cdwr@agent-host 'docker exec cdwr-agent cat /home/agent/.cdwr/agent-queue/nuc-boot.json'
-```
-
-**Testing the network check.** This cuts the NUC's outbound DNS and HTTPS for 13 minutes, so Tailscale
-SSH may drop with it: run it at the NUC's own keyboard, logged in as `hakans`. The rules undo
-themselves after 13 minutes: after the restart at about 10–12 minutes, before the reboot at 15.
-
-```sh
-sudo systemd-run --on-active=13min --unit=cdwr-netcheck-test-undo nft delete table inet cdwr_netcheck_test
-sudo nft add table inet cdwr_netcheck_test
-sudo nft add chain inet cdwr_netcheck_test out '{ type filter hook output priority 0; }'
-sudo nft add rule inet cdwr_netcheck_test out udp dport 53 drop
-sudo nft add rule inet cdwr_netcheck_test out tcp dport '{ 53, 443 }' drop
-```
-
-The rules live in their own nftables table, so the network restart does not lift them. After 15
-minutes, check:
-
-```sh
-journalctl -u cdwr-nuc-netcheck --since '20 min ago' --no-pager
-ls -l /var/lib/cdwr-nuc/snapshots
-cat /var/lib/cdwr-nuc/netcheck.json
-uptime
-```
-
-The log shows the outage, the snapshot and the restart, then `the network is back`; a new snapshot
-is listed; `netcheck.json` holds no `downSince`; and `uptime` has not reset. If the undo did not run,
-`sudo nft delete table inet cdwr_netcheck_test` lifts the block by hand.
-
-**Pausing it while troubleshooting.** `sudo systemctl stop cdwr-nuc-netcheck.timer` stops the
-network check and `sudo systemctl stop cdwr-nuc-config.timer` stops the hourly re-apply, until the
-next boot or the next install that changes them. `sudo systemctl start` the same timers resumes them.
-
-### The desk on the phone
-
-The same CDWR Desk, with both views (Agent and Platform), runs as a web app, served by the NUC to the tailnet only. `.github/workflows/desk-image.yml`
-builds `ghcr.io/codeware-sthlm/cdwr-desk` on main whenever `apps/desk` changes (`apps/desk/Dockerfile`:
-the Vite build behind nginx, with the Tauri window's CSP plus Linear's API as a header), and the
-`desk` service in `apps/agent-host/compose.yaml` runs it on the host's loopback, `127.0.0.1:8787`,
-never on a routable address. The NUC's self-deploy (`apps/agent-host/nuc/self-deploy.sh`) moves it
-within 5 minutes of a green build: it pins `DESK_IMAGE_TAG=sha-<7>` in `image.env`, restarts only
-`desk`, and rolls back to the previous desk tag when the desk doesn't answer on `127.0.0.1:8787`
-within a minute; Agent health shows a desk that rolled back or is stuck. It doesn't wait for a quiet
-queue. `cdwr agent deploy` keeps the pinned desk tag and never moves the desk itself. The keys are
-entered on the phone and stay there (`localStorage`), as they stay on the Mac; nothing in the image
-holds one. The page is live in the foreground only, as the Mac app is; Slack carries the notices.
-
-Once, in the tailnet's admin console, enable MagicDNS and HTTPS certificates (DNS → HTTPS
-Certificates → Enable); that gives the machine its `cdwr-nuc.<tailnet>.ts.net` name and lets
-Tailscale issue the certificate. Then, on the NUC, publish the port to the tailnet over HTTPS on
-that name:
-
-```sh
-sudo tailscale serve --bg 8787
-tailscale serve status     # https://cdwr-nuc.<tailnet>.ts.net/ -> http://127.0.0.1:8787
-```
-
-Then on the iPhone:
-
-1. Install Tailscale from the App Store and sign in to the tailnet (the device needs no tag).
-2. Open `https://cdwr-nuc.<tailnet>.ts.net/` in Safari, with Tailscale connected.
-3. Share → Add to Home Screen. It opens standalone, full height, with the desk's icon.
-4. In its Settings sheet, enter the Supabase url and publishable key and the Linear key, as on the Mac.
-5. For the controls, make the phone a token of its own the way the Mac got one (the recipe
-   in [Tokens](agent-queue/DESK.md#tokens)): the secret `DESK_CONTROL_TOKENS` takes the
-   token's SHA-256 under a new device name, and the Settings sheet on the phone takes the token
-   itself.
-
-Nothing is cached offline: without Tailscale connected the page does not load, and a reload needs it.
+### Running cdwr on the NUC
 
 `cdwr agent status --host agent-host` reads the queue's status from the Mac: it runs `agent status`
 in the container over ssh, through `/opt/agent-host/secrets.sh` so the report sees the vault's
@@ -1478,6 +1274,8 @@ A command that declares `needs: gh` (`agent worktree prune`, `agent deploy`, `ag
 container has no login, so `exec` runs it through `/opt/agent-host/with-gh-token.sh`, which mints the
 GitHub app's installation token (on cdwr only) and hands it to that one process. A failed mint is the
 error: `exec` exits 75 with `github app: no token for …`, and the command never starts.
+
+### Session mirror and status line on the Mac
 
 An attended `/work-queue` on the Mac stays visible to the NUC through its session file, which the
 Mac's session hook copies into the container at every change and at least once a minute. That way
