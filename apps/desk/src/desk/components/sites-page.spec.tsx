@@ -308,6 +308,38 @@ describe('SitesPage other tabs', () => {
     expect(screen.getByText('No preview app')).toBeTruthy();
     expect(screen.getByText('No preview app is running.')).toBeTruthy();
   });
+
+  it('says the previews could not be read instead of none running', () => {
+    const s = desk('previews');
+    s.data.tenants = payload([
+      tenant('acme'),
+      shared({ errors: { previews: 'cdwr-cms-pr-1: out of time' } })
+    ]);
+    mount(s);
+    expect(screen.getByText('Previews not read')).toBeTruthy();
+    expect(screen.queryByText('No preview app is running.')).toBeNull();
+  });
+
+  it('marks a partial list as incomplete above the table', () => {
+    const s = desk('previews');
+    s.data.tenants = payload([
+      tenant('acme'),
+      shared({
+        apps: [
+          flyApp('cdwr-cms', 'cms'),
+          flyApp('cdwr-cms-pr-7', 'cms', { preview: 7 })
+        ],
+        errors: { previews: 'cdwr-cms-pr-8: out of time' }
+      })
+    ]);
+    mount(s);
+    expect(screen.getByRole('status').textContent).toContain(
+      'cdwr-cms-pr-8: out of time'
+    );
+    expect(
+      document.querySelector('[data-preview="cdwr-cms-pr-7"]')
+    ).toBeTruthy();
+  });
 });
 
 describe('SitesPage problems and Sentry tickets', () => {
