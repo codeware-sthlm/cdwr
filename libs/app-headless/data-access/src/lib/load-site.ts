@@ -26,7 +26,7 @@ export type SiteChrome = HeadSite & {
   chrome: PayloadValue['chrome'];
   colorSchemePolicy: 'system' | 'light' | 'dark';
   customCss: string;
-  /** `@font-face` rules for the licensed faces this deployment may embed */
+  /** `@font-face` rules for the licensed faces this workspace may embed */
   fontFaceCss: string;
   iconConfig: PayloadValue['iconConfig'];
   iconStyle: PayloadValue['iconStyle'];
@@ -96,7 +96,8 @@ export async function loadSiteData(
         fontFaceCss: siteFontFaceCss(
           tenantConfig.themes,
           tenantConfig.customThemes,
-          env.RESTRICTED_FONTS,
+          // The workspace's grant comes with the tenant; none means no grant
+          tenantConfig.tenant.restrictedFonts,
           env.FONT_ASSETS_BASE_URL
         ),
         iconConfig: tenantConfig.icon,
