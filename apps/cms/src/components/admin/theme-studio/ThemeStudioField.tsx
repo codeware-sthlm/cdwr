@@ -1,6 +1,6 @@
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { ThemeStudioField as ThemeStudioFieldClient } from '@codeware/app-cms/ui/fields/theme-studio/ThemeStudioField.client';
-import { getId } from '@codeware/app-cms/util/misc';
+import { getId, hasRole } from '@codeware/app-cms/util/misc';
 import type { JSONFieldServerComponent, Payload } from 'payload';
 import React from 'react';
 
@@ -17,8 +17,7 @@ const readGrant = async (
   }
 
   try {
-    // The grant is hidden from editors, who still open the studio; reading it
-    // here only decides what the preview may draw
+    // Only decides what the preview may draw
     const tenant = await payload.findByID({
       collection: 'tenants',
       id: tenantId,
@@ -47,7 +46,8 @@ const ThemeStudioField: JSONFieldServerComponent = async ({
   data,
   path,
   payload,
-  readOnly
+  readOnly,
+  user
 }) => (
   <ThemeStudioFieldClient
     field={clientField}
@@ -55,7 +55,13 @@ const ThemeStudioField: JSONFieldServerComponent = async ({
     readOnly={readOnly}
     // Public already: the same base every site's font faces point at
     fontAssetsBaseUrl={getEnv().FONT_ASSETS_BASE_URL}
-    grantedFonts={await readGrant(payload, getId(data?.['tenant']))}
+    // The props reach the browser, and the grant is hidden from editors; they
+    // can't choose a licensed face anyway
+    grantedFonts={
+      hasRole(user ?? null, 'system-user')
+        ? await readGrant(payload, getId(data?.['tenant']))
+        : null
+    }
   />
 );
 
