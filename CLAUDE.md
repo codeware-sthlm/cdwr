@@ -67,7 +67,7 @@ pnpm run c                      # conventional commit
 cdwr release                    # interactive release
 ```
 
-- Every `cdwr` command takes `-d/--dry-run`, `-y/--yes`, `-j/--json` and `-i/--interactive`. A command prompts for what is missing until one of its own inputs is given (global flags don't count), and destructive ones make you type the target's name on production. The contract is in [tools/cdwr/README.md](tools/cdwr/README.md). `media generate-images` is the only command that spends money (Replicate).
+- Every `cdwr` command takes `-d/--dry-run`, `-y/--yes`, `-j/--json` and `-i/--interactive`. A command prompts for what is missing until one of its own inputs is given (global flags don't count), and destructive ones make you type the target's name on production. The contract is in [tools/cdwr/README.md](tools/cdwr/README.md). `media generate-images` (Replicate) and `tenant provision` spend money.
 - After adding, removing or re-pathing a Payload admin component, run `nx payload cms generate:importmap` and commit the result. Otherwise the component silently fails to load in production.
 - A new third-party origin must be added to the CSP (`@codeware/shared/util/csp` for the cms, `@codeware/app-headless/feature/security` for headless). Otherwise it breaks once `CSP_ENFORCE=true`.
 
