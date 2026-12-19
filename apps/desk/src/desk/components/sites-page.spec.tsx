@@ -90,7 +90,8 @@ const mount = (
     onTab: vi.fn(),
     onSelect: vi.fn(),
     onPress: vi.fn(),
-    onTriage: vi.fn()
+    onTriage: vi.fn(),
+    onCopy: vi.fn()
   };
   const utils = render(
     <SitesPage
@@ -302,12 +303,10 @@ describe('SitesPage other tabs', () => {
     expect(screen.getByText('Loading…')).toBeTruthy();
   });
 
-  it('says the platform step does not read previews yet', () => {
+  it('says no preview app is running', () => {
     mount(desk('previews'));
     expect(screen.getByText('No preview app')).toBeTruthy();
-    expect(
-      screen.getByText('The platform step does not read preview apps yet.')
-    ).toBeTruthy();
+    expect(screen.getByText('No preview app is running.')).toBeTruthy();
   });
 });
 

@@ -49,12 +49,15 @@ import {
   deployRows,
   driftRows,
   previewRows,
+  previewsUnread,
   problemRows,
   siteRows,
   sitesCounts
 } from '../view/sites';
 
+import { CopyCommand, type OnCopy } from './copy-command';
 import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { Prn } from './links';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 import { TabPanel, TabStrip } from './tab-panel';
@@ -75,6 +78,8 @@ type Props = {
   onPress: (press: Press) => void;
   /** Asks the scheduler to triage a Sentry issue into a ticket */
   onTriage: (shortId: string) => void;
+  /** Copies a fix command, or selects it when the clipboard is blocked */
+  onCopy: OnCopy;
   /** The pane of the selected site; drawn beside the table, or instead of it on a narrow screen */
   pane: ReactNode | null;
 };
@@ -581,11 +586,24 @@ const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
   );
 };
 
-const Previews = ({ rows }: { rows: readonly PreviewRow[] }) => {
+const Previews = ({
+  rows,
+  unread,
+  now,
+  onCopy
+}: Pick<Props, 'now' | 'onCopy'> & {
+  rows: readonly PreviewRow[];
+  /** Why the preview apps may be missing; null when all were read */
+  unread: string | null;
+}) => {
   if (!rows.length)
-    return (
+    return unread ? (
+      <Nothing title="Previews not read" icon={<Globe />}>
+        The preview apps could not be read ({unread}).
+      </Nothing>
+    ) : (
       <Nothing title="No preview app" icon={<Globe />}>
-        The platform step does not read preview apps yet.
+        No preview app is running.
       </Nothing>
     );
   return (
@@ -595,15 +613,33 @@ const Previews = ({ rows }: { rows: readonly PreviewRow[] }) => {
           <TableHead>App</TableHead>
           <TableHead>Pull request</TableHead>
           <TableHead>State</TableHead>
+          <TableHead className="max-lg:hidden">Age</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((p) => (
           <TableRow key={p.app} data-preview={p.app}>
-            <TableCell className="font-mono text-xs">{p.app}</TableCell>
-            <TableCell className="font-mono text-xs">#{p.pr}</TableCell>
-            <TableCell className="text-xs text-muted-foreground">
-              {p.state ?? NONE}
+            <TableCell className="font-mono text-xs whitespace-normal">
+              <div>{p.app}</div>
+              {p.orphan !== null ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <StatusBadge tone="warn">orphaned</StatusBadge>
+                  <CopyCommand command={p.orphan} onCopy={onCopy} />
+                </div>
+              ) : null}
+            </TableCell>
+            <TableCell>
+              <Prn n={p.pr} />
+            </TableCell>
+            <TableCell>
+              {p.state ? (
+                <StatusBadge tone={p.state.tone}>{p.state.text}</StatusBadge>
+              ) : (
+                NONE
+              )}
+            </TableCell>
+            <TableCell className="text-xs text-muted-foreground max-lg:hidden">
+              {p.at === null ? NONE : ageText((now.getTime() - p.at) / 6e4)}
             </TableCell>
           </TableRow>
         ))}
@@ -659,6 +695,7 @@ export const SitesPage = ({
   onSelect,
   onPress,
   onTriage,
+  onCopy,
   pane
 }: Props) => {
   const tab = state.ui.sitesTab;
@@ -741,7 +778,12 @@ export const SitesPage = ({
                 ) : tab === 'deploys' ? (
                   <Deploys state={state} now={now} />
                 ) : (
-                  <Previews rows={previews} />
+                  <Previews
+                    rows={previews}
+                    unread={previewsUnread(tenants)}
+                    now={now}
+                    onCopy={onCopy}
+                  />
                 )}
               </Card>
             )}
