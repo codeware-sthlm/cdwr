@@ -2,6 +2,8 @@
 
 How the agent queue schedules, launches and reports on Linear tickets, and what it writes where.
 
+New to the queue? [How the agent queue works](HOW-IT-WORKS.md) tells it in five steps, and the [technical map](MAP.md) shows every machine and service behind it.
+
 A ticket moves through the `agent:*` labels like this:
 
 ```mermaid

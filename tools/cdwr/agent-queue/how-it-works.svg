@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" fill="none" class="cdwr-agent-how" role="img" aria-label="Five windows in a row: idea, plan, code, review and live. The plan and the review are outlined with a check, the two steps where you can step in.">
+<style>.cdwr-agent-how{--background:#f6f5f1;--card:#ffffff;--border:#d6d4cc;--foreground:#1e201d;--muted-foreground:#6a6e66;--muted:#eeede7;--primary:#2f6f5e;--brand-200:#c9e2d8;--brand-300:#a3cdbc;--brand-400:#6fae97;--brand-500:#4a8f78;--brand-600:#2f6f5e;font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif}@media (prefers-color-scheme:dark){.cdwr-agent-how{--background:#151715;--card:#1d201c;--border:#34382f;--foreground:#e6e5df;--muted-foreground:#9ea298;--muted:#262a25;--primary:#8ccbb4;--brand-200:#2a4239;--brand-300:#36584b;--brand-400:#5b9a83;--brand-500:#76b69f;--brand-600:#8ccbb4}}</style>
+<defs><radialGradient id="cdwr-agent-how-glow"><stop offset="0" stop-color="var(--brand-400)" stop-opacity="0.35"/><stop offset="1" stop-color="var(--brand-400)" stop-opacity="0"/></radialGradient></defs>
+<rect x="0" y="0" width="960" height="260" fill="var(--background)"/>
+<ellipse cx="864" cy="120" rx="120" ry="100" fill="url(#cdwr-agent-how-glow)"/>
+<g stroke="var(--brand-400)" stroke-width="2">
+<path d="M177 120 L203 120" stroke-linecap="round"/>
+<path d="M369 120 L395 120" stroke-linecap="round"/>
+<path d="M561 120 L587 120" stroke-linecap="round"/>
+<path d="M753 120 L779 120" stroke-linecap="round"/>
+</g>
+<g fill="var(--brand-400)">
+<polygon points="200,115.5 208,120 200,124.5"/>
+<polygon points="392,115.5 400,120 392,124.5"/>
+<polygon points="584,115.5 592,120 584,124.5"/>
+<polygon points="776,115.5 784,120 776,124.5"/>
+</g>
+<g transform="translate(21 50)">
+<rect x="0" y="0" width="150" height="140" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+<path d="M0 12 a12 12 0 0 1 12 -12 h126 a12 12 0 0 1 12 12 v12 h-150 z" fill="var(--brand-200)"/>
+<rect x="10" y="6" width="130" height="12" rx="6" fill="var(--card)" opacity="0.9"/>
+<circle cx="18" cy="12" r="3" stroke="var(--brand-600)" stroke-width="1.3"/>
+<g fill="var(--muted-foreground)" opacity="0.45"><rect x="14" y="40" width="80" height="8" rx="4"/><rect x="14" y="58" width="118" height="5" rx="2.5"/><rect x="14" y="68" width="102" height="5" rx="2.5"/><rect x="14" y="78" width="110" height="5" rx="2.5"/></g>
+<rect x="14" y="108" width="54" height="16" rx="8" fill="var(--brand-300)"/>
+</g>
+<g transform="translate(213 50)">
+<rect x="0" y="0" width="150" height="140" rx="12" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5"/>
+<path d="M0 12 a12 12 0 0 1 12 -12 h126 a12 12 0 0 1 12 12 v12 h-150 z" fill="var(--brand-200)"/>
+<rect x="10" y="6" width="130" height="12" rx="6" fill="var(--card)" opacity="0.9"/>
+<circle cx="18" cy="12" r="3" stroke="var(--brand-600)" stroke-width="1.3"/>
+<g stroke="var(--brand-600)" stroke-width="1.3"><circle cx="21" cy="44" r="4"/><circle cx="21" cy="64" r="4"/><circle cx="21" cy="84" r="4"/><circle cx="21" cy="104" r="4"/></g>
+<g fill="var(--muted-foreground)" opacity="0.45"><rect x="33" y="41.5" width="96" height="5" rx="2.5"/><rect x="33" y="61.5" width="78" height="5" rx="2.5"/><rect x="33" y="81.5" width="88" height="5" rx="2.5"/><rect x="33" y="101.5" width="64" height="5" rx="2.5"/></g>
+<circle cx="150" cy="0" r="12" fill="var(--primary)" stroke="var(--background)" stroke-width="3"/>
+<path d="M145 0 L148.5 3.5 L155 -3.5" stroke="var(--card)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(405 50)">
+<rect x="0" y="0" width="150" height="140" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+<path d="M0 12 a12 12 0 0 1 12 -12 h126 a12 12 0 0 1 12 12 v12 h-150 z" fill="var(--brand-200)"/>
+<rect x="10" y="6" width="130" height="12" rx="6" fill="var(--card)" opacity="0.9"/>
+<circle cx="18" cy="12" r="3" stroke="var(--brand-600)" stroke-width="1.3"/>
+<g fill="var(--brand-400)"><rect x="14" y="40" width="50" height="5" rx="2.5"/><rect x="38" y="79" width="60" height="5" rx="2.5"/><rect x="14" y="118" width="20" height="5" rx="2.5"/></g>
+<g fill="var(--muted-foreground)" opacity="0.45"><rect x="26" y="53" width="72" height="5" rx="2.5"/><rect x="26" y="66" width="46" height="5" rx="2.5"/><rect x="38" y="92" width="84" height="5" rx="2.5"/><rect x="26" y="105" width="30" height="5" rx="2.5"/></g>
+</g>
+<g transform="translate(597 50)">
+<rect x="0" y="0" width="150" height="140" rx="12" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5"/>
+<path d="M0 12 a12 12 0 0 1 12 -12 h126 a12 12 0 0 1 12 12 v12 h-150 z" fill="var(--brand-200)"/>
+<rect x="10" y="6" width="130" height="12" rx="6" fill="var(--card)" opacity="0.9"/>
+<circle cx="18" cy="12" r="3" stroke="var(--brand-600)" stroke-width="1.3"/>
+<rect x="14" y="36" width="122" height="62" rx="7" fill="var(--muted)"/>
+<g fill="var(--brand-300)" opacity="0.7"><rect x="14" y="56" width="122" height="14"/><rect x="14" y="70" width="122" height="14"/></g>
+<g fill="var(--muted-foreground)" opacity="0.45"><rect x="22" y="44" width="70" height="5" rx="2.5"/><rect x="22" y="60.5" width="88" height="5" rx="2.5"/><rect x="22" y="74.5" width="56" height="5" rx="2.5"/><rect x="22" y="88" width="64" height="5" rx="2.5"/></g>
+<g fill="var(--brand-600)"><circle cx="22" cy="116" r="5"/><circle cx="38" cy="116" r="5" opacity="0.7"/><circle cx="54" cy="116" r="5" opacity="0.45"/></g>
+<circle cx="150" cy="0" r="12" fill="var(--primary)" stroke="var(--background)" stroke-width="3"/>
+<path d="M145 0 L148.5 3.5 L155 -3.5" stroke="var(--card)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(789 50)">
+<rect x="0" y="0" width="150" height="140" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+<path d="M0 12 a12 12 0 0 1 12 -12 h126 a12 12 0 0 1 12 12 v12 h-150 z" fill="var(--brand-500)"/>
+<rect x="10" y="6" width="130" height="12" rx="6" fill="var(--card)" opacity="0.9"/>
+<circle cx="18" cy="12" r="3" fill="var(--brand-500)"/>
+<rect x="14" y="36" width="122" height="44" rx="7" fill="var(--muted)"/>
+<path d="M22 74 L44 52 L58 64 L68 56 L84 74 Z" fill="var(--brand-400)" opacity="0.7"/>
+<circle cx="72" cy="46" r="4" fill="var(--brand-400)"/>
+<g fill="var(--muted-foreground)" opacity="0.45"><rect x="14" y="90" width="92" height="5" rx="2.5"/><rect x="14" y="100" width="70" height="5" rx="2.5"/></g>
+<rect x="14" y="112" width="42" height="14" rx="5" fill="var(--brand-300)"/>
+</g>
+<text font-size="15" text-anchor="middle" fill="var(--foreground)" x="96" y="226">1 Idea</text>
+<text font-size="15" text-anchor="middle" fill="var(--foreground)" x="288" y="226">2 Plan</text>
+<text font-size="15" text-anchor="middle" fill="var(--foreground)" x="480" y="226">3 Code</text>
+<text font-size="15" text-anchor="middle" fill="var(--foreground)" x="672" y="226">4 Review</text>
+<text font-size="15" text-anchor="middle" fill="var(--foreground)" x="864" y="226">5 Live</text>
+</svg>
