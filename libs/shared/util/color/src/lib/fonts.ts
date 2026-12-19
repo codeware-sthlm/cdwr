@@ -262,13 +262,13 @@ export const selfServedFontsIn = (
 };
 
 /**
- * Narrow a set of families to the ones this deployment may actually embed.
+ * Narrow a set of families to the ones this workspace may actually embed.
  *
  * The grant is a plain list of font ids, because the *site* it applies to is
- * already settled by where the secret lives: Infisical scopes it to one
- * tenant's deployment, so the value never reaches a site it was not meant for.
- * That makes the tenant half of the check structural rather than a string
- * comparison this code could get wrong.
+ * already settled by where it is read: the workspace being served holds it,
+ * so the value never reaches a site it was not meant for. That makes the
+ * tenant half of the check structural rather than a string comparison this
+ * code could get wrong.
  *
  * Per font rather than a single flag: each licence covers one typeface on its
  * own terms, and a blanket entitlement would quietly extend to the next
@@ -278,19 +278,14 @@ export const selfServedFontsIn = (
  * naming.
  *
  * @param fonts - Families the page would otherwise declare
- * @param granted - Comma-separated font ids this deployment may embed
+ * @param granted - Font ids the workspace being served may embed
  * @returns The families this site is entitled to embed
  */
 export const entitledFonts = (
   fonts: ReadonlyArray<FontFamily>,
-  granted: string | undefined
+  granted: ReadonlyArray<string> | null | undefined
 ): Array<FontFamily> => {
-  const ids = new Set(
-    (granted ?? '')
-      .split(',')
-      .map((id) => id.trim())
-      .filter(Boolean)
-  );
+  const ids = new Set(granted ?? []);
 
   return fonts.filter((font) => !font.restricted || ids.has(font.id));
 };

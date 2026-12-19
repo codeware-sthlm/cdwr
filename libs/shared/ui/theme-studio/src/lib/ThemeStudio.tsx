@@ -338,14 +338,14 @@ type ThemeStudioProps = {
    */
   fontAssetsBaseUrl?: string;
   /**
-   * The licensed faces this deployment may embed, as its `RESTRICTED_FONTS`
-   * lists them.
+   * The licensed faces the theme's workspace may embed, as its
+   * `restrictedFonts` lists them.
    *
    * The role says who may choose a licensed face; this says whether the
-   * deployment may show one at all. Both have to agree, the same boundary the
+   * workspace may show one at all. Both have to agree, the same boundary the
    * site renderer holds.
    */
-  grantedFonts?: string;
+  grantedFonts?: ReadonlyArray<string> | null;
   /**
    * The theme being edited, shown in the header.
    *
@@ -504,7 +504,7 @@ function Pill({
  * A recipe with any licensed face the studio does not offer put back to the
  * default, so it never shows a font its picker cannot choose.
  *
- * Opening Codeware in a public studio, or on a deployment without the grant,
+ * Opening Codeware in a public studio, or for a workspace without the grant,
  * would otherwise carry its heading face into a theme that may not use it.
  */
 const withOfferedFonts = (
@@ -558,7 +558,7 @@ export function ThemeStudio({
   // the `complementary` landmark, so the studio's panes are plain containers
   const Main = fit === 'content' ? 'div' : 'main';
   const Aside = fit === 'content' ? 'div' : 'aside';
-  // Who may choose a licensed face, narrowed to what this deployment may show
+  // Who may choose a licensed face, narrowed to what this workspace may show
   const offeredFonts = useMemo(
     () => ({
       heading: entitledFonts(
