@@ -26,6 +26,23 @@ export function manifestFiles(manifest: DocsManifest): Array<string> {
   ];
 }
 
+/** The commit date `git log -1 --format=%cI` printed, or null for a file with no commit. */
+export function parseFileDate(stdout: string): string | null {
+  return stdout.trim() || null;
+}
+
+/** Repo path to last commit date, from each file's git output; a file without a date has no entry. */
+export function fileDatesFrom(
+  results: Array<[file: string, stdout: string]>
+): Record<string, string> {
+  return Object.fromEntries(
+    results.flatMap(([file, stdout]) => {
+      const date = parseFileDate(stdout);
+      return date ? [[file, date]] : [];
+    })
+  );
+}
+
 /** Reads the report the script printed, or says the run produced none. */
 export function parseDocsReport(stdout: string): DocsSyncReport {
   const line = stdout.match(/^DOCS_REPORT=(.+)$/m)?.[1];
