@@ -1,4 +1,3 @@
-import { getDocsIndex } from '@codeware/app-cms/data-access';
 import { RenderDocsLanding } from '@codeware/shared/ui/cms-renderer';
 import { buildDocsTree } from '@codeware/shared/util/docs/navigation';
 import type { Metadata } from 'next';
@@ -7,6 +6,8 @@ import { notFound } from 'next/navigation';
 
 import { payloadRuntime } from '../../../security/payload-runtime';
 import { documentMetadata } from '../../../utils/page-metadata';
+
+import { loadDocsIndex } from './docs-index';
 
 /** The most docs listed as recently updated */
 const RECENT_DOCS = 5;
@@ -32,8 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function DocsIndex() {
   const { isEnabled: draft } = await draftMode();
-  const runtime = await payloadRuntime({ asVisitor: true });
-  const index = await getDocsIndex(runtime, { draft });
+  const index = await loadDocsIndex(draft);
 
   if (index.length === 0) {
     notFound();
