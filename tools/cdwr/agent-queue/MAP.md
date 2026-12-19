@@ -92,7 +92,7 @@ flowchart LR
 
 ### The Mac
 
-The attended session, the Desk and the CLI. No scheduler runs on the Mac.
+The attended session, the Desk and the CLI. By default no scheduler runs on the Mac.
 
 ```mermaid
 flowchart TB
@@ -137,7 +137,7 @@ flowchart TB
 | Attended session     | `cdwr agent attend [COD-n]` moves `codeware-queue` to `origin/main` and starts `/work-queue` there. Linear goes through the Linear app, and GitHub through the `codeware-agent` app, minted by a session hook. |
 | Session heartbeat    | A session file that says a session is alive and which ticket it holds. It is mirrored to the NUC, which then launches nothing for that session's ticket.                                                       |
 | CDWR Desk            | Reads the Supabase tables and Linear, refetches when Realtime says a row changed, and sends commands through the `desk-command` function.                                                                      |
-| Scheduler on the Mac | None. `cdwr agent install --scheduler` can add a launchd job, but the NUC is the scheduler host.                                                                                                               |
+| Scheduler on the Mac | None by default. `cdwr agent install --scheduler` can add a launchd job, but the NUC is the scheduler host.                                                                                                    |
 
 ### The NUC
 
