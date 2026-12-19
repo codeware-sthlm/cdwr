@@ -66,7 +66,7 @@ Before each push or PR the session checks that `GIT_AUTHOR_NAME` ends in `[bot]`
 
 ## The tick
 
-The scheduler runs every 10 minutes, or sooner on a Linear or GitHub event. Each run, a tick, watches the agent's PRs, closes finished parents, labels the next part of a split, plans a ready ticket or launches an implement run, and collects the platform's state, backup and drift. [The tick](TICK.md) lists the steps in order, with what each reads and writes.
+The scheduler wakes on Linear and GitHub events and new desk commands, with a run every hour as the fallback; without its listener it polls every 10 minutes. Each run, a tick, watches the agent's PRs, closes finished parents, labels the next part of a split, plans a ready ticket or launches an implement run, and collects the platform's state, backup and drift. [The tick](TICK.md) lists the steps in order, with what each reads and writes.
 
 ## The desk and telemetry
 
