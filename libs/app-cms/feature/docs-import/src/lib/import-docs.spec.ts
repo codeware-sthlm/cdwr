@@ -128,6 +128,7 @@ const options = (dryRun = false) => ({
   root,
   manifestFile: 'docs.manifest.json',
   commit: 'abc123',
+  fileDates: {} as Record<string, string>,
   dryRun
 });
 
@@ -192,11 +193,13 @@ describe('importDocs', () => {
     }
     expect(docs[0]?.['source']).toEqual({
       path: 'README.md',
-      commit: 'abc123'
+      commit: 'abc123',
+      committedAt: null
     });
     expect(docs[2]?.['source']).toEqual({
       path: 'docs.manifest.json#packages',
-      commit: 'abc123'
+      commit: 'abc123',
+      committedAt: null
     });
     expect(docs[2]?.['markdown']).toBeNull();
     expect(
@@ -309,7 +312,8 @@ describe('importDocs', () => {
     const write = second.writes.find((w) => w.op === 'update');
     expect(write?.data?.['source']).toEqual({
       path: 'guide/notes.md',
-      commit: 'abc123'
+      commit: 'abc123',
+      committedAt: null
     });
     expect(Object.keys(write?.data ?? {}).sort()).toEqual([
       'content',
@@ -337,7 +341,56 @@ describe('importDocs', () => {
     expect(second.writes).toHaveLength(1);
     expect(second.writes[0]?.data).toEqual({
       _status: 'published',
-      source: { path: expect.any(String), commit: 'abc123' }
+      source: { path: expect.any(String), commit: 'abc123', committedAt: null }
+    });
+  });
+
+  it('sets source.committedAt from the file dates', async () => {
+    const { payload, writes } = fakePayload();
+    await importDocs(payload, {
+      ...options(),
+      fileDates: {
+        'README.md': '2026-12-01T10:00:00+01:00',
+        'guide/notes.md': '2026-12-05T08:00:00.000Z'
+      }
+    });
+
+    const docs = created(writes);
+    expect(
+      docs.map((d) => (d['source'] as Doc['source'])?.committedAt)
+    ).toEqual([
+      '2026-12-01T09:00:00.000Z',
+      null,
+      '2026-12-05T08:00:00.000Z',
+      '2026-12-05T08:00:00.000Z'
+    ]);
+    expect(docs.every((d) => !('committedAt' in d))).toBe(true);
+  });
+
+  it('writes a changed date inside source only', async () => {
+    const dates = { 'README.md': '2026-12-01T10:00:00+01:00' };
+    const first = fakePayload();
+    await importDocs(first.payload, { ...options(), fileDates: dates });
+
+    const second = fakePayload(stored(first.writes));
+    const report = await importDocs(second.payload, {
+      ...options(),
+      fileDates: { 'README.md': '2026-12-02T10:00:00+01:00' }
+    });
+
+    expect(report.outcomes.map((o) => [o.path, o.action, o.changes])).toEqual([
+      ['start', 'updated', ['committedAt']],
+      ['start/intro', 'unchanged', undefined],
+      ['packages', 'unchanged', undefined],
+      ['packages/notes', 'unchanged', undefined]
+    ]);
+    expect(second.writes).toHaveLength(1);
+    expect(second.writes[0]?.data).toEqual({
+      source: {
+        path: 'README.md',
+        commit: 'abc123',
+        committedAt: '2026-12-02T09:00:00.000Z'
+      }
     });
   });
 
