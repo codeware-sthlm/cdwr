@@ -54,7 +54,10 @@ const setup = (pathname = '/docs/guide/middle') => {
       <RenderDocsLayout
         tree={tree}
         banner={<p>Banner</p>}
-        renderSearch={(variant) => <button>Search {variant}</button>}
+        search={{
+          field: <button>Search field</button>,
+          icon: <button>Search icon</button>
+        }}
       >
         <p>Page content</p>
       </RenderDocsLayout>

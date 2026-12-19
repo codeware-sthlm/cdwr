@@ -35,9 +35,10 @@ export default async function DocsLayout({
     <RenderDocsLayout
       banner={demo && <DemoBanner {...demo} />}
       tree={tree}
-      renderSearch={(variant) => (
-        <DocsSearch variant={variant} sections={sections} />
-      )}
+      search={{
+        field: <DocsSearch variant="field" sections={sections} />,
+        icon: <DocsSearch variant="icon" sections={sections} />
+      }}
     >
       {children}
     </RenderDocsLayout>
