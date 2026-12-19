@@ -17,9 +17,9 @@
   <br />
 </p>
 
-## Description
+Destroy the Fly.io preview apps of a pull request when it closes.
 
-Tears down Fly.io applications that were created for a pull request's preview environment. Runs automatically when a PR is closed, cleaning up all preview apps associated with that PR (including multi-tenant deployments).
+Run it on the PR `closed` event. It cleans up every preview app of that PR, including multi-tenant deployments.
 
 ## Usage
 
@@ -48,23 +48,31 @@ destroy:
 
 ## Inputs
 
-See [action.yml](action.yml) for descriptions of all inputs.
-
-### Databases
-
-Set `postgres-cluster` and `database-name` together to also drop preview databases; leaving both empty skips databases, setting only one fails the action.
-
-- `database-name` is a template and must contain `${PR_NUMBER}` exactly once, for example `cdwr_cms_${PR_NUMBER}`. Every database on the cluster matching it whose pull request is closed is dropped, and so are the roles Fly created for closed PRs' apps (such as `cdwr_cms_pr_575_moon`).
-- The password is the cluster's own `OPERATOR_PASSWORD`, read inside the machine over `fly ssh`; no database credentials are passed to the action.
-- The cluster's volume usage is reported first, with a warning at 80% or more.
-- A failed drop is a warning, never a failed job.
-- `dry-run: true` lists what would be destroyed or dropped without doing it.
+| Input              | Required | Default | What it does                                                                                                                                    |
+| ------------------ | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`            | yes      | -       | The token for repository authentication, such as `GITHUB_TOKEN`.                                                                                |
+| `fly-api-token`    | no       | -       | A Fly API access token. Alternatively, set the `FLY_API_TOKEN` environment variable.                                                            |
+| `fly-trace-cli`    | no       | `false` | Traces the Fly CLI commands. Secrets are redacted in the logs.                                                                                  |
+| `fly-console-logs` | no       | `false` | Shows console logs for Fly CLI commands.                                                                                                        |
+| `postgres-cluster` | no       | -       | The preview Postgres cluster app whose databases and roles are dropped for closed pull requests. Set together with `database-name`.             |
+| `database-name`    | no       | -       | The database name template. It must contain `${PR_NUMBER}` exactly once, such as `cdwr_cms_${PR_NUMBER}`. Set together with `postgres-cluster`. |
+| `dry-run`          | no       | `false` | Lists what would be destroyed or dropped, without doing it.                                                                                     |
 
 ## Outputs
 
-| Output              | Description                                         |
-| ------------------- | --------------------------------------------------- |
-| `destroyed`         | List of app names that were successfully destroyed. |
-| `skipped`           | List of app names that could not be destroyed.      |
-| `dropped-databases` | List of database names that were dropped.           |
-| `skipped-databases` | List of database names that could not be dropped.   |
+| Output              | What it does                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| `destroyed`         | A list of app names that were destroyed.                                    |
+| `skipped`           | A list of app names that were skipped, such as when destroying them failed. |
+| `dropped-databases` | A list of database names that were dropped.                                 |
+| `skipped-databases` | A list of database names that could not be dropped.                         |
+
+## Databases
+
+Set `postgres-cluster` and `database-name` together to also drop preview databases. Leave both empty to skip databases. Setting only one fails the action.
+
+- `database-name` is a template and must contain `${PR_NUMBER}` exactly once, for example `cdwr_cms_${PR_NUMBER}`. Every database on the cluster that matches it and whose pull request is closed is dropped. So are the roles Fly created for closed PRs' apps, such as `cdwr_cms_pr_575_moon`.
+- The password is the cluster's own `OPERATOR_PASSWORD`, read inside the machine over `fly ssh`. You pass no database credentials to the action.
+- The cluster's volume usage is reported first, with a warning at 80% or more.
+- A failed drop is a warning, never a failed job.
+- `dry-run: true` lists what would be destroyed or dropped, without doing it.

@@ -17,42 +17,17 @@
   <br />
 </p>
 
-## Description
+Keep your Nx workspace up to date, with a pull request for each new Nx version.
 
-This action assures your Nx workspace stays up to date.
+The action checks your local Nx version for a newer one. If there is one, it runs the migration and tests the changes with your test setup. It then creates a pull request, which can auto-merge when all tests pass, as long as the repository allows auto-merge.
 
-When the action runs it will check you local Nx version to see whether there's a new version available.
-In that case a migration process is triggered and the changes are tested by your test setup.
+An open pull request for an Nx version is pending. It blocks a new pull request for the same version, which gives you time to fix breaking changes, or to review when auto-merge is off.
 
-A pull request is always created for a new version, which can by auto-merged when all tests have passed.
-
-> As long as the repository is setup to allow auto-merges
-
-An open pull request for a specific Nx version is considered pending and will block a new pull request from being created for the same version. This is to give a developer some time to fix any breaking changes or to review in case auto-merge is disabled.
-
-On the other hand, when a new Nx version is released the action will automatically close any pending pull requests and create a new one. The pending pull request branches will be deleted.
-
-### Prompt migrations
-
-Nx 23 introduced prompt migrations, which are applied by an AI agent instead of a generator. The agentic flow is interactive-only, so it never runs in CI. The action detects these migrations, lists them in the pull request body and keeps auto-merge disabled until they have been applied manually.
-
-Their prompt files are written to `tools/ai-migrations/` and committed to the pull request branch, so applying them is a matter of checking out the branch and running the prompts in the listed order.
-
-The action does not pass `--agentic` in any form, which leaves `nx.json` as the single owner of the agentic choice:
-
-```jsonc
-{
-  "migrate": {
-    "agentic": true // or an agent id: "claude-code", "codex", "opencode"
-  }
-}
-```
-
-> Note that `migrate.agentic` also enables per-migration commits by default when the agentic flow actually runs.
+When a new Nx version is released, the action closes any pending pull requests and creates a new one. It deletes the pending branches.
 
 ## Usage
 
-Using the action is currently limited to this repository since the package isn't deployed.
+The package isn't deployed, so you can use the action only in this repository.
 
 ```yaml
 - uses: actions/checkout@v4
@@ -66,20 +41,21 @@ Using the action is currently limited to this repository since the package isn't
     token: ${{ secrets.BOT_TOKEN || secrets.GITHUB_TOKEN }}
 ```
 
-### Permissions
+## Permissions
 
-#### Pull requests
+The action needs two things: permission to create pull requests, and a token it can use.
 
-GitHub Actions must be allowed to create pull requests.  
-This feature should be enabled for the repository in **Settings** -> **General** -> **Workflow permissions**.
+### Pull requests
 
-#### Token
+Allow GitHub Actions to create pull requests. Enable it for the repository in **Settings** -> **General** -> **Workflow permissions**.
 
-A token is a required input to the action, which needs to be able to both read and write to the repository, as well as manage pull requests.
+### Token
 
-##### Option 1
+The required `token` input needs to read and write to the repository, and manage pull requests. You have two options.
 
-Use the default `GITHUB_TOKEN` and elevate the permissions in the workflow.
+#### Use the default token
+
+Use the default `GITHUB_TOKEN` and raise its permissions in the workflow:
 
 ```yml
 permissions:
@@ -88,48 +64,54 @@ permissions:
 ```
 
 > [!IMPORTANT]
->
-> If the pull requests created with this action have **status checks** triggered via `push` or `pull_request` events, then you cannot use the default `GITHUB_TOKEN`.
->
-> This by design to prevent you from accidentally creating recursive workflow runs.
->
-> Two workarounds to this limitation.
->
-> - Create a [Personal Access Token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) (PAT) as described in [Option 2](#option-2) below.
-> - Register a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) to authenticate which also is more secure than a PAT.  
->   Read more about how to register in [GitHub App Settings](#github-app-settings).
+> You can't use the default `GITHUB_TOKEN` if status checks on the created pull requests run on `push` or `pull_request` events. This is by design, to prevent recursive workflow runs.
 
-##### Option 2
+There are two workarounds:
 
-Generate a [Personal Access Token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) (PAT).
+- Create a [Personal Access Token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) (PAT), as in [Use a personal access token](#use-a-personal-access-token).
+- Register a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) to authenticate, which is also more secure than a PAT. See [GitHub App settings](#github-app-settings).
 
-- Classic PAT should have `repo` and `workflow` scopes
-- Fine-grained PAT should have `Contents`, `Pull requests` and `Workflows` set to `Read and write`
+#### Use a personal access token
+
+Generate a [Personal Access Token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) (PAT):
+
+- A classic PAT needs the `repo` and `workflow` scopes.
+- A fine-grained PAT needs `Contents`, `Pull requests` and `Workflows` set to `Read and write`.
 
 Add the token to the repository secrets in **Settings** -> **Secrets and variables** -> **Actions**.
 
 ## Inputs
 
-See [action.yaml](action.yml) for descriptions of the inputs.
+| Input                    | Required | Default                                 | What it does                                                                                                                                        |
+| ------------------------ | -------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`                  | yes      | -                                       | A token that can handle pull requests and push to the main branch.                                                                                  |
+| `main-branch`            | no       | The repository default branch           | The name of the main branch to merge into.                                                                                                          |
+| `frequency`              | no       | `patch`                                 | Whether to check for `major`, `minor` or `patch` updates. An update lower than this value is skipped, so `patch` migrates all updates.              |
+| `auto-merge`             | no       | `false`                                 | Enables auto-merge for non-major updates. See [`auto-merge`](#auto-merge).                                                                          |
+| `committer`              | no       | The GitHub Actions bot user             | The committer as `Name <user@domain.io>`. See [`committer`](#committer).                                                                            |
+| `author`                 | no       | The user who triggered the workflow run | The commit author as `Name <user@domain.io>`.                                                                                                       |
+| `package-patterns`       | no       | `packages/**/package.json`              | Glob patterns for the `package.json` files that may contain Nx packages to update.                                                                  |
+| `pull-request-assignees` | no       | Empty list                              | A comma separated list of assignees for the created pull request.                                                                                   |
+| `skip-tests`             | no       | `false`                                 | Skips the base tests: build, lint and test. See [`skip-tests` and `skip-e2e`](#skip-tests-and-skip-e2e).                                            |
+| `skip-e2e`               | no       | `false`                                 | Skips the e2e tests.                                                                                                                                |
+| `check-token`            | no       | `false`                                 | Checks that the token is valid and has the required permissions, before the migration starts, for an early exit. See [`check-token`](#check-token). |
+| `dry-run`                | no       | `false`                                 | Runs the action without making any changes.                                                                                                         |
 
-### Additional input details
+### `auto-merge`
 
-`auto-merge`
+It is always `false` when auto-merge isn't enabled in the repository settings.
 
-It will always be `false` when auto merge isn't enabled in the repository settings.
+For major version updates the option is ignored. When it is `true`, the action adds a comment to the pull request that explains why auto-merge is off.
 
-For major version updates this option is ignored. When it's set to `true` a comment will be added to the pull request explaining why auto-merge is disabled.
+Auto-merge is also off when tests or e2e are enabled and fail. A comment in the pull request says so.
 
-Also when any of tests or e2e is enabled and fail, auto merge will be disabled. A comment will reflect this in the pull request.
+### `check-token`
 
-`check-token`
+Don't use this in production, since it might block the workflow from running.
 
-It's not recommended to use this in production since it might block the workflow from running.
+### `committer`
 
-`committer`
-
-Commits can be signed automatically when `token` is generated from your own GitHub App.
-You also need to provide the same GitHub App details as the committer.
+Commits are signed automatically when `token` is generated from your own GitHub App. You then also need to give the same GitHub App details as the committer:
 
 ```yml
 your-app[bot] <{APP_ID}+your-bot[bot]@users.noreply.github.com>
@@ -137,92 +119,95 @@ your-app[bot] <{APP_ID}+your-bot[bot]@users.noreply.github.com>
 
 Read more about [GitHub commit signature verification](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
 
-`skipTests` & `skipE2e`
+### `skip-tests` and `skip-e2e`
 
 > [!TIP]
-> When status checks have been setup which will affect the created pull request, there's no need to run any tests within the action.
->
-> Set `skipTests` and/or `skipE2e` to `true` depending on the nature of the checks.
+> When status checks already cover the created pull request, you don't need to run tests in the action. Set `skip-tests` and `skip-e2e` to `true`, depending on what the checks cover.
 
-When base tests are not skipped, the action will run this command
+When base tests aren't skipped, the action runs:
 
 ```sh
 nx run-many -t lint,test,build -c ci
 ```
 
-When e2e is not skipped and previous tests did not fail, the action will run this command
+When e2e isn't skipped and the previous tests didn't fail, the action runs:
 
 ```sh
 nx run-many -t e2e -c ci
 ```
 
 > [!NOTE]
-> When any of the commands fail, auto merge will be disabled, in case `auto-merge` was set to `true`
+> If a command fails, auto-merge is disabled, even when `auto-merge` is `true`.
 
-## Development
+## Outputs
 
-### Running locally with `act`
+| Output            | What it does                                                           |
+| ----------------- | ---------------------------------------------------------------------- |
+| `current-version` | The current version of `@nx/workspace`.                                |
+| `latest-version`  | The latest version of `@nx/workspace`.                                 |
+| `update-type`     | The kind of update: `major`, `minor`, `patch` or `none` for no update. |
+| `is-migrated`     | Whether a migration was performed.                                     |
+| `pull-request`    | The pull request number, when there is one.                            |
 
-GitHub actions can be run locally using [act](https://github.com/nektos/act).
+## Prompt migrations
 
-By providing a proper PAT the action will be able to run just like it does in the GitHub Actions runner.
+Nx 23 introduced prompt migrations, which an AI agent applies instead of a generator. The agentic flow is interactive-only, so it never runs in CI.
 
-Getting started instructions can be found in [.github/workflows/README.md](.github/workflows/README.md).
+The action detects these migrations and lists them in the pull request body. It keeps auto-merge disabled until you have applied them manually.
 
-#### After `act` has been installed
+The prompt files are written to `tools/ai-migrations/` and committed to the pull request branch. To apply them, check out the branch and run the prompts in the listed order.
 
-Verify that the secrets and variables have the desired values:
+The action doesn't pass `--agentic` in any form, so `nx.json` is the single owner of the agentic choice:
 
-- `.env.act`
-- `.secrets`
-- `.vars`
-
-Run the action:
-
-```sh
-nx act nx-migrate-action
+```jsonc
+{
+  "migrate": {
+    "agentic": true // or an agent id: "claude-code", "codex", "opencode"
+  }
+}
 ```
 
-## Miscellaneous
+> [!NOTE]
+> When the agentic flow runs, `migrate.agentic` also enables per-migration commits by default.
 
-### GitHub App Settings
+## GitHub App settings
 
-1. Follow the instructions in [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) and apply the settings below:
-   - Webhook is not needed, so uncheck `Active`under `Webhook`
-   - Select under `Repository permissions`
+1. Register a GitHub App as described in [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app), with these settings:
+   - Webhook is not needed, so uncheck `Active` under `Webhook`.
+   - Under `Repository permissions`, select:
      - `Contents` with `Write & Read` access
      - `Pull requests` with `Write & Read` access
      - `Workflows` with `Write & Read` access
-   - Select under `Organization permissions`
-     - `Members` with `Read` access  
-       **Note!** Optional to also be able to use teams in inputs
+   - Under `Organization permissions`, select `Members` with `Read` access. This is optional, and lets you use teams in inputs.
 
 2. When the app is created, generate a private key and store it securely together with the generated PEM file.
 
 3. Install the app to the repositories you want to run the action in.
 
-4. Create secrets and select which repositories to expose them to.
-   - `APP_ID`: The GitHub App ID
-   - `APP_PRIVATE_KEY`: The private key
+4. Create secrets and select which repositories to expose them to. The names can be anything you like.
+   - `APP_ID`: the GitHub App ID
+   - `APP_PRIVATE_KEY`: the private key
 
-   _Secret names could be anything you like._
+5. Add a step to your workflow that generates a token at run time:
 
-5. Your workflow must be complemented with a new action which will generate a token in run-time.
+   ```yml
+   - uses: actions/create-github-app-token@v1
+     id: generate-token
+     with:
+       app-id: ${{ secrets.APP_ID }}
+       private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
-```yml
-- uses: actions/create-github-app-token@v1
-  id: generate-token
-  with:
-    app-id: ${{ secrets.APP_ID }}
-    private-key: ${{ secrets.APP_PRIVATE_KEY }}
+   - uses: actions/checkout@v4
 
-- uses: actions/checkout@v4
+   # Install dependencies and tools...
+   # Build 'nx-migrate-action' package...
 
-# Install dependencies and tools...
-# Build 'nx-migrate-action' package...
+   - name: Run Nx migrate
+     uses: ./packages/nx-migrate-action
+     with:
+       token: ${{ steps.generate-token.outputs.token }}
+   ```
 
-- name: Run Nx migrate
-  uses: ./packages/nx-migrate-action
-  with:
-    token: ${{ steps.generate-token.outputs.token }}
-```
+## Run locally
+
+To run the action on your machine with [act](https://github.com/nektos/act), see [ACT.md](../../.github/workflows/ACT.md).

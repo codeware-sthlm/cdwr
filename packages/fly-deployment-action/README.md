@@ -17,39 +17,39 @@
   <br />
 </p>
 
-## Description
+Deploy the applications of your [Nx](https://nx.dev) workspace to [Fly.io](https://fly.io).
 
-This action will manage deployments to [Fly.io](https://fly.io) of your [Nx](https://nx.dev) workspace applications.
+It fits the [Nx Pre-deploy Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme) for multi-tenant setups.
 
-Fits perfectly with [Nx Pre-deploy Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme) for multi-tenant setups.
+## Required app setup
 
-## Required Application Setup
+Each deployable app needs:
 
-Each deployable app requires:
-
-1. **`github.json`** - Deployment configuration in app root (optional postgres settings)
-2. **Fly.io configuration** - One of the following:
-   - `fly.{environment}.toml` (e.g., `fly.production.toml`, `fly.preview.toml`)
+1. A `github.json` file in the app root, with the deployment configuration and optional postgres settings.
+2. A Fly.io configuration, which is one of:
+   - `fly.{environment}.toml`, such as `fly.production.toml` or `fly.preview.toml`
    - `fly.toml` (default)
-   - For existing apps: remote configuration will be automatically fetched and used
+   - For existing apps, the remote configuration is fetched and used.
 
-### Fly Configuration Selection Logic
+Apps without a `github.json` file are skipped during deployment.
 
-During deployment, the action uses this priority order:
+### Fly configuration selection
 
-1. **Existing apps**: Saves and uses remote configuration from Fly.io
-2. **New apps**: Looks for environment-specific config (e.g., `fly.production.toml`)
-3. **New apps**: Falls back to `fly.toml`
-4. **No config found**: Deployment is skipped
+The action picks the configuration in this order:
+
+1. Existing apps: saves and uses the remote configuration from Fly.io.
+2. New apps: looks for the environment-specific config, such as `fly.production.toml`.
+3. New apps: falls back to `fly.toml`.
+4. No config found: skips the deployment.
 
 > [!TIP]
-> To disable deployment for an app, remove or rename its Fly configuration file (e.g., rename to `fly.local.toml` for manual deployments).
-
-Applications without a `github.json` file will be skipped during deployment.
+> To disable deployment for an app, remove or rename its Fly configuration file. For manual deployments, rename it to `fly.local.toml`.
 
 ## Usage
 
-This action is designed to run after the [fly-build-action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-build-action#readme) and the [nx-pre-deploy-action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme). The `apps` and `environment` inputs are typically the outputs from `nx-pre-deploy-action`, and `images` from `fly-build-action`.
+Run this action after the [fly-build-action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-build-action#readme) and the [nx-pre-deploy-action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme). The `apps` and `environment` inputs are typically outputs from `nx-pre-deploy-action`. The `images-path` input is the `images-path` output from `fly-build-action`.
+
+The build job's `images-path` is a file path on its runner. Upload that file as an artifact in the build job, and download it in the deploy job before you pass the path.
 
 ```yaml
 deploy:
@@ -64,6 +64,12 @@ deploy:
     - name: Install Fly CLI
       uses: superfly/flyctl-actions/setup-flyctl@master
 
+    - name: Download images artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: fly-built-images
+        path: ${{ runner.temp }}/fly-images
+
     - name: Deploy to Fly
       uses: ./packages/fly-deployment-action
       with:
@@ -72,39 +78,52 @@ deploy:
         apps: ${{ needs.pre-deploy.outputs.apps }}
         environment: ${{ needs.pre-deploy.outputs.environment }}
         app-details: ${{ needs.pre-deploy.outputs.app-tenants }}
-        images: ${{ needs.build.outputs.images }}
+        images-path: ${{ runner.temp }}/fly-images/fly-built-images.json
         infisical-client-id: ${{ secrets.INFISICAL_READ_CLIENT_ID }}
         infisical-client-secret: ${{ secrets.INFISICAL_READ_CLIENT_SECRET }}
         infisical-project-id: ${{ secrets.INFISICAL_PROJECT_ID }}
 ```
 
-### Environment Determination
+## Environment
 
-Environment is determined by the GitHub event (or overridden via the `environment` input):
+The GitHub event decides the environment, unless you set the `environment` input:
 
-- Pull requests → `preview`
-- Push to main → `production`
+- Pull requests deploy to `preview`.
+- A push to main deploys to `production`.
 
-Environment variables provided to deployed apps: `DEPLOY_ENV`, `APP_NAME`, `PR_NUMBER`, `TENANT_ID`
+The deployed apps get these environment variables: `DEPLOY_ENV`, `APP_NAME`, `PR_NUMBER` and `TENANT_ID`.
 
-> [!NOTE] Environment detection logic and affected apps analysis
->
-> **See:** [Nx Pre-deploy Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#features)
+The environment detection and the affected apps analysis are described in the [Nx Pre-deploy Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#features).
 
 ## Inputs
 
-See [action.yaml](action.yml) for descriptions of the inputs.
+| Input                     | Required | Default                             | What it does                                                                                                                                                                                                                                                                              |
+| ------------------------- | -------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment`             | yes      | -                                   | The deployment environment (`preview` or `production`), resolved by the pre-deploy action.                                                                                                                                                                                                |
+| `apps`                    | yes      | -                                   | JSON array of `DeployableApp` objects from nx-pre-deploy-action. Each has `name`, `flyConfigFile` and `githubConfig`, and an optional `sentry` object applied as per-app `SENTRY_*` runtime env on top of `env`.                                                                          |
+| `token`                   | yes      | -                                   | The token for repository authentication, such as `GITHUB_TOKEN`.                                                                                                                                                                                                                          |
+| `fly-api-token`           | no       | -                                   | A Fly API access token. Alternatively, set the `FLY_API_TOKEN` environment variable.                                                                                                                                                                                                      |
+| `fly-org`                 | no       | Your personal organisation          | The target organisation for your deployed applications.                                                                                                                                                                                                                                   |
+| `fly-region`              | no       | The fastest location, auto-detected | The target region for your deployed applications.                                                                                                                                                                                                                                         |
+| `fly-trace-cli`           | no       | `false`                             | Traces the Fly CLI commands. Secrets are redacted in the logs.                                                                                                                                                                                                                            |
+| `fly-console-logs`        | no       | `false`                             | Shows console logs for Fly CLI commands, such as Docker build logs.                                                                                                                                                                                                                       |
+| `env`                     | no       | Empty string                        | Environment variables for the deployed applications, one `KEY=VALUE` per line.                                                                                                                                                                                                            |
+| `secrets`                 | no       | Empty string                        | Secrets for the deployed applications, one `KEY=VALUE` per line.                                                                                                                                                                                                                          |
+| `app-details`             | no       | Empty object                        | JSON object that maps apps to their deployments. See [`app-details`](#app-details).                                                                                                                                                                                                       |
+| `images-path`             | no       | -                                   | Path to a JSON file that maps app names to pre-built image references. Preferred over `images`, since it avoids secret scanning on job outputs. Typically the `images-path` output of fly-build-action.                                                                                   |
+| `images`                  | no       | Empty object                        | JSON object that maps app names to pre-built image references, such as `{"cms":"registry.fly.io/cdwr-cms:deployment-xyz"}`. The deploy skips Docker builds for these. Use `images-path` instead when you consume the build action. Without images, each app builds its own during deploy. |
+| `infisical-client-id`     | no       | -                                   | The Infisical client ID for reading tenant secrets. Needed only when a tenant deployment names secrets.                                                                                                                                                                                   |
+| `infisical-client-secret` | no       | -                                   | The Infisical client secret for reading tenant secrets. Needed only when a tenant deployment names secrets.                                                                                                                                                                               |
+| `infisical-project-id`    | no       | -                                   | The Infisical project ID for reading tenant secrets. Needed only when a tenant deployment names secrets.                                                                                                                                                                                  |
+| `infisical-site`          | no       | `eu`                                | The Infisical site to use (`eu` or `us`).                                                                                                                                                                                                                                                 |
+| `pr-number`               | no       | From the event payload              | The pull request number the deployment belongs to. Takes precedence over the payload. Required for `preview` when the event carries no pull request.                                                                                                                                      |
+| `opt-out-depot-builder`   | no       | `false`                             | Opts out of the default depot builder.                                                                                                                                                                                                                                                    |
 
-### Additional input details
+### `app-details`
 
-#### `app-details`
+Pass a JSON object that maps app names to their deployment configurations. It supports multi-tenant deployments and multi-deployment scenarios, such as several environments. It is typically the output of the [Nx Pre-deploy Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme).
 
-Provide a JSON object that maps app names to their deployment configurations. This supports both multi-tenant deployments and multi-deployment scenarios (e.g., multiple environments). This is typically the output from the [Nx Pre-deploy Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme).
-
-> [!NOTE] Setting up multi-tenant configuration in Infisical
-> **See:** [Multi-tenant Setup Guide](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#multi-tenant-setup)
-
-**Structure:**
+To set up multi-tenant configuration in Infisical, see the [multi-tenant setup](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#multi-tenant-setup).
 
 ```json
 {
@@ -124,17 +143,16 @@ Provide a JSON object that maps app names to their deployment configurations. Th
 }
 ```
 
-**Secrets:** `app-details` carries secret _names_ only, never values, since a job output is printed in the log of every step that takes it. The action reads the values from Infisical itself and masks them in the log. This needs the `infisical-client-id`, `infisical-client-secret` and `infisical-project-id` inputs (and `infisical-site`, default `eu`), but only when a tenant deployment names secrets. Without credentials, or when Infisical can't be read, only the deployments that name secrets fail; the rest still deploy. A name missing in Infisical fails that tenant's deployment, naming the secret; a secret added since pre-deploy is ignored with a warning.
+How the action treats it:
 
-**Behavior:**
+- Each app deploys once per deployment configuration.
+- Apps get unique names: `<base-app-name>-<tenant-id>`, such as `cdwr-web-acme` and `cdwr-web-globex`.
+- The `TENANT_ID` environment variable is set for each deployment.
+- Global `env` and `secrets` merge with the deployment-specific config. The deployment wins.
+- The `tenant` field is optional. You can give `env` and `secretNames` without a tenant for multi-deployment scenarios, such as different configurations for staging and production.
+- An app with an empty array, or without `app-details`, deploys once with the global config only.
 
-- Each app is deployed once per deployment configuration
-- Apps get unique names: `<base-app-name>-<tenant-id>` (e.g., `cdwr-web-acme`, `cdwr-web-globex`)
-- The `TENANT_ID` environment variable is set for each deployment
-- **Config merging**: Global `env`/`secrets` are merged with deployment-specific config (deployment wins)
-- If no `app-tenants` provided, apps deploy once with only global config
-
-**Example usage:**
+This example sets `GLOBAL_VAR` and `SHARED_SECRET` for all deployments. A deployment-specific value with the same key takes precedence.
 
 ```yaml
 - name: Deploy
@@ -147,15 +165,21 @@ Provide a JSON object that maps app names to their deployment configurations. Th
       SHARED_SECRET=xyz
 ```
 
-In this example, `GLOBAL_VAR` and `SHARED_SECRET` are available to all deployments, but deployment-specific values take precedence if they have the same key.
+### Tenant secrets
 
-**Note:** The `tenant` field is optional. You can provide `env`/`secretNames` without a tenant for multi-deployment scenarios (e.g., different configurations for staging/production).
+`app-details` carries secret _names_ only, never values. A job output is printed in the log of every step that takes it.
 
-#### `secrets`
+The action reads the values from Infisical itself and masks them in the log. This needs `infisical-client-id`, `infisical-client-secret` and `infisical-project-id`, and optionally `infisical-site`. It does so only when a tenant deployment names secrets.
 
-Global secrets passed to all deployed applications as Fly secrets. These are merged with deployment-specific secrets from `app-details` (deployment-specific takes precedence).
+- Without credentials, or when Infisical can't be read, only the deployments that name secrets fail. The rest still deploy.
+- A name missing in Infisical fails that tenant's deployment, and the error names the secret.
+- A secret added since pre-deploy is ignored with a warning.
 
-Provide the secrets as multiline key/value strings.
+### Global secrets and env
+
+`secrets` passes secrets to all deployed apps as Fly secrets. They merge with the deployment-specific secrets from `app-details`, and the deployment-specific ones win.
+
+Give the secrets as multiline key/value strings:
 
 ```yaml
 - uses: ./packages/fly-deployment-action
@@ -166,8 +190,15 @@ Provide the secrets as multiline key/value strings.
 ```
 
 > [!NOTE]
-> The same pattern applies to the `env` input.
+> The `env` input works the same way.
 
-### Outputs
+## Outputs
 
-See [action.yaml](action.yml) for descriptions of the outputs.
+| Output              | What it does                                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `environment`       | The environment used for deployment.                                                                                                                                                 |
+| `failed`            | A list of project names that failed to deploy.                                                                                                                                       |
+| `deployed-projects` | JSON array of the Nx project names that deployed, deduplicated. A multi-tenant app deploys once per tenant but appears once. Use this, not `deployed`, to match a project name.      |
+| `deployed`          | JSON object of the deployed project labels and their URLs. Keys are `project (tenant)` for tenant-scoped deployments, so they are display labels, not project names.                 |
+| `projects`          | JSON array of all deployment results (deployed, failed, skipped). Each item has an `action` field (`deploy`, `destroy`, `failed` or `skipped`) and the relevant properties.          |
+| `projects-path`     | Path to a JSON file with the projects array. Use it instead of `projects` to avoid secret scanning suppressing the output. Upload it as an artifact and pass the downloaded path on. |

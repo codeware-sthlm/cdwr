@@ -17,22 +17,20 @@
   <br />
 </p>
 
-## Description
+Build Docker images for your Nx applications and push them to the Fly registry, without deploying.
 
-Builds Docker images for the specified Nx applications and pushes them to the Fly registry without deploying. The resulting image references are passed to the [Fly Deployment Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-deployment-action#readme) to skip rebuilding during deployment.
+The image references go to the [Fly Deployment Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-deployment-action#readme), which then skips rebuilding. Splitting build from deploy lets you add steps in between, such as creating a Sentry release or running smoke tests against the built image.
 
-Separating build from deploy enables inserting steps in between — for example creating a Sentry release or running smoke tests against the built image.
+## Required app setup
 
-## Required Application Setup
+Each buildable app needs a Dockerfile and one of:
 
-Each buildable app requires a Dockerfile and one of:
-
-- `fly.{environment}.toml` (e.g., `fly.production.toml`, `fly.preview.toml`)
+- `fly.{environment}.toml`, such as `fly.production.toml` or `fly.preview.toml`
 - `fly.toml` (default)
 
 ## Usage
 
-This action is designed to run after the [nx-pre-deploy-action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme). The `apps` and `environment` inputs are typically the outputs from `nx-pre-deploy-action`.
+Run this action after the [nx-pre-deploy-action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/nx-pre-deploy-action#readme). The `apps` and `environment` inputs are typically its outputs.
 
 ```yaml
 build:
@@ -40,7 +38,7 @@ build:
   runs-on: ubuntu-latest
 
   outputs:
-    images: ${{ steps.build.outputs.images }}
+    images-path: ${{ steps.build.outputs.images-path }}
 
   steps:
     - uses: actions/checkout@v4
@@ -61,14 +59,16 @@ build:
         app-details: ${{ needs.pre-deploy.outputs.app-tenants }}
 ```
 
-`app-details` carries no secret values, only secret names.
+`app-details` carries secret names only, never values.
 
-### Build Arguments
+`images-path` is a file path on the build runner. To use it in a later job, upload the file as an artifact and download it there, then pass the downloaded path to the deployment action's `images-path` input.
 
-Use `build-args` to pass values that need to be embedded in the Docker image at build time (e.g., `NEXT_PUBLIC_*` variables, source map upload tokens).
+## Build arguments
+
+Use `build-args` to pass values that must be embedded in the Docker image at build time, such as `NEXT_PUBLIC_*` variables or source map upload tokens.
 
 > [!IMPORTANT]
-> Declare each build arg in your Dockerfile with `ARG` (not `ENV`) to avoid persisting sensitive values in the final image.
+> Declare each build arg in your Dockerfile with `ARG`, not `ENV`, so sensitive values don't persist in the final image.
 
 ```yaml
 - uses: ./packages/fly-build-action
@@ -80,11 +80,24 @@ Use `build-args` to pass values that need to be embedded in the Docker image at 
 
 ## Inputs
 
-See [action.yml](action.yml) for descriptions of all inputs.
+| Input                   | Required | Default                        | What it does                                                                                                                                                                                    |
+| ----------------------- | -------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps`                  | yes      | -                              | JSON array of `DeployableApp` objects from nx-pre-deploy-action. Each has `name`, `flyConfigFile` and `githubConfig`, and an optional `sentry` object applied as per-app `SENTRY_*` build args. |
+| `token`                 | yes      | -                              | The token for repository authentication, such as `GITHUB_TOKEN`.                                                                                                                                |
+| `fly-api-token`         | no       | -                              | A Fly API access token. Alternatively, set the `FLY_API_TOKEN` environment variable.                                                                                                            |
+| `fly-org`               | no       | Your personal organisation     | The target organisation for your deployed applications.                                                                                                                                         |
+| `fly-trace-cli`         | no       | `false`                        | Traces the Fly CLI commands. Secrets are redacted in the logs.                                                                                                                                  |
+| `fly-console-logs`      | no       | `false`                        | Shows console logs for Fly CLI commands, such as Docker build logs.                                                                                                                             |
+| `main-branch`           | no       | The repository default branch  | The main branch name.                                                                                                                                                                           |
+| `environment`           | no       | Detected from the GitHub event | Overrides the deployment environment (`preview` or `production`).                                                                                                                               |
+| `build-args`            | no       | Empty string                   | Build arguments for Docker, one `KEY=VALUE` per line. Declare each with `ARG` in your Dockerfile.                                                                                               |
+| `app-details`           | no       | Empty object                   | JSON object mapping apps to deployment details, with optional `tenant`, `env` and `secretNames` (names only). Used to find multi-tenant apps, so one image is built per app.                    |
+| `opt-out-depot-builder` | no       | `false`                        | Opts out of the default depot builder.                                                                                                                                                          |
+| `pr-number`             | no       | From the event payload         | The pull request number the build belongs to. Takes precedence over the payload. Required for `preview` when the event carries no pull request.                                                 |
 
 ## Outputs
 
-| Output        | Description                                                                                                                |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `environment` | The environment used for the build (`preview` or `production`).                                                            |
-| `images`      | JSON object mapping project names to pushed image references. Pass this to `fly-deployment-action` via the `images` input. |
+| Output        | What it does                                                                                                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment` | The environment used for the build.                                                                                                                                                     |
+| `images-path` | Path to a JSON file that maps project names to pushed image references. Pass it to the deployment action's `images-path` input. A file avoids secret scanning suppressing a job output. |
