@@ -9,7 +9,7 @@ The host timer `cdwr-agent-deploy.timer` runs `apps/agent-host/nuc/self-deploy.s
 The script does nothing until `image.env` and `compose.yaml` exist, and it needs an image that already has `deploy-gate.sh`.
 
 1. Make sure the host has `curl`, `jq` and `flock`.
-2. Install the timer, as in `tools/cdwr/README.md`, "The NUC".
+2. Install the timer, as in [Set up the NUC](../../../apps/agent-host/NUC.md).
 3. Deploy once by hand, from the Mac:
 
    ```sh

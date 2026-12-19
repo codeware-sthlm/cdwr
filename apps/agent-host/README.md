@@ -22,12 +22,16 @@ can read.
 
 Every claude run the scheduler starts, planning, suggestion, review, devlog and implement, runs as
 `session` (uid 1001), through `claude_launch` in `lib.sh`. That is the boundary: a session runs
-code, so a deny list alone cannot keep the secrets from it. A session owns `/home/session` with its own claude home (the volume
+code, so a deny list alone cannot keep the secrets from it.
+
+A session owns `/home/session` with its own claude home (the volume
 `session-claude-home`) and pnpm store (`session-pnpm-store`), the clone `/work/codeware-session`
 and the ticket worktrees beside it. It reads the queue's checkout and the queue home, and writes
 the sessions dir, the notice spool, `devlog-drafts/` and `review-out/` there, through the group `queue` both users are in (the
 entrypoint sets those modes at every start, since Docker applies the image's to a new volume
-only). It cannot read `/run/agent`, the checkout's `.env`, nor `/proc/1/environ` or the
+only).
+
+It cannot read `/run/agent`, the checkout's `.env`, nor `/proc/1/environ` or the
 entrypoint's.
 
 What a session lacks, the queue's user does for it: the proxy answers the attended query
@@ -89,8 +93,10 @@ systemd units and the installer itself, and the host's own upkeep, run as root f
 `nuc-host-config.sh` (the hardware watchdog and journal settings, which nothing else can place under
 `/etc`), `nuc-netcheck.sh` (restarts the network, then the NUC, when it is cut off) and
 `nuc-boot-report.sh` (why the last boot ended, handed to the container). How they behave and how to
-test them: `tools/cdwr/README.md`, "When the NUC hangs or loses its network". `cdwr`, the deploy user, has no sudo but one line in
-`/etc/sudoers.d/cdwr-agent`:
+test them: [NUC troubleshooting](NUC-TROUBLESHOOTING.md). The machine itself is set up in
+[Set up the NUC](NUC.md).
+
+`cdwr`, the deploy user, has no sudo but one line in `/etc/sudoers.d/cdwr-agent`:
 
 ```txt
 cdwr ALL=(root) NOPASSWD: /usr/local/sbin/nuc-apply
@@ -131,8 +137,12 @@ Håkan made.
 
 To change a script or unit, edit it in `nuc/` and merge. To add one, give it a name that fits the
 pattern; a timer is enabled on its first install. The apply list's `nuc-install` waits for the
-host to have applied the merge. A change under `nuc/` also triggers `agent-host-image.yml`, so an
-image is built and self-deployed too; that is harmless. A failed run is retried by the next merge that touches `nuc/`, or by removing
+host to have applied the merge.
+
+A change under `nuc/` also triggers `agent-host-image.yml`, so an
+image is built and self-deployed too; that is harmless.
+
+A failed run is retried by the next merge that touches `nuc/`, or by removing
 `/opt/cdwr-agent/nuc-apply.json` on the NUC, so the next tick runs it again and records it.
 
 ### GitHub reads and the read-only token
@@ -147,10 +157,14 @@ So each script signs its REST reads with the read-only token in
 `/etc/cdwr-agent/github-read.token` (`root:cdwr`, 640; the folder `root:cdwr`, 750) when the file
 is there, and is then counted against the token's 5,000 an hour. Without the file it reads
 anonymously, as before. The token goes to curl through a file descriptor, never on its command
-line. A token GitHub refuses (401: expired or revoked) is dropped: the read goes again
+line.
+
+A token GitHub refuses (401: expired or revoked) is dropped: the read goes again
 anonymously, `/opt/cdwr-agent/github-read.refused` notes the token file's mtime, one notice says
 so, and neither `self-deploy.sh` nor `nuc-sync.sh` signs with it again until the file is
-replaced. `nuc-apply` drops it for the rest of its run. The raw downloads from raw.githubusercontent.com stay anonymous; they don't count.
+replaced. `nuc-apply` drops it for the rest of its run.
+
+The raw downloads from raw.githubusercontent.com stay anonymous; they don't count.
 
 Calls an hour, at the 5-minute ticks:
 

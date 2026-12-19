@@ -26,7 +26,7 @@ A page shows its tabs over one table. A row opens its detail in a pane beside th
 
 The URL hash names what is open, `#/<page>/<tab>/<id>` (`#/queue/prs/COD-12`, `#/agent/hosts/agent-host`). A hash from the old sheets (`#limit`, `#before`, `#ticket/COD-12`) opens the page that took its place (`OLD_SHEET_IDS` in `apps/desk/src/desk/state.ts`). The settings form still opens in a sheet. Only the Sites page is remembered per device.
 
-The same desk runs on the phone as a web app the NUC serves to the tailnet (`apps/desk/Dockerfile`, the `desk` service in `apps/agent-host/compose.yaml`, `tailscale serve`). The runbook is in `tools/cdwr/README.md`, "The desk on the phone".
+The same desk runs on the phone as a web app the NUC serves to the tailnet (`apps/desk/Dockerfile`, the `desk` service in `apps/agent-host/compose.yaml`, `tailscale serve`). The runbook is [The desk on the phone](../../../apps/agent-host/PHONE.md).
 
 ## Desk commands
 
