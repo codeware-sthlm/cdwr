@@ -16,11 +16,14 @@ import { usePayload } from '../../providers/PayloadProvider';
 export function CollapsibleCode({
   children,
   lineCount,
-  visibleLines
+  visibleLines,
+  headerRem = 0
 }: {
   children: React.ReactNode;
   lineCount: number;
   visibleLines: number | null | undefined;
+  /** Height in rem of a header above the code, which counts toward the cut */
+  headerRem?: number;
 }) {
   const { locale } = usePayload();
   const [expanded, setExpanded] = useState(false);
@@ -40,7 +43,11 @@ export function CollapsibleCode({
             'mask-b-from-60% [&_pre]:rounded-b-none [&_pre]:border-b-0'
         )}
         // A line is 1rem at the code's text size, plus the panel's top padding
-        style={expanded ? undefined : { maxHeight: `${visibleLines + 1}rem` }}
+        style={
+          expanded
+            ? undefined
+            : { maxHeight: `${visibleLines + 1 + headerRem}rem` }
+        }
       >
         {children}
       </div>

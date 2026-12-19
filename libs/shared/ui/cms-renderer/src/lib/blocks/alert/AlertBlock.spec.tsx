@@ -59,6 +59,18 @@ describe('AlertBlock', () => {
     expect(screen.getByText(title)).toBeTruthy();
   });
 
+  it('falls back to a note for a kind that is an Object.prototype key', () => {
+    render(
+      <AlertBlock
+        blockType="alert"
+        kind={'constructor' as unknown as AlertBlockProps['kind']}
+        content={body('Mind this')}
+      />
+    );
+
+    expect(screen.getByText('Note')).toBeTruthy();
+  });
+
   it("draws the title in the reader's language", () => {
     payload.locale = 'sv';
 

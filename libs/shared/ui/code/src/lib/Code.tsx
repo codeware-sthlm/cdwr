@@ -1,4 +1,5 @@
 import { CopyButton } from '@codeware/shared/ui/copy-button';
+import { cn } from '@codeware/shared/util/ui';
 import { Highlight, themes } from 'prism-react-renderer';
 import React from 'react';
 
@@ -10,7 +11,12 @@ export type Props = {
   language?: string;
   className?: string;
   theme?: keyof typeof themes;
+  /** `docs` adds a header with the language and a copy button, and drops the line numbers */
+  variant?: 'default' | 'docs';
 };
+
+/** Height in rem of the `docs` header; a clipped block counts it in its cut */
+export const DOCS_HEADER_REM = 2.5;
 
 const resolveTheme = (theme: keyof typeof themes) => {
   if (theme === 'vsLight') return vsLightAA;
@@ -32,9 +38,59 @@ export const Code: React.FC<Props> = ({
   code,
   language = '',
   className = '',
-  theme = 'vsLight'
+  theme = 'vsLight',
+  variant = 'default'
 }) => {
   if (!code) return null;
+
+  if (variant === 'docs') {
+    return (
+      <Highlight code={code} language={language} theme={resolveTheme(theme)}>
+        {({
+          className: preClassName,
+          getLineProps,
+          getTokenProps,
+          style,
+          tokens
+        }) => (
+          <figure
+            className={cn(
+              'not-prose overflow-hidden rounded-xl border border-border',
+              className
+            )}
+          >
+            <div
+              className="flex items-center justify-between border-b border-border bg-background pr-1.5 pl-4"
+              style={{ height: `${DOCS_HEADER_REM}rem` }}
+            >
+              <span className="font-mono text-xs text-muted-foreground">
+                {language || 'text'}
+              </span>
+              {/* Back in the header's flow instead of the corner of the panel */}
+              <CopyButton code={code} className="static" />
+            </div>
+            <div className="overflow-x-auto">
+              <pre
+                className={`${preClassName} m-0 w-max min-w-full px-5 py-4 text-xs`}
+                style={style}
+              >
+                {tokens.map((line, i) => (
+                  <div
+                    key={i}
+                    {...getLineProps({ className: 'min-h-4', line })}
+                  >
+                    {line.map((token, key) => (
+                      <span key={key} {...getTokenProps({ token })} />
+                    ))}
+                  </div>
+                ))}
+              </pre>
+            </div>
+          </figure>
+        )}
+      </Highlight>
+    );
+  }
 
   return (
     <div className={`relative ${className}`}>
