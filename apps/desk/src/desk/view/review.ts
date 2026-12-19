@@ -47,6 +47,12 @@ export const openFlowReviewFindings = (
 ): ReviewFinding[] =>
   openFindings(review, dismissals).filter((f) => f.ticket === FLOW_TICKET);
 
+/** The text up to and including its first `.`, `!` or `?` that ends a word; all of it, trimmed, with none */
+export const firstSentence = (text: string): string => {
+  const trimmed = text.trim();
+  return /^[\s\S]*?[.!?](?=\s|$)/.exec(trimmed)?.[0] ?? trimmed;
+};
+
 /** The chip of a finding: `blocks` takes the warn colours, `note` the muted ones */
 export const findingChip = (
   f: Pick<ReviewFinding, 'kind' | 'severity'>

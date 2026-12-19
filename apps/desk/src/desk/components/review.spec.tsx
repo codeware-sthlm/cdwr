@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
@@ -15,6 +15,7 @@ const text = (el: Element | null): string => el?.textContent ?? '';
 
 const panel = (over: Partial<Parameters<typeof ReviewPanel>[0]> = {}) => {
   const onReview = vi.fn();
+  const onOpen = vi.fn();
   const c = render(
     <ReviewPanel
       review={reviewRecord()}
@@ -24,11 +25,107 @@ const panel = (over: Partial<Parameters<typeof ReviewPanel>[0]> = {}) => {
       note={null}
       onReview={onReview}
       onTicket={vi.fn()}
+      open
+      onOpen={onOpen}
       {...over}
     />
   ).container;
-  return { c, onReview };
+  return { c, onReview, onOpen };
 };
+
+describe('ReviewPanel closed', () => {
+  it('shows one line: the first sentence, the counts and the age', () => {
+    const { c } = panel({
+      open: false,
+      review: reviewRecord({ brief: 'Two PRs wait. COD-1 failed twice.' })
+    });
+    const t = text(c);
+    expect(text(c.querySelector('[data-review-toggle]'))).toBe('Two PRs wait.');
+    expect(text(c.querySelector('[data-review-counts]'))).toBe(
+      'Do next 1 · Stale 1 · Suggestions 1 · 30 min ago'
+    );
+    expect(t).not.toContain('COD-1 failed twice');
+    expect(t).not.toContain('Merge the PR');
+    expect(c.querySelector('h3')).toBeNull();
+    expect(c.querySelector('[data-review-now]')).not.toBeNull();
+  });
+
+  it('leaves a zero count out', () => {
+    const { c } = panel({
+      open: false,
+      review: reviewRecord({ stale: [], suggestions: [] })
+    });
+    expect(text(c.querySelector('[data-review-counts]'))).toBe(
+      'Do next 1 · 30 min ago'
+    );
+  });
+
+  it('flags what the queue did on its own that failed, in the closed header', () => {
+    const { c } = panel({ open: false });
+    const flag = c.querySelector('[data-review-own-failed]');
+    expect(text(flag)).toBe('1 own action to check');
+    expect(flag?.querySelector('[data-slot="badge"]')?.className).toContain(
+      'text-warn-text'
+    );
+  });
+
+  it('counts several own actions to check, and flags none when all went well', () => {
+    const item = (result: string, n: number) => ({
+      at: `2026-10-28T0${n}:00:00`,
+      kind: 'merge',
+      ticket: `COD-${n}`,
+      pr: n,
+      title: null,
+      target: null,
+      result,
+      reason: null
+    });
+    const own = (results: string[]) => ({
+      since: '2026-10-28T08:00:00',
+      until: '',
+      items: results.map((r, n) => item(r, n + 1))
+    });
+    const two = panel({
+      open: false,
+      review: reviewRecord({ own: own(['held', 'refused', 'merged']) })
+    });
+    expect(text(two.c.querySelector('[data-review-own-failed]'))).toBe(
+      '2 own actions to check'
+    );
+    cleanup();
+    const none = panel({
+      open: false,
+      review: reviewRecord({ own: own(['merged']) })
+    });
+    expect(none.c.querySelector('[data-review-own-failed]')).toBeNull();
+    cleanup();
+    const unread = panel({ open: false, review: reviewRecord({ own: null }) });
+    expect(unread.c.querySelector('[data-review-own-failed]')).toBeNull();
+  });
+
+  it('asks to open from the header', () => {
+    const { c, onOpen } = panel({ open: false });
+    fireEvent.click(c.querySelector('[data-review-toggle]') as HTMLElement);
+    expect(onOpen).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('ReviewPanel open', () => {
+  it('keeps the header and shows the sections under it', () => {
+    const { c } = panel();
+    expect(c.querySelector('[data-review-toggle]')).not.toBeNull();
+    expect([...c.querySelectorAll('h3')].map((h) => text(h))).toEqual(
+      expect.arrayContaining(['Do next', 'Stale', 'Suggestions'])
+    );
+    expect(c.querySelectorAll('[data-review-now]')).toHaveLength(1);
+  });
+
+  it('asks to close from the header', () => {
+    const { c, onOpen } = panel();
+    fireEvent.click(c.querySelector('[data-review-toggle]') as HTMLElement);
+    expect(onOpen).toHaveBeenCalledWith(false);
+  });
+});
 
 describe('ReviewPanel', () => {
   it('shows the brief, the numbered actions, stale tickets and suggestions', () => {
@@ -210,8 +307,11 @@ describe('AI badges on the tree', () => {
         m={model(state, NOW)}
         details={state.details}
         now={NOW}
-        filter={{ ...NO_TREE_FILTER, closed: true }}
+        filter={{ ...NO_TREE_FILTER, finished: true }}
         onFilter={vi.fn()}
+        finishedOpen={{}}
+        onFinishedOpen={vi.fn()}
+        onOpenAll={vi.fn()}
         open={{}}
         onOpen={vi.fn()}
         selected={null}

@@ -33,9 +33,12 @@ import {
   sendSeen,
   setActFilter,
   setNoticeFilter,
+  setReviewOpen,
   setSnoozedOpen,
   setTreeFilter,
+  setTreeFinished,
   setTreeOpen,
+  setTreeOpenAll,
   settingsClosed,
   showActivity,
   showActivityFor,
@@ -496,6 +499,9 @@ export const App = () => {
                     now={now}
                     filter={state.ui.tree}
                     onFilter={setTreeFilter}
+                    finishedOpen={state.ui.treeFinished}
+                    onFinishedOpen={setTreeFinished}
+                    onOpenAll={setTreeOpenAll}
                     open={state.ui.treeOpen}
                     onOpen={setTreeOpen}
                     selected={state.ui.queueTicket}
@@ -513,6 +519,8 @@ export const App = () => {
                         note={state.controls.reviewNote}
                         onReview={reviewNow}
                         onTicket={(id) => openTicket(id)}
+                        open={state.ui.reviewOpen}
+                        onOpen={setReviewOpen}
                       />
                     }
                   />
