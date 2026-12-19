@@ -1,0 +1,48 @@
+/* The cms admin's theme, as apps/cms/src/app/(payload)/custom.css builds it, without the Payload
+   chrome rules: the layer order, the Payload admin tokens, the scoped preflight and the 4px
+   spacing under `.twp` (main.tsx wraps the mockup in it). The mockups are a Tailwind source. */
+@layer payload-default, theme, base, components, utilities;
+
+@source '../../../../libs/shared/ui';
+@source './.reel';
+
+@import '../../../../libs/shared/theme/src/lib/payload-admin/tailwind-base.css';
+
+@import 'tw-animate-css';
+
+@import 'tailwindcss/theme.css' layer(theme);
+
+.twp {
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+}
+
+@layer base {
+  .twp {
+    @import 'tailwindcss/preflight.css';
+  }
+  :is(.twp) *,
+  :is(.twp) ::before,
+  :is(.twp) ::after {
+    @apply border-border outline-ring/50;
+  }
+}
+
+@layer utilities {
+  @import 'tailwindcss/utilities.css';
+}

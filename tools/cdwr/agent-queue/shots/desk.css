@@ -1,0 +1,5 @@
+/* The desk's own fonts and styles, then the reel's mockups as a Tailwind source: `.reel` is
+   gitignored, and an explicit @source is scanned all the same */
+@import '../../../../apps/desk/src/fonts.css';
+@import '../../../../apps/desk/src/styles.css';
+@source './.reel';

@@ -9,7 +9,7 @@
       "metadata": {
         "description": "Type-check the cdwr CLI and its tests"
       },
-      "command": "tsc -p tools/cdwr/tsconfig.lib.json --noEmit && tsc -p tools/cdwr/tsconfig.spec.json --noEmit"
+      "command": "tsc -p tools/cdwr/tsconfig.lib.json --noEmit && tsc -p tools/cdwr/tsconfig.spec.json --noEmit && tsc -p tools/cdwr/agent-queue/shots/tsconfig.json"
     }
   }
 }
