@@ -28,7 +28,7 @@ The PR goes through three checks before anyone needs to look:
 
 1. GitHub Copilot reviews it, and the queue fixes what Copilot is right about.
 2. The test suite runs on GitHub.
-3. A preview of the change is deployed, so it can be tried before it goes live.
+3. When the change touches an app, the queue deploys a preview of it, so it can be tried before it goes live.
 
 The queue then posts that the PR is ready. Most PRs merge on their own from here, once the checks pass. A PR that touches something sensitive, such as the queue's own permissions, waits for you to approve it. A comment from you on the ticket also keeps the merge for you.
 
