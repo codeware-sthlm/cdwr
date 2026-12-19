@@ -45,7 +45,8 @@ The other packages are GitHub Actions for this repo's own pipeline, and are not 
 ## Deployment
 
 Apps deploy to [Fly.io](https://fly.io) from GitHub Actions. An app ships when its conventional
-commits produce a version bump. Merging to `main` deploys production, and a pull request with the
+commits produce a version bump and its range holds a runtime change, so a docs-only change
+deploys nothing ([ARCHITECTURE.md](ARCHITECTURE.md) has the rule). Merging to `main` deploys production, and a pull request with the
 `preview-deploy` label gets its own preview environment.
 
 ## Tooling
