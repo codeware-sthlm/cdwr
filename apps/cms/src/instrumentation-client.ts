@@ -1,4 +1,8 @@
-import { getSentrySampleRate } from '@codeware/shared/util/pure';
+import {
+  getSentrySampleRate,
+  sentryBrowserDenyUrls,
+  sentryBrowserIgnoreErrors
+} from '@codeware/shared/util/pure';
 import * as Sentry from '@sentry/nextjs';
 import { isbot } from 'isbot';
 import { z } from 'zod';
@@ -36,6 +40,10 @@ Sentry.init({
 
   // Percentage of transactions sent to Sentry (0.0 to 1.0)
   tracesSampleRate: getSentrySampleRate(env.DEPLOY_ENV),
+
+  // Visitors' browser extensions, which we can't fix
+  ignoreErrors: sentryBrowserIgnoreErrors,
+  denyUrls: sentryBrowserDenyUrls,
 
   // Filter out all errors from bot crawlers
   // Bots often trigger false positives due to:
