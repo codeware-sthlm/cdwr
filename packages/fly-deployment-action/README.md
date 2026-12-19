@@ -67,7 +67,7 @@ deploy:
     - name: Download images artifact
       uses: actions/download-artifact@v4
       with:
-        name: fly-built-images
+        name: fly-built-images-${{ github.run_id }}
         path: ${{ runner.temp }}/fly-images
 
     - name: Deploy to Fly
