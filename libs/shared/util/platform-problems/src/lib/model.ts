@@ -36,6 +36,9 @@ export type TenantMachine = {
   state: string;
   region: string;
   memoryMb: number | null;
+  /** ISO times, as Fly gives them; absent on a row from before they were kept */
+  createdAt?: string;
+  updatedAt?: string;
   /** `repository:tag` */
   image: string | null;
   /** The commit the machine was deployed from; null when it carries none */
@@ -72,6 +75,8 @@ export type TenantApp = {
   app: string;
   /** `cms`, `headless`, `builder`, `umami` or `other` */
   kind: string;
+  /** The pull request number of a preview app; absent on a production app */
+  preview?: number;
   machines: TenantMachine[] | null;
   certs: TenantCert[] | null;
   health: TenantHealth | null;
@@ -251,7 +256,10 @@ export type TenantRow = {
   name: string | null;
   deployment: string | null;
   status: string | null;
+  /** Production apps only: every rule and status reads these */
   apps: TenantApp[];
+  /** The preview apps stored with the apps, marked `preview`; no rule reads them */
+  previews: (TenantApp & { preview: number })[];
   domains: TenantDomain[];
   switches: TenantSwitch[];
   db: TenantDb | null;
@@ -290,24 +298,36 @@ const releaseTag = (value: unknown): string | null =>
     ? value
     : null;
 
-const machine = (r: Rec): TenantMachine => ({
-  id: str(r['id']) ?? '',
-  state: str(r['state']) ?? 'unknown',
-  region: str(r['region']) ?? '',
-  memoryMb: num(r['memoryMb']),
-  image: str(r['image']),
-  sha: str(r['sha']),
-  version: releaseTag(r['version'])
-});
+/** Whether a stored app entry is a preview app: it carries its pull request number */
+export const isPreviewEntry = (raw: unknown): boolean =>
+  isRecord(raw) && num(raw['preview']) !== null;
+
+const machine = (r: Rec): TenantMachine => {
+  const createdAt = str(r['createdAt']);
+  const updatedAt = str(r['updatedAt']);
+  return {
+    id: str(r['id']) ?? '',
+    state: str(r['state']) ?? 'unknown',
+    region: str(r['region']) ?? '',
+    memoryMb: num(r['memoryMb']),
+    ...(createdAt === null ? {} : { createdAt }),
+    ...(updatedAt === null ? {} : { updatedAt }),
+    image: str(r['image']),
+    sha: str(r['sha']),
+    version: releaseTag(r['version'])
+  };
+};
 
 const app = (r: Rec): TenantApp | null => {
   const name = str(r['app']);
   if (!name) return null;
   const health = r['health'];
   const probe = isRecord(health) ? health['probe'] : null;
+  const preview = num(r['preview']);
   return {
     app: name,
     kind: str(r['kind']) ?? 'other',
+    ...(preview === null ? {} : { preview }),
     machines: Array.isArray(r['machines'])
       ? records(r['machines']).map(machine)
       : null,
@@ -582,13 +602,28 @@ const database = (value: unknown): TenantDb | null => {
 };
 
 /** A `tenant_state` row with its columns parsed */
-export const parseTenantRow = (row: TenantStateInput): TenantRow => ({
+export const parseTenantRow = (row: TenantStateInput): TenantRow => {
+  const raw = records(row.apps);
+  return {
+    ...parseRest(row),
+    apps: raw.filter((r) => !isPreviewEntry(r)).flatMap((r) => app(r) ?? []),
+    previews: raw.filter(isPreviewEntry).flatMap((r) => {
+      const parsed = app(r);
+      return parsed?.preview === undefined
+        ? []
+        : [{ ...parsed, preview: parsed.preview }];
+    })
+  };
+};
+
+const parseRest = (
+  row: TenantStateInput
+): Omit<TenantRow, 'apps' | 'previews'> => ({
   key: row.key,
   at: Date.parse(row.at),
   name: row.name,
   deployment: row.deployment,
   status: row.status,
-  apps: records(row.apps).flatMap((r) => app(r) ?? []),
   domains: records(row.domains).flatMap((r) => {
     const hostname = str(r['hostname']);
     return hostname

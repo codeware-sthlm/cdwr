@@ -24,7 +24,7 @@ import {
   topIssue,
   visitors
 } from './fixtures';
-import { SHARED_KEY, parseTenantRow } from './model';
+import { SHARED_KEY, isPreviewEntry, parseTenantRow } from './model';
 
 describe('parseTenantRow', () => {
   it('parses the columns the NUC writes', () => {
@@ -608,5 +608,56 @@ describe('parseTenantRow', () => {
       db: null,
       errors: {}
     });
+  });
+});
+
+describe('parseTenantRow previews', () => {
+  it('moves apps marked with a pull request into previews and keeps machine times', () => {
+    const row = parseTenantRow(
+      tenant('acme', {
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms'),
+          flyApp('cdwr-cms-pr-7-acme', 'cms', {
+            preview: 7,
+            machines: [
+              machine({
+                createdAt: '2026-11-15T10:00:00Z',
+                updatedAt: '2026-11-15T10:05:00Z'
+              })
+            ]
+          })
+        ]
+      })
+    );
+    expect(row.apps.map((a) => a.app)).toEqual(['cdwr-cms-acme']);
+    expect(row.apps[0]?.preview).toBeUndefined();
+    expect(row.previews).toHaveLength(1);
+    expect(row.previews[0]?.preview).toBe(7);
+    expect(row.previews[0]?.machines?.[0]).toMatchObject({
+      createdAt: '2026-11-15T10:00:00Z',
+      updatedAt: '2026-11-15T10:05:00Z'
+    });
+    expect(row.apps[0]?.machines?.[0]).not.toHaveProperty('createdAt');
+  });
+});
+
+describe('isPreviewEntry', () => {
+  it('is true for a finite pull request number only', () => {
+    expect(isPreviewEntry({ app: 'a', preview: 12 })).toBe(true);
+    expect(isPreviewEntry({ app: 'a' })).toBe(false);
+    expect(isPreviewEntry({ app: 'a', preview: null })).toBe(false);
+    expect(isPreviewEntry({ app: 'a', preview: '12' })).toBe(false);
+    expect(isPreviewEntry({ app: 'a', preview: NaN })).toBe(false);
+    expect(isPreviewEntry('x')).toBe(false);
+  });
+
+  it('puts an entry with a malformed marker among the production apps', () => {
+    const row = parseTenantRow(
+      tenant('acme', {
+        apps: [flyApp('cdwr-cms-acme', 'cms', { preview: '12' })]
+      })
+    );
+    expect(row.apps).toHaveLength(1);
+    expect(row.previews).toEqual([]);
   });
 });

@@ -209,6 +209,7 @@ describe('rowsNow', () => {
           deployment: null,
           status: null,
           apps: [],
+          previews: [],
           domains: [],
           switches: [],
           db: null,
@@ -234,6 +235,7 @@ describe('rowsNow', () => {
       name: null,
       deployment: null,
       status: null,
+      previews: [],
       apps: [
         {
           app: 'cdwr-cms-acme',
