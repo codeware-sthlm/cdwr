@@ -1,6 +1,8 @@
 # cdwr
 
-The Codeware developer CLI: deployments, databases, tenants, secrets, media and releases.
+The Codeware developer CLI: run deployments, databases, tenants, secrets, media and releases from one command.
+
+You need Node 22, pnpm, and the credentials in `tools/cdwr/.env`. Copy `tools/cdwr/.env.example` to start.
 
 ```sh
 cdwr                      # the app
@@ -18,325 +20,1051 @@ pnpm cdwr setup           # links `cdwr` into ~/.local/bin and installs completi
 pnpm cdwr doctor          # what is missing: binaries, credentials, PATH
 ```
 
-Credentials live in `tools/cdwr/.env` (copy `.env.example`). `pnpm cdwr` works without the setup. Set up once per machine: the linked `cdwr` runs the code of the checkout you are standing in, and falls back to the one it was linked from.
+`pnpm cdwr` works without the setup. Set up once per machine. The linked `cdwr` runs the code of the checkout you are standing in, and falls back to the one it was linked from.
 
-Completion follows the checkout it was linked from, not the one you stand in. After every run the shim compares that checkout's `tools/cdwr/src` tree (`git rev-parse HEAD:tools/cdwr/src`) with the one recorded in `~/.cdwr/completion.json`, and rewrites the script in the background when it moved, so a new command or flag completes in the next new shell. A checkout behind it never writes it. `cdwr doctor` says which checkout it follows; run `cdwr setup` there, never elsewhere, since setup moves the link to wherever it runs.
+Completion follows the checkout it was linked from, not the one you stand in:
+
+- After every run, the shim compares that checkout's `tools/cdwr/src` tree (`git rev-parse HEAD:tools/cdwr/src`) with the one recorded in `~/.cdwr/completion.json`.
+- When the tree moved, the shim rewrites the script in the background, so a new command or flag completes in the next new shell.
+- A checkout that is behind never writes it.
+- `cdwr doctor` says which checkout completion follows. Run `cdwr setup` there and nowhere else, since setup moves the link to wherever it runs.
 
 ## The app
 
-A bare `cdwr` on a terminal opens a full-screen app: commands on the left, the selected command's
-card on the right, and the run itself in the same pane: prompts, plan, log, result. Keys: `↑↓` move,
-`⏎` run, `d` dry run, `/` filter, `?` keys, `esc` back, `q` quit. A long run scrolls: `↑↓` a row,
-`u`/`d` a page, `g` top, `G` follows the end again. Only a bare `cdwr` opens it.
-A command path alone, such as `cdwr db backup`, prompts in the terminal for what it needs, and so
-does one with only global flags (`-d`, `-y`, `-v`); once an input is given it never prompts unless
-`-i` is given. Without a terminal, or with `--json`, nothing is
-drawn and nothing is asked.
+A bare `cdwr` on a terminal opens a full-screen app: commands on the left, the selected command's card on the right, and the run itself in the same pane: prompts, plan, log, result. Only a bare `cdwr` opens it.
 
-## Every command
+| Key     | What it does             |
+| ------- | ------------------------ |
+| `↑` `↓` | Move                     |
+| `⏎`     | Run the selected command |
+| `d`     | Dry run                  |
+| `/`     | Filter the commands      |
+| `?`     | Show the keys            |
+| `esc`   | Go back                  |
+| `q`     | Quit                     |
 
-| Flag                  | Effect                                                  |
-| --------------------- | ------------------------------------------------------- |
-| `-d`, `--dry-run`     | Print the plan and stop. Safe on any command.           |
-| `-y`, `--yes`         | Skip confirmations.                                     |
-| `-j`, `--json`        | One JSON document on stdout, no prompts, no spinners.   |
-| `-i`, `--interactive` | Ask for what is missing, even with inputs given.        |
-| `-v`, `--verbose`     | Show more, such as the full error behind a failure.     |
-| `-h`, `--help`        | Flags, what the command needs, and how dangerous it is. |
+A long run scrolls:
 
-Every flag has a short alias, shown in `--help` next to the long form.
+| Key     | What it does         |
+| ------- | -------------------- |
+| `↑` `↓` | Scroll a row         |
+| `u` `d` | Scroll a page        |
+| `g`     | Jump to the top      |
+| `G`     | Follow the end again |
 
-Flags come first; anything missing is asked for. An input is required unless it is optional or
-declares a default, and an empty answer to a required prompt is refused rather than passed along. Without a terminal (CI, an agent) nothing is
-asked, and a missing input is a usage error naming the flag. Exit codes: 0 ok, 1 failed, 2 usage, 130 cancelled.
+A command path alone, such as `cdwr db backup`, prompts in the terminal for what it needs, and so does one with only global flags (`-d`, `-y`, `-v`). Once an input is given it never prompts unless `-i` is given. Without a terminal, or with `--json`, nothing is drawn and nothing is asked.
 
-Confirmation follows the command's danger level: read-only commands never ask, everything else
-asks wherever it runs, and destructive ones also make you type the target's name on production.
-A command prints its plan before asking, so the question is about what you have just read.
-A run that is bound to ask but can't (inputs given without `-i`, or no terminal) and has neither
-`--yes` nor `--dry-run` stops before it resolves its inputs or plans, with a usage error. That
-includes a run that would have found nothing to do, so a script passes `--yes`. A run whose plan
-raises the danger is still stopped only after the plan.
-Commands that change something append to `~/.cdwr/history.jsonl`; `cdwr history` shows it. A command a script runs on a schedule sets `history: false` in its definition and stays out of it.
-Remembered inputs (environment, app) live in `~/.cdwr/prefs.json`.
+## db: the cms database
 
-## Resetting a showcase
+Back up, restore, test and drop the cms database. The commands that read a database resolve its `DATABASE_URL` from Infisical.
 
-`cdwr tenant reset-showcase --env <environment> --tenant <showcase>` puts a showcase tenant back to
-its definition in the registry, the same reset the cms runs each night at 03:30 Stockholm time:
-everything a visitor left goes, whoever made it, and the definition's own documents are recreated.
-The plan runs the reset and rolls it back, so it shows what the write would do, by collection;
-`--dry-run` stops there. Otherwise it confirms as destructive, and on production you type the
-tenant's name. Only the showcases in the registry are offered.
+### db backup
 
-## Generating images
-
-`cdwr media generate-images` is the only command that spends money: Replicate bills it per image.
-It draws the shots of one set (`--set`, `cdwr-io` by default) into the gitignored
-`.showcase-images/` and never uploads them, so you pick the keepers. cdwr-io's gallery examples
-end up in Chromatic snapshots, and the other sets ship as bundled seed media.
-
-## Docs sync
-
-`cdwr docs sync --env <environment> --tenant <slug>` imports the repo's markdown docs into a
-tenant's workspace, for its members to read under `/docs` once the docs pages ship (part 3 of the
-docs work). The manifest, `docs.manifest.json` at
-the repo root (`--manifest` names another, relative to the root), lists which markdown files go
-where; the doc's path, title and order come from it and the files' front matter. How to write a
-page and the manifest's fields: [Writing docs](../../libs/shared/util/docs/WRITING.md).
-
-The plan is the real import, rolled back, so Payload has validated every doc before anything is
-written. `--dry-run` stops there and prints what an apply would do: the docs to create, update (with
-what changes) and delete, how many are left as they are, the images to upload, and a line per
-warning. A hand-written doc at an imported path is a conflict: the run stops with nothing written,
-and you move or delete that doc in the admin. A doc is deleted only when an earlier import wrote it
-and the manifest no longer names it; any delete confirms as destructive. The import is idempotent:
-running it again on the same commit changes nothing. Every imported doc is members-only.
+Dumps the schema and the data of one environment into a timestamped folder under `backups/`, with `pg_dump`.
 
 ```sh
-pnpm cdwr docs sync --env production --tenant cdwr-io --dry-run
+cdwr db backup --env production
 ```
 
-## A workspace's mail sender
+| Flag                | Type   | Default | What it does                                                                            |
+| ------------------- | ------ | ------- | --------------------------------------------------------------------------------------- |
+| `-e, --env`         | enum   | –       | Environment to dump.                                                                    |
+| `-p, --preview-app` | string | –       | Preview only: the cms host app holding the preview database, such as `cdwr-cms-pr-123`. |
 
-`cdwr tenant mail --env <environment> --tenant <slug> --sender own --address <address> --name <name>`
-sets the sender a workspace's own mail goes out from: its form mail and its tour signup mail,
-whether its site is a cms tenant app or headless (headless forms post to the host cms). The
-sender lives on the workspace in Payload, so the next mail uses it without a redeploy.
-`--domain` defaults to the address's domain, and the address must be on it exactly: Brevo
-authenticates each domain on its own, so a subdomain is refused. `--sender default` goes back to
-the app's own sender (Platform Settings' email address and name) and keeps the stored values. The plan reads the current
-sender and, for an own one, what Brevo needs first: authenticate the domain, add its DNS records
-(the Brevo code, DKIM on `brevo._domainkey`, DMARC) and add the sender. The write applies to the
-next mail and the relay refuses an unauthenticated domain, so run `--dry-run`, do the Brevo steps,
-then apply; the apply prints them again. Platform mail (signup, verify, password reset, idle
-workspaces, statistics accounts) always keeps the app's sender.
+### db restore
 
-We host no mailboxes, but we run the customer's DNS. `--mailbox google|microsoft|zoho|fastmail|improvmx|none`
-names where the domain's mailboxes are, and the plan prints the domain's whole mail record set
-instead of Brevo's DNS lines: the provider's MX and fixed DKIM or autodiscover records, one SPF
-record holding the provider's include and `include:spf.brevo.com` for an own sender, and one
-DMARC record at `p=none`. A value that differs per customer (a verification code, a DKIM key,
-Microsoft's MX host) is never printed as a record; a note says where in the provider's admin it
-is. Zoho is its EU data centre. `none` with an own sender prints Brevo's SPF and DMARC alone. With
-`--sender default` the mailbox needs `--domain`. The records are a printout only: nothing writes
-DNS, and a sender that is already the one wanted still prints them and skips the write.
-`--dry-run --json` holds them under `records`.
+Destructive: on production you type the environment's name. Applies a backup taken by `db backup` to an environment with `psql`. A full restore applies the schema, then the data.
 
 ```sh
-pnpm cdwr tenant mail --env production --tenant moon --sender own --address info@moon.se --name Moon --mailbox google --dry-run
+cdwr db restore <backup> --env development --mode data
 ```
 
-## Retiring a workspace
+| Flag                | Type   | Default | What it does                                                                                           |
+| ------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------ |
+| `--backup`          | string | –       | Backup folder under `backups/`. Also the first argument.                                               |
+| `-m, --mode`        | enum   | `full`  | `full` (schema, then data), `data` (leaves the schema untouched) or `schema` (structure without data). |
+| `-e, --env`         | enum   | –       | Environment to restore into.                                                                           |
+| `-p, --preview-app` | string | –       | Preview only: the cms host app holding the preview database.                                           |
 
-The admin refuses to delete a deployed workspace, and its deployment name can't be changed once
-set. `cdwr tenant retire --env <environment> --tenant <slug>` takes the deployment down, in order:
-its `/tenants/<deployment>` folder in that environment's Infisical, so no deploy brings the apps
-back, the workspace's Fly apps (none in development; on a preview only that pull request's), its Umami website and own team on
-production, and last its deployment name and statistics ids, written with `overrideAccess` so the
-field stays locked for everyone else. Each step is skipped when nothing is left of it, so a
-half-retired workspace is finished by the same command and a second run has nothing to do. A failed
-step stops the run and leaves the name set; run it again. On a preview the folder is shared by every
-pull request, so it stays while another pull request still runs the deployment. The workspace
-itself stays: delete it in the admin afterwards, and remove each domain's DNS record at the
-registrar. Destructive, so it confirms; on production you type the workspace's slug.
+### db test-migration
 
-## Statistics teams
-
-`cdwr tenant stats-teams` moves every workspace that has a statistics website into its own Umami
-team: it creates the team, stores its id as `statsTeamId`, adds the cms read key as a view-only
-member and moves the website into the team. It needs an admin user's key as `PROVISION_API_KEY` in
-`/integrations/umami` and checks that before anything else, also under `--dry-run`. Run
-`--dry-run` first: it prints one line per workspace (`acme  create team · move website · add reader`
-or `acme  ok`). Applying continues past a failing workspace, ends with a done / ok / failed
-summary and exits non-zero if any failed. It is idempotent, so a rerun only does what is missing.
-
-## Secrets sync
-
-`cdwr tenant secrets-sync --env <env> (--tenant a,b | --all) [--app cms|headless] [--pull-request n] [--prune]`
-pushes what the deploy would set from `/tenants/<tenant>/apps/<app>` as Fly secrets on the running
-app, so a changed value needs one restart on the same image instead of a deploy. It prints names
-only, never values. The digest `fly secrets list` prints is keyed by Fly and can't be compared with a
-value, so the command can't tell which values differ: it pushes every secret in the folder, `added`
-when the name is new on the app and `set` when it is already there, and each app it writes restarts
-once (`<app>: push and restart once: …` in the plan). Fly makes a release and restarts each app it
-writes, even when every staged value equals the live one; an app with nothing to write is left alone. A key stored with `env=true` is a Fly
-env var, so it is
-listed as `needs a deploy` and left alone. `--prune` removes names the folder no longer holds
-(otherwise `prune-skipped`), but never `DEPLOY_OWNED_SECRETS` such as `DATABASE_URL`. Preview needs
-`--pull-request`. Run `--dry-run` first; on production you type the tenant list.
-
-## Statistics accounts
-
-`cdwr tenant stats-accounts` compares each statistics team's members with the admins of its workspace.
-Read-only by default: it prints one line per workspace (`acme  2 ok · stale bob@x.se · missing eve@x.se`),
-where a member is `ok` when an admin of that workspace with a stored Umami account stands behind it,
-`stale` when none does, and an admin with an account who is not in the team is `missing` (the next
-action in the stats sheet adds them). It also reports orphan teams (named `cdwr-…`, recorded by no
-workspace) and Umami users named like a workspace admin that the cms has no id for (`unlinked`);
-those are never changed. The read key's user and the provisioning user are not counted as members.
-`--prune` removes the stale members (`DELETE /api/teams/{team}/users/{user}`), and on production asks
-for the name to be typed. It needs the admin `PROVISION_API_KEY`, like `stats-teams`. The `unlinked` check
-reads Umami's user list, which refuses API keys, so it signs in with `UMAMI_ADMIN_USERNAME` and
-`UMAMI_ADMIN_PASSWORD` (a user without 2FA) from `/integrations/umami`; without them it prints a note and skips that check.
-
-## Infisical
-
-`cdwr infisical tenants|data|analysis` read what Infisical holds for tenants and apps, with values
-masked unless `--reveal` is given. A deployment ships when its folder holds `DEPLOY_ENABLED=true`
-(`/apps/<app>` for a host, `/tenants/<t>/apps/<app>` for a tenant); `tenants` and `analysis` show
-each folder as on, off or no flag, and `tenant provision` writes the flag for a new tenant. For the cms it also makes `/tenants/<deployment>/apps/cms` import `/tenants/<deployment>` and `/apps/cms` and adds the `CORS_URLS` (the tenant's `cors`-tagged secrets) and `UMAMI_API_KEY` references when absent, never overwriting one. In production it also gives the tenant its own Umami team (`cdwr-<deployment>`, id stored as `statsTeamId`, the read key added as a view-only member), then creates (or adopts, by domain, within that team) the tenant's Umami website in it (named after the cms's primary domain, else its Fly hostname; headless's when only headless is provisioned) and stores its id as `statsWebsiteId`, and gives it a share link stored as `statsShareId`, which the admin's statistics sheet links to; moving a legacy website out of another team needs an admin `PROVISION_API_KEY`, otherwise that part is a warning; without `PROVISION_API_KEY`, `API_KEY` and `UMAMI_URL` the step is skipped. A workspace from self-serve signup (status `pending`, listed first in the choice) is activated once its cms deployment has succeeded and `/api/health` answers; a failure or timeout leaves it pending and a second run finishes the job. `--no-wait` (or `-S`) skips the wait and the activation. Three more work on your own CLI session (`infisical login`, no
-token involved) and the same core as the `dev-plugin:infisical-run` executor:
+Restores a cms backup into a throwaway Postgres container with Docker, runs the pending migrations against it, and runs the migration verify hook if it has one. It changes no environment, so it never asks.
 
 ```sh
-cdwr infisical session                     # is the CLI installed and logged in
-cdwr infisical resolve --path=/apps/cms    # per key: inherited, vault, or vault over committed; values masked
-cdwr infisical deploy-config -t moon -a cms # what the deploy pushes to a tenant app, key by key with its source; values masked
-cdwr infisical cache --path=/apps/cms      # refresh apps/cms/.env.offline for OFFLINE=1; counts only, never values
+cdwr db test-migration --fresh
+cdwr db test-migration --backup <backup>
 ```
 
-Three commands let the agent host write derived or non-secret values at an app folder (production or
-preview only, `/apps/<app>` or `/tenants/<slug>/apps/<app>`, never `DEPLOY_ENABLED` or
-`SITE_GATE_PASSWORD`). None prints a value; they back the `secret-*` apply-list kinds:
+| Flag           | Type    | Default | What it does                                                          |
+| -------------- | ------- | ------- | --------------------------------------------------------------------- |
+| `-f, --fresh`  | boolean | `false` | Take a new production backup first, instead of using an existing one. |
+| `-b, --backup` | string  | –       | Backup folder under `backups/`. Does not apply with `--fresh`.        |
+| `-k, --keep`   | boolean | `false` | Leave the test container running afterwards.                          |
+
+### db sync-storage
+
+Downloads an environment's S3 media bucket into a timestamped folder under `backups/`, with the AWS CLI. It needs `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_ENDPOINT` in Infisical `/apps/cms`.
 
 ```sh
-cdwr infisical copy-secret -e production -f /apps/cms --from KEY_A --to KEY_B     # copy, never overwrite
-cdwr infisical rewrite-url -e production -f /apps/cms --key KEY_A --host h --port 6543 --user u   # keeps the password
-cdwr infisical set-config  -e production -f /apps/cms --key KEY_A --value 4        # number, true/false or https url
+cdwr db sync-storage --env production
 ```
 
-`--path` defaults to `/apps/cms`. `--app` names the app that runs when it reads another app's folder
-(`--path=/apps/cms --app=headless` uses `apps/headless/.env.offline` and `.env`); it defaults to the path's app. `resolve` follows `OFFLINE` and `CI` as `nx dev` does. `cache`
-writes a local file (mode 600, gitignored) so it asks first; `--dry-run` lists the folders it
-would read and fetches no value. `nx dx:secrets <app>` runs it.
+| Flag        | Type | Default | What it does                          |
+| ----------- | ---- | ------- | ------------------------------------- |
+| `-e, --env` | enum | –       | Environment whose bucket to download. |
 
-## Secrets
+### db drop
 
-`cdwr secrets list` lists every key in both Infisical projects (codeware: production and preview;
-agent-host: production only), folder by folder, through your own `infisical login`. A value is never
-shown, only `set · <n> chars` or `empty`. Each row says what the key is for, when it expires and how
-to rotate it. Expiry comes from the Fly token of that name (revoked tokens are ignored); a key the
-catalog does not know reads `not in the catalog`, and the catalog is
-`tools/cdwr/src/commands/secrets/catalog.ts`. One table per folder; a rotation by hand reads `by hand`
-until `-v` or `--json` shows its steps.
+Destructive. Lists the databases on a Fly Postgres cluster over SSH and drops the ones you pick. The cluster `pg-preview` counts as preview; any other cluster counts as production.
 
 ```sh
-cdwr secrets list                           # everything
-cdwr secrets list --project agent-host      # one project (--project codeware|agent-host)
-cdwr secrets list --env preview --json      # one environment (--env production|preview)
-cdwr secrets list -v                        # adds the purpose and the full manual rotation steps
+cdwr db drop --cluster pg-preview --password <password> --databases cdwr_pr_123,cdwr_pr_124
 ```
 
-## Seeing a site
+| Flag              | Type   | Default      | What it does                                                                       |
+| ----------------- | ------ | ------------ | ---------------------------------------------------------------------------------- |
+| `-c, --cluster`   | string | `pg-preview` | Fly Postgres cluster holding the databases. The last value you used is remembered. |
+| `-p, --password`  | secret | –            | Password of the cluster database user, at least 8 characters.                      |
+| `-D, --databases` | list   | –            | Databases to drop, comma separated. Pick at least one.                             |
 
-`cdwr tenant snapshot` screenshots a running site: every page of a site definition (or `--routes`),
-in each theme, colour scheme and screen size, into a gitignored `.site-snapshots/`. It changes
-nothing on the site and needs no credentials, only the site answering at `--url` (the dev server by
-default).
+## fly: Fly apps
 
-It asks the way a visitor does: the theme through the theme cookie, the scheme through the system
-preference. A theme the site does not offer, or a scheme it locks, is reported as skipped rather
-than saved under a name that claims otherwise. With `--json`, each shot carries its path, the page's
-HTTP status and any console errors, which is what an agent reads first after changing something.
+Look at, restart, scale, roll back, deploy and patch the Fly apps.
 
-A gated site shows every visitor its gate page. `--gate-password` (the site's `SITE_GATE_PASSWORD`)
-sends the cookie an invited visitor would have, minted with the same signing the site checks and
-valid for an hour, so the password itself is never sent.
+### fly info
 
-`cdwr tenant audit` looks at the same pages before a site opens. Per page: the HTTP status, console
-errors, every request the page made that answered 400 or worse (method, URL and status, since
-Chrome's `Failed to load resource` text names no URL), axe violations with the selectors of up to 5
-failing elements each, and every same-site link that
-answers 400 or worse. Once per site: the home
-page's `og:title`, `og:description` and `og:image` (and that the image answers), and a path no site
-has answering 404 in each of `--locales` (`sv,en` by default). It takes `--gate-password` too, and
-writes `audit.json` and `audit.md` (a table to paste into a ticket) into a new folder under
-`.site-snapshots/<host>/`.
+Shows apps, machines, certificates and secret names. One app shows a detail block; several show a table. Secret values are never read, only their names.
+
+```sh
+cdwr fly info --prefix cdwr-cms --json
+```
+
+| Flag           | Type   | Default | What it does                           |
+| -------------- | ------ | ------- | -------------------------------------- |
+| `-p, --prefix` | string | empty   | Only apps whose name starts with this. |
+| `-a, --apps`   | list   | all     | Fly apps to inspect, comma separated.  |
+
+### fly restart
+
+Restarts every machine of a Fly app, one at a time. It is a cold restart, so the app re-reads what it fetches at boot. The app keeps serving while the machines restart in turn. It always asks.
+
+```sh
+cdwr fly restart cdwr-cms-moon
+```
+
+| Flag    | Type   | Default | What it does                                                                  |
+| ------- | ------ | ------- | ----------------------------------------------------------------------------- |
+| `--app` | string | –       | Fly app name. Also the first argument. The last value you used is remembered. |
+
+### fly rollback
+
+Redeploys the app's previous release image: the newest earlier complete release with another image. It uses the config Fly holds for the app, not the repo's.
+
+```sh
+cdwr fly rollback cdwr-cms-moon --dry-run
+```
+
+| Flag    | Type   | Default | What it does                           |
+| ------- | ------ | ------- | -------------------------------------- |
+| `--app` | string | –       | Fly app name. Also the first argument. |
+
+A rollback takes 1–3 minutes instead of a revert pull request's 20–40, with these costs:
+
+- `main` still holds the change, so the next deploy of the project brings it back.
+- A cms rolled back past a database migration runs old code on the newer schema.
+- `GIT_SHA` is set empty, since a Fly release doesn't record its commit. The app shows no commit until its next deploy.
+
+The dry run names both images. On production you type the app's name.
+
+### fly scale
+
+Sets how many machines a Fly app runs, from one to four, with `flyctl scale count`. Fly creates or destroys machines to match. It always asks.
+
+```sh
+cdwr fly scale cdwr-cms-moon 2
+```
+
+| Flag      | Type   | Default | What it does                                                                  |
+| --------- | ------ | ------- | ----------------------------------------------------------------------------- |
+| `--app`   | string | –       | Fly app name. Also the first argument. The last value you used is remembered. |
+| `--count` | number | –       | Machines to run, 1 to 4. Also the second argument.                            |
+
+### fly deploy
+
+Dispatches the Fly Deployment workflow, so a pull request can get an app it did not change. The apps offered are the `apps` release group in `nx.json`. It always asks.
+
+```sh
+cdwr fly deploy cdwr-cms --env preview --pr 566
+```
+
+Preview runs from the pull request's branch. Production runs from `main` and asks for confirmation. The run's URL is reported, and is in the `--json` result.
+
+| Flag           | Type   | Default          | What it does                                                              |
+| -------------- | ------ | ---------------- | ------------------------------------------------------------------------- |
+| `--app`        | string | –                | App of the `apps` release group in `nx.json`. Also the first argument.    |
+| `-e, --env`    | enum   | –                | Where to deploy: `preview` or `production`. Preview needs a pull request. |
+| `-p, --pr`     | number | current branch's | Preview only: the pull request to deploy to.                              |
+| `-t, --tenant` | string | every tenant     | Limit the deploy to one tenant.                                           |
+
+### fly patch
+
+Destructive. Fetches each app's live config, merges a patch into it and redeploys with the current image. Arrays in the patch replace the base entirely; tables merge key by key.
+
+```sh
+cdwr fly patch --patch <name> --apps cdwr-cms-moon
+```
+
+| Flag               | Type   | Default | What it does                                                          |
+| ------------------ | ------ | ------- | --------------------------------------------------------------------- |
+| `-P, --patch`      | string | –       | Config patch to apply, or `custom` for a file of your own.            |
+| `-f, --patch-file` | string | –       | Path to a custom patch TOML file. Applies only with `--patch custom`. |
+| `-p, --prefix`     | string | empty   | Only apps whose name starts with this.                                |
+| `-a, --apps`       | list   | –       | Fly apps to patch, comma separated. Pick at least one.                |
+
+## tenant: workspaces and their sites
+
+Create, fill, inspect, reset, gate and retire workspaces. A workspace is a row in Payload; a tenant is the deployment that serves it.
+
+### tenant info
+
+Shows what a workspace is: its details, site settings and content counts. Without `--tenant` it shows an overview of every workspace.
+
+```sh
+cdwr tenant info --env production --tenant moon
+```
+
+| Flag                | Type   | Default | What it does                                                 |
+| ------------------- | ------ | ------- | ------------------------------------------------------------ |
+| `-e, --env`         | enum   | –       | Environment to read.                                         |
+| `-p, --preview-app` | string | –       | Preview only: the cms host app holding the preview database. |
+| `-t, --tenant`      | string | –       | A slug for one workspace in full; empty for the overview.    |
+
+### tenant snapshot
+
+Screenshots a running site: every page of a site definition (or `--routes`), in each theme, colour scheme and screen size, into a gitignored `.site-snapshots/`. It changes nothing on the site and needs no credentials, only the site answering at `--url`.
+
+```sh
+cdwr tenant snapshot --definition <path> --json
+```
+
+The command asks the way a visitor does: the theme through the theme cookie, the scheme through the system preference. A theme the site does not offer, or a scheme it locks, is reported as skipped rather than saved under a name that claims otherwise. With `--json`, each shot carries its path, the page's HTTP status and any console errors, which is what an agent reads first after changing something.
+
+A gated site shows every visitor its gate page. `--gate-password` (the site's `SITE_GATE_PASSWORD`) sends the cookie an invited visitor would have, minted with the same signing the site checks and valid for an hour, so the password itself is never sent.
+
+| Flag                  | Type   | Default                 | What it does                                                                                                       |
+| --------------------- | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `-u, --url`           | string | `http://localhost:3000` | Where the site is served. The dev server by default.                                                               |
+| `-r, --routes`        | string | –                       | Comma-separated paths instead of a definition's pages.                                                             |
+| `-D, --definition`    | string | –                       | Take the pages of this site definition. Does not apply with `--routes`.                                            |
+| `-T, --themes`        | list   | all                     | Themes to draw: `default` (what a first visit shows) and the site themes. Only the ones the site offers are drawn. |
+| `-s, --schemes`       | list   | `light,dark`            | Colour schemes to draw.                                                                                            |
+| `-V, --viewports`     | list   | `phone,desktop`         | Screen sizes to draw: `phone` is 390 × 844, `desktop` is 1280 × 900.                                               |
+| `-P, --gate-password` | secret | –                       | The site's gate password, to see a gated site as an invited visitor.                                               |
+
+### tenant audit
+
+Looks at the same pages before a site opens. It writes `audit.json` and `audit.md` (a table to paste into a ticket) into a new folder under `.site-snapshots/<host>/`.
 
 ```sh
 cdwr tenant audit --url https://cdwr.io --definition cdwr-io --gate-password …
 ```
 
-Lighthouse is not part of it. Run it by hand on a gated site with the cookie as a header, or after
-opening with PageSpeed Insights.
+Per page, it reports:
 
-## Seeing a story
+- the HTTP status and the console errors,
+- every request the page made that answered 400 or worse, with method, URL and status, since Chrome's `Failed to load resource` text names no URL,
+- axe violations, with the selectors of up to 5 failing elements each,
+- every same-site link that answers 400 or worse.
 
-`cdwr storybook snapshot --story <id,…>` renders Storybook stories to PNG, so UI can be reviewed
-(by an agent, which reads the images) without opening Storybook. Each story is drawn on its own page
-in every combination of `--themes` (the toolbar's, default `payload-admin`), `--schemes` (`light`,
-`dark`) and `--viewports` (`phone`, `desktop`), at twice the pixel density, into the gitignored
-`.showcase-images/storybook/` (`--out` to change), named `<story-id>--<theme>-<scheme>-<viewport>.png`.
+Once per site, it reports:
 
-It serves the static build in `dist/storybook`, building it first when it is missing or with
-`--build`. `--url http://localhost:6006` shoots a running Storybook instead, with no build and no
-server. A story that draws nothing within 15 seconds is reported and the rest carry on; the command
-then exits 1. Story ids are the ones in the story's URL (`?id=…`), or `dist/storybook/index.json`.
+- the home page's `og:title`, `og:description` and `og:image`, and that the image answers,
+- a path no site has, answering 404 in each of `--locales`.
+
+Lighthouse is not part of it. Run it by hand on a gated site with the cookie as a header, or after opening with PageSpeed Insights.
+
+| Flag                  | Type   | Default                 | What it does                                                            |
+| --------------------- | ------ | ----------------------- | ----------------------------------------------------------------------- |
+| `-u, --url`           | string | `http://localhost:3000` | Where the site is served.                                               |
+| `-r, --routes`        | string | –                       | Comma-separated paths instead of a definition's pages.                  |
+| `-D, --definition`    | string | –                       | Take the pages of this site definition. Does not apply with `--routes`. |
+| `-L, --locales`       | string | `sv,en`                 | Comma-separated locales the 404 page is checked in.                     |
+| `-P, --gate-password` | secret | –                       | The site's gate password, to see a gated site as an invited visitor.    |
+
+### tenant create
+
+Creates an empty workspace in Payload: the tenant row and its API key, nothing else. Fill it with `cdwr tenant apply-site`.
+
+```sh
+cdwr tenant create --env development --name "Moon" --locales en,sv
+```
+
+| Flag                | Type   | Default           | What it does                                                                                                                      |
+| ------------------- | ------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `-e, --env`         | enum   | –                 | Environment to create the workspace in.                                                                                           |
+| `-p, --preview-app` | string | –                 | Preview only: the cms host app holding the preview database.                                                                      |
+| `-n, --name`        | string | –                 | Shown in the admin; the slug is derived from it.                                                                                  |
+| `-l, --locales`     | list   | `en`              | Locales its site supports: `en` or `sv`. A single locale hides the language selector.                                             |
+| `-s, --slug`        | string | derived from name | Overrides the slug derived from the name.                                                                                         |
+| `-D, --deployment`  | string | none              | Its Infisical folder and the end of its Fly app names. It cannot be changed later. Leave it out for a workspace that stays local. |
+
+### tenant provision
+
+Danger level: spends money. Reads the workspace from Payload, creates the Infisical folders and the API key its Fly apps authenticate with, then can trigger the deployment.
+
+```sh
+cdwr tenant provision --env production --workspace moon --apps cms
+```
+
+What a run writes:
+
+- A new tenant folder is switched on with `DEPLOY_ENABLED=true`. A deployment ships when its folder holds that value: `/apps/<app>` for a host, `/tenants/<t>/apps/<app>` for a tenant. An existing value that is not `true` is left as a pause.
+- For the cms, `/tenants/<deployment>/apps/cms` imports `/tenants/<deployment>` and `/apps/cms`. It adds the `CORS_URLS` (the tenant's `cors`-tagged secrets) and `UMAMI_API_KEY` references when they are absent, and never overwrites one.
+
+In production it also sets up statistics:
+
+- The tenant gets its own Umami team (`cdwr-<deployment>`). The team id is stored as `statsTeamId` and the read key is added as a view-only member.
+- It creates the tenant's Umami website in that team, or adopts the one with the same domain. The website is named after the cms's primary domain, else its Fly hostname, or headless's when only headless is provisioned. Its id is stored as `statsWebsiteId`.
+- It gives the website a share link, stored as `statsShareId`, which the admin's statistics sheet links to.
+- Moving a legacy website out of another team needs an admin `PROVISION_API_KEY`; otherwise that part is a warning.
+- Without `PROVISION_API_KEY`, `API_KEY` and `UMAMI_URL` the step is skipped.
+
+A workspace from self-serve signup (status `pending`, listed first in the choice) is activated once its cms deployment has succeeded and `/api/health` answers. A failure or timeout leaves it pending, and a second run finishes the job.
+
+| Flag                | Type    | Default | What it does                                                                                            |
+| ------------------- | ------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `-e, --env`         | enum    | –       | `preview` or `production`.                                                                              |
+| `-p, --preview-app` | string  | –       | Preview only: the cms host app holding the preview database.                                            |
+| `-w, --workspace`   | string  | –       | Deployment name of the workspace to provision.                                                          |
+| `-a, --apps`        | list    | `cms`   | Apps to provision: `cms`, `headless`.                                                                   |
+| `-W, --wait`        | boolean | `true`  | Wait for the cms to be deployed and healthy, then activate a pending workspace. `--no-wait` skips both. |
+| `-S, --skip-wait`   | boolean | `false` | Same as `--no-wait`.                                                                                    |
+
+### tenant apply-site
+
+Fills a tenant from a site definition in the repository.
+
+```sh
+cdwr tenant apply-site --env development --tenant moon --definition <path> --fresh
+```
+
+The plan is produced by applying the definition and rolling it back, so it is what the write actually did rather than a guess. A plain apply creates what is missing and updates what nobody has edited since an apply last wrote it. Nothing is deleted, except with `--fresh`, which first removes what this definition created.
+
+`--update` overwrites a named page or post whatever its record. Development asks for `--fresh`; elsewhere it must be passed. `--fresh` and `--update` confirm as destructive.
+
+| Flag                | Type    | Default                            | What it does                                                                                                             |
+| ------------------- | ------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `-e, --env`         | enum    | –                                  | Environment to fill.                                                                                                     |
+| `-p, --preview-app` | string  | –                                  | Preview only: the cms host app holding the preview database.                                                             |
+| `-t, --tenant`      | string  | –                                  | The workspace to fill. It must already exist.                                                                            |
+| `-D, --definition`  | string  | –                                  | A module exporting a `SiteDefinition` as its default.                                                                    |
+| `-f, --fresh`       | boolean | asked in development, else `false` | Remove what this definition created first, so the site matches it, including edits made to those documents in the admin. |
+| `-u, --update`      | list    | none                               | Overwrite a page or post with the definition whatever its record, as `pages/<slug>` or `posts/<slug>`. Repeat for more.  |
+
+### tenant reset-showcase
+
+Destructive: on production you type the tenant's name. Puts a showcase tenant back to its definition in the registry, the same reset the cms runs each night at 03:30 Stockholm time. Everything a visitor left goes, whoever made it, and the definition's own documents are recreated.
+
+```sh
+cdwr tenant reset-showcase --env production --tenant moon --dry-run
+```
+
+The plan runs the reset and rolls it back, so it shows what the write would do, by collection. `--dry-run` stops there. Only the showcases in the registry are offered.
+
+| Flag                | Type   | Default | What it does                                                 |
+| ------------------- | ------ | ------- | ------------------------------------------------------------ |
+| `-e, --env`         | enum   | –       | Environment to reset.                                        |
+| `-p, --preview-app` | string | –       | Preview only: the cms host app holding the preview database. |
+| `-t, --tenant`      | string | –       | A showcase in the registry.                                  |
+
+### tenant retire
+
+Destructive: on production you type the workspace's slug. The admin refuses to delete a deployed workspace, and its deployment name can't be changed once set. This command takes the deployment down, so the workspace can be deleted.
+
+```sh
+cdwr tenant retire --env production --tenant moon --dry-run
+```
+
+It works in this order:
+
+1. The workspace's `/tenants/<deployment>` folder in that environment's Infisical, so no deploy brings the apps back.
+2. The workspace's Fly apps. There are none in development; on a preview, only that pull request's.
+3. Its Umami website and its own team, on production.
+4. Its deployment name and statistics ids, written with `overrideAccess` so the field stays locked for everyone else.
+
+Each step is skipped when nothing is left of it, so the same command finishes a half-retired workspace, and a second run has nothing to do. A failed step stops the run and leaves the name set; run it again.
+
+On a preview the folder is shared by every pull request, so it stays while another pull request still runs the deployment. The workspace itself stays: delete it in the admin afterwards, and remove each domain's DNS record at the registrar.
+
+| Flag                | Type   | Default | What it does                                                 |
+| ------------------- | ------ | ------- | ------------------------------------------------------------ |
+| `-e, --env`         | enum   | –       | Environment to retire the workspace in.                      |
+| `-p, --preview-app` | string | –       | Preview only: the cms host app holding the preview database. |
+| `-t, --tenant`      | string | –       | Slug of the workspace to retire.                             |
+
+### tenant diff-site
+
+Shows how a tenant's site differs from a site definition. It changes nothing.
+
+```sh
+cdwr tenant diff-site --env production --tenant moon --definition <path>
+```
+
+| Flag                | Type   | Default | What it does                                                 |
+| ------------------- | ------ | ------- | ------------------------------------------------------------ |
+| `-e, --env`         | enum   | –       | Environment to read.                                         |
+| `-p, --preview-app` | string | –       | Preview only: the cms host app holding the preview database. |
+| `-t, --tenant`      | string | –       | The workspace to compare. It must already exist.             |
+| `-D, --definition`  | string | –       | A module exporting a `SiteDefinition` as its default.        |
+
+### tenant rotate-key
+
+Destructive. Rotates a tenant's Payload API key everywhere it is trusted: Payload first, then every Infisical folder that holds it, then the Fly apps that authenticate with it. It stages the new key on every Fly app, then applies it, which restarts them. Running deployments keep using the old key until they restart, so the tenant serves errors until the run completes. The credentials need to create and edit secrets under `/tenants`.
+
+```sh
+cdwr tenant rotate-key --env production --tenant moon
+```
+
+| Flag                | Type   | Default | What it does                                                 |
+| ------------------- | ------ | ------- | ------------------------------------------------------------ |
+| `-e, --env`         | enum   | –       | `preview` or `production`.                                   |
+| `-p, --preview-app` | string | –       | Preview only: the cms host app holding the preview database. |
+| `-t, --tenant`      | string | –       | Deployment id under `/tenants`.                              |
+
+### tenant mail
+
+Sets the sender a workspace's own mail goes out from: its form mail and its tour signup mail, whether its site is a cms tenant app or headless (headless forms post to the host cms). The sender lives on the workspace in Payload, so the next mail uses it without a redeploy.
+
+```sh
+cdwr tenant mail --env production --tenant moon --sender own --address info@moon.se --name Moon --mailbox google --dry-run
+```
+
+`--sender default` goes back to the app's own sender (Platform Settings' email address and name) and keeps the stored values. Platform mail (signup, verify, password reset, idle workspaces, statistics accounts) always keeps the app's sender.
+
+For an own sender, the domain must be authenticated at Brevo, which authenticates each domain on its own, so a subdomain is refused. `--domain` defaults to the address's domain, and the address must be on it exactly. The plan reads the current sender and prints what Brevo needs first:
+
+1. Authenticate the domain.
+2. Add its DNS records: the Brevo code, DKIM on `brevo._domainkey`, and DMARC.
+3. Add the sender.
+
+The write applies to the next mail, and the relay refuses an unauthenticated domain. So run `--dry-run`, do the Brevo steps, then apply. The apply prints the steps again.
+
+Mailboxes are not hosted here, but the customer's DNS is. `--mailbox` names where the domain's mailboxes are, and the plan prints the domain's whole mail record set instead of Brevo's DNS lines:
+
+- the provider's MX and fixed DKIM or autodiscover records,
+- one SPF record holding the provider's include and, for an own sender, `include:spf.brevo.com`,
+- one DMARC record at `p=none`.
+
+A value that differs per customer (a verification code, a DKIM key, Microsoft's MX host) is never printed as a record; a note says where in the provider's admin it is. Zoho is its EU data centre. `none` with an own sender prints Brevo's SPF and DMARC alone. With `--sender default`, the mailbox needs `--domain`.
+
+The records are a printout only: nothing writes DNS. A sender that is already the one wanted still prints them and skips the write. `--dry-run --json` holds them under `records`.
+
+| Flag                | Type   | Default              | What it does                                                                                                                                           |
+| ------------------- | ------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-e, --env`         | enum   | –                    | Environment of the workspace.                                                                                                                          |
+| `-p, --preview-app` | string | –                    | Preview only: the cms host app holding the preview database.                                                                                           |
+| `-t, --tenant`      | string | –                    | The workspace whose mail sender to set.                                                                                                                |
+| `-s, --sender`      | enum   | –                    | `default` (the app's own sender) or `own` (the workspace's domain).                                                                                    |
+| `-a, --address`     | string | –                    | Own sender only: the address mail goes out from, on the domain.                                                                                        |
+| `-n, --name`        | string | –                    | Own sender only: the name recipients see, usually the business.                                                                                        |
+| `-m, --mailbox`     | enum   | –                    | Where the domain's mailboxes are: `google`, `microsoft`, `zoho`, `fastmail`, `improvmx` or `none`. Prints the domain's DNS records and writes nothing. |
+| `-D, --domain`      | string | the address's domain | The domain Brevo authenticates, or the mailbox receives on.                                                                                            |
+
+### tenant gate
+
+Opens or closes a tenant's site behind a shared password. Infisical decides what the next deploy sets; the Fly secret decides what the running app does right now. Both are kept in step. It always asks.
+
+```sh
+cdwr tenant gate close --env preview --tenant demo --generate
+```
+
+| Flag                 | Type    | Default | What it does                                                                              |
+| -------------------- | ------- | ------- | ----------------------------------------------------------------------------------------- |
+| `--action`           | enum    | –       | `open` or `close` the site. Also the first argument.                                      |
+| `-e, --env`          | enum    | –       | `preview` or `production`.                                                                |
+| `-p, --pull-request` | string  | –       | Preview only: picks which deployment to gate.                                             |
+| `-t, --tenant`       | string  | –       | Tenant whose site to gate.                                                                |
+| `-g, --generate`     | boolean | –       | Closing only: generate a password for visitors.                                           |
+| `-P, --password`     | secret  | –       | Closing without `--generate`: the password visitors will be given, at least 8 characters. |
+
+### tenant secrets-sync
+
+Pushes what the deploy would set from `/tenants/<tenant>/apps/<app>` as Fly secrets on the running app, so a changed value needs one restart on the same image instead of a deploy. It prints names only, never values. On production you type the tenant list.
+
+```sh
+cdwr tenant secrets-sync --env production --tenant moon --app cms --dry-run
+```
+
+Fly lists a secret's digest keyed by Fly, which can't be compared with a value. So the command can't tell which values differ, and it pushes every secret in the folder:
+
+- A name that is new on the app is reported as `added`; one already there as `set`.
+- Each app it writes restarts once (`<app>: push and restart once: …` in the plan). Fly makes a release and restarts each app it writes, even when every staged value equals the live one.
+- An app with nothing to write is left alone.
+- A key stored with `env=true` is a Fly env var, so it is listed as `needs a deploy` and left alone.
+- `--prune` removes names the folder no longer holds (otherwise they read `prune-skipped`), but never `DEPLOY_OWNED_SECRETS` such as `DATABASE_URL`.
+
+Run `--dry-run` first.
+
+| Flag                 | Type    | Default | What it does                                                              |
+| -------------------- | ------- | ------- | ------------------------------------------------------------------------- |
+| `-e, --env`          | enum    | –       | `preview` or `production`.                                                |
+| `-p, --pull-request` | string  | –       | Preview only, and required there: whose tenant apps to sync.              |
+| `-A, --all`          | boolean | –       | Every tenant with deploys switched on.                                    |
+| `-t, --tenant`       | list    | –       | Tenants to sync, comma separated. Does not apply with `--all`.            |
+| `-a, --app`          | enum    | both    | Only this app of each tenant: `cms` or `headless`.                        |
+| `-r, --prune`        | boolean | `false` | Remove Fly secrets the folder no longer holds; never one the deploy sets. |
+
+### tenant stats-teams
+
+Moves every workspace that has a statistics website into its own Umami team. It creates the team, stores its id as `statsTeamId`, adds the cms read key as a view-only member and moves the website into the team.
+
+```sh
+cdwr tenant stats-teams --env production --dry-run
+```
+
+It needs an admin user's key as `PROVISION_API_KEY` in `/integrations/umami`, and checks that before anything else, also under `--dry-run`. Run `--dry-run` first: it prints one line per workspace (`acme  create team · move website · add reader` or `acme  ok`).
+
+Applying continues past a failing workspace, ends with a done / ok / failed summary and exits non-zero if any failed. It is idempotent, so a rerun only does what is missing.
+
+| Flag        | Type | Default | What it does       |
+| ----------- | ---- | ------- | ------------------ |
+| `-e, --env` | enum | –       | Only `production`. |
+
+### tenant stats-accounts
+
+Compares each statistics team's members with the admins of its workspace. It is read-only unless you pass `--prune`.
+
+```sh
+cdwr tenant stats-accounts --env production
+```
+
+It prints one line per workspace, such as `acme  2 ok · stale bob@x.se · missing eve@x.se`:
+
+- A member is `ok` when an admin of that workspace with a stored Umami account stands behind it.
+- A member is `stale` when none does.
+- An admin with an account who is not in the team is `missing`. The next action in the stats sheet adds them.
+
+It also reports orphan teams (named `cdwr-…`, recorded by no workspace) and Umami users named like a workspace admin that the cms has no id for (`unlinked`). Those are never changed. The read key's user and the provisioning user are not counted as members.
+
+`--prune` removes the stale members (`DELETE /api/teams/{team}/users/{user}`), and on production asks for the name to be typed. The command needs the admin `PROVISION_API_KEY`, like `stats-teams`.
+
+The `unlinked` check reads Umami's user list, which refuses API keys. It signs in with `UMAMI_ADMIN_USERNAME` and `UMAMI_ADMIN_PASSWORD` (a user without two-factor authentication) from `/integrations/umami`. Without them it prints a note and skips that check.
+
+| Flag          | Type    | Default | What it does                                                   |
+| ------------- | ------- | ------- | -------------------------------------------------------------- |
+| `-e, --env`   | enum    | –       | Only `production`.                                             |
+| `-p, --prune` | boolean | `false` | Remove team members that no admin role of the workspace backs. |
+
+## docs: the technical docs
+
+Import the repo's markdown into a tenant's workspace.
+
+### docs sync
+
+Imports the repo's markdown docs into a tenant's workspace, for its members to read under `/docs` once the docs pages ship (part 3 of the docs work). The manifest, `docs.manifest.json` at the repo root, lists which markdown files go where; each doc's path, title and order come from it and the files' front matter. How to write a page and the manifest's fields: [Writing docs](../../libs/shared/util/docs/WRITING.md).
+
+```sh
+pnpm cdwr docs sync --env production --tenant cdwr-io --dry-run
+```
+
+The plan is the real import, rolled back, so Payload has validated every doc before anything is written. `--dry-run` stops there and prints what an apply would do:
+
+- the docs to create, update (with what changes) and delete,
+- how many are left as they are,
+- the images to upload,
+- a line per warning.
+
+A hand-written doc at an imported path is a conflict: the run stops with nothing written, and you move or delete that doc in the admin. A doc is deleted only when an earlier import wrote it and the manifest no longer names it; any delete confirms as destructive. The import is idempotent: running it again on the same commit changes nothing. Every imported doc is members-only.
+
+| Flag                | Type   | Default              | What it does                                                 |
+| ------------------- | ------ | -------------------- | ------------------------------------------------------------ |
+| `-e, --env`         | enum   | –                    | Environment to import into.                                  |
+| `-p, --preview-app` | string | –                    | Preview only: the cms host app holding the preview database. |
+| `-t, --tenant`      | string | –                    | The workspace that holds the docs.                           |
+| `-m, --manifest`    | string | `docs.manifest.json` | The manifest file, relative to the repo root.                |
+
+## infisical: what the vault holds
+
+Look at what Infisical holds for tenants and apps, and cache it for offline work. Values are masked unless `--reveal` is given.
+
+`session`, `resolve`, `deploy-config` and `cache` work on your own CLI session (`infisical login`, no token involved) and share their core with the `dev-plugin:infisical-run` executor.
+
+`copy-secret`, `rewrite-url` and `set-config` let the agent host write derived or non-secret values at an app folder. They work on production or preview only, on `/apps/<app>` or `/tenants/<slug>/apps/<app>`, never on `DEPLOY_ENABLED` or `SITE_GATE_PASSWORD`. None prints a value. They back the `secret-*` apply-list kinds.
+
+### infisical tenants
+
+Lists the tenant folders per app and their deploy switch. A deployment ships when its folder holds `DEPLOY_ENABLED=true` (`/apps/<app>` for a host, `/tenants/<t>/apps/<app>` for a tenant); each folder shows as on, off or no flag. `tenant provision` writes the flag for a new tenant.
+
+```sh
+cdwr infisical tenants --env production
+```
+
+| Flag        | Type | Default | What it does         |
+| ----------- | ---- | ------- | -------------------- |
+| `-e, --env` | enum | –       | Environment to read. |
+
+### infisical data
+
+Shows every tenant folder and its secrets.
+
+```sh
+cdwr infisical data --env preview --reveal
+```
+
+| Flag           | Type    | Default | What it does                                |
+| -------------- | ------- | ------- | ------------------------------------------- |
+| `-e, --env`    | enum    | –       | Environment to read.                        |
+| `-r, --reveal` | boolean | `false` | Print secret values instead of hiding them. |
+
+### infisical analysis
+
+Shows deploy switches, tenant folders and app secrets side by side, for preview and production, per app (cms, headless, builder): whether the host deploys, each tenant folder with its `DEPLOY_ENABLED` state (on, off or no flag), the required variables a deploy of an enabled tenant would not deliver (names only, for cms and headless), and the app secrets.
+
+```sh
+cdwr infisical analysis
+```
+
+| Flag           | Type    | Default | What it does                                |
+| -------------- | ------- | ------- | ------------------------------------------- |
+| `-r, --reveal` | boolean | `false` | Print secret values instead of hiding them. |
+
+### infisical deploy-config
+
+Shows what a tenant app gets at deploy, key by key with its source. Values are masked.
+
+```sh
+cdwr infisical deploy-config -t moon -a cms
+```
+
+| Flag           | Type    | Default | What it does                                |
+| -------------- | ------- | ------- | ------------------------------------------- |
+| `-e, --env`    | enum    | –       | Environment to read.                        |
+| `-t, --tenant` | string  | –       | Deployment id under `/tenants`.             |
+| `-a, --app`    | string  | –       | `cms` or `headless`.                        |
+| `-r, --reveal` | boolean | `false` | Print secret values instead of hiding them. |
+
+### infisical cache
+
+Refreshes the offline copy of an app vault. It reads every value under `--path` from your Infisical session and writes them to `apps/<app>/.env.offline`, which `OFFLINE=1` uses. It prints counts, never values. `nx dx:secrets <app>` runs it.
+
+The file is local (mode 600, gitignored), so the command asks first. `--dry-run` lists the folders it would read and fetches no value.
+
+```sh
+cdwr infisical cache --path=/apps/cms
+```
+
+| Flag         | Type   | Default        | What it does                                                                                                                           |
+| ------------ | ------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p, --path` | string | `/apps/cms`    | The app folder, sub-folders included. The last value you used is remembered.                                                           |
+| `-a, --app`  | string | the path's app | The app that runs, when it reads another app's folder. `--path=/apps/cms --app=headless` uses `apps/headless/.env.offline` and `.env`. |
+
+### infisical resolve
+
+Shows where each vault key under `--path` comes from in this shell, as `nx dev` would decide it: inherited (set on purpose in a local `.env` file or this shell), vault, or vault over the committed `.env`. A target's own `env` is not included. It follows `OFFLINE` and `CI` as `nx dev` does, and prints keys and sources, never values.
+
+```sh
+cdwr infisical resolve --path=/apps/cms
+```
+
+| Flag         | Type   | Default        | What it does                                                                                               |
+| ------------ | ------ | -------------- | ---------------------------------------------------------------------------------------------------------- |
+| `-p, --path` | string | `/apps/cms`    | The app folder, sub-folders included. The last value you used is remembered.                               |
+| `-a, --app`  | string | the path's app | The app owning the offline cache and `.env`, when it differs from the one in `--path`, such as `headless`. |
+
+### infisical delete-folder
+
+Destructive. Deletes one Infisical folder in one environment.
+
+```sh
+cdwr infisical delete-folder --env production --path /tenants/moon
+```
+
+| Flag         | Type   | Default | What it does                                   |
+| ------------ | ------ | ------- | ---------------------------------------------- |
+| `-e, --env`  | enum   | –       | Environment to delete the folder in.           |
+| `-p, --path` | string | –       | The folder to delete, such as `/tenants/moon`. |
+
+### infisical copy-secret
+
+Copies one secret to another key in the same Infisical folder. It never overwrites a key that holds another value.
+
+```sh
+cdwr infisical copy-secret -e production -f /apps/cms --from KEY_A --to KEY_B
+```
+
+| Flag           | Type   | Default | What it does                                         |
+| -------------- | ------ | ------- | ---------------------------------------------------- |
+| `-e, --env`    | enum   | –       | `preview` or `production`.                           |
+| `-f, --folder` | string | –       | An app folder, such as `/apps/cms`.                  |
+| `-s, --from`   | string | –       | The key to read, such as `DATABASE_URL`.             |
+| `-t, --to`     | string | –       | The key to write, which must not hold another value. |
+
+### infisical rewrite-url
+
+Rewrites the host, port or user of a url secret and keeps its password. It changes only those parts of a url that has a password; the password and the rest of the url stay as they are.
+
+```sh
+cdwr infisical rewrite-url -e production -f /apps/cms --key KEY_A --host h --port 6543 --user u
+```
+
+| Flag           | Type   | Default  | What it does                                       |
+| -------------- | ------ | -------- | -------------------------------------------------- |
+| `-e, --env`    | enum   | –        | `preview` or `production`.                         |
+| `-f, --folder` | string | –        | An app folder, such as `/apps/cms`.                |
+| `-k, --key`    | string | –        | The url secret to rewrite, such as `DATABASE_URL`. |
+| `-o, --host`   | string | keeps it | The new host.                                      |
+| `-p, --port`   | string | keeps it | The new port, 1 to 65535.                          |
+| `-u, --user`   | string | keeps it | The new user name.                                 |
+
+### infisical set-config
+
+Sets one non-secret config value in an Infisical folder.
+
+```sh
+cdwr infisical set-config -e production -f /apps/cms --key DATABASE_POOL_MAX --value 4
+```
+
+| Flag           | Type   | Default | What it does                                                         |
+| -------------- | ------ | ------- | -------------------------------------------------------------------- |
+| `-e, --env`    | enum   | –       | `preview` or `production`.                                           |
+| `-f, --folder` | string | –       | An app folder, such as `/apps/cms`.                                  |
+| `-k, --key`    | string | –       | The key to write, such as `DATABASE_POOL_MAX`.                       |
+| `-a, --value`  | string | –       | A whole number, `true`, `false` or an https url without credentials. |
+
+### infisical session
+
+Shows whether the Infisical CLI is installed and logged in.
+
+```sh
+cdwr infisical session
+```
+
+No options.
+
+## secrets: every secret, redacted
+
+### secrets list
+
+Lists every key in both Infisical projects (`codeware`: production and preview; `agent-host`: production only), folder by folder, through your own `infisical login`. A value is never shown, only `set · <n> chars` or `empty`.
+
+```sh
+cdwr secrets list                           # everything
+cdwr secrets list --project agent-host      # one project
+cdwr secrets list --env preview --json      # one environment
+cdwr secrets list -v                        # adds the purpose and the full manual rotation steps
+```
+
+Each row says what the key is for, when it expires and how to rotate it. Expiry comes from the Fly token of that name (revoked tokens are ignored). A key the catalog does not know reads `not in the catalog`; the catalog is `tools/cdwr/src/commands/secrets/catalog.ts`. The output is one table per folder. A rotation by hand reads `by hand` until `-v` or `--json` shows its steps.
+
+| Flag            | Type | Default | What it does                                      |
+| --------------- | ---- | ------- | ------------------------------------------------- |
+| `-p, --project` | enum | all     | Only this project: `codeware` or `agent-host`.    |
+| `-e, --env`     | enum | all     | Only this environment: `production` or `preview`. |
+
+## signature: request signing
+
+### signature rotate
+
+Destructive. Rolls over the request signature secret, step by step: it stages the current secret as the previous one, replaces the active secret, then retires the previous one, restarting the affected apps between steps. Progress lives in the secrets themselves, so an interrupted run resumes where it left off when you run it again. Until it completes, the cms may still accept the previous secret, the safe direction to be interrupted in.
+
+```sh
+cdwr signature rotate --env production
+```
+
+| Flag        | Type | Default | What it does               |
+| ----------- | ---- | ------- | -------------------------- |
+| `-e, --env` | enum | –       | `preview` or `production`. |
+
+## builder: the component build service
+
+### builder rotate-token
+
+Destructive. Rolls over the token the cms sends to the builder service, in this order:
+
+1. The builder accepts the old and the new token (`BUILDER_TOKEN_PREVIOUS`).
+2. The cms gets the new token and every cms app restarts.
+3. The old token is retired and the builder restarts.
+
+Nothing is refused on the way. Progress lives in the three Infisical secrets, so an interrupted run resumes where it stopped; until it completes, the builder still accepts the previous token. Preview shares one Infisical environment, so a preview rollover covers every pull request's apps. The token is never printed.
+
+```sh
+cdwr builder rotate-token --env production
+```
+
+| Flag        | Type | Default | What it does               |
+| ----------- | ---- | ------- | -------------------------- |
+| `-e, --env` | enum | –       | `preview` or `production`. |
+
+## media: showcase imagery
+
+### media generate-images
+
+Danger level: spends money. It is the only command that spends money: Replicate bills it per image. It draws the shots of one set into the gitignored `.showcase-images/` and never uploads them, so you pick the keepers. cdwr-io's gallery examples end up in Chromatic snapshots, and the other sets ship as bundled seed media.
+
+```sh
+cdwr media generate-images --set cdwr-io --shots <shot> --model black-forest-labs/flux-schnell
+```
+
+| Flag                 | Type   | Default                | What it does                                                                                                                              |
+| -------------------- | ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `-S, --set`          | enum   | `cdwr-io`              | Showcase whose shots to generate: `cdwr-io`, `tours`, `salon`, `blog` or `association`.                                                   |
+| `-s, --shots`        | list   | every shot in the set  | Shots to generate. Each one is billed.                                                                                                    |
+| `-m, --model`        | enum   | `google/nano-banana-2` | Model tier: `google/nano-banana-2`, `black-forest-labs/flux-schnell` (a cheap draft), `black-forest-labs/flux-1.1-pro-ultra` or `custom`. |
+| `-c, --custom-model` | string | –                      | Replicate model reference for the `custom` tier, as `owner/name` or `owner/name:version`.                                                 |
+
+### media generate-documents
+
+Renders a set's documents from `showcase-documents` to PDF, into the seed's bundled media. A changed text is a rerun; commit the files with it. It writes files in the checkout only, which git shows and undoes, so it never asks.
+
+```sh
+cdwr media generate-documents --set association
+```
+
+| Flag        | Type | Default       | What it does                        |
+| ----------- | ---- | ------------- | ----------------------------------- |
+| `-S, --set` | enum | `association` | Showcase whose documents to render. |
+
+## storybook: story snapshots
+
+### storybook snapshot
+
+Renders Storybook stories to PNG, so UI can be reviewed (by an agent, which reads the images) without opening Storybook. Each story is drawn on its own page in every combination of themes, colour schemes and screen sizes, at twice the pixel density. The files go into the gitignored `.showcase-images/storybook/` and are named `<story-id>--<theme>-<scheme>-<viewport>.png`.
 
 ```sh
 cdwr storybook snapshot --story app-cms-dashboard-sitestatssheetbody--with-data,app-cms-dashboard-sitestatssheetbody--empty
 ```
 
-## Deploying
+It serves the static build in `dist/storybook`, building it first when it is missing or with `--build`. `--url http://localhost:6006` shoots a running Storybook instead, with no build and no server. A story that draws nothing within 15 seconds is reported and the rest carry on; the command then exits 1. Story ids are the ones in the story's URL (`?id=…`), or in `dist/storybook/index.json`.
 
-`cdwr fly deploy <app> --env preview --pr 566` dispatches the Fly Deployment workflow, so a pull
-request can get an app it did not change. The apps offered are the `apps` release group in
-`nx.json`. Preview runs from the pull request's branch (`--pr` defaults to the current branch's);
-production runs from `main` and asks for confirmation. `--tenant` limits it to one tenant. The run's
-URL is reported, and is in the `--json` result.
-
-`cdwr fly rollback <app>` redeploys the app's previous release image, the newest earlier complete
-release with another image, using the config Fly holds for the app rather than the repo's. It takes
-1–3 minutes instead of a revert PR's 20–40, but main still holds the change, so the next deploy of
-the project brings it back, and a cms rolled back past a database migration runs old code on the
-newer schema. `GIT_SHA` is set empty, since a Fly release doesn't record its commit, so the app
-shows no commit until its next deploy. The dry run names both images; on production you type the
-app's name.
-
-## Releasing packages
-
-`cdwr release` bumps versions, writes changelogs and tags. It runs only on `main`, level with
-`origin/main` and with no uncommitted edits to a `package.json` or changelog: a tag made anywhere else stays out of main's history, and the next release cannot
-see it. The publish itself is left to CI by
-default: the workflow stages each package on npm (`pnpm stage publish`) instead of publishing it,
-and the release waits there until you approve it with 2FA:
-
-```sh
-pnpm stage list                           # what is waiting
-pnpm stage approve <stage-id> --otp 123456
-```
-
-The stage ids are in the workflow's run summary. Approving is also a button on npmjs.com.
-
-## Rotating the builder token
-
-`cdwr builder rotate-token --env production` rolls over the token the cms sends to the builder
-service. The builder first accepts the old and the new token (`BUILDER_TOKEN_PREVIOUS`), then the
-cms gets the new one and every cms app restarts, then the old token is retired and the builder
-restarts, so nothing is refused on the way. Progress lives in the three Infisical secrets, so an
-interrupted run resumes where it stopped. Preview shares one Infisical environment, so a preview
-rollover covers every pull request's apps. The token is never printed.
+| Flag              | Type    | Default                      | What it does                                                         |
+| ----------------- | ------- | ---------------------------- | -------------------------------------------------------------------- |
+| `-s, --story`     | string  | –                            | Comma-separated story ids, as in the story URL.                      |
+| `-T, --themes`    | list    | `payload-admin`              | The toolbar's themes.                                                |
+| `-c, --schemes`   | list    | `light,dark`                 | Colour schemes to draw.                                              |
+| `-V, --viewports` | list    | `phone,desktop`              | Screen sizes to draw: `phone` is 390 × 844, `desktop` is 1280 × 900. |
+| `-b, --build`     | boolean | `false`                      | Rebuild `dist/storybook` before drawing.                             |
+| `-u, --url`       | string  | –                            | Base URL of a running Storybook, instead of the static build.        |
+| `-o, --out`       | string  | `.showcase-images/storybook` | Output folder, relative to the repository.                           |
 
 ## The devlog
 
-`cdwr devlog draft --file post.md --covers 412,415` posts a markdown file to the cms as a draft post,
-signed in as the agent user. The first `# ` line is the title and the rest the body; a code fence is
-refused, since a post takes code as a cms block that markdown can't produce. It never publishes: a
-person reviews the draft in the admin. Each draft is recorded with the pull requests it covers in
-`devlog-covered.jsonl` in the agent queue home, and `cdwr devlog covered` reads every post back and
-writes its outcome there (draft, published or deleted; `--no-check` lists without asking the cms).
-It first checks that the key may create posts, and a read the cms refuses leaves the file
-untouched, so a wrong key never marks posts deleted.
+Agent-drafted devlog posts for cdwr.io. Both commands need `CMS_URL` and `CMS_AGENT_API_KEY` in `tools/cdwr/.env`, and `CMS_SIGNATURE_SECRET` when the cms runs in host mode. `cdwr doctor` doesn't check them.
 
-It needs `CMS_URL` and `CMS_AGENT_API_KEY` in `tools/cdwr/.env`, and `CMS_SIGNATURE_SECRET` when the
-cms runs in host mode. `cdwr doctor` doesn't check them.
+### devlog draft
 
-The `/devlog-draft` skill (`.claude/skills/devlog-draft`) is what writes the drafts: it reads the
-covered file and the pull requests merged since the newest covered one, keeps what a visitor or
-tenant would notice, writes at most two drafts under `devlog-drafts/` in the queue home and posts
-each with `cdwr devlog draft`. It ends with `DRAFTED <post id> <title>` per draft or
-`nothing this week`. Run it by hand as `/devlog-draft home=<queue home>`; the scheduler's weekly
-slot is a later step.
+Posts a markdown file to the cms as a draft post, signed in as the agent user. It never publishes: a person reviews the draft in the admin.
+
+```sh
+cdwr devlog draft --file post.md --covers 412,415
+```
+
+The first `# ` line is the title, followed by a `Meta title:` line and a `Description:` line, and the rest is the body. A code fence is refused, since a post takes code as a cms block that markdown can't produce. Each draft is recorded with the pull requests it covers in `devlog-covered.jsonl` in the agent queue home.
+
+The `/devlog-draft` skill (`.claude/skills/devlog-draft`) is what writes the drafts. It reads the covered file and the pull requests merged since the newest covered one, keeps what a visitor or tenant would notice, writes at most two drafts under `devlog-drafts/` in the queue home and posts each with `cdwr devlog draft`. It ends with `DRAFTED <post id> <title>` per draft, or `nothing this week`. Run it by hand as `/devlog-draft home=<queue home>`; the scheduler's weekly slot is a later step.
+
+| Flag           | Type   | Default | What it does                                                            |
+| -------------- | ------ | ------- | ----------------------------------------------------------------------- |
+| `-f, --file`   | string | –       | The draft: `# Title`, `Meta title: …`, `Description: …`, then the body. |
+| `-c, --covers` | string | –       | Pull request numbers separated by commas.                               |
+
+### devlog covered
+
+Lists the posts the agent drafted with the pull requests each covers. Unless `--no-check` is given, it first reads every post back from the cms and writes its outcome (draft, published or deleted) to `devlog-covered.jsonl` in the agent queue home.
+
+```sh
+cdwr devlog covered
+cdwr devlog covered --no-check
+```
+
+It first checks that the key may create posts. A read the cms refuses leaves the file untouched and the command fails, so a wrong key never marks posts deleted.
+
+| Flag          | Type    | Default | What it does                                                     |
+| ------------- | ------- | ------- | ---------------------------------------------------------------- |
+| `-c, --check` | boolean | `true`  | Read each post back first. `--no-check` lists the file as it is. |
+
+## release: version and publish the npm packages
+
+### release
+
+Destructive. Bumps versions from conventional commits, writes changelogs, tags, and either publishes the npm packages directly or leaves that to GitHub Actions, which stages them on npm for approval. `nx release-cli` is an alias.
+
+```sh
+pnpm cdwr release
+```
+
+It runs only on `main`, level with `origin/main` and with no uncommitted edits to a `package.json` or changelog. A tag made anywhere else stays out of main's history, and the next release cannot see it.
+
+The publish is left to CI by default: the workflow stages each package on npm (`pnpm stage publish`) instead of publishing it, and the release waits there until you approve it with two-factor authentication:
+
+1. List what is waiting:
+
+   ```sh
+   pnpm stage list
+   ```
+
+2. Approve a stage, with a code from your npm 2FA app:
+
+   ```sh
+   pnpm stage approve <stage-id> --otp 123456
+   ```
+
+The stage ids are in the workflow's run summary. Approving is also a button on npmjs.com.
+
+| Flag                     | Type    | Default                            | What it does                                                                |
+| ------------------------ | ------- | ---------------------------------- | --------------------------------------------------------------------------- |
+| `-m, --mode`             | enum    | `release`                          | `release` runs the whole process; `publish` runs only the publish step.     |
+| `-p, --postpone-publish` | boolean | `true` (`false` in `publish` mode) | Leave publishing to GitHub Actions.                                         |
+| `-o, --otp`              | secret  | –                                  | Six-digit one-time code from your npm 2FA app. Needed to publish from here. |
+
+## Setup and checks: doctor, setup, completion, history
+
+### doctor
+
+Tells you what every command relies on and what is missing, so a run never fails halfway: binaries, credentials, the PATH and completion setup.
+
+```sh
+pnpm cdwr doctor
+```
+
+No options.
+
+### setup
+
+Symlinks the cdwr shim into a directory on your PATH and wires the completion script into your shell. It never asks.
+
+```sh
+pnpm cdwr setup
+```
+
+| Flag          | Type   | Default        | What it does                                          |
+| ------------- | ------ | -------------- | ----------------------------------------------------- |
+| `-D, --dir`   | string | `~/.local/bin` | A directory on PATH.                                  |
+| `-s, --shell` | enum   | from `$SHELL`  | Shell to add completion for: `zsh`, `bash` or `fish`. |
+
+### completion
+
+Prints the completion script for zsh, bash or fish. The script is static: commands, subcommands and flags, generated from the registry. `cdwr setup` installs it for you and keeps it current.
+
+```sh
+cdwr completion zsh
+```
+
+| Flag      | Type | Default       | What it does                                            |
+| --------- | ---- | ------------- | ------------------------------------------------------- |
+| `--shell` | enum | from `$SHELL` | Shell to print the script for. Also the first argument. |
+
+### history
+
+Shows what changed things, when and where. Every command that changes something appends a line to `~/.cdwr/history.jsonl`; read-only commands are not recorded.
+
+```sh
+cdwr history --limit 50
+```
+
+| Flag          | Type   | Default | What it does            |
+| ------------- | ------ | ------- | ----------------------- |
+| `-l, --limit` | number | `20`    | Newest entries to show. |
+
+## agent: the agent queue
+
+The `agent` commands run and look after the scheduled agent queue. The queue, the NUC and how these commands are used are under "The agent queue" and "The NUC" below.
+
+| Command                    | What it does                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `agent status`             | Whether the scheduled planner is loaded, healthy and what it would take next                                              |
+| `agent logs`               | The scheduler log, or the latest run's full log                                                                           |
+| `agent exec`               | Run a cdwr command in the agent container, with its vault secrets                                                         |
+| `agent usage`              | What the agent workflow spent, by day, role, model and ticket                                                             |
+| `agent usage-record`       | Send the agent workflow spend to the telemetry database                                                                   |
+| `agent platform-record`    | Send the platform state to the telemetry database                                                                         |
+| `agent platform-machines`  | Refresh the Fly machine states of the stored platform rows                                                                |
+| `agent deploy-health`      | Check a deployed commit: production health or new Sentry issues                                                           |
+| `agent deployed`           | Where a merged ticket is live: one row per deploy target                                                                  |
+| `agent sentry-issues`      | Fetch Sentry issues, their latest event and nearby releases into a file                                                   |
+| `agent backup`             | Dump the production CMS database into the agent-queue home                                                                |
+| `agent sweep`              | Check the platform for silent drift                                                                                       |
+| `agent listen`             | Wake the scheduler when issue or GitHub events arrive                                                                     |
+| `agent activity`           | Who did what to which ticket, from Linear's history and the runs file                                                     |
+| `agent area-events`        | Reopened and cancelled tickets, from Linear's history                                                                     |
+| `agent review-check`       | Check a review file and print the reviews row for it                                                                      |
+| `agent apply-list check`   | Check the apply list in a PR-ready comment                                                                                |
+| `agent run`                | Start a planning run now                                                                                                  |
+| `agent pause`              | Stop scheduled runs until resumed                                                                                         |
+| `agent resume`             | Let scheduled runs start again                                                                                            |
+| `agent deploy`             | Update the agent container on a host to a new image                                                                       |
+| `agent supabase-migrate`   | Apply a queue migration to the agent-queue database, once                                                                 |
+| `agent rotate fly`         | New Fly tokens for the agent host, the old ones revoked                                                                   |
+| `agent rotate infisical`   | New client secrets for the platform and desk identities                                                                   |
+| `agent rotate db-role`     | A new password for an agent-host database role                                                                            |
+| `agent rotate supabase`    | A new Supabase secret key for the agent host's telemetry                                                                  |
+| `agent notify`             | Which notices the queue sends: all, or only what needs you                                                                |
+| `agent install`            | Set up the scheduled planner on this machine                                                                              |
+| `agent uninstall`          | Remove the scheduled planner from this machine                                                                            |
+| `agent attend`             | Refresh the checkout an attended session runs from                                                                        |
+| `agent worktree add`       | Create the checkout for a ticket, beside this one                                                                         |
+| `agent worktree prune`     | Remove the checkouts of tickets whose pull request is done                                                                |
+| `agent desk install`       | Install the CDWR Desk from a CI build                                                                                     |
+| `agent mirror set`         | Mirror attended session files into the agent container                                                                    |
+| `agent mirror clear`       | Stop mirroring attended session files                                                                                     |
+| `agent statusline install` | Show the plan's usage in the Claude status line and send it to the desk; never replaces a status line that isn't this one |
+
+## Global options
+
+Every command takes these flags. They are left out of the option tables above.
+
+| Flag                  | Type    | Default | What it does                                            |
+| --------------------- | ------- | ------- | ------------------------------------------------------- |
+| `-d`, `--dry-run`     | boolean | `false` | Print the plan and stop. Safe on any command.           |
+| `-y`, `--yes`         | boolean | `false` | Skip confirmations.                                     |
+| `-j`, `--json`        | boolean | `false` | One JSON document on stdout, no prompts, no spinners.   |
+| `-i`, `--interactive` | boolean | `false` | Ask for what is missing, even with inputs given.        |
+| `-v`, `--verbose`     | boolean | `false` | Show more, such as the full error behind a failure.     |
+| `-h`, `--help`        | boolean | `false` | Flags, what the command needs, and how dangerous it is. |
+
+### Short aliases and flags
+
+- A flag with a short alias shows it in `--help` next to the long form. An input that is also an argument, such as `--app`, may have none.
+- `--env` takes `development`, `preview` or `production`, unless a command narrows it in its table. The last value you used for `--env` and for an app is remembered in `~/.cdwr/prefs.json` and offered next time.
+- An input marked "also the first argument" can be given as an argument instead of a flag.
+
+### Prompting and usage errors
+
+Flags come first; anything missing is asked for. An input is required unless it is optional or declares a default, and an empty answer to a required prompt is refused rather than passed along.
+
+Without a terminal (CI, an agent) nothing is asked, and a missing input is a usage error naming the flag.
+
+### Exit codes
+
+| Code  | Meaning   |
+| ----- | --------- |
+| `0`   | Ok        |
+| `1`   | Failed    |
+| `2`   | Usage     |
+| `130` | Cancelled |
+
+### Confirmation
+
+Confirmation follows the command's danger level:
+
+- Read-only commands never ask.
+- Everything else asks wherever it runs.
+- Destructive commands also make you type the target's name on production.
+
+A command prints its plan before asking, so the question is about what you have just read.
+
+A run that is bound to ask but can't (inputs given without `-i`, or no terminal) and has neither `--yes` nor `--dry-run` stops before it resolves its inputs or plans, with a usage error. That includes a run that would have found nothing to do, so a script passes `--yes`. A run whose plan raises the danger is still stopped only after the plan.
+
+### History and preferences
+
+Commands that change something append to `~/.cdwr/history.jsonl`; `cdwr history` shows it. A command a script runs on a schedule sets `history: false` in its definition and stays out of it. Remembered inputs (environment, app) live in `~/.cdwr/prefs.json`.
+
+## Get help
+
+```sh
+cdwr <command> --help
+```
+
+`--help` lists the flags, what the command needs, and how dangerous it is. To add a command, see [Write a cdwr command](COMMANDS.md).
 
 ## The agent queue
 
@@ -1120,47 +1848,3 @@ cdwr agent statusline install   # points ~/.claude/settings.json at the main che
 ```
 
 The figures age while only the NUC runs, and the desk shows how old they are.
-
-## Writing a command
-
-One file under `src/commands/<group>/`, one entry in `src/commands/index.ts`:
-
-```ts
-export default defineCommand({
-  summary: 'Back up the CMS database with pg_dump',
-  danger: 'read',                     // read | mutate | destructive | spends-money
-  needs: ['pg_dump', 'infisical'],    // checked before anything runs
-  inputs: { environment: environmentInput() },
-  async plan(ctx, { environment }) {  // reads only; what --dry-run shows
-    return { steps: ['Dump schema', 'Dump data'], target: { environment }, data: {...} };
-  },
-  async apply(ctx, data) {            // writes; report through ctx.ui
-    return { summary: 'Backup written', next: [], json: data };
-  }
-});
-```
-
-The runtime parses flags and runs with what it was given; a command path alone (or with only global
-flags) prompts for the rest, as does `-i`. It then prints the plan, confirms, runs `apply`, prints
-the outro, writes `--json` and records history. Commands never call `process.exit`, `console`,
-`dotenv` or clack directly. `src/commands/db/backup.ts` and `src/commands/fly/restart.ts` are the
-templates; `src/services/` holds the shared I/O (Fly, Infisical, database tunnels, backups, shell,
-GitHub). Pure logic goes in a sibling `<command>.logic.ts` with a spec.
-
-```sh
-pnpm nx test cdwr
-pnpm nx lint cdwr
-pnpm nx typecheck cdwr
-```
-
-## Layout
-
-```
-bin/cdwr.mjs      the shim `cdwr setup` links onto PATH; runs the current checkout's src/main.ts through tsx
-src/main.ts       argv → registry → runtime, inside the app on a terminal
-src/cli/          runtime: command contract, inputs, args, resolve, run, help, completion, prefs, history, preflight
-src/ui/           theme, banner, the Ink app (`app/`), plain and silent UIs
-src/ui/app/       the app runs each command in a worker thread (`worker.ts`, `bridge.ts`) so the screen never freezes
-src/services/     shared I/O
-src/commands/     one file per command, grouped
-```
