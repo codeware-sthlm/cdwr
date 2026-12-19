@@ -1,3 +1,4 @@
+import { isPreviewEntry } from '@codeware/shared/util/platform-problems';
 import { z } from 'zod';
 
 export type TargetKind = 'fly' | 'agent-image' | 'desk-image';
@@ -120,8 +121,10 @@ export const flyInputsOf = (
   const seen = new Map<string, FlyInput>();
   for (const row of rows) {
     for (const raw of row.apps ?? []) {
+      if (isPreviewEntry(raw)) continue;
       const parsed = AppSchema.safeParse(raw);
-      if (!parsed.success || !keep(parsed.data.app)) continue;
+      if (!parsed.success) continue;
+      if (!keep(parsed.data.app)) continue;
       if (seen.has(parsed.data.app)) continue;
       seen.set(parsed.data.app, {
         app: parsed.data.app,

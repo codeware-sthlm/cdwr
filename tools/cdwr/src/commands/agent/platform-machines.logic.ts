@@ -1,3 +1,5 @@
+import { isPreviewEntry } from '@codeware/shared/util/platform-problems';
+
 import {
   type MachineInput,
   type Reading,
@@ -52,7 +54,8 @@ export const refreshMachines = (
     const apps = (row.apps ?? []).map((app) => {
       const name = storedAppName(app);
       const reading = name === null ? undefined : read[name];
-      if (!isRecord(app) || name === null || !reading) return app;
+      if (!isRecord(app) || name === null || !reading || isPreviewEntry(app))
+        return app;
       if (!reading.ok) {
         errors[name] = reading.reason;
         return app;
