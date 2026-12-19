@@ -163,22 +163,33 @@ export function installPoolHolders(pool: HolderPool): void {
   });
 }
 
+const toPoolHolder = (holder: Holder, now: number): PoolHolder => {
+  // What the client waits on, else what it did last
+  const shown = holder.pending[0] ?? holder.last;
+  return {
+    heldMs: now - holder.since,
+    query: shown?.query ?? null,
+    queryMs: shown ? now - shown.at : null,
+    running: holder.pending.length > 0,
+    inTransaction: holder.inTransaction
+  };
+};
+
 /** The checked-out clients, longest held first */
 export function poolHolders(now = Date.now()): Array<PoolHolder> {
   return [...holders.values()]
     .sort((a, b) => a.since - b.since)
     .slice(0, MAX_HOLDERS)
-    .map((holder) => {
-      // What the client waits on, else what it did last
-      const shown = holder.pending[0] ?? holder.last;
-      return {
-        heldMs: now - holder.since,
-        query: shown?.query ?? null,
-        queryMs: shown ? now - shown.at : null,
-        running: holder.pending.length > 0,
-        inTransaction: holder.inTransaction
-      };
-    });
+    .map((holder) => toPoolHolder(holder, now));
+}
+
+/** One client's entry, while it is checked out */
+export function poolHolderOf(
+  client: object,
+  now = Date.now()
+): PoolHolder | undefined {
+  const holder = holders.get(client as PoolClient);
+  return holder && toPoolHolder(holder, now);
 }
 
 /** Lets a spec start from an empty record */
