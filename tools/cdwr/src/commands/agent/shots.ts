@@ -372,7 +372,14 @@ export default defineCommand({
             });
             return;
           }
-          const page = await launched.newPage({ viewport });
+          // A browser that crashed fails this side, never the reel
+          const page = await launched
+            .newPage({ viewport })
+            .catch((error: unknown) => {
+              failures.push({ ticket, side, reason: messageOf(error) });
+              return undefined;
+            });
+          if (!page) return;
           try {
             page.setDefaultTimeout(SIDE_TIMEOUT_MS);
             page.setDefaultNavigationTimeout(SIDE_TIMEOUT_MS);
@@ -411,7 +418,7 @@ export default defineCommand({
           } catch (error) {
             failures.push({ ticket, side, reason: messageOf(error) });
           } finally {
-            await page.close();
+            await page.close().catch(() => undefined);
           }
         };
 
