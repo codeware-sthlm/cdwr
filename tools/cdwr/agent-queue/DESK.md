@@ -1,0 +1,143 @@
+# The desk
+
+What the CDWR Desk shows, and how its buttons steer the queue and production.
+
+The desk reads the queue's [telemetry](TELEMETRY.md) and writes only through the `desk-command` Edge Function. Its write credentials are on [Credentials](CREDENTIALS.md).
+
+## Pages
+
+The CDWR Desk (dark only) is a sidebar of pages:
+
+| Page      | Tabs                                                                  |
+| --------- | --------------------------------------------------------------------- |
+| Overview  |                                                                       |
+| Needs you |                                                                       |
+| Queue     | On the table, Open PRs, Hand-offs, All open, Tree, Suggestions        |
+| Sites     | Sites, Problems, Drift, Deploys, Previews                             |
+| Agent     | Session, Runs, Scheduler, Timers, Plan usage, Effort, Shipped, Hosts  |
+| Database  |                                                                       |
+| Sentry    |                                                                       |
+| Guard     | the guard page, `#guard` (see [Guard config](README.md#guard-config)) |
+| Activity  | Activity, Notices                                                     |
+
+On the table lists what is going on now in three groups: the running sessions, then what waits on them or on Håkan (parked on CI or Copilot, or in review), then the pick-up order, each with what it waits on, such as "after the session on agent-host (COD-996) ends". Open PRs lists the agent's open PRs against the limit.
+
+A page shows its tabs over one table. A row opens its detail in a pane beside the table, or in its place on a narrow screen, and Escape closes it. A ticket's pane holds where it stands, its plan, the agent's latest comment, the review's findings with Dismiss, its hand-offs and Apply list with Drop, gaps, candidates and spend.
+
+The URL hash names what is open, `#/<page>/<tab>/<id>` (`#/queue/prs/COD-12`, `#/agent/hosts/agent-host`). A hash from the old sheets (`#limit`, `#before`, `#ticket/COD-12`) opens the page that took its place (`OLD_SHEET_IDS` in `apps/desk/src/desk/state.ts`). The settings form still opens in a sheet. Only the Sites page is remembered per device.
+
+The same desk runs on the phone as a web app the NUC serves to the tailnet (`apps/desk/Dockerfile`, the `desk` service in `apps/agent-host/compose.yaml`, `tailscale serve`). The runbook is in `tools/cdwr/README.md`, "The desk on the phone".
+
+## Desk commands
+
+The desk steers the queue through the `desk-command` Edge Function. Anon may only read, so the desk posts `{host, kind, args}` with a per-device bearer token. The function stores each action in `desk_commands`.
+
+| Kind                         | Args                                  | Applied by                           | What it does                                                                                       |
+| ---------------------------- | ------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `pause`                      |                                       | the scheduler                        | Sets `paused` in the queue home.                                                                   |
+| `resume`                     |                                       | the scheduler                        | Removes `paused`.                                                                                  |
+| `run`                        |                                       | the scheduler                        | Is this tick; refused while paused or while another run holds the lock.                            |
+| `limit`                      | `{value}`, 1–20                       | the scheduler                        | Writes `limit` in the queue home, which overrides the PR limit of 5.                               |
+| `cap`                        | `{value}`, 0–500 dollars              | the scheduler                        | Writes `implement-cap`, which overrides `AGENT_QUEUE_IMPLEMENT_CAP_USD`; a cap of 0 launches none. |
+| `notify`                     | `{level, muteUntil}`                  | the scheduler                        | Sets the notify dial (below).                                                                      |
+| `copilot`                    | `{ticket, pr}`                        | the scheduler                        | Asks for a Copilot review ([Copilot and Merge](#copilot-and-merge)).                               |
+| `merge`                      | `{ticket, pr}`                        | the scheduler                        | Adds the PR to main's merge queue ([Copilot and Merge](#copilot-and-merge)).                       |
+| `restart`                    | `{tenant, app, sha}`                  | the scheduler                        | Runs `cdwr fly restart <app>` ([Production commands](#production-commands)).                       |
+| `rollback`                   | `{tenant, app, sha}`                  | the scheduler                        | Runs `cdwr fly rollback <app>` ([Production commands](#production-commands)).                      |
+| `gate`                       | `{tenant, action}`, `open` or `close` | the scheduler                        | Runs `cdwr tenant gate open\|close` ([Production commands](#production-commands)).                 |
+| `drop`                       | an open hand-off or Apply list item   | the scheduler, in `drop_pass`        | Drops the item (see [Dropping an item](README.md#dropping-an-item)).                               |
+| `guard`                      |                                       | the function, through `desk_guard`   | Writes the guard config (see [Guard config](README.md#guard-config)).                              |
+| `abandon`                    |                                       | the function, through `desk_abandon` | Ends a session row on the desk ([Ticket and session commands](#ticket-and-session-commands)).      |
+| `snooze`                     | `{ticket, kind, eventAt}`             | the function, through `desk_snooze`  | Snoozes a Waiting on you row ([Ticket and session commands](#ticket-and-session-commands)).        |
+| `wake`                       | `{ticket}`                            | the function, through `desk_wake`    | Ends a snooze ([Ticket and session commands](#ticket-and-session-commands)).                       |
+| `dismiss`                    |                                       | the function                         | Writes `review_dismissals` (a review finding's Dismiss).                                           |
+| `gap-dismiss`, `gap-restore` |                                       | the function                         | Write `gap_dismissals`.                                                                            |
+| `seen`                       |                                       | the function                         | Writes `desk_marks` (see [Telemetry](TELEMETRY.md#tables)).                                        |
+
+### Tokens
+
+The function checks the token's SHA-256 against `DESK_CONTROL_TOKENS`, a JSON object of `{device: hex sha256}`. The device name is the actor, so one device is revoked on its own. To give a new device its own token:
+
+1. Make the token, and enter it in the desk's settings:
+
+   ```sh
+   openssl rand -hex 32
+   ```
+
+2. Hash it, for the secret:
+
+   ```sh
+   printf %s '<token>' | shasum -a 256
+   ```
+
+3. Set the secret and deploy the function:
+
+   ```sh
+   supabase secrets set DESK_CONTROL_TOKENS='{"mac-studio":"<hash>"}' --project-ref xwmrptothspulojaxrvf
+   supabase functions deploy desk-command --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
+   ```
+
+### Host commands
+
+The function stores a host's command `pending` in `desk_commands` for the scheduler on that host to apply. A command for a host whose `queue_state` row is missing or more than 2 hours old, `abandon` included, is stored `refused` with the reason.
+
+`run.sh` applies a host's pending commands at the start of every tick, before it reads `paused`, so a `resume` lifts the pause in the same tick. The exception is `drop`, which `apply_commands` leaves pending: `drop_pass` applies it after the watch, where Linear is reachable. In the container the listener wakes on each new row (an update is the scheduler's own ack, so it doesn't wake); the Mac picks them up on its next tick.
+
+- Commands are applied in `id` order, so the last one wins.
+- A command older than 2 hours is refused `expired` and never replayed.
+- Each command is acked `applied` or `refused` with a note, on `status=eq.pending`, before anything changes. So of two overlapping ticks only one applies it and writes its `activity` row.
+- A list that can't be read applies nothing that tick, and an ack that fails changes nothing and leaves the row for the next.
+- A `resume` sent while `cdwr agent deploy` holds the container paused applies too; at worst it delays the deploy by one run.
+
+`notify` (`{level, muteUntil}`: `urgent`, `action` or `all`, and a future UTC time or null) writes `notify-level` and `notify-mute-until` in the queue home, the files `cdwr agent notify` writes. The mute file is removed for a null `muteUntil`. `limit` and `cap` override the PR limit of 5 (`run.sh`, and `wait.sh` from its own machine's file) and `AGENT_QUEUE_IMPLEMENT_CAP_USD`. `cdwr agent status` shows both and where they came from.
+
+An applied or refused command also writes an `activity` row (`desk:<id>`, actor `human`).
+
+### Ticket and session commands
+
+`abandon` is applied by the function itself, through `desk_abandon`, a database function that ends the session row the host's last snapshot calls alive or waiting. That is the desk's record only, since the host reads its own session files. The function stores the command in the same transaction. An `abandon` with no open session is stored `refused`.
+
+`snooze` (`{ticket, kind, eventAt}`: the Waiting on you row's kind and newest gate event, as the desk saw them) and `wake` (`{ticket}`) belong to a ticket, not a host, so no `queue_state` check refuses them. The function applies them itself through `desk_snooze` and `desk_wake`, which set or remove the ticket's row in `snoozes` and store the command `applied` in the same transaction. A `wake` with no snooze is `refused` (`not snoozed`). The desk keeps a row snoozed only while its kind and gate event still match, so a stale `snoozes` row is ignored and needs no cleanup.
+
+### Copilot and Merge
+
+`copilot` and `merge` (`{ticket, pr}`) are the **Copilot review** and **Merge** buttons on a review row in **Waiting on you**. They are the scheduler's only GitHub writes besides its own Copilot request ([Copilot requests](TICK.md#copilot-requests)).
+
+The scheduler acts only on a PR that its `watch.json` already holds for that ticket. It reads the PR again as the `codeware-agent` app (never Håkan's login), and checks it with `desk_verdict` in `guard.jq` before the ack:
+
+- A merge needs green checks, no conflict, every review thread resolved, no merge-queue entry, and Håkan's approval on GitHub when the PR changes a file main's `required_reviewers` rule covers. It reads main's branch rules too, and refuses when it can't.
+- A Copilot request needs no Copilot review asked or done.
+
+The desk greys the buttons out by the same rules, read from `queue_state.watch`.
+
+A `merge` adds the PR to main's merge queue (`enqueuePullRequest` with the head it checked), so it ends like a merge on GitHub: the watch sees it merged and the hand-offs stay.
+
+A `copilot` asks for `copilot-pull-request-reviewer[bot]` and reads the PR back. When the app is refused, or GitHub takes the request without adding Copilot (the app has no Copilot seat), it tries again with `AGENT_COPILOT_TOKEN`, a fine-grained token of Håkan's on `cdwr` with pull requests read and write, from the environment or `tools/cdwr/.env`.
+
+A GitHub call that fails after the ack turns the row `refused` with GitHub's reason.
+
+### Production commands
+
+`restart`, `rollback` and `gate` are a tenant's buttons, and they change production:
+
+| Kind       | Args                                  | Command                                                                          |
+| ---------- | ------------------------------------- | -------------------------------------------------------------------------------- |
+| `restart`  | `{tenant, app, sha}`                  | `cdwr fly restart <app>`                                                         |
+| `rollback` | `{tenant, app, sha}`                  | `cdwr fly rollback <app>`, the desk's Revert on the tenant's cms or headless app |
+| `gate`     | `{tenant, action}`, `open` or `close` | `cdwr tenant gate open\|close --env production --tenant <tenant>`                |
+
+The scheduler runs the same command first with `--dry-run --json` and checks the live state it prints with `platform_verdict` in `watch.jq`, before the ack:
+
+- A restart needs the app to have machines and still run the commit the desk showed (`sha`, when the desk showed one).
+- A rollback needs the same, but a machine with no commit refuses a `sha` (a rollback empties `GIT_SHA`). It also needs an earlier release with another image that no machine runs yet. An app that already runs a rollback is refused, since a second would redeploy the image it rolled back from: undo one by re-running the project's newest production deploy.
+- A gate needs a deployed app that is not already closed or open. A gate with no deployed app names the side that failed: Infisical listing no app for the tenant, or Fly refusing to read the app, with Fly's error.
+
+A command whose dry run fails, or whose answer doesn't match, is refused with that reason and never runs for real. Then the row is acked, then the real command runs, so a command that fails after the ack turns the row `refused` with the command's own message.
+
+A gate goes ahead when one of the tenant's apps is live, and an app Fly could not read is then left as it was. The command ends `partial`, and the row is `refused` with its `reason`, which names that app and Fly's error (`cdwr-cms-cdwr-io not read on Fly: Error: …`). The readable apps were opened or closed.
+
+Only the app name and tenant slug that pass a strict pattern reach the command line, and only production. A rollback runs within the scheduler's tick and may take up to 15 minutes. The write credentials the commands run with are on [Credentials](CREDENTIALS.md#desk-write-credentials).
+
+### The site password
+
+A `close` always generates a new password. It is stored by the command in Infisical (`/tenants/<tenant>/apps/<app>`, `SITE_GATE_PASSWORD`) and goes no further. `run.sh` reads only the command's `ok` and error message (or a partial gate's `reason`), replaces the password wherever the result carries it, cuts a gate's message at the key, and replaces anything shaped like a generated password in an error message. So it reaches no row, log or notice. Read it in Infisical when you need it.

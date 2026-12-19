@@ -1,0 +1,103 @@
+# Telemetry
+
+What the queue records in its Supabase project, and how Linear and GitHub events reach it.
+
+The queue writes telemetry to its own Supabase project, `agent-queue`, and the [CDWR Desk](DESK.md) reads it. The queue writes no Linear document. How the scheduler wakes on these rows (`cdwr agent listen` on Supabase Realtime) is on [The tick](TICK.md#waking-on-events).
+
+## Sending rows
+
+The scripts and `cdwr agent usage-record` send rows with the service key, from `AGENT_SUPABASE_URL` and `AGENT_SUPABASE_SERVICE_KEY`, read from the environment or the checkout's `tools/cdwr/.env`. Both are optional: without them nothing is sent. A failed call is a warn line, never a failed run.
+
+The schema is in `agent-queue/supabase/migrations`, applied by hand.
+
+## Tables
+
+| Table               | Written by                                                                    | What it holds                                                                                                                                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runs`              | each run                                                                      | The run and its outcome.                                                                                                                                                                                                                                       |
+| `usage`             | `cdwr agent usage-record`                                                     | Spend by day, as `cdwr agent usage` reads it.                                                                                                                                                                                                                  |
+| `usage_hours`       | every run                                                                     | The same spend per whole UTC hour over every Claude project on the host, kept 14 days.                                                                                                                                                                         |
+| `plan_usage`        | the Mac's status line (`cdwr agent statusline install`)                       | The plan's 5-hour and weekly usage; the desk's Plan usage tile, with `usage_hours` as its hourly breakdown.                                                                                                                                                    |
+| `activity`          | `cdwr agent activity`, and the desk's commands                                | Rows from Linear's issue history, and one per applied or refused desk command.                                                                                                                                                                                 |
+| `sessions`          | the session hooks                                                             | Each session's heartbeat with its state and detail; an `ended` one leaves the desk at once.                                                                                                                                                                    |
+| `queue_state`       | every run                                                                     | The queue view, with `watch` and `renovate` ([below](#queue_state)).                                                                                                                                                                                           |
+| `host_metrics`      | the container                                                                 | Its load, memory and disk, kept 7 days; the desk's NUC tile.                                                                                                                                                                                                   |
+| `issue_events`      | the `linear-webhook` function                                                 | One row per issue ([Linear webhook](#linear-webhook)).                                                                                                                                                                                                         |
+| `github_events`     | the `github-webhook` function                                                 | One row per pull request or branch ([GitHub webhook](#github-webhook)).                                                                                                                                                                                        |
+| `builds`            | the `github-webhook` function                                                 | The newest deploy, image and desk build on main ([Builds](#builds)).                                                                                                                                                                                           |
+| `deploy_runs`       | the `github-webhook` function                                                 | Each `fly-deployment.yml` run with its status, conclusion, commit, branch and event ([Deploy runs](#deploy-runs)).                                                                                                                                             |
+| `tenant_state`      | [the platform step](TICK.md#the-platform-step) (`cdwr agent platform-record`) | One row per tenant plus `_shared`; the desk's Platform view. `changed_at` says when the row's status last changed and when each open problem was first seen, carried over from the row as the database holds it, so a row whose source failed keeps its times. |
+| `reviews`           | the daily review run                                                          | The backlog review.                                                                                                                                                                                                                                            |
+| `own_actions`       | every tick                                                                    | [What the queue did on its own](TICK.md#what-the-queue-did-on-its-own).                                                                                                                                                                                        |
+| `desk_commands`     | the `desk-command` function                                                   | Each desk action ([Desk commands](DESK.md#desk-commands)).                                                                                                                                                                                                     |
+| `snoozes`           | the desk's `snooze` and `wake`                                                | A snoozed Waiting on you row.                                                                                                                                                                                                                                  |
+| `review_dismissals` | the desk's `dismiss`                                                          | Dismissed review findings.                                                                                                                                                                                                                                     |
+| `gap_dismissals`    | the desk's `gap-dismiss` and `gap-restore`                                    | Dismissed audit gaps.                                                                                                                                                                                                                                          |
+| `desk_marks`        | the desk's `seen`                                                             | The newest agent row the Activity page has shown, so its unseen badge follows Håkan across devices. It moves only forward and logs no activity row.                                                                                                            |
+| `notices`           | the notice spool, and the `github-webhook` function                           | Notices (see [Notices](README.md#notices)).                                                                                                                                                                                                                    |
+
+### queue_state
+
+The `queue_state` row carries an `Attended:` line saying whether an attended `/work-queue` has something to do, and `cdwr agent status` shows it too.
+
+It also carries `watch`, the host's `watch.json`: the PRs of agent-labelled tickets with their state, checks, Copilot review and the unresolved review threads a person or Copilot spoke last in, Copilot's share as `copilotThreads`. A review ticket with only Copilot threads open reads `review feedback (Copilot review)`. It is written in its own patch after the row, and needs the migration `20261105120000_queue_state_watch.sql`.
+
+It carries `renovate`, the host's `renovate.json`, the same way, after `20261105210000_queue_state_renovate.sql`. Until that is applied only its patch fails, and a Mac reads the row without it.
+
+A Mac without the scheduler reads both for its attended rows and its wait.
+
+## Linear webhook
+
+Linear changes reach the desk through the same project. A Linear webhook (team Codeware, Issue and Comment events) calls the Edge Function `linear-webhook` (`agent-queue/supabase/functions`).
+
+1. The function checks the `Linear-Signature` HMAC against `LINEAR_WEBHOOK_SECRET`, and refuses a `webhookTimestamp` more than 60 s off.
+2. It upserts one row per issue into `issue_events`: the issue's UUID, its identifier when the event carries it, and the action. Never the payload, since anon can read the table.
+3. The desk hears the row through Realtime and refetches that one issue from Linear.
+
+Without the webhook, the desk reloads every 5 minutes, on focus and on Refresh.
+
+Deploy the function after a change to it, with JWT verification off, since Linear sends no Supabase JWT:
+
+```sh
+supabase functions deploy linear-webhook --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
+```
+
+## GitHub webhook
+
+GitHub changes on `codeware-sthlm/cdwr` land beside them, in `github_events`, for the NUC's scheduler to wake on. A repo webhook (JSON) sends `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite` and `workflow_run` events to the Edge Function `github-webhook`, which checks `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET`. GitHub sends no timestamp, so a replayed delivery is accepted; it can only cause an extra wake, which re-reads Linear and GitHub anyway.
+
+The function keeps one row per subject: `pr/<n>` when the event names a pull request, else `ref/<branch>`. The row holds the action and never the payload: `pull_request:merged`, `check_suite:success` or another conclusion, `merge_queue_suite:<conclusion>` for a merge queue's suite, `pull_request_review:copilot` for Copilot's review, and so on. The desk reads the action as the PR's state. A `ping` is answered without a row, and every other event or action with `Ignored`.
+
+Commit statuses aren't subscribed: the required checks and Chromatic run as Actions jobs, which `check_suite` covers.
+
+Both webhooks share `functions/_shared/hmac.ts` with `desk-command`, so a change to it means deploying all three:
+
+```sh
+supabase functions deploy github-webhook --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
+supabase secrets set GITHUB_WEBHOOK_SECRET=… --project-ref xwmrptothspulojaxrvf
+```
+
+### Deploy notices
+
+A completed `fly-deployment.yml` run also becomes a row in `notices` (host `github`, id `github:fly-deployment:<run id>:<attempt>`):
+
+| Run                                                       | Notice                              |
+| --------------------------------------------------------- | ----------------------------------- |
+| a failed production deploy                                | `urgent`                            |
+| any other failure                                         | `action`                            |
+| a success whose `build` job ran                           | `info`, read from GitHub's jobs API |
+| cancelled, skipped, neutral, `action_required` or `stale` | none                                |
+
+A dispatch on `main` counts as production, and a failed jobs read drops only the `info` row.
+
+### Deploy runs
+
+`github-webhook` also records each `fly-deployment.yml` run as one `deploy_runs` row with its status, conclusion, commit, branch and event. It is a table of its own so the scheduler does not wake on it. The desk's In motion reads a run of main's push that is requested or in progress, updated in the last 2 hours. A webhook finding the table missing skips the row, and the desk then guesses from the merged PR.
+
+### Builds
+
+A completed `workflow_run` of `fly-deployment.yml`, `agent-host-image.yml` or `desk.yml` goes to `builds` when it is a successful `push` or `workflow_dispatch` run on `main`: one row per workflow with the commit and the time the run was created. Those workflows' path filters already say what touched the image or the desk, so a row there is a new version of it.
+
+Runs can finish out of order or be re-run, so a trigger keeps the row of the run created last, which a re-run of an old run never is. The image workflow also queues its runs, so the `main` tag lands in the same order. `builds` is its own table because the NUC wakes on `github_events`, and a desk build should not wake it.
+
+The desk compares it with the commit the NUC's image reports (`· image sha-…` on the Job line) and with its own (`VITE_DESK_SHA`, set by `desk.yml`), and says which is behind main. Until the first run lands the table is empty and the desk says nothing; a `workflow_dispatch` of each workflow on main fills it.
