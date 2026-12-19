@@ -22,6 +22,7 @@ export * from './lib/join-names';
 export * from './lib/platform-sender';
 export * from './lib/postgres';
 export * from './lib/sanitize-svg';
+export * from './lib/sentry-browser-noise';
 export * from './lib/site-icon';
 export * from './lib/tenant-site-url';
 export * from './lib/to-pooler-url';
