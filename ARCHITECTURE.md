@@ -56,9 +56,11 @@ An env variable reaches a tenant app only on its deploy, so a platform-wide chan
 | Secret                    | env, from Infisical; Payload never stores it                                       | `DATABASE_URL`, `PAYLOAD_SECRET_KEY`, `SMTP_PASSWORD`, `TURNSTILE_SECRET_KEY`, `SENTRY_DSN` |
 | Boot or infrastructure    | env: read before Payload is up, built into its config, or paired with a credential | `TENANT_ID`, `DATABASE_SCHEMA`, `S3_*`, `SMTP_HOST`, `CORS_URLS`, `LOG_LEVEL`, `UMAMI_URL`  |
 | Platform-wide, not secret | platform settings (`platform-settings`, one row, admin only)                       | `emailName`, `emailAddress`, `showcaseMailSink`; planned: the human-check rate limit        |
-| Per site, not secret      | the workspace (Tenants), admin only unless it is clearly the editor's              | `mailSender`; planned: restricted fonts                                                     |
+| Per site, not secret      | the workspace (Tenants), admin only unless it is clearly the editor's              | `mailSender`, `restrictedFonts`                                                             |
 
 A value in Payload is read when it is used, with a short in-process cache where it is read on every send or request, so a change applies without a deploy or a restart. The read runs outside the request's transaction, and a failed read is logged and falls back to a safe default: it never throws on a send or a request. A move from env adds the field with today's default, the new read, and drops the variable from the env schema. A migration only sees what the release machine's env holds, never a tenant folder, so a value set in Infisical is carried over by hand, and the keys left there are a hand-off to delete.
+
+A workspace value its site renders with needs no read of its own. `restrictedFonts`, the licensed typefaces a workspace's sites may embed, comes with the tenant the site's API key authenticates as: the cms site reads it from its tenant config, and headless from the `tenant-config` response it already loads. Only a system user may set it, and its field-level read rule hides it from editors, who can read their own workspace; Payload's API-key strategy reads the tenant with `overrideAccess`, so the site still gets it. No tenant config, or no value, means no licensed face.
 
 ## CI/CD
 
