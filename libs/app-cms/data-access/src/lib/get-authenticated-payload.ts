@@ -37,8 +37,9 @@ const asRuntime = (
  * link from webmail or a search result arrives cross-site, so they would read
  * the page as a stranger until they reload.
  *
- * A top-level navigation the user started (`Sec-Fetch-User: ?1`, which a
- * script-opened window lacks) reads the session as same-origin. It changes
+ * A top-level navigation with user activation (`Sec-Fetch-User: ?1`, which a
+ * script navigates without unless the user just clicked or pressed a key)
+ * reads the session as same-origin. It changes
  * nothing, and the other site cannot read the response. An iframe is
  * excluded, so a framed page never renders as the member, and a request with
  * an `Origin` (every POST) keeps Payload's own check. That safety rests on
