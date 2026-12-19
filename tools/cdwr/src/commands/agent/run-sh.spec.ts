@@ -1856,7 +1856,7 @@ describe('run.sh without Linear documents', () => {
 
   it('gives the suggest session the runs file and no document tools', () => {
     expect(code).toContain(
-      '/suggest-improvement focus=$focus memory=${MEMORY_DIR:-none} runs=$RUNS'
+      '/suggest-improvement open=$open reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS'
     );
     expect(code).not.toContain('__list_documents');
     expect(code).not.toContain('__get_document');
@@ -8381,6 +8381,305 @@ describe('run.sh MEMORY_DIR', () => {
     expect(
       memoryDir({ AGENT_QUEUE_REPO: '/r', AGENT_QUEUE_MEMORY_DIR: '/m' })
     ).toBe('/m');
+  });
+});
+
+describe('run.sh suggest session', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'suggest-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+
+  const idea = (id: string, ...labels: string[]) => ({
+    identifier: id,
+    labels: { nodes: labels.map((name) => ({ name })) }
+  });
+
+  describe('the gate', () => {
+    // Runs suggest_gate against a stubbed Linear answer, with no stamp and past the hour
+    const gate = (nodes: unknown[]) => {
+      writeFileSync(
+        join(root, 'ideas.json'),
+        JSON.stringify({
+          data: { issues: { nodes, pageInfo: { hasNextPage: false } } }
+        })
+      );
+      return spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `ROOT="${root}"; HOME_DIR="${root}"; SUGGEST_DAYS=1; SUGGEST_HOUR=0; IDEAS=q`,
+            'linear() { cat "$ROOT/ideas.json"; }',
+            'page_check() { :; }',
+            fn('stamp_age'),
+            fn('suggest_gate'),
+            'suggest_gate'
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      ).stdout.trim();
+    };
+
+    it('is due with the count of undecided ideas', () => {
+      expect(gate([])).toBe('due (open 0)');
+      expect(gate([idea('COD-1'), idea('COD-2')])).toBe('due (open 2)');
+    });
+
+    it('skips at five undecided ideas', () => {
+      const five = ['COD-1', 'COD-2', 'COD-3', 'COD-4', 'COD-5'].map((id) =>
+        idea(id)
+      );
+      expect(gate(five.slice(0, 4))).toBe('due (open 4)');
+      expect(gate(five)).toBe('skipped, 5 ideas open');
+    });
+
+    it('does not count an idea the queue has taken up', () => {
+      const taken = [
+        'ready',
+        'planned',
+        'working',
+        'needs-input',
+        'review'
+      ].map((label, i) => idea(`COD-${i + 10}`, `agent:${label}`));
+      const open = ['COD-1', 'COD-2'].map((id) => idea(id, 'agent-idea'));
+      expect(gate([...open, ...taken])).toBe('due (open 2)');
+    });
+  });
+
+  describe('the claude call', () => {
+    const run = fn('suggest_run');
+    const allowed = run.slice(
+      run.indexOf('--allowedTools'),
+      run.indexOf(') > "$result"')
+    );
+
+    it('gets the open count, the reel directory, memory and runs', () => {
+      expect(run).toContain(
+        '-p "/suggest-improvement open=$open reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS"'
+      );
+    });
+
+    it('writes only the taste file and the reel directory', () => {
+      const writes = allowed.match(/"(?:Write|Edit)\([^"]*\)"/g) ?? [];
+      expect(writes).toEqual([
+        '"Write(/$MEMORY_DIR/feedback_suggestion_taste.md)"',
+        '"Edit(/$MEMORY_DIR/feedback_suggestion_taste.md)"',
+        '"Write(/$reel/**)"',
+        '"Edit(/$reel/**)"'
+      ]);
+    });
+  });
+
+  describe('the verdicts', () => {
+    // Runs suggest_run with a claude that prints `result`, and a cdwr.mjs that exits `shotsRc`
+    const suggest = (
+      result: string,
+      opts: {
+        reel?: boolean;
+        shotsRc?: number;
+        rc?: number;
+        subtype?: string;
+      } = {}
+    ) => {
+      const repo = join(root, 'repo');
+      mkdirSync(join(repo, 'tools/cdwr/bin'), { recursive: true });
+      writeFileSync(
+        join(repo, 'tools/cdwr/bin/cdwr.mjs'),
+        `import { appendFileSync } from 'node:fs';\nappendFileSync('${root}/shots', process.argv.slice(2).join(' ') + '\\n');\nprocess.exit(${opts.shotsRc ?? 0});\n`
+      );
+      writeFileSync(
+        join(root, 'claude'),
+        `#!/bin/sh\ncat "${root}/result.json"\nexit ${opts.rc ?? 0}\n`
+      );
+      chmodSync(join(root, 'claude'), 0o755);
+      writeFileSync(
+        join(root, 'result.json'),
+        JSON.stringify({
+          result,
+          subtype: opts.subtype,
+          total_cost_usd: 1.5,
+          num_turns: 7
+        })
+      );
+      const logs = join(root, 'logs');
+      mkdirSync(logs);
+      const script = [
+        `ROOT="${root}"; HOME_DIR="${root}"; LOGS="${logs}"; REPO="${repo}"; RUNS=r; L=L; SUGGEST_BUDGET_USD=10`,
+        'claude_env=(env); claude_launch=("$ROOT/claude"); LINEAR_MCP_ARGS=()',
+        `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+        `record() { print -r -- "$*" >> "$ROOT/records"; }`,
+        `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
+        `suggested_line() { print -r -- "$*" > "$ROOT/line"; }`,
+        'linear_ok() { true; }; to_main() { :; }; gh_identity_or_note() { :; }; limit_hold() { return 1; }',
+        // The reel directory is made by suggest_run; the session writes reel.json into it
+        opts.reel === false
+          ? ''
+          : 'mkdir() { command mkdir "$@" && [[ "$2" == *-reel ]] && print -r -- "{}" > "$2/reel.json"; return 0; }',
+        fn('run_outcome'),
+        fn('suggest_run'),
+        'suggest_run 2'
+      ].join('\n');
+      return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+    };
+
+    const THREE = [
+      '```',
+      'SUGGESTED COD-1 First idea',
+      '',
+      '  SUGGESTED COD-2 Second idea  ',
+      'SUGGESTED COD-3 Third idea',
+      '```'
+    ].join('\n');
+
+    it('records one row per idea, the cost once, and one notice', () => {
+      const r = suggest(THREE);
+      expect(r.status).toBe(0);
+      expect(read('records').trim().split('\n')).toEqual([
+        'suggested COD-1 First idea · $1.50 in 7 turns',
+        'suggested COD-2 Second idea',
+        'suggested COD-3 Third idea'
+      ]);
+      expect(read('notices')).toBe(
+        'action suggest Agent reel: 3 ideas. Accept with agent:ready, or cancel with one word.\n'
+      );
+      expect(read('line')).toBe('3 ideas\n');
+    });
+
+    it('renders and stores the reel in its own shell', () => {
+      suggest(THREE);
+      expect(read('shots')).toMatch(
+        /^agent shots --reel \S+-reel --yes --json\n$/
+      );
+    });
+
+    it('says idea in the singular', () => {
+      suggest('SUGGESTED COD-1 Only idea');
+      expect(read('notices')).toContain('Agent reel: 1 idea. Accept');
+      expect(read('line')).toBe('1 idea\n');
+    });
+
+    it('keeps the tickets and warns when the shots fail', () => {
+      suggest(THREE, { shotsRc: 1 });
+      expect(read('notes')).toContain('warn: suggest: shots failed (see ');
+      expect(read('records')).toContain('warn  suggest: shots failed, see ');
+      expect(read('notices')).toContain('Agent reel: 3 ideas.');
+    });
+
+    it('warns without a reel.json and renders nothing', () => {
+      suggest(THREE, { reel: false });
+      expect(read('shots')).toBe('');
+      expect(read('records')).toContain('warn  suggest: no reel.json, see ');
+      expect(read('line')).toBe('3 ideas\n');
+    });
+
+    it('records nothing today without a reel', () => {
+      suggest('nothing today');
+      expect(read('shots')).toBe('');
+      expect(read('records')).toBe(
+        'nothing  suggest: nothing today · $1.50 in 7 turns\n'
+      );
+      expect(read('line')).toBe('nothing today\n');
+    });
+
+    it('reports a result without a verdict', () => {
+      suggest('thinking out loud');
+      expect(read('line')).toBe('no verdict\n');
+    });
+
+    it('records what a failed run wrote, then says it failed', () => {
+      suggest(THREE, { rc: 1 });
+      expect(read('records')).toContain('suggested COD-2 Second idea');
+      expect(read('line')).toBe('3 ideas, then claude failed\n');
+    });
+
+    it('records and renders what a capped run wrote, then says it stopped', () => {
+      suggest('SUGGESTED COD-1 First idea\nSUGGESTED COD-2 Second idea', {
+        rc: 1,
+        subtype: 'error_max_budget_usd'
+      });
+      expect(read('records')).toContain('suggested COD-1 First idea');
+      expect(read('records')).toContain('suggested COD-2 Second idea');
+      expect(read('shots')).toMatch(/^agent shots --reel /);
+      expect(read('line')).toBe('2 ideas, then stopped at the budget\n');
+    });
+
+    it('says only that a capped run with no ideas stopped', () => {
+      suggest('thinking out loud', { rc: 1, subtype: 'error_max_budget_usd' });
+      expect(read('line')).toBe('stopped at the budget\n');
+    });
+
+    it('counts ideas repeated in a summary above the final block once', () => {
+      suggest(
+        [
+          'Today I suggested:',
+          'SUGGESTED COD-1 First idea',
+          'SUGGESTED COD-2 Second idea',
+          'Summary done.',
+          '',
+          'SUGGESTED COD-1 First idea',
+          'SUGGESTED COD-2 Second idea',
+          'SUGGESTED COD-2 Second idea'
+        ].join('\n')
+      );
+      expect(read('records').trim().split('\n')).toEqual([
+        'suggested COD-1 First idea · $1.50 in 7 turns',
+        'suggested COD-2 Second idea'
+      ]);
+      expect(read('line')).toBe('2 ideas\n');
+    });
+
+    it('ignores verdict lines above other text', () => {
+      suggest('SUGGESTED COD-1 First idea\nthen some prose\nnothing today');
+      expect(read('line')).toBe('nothing today\n');
+      expect(read('records')).not.toContain('suggested');
+    });
+
+    it('ignores the skill template line', () => {
+      suggest('SUGGESTED COD-1234 <the ticket title>');
+      expect(read('records')).not.toContain('suggested');
+      expect(read('line')).toBe('no verdict\n');
+    });
+
+    it('ignores an id that is not a ticket', () => {
+      suggest('SUGGESTED COD-x Bad\nSUGGESTED COD-7 Good');
+      expect(read('records').trim()).toBe(
+        'suggested COD-7 Good · $1.50 in 7 turns'
+      );
+    });
+
+    const reels = () =>
+      readdirSync(join(root, 'logs')).filter((f) => f.endsWith('-reel'));
+
+    it('removes an empty reel directory after nothing today', () => {
+      suggest('nothing today', { reel: false });
+      expect(reels()).toEqual([]);
+    });
+
+    it('keeps a reel directory that holds files', () => {
+      suggest(THREE);
+      expect(reels()).toHaveLength(1);
+    });
+
+    it('names the reel directory after the log stamp', () => {
+      suggest(THREE);
+      const log =
+        readdirSync(join(root, 'logs')).find((f) =>
+          f.endsWith('-suggest.log')
+        ) ?? '';
+      expect(log).not.toBe('');
+      expect(reels()).toEqual([log.replace('-suggest.log', '-reel')]);
+    });
   });
 });
 

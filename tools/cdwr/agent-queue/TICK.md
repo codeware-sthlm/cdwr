@@ -209,9 +209,11 @@ A tick with nothing to plan starts at most one claude session: a review the desk
 
 ### The suggestion
 
-Once a day, in the first idle run after 06:00, the job runs `/suggest-improvement`, which proposes one evidence-led improvement as a `Source: agent-idea` ticket or records "nothing today"; the `queue_state` row's `Suggested:` line and `cdwr agent status` show it. Accept it with `agent:ready`, discard it by cancelling with one word in a comment.
+Once a day, in the first idle run after 06:00, the job runs `/suggest-improvement`, which tops the undecided ideas up to five with evidence-led improvements, each a `Source: agent-idea` ticket, or records "nothing today"; the `queue_state` row's `Suggested:` line and `cdwr agent status` show it. Accept an idea with `agent:ready`, discard it by cancelling with one word in a comment.
 
-The daily suggest session is set by `AGENT_QUEUE_SUGGEST_BUDGET_USD` (5), `AGENT_QUEUE_SUGGEST_HOUR` (6) and `AGENT_QUEUE_SUGGEST_DAYS` (1; 0 switches it off), read by `cdwr agent install --scheduler` into the job: `AGENT_QUEUE_SUGGEST_DAYS=7 cdwr agent install --scheduler` makes it weekly, `0` turns it off; review whether it earns its keep on 2026-11-16.
+The gate counts the `agent-idea` tickets still open without an `agent:` label. Five or more skip the day (`skipped, <n> ideas open`); fewer start the run (`due (open <n>)`), which is told the count. The run also writes a reel folder in the logs, `<date>_<time>-reel`, with a `reel.json` and the mockup files. After the session `run.sh` itself runs `cdwr agent shots --reel` on it, which stores the before and after images for the desk ([Telemetry](TELEMETRY.md)). The ideas stand if that fails; the run records a warning. One `action` notice names the count.
+
+The daily suggest session is set by `AGENT_QUEUE_SUGGEST_BUDGET_USD` (10), `AGENT_QUEUE_SUGGEST_HOUR` (6) and `AGENT_QUEUE_SUGGEST_DAYS` (1; 0 switches it off), read by `cdwr agent install --scheduler` into the job: `AGENT_QUEUE_SUGGEST_DAYS=7 cdwr agent install --scheduler` makes it weekly, `0` turns it off.
 
 ### The backlog review
 

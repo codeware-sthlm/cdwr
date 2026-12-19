@@ -192,8 +192,6 @@ const reportShape = z.object({
   suggest: z
     .object({
       kind: z.enum(['due', 'done', 'early', 'skipped', 'off', 'unknown']),
-      focus: z.string().optional(),
-      ticket: z.string().optional(),
       text: z.string()
     })
     .nullable(),

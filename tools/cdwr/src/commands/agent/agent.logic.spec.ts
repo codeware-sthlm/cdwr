@@ -465,7 +465,7 @@ describe('renderPlist', () => {
     repo: '/w/codeware-agent',
     path: '/opt/homebrew/bin:/usr/bin',
     memoryDir: '/h/.claude/projects/-w-dev/memory',
-    suggest: { budgetUsd: 5, hour: 6, days: 1 },
+    suggest: { budgetUsd: 10, hour: 6, days: 1 },
     devlog: { budgetUsd: 5, days: 7 },
     review: { budgetUsd: 5, days: 1 }
   };
@@ -482,7 +482,7 @@ describe('renderPlist', () => {
       '<key>AGENT_QUEUE_IMPLEMENT_CAP_USD</key>\n    <string>40</string>'
     );
     expect(plist).toContain(
-      '<key>AGENT_QUEUE_SUGGEST_BUDGET_USD</key>\n    <string>5</string>'
+      '<key>AGENT_QUEUE_SUGGEST_BUDGET_USD</key>\n    <string>10</string>'
     );
     expect(plist).toContain(
       '<key>AGENT_QUEUE_SUGGEST_HOUR</key>\n    <string>6</string>'
@@ -929,19 +929,18 @@ describe('parseLinear', () => {
 
 describe('parseSuggest', () => {
   it.each([
-    ['due (focus dx)', 'due', 'dx', undefined],
-    ['due (focus maintenance)', 'due', 'maintenance', undefined],
-    ['done today', 'done', undefined, undefined],
-    ['not before 06:00', 'early', undefined, undefined],
-    ['skipped, COD-580 is open', 'skipped', undefined, 'COD-580'],
-    ['off', 'off', undefined, undefined],
-    ['garbage', 'unknown', undefined, undefined],
-    ['', 'unknown', undefined, undefined]
-  ])('%j -> %s', (line, kind, focus, ticket) => {
+    ['due (open 0)', 'due'],
+    ['due (open 4)', 'due'],
+    ['done today', 'done'],
+    ['not before 06:00', 'early'],
+    ['skipped, 5 ideas open', 'skipped'],
+    ['off', 'off'],
+    ['due (focus dx)', 'unknown'],
+    ['garbage', 'unknown'],
+    ['', 'unknown']
+  ])('%j -> %s', (line, kind) => {
     const result = parseSuggest(line);
     expect(result.kind).toBe(kind);
-    expect(result.focus).toBe(focus);
-    expect(result.ticket).toBe(ticket);
     expect(result.text).toBe(line.trim());
   });
 });
@@ -1021,7 +1020,7 @@ describe('devlogSettings', () => {
 
 describe('suggestSettings', () => {
   it('defaults without the environment', () => {
-    expect(suggestSettings({})).toEqual({ budgetUsd: 5, hour: 6, days: 1 });
+    expect(suggestSettings({})).toEqual({ budgetUsd: 10, hour: 6, days: 1 });
   });
 
   it('takes the environment, 0 days switching it off', () => {
