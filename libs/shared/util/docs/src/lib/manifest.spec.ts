@@ -50,6 +50,24 @@ describe('manifest', () => {
     expect(() => parseManifest(manifest)).toThrow(/sections\[0\]\.index:/);
   });
 
+  it('accepts an intro file', () => {
+    const manifest = parseManifest({
+      sections: [{ title: 'A', path: 'a', intro: 'a/intro.md', docs: [] }]
+    });
+    expect(manifest.sections[0]?.intro).toBe('a/intro.md');
+  });
+
+  it('rejects a section with both index and intro', () => {
+    const manifest = {
+      sections: [
+        { title: 'A', path: 'a', index: 'a.md', intro: 'b.md', docs: [] }
+      ]
+    };
+    expect(() => parseManifest(manifest)).toThrow(
+      /sections\[0\]\.intro: a section takes either 'index' or 'intro', not both/
+    );
+  });
+
   it.each(['/etc/passwd', '../docs.manifest.json'])(
     'refuses to read the manifest from %s',
     async (file) => {

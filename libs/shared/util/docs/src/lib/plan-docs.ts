@@ -12,6 +12,8 @@ export type PlannedDoc = {
   generated?: {
     title: string;
     children: Array<{ title?: string; path: string; file?: string }>;
+    /** File whose text opens the page, above the list */
+    intro?: string;
   };
 };
 
@@ -58,7 +60,13 @@ export const planDocs = (manifest: DocsManifest): PlannedDoc[] => {
       title: section.title,
       ...(section.index
         ? { file: section.index }
-        : { generated: { title: section.title, children } })
+        : {
+            generated: {
+              title: section.title,
+              children,
+              ...(section.intro ? { intro: section.intro } : {})
+            }
+          })
     });
 
     for (const [docIndex, doc] of section.docs.entries()) {
@@ -88,10 +96,19 @@ export const planDocs = (manifest: DocsManifest): PlannedDoc[] => {
   );
   assertUnique(
     'file',
-    planned.flatMap((doc) => (doc.file ? [doc.file] : []))
+    planned.flatMap((doc) => {
+      const file = doc.file ?? doc.generated?.intro;
+      return file ? [file] : [];
+    })
   );
   return planned;
 };
 
+/** A link to an intro file goes to its section's page. */
 export const docPathByFile = (planned: PlannedDoc[]): Map<string, string> =>
-  new Map(planned.flatMap((doc) => (doc.file ? [[doc.file, doc.path]] : [])));
+  new Map(
+    planned.flatMap((doc) => {
+      const file = doc.file ?? doc.generated?.intro;
+      return file ? [[file, doc.path]] : [];
+    })
+  );

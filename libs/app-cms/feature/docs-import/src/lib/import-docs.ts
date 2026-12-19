@@ -78,14 +78,44 @@ export async function importDocs(
   };
 
   const warnings: DocsSyncWarning[] = [];
+  const preparedByPath = new Map<string, PreparedDoc>();
+  // Generated pages list their children by title, so the files come first
+  for (const doc of planned) {
+    if (doc.file) {
+      preparedByPath.set(
+        doc.path,
+        prepareDoc(doc, await readFile(join(root, doc.file), 'utf8'), ctx)
+      );
+    }
+  }
+  const titleByPath = new Map(
+    [...preparedByPath.values()].map((doc) => [doc.path, doc.title])
+  );
+  for (const doc of planned) {
+    if (!doc.file) {
+      const introFile = doc.generated?.intro;
+      preparedByPath.set(
+        doc.path,
+        prepareGeneratedDoc(
+          doc,
+          titleByPath,
+          introFile
+            ? { raw: await readFile(join(root, introFile), 'utf8'), ctx }
+            : undefined
+        )
+      );
+    }
+  }
+
   const preparedDocs: PreparedDoc[] = [];
   for (const doc of planned) {
-    const prepared = doc.file
-      ? prepareDoc(doc, await readFile(join(root, doc.file), 'utf8'), ctx)
-      : prepareGeneratedDoc(doc);
+    const prepared = preparedByPath.get(doc.path);
+    if (!prepared) {
+      throw new Error(`Doc '${doc.path}' was not prepared`);
+    }
     warnings.push(
       ...prepared.warnings.map((message) => ({
-        file: doc.file ?? doc.path,
+        file: doc.file ?? doc.generated?.intro ?? doc.path,
         message
       }))
     );
@@ -159,7 +189,7 @@ export async function importDocs(
       );
       warnings.push(
         ...lexical.warnings.map((message) => ({
-          file: file ?? path,
+          file: file ?? prepared.intro ?? path,
           message
         }))
       );
