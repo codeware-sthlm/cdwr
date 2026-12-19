@@ -2329,6 +2329,7 @@ export interface Doc {
   source?: {
     path?: string | null;
     commit?: string | null;
+    committedAt?: string | null;
   };
   updatedAt: string;
   createdAt: string;
@@ -3547,6 +3548,7 @@ export interface DocsSelect<T extends boolean = true> {
     | {
         path?: T;
         commit?: T;
+        committedAt?: T;
       };
   updatedAt?: T;
   createdAt?: T;
