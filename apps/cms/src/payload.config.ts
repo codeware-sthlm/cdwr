@@ -114,6 +114,7 @@ import {
 } from './utils/headless-preview-url';
 import { isRefusedByCsrf } from './utils/is-refused-by-csrf';
 import { keepRefusalMessage } from './utils/keep-refusal-message';
+import { installPoolErrorGuard } from './utils/pool-errors';
 import { installPoolHolders } from './utils/pool-holders';
 import { installStaleClientGuard } from './utils/stale-clients';
 
@@ -297,8 +298,8 @@ export default buildConfig({
       // Lets the OS notice a peer that died without closing an idle socket:
       // the client errors and the pool drops it. A socket with a query in
       // flight is left to TCP's retries, which take minutes. A client that
-      // errors while checked out has no listener, so Next logs the error,
-      // its query fails and the pool drops the client on release. No query
+      // errors while checked out is reported by the pool error guard in
+      // `onInit`, its query fails and the pool drops the client on release. No query
       // timeout: a timed-out client inside a Drizzle transaction goes back
       // to the pool still stuck
       keepAlive: true,
@@ -505,7 +506,20 @@ export default buildConfig({
 
     // Before anything checks a client out, so the health check can name
     // every holder of a full pool, and no checkout gets a client that slept
-    // through a machine suspend
+    // through a machine suspend, and a client's socket error is reported
+    // instead of thrown uncaught
+    installPoolErrorGuard(payload.db.pool, (poolError) => {
+      const { error, state, code, host, port, holder } = poolError;
+      const socket = host ? `${host}:${port ?? '?'}` : 'an unknown socket';
+      payload.logger.warn(
+        `Pool client socket error (${state}) on ${socket}: ${code ? `${code} ` : ''}${error.message}`
+      );
+      Sentry.captureException(error, {
+        level: 'warning',
+        tags: { 'pool.error': state },
+        extra: { code, host, port, holder }
+      });
+    });
     installPoolHolders(payload.db.pool);
     installStaleClientGuard(payload.db.pool);
 
