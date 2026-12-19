@@ -113,9 +113,12 @@ describe('prepareDoc', () => {
 });
 
 describe('prepareGeneratedDoc', () => {
-  it('lists the children', async () => {
+  it('lists the children by their resolved title', async () => {
     const { byPath } = await setup();
-    const doc = prepareGeneratedDoc(byPath('other'));
+    const doc = prepareGeneratedDoc(
+      byPath('other'),
+      new Map([['other/notes', 'Release notes']])
+    );
 
     expect(doc).toEqual({
       path: 'other',
@@ -123,12 +126,95 @@ describe('prepareGeneratedDoc', () => {
       order: 2,
       title: 'Other',
       segments: [
-        { kind: 'markdown', markdown: '- [other/notes](/docs/other/notes)' }
+        {
+          kind: 'markdown',
+          markdown: '- [Release notes](/docs/other/notes)'
+        }
       ],
       warnings: []
     });
     expect(doc.markdown).toBeUndefined();
     expect(doc.file).toBeUndefined();
+  });
+
+  it('escapes brackets and backslashes in a child title', async () => {
+    const { byPath } = await setup();
+    const doc = prepareGeneratedDoc(
+      byPath('other'),
+      new Map([['other/notes', 'Fix [wip] a\\b']])
+    );
+
+    expect(doc.segments).toEqual([
+      {
+        kind: 'markdown',
+        markdown: '- [Fix \\[wip\\] a\\\\b](/docs/other/notes)'
+      }
+    ]);
+  });
+
+  it('falls back to the path for a child without a resolved title', async () => {
+    const { byPath } = await setup();
+    const doc = prepareGeneratedDoc(byPath('other'), new Map());
+
+    expect(doc.segments).toEqual([
+      { kind: 'markdown', markdown: '- [other/notes](/docs/other/notes)' }
+    ]);
+  });
+
+  describe('with an intro', () => {
+    const planned = (intro: string): PlannedDoc => ({
+      path: 'sec',
+      order: 1,
+      title: 'Section',
+      generated: {
+        title: 'Section',
+        intro,
+        children: [{ path: 'sec/one', file: 'one.md' }]
+      }
+    });
+    const titles = new Map([['sec/one', 'One']]);
+
+    it('puts the intro text above the list, without its heading', async () => {
+      const { ctx } = await setup();
+      const raw = '# Intro heading\n\nSome words.\n';
+      const doc = prepareGeneratedDoc(planned('sec/intro.md'), titles, {
+        raw,
+        ctx
+      });
+
+      expect(doc.title).toBe('Section');
+      expect(doc.markdown).toBeUndefined();
+      expect(doc.intro).toBe('sec/intro.md');
+      expect(doc.file).toBeUndefined();
+      expect(doc.segments).toEqual([
+        {
+          kind: 'markdown',
+          markdown: 'Some words.\n\n- [One](/docs/sec/one)'
+        }
+      ]);
+      expect(JSON.stringify(doc.segments)).not.toContain('Intro heading');
+    });
+
+    it('rewrites the intro links against the intro file', async () => {
+      const { ctx } = await setup();
+      const doc = prepareGeneratedDoc(planned('guide/intro-text.md'), titles, {
+        raw: 'See [details](details.md) and [gone](nowhere.md).',
+        ctx
+      });
+
+      expect(JSON.stringify(doc.segments)).toContain(
+        '(/docs/start/more-details)'
+      );
+      expect(doc.warnings).toEqual([
+        "guide/intro-text.md: link to 'nowhere.md' leads nowhere"
+      ]);
+    });
+
+    it('throws when the intro text is missing', async () => {
+      expect(() =>
+        prepareGeneratedDoc(planned('sec/intro.md'), titles)
+      ).toThrow(/names intro/);
+    });
   });
 });
 

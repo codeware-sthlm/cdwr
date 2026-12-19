@@ -71,6 +71,31 @@ describe('planDocs', () => {
     expect(() => planDocs(manifest)).toThrow(/duplicate file: x\.md/);
   });
 
+  it('carries a section intro without making it the page file', () => {
+    const planned = planDocs({
+      sections: [
+        { title: 'A', path: 'a', intro: 'a/intro.md', docs: [{ file: 'x.md' }] }
+      ]
+    });
+
+    expect(planned[0]?.file).toBeUndefined();
+    expect(planned[0]?.generated).toEqual({
+      title: 'A',
+      intro: 'a/intro.md',
+      children: [{ title: undefined, path: 'a/x', file: 'x.md' }]
+    });
+    expect(docPathByFile(planned).get('a/intro.md')).toBe('a');
+  });
+
+  it('throws when an intro is also a doc file', () => {
+    const manifest: DocsManifest = {
+      sections: [
+        { title: 'A', path: 'a', intro: 'x.md', docs: [{ file: 'x.md' }] }
+      ]
+    };
+    expect(() => planDocs(manifest)).toThrow(/duplicate file: x\.md/);
+  });
+
   it('throws on a path that is not a slug', () => {
     const manifest: DocsManifest = {
       sections: [{ title: 'A', path: 'a', docs: [{ file: 'x/_.md' }] }]

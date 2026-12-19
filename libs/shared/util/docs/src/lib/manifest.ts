@@ -29,9 +29,15 @@ const manifestSectionSchema = z
     title: z.string().min(1),
     path: slugSegmentSchema,
     index: markdownFileSchema.optional(),
+    /** Opens the generated page of a section without an index file */
+    intro: markdownFileSchema.optional(),
     docs: z.array(manifestDocSchema)
   })
-  .strict();
+  .strict()
+  .refine((section) => !(section.index && section.intro), {
+    message: "a section takes either 'index' or 'intro', not both",
+    path: ['intro']
+  });
 
 export const docsManifestSchema = z
   .object({ sections: z.array(manifestSectionSchema) })

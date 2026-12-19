@@ -78,6 +78,8 @@ export const segmentsToLexical = async (
   } = ctx;
   const warnings: string[] = [];
   const children: Child[] = [];
+  // Images resolve against the intro file on a generated page
+  const sourceFile = prepared.file ?? prepared.intro;
 
   const convert = (markdown: string, config: EditorConfig) =>
     convertMarkdownToLexical(payload.config, markdown, config);
@@ -123,10 +125,10 @@ export const segmentsToLexical = async (
         const url = isUrl(segment.src);
         const repoPath = url
           ? undefined
-          : resolveImage(segment.src, prepared.file ?? '', root);
+          : resolveImage(segment.src, sourceFile ?? '', root);
         if (!url && !repoPath) {
           warnings.push(
-            `${prepared.file ?? prepared.path}: image '${segment.src}' not found`
+            `${sourceFile ?? prepared.path}: image '${segment.src}' not found`
           );
           break;
         }
@@ -175,7 +177,7 @@ export const segmentsToLexical = async (
           }
         } catch (error) {
           warnings.push(
-            `${prepared.file ?? prepared.path}: image '${segment.src}' could not be uploaded: ${error instanceof Error ? error.message : String(error)}`
+            `${sourceFile ?? prepared.path}: image '${segment.src}' could not be uploaded: ${error instanceof Error ? error.message : String(error)}`
           );
           break;
         }
