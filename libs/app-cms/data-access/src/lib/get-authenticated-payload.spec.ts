@@ -23,7 +23,8 @@ vi.mock('./get-tenant-context', () => ({
   getTenantContext: () => mockGetTenantContext()
 }));
 
-const { getAuthenticatedPayload } = await import('./get-authenticated-payload');
+const { getAuthenticatedPayload, sessionHeaders } =
+  await import('./get-authenticated-payload');
 
 const tenantDoc = { id: 7, slug: 'moon', collection: 'tenants' };
 
@@ -129,5 +130,45 @@ describe('getAuthenticatedPayload', () => {
     const payload = await run({ asVisitor: true });
     expect(payload.tenant).toBeNull();
     expect(payload.authenticatedUser).toBe(member);
+  });
+});
+
+describe('sessionHeaders', () => {
+  /** What a browser sends for a link clicked in webmail or a search result */
+  const crossSiteClick = {
+    cookie: 'payload-token=x',
+    'Sec-Fetch-Mode': 'navigate',
+    'Sec-Fetch-Dest': 'document',
+    'Sec-Fetch-Site': 'cross-site',
+    'Sec-Fetch-User': '?1'
+  };
+
+  it('reads a cross-site link click as same-origin', () => {
+    const headers = sessionHeaders(new Headers(crossSiteClick));
+    expect(headers.get('Sec-Fetch-Site')).toBe('same-origin');
+    expect(headers.get('cookie')).toBe('payload-token=x');
+  });
+
+  it('leaves the request headers themselves untouched', () => {
+    const request = new Headers(crossSiteClick);
+    sessionHeaders(request);
+    expect(request.get('Sec-Fetch-Site')).toBe('cross-site');
+  });
+
+  it.each([
+    ['a framed page', { 'Sec-Fetch-Dest': 'iframe' }],
+    [
+      'a cross-site fetch',
+      { 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' }
+    ],
+    ['a request with an Origin', { Origin: 'https://evil.example' }],
+    ['a navigation a script started', { 'Sec-Fetch-User': '' }],
+    [
+      'a request without fetch metadata',
+      { 'Sec-Fetch-Mode': '', 'Sec-Fetch-Dest': '' }
+    ]
+  ])('keeps %s cross-site', (_, overrides) => {
+    const request = new Headers({ ...crossSiteClick, ...overrides });
+    expect(sessionHeaders(request)).toBe(request);
   });
 });
