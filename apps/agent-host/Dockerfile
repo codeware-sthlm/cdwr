@@ -11,6 +11,7 @@ ARG INFISICAL_VERSION=0.44.2
 ARG FLYCTL_VERSION=0.5.4
 ARG JQ_VERSION=1.7.1
 ARG PG_CLIENT_MAJOR=17
+ARG PLAYWRIGHT_VERSION=1.65.1
 
 # build-essential and python3 build node-pty when a ticket worktree installs
 RUN apt-get update -qq \
@@ -66,6 +67,13 @@ RUN case "${TARGETARCH}" in \
   && chmod 0755 /usr/local/bin/jq
 
 RUN npm install -g pnpm@11.23.0 @anthropic-ai/claude-code@2.1.302
+
+# The scheduler renders the suggestion shots with Chromium; PLAYWRIGHT_VERSION must match the root
+# package.json's playwright, since a browser of another revision won't launch
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps --only-shell chromium \
+  && chmod -R a+rX /ms-playwright \
+  && rm -rf /var/lib/apt/lists/*
 
 # The base image's uid 1000 becomes the agent, the queue's user. The implement sessions run as
 # session (uid 1001), and the queue group is what the two share: the sessions dir, the queue

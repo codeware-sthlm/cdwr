@@ -101,6 +101,20 @@ describe('agent-host image', () => {
     expect(dockerfile).toContain('ln -s flyctl /usr/local/bin/fly');
   });
 
+  // A browser of another revision than the root playwright's won't launch
+  it('installs the headless Chromium shell at the root playwright version, in a shared path', () => {
+    const root = JSON.parse(read('../../../../../package.json')) as {
+      devDependencies: Record<string, string>;
+    };
+    expect(dockerfile.match(/^ARG PLAYWRIGHT_VERSION=(\S+)$/m)?.[1]).toBe(
+      root.devDependencies['playwright']
+    );
+    expect(dockerfile).toMatch(
+      /^ENV PLAYWRIGHT_BROWSERS_PATH=\/ms-playwright$/m
+    );
+    expect(dockerfile).toContain('install --with-deps --only-shell chromium');
+  });
+
   // bookworm's jq 1.6 exits 0 on empty input under -e
   it('installs jq from its release, pinned to 1.7 or newer and checksummed', () => {
     const [major = 0, minor = 0] = (
