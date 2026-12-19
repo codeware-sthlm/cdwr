@@ -607,44 +607,52 @@ const Previews = ({
       </Nothing>
     );
   return (
-    <Table label="Preview apps">
-      <TableHeader>
-        <TableRow>
-          <TableHead>App</TableHead>
-          <TableHead>Pull request</TableHead>
-          <TableHead>State</TableHead>
-          <TableHead className="max-lg:hidden">Age</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((p) => (
-          <TableRow key={p.app} data-preview={p.app}>
-            <TableCell className="font-mono text-xs whitespace-normal">
-              <div>{p.app}</div>
-              {p.orphan !== null ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <StatusBadge tone="warn">orphaned</StatusBadge>
-                  <CopyCommand command={p.orphan} onCopy={onCopy} />
-                </div>
-              ) : null}
-            </TableCell>
-            <TableCell>
-              <Prn n={p.pr} />
-            </TableCell>
-            <TableCell>
-              {p.state ? (
-                <StatusBadge tone={p.state.tone}>{p.state.text}</StatusBadge>
-              ) : (
-                NONE
-              )}
-            </TableCell>
-            <TableCell className="text-xs text-muted-foreground max-lg:hidden">
-              {p.at === null ? NONE : ageText((now.getTime() - p.at) / 6e4)}
-            </TableCell>
+    <>
+      {unread ? (
+        <p className="px-4 py-2 text-xs text-warn-text" role="status">
+          This list may be incomplete: the preview apps could not all be read (
+          {unread}).
+        </p>
+      ) : null}
+      <Table label="Preview apps">
+        <TableHeader>
+          <TableRow>
+            <TableHead>App</TableHead>
+            <TableHead>Pull request</TableHead>
+            <TableHead>State</TableHead>
+            <TableHead className="max-lg:hidden">Age</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {rows.map((p) => (
+            <TableRow key={p.app} data-preview={p.app}>
+              <TableCell className="font-mono text-xs whitespace-normal">
+                <div>{p.app}</div>
+                {p.orphan !== null ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="warn">orphaned</StatusBadge>
+                    <CopyCommand command={p.orphan} onCopy={onCopy} />
+                  </div>
+                ) : null}
+              </TableCell>
+              <TableCell>
+                <Prn n={p.pr} />
+              </TableCell>
+              <TableCell>
+                {p.state ? (
+                  <StatusBadge tone={p.state.tone}>{p.state.text}</StatusBadge>
+                ) : (
+                  NONE
+                )}
+              </TableCell>
+              <TableCell className="text-xs text-muted-foreground max-lg:hidden">
+                {p.at === null ? NONE : ageText((now.getTime() - p.at) / 6e4)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </>
   );
 };
 
