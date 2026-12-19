@@ -92,6 +92,18 @@ describe('prepareDoc', () => {
     expect(prepareDoc(planned(), 'text', ctx).title).toBe('Some file name');
   });
 
+  it('drops a hand-written contents list', async () => {
+    const { ctx } = await setup();
+    const raw =
+      '# T\n\n## Contents <!-- omit in toc -->\n\n- [A](#a)\n\n## A\n\nBody';
+    const doc = prepareDoc({ path: 'p', order: 1, file: 'x.md' }, raw, ctx);
+    const text = JSON.stringify(doc.segments);
+
+    expect(text).not.toContain('Contents');
+    expect(text).not.toContain('(#a)');
+    expect(text).toContain('## A');
+  });
+
   it('throws without a file', async () => {
     const { ctx } = await setup();
     expect(() => prepareDoc({ path: 'p', order: 1 }, '', ctx)).toThrow(

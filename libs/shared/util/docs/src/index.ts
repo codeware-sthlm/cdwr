@@ -1,6 +1,7 @@
 export * from './lib/code-language';
 export * from './lib/headings';
 export * from './lib/manifest';
+export * from './lib/markdown/contents';
 export * from './lib/markdown/frontmatter';
 export * from './lib/markdown/html';
 export * from './lib/markdown/links';
