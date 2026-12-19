@@ -348,6 +348,13 @@ export const ENTRIES: Entry[] = [
     load: () => import('./agent/usage-record').then((m) => m.default)
   },
   {
+    path: ['agent', 'shots'],
+    summary:
+      "Render the suggestion reel's before and after images and store the cards",
+    danger: 'mutate',
+    load: () => import('./agent/shots').then((m) => m.default)
+  },
+  {
     path: ['agent', 'platform-record'],
     summary: 'Send the platform state to the telemetry database',
     danger: 'mutate',
