@@ -113,6 +113,7 @@ import * as migration_20261218_003018_email_address from './20261218_003018_emai
 import * as migration_20261218_085034_cod_1121_docs_search from './20261218_085034_cod_1121_docs_search';
 import * as migration_20261218_215128_human_check_rate_limit from './20261218_215128_human_check_rate_limit';
 import * as migration_20261218_235629_tenant_restricted_fonts from './20261218_235629_tenant_restricted_fonts';
+import * as migration_20261219_200833_docs_source_committed_at from './20261219_200833_docs_source_committed_at';
 
 export const migrations = [
   {
@@ -689,5 +690,10 @@ export const migrations = [
     up: migration_20261218_235629_tenant_restricted_fonts.up,
     down: migration_20261218_235629_tenant_restricted_fonts.down,
     name: '20261218_235629_tenant_restricted_fonts'
+  },
+  {
+    up: migration_20261219_200833_docs_source_committed_at.up,
+    down: migration_20261219_200833_docs_source_committed_at.down,
+    name: '20261219_200833_docs_source_committed_at'
   }
 ];

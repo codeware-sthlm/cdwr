@@ -190,6 +190,14 @@ const docs: CollectionConfig<'docs'> = {
               name: 'commit',
               label: { en: 'Commit', sv: 'Commit' },
               type: 'text'
+            },
+            {
+              name: 'committedAt',
+              label: { en: 'Last commit', sv: 'Senaste commit' },
+              type: 'date',
+              admin: {
+                date: { pickerAppearance: 'dayAndTime' }
+              }
             }
           ]
         }
