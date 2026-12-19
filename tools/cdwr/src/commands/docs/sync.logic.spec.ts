@@ -175,9 +175,10 @@ describe('manifestFiles', () => {
             index: 'README.md',
             docs: [{ file: 'x.md' }, { file: 'y.md' }]
           },
-          { title: 'B', path: 'b', docs: [{ file: 'x.md' }] }
+          { title: 'B', path: 'b', docs: [{ file: 'x.md' }] },
+          { title: 'C', path: 'c', intro: 'c.md', docs: [{ file: 'y.md' }] }
         ]
       })
-    ).toEqual(['README.md', 'x.md', 'y.md']);
+    ).toEqual(['README.md', 'x.md', 'y.md', 'c.md']);
   });
 });
