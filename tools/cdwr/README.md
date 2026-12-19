@@ -69,6 +69,13 @@ The plan runs the reset and rolls it back, so it shows what the write would do, 
 `--dry-run` stops there. Otherwise it confirms as destructive, and on production you type the
 tenant's name. Only the showcases in the registry are offered.
 
+## Generating images
+
+`cdwr media generate-images` is the only command that spends money: Replicate bills it per image.
+It draws the shots of one set (`--set`, `cdwr-io` by default) into the gitignored
+`.showcase-images/` and never uploads them, so you pick the keepers. cdwr-io's gallery examples
+end up in Chromatic snapshots, and the other sets ship as bundled seed media.
+
 ## Docs sync
 
 `cdwr docs sync --env <environment> --tenant <slug>` imports the repo's markdown docs into a
