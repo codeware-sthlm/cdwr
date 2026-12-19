@@ -1,5 +1,8 @@
 import { RenderDocsLayout } from '@codeware/shared/ui/cms-renderer';
-import { buildDocsTree } from '@codeware/shared/util/docs/navigation';
+import {
+  buildDocsTree,
+  docsSections
+} from '@codeware/shared/util/docs/navigation';
 import { draftMode } from 'next/headers';
 
 import { DemoBanner } from '../../../components/demo-banner';
@@ -25,12 +28,16 @@ export default async function DocsLayout({
   const runtime = await payloadRuntime({ asVisitor: true });
   const index = await loadDocsIndex(draft);
   const demo = demoBannerProps(runtime.tenantConfig);
+  const tree = buildDocsTree(index);
+  const sections = docsSections(tree);
 
   return (
     <RenderDocsLayout
       banner={demo && <DemoBanner {...demo} />}
-      tree={buildDocsTree(index)}
-      renderSearch={(variant) => <DocsSearch variant={variant} />}
+      tree={tree}
+      renderSearch={(variant) => (
+        <DocsSearch variant={variant} sections={sections} />
+      )}
     >
       {children}
     </RenderDocsLayout>

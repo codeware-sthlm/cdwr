@@ -33,6 +33,9 @@ export type TranslationKey =
   | 'docs.searchEmpty'
   | 'docs.searchError'
   | 'docs.searchHint'
+  | 'docs.searchKeyClose'
+  | 'docs.searchKeyMove'
+  | 'docs.searchKeyOpen'
   | 'docs.searchLoading'
   | 'docs.searchPlaceholder'
   | 'docs.title'
@@ -388,6 +391,9 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.searchEmpty': 'No results',
     'docs.searchError': 'Search failed',
     'docs.searchHint': 'Type at least two characters to search',
+    'docs.searchKeyClose': 'to close',
+    'docs.searchKeyMove': 'to move',
+    'docs.searchKeyOpen': 'to open',
     'docs.searchLoading': 'Searching...',
     'docs.searchPlaceholder': 'Search the docs...',
     'docs.title': 'Documentation',
@@ -807,6 +813,9 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.searchEmpty': 'Inga resultat',
     'docs.searchError': 'Sökningen misslyckades',
     'docs.searchHint': 'Skriv minst två tecken för att söka',
+    'docs.searchKeyClose': 'för att stänga',
+    'docs.searchKeyMove': 'för att flytta',
+    'docs.searchKeyOpen': 'för att öppna',
     'docs.searchLoading': 'Söker...',
     'docs.searchPlaceholder': 'Sök i dokumentationen...',
     'docs.title': 'Dokumentation',

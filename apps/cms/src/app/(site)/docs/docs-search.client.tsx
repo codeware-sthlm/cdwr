@@ -11,7 +11,8 @@ import {
   CommandItem,
   CommandList
 } from '@codeware/shared/ui/shadcn/components/command';
-import { docsUrl } from '@codeware/shared/util/docs/navigation';
+import { Kbd, KbdGroup } from '@codeware/shared/ui/shadcn/components/kbd';
+import { docsUrl, groupBySection } from '@codeware/shared/util/docs/navigation';
 import { t } from '@codeware/shared/util/i18n';
 import { SearchIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -64,10 +65,13 @@ const isTyping = (target: EventTarget | null) =>
  * ranks the results, so the command list does not filter them again.
  */
 export function DocsSearch({
-  variant = 'field'
+  variant = 'field',
+  sections
 }: {
   /** `icon` is a button without text, for the phone header */
   variant?: 'field' | 'icon';
+  /** The section of each doc by path, which results are grouped by */
+  sections: Record<string, string>;
 }) {
   const { locale, localizePath } = usePayload();
   const router = useRouter();
@@ -191,9 +195,7 @@ export function DocsSearch({
         >
           <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
           <span className="flex-1 text-left">{t(locale, 'docs.search')}</span>
-          <kbd className="rounded-sm border border-border/60 px-1.5 font-sans text-xs">
-            ⌘K
-          </kbd>
+          <Kbd className="border border-border/60">⌘K</Kbd>
         </button>
       )}
 
@@ -229,28 +231,49 @@ export function DocsSearch({
             {status === 'success' && results.length === 0 && (
               <CommandEmpty>{t(locale, 'docs.searchEmpty')}</CommandEmpty>
             )}
-            {status === 'success' && results.length > 0 && (
-              <CommandGroup>
-                {results.map((result) => (
-                  <CommandItem
-                    key={result.path}
-                    value={result.path}
-                    onSelect={() => select(result.path)}
-                    className="flex-col items-start gap-0.5"
-                  >
-                    <span className="font-medium text-core-headline">
-                      {highlight(result.title, query)}
-                    </span>
-                    {result.snippet && (
-                      <span className="line-clamp-2 text-xs text-muted-foreground">
-                        {highlight(result.snippet, query)}
+            {status === 'success' &&
+              groupBySection(results, sections).map((group) => (
+                <CommandGroup
+                  key={group.section ?? ''}
+                  heading={group.section ?? undefined}
+                >
+                  {group.results.map((result) => (
+                    <CommandItem
+                      key={result.path}
+                      value={result.path}
+                      onSelect={() => select(result.path)}
+                      className="flex-col items-start gap-0.5"
+                    >
+                      <span className="font-medium text-core-headline">
+                        {highlight(result.title, query)}
                       </span>
-                    )}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
+                      {result.snippet && (
+                        <span className="line-clamp-2 text-xs text-muted-foreground">
+                          {highlight(result.snippet, query)}
+                        </span>
+                      )}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ))}
           </CommandList>
+          <div className="hidden items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground sm:flex">
+            <span className="flex items-center gap-1.5">
+              <KbdGroup>
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd>
+              </KbdGroup>
+              {t(locale, 'docs.searchKeyMove')}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>↵</Kbd>
+              {t(locale, 'docs.searchKeyOpen')}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>esc</Kbd>
+              {t(locale, 'docs.searchKeyClose')}
+            </span>
+          </div>
         </Command>
       </CommandDialog>
     </>
