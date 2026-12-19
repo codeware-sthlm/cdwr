@@ -1,4 +1,3 @@
-import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { slugField } from '@codeware/app-cms/ui/fields';
 import {
   adminGroups,
@@ -224,15 +223,9 @@ const customThemes: CollectionConfig = {
         },
         components: {
           Cell: '@codeware/apps/cms/components/ThemeRecipeCell',
-          Field: {
-            path: '@codeware/app-cms/ui/fields/theme-studio/ThemeStudioField.client',
-            // Public already: the same base every site's font faces point at
-            clientProps: {
-              fontAssetsBaseUrl: getEnv().FONT_ASSETS_BASE_URL,
-              // The same grant the site renderer holds a licensed face to
-              grantedFonts: getEnv().RESTRICTED_FONTS
-            }
-          }
+          // Server-side, for the grant of the theme's own workspace
+          Field:
+            '@codeware/apps/cms/components/admin/theme-studio/ThemeStudioField'
         }
       }
     },

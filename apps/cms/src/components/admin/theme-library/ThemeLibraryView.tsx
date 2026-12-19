@@ -3,6 +3,7 @@ import { customT } from '@codeware/app-cms/util/i18n';
 import { hasRole } from '@codeware/app-cms/util/misc';
 import { BUILT_IN_TOKENS, themeLabel } from '@codeware/shared/theme';
 import {
+  FONT_FAMILIES,
   type ThemeTokens,
   brokenReferences,
   buildThemeTokens,
@@ -14,6 +15,16 @@ import type { AdminViewServerProps } from 'payload';
 import React from 'react';
 
 import { type BuiltInTheme, ThemeLibrary } from './ThemeLibrary.client';
+
+/**
+ * Every licensed face. A built-in theme belongs to no workspace, and only a
+ * system user reaches the library, in Codeware's own admin: without the grant
+ * the studio would swap a built-in's licensed face for its fallback on open,
+ * and an export or a fork would lose it.
+ */
+const LICENSED_FONTS = FONT_FAMILIES.filter((font) => font.restricted).map(
+  (font) => font.id
+);
 
 /**
  * Fitted once per process, not per render.
@@ -103,7 +114,7 @@ const ThemeLibraryView: React.FC<AdminViewServerProps> = ({
     <ThemeLibrary
       themes={builtInThemes()}
       fontAssetsBaseUrl={getEnv().FONT_ASSETS_BASE_URL}
-      grantedFonts={getEnv().RESTRICTED_FONTS}
+      grantedFonts={LICENSED_FONTS}
     />
   );
 };

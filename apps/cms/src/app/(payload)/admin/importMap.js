@@ -4,7 +4,7 @@ import { default as default_3c6d8e1b2f78530e0b6c4a0b66e4b9e3 } from '@codeware/a
 import { default as default_4bdeffbda8fb55e8ecbca19e6487b048 } from '@codeware/app-cms/ui/fields/component-studio/InputRowLabel.client';
 import { default as default_a97dcd6ef1fbecb583cc71d0fff14d6e } from '@codeware/app-cms/ui/fields/component-studio/ComponentStudio.client';
 import { default as default_a002f2d84101c6c675bbd597489a2d3f } from '@codeware/apps/cms/components/ThemeRecipeCell';
-import { default as default_be685d15f7420cc176c5de08321cf13b } from '@codeware/app-cms/ui/fields/theme-studio/ThemeStudioField.client';
+import { default as default_ecce41a4806c4d4e69149f7108f6f0e5 } from '@codeware/apps/cms/components/admin/theme-studio/ThemeStudioField';
 import { default as default_9449f087f0287fc073e73d89e75c9ce1 } from '@codeware/apps/cms/components/ThemeOverridesCell';
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc';
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc';
@@ -114,8 +114,8 @@ export const importMap = {
     default_a97dcd6ef1fbecb583cc71d0fff14d6e,
   '@codeware/apps/cms/components/ThemeRecipeCell#default':
     default_a002f2d84101c6c675bbd597489a2d3f,
-  '@codeware/app-cms/ui/fields/theme-studio/ThemeStudioField.client#default':
-    default_be685d15f7420cc176c5de08321cf13b,
+  '@codeware/apps/cms/components/admin/theme-studio/ThemeStudioField#default':
+    default_ecce41a4806c4d4e69149f7108f6f0e5,
   '@codeware/apps/cms/components/ThemeOverridesCell#default':
     default_9449f087f0287fc073e73d89e75c9ce1,
   '@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell':
