@@ -4,9 +4,9 @@
  *
  * pg-pool listens on an idle client, drops it on an error and re-emits the
  * error on the pool, which throws when nothing listens there. A checked-out
- * client has no listener at all until it is released. Both cases are only
- * reported: pg-pool already removes the broken client, on the error or on
- * its release.
+ * client has no listener at all until it is released. Both cases are caught:
+ * pg-pool already removes the broken client, on the error or on its release.
+ * See `reportPoolError` for which of them is sent on.
  */
 
 import { type PoolHolder, poolHolderOf } from './pool-holders';
@@ -72,6 +72,45 @@ const toPoolError = (
     holder: (state === 'held' && client && poolHolderOf(client)) || null
   };
 };
+
+/** Where `reportPoolError` sends a pool error */
+export type PoolErrorSinks = {
+  warn: (message: string) => void;
+  capture: (
+    error: Error,
+    context: {
+      level: 'warning';
+      tags: Record<string, string>;
+      extra: Record<string, unknown>;
+      fingerprint: string[];
+    }
+  ) => unknown;
+};
+
+/**
+ * Log every pool error; send only a held one on. An idle client's error is
+ * log-only: pg-pool already dropped the client and no request saw it. A held
+ * one hit a request, so it gets its own fingerprint and Sentry issue.
+ */
+export function reportPoolError(
+  poolError: PoolError,
+  sinks: PoolErrorSinks
+): void {
+  const { error, state, code, host, port, holder } = poolError;
+  const socket = host ? `${host}:${port ?? '?'}` : 'an unknown socket';
+  sinks.warn(
+    `Pool client socket error (${state}) on ${socket}: ${code ? `${code} ` : ''}${error.message}`
+  );
+  if (state === 'held') {
+    sinks.capture(error, {
+      level: 'warning',
+      tags: { 'pool.error': state },
+      extra: { code, host, port, holder },
+      // One issue per code, so a new cause is not hidden in an old one
+      fingerprint: ['pool-error', 'held', code ?? 'none']
+    });
+  }
+}
 
 /** Report the pool's socket errors; a second call on the same pool does nothing */
 export function installPoolErrorGuard(
