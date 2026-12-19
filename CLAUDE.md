@@ -71,7 +71,7 @@ cdwr release                    # interactive release
 - After adding, removing or re-pathing a Payload admin component, run `nx payload cms generate:importmap` and commit the result. Otherwise the component silently fails to load in production.
 - A new third-party origin must be added to the CSP (`@codeware/shared/util/csp` for the cms, `@codeware/app-headless/feature/security` for headless). Otherwise it breaks once `CSP_ENFORCE=true`.
 
-Dev email, secrets, the builder service, Umami, host and tenant mode, and the seeded credentials are in [apps/cms/DEVELOPMENT.md](apps/cms/DEVELOPMENT.md).
+Dev email, secrets, host and tenant mode, and the seeded credentials are in [apps/cms/DEVELOPMENT.md](apps/cms/DEVELOPMENT.md). Config is in [apps/cms/CONFIG.md](apps/cms/CONFIG.md), the builder service in [apps/builder/README.md](apps/builder/README.md) and Umami in [apps/umami/README.md](apps/umami/README.md).
 
 ## Architecture
 
