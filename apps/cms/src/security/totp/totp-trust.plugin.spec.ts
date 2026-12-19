@@ -14,16 +14,17 @@ const collectionAuth = { cookies: { secure: true } };
 
 const run = async (
   body: Record<string, unknown>,
-  logger = { error: jest.fn() }
+  logger = { error: jest.fn() },
+  findByID = jest
+    .fn()
+    .mockResolvedValue({ totpSecret: 'BASE32', trustEpoch: 2 })
 ) => {
   const req = {
     payload: {
       logger,
       secret,
       collections: { users: { config: { auth: collectionAuth } } },
-      findByID: jest
-        .fn()
-        .mockResolvedValue({ totpSecret: 'BASE32', trustEpoch: 2 })
+      findByID
     }
   } as unknown as PayloadRequest;
   const user = { id: 5, hasTotp: true } as Parameters<
@@ -65,6 +66,20 @@ describe('totpTrustAfterVerify failures', () => {
     const logger = { error: jest.fn() };
     jest.mocked(setTrustCookie).mockRejectedValueOnce(new Error('no cookies'));
     await expect(run({ trust: true }, logger)).resolves.toBeUndefined();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs and sets no cookie when the trust state cannot be read', async () => {
+    jest.mocked(setTrustCookie).mockClear();
+    const logger = { error: jest.fn() };
+    await expect(
+      run(
+        { trust: true },
+        logger,
+        jest.fn().mockRejectedValue(new Error('pool timeout'))
+      )
+    ).resolves.toBeUndefined();
+    expect(setTrustCookie).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });
