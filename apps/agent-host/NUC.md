@@ -80,8 +80,8 @@ What the container holds is in the [agent host](README.md). When the NUC stops a
    - the boot report (`cdwr-nuc-boot-report.timer`, 2 minutes after boot, then every 5 until the
      container has it)
 
-9. Check the timers: `systemctl list-timers 'cdwr-*'`. The logs are
-   `journalctl -u cdwr-agent-deploy`, `journalctl -u cdwr-agent-nuc`, `journalctl -u cdwr-nuc-config`,
+9. Check the timers: `systemctl list-timers 'cdwr-*'`. The logs are in the system journal, read
+   with `sudo` as `hakans`: `journalctl -u cdwr-agent-deploy`, `journalctl -u cdwr-agent-nuc`, `journalctl -u cdwr-nuc-config`,
    `journalctl -u cdwr-nuc-netcheck` and `journalctl -u cdwr-nuc-boot-report`.
 
 10. From the Mac, the first deploy. The image is public, so the NUC pulls without a login. The
