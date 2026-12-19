@@ -18,17 +18,27 @@ const ENTITIES: Record<string, string> = {
 const TAG = /<\/?[a-zA-Z][^>]*>/g;
 const ANCHOR = /<a\s[^>]*?href=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi;
 
+/** Repeat until stable, since removing one tag can join the pieces of another. */
+const stripTags = (text: string): string => {
+  let previous: string;
+  let current = text;
+  do {
+    previous = current;
+    current = previous.replace(TAG, '');
+  } while (current !== previous);
+  return current;
+};
+
 /** An anchor with text becomes a markdown link; one without (a badge) is dropped. */
 const anchorToLink = (html: string): string =>
   html.replace(ANCHOR, (_match, _quote, href: string, inner: string) => {
-    const text = inner.replace(TAG, '').replace(/\s+/g, ' ').trim();
+    const text = stripTags(inner).replace(/\s+/g, ' ').trim();
     return text ? `[${text}](${href})` : '';
   });
 
 /** The text of an HTML block: links kept, other tags removed, `<br>` as a space, entities decoded. */
 const blockText = (html: string): string =>
-  anchorToLink(html.replace(/<br\s*\/?>/gi, ' '))
-    .replace(TAG, '')
+  stripTags(anchorToLink(html.replace(/<br\s*\/?>/gi, ' ')))
     .replace(/&(?:nbsp|quot|#39);/g, (entity) => ENTITIES[entity])
     .replace(/\s+/g, ' ')
     .trim();
@@ -47,7 +57,7 @@ const dropHtmlBlocks = (lines: string[]): string[] => {
   const out: string[] = [];
   let block: string[] | undefined;
   let keepText = false;
-  // Closing tag of the kept text block being read
+  // Closing tag of the block being read
   let closing: RegExp | undefined;
   // A text block ended at its closing tag: keep what follows apart from it
   let separate = false;
@@ -81,8 +91,8 @@ const dropHtmlBlocks = (lines: string[]): string[] => {
       }
     } else if (BLOCK_START.test(trimmed)) {
       block = [trimmed];
-      const tag = TEXT_BLOCK.exec(trimmed)?.[1];
-      keepText = tag !== undefined;
+      const tag = BLOCK_START.exec(trimmed)?.[1];
+      keepText = TEXT_BLOCK.test(trimmed);
       closing = tag ? new RegExp(`</${tag}>\\s*$`, 'i') : undefined;
       if (endsBlock(trimmed)) {
         flush(true);
