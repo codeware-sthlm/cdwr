@@ -17,66 +17,17 @@
   <br />
 </p>
 
-## Description
+Find out which applications of your Nx workspace to deploy, and to which environment, before you deploy.
 
-This action performs pre-deployment analysis for applications in an Nx workspace.
+The action does three things:
 
-1. Determines the deployment environment based on the GitHub event
-2. Analyzes which Nx applications that should be deployed
-3. Reads from Infisical which deployments are switched on for the environment (host app and tenants), with per-tenant secrets
+1. Determines the deployment environment from the GitHub event.
+2. Analyzes which Nx applications should deploy.
+3. Reads from Infisical which deployments are switched on for the environment (host app and tenants), with per-tenant secrets.
 
-This action is intended to be used before the [Fly Build Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-build-action#readme) and [Fly Deployment Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-deployment-action#readme).
-
-## Features
-
-### Environment Detection
-
-Automatically determines whether to deploy to `preview` or `production` based on:
-
-- Pull requests → `preview` environment
-- Push to main branch → `production` environment
-- Fallback to empty environment, which should indicate a deployment can't be performed
-
-Returned in `environment` output.
-
-### Release Analysis
-
-Uses `nx release` to determine which applications have a version bump since their last release
-tag, and resolves the version each one should be released as. Preview deployments resolve
-within a per-PR lane (`preview.<pr-number>`).
-
-A `manual-app` override bypasses the bump check and deploys that app at its last released
-version.
-
-Returned in `apps` output.
-
-### Deployment Discovery
-
-Release analysis decides _when_ an app is deployed, Infisical decides _where_. Each deployment is
-switched on per environment by a `DEPLOY_ENABLED` secret in its own folder:
-
-| Deployment                                        | Switch, per environment                 |
-| ------------------------------------------------- | --------------------------------------- |
-| Host app `X` (`cdwr-X`, no `TENANT_ID`)           | `/apps/X/DEPLOY_ENABLED=true`           |
-| Tenant `t` of app `X` (`cdwr-X-t`, `TENANT_ID=t`) | `/tenants/t/apps/X/DEPLOY_ENABLED=true` |
-
-- Only `true` (trimmed, case-insensitive) deploys. Absent or anything else is off, which keeps a new environment safe by default.
-- Pausing a deployment is an edit of the flag. The other secrets stay.
-- The flag is stripped before secrets reach Fly.
-- A host entry carries no folder secrets, the app reads `/apps/X` at boot. Tenant entries carry the folder's variables and secrets.
-- Classifies tenant secrets as **environment variables** (public, visible) or **secrets** (encrypted, hidden) using Infisical secret metadata:  
-  → set `env` key to `true` for public secrets
-- An app with no deployment switched on is left out of `apps`, with the reason logged. A tenant-only app never deploys as a bare host.
-- Empty folders without the flag are inert and silent, a folder with secrets but no or false flag is logged.
-- `manual-tenant` and `manual-app` narrow the result, they never bypass a flag.
-
-Infisical credentials are required whenever there is something to deploy; without them the action fails.
-
-Returned in `apps` and `app-tenants` outputs.
+Run it before the [Fly Build Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-build-action#readme) and the [Fly Deployment Action](https://github.com/codeware-sthlm/cdwr/tree/main/packages/fly-deployment-action#readme).
 
 ## Usage
-
-### Basic Usage
 
 ```yaml
 jobs:
@@ -118,7 +69,9 @@ jobs:
       # ... deployment steps
 ```
 
-### Multi-tenant Usage
+### Multi-tenant usage
+
+For multi-tenant deployments, pass the `app-tenants` output on as `app-details`.
 
 ```yaml
 jobs:
@@ -159,31 +112,30 @@ jobs:
 
 ## Inputs
 
-| Input                     | Description                          | Required | Default                   |
-| ------------------------- | ------------------------------------ | -------- | ------------------------- |
-| `main-branch`             | The main branch name                 | No       | Repository default branch |
-| `token`                   | GitHub token for authentication      | No       | `GITHUB_TOKEN`            |
-| `infisical-client-id`     | Infisical machine client ID          | Yes\*    | -                         |
-| `infisical-client-secret` | Infisical machine client secret      | Yes\*    | -                         |
-| `infisical-project-id`    | Infisical project ID                 | Yes\*    | -                         |
-| `infisical-site`          | Infisical site to use (`eu` or `us`) | No       | `eu`                      |
-| `pr-number`               | Preview release lane to version in   | No       | - (production)            |
-
-\*Required when there is an environment and apps to deploy.
+| Input                     | Required    | Default                        | What it does                                                                                                                                        |
+| ------------------------- | ----------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main-branch`             | no          | The repository default branch  | The main branch name.                                                                                                                               |
+| `token`                   | no          | `GITHUB_TOKEN`                 | The token for repository authentication.                                                                                                            |
+| `infisical-client-id`     | conditional | -                              | The Infisical client ID for deployment discovery. Required when there are apps to deploy.                                                           |
+| `infisical-client-secret` | conditional | -                              | The Infisical client secret for deployment discovery. Required when there are apps to deploy.                                                       |
+| `infisical-project-id`    | conditional | -                              | The Infisical project ID for deployment discovery. Required when there are apps to deploy.                                                          |
+| `infisical-site`          | no          | `eu`                           | The Infisical site to use (`eu` or `us`).                                                                                                           |
+| `pr-number`               | no          | - (production)                 | The pull request number, used as the preview release lane (`preview.<pr-number>`) when resolving app versions.                                      |
+| `manual-app`              | no          | -                              | Forces a deployment of this app, for manual workflow dispatch. Without it, the affected apps deploy.                                                |
+| `manual-tenant`           | no          | All enabled deployments        | Deploys to this tenant ID only, for manual workflow dispatch. It narrows the deployments switched on with `DEPLOY_ENABLED`, it never bypasses them. |
+| `manual-environment`      | no          | Detected from the GitHub event | Forces a target environment (`preview` or `production`), for manual workflow dispatch.                                                              |
 
 ## Outputs
 
-| Output        | Description                                                                                                                                                                                                         | Example                                                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `apps`        | List of applications to deploy, only those with a deployment switched on                                                                                                                                            | `api,cms,web`                                                                                                              |
-| `environment` | Deployment environment that match the GitHub event, if any.                                                                                                                                                         | `preview`, `production` or empty string                                                                                    |
-| `app-tenants` | JSON object mapping each app to its deployments. A host deployment is an empty object `{}` and comes first, a tenant deployment has `tenant` and optional `env` and `secretNames`. Secret names only, never values. | See example below where `api` is host only, `cms` has one tenant without secrets and `web` host plus a tenant with secrets |
+| Output        | What it does                                                                                                                                                                                                                                                                                                                                                          |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps`        | JSON array of the applications to deploy, limited to apps with a deployment switched on in Infisical. Each entry has `name`, `flyConfigFile`, `githubConfig`, the resolved version and an optional `sentry` object (`project`, `dsn`) from `/apps/<app-name>` in Infisical. The `sentry` object carries no release yet, the caller adds it once the version is known. |
+| `environment` | The environment to deploy to: `preview`, `production` or an empty string when the event matches no environment.                                                                                                                                                                                                                                                       |
+| `app-tenants` | JSON object that maps each app to its deployments. A host deployment is an empty object `{}` and comes first. A tenant deployment has `tenant` and optional `env` and `secretNames`. Secret names only, never values.                                                                                                                                                 |
+
+This is an example of `app-tenants`, where `api` is host only, `cms` has one tenant without secrets, and `web` has a host plus a tenant with secrets:
 
 ```json
-// apps:
-"api,cms,web"
-
-// app-tenants:
 {
   "api": [{}],
   "cms": [{ "tenant": "acme" }],
@@ -198,70 +150,96 @@ jobs:
 }
 ```
 
-## Environment Variables
+The action also sets `DEPLOY_ENV` for later steps in the job. It has the same value as the `environment` output.
 
-The action sets environment variables that can be used in subsequent workflow steps:
+## Features
 
-- `DEPLOY_ENV`: Same as the `environment` output
+### Environment detection
 
-## Multi-tenant Setup
+The action determines whether to deploy to `preview` or `production` from the event:
 
-### 1. Infisical Folder Structure
+- Pull requests deploy to `preview`.
+- A push to the main branch deploys to `production`.
+- Anything else gives an empty environment, which means a deployment can't be performed.
 
-Store secrets in Infisical using this structure:
+The result is in the `environment` output.
 
-```json
-// host app, read by the app itself at boot
-/apps/<app-name>/<SECRET_NAME>
+### Release analysis
 
-// app deployed for a tenant, with app-specific secrets
-/tenants/<tenant-id>/apps/<app-name>/<SECRET_NAME>
-```
+The action uses `nx release` to find the applications with a version bump since their last release tag. It resolves the version each one should be released as. Preview deployments resolve within a per-PR lane (`preview.<pr-number>`).
 
-**Example:**
+A `manual-app` override bypasses the bump check and deploys that app at its last released version.
 
-- Applications: `api`, `web`
-- Tenants: `acme`, `globex`
+The result is in the `apps` output.
 
-`api` deploys as a host app only. `web` deploys as a host app and for both tenants in production, but only for `acme` in preview.
+### Deployment discovery
 
-```json
-// production
-/apps/api/DEPLOY_ENABLED = "true"
-/apps/api/PUBLIC_URL = "https://api.example.com"
-/apps/web/DEPLOY_ENABLED = "true"
-/apps/web/PUBLIC_URL = "https://web.example.com"
+Release analysis decides _when_ an app deploys. Infisical decides _where_. A `DEPLOY_ENABLED` secret in the folder of each deployment switches it on, per environment:
 
-/tenants/acme/apps/web/DEPLOY_ENABLED = "true"
-/tenants/acme/apps/web/PUBLIC_URL = "https://acme.example.com"
-/tenants/acme/apps/web/API_KEY = "sk_acme*"
-/tenants/globex/apps/web/DEPLOY_ENABLED = "true"
-/tenants/globex/apps/web/PUBLIC_URL = "https://globex.example.com"
-/tenants/globex/apps/web/API_KEY = "sk_globex*"
+| Deployment                                        | Switch, per environment                 |
+| ------------------------------------------------- | --------------------------------------- |
+| Host app `X` (`cdwr-X`, no `TENANT_ID`)           | `/apps/X/DEPLOY_ENABLED=true`           |
+| Tenant `t` of app `X` (`cdwr-X-t`, `TENANT_ID=t`) | `/tenants/t/apps/X/DEPLOY_ENABLED=true` |
 
-// preview: only the acme tenant of web has the flag, so web never
-// deploys as a bare host app there
-/tenants/acme/apps/web/DEPLOY_ENABLED = "true"
-```
+- Only `true` (trimmed, case-insensitive) deploys. Absent or anything else is off, which keeps a new environment safe by default.
+- To pause a deployment, edit the flag. The other secrets stay.
+- The flag is stripped before secrets reach Fly.
+- A host entry carries no folder secrets, because the app reads `/apps/X` at boot. Tenant entries carry the folder's variables and secrets.
+- Tenant secrets are classified as **environment variables** (public, visible) or **secrets** (encrypted, hidden) with Infisical secret metadata. Set the `env` key to `true` for public ones.
+- An app with no deployment switched on is left out of `apps`, and the reason is logged. A tenant-only app never deploys as a bare host.
+- Empty folders without the flag are inert and silent. A folder with secrets but a missing or false flag is logged.
+- `manual-tenant` and `manual-app` narrow the result. They never bypass a flag.
 
-### 2. Classify Secrets vs Environment Variables
+Infisical credentials are required whenever there is something to deploy. Without them the action fails.
 
-Use Infisical's **secret metadata** to control whether values are treated as environment variables (visible) or secrets (encrypted):
+The result is in the `apps` and `app-tenants` outputs.
 
-- **Environment Variable** (public, visible): Set metadata key `env` to `true`
-- **Secret** (encrypted, hidden): Don't set the metadata, or set `env` to something else
+## Multi-tenant setup
 
-**Secure by default:** Everything is treated as a secret unless explicitly marked as an environment variable.
+Set up your tenants in Infisical, then give the action credentials.
 
-### 3. Switch deployments on
+1. Store secrets in Infisical with this folder structure:
 
-Add `DEPLOY_ENABLED = true` to the folder of each deployment, per environment. See [Deployment Discovery](#deployment-discovery).
+   ```json
+   // host app, read by the app itself at boot
+   /apps/<app-name>/<SECRET_NAME>
 
-This way it's possible to have full multi-tenant deployments in production, but only a subset of apps and tenants in preview.
+   // app deployed for a tenant, with app-specific secrets
+   /tenants/<tenant-id>/apps/<app-name>/<SECRET_NAME>
+   ```
 
-> [!TIP]
-> To pause a deployment, set the flag to `false` instead of deleting the folder.
+   This example has the applications `api` and `web`, and the tenants `acme` and `globex`. `api` deploys as a host app only. `web` deploys as a host app and for both tenants in production, but only for `acme` in preview.
 
-### 4. Provide Infisical Credentials
+   ```json
+   // production
+   /apps/api/DEPLOY_ENABLED = "true"
+   /apps/api/PUBLIC_URL = "https://api.example.com"
+   /apps/web/DEPLOY_ENABLED = "true"
+   /apps/web/PUBLIC_URL = "https://web.example.com"
 
-Add Infisical client ID, client secret and project ID as GitHub secrets. Use them for corresponding action inputs.
+   /tenants/acme/apps/web/DEPLOY_ENABLED = "true"
+   /tenants/acme/apps/web/PUBLIC_URL = "https://acme.example.com"
+   /tenants/acme/apps/web/API_KEY = "sk_acme*"
+   /tenants/globex/apps/web/DEPLOY_ENABLED = "true"
+   /tenants/globex/apps/web/PUBLIC_URL = "https://globex.example.com"
+   /tenants/globex/apps/web/API_KEY = "sk_globex*"
+
+   // preview: only the acme tenant of web has the flag, so web never
+   // deploys as a bare host app there
+   /tenants/acme/apps/web/DEPLOY_ENABLED = "true"
+   ```
+
+2. Classify each value as an environment variable or a secret, with Infisical's **secret metadata**:
+   - **Environment variable** (public, visible): set the metadata key `env` to `true`.
+   - **Secret** (encrypted, hidden): don't set the metadata, or set `env` to something else.
+
+   Everything is a secret unless you mark it as an environment variable.
+
+3. Switch deployments on. Add `DEPLOY_ENABLED = true` to the folder of each deployment, per environment. See [Deployment discovery](#deployment-discovery).
+
+   This way you can have full multi-tenant deployments in production, but only a subset of apps and tenants in preview.
+
+   > [!TIP]
+   > To pause a deployment, set the flag to `false` instead of deleting the folder.
+
+4. Add the Infisical client ID, client secret and project ID as GitHub secrets. Use them for the matching action inputs.

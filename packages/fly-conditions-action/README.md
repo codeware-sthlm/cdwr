@@ -17,20 +17,23 @@
   <br />
 </p>
 
-## Description
+Decide whether the Fly.io deployment pipeline should run, before any other job starts.
 
-Gate action that runs before the rest of the deployment pipeline. It outputs `skip: 'true'` when deployment should be suppressed, or `skip: 'false'` when the pipeline should proceed.
+The action outputs `skip: 'true'` when deployment is suppressed, or `skip: 'false'` when the pipeline proceeds.
 
-**Rules applied in order:**
+## Rules
 
-1. `workflow_dispatch` — always continue
-2. Blocked branch prefixes (`renovate`, `update-nx-workspace`) — skip
-3. Non-`pull_request` events — always continue
-4. PR `closed` — continue (triggers cleanup jobs)
-5. PR `labeled` — continue only if the PR is open and the label just added is the preview label
-6. All other PR events (`opened`, `reopened`, `synchronize`) — continue only if the preview label is present
+The action applies these rules in order:
 
-The action never adds the label: it is an opt-in, set by hand or by the agent queue once a PR is ready to test.
+1. `workflow_dispatch`: always continue.
+2. Blocked branch prefixes (`renovate`, `update-nx-workspace`): skip.
+3. Non-`pull_request` events: always continue.
+4. PR `closed`: continue, which triggers the cleanup jobs.
+5. PR `labeled`: continue only if the PR is open and the label just added is the preview label.
+6. All other PR events (`opened`, `reopened`, `synchronize`): continue only if the preview label is present.
+
+> [!NOTE]
+> The action never adds the label. It is an opt-in, set by hand or by the agent queue once a PR is ready to test.
 
 ## Usage
 
@@ -61,13 +64,13 @@ jobs:
 
 ## Inputs
 
-| Input           | Description                                      | Required |
-| --------------- | ------------------------------------------------ | -------- |
-| `preview-label` | GitHub label used to gate PR preview deployments | Yes      |
-| `token`         | GitHub token for label API access                | Yes      |
+| Input           | Required | Default | What it does                                                                                                                                  |
+| --------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preview-label` | yes      | -       | The GitHub label that gates preview deployments on pull requests. Adding it deploys the PR, and later events deploy only while it is present. |
+| `token`         | yes      | -       | The token for repository authentication, such as `GITHUB_TOKEN`.                                                                              |
 
 ## Outputs
 
-| Output | Description                                         |
-| ------ | --------------------------------------------------- |
-| `skip` | `'true'` to skip the pipeline, `'false'` to proceed |
+| Output | What it does                                                                     |
+| ------ | -------------------------------------------------------------------------------- |
+| `skip` | `'true'` when the pipeline should be skipped, `'false'` when it should continue. |
