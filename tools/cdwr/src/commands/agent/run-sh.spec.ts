@@ -5941,7 +5941,7 @@ describe('run.sh audit', () => {
   });
 });
 
-// Dropping an item (README, "Dropping an item"): the desk's drop commands and the `drop:` replies
+// Dropping an item (DROP.md): the desk's drop commands and the `drop:` replies
 describe('run.sh drop_pass', () => {
   const fn = (name: string) =>
     SCRIPT.match(

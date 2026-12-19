@@ -1185,7 +1185,7 @@ which writes as its owner. Before each claude run the scripts check that the ser
 goes out, and `status` shows a `linear tools` warning. Notices go
 through `agent-queue/notify.sh [--level urgent|action|info] [--source <name>] "<message>"`, which
 spools them for the `notices` table or posts to the webhook in `SLACK_WEBHOOK_URL` (or
-`CLAUDE_SLACK_WEBHOOK`, or `~/.claude/slack-webhook`), as `agent-queue/README.md` (**Notices**)
+`CLAUDE_SLACK_WEBHOOK`, or `~/.claude/slack-webhook`), as `agent-queue/NOTICES.md`
 describes. It also reads `{message, cwd}` JSON on stdin, as a hook; a session under `dontAsk` passes
 the message as an argument, since any `$` in a command gets it denied. `--worktree` picks another
 checkout and is remembered. `cdwr agent notify` sets the dial in `~/.cdwr/agent-queue/notify-level`:
@@ -1282,7 +1282,7 @@ is named after its role, `agent-host`, so moving to another box changes only the
      14 tarballs kept in `/var/backups/cdwr-agent`)
    - the self-deploy (`cdwr-agent-deploy.timer`, every 5 minutes; the newest green image build on
      main is deployed once the queue is quiet, and rolled back if its first run is not healthy).
-     How it decides and rolls back is in `tools/cdwr/agent-queue/README.md`, "Self-deploy"
+     How it decides and rolls back is in `tools/cdwr/agent-queue/SELF-DEPLOY.md`
    - the installer's own trigger (`cdwr-agent-nuc.timer`, every 5 minutes)
    - the host settings (`cdwr-nuc-config.timer`, a minute after boot, then hourly): the hardware
      watchdog, the journal synced every 30 s, `/var/lib/cdwr-nuc`

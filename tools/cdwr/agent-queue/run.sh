@@ -1791,7 +1791,7 @@ main_capabilities() {
   print -r -- "$out"
 }
 
-# guard_view: the queue view's `guard` field, as one JSON object (README, "The guard"): the hold list
+# guard_view: the queue view's `guard` field, as one JSON object (GUARD.md, "The guard"): the hold list
 # as installed, the areas, what guard_config read this run (GUARD_CONFIG, GUARD_CONFIG_ERROR), main's
 # capability set and the last held PRs. Fails, printing nothing, when the hold list or areas can't be built.
 guard_view() {
@@ -2141,7 +2141,7 @@ read -r -d '' COMMENT_UPDATE <<'GQL' || true
 mutation($id: String!, $body: String!) { commentUpdate(id: $id, input: { body: $body }) { success } }
 GQL
 
-# Dropping an item (README, "Dropping an item"): a person drops an open hand-off or Apply list item
+# Dropping an item (DROP.md): a person drops an open hand-off or Apply list item
 # of a merged ticket from the desk (the drop command) or with a `drop:` reply in the PR-ready
 # comment's thread. The scheduler strikes the line through as the app, which wrote the comment and
 # alone may edit it (watch.jq drop_mark), and clears agent:review once nothing waits, unless the

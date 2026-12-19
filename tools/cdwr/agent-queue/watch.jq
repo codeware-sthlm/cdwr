@@ -93,7 +93,7 @@ def merge_checks:
 def handoffs:
   checklist_handoffs + [ apply_items[] | select(.checked or .dropped | not) | .spec ];
 
-# --- Dropping an item (README, "Dropping an item") ---
+# --- Dropping an item (DROP.md) ---
 # The open lines a person may drop in a PR-ready comment body: the unchecked, unstruck items of the
 # hand-off checklist, then of the Apply list, as the desk lists them. Each is { index, text, spec },
 # text being what follows the box, trimmed, and spec an Apply list item's spec (the text without its

@@ -59,6 +59,13 @@
           "file": "tools/cdwr/agent-queue/CREDENTIALS.md",
           "path": "credentials"
         },
+        { "file": "tools/cdwr/agent-queue/GUARD.md", "path": "guard" },
+        { "file": "tools/cdwr/agent-queue/DROP.md", "path": "drop" },
+        { "file": "tools/cdwr/agent-queue/NOTICES.md", "path": "notices" },
+        {
+          "file": "tools/cdwr/agent-queue/SELF-DEPLOY.md",
+          "path": "self-deploy"
+        },
         {
           "file": "tools/cdwr/agent-queue/MAP.md",
           "path": "agent-queue-map",

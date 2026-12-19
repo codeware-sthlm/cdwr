@@ -34,7 +34,7 @@ It never wakes its session for a resolved park that another session holds, by a 
 
 | Step | What happens                                                                                                                                                           | Function                                                        | Paused tick |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------- |
-| 1    | Spooled notices go to the `notices` table ([Notices](README.md#notices)).                                                                                              | `notices_drain`                                                 | yes         |
+| 1    | Spooled notices go to the `notices` table ([Notices](NOTICES.md)).                                                                                                     | `notices_drain`                                                 | yes         |
 | 2    | This host's pending desk commands are applied, all but `drop`.                                                                                                         | `apply_commands`                                                | yes         |
 | 3    | A deploy, restart or rollback in motion starts the 30-second machine loop ([Sites in motion](#sites-in-motion)).                                                       | `motion_watch`                                                  | yes         |
 | 4    | A paused tick takes no lock. Otherwise the tick takes the run lock, or ends `busy`, and moves the checkout to main.                                                    | `take_run_lock`, `to_main platform`                             | no          |
@@ -43,7 +43,7 @@ It never wakes its session for a resolved park that another session holds, by a 
 | 7    | The daily sweep starts, detached ([Daily sweep](#daily-sweep)).                                                                                                        | `record_sweep`                                                  | yes         |
 | 8    | A paused tick publishes its queue state, checks in `ok` and ends. Without Linear credentials or a network the tick ends here.                                          | `linear_auth`, `offline`                                        | ends        |
 | 9    | The PRs of agent tickets are watched, Copilot is requested, merges are enqueued and read, and drops are applied ([The PR watch](#the-pr-watch)).                       | `watch_prs`, `drop_pass`                                        | no          |
-| 10   | The apply lists of merged PRs are applied ([Apply list](README.md#apply-list)).                                                                                        | `apply_lists`                                                   | no          |
+| 10   | The apply lists of merged PRs are applied ([Apply list](GUARD.md#apply-list)).                                                                                         | `apply_lists`                                                   | no          |
 | 11   | Renovate's open PRs are read ([Renovate PRs](#renovate-prs)).                                                                                                          | `watch_renovate`                                                | no          |
 | 12   | Finished parents close, labels on closed tickets clear, split parts are labelled and approved plans promoted ([Parents, labels and plans](#parents-labels-and-plans)). | `close_parents`, `clear_labels`, `label_parts`, `promote_plans` | no          |
 | 13   | The queue view, the audit and the implement launch decision are computed ([Sessions and launches](#sessions-and-launches), [The audit](#the-audit)).                   | `attended`                                                      | no          |
@@ -59,13 +59,13 @@ Before planning, the same job watches the PRs of `agent:working`, `agent:needs-i
 
 Before it plans, the scheduler watches the PRs of every ticket an agent label still claims (`agent:working`, `agent:needs-input`, `agent:review`; open, or done within 14 days) without starting Claude. It sends one notice per change: a PR that left the merge queue, has failing checks or conflicts with main (`action`, `agent:review` only, since a working ticket has a session on it), a merge with hand-offs still unticked (`action`), and a plain merge or a close (`info`, which follows the level).
 
-The hand-offs come from the agent's `**Agent: PR ready**` comment, or from the Status table's `Hand-off` rows when none was posted. A hand-off you won't do is dropped, not ticked: use Drop on the open item on the desk, or reply to the PR-ready comment with `drop: <number or text>` on the first line and the reason after it (the scheduler strikes it through, `- [ ] ~~item~~ dropped: <reason>`; see [Dropping an item](README.md#dropping-an-item)), or set its Status row to `Dropped`. A dropped item no longer waits, in the merge notice, on the Desk or in "Queue waiting on you".
+The hand-offs come from the agent's `**Agent: PR ready**` comment, or from the Status table's `Hand-off` rows when none was posted. A hand-off you won't do is dropped, not ticked: use Drop on the open item on the desk, or reply to the PR-ready comment with `drop: <number or text>` on the first line and the reason after it (the scheduler strikes it through, `- [ ] ~~item~~ dropped: <reason>`; see [Drop an item](DROP.md)), or set its Status row to `Dropped`. A dropped item no longer waits, in the merge notice, on the Desk or in "Queue waiting on you".
 
 Outside review only the PR attached in Linear counts. A ticket whose PR merged outside review, as when you merge from a gate, gets the watch's one Linear write: `agent:review` replaces its agent label and its **Next:** line says when it merged and what is handed off. `~/.cdwr/agent-queue/watch.json` remembers what was last sent and whether the relabel went through, so a failed write is tried again on the next run.
 
 On a Mac without the scheduler nothing refreshes the local `watch.json`, so `run.sh --check` (and so `status`) and the attended session's `wait.sh` read the freshest other host's `watch` from `queue_state` instead: one GET per check or pick, with the service key from `tools/cdwr/.env`, found as the status line finds it (`AGENT_QUEUE_ENV_FILE`, the checkout's, else the main checkout's). `status` shows a `watch` row with the host and the age of that row, and a warn when it is older than 2 h or when the remote row is unreadable and the local file is used instead.
 
-The watch also merges an agent PR itself and follows its deploy: see [Merging on its own](README.md#merging-on-its-own).
+The watch also merges an agent PR itself and follows its deploy: see [Merging on its own](GUARD.md#merging-on-its-own).
 
 ### Copilot requests
 
@@ -108,7 +108,7 @@ Either way a `labelled` record and an info notice follow. A part that already ca
 
 ### Promoting an approved plan
 
-Then `promote_plans` swaps Håkan's `agent:ready` on a planned ticket for `agent:planned`, after its approval comment. Those are the job's four Linear writes, besides the apply list's ticks and the three of a drop (a comment edit, a thread answer and a label removal, [Dropping an item](README.md#dropping-an-item)).
+Then `promote_plans` swaps Håkan's `agent:ready` on a planned ticket for `agent:planned`, after its approval comment. Those are the job's four Linear writes, besides the apply list's ticks and the three of a drop (a comment edit, a thread answer and a label removal, [Drop an item](DROP.md)).
 
 ## Renovate PRs
 
@@ -165,7 +165,7 @@ It reaches Linear on both hosts through Linear's own MCP server, signed with a t
 
 Every claude run, planning, suggestion, review, devlog and implement, runs as a second user there, `session`, launched through sudo by `claude_launch` in `lib.sh`: it reads the queue's checkout and the queue home and writes only the sessions dir, the notice spool, `devlog-drafts/` and `review-out/`, its memory is the session's own, its ticket worktrees hang off a clone of its own (`/work/codeware-session`, `AGENT_QUEUE_WORKTREE_REPO`), and the tmpfs keys, the checkout's `.env` and `/proc` of the queue's processes are out of its reach; the devlog reaches the cms through `devlog.sh`, which crosses back to `agent`; the two users and their sudo crossings are described in `apps/agent-host/README.md`.
 
-The proxy also answers `POST /attended` with the attended query's JSON, run as `agent` through `lib.sh attended`, so a session without Linear credentials can still compute its pick: `wait.sh` falls back to that route when `linear_auth` fails and the proxy port is set, and only the attended query goes that way. In the same spirit a session's notices go into the spool that `AGENT_QUEUE_NOTIFY_SPOOL` names (see [Notices](README.md#notices)). A queue file, `linear-tools.txt` is installed beside the scripts.
+The proxy also answers `POST /attended` with the attended query's JSON, run as `agent` through `lib.sh attended`, so a session without Linear credentials can still compute its pick: `wait.sh` falls back to that route when `linear_auth` fails and the proxy port is set, and only the attended query goes that way. In the same spirit a session's notices go into the spool that `AGENT_QUEUE_NOTIFY_SPOOL` names (see [Notices](NOTICES.md)). A queue file, `linear-tools.txt` is installed beside the scripts.
 
 The queue tells its own comments from Håkan's by that author (`is_agent` in `guard.jq`), and never starts a ticket whose `agent:ready` the app added (`refused` in the queue view). On GitHub it acts as the `codeware-agent` app (`github-app.sh`, credentials in `tools/cdwr/.env`), never as Håkan, so main's rulesets apply to it; without the app it does not start.
 
@@ -420,7 +420,7 @@ Five more are candidates for a later AI review, worded "check" and marked `candi
 | `parent-status-stale` | a Status row naming a sub-issue says the opposite of its state                                     |
 | `untouched`           | open, no agent label, not updated for 10 days, its parent updated since                            |
 | `decision-unasked`    | a Status row says decision or Håkan picks, with no `agent:needs-input` and no agent question       |
-| `request-in-prose`    | the agent's newest comment may ask in prose, see [Requests](README.md#requests)                    |
+| `request-in-prose`    | the agent's newest comment may ask in prose, see [Requests](GUARD.md#requests)                     |
 
 The Status column is the one headed State or Status, else the last. A gap's `what` stays short and its `rows` array carries the row texts.
 
