@@ -165,6 +165,8 @@ type Props = {
     disableProse?: boolean;
     /** Give each heading an anchor id and a link to itself, as docs have */
     headingAnchors?: boolean;
+    /** `docs` fits the prose to the docs column; `default` is the site's */
+    variant?: 'default' | 'docs';
   };
 
 /**
@@ -181,6 +183,7 @@ export const RichText = (props: Props) => {
     className = '',
     disableProse = false,
     headingAnchors = false,
+    variant = 'default',
     ...rest
   } = props;
   const { localizePath } = usePayload();
@@ -198,13 +201,17 @@ export const RichText = (props: Props) => {
       converters={converters}
       className={cn(
         {
-          'md:prose-md prose dark:prose-invert': !disableProse,
+          'prose dark:prose-invert': !disableProse,
           'not-prose': disableProse
         },
         // Inline code on the theme's code background instead of the plugin's
         // backticks; code blocks keep their own panel
         !disableProse &&
-          'prose-code:font-normal prose-code:before:content-none prose-code:after:content-none [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-[var(--code-bg,var(--muted))] [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5',
+          'inline-code-surface prose-code:font-normal prose-code:before:content-none prose-code:after:content-none',
+        // The docs column sets the measure, and a docs page is read in sections
+        !disableProse &&
+          variant === 'docs' &&
+          'max-w-none prose-headings:scroll-mt-24 prose-h2:mt-12 prose-h3:mt-8 prose-p:leading-7',
         className
       )}
       {...rest}

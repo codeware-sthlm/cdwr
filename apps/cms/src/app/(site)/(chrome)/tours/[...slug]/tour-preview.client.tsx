@@ -3,7 +3,7 @@
 import { RenderTour } from '@codeware/shared/ui/cms-renderer';
 import type { Tour } from '@codeware/shared/util/payload-types';
 
-import { LivePreview } from '../../../../components/LivePreview.client';
+import { LivePreview } from '../../../../../components/LivePreview.client';
 
 type Props = {
   tour: Tour;

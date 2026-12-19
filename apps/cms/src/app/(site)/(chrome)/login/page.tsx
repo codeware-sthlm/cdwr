@@ -4,14 +4,14 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { payloadRuntime } from '../../../security/payload-runtime';
+import { payloadRuntime } from '../../../../security/payload-runtime';
 import {
   MEMBER_LOGIN_CODE_STEP,
   MEMBER_LOGIN_SUBMIT_PATH,
   type MemberLoginError,
   TOTP_VERIFY_PATH,
   loginPageStep
-} from '../../../utils/member-login';
+} from '../../../../utils/member-login';
 
 import { MemberCodeForm } from './MemberCodeForm.client';
 

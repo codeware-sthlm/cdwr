@@ -1,7 +1,7 @@
 import type { DocsTreeNode } from '@codeware/shared/util/docs/navigation';
 import type { Doc } from '@codeware/shared/util/payload-types';
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   PayloadProvider,
@@ -54,7 +54,42 @@ const tree: Array<DocsTreeNode<DocsNavItem>> = [
   }
 ];
 
-const setup = (value: Doc = doc, locale = 'en') => {
+/** The headings the page observes and the callback to tell the page about them */
+const observed: Array<Element> = [];
+let notify: IntersectionObserverCallback | undefined;
+
+const intersect = (target: Element, isIntersecting: boolean) =>
+  notify?.(
+    [{ target, isIntersecting } as IntersectionObserverEntry],
+    {} as IntersectionObserver
+  );
+
+const isCurrent = (link: HTMLElement) => link.hasAttribute('aria-current');
+
+beforeEach(() => {
+  observed.length = 0;
+  notify = undefined;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        notify = callback;
+      }
+      observe = (element: Element) => observed.push(element);
+      disconnect = vi.fn();
+    }
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const setup = (
+  value: Doc = doc,
+  locale = 'en',
+  docsTree: Array<DocsTreeNode<DocsNavItem>> = tree
+) => {
   // The provider mounts a toaster, which asks the browser about colour scheme
   window.matchMedia = ((query: string) => ({
     matches: false,
@@ -70,7 +105,7 @@ const setup = (value: Doc = doc, locale = 'en') => {
     <PayloadProvider
       value={{ locale, navigate: vi.fn() } as unknown as PayloadValue}
     >
-      <RenderDocsPage doc={value} tree={tree} />
+      <RenderDocsPage doc={value} tree={docsTree} />
     </PayloadProvider>
   );
 };
@@ -84,33 +119,84 @@ describe('RenderDocsPage', () => {
     ).toBeTruthy();
   });
 
-  it('lists the docs in the navigation and marks the current one', () => {
+  it('leaves the navigation and breadcrumbs to the layout', () => {
     setup();
 
-    const nav = screen.getByRole('navigation', { name: 'Navigation' });
-    const current = within(nav).getByRole('link', { name: 'Middle doc' });
-
-    expect(current.getAttribute('href')).toBe('/docs/guide/middle');
-    expect(current.getAttribute('aria-current')).toBe('page');
-    expect(
-      within(nav).getByRole('link', { name: 'Guide' }).getAttribute('href')
-    ).toBe('/docs/guide');
-    expect(
-      within(nav)
-        .getByRole('link', { name: 'Last doc' })
-        .getAttribute('aria-current')
-    ).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Navigation' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(screen.queryByText('In this section')).toBeNull();
   });
 
-  it('shows breadcrumbs with the current doc as the page', () => {
-    setup();
-
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  it('shows cards for the docs under the doc', () => {
+    setup({ ...doc, id: 1, title: 'Guide', path: 'guide' });
 
     expect(
-      within(crumbs).getByRole('link', { name: 'Guide' }).getAttribute('href')
-    ).toBe('/docs/guide');
-    expect(within(crumbs).getByText('Middle doc').tagName).toBe('SPAN');
+      screen.getByRole('heading', { level: 2, name: 'In this section' })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Middle doc' }).getAttribute('href')
+    ).toBe('/docs/guide/middle');
+    expect(
+      screen.getByRole('link', { name: 'Last doc' }).getAttribute('href')
+    ).toBe('/docs/guide/last');
+  });
+
+  it('lists up to three docs under each card', () => {
+    setup({ ...doc, id: 1, title: 'Guide', path: 'guide' }, 'en', [
+      {
+        id: 1,
+        title: 'Guide',
+        path: 'guide',
+        children: [
+          {
+            id: 2,
+            title: 'Middle doc',
+            path: 'guide/middle',
+            children: ['A', 'B', 'C', 'D'].map((title, i) => ({
+              id: 10 + i,
+              title: `Deep ${title}`,
+              path: `guide/middle/${title}`,
+              children: []
+            }))
+          }
+        ]
+      }
+    ]);
+
+    expect(screen.getByText('Deep A')).toBeTruthy();
+    expect(screen.getByText('Deep C')).toBeTruthy();
+    expect(screen.queryByText('Deep D')).toBeNull();
+  });
+
+  it('marks the heading the reader is at in the table of contents', () => {
+    setup();
+    const toc = screen.getByRole('navigation', { name: 'On this page' });
+
+    expect(observed.map((element) => element.id)).toEqual([
+      'setup',
+      'install',
+      'usage'
+    ]);
+    expect(within(toc).queryAllByRole('link').filter(isCurrent)).toHaveLength(
+      0
+    );
+
+    act(() => {
+      intersect(observed[2], true);
+    });
+
+    const current = within(toc).getByRole('link', { name: 'Usage' });
+    expect(current.getAttribute('aria-current')).toBe('location');
+    expect(current.className).toContain('text-core-link');
+    expect(
+      within(toc).getByRole('link', { name: 'Setup' }).className
+    ).toContain('text-muted-foreground');
+  });
+
+  it('lists the headings in a menu below xl', () => {
+    setup();
+
+    expect(screen.getByRole('button', { name: /On this page/ })).toBeTruthy();
   });
 
   it('links to the previous and next doc', () => {

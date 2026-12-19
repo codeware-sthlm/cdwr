@@ -4,9 +4,9 @@ import type { Metadata } from 'next';
 import { draftMode } from 'next/headers';
 import { notFound } from 'next/navigation';
 
-import { payloadRuntime } from '../../../../security/payload-runtime';
-import { documentMetadata } from '../../../../utils/page-metadata';
-import { localeAlternates } from '../../../../utils/site-locale';
+import { payloadRuntime } from '../../../../../security/payload-runtime';
+import { documentMetadata } from '../../../../../utils/page-metadata';
+import { localeAlternates } from '../../../../../utils/site-locale';
 
 import { TourPreview } from './tour-preview.client';
 

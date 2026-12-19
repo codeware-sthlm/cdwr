@@ -1,14 +1,10 @@
 import {
   FALLBACK_THEME,
-  getFooter,
-  getNavigationTree,
   getSignupPolicy,
   getTenantContext,
-  hasMembersContent,
   isShowcase
 } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
-import { isUser } from '@codeware/app-cms/util/misc';
 import {
   THEME_COOKIE,
   customThemeCss,
@@ -16,7 +12,6 @@ import {
   siteFontFaceCss,
   themeLabel
 } from '@codeware/shared/theme';
-import { RenderLayout } from '@codeware/shared/ui/cms-renderer';
 import type { TenantIconConfig } from '@codeware/shared/util/payload-types';
 import {
   DEFAULT_OG_IMAGE_PATH,
@@ -31,14 +26,8 @@ import { permanentRedirect, redirect } from 'next/navigation';
 
 import './site.css';
 import { getAppInfo } from '../../app-info';
-import { DemoBanner } from '../../components/demo-banner';
-import { demoBannerProps } from '../../components/demo-banner-copy';
 import { payloadRuntime } from '../../security/payload-runtime';
 import { NONCE_HEADER } from '../../utils/csp';
-import {
-  MEMBER_LOGIN_PATH,
-  MEMBER_LOGOUT_SUBMIT_PATH
-} from '../../utils/member-login';
 import { localeRedirect } from '../../utils/site-locale';
 
 import { Providers } from './providers';
@@ -85,26 +74,6 @@ export default async function RootLayout({
       redirect(target.to);
     }
   }
-
-  const demo = demoBannerProps(runtime.tenantConfig);
-
-  // Fetch navigation and footer with proper access control and tenant scoping
-  const navigationTree = await getNavigationTree(runtime);
-  const footer = await getFooter(runtime, navigationTree);
-
-  // The sign-in slot appears only on a site that gates something — a signed-in
-  // member always needs it, so they can sign out again
-  const member = isUser(runtime.payload.authenticatedUser)
-    ? runtime.payload.authenticatedUser
-    : null;
-  const session =
-    member || (await hasMembersContent(runtime))
-      ? {
-          name: member?.name ?? null,
-          loginPath: MEMBER_LOGIN_PATH,
-          logoutPath: MEMBER_LOGOUT_SUBMIT_PATH
-        }
-      : undefined;
 
   // What a tour signup form has to disclose; the same for every tour
   const signupPolicy = await getSignupPolicy(runtime);
@@ -193,14 +162,8 @@ export default async function RootLayout({
           theme={theme}
           themes={themeChoices}
         >
-          <RenderLayout
-            banner={demo && <DemoBanner {...demo} />}
-            footer={footer}
-            navigationTree={navigationTree}
-            session={session}
-          >
-            {children}
-          </RenderLayout>
+          {/* The site's chrome is in `(chrome)`, the docs bring their own */}
+          {children}
         </Providers>
       </body>
     </html>
