@@ -1,100 +1,36 @@
-# Running GitHub Actions Locally
+# CI workflows
 
-## Getting Started
+The GitHub Actions workflows that check, deploy and publish this repo, and what starts each one.
 
-### Install `act`
+Every workflow can also be started by hand from the Actions tab (`workflow_dispatch`). To run one on
+your machine, see [Run workflows locally with act](ACT.md).
 
-#### macOS
+## Checks
 
-```sh
-brew install act
-```
+| Workflow                       | Starts on                                                           | What it does                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [CI](ci.yml)                   | pull request, merge queue, push to `main` or a `renovate/**` branch | Format check, then lint, typecheck, test and build of the affected projects. Reads the capability diff on PRs.                     |
+| [CI Extended](ci-extended.yml) | pull request, merge queue, push to `main`                           | E2E and integration tests of the affected projects, and the quick `nx-payload` e2e.                                                |
+| [E2E Matrix](e2e-matrix.yml)   | weekdays at 05:00 UTC, push to `main`, pull request                 | The affected e2e tests on Linux, macOS and Windows with npm, pnpm and yarn. A pull request runs it only with the `full-e2e` label. |
+| [Chromatic](chromatic.yml)     | pull request, push to `main`                                        | Publishes the Storybook of the affected projects to Chromatic.                                                                     |
+| [CDWR Desk](desk.yml)          | pull request or push to `main` that touches `apps/desk`             | Builds the desk app.                                                                                                               |
 
-#### Linux
+## Deploys and images
 
-```sh
-curl https://raw.githubusercontent.com/nektos/act/master/install.sh | sudo bash
-```
+| Workflow                                 | Starts on                                                                    | What it does                                                                                                                                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Fly Deployment](fly-deployment.yml)     | push to `main`, pull request opened, reopened, pushed to, labelled or closed | Deploys the apps with a version bump and a deployment switched on in Infisical: to production from `main`, and to a preview from a PR with the `preview-deploy` label. Closing the PR tears the preview down. |
+| [Desk image](desk-image.yml)             | push to `main` that touches the desk or the libs it reaches                  | Builds the desk as a static site image, served by the NUC.                                                                                                                                                    |
+| [Agent host image](agent-host-image.yml) | push to `main` that touches `apps/agent-host` or `tools/cdwr/agent-queue`    | Builds the agent host image.                                                                                                                                                                                  |
 
-#### Windows (with Chocolatey)
+> [!NOTE]
+> Fly Deployment starts without waiting for CI, and skips Renovate and Nx migration branches.
 
-```powershell
-choco install act-cli
-```
+## Releases and upkeep
 
-> Remove or change `--container-architecture` in `.actrc` file.
-
-### Secrets & Variables
-
-Copy `.secrets.example` to `.secrets`.
-
-Create your own PAT for test and replace the value for `GITHUB_TOKEN`.
-
-- [Classic tokens](https://github.com/settings/tokens)
-- [Fine-grained tokens](https://github.com/settings/tokens?type=beta)
-
-`.vars` contains the variables used by the workflows.
-
-Add more or update values in these files when needed.
-
-## TLDR
-
-```sh
-# Validate `nx-migrate.yml`
-act schedule -n -j nx-migrate
-
-# Run `nx-migrate.yml` with local env file applied
-act schedule --env-file .env.local -j nx-migrate
-```
-
-## Basic Usage
-
-```sh
-# Run all workflows
-act
-
-# Run a specific workflow
-act -W .github/workflows/specific-workflow.yml
-
-# List all available actions
-act -l
-
-# Run a specific event
-act push
-```
-
-## Common Options
-
-```sh
-# Dry run
-act -n
-
-# Enable verbose logging
-act -v
-
-# Use workspace local env file instead of default `.env`
-act --env-file .env.local
-
-# Run workflow with specific inputs
-act workflow_dispatch -i input1=value1 -i input2=value2
-```
-
-## Debugging Tips
-
-### Use `-v` flag for verbose output
-
-```sh
-act -v
-```
-
-### Check container logs
-
-```sh
-docker logs $(docker ps -q --filter ancestor=catthehacker/ubuntu:act-latest)
-```
-
-### Interactive debugging
-
-```sh
-act -i
-```
+| Workflow                                       | Starts on                                               | What it does                                                                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| [Publish package](publish-package.yml)         | a package tag such as `core-2.0.0`, a published release | Stages the tagged package on npm, where it waits for approval. Started by hand without a tag, it stages every pending package. |
+| [Nx migrate](nx-migrate.yml)                   | every day at 06:00 UTC                                  | Runs the [Nx Migrate action](../../packages/nx-migrate-action/README.md) to update Nx.                                         |
+| [Preview database sweep](preview-db-sweep.yml) | Mondays at 04:00 UTC                                    | Drops preview databases that a failed or cancelled teardown left behind.                                                       |
+| [Preview tag sweep](preview-tag-sweep.yml)     | Mondays at 05:00 UTC                                    | Removes preview release tags that a failed or cancelled teardown left behind.                                                  |
