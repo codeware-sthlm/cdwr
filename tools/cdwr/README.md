@@ -799,7 +799,7 @@ cdwr builder rotate-token --env production
 
 ### media generate-images
 
-Danger level: spends money. It is the only command that spends money: Replicate bills it per image. It draws the shots of one set into the gitignored `.showcase-images/` and never uploads them, so you pick the keepers. cdwr-io's gallery examples end up in Chromatic snapshots, and the other sets ship as bundled seed media.
+Danger level: spends money. Replicate bills it per image. It draws the shots of one set into the gitignored `.showcase-images/` and never uploads them, so you pick the keepers. cdwr-io's gallery examples end up in Chromatic snapshots, and the other sets ship as bundled seed media.
 
 ```sh
 cdwr media generate-images --set cdwr-io --shots <shot> --model black-forest-labs/flux-schnell
@@ -920,7 +920,7 @@ The stage ids are in the workflow's run summary. Approving is also a button on n
 
 ### doctor
 
-Tells you what every command relies on and what is missing, so a run never fails halfway: binaries, credentials, the PATH and completion setup.
+Checks the common binaries, the Infisical setup, the PATH and completion, and says what is missing. It doesn't check every command's own credentials, such as the devlog's.
 
 ```sh
 pnpm cdwr doctor
@@ -1044,11 +1044,13 @@ Without a terminal (CI, an agent) nothing is asked, and a missing input is a usa
 
 ### Confirmation
 
-Confirmation follows the command's danger level:
+Confirmation follows the command's danger level by default:
 
 - Read-only commands never ask.
 - Everything else asks wherever it runs.
 - Destructive commands also make you type the target's name on production.
+
+A command can override the default: `setup` and `db test-migration` never ask, and `tenant secrets-sync` asks only on production. The command's own section says when it differs.
 
 A command prints its plan before asking, so the question is about what you have just read.
 
