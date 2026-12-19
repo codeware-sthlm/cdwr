@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   countOutcomes,
+  fileDatesFrom,
   manifestFiles,
   nothingSummary,
   nothingToApply,
   parseDocsReport,
+  parseFileDate,
   planNotes,
   planStepDetails,
   planSteps,
@@ -51,6 +53,37 @@ describe('parseDocsReport', () => {
 
   it('throws on something unreadable', () => {
     expect(() => parseDocsReport('DOCS_REPORT={"a":1}')).toThrow('unreadable');
+  });
+});
+
+describe('parseFileDate', () => {
+  it.each([
+    ['2026-12-01T10:00:00+01:00\n', '2026-12-01T10:00:00+01:00'],
+    ['  2026-12-01T10:00:00+01:00  ', '2026-12-01T10:00:00+01:00'],
+    ['', null],
+    ['\n', null]
+  ])('reads %j as %j', (stdout, expected) => {
+    expect(parseFileDate(stdout)).toBe(expected);
+  });
+});
+
+describe('fileDatesFrom', () => {
+  it('keeps the files that have a date', () => {
+    expect(
+      fileDatesFrom([
+        ['a.md', '2026-12-01T10:00:00+01:00\n'],
+        ['b.md', ''],
+        ['c.md', '2026-11-30T08:00:00Z\n']
+      ])
+    ).toEqual({
+      'a.md': '2026-12-01T10:00:00+01:00',
+      'c.md': '2026-11-30T08:00:00Z'
+    });
+  });
+
+  it('is empty when nothing is committed', () => {
+    expect(fileDatesFrom([['a.md', '']])).toEqual({});
+    expect(fileDatesFrom([])).toEqual({});
   });
 });
 

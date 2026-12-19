@@ -17,6 +17,7 @@ import type { Environment } from '../../services/infisical';
 import { run } from '../../services/shell';
 
 import {
+  fileDatesFrom,
   manifestFiles,
   nothingSummary,
   nothingToApply,
@@ -41,6 +42,7 @@ async function importInPayload(
   tenantSlug: string,
   manifest: string,
   commit: string,
+  fileDates: Record<string, string>,
   dryRun: boolean
 ): Promise<DocsSyncReport> {
   const { stdout } = await runCmsScript(
@@ -53,6 +55,7 @@ async function importInPayload(
       DOCS_ROOT: root,
       DOCS_MANIFEST: manifest,
       DOCS_COMMIT: commit,
+      DOCS_FILE_DATES: JSON.stringify(fileDates),
       DOCS_DRY_RUN: String(dryRun)
     },
     { reports: 'DOCS_REPORT' }
@@ -67,6 +70,7 @@ interface PlanData {
   tenant: string;
   manifest: string;
   commit: string;
+  fileDates: Record<string, string>;
   report: DocsSyncReport;
 }
 
@@ -116,10 +120,8 @@ export default defineCommand<
     const commit = stdout.trim();
 
     // source.commit must describe the text that is imported
-    const files = [
-      manifest,
-      ...manifestFiles(await readManifest(ctx.root, manifest))
-    ];
+    const docFiles = manifestFiles(await readManifest(ctx.root, manifest));
+    const files = [manifest, ...docFiles];
     const status = await run('git', ['status', '--porcelain', '--', ...files], {
       cwd: ctx.root
     });
@@ -137,6 +139,33 @@ export default defineCommand<
       );
     }
 
+    // A shallow clone would date every file by the shallow boundary
+    const shallow = await run('git', ['rev-parse', '--is-shallow-repository'], {
+      cwd: ctx.root
+    });
+    if (shallow.stdout.trim() === 'true') {
+      throw new CliError(
+        [
+          'The checkout is shallow, so every file would be dated by the shallow boundary.',
+          'Run `git fetch --unshallow` first.'
+        ].join('\n')
+      );
+    }
+
+    // The date each doc was last committed, for its published date
+    const fileDates = fileDatesFrom(
+      await Promise.all(
+        docFiles.map(async (file): Promise<[string, string]> => {
+          const { stdout } = await run(
+            'git',
+            ['log', '-1', '--format=%cI', '--', file],
+            { cwd: ctx.root }
+          );
+          return [file, stdout];
+        })
+      )
+    );
+
     const report = await ctx.ui.task(
       `Importing into '${tenant}' and rolling back, to see what it does`,
       () =>
@@ -148,6 +177,7 @@ export default defineCommand<
             tenant,
             manifest,
             commit,
+            fileDates,
             true
           )
         ),
@@ -186,12 +216,21 @@ export default defineCommand<
       nothing: nothingToApply(report)
         ? nothingSummary(tenant, report)
         : undefined,
-      data: { environment, databaseUrl, tenant, manifest, commit, report }
+      data: {
+        environment,
+        databaseUrl,
+        tenant,
+        manifest,
+        commit,
+        fileDates,
+        report
+      }
     };
   },
 
   async apply(ctx, data) {
-    const { environment, databaseUrl, tenant, manifest, commit } = data;
+    const { environment, databaseUrl, tenant, manifest, commit, fileDates } =
+      data;
 
     const report = await ctx.ui.task(
       `Importing into '${tenant}'`,
@@ -204,6 +243,7 @@ export default defineCommand<
             tenant,
             manifest,
             commit,
+            fileDates,
             false
           )
         ),
