@@ -36,6 +36,7 @@
   --destructive-foreground: oklch(1 0 0);
   /* text on tinted destructive surfaces (badge/button/alert soft variants) */
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   /* text on tinted success surfaces (badge/alert soft variants) */
   --success-subtle: var(--color-green-700);
   /* text on tinted warning surfaces (badge/alert soft variants) */
@@ -138,6 +139,7 @@
   --destructive-foreground: oklch(1 0 0);
   /* text on tinted destructive surfaces (badge/button/alert soft variants) */
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   /* text on tinted success surfaces (badge/alert soft variants) */
   --success-subtle: var(--color-green-400);
   /* text on tinted warning surfaces (badge/alert soft variants) */
@@ -203,6 +205,7 @@
   --destructive-foreground: oklch(1 0 0);
   /* text on tinted destructive surfaces (badge/button/alert soft variants) */
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   /* text on tinted success surfaces (badge/alert soft variants) */
   --success-subtle: var(--color-green-700);
   /* text on tinted warning surfaces (badge/alert soft variants) */
@@ -308,6 +311,7 @@
   --destructive-foreground: oklch(1 0 0);
   /* text on tinted destructive surfaces (badge/button/alert soft variants) */
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   /* text on tinted success surfaces (badge/alert soft variants) */
   --success-subtle: var(--color-green-400);
   /* text on tinted warning surfaces (badge/alert soft variants) */
@@ -389,6 +393,7 @@
   --chart-4: var(--color-amber-400);
   --chart-5: var(--color-amber-500);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -481,6 +486,7 @@
   --chart-4: var(--color-purple-500);
   --chart-5: var(--color-rose-500);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--color-black);
@@ -585,6 +591,7 @@
   --chart-4: var(--color-lime-600);
   --chart-5: var(--color-teal-600);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -677,6 +684,7 @@
   --chart-4: var(--color-lime-400);
   --chart-5: var(--color-teal-400);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--background);
@@ -737,6 +745,7 @@
   --chart-4: var(--color-yellow-600);
   --chart-5: var(--color-green-600);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -829,6 +838,7 @@
   --chart-4: var(--color-yellow-400);
   --chart-5: var(--color-green-400);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--background);
@@ -888,6 +898,7 @@
   --chart-4: var(--color-indigo-600);
   --chart-5: var(--color-pink-600);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -980,6 +991,7 @@
   --chart-4: var(--color-indigo-400);
   --chart-5: var(--color-pink-400);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--background);
@@ -1039,6 +1051,7 @@
   --chart-4: var(--color-sky-600);
   --chart-5: var(--color-purple-600);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -1131,6 +1144,7 @@
   --chart-4: var(--color-sky-400);
   --chart-5: var(--color-purple-400);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--background);
@@ -1190,6 +1204,7 @@
   --chart-4: var(--color-zinc-700);
   --chart-5: var(--color-zinc-800);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -1284,6 +1299,7 @@
   --chart-4: var(--color-zinc-700);
   --chart-5: var(--color-zinc-800);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--background);
@@ -1343,6 +1359,7 @@
   --chart-4: var(--color-rose-600);
   --chart-5: var(--color-yellow-600);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -1435,6 +1452,7 @@
   --chart-4: var(--color-rose-400);
   --chart-5: var(--color-yellow-400);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--background);
@@ -1494,6 +1512,7 @@
   --chart-4: var(--color-orange-500);
   --chart-5: var(--color-taupe-500);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
@@ -1587,6 +1606,7 @@
   --chart-4: var(--color-orange-400);
   --chart-5: var(--color-taupe-400);
   --destructive-subtle: var(--color-red-400);
+  --important-subtle: var(--color-violet-400);
   --success-subtle: var(--color-green-400);
   --warning-subtle: var(--color-amber-400);
   --core-background-body: var(--background);

@@ -45,6 +45,7 @@
   --chart-4: var(--color-zinc-700);
   --chart-5: var(--color-zinc-800);
   --destructive-subtle: var(--color-red-700);
+  --important-subtle: var(--color-violet-700);
   --success-subtle: var(--color-green-700);
   --warning-subtle: var(--color-amber-700);
   --core-font-mono:
