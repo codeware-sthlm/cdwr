@@ -352,9 +352,10 @@ describe('previewsUnread', () => {
     expect(
       previewsUnread(
         view(
-          tenant('a', { errors: { fly: 'fly down' } }),
-          tenant('b', { errors: { fly: 'fly down' } }),
+          tenant('a', { apps: [], errors: { fly: 'fly down' } }),
+          tenant('b', { apps: [], errors: { fly: 'fly down' } }),
           shared({
+            apps: [],
             errors: {
               previews: 'cdwr-cms-pr-1: out of time',
               tenants: 'psql failed',
@@ -366,6 +367,17 @@ describe('previewsUnread', () => {
     ).toBe(
       'fly: fly down; previews: cdwr-cms-pr-1: out of time; tenants: psql failed'
     );
+  });
+
+  it("does not count a production app's own failed read as unread previews", () => {
+    expect(
+      previewsUnread(
+        view(
+          tenant('a', { errors: { fly: 'cdwr-cms-a: not found' } }),
+          shared({ errors: { fly: 'cdwr-cms: no answer' } })
+        )
+      )
+    ).toBeNull();
   });
 
   it('says nothing before the rows arrive', () => {

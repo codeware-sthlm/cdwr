@@ -562,7 +562,11 @@ export const previewsUnread = (view: TenantsView): string | null => {
   const reasons = entriesOf(v).flatMap(({ row }) =>
     (['previews', 'fly', 'tenants'] as const).flatMap((source) => {
       const reason = row.errors[source];
-      return reason ? [`${source}: ${reason}`] : [];
+      // A `fly` note on a row with apps is one production app's read; only a row left with none lost the whole read
+      const wholeRead = row.apps.length === 0 && row.previews.length === 0;
+      return reason && (source !== 'fly' || wholeRead)
+        ? [`${source}: ${reason}`]
+        : [];
     })
   );
   return reasons.length ? [...new Set(reasons)].join('; ') : null;
