@@ -1,0 +1,12 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "strict": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "outDir": "../../../../dist/out-tsc",
+    "types": ["node", "vite/client"]
+  },
+  "include": ["shots.vite.mts", "main.tsx"]
+}
