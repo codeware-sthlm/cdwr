@@ -199,7 +199,7 @@ export const IMPLEMENT_CAP_USD = 40;
 /** Per-run budget for an implementing session, in USD; implement.sh has the same default */
 export const IMPLEMENT_BUDGET_USD = 15;
 /** Daily suggest session: budget in USD, the local hour it may start after, days between runs */
-export const SUGGEST_BUDGET_USD = 5;
+export const SUGGEST_BUDGET_USD = 10;
 export const SUGGEST_HOUR = 6;
 export const SUGGEST_DAYS = 1;
 
@@ -1196,8 +1196,6 @@ export const parseLinear = (line: string): LinearCheck => {
 
 export interface SuggestCheck {
   kind: 'due' | 'done' | 'early' | 'skipped' | 'off' | 'unknown';
-  focus?: string;
-  ticket?: string;
   text: string;
 }
 
@@ -1207,10 +1205,8 @@ export const parseSuggest = (line: string): SuggestCheck => {
   if (text === 'off') return { kind: 'off', text };
   if (text === 'done today') return { kind: 'done', text };
   if (text.startsWith('not before ')) return { kind: 'early', text };
-  const due = /^due \(focus (\S+)\)$/.exec(text);
-  if (due) return { kind: 'due', focus: due[1], text };
-  const skipped = /^skipped, ([A-Z][A-Z0-9]*-\d+) is open$/.exec(text);
-  if (skipped) return { kind: 'skipped', ticket: skipped[1], text };
+  if (/^due \(open \d+\)$/.test(text)) return { kind: 'due', text };
+  if (/^skipped, \d+ ideas open$/.test(text)) return { kind: 'skipped', text };
   return { kind: 'unknown', text };
 };
 

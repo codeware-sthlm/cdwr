@@ -20,7 +20,7 @@ REPO="${AGENT_QUEUE_REPO:?set by cdwr agent install}"
 # API-equivalent cost cap per run; on Max it guards the usage allowance, nothing is billed.
 BUDGET_USD="${AGENT_QUEUE_BUDGET_USD:-5}"
 # Budget for the daily suggest session, same reading as above.
-SUGGEST_BUDGET_USD="${AGENT_QUEUE_SUGGEST_BUDGET_USD:-5}"
+SUGGEST_BUDGET_USD="${AGENT_QUEUE_SUGGEST_BUDGET_USD:-10}"
 # Local hour after which the suggest session may run.
 SUGGEST_HOUR="${AGENT_QUEUE_SUGGEST_HOUR:-6}"
 # Days between suggest sessions; 0 switches the feature off.
@@ -3156,7 +3156,7 @@ ready="$(watch -r --argjson other "$OTHER_REPOS" 'include "watch"; include "guar
   { why="$(watch_err)"; note "warn: watch: watch.jq failed on the ready selection$why"; record warn "" "watch: watch.jq failed on the ready selection$why"; exit 0; }
 
 # The daily suggestion: team COD tickets labelled agent-idea still open, minus those the queue
-# has already taken up (any Agent-group label); one left means no new suggestion.
+# has already taken up (any Agent-group label); five left means no new reel.
 read -r -d '' IDEAS <<'GQL' || true
 query {
   issues(first: 50, filter: {
@@ -3170,12 +3170,11 @@ query {
 }
 GQL
 
-# suggest_gate: prints due (focus <dx|maintenance|looks>), done today, not before HH:00,
-# skipped, COD-n is open, unavailable (Linear did not answer, so nothing runs), or off.
+# suggest_gate: prints due (open <n>), done today, not before HH:00, skipped, <n> ideas open
+# (five or more undecided), unavailable (Linear did not answer, so nothing runs), or off.
 suggest_gate() {
   setopt local_options no_err_exit
   local age open hour ideas
-  local -a focuses=(dx maintenance looks)
   if [[ "$SUGGEST_DAYS" != <-> || "$SUGGEST_DAYS" == 0 ]]; then print off; return 0; fi
   age="$(stamp_age "$HOME_DIR/suggest-ran-on")"
   if [[ -n "$age" ]] && (( age < SUGGEST_DAYS )); then print "done today"; return 0; fi
@@ -3188,9 +3187,10 @@ suggest_gate() {
   open="$(jq -r '
     [.data.issues.nodes[]
      | select([.labels.nodes[].name | IN("agent:ready","agent:planned","agent:working","agent:needs-input","agent:review")] | any | not)
-     | .identifier] | first // empty' <<<"$ideas" 2>/dev/null)"
-  if [[ -n "$open" ]]; then print "skipped, $open is open"; return 0; fi
-  print "due (focus ${focuses[$(( 10#$(date +%j) % 3 + 1 ))]})"
+     | .identifier] | length' <<<"$ideas" 2>/dev/null)"
+  open="${open:-0}"
+  if (( open >= 5 )); then print "skipped, $open ideas open"; return 0; fi
+  print "due (open $open)"
 }
 
 # review_gate: prints requested (a desk click, which beats the schedule and the hour), due, ran today,
@@ -3254,10 +3254,13 @@ run_outcome() {
   fi
 }
 
-# The once-a-day suggest session: read-only like the planning run, plus a taste file in memory.
-# It ends with `SUGGESTED COD-n <title>` or `nothing today`.
+# The once-a-day suggest session, a reel of up to five ideas: read-only like the planning run, plus a
+# taste file in memory and the reel directory. It ends with `SUGGESTED COD-n <title>`, one per idea,
+# or `nothing today`; the reel is rendered and stored here, after the session.
 suggest_run() {
-  local focus="$1" log result rc=0 spent="" outcome verdict id title line
+  local open="$1" log result rc=0 spent="" outcome verdict id title line reel noun count=0 i cpid watchdog shots_rc=0
+  local -a lines block
+  local -A seen
   local S=mcp__claude_ai_Sentry
   run_kind=suggest
   linear_ok || { suggested_line "no Linear tools"; return 0; }
@@ -3265,7 +3268,9 @@ suggest_run() {
   to_main suggesting
   log="$LOGS/$(date +%F_%H%M)-suggest.log"
   result="${log%.log}.json"
-  note "suggest: focus $focus → $log"
+  reel="${log%-suggest.log}-reel"
+  mkdir -p "$reel"
+  note "suggest: $open ideas open → $log"
   # Stamped as soon as it starts, so a crash can't run it twice in a day
   date +%F > "$HOME_DIR/suggest-ran-on"
 
@@ -3273,7 +3278,7 @@ suggest_run() {
   # The memory rules start with `//`: one leading slash is project-relative, two anchor at the root.
   # In a subshell: the App token is minted fresh for this run and reaches only this claude
   ( gh_identity_or_note
-  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/suggest-improvement focus=$focus memory=${MEMORY_DIR:-none} runs=$RUNS" \
+  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/suggest-improvement open=$open reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS" \
     --model opus "${LINEAR_MCP_ARGS[@]}" \
     --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
     --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs "Bash(*force-push.sh*)" \
@@ -3284,28 +3289,72 @@ suggest_run() {
       "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__save_issue \
       "$S"__find_organizations "$S"__find_projects "$S"__search_issues "$S"__get_sentry_resource \
       "Bash(git log --since=30.days --name-only --format=)" "Bash(git log --since=30.days --grep=fix --name-only --format=)" "Bash(gh pr list *)" "Bash(gh pr view *)" "Bash(tools/cdwr/agent-queue/gh-review.sh threads *)" "Bash(node tools/cdwr/bin/cdwr.mjs agent usage*)" \
-      ${MEMORY_DIR:+"Write(/$MEMORY_DIR/feedback_suggestion_taste.md)"} ${MEMORY_DIR:+"Edit(/$MEMORY_DIR/feedback_suggestion_taste.md)"}
+      ${MEMORY_DIR:+"Write(/$MEMORY_DIR/feedback_suggestion_taste.md)"} ${MEMORY_DIR:+"Edit(/$MEMORY_DIR/feedback_suggestion_taste.md)"} \
+      "Write(/$reel/**)" "Edit(/$reel/**)"
   ) > "$result" 2> "$log" || rc=$?
 
   run_outcome "a suggest run" suggest "$SUGGEST_BUDGET_USD" "$log" "$result" "$rc"
   case "$outcome" in
     # Never ran: the day's stamp goes back, so it runs after the reset
-    limited) rm -f "$HOME_DIR/suggest-ran-on"; suggested_line "session limit, runs after the reset"; return 0 ;;
-    cap) suggested_line "stopped at the budget"; return 0 ;;
-    failed) suggested_line "failed"; return 0 ;;
+    limited) rm -f "$HOME_DIR/suggest-ran-on"; rmdir "$reel" 2>/dev/null; suggested_line "session limit, runs after the reset"; return 0 ;;
   esac
 
-  # The last line that is a verdict, so a code fence or blank lines around it do not matter
-  line="$(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' |
-    grep -E '^(SUGGESTED .+|nothing today)$' | tail -n 1 || true)"
-  if [[ "$line" == "SUGGESTED "* ]]; then
-    verdict="${line#SUGGESTED }"
+  # Only the trailing block of verdict lines counts: blank lines and code fences inside or after it
+  # are skipped, any other text ends it, so a summary above it is never read. A capped or failed
+  # exit may still have written tickets: their lines are recorded before it is reported
+  lines=("${(@f)$(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')}")
+  for (( i = ${#lines[@]}; i >= 1; i-- )); do
+    line="${lines[i]}"
+    [[ -z "$line" || "$line" == '```'* ]] && continue
+    [[ "$line" == "SUGGESTED "?* || "$line" == "nothing today" ]] || break
+    block=("$line" "${block[@]}")
+  done
+  line="${block[-1]:-}"
+  for verdict in "${block[@]}"; do
+    [[ "$verdict" == "SUGGESTED "* ]] || continue
+    verdict="${verdict#SUGGESTED }"
     id="${verdict%% *}"; title="${verdict#* }"
     [[ "$title" == "$verdict" ]] && title=""
+    # The skill's `COD-1234 <the ticket title>` template is no idea, and a ticket counts once
+    [[ "$id" == COD-<-> && "$title" != '<the ticket title>' && -z "${seen[$id]:-}" ]] || continue
+    seen[$id]=1
     note "suggested: $id $title"
-    record suggested "$id" "$title$spent"
-    notice action suggest "Agent idea: $id $title. Accept with agent:ready, or cancel with one word."
-    suggested_line "$id $title"
+    # The cost goes on the first row only, so it is counted once
+    if (( count == 0 )); then record suggested "$id" "$title$spent"; else record suggested "$id" "$title"; fi
+    (( ++count ))
+  done
+  if (( count > 0 )); then
+    # The tickets stand whether or not the reel renders
+    if [[ -e "$reel/reel.json" ]]; then
+      # A hung render must not hold the tick: killed after 15 minutes, which counts as a failed step
+      rm -f "$HOME_DIR/suggest-shots-timeout"
+      ( cd "$REPO" && AGENT_SUPABASE_URL="${AGENT_SUPABASE_URL:-}" AGENT_SUPABASE_SERVICE_KEY="${AGENT_SUPABASE_SERVICE_KEY:-}" node tools/cdwr/bin/cdwr.mjs agent shots --reel "$reel" --yes --json ) >> "$log" 2>&1 </dev/null &
+      cpid=$!
+      ( sleep 900; : > "$HOME_DIR/suggest-shots-timeout"; pkill -TERM -P $cpid 2>/dev/null; kill -TERM $cpid 2>/dev/null ) >/dev/null 2>&1 &
+      watchdog=$!
+      wait $cpid || shots_rc=$?
+      kill $watchdog 2>/dev/null
+      [[ -e "$HOME_DIR/suggest-shots-timeout" ]] && shots_rc=1
+      rm -f "$HOME_DIR/suggest-shots-timeout"
+      (( shots_rc == 0 )) || {
+        note "warn: suggest: shots failed (see $log)"
+        record warn "" "suggest: shots failed, see $log"
+      }
+    else
+      note "warn: suggest: no reel.json (see $log)"
+      record warn "" "suggest: no reel.json, see $log"
+    fi
+    noun=ideas; (( count == 1 )) && noun=idea
+    notice action suggest "Agent reel: $count $noun. Accept with agent:ready, or cancel with one word."
+    case "$outcome" in
+      failed) suggested_line "$count $noun, then claude failed" ;;
+      cap) suggested_line "$count $noun, then stopped at the budget" ;;
+      *) suggested_line "$count $noun" ;;
+    esac
+  elif [[ "$outcome" == failed ]]; then
+    suggested_line "failed"
+  elif [[ "$outcome" == cap ]]; then
+    suggested_line "stopped at the budget"
   elif [[ "$line" == "nothing today" ]]; then
     note "suggest: nothing today"
     record nothing "" "suggest: nothing today$spent"
@@ -3315,6 +3364,9 @@ suggest_run() {
     record warn "" "suggest: no verdict, see $log"
     suggested_line "no verdict"
   fi
+  # An idea-less run leaves its reel directory empty; rmdir keeps one that holds files
+  rmdir "$reel" 2>/dev/null
+  return 0
 }
 
 # The once-a-week devlog session: reads the merged pull requests and drafts at most two posts in the cms.
@@ -3618,10 +3670,10 @@ if [[ -z "$ready" ]]; then
   if [[ "$triage" == due* ]]; then triage_run "${triage#due }"; exit 0; fi
   [[ "$triage" == unavailable* ]] && note "triage: $triage"
   case "$gate" in
-    due*) suggest_run "${${gate#*focus }%)}" ;;
+    due*) suggest_run "${${gate#*open }%)}" ;;
     skipped*)
       date +%F > "$HOME_DIR/suggest-ran-on"
-      record skip "" "suggest: ${${gate#skipped, }%% *} still open"
+      record skip "" "suggest: ${gate#skipped, }"
       suggested_line "${gate#skipped, }" ;;
     unavailable*) note "suggest: $gate" ;;
     # The review takes an idle tick the suggestion leaves, the weekly devlog one the review leaves:
