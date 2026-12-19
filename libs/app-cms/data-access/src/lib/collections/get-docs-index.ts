@@ -6,7 +6,12 @@ import type { PayloadRuntime } from '../payload-runtime.types';
 
 import { docsReadQuery } from './docs-read-query';
 
-/** What the docs navigation reads of each doc */
+/**
+ * What the docs navigation reads of each doc.
+ *
+ * `updatedAt` is when the content last changed: the last commit of the file
+ * for an imported doc, otherwise the doc's own update time.
+ */
 export type DocsIndexEntry = Pick<
   Doc,
   'id' | 'title' | 'path' | 'order' | 'visibility' | 'updatedAt'
@@ -48,6 +53,7 @@ export async function getDocsIndex(
       parent: true,
       order: true,
       visibility: true,
+      source: { committedAt: true },
       updatedAt: true
     },
     overrideAccess,
@@ -56,14 +62,14 @@ export async function getDocsIndex(
   });
 
   return (result?.docs ?? []).map(
-    ({ id, title, path, parent, order, visibility, updatedAt }) => ({
+    ({ id, title, path, parent, order, visibility, source, updatedAt }) => ({
       id,
       title,
       path,
       parent: typeof parent === 'object' ? (parent?.id ?? null) : parent,
       order,
       visibility,
-      updatedAt
+      updatedAt: source?.committedAt ?? updatedAt
     })
   );
 }
