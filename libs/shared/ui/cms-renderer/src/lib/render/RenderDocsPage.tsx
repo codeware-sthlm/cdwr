@@ -215,7 +215,10 @@ export function RenderDocsPage({ doc, tree }: RenderDocsPageProps) {
             <p className="mt-12 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border/40 pt-6 text-sm text-muted-foreground">
               <span>
                 {t(locale, 'docs.lastUpdated', {
-                  date: formatPostDate(doc.updatedAt, locale)
+                  date: formatPostDate(
+                    doc.source?.committedAt ?? doc.updatedAt,
+                    locale
+                  )
                 })}
               </span>
               <a

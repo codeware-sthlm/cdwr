@@ -240,6 +240,15 @@ describe('RenderDocsPage', () => {
     expect(screen.getByText('Last updated November 22, 2026')).toBeTruthy();
   });
 
+  it('dates the source line by the file commit when known', () => {
+    setup({
+      ...doc,
+      source: { ...doc.source, committedAt: '2026-10-05T08:00:00.000Z' }
+    });
+
+    expect(screen.getByText('Last updated October 5, 2026')).toBeTruthy();
+  });
+
   it('labels the source line in Swedish', () => {
     setup(doc, 'sv');
 
