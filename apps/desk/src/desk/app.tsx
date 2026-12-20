@@ -25,6 +25,7 @@ import {
   reviewNow,
   selectActivityTicket,
   selectAgentItem,
+  selectCinemaCard,
   selectGuardArea,
   selectSentryTicket,
   selectSite,
@@ -43,6 +44,7 @@ import {
   showActivity,
   showActivityFor,
   showAgent,
+  showCinema,
   showPage,
   showQueue,
   showSites,
@@ -51,6 +53,7 @@ import {
 import { ActivityPage } from './components/activity-page';
 import { AgentPage } from './components/agent-page';
 import { HostPane, RunPane } from './components/agent-panes';
+import { CinemaPage } from './components/cinema-page';
 import { DatabasePage } from './components/database-page';
 import { PANE_FILL, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
@@ -150,6 +153,7 @@ const shell: ShellActions = {
   onRefresh: refresh,
   onPause: pauseQueue,
   onTicket: (id) => openTicket(id),
+  onIdea: (id) => showCinema(id),
   onQueue: (tab) => showQueue(tab, null, 'keep'),
   onSites: (tab) => showSites(tab, null, 'keep'),
   onAgent: (tab) => showAgent(tab, null, 'keep')
@@ -469,6 +473,23 @@ export const App = () => {
                     />
                   )
                 }
+              />
+            </main>
+          ) : surface === 'cinema' ? (
+            <main
+              id="cinema"
+              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
+              aria-labelledby="cinema-title"
+            >
+              <h1 id="cinema-title" tabIndex={-1} className="sr-only">
+                Cinema
+              </h1>
+              <CinemaPage
+                m={m}
+                state={state}
+                now={now}
+                onSelect={selectCinemaCard}
+                onPress={press}
               />
             </main>
           ) : surface === 'queue' ? (

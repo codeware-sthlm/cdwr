@@ -40,11 +40,10 @@ export type WaitRow = {
     | 'question'
     | 'plan'
     | 'ready to label'
-    | 'idea'
     | 'approved'
     | 'gap'
     | 'cleanup';
-  /** The ticket's pull request; null without one, and always for an idea */
+  /** The ticket's pull request; null without one */
   pr: PrRef | null;
   /** Minutes waited; null without activity to tell */
   age: number | null;
@@ -301,7 +300,7 @@ export const reviewPathsText = (paths: readonly string[] | null): string =>
 
 /**
  * What waits on you, furthest along first: gaps that stop work, PRs to review, hand-offs,
- * requests, questions, plans, tickets to label, ideas, then the closed tickets to clean up as one row;
+ * requests, questions, plans, tickets to label, then the closed tickets to clean up as one row;
  * approved plans held by a blocker come last. Candidate gaps are hints for the review, not rows
  */
 export const waitRows = (
@@ -434,31 +433,6 @@ export const waitRows = (
     ...before('question'),
     ...before('plan'),
     ...m.toLabel.map((x) => row(x.ticket, 'ready to label')),
-    ...m.ideasPending.map((i): WaitRow => {
-      const gateAt = m.gateAt.get(i.id) ?? null;
-      return {
-        id: i.id,
-        title: i.title,
-        url: i.url,
-        kind: 'idea',
-        pr: null,
-        age: i.createdAt
-          ? (now.getTime() - Date.parse(i.createdAt)) / 6e4
-          : null,
-        count: null,
-        blockers: '',
-        wait: '',
-        held: null,
-        approved: false,
-        reviewRequired: false,
-        reviewPaths: null,
-        before: [],
-        gateAt,
-        snoozed: isSnoozed({ id: i.id, kind: 'idea' }, gateAt, m.snoozes),
-        gap: null,
-        request: null
-      };
-    }),
     ...cleanup,
     ...m.heldApprovals.map((h) =>
       row(h.ticket, 'approved', { blockers: h.blockers })

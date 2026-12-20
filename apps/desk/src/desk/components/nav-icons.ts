@@ -1,5 +1,6 @@
 import {
   Activity,
+  Clapperboard,
   Cpu,
   Database,
   Globe,
@@ -18,6 +19,7 @@ export const PAGE_ICON: Record<Page, LucideIcon> = {
   overview: House,
   needs: Inbox,
   queue: ListTodo,
+  cinema: Clapperboard,
   sites: Globe,
   agent: Cpu,
   database: Database,

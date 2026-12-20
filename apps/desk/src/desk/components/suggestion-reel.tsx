@@ -2,24 +2,47 @@ import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@codeware/shared/ui/shadcn/components/collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@codeware/shared/ui/shadcn/components/dropdown-menu';
+import { Separator } from '@codeware/shared/ui/shadcn/components/separator';
+import {
   ToggleGroup,
   ToggleGroupItem
 } from '@codeware/shared/ui/shadcn/components/toggle-group';
 import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
-import { ImageOff, Lightbulb } from 'lucide-react';
+import {
+  ChevronDown,
+  ImageOff,
+  Lightbulb,
+  PanelRight,
+  PanelRightClose
+} from 'lucide-react';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
+import { localDay } from '../../supabase';
 import type { Press } from '../view/needs-buttons';
 import {
   DISCARD_WORDS,
   type Reel,
   type ReelCard,
   type ReelState,
+  SCREENING_FILTERS,
+  type ScreeningFilter,
+  filmstrip,
   reelBusy,
   reelOrder,
   reelPresses,
   reelStep,
+  screenings,
   stageCard
 } from '../view/reel';
 
@@ -33,6 +56,8 @@ type Props = {
   reel: Reel | null;
   /** The card the hash names; null for the first to decide */
   ticket: string | null;
+  /** The time the reel was built at, which decides what today is */
+  now: Date;
   /** Whether the desk can send commands: Yes and No then decide the card itself, else they open the ticket in Linear */
   canCommand: boolean;
   /** Puts a card on the stage, and its id in the hash */
@@ -43,15 +68,40 @@ type Props = {
 /** How far a swipe goes before it counts, in px */
 const SWIPE_PX = 60;
 
+/** Where the open overview is kept, per viewer */
+const OVERVIEW_KEY = 'aq-cinema-overview';
+
+/** Whether the overview is open: by default, and when storage cannot be read */
+const readOverview = (): boolean => {
+  try {
+    return localStorage.getItem(OVERVIEW_KEY) !== 'closed';
+  } catch {
+    return true;
+  }
+};
+
+const writeOverview = (open: boolean): void => {
+  try {
+    localStorage.setItem(OVERVIEW_KEY, open ? 'open' : 'closed');
+  } catch {
+    // Kept for this visit only
+  }
+};
+
+/** An open card on the stage gets `stage`, the rest their state's tone */
 const dot = cva('inline-block size-2 flex-none rounded-full', {
   variants: {
     state: {
-      deciding: 'bg-warn',
+      stage: 'bg-warn',
+      deciding: 'bg-muted-foreground/40',
       yes: 'bg-ok',
       no: 'bg-muted-foreground'
-    } satisfies Record<ReelState['kind'], string>
+    } satisfies Record<ReelState['kind'] | 'stage', string>
   }
 });
+
+const dotState = (state: ReelState['kind'], onStage: boolean) =>
+  state === 'deciding' && onStage ? 'stage' : state;
 
 const stateText = (s: ReelState): string =>
   s.kind === 'deciding'
@@ -68,57 +118,216 @@ const STATE_TONE = {
   no: 'muted'
 } as const satisfies Record<ReelState['kind'], string>;
 
-/** A card's area, kind and wild markers */
-const Markers = ({ card }: { card: ReelCard }) => (
-  <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-    {card.area ? <span>{card.area}</span> : null}
-    <span>{card.kind}</span>
-    {card.wild ? <span className="text-review-text">wild</span> : null}
-  </span>
-);
-
-const ReelList = ({
-  title,
+/** One day's cards as a row of frames, and while the overview is shut a menu of the earlier days' */
+const Filmstrip = ({
+  label,
+  isToday,
   cards,
+  earlier,
   current,
   onSelect
 }: {
-  title: string;
+  /** The strip's day, `Today · Dec 20` */
+  label: string;
+  /** Whether the strip shows today; else the newest day that has cards */
+  isToday: boolean;
   cards: readonly ReelCard[];
-  current: string | null;
+  /** The other earlier days' cards, for the menu; none when the overview shows them */
+  earlier: readonly ReelCard[];
+  current: string;
   onSelect: (ticket: string) => void;
-}) =>
-  cards.length ? (
-    <section className="flex flex-col gap-1" aria-label={title}>
-      <h3 className="px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        {title}
-      </h3>
-      {cards.map((c) => (
-        <button
-          key={c.ticket}
-          type="button"
-          data-ticket={c.ticket}
-          aria-current={c.ticket === current ? 'true' : undefined}
-          className={cn(
-            'flex flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted',
-            c.ticket === current && 'bg-muted'
-          )}
-          onClick={() => onSelect(c.ticket)}
+}) => (
+  <nav
+    aria-label={isToday ? "Today's reel" : `${label} reel`}
+    className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-lg border bg-muted/30 p-1"
+  >
+    <span className="flex-none px-2 text-xs font-medium text-muted-foreground">
+      {label}
+    </span>
+    {cards.map((c) => (
+      <button
+        key={c.ticket}
+        type="button"
+        data-ticket={c.ticket}
+        aria-current={c.ticket === current ? 'true' : undefined}
+        className={cn(
+          'flex h-8 min-w-32 flex-1 items-center gap-2 rounded-md px-3 text-xs text-muted-foreground hover:bg-muted',
+          c.ticket === current && 'bg-muted text-foreground'
+        )}
+        onClick={() => onSelect(c.ticket)}
+      >
+        <span
+          className={dot({
+            state: dotState(c.state.kind, c.ticket === current)
+          })}
+          aria-hidden="true"
+        />
+        <span className="truncate">{c.title}</span>
+      </button>
+    ))}
+    {earlier.length ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="flex-none text-muted-foreground"
+          >
+            Earlier screenings
+            <ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-72"
+          aria-label="Earlier screenings"
         >
-          <span className="flex w-full min-w-0 items-center gap-2">
-            <span className={dot({ state: c.state.kind })} aria-hidden="true" />
-            <span className="truncate">{c.title}</span>
-          </span>
-          <span className="flex items-center gap-2 pl-4">
-            <span className="font-mono text-xs text-muted-foreground">
-              {c.ticket}
+          {earlier.map((c) => (
+            <DropdownMenuItem
+              key={c.ticket}
+              data-ticket={c.ticket}
+              onSelect={() => onSelect(c.ticket)}
+            >
+              <span
+                className={dot({
+                  state: dotState(c.state.kind, c.ticket === current)
+                })}
+                aria-hidden="true"
+              />
+              <span className="truncate">{c.title}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : null}
+  </nav>
+);
+
+/** The screenings: every card grouped by day, filtered, the one on the stage highlighted */
+const Overview = ({
+  reel,
+  current,
+  today,
+  onSelect,
+  onCollapse
+}: {
+  reel: Reel;
+  current: string;
+  /** The reel's current day, `YYYY-MM-DD` */
+  today: string;
+  onSelect: (ticket: string) => void;
+  onCollapse: () => void;
+}) => {
+  const [filter, setFilter] = useState<ScreeningFilter>('all');
+  // Days the viewer or the stage opened or folded, over the default
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  // A card put on the stage opens its day, so its highlighted row shows
+  const [staged, setStaged] = useState(current);
+  if (staged !== current) {
+    setStaged(current);
+    const day = reelOrder(reel).find((c) => c.ticket === current)?.day;
+    if (day) setOpened((o) => ({ ...o, [day]: true }));
+  }
+  const view = screenings(reel, filter, today);
+  const names: Record<ScreeningFilter, string> = {
+    all: 'All',
+    open: `Open ${view.counts.open}`,
+    yes: `Yes ${view.counts.yes}`,
+    no: `No ${view.counts.no}`
+  };
+  return (
+    <aside
+      aria-label="Screenings"
+      className="flex w-72 flex-none flex-col gap-2 rounded-xl border bg-card p-3 max-xl:hidden"
+    >
+      <div className="flex items-center gap-2 px-1">
+        <h2 className="font-semibold">Screenings</h2>
+        <span className="text-xs text-muted-foreground">
+          {view.total} ideas
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="ml-auto"
+          aria-label="Collapse overview"
+          onClick={onCollapse}
+        >
+          <PanelRightClose />
+        </Button>
+      </div>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        spacing={0}
+        aria-label="Filter screenings"
+        className="w-full"
+        value={filter}
+        onValueChange={(v) => {
+          const next = SCREENING_FILTERS.find((f) => f === v);
+          if (next) setFilter(next);
+        }}
+      >
+        {SCREENING_FILTERS.map((f) => (
+          <ToggleGroupItem key={f} value={f} className="flex-1">
+            {names[f]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {view.days.map((d, i) => (
+        <Collapsible
+          key={d.day}
+          // The two newest days start open, and any day holding the card on the stage
+          open={
+            opened[d.day] ?? (i < 2 || d.rows.some((r) => r.ticket === current))
+          }
+          onOpenChange={(next) => setOpened((o) => ({ ...o, [d.day]: next }))}
+          className="flex flex-col gap-1"
+        >
+          <CollapsibleTrigger className="flex items-center justify-between px-1 pt-2 text-xs font-medium text-muted-foreground">
+            <span>{d.label}</span>
+            <span className="flex items-center gap-1 font-normal">
+              {d.decided} of {d.total}
+              <ChevronDown className="size-3" />
             </span>
-            <Markers card={c} />
-          </span>
-        </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-col gap-0.5">
+            {d.rows.map((r) => (
+              <button
+                key={r.ticket}
+                type="button"
+                data-ticket={r.ticket}
+                aria-current={r.ticket === current ? 'true' : undefined}
+                className={cn(
+                  'flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted',
+                  r.ticket === current && 'bg-muted'
+                )}
+                onClick={() => onSelect(r.ticket)}
+              >
+                <span
+                  className={cn(
+                    'mt-1.5',
+                    dot({
+                      state: dotState(r.state, r.ticket === current)
+                    })
+                  )}
+                  aria-hidden="true"
+                />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="line-clamp-2">{r.title}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {r.kind} · {r.outcome}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
       ))}
-    </section>
-  ) : null;
+    </aside>
+  );
+};
 
 /** One side of a ui card: its image, or a note where the render failed */
 const Shot = ({
@@ -259,29 +468,42 @@ const Actions = ({
     );
   return (
     <>
-      {/* At 1280 and up: No with its words, Comment, and Yes */}
-      <div className="flex flex-wrap items-center gap-2 max-xl:hidden">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() => onPress(presses.no(null))}
-        >
-          {busyLabel ?? 'No'}
-        </Button>
-        {DISCARD_WORDS.map((w) => (
-          <Button
-            key={w}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            disabled={busy}
-            onClick={() => onPress(presses.no(w))}
-          >
-            {w}
-          </Button>
-        ))}
+      {/* At 1280 and up: No with its reasons as one group, then Comment and Yes apart */}
+      <div className="flex flex-wrap items-start gap-3 max-xl:hidden">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-muted/30 p-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => onPress(presses.no(null))}
+            >
+              {busyLabel ?? 'No'}
+            </Button>
+            <Separator orientation="vertical" className="mx-0.5 h-5" />
+            <span className="pr-0.5 text-xs text-muted-foreground">
+              No, because
+            </span>
+            {DISCARD_WORDS.map((w) => (
+              <Button
+                key={w}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                disabled={busy}
+                onClick={() => onPress(presses.no(w))}
+              >
+                {w}
+              </Button>
+            ))}
+          </div>
+          <span className="pl-1 text-xs text-muted-foreground">
+            A reason is one click and says No. Tomorrow&apos;s ideas learn from
+            it.
+          </span>
+        </div>
         <span className="flex-1" />
         {note}
         <Button
@@ -424,22 +646,40 @@ const forReel = (target: EventTarget | null): boolean =>
       target.closest('[role="tablist"], [role="menu"], [role="dialog"]'))
   );
 
+const CONTROLS =
+  'button, a[href], input, select, textarea, summary, [role="radio"], [role="button"], [role="menuitem"], [role="tab"]';
+
+/** Whether focus is on a control outside the stage, which keeps its arrow keys: ← and → decide only from the stage or the page */
+const onOtherControl = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  target.closest(CONTROLS) !== null &&
+  target.closest('[data-stage]') === null;
+
 /** At 1280 and up both sides show, so space has nothing to turn */
 const bothSides = (): boolean =>
   window.matchMedia('(min-width: 1280px)').matches;
 
 /**
- * The Suggestions tab: the reel on the left and the card on the stage at 1280 and up, one card a
- * screen below that. ← is No, → is Yes, space turns before and after, j and k move through the reel
+ * The Cinema page: today's reel as a filmstrip above the card on the stage, and the Overview panel
+ * of every screening beside them from 1280 up; one card a screen below that. ← is No, → is Yes
+ * (from the stage or the page, not from another control), space turns before and after, j and k
+ * move through the reel
  */
 export const SuggestionReel = ({
   reel,
   ticket,
+  now,
   canCommand,
   onSelect,
   onPress
 }: Props) => {
   const card = reel ? stageCard(reel, ticket) : null;
+  const today = localDay(now);
+  const [overview, setOverview] = useState(readOverview);
+  const toggleOverview = (open: boolean) => {
+    setOverview(open);
+    writeOverview(open);
+  };
   // The side belongs to the card it was chosen on: each card opens on its after side
   const [chosen, setChosen] = useState<{ ticket: string; side: Side } | null>(
     null
@@ -465,9 +705,11 @@ export const SuggestionReel = ({
       };
       switch (e.key) {
         case 'ArrowLeft':
+          if (onOtherControl(e.target)) return;
           if (deciding) onPress(presses.no(null));
           break;
         case 'ArrowRight':
+          if (onOtherControl(e.target)) return;
           if (deciding) onPress(presses.yes);
           break;
         case ' ':
@@ -502,36 +744,52 @@ export const SuggestionReel = ({
   if (!card)
     return (
       <Card className="gap-0 py-0 ring-border">
-        <Nothing title="No suggestion" icon={<Lightbulb />} />
+        <Nothing title="Nothing on screen today" icon={<Lightbulb />} />
       </Card>
     );
+  const strip = filmstrip(reel, today);
   return (
     <div className="flex min-w-0 items-start gap-4" data-reel>
-      <nav
-        aria-label="Suggestions"
-        className="flex w-72 flex-none flex-col gap-3 max-xl:hidden"
-      >
-        <ReelList
-          title="Today"
-          cards={reel.today}
-          current={card.ticket}
-          onSelect={onSelect}
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div className="flex items-center gap-2 max-xl:hidden">
+          <Filmstrip
+            label={strip.label}
+            isToday={reel.today.length > 0}
+            cards={strip.cards}
+            earlier={overview ? [] : strip.rest}
+            current={card.ticket}
+            onSelect={onSelect}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={overview}
+            className={cn('flex-none', overview && 'bg-muted')}
+            onClick={() => toggleOverview(!overview)}
+          >
+            <PanelRight />
+            Overview
+          </Button>
+        </div>
+        <Stage
+          card={card}
+          cards={reelOrder(reel)}
+          side={side}
+          canCommand={canCommand}
+          onSide={choose}
+          onPress={onPress}
         />
-        <ReelList
-          title="Earlier"
-          cards={reel.earlier}
+      </div>
+      {overview ? (
+        <Overview
+          reel={reel}
           current={card.ticket}
+          today={today}
           onSelect={onSelect}
+          onCollapse={() => toggleOverview(false)}
         />
-      </nav>
-      <Stage
-        card={card}
-        cards={reelOrder(reel)}
-        side={side}
-        canCommand={canCommand}
-        onSide={choose}
-        onPress={onPress}
-      />
+      ) : null}
     </div>
   );
 };

@@ -50,12 +50,11 @@ const ids = (rows: readonly QueueRow[]) => rows.map((r) => r.ticket);
 
 describe('queueRows', () => {
   it.each([
-    ['needs', ['COD-3', 'COD-5', 'COD-4', 'COD-6', 'COD-50']],
+    ['needs', ['COD-3', 'COD-5', 'COD-4', 'COD-6']],
     ['table', ['COD-2', 'COD-3', 'COD-1']],
     ['prs', ['COD-3', 'COD-2']],
     ['handoffs', ['COD-5']],
     ['all', ['COD-1', 'COD-2', 'COD-3', 'COD-4']],
-    ['ideas', ['COD-50', 'COD-51']],
     ['tree', []]
   ] as const)('lists %s in the sheet order', (tab, expected) => {
     expect(ids(rowsOf(tab))).toEqual(expected);
@@ -392,19 +391,6 @@ describe('queueRows', () => {
     });
   });
 
-  it('sorts the suggestions to decide first, then accepted and discarded', () => {
-    const rows = rowsOf('ideas');
-    expect(rows[0]).toMatchObject({
-      ticket: 'COD-50',
-      status: { label: 'suggested', tone: 'warn' },
-      kind: 'to decide'
-    });
-    expect(rows.find((r) => r.ticket === 'COD-51')).toMatchObject({
-      status: { label: 'discarded' },
-      kind: 'discarded'
-    });
-  });
-
   it('is empty before the queue view has loaded', () => {
     const s = filled();
     s.data.runs = null;
@@ -473,14 +459,13 @@ describe('filterRows', () => {
 });
 
 describe('queueCounts', () => {
-  it('counts each tab, the tree none, and the ideas to decide', () => {
+  it('counts each tab, and the tree none', () => {
     const s = desk();
     const counts = queueCounts(model(s, NOW), waitsOf(s));
     expect(counts).toMatchObject({
       prs: 2,
       handoffs: 1,
       all: 4,
-      ideas: 1,
       tree: null
     });
     expect(counts.needs).toBeGreaterThan(0);

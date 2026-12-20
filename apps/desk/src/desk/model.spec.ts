@@ -1353,7 +1353,7 @@ describe('model', () => {
     it('sorts the ideas to decide oldest first', () => {
       expect(m.ideasPending.map((i) => i.id)).toEqual(['COD-51', 'COD-50']);
     });
-    it('gives a pending idea its gate time but keeps it out of waitAge', () => {
+    it('gives a pending idea neither a gate time nor a wait age', () => {
       const s = withState((x) => {
         x.data.ideas = [issue('COD-50', { createdAt: '2026-10-20T08:00:00' })];
         x.data.activity = {
@@ -1371,9 +1371,7 @@ describe('model', () => {
         };
       });
       const idea = model(s, NOW);
-      expect(idea.gateAt.get('COD-50')).toBe(
-        new Date('2026-10-29T10:00:00').toISOString()
-      );
+      expect(idea.gateAt.has('COD-50')).toBe(false);
       expect(idea.waitAge.has('COD-50')).toBe(false);
     });
     it('sorts the accepted newest first', () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { model } from '../model';
 import { PAGES, createState } from '../state';
 
-import { NOW } from './fixtures';
+import { NOW, filled } from './fixtures';
 import { PAGE_TITLE, navCounts, pageOf } from './nav';
 
 describe('navCounts: Activity', () => {
@@ -48,6 +48,22 @@ describe('navCounts: Activity', () => {
       feed(Array.from({ length: n }, () => row('2026-10-29 11:00')));
     expect(count(many(99), mark)?.text).toBe('99');
     expect(count(many(100), mark)?.text).toBe('99+');
+  });
+});
+
+describe('navCounts: Cinema', () => {
+  const tenants = { kind: 'loading' } as const;
+
+  it('counts the ideas still to decide, and shows none at zero', () => {
+    const m = model(filled(), NOW);
+    expect(m.ideasPending.length).toBeGreaterThan(0);
+    expect(navCounts(m, [], tenants).cinema).toEqual({
+      text: String(m.ideasPending.length),
+      tone: 'muted'
+    });
+    const s = filled();
+    s.data.ideas = [];
+    expect(navCounts(model(s, NOW), [], tenants).cinema).toBeUndefined();
   });
 });
 

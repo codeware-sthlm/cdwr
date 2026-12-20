@@ -47,8 +47,7 @@ describe('waiting card and queue sheets', () => {
       ['COD-3', 'review'],
       ['COD-5', 'hand-offs'],
       ['COD-4', 'plan'],
-      ['COD-6', 'ready to label'],
-      ['COD-50', 'idea']
+      ['COD-6', 'ready to label']
     ]);
   });
 });
@@ -83,8 +82,7 @@ describe('request rows', () => {
       ['COD-5', 'hand-offs'],
       ['COD-5', 'request'],
       ['COD-4', 'plan'],
-      ['COD-6', 'ready to label'],
-      ['COD-50', 'idea']
+      ['COD-6', 'ready to label']
     ]);
     expect(rowLabel(one[2])).toBe('request · label COD-6 agent:ready');
     const two = rows([
@@ -166,7 +164,7 @@ describe('gaps on the waiting rows', () => {
     expect(fixCommand(r[0].gap?.fix ?? '')).toBe('cdwr agent attend COD-898');
   });
 
-  it('folds closed tickets with a label into one cleanup row after the ideas', () => {
+  it('folds closed tickets with a label into one cleanup row last', () => {
     const r = rows([
       gap('COD-801', 'label-on-closed'),
       gap('COD-802', 'label-on-closed'),
@@ -178,7 +176,6 @@ describe('gaps on the waiting rows', () => {
       ['COD-5', 'hand-offs'],
       ['COD-4', 'plan'],
       ['COD-6', 'ready to label'],
-      ['COD-50', 'idea'],
       ['cleanup', 'cleanup']
     ]);
     const cleanup = r[r.length - 1];
@@ -487,8 +484,7 @@ describe('pull requests on the waiting rows', () => {
     expect(rows).toMatchObject({
       'COD-4': 21,
       'COD-8': 22,
-      'COD-9': null,
-      'COD-50': null
+      'COD-9': null
     });
   });
 
@@ -518,10 +514,9 @@ describe('pull requests on the waiting rows', () => {
       ['COD-8', 'question'],
       ['COD-4', 'plan'],
       ['COD-6', 'ready to label'],
-      ['COD-50', 'idea'],
       ['COD-9', 'approved']
     ]);
-    expect(countedRows(rows)).toHaveLength(6);
+    expect(countedRows(rows)).toHaveLength(5);
   });
 
   it('keep a parked PR listed, with its PR number, blockers and wait', () => {
@@ -619,13 +614,13 @@ describe('snoozed waiting rows', () => {
     expect(isSnoozed({ id: 'COD-1', kind }, gateAt, snoozes)).toBe(expected);
   });
 
-  /** The filled state with no activity, so every gate is null; COD-3 and COD-50 are snoozed, COD-4 under a kind it no longer has */
+  /** The filled state with no activity, so every gate is null; COD-3 and COD-6 are snoozed, COD-4 under a kind it no longer has */
   const snoozed = (): DeskState => {
     const s = filled();
     s.data.activity = { ...activity, rows: [] };
     s.data.snoozes = [
       snooze('COD-3', 'review'),
-      snooze('COD-50', 'idea'),
+      snooze('COD-6', 'ready to label'),
       snooze('COD-4', 'question')
     ];
     return s;
@@ -638,8 +633,7 @@ describe('snoozed waiting rows', () => {
       ['COD-3', true],
       ['COD-5', false],
       ['COD-4', false],
-      ['COD-6', false],
-      ['COD-50', true]
+      ['COD-6', true]
     ]);
   });
 
@@ -648,8 +642,7 @@ describe('snoozed waiting rows', () => {
     const m = model(s, NOW);
     expect(countedRows(waitRows(m, s.details, NOW)).map((r) => r.id)).toEqual([
       'COD-5',
-      'COD-4',
-      'COD-6'
+      'COD-4'
     ]);
     s.data.runs = runs(
       view({

@@ -30,12 +30,14 @@ const Harness = ({
   sites,
   onOpenChange,
   onTicket,
+  onIdea,
   onPage
 }: {
   state: DeskState;
   sites: string[];
   onOpenChange: (open: boolean) => void;
   onTicket: (id: string) => void;
+  onIdea: (id: string) => void;
   onPage: (page: Page) => void;
 }) => {
   const [open, setOpen] = useState(true);
@@ -50,6 +52,7 @@ const Harness = ({
         onOpenChange(next);
       }}
       onTicket={onTicket}
+      onIdea={onIdea}
       onPage={onPage}
     />
   );
@@ -59,6 +62,7 @@ const Harness = ({
 const mount = (sites: string[] = []) => {
   const state = filled();
   const onTicket = vi.fn();
+  const onIdea = vi.fn();
   const onPage = vi.fn();
   const onOpenChange = vi.fn();
   render(
@@ -67,11 +71,12 @@ const mount = (sites: string[] = []) => {
       sites={sites}
       onOpenChange={onOpenChange}
       onTicket={onTicket}
+      onIdea={onIdea}
       onPage={onPage}
     />
   );
   const input = screen.getByPlaceholderText('Search tickets, sites…');
-  return { onTicket, onPage, onOpenChange, input };
+  return { onTicket, onIdea, onPage, onOpenChange, input };
 };
 
 const type = (input: HTMLElement, value: string): void => {
@@ -88,6 +93,7 @@ describe('CommandSearch', () => {
       'Overview',
       'Needs you',
       'Queue',
+      'Cinema',
       'Sites',
       'Agent',
       'Database',
@@ -137,6 +143,14 @@ describe('CommandSearch', () => {
     type(input, '3');
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onTicket).toHaveBeenCalledWith('COD-3');
+  });
+
+  it('opens an idea on the Cinema page, not in the Queue', () => {
+    const { input, onTicket, onIdea } = mount();
+    type(input, 'cod-50');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onIdea).toHaveBeenCalledWith('COD-50');
+    expect(onTicket).not.toHaveBeenCalled();
   });
 
   it('offers to open an id the desk does not hold', () => {

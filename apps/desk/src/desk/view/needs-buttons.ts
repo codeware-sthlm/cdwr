@@ -141,7 +141,6 @@ const buttonOf = (
     case 'merge':
       return mergeButton(m, state, row, now);
     case 'label':
-    case 'accept':
       return labelButton(m, state, row, now);
     case 'approve':
     case 'answer':
@@ -225,11 +224,11 @@ const secondItem = (
   };
 };
 
-const EMPHASIS: readonly NeedsAction['kind'][] = ['merge', 'approve', 'accept'];
+const EMPHASIS: readonly NeedsAction['kind'][] = ['merge', 'approve'];
 
 /**
  * A row's primary button, the menu behind its ⋯ and a note on what a menu item was refused: the PR,
- * the ticket, a Copilot review, Discard for an idea, and Snooze last. A second Open that opens what
+ * the ticket, a Copilot review, and Snooze last. A second Open that opens what
  * the primary or the PR item already does is left out
  */
 export const rowButtons = (

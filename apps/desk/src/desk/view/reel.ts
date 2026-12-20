@@ -1,11 +1,12 @@
 import type { Issue } from '../../linear';
 import { type SuggestionCardRow, localDay } from '../../supabase';
+import { DAY_MS, dayKey, dayLabel } from '../format';
 import { type Model, agentState, ideaVerdict } from '../model';
 import type { DeskState } from '../state';
 
 import type { Press } from './needs-buttons';
 
-// The Suggestions tab's reel: one card per agent-idea ticket, joined with its `suggestion_cards`
+// The Cinema page's reel: one card per agent-idea ticket, joined with its `suggestion_cards`
 // row when `cdwr agent shots` wrote one. The ticket says where the card stands. Pure.
 
 /** The words a No carries, as the suggest-improvement skill reads them back */
@@ -199,6 +200,132 @@ export const reelStep = (
   const all = reelOrder(reel);
   const at = all.findIndex((c) => c.ticket === ticket);
   return all[at + step] ?? null;
+};
+
+/** The screenings panel's filter: every card, or those still open, accepted or discarded */
+export const SCREENING_FILTERS = ['all', 'open', 'yes', 'no'] as const;
+
+export type ScreeningFilter = (typeof SCREENING_FILTERS)[number];
+
+const FILTER_OF = {
+  deciding: 'open',
+  yes: 'yes',
+  no: 'no'
+} as const satisfies Record<ReelState['kind'], ScreeningFilter>;
+
+/** One card in the panel: its title, and its kind and outcome for the muted line under it */
+export type ScreeningRow = {
+  ticket: string;
+  title: string;
+  kind: ReelCard['kind'];
+  state: ReelState['kind'];
+  /** `open`, `yes · COD-1`, `no · later` or `no` */
+  outcome: string;
+};
+
+/** A day's cards in the panel, newest day first */
+export type ScreeningDay = {
+  day: string;
+  /** `Today · Dec 20`, `Yesterday · Dec 19`, or `Dec 18` */
+  label: string;
+  /** How many of the day's cards are decided, of all of them whatever the filter */
+  decided: number;
+  total: number;
+  /** The day's cards the filter keeps */
+  rows: ScreeningRow[];
+};
+
+export type Screenings = {
+  /** Every card in the reel */
+  total: number;
+  counts: Record<ScreeningFilter, number>;
+  /** Days with at least one card the filter keeps */
+  days: ScreeningDay[];
+};
+
+/** `Today · Dec 20` for `today`, `Yesterday · Dec 19` for the day before, else `Dec 18` */
+export const screeningDay = (day: string, today: string): string => {
+  const date = dayLabel(day);
+  if (day === today) return `Today · ${date}`;
+  // Noon, so a daylight saving shift cannot move the day
+  const before = dayKey(new Date(`${today}T12:00`).getTime() - DAY_MS);
+  return day === before ? `Yesterday · ${date}` : date;
+};
+
+/** The cards the filmstrip shows: today's, else the newest day that has any, and the rest of the earlier ones */
+export const filmstrip = (
+  reel: Reel,
+  today: string
+): { label: string; cards: ReelCard[]; rest: ReelCard[] } => {
+  const cards = reel.today.length
+    ? reel.today
+    : reel.earlier.filter((c) => c.day === reel.earlier[0]?.day);
+  return {
+    label: cards[0] ? screeningDay(cards[0].day, today) : '',
+    cards,
+    rest: reel.earlier.filter((c) => !cards.includes(c))
+  };
+};
+
+const outcomeOf = (card: ReelCard): string => {
+  switch (card.state.kind) {
+    case 'deciding':
+      return 'open';
+    case 'yes':
+      return `yes · ${card.ticket}`;
+    case 'no':
+      return card.state.word ? `no · ${card.state.word}` : 'no';
+  }
+};
+
+/**
+ * The screenings panel: the reel's cards grouped by day, newest first, those the filter keeps.
+ * `today` is the reel's current day, `YYYY-MM-DD`.
+ */
+export const screenings = (
+  reel: Reel,
+  filter: ScreeningFilter,
+  today: string
+): Screenings => {
+  const all = reelOrder(reel);
+  const counts: Record<ScreeningFilter, number> = {
+    all: all.length,
+    open: 0,
+    yes: 0,
+    no: 0
+  };
+  const days: ScreeningDay[] = [];
+  for (const c of all) {
+    const f = FILTER_OF[c.state.kind];
+    counts[f] += 1;
+    // The reel is in day order, so a card joins the last group or starts the next
+    let group = days.at(-1);
+    if (group?.day !== c.day) {
+      group = {
+        day: c.day,
+        label: screeningDay(c.day, today),
+        decided: 0,
+        total: 0,
+        rows: []
+      };
+      days.push(group);
+    }
+    group.total += 1;
+    if (f !== 'open') group.decided += 1;
+    if (filter === 'all' || filter === f)
+      group.rows.push({
+        ticket: c.ticket,
+        title: c.title,
+        kind: c.kind,
+        state: c.state.kind,
+        outcome: outcomeOf(c)
+      });
+  }
+  return {
+    total: all.length,
+    counts,
+    days: days.filter((d) => d.rows.length > 0)
+  };
 };
 
 /** What a card's buttons press: every one in one place */

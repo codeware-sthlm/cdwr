@@ -40,7 +40,6 @@ const kindBadge = cva('', {
       review: 'border-review/25 bg-review/12 text-review-text',
       plan: 'border-info/25 bg-info/12 text-info-text',
       question: 'border-warn/25 bg-warn/12 text-warn-text',
-      idea: 'border-warn/25 bg-warn/12 text-warn-text',
       request: 'border-warn/25 bg-warn/12 text-warn-text',
       'hand-offs': 'border-warn/25 bg-warn/12 text-warn-text',
       label: 'text-foreground',
@@ -53,10 +52,6 @@ const kindBadge = cva('', {
 
 const rowStyle = cva('rounded-none border-0 border-t px-4 py-2.5', {
   variants: {
-    kind: {
-      idea: 'bg-warn/5',
-      other: ''
-    },
     // Past the phone's rows: only a desktop shows it
     late: { true: 'max-md:hidden', false: '' }
   }
@@ -210,7 +205,7 @@ export const SnoozedFold = ({
               <Item
                 key={r.ticket + r.kind}
                 size="sm"
-                className={rowStyle({ kind: 'other', late: false })}
+                className={rowStyle({ late: false })}
                 data-kind={r.kind}
                 data-snoozed={r.ticket}
               >
@@ -292,11 +287,7 @@ const NeedsItem = ({
     now.getTime()
   );
   return (
-    <Item
-      size="sm"
-      className={rowStyle({ kind: r.kind === 'idea' ? 'idea' : 'other', late })}
-      data-kind={r.kind}
-    >
+    <Item size="sm" className={rowStyle({ late })} data-kind={r.kind}>
       <ItemMedia className="w-20 justify-start max-md:w-auto">
         <Badge variant="muted" className={kindBadge({ kind: r.kind })}>
           {NEEDS_KIND_TEXT[r.kind]}

@@ -11,15 +11,18 @@ import {
   SITES_TABS,
   activityOf,
   agentOf,
+  cinemaOf,
   guardOf,
   hashOfActivity,
   hashOfAgent,
+  hashOfCinema,
   hashOfGuard,
   hashOfQueue,
   hashOfSentry,
   hashOfSites,
   hashOfView,
   queueOf,
+  redirectOf,
   sentryOf,
   sitesOf,
   treeFilterOf,
@@ -32,6 +35,7 @@ describe('viewOf', () => {
     ['/overview', 'overview'],
     ['/needs', 'needs'],
     ['/queue', 'queue'],
+    ['/cinema', 'cinema'],
     ['/sites', 'sites'],
     ['/agent', 'agent'],
     ['/database', 'database'],
@@ -99,7 +103,6 @@ describe('queueOf', () => {
     ['/queue/handoffs', 'handoffs', null],
     ['/queue/all', 'all', null],
     ['/queue/tree', 'tree', null],
-    ['/queue/ideas', 'ideas', null],
     ['/queue/all/COD-12', 'all', 'COD-12'],
     ['/queue/needs/COD-3', 'needs', 'COD-3'],
     ['/queue/table/cod-7', 'table', 'COD-7'],
@@ -113,6 +116,8 @@ describe('queueOf', () => {
   it('names nothing for anything else', () => {
     for (const hash of [
       '/queue/nope',
+      '/queue/ideas',
+      '/queue/ideas/COD-50',
       '/queue/all/COD-1/more',
       'queue/all',
       '/sites',
@@ -242,6 +247,7 @@ describe('PAGE_TARGET', () => {
     expect(PAGE_TARGET.activity).toEqual({ surface: 'activity' });
     expect(PAGE_TARGET.queue.surface).toBe('queue');
     expect(PAGE_TARGET.tree.surface).toBe('queue');
+    expect(PAGE_TARGET.cinema.surface).toBe('cinema');
     expect(PAGE_TARGET.sites.surface).toBe('sites');
     expect(PAGE_TARGET.database.surface).toBe('database');
     expect(PAGE_TARGET.agent.surface).toBe('agent');
@@ -257,7 +263,7 @@ describe('OLD_SHEET_IDS', () => {
     ['limit', '/queue/prs'],
     ['handoffs', '/queue/handoffs'],
     ['all', '/queue'],
-    ['ideas', '/queue/ideas'],
+    ['ideas', '/cinema'],
     ['tree', '/queue/tree'],
     ['session', '/agent'],
     ['scheduler', '/agent/scheduler'],
@@ -311,6 +317,50 @@ describe('sentryOf and hashOfSentry', () => {
     'is no Sentry hash for %j',
     (value) => {
       expect(sentryOf(value)).toBeUndefined();
+    }
+  );
+});
+
+describe('cinemaOf and hashOfCinema', () => {
+  it('round-trips the page and a card', () => {
+    expect(hashOfCinema(null)).toBe('/cinema');
+    expect(hashOfCinema('COD-7')).toBe('/cinema/COD-7');
+    expect(cinemaOf('/cinema')).toBeNull();
+    expect(cinemaOf('/cinema/COD-7')).toBe('COD-7');
+    expect(cinemaOf('/cinema/cod-7')).toBe('COD-7');
+  });
+
+  it.each([
+    'cinema',
+    '/cinema/nope',
+    '/cinema/COD-7/more',
+    '/queue/all',
+    '/queue/ideas',
+    '/sentry',
+    7
+  ])('is no Cinema hash for %j', (value) => {
+    expect(cinemaOf(value)).toBeUndefined();
+  });
+});
+
+describe('redirectOf', () => {
+  it('maps an old sheet id onto its route', () => {
+    expect(redirectOf('ideas')).toBe('/cinema');
+    expect(redirectOf('next')).toBe('/queue/table');
+  });
+
+  it.each([
+    ['/queue/ideas', '/cinema'],
+    ['/queue/ideas/COD-50', '/cinema/COD-50'],
+    ['/queue/ideas/cod-50', '/cinema/cod-50']
+  ])('maps the older Suggestions tab hash %s onto %s', (old, route) => {
+    expect(redirectOf(old)).toBe(route);
+  });
+
+  it.each(['/queue/ideasx', '/queue/all', '/cinema/COD-7', ''])(
+    'leaves %j as it is',
+    (hash) => {
+      expect(redirectOf(hash)).toBe(hash);
     }
   );
 });

@@ -119,8 +119,17 @@ describe('searchTickets', () => {
     expect(hits[0]).toEqual({
       ticket: 'COD-1',
       title: 'Title of COD-1',
-      where: ['open', 'next', 'session']
+      where: ['open', 'next', 'session'],
+      idea: false
     });
+  });
+
+  it('marks the ideas the Cinema reel shows', () => {
+    expect(searched(desk(), '50')[0]).toMatchObject({
+      ticket: 'COD-50',
+      idea: true
+    });
+    expect(searched(desk(), '797')[0]).toMatchObject({ idea: false });
   });
 
   it.each([
