@@ -12,7 +12,15 @@ import {
 } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  normalize,
+  resolve,
+  sep
+} from 'node:path';
 
 import { defineCommand } from '../../cli/command';
 import type { Context } from '../../cli/context';
@@ -255,33 +263,50 @@ const loadShots = async (
   const images: Images = new Map();
   const ui = cards.filter(isUi);
   if (ui.length === 0) return images;
-  const isDir = await lstat(outDir).then(
-    (s) => s.isDirectory(),
-    () => false
-  );
-  for (const card of ui) {
-    for (const side of SIDES) {
-      if (!isDir) {
-        failures.push({
-          ticket: card.ticket,
-          side,
-          reason: `No ${OUT_DIR} folder (a symlink is refused)`
-        });
-        continue;
-      }
-      const path = join(outDir, shotFile(card.ticket, side));
-      try {
-        const png = await readSessionFile(path, MAX_SHOT_BYTES);
-        if (!isPng(png)) throw new Error('not a PNG');
-        images.set(keyOf(card.ticket, side), png);
-      } catch (error) {
-        const reason =
-          (error as NodeJS.ErrnoException).code === 'ENOENT'
-            ? 'Not rendered'
-            : `${shotFile(card.ticket, side)} refused: ${messageOf(error)}`;
-        failures.push({ ticket: card.ticket, side, reason });
+  // Held for the whole store: a session process can swap `shots` for a symlink after any
+  // path check, but not the directory this handle already points at
+  const dir = await open(
+    outDir,
+    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW
+  ).catch((error: unknown) => {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ELOOP' || code === 'ENOTDIR' || code === 'ENOENT'
+      ? null
+      : Promise.reject(error);
+  });
+  try {
+    // /proc/self/fd resolves against the held directory, not the name `shots` has now
+    const base =
+      dir && process.platform === 'linux' ? `/proc/self/fd/${dir.fd}` : outDir;
+    for (const card of ui) {
+      for (const side of SIDES) {
+        if (!dir) {
+          failures.push({
+            ticket: card.ticket,
+            side,
+            reason: `No ${OUT_DIR} folder (a symlink is refused)`
+          });
+          continue;
+        }
+        const name = shotFile(card.ticket, side);
+        try {
+          if (basename(name) !== name || name === '.' || name === '..') {
+            throw new Error('not a plain file name');
+          }
+          const png = await readSessionFile(join(base, name), MAX_SHOT_BYTES);
+          if (!isPng(png)) throw new Error('not a PNG');
+          images.set(keyOf(card.ticket, side), png);
+        } catch (error) {
+          const reason =
+            (error as NodeJS.ErrnoException).code === 'ENOENT'
+              ? 'Not rendered'
+              : `${name} refused: ${messageOf(error)}`;
+          failures.push({ ticket: card.ticket, side, reason });
+        }
       }
     }
+  } finally {
+    await dir?.close();
   }
   return images;
 };
