@@ -260,7 +260,7 @@ export default defineCommand<
       summary,
       details,
       next: [
-        'The /docs pages come with part 3 (COD-1120); until then, check the Docs collection in the admin'
+        `Members signed in on the '${tenant}' site read the docs under /docs`
       ],
       json: report
     };
