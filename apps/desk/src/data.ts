@@ -101,6 +101,7 @@ export type AdapterOptions = {
     | 'readTenants'
     | 'readNotices'
     | 'readGuard'
+    | 'readSuggestionCards'
     | 'subscribe'
   >;
   now?: () => number;
@@ -329,6 +330,7 @@ export const createAdapter = ({
   const tenants = track(SUPABASE, () => supabase.readTenants());
   const notices = track(SUPABASE, () => supabase.readNotices());
   const guard = track(SUPABASE, () => supabase.readGuard());
+  const suggestionCards = track(SUPABASE, () => supabase.readSuggestionCards());
   const details = new Map<string, Source<IssueDetail>>();
   const comments = new Map<string, Source<{ comments: Comment[] }>>();
 
@@ -393,6 +395,8 @@ export const createAdapter = ({
       if (tool === 'tenants') return bind(tenants, (payload) => payload);
       if (tool === 'notices') return bind(notices, (rows) => rows);
       if (tool === 'guard') return bind(guard, (config) => config);
+      if (tool === 'suggestionCards')
+        return bind(suggestionCards, (payload) => payload);
     }
     return undefined;
   };
@@ -457,6 +461,10 @@ export const createAdapter = ({
   };
   const refreshGuard = () => {
     if (!stopped && guard.watching()) void guard.refresh();
+  };
+  // The suggestion cards have no Realtime either: a reel is written once a day
+  const refreshSuggestionCards = () => {
+    if (!stopped && suggestionCards.watching()) void suggestionCards.refresh();
   };
   const refreshSupabase = () => {
     if (!stopped) void refreshWatched(SUPABASE);
@@ -598,6 +606,7 @@ export const createAdapter = ({
     else {
       refreshGuard();
       refreshFlow();
+      refreshSuggestionCards();
     }
   }, REFRESH_MS);
   stopFns.push(() => clearInterval(timer));

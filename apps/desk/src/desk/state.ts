@@ -18,6 +18,7 @@ import type {
   RunsPayload,
   SessionRow,
   SnoozeRow,
+  SuggestionCardsPayload,
   TenantsPayload,
   UsageHourRow,
   UsagePayload
@@ -487,6 +488,8 @@ export type DeskData = {
   guard: GuardConfig | null;
   /** The Flow tab's stays, waits and week of sessions; null before they load */
   flow: FlowPayload | null;
+  /** The suggestion reel's cards and their bucket; null before they load */
+  suggestionCards: SuggestionCardsPayload | null;
   /** The Realtime channel as the adapter reports it */
   connection: Connection;
   /** When the open tickets were last stored, in ms */
@@ -665,6 +668,7 @@ export const createState = (): DeskState => ({
     notices: null,
     guard: null,
     flow: null,
+    suggestionCards: null,
     connection: {
       live: false,
       retries: 0,
