@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest';
  * a file that no longer has any is removed from it, and none is added.
  */
 const KNOWN_EXCEPTIONS: readonly string[] = [
-  'desk/components/problems.tsx',
   'desk/components/settings.tsx',
   'desk/components/sheet.tsx'
 ];

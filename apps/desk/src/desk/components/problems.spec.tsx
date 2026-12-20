@@ -166,16 +166,17 @@ describe('Problems', () => {
       p.container.querySelectorAll('.tick'),
       (t) => t.textContent
     );
-    expect(ticks).toEqual(['for 2 m 42 s', '2 m 42 s', 'next refresh in 16 s']);
+    expect(ticks).toEqual(['for 2 m 42 s', 'next refresh in 16 s']);
     expect(p.container.querySelector('.tick.next')).not.toBeNull();
     expect(p.container.querySelector('.p-mono')?.textContent).toBe(
-      'CHANNEL_ERROR · dropped 2×next refresh in 16 s'
+      'CHANNEL_ERROR · dropped 2× · next refresh in 16 s'
     );
     expect(p.text).toContain('The desk polls instead');
     expect(p.text).toContain('Dropped 2×. Polling; numbers may lag.');
     const reconnect = p.button('Reconnect now');
     const reload = p.button('Reload desk');
     if (!reconnect || !reload) throw new Error('no connection buttons');
+    expect(reload.closest('[hidden]')).toBeNull();
     fireEvent.click(reconnect);
     fireEvent.click(reload);
     expect(p.actions.reconnect).toHaveBeenCalledOnce();
@@ -213,13 +214,11 @@ describe('Problems', () => {
     const later = new Date(NOW.getTime() + 1000);
     expect(tickText('for', since, NOW)).toBe('for 2 m 42 s');
     expect(tickText('for', since, later)).toBe('for 2 m 43 s');
-    expect(tickText('age', since, NOW)).toBe('2 m 42 s');
     const next = NOW.getTime() + 16000;
     expect(tickText('next', next, NOW)).toBe('next refresh in 16 s');
     expect(tickText('next', next, later)).toBe('next refresh in 15 s');
     expect(tickText('next', next, new Date(next + 1))).toBe('');
     const quiet = NOW.getTime() - 50 * 6e4;
-    expect(tickText('silent', quiet, NOW)).toBe('50 m silent');
     expect(tickText('quiet', quiet, NOW)).toBe('no heartbeat for 50 m');
   });
 
@@ -235,13 +234,16 @@ describe('Problems', () => {
     const marks = p.container.querySelector('pre.raw-marks');
     expect(marks?.textContent).toBe('session: ⟨missing⟩\nlimit: ⟨invalid⟩');
     expect(marks?.querySelectorAll('mark')).toHaveLength(2);
+    // The raw row stays mounted in the folded card
+    expect(raw?.closest('[hidden]')).not.toBeNull();
     const copy = p.button('Copy raw row');
     if (!copy) throw new Error('no copy button');
+    expect(copy.closest('[hidden]')).toBeNull();
     fireEvent.click(copy);
     expect(p.actions.copyRow).toHaveBeenCalledWith(raw);
   });
 
-  it('draws the writers problem with the fix and no button', () => {
+  it('draws the writers problem with the fix and only the fold trigger', () => {
     const p = mount(model(writers(filled()), NOW));
     expect(p.text).toContain('More than one host publishes the queue');
     expect(p.text).toContain('mbp (paused, last ');
@@ -250,9 +252,11 @@ describe('Problems', () => {
     expect(p.text).not.toContain('<host>');
     expect(p.text).toContain('in the last 2 h');
     expect(p.text).toContain(`last ${hhmm(at(30))}`);
-    expect(
-      p.container.querySelector('.problem[data-kind="data"] button')
-    ).toBeNull();
+    const buttons = Array.from(
+      p.container.querySelectorAll('.problem[data-kind="data"] button'),
+      (b) => b.textContent
+    );
+    expect(buttons).toEqual(['Why and what to do']);
   });
 
   it('draws the stale problem without a raw row or a button', () => {
@@ -271,11 +275,13 @@ describe('Problems', () => {
       (t) => t.textContent
     );
     expect(ticks[0]).toMatch(/^no heartbeat for \d+ m$/);
-    expect(ticks[1]).toMatch(/^\d+ m silent$/);
+    expect(ticks).toHaveLength(1);
     expect(p.text).toContain(' · limit ');
     const link = p.container.querySelector<HTMLAnchorElement>('.p-body a.id');
     expect(link?.textContent).toBe('COD-1');
     expect(link?.href).toBe('https://linear.app/codeware/issue/COD-1');
+    // The ticket line shows while the card is folded
+    expect(link?.closest('[hidden]')).toBeNull();
     expect(p.text).toContain(
       `COD-1 started ${hhmm(at(10))} and has no finished_at.`
     );
@@ -296,14 +302,36 @@ describe('Problems', () => {
       'button[data-cmd="abandon"]'
     );
     expect(button?.textContent).toBe('Mark run abandoned');
-    expect(button?.classList.contains('p-btn')).toBe(true);
+    expect(button?.closest('[hidden]')).toBeNull();
     expect(p.text).toContain('Check the host first.');
+    const note = p.container.querySelector('.p-note');
+    expect(note?.textContent).toBe('Check the host first.');
+    expect(note?.closest('[hidden]')).toBeNull();
     if (!button) throw new Error('no abandon button');
     fireEvent.click(button);
     expect(p.actions.abandon).toHaveBeenCalledOnce();
     s.controls.confirm = { until: NOW.getTime() + 1000, session: null };
     p.rerender(<Problems m={model(s, NOW)} now={NOW} actions={p.actions} />);
     expect(button.textContent).toBe('Confirm abandon');
+  });
+
+  it('keeps an expanded card open when an earlier problem clears', () => {
+    const both = model(down(parse(base())), NOW);
+    expect(both.problems.map((p) => p.kind)).toEqual(['connection', 'data']);
+    const p = mount(both);
+    const parseCard = () => p.container.querySelector('#problem-data-parse');
+    const trigger = Array.from(
+      parseCard()?.querySelectorAll('button') ?? []
+    ).find((b) => b.textContent === 'Why and what to do');
+    if (!trigger) throw new Error('no fold trigger');
+    fireEvent.click(trigger);
+    const raw = () => parseCard()?.querySelector('pre.raw');
+    expect(raw()?.closest('[hidden]')).toBeNull();
+    p.rerender(
+      <Problems m={model(parse(base()), NOW)} now={NOW} actions={p.actions} />
+    );
+    expect(p.container.querySelector('#problem-connection')).toBeNull();
+    expect(raw()?.closest('[hidden]')).toBeNull();
   });
 
   it('renders nothing once the state is healthy again', () => {

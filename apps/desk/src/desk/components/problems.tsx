@@ -4,9 +4,19 @@ import {
   AlertTitle,
   Alert as UiAlert
 } from '@codeware/shared/ui/shadcn/components/alert';
-import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
+import {
+  Button,
+  buttonVariants
+} from '@codeware/shared/ui/shadcn/components/button';
+import { Card as UiCard } from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@codeware/shared/ui/shadcn/components/collapsible';
 import { cn } from '@codeware/shared/util/ui';
-import { type ReactNode, type RefObject, useRef } from 'react';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 
 import { QUEUE_WRITER_MIN } from '../constants';
 import { elapsed, hhmm, hhmmss, plural } from '../format';
@@ -23,9 +33,10 @@ import type { Model } from '../model';
 
 import { CmdButton, ControlStatus } from './controls';
 import { IdLink } from './links';
+import { StatusBadge } from './status-badge';
 
 // The "something is wrong" state: the alert band, one card per problem, and the card that replaces
-// the session's when its state is unknown. Long and short texts sit side by side for the phone.
+// the session's when its state is unknown. A card shows its short text and folds the long one away.
 
 /** What the alert's link and the cards' buttons do */
 export type ProblemActions = {
@@ -40,18 +51,6 @@ export type ProblemActions = {
   abandon: () => void;
 };
 
-// The phone keeps the short text and drops what carries `wide`
-const WIDE = 'wide max-[600px]:hidden';
-const MONO = 'font-mono text-xs font-normal text-muted-foreground';
-const BTN = 'p-btn';
-const BTN_PLAIN = `${BTN} ${cn(buttonVariants({ variant: 'outline' }), 'border-bad/30')}`;
-const BTN_PRIMARY = `${BTN} primary ${buttonVariants({ variant: 'destructive' })}`;
-const RAW =
-  'overflow-x-auto border border-[#3a2420] bg-[#151110] px-3 py-2.5 font-[family-name:var(--font-mono)] text-[12px] leading-[normal] font-normal text-[#c8c3ba]';
-const MARK = 'bg-transparent text-bad-text';
-const LABEL =
-  'text-[11px] leading-[normal] font-medium font-[family-name:var(--font-mono)] tracking-[0.14em]';
-
 const Both = ({ long, short }: { long: ReactNode; short: ReactNode }) => (
   <>
     <span className="long max-md:hidden">{long}</span>
@@ -59,25 +58,8 @@ const Both = ({ long, short }: { long: ReactNode; short: ReactNode }) => (
   </>
 );
 
-const Warning = () => (
-  <svg
-    aria-hidden="true"
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M12 3l10 18H2z" />
-    <path d="M12 10v5M12 18h0" />
-  </svg>
-);
-
 /** The timers in the cards: what each counts from its time */
-export type TickFormat = 'for' | 'age' | 'silent' | 'quiet' | 'next';
+export type TickFormat = 'for' | 'quiet' | 'next';
 
 /** The text of one timer at `now`; empty once a countdown has run out */
 export const tickText = (fmt: TickFormat, from: number, now: Date): string => {
@@ -85,10 +67,6 @@ export const tickText = (fmt: TickFormat, from: number, now: Date): string => {
   switch (fmt) {
     case 'for':
       return `for ${elapsed(ms)}`;
-    case 'age':
-      return elapsed(ms);
-    case 'silent':
-      return `${Math.round(ms / 6e4)} m silent`;
     case 'quiet':
       return `no heartbeat for ${Math.round(ms / 6e4)} m`;
     case 'next':
@@ -109,18 +87,16 @@ export const Tick = ({
   fmt: TickFormat;
   from: number;
   now: Date;
-}) => (
-  // The separator shows only while the countdown has text
-  <span
-    className={
-      fmt === 'next'
-        ? "tick next [&:not(:empty)]:before:content-['_·_']"
-        : 'tick'
-    }
-  >
-    {tickText(fmt, from, now)}
-  </span>
-);
+}) => {
+  const text = tickText(fmt, from, now);
+  return (
+    <>
+      {/* The separator shows only while the countdown has text */}
+      {fmt === 'next' && text ? <span aria-hidden="true"> · </span> : null}
+      <span className={fmt === 'next' ? 'tick next' : 'tick'}>{text}</span>
+    </>
+  );
+};
 
 export const Alert = ({
   m,
@@ -172,7 +148,7 @@ export const Alert = ({
     );
   return (
     <UiAlert variant="destructive" className="alert border-bad/40 bg-bad/10">
-      <Warning />
+      <TriangleAlert />
       <AlertTitle className="text-sm font-semibold">
         <Both long={title} short={count} />
       </AlertTitle>
@@ -202,15 +178,15 @@ export const frozenLabel = (m: Model): string => {
 export const FrozenLabel = ({ m }: { m: Model }) => <>{frozenLabel(m)}</>;
 
 type Card = {
-  pill: string;
+  kind: string;
   title: string;
-  /** The long and the short time */
-  time: [ReactNode, ReactNode];
+  time: ReactNode;
   body: ReactNode;
-  /** Replaces the body on the phone */
+  /** Shows in place of the body, which then folds away with `extra` */
   short?: ReactNode;
-  /** Below the body; the parts the phone drops carry `wide` */
+  /** Folded with the body */
   extra?: ReactNode;
+  /** Beside the fold's trigger, always visible */
   actions?: ReactNode;
 };
 
@@ -232,18 +208,15 @@ const connectionCard = (
   ].join(' · ');
   const never = p.retries === 0;
   return {
-    pill: 'CONNECTION',
+    kind: 'connection',
     title: never ? 'Realtime channel not connected' : 'Realtime channel closed',
-    time: [
-      <Tick fmt="for" from={p.since} now={now} />,
-      <Tick fmt="age" from={p.since} now={now} />
-    ],
+    time: <Tick fmt="for" from={p.since} now={now} />,
     body: never
       ? `Live updates have not connected since ${hhmmss(p.since)}. The desk polls instead, so numbers may lag by up to a minute and Linear by up to 5.`
       : `Live updates dropped at ${hhmmss(p.since)}. The desk polls instead, so numbers may lag by up to a minute and Linear by up to 5; PR states and waits update on the next poll.`,
     short: `${never ? 'Not connected.' : `Dropped ${p.retries}×.`} Polling; numbers may lag.`,
     extra: (
-      <span className={`p-mono ${WIDE} ${MONO}`}>
+      <span className="p-mono font-mono text-xs text-muted-foreground">
         {line}
         {p.nextAt === null ? null : (
           <Tick fmt="next" from={p.nextAt} now={now} />
@@ -252,18 +225,22 @@ const connectionCard = (
     ),
     actions: (
       <>
-        <button
+        <Button
           type="button"
-          className={BTN_PRIMARY}
+          variant="destructive"
+          size="sm"
           onClick={actions.reconnect}
         >
           Reconnect now
-        </button>
-        <span className={WIDE}>
-          <button type="button" className={BTN_PLAIN} onClick={actions.reload}>
-            Reload desk
-          </button>
-        </span>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={actions.reload}
+        >
+          Reload desk
+        </Button>
       </>
     )
   };
@@ -281,51 +258,51 @@ const parseCard = (
       ? 'and has no good snapshot yet'
       : `and keeps the last good snapshot, from ${hhmm(p.goodAt)}`;
   return {
-    pill: 'DATA',
+    kind: 'data',
     title: "queue_state doesn't parse",
-    time: [`since ${hhmm(p.rowAt)}`, `since ${hhmm(p.rowAt)}`],
+    time: `since ${hhmm(p.rowAt)}`,
     body: `${fields} The desk ignores the row ${good}.`,
     short:
       p.goodAt === null
         ? 'No good snapshot yet.'
         : `Showing the last good snapshot, from ${hhmm(p.goodAt)}.`,
     extra: (
-      <>
+      <div>
         <pre
-          className={`raw ${WIDE} ${RAW} max-h-[14em] ${p.issues.length ? 'rounded-t-[8px] rounded-b-none' : 'rounded-[8px]'}`}
+          className={cn(
+            'raw max-h-56 overflow-x-auto rounded-md border border-border bg-muted px-3 py-2.5 font-mono text-xs text-foreground',
+            p.issues.length && 'rounded-b-none'
+          )}
           ref={raw}
         >
           {JSON.stringify(p.view, null, 2)}
         </pre>
         {p.issues.length ? (
-          <pre
-            className={`raw-marks ${WIDE} ${RAW} -mt-px rounded-t-none rounded-b-[8px]`}
-          >
+          <pre className="raw-marks -mt-px overflow-x-auto rounded-md rounded-t-none border border-border bg-muted px-3 py-2.5 font-mono text-xs text-foreground">
             {p.issues.map((i, n) => (
               <span key={`${i.path}-${n}`}>
                 {n ? '\n' : ''}
                 {i.path}:{' '}
-                <mark className={MARK}>
+                <mark className="bg-transparent text-bad-text">
                   {i.missing ? '⟨missing⟩' : '⟨invalid⟩'}
                 </mark>
               </span>
             ))}
           </pre>
         ) : null}
-      </>
+      </div>
     ),
     actions: (
-      <span className={WIDE}>
-        <button
-          type="button"
-          className={BTN_PLAIN}
-          onClick={() => {
-            if (raw.current) actions.copyRow(raw.current);
-          }}
-        >
-          Copy raw row
-        </button>
-      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          if (raw.current) actions.copyRow(raw.current);
+        }}
+      >
+        Copy raw row
+      </Button>
     )
   };
 };
@@ -333,9 +310,9 @@ const parseCard = (
 const staleCard = (
   p: Extract<Problem, { kind: 'data'; reason: 'stale' }>
 ): Card => ({
-  pill: 'DATA',
+  kind: 'data',
   title: 'queue_state is older than the newest run',
-  time: [`since ${hhmm(p.since)}`, `since ${hhmm(p.since)}`],
+  time: `since ${hhmm(p.since)}`,
   body: `The queue_state row is from ${hhmm(p.since)}, but the newest run started at ${hhmm(p.newestRun)}. The scheduler may have stopped writing it.`
 });
 
@@ -347,92 +324,71 @@ const WINDOW =
 const writersCard = (
   p: Extract<Problem, { kind: 'data'; reason: 'writers' }>
 ): Card => ({
-  pill: 'DATA',
+  kind: 'data',
   title: 'More than one host publishes the queue',
-  time: [`last ${hhmm(p.since)}`, `last ${hhmm(p.since)}`],
+  time: `last ${hhmm(p.since)}`,
   body: `The desk reads ${p.used}; ${writerList(p.others)} also wrote a queue_state row in the last ${WINDOW}. Stop the scheduler on the host that should not publish: "cdwr agent uninstall" on a Mac, or stop the agent container; a paused scheduler still publishes. The row stops counting once it is older than ${WINDOW}.`,
   short: `Also published by ${p.others.map((o) => o.host).join(', ')}.`
 });
-
-const AbandonControl = ({
-  m,
-  onAbandon
-}: {
-  m: Model;
-  onAbandon: () => void;
-}) => {
-  const c = m.controls;
-  if (!c)
-    return (
-      <span className={`p-note ${WIDE} text-xs text-muted-foreground`}>
-        Check the host first, then mark the run abandoned from the CLI or with a
-        control token in Settings.
-      </span>
-    );
-  return (
-    <>
-      <span className={`p-note ${WIDE} text-xs text-muted-foreground`}>
-        Check the host first.
-      </span>{' '}
-      <span className="p-ctl flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <CmdButton
-          cmd="abandon"
-          className={BTN_PLAIN}
-          label={c.confirming ? 'Confirm abandon' : 'Mark run abandoned'}
-          view={c.states.abandon}
-          onClick={onAbandon}
-        />
-        <ControlStatus view={c.states.abandon} />
-      </span>
-    </>
-  );
-};
 
 const unknownCard = (
   p: Extract<Problem, { kind: 'unknown' }>,
   { m, now, actions }: CardProps
 ): Card => ({
-  pill: 'UNKNOWN STATE',
+  kind: 'unknown state',
   title: `${p.host} silent with a run open`,
-  time: [
+  time: (
     <>
       <Tick fmt="quiet" from={p.since} now={now} /> · limit{' '}
       {Math.round(p.silentMin)} m
-    </>,
-    <Tick fmt="silent" from={p.since} now={now} />
-  ],
-  body: (
-    <>
-      {p.ticket && p.started !== null ? (
-        <>
-          <IdLink id={p.ticket} inline /> started {hhmm(p.started)} and has no
-          finished_at.{' '}
-        </>
-      ) : null}
-      Without a heartbeat the desk can&apos;t tell running from crashed, so it
-      says neither.
     </>
   ),
-  short: "Can't tell running from crashed, so it says neither.",
-  extra: <AbandonControl m={m} onAbandon={actions.abandon} />
+  body: "Without a heartbeat the desk can't tell running from crashed, so it says neither.",
+  short:
+    p.ticket && p.started !== null ? (
+      <>
+        <IdLink id={p.ticket} inline /> started {hhmm(p.started)} and has no
+        finished_at.
+      </>
+    ) : (
+      "Can't tell running from crashed."
+    ),
+  extra: m.controls ? undefined : (
+    <span className="p-note text-xs text-muted-foreground">
+      Check the host first, then mark the run abandoned from the CLI or with a
+      control token in Settings.
+    </span>
+  ),
+  actions: m.controls ? (
+    <>
+      <CmdButton
+        cmd="abandon"
+        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        label={m.controls.confirming ? 'Confirm abandon' : 'Mark run abandoned'}
+        view={m.controls.states.abandon}
+        onClick={actions.abandon}
+      />
+      <ControlStatus view={m.controls.states.abandon} />
+      <span className="p-note text-xs text-muted-foreground">
+        Check the host first.
+      </span>
+    </>
+  ) : undefined
 });
 
 const checkCard = (
   p: Extract<Problem, { kind: 'check' }>,
   { actions }: CardProps
 ): Card => ({
-  pill: 'CHECK',
+  kind: 'check',
   title: p.name,
-  time:
-    p.since === null
-      ? ['never seen', 'never']
-      : [`since ${hhmm(p.since)}`, `since ${hhmm(p.since)}`],
+  time: p.since === null ? 'never seen' : `since ${hhmm(p.since)}`,
   body: `${p.text}. A failing check says nothing about the queue, so its numbers stand.`,
   short: p.text,
   actions: (
-    <button type="button" className={BTN_PLAIN} onClick={actions.health}>
+    <Button type="button" variant="outline" size="sm" onClick={actions.health}>
       Agent health ›
-    </button>
+    </Button>
   )
 });
 
@@ -470,41 +426,68 @@ const ProblemCard = ({
   ...rest
 }: Omit<CardProps, 'raw'> & { p: Problem; id: string | undefined }) => {
   const raw = useRef<HTMLPreElement>(null);
+  const [open, setOpen] = useState(false);
   const c = card(p, { ...rest, raw });
+  const fold = c.short !== undefined;
   return (
-    <div
-      className="problem flex flex-wrap items-start gap-x-6 gap-y-[14px] rounded-xl border border-bad/30 bg-bad/8 px-5 py-[18px] max-[600px]:gap-2 max-[600px]:px-3.5 max-[600px]:py-3"
-      id={id}
-      data-kind={p.kind}
-      tabIndex={-1}
-    >
-      <div className="p-main flex min-w-0 flex-[1_1_520px] flex-col gap-1.5 max-[600px]:basis-full">
-        <div className="p-head flex flex-wrap items-center gap-2.5 max-[600px]:gap-2">
-          <span className="p-pill rounded-full border border-bad/40 px-[9px] py-[3px] font-mono text-[10px] leading-[normal] font-normal tracking-[0.1em] text-bad-text max-[600px]:order-1 max-[600px]:px-[7px] max-[600px]:py-[2px] max-[600px]:text-[9px]">
-            {c.pill}
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
+      <UiCard
+        className="problem gap-2 bg-bad/8 px-4 py-3 ring-bad/30"
+        id={id}
+        data-kind={p.kind}
+        tabIndex={-1}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone="bad">{c.kind}</StatusBadge>
+          <span className="min-w-0 flex-1 font-semibold">{c.title}</span>
+          <span className="p-time font-mono text-xs text-muted-foreground">
+            {c.time}
           </span>
-          <b className="p-title text-[15px] font-semibold max-[600px]:order-3 max-[600px]:basis-full max-[600px]:text-[13px]">
-            {c.title}
-          </b>
-          <span
-            className={`p-time ${MONO} max-[600px]:order-2 max-[600px]:ml-auto max-[600px]:text-[10px]`}
+        </div>
+        <p className="p-body text-sm text-muted-foreground">
+          {fold ? c.short : c.body}
+        </p>
+        {c.actions || fold ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {c.actions}
+            {fold ? (
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                >
+                  Why and what to do
+                  <ChevronDown />
+                </Button>
+              </CollapsibleTrigger>
+            ) : null}
+          </div>
+        ) : null}
+        {fold ? (
+          // Stays mounted while folded so the raw row's ref is there for Copy raw row
+          <CollapsibleContent
+            forceMount
+            hidden={!open}
+            className="flex flex-col gap-2"
           >
-            <Both long={c.time[0]} short={c.time[1]} />
-          </span>
-        </div>
-        <span className="p-body text-[13px] text-[#c8c3ba] max-[600px]:text-[12px]">
-          {c.short ? <Both long={c.body} short={c.short} /> : c.body}
-        </span>
-        {c.extra}
-      </div>
-      {c.actions ? (
-        <div className="p-actions flex shrink-0 gap-2 max-[600px]:[&:not(:has(>:not(.wide)))]:hidden">
-          {c.actions}
-        </div>
-      ) : null}
-    </div>
+            <p className="p-body text-sm text-muted-foreground">{c.body}</p>
+            {c.extra}
+          </CollapsibleContent>
+        ) : null}
+      </UiCard>
+    </Collapsible>
   );
 };
+
+/** A problem's identity, so a card keeps its fold when another problem clears */
+const cardKey = (p: Problem): string =>
+  p.kind === 'check'
+    ? problemId(p)
+    : p.kind === 'unknown'
+      ? `${problemKey(p)}-${p.host}`
+      : problemKey(p);
 
 /** One card per problem; the first of each key carries the id an Agent health row links to */
 export const Problems = ({
@@ -520,16 +503,16 @@ export const Problems = ({
   const seen = new Set<ProblemKey>();
   return (
     <>
-      <h2 className={`problems-h ${LABEL} text-bad-text`}>
+      <h2 className="problems-h font-mono text-xs font-medium tracking-widest text-bad-text">
         PROBLEMS · {m.problems.length}
       </h2>
-      {m.problems.map((p, n) => {
+      {m.problems.map((p) => {
         const key = problemKey(p);
         const first = p.kind === 'check' || !seen.has(key);
         seen.add(key);
         return (
           <ProblemCard
-            key={`${key}-${n}`}
+            key={cardKey(p)}
             p={p}
             id={first ? problemId(p) : undefined}
             m={m}
