@@ -44,6 +44,7 @@ import {
   queueRows,
   statusOptions
 } from '../view/queue';
+import { reelOf } from '../view/reel';
 import type { WaitRow } from '../view/waiting';
 
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
@@ -53,6 +54,7 @@ import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
 import { Loading, Nothing } from './states';
 import { PrMark, StatusBadge } from './status-badge';
+import { SuggestionReel } from './suggestion-reel';
 import { TabPanel, TabStrip } from './tab-panel';
 
 type Props = {
@@ -466,7 +468,9 @@ export const QueuePage = ({
 }: Props) => {
   const tab = state.ui.queueTab;
   const counts = queueCounts(m, waits);
-  const selected = state.ui.queueTicket !== null && pane !== null;
+  // The reel's stage is the Suggestions tab's pane, so the ticket pane stays shut there
+  const selected =
+    tab !== 'ideas' && state.ui.queueTicket !== null && pane !== null;
   return (
     <div className={PANE_ROW}>
       <div
@@ -504,6 +508,13 @@ export const QueuePage = ({
           <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
             {tab === 'tree' ? (
               tree
+            ) : tab === 'ideas' ? (
+              <SuggestionReel
+                reel={state.data.ideas === null ? null : reelOf(m, state, now)}
+                ticket={state.ui.queueTicket}
+                onSelect={onSelect}
+                onPress={onPress}
+              />
             ) : (
               <TabTable
                 key={tab}
