@@ -39,10 +39,8 @@ test.describe('Suggestions reel', () => {
       box?.x ?? 0
     );
 
-    // The first card to decide is on the stage, with both sides in one row
-    await expect(stage.getByRole('heading')).toHaveText(
-      'Group the reel by day'
-    );
+    // The first card to decide is on the stage under its ticket's title, with both sides in one row
+    await expect(stage.getByRole('heading')).toHaveText('Title of COD-50');
     const before = await stage.locator('[data-side="before"]').boundingBox();
     const after = await stage.locator('[data-side="after"]').boundingBox();
     expect(before?.y).toBeCloseTo(after?.y ?? NaN, 0);
