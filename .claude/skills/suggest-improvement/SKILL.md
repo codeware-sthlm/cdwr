@@ -183,9 +183,27 @@ shape `tools/cdwr/src/commands/agent/reel.schema.ts` defines (read it):
 ```
 
 `on` is today's date. `area` is `desk`, `cms`, `headless` or `shared`. A card
-that is in the reel has a ticket, and every ticket you wrote is in the reel. The
-scheduler renders the images and stores the cards after you finish; a card it
-cannot render still shows, without its image.
+that is in the reel has a ticket, and every ticket you wrote is in the reel.
+
+### Render the reel
+
+When the reel has a UI card, render its images as your last step, after
+`reel.json` is written. Run exactly this command, with `<reel>` the folder from
+your arguments and a Bash timeout of 600000 (it starts Vite and
+drives a headless Chromium; it never builds Storybook, the scheduler did that
+before you started):
+
+    node tools/cdwr/bin/cdwr.mjs agent shots --reel <reel> --render --yes --json
+
+It is the only `shots` command you may run; any other form is denied. It writes
+the before and after images to `<reel>/shots` and reports each side that did
+not render, with the reason. When a mockup failed for a reason in the file
+itself (a bad import, a runtime error), fix that `.tsx` and run the command once
+more; never a third time, and never to fix a `before`; a `before` that fails as "Storybook not built" is no
+reason to run again. A card that still does
+not render keeps its ticket and shows without its image. The scheduler stores
+the images and the cards after you finish. A reel of code cards only needs no
+render.
 
 ## Learn
 
