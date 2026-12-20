@@ -1,11 +1,13 @@
+import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { isSecondFactorPending } from '@codeware/app-cms/util/access';
-import { canEdit } from '@codeware/app-cms/util/misc';
+import { canEdit, canEditIn } from '@codeware/app-cms/util/misc';
 import { draftMode } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
 
 import config from '../../../payload.config';
+import { resolveScopedTenant } from '../../../security/resolve-scoped-tenant';
 
 /**
  * Enable Next.js draft mode for Payload CMS live preview.
@@ -17,7 +19,8 @@ import config from '../../../payload.config';
  * - `redirect` — the site path to render after enabling draft mode (required)
  *
  * Authentication: validates the Payload session cookie so only logged-in
- * admin users can enable draft mode. Tenant API key clients are not allowed.
+ * admin users can enable draft mode, in tenant mode only editors of the tenant
+ * being served. Tenant API key clients are not allowed.
  */
 export async function GET(request: NextRequest): Promise<Response> {
   const { searchParams } = new URL(request.url);
@@ -41,6 +44,16 @@ export async function GET(request: NextRequest): Promise<Response> {
 
     if (!canEdit(user) || isSecondFactorPending(user)) {
       return new Response('Unauthorized', { status: 401 });
+    }
+
+    // In tenant mode, an editor of the tenant being served: an editor of
+    // another workspace would otherwise read this one's drafts. Without a
+    // resolved tenant nobody may, a system user included
+    if (getEnv().APP_MODE.type === 'tenant') {
+      const tenant = await resolveScopedTenant(payload);
+      if (!tenant || !canEditIn(user, tenant)) {
+        return new Response('Unauthorized', { status: 401 });
+      }
     }
   } catch {
     return new Response('Unauthorized', { status: 401 });
