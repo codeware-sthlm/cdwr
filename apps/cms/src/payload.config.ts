@@ -3,7 +3,8 @@ import { fileURLToPath } from 'url';
 
 import {
   getPlatformSender,
-  getShowcaseMailSink
+  getShowcaseMailSink,
+  readTenant
 } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { applyPlatformFaq, seed } from '@codeware/app-cms/feature/seed';
@@ -52,7 +53,6 @@ import {
   withSubmissionDeliveryTracking
 } from '@codeware/app-cms/util/plugins';
 import { docsUrl } from '@codeware/shared/util/docs/navigation';
-import type { Tenant } from '@codeware/shared/util/payload-types';
 import { postgresAdapter } from '@payloadcms/db-postgres';
 import { getTenantFromCookie } from '@payloadcms/plugin-multi-tenant/utilities';
 import { en } from '@payloadcms/translations/languages/en';
@@ -464,33 +464,15 @@ export default buildConfig({
     defaultLocale: 'en',
     fallback: true,
     // Filter available locales based on current tenant.
-    // Payload calls this several times per render, so the lookup is cached on
-    // the request context to keep it to a single query.
+    // Payload calls this several times per render; `readTenant` keeps it to a
+    // single query per request.
     filterAvailableLocales: async ({ req, locales }) => {
       const tenantId = getTenantFromCookie(req.headers, 'text');
       if (tenantId) {
-        const key = `availableLocalesTenant:${tenantId}`;
-        // `context` is typed as required but treated as optional elsewhere,
-        // and skipping the cache is harmless — only fall back to it
-        const context = req.context as Record<string, unknown> | undefined;
-        let lookup = context?.[key] as Promise<Tenant | null> | undefined;
-
-        if (!lookup) {
-          lookup = req.payload
-            .findByID({ id: tenantId, collection: 'tenants', req })
-            .catch((error) => {
-              // Never leave a rejected promise cached for the rest of the request
-              if (context) {
-                delete context[key];
-              }
-              throw error;
-            });
-          if (context) {
-            context[key] = lookup;
-          }
-        }
-
-        const tenant = await lookup;
+        const tenant = await readTenant(req, tenantId, {
+          overrideAccess: true,
+          select: { supportedLocales: true }
+        });
         if (tenant && tenant.supportedLocales.length) {
           return locales.filter((locale) => {
             return tenant.supportedLocales.map(String).includes(locale.code);
