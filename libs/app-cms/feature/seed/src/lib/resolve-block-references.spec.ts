@@ -117,6 +117,79 @@ describe('resolveBlockReferences', () => {
     ]);
   });
 
+  it('resolves both letter pictures inside the signature group', () => {
+    const { resolved, unresolved } = resolve({
+      blockType: 'letter',
+      signature: {
+        name: 'Ada',
+        portrait: { lookupFilename: 'hero.jpg' },
+        signatureImage: { lookupFilename: 'hero.jpg' }
+      }
+    });
+
+    expect(resolved['signature']).toEqual({
+      name: 'Ada',
+      portrait: 11,
+      signatureImage: 11
+    });
+    expect(unresolved).toEqual([]);
+  });
+
+  it('reports a letter portrait and signature image that lead nowhere by their paths', () => {
+    const { unresolved } = resolve({
+      blockType: 'letter',
+      signature: {
+        name: 'Ada',
+        portrait: { lookupFilename: 'absent.png' },
+        signatureImage: { lookupFilename: 'gone.png' }
+      }
+    });
+
+    expect(unresolved).toEqual([
+      {
+        blockType: 'letter',
+        field: 'signature.portrait',
+        lookup: 'absent.png'
+      },
+      {
+        blockType: 'letter',
+        field: 'signature.signatureImage',
+        lookup: 'gone.png'
+      }
+    ]);
+  });
+
+  it('still resolves the signature image when the portrait is unresolved', () => {
+    const { resolved, unresolved } = resolve({
+      blockType: 'letter',
+      signature: {
+        portrait: { lookupFilename: 'absent.png' },
+        signatureImage: { lookupFilename: 'hero.jpg' }
+      }
+    });
+
+    expect(resolved['signature']).toMatchObject({ signatureImage: 11 });
+    expect(unresolved).toEqual([
+      { blockType: 'letter', field: 'signature.portrait', lookup: 'absent.png' }
+    ]);
+  });
+
+  it('passes a letter without signature media through', () => {
+    const block = { blockType: 'letter', signature: { name: 'Ada' } };
+    const { resolved, unresolved } = resolve(block);
+
+    expect(resolved).toEqual(block);
+    expect(unresolved).toEqual([]);
+  });
+
+  it('passes a letter without a signature group through', () => {
+    const block = { blockType: 'letter', greeting: 'Dear reader' };
+    const { resolved, unresolved } = resolve(block);
+
+    expect(resolved).toEqual(block);
+    expect(unresolved).toEqual([]);
+  });
+
   it('resolves a form by title', () => {
     const { resolved } = resolve({
       blockType: 'form',
