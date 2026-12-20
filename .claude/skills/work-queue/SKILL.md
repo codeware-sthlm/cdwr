@@ -240,13 +240,13 @@ fits in the 10-minute limit.
 
 ## Labels (group "Agent", one at a time)
 
-| Label               | Meaning                                                                                                 | Set by                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `agent:ready`       | eligible: plan it                                                                                       | Håkan; the scheduler on a split's next part that asks nothing first |
-| `agent:planned`     | plan approved: implement it, whoever wrote the plan                                                     | Håkan; the agent with its `**Agent: plan approved**` comment        |
-| `agent:working`     | a session is on it; status In Progress                                                                  | agent, on claim                                                     |
-| `agent:needs-input` | blocked on Håkan; the question is the latest comment                                                    | agent                                                               |
-| `agent:review`      | PR open (the watch may merge it itself), or merged with hand-offs or a deploy hold left; In Review/Done | agent                                                               |
+| Label               | Meaning                                                                                                 | Set by                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `agent:ready`       | eligible: plan it                                                                                       | Håkan, or the scheduler for his Yes on the desk; the scheduler on a split's next part that asks nothing first |
+| `agent:planned`     | plan approved: implement it, whoever wrote the plan                                                     | Håkan; the agent with its `**Agent: plan approved**` comment                                                  |
+| `agent:working`     | a session is on it; status In Progress                                                                  | agent, on claim                                                                                               |
+| `agent:needs-input` | blocked on Håkan; the question is the latest comment                                                    | agent                                                                                                         |
+| `agent:review`      | PR open (the watch may merge it itself), or merged with hand-offs or a deploy hold left; In Review/Done | agent                                                                                                         |
 
 Replacing the label means passing the full label list without the old agent label. Never
 remove the ticket's other labels.
