@@ -16,6 +16,7 @@ import {
   sentryReport,
   ticketDesk
 } from '../../desk/src/desk/view/fixtures';
+import { type SuggestionCardRow, localDay } from '../../desk/src/supabase';
 import {
   flyApp,
   payload,
@@ -25,6 +26,26 @@ import {
 
 import '../../desk/src/fonts.css';
 import './harness.css';
+
+/** A suggestion card on `day`, a ui card with both images unless `over` says otherwise */
+const reelCard = (
+  ticket: string,
+  day: string,
+  over: Partial<SuggestionCardRow> = {}
+): SuggestionCardRow => ({
+  ticket,
+  reel_on: day,
+  kind: 'ui',
+  area: 'desk',
+  wild: false,
+  title: ticket,
+  why: 'Why it is worth doing.',
+  before_path: `${day}/${ticket}-before.png`,
+  after_path: `${day}/${ticket}-after.png`,
+  diff: null,
+  created_at: `${day}T06:00:00Z`,
+  ...over
+});
 
 // The desk from fixture data, with no Linear or Supabase behind it: the filled desk with COD-3
 // held by every part, so its pane is long, and enough tickets and sites for both lists to scroll
@@ -71,6 +92,35 @@ const filledDesk = (): DeskState => {
       received_at: '2026-10-29T10:00:00'
     }
   ];
+  // The suggestion reel: a ui and a code card today, an accepted one without a card, and the
+  // discarded COD-51 from an earlier day. The images sit under /shots, which the harness does
+  // not serve: a spec routes them, and a shot of the harness shows their alt text
+  const today = localDay(new Date());
+  state.data.ideas = [
+    ...(state.data.ideas ?? []),
+    issue('COD-52', { labels: ['agent:ready'] }),
+    issue('COD-53')
+  ];
+  state.data.suggestionCards = {
+    bucket: '/shots',
+    rows: [
+      reelCard('COD-50', today, {
+        title: 'Group the reel by day',
+        why: 'The list reads as one long column.\nA day heading splits it the way Håkan reviews it.'
+      }),
+      reelCard('COD-53', today, {
+        kind: 'code',
+        area: 'shared',
+        wild: true,
+        title: 'One helper for the bucket URL',
+        why: 'Two places build the same URL by hand.',
+        before_path: null,
+        after_path: null,
+        diff: '@@ -1,2 +1,2 @@\n-const url = `${base}/${path}`;\n+const url = shotUrl(base, path);'
+      }),
+      reelCard('COD-51', '2026-10-20', { title: 'A denser table' })
+    ]
+  };
   state.data.tenants = payload([
     tenant('acme'),
     // Unhealthy, so the Problems tab has a card
@@ -99,6 +149,7 @@ const emptyDesk = (): DeskState => {
     guard: { holds: [], areas: [], record: [], suggestions: [] },
     closed: [],
     ideas: [],
+    suggestionCards: { rows: [], bucket: '/shots' },
     hostMetrics: [],
     planUsage: [],
     usageHours: [],
