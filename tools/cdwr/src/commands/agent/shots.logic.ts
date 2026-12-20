@@ -118,6 +118,29 @@ export const shotsModeOf = (flags: {
   return 'both';
 };
 
+/** The tickets of a comma list, trimmed, without empty entries or duplicates */
+export const parseTickets = (list: string): string[] => [
+  ...new Set(
+    list
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => t !== '')
+  )
+];
+
+/** Splits a reel's cards into those a run may store, by ticket, and those it must skip */
+export const splitByTickets = (
+  cards: readonly Card[],
+  tickets: readonly string[]
+): { allowed: Card[]; skipped: Card[] } => {
+  const allowed: Card[] = [];
+  const skipped: Card[] = [];
+  for (const card of cards) {
+    (tickets.includes(card.ticket) ? allowed : skipped).push(card);
+  }
+  return { allowed, skipped };
+};
+
 /** A card image's file name in the reel's output folder */
 export const shotFile = (ticket: string, side: Side): string =>
   `${ticket}-${side}.png`;
@@ -130,6 +153,10 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 export const isPng = (bytes: Uint8Array): boolean =>
   bytes.length >= PNG_SIGNATURE.length &&
   PNG_SIGNATURE.every((byte, i) => bytes[i] === byte);
+
+/** Whether a card's `after` is a plain `.tsx` file name: no folder, no `..` */
+export const isMockupName = (name: string): boolean =>
+  /^[^/\\]+\.tsx$/.test(name) && !name.includes('..');
 
 /** Why the store refuses a file the session wrote, or null when it may read it */
 export const sessionFileProblem = (

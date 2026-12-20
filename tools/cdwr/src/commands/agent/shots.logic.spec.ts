@@ -7,11 +7,14 @@ import {
   cardRow,
   cardTableRow,
   imageCount,
+  isMockupName,
   isPng,
+  parseTickets,
   serversNeeded,
   sessionFileProblem,
   shotFile,
   shotsModeOf,
+  splitByTickets,
   viewportOf
 } from './shots.logic';
 
@@ -182,6 +185,44 @@ describe('shotsModeOf', () => {
   });
 });
 
+describe('parseTickets', () => {
+  it.each([
+    ['COD-1,COD-2', ['COD-1', 'COD-2']],
+    [' COD-1 , COD-2 ,', ['COD-1', 'COD-2']],
+    ['COD-1,COD-1', ['COD-1']],
+    ['', []]
+  ])('reads %j', (list, expected) => {
+    expect(parseTickets(list)).toEqual(expected);
+  });
+});
+
+describe('splitByTickets', () => {
+  const other = ui({ ticket: 'COD-2' });
+  const cards = [ui({}), other, code];
+
+  it('allows the cards in the list and skips the rest', () => {
+    const { allowed, skipped } = splitByTickets(cards, ['COD-1', 'COD-3']);
+    expect(allowed.map((c) => c.ticket)).toEqual(['COD-1', 'COD-3']);
+    expect(skipped.map((c) => c.ticket)).toEqual(['COD-2']);
+  });
+
+  it('skips every card for an empty list', () => {
+    const { allowed, skipped } = splitByTickets(cards, []);
+    expect(allowed).toEqual([]);
+    expect(skipped).toHaveLength(3);
+  });
+
+  it('does not allow a card twice for a duplicate ticket', () => {
+    const { allowed } = splitByTickets(cards, ['COD-1', 'COD-1']);
+    expect(allowed.map((c) => c.ticket)).toEqual(['COD-1']);
+  });
+
+  it('skips a ticket that only looks like a listed one', () => {
+    const { allowed } = splitByTickets(cards, ['COD-11']);
+    expect(allowed).toEqual([]);
+  });
+});
+
 describe('shotFile', () => {
   it('names the image the render writes and the store reads', () => {
     expect(shotFile('COD-1', 'before')).toBe('COD-1-before.png');
@@ -202,6 +243,19 @@ describe('isPng', () => {
   it('refuses a file shorter than the signature', () => {
     expect(isPng(new Uint8Array(signature.slice(0, 4)))).toBe(false);
   });
+});
+
+describe('isMockupName', () => {
+  it('accepts a plain .tsx file name', () => {
+    expect(isMockupName('cod-1-after.tsx')).toBe(true);
+  });
+
+  it.each(['a/b.tsx', '../a.tsx', '..\\a.tsx', 'a..b.tsx', 'a.ts', '.tsx', ''])(
+    'refuses %j',
+    (name) => {
+      expect(isMockupName(name)).toBe(false);
+    }
+  );
 });
 
 describe('sessionFileProblem', () => {
