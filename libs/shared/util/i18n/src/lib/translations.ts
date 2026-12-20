@@ -25,6 +25,10 @@ export type TranslationKey =
   | 'docs.backToSite'
   | 'docs.breadcrumb'
   | 'docs.lastUpdated'
+  | 'docs.membersOnly'
+  | 'docs.membersOnlyCode'
+  | 'docs.membersOnlyCodeAction'
+  | 'docs.membersOnlyIntro'
   | 'docs.menu'
   | 'docs.next'
   | 'docs.onThisPage'
@@ -383,6 +387,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.backToSite': 'Back to site',
     'docs.breadcrumb': 'Breadcrumb',
     'docs.lastUpdated': 'Last updated {{date}}',
+    'docs.membersOnly': 'Docs for members',
+    'docs.membersOnlyCode':
+      'Enter the code from your authenticator app to read the docs kept for members.',
+    'docs.membersOnlyCodeAction': 'Enter code',
+    'docs.membersOnlyIntro':
+      'These docs are for members. Sign in to read them.',
     'docs.menu': 'Docs menu',
     'docs.next': 'Next',
     'docs.onThisPage': 'On this page',
@@ -805,6 +815,12 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'docs.backToSite': 'Tillbaka till sidan',
     'docs.breadcrumb': 'Brödsmulor',
     'docs.lastUpdated': 'Senast uppdaterad {{date}}',
+    'docs.membersOnly': 'Dokumentation för medlemmar',
+    'docs.membersOnlyCode':
+      'Ange koden från din autentiseringsapp för att läsa dokumentationen för medlemmar.',
+    'docs.membersOnlyCodeAction': 'Ange kod',
+    'docs.membersOnlyIntro':
+      'Den här dokumentationen är för medlemmar. Logga in för att läsa den.',
     'docs.menu': 'Dokumentationsmeny',
     'docs.next': 'Nästa',
     'docs.onThisPage': 'På den här sidan',
