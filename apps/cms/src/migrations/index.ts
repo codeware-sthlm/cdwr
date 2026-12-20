@@ -114,6 +114,7 @@ import * as migration_20261218_085034_cod_1121_docs_search from './20261218_0850
 import * as migration_20261218_215128_human_check_rate_limit from './20261218_215128_human_check_rate_limit';
 import * as migration_20261218_235629_tenant_restricted_fonts from './20261218_235629_tenant_restricted_fonts';
 import * as migration_20261219_200833_docs_source_committed_at from './20261219_200833_docs_source_committed_at';
+import * as migration_20261220_204302_letter_block from './20261220_204302_letter_block';
 
 export const migrations = [
   {
@@ -695,5 +696,10 @@ export const migrations = [
     up: migration_20261219_200833_docs_source_committed_at.up,
     down: migration_20261219_200833_docs_source_committed_at.down,
     name: '20261219_200833_docs_source_committed_at'
+  },
+  {
+    up: migration_20261220_204302_letter_block.up,
+    down: migration_20261220_204302_letter_block.down,
+    name: '20261220_204302_letter_block'
   }
 ];
