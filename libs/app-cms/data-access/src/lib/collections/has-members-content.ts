@@ -83,7 +83,18 @@ export async function tenantHasMembersContent(
     and: [
       { tenant: { equals: tenantId } },
       { visibility: { equals: 'members' } },
-      ...(published ? [{ _status: { equals: 'published' } }] : [])
+      // A document saved before drafts existed has no `_status` and reads as
+      // published, as in `resolveDraftQuery`
+      ...(published
+        ? [
+            {
+              or: [
+                { _status: { equals: 'published' } },
+                { _status: { exists: false } }
+              ]
+            }
+          ]
+        : [])
     ]
   };
 
