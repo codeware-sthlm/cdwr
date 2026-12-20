@@ -101,7 +101,7 @@ export {
 export { getSiteSettingsForAllTenants } from './lib/collections/get-site-settings-for-all-tenants';
 export { getSiteSettingsForTenant } from './lib/collections/get-site-settings-for-tenant';
 export { getTenant } from './lib/collections/get-tenant';
-export { readTenant } from './lib/collections/read-tenant';
+export { forgetTenantReads, readTenant } from './lib/collections/read-tenant';
 
 export {
   type TourSignupInput,

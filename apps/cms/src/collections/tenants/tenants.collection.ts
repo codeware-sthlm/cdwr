@@ -35,6 +35,10 @@ import {
   refuseBulkWorkspaceDelete
 } from './hooks/delete-workspace-content.hook';
 import { enforceApiKeyHook } from './hooks/enforce-api-key.hook';
+import {
+  forgetTenantReadsAfterChange,
+  forgetTenantReadsAfterDelete
+} from './hooks/forget-tenant-reads.hook';
 import { generateApiKeyHook } from './hooks/generate-api-key.hook';
 import { populateIconHook } from './hooks/populate-icon.hook';
 
@@ -60,8 +64,9 @@ const tenants: CollectionConfig = {
     beforeOperation: [generateApiKeyHook, refuseBulkWorkspaceDelete],
     beforeValidate: [normalizeDomains],
     beforeChange: [enforceApiKeyHook, guardDomainConflicts],
+    afterChange: [forgetTenantReadsAfterChange],
     beforeDelete: [deleteWorkspaceContentHook],
-    afterDelete: [deleteWorkspaceMediaHook]
+    afterDelete: [forgetTenantReadsAfterDelete, deleteWorkspaceMediaHook]
   },
   admin: {
     group: adminGroups.settings,

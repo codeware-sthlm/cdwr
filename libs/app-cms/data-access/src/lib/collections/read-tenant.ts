@@ -18,9 +18,8 @@ type ReadTenantOptions = {
  *
  * The read is kept on `req.context`, so every caller in the same request
  * shares one query per tenant and access mode, whatever fields it selects.
- * A rejected read is dropped, so a later caller tries again. A write to the
- * tenant doesn't clear it, so a read after such a write in the same request
- * goes to `findByID` instead.
+ * A rejected read is dropped, so a later caller tries again, and a write to
+ * the tenant drops its reads through `forgetTenantReads`.
  *
  * With `overrideAccess: false` the read runs as `req.user`.
  *
@@ -51,6 +50,22 @@ export async function readTenant(
   return Object.fromEntries(
     Object.entries(tenant).filter(([key]) => key === 'id' || key in select)
   );
+}
+
+/**
+ * Drop the request's cached reads of a tenant, in every access mode, so a
+ * read after a write sees the new row.
+ */
+export function forgetTenantReads(
+  req: PayloadRequest,
+  id: number | string
+): void {
+  const reads = req.context?.tenantReads;
+  for (const key of reads?.keys() ?? []) {
+    if (key.startsWith(`${id}:`)) {
+      reads?.delete(key);
+    }
+  }
 }
 
 function cachedRead(
