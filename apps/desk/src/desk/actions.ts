@@ -72,6 +72,7 @@ import {
 } from './view/controls';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
+import type { DiscardWord } from './view/reel';
 import { ACTIVITY_MARK } from './view/seen';
 
 // This build, and whether it is the web desk the NUC serves rather than the Mac app: that
@@ -1373,6 +1374,59 @@ export function requestTriage(shortId: string): void {
     })
     .finally(() => {
       c.triageSending.delete(shortId);
+      render();
+    });
+}
+
+/** Asks the host's scheduler to accept or decline an idea ticket; its answer, a note if it refused, then shows beside the buttons */
+export function sendIdea(
+  ticket: string,
+  decision:
+    { kind: 'idea-accept' } | { kind: 'idea-decline'; word: DiscardWord }
+): void {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || !ticket || c.ideaSending.has(ticket)) return;
+  const kind = decision.kind;
+  const args: CommandArgs =
+    decision.kind === 'idea-decline'
+      ? { ticket, word: decision.word }
+      : { ticket };
+  c.ideaSending.add(ticket);
+  c.ideaNotes.delete(ticket);
+  render();
+  sendCommand(c.target, host, kind, args)
+    .then((reply) => {
+      if (reply.status === 'refused')
+        c.ideaNotes.set(ticket, reply.note ?? 'refused');
+      // The reply stands in for its row until Realtime delivers it, so the buttons do not flicker back
+      const stored = state.data.deskCommands;
+      if (stored && !stored.some((row) => row.id === reply.id)) {
+        const at = new Date().toISOString();
+        state.data.deskCommands = [
+          ...stored,
+          {
+            id: reply.id,
+            at,
+            host,
+            kind,
+            args,
+            actor: 'desk',
+            status: reply.status,
+            applied_at: reply.status === 'pending' ? null : at,
+            note: reply.note
+          }
+        ];
+      }
+    })
+    .catch((error: unknown) => {
+      c.ideaNotes.set(
+        ticket,
+        error instanceof CommandError ? error.message : 'The command failed.'
+      );
+    })
+    .finally(() => {
+      c.ideaSending.delete(ticket);
       render();
     });
 }

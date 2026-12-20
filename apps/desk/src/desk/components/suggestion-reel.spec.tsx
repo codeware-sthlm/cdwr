@@ -27,6 +27,7 @@ const card = (ticket: string, over: Partial<ReelCard> = {}): ReelCard => ({
   diff: null,
   day: '2026-10-29',
   state: { kind: 'deciding' },
+  command: { phase: 'idle', note: '' },
   ...over
 });
 
@@ -43,9 +44,20 @@ const REEL: Reel = {
   ]
 };
 
-const mount = (ticket: string | null = null, reel: Reel | null = REEL) => {
+const mount = (
+  ticket: string | null = null,
+  reel: Reel | null = REEL,
+  canCommand = false
+) => {
   const on = { onSelect: vi.fn(), onPress: vi.fn() };
-  render(<SuggestionReel reel={reel} ticket={ticket} {...on} />);
+  render(
+    <SuggestionReel
+      reel={reel}
+      ticket={ticket}
+      canCommand={canCommand}
+      {...on}
+    />
+  );
   return on;
 };
 
@@ -86,7 +98,7 @@ describe('SuggestionReel', () => {
     expect(on.onSelect).toHaveBeenCalledWith('COD-51');
   });
 
-  it('opens the ticket from No, a word and Yes until the desk decides itself', () => {
+  it('opens the ticket from No, a word and Yes without commands', () => {
     const on = mount();
     fireEvent.click(screen.getAllByRole('button', { name: 'No' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'wrong direction' }));
@@ -98,6 +110,76 @@ describe('SuggestionReel', () => {
       [open('COD-50')],
       [open('COD-50')]
     ]);
+  });
+
+  it('sends Yes and a No word as desk commands with commands, and opens Linear for a bare No', () => {
+    const on = mount(null, REEL, true);
+    fireEvent.click(screen.getAllByRole('button', { name: 'No' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'wrong direction' }));
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Yes, build it' })[0]
+    );
+    expect(on.onPress.mock.calls).toEqual([
+      [open('COD-50')],
+      [{ kind: 'idea-decline', ticket: 'COD-50', word: 'wrong direction' }],
+      [{ kind: 'idea-accept', ticket: 'COD-50' }]
+    ]);
+  });
+
+  it('disables Yes and No while the command is sending, pending or applied, keys and swipes included', () => {
+    const phases = [
+      ['sending', 'sending…'],
+      ['pending', 'pending…'],
+      ['applied', 'applied']
+    ] as const;
+    for (const [phase, text] of phases) {
+      const on = mount(
+        'COD-50',
+        {
+          today: [card('COD-50', { command: { phase, note: '' } })],
+          earlier: []
+        },
+        true
+      );
+      const buttons = screen.getAllByRole('button', { name: text });
+      // Yes and No, in both layouts
+      expect(buttons).toHaveLength(4);
+      expect(buttons.every((b) => (b as HTMLButtonElement).disabled)).toBe(
+        true
+      );
+      expect(
+        (
+          screen.getByRole('button', {
+            name: 'later'
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(true);
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+      fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+      expect(on.onPress).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it('shows a refusal note beside the buttons and keeps them enabled', () => {
+    mount(
+      'COD-50',
+      {
+        today: [
+          card('COD-50', { command: { phase: 'idle', note: 'not an idea' } })
+        ],
+        earlier: []
+      },
+      true
+    );
+    expect(screen.getAllByText('not an idea').length).toBeGreaterThan(0);
+    expect(
+      (
+        screen.getAllByRole('button', {
+          name: 'Yes, build it'
+        })[0] as HTMLButtonElement
+      ).disabled
+    ).toBe(false);
   });
 
   it('shows a decided card’s word instead of the buttons', () => {

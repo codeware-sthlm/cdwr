@@ -9,6 +9,7 @@ import {
   controlStates,
   dropCommandKey,
   dropCommandStates,
+  ideaCommandStates,
   platformCommandKey,
   platformCommandStates,
   prCommandStates,
@@ -661,6 +662,84 @@ describe('platformCommandStates', () => {
       NOW
     );
     expect(states.size).toBe(0);
+  });
+});
+
+describe('ideaCommandStates', () => {
+  const AT = '2026-11-02T20:00:00Z';
+  const NOW = Date.parse('2026-11-02T20:05:00Z');
+  const row = (
+    id: number,
+    kind: string,
+    status: string,
+    extra: Partial<{
+      applied_at: string | null;
+      note: string;
+      args: unknown;
+    }> = {}
+  ) => ({
+    id,
+    at: AT,
+    args: 'args' in extra ? extra.args : { ticket: 'COD-12' },
+    host: 'nuc',
+    kind,
+    status,
+    applied_at: extra.applied_at ?? null,
+    note: extra.note ?? null
+  });
+
+  it('keeps a pending accept or decline row for the scheduler expiry', () => {
+    for (const kind of ['idea-accept', 'idea-decline']) {
+      const rows = [row(1, kind, 'pending')];
+      expect(ideaCommandStates(rows, NOW).get('COD-12')).toEqual({
+        state: 'pending'
+      });
+      expect(
+        ideaCommandStates(rows, NOW + PENDING_MAX_MS + 1000).has('COD-12')
+      ).toBe(false);
+    }
+  });
+
+  it('shows a refusal with its note and an applied row for a while', () => {
+    const refused = [
+      row(1, 'idea-decline', 'refused', {
+        applied_at: AT,
+        note: 'no longer open'
+      })
+    ];
+    expect(ideaCommandStates(refused, NOW).get('COD-12')).toEqual({
+      state: 'refused',
+      note: 'no longer open'
+    });
+    const applied = [row(1, 'idea-accept', 'applied', { applied_at: AT })];
+    expect(ideaCommandStates(applied, NOW).get('COD-12')).toEqual({
+      state: 'applied',
+      at: AT
+    });
+    expect(
+      ideaCommandStates(applied, Date.parse(AT) + REFUSED_SHOW_MS + 1000).has(
+        'COD-12'
+      )
+    ).toBe(false);
+  });
+
+  it('lets the newest row of a ticket win, whichever kind', () => {
+    const rows = [
+      row(2, 'idea-accept', 'pending'),
+      row(1, 'idea-decline', 'refused', { applied_at: AT, note: 'old' })
+    ];
+    expect(ideaCommandStates(rows, NOW).get('COD-12')).toEqual({
+      state: 'pending'
+    });
+  });
+
+  it('ignores other kinds and rows without a ticket', () => {
+    const rows = [
+      row(1, 'merge', 'pending'),
+      row(2, 'idea-accept', 'pending', { args: { shortId: 'CMS-1' } }),
+      row(3, 'idea-decline', 'pending', { args: null })
+    ];
+    expect(ideaCommandStates(rows, NOW).size).toBe(0);
   });
 });
 

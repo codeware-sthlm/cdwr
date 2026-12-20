@@ -19,6 +19,7 @@ import {
   type PrCommandState,
   type Reported,
   controlStates,
+  ideaCommandStates,
   platformCommandStates,
   prCommandStates
 } from './commands';
@@ -360,6 +361,8 @@ export type Model = {
   prCommands: Map<string, PrCommandState>;
   /** `platformCommandKey` -> where an app's restart or a tenant's gate command stands */
   platformCommands: Map<string, PlatformCommandState>;
+  /** Idea ticket -> where its Yes or No command stands */
+  ideaCommands: Map<string, PrCommandState>;
   /** The agent's PRs as GitHub last told, newest first */
   agentPrs: AgentPr[];
   /** Live sessions per host, newest first */
@@ -1676,6 +1679,7 @@ export const model = (
     watch,
     prCommands: prCommandStates(data.deskCommands ?? [], nowMs),
     platformCommands: platformCommandStates(data.deskCommands ?? [], nowMs),
+    ideaCommands: ideaCommandStates(data.deskCommands ?? [], nowMs),
     agentPrs: agentPrs(data.githubEvents, prTickets, (id) => get(id).title).map(
       (p) => ({
         ...p,

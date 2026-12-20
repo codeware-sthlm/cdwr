@@ -519,6 +519,7 @@ export const QueuePage = ({
                     : reelOf(m, state, now)
                 }
                 ticket={state.ui.queueTicket}
+                canCommand={m.controls !== null}
                 onSelect={onSelect}
                 onPress={onPress}
               />

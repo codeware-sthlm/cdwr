@@ -24,6 +24,12 @@ export type ReelState =
   | { kind: 'yes'; label: string }
   | { kind: 'no'; word: string | null };
 
+/** Where a card's Yes or No command stands: nothing sent, in flight, waiting for the scheduler, or applied (the ticket then moves on its own); `note` is why the last one failed or was refused */
+export type ReelCommand = {
+  phase: 'idle' | 'sending' | 'pending' | 'applied';
+  note: string;
+};
+
 export type ReelCard = {
   ticket: string;
   title: string;
@@ -43,6 +49,7 @@ export type ReelCard = {
   /** The reel's day, `YYYY-MM-DD`; a text card's is the day its ticket was filed */
   day: string;
   state: ReelState;
+  command: ReelCommand;
 };
 
 export type Reel = {
@@ -58,10 +65,16 @@ export const shotUrl = (bucket: string, path: string | null): string | null =>
     ? `${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`
     : null;
 
-/** The discard word in a cancelled idea's last comment; null when the comment holds none of them */
+/**
+ * The discard word in a cancelled idea's last comment, the one that comes first, so a desk No's
+ * device name after it never wins; null when the comment holds none of them
+ */
 const discardWord = (reason: string | undefined): DiscardWord | null => {
   const text = reason?.toLowerCase() ?? '';
-  return DISCARD_WORDS.find((w) => text.includes(w)) ?? null;
+  const found = DISCARD_WORDS.map((w) => ({ w, at: text.indexOf(w) }))
+    .filter((f) => f.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  return found[0]?.w ?? null;
 };
 
 const stateOf = (state: DeskState, i: Issue): ReelState => {
@@ -75,18 +88,31 @@ const stateOf = (state: DeskState, i: Issue): ReelState => {
   }
 };
 
+const commandOf = (m: Model, state: DeskState, ticket: string): ReelCommand => {
+  const sent = m.ideaCommands.get(ticket);
+  const note =
+    state.controls.ideaNotes.get(ticket) ??
+    (sent?.state === 'refused' ? sent.note : '');
+  if (state.controls.ideaSending.has(ticket)) return { phase: 'sending', note };
+  if (sent?.state === 'pending') return { phase: 'pending', note };
+  if (sent?.state === 'applied') return { phase: 'applied', note };
+  return { phase: 'idle', note };
+};
+
 const cardOf = (
   i: Issue,
   row: SuggestionCardRow | undefined,
   bucket: string,
-  reelState: ReelState
+  reelState: ReelState,
+  command: ReelCommand
 ): ReelCard => {
   const base = {
     ticket: i.id,
     // The ticket's title, not the card's: Håkan may have edited it
     title: i.title,
     url: i.url,
-    state: reelState
+    state: reelState,
+    command
   };
   if (!row)
     return {
@@ -128,7 +154,9 @@ export const reelOf = (m: Model, state: DeskState, now: Date): Reel => {
     .filter(
       ({ i, reelState }) => rows.has(i.id) || reelState.kind === 'deciding'
     )
-    .map(({ i, reelState }) => cardOf(i, rows.get(i.id), bucket, reelState));
+    .map(({ i, reelState }) =>
+      cardOf(i, rows.get(i.id), bucket, reelState, commandOf(m, state, i.id))
+    );
   const deciding = (c: ReelCard): number =>
     c.state.kind === 'deciding' ? 0 : 1;
   const today = localDay(now);
@@ -173,15 +201,34 @@ export const reelStep = (
   return all[at + step] ?? null;
 };
 
-/** What a card's buttons press: every one in one place, so desk commands can take Linear's place */
+/** What a card's buttons press: every one in one place */
 export type ReelPresses = {
   yes: Press;
   no: (word: DiscardWord | null) => Press;
   comment: Press;
 };
 
-/** Until the desk can decide a card itself, each button opens the ticket in Linear */
-export const reelPresses = (card: ReelCard): ReelPresses => {
+/** Whether a card's Yes and No wait: a command is in flight, pending or applied, so a press would only repeat it */
+export const reelBusy = (card: ReelCard, canCommand: boolean): boolean =>
+  canCommand && card.command.phase !== 'idle';
+
+/**
+ * With commands available Yes accepts the idea and No declines it with its word, as desk commands the
+ * host's scheduler applies. A No without a word, and every button without commands, opens the ticket
+ * in Linear, as does Comment.
+ */
+export const reelPresses = (
+  card: ReelCard,
+  canCommand: boolean
+): ReelPresses => {
   const open: Press = { kind: 'url', url: card.url };
-  return { yes: open, no: () => open, comment: open };
+  if (!canCommand) return { yes: open, no: () => open, comment: open };
+  return {
+    yes: { kind: 'idea-accept', ticket: card.ticket },
+    no: (word) =>
+      word === null
+        ? open
+        : { kind: 'idea-decline', ticket: card.ticket, word },
+    comment: open
+  };
 };
