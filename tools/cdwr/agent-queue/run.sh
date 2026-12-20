@@ -2726,7 +2726,7 @@ idea_pass() {
       if jq -e '(.data.issue == null) and ((.errors[0].message // "") | test("not found"; "i"))' >/dev/null 2>&1 <<<"$resp"; then
         resp='{"data":{"issue":null}}'
       fi
-      if ! jq -e '.data | has("issue")' >/dev/null 2>&1 <<<"$resp"; then
+      if ! jq -e '(.data | has("issue")) and ((.errors // []) | length == 0)' >/dev/null 2>&1 <<<"$resp"; then
         note "desk command $id ($kind): $ticket was not read, tried again next tick"; continue
       fi
       why="$(jq -r '.data.issue as $i
