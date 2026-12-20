@@ -72,7 +72,7 @@ export function GettingStartedCard({
               {step.done ? (
                 <div className="flex items-center gap-3 rounded-lg px-2 py-1.5">
                   <CheckCircleIcon
-                    className="size-5 shrink-0 text-(--link)"
+                    className="text-link size-5 shrink-0"
                     aria-hidden
                   />
                   <span className="text-sm text-muted-foreground line-through">
@@ -92,7 +92,7 @@ export function GettingStartedCard({
                     {step.label}
                   </span>
                   <ArrowRightIcon
-                    className="ml-auto size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
+                    className="group-hover:text-link ml-auto size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5"
                     aria-hidden
                   />
                 </LinkComp>

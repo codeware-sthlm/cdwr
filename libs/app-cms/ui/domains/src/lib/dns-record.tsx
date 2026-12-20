@@ -127,7 +127,7 @@ export function RecordRow({
       <span className="mt-0.5 size-4 shrink-0">
         {confirmed ? (
           // Fly's own verdict, the only one that marks a record done
-          <CheckCircleIcon className="size-4 text-(--success-subtle)" />
+          <CheckCircleIcon className="size-4 text-success-subtle" />
         ) : clue ? (
           <ClueIcon clue={clue} />
         ) : null}
@@ -160,9 +160,7 @@ function ClueIcon({ clue }: { clue: RecordClue }) {
         ? MinusCircleIcon
         : ExclamationTriangleIcon;
   const tone =
-    clue.verdict === 'match'
-      ? 'text-muted-foreground'
-      : 'text-(--warning-subtle)';
+    clue.verdict === 'match' ? 'text-muted-foreground' : 'text-warning-subtle';
 
   return (
     <Popover>

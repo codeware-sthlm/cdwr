@@ -42,7 +42,7 @@ export function TaskCard({
             </p>
           </div>
           <ArrowRightIcon
-            className="size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
+            className="group-hover:text-link size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5"
             aria-hidden
           />
         </CardContent>

@@ -748,7 +748,7 @@ export const DomainsPanel: React.FC<{
       />
 
       {error && (
-        <p role="alert" className="text-sm text-(--destructive-subtle)">
+        <p role="alert" className="text-sm text-destructive-subtle">
           {error}
         </p>
       )}
@@ -806,10 +806,7 @@ export const DomainsPanel: React.FC<{
                 />
                 {/* The sheet covers the panel, so its error shows here too */}
                 {error && (
-                  <p
-                    role="alert"
-                    className="text-sm text-(--destructive-subtle)"
-                  >
+                  <p role="alert" className="text-sm text-destructive-subtle">
                     {error}
                   </p>
                 )}
