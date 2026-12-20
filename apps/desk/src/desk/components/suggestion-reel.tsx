@@ -186,7 +186,7 @@ const Pips = ({
   const at = cards.findIndex((c) => c.ticket === current);
   return (
     <div
-      className="flex items-center justify-center gap-1.5 xl:hidden"
+      className="flex flex-wrap items-center justify-center gap-1.5 xl:hidden"
       role="img"
       aria-label={`Card ${at + 1} of ${cards.length}`}
     >
@@ -366,13 +366,18 @@ const Stage = ({
   );
 };
 
-/** Whether a key is the reel's: pressed on the page itself or inside the reel, never in a field or on the tab strip */
+/** Whether a key is the reel's: never one in a field, or on the tab strip, a menu or a sheet, which keep their own keys */
 const forReel = (target: EventTarget | null): boolean =>
-  target === document.body ||
-  (target instanceof HTMLElement &&
-    !target.isContentEditable &&
-    !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) &&
-    target.closest('[data-reel]') !== null);
+  !(
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+      target.closest('[role="tablist"], [role="menu"], [role="dialog"]'))
+  );
+
+/** At 1280 and up both sides show, so space has nothing to turn */
+const bothSides = (): boolean =>
+  window.matchMedia('(min-width: 1280px)').matches;
 
 /**
  * The Suggestions tab: the reel on the left and the card on the stage at 1280 and up, one card a
@@ -410,7 +415,11 @@ export const SuggestionReel = ({ reel, ticket, onSelect, onPress }: Props) => {
           break;
         case ' ':
           // A focused button keeps its own space
-          if (e.target instanceof HTMLButtonElement || card.kind !== 'ui')
+          if (
+            e.target instanceof HTMLButtonElement ||
+            card.kind !== 'ui' ||
+            bothSides()
+          )
             return;
           setChosen({
             ticket: card.ticket,
