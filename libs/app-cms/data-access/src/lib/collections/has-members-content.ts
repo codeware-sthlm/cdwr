@@ -6,6 +6,18 @@ import type { PayloadRuntime } from '../payload-runtime.types';
 /** Collections that can carry a `visibility` field */
 const GATED_COLLECTIONS = ['docs', 'pages', 'posts'] as const;
 
+type GatedCollection = (typeof GATED_COLLECTIONS)[number];
+
+type MembersContentOptions = {
+  /** Count only these collections, such as `['docs']` for the docs alone */
+  collections?: ReadonlyArray<GatedCollection>;
+  /**
+   * Count only published documents, for a caller that promises a member
+   * something to read once signed in
+   */
+  published?: boolean;
+};
+
 /**
  * Whether this tenant has any members-only content at all.
  *
@@ -27,10 +39,13 @@ const GATED_COLLECTIONS = ['docs', 'pages', 'posts'] as const;
  * make the link vanish the moment the last one was unpublished.
  *
  * @param runtime - Payload runtime for the tenant being served
+ * @param options.collections - Count only these collections
+ * @param options.published - Count only published documents
  * @returns `true` when at least one members-only document exists
  */
 export async function hasMembersContent(
-  runtime: PayloadRuntime
+  runtime: PayloadRuntime,
+  options: MembersContentOptions = {}
 ): Promise<boolean> {
   const { payload, tenantConfig } = runtime;
 
@@ -40,7 +55,7 @@ export async function hasMembersContent(
     return false;
   }
 
-  return tenantHasMembersContent(payload, tenantConfig.tenant.id);
+  return tenantHasMembersContent(payload, tenantConfig.tenant.id, options);
 }
 
 /**
@@ -51,21 +66,28 @@ export async function hasMembersContent(
  * @param tenantId - The tenant to count for
  * @param options.strict - Throw on a failed count instead of skipping it, for
  * callers whose answer is written down, such as a privacy draft
+ * @param options.collections - Count only these collections
+ * @param options.published - Count only published documents
  * @returns `true` when at least one members-only document exists
  */
 export async function tenantHasMembersContent(
   payload: Payload,
   tenantId: Tenant['id'],
-  options: { strict?: boolean } = {}
+  {
+    collections = GATED_COLLECTIONS,
+    published,
+    strict
+  }: MembersContentOptions & { strict?: boolean } = {}
 ): Promise<boolean> {
   const where: Where = {
     and: [
       { tenant: { equals: tenantId } },
-      { visibility: { equals: 'members' } }
+      { visibility: { equals: 'members' } },
+      ...(published ? [{ _status: { equals: 'published' } }] : [])
     ]
   };
 
-  for (const collection of GATED_COLLECTIONS) {
+  for (const collection of collections) {
     try {
       const { totalDocs } = await payload.count({
         collection,
@@ -77,7 +99,7 @@ export async function tenantHasMembersContent(
         return true;
       }
     } catch (error) {
-      if (options.strict) {
+      if (strict) {
         throw error;
       }
       // A failed count must not take the footer down with it
