@@ -205,8 +205,10 @@ const between = (line: string, open: string, close: string): string => {
   return end < 0 ? '' : line.slice(start + open.length, end);
 };
 
-// Suggested (COD-579): run.sh `suggested_line`, "YYYY-MM-DD · COD-123 <title>", "nothing today",
-// "COD-123 still open", "stopped at the budget", "failed" or "no verdict". Linear may wrap ids in mention tags.
+// Suggested (COD-579): run.sh `suggested_line`, "YYYY-MM-DD · <n> idea(s)" with an optional ", then
+// claude failed" or ", then stopped at the budget", "<n> ideas open", "nothing today", "stopped at the
+// budget", "failed" or "no verdict". The old "COD-123 <title>" and "COD-123 still open" still read, for
+// rows stored before the reel. Linear may wrap ids in mention tags.
 export function parseSuggested(
   text: string | null | undefined
 ): Suggested | null {
@@ -216,6 +218,27 @@ export function parseSuggested(
   const date = after.slice(0, dot).trim();
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) return null;
   const rest = stripTags(after.slice(dot + 1)).trim();
+  // A run that made ideas is a reel first, whatever ended it
+  const reel =
+    /^(\d+) ideas?(?:, then (claude failed|stopped at the budget))?$/.exec(
+      rest
+    );
+  if (reel)
+    return {
+      date,
+      kind: 'reel',
+      count: Number(reel[1]),
+      then:
+        reel[2] === undefined
+          ? null
+          : reel[2] === 'claude failed'
+            ? 'failed'
+            : 'cap',
+      text: rest
+    };
+  const skipped = /^(\d+) ideas open$/.exec(rest);
+  if (skipped)
+    return { date, kind: 'skipped', count: Number(skipped[1]), text: rest };
   const id = /^[A-Z]+-\d+/.exec(rest)?.[0];
   if (id && /still open$/.test(rest))
     return { date, kind: 'open', ticket: id, text: rest };
@@ -232,7 +255,7 @@ export function parseSuggested(
       ? 'nothing'
       : /budget/.test(rest)
         ? 'cap'
-        : rest === 'failed'
+        : rest === 'failed' || rest === 'claude failed'
           ? 'failed'
           : 'other';
   return { date, kind, text: rest };

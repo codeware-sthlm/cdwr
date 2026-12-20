@@ -28,9 +28,20 @@ export type PlanProgress = {
   next: string | null;
 };
 
-/** A line of the "Suggested:" value; `title` only when a ticket was suggested */
+/**
+ * A line of the "Suggested:" value; `title` only on a legacy ticket line. A reel carries its idea
+ * count and whether the run then hit the budget or failed; `skipped` carries the open ideas
+ */
 export type Suggested =
   | { date: string; kind: 'open'; ticket: string; text: string }
+  | {
+      date: string;
+      kind: 'reel';
+      count: number;
+      then: 'cap' | 'failed' | null;
+      text: string;
+    }
+  | { date: string; kind: 'skipped'; count: number; text: string }
   | {
       date: string;
       kind: 'suggested';
