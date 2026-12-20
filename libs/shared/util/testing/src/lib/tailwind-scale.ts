@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
 // values, and `libs/shared/ui/image-crop` and `libs/shared/ui/seed-icon-studio`, which have no test
 // target.
 
-const sources = (dir: string): string[] =>
+/** The `.ts` and `.tsx` files under `dir`, spec files skipped */
+export const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
     if (e.isDirectory()) return sources(path);
@@ -117,6 +118,85 @@ export const arbitraryIn = (text: string, file = 'x.tsx'): string[] => {
   };
   visit(sf, false);
   return found;
+};
+
+/** The utilities that are a single plain word, so a constant of one alone is still classes */
+const BARE = new Set([
+  'flex',
+  'grid',
+  'block',
+  'inline',
+  'hidden',
+  'contents',
+  'truncate',
+  'underline',
+  'uppercase',
+  'italic',
+  'border',
+  'rounded',
+  'shadow',
+  'relative',
+  'absolute',
+  'fixed',
+  'sticky',
+  'grow',
+  'shrink'
+]);
+
+/** A constant's name in capitals, as `ROW` or `PANE_LIST` */
+const UPPER_CASE = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * Whether text is a list of classes for a constant: every word a utility, and among several one with
+ * a dash, a variant, a bracket or a slash, so lowercase copy (`no data yet`, `pending: soon`) is none;
+ * a single word needs a variant or a number (`mr-1.5`, `xl:hidden`) or to be a bare utility (`flex`),
+ * so a key such as `any` is none.
+ * A selector list (`button, a[href]`) is none either: a class never ends in a comma. Tone maps and
+ * `buttonVariants` calls are out of its reach on purpose.
+ */
+const isClassList = (text: string): boolean => {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  return (
+    looksLikeClasses(text) &&
+    !tokens.some((t) => t.endsWith(',')) &&
+    (tokens.length > 1
+      ? tokens.some((t) => /[-[@/]|:\S/.test(t))
+      : /:\S|-\d/.test(tokens[0]) || BARE.has(tokens[0]))
+  );
+};
+
+/**
+ * The top-level UPPER_CASE constants of a `.tsx` file whose value is a string of classes, as
+ * `line: NAME`. Classes belong in a small component named for what it draws, or in the one element
+ * that uses them, never in a constant. A constant of copy, a selector or a key is no finding.
+ */
+export const classConstantsIn = (text: string, file = 'x.tsx'): string[] => {
+  if (!file.endsWith('.tsx')) return [];
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  return sf.statements.flatMap((s) =>
+    ts.isVariableStatement(s) && s.declarationList.flags & ts.NodeFlags.Const
+      ? s.declarationList.declarations.flatMap((d) => {
+          const name = nameOf(d.name);
+          const init = d.initializer;
+          const value = !init
+            ? null
+            : ts.isStringLiteral(init) ||
+                ts.isNoSubstitutionTemplateLiteral(init)
+              ? init.text
+              : ts.isTemplateExpression(init)
+                ? [
+                    init.head.text,
+                    ...init.templateSpans.map((t) => t.literal.text)
+                  ].join(' ')
+                : null;
+          return UPPER_CASE.test(name) && value !== null && isClassList(value)
+            ? [
+                `${sf.getLineAndCharacterOfPosition(d.getStart(sf)).line + 1}: ${name}`
+              ]
+            : [];
+        })
+      : []
+  );
 };
 
 /**
