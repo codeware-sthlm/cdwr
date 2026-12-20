@@ -289,6 +289,19 @@ export const BLOCK_IMAGES: Record<string, BlockImages> = {
       'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21'
     ]
   },
+  letter: {
+    thumbnail: [
+      ...heading(100, 48, 200),
+      ...textLines(100, 84, 280, 6, 22),
+      ...avatar(120, 262, 18),
+      ...heading(152, 252, 96),
+      bar(152, 272, 68, 5, 'fill')
+    ],
+    icon: [
+      roundRect(2, 4, 20, 16, 2),
+      'm22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7'
+    ]
+  },
   mermaid: {
     thumbnail: [
       ...panel(178, 36, 124, 56, 10),

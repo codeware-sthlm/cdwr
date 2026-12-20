@@ -34,6 +34,7 @@ const blocks: Record<BlockSlug, boolean> = {
   gallery: true,
   hero: true,
   image: true,
+  letter: true,
   mermaid: false,
   'pill-list': true,
   posts: true,

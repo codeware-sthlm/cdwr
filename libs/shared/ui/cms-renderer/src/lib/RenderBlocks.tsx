@@ -24,6 +24,7 @@ import { FormBlock } from './blocks/form/FormBlock';
 import { GalleryBlock } from './blocks/gallery/GalleryBlock';
 import { HeroBlock } from './blocks/hero/HeroBlock';
 import { ImageBlock } from './blocks/image/ImageBlock';
+import { LetterBlock } from './blocks/letter/LetterBlock';
 import { MermaidBlock } from './blocks/mermaid/MermaidBlock';
 import { PillListBlock } from './blocks/pill-list/PillListBlock';
 import { PostsBlock } from './blocks/posts/PostsBlock';
@@ -197,6 +198,7 @@ const blocksMap: Record<
   gallery: GalleryBlock,
   hero: HeroBlock,
   image: ImageBlock,
+  letter: LetterBlock,
   mermaid: MermaidBlock,
   'pill-list': PillListBlock,
   posts: PostsBlock,

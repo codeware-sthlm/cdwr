@@ -1633,6 +1633,119 @@ export const BLOCK_META: Record<BlockSlug, BlockMeta> = {
       }
     ]
   },
+  letter: {
+    slug: 'letter',
+    label: {
+      en: 'Letter',
+      sv: 'Brev'
+    },
+    availableIn: ['pages'],
+    fields: [
+      {
+        name: 'heading',
+        type: 'text',
+        localized: true,
+        label: {
+          en: 'Heading',
+          sv: 'Rubrik'
+        }
+      },
+      {
+        name: 'text',
+        type: 'richText',
+        localized: true,
+        label: {
+          en: 'Letter',
+          sv: 'Brev'
+        },
+        description: {
+          en: 'Write it the way you would say it. A few short paragraphs read best.',
+          sv: 'Skriv som du skulle sagt det. Några korta stycken fungerar bäst.'
+        }
+      },
+      {
+        name: 'signature',
+        type: 'group',
+        label: {
+          en: 'Signature',
+          sv: 'Underskrift'
+        },
+        description: {
+          en: 'Optional. Only the parts you fill in are shown.',
+          sv: 'Valfri. Bara de delar du fyller i visas.'
+        },
+        fields: [
+          {
+            name: 'greeting',
+            type: 'text',
+            localized: true,
+            label: {
+              en: 'Closing greeting',
+              sv: 'Avslutande hälsning'
+            },
+            description: {
+              en: 'For example "Warm regards".',
+              sv: 'Till exempel "Varma hälsningar".'
+            }
+          },
+          {
+            name: 'name',
+            type: 'text',
+            localized: true,
+            label: {
+              en: 'Name',
+              sv: 'Namn'
+            }
+          },
+          {
+            name: 'role',
+            type: 'text',
+            localized: true,
+            label: {
+              en: 'Role',
+              sv: 'Roll'
+            }
+          },
+          {
+            name: 'portrait',
+            type: 'upload',
+            label: {
+              en: 'Portrait',
+              sv: 'Porträtt'
+            },
+            description: {
+              en: 'Shown as a round picture beside the name.',
+              sv: 'Visas som en rund bild bredvid namnet.'
+            }
+          },
+          {
+            name: 'signatureImage',
+            type: 'upload',
+            label: {
+              en: 'Handwritten signature',
+              sv: 'Handskriven namnteckning'
+            },
+            description: {
+              en: 'An image of your signature. A dark signature on a transparent background works best.',
+              sv: 'En bild av din namnteckning. En mörk namnteckning på genomskinlig bakgrund fungerar bäst.'
+            }
+          }
+        ]
+      },
+      {
+        name: 'band',
+        type: 'select',
+        label: {
+          en: 'Background',
+          sv: 'Bakgrund'
+        },
+        description: {
+          en: 'Sets the block apart with a background across the page. Strong shows it in the site’s dark colours and Gradient in a deep run of its brand colour, both also in light mode.',
+          sv: 'Lyfter fram blocket med en bakgrund över hela sidan. Kraftig visar det i webbplatsens mörka färger och Färgtoning i en djup toning av dess profilfärg, båda även i ljust läge.'
+        }
+      }
+    ]
+  },
   mermaid: {
     slug: 'mermaid',
     label: {
