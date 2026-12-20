@@ -193,7 +193,9 @@ stop_session() {
     kill -TERM "$claude_pid" 2>/dev/null || true
   fi
 }
-trap 'interrupted=true; stop_session' TERM INT
+# A signal after claude has finished is ignored, so that run keeps its real outcome.
+claude_done=false
+trap '$claude_done || { interrupted=true; stop_session; }' TERM INT
 # The session hook tells the sessions table what kind this is
 export AGENT_QUEUE_SESSION_KIND=implement
 # and which ticket it was launched for, so its row names it before it registers (a Renovate key has none)
@@ -236,6 +238,7 @@ claude_pid=$!
 wait $claude_pid || rc=$?
 # wait returns early on a trapped signal; let claude finish
 ps -p $claude_pid >/dev/null 2>&1 && { wait $claude_pid || rc=$?; }
+claude_done=true
 claude_pid=
 
 jq -r '.result // empty, (.errors // [])[]' "$result" >> "$log" 2>/dev/null || cat "$result" >> "$log"
@@ -264,7 +267,16 @@ last=
 # below, so the key waits for a change to its ticket (watch.jq launch). A crash may be transient, so
 # its key is launched once more and meets the two-miss stop.
 counts=true
-if $interrupted; then
+if $interrupted && [[ -e "$LOCK/stop" ]]; then
+  # run.sh's implement_drift stopped it: its PR had ended. The work is over, so the launch counts
+  # (ended below) and is not given back
+  read -r reason < "$LOCK/stop" || true
+  [[ -n "$reason" ]] || reason="its PR had ended"
+  note "stopped: $KEY · $reason$spent"
+  notify action "Agent queue: stopped the implementing session on $TICKET: $reason. Its PR had ended, so it had nothing left to do. Log: $log"
+  record stopped "$KEY · stopped: $reason$spent · log $log"
+  telemetry stopped "$KEY · stopped: $reason$spent · log $log"
+elif $interrupted; then
   counts=false
   # A deploy or container stop is not a failure, so it never counts toward the two-miss stop:
   # the launch is given back once per key, as for `not tried`, and nobody is notified

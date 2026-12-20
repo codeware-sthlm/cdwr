@@ -473,6 +473,7 @@ describe('isProblem', () => {
     ['implemented', false],
     ['untried', false],
     ['interrupted', false],
+    ['stopped', false],
     ['limited', false],
     ['auto-merge', false],
     ['suggested COD-3', false],

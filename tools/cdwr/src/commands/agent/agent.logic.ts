@@ -867,6 +867,7 @@ export const IMPLEMENT_OUTCOMES = [
   'implemented',
   'untried',
   'interrupted',
+  'stopped',
   'limited',
   'cap',
   'failed'
@@ -1076,6 +1077,7 @@ const IMPLEMENT_VERDICTS = [
   'done',
   'untried',
   'interrupted',
+  'stopped',
   'limited',
   'busy',
   'launch',
