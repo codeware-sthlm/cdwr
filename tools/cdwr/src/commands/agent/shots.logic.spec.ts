@@ -1,12 +1,17 @@
 import { type Card, type UiCard, cardSchema } from './reel.schema';
 import {
+  MAX_SHOT_BYTES,
   afterUrl,
   beforeTarget,
   beforeUrl,
   cardRow,
   cardTableRow,
   imageCount,
+  isPng,
   serversNeeded,
+  sessionFileProblem,
+  shotFile,
+  shotsModeOf,
   viewportOf
 } from './shots.logic';
 
@@ -163,5 +168,59 @@ describe('plan table', () => {
 
   it('counts two images per ui card', () => {
     expect(imageCount([ui({}), ui({ ticket: 'COD-2' }), code])).toBe(4);
+  });
+});
+
+describe('shotsModeOf', () => {
+  it.each([
+    [{ render: false, store: false }, 'both'],
+    [{ render: true, store: false }, 'render'],
+    [{ render: false, store: true }, 'store'],
+    [{ render: true, store: true }, null]
+  ] as const)('maps %o to %s', (flags, expected) => {
+    expect(shotsModeOf(flags)).toBe(expected);
+  });
+});
+
+describe('shotFile', () => {
+  it('names the image the render writes and the store reads', () => {
+    expect(shotFile('COD-1', 'before')).toBe('COD-1-before.png');
+  });
+});
+
+describe('isPng', () => {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+  it('accepts the PNG signature', () => {
+    expect(isPng(new Uint8Array([...signature, 0, 0]))).toBe(true);
+  });
+
+  it('refuses text, such as an env file', () => {
+    expect(isPng(new TextEncoder().encode('AGENT_SUPABASE_URL=x'))).toBe(false);
+  });
+
+  it('refuses a file shorter than the signature', () => {
+    expect(isPng(new Uint8Array(signature.slice(0, 4)))).toBe(false);
+  });
+});
+
+describe('sessionFileProblem', () => {
+  it('passes a regular file within the cap', () => {
+    expect(sessionFileProblem({ isFile: true, size: 10 }, 10)).toBeNull();
+  });
+
+  it('refuses anything but a regular file', () => {
+    expect(sessionFileProblem({ isFile: false, size: 0 }, 10)).toBe(
+      'not a regular file'
+    );
+  });
+
+  it('refuses a file over the cap', () => {
+    expect(
+      sessionFileProblem(
+        { isFile: true, size: MAX_SHOT_BYTES + 1 },
+        MAX_SHOT_BYTES
+      )
+    ).toMatch(/over the \d+ byte cap/);
   });
 });

@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process';
+import { constants } from 'node:fs';
 import {
   cp,
+  lstat,
   mkdir,
+  open,
   readFile,
   readdir,
   rm,
@@ -13,14 +16,17 @@ import { createServer as createNetServer } from 'node:net';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 
 import { defineCommand } from '../../cli/command';
+import type { Context } from '../../cli/context';
 import { CliError, messageOf } from '../../cli/errors';
 import { input } from '../../cli/inputs';
 import { keyHeaders } from '../../services/supabase-rest';
 
 import {
+  type Card,
   REEL_FILE,
   type Reel,
   SHOTS_BUCKET,
+  SIDES,
   type Side,
   reelSchema,
   shotPath
@@ -29,14 +35,20 @@ import {
   type Bases,
   type CardPaths,
   type CardRow,
+  MAX_SHOT_BYTES,
   type ShotFailure,
+  type ShotsMode,
   afterUrl,
   beforeUrl,
   cardRow,
   cardTableRow,
   imageCount,
+  isPng,
   isUi,
   serversNeeded,
+  sessionFileProblem,
+  shotFile,
+  shotsModeOf,
   viewportOf
 } from './shots.logic';
 
@@ -47,13 +59,18 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const SHOTS_DIR = 'tools/cdwr/agent-queue/shots';
 const STORYBOOK_DIST = 'dist/storybook';
 const OUT_DIR = 'shots';
+const MAX_REEL_BYTES = 1024 * 1024;
 
 interface Data {
   dir: string;
   reel: Reel;
   url: string;
   key: string;
+  mode: ShotsMode;
 }
+
+type Images = Map<string, Buffer>;
+const keyOf = (ticket: string, side: Side) => `${ticket}-${side}`;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -159,13 +176,85 @@ const copyMockups = async (dir: string, target: string): Promise<void> => {
   }
 };
 
-const readReel = async (dir: string): Promise<Reel> => {
+/**
+ * Reads a file the suggest session wrote, for the store, which holds the service key: never
+ * through a symlink (it could point at a secret), only a regular file, at most `cap` bytes
+ */
+const readSessionFile = async (path: string, cap: number): Promise<Buffer> => {
+  // Non-blocking, so a FIFO in its place opens at once and is refused as no regular file
+  const handle = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  ).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') {
+      throw new Error('a symlink, not a regular file');
+    }
+    throw error;
+  });
+  try {
+    const info = await handle.stat();
+    const problem = sessionFileProblem(
+      { isFile: info.isFile(), size: info.size },
+      cap
+    );
+    if (problem) throw new Error(problem);
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+};
+
+/** The store's images: the rendered PNGs in the output folder, each checked before upload */
+const loadShots = async (
+  outDir: string,
+  cards: readonly Card[],
+  failures: ShotFailure[]
+): Promise<Images> => {
+  const images: Images = new Map();
+  const ui = cards.filter(isUi);
+  if (ui.length === 0) return images;
+  const isDir = await lstat(outDir).then(
+    (s) => s.isDirectory(),
+    () => false
+  );
+  for (const card of ui) {
+    for (const side of SIDES) {
+      if (!isDir) {
+        failures.push({
+          ticket: card.ticket,
+          side,
+          reason: `No ${OUT_DIR} folder (a symlink is refused)`
+        });
+        continue;
+      }
+      const path = join(outDir, shotFile(card.ticket, side));
+      try {
+        const png = await readSessionFile(path, MAX_SHOT_BYTES);
+        if (!isPng(png)) throw new Error('not a PNG');
+        images.set(keyOf(card.ticket, side), png);
+      } catch (error) {
+        const reason =
+          (error as NodeJS.ErrnoException).code === 'ENOENT'
+            ? 'Not rendered'
+            : `${shotFile(card.ticket, side)} refused: ${messageOf(error)}`;
+        failures.push({ ticket: card.ticket, side, reason });
+      }
+    }
+  }
+  return images;
+};
+
+const readReel = async (dir: string, strict: boolean): Promise<Reel> => {
   const file = join(dir, REEL_FILE);
   let text: string;
   try {
-    text = await readFile(file, 'utf8');
-  } catch {
-    throw new CliError(`No ${REEL_FILE} in ${dir}`);
+    text = strict
+      ? (await readSessionFile(file, MAX_REEL_BYTES)).toString('utf8')
+      : await readFile(file, 'utf8');
+  } catch (error) {
+    throw new CliError(
+      `No readable ${REEL_FILE} in ${dir}: ${messageOf(error)}`
+    );
   }
   let json: unknown;
   try {
@@ -183,10 +272,294 @@ const readReel = async (dir: string): Promise<Reel> => {
   return parsed.data;
 };
 
+/** Renders every ui card's before and after into the output folder; a side that fails is collected */
+const renderShots = async (
+  ctx: Context,
+  dir: string,
+  cards: readonly Card[],
+  failures: ShotFailure[]
+): Promise<Images> => {
+  const need = serversNeeded(cards);
+  const outDir = join(dir, OUT_DIR);
+  const shotsDir = join(ctx.root, SHOTS_DIR);
+  const closers: Array<() => Promise<void>> = [];
+  const images: Images = new Map();
+  let browser: { close: () => Promise<void> } | undefined;
+  // A side that fails this time must not leave an earlier render's image for the store
+  await rm(outDir, { recursive: true, force: true });
+
+  try {
+    const bases: Partial<Bases> = {};
+    let shotsBase = '';
+    let storyError: string | null = null;
+    let deskError: string | null = null;
+    let shotsError: string | null = null;
+    // A server that doesn't start fails the sides it serves, never the reel
+    const attempt = async (run: () => Promise<void>): Promise<string | null> =>
+      run().then(
+        () => null,
+        (error: unknown) => messageOf(error)
+      );
+
+    if (need.shots || need.desk || need.story) {
+      const { createServer } = await import('vite');
+      if (need.desk) {
+        deskError = await attempt(async () => {
+          const port = await freePort();
+          const server = await createServer({
+            configFile: join(ctx.root, 'apps/desk-e2e/vite.config.mts'),
+            server: { port, strictPort: true, host: 'localhost' }
+          });
+          closers.push(() => server.close());
+          await server.listen();
+          bases.desk = `http://localhost:${port}`;
+        });
+      }
+      if (need.story) {
+        storyError = await ctx.ui.task(
+          'Building Storybook',
+          () => buildStorybook(ctx.root),
+          (error) => (error ? 'Storybook did not build' : 'Storybook built')
+        );
+        if (!storyError) {
+          storyError = await attempt(async () => {
+            const port = await freePort();
+            closers.push(
+              await serveStatic(join(ctx.root, STORYBOOK_DIST), port)
+            );
+            bases.story = `http://localhost:${port}`;
+          });
+        }
+      }
+      if (need.shots) {
+        shotsError = await attempt(async () => {
+          await copyMockups(dir, join(shotsDir, '.reel'));
+          const port = await freePort();
+          const server = await createServer({
+            configFile: join(shotsDir, 'shots.vite.mts'),
+            server: { port, strictPort: true, host: 'localhost' }
+          });
+          closers.push(() => server.close());
+          await server.listen();
+          shotsBase = `http://localhost:${port}`;
+        });
+      }
+    }
+
+    const { chromium } = need.shots
+      ? await import('playwright')
+      : { chromium: undefined };
+    const launched = chromium
+      ? await chromium.launch().catch((error: unknown) => {
+          // Every image side fails; the cards are still stored, code cards whole
+          const reason = `Chromium did not start (pnpm exec playwright install chromium): ${messageOf(error)}`;
+          for (const card of cards.filter(isUi)) {
+            for (const side of ['before', 'after'] as const) {
+              failures.push({ ticket: card.ticket, side, reason });
+            }
+          }
+          return undefined;
+        })
+      : undefined;
+
+    if (launched) {
+      browser = launched;
+      await mkdir(outDir, { recursive: true });
+
+      const render = async (
+        ticket: string,
+        side: Side,
+        url: string | null,
+        wait: 'desk' | 'story' | 'after',
+        viewport: { width: number; height: number },
+        missing: string | null
+      ): Promise<void> => {
+        if (!url) {
+          failures.push({
+            ticket,
+            side,
+            reason: missing ?? 'No server for this side'
+          });
+          return;
+        }
+        // A browser that crashed fails this side, never the reel
+        const page = await launched
+          .newPage({ viewport })
+          .catch((error: unknown) => {
+            failures.push({ ticket, side, reason: messageOf(error) });
+            return undefined;
+          });
+        if (!page) return;
+        try {
+          page.setDefaultTimeout(SIDE_TIMEOUT_MS);
+          page.setDefaultNavigationTimeout(SIDE_TIMEOUT_MS);
+          await page.goto(url, { waitUntil: 'load' });
+          if (wait === 'after') {
+            await page.waitForSelector('body[data-shots]', {
+              state: 'attached'
+            });
+            const state = await page.evaluate(() => ({
+              shots: document.body.dataset['shots'],
+              error: document.body.dataset['shotsError']
+            }));
+            if (state.shots === 'error') {
+              throw new Error(state.error ?? 'The mockup did not render');
+            }
+          } else if (wait === 'story') {
+            await page.waitForSelector(
+              'body.sb-show-main, body.sb-show-errordisplay',
+              { state: 'attached' }
+            );
+            if (await page.locator('body.sb-show-errordisplay').count()) {
+              const message = await page
+                .locator('#error-message')
+                .innerText()
+                .catch(() => 'The story did not render');
+              throw new Error(message);
+            }
+            await page.waitForLoadState('networkidle');
+          } else {
+            await page.waitForLoadState('networkidle');
+          }
+          await page.evaluate(() => document.fonts.ready);
+          const png = await page.screenshot({ type: 'png' });
+          await writeFile(join(outDir, shotFile(ticket, side)), png);
+          images.set(keyOf(ticket, side), png);
+        } catch (error) {
+          failures.push({ ticket, side, reason: messageOf(error) });
+        } finally {
+          await page.close().catch(() => undefined);
+        }
+      };
+
+      for (const card of cards) {
+        if (!isUi(card)) continue;
+        const viewport = viewportOf(card);
+        const isStory = 'story' in card.before;
+        const beforeBase = isStory ? bases.story : bases.desk;
+        await render(
+          card.ticket,
+          'before',
+          beforeBase
+            ? beforeUrl(card, {
+                desk: bases.desk ?? '',
+                story: bases.story ?? ''
+              })
+            : null,
+          isStory ? 'story' : 'desk',
+          viewport,
+          isStory
+            ? `Storybook: ${storyError ?? 'no server'}`
+            : `Desk harness: ${deskError ?? 'no server'}`
+        );
+        await render(
+          card.ticket,
+          'after',
+          shotsBase ? afterUrl(card, shotsBase) : null,
+          'after',
+          viewport,
+          `Shots harness: ${shotsError ?? 'no server'}`
+        );
+      }
+    }
+
+    return images;
+  } finally {
+    if (browser) await browser.close().catch(() => undefined);
+    for (const close of closers) await close().catch(() => undefined);
+  }
+};
+
+/** Uploads the images and upserts the cards; a side that does not upload is collected */
+const storeCards = async (
+  reel: Reel,
+  images: Images,
+  url: string,
+  key: string,
+  failures: ShotFailure[]
+): Promise<number> => {
+  const { cards, on } = reel;
+  let stored = 0;
+  const base = url.replace(/\/$/, '');
+  const rows: CardRow[] = [];
+  for (const card of cards) {
+    const paths: CardPaths = { before: null, after: null };
+    if (isUi(card)) {
+      for (const side of ['before', 'after'] as const) {
+        const png = images.get(keyOf(card.ticket, side));
+        if (!png) continue;
+        const path = shotPath(on, card.ticket, side);
+        try {
+          const response = await fetch(
+            `${base}/storage/v1/object/${SHOTS_BUCKET}/${path}`,
+            {
+              method: 'POST',
+              headers: {
+                ...keyHeaders(key),
+                'Content-Type': 'image/png',
+                'x-upsert': 'true'
+              },
+              body: new Uint8Array(png),
+              signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+            }
+          );
+          if (!response.ok) {
+            throw new Error(
+              `Supabase answered ${response.status} for the upload: ${(await response.text()).slice(0, 200)}`
+            );
+          }
+          paths[side] = path;
+        } catch (error) {
+          failures.push({
+            ticket: card.ticket,
+            side,
+            reason: messageOf(error)
+          });
+        }
+      }
+    }
+    rows.push(cardRow(card, on, paths));
+  }
+  // One row a request: a ui side not stored this run leaves its path column out, so a
+  // re-run with a failed side keeps the image an earlier run stored
+  for (const row of rows) {
+    const body = Object.fromEntries(
+      Object.entries(row).filter(
+        ([column, value]) =>
+          !(
+            row.kind === 'ui' &&
+            value === null &&
+            (column === 'before_path' || column === 'after_path')
+          )
+      )
+    );
+    const response = await fetch(
+      `${base}/rest/v1/suggestion_cards?on_conflict=ticket`,
+      {
+        method: 'POST',
+        headers: {
+          ...keyHeaders(key),
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      }
+    );
+    if (!response.ok) {
+      throw new Error(
+        `Supabase answered ${response.status} for the ${row.ticket} row: ${(await response.text()).slice(0, 200)}`
+      );
+    }
+    stored += 1;
+  }
+  return stored;
+};
+
 export default defineCommand({
   summary:
     "Render the suggestion reel's before and after images and store the cards",
-  description: `Reads reel.json in the reel folder (the shape is reel.schema.ts), renders the before and after image of every ui card in a headless Chromium, and writes them to <reel>/shots. The before is the desk harness at a route or a Storybook story (the cached storybook:build-storybook build); the after is the card's TSX mockup, mounted by the shots harness (${SHOTS_DIR}) inside the desk's or the cms admin's stylesheet. With ${URL_ENV} and ${KEY_ENV} set, it then uploads the images to the ${SHOTS_BUCKET} bucket and upserts the cards into suggestion_cards; without them it only renders. A side that does not render or upload is reported and stored without its image; it never fails the reel. Code cards render nothing and store their diff.`,
+  description: `Reads reel.json in the reel folder (the shape is reel.schema.ts), renders the before and after image of every ui card in a headless Chromium, and writes them to <reel>/${OUT_DIR}. The before is the desk harness at a route or a Storybook story (the cached storybook:build-storybook build); the after is the card's TSX mockup, mounted by the shots harness (${SHOTS_DIR}) inside the desk's or the cms admin's stylesheet. With ${URL_ENV} and ${KEY_ENV} set, it then uploads the images to the ${SHOTS_BUCKET} bucket and upserts the cards into suggestion_cards; without them it only renders. A side that does not render or upload is reported and stored without its image; it never fails the reel. Code cards render nothing and store their diff. The suggest run splits the two halves, so a mockup never runs beside the service key: --render only renders and never reads the key, even when it is set; --store never runs a mockup, and uploads only the regular, size-capped PNG files it finds in <reel>/${OUT_DIR}.`,
   danger: 'mutate',
   // The suggest skill runs it unattended
   history: false,
@@ -196,36 +569,62 @@ export default defineCommand({
       short: 'r',
       description: `The reel folder holding ${REEL_FILE} and the mockup files`,
       placeholder: 'tmp/reel'
+    }),
+    render: input.boolean({
+      prompt: 'Only render the images?',
+      short: 'R',
+      description: `Only render the images into <reel>/${OUT_DIR}; ${URL_ENV} and ${KEY_ENV} are never read`,
+      default: false,
+      flagOnly: true
+    }),
+    store: input.boolean({
+      prompt: 'Only store the rendered images and the cards?',
+      short: 'S',
+      description: `Only upload the images already in <reel>/${OUT_DIR} and upsert the cards; no mockup runs`,
+      default: false,
+      flagOnly: true
     })
   },
 
-  async plan(ctx, { reel: folder }) {
+  async plan(ctx, { reel: folder, render, store }) {
+    const mode = shotsModeOf({ render, store });
+    if (!mode) {
+      throw new CliError(
+        '--render and --store are the two halves of a run; give one or neither'
+      );
+    }
     const dir = resolve(ctx.root, folder);
     const isDir = await stat(dir).then(
       (s) => s.isDirectory(),
       () => false
     );
     if (!isDir) throw new CliError(`${dir} is not a folder`);
-    const reel = await readReel(dir);
-    const missing: string[] = [];
-    for (const card of reel.cards) {
-      if (!isUi(card)) continue;
-      const found = await stat(join(dir, card.after)).then(
-        (s) => s.isFile(),
-        () => false
-      );
-      if (!found) missing.push(`${card.ticket}: ${card.after}`);
-    }
-    if (missing.length > 0) {
-      throw new CliError(
-        `The reel's mockup files are missing from ${dir}:\n${missing.join('\n')}`
-      );
+    const reel = await readReel(dir, mode === 'store');
+    if (mode !== 'store') {
+      const missing: string[] = [];
+      for (const card of reel.cards) {
+        if (!isUi(card)) continue;
+        const found = await stat(join(dir, card.after)).then(
+          (s) => s.isFile(),
+          () => false
+        );
+        if (!found) missing.push(`${card.ticket}: ${card.after}`);
+      }
+      if (missing.length > 0) {
+        throw new CliError(
+          `The reel's mockup files are missing from ${dir}:\n${missing.join('\n')}`
+        );
+      }
     }
 
-    const url = ctx.env[URL_ENV] ?? '';
-    const key = ctx.env[KEY_ENV] ?? '';
+    // Rendering runs session-written mockups, so it never holds the service key
+    const url = mode === 'render' ? '' : (ctx.env[URL_ENV] ?? '');
+    const key = mode === 'render' ? '' : (ctx.env[KEY_ENV] ?? '');
     const send = Boolean(url && key);
-    const data: Data = { dir, reel, url, key };
+    if (mode === 'store' && !send) {
+      throw new CliError(`--store needs ${URL_ENV} and ${KEY_ENV}`);
+    }
+    const data: Data = { dir, reel, url, key, mode };
     if (reel.cards.length === 0) {
       return { steps: [], nothing: 'The reel has no cards', data };
     }
@@ -237,7 +636,7 @@ export default defineCommand({
     }
     const ui = reel.cards.filter(isUi).length;
     const steps = [];
-    if (ui > 0) {
+    if (ui > 0 && mode !== 'store') {
       steps.push({
         label: `Render ${imageCount(reel.cards)} images, before and after of ${ui} ui cards`,
         detail: join(dir, OUT_DIR)
@@ -247,7 +646,10 @@ export default defineCommand({
     if (send) {
       if (ui > 0) {
         steps.push({
-          label: `Upload the images to the ${SHOTS_BUCKET} bucket`,
+          label:
+            mode === 'store'
+              ? `Upload the images in ${join(dir, OUT_DIR)} to the ${SHOTS_BUCKET} bucket`
+              : `Upload the images to the ${SHOTS_BUCKET} bucket`,
           detail: `${base}/storage/v1/object/${SHOTS_BUCKET}`
         });
       }
@@ -260,296 +662,41 @@ export default defineCommand({
       steps,
       notes: send
         ? undefined
-        : [`${URL_ENV} and ${KEY_ENV} are not both set; nothing is sent`],
+        : [
+            mode === 'render'
+              ? 'Render only; nothing is sent'
+              : `${URL_ENV} and ${KEY_ENV} are not both set; nothing is sent`
+          ],
       data
     };
   },
 
-  async apply(ctx, { dir, reel, url, key }) {
-    const { cards, on } = reel;
-    const need = serversNeeded(cards);
+  async apply(ctx, { dir, reel, url, key, mode }) {
     const outDir = join(dir, OUT_DIR);
-    const shotsDir = join(ctx.root, SHOTS_DIR);
     const failures: ShotFailure[] = [];
-    const closers: Array<() => Promise<void>> = [];
-    const images = new Map<string, Buffer>();
-    const keyOf = (ticket: string, side: Side) => `${ticket}-${side}`;
-    let browser: { close: () => Promise<void> } | undefined;
+    const images =
+      mode === 'store'
+        ? await loadShots(outDir, reel.cards, failures)
+        : await renderShots(ctx, dir, reel.cards, failures);
+    const send = Boolean(url && key);
+    const stored = send
+      ? await storeCards(reel, images, url, key, failures)
+      : 0;
 
-    try {
-      const bases: Partial<Bases> = {};
-      let shotsBase = '';
-      let storyError: string | null = null;
-      let deskError: string | null = null;
-      let shotsError: string | null = null;
-      // A server that doesn't start fails the sides it serves, never the reel
-      const attempt = async (
-        run: () => Promise<void>
-      ): Promise<string | null> =>
-        run().then(
-          () => null,
-          (error: unknown) => messageOf(error)
-        );
-
-      if (need.shots || need.desk || need.story) {
-        const { createServer } = await import('vite');
-        if (need.desk) {
-          deskError = await attempt(async () => {
-            const port = await freePort();
-            const server = await createServer({
-              configFile: join(ctx.root, 'apps/desk-e2e/vite.config.mts'),
-              server: { port, strictPort: true, host: 'localhost' }
-            });
-            closers.push(() => server.close());
-            await server.listen();
-            bases.desk = `http://localhost:${port}`;
-          });
-        }
-        if (need.story) {
-          storyError = await ctx.ui.task(
-            'Building Storybook',
-            () => buildStorybook(ctx.root),
-            (error) => (error ? 'Storybook did not build' : 'Storybook built')
-          );
-          if (!storyError) {
-            storyError = await attempt(async () => {
-              const port = await freePort();
-              closers.push(
-                await serveStatic(join(ctx.root, STORYBOOK_DIST), port)
-              );
-              bases.story = `http://localhost:${port}`;
-            });
-          }
-        }
-        if (need.shots) {
-          shotsError = await attempt(async () => {
-            await copyMockups(dir, join(shotsDir, '.reel'));
-            const port = await freePort();
-            const server = await createServer({
-              configFile: join(shotsDir, 'shots.vite.mts'),
-              server: { port, strictPort: true, host: 'localhost' }
-            });
-            closers.push(() => server.close());
-            await server.listen();
-            shotsBase = `http://localhost:${port}`;
-          });
-        }
-      }
-
-      const { chromium } = need.shots
-        ? await import('playwright')
-        : { chromium: undefined };
-      const launched = chromium
-        ? await chromium.launch().catch((error: unknown) => {
-            // Every image side fails; the cards are still stored, code cards whole
-            const reason = `Chromium did not start (pnpm exec playwright install chromium): ${messageOf(error)}`;
-            for (const card of cards.filter(isUi)) {
-              for (const side of ['before', 'after'] as const) {
-                failures.push({ ticket: card.ticket, side, reason });
-              }
-            }
-            return undefined;
-          })
-        : undefined;
-
-      if (launched) {
-        browser = launched;
-        await mkdir(outDir, { recursive: true });
-
-        const render = async (
-          ticket: string,
-          side: Side,
-          url: string | null,
-          wait: 'desk' | 'story' | 'after',
-          viewport: { width: number; height: number },
-          missing: string | null
-        ): Promise<void> => {
-          if (!url) {
-            failures.push({
-              ticket,
-              side,
-              reason: missing ?? 'No server for this side'
-            });
-            return;
-          }
-          // A browser that crashed fails this side, never the reel
-          const page = await launched
-            .newPage({ viewport })
-            .catch((error: unknown) => {
-              failures.push({ ticket, side, reason: messageOf(error) });
-              return undefined;
-            });
-          if (!page) return;
-          try {
-            page.setDefaultTimeout(SIDE_TIMEOUT_MS);
-            page.setDefaultNavigationTimeout(SIDE_TIMEOUT_MS);
-            await page.goto(url, { waitUntil: 'load' });
-            if (wait === 'after') {
-              await page.waitForSelector('body[data-shots]', {
-                state: 'attached'
-              });
-              const state = await page.evaluate(() => ({
-                shots: document.body.dataset['shots'],
-                error: document.body.dataset['shotsError']
-              }));
-              if (state.shots === 'error') {
-                throw new Error(state.error ?? 'The mockup did not render');
-              }
-            } else if (wait === 'story') {
-              await page.waitForSelector(
-                'body.sb-show-main, body.sb-show-errordisplay',
-                { state: 'attached' }
-              );
-              if (await page.locator('body.sb-show-errordisplay').count()) {
-                const message = await page
-                  .locator('#error-message')
-                  .innerText()
-                  .catch(() => 'The story did not render');
-                throw new Error(message);
-              }
-              await page.waitForLoadState('networkidle');
-            } else {
-              await page.waitForLoadState('networkidle');
-            }
-            await page.evaluate(() => document.fonts.ready);
-            const png = await page.screenshot({ type: 'png' });
-            await writeFile(join(outDir, `${keyOf(ticket, side)}.png`), png);
-            images.set(keyOf(ticket, side), png);
-          } catch (error) {
-            failures.push({ ticket, side, reason: messageOf(error) });
-          } finally {
-            await page.close().catch(() => undefined);
-          }
-        };
-
-        for (const card of cards) {
-          if (!isUi(card)) continue;
-          const viewport = viewportOf(card);
-          const isStory = 'story' in card.before;
-          const beforeBase = isStory ? bases.story : bases.desk;
-          await render(
-            card.ticket,
-            'before',
-            beforeBase
-              ? beforeUrl(card, {
-                  desk: bases.desk ?? '',
-                  story: bases.story ?? ''
-                })
-              : null,
-            isStory ? 'story' : 'desk',
-            viewport,
-            isStory
-              ? `Storybook: ${storyError ?? 'no server'}`
-              : `Desk harness: ${deskError ?? 'no server'}`
-          );
-          await render(
-            card.ticket,
-            'after',
-            shotsBase ? afterUrl(card, shotsBase) : null,
-            'after',
-            viewport,
-            `Shots harness: ${shotsError ?? 'no server'}`
-          );
-        }
-      }
-
-      const rendered = images.size;
-      const total = imageCount(cards);
-      const send = Boolean(url && key);
-      let stored = 0;
-
-      if (send) {
-        const base = url.replace(/\/$/, '');
-        const rows: CardRow[] = [];
-        for (const card of cards) {
-          const paths: CardPaths = { before: null, after: null };
-          if (isUi(card)) {
-            for (const side of ['before', 'after'] as const) {
-              const png = images.get(keyOf(card.ticket, side));
-              if (!png) continue;
-              const path = shotPath(on, card.ticket, side);
-              try {
-                const response = await fetch(
-                  `${base}/storage/v1/object/${SHOTS_BUCKET}/${path}`,
-                  {
-                    method: 'POST',
-                    headers: {
-                      ...keyHeaders(key),
-                      'Content-Type': 'image/png',
-                      'x-upsert': 'true'
-                    },
-                    body: new Uint8Array(png),
-                    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-                  }
-                );
-                if (!response.ok) {
-                  throw new Error(
-                    `Supabase answered ${response.status} for the upload: ${(await response.text()).slice(0, 200)}`
-                  );
-                }
-                paths[side] = path;
-              } catch (error) {
-                failures.push({
-                  ticket: card.ticket,
-                  side,
-                  reason: messageOf(error)
-                });
-              }
-            }
-          }
-          rows.push(cardRow(card, on, paths));
-        }
-        // One row a request: a ui side not stored this run leaves its path column out, so a
-        // re-run with a failed side keeps the image an earlier run stored
-        for (const row of rows) {
-          const body = Object.fromEntries(
-            Object.entries(row).filter(
-              ([column, value]) =>
-                !(
-                  row.kind === 'ui' &&
-                  value === null &&
-                  (column === 'before_path' || column === 'after_path')
-                )
-            )
-          );
-          const response = await fetch(
-            `${base}/rest/v1/suggestion_cards?on_conflict=ticket`,
-            {
-              method: 'POST',
-              headers: {
-                ...keyHeaders(key),
-                'Content-Type': 'application/json',
-                Prefer: 'resolution=merge-duplicates,return=minimal'
-              },
-              body: JSON.stringify(body),
-              signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-            }
-          );
-          if (!response.ok) {
-            throw new Error(
-              `Supabase answered ${response.status} for the ${row.ticket} row: ${(await response.text()).slice(0, 200)}`
-            );
-          }
-          stored += 1;
-        }
-      }
-
-      for (const f of failures) {
-        ctx.ui.warn(`${f.ticket} ${f.side}: ${f.reason}`);
-      }
-      return {
-        summary: `Rendered ${rendered} of ${total} images, stored ${stored} cards`,
-        details: send
-          ? undefined
-          : [
-              `${URL_ENV} and ${KEY_ENV} are not both set; the images are in ${outDir}`
-            ],
-        json: { cards: stored, rendered, failed: failures },
-        partial: failures.length > 0
-      };
-    } finally {
-      if (browser) await browser.close().catch(() => undefined);
-      for (const close of closers) await close().catch(() => undefined);
+    for (const f of failures) {
+      ctx.ui.warn(`${f.ticket} ${f.side}: ${f.reason}`);
     }
+    const total = imageCount(reel.cards);
+    return {
+      summary:
+        mode === 'store'
+          ? `Found ${images.size} of ${total} images, stored ${stored} cards`
+          : `Rendered ${images.size} of ${total} images, stored ${stored} cards`,
+      details: send
+        ? undefined
+        : [`Nothing is sent; the images are in ${outDir}`],
+      json: { cards: stored, rendered: images.size, failed: failures },
+      partial: failures.length > 0
+    };
   }
 });

@@ -101,3 +101,42 @@ export const cardTableRow = (card: Card): string[] => [
 /** The images a reel renders: two per ui card */
 export const imageCount = (cards: readonly Card[]): number =>
   cards.filter(isUi).length * 2;
+
+/**
+ * What a run does: `render` only renders, with no secrets read; `store` only uploads the
+ * rendered images and upserts the cards, never running a mockup; `both` does the two in turn
+ */
+export type ShotsMode = 'render' | 'store' | 'both';
+
+export const shotsModeOf = (flags: {
+  render: boolean;
+  store: boolean;
+}): ShotsMode | null => {
+  if (flags.render && flags.store) return null;
+  if (flags.render) return 'render';
+  if (flags.store) return 'store';
+  return 'both';
+};
+
+/** A card image's file name in the reel's output folder */
+export const shotFile = (ticket: string, side: Side): string =>
+  `${ticket}-${side}.png`;
+
+/** The largest image the store uploads; a 1280×800 screenshot is far below it */
+export const MAX_SHOT_BYTES = 5 * 1024 * 1024;
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+export const isPng = (bytes: Uint8Array): boolean =>
+  bytes.length >= PNG_SIGNATURE.length &&
+  PNG_SIGNATURE.every((byte, i) => bytes[i] === byte);
+
+/** Why the store refuses a file the session wrote, or null when it may read it */
+export const sessionFileProblem = (
+  file: { isFile: boolean; size: number },
+  cap: number
+): string | null => {
+  if (!file.isFile) return 'not a regular file';
+  if (file.size > cap) return `${file.size} bytes, over the ${cap} byte cap`;
+  return null;
+};
