@@ -11,7 +11,7 @@ const copyText = cva(
 
 const mark = cva('size-4 shrink-0', {
   variants: {
-    copied: { true: 'text-(--success-subtle)', false: 'text-muted-foreground' }
+    copied: { true: 'text-success-subtle', false: 'text-muted-foreground' }
   }
 });
 

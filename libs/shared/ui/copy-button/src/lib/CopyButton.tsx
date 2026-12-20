@@ -44,7 +44,7 @@ export const CopyButton = ({
       aria-label={label}
     >
       {copied ? (
-        <CheckIcon className="text-(--success-subtle)" />
+        <CheckIcon className="text-success-subtle" />
       ) : (
         <ClipboardDocumentIcon />
       )}

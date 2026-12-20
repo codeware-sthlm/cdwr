@@ -58,13 +58,13 @@ const docsAlert = cva('rounded-md border-l-3', {
   variants: {
     kind: {
       note: 'border-primary/30 border-l-primary bg-primary/5 *:[svg]:text-primary',
-      tip: 'border-(color:--success-subtle)/30 border-l-(color:--success-subtle) bg-(--success-subtle)/5 *:[svg]:text-(--success-subtle)',
+      tip: 'border-success-subtle/30 border-l-success-subtle bg-success-subtle/5 *:[svg]:text-success-subtle',
       important:
         'border-(color:--important-subtle)/30 border-l-(color:--important-subtle) bg-(--important-subtle)/5 *:[svg]:text-(--important-subtle)',
       warning:
-        'border-(color:--warning-subtle)/30 border-l-(color:--warning-subtle) bg-(--warning-subtle)/5 *:[svg]:text-(--warning-subtle)',
+        'border-warning-subtle/30 border-l-warning-subtle bg-warning-subtle/5 *:[svg]:text-warning-subtle',
       caution:
-        'border-(color:--destructive-subtle)/30 border-l-(color:--destructive-subtle) bg-(--destructive-subtle)/5 *:[svg]:text-(--destructive-subtle)'
+        'border-destructive-subtle/30 border-l-destructive-subtle bg-destructive-subtle/5 *:[svg]:text-destructive-subtle'
     } satisfies Record<keyof typeof kinds, string>
   }
 });

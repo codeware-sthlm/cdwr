@@ -29,7 +29,7 @@ const stripVariants = cva('rounded-md border', {
     tone: {
       muted: 'border-border',
       ok: 'border-border',
-      warn: 'border-(--warning-subtle)/40 bg-(--warning-subtle)/5',
+      warn: 'border-warning-subtle/40 bg-warning-subtle/5',
       error: 'border-destructive/40 bg-destructive/5'
     }
   }
@@ -39,9 +39,9 @@ const toneText = cva('', {
   variants: {
     tone: {
       muted: 'text-muted-foreground',
-      ok: 'text-(--success-subtle)',
-      warn: 'text-(--warning-subtle)',
-      error: 'text-(--destructive-subtle)'
+      ok: 'text-success-subtle',
+      warn: 'text-warning-subtle',
+      error: 'text-destructive-subtle'
     }
   }
 });
