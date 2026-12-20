@@ -3380,10 +3380,11 @@ suggest_run() {
       # only stores, and only the cards of the tickets Linear listed: no mockup runs here, and only
       # regular PNG files are uploaded. A side without its image is no failure
       tickets="${(j:,:)${(@ok)seen}}"
-      # The key is no exported variable (telemetry.sh), so the store gets it on its own command line
-      if with_deadline 900 suggest-shots env AGENT_SUPABASE_URL="$AGENT_SUPABASE_URL" AGENT_SUPABASE_SERVICE_KEY="$AGENT_SUPABASE_SERVICE_KEY" \
-        node tools/cdwr/bin/cdwr.mjs agent shots --reel "$reel" --store --tickets "$tickets" --yes --json \
-        > "${log%.log}-store.json" 2>> "$log" </dev/null; then
+      # The key is no exported variable (telemetry.sh): exported in a subshell only, so it reaches the
+      # store's environment and never an argument list
+      if ( export AGENT_SUPABASE_URL AGENT_SUPABASE_SERVICE_KEY
+        with_deadline 900 suggest-shots node tools/cdwr/bin/cdwr.mjs agent shots --reel "$reel" --store --tickets "$tickets" --yes --json
+      ) > "${log%.log}-store.json" 2>> "$log" </dev/null; then
         :
       elif jq -e '.ok == false and (.result.cards | type) == "number"' "${log%.log}-store.json" >/dev/null 2>&1; then
         note "suggest: reel stored, some images missing (see ${log%.log}-store.json)"
