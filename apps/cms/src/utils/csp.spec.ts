@@ -150,6 +150,21 @@ describe('cspForRequest', () => {
     ).toBe(allowed);
   });
 
+  it('allows no eval of any kind on a docs page in production', () => {
+    const { requestPolicy, responseHeaders } = cspForRequest(
+      '/docs/agent-queue/agent-queue-map',
+      { NODE_ENV: 'production' }
+    );
+
+    const policies = [requestPolicy, ...Object.values(responseHeaders)];
+    for (const policy of policies) {
+      expect(sourcesOf(policy, 'script-src')).not.toContain("'unsafe-eval'");
+      expect(sourcesOf(policy, 'script-src')).not.toContain(
+        "'wasm-unsafe-eval'"
+      );
+    }
+  });
+
   it('reports to Sentry when there is a DSN', () => {
     const { responseHeaders } = cspForRequest('/', {
       SENTRY_DSN: 'https://abc@o1.ingest.sentry.io/42',
