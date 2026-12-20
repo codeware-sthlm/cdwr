@@ -2,6 +2,7 @@ import type { UserAny } from '@codeware/shared/util/payload-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  hasVerifiedSecondFactor,
   isSecondFactorPending,
   isTotpSetupPending,
   mustEnrolTotp
@@ -177,6 +178,66 @@ describe('isSecondFactorPending', () => {
         })
       )
     ).toBe(false);
+  });
+});
+
+describe('hasVerifiedSecondFactor', () => {
+  const member = (session: Session) =>
+    user('user', [{ tenant: 7, role: 'reader' }], session);
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { name: 'null', who: null, verified: false },
+    { name: 'a tenant api key', who: tenantApiKey(), verified: false },
+    {
+      name: 'a member signed in with a password only',
+      who: member({ _strategy: 'local-jwt' }),
+      verified: false
+    },
+    {
+      name: 'an enrolled member before the code',
+      who: member({ _strategy: 'local-jwt', hasTotp: true }),
+      verified: false
+    },
+    {
+      name: 'a member past the code',
+      who: member({ _strategy: 'totp', hasTotp: true }),
+      verified: true
+    },
+    {
+      name: 'a totp cookie that outlived a reset',
+      who: member({ _strategy: 'totp', hasTotp: false }),
+      verified: false
+    },
+    {
+      name: 'a user api key',
+      who: member({ _strategy: 'api-key' }),
+      verified: true
+    },
+    {
+      name: 'a user passed by our own code',
+      who: member({}),
+      verified: true
+    }
+  ])('$name: $verified', ({ who, verified }) => {
+    expect(hasVerifiedSecondFactor(who)).toBe(verified);
+  });
+
+  it('counts a seeded user only while the environment exempts it', () => {
+    const seeded = {
+      id: 1,
+      email: 'member@local.dev',
+      role: 'user',
+      tenants: [{ tenant: 7, role: 'reader' }],
+      _strategy: 'local-jwt'
+    } as unknown as UserAny;
+
+    expect(hasVerifiedSecondFactor(seeded)).toBe(false);
+    vi.stubEnv('TOTP_EXEMPT_SEEDED_USERS', 'true');
+    expect(hasVerifiedSecondFactor(seeded)).toBe(true);
   });
 });
 

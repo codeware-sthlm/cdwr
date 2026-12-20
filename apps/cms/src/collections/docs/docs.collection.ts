@@ -13,6 +13,7 @@ import type { CollectionConfig, Where } from 'payload';
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
 
+import { membersNeedSecondFactor } from './access/members-need-second-factor';
 import { unlessImported } from './access/unless-imported';
 import { searchTextHook } from './hooks/search-text';
 
@@ -35,11 +36,17 @@ const docs: CollectionConfig<'docs'> = {
     }
   },
   access: {
-    read: userOrApiKeyAccess({ hasStatus: true, hasVisibility: true }),
-    readVersions: userOnlyAccess({ tenantPath: 'version.tenant' }),
+    read: membersNeedSecondFactor(
+      userOrApiKeyAccess({ hasStatus: true, hasVisibility: true })
+    ),
+    readVersions: membersNeedSecondFactor(
+      userOnlyAccess({ tenantPath: 'version.tenant' }),
+      { versions: true }
+    ),
     create: userOnlyAccess(),
-    update: unlessImported(userOnlyAccess()),
-    delete: unlessImported(userOnlyAccess())
+    // A write answers with the doc, so it needs the second factor as a read does
+    update: membersNeedSecondFactor(unlessImported(userOnlyAccess())),
+    delete: membersNeedSecondFactor(unlessImported(userOnlyAccess()))
   },
   labels: {
     singular: { en: 'Doc', sv: 'Dokument' },

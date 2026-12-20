@@ -7,6 +7,7 @@ export {
 } from './lib/can-reset-totp';
 export { contentVisibilityWhere } from './lib/content-visibility';
 export {
+  hasVerifiedSecondFactor,
   isSecondFactorPending,
   isTotpSetupPending,
   mustEnrolTotp
