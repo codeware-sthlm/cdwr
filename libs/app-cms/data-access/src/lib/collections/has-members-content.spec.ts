@@ -53,7 +53,7 @@ describe('tenantHasMembersContent', () => {
     expect(counted(count)).toEqual(['docs']);
   });
 
-  it('counts only published documents when asked', async () => {
+  it('counts only published or pre-drafts documents when asked', async () => {
     const { payload, count } = fakePayload({ docs: 1 });
 
     await tenantHasMembersContent(payload, 7, {
@@ -65,7 +65,12 @@ describe('tenantHasMembersContent', () => {
       and: [
         { tenant: { equals: 7 } },
         { visibility: { equals: 'members' } },
-        { _status: { equals: 'published' } }
+        {
+          or: [
+            { _status: { equals: 'published' } },
+            { _status: { exists: false } }
+          ]
+        }
       ]
     });
   });
