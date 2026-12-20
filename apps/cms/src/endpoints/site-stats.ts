@@ -1,3 +1,4 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   type SiteStatsAnswer,
@@ -57,18 +58,13 @@ export const siteStatsEndpoint: Endpoint = {
       return answer({ status: 'none' });
     }
 
-    const tenant = await req.payload.findByID({
-      collection: 'tenants',
-      id: tenantId,
-      depth: 0,
+    const tenant = await readTenant(req, tenantId, {
+      overrideAccess: true,
       select: {
         statsWebsiteId: true,
         statsShareId: true,
         statsTeamId: true
-      },
-      overrideAccess: true,
-      disableErrors: true,
-      req
+      }
     });
     const websiteId = tenant?.statsWebsiteId;
     if (!websiteId) {

@@ -13,7 +13,13 @@ jest.mock('payload', () => ({
   headersWithCors: () => ({})
 }));
 jest.mock('@codeware/app-cms/data-access', () => ({
-  tenantHasMembersContent: jest.fn()
+  tenantHasMembersContent: jest.fn(),
+  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+  readTenant: (
+    req: PayloadRequest,
+    id: number,
+    options: { overrideAccess: boolean; select?: object }
+  ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
 jest.mock('@codeware/app-cms/util/content-templates', () => ({
   convertMarkdownToLexical: jest.fn().mockResolvedValue({}),

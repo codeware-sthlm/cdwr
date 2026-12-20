@@ -1,5 +1,6 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import { headers } from 'next/headers';
-import type { Payload, TypedUser } from 'payload';
+import type { PayloadRequest, TypedUser } from 'payload';
 
 import {
   firstSiteTenantId,
@@ -13,9 +14,10 @@ export type FirstSiteState =
 
 /** Whether the signed-in user of an admin view is offered the guide */
 export async function getFirstSiteState(
-  payload: Payload,
+  req: PayloadRequest,
   user: TypedUser | null | undefined
 ): Promise<FirstSiteState> {
+  const { payload } = req;
   const tenantId = await firstSiteTenantId(payload, await headers(), user);
   if (tenantId === null) {
     return { kind: 'unavailable' };
@@ -25,13 +27,13 @@ export async function getFirstSiteState(
     return { kind: 'has-pages' };
   }
 
-  const tenant = await payload.findByID({
-    collection: 'tenants',
-    id: tenantId,
-    depth: 0,
-    select: { name: true },
-    overrideAccess: true
+  const tenant = await readTenant(req, tenantId, {
+    overrideAccess: true,
+    select: { name: true }
   });
+  if (!tenant) {
+    return { kind: 'unavailable' };
+  }
 
   return { kind: 'available', tenantName: tenant.name };
 }

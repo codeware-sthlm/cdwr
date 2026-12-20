@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import type { Payload, TypedUser } from 'payload';
+import type { PayloadRequest, TypedUser } from 'payload';
 
 import { getSingleTenantId } from '../utils/tenant-where';
 
@@ -9,12 +9,20 @@ import { isSitePending } from './is-site-pending';
 jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
   getTenantFromCookie: jest.fn()
 }));
+jest.mock('@codeware/app-cms/data-access', () => ({
+  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+  readTenant: (
+    req: PayloadRequest,
+    id: number,
+    options: { overrideAccess: boolean; select?: object }
+  ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
+}));
 jest.mock('../utils/tenant-where', () => ({
   getSingleTenantId: jest.fn()
 }));
 
 const findByID = jest.fn();
-const payload = { findByID } as unknown as Payload;
+const req = { payload: { findByID } } as unknown as PayloadRequest;
 
 const memberOf = (tenant: number) =>
   ({
@@ -32,13 +40,13 @@ beforeEach(() => {
 
 describe('isSitePending', () => {
   it('is true for a member of a pending workspace', async () => {
-    expect(await isSitePending(payload, memberOf(5))).toBe(true);
+    expect(await isSitePending(req, memberOf(5))).toBe(true);
   });
 
   it('is false once the workspace is active', async () => {
     findByID.mockResolvedValue({ status: 'active' });
 
-    expect(await isSitePending(payload, memberOf(5))).toBe(false);
+    expect(await isSitePending(req, memberOf(5))).toBe(false);
   });
 
   it('never shows for a system user', async () => {
@@ -48,18 +56,18 @@ describe('isSitePending', () => {
       tenants: []
     } as unknown as TypedUser;
 
-    expect(await isSitePending(payload, systemUser)).toBe(false);
+    expect(await isSitePending(req, systemUser)).toBe(false);
     expect(findByID).not.toHaveBeenCalled();
   });
 
   it('ignores a selected workspace the viewer is not in', async () => {
-    expect(await isSitePending(payload, memberOf(6))).toBe(false);
+    expect(await isSitePending(req, memberOf(6))).toBe(false);
     expect(findByID).not.toHaveBeenCalled();
   });
 
   it('is false, not an error, when the workspace is gone', async () => {
     findByID.mockResolvedValue(null);
 
-    expect(await isSitePending(payload, memberOf(5))).toBe(false);
+    expect(await isSitePending(req, memberOf(5))).toBe(false);
   });
 });

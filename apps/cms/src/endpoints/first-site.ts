@@ -1,3 +1,4 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import {
   STARTER_PAGES,
   STARTER_PURPOSES,
@@ -136,21 +137,18 @@ export const firstSiteEndpoint: Endpoint = {
         return refuse(StatusCodes.CONFLICT, 'The site already has pages');
       }
 
-      const tenant = await payload.findByID({
-        collection: 'tenants',
-        id: tenantId,
-        depth: 0,
+      const tenant = await readTenant(req, tenantId, {
+        overrideAccess: true,
         select: {
           name: true,
           slug: true,
           supportedLocales: true,
           statsWebsiteId: true
-        },
-        overrideAccess: true,
-        req
+        }
       });
 
-      if (!tenant.slug) {
+      // A missing tenant answered the same 500 when the read threw NotFound
+      if (!tenant?.slug) {
         return refuse(StatusCodes.INTERNAL_SERVER_ERROR);
       }
 

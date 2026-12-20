@@ -12,6 +12,8 @@ jest.mock('@codeware/app-cms/feature/domains', () => ({
   ...jest.requireActual('@codeware/app-cms/feature/domains'),
   getFlyApi: jest.fn()
 }));
+// The data-access barrel reaches the ESM-only database adapter
+jest.mock('@codeware/app-cms/data-access', () => ({ readTenant: jest.fn() }));
 jest.mock('@codeware/app-cms/feature/env-loader', () => ({
   getEnv: jest.fn()
 }));

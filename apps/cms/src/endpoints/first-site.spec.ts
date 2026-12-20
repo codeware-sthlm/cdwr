@@ -12,6 +12,14 @@ import { resolveScopedTenant } from '../security/resolve-scoped-tenant';
 import { firstSiteEndpoint, parseFirstSiteAnswers } from './first-site';
 
 jest.mock('payload', () => ({ addDataAndFileToRequest: jest.fn() }));
+jest.mock('@codeware/app-cms/data-access', () => ({
+  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+  readTenant: (
+    req: PayloadRequest,
+    id: number,
+    options: { overrideAccess: boolean; select?: object }
+  ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
+}));
 // The ESM-only helper is pulled in through the access utilities
 jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
   getTenantFromCookie: jest.fn()

@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 
 import {
   getPlatformEmailName,
-  getSiteSettingsForTenant
+  getSiteSettingsForTenant,
+  readTenant
 } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
@@ -159,14 +160,9 @@ export const siteStatsAccountEndpoint: Endpoint = {
     if (tenantId === null) {
       return refuse(StatusCodes.FORBIDDEN);
     }
-    const tenant = await req.payload.findByID({
-      collection: 'tenants',
-      id: tenantId,
-      depth: 0,
-      select: { statsWebsiteId: true, statsTeamId: true },
+    const tenant = await readTenant(req, tenantId, {
       overrideAccess: true,
-      disableErrors: true,
-      req
+      select: { statsWebsiteId: true, statsTeamId: true }
     });
     if (!tenant) {
       return refuse(StatusCodes.FORBIDDEN);

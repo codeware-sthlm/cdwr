@@ -1,3 +1,4 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import type { InfisicalStatus } from '@codeware/app-cms/ui/provisioning';
 import { hasRole } from '@codeware/app-cms/util/misc';
@@ -63,14 +64,9 @@ export const tenantInfisicalStatusEndpoint: Endpoint = {
       return fail(StatusCodes.BAD_REQUEST);
     }
 
-    const tenant = await req.payload.findByID({
-      collection: 'tenants',
-      id: tenantId,
-      depth: 0,
+    const tenant = await readTenant(req, tenantId, {
       overrideAccess: false,
-      user: req.user,
-      disableErrors: true,
-      req
+      select: { deployment: true, updatedAt: true }
     });
 
     if (!tenant) {

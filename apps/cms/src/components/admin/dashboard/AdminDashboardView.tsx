@@ -18,7 +18,7 @@ import type {
   Page,
   Post
 } from '@codeware/shared/util/payload-types';
-import type { ServerProps, Where } from 'payload';
+import type { AdminViewServerProps, ServerProps, Where } from 'payload';
 import React from 'react';
 
 import { getFirstSiteState } from '../first-site/first-site-access';
@@ -69,11 +69,9 @@ const byUpdatedAtDesc = (a: RecentDoc, b: RecentDoc) =>
  * Payload passes non-serializable props (locale config with toString methods)
  * here — we consume them without forwarding them.
  */
-const AdminDashboardView: React.FC<ServerProps> = async ({
-  payload,
-  user,
-  locale
-}) => {
+const AdminDashboardView: React.FC<
+  ServerProps & Pick<AdminViewServerProps, 'initPageResult'>
+> = async ({ payload, user, locale, initPageResult }) => {
   // A session that owes its second factor is refused every read below, and
   // the providers are already sending it on to verify or setup
   if (isSecondFactorPending(user)) {
@@ -191,8 +189,8 @@ const AdminDashboardView: React.FC<ServerProps> = async ({
 
   const userName = user?.name ?? '';
   const showBuildSite =
-    (await getFirstSiteState(payload, user)).kind === 'available';
-  const pendingSite = await isSitePending(payload, user);
+    (await getFirstSiteState(initPageResult.req, user)).kind === 'available';
+  const pendingSite = await isSitePending(initPageResult.req, user);
 
   return (
     <AdminDashboard

@@ -1,4 +1,7 @@
-import { tenantHasMembersContent } from '@codeware/app-cms/data-access';
+import {
+  readTenant,
+  tenantHasMembersContent
+} from '@codeware/app-cms/data-access';
 import {
   type LegalTemplateKind,
   convertMarkdownToLexical,
@@ -92,15 +95,9 @@ export const createLegalPageEndpoint: Endpoint = {
         // Members-only pages or posts mean members sign in, which sets cookies.
         // Strict: a failed count must not write a notice that leaves them out
         tenantHasMembersContent(payload, tenantId, { strict: true }),
-        payload.findByID({
-          collection: 'tenants',
-          id: tenantId,
-          depth: 0,
-          select: { statsWebsiteId: true },
+        readTenant(req, tenantId, {
           overrideAccess: false,
-          user,
-          disableErrors: true,
-          req
+          select: { statsWebsiteId: true }
         })
       ]);
 
