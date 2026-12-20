@@ -421,6 +421,17 @@ export const createLoader = ({
       }
       render();
     });
+    adapter.watchTool('Supabase', 'suggestionCards', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.suggestionCards = ev.result.payload;
+        state.errors.delete('suggestionCards');
+      } else {
+        state.errors.set('suggestionCards', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.suggestionCards = null;
+      }
+      render();
+    });
     adapter.watchTool(SERVER, 'list_issues', { label: IDEA_LABEL }, (ev) => {
       if (stopped) return;
       if (ev.type === 'data') {

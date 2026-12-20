@@ -28,7 +28,8 @@ const SUPABASE_ERRORS: readonly string[] = [
   'deskMarks',
   'tenants',
   'notices',
-  'guard'
+  'guard',
+  'suggestionCards'
 ];
 
 /** The sentence for a failure of the source behind `key` */

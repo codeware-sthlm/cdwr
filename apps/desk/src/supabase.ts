@@ -53,6 +53,17 @@ export type FlowSegmentRow =
 export type FlowWaitRow = Database['public']['Views']['flow_waits']['Row'];
 export type GuardRecordRow = Database['public']['Views']['guard_record']['Row'];
 export type GuardSuggestionRow = Tables['guard_suggestions']['Row'];
+export type SuggestionCardRow = Tables['suggestion_cards']['Row'];
+
+/** The bucket `cdwr agent shots` uploads the card images to */
+export const SHOTS_BUCKET = 'suggestion-shots';
+
+/** The suggestion reel's cards, newest day first, and the public URL of the bucket their images sit in */
+export type SuggestionCardsPayload = {
+  rows: SuggestionCardRow[];
+  /** The bucket's public URL, without a trailing slash */
+  bucket: string;
+};
 
 /**
  * The guard's live rows: the holds the desk added, the levels it set per area, each area's 30-day
@@ -215,6 +226,8 @@ export type Payloads = QueuePayloads & {
   tenants: TenantsPayload;
   /** What the Flow tab reads: the stays and waits of the last 35 days and the sessions of the last 7 */
   flow: FlowPayload;
+  /** The suggestion reel's cards; empty before the migration is applied */
+  suggestionCards: SuggestionCardsPayload;
 };
 
 /** The Flow tab's reads; every list is empty before the flow views are applied */
@@ -984,6 +997,27 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       };
     });
 
+  // The table is applied by the apply list after merge, so a missing one reads as no cards. It has
+  // no Realtime: a reel is written once a day, so the cards follow the other refreshes and the tick
+  const readSuggestionCards = (): Promise<SuggestionCardsPayload> =>
+    attempt(async () => {
+      const result = await client
+        .from('suggestion_cards')
+        .select('*')
+        .order('reel_on', { ascending: false })
+        .order('ticket', { ascending: true })
+        .limit(200);
+      const rows =
+        result.error && MISSING_TABLE.includes(result.error.code ?? '')
+          ? []
+          : settle(result);
+      const bucket = client.storage
+        .from(SHOTS_BUCKET)
+        .getPublicUrl('')
+        .data.publicUrl.replace(/\/+$/, '');
+      return { rows, bucket };
+    });
+
   // The tenant_state table is applied by hand after merge, so a missing one reads as no rows; the newest fly-deployment build is the commit a tenant's machines should run
   const readTenants = (): Promise<TenantsPayload> =>
     attempt(async () => {
@@ -1437,6 +1471,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readTenants,
     readNotices,
     readGuard,
+    readSuggestionCards,
     subscribe,
     check
   };

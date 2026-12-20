@@ -85,6 +85,7 @@ const setup = (
     readGuard: vi.fn(() =>
       Promise.resolve({ holds: [], areas: [], record: [], suggestions: [] })
     ),
+    readSuggestionCards: vi.fn(() => Promise.resolve({ rows: [], bucket: '' })),
     subscribe: vi.fn(() => () => Promise.resolve())
   };
   const adapter = createAdapter({
