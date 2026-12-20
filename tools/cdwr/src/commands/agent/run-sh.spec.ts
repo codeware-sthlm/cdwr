@@ -93,6 +93,9 @@ const READS = [
   // open_revert: the PR's commit count and files
   /^gh api "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr" --jq '\.commits' /,
   /^gh api --paginate "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr\/files\?per_page=100" /,
+  // implement_drift: the state and end time of the session ticket's PR
+  /^gh pr view "\$pr" --repo codeware-sthlm\/cdwr --json state,mergedAt,closedAt,headRefName /,
+  /^gh pr list --repo codeware-sthlm\/cdwr --state open --json number,headRefName --limit 100 /,
   // watch_prs: main's branch rules, for the paths a PR needs Håkan's review on
   // and desk_pr_check's, for a merge
   /^gh api '?repos\/codeware-sthlm\/cdwr\/rules\/branches\/main(\?per_page=100)?'?( 2>\/dev\/null)?\)/
@@ -1821,7 +1824,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -2559,6 +2562,282 @@ describe('run.sh implement_live', () => {
     const old = new Date(Date.now() - 2 * 60 * 1000);
     utimesSync(join(root, 'implement.lock'), old, old);
     expect(live()).toBe(false);
+  });
+});
+
+describe('run.sh implement_drift', () => {
+  const cut = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  const fns = [cut('implement_live'), cut('implement_drift')];
+  requireTools('zsh');
+  let root: string;
+
+  const lockDir = () => join(root, 'implement.lock');
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60 * 1000);
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const stamp = (name: string) => join(lockDir(), name);
+
+  // A session that started `started` minutes ago, holding the lock with this process's pid
+  const session = (opts: {
+    key?: string;
+    started?: number;
+    entry?: Record<string, unknown> | null;
+    files?: Record<string, string>;
+  }) => {
+    mkdirSync(lockDir());
+    writeFileSync(stamp('pid'), `${process.pid}\n`);
+    utimesSync(
+      stamp('pid'),
+      minutesAgo(opts.started ?? 60),
+      minutesAgo(opts.started ?? 60)
+    );
+    writeFileSync(stamp('key'), `${opts.key ?? 'COD-7 plan approved'}\n`);
+    for (const [name, text] of Object.entries(opts.files ?? {}))
+      writeFileSync(stamp(name), text);
+    if (opts.entry !== null)
+      writeFileSync(
+        join(root, 'watch.json'),
+        JSON.stringify({
+          'COD-7': { pr: 12, state: 'merged', ...opts.entry }
+        })
+      );
+  };
+  // kill -0 stays real for implement_live; the TERM is only recorded. gh prints the given PR answer
+  // (or fails without one) and gh_read runs it as is.
+  const drift = (
+    grace?: string,
+    pr?: Record<string, unknown> | null,
+    open: Record<string, unknown>[] | null = []
+  ) =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          `HOME_DIR="${root}"`,
+          grace ? `AGENT_QUEUE_DRIFT_GRACE="${grace}"` : '',
+          'note() { print -r -- "$*" >> "$HOME_DIR/notes"; }',
+          'record() { print -r -- "$*" >> "$HOME_DIR/records"; }',
+          'kill() { if [[ "$1" == -0 ]]; then builtin kill "$@"; else print -r -- "$*" >> "$HOME_DIR/kills"; fi; }',
+          'gh_read() { "$@"; }',
+          pr
+            ? 'gh() { print -r -- "$*" >> "$HOME_DIR/gh"; if [[ "$2" == list ]]; then [[ -n "$GH_LIST" ]] && print -r -- "$GH_LIST"; else print -r -- "$GH_ANSWER"; fi; }'
+            : 'gh() { return 1; }',
+          ...fns,
+          'implement_drift'
+        ].join('\n')
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GH_ANSWER: JSON.stringify(pr ?? {}),
+          GH_LIST: open ? JSON.stringify(open) : ''
+        }
+      }
+    ).status;
+  const merged = (minutes: number) => ({
+    state: 'MERGED',
+    headRefName: 'cod-7-fix',
+    mergedAt: minutesAgo(minutes).toISOString(),
+    closedAt: minutesAgo(minutes).toISOString()
+  });
+  const closed = (minutes: number) => ({
+    state: 'CLOSED',
+    headRefName: 'cod-7-fix',
+    mergedAt: null,
+    closedAt: minutesAgo(minutes).toISOString()
+  });
+  const reopened = {
+    state: 'OPEN',
+    headRefName: 'cod-7-fix',
+    mergedAt: null,
+    closedAt: null
+  };
+  const stopFile = (minutes: number) => {
+    writeFileSync(stamp('stop'), 'PR 12 merged 30 min ago\n');
+    utimesSync(stamp('stop'), minutesAgo(minutes), minutesAgo(minutes));
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'impl-drift-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('is found in run.sh', () => {
+    for (const f of fns) expect(f).not.toBe('');
+  });
+
+  it('stops a session whose PR merged 20 minutes ago, after it started', () => {
+    session({ entry: {} });
+    expect(drift(undefined, merged(20))).toBe(0);
+    expect(read('implement.lock/stop')).toBe('PR 12 merged 20 min ago\n');
+    expect(read('kills')).toBe(`-TERM ${process.pid}\n`);
+    expect(read('notes')).toContain(
+      'drift: stopped the implement session on COD-7: PR 12 merged 20 min ago'
+    );
+    expect(read('gh')).toContain('pr view 12 --repo codeware-sthlm/cdwr');
+    expect(read('records')).toBe('');
+  });
+
+  it('takes the PR number from implement.lock/pr when the watch lacks the ticket', () => {
+    session({ entry: null, files: { pr: '12\n' } });
+    drift(undefined, merged(20));
+    expect(read('implement.lock/stop')).toBe('PR 12 merged 20 min ago\n');
+    expect(read('kills')).toBe(`-TERM ${process.pid}\n`);
+  });
+
+  it('caches the watch PR number in implement.lock/pr, overwriting a changed one', () => {
+    session({ entry: {}, files: { pr: '9\n' } });
+    drift(undefined, reopened);
+    expect(read('implement.lock/pr')).toBe('12\n');
+  });
+
+  it('stops a PR closed 20 minutes ago by its closedAt', () => {
+    session({ entry: {} });
+    drift(undefined, closed(20));
+    expect(read('implement.lock/stop')).toBe('PR 12 closed 20 min ago\n');
+    expect(read('kills')).toBe(`-TERM ${process.pid}\n`);
+  });
+
+  it('makes no gh call while the watch says the PR is open, but caches its number', () => {
+    session({ entry: { state: 'open' } });
+    drift(undefined, merged(20));
+    expect(read('gh')).toBe('');
+    expect(read('implement.lock/pr')).toBe('12\n');
+    expect(existsSync(stamp('stop'))).toBe(false);
+  });
+
+  it('leaves a PR on another ticket branch alone', () => {
+    session({ entry: {} });
+    drift(undefined, { ...merged(20), headRefName: 'cod-12-x' });
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('leaves a closed PR alone while an open replacement is on the ticket branch prefix', () => {
+    session({ entry: {} });
+    drift(undefined, closed(20), [
+      { number: 13, headRefName: 'cod-7-second-try' }
+    ]);
+    expect(read('gh')).toContain('pr list --repo codeware-sthlm/cdwr');
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('stops a closed PR when the open PRs are other tickets', () => {
+    session({ entry: {} });
+    drift(undefined, closed(20), [{ number: 13, headRefName: 'cod-70-x' }]);
+    expect(read('implement.lock/stop')).toBe('PR 12 closed 20 min ago\n');
+  });
+
+  it('leaves a closed PR alone when the open PRs cannot be read', () => {
+    session({ entry: {} });
+    drift(undefined, closed(20), null);
+    expect(existsSync(stamp('stop'))).toBe(false);
+  });
+
+  it('does not list open PRs for a merge', () => {
+    session({ entry: {} });
+    drift(undefined, merged(20));
+    expect(read('gh')).not.toContain('pr list');
+  });
+
+  it('leaves a reopened PR alone', () => {
+    session({ entry: {} });
+    drift(undefined, reopened);
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('leaves a merge inside the grace alone', () => {
+    session({ entry: {} });
+    drift(undefined, merged(5));
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('leaves a PR that ended before the session started alone', () => {
+    session({ entry: {}, started: 10 });
+    drift(undefined, merged(30));
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('leaves the session alone when GitHub cannot be read', () => {
+    session({ entry: {} });
+    expect(drift(undefined, null)).toBe(0);
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('sends no second TERM to a stop under 5 minutes old', () => {
+    session({ entry: {} });
+    stopFile(4);
+    drift(undefined, merged(20));
+    expect(read('kills')).toBe('');
+    expect(existsSync(stamp('stop-warned'))).toBe(false);
+  });
+
+  it('sends TERM again to an old stop, warns once after 15 minutes and never kills', () => {
+    session({ entry: {} });
+    stopFile(6);
+    drift(undefined, merged(20));
+    expect(read('kills')).toBe(`-TERM ${process.pid}\n`);
+    expect(existsSync(stamp('stop-warned'))).toBe(false);
+    stopFile(16);
+    drift(undefined, merged(20));
+    drift(undefined, merged(20));
+    expect(read('kills')).toBe(`-TERM ${process.pid}\n`.repeat(3));
+    expect(read('kills')).not.toContain('KILL');
+    expect(existsSync(stamp('stop-warned'))).toBe(true);
+    expect(read('records').split('\n').filter(Boolean)).toEqual([
+      'warn COD-7 drift: the stop on COD-7 has not taken after 15 min'
+    ]);
+    expect(read('notes').match(/has not taken after 15 min/g)).toHaveLength(1);
+  });
+
+  it('leaves a key without a COD ticket alone', () => {
+    session({ key: 'PR 754', entry: {} });
+    drift(undefined, merged(20));
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('leaves a ticket the watch does not hold alone', () => {
+    session({ entry: null });
+    drift(undefined, merged(20));
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('does nothing without a live lock', () => {
+    session({ entry: {} });
+    writeFileSync(stamp('pid'), '2147483647\n');
+    drift(undefined, merged(20));
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('does nothing without a lock', () => {
+    writeFileSync(
+      join(root, 'watch.json'),
+      JSON.stringify({ 'COD-7': { pr: 12 } })
+    );
+    expect(drift(undefined, merged(20))).toBe(0);
+    expect(read('kills')).toBe('');
+  });
+
+  it('honours AGENT_QUEUE_DRIFT_GRACE', () => {
+    session({ entry: {} });
+    drift('30', merged(20));
+    expect(read('kills')).toBe('');
+    drift('10', merged(20));
+    expect(read('kills')).toBe(`-TERM ${process.pid}\n`);
   });
 });
 
