@@ -44,7 +44,10 @@ test.describe('Cinema reel', () => {
     await expect(
       strip.getByRole('button', { name: 'Earlier screenings' })
     ).toHaveCount(0);
-    await page.getByRole('button', { name: 'Overview' }).click();
+    await page
+      .locator('#cinema')
+      .getByRole('button', { name: 'Overview', exact: true })
+      .click();
     await expect(panel).toBeHidden();
     await expect(
       strip.getByRole('button', { name: 'Earlier screenings' })
