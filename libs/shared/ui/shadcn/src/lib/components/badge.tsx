@@ -15,7 +15,7 @@ const badgeVariants = cva(
         secondary:
           'bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80',
         destructive:
-          'bg-destructive/10 text-(--destructive-subtle) focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20',
+          'bg-destructive/10 text-destructive-subtle focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20',
         outline:
           'border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground',
         ghost:
@@ -25,12 +25,12 @@ const badgeVariants = cva(
         // for exactly this. Outlined rather than tinted like `destructive`,
         // which is what the call sites these replace already were.
         success:
-          'border-(--success-subtle)/30 text-(--success-subtle) [a]:hover:bg-(--success-subtle)/10',
+          'border-success-subtle/30 text-success-subtle [a]:hover:bg-success-subtle/10',
         // The fourth status alongside success, warning and destructive: a state
         // with nothing to report. `outline` says the shape, not the tone.
         muted: 'border-border text-muted-foreground [a]:hover:bg-muted',
         warning:
-          'border-(--warning-subtle)/30 text-(--warning-subtle) [a]:hover:bg-(--warning-subtle)/10',
+          'border-warning-subtle/30 text-warning-subtle [a]:hover:bg-warning-subtle/10',
         // A status pill that reads as the brand. One style for every value —
         // the label carries the meaning, not the colour.
         brand:

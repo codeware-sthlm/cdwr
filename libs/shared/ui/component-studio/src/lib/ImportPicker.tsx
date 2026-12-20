@@ -188,7 +188,7 @@ const KitStatus = ({
 }) =>
   kit.status === 'failed' ? (
     <div className="flex items-center gap-2 px-2 py-1.5 text-sm">
-      <span className="text-(--destructive-subtle)">{copy.kitFailed}</span>
+      <span className="text-destructive-subtle">{copy.kitFailed}</span>
       <Button type="button" variant="outline" size="xs" onClick={retry}>
         {copy.kitRetry}
       </Button>

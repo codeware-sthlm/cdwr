@@ -50,7 +50,7 @@ function FieldGroup({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 const fieldVariants = cva(
-  'group/field flex w-full gap-2 data-[invalid=true]:text-(--destructive-subtle)',
+  'group/field flex w-full gap-2 data-[invalid=true]:text-destructive-subtle',
   {
     variants: {
       orientation: {
@@ -215,10 +215,7 @@ function FieldError({
       role="alert"
       data-slot="field-error"
       // `--destructive` is a fill; text on a surface takes the subtle tone
-      className={cn(
-        'text-sm font-normal text-(--destructive-subtle)',
-        className
-      )}
+      className={cn('text-sm font-normal text-destructive-subtle', className)}
       {...props}
     >
       {content}
