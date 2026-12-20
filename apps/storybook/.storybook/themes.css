@@ -227,7 +227,7 @@
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.552 0.016 285.938);
 
-  /* === interactive link accent (text-(--link) in admin components) === */
+  /* === interactive link accent (text-link in admin components) === */
   --link: var(--brand-600);
 
   /* === core tokens - aliases to shadcn tokens === */

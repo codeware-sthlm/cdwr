@@ -1302,7 +1302,7 @@ export function ThemeStudio({
 
               <div className="flex items-center gap-2">
                 {failures > 0 && (
-                  <span className="text-destructive-subtle flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium">
+                  <span className="flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive-subtle">
                     <TriangleAlertIcon className="size-3.5" />
                     {failures === 1
                       ? copy.contrastIssueOne
