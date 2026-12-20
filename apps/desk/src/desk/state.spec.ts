@@ -418,8 +418,8 @@ describe('activityOf and hashOfActivity', () => {
 });
 
 describe('treeFilterOf', () => {
-  it('reads the current shape', () => {
-    const f = { show: 'unqueued', finished: true };
+  it.each(['unqueued', 'active'])('reads the current shape: %s', (show) => {
+    const f = { show, finished: true };
     expect(treeFilterOf(f)).toEqual(f);
   });
 

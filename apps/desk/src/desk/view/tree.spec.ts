@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { NO_TREE_FILTER, type TreeFilter, type TreeShow } from '../state';
-import type { QueueTreeNode } from '../types';
+import type { QueueTreeNode, SessionState } from '../types';
 
 import {
+  type TreeContext,
   childProgress,
   closedBranch,
   filterTree,
@@ -12,6 +13,8 @@ import {
   hasGap,
   hasPosition,
   hiddenBranches,
+  isActive,
+  liveTicketOf,
   pathTo,
   placeText,
   showCounts,
@@ -21,6 +24,8 @@ import {
   worstChild,
   worstTone
 } from './tree';
+
+const NO_CTX: TreeContext = { liveTicket: null };
 
 const node = (
   ticket: string,
@@ -137,12 +142,14 @@ describe('filterTree', () => {
   ] satisfies [string, TreeFilter, string[]][])(
     'keeps the roots for %s',
     (_name, filter, kept) => {
-      expect(filterTree(TREE, filter).map((r) => r.ticket)).toEqual(kept);
+      expect(filterTree(TREE, filter, NO_CTX).map((r) => r.ticket)).toEqual(
+        kept
+      );
     }
   );
 
   it('keeps all the children of a kept root', () => {
-    const [root] = filterTree(TREE, only({ show: 'gaps' })).slice(1);
+    const [root] = filterTree(TREE, only({ show: 'gaps' }), NO_CTX).slice(1);
     expect(root?.children.map((c) => c.ticket)).toEqual(['E1', 'E2']);
   });
 
@@ -150,7 +157,8 @@ describe('filterTree', () => {
     expect(
       filterTree(
         [node('G', 'completed', { gaps: [real('x')] })],
-        NO_TREE_FILTER
+        NO_TREE_FILTER,
+        NO_CTX
       )
     ).toHaveLength(1);
   });
@@ -160,7 +168,7 @@ describe('filterTree', () => {
       truncated: true,
       children: [node('H1', 'completed')]
     });
-    expect(filterTree([cut], NO_TREE_FILTER)).toHaveLength(1);
+    expect(filterTree([cut], NO_TREE_FILTER, NO_CTX)).toHaveLength(1);
   });
 });
 
@@ -175,9 +183,9 @@ describe('finished', () => {
   });
 
   it('counts a duplicate root as closed', () => {
-    expect(filterTree([node('Y', 'duplicate')], NO_TREE_FILTER)).toHaveLength(
-      0
-    );
+    expect(
+      filterTree([node('Y', 'duplicate')], NO_TREE_FILTER, NO_CTX)
+    ).toHaveLength(0);
   });
 });
 
@@ -202,19 +210,128 @@ describe('Not queued', () => {
     });
     const plain = node('P', 'started');
     expect(
-      filterTree([waiting, deep, plain], only({ show: 'unqueued' })).map(
+      filterTree(
+        [waiting, deep, plain],
+        only({ show: 'unqueued' }),
+        NO_CTX
+      ).map((n) => n.ticket)
+    ).toEqual(['P']);
+  });
+});
+
+describe('isActive', () => {
+  const idle = (over: Partial<QueueTreeNode> = {}) =>
+    node('X', 'unstarted', over);
+  const live: TreeContext = { liveTicket: 'L' };
+
+  it.each([
+    ['a started root', node('X', 'started'), NO_CTX, true],
+    ['a PR on the root', idle({ pr: 7 }), NO_CTX, true],
+    ['an idle ticket', idle(), NO_CTX, false],
+    ['the live ticket', node('L', 'unstarted'), live, true],
+    ['another ticket than the live one', idle(), live, false],
+    [
+      'a started grandchild',
+      idle({ children: [idle({ children: [node('G', 'started')] })] }),
+      NO_CTX,
+      true
+    ],
+    [
+      'a grandchild with a PR',
+      idle({
+        children: [idle({ children: [node('G', 'backlog', { pr: 3 })] })]
+      }),
+      NO_CTX,
+      true
+    ],
+    [
+      'the live ticket as a grandchild',
+      idle({ children: [idle({ children: [node('L', 'backlog')] })] }),
+      live,
+      true
+    ],
+    [
+      'a finished child with a merged PR',
+      idle({ children: [node('D', 'completed', { pr: 9 })] }),
+      NO_CTX,
+      false
+    ],
+    [
+      'a canceled ticket with a closed PR',
+      node('X', 'canceled', { pr: 4 }),
+      NO_CTX,
+      false
+    ],
+    [
+      'an open grandchild under a finished child',
+      idle({
+        children: [node('D', 'completed', { children: [node('G', 'started')] })]
+      }),
+      NO_CTX,
+      true
+    ]
+  ] satisfies [string, QueueTreeNode, TreeContext, boolean][])(
+    'is decided by %s',
+    (_name, root, ctx, expected) => {
+      expect(isActive(root, ctx)).toBe(expected);
+    }
+  );
+});
+
+describe('liveTicketOf', () => {
+  it.each([
+    ['alive', { state: 'alive', ticket: 'COD-1' }, 'COD-1'],
+    ['waiting', { state: 'waiting', ticket: 'COD-1' }, 'COD-1'],
+    ['ended', { state: 'ended', ticket: 'COD-1' }, null],
+    ['alive without a ticket', { state: 'alive' }, null]
+  ] satisfies [string, SessionState, string | null][])(
+    'a %s session',
+    (_name, session, expected) => {
+      expect(liveTicketOf(session)).toBe(expected);
+    }
+  );
+});
+
+describe('Active', () => {
+  const tree = [
+    node('A', 'unstarted'),
+    node('B', 'unstarted', { children: [node('B1', 'started')] }),
+    node('C', 'backlog', { pr: 5 }),
+    node('D', 'backlog', { children: [node('D1', 'backlog')] })
+  ];
+
+  it('lists the roots with work under way, the live session included', () => {
+    expect(
+      filterTree(tree, only({ show: 'active' }), NO_CTX).map((n) => n.ticket)
+    ).toEqual(['B', 'C']);
+    expect(
+      filterTree(tree, only({ show: 'active' }), { liveTicket: 'D1' }).map(
         (n) => n.ticket
       )
-    ).toEqual(['P']);
+    ).toEqual(['B', 'C', 'D']);
+  });
+
+  it('leaves out a completed root with a PR, finished shown or not', () => {
+    const done = [node('Z', 'completed', { pr: 8 })];
+    expect(
+      filterTree(done, only({ show: 'active', finished: true }), NO_CTX)
+    ).toEqual([]);
+  });
+
+  it('counts what it lists', () => {
+    const ctx = { liveTicket: 'A' };
+    expect(showCounts(tree, false, ctx).active).toBe(
+      filterTree(tree, only({ show: 'active' }), ctx).length
+    );
   });
 });
 
 describe('showCounts', () => {
   it.each([
-    [false, { open: 4, gaps: 3, unqueued: 2 }],
-    [true, { open: 6, gaps: 3, unqueued: 4 }]
+    [false, { open: 4, gaps: 3, unqueued: 2, active: 3 }],
+    [true, { open: 6, gaps: 3, unqueued: 4, active: 3 }]
   ])('with finished %s counts what each show lists', (shown, expected) => {
-    expect(showCounts(TREE, shown)).toEqual(expected);
+    expect(showCounts(TREE, shown, NO_CTX)).toEqual(expected);
   });
 });
 
@@ -276,11 +393,12 @@ describe('hiddenBranches', () => {
   it.each([
     ['open', 3],
     ['gaps', 0],
-    ['unqueued', 3]
+    ['unqueued', 3],
+    ['active', 2]
   ] satisfies [TreeShow, number][])(
     'counts the branches Show finished adds for %s',
     (show, expected) => {
-      expect(hiddenBranches(tree, show)).toBe(expected);
+      expect(hiddenBranches(tree, show, NO_CTX)).toBe(expected);
     }
   );
 });

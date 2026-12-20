@@ -29,6 +29,7 @@ import type { QueueTreeNode } from '../types';
 import { findingChip } from '../view/review';
 import { whereText } from '../view/session';
 import {
+  type TreeContext,
   childProgress,
   closedBranch,
   filterTree,
@@ -36,11 +37,13 @@ import {
   finishedInFull,
   gapTone,
   hiddenBranches,
+  liveTicketOf,
   pathTo,
   placeText,
   showCounts,
   stateName,
   stateTone,
+  treeContext,
   visibleChildren,
   worstChild,
   worstTone
@@ -79,7 +82,8 @@ const NO_FINDINGS: ReadonlyMap<string, readonly ReviewFinding[]> = new Map();
 const SHOW_LABEL: Record<TreeShow, string> = {
   open: 'Open',
   gaps: 'Gaps',
-  unqueued: 'Not queued'
+  unqueued: 'Not queued',
+  active: 'Active'
 };
 
 /** A ticket and every descendant of it that has sub-issues */
@@ -125,8 +129,7 @@ const Badges = ({
   const detail = details.get(node.ticket);
   const plan = detail && detail.steps > 0 ? detail : null;
   const s = m.session;
-  const live =
-    s?.ticket === node.ticket && (s.state === 'alive' || s.state === 'waiting');
+  const live = liveTicketOf(s) === node.ticket;
   const where = live ? whereText(m).replace(/^\S+ on /, '') : '';
   // A watch entry counts for the ticket's PR, not for an older one
   const pr = prOf(details, node.ticket, node.pr);
@@ -350,14 +353,16 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
 /** The filters: which roots to show, whether finished work comes back, and Expand all and Collapse all */
 const Filters = ({
   m,
+  ctx,
   filter,
   onFilter,
   onExpand
 }: Pick<Props, 'm' | 'filter' | 'onFilter'> & {
+  ctx: TreeContext;
   onExpand: (open: boolean) => void;
 }) => {
-  const counts = showCounts(m.tree, filter.finished);
-  const hidden = hiddenBranches(m.tree, filter.show);
+  const counts = showCounts(m.tree, filter.finished, ctx);
+  const hidden = hiddenBranches(m.tree, filter.show, ctx);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div
@@ -474,12 +479,9 @@ export const QueueTree = ({
   findings = NO_FINDINGS,
   review
 }: Props) => {
-  const roots = filterTree(m.tree, filter);
-  const s = m.session;
-  const live =
-    s && (s.state === 'alive' || s.state === 'waiting') && s.ticket
-      ? s.ticket
-      : null;
+  const ctx = treeContext(m);
+  const roots = filterTree(m.tree, filter, ctx);
+  const live = ctx.liveTicket;
   const forced = new Set(live ? pathTo(m.tree, live) : []);
   const keep = new Set(live ? [...forced, live] : []);
   return (
@@ -487,6 +489,7 @@ export const QueueTree = ({
       {review ? <Card className="gap-0 px-4 ring-border">{review}</Card> : null}
       <Filters
         m={m}
+        ctx={ctx}
         filter={filter}
         onFilter={onFilter}
         onExpand={(o) =>

@@ -438,6 +438,11 @@ describe('QueueTree', () => {
       show: 'unqueued',
       finished: true
     });
+    fireEvent.click(item('active'));
+    expect(onFilter).toHaveBeenLastCalledWith({
+      show: 'active',
+      finished: true
+    });
     // Pressing the active one again keeps it
     onFilter.mockClear();
     fireEvent.click(item('open'));
@@ -457,6 +462,23 @@ describe('QueueTree', () => {
     expect(n('open')).toBe('Open2');
     expect(n('gaps')).toBe('Gaps1');
     expect(n('unqueued')).toBe('Not queued1');
+    expect(n('active')).toBe('Active2');
+  });
+
+  it('lists only the active roots under Active, counting the live session', () => {
+    const tree = [
+      node('COD-10', { state: 'started' }),
+      node('COD-20', { state: 'unstarted' }),
+      node('COD-30', { state: 'unstarted' })
+    ];
+    const c = mountWith(tree, {
+      filter: { show: 'active', finished: false },
+      session: { state: 'alive', ticket: 'COD-30', id: 's1' }
+    });
+    expect(text(c.querySelector('[data-filter="active"]'))).toBe('Active2');
+    expect(c.querySelector('#tree-row-COD-10')).not.toBeNull();
+    expect(c.querySelector('#tree-row-COD-20')).toBeNull();
+    expect(c.querySelector('#tree-row-COD-30')).not.toBeNull();
   });
 
   it('toggles finished from the switch and says how many rows it hides', () => {
