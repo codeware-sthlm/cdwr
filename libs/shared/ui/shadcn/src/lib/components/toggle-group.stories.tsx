@@ -42,6 +42,17 @@ export const Demo: StoryObj = {
           <UnderlineIcon />
         </ToggleGroupItem>
       </ToggleGroup>
+      <ToggleGroup
+        type="single"
+        variant="segmented"
+        size="sm"
+        defaultValue="week"
+        aria-label="Period"
+      >
+        <ToggleGroupItem value="day">Day</ToggleGroupItem>
+        <ToggleGroupItem value="week">Week</ToggleGroupItem>
+        <ToggleGroupItem value="month">Month</ToggleGroupItem>
+      </ToggleGroup>
     </div>
   )
 };
