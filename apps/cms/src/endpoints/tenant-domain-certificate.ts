@@ -1,3 +1,4 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import {
   CERTIFICATE_ACTIONS,
   type CertificateAction,
@@ -72,14 +73,9 @@ export const tenantDomainCertificateEndpoint: Endpoint = {
 
     const { hostname } = parsed;
 
-    const tenant = await req.payload.findByID({
-      collection: 'tenants',
-      id: tenantId,
-      depth: 0,
+    const tenant = await readTenant(req, tenantId, {
       overrideAccess: false,
-      user: req.user,
-      disableErrors: true,
-      req
+      select: { domains: true }
     });
 
     const domains = tenant?.domains ?? [];

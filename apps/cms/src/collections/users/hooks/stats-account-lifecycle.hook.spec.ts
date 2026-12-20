@@ -4,7 +4,8 @@ import { getUmamiAdminApi } from '@codeware/app-cms/feature/site-stats';
 import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
-  CollectionBeforeDeleteHook
+  CollectionBeforeDeleteHook,
+  PayloadRequest
 } from 'payload';
 
 import {
@@ -16,6 +17,14 @@ import {
 // The ESM-only helper is pulled in through the misc barrel
 jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
   getTenantFromCookie: jest.fn()
+}));
+jest.mock('@codeware/app-cms/data-access', () => ({
+  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+  readTenant: (
+    req: PayloadRequest,
+    id: number,
+    options: { overrideAccess: boolean; select?: object }
+  ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
 jest.mock('@codeware/app-cms/feature/site-stats', () => ({
   getUmamiAdminApi: jest.fn()

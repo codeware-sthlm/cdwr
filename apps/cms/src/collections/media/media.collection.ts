@@ -1,6 +1,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { readTenant } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { tagsSelectField } from '@codeware/app-cms/ui/fields';
 import {
@@ -49,11 +50,9 @@ const prefixFilenameWithTenant: CollectionBeforeOperationHook<
   if (!req.file || !tenantId) return args;
 
   try {
-    const tenant = await req.payload.findByID({
-      collection: 'tenants',
-      id: tenantId,
-      depth: 0,
-      req
+    const tenant = await readTenant(req, tenantId, {
+      overrideAccess: true,
+      select: { slug: true }
     });
 
     if (tenant?.slug) {

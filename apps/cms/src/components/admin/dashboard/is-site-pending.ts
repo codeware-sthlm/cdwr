@@ -1,5 +1,6 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import { getUserTenantIDs, hasRole } from '@codeware/app-cms/util/misc';
-import type { Payload, TypedUser } from 'payload';
+import type { PayloadRequest, TypedUser } from 'payload';
 
 import { getSingleTenantId } from '../utils/tenant-where';
 
@@ -10,7 +11,7 @@ import { getSingleTenantId } from '../utils/tenant-where';
  * see the notice.
  */
 export async function isSitePending(
-  payload: Payload,
+  req: PayloadRequest,
   user: TypedUser | null | undefined
 ): Promise<boolean> {
   if (hasRole(user ?? null, 'system-user')) {
@@ -24,13 +25,9 @@ export async function isSitePending(
     return false;
   }
 
-  const tenant = await payload.findByID({
-    collection: 'tenants',
-    id: tenantId,
-    depth: 0,
-    select: { status: true },
+  const tenant = await readTenant(req, tenantId, {
     overrideAccess: true,
-    disableErrors: true
+    select: { status: true }
   });
   return tenant?.status === 'pending';
 }

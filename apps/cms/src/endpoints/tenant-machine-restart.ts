@@ -1,3 +1,4 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import {
   flyUnavailableMessage,
   getFlyApi
@@ -53,14 +54,9 @@ export const tenantMachineRestartEndpoint: Endpoint = {
       return fail(StatusCodes.BAD_REQUEST);
     }
 
-    const tenant = await req.payload.findByID({
-      collection: 'tenants',
-      id: tenantId,
-      depth: 0,
+    const tenant = await readTenant(req, tenantId, {
       overrideAccess: false,
-      user: req.user,
-      disableErrors: true,
-      req
+      select: { domains: true }
     });
 
     const domains = tenant?.domains ?? [];

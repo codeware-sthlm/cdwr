@@ -35,7 +35,13 @@ jest.mock('@payloadcms/email-nodemailer', () => ({}));
 jest.mock('nodemailer', () => ({}));
 jest.mock('@sentry/nextjs', () => ({}));
 jest.mock('@codeware/app-cms/data-access', () => ({
-  getSiteSettingsForTenant: jest.fn()
+  getSiteSettingsForTenant: jest.fn(),
+  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+  readTenant: (
+    req: PayloadRequest,
+    id: number,
+    options: { overrideAccess: boolean; select?: object }
+  ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
 jest.mock('payload', () => ({ addDataAndFileToRequest: jest.fn() }));
 jest.mock('../components/admin/utils/tenant-where', () => ({

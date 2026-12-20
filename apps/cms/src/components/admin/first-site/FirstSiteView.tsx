@@ -39,8 +39,9 @@ const FirstSiteView: React.FC<AdminViewServerProps> = async ({
 }) => {
   // From the request, not the `user` prop: a view on its own path is not
   // handed the populated user
-  const { user, payload } = initPageResult.req;
-  const state = await getFirstSiteState(payload, user);
+  const { req } = initPageResult;
+  const { user, payload } = req;
+  const state = await getFirstSiteState(req, user);
 
   return (
     <FirstSite

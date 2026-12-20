@@ -1,3 +1,4 @@
+import { readTenant } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { getUmamiAdminApi } from '@codeware/app-cms/feature/site-stats';
 import { getId } from '@codeware/app-cms/util/misc';
@@ -78,14 +79,9 @@ export const removeStatsTeamMembershipHook: CollectionAfterChangeHook<
 
     for (const tenantId of lost) {
       try {
-        const tenant = await req.payload.findByID({
-          collection: 'tenants',
-          id: tenantId,
-          depth: 0,
-          select: { statsTeamId: true },
+        const tenant = await readTenant(req, tenantId, {
           overrideAccess: true,
-          disableErrors: true,
-          req
+          select: { statsTeamId: true }
         });
         if (!tenant?.statsTeamId) {
           continue;
