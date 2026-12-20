@@ -35,11 +35,11 @@ const snooze = (ticket: string, kind: string): SnoozeRow => ({
   actor: 'desk'
 });
 
-/** The Needs you tab with no activity, so COD-3 and COD-50 are snoozed */
+/** The Needs you tab with no activity, so COD-3 and COD-4 are snoozed */
 const desk = (open = false, controls = true): DeskState => {
   const s = filled();
   s.data.activity = { ...activity, rows: [] };
-  s.data.snoozes = [snooze('COD-3', 'review'), snooze('COD-50', 'idea')];
+  s.data.snoozes = [snooze('COD-3', 'review'), snooze('COD-4', 'plan')];
   if (controls)
     s.controls.target = {
       supabaseUrl: 'https://x.supabase.co',
@@ -153,7 +153,7 @@ describe('Needs you, the snoozed fold', () => {
     expect(trigger.textContent).toContain('Snoozed · 2');
     expect(trigger.id).toBe('snoozed');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText(/Title of COD-50/)).toBeNull();
+    expect(screen.queryByText(/Title of COD-4/)).toBeNull();
   });
 
   it('asks to open and to close through onSnoozedOpen', () => {
@@ -171,7 +171,7 @@ describe('Needs you, the snoozed fold', () => {
     const rows = [...container.querySelectorAll('[data-snoozed]')];
     expect(rows.map((r) => r.getAttribute('data-snoozed'))).toEqual([
       'COD-3',
-      'COD-50'
+      'COD-4'
     ]);
     expect(rows[0]?.textContent).toContain('Title of COD-3');
   });

@@ -20,7 +20,7 @@ const WATCH = {
   }
 };
 
-/** The filled desk: COD-3 is a review row, COD-4 a plan, COD-6 ready to label, COD-50 an idea */
+/** The filled desk: COD-3 is a review row, COD-4 a plan, COD-6 ready to label */
 const desk = (watch = true, controls = true): DeskState => {
   const s = filled();
   if (s.data.runs && watch)
@@ -130,13 +130,10 @@ describe('rowButtons', () => {
       expect(primary.label).toBe('Open');
       expect(menu.map((i) => i.label)).not.toContain('Open ticket');
     }
-    // A ticket to label, without controls; an idea keeps its Discard
+    // A ticket to label, without controls
     const ready = buttons(desk(true, false), 'COD-6');
     expect(ready.primary.label).toBe('Open');
     expect(ready.menu.map((i) => i.label)).not.toContain('Open ticket');
-    expect(buttons(desk(true, false), 'COD-50').menu).toContainEqual(
-      expect.objectContaining({ label: 'Discard' })
-    );
   });
 
   it('opens the plan to approve it, in the ticket page', () => {
@@ -161,20 +158,6 @@ describe('rowButtons', () => {
     s.controls.labelling.delete('COD-6');
     s.controls.labelled.set('COD-6', NOW.getTime() - 100);
     expect(buttons(s, 'COD-6').primary.label).toBe('labelled');
-  });
-
-  it('accepts an idea by labelling it, and discards it in Linear', () => {
-    const { primary, menu } = buttons(desk(), 'COD-50');
-    expect(primary).toMatchObject({
-      label: 'Accept',
-      press: { kind: 'label', ticket: 'COD-50' }
-    });
-    expect(menu).toContainEqual(
-      expect.objectContaining({
-        label: 'Discard',
-        press: expect.objectContaining({ kind: 'url' })
-      })
-    );
   });
 
   it('keeps Snooze last, behind a rule, and only with controls', () => {
@@ -218,16 +201,14 @@ describe('rowButtons', () => {
             at: NOW.toISOString(),
             watch: {
               ...WATCH,
-              'COD-4': WATCH['COD-3'],
-              'COD-50': WATCH['COD-3']
+              'COD-4': WATCH['COD-3']
             }
           }
         ]
       };
-    for (const ticket of ['COD-4', 'COD-50'])
-      expect(buttons(s, ticket).menu.map((i) => i.label)).not.toContain(
-        'Request Copilot review'
-      );
+    expect(buttons(s, 'COD-4').menu.map((i) => i.label)).not.toContain(
+      'Request Copilot review'
+    );
     const other = desk();
     if (other.data.runs)
       other.data.runs = {

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SuggestionCardRow } from '../../supabase';
+import { dayLabel } from '../format';
 import { model } from '../model';
 
 import { NOW, filled, issue } from './fixtures';
 import {
+  filmstrip,
   reelOf,
   reelOrder,
   reelPresses,
   reelStep,
+  screeningDay,
+  screenings,
   shotUrl,
   stageCard
 } from './reel';
@@ -154,6 +158,104 @@ describe('stageCard and reelStep', () => {
     expect(reelStep(r, 'COD-52', 1)?.ticket).toBe('COD-53');
     expect(reelStep(r, 'COD-53', 1)).toBeNull();
     expect(reelStep(r, 'COD-50', -1)).toBeNull();
+  });
+});
+
+describe('screeningDay', () => {
+  it('names today and yesterday, and dates the rest', () => {
+    expect(screeningDay('2026-12-20', '2026-12-20')).toBe(
+      `Today · ${dayLabel('2026-12-20')}`
+    );
+    expect(screeningDay('2026-12-19', '2026-12-20')).toBe(
+      `Yesterday · ${dayLabel('2026-12-19')}`
+    );
+    expect(screeningDay('2026-12-18', '2026-12-20')).toBe(
+      dayLabel('2026-12-18')
+    );
+    expect(screeningDay('2026-12-31', '2027-01-01')).toBe(
+      `Yesterday · ${dayLabel('2026-12-31')}`
+    );
+  });
+});
+
+describe('filmstrip', () => {
+  it("shows today's cards, and the earlier ones as the rest", () => {
+    const r = reel([row('COD-50'), row('COD-51', { reel_on: '2026-10-20' })]);
+    const strip = filmstrip(r, '2026-10-29');
+    expect(strip.label).toBe(`Today · ${dayLabel('2026-10-29')}`);
+    expect(strip.cards.map((c) => c.ticket)).toEqual(['COD-50']);
+    expect(strip.rest.map((c) => c.ticket)).toContain('COD-51');
+    expect(strip.rest.every((c) => c.day < '2026-10-29')).toBe(true);
+  });
+
+  it('shows the newest day with cards when today has none', () => {
+    const r = reel([
+      row('COD-50', { reel_on: '2026-10-28' }),
+      row('COD-52', { reel_on: '2026-10-28' }),
+      row('COD-51', { reel_on: '2026-10-20' })
+    ]);
+    const strip = filmstrip({ ...r, today: [] }, '2026-10-29');
+    expect(strip.label).toBe(`Yesterday · ${dayLabel('2026-10-28')}`);
+    expect(strip.cards.every((c) => c.day === '2026-10-28')).toBe(true);
+    expect(strip.cards.length).toBeGreaterThan(0);
+    expect(strip.rest.every((c) => c.day !== '2026-10-28')).toBe(true);
+  });
+
+  it('is empty for an empty reel', () => {
+    expect(filmstrip({ today: [], earlier: [] }, '2026-10-29')).toEqual({
+      label: '',
+      cards: [],
+      rest: []
+    });
+  });
+});
+
+describe('screenings', () => {
+  const r = reel([
+    row('COD-50', { reel_on: '2026-10-29' }),
+    row('COD-52', { reel_on: '2026-10-29' }),
+    row('COD-51', { reel_on: '2026-10-28' })
+  ]);
+
+  it('groups by day, newest first, with how many of each day are decided', () => {
+    const s = screenings(r, 'all', '2026-10-29');
+    expect(s.total).toBe(4);
+    expect(s.counts).toEqual({ all: 4, open: 2, yes: 1, no: 1 });
+    expect(s.days.map((d) => [d.label, d.decided, d.total])).toEqual([
+      [`Today · ${dayLabel('2026-10-29')}`, 1, 2],
+      [`Yesterday · ${dayLabel('2026-10-28')}`, 1, 1],
+      [dayLabel('2026-10-01'), 0, 1]
+    ]);
+  });
+
+  it('says what each card came to: open, yes with its ticket, no with its word', () => {
+    const rows = screenings(r, 'all', '2026-10-29').days.flatMap((d) => d.rows);
+    expect(rows.map((x) => [x.ticket, x.outcome])).toEqual([
+      ['COD-50', 'open'],
+      ['COD-52', 'yes · COD-52'],
+      ['COD-51', 'no · not worth it'],
+      ['COD-53', 'open']
+    ]);
+  });
+
+  it('keeps the rows of the filter, and drops a day left without any', () => {
+    const s = screenings(r, 'no', '2026-10-29');
+    expect(s.days.map((d) => d.rows.map((x) => x.ticket))).toEqual([
+      ['COD-51']
+    ]);
+    // Counts and decided do not follow the filter
+    expect(s.counts.all).toBe(4);
+    expect(screenings(r, 'open', '2026-10-29').days[0].decided).toBe(1);
+  });
+
+  it('is empty for an empty reel', () => {
+    expect(screenings({ today: [], earlier: [] }, 'all', '2026-10-29')).toEqual(
+      {
+        total: 0,
+        counts: { all: 0, open: 0, yes: 0, no: 0 },
+        days: []
+      }
+    );
   });
 });
 

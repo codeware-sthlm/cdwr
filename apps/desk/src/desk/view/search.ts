@@ -34,6 +34,8 @@ export type SearchHit = {
   title: string;
   /** The places the ticket shows up, in `SEARCH_PLACES` order */
   where: SearchPlace[];
+  /** An idea the Cinema reel shows: it opens there, as the Queue no longer lists ideas */
+  idea: boolean;
 };
 
 const numberOf = (id: string): number =>
@@ -98,15 +100,21 @@ export const searchTickets = (
     const lower = title.toLowerCase();
     return words.every((w) => lower.includes(w)) ? 2 : 3;
   };
+  const ideas = new Set(
+    [...m.ideasPending, ...m.ideasAccepted, ...m.ideasDiscarded].map(
+      (i) => i.id
+    )
+  );
   return [...collect(m, state)]
     .map(([ticket, { places, title }]) => ({
       ticket,
       title,
       where: SEARCH_PLACES.filter((p) => places.has(p)),
+      idea: ideas.has(ticket),
       rank: rank(ticket, title)
     }))
     .filter((h) => h.rank < 3)
     .sort((a, b) => a.rank - b.rank || numberOf(b.ticket) - numberOf(a.ticket))
     .slice(0, SEARCH_MAX)
-    .map(({ ticket, title, where }) => ({ ticket, title, where }));
+    .map(({ ticket, title, where, idea }) => ({ ticket, title, where, idea }));
 };

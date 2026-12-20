@@ -612,7 +612,7 @@ export type NeedsKind = Exclude<WaitRow['kind'], 'ready to label'> | 'label';
 
 /** The primary button a row offers; `target` is the ticket for a command the desk sends, else the URL to open */
 export type NeedsAction = {
-  kind: 'merge' | 'approve' | 'answer' | 'label' | 'accept' | 'open';
+  kind: 'merge' | 'approve' | 'answer' | 'label' | 'open';
   label: string;
   target: string;
 };
@@ -626,7 +626,7 @@ export type NeedsRow = {
   /** How long it has waited, in ms; null without activity to tell */
   ageMs: number | null;
   action: NeedsAction;
-  /** The quiet second button: Open for most rows, Discard for an idea; null when the primary is Open already */
+  /** The quiet second button: Open for most rows; null when the primary is Open already */
   secondary: NeedsAction | null;
   /** The ticket's pull request; null without one */
   pr: PrRef | null;
@@ -649,7 +649,6 @@ const NEEDS_KIND: Record<WaitRow['kind'], NeedsKind> = {
   question: 'question',
   plan: 'plan',
   'ready to label': 'label',
-  idea: 'idea',
   approved: 'approved',
   gap: 'gap',
   cleanup: 'cleanup'
@@ -671,9 +670,6 @@ const needsAction = (r: WaitRow): NeedsAction => {
       return { kind: 'answer', label: 'Answer', target: r.url };
     case 'ready to label':
       return { kind: 'label', label: 'agent:ready', target: r.id };
-    case 'idea':
-      // Accept sets `agent:ready` on the ticket
-      return { kind: 'accept', label: 'Accept', target: r.id };
     case 'hand-offs':
     case 'request':
     case 'approved':
@@ -721,11 +717,9 @@ export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
       ageMs: r.age === null ? null : r.age * 6e4,
       action,
       secondary:
-        r.kind === 'idea'
-          ? { kind: 'open', label: 'Discard', target: r.url }
-          : action.kind === 'open'
-            ? null
-            : { kind: 'open', label: 'Open', target: r.url },
+        action.kind === 'open'
+          ? null
+          : { kind: 'open', label: 'Open', target: r.url },
       pr: r.pr,
       before: r.before,
       snooze:

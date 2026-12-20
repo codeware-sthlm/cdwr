@@ -44,7 +44,6 @@ import {
   queueRows,
   statusOptions
 } from '../view/queue';
-import { reelOf } from '../view/reel';
 import type { WaitRow } from '../view/waiting';
 
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
@@ -54,7 +53,6 @@ import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
 import { Loading, Nothing } from './states';
 import { PrMark, StatusBadge } from './status-badge';
-import { SuggestionReel } from './suggestion-reel';
 import { TabPanel, TabStrip } from './tab-panel';
 
 type Props = {
@@ -87,8 +85,7 @@ const EMPTY_TEXT: Record<Exclude<QueueTab, 'tree'>, string> = {
   table: 'Nothing on the table',
   prs: 'No open PR',
   handoffs: 'No hand-off left',
-  all: 'No open ticket',
-  ideas: 'No suggestion'
+  all: 'No open ticket'
 };
 
 /** The tabs whose rows come from the queue view, which has not loaded until the scheduler has published it */
@@ -342,11 +339,7 @@ const TabTable = ({
   const [filter, setFilter] = useState<RowFilter>(NO_ROW_FILTER);
   const rows = queueRows(tab, m, state.details, now, waits);
   const shown = filterRows(rows, filter);
-  const loading = needsView(tab)
-    ? !m.runs
-    : tab === 'ideas'
-      ? state.data.ideas === null
-      : !bucketsLoaded(state.data);
+  const loading = needsView(tab) ? !m.runs : !bucketsLoaded(state.data);
   const actions = tab === 'needs';
   const table = tab === 'table';
   const columns = 6 + (table ? 1 : 0) + (actions ? 1 : 0);
@@ -468,9 +461,7 @@ export const QueuePage = ({
 }: Props) => {
   const tab = state.ui.queueTab;
   const counts = queueCounts(m, waits);
-  // The reel's stage is the Suggestions tab's pane, so the ticket pane stays shut there
-  const selected =
-    tab !== 'ideas' && state.ui.queueTicket !== null && pane !== null;
+  const selected = state.ui.queueTicket !== null && pane !== null;
   return (
     <div className={PANE_ROW}>
       <div
@@ -508,21 +499,6 @@ export const QueuePage = ({
           <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
             {tab === 'tree' ? (
               tree
-            ) : tab === 'ideas' ? (
-              <SuggestionReel
-                reel={
-                  // The cards are waited for, so the stage does not jump when they land; a failed read shows text cards
-                  state.data.ideas === null ||
-                  (state.data.suggestionCards === null &&
-                    !state.errors.has('suggestionCards'))
-                    ? null
-                    : reelOf(m, state, now)
-                }
-                ticket={state.ui.queueTicket}
-                canCommand={m.controls !== null}
-                onSelect={onSelect}
-                onPress={onPress}
-              />
             ) : (
               <TabTable
                 key={tab}

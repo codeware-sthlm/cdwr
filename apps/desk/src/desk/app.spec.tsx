@@ -170,6 +170,11 @@ describe('App', () => {
 
   it.each([
     ['#/sentry/COD-9', 'sentry', 'sentryTicket', 'COD-9'],
+    ['#/cinema/COD-50', 'cinema', 'cinemaTicket', 'COD-50'],
+    ['#/cinema', 'cinema', 'cinemaTicket', null],
+    ['#/queue/ideas/cod-50', 'cinema', 'cinemaTicket', 'COD-50'],
+    ['#/queue/ideas', 'cinema', 'cinemaTicket', null],
+    ['#ideas', 'cinema', 'cinemaTicket', null],
     ['#/guard/cms', 'guard', 'guardArea', 'cms'],
     ['#guard', 'guard', 'guardArea', null],
     ['#/activity/notices/COD-4', 'activity', 'activityTicket', 'COD-4'],
@@ -180,6 +185,13 @@ describe('App', () => {
     act(() => openStartHash());
     expect(store.state.ui.view).toBe(view);
     expect(store.state.ui[field]).toBe(value);
+  });
+
+  it('writes the Cinema hash over an older Suggestions tab hash', () => {
+    window.history.replaceState(null, '', '/#/queue/ideas/cod-50');
+    render(<App />);
+    act(() => openStartHash());
+    expect(window.location.hash).toBe('#/cinema/COD-50');
   });
 
   it('calls the settings opener from the Settings button', () => {
@@ -333,6 +345,7 @@ describe('App', () => {
   it('opens the page named by #/<page>', () => {
     const cases = [
       ['#/queue', 'queue', 'main#queue'],
+      ['#/cinema', 'cinema', 'main#cinema'],
       ['#/database', 'database', 'main#database'],
       ['#/guard', 'guard', 'main#guard'],
       ['#/needs', 'needs', 'main#queue'],
@@ -359,13 +372,6 @@ describe('App', () => {
     ['#/queue/prs/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
     ['#/queue/flight/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
     ['#/queue/needs/COD-3', 'needs', 'needs', 'COD-3', '#/queue/needs/COD-3'],
-    [
-      '#/queue/ideas/cod-50',
-      'queue',
-      'ideas',
-      'COD-50',
-      '#/queue/ideas/COD-50'
-    ],
     ['#tree', 'queue', 'tree', null, '#/queue/tree'],
     ['#ticket/COD-1', 'queue', 'all', 'COD-1', '#/queue/all/COD-1'],
     ['#ticket/cod-12', 'queue', 'all', 'COD-12', '#/queue/all/COD-12']

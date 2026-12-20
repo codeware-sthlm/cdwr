@@ -119,7 +119,7 @@ export const OLD_SHEET_IDS: ReadonlyMap<string, string> = new Map([
   ['limit', '/queue/prs'],
   ['handoffs', '/queue/handoffs'],
   ['all', '/queue'],
-  ['ideas', '/queue/ideas'],
+  ['ideas', '/cinema'],
   ['tree', '/queue/tree'],
   ['session', '/agent'],
   ['scheduler', '/agent/scheduler'],
@@ -140,11 +140,19 @@ export const OLD_SHEET_IDS: ReadonlyMap<string, string> = new Map([
   ['guard', '/guard']
 ]);
 
+/** The older Suggestions tab's hash, `/queue/ideas[/<id>]` */
+const OLD_IDEAS_HASH = /^\/queue\/ideas(?=\/|$)/;
+
+/** A start hash with an older one replaced by the route that took its place: a sheet id, or the Suggestions tab */
+export const redirectOf = (hash: string): string =>
+  OLD_SHEET_IDS.get(hash) ?? hash.replace(OLD_IDEAS_HASH, '/cinema');
+
 /** The sidebar's pages, in its order */
 export const PAGES = [
   'overview',
   'needs',
   'queue',
+  'cinema',
   'sites',
   'agent',
   'database',
@@ -163,6 +171,7 @@ export type Surface =
   | 'database'
   | 'sentry'
   | 'queue'
+  | 'cinema'
   | 'sites'
   | 'guard'
   | 'activity';
@@ -174,6 +183,7 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   overview: { surface: 'overview' },
   needs: { surface: 'queue' },
   queue: { surface: 'queue' },
+  cinema: { surface: 'cinema' },
   sites: { surface: 'sites' },
   agent: { surface: 'agent' },
   database: { surface: 'database' },
@@ -213,8 +223,7 @@ export const QUEUE_TABS = [
   'prs',
   'handoffs',
   'all',
-  'tree',
-  'ideas'
+  'tree'
 ] as const;
 
 export type QueueTab = (typeof QUEUE_TABS)[number];
@@ -225,8 +234,7 @@ export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
   prs: 'Open PRs',
   handoffs: 'Hand-offs',
   all: 'All open',
-  tree: 'Tree',
-  ideas: 'Suggestions'
+  tree: 'Tree'
 };
 
 export const isQueueTab = (value: unknown): value is QueueTab =>
@@ -386,6 +394,18 @@ export const sentryOf = (value: unknown): string | null | undefined => {
   return ticketOf(value.slice('/sentry/'.length)) ?? undefined;
 };
 
+/** The URL hash of the Cinema page, without the `#`: `/cinema`, and `/cinema/<COD-n>` with a card open */
+export const hashOfCinema = (ticket: string | null): string =>
+  ticket ? `/cinema/${ticket}` : '/cinema';
+
+/** The card a Cinema hash names, null for none; undefined when the hash is no Cinema hash */
+export const cinemaOf = (value: unknown): string | null | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const [, root, tab, ...rest] = value.split('/');
+  if (value[0] !== '/' || root !== 'cinema' || rest.length) return undefined;
+  return tab === undefined ? null : (ticketOf(tab) ?? undefined);
+};
+
 /** The URL hash of the Guard page, without the `#`: `/guard`, and `/guard/<area>` with a pane */
 export const hashOfGuard = (area: string | null): string =>
   area ? `/guard/${encodeURIComponent(area)}` : '/guard';
@@ -530,6 +550,8 @@ export type DeskUi = {
   queueTab: QueueTab;
   /** The ticket whose pane the Queue page shows; null with none open */
   queueTicket: string | null;
+  /** The card the Cinema page has on the stage; null for the first to decide */
+  cinemaTicket: string | null;
   /** The Sites page's tab */
   sitesTab: SitesTab;
   /** The site whose pane the Sites page shows; null with none open */
@@ -701,6 +723,7 @@ export const createState = (): DeskState => ({
     view: 'overview',
     queueTab: 'all',
     queueTicket: null,
+    cinemaTicket: null,
     sitesTab: 'sites',
     sitesKey: null,
     agentTab: 'session',

@@ -1671,8 +1671,7 @@ export const model = (
     runsToday: runsToday(rows, now),
     activityBy: activityBy(activity, now),
     waitAge: waitAges(waiting, activity, now),
-    // Ideas get a gate time too, so a snoozed idea wakes on activity; their age stays their createdAt
-    gateAt: gateTimes([...waiting, ...ideasPending.map((i) => i.id)], activity),
+    gateAt: gateTimes(waiting, activity),
     snoozes: data.snoozes ?? [],
     guard: v?.guard ?? null,
     guardRows: data.guard,

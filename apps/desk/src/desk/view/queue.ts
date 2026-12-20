@@ -137,7 +137,6 @@ export const NEEDS_KIND_TEXT: Record<NeedsKind, string> = {
   review: 'Review',
   plan: 'Plan',
   question: 'Question',
-  idea: 'Idea',
   request: 'Request',
   'hand-offs': 'Hand-offs',
   label: 'Label',
@@ -150,7 +149,6 @@ const NEEDS_TONE: Record<NeedsKind, StatusTone> = {
   review: 'review',
   plan: 'info',
   question: 'warn',
-  idea: 'warn',
   request: 'warn',
   'hand-offs': 'warn',
   label: 'muted',
@@ -323,24 +321,6 @@ export const queueRows = (
           ...(agent ? { kind: agent } : {})
         };
       });
-    case 'ideas':
-      return [
-        ...m.ideasPending.map((i): QueueRow => ({
-          ...base(ctx, i.id),
-          status: { label: 'suggested', tone: 'warn' },
-          kind: 'to decide'
-        })),
-        ...m.ideasAccepted.map((i): QueueRow => ({
-          ...base(ctx, i.id),
-          status: { label: agentState(i) ?? 'accepted', tone: 'ok' },
-          kind: 'accepted'
-        })),
-        ...m.ideasDiscarded.map((i): QueueRow => ({
-          ...base(ctx, i.id),
-          status: { label: 'discarded', tone: 'muted' },
-          kind: 'discarded'
-        }))
-      ];
     case 'tree':
       return [];
   }
@@ -383,7 +363,7 @@ export const statusOptions = (rows: readonly QueueRow[]): string[] =>
 export const hostOptions = (rows: readonly QueueRow[]): string[] =>
   distinct(rows.map((r) => r.host));
 
-/** The tab strip's counts; the tree has none. Needs you leaves out an approved plan, which only waits on a blocker, and the ideas count the ones to decide */
+/** The tab strip's counts; the tree has none. Needs you leaves out an approved plan, which only waits on a blocker */
 export const queueCounts = (
   m: Model,
   waits: readonly WaitRow[]
@@ -396,6 +376,5 @@ export const queueCounts = (
   prs: prItems(m).length,
   handoffs: m.handoffs.length,
   all: m.all.length,
-  tree: null,
-  ideas: m.ideasPending.length
+  tree: null
 });

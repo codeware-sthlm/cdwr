@@ -1003,8 +1003,7 @@ describe('needsRows', () => {
       'COD-3',
       'COD-5',
       'COD-4',
-      'COD-6',
-      'COD-50'
+      'COD-6'
     ]);
   });
 
@@ -1068,7 +1067,7 @@ describe('needsRows', () => {
     ).toBe('open');
   });
 
-  it('turns a question into Answer and the day suggestion into Accept and Discard', () => {
+  it('turns a question into Answer', () => {
     const s = filled();
     s.data.runs = runs(
       view({
@@ -1083,14 +1082,10 @@ describe('needsRows', () => {
       (x) => x.kind === 'question'
     );
     expect(q?.action).toMatchObject({ kind: 'answer', label: 'Answer' });
-    const m = model(filled(), NOW);
-    const idea50 = needsRows(m, new Map(), NOW).find((x) => x.kind === 'idea');
-    expect(idea50?.action).toMatchObject({
-      kind: 'accept',
-      label: 'Accept',
-      target: 'COD-50'
-    });
-    expect(idea50?.secondary).toMatchObject({ kind: 'open', label: 'Discard' });
+  });
+
+  it('leaves the pending ideas out', () => {
+    expect(rows().map((x) => x.ticket)).not.toContain('COD-50');
   });
 
   it('carries the wait as milliseconds and the PR in the line under the title', () => {

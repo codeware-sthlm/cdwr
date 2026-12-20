@@ -24,6 +24,8 @@ type Option = {
   ticket: string;
   title: string;
   where: SearchPlace[];
+  /** An idea opens on the Cinema page */
+  idea: boolean;
   /** An id the desk may not hold: offered as "Open COD-n" */
   typed: boolean;
 };
@@ -33,7 +35,9 @@ const optionsOf = (m: Model, state: DeskState, query: string): Option[] => {
   const hits = searchTickets(m, state, query);
   if (hits.length) return hits.map((h) => ({ ...h, typed: false }));
   const id = canonicalId(query);
-  return id ? [{ ticket: id, title: '', where: [], typed: true }] : [];
+  return id
+    ? [{ ticket: id, title: '', where: [], idea: false, typed: true }]
+    : [];
 };
 
 const SitesIcon = PAGE_ICON.sites;
@@ -46,6 +50,8 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTicket: (id: string) => void;
+  /** Puts an idea's card on the Cinema stage */
+  onIdea: (id: string) => void;
   onPage: (page: Page) => void;
 };
 
@@ -57,6 +63,7 @@ export const CommandSearch = ({
   open,
   onOpenChange,
   onTicket,
+  onIdea,
   onPage
 }: Props) => {
   const [query, setQuery] = useState('');
@@ -111,7 +118,7 @@ export const CommandSearch = ({
                   key={o.ticket}
                   value={o.ticket}
                   onSelect={() => {
-                    onTicket(o.ticket);
+                    (o.idea ? onIdea : onTicket)(o.ticket);
                     close();
                   }}
                 >

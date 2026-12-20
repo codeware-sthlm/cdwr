@@ -182,8 +182,7 @@ describe('QueuePage tabs', () => {
       'prs',
       'handoffs',
       'all',
-      'tree',
-      'ideas'
+      'tree'
     ]);
     expect(
       tabs.find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
@@ -462,27 +461,6 @@ describe('QueuePage Needs you', () => {
   it('has an actions column only on this tab', () => {
     const { container } = mount(desk('needs'));
     expect(container.querySelectorAll('thead th')).toHaveLength(7);
-  });
-});
-
-describe('QueuePage loading', () => {
-  it('loads the Suggestions tab from the ideas and their cards, not from the open tickets', () => {
-    const s = desk('ideas');
-    s.data.ideas = null;
-    s.data.suggestionCards = { rows: [], bucket: '' };
-    mount(s);
-    expect(screen.getByText('Loading…')).not.toBeNull();
-    cleanup();
-    s.data.ideas = [];
-    s.data.suggestionCards = null;
-    mount(s);
-    expect(screen.getByText('Loading…')).not.toBeNull();
-    cleanup();
-    s.data.suggestionCards = { rows: [], bucket: '' };
-    s.data.buckets.clear();
-    mount(s);
-    expect(screen.queryByText('Loading…')).toBeNull();
-    expect(screen.getByText('No suggestion')).not.toBeNull();
   });
 });
 

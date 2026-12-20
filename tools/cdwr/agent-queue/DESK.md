@@ -12,7 +12,8 @@ The CDWR Desk (dark only) is a sidebar of pages:
 | --------- | --------------------------------------------------------------------- |
 | Overview  |                                                                       |
 | Needs you |                                                                       |
-| Queue     | On the table, Open PRs, Hand-offs, All open, Tree, Suggestions        |
+| Queue     | On the table, Open PRs, Hand-offs, All open, Tree                     |
+| Cinema    | the suggestion reel, `#/cinema` (see [Cinema](#cinema))               |
 | Sites     | Sites, Problems, Drift, Deploys, Previews                             |
 | Agent     | Session, Runs, Scheduler, Timers, Plan usage, Effort, Shipped, Hosts  |
 | Database  |                                                                       |
@@ -24,17 +25,17 @@ On the table lists what is going on now in three groups: the running sessions, t
 
 A page shows its tabs over one table. A row opens its detail in a pane beside the table, or in its place on a narrow screen, and Escape closes it. A ticket's pane holds where it stands, its plan, the agent's latest comment, the review's findings with Dismiss, its hand-offs and Apply list with Drop, gaps, candidates and spend.
 
-The Suggestions tab draws a reel instead of a table ([Suggestions](#suggestions)).
+The Cinema page draws a reel instead of a table ([Cinema](#cinema)).
 
 The URL hash names what is open, `#/<page>/<tab>/<id>` (`#/queue/prs/COD-12`, `#/agent/hosts/agent-host`). A hash from the old sheets (`#limit`, `#before`, `#ticket/COD-12`) opens the page that took its place (`OLD_SHEET_IDS` in `apps/desk/src/desk/state.ts`). The settings form still opens in a sheet. Only the Sites page is remembered per device.
 
 The same desk runs on the phone as a web app the NUC serves to the tailnet (`apps/desk/Dockerfile`, the `desk` service in `apps/agent-host/compose.yaml`, `tailscale serve`). The runbook is [The desk on the phone](../../../apps/agent-host/PHONE.md).
 
-### Suggestions
+### Cinema
 
-The Suggestions tab is the reel of daily suggestions: one card per `agent-idea` ticket, with the `suggestion_cards` row `cdwr agent shots` wrote for it ([Telemetry](TELEMETRY.md)). A ui card shows its before and after images from the `suggestion-shots` bucket, and a code card shows its diff. An idea still to decide without a row shows as a text card. The ticket says where a card stands: to decide, yes with the agent state it reached, or no with its discard word.
+The Cinema page is the reel of daily suggestions. It has its own sidebar row after Queue, with a grey count of the ideas still to decide. Ideas are not in Needs you. It shows one card per `agent-idea` ticket, with the `suggestion_cards` row `cdwr agent shots` wrote for it ([Telemetry](TELEMETRY.md)). A ui card shows its before and after images from the `suggestion-shots` bucket, and a code card shows its diff. An idea still to decide without a row shows as a text card. The ticket says where a card stands: to decide, yes with the agent state it reached, or no with its discard word.
 
-From 1280 px wide, the reel lists Today and then Earlier on the left, and the card on the stage has No with the four discard words, Comment, and "Yes, build it". Below that, the tab shows one card a screen, with pips, a Before/After toggle and two big buttons, and a swipe right is Yes and left is No. The keys are ← No, → Yes, space to turn before and after, and j and k to move. The hash names the card on the stage, `#/queue/ideas/COD-12`. With the desk's controls on, Yes sends `idea-accept` and No with a word sends `idea-decline` ([Desk commands](#desk-commands)); the buttons show sending, pending and applied, and a refusal's note beside them. Comment, a No with no word, and every button without the controls open the ticket in Linear instead, where Håkan labels it `agent:ready` or cancels it with the word in a comment.
+From 1024 px wide, today's cards are a filmstrip above the stage. The Overview button opens the Screenings panel to the right of the stage: every card by day, with an All, Open, Yes and No filter. While the panel is shut, the filmstrip has an Earlier screenings menu instead. The panel is open by default, and the desk remembers its state per device. From 1280 px wide, the card on the stage has a group of No, "No, because" and the four discard words, then Comment and "Yes, build it". A discard word says No in one click. Below 1280 px, the page shows one card a screen, with pips, a Before/After toggle and two big buttons, and a swipe right is Yes and left is No. The keys are ← No, → Yes, space to turn before and after, and j and k to move. The hash names the card on the stage, `#/cinema/COD-12`. The old `#/queue/ideas` hashes redirect there. With the desk's controls on, Yes sends `idea-accept` and No with a word sends `idea-decline` ([Desk commands](#desk-commands)); the buttons show sending, pending and applied, and a refusal's note beside them. Comment, a No with no word, and every button without the controls open the ticket in Linear instead, where Håkan labels it `agent:ready` or cancels it with the word in a comment.
 
 The cards have no Realtime: they are read again on each refresh of the desk.
 

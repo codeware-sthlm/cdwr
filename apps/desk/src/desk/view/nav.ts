@@ -15,6 +15,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   overview: 'Overview',
   needs: 'Needs you',
   queue: 'Queue',
+  cinema: 'Cinema',
   sites: 'Sites',
   agent: 'Agent',
   database: 'Database',
@@ -54,6 +55,9 @@ export const navCounts = (
     const failing = health(m).failing.length;
     if (failing) counts.agent = { text: String(failing), tone: 'bad' };
   }
+  // The ideas still to decide
+  if (m.ideasPending.length)
+    counts.cinema = { text: String(m.ideasPending.length), tone: 'muted' };
   if (tenants.kind === 'ready')
     counts.sites = { text: String(tenants.tenants.length), tone: 'muted' };
   // What the agent did since the Activity page was last shown; a fresh device, with no mark, shows none

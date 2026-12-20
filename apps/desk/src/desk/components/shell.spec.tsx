@@ -32,6 +32,7 @@ const actions = (): ShellActions => ({
   onRefresh: vi.fn(),
   onPause: vi.fn(),
   onTicket: vi.fn(),
+  onIdea: vi.fn(),
   onQueue: vi.fn(),
   onSites: vi.fn(),
   onAgent: vi.fn()
@@ -90,6 +91,7 @@ describe('Shell sidebar', () => {
       'Overview',
       'Needs you',
       'Queue',
+      'Cinema',
       'Sites',
       'Agent',
       'Database',
@@ -140,6 +142,8 @@ describe('Shell sidebar', () => {
   it('shows no count before the runs arrive', () => {
     const s = filled();
     s.data.runs = null;
+    // The ideas come from Linear, not from the runs, so Cinema has its own count
+    s.data.ideas = null;
     const { container } = mount(s);
     expect(container.querySelector('[data-count]')).toBeNull();
   });

@@ -35,7 +35,6 @@ import {
   type AgentTarget,
   type Connection,
   type NoticeFilter,
-  OLD_SHEET_IDS,
   PAGE_TARGET,
   type QueueTab,
   type QueueTarget,
@@ -45,17 +44,20 @@ import {
   type View,
   activityOf,
   agentOf,
+  cinemaOf,
   createState,
   emptyControls,
   guardOf,
   hashOfActivity,
   hashOfAgent,
+  hashOfCinema,
   hashOfGuard,
   hashOfQueue,
   hashOfSentry,
   hashOfSites,
   hashOfView,
   queueOf,
+  redirectOf,
   sentryOf,
   sitesOf,
   treeFilterOf,
@@ -122,20 +124,22 @@ function setHash(): void {
   const hash =
     surface === 'queue'
       ? hashOfQueue({ tab: queueTab, ticket: queueTicket })
-      : surface === 'sites'
-        ? hashOfSites({ tab: sitesTab, key: sitesKey })
-        : surface === 'agent'
-          ? hashOfAgent({ tab: agentTab, id: agentId })
-          : surface === 'sentry'
-            ? hashOfSentry(sentryTicket)
-            : surface === 'guard'
-              ? hashOfGuard(guardArea)
-              : surface === 'activity'
-                ? hashOfActivity({
-                    tab: activityTab,
-                    ticket: activityTicket
-                  })
-                : hashOfView(view);
+      : surface === 'cinema'
+        ? hashOfCinema(state.ui.cinemaTicket)
+        : surface === 'sites'
+          ? hashOfSites({ tab: sitesTab, key: sitesKey })
+          : surface === 'agent'
+            ? hashOfAgent({ tab: agentTab, id: agentId })
+            : surface === 'sentry'
+              ? hashOfSentry(sentryTicket)
+              : surface === 'guard'
+                ? hashOfGuard(guardArea)
+                : surface === 'activity'
+                  ? hashOfActivity({
+                      tab: activityTab,
+                      ticket: activityTicket
+                    })
+                  : hashOfView(view);
   try {
     window.history.replaceState(
       null,
@@ -168,7 +172,8 @@ const queueTargetOf = (view: View): QueueTarget =>
  * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
  * row keeps it. The Queue page opens on `queue` when given, else on its default tab; the Sites
  * page on `sites` and the Agent page on `agent` when given, else on their last tab without a pane;
- * the Sentry, Guard and Activity pages likewise on the pane `panes` names.
+ * the Sentry, Guard and Activity pages likewise on the pane `panes` names, and the Cinema page on
+ * the card it names.
  */
 export function showPage(
   view: View,
@@ -184,6 +189,7 @@ export function showPage(
     if (panes.sentry) loadNote(panes.sentry);
   }
   if (page === 'guard') state.ui.guardArea = panes.guard ?? null;
+  if (page === 'cinema') state.ui.cinemaTicket = panes.cinema ?? null;
   if (page === 'activity') {
     const target = panes.activity ?? {
       tab: state.ui.activityTab,
@@ -198,8 +204,8 @@ export function showPage(
     state.ui.queueTab = target.tab;
     state.ui.queueTicket = target.ticket;
     view = viewOfQueue(target.tab);
-    // The pane quotes the agent's latest comment, which no list carries; the Suggestions tab draws no pane
-    if (target.ticket && target.tab !== 'ideas') loadNote(target.ticket);
+    // The pane quotes the agent's latest comment, which no list carries
+    if (target.ticket) loadNote(target.ticket);
   }
   if (PAGE_TARGET[view].surface === 'sites') {
     const target = sites ?? { tab: state.ui.sitesTab, key: null };
@@ -260,8 +266,23 @@ export function showAgent(
   showPage('agent', focus, undefined, undefined, { tab, id });
 }
 
-/** The panes of the Sentry, Guard and Activity pages `showPage` opens on */
-type Panes = { sentry?: string; guard?: string; activity?: ActivityTarget };
+/** The panes of the Sentry, Guard and Activity pages and the card of the Cinema page `showPage` opens on */
+type Panes = {
+  sentry?: string;
+  guard?: string;
+  activity?: ActivityTarget;
+  cinema?: string;
+};
+
+/** Shows the Cinema page, with the card of `ticket` on the stage when given */
+export function showCinema(
+  ticket: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('cinema', focus, undefined, undefined, undefined, {
+    cinema: ticket ?? undefined
+  });
+}
 
 /** Shows the Sentry page, with the pane of `ticket` beside it when given */
 export function showSentry(
@@ -345,6 +366,11 @@ const wide = (): boolean => window.matchMedia('(min-width: 80rem)').matches;
 export function selectTicket(ticket: string | null): void {
   showQueue(state.ui.queueTab, ticket, false);
   if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Puts a card on the Cinema stage; focus stays where it is */
+export function selectCinemaCard(ticket: string): void {
+  showCinema(ticket, false);
 }
 
 /** Opens the pane of a site on the tab on show, or closes the pane with null; focus as `selectTicket` leaves it */
@@ -503,8 +529,9 @@ function rememberedView(): 'sites' | null {
 /** Opens what the URL hash names at start, an old sheet hash through the route that took its place, without taking focus; with none, the view kept last */
 export function openStartHash(): void {
   const raw = (window.location.hash || '').slice(1);
-  const startHash = OLD_SHEET_IDS.get(raw) ?? raw;
+  const startHash = redirectOf(raw);
   const queue = queueOf(startHash);
+  const cinema = cinemaOf(startHash);
   const sites = sitesOf(startHash);
   const agent = agentOf(startHash);
   const sentry = sentryOf(startHash);
@@ -512,6 +539,7 @@ export function openStartHash(): void {
   const activity = activityOf(startHash);
   const view = viewOf(startHash);
   if (queue) showQueue(queue.tab, queue.ticket, false);
+  else if (cinema !== undefined) showCinema(cinema, false);
   else if (sites) showSites(sites.tab, sites.key, false);
   else if (agent) showAgent(agent.tab, agent.id, false);
   else if (sentry !== undefined) showSentry(sentry, false);
@@ -961,13 +989,11 @@ export function start(next: Adapter | null): void {
   loader?.stop();
   loader = next ? createLoader({ adapter: next, state, render }) : null;
   loader?.watchAll();
-  // A deep link opened its pane before there was a loader to read the note; the Suggestions tab draws no pane
+  // A deep link opened its pane before there was a loader to read the note; the Cinema stage draws no pane
   const surface = PAGE_TARGET[state.ui.view].surface;
   const open =
     surface === 'queue'
-      ? state.ui.queueTab === 'ideas'
-        ? null
-        : state.ui.queueTicket
+      ? state.ui.queueTicket
       : surface === 'sentry'
         ? state.ui.sentryTicket
         : surface === 'activity'

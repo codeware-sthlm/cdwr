@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Reel, ReelCard } from '../view/reel';
@@ -11,6 +17,7 @@ beforeEach(() => stubDom());
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -44,6 +51,8 @@ const REEL: Reel = {
   ]
 };
 
+const NOW = new Date('2026-10-29T10:00:00');
+
 const mount = (
   ticket: string | null = null,
   reel: Reel | null = REEL,
@@ -54,6 +63,7 @@ const mount = (
     <SuggestionReel
       reel={reel}
       ticket={ticket}
+      now={NOW}
       canCommand={canCommand}
       {...on}
     />
@@ -72,13 +82,65 @@ describe('SuggestionReel', () => {
     expect(screen.getByRole('status').textContent).toBe('Loading…');
     cleanup();
     mount(null, { today: [], earlier: [] });
-    expect(screen.getByText('No suggestion')).toBeTruthy();
+    expect(screen.getByText('Nothing on screen today')).toBeTruthy();
   });
 
-  it('lists today and earlier, and stages the first to decide', () => {
+  it('strips today’s cards and lists every screening', () => {
     mount();
-    expect(screen.getByRole('region', { name: 'Today' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Earlier' })).toBeTruthy();
+    const strip = screen.getByRole('navigation', { name: "Today's reel" });
+    expect(strip.querySelectorAll('[data-ticket]')).toHaveLength(2);
+    expect(strip.querySelector('[data-ticket="COD-51"]')).toBeNull();
+    const panel = screen.getByRole('complementary', { name: 'Screenings' });
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(3);
+    expect(screen.getByText('3 ideas')).toBeTruthy();
+  });
+
+  it('filters the screenings and shows each one’s outcome', () => {
+    mount();
+    const panel = screen.getByRole('complementary', { name: 'Screenings' });
+    expect(panel.textContent).toContain('code · open');
+    fireEvent.click(screen.getByRole('radio', { name: 'No 1' }));
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(1);
+    expect(panel.textContent).toContain('ui · no · later');
+  });
+
+  it('keeps the overview open or shut per viewer, and offers earlier cards while shut', () => {
+    localStorage.clear();
+    mount();
+    expect(
+      screen.queryByRole('button', { name: 'Earlier screenings' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse overview' }));
+    expect(
+      screen.queryByRole('complementary', { name: 'Screenings' })
+    ).toBeNull();
+    expect(localStorage.getItem('aq-cinema-overview')).toBe('closed');
+    expect(
+      screen.getByRole('button', { name: 'Earlier screenings' })
+    ).toBeTruthy();
+    cleanup();
+    mount();
+    expect(
+      screen.queryByRole('complementary', { name: 'Screenings' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
+    expect(
+      screen.getByRole('complementary', { name: 'Screenings' })
+    ).toBeTruthy();
+    expect(localStorage.getItem('aq-cinema-overview')).toBe('open');
+  });
+
+  it('stages a card from the filmstrip', () => {
+    const on = mount();
+    const strip = screen.getByRole('navigation', { name: "Today's reel" });
+    fireEvent.click(
+      within(strip).getByRole('button', { name: /Title of COD-52/ })
+    );
+    expect(on.onSelect).toHaveBeenCalledWith('COD-52');
+  });
+
+  it('stages the first to decide', () => {
+    mount();
     expect(
       screen.getByRole('heading', { name: 'Title of COD-50' })
     ).toBeTruthy();
@@ -198,6 +260,67 @@ describe('SuggestionReel', () => {
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
     expect(on.onPress).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the arrows to a control outside the stage', () => {
+    const on = mount();
+    const strip = screen.getByRole('navigation', { name: "Today's reel" });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Overview' }), {
+      key: 'ArrowRight'
+    });
+    fireEvent.keyDown(within(strip).getAllByRole('button')[0], {
+      key: 'ArrowRight'
+    });
+    fireEvent.keyDown(
+      screen.getByRole('button', { name: 'Collapse overview' }),
+      { key: 'ArrowLeft' }
+    );
+    expect(on.onPress).not.toHaveBeenCalled();
+    // From the stage's own button, as from the page, they decide
+    fireEvent.keyDown(
+      screen.getAllByRole('button', { name: 'Yes, build it' })[0],
+      { key: 'ArrowRight' }
+    );
+    expect(on.onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the day of a card that reaches the stage', () => {
+    const reel: Reel = {
+      today: [card('COD-50')],
+      earlier: [
+        card('COD-51', { day: '2026-10-28' }),
+        card('COD-52', { day: '2026-10-20' })
+      ]
+    };
+    const props = {
+      reel,
+      now: NOW,
+      canCommand: false,
+      onSelect: vi.fn(),
+      onPress: vi.fn()
+    };
+    const { rerender } = render(<SuggestionReel {...props} ticket="COD-50" />);
+    const panel = screen.getByRole('complementary', { name: 'Screenings' });
+    expect(panel.querySelector('[data-ticket="COD-52"]')).toBeNull();
+    rerender(<SuggestionReel {...props} ticket="COD-52" />);
+    expect(
+      panel
+        .querySelector('[data-ticket="COD-52"]')
+        ?.getAttribute('aria-current')
+    ).toBe('true');
+  });
+
+  it('shows the newest day with cards in the strip when today has none', () => {
+    mount(null, {
+      today: [],
+      earlier: [
+        card('COD-51', { day: '2026-10-28' }),
+        card('COD-52', { day: '2026-10-20' })
+      ]
+    });
+    const strip = screen.getByRole('navigation', { name: /Yesterday .* reel/ });
+    expect(strip.querySelectorAll('[data-ticket]')).toHaveLength(1);
+    expect(strip.querySelector('[data-ticket="COD-51"]')).not.toBeNull();
   });
 
   it('turns before and after with space and the toggle', () => {

@@ -25,6 +25,8 @@ export type ShellActions = {
   onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
   onTicket: (id: string) => void;
+  /** Shows the Cinema page with the idea's card on the stage */
+  onIdea: (id: string) => void;
   /** Shows a tab of the Queue page, without its pane */
   onQueue: (tab: QueueTab) => void;
   /** Shows a tab of the Sites page, without its pane */
@@ -147,6 +149,7 @@ export const Shell = ({
         open={searching}
         onOpenChange={setSearching}
         onTicket={actions.onTicket}
+        onIdea={actions.onIdea}
         onPage={go}
       />
     </SidebarProvider>

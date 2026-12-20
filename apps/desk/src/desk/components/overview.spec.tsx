@@ -305,7 +305,7 @@ describe('Overview Needs you', () => {
     const { container } = mount();
     const list = rows(container);
     expect(list.map((r) => r.dataset.kind)).toEqual(
-      ['review', 'hand-offs', 'plan', 'label', 'idea'].filter((k) =>
+      ['review', 'hand-offs', 'plan', 'label'].filter((k) =>
         list.some((r) => r.dataset.kind === k)
       )
     );
@@ -336,12 +336,9 @@ describe('Overview Needs you', () => {
     expect(a.onPress).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'url' })
     );
-    const idea = rows(container).find(
-      (r) => r.dataset.kind === 'idea'
-    ) as HTMLElement;
-    fireEvent.click(menuItem(idea, 'Discard'));
+    fireEvent.click(menuItem(plan, 'Open ticket'));
     expect(a.onPress).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: 'url' })
+      expect.objectContaining({ kind: 'ticket' })
     );
   });
 

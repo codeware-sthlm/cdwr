@@ -118,7 +118,7 @@ assignee. The title is the improvement as one sentence: what changes. Labels:
 
 <one or two sentences>
 
-Mockup: see the desk's Suggestions tab.
+Mockup: see the desk's Cinema page.
 
 Accept: set `agent:ready`. Discard: cancel with one word in a comment.
 ```
