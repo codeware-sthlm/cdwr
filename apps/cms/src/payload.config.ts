@@ -212,6 +212,11 @@ export default buildConfig({
         }
       }
     },
+    // Payload's /api/og route renders our custom Icon without an import map
+    // and throws, so turn the generated image off (the route answers 400)
+    meta: {
+      defaultOGImageType: 'off'
+    },
     livePreview: {
       breakpoints: [
         { label: 'Mobile', name: 'mobile', width: 375, height: 667 },
