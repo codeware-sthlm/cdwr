@@ -1399,9 +1399,10 @@ export function sendIdea(
     .then((reply) => {
       if (reply.status === 'refused')
         c.ideaNotes.set(ticket, reply.note ?? 'refused');
-      // The reply stands in for its row until Realtime delivers it, so the buttons do not flicker back
-      const stored = state.data.deskCommands;
-      if (stored && !stored.some((row) => row.id === reply.id)) {
+      // The reply stands in for its row until Realtime delivers it, so the buttons do not flicker
+      // back; a command list not loaded yet counts as empty, so a second press can't send it again
+      const stored = state.data.deskCommands ?? [];
+      if (!stored.some((row) => row.id === reply.id)) {
         const at = new Date().toISOString();
         state.data.deskCommands = [
           ...stored,
