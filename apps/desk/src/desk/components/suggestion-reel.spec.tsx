@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -346,28 +347,166 @@ describe('SuggestionReel', () => {
     input.remove();
   });
 
-  it('swipes right for Yes and left for No, but not with a mouse', () => {
+  describe('viewer', () => {
+    const enlarge = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name }));
+    const dialog = () => screen.getByRole('dialog');
+
+    it('opens from either side, with a title and no button for a failed shot', () => {
+      mount();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      enlarge('Enlarge COD-50 before');
+      expect(within(dialog()).getByText('Before · COD-50')).toBeTruthy();
+      expect(
+        within(dialog()).getByAltText('COD-50 before').classList
+      ).toContain('max-w-none');
+      fireEvent.keyDown(dialog(), { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      enlarge('Enlarge COD-50 after');
+      expect(within(dialog()).getByText('After · COD-50')).toBeTruthy();
+      expect(within(dialog()).getByAltText('COD-50 after')).toBeTruthy();
+    });
+
+    it('has no button for a shot whose render failed', () => {
+      mount('COD-50', {
+        today: [card('COD-50', { before: null })],
+        earlier: []
+      });
+      expect(
+        screen.queryByRole('button', { name: 'Enlarge COD-50 before' })
+      ).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Enlarge COD-50 after' })
+      ).toBeTruthy();
+    });
+
+    it('switches side with the toggle and with space', () => {
+      mount();
+      enlarge('Enlarge COD-50 after');
+      fireEvent.click(within(dialog()).getByRole('radio', { name: 'Before' }));
+      expect(within(dialog()).getByText('Before · COD-50')).toBeTruthy();
+      // Focus sits on the shot after opening
+      expect(document.activeElement).toBe(
+        within(dialog()).getByRole('region', { name: 'Shot' })
+      );
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: ' ' });
+      expect(within(dialog()).getByText('After · COD-50')).toBeTruthy();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: ' ' });
+      expect(within(dialog()).getByText('Before · COD-50')).toBeTruthy();
+    });
+
+    it('turns the side with space on a toggle item, and leaves the close button its own', () => {
+      mount();
+      enlarge('Enlarge COD-50 after');
+      const item = within(dialog()).getByRole('radio', { name: 'After' });
+      expect(fireEvent.keyDown(item, { key: ' ' })).toBe(false);
+      expect(within(dialog()).getByText('Before · COD-50')).toBeTruthy();
+      const close = within(dialog()).getByRole('button', { name: 'Close' });
+      expect(fireEvent.keyDown(close, { key: ' ' })).toBe(true);
+      expect(within(dialog()).getByText('Before · COD-50')).toBeTruthy();
+    });
+
+    it('never switches to a side whose render failed', () => {
+      mount('COD-50', {
+        today: [card('COD-50', { before: null })],
+        earlier: []
+      });
+      enlarge('Enlarge COD-50 after');
+      const before = within(dialog()).getByRole('radio', { name: 'Before' });
+      expect((before as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(before);
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: ' ' });
+      expect(within(dialog()).getByText('After · COD-50')).toBeTruthy();
+      expect(within(dialog()).getByAltText('COD-50 after')).toBeTruthy();
+    });
+
+    it('closes with Escape and the close button, and focus returns to the shot', async () => {
+      mount();
+      const shot = screen.getByRole('button', { name: 'Enlarge COD-50 after' });
+      shot.focus();
+      fireEvent.click(shot);
+      fireEvent.keyDown(dialog(), { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(shot));
+      fireEvent.click(shot);
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(shot));
+    });
+
+    it('takes the reel’s keys while open', () => {
+      const on = mount();
+      enlarge('Enlarge COD-50 after');
+      for (const key of ['ArrowLeft', 'ArrowRight', 'j', 'k'])
+        fireEvent.keyDown(dialog(), { key });
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+      fireEvent.keyDown(document.body, { key: 'j' });
+      expect(on.onPress).not.toHaveBeenCalled();
+      expect(on.onSelect).not.toHaveBeenCalled();
+    });
+
+    it('closes when the card on the stage changes, and stays shut on return', () => {
+      const props = {
+        reel: REEL,
+        now: NOW,
+        canCommand: false,
+        onSelect: vi.fn(),
+        onPress: vi.fn()
+      };
+      const { rerender } = render(
+        <SuggestionReel {...props} ticket="COD-50" />
+      );
+      enlarge('Enlarge COD-50 after');
+      rerender(<SuggestionReel {...props} ticket="COD-52" />);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      rerender(<SuggestionReel {...props} ticket="COD-50" />);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  describe('swipes', () => {
     // jsdom has no PointerEvent, and its Event drops clientX and pointerType
-    vi.stubGlobal(
-      'PointerEvent',
-      class extends MouseEvent {
-        pointerType: string;
-        constructor(type: string, init: PointerEventInit = {}) {
-          super(type, init);
-          this.pointerType = init.pointerType ?? '';
+    beforeEach(() =>
+      vi.stubGlobal(
+        'PointerEvent',
+        class extends MouseEvent {
+          pointerType: string;
+          constructor(type: string, init: PointerEventInit = {}) {
+            super(type, init);
+            this.pointerType = init.pointerType ?? '';
+          }
         }
-      }
+      )
     );
-    const on = mount();
-    const stage = document.querySelector('[data-stage]') as HTMLElement;
-    const swipe = (from: number, to: number, pointerType = 'touch') => {
-      fireEvent.pointerDown(stage, { clientX: from, pointerType });
-      fireEvent.pointerUp(stage, { clientX: to, pointerType });
-    };
-    swipe(10, 200);
-    swipe(200, 10);
-    swipe(10, 200, 'mouse');
-    swipe(10, 30);
-    expect(on.onPress).toHaveBeenCalledTimes(2);
+
+    it('sends no press for a swipe inside the viewer, nor for the tap that opens it', () => {
+      const on = mount();
+      const shot = screen.getByRole('button', { name: 'Enlarge COD-50 after' });
+      fireEvent.pointerDown(shot, { clientX: 100, pointerType: 'touch' });
+      fireEvent.pointerUp(shot, { clientX: 100, pointerType: 'touch' });
+      fireEvent.click(shot);
+      const img = within(screen.getByRole('dialog')).getByAltText(
+        'COD-50 after'
+      );
+      fireEvent.pointerDown(img, { clientX: 10, pointerType: 'touch' });
+      fireEvent.pointerUp(img, { clientX: 300, pointerType: 'touch' });
+      fireEvent.pointerDown(img, { clientX: 300, pointerType: 'touch' });
+      fireEvent.pointerUp(img, { clientX: 10, pointerType: 'touch' });
+      expect(on.onPress).not.toHaveBeenCalled();
+    });
+
+    it('swipes right for Yes and left for No, but not with a mouse', () => {
+      const on = mount();
+      const stage = document.querySelector('[data-stage]') as HTMLElement;
+      const swipe = (from: number, to: number, pointerType = 'touch') => {
+        fireEvent.pointerDown(stage, { clientX: from, pointerType });
+        fireEvent.pointerUp(stage, { clientX: to, pointerType });
+      };
+      swipe(10, 200);
+      swipe(200, 10);
+      swipe(10, 200, 'mouse');
+      swipe(10, 30);
+      expect(on.onPress).toHaveBeenCalledTimes(2);
+    });
   });
 });

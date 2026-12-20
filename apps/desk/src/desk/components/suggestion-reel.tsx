@@ -7,6 +7,13 @@ import {
   CollapsibleTrigger
 } from '@codeware/shared/ui/shadcn/components/collapsible';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@codeware/shared/ui/shadcn/components/dialog';
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -333,12 +340,15 @@ const Overview = ({
 const Shot = ({
   card,
   side,
-  shown
+  shown,
+  onEnlarge
 }: {
   card: ReelCard;
   side: Side;
   /** Below 1280 only the chosen side shows */
   shown: boolean;
+  /** Opens the shot in the viewer, with the button to return focus to */
+  onEnlarge: (side: Side, opener: HTMLElement) => void;
 }) => {
   const url = side === 'before' ? card.before : card.after;
   return (
@@ -353,12 +363,19 @@ const Shot = ({
         {side === 'before' ? 'on main today' : 'as suggested'}
       </figcaption>
       {url ? (
-        <img
-          src={url}
-          alt={`${card.ticket} ${side}`}
-          loading="lazy"
-          className="w-full rounded-md border bg-muted"
-        />
+        <button
+          type="button"
+          aria-label={`Enlarge ${card.ticket} ${side}`}
+          className="block cursor-zoom-in rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={(e) => onEnlarge(side, e.currentTarget)}
+        >
+          <img
+            src={url}
+            alt={`${card.ticket} ${side}`}
+            loading="lazy"
+            className="w-full rounded-md border bg-muted"
+          />
+        </button>
       ) : (
         <div className="flex aspect-video items-center justify-center gap-2 rounded-md border bg-muted text-sm text-muted-foreground">
           <ImageOff className="size-4" aria-hidden="true" />
@@ -548,29 +565,133 @@ const Actions = ({
   );
 };
 
+/** A shot full screen at its natural size, scrolling when it is larger than the screen */
+const Viewer = ({
+  card,
+  side,
+  onSide,
+  onClose,
+  onCloseAutoFocus
+}: {
+  card: ReelCard;
+  side: Side;
+  onSide: (side: Side) => void;
+  onClose: () => void;
+  onCloseAutoFocus: (e: Event) => void;
+}) => {
+  const url = side === 'before' ? card.before : card.after;
+  const other: Side = side === 'after' ? 'before' : 'after';
+  // A side whose render failed has nothing to show
+  const hasOther = (other === 'before' ? card.before : card.after) !== null;
+  const body = useRef<HTMLDivElement>(null);
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        className="flex h-11/12 w-11/12 max-w-none flex-col sm:max-w-none"
+        onOpenAutoFocus={(e) => {
+          // Focus the image, so space turns the side rather than pressing a button
+          e.preventDefault();
+          body.current?.focus();
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onKeyDown={(e) => {
+          if (e.key !== ' ') return;
+          // The toggle's items turn the side; other buttons keep their own space
+          if (
+            e.target instanceof HTMLButtonElement &&
+            e.target.getAttribute('role') !== 'radio'
+          )
+            return;
+          e.preventDefault();
+          if (hasOther) onSide(other);
+        }}
+      >
+        <DialogHeader className="flex-none pr-10">
+          <DialogTitle>
+            {side === 'before' ? 'Before' : 'After'} · {card.ticket}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {card.title}
+          </DialogDescription>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={0}
+            aria-label="Show in viewer"
+            value={side}
+            onValueChange={(v) => {
+              if (v === 'before' || v === 'after') onSide(v);
+            }}
+          >
+            <ToggleGroupItem value="before" disabled={!card.before}>
+              Before
+            </ToggleGroupItem>
+            <ToggleGroupItem value="after" disabled={!card.after}>
+              After
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </DialogHeader>
+        <div
+          ref={body}
+          role="region"
+          aria-label="Shot"
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted outline-none"
+        >
+          {url ? (
+            <img
+              src={url}
+              alt={`${card.ticket} ${side}`}
+              className="max-w-none"
+            />
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const Stage = ({
   card,
   cards,
   side,
+  viewer,
   canCommand,
   onSide,
+  onViewer,
   onPress
 }: {
   card: ReelCard;
   cards: readonly ReelCard[];
   side: Side;
+  /** The side open in the viewer, if any */
+  viewer: Side | null;
   canCommand: boolean;
   onSide: (side: Side) => void;
+  onViewer: (side: Side | null) => void;
   onPress: (press: Press) => void;
 }) => {
   const from = useRef<number | null>(null);
+  // The shot button that opened the viewer, which gets focus back on close
+  const opener = useRef<HTMLElement | null>(null);
+  const enlarge = (shot: Side, button: HTMLElement) => {
+    opener.current = button;
+    onViewer(shot);
+  };
   const down = (e: PointerEvent<HTMLElement>) => {
-    from.current = e.pointerType === 'mouse' ? null : e.clientX;
+    from.current = e.pointerType === 'mouse' || viewer ? null : e.clientX;
   };
   // A swipe does what the buttons do: right is Yes, left is No; a decided card has nothing to swipe
   const up = (e: PointerEvent<HTMLElement>) => {
     const start = from.current;
     from.current = null;
+    // The viewer's pointer events bubble here through its portal
+    if (viewer) return;
     if (start === null || card.state.kind !== 'deciding') return;
     if (reelBusy(card, canCommand)) return;
     const dx = e.clientX - start;
@@ -618,9 +739,31 @@ const Stage = ({
             <ToggleGroupItem value="after">After</ToggleGroupItem>
           </ToggleGroup>
           <div className="grid gap-4 xl:grid-cols-2">
-            <Shot card={card} side="before" shown={side === 'before'} />
-            <Shot card={card} side="after" shown={side === 'after'} />
+            <Shot
+              card={card}
+              side="before"
+              shown={side === 'before'}
+              onEnlarge={enlarge}
+            />
+            <Shot
+              card={card}
+              side="after"
+              shown={side === 'after'}
+              onEnlarge={enlarge}
+            />
           </div>
+          {viewer ? (
+            <Viewer
+              card={card}
+              side={viewer}
+              onSide={onViewer}
+              onClose={() => onViewer(null)}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                opener.current?.focus();
+              }}
+            />
+          ) : null}
         </>
       ) : card.kind === 'code' && card.diff ? (
         <Diff diff={card.diff} />
@@ -690,10 +833,28 @@ export const SuggestionReel = ({
     if (card) setChosen({ ticket: card.ticket, side: next });
   };
 
+  // The viewer belongs to the card it was opened on, like the side
+  const [opened, setOpened] = useState<{ ticket: string; side: Side } | null>(
+    null
+  );
+  const viewer: Side | null =
+    opened && opened.ticket === card?.ticket ? opened.side : null;
+  const view = (next: Side | null) => {
+    setOpened(card && next ? { ticket: card.ticket, side: next } : null);
+  };
+  // A card leaving the stage drops its viewer, so returning to it does not reopen it
+  const [staged, setStaged] = useState(card?.ticket);
+  if (staged !== card?.ticket) {
+    setStaged(card?.ticket);
+    setOpened(null);
+  }
+
   useEffect(() => {
     if (!reel || !card) return;
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      // The viewer keeps the keys while it is open
+      if (viewer) return;
       if (!forReel(e.target)) return;
       const presses = reelPresses(card, canCommand);
       // A card whose Yes or No is on its way takes no second one
@@ -738,7 +899,7 @@ export const SuggestionReel = ({
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [reel, card, side, canCommand, onSelect, onPress]);
+  }, [reel, card, side, viewer, canCommand, onSelect, onPress]);
 
   if (!reel) return <Loading />;
   if (!card)
@@ -776,8 +937,10 @@ export const SuggestionReel = ({
           card={card}
           cards={reelOrder(reel)}
           side={side}
+          viewer={viewer}
           canCommand={canCommand}
           onSide={choose}
+          onViewer={view}
           onPress={onPress}
         />
       </div>

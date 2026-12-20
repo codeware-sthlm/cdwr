@@ -67,6 +67,18 @@ test.describe('Cinema reel', () => {
     await expect(stage.getByRole('radio', { name: 'Before' })).toBeHidden();
   });
 
+  test('a click on a shot opens it full screen and Escape closes it', async ({
+    page
+  }) => {
+    const stage = await open(page, DESKTOP);
+    await stage.getByRole('button', { name: 'Enlarge COD-50 after' }).click();
+    const viewer = page.getByRole('dialog');
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByRole('heading')).toHaveText('After · COD-50');
+    await page.keyboard.press('Escape');
+    await expect(viewer).toBeHidden();
+  });
+
   test('j moves to the next card and puts it in the hash', async ({ page }) => {
     const stage = await open(page, DESKTOP);
     await page.locator('body').press('j');
