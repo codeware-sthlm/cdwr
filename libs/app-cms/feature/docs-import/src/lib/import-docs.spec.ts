@@ -260,7 +260,7 @@ describe('importDocs', () => {
     ]);
     expect(ensureMedia).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ alt: 'Diagram', external: true, tenant: 7 }),
+      expect.objectContaining({ alt: 'Diagram', external: false, tenant: 7 }),
       { locale: 'en', transactionID: 'tx-1' }
     );
   });
