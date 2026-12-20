@@ -581,6 +581,69 @@ describe('implement.sh', () => {
       expect(existsSync(join(queueHome, 'implement.lock'))).toBe(false);
     }, 20000);
 
+    it('records stopped, counts the launch and notifies on a TERM with a stop file', async () => {
+      mkdirSync(queueHome, { recursive: true });
+      writeFileSync(
+        join(queueHome, 'launch.json'),
+        JSON.stringify({ key: 'COD-1 answered', launches: 1 })
+      );
+      const ready = join(dir, 'ready');
+      const notified = join(dir, 'notified');
+      writeFileSync(
+        join(queueHome, 'notify.sh'),
+        `#!/bin/sh\nprintf '%s\\n' "$*" > "${notified}"\n`
+      );
+      chmodSync(join(queueHome, 'notify.sh'), 0o755);
+      // run.sh's implement_drift writes the stop file before it sends the TERM
+      writeFileSync(
+        join(bin, 'claude'),
+        `#!/bin/sh\necho 'PR 5 merged 20 min ago' > "${queueHome}/implement.lock/stop"\ntouch "${ready}"\nexec sleep 30\n`
+      );
+      chmodSync(join(bin, 'claude'), 0o755);
+      const child = spawn(
+        'zsh',
+        [join(scripts, 'implement.sh'), 'COD-1 answered'],
+        {
+          env: {
+            AGENT_QUEUE_LINEAR_TOOLS_CMD: 'true',
+            AGENT_QUEUE_HOST: 'container',
+            AGENT_QUEUE_SESSION_LAUNCH: 'claude',
+            PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+            HOME: join(dir, 'home'),
+            AGENT_QUEUE_HOME: queueHome,
+            AGENT_QUEUE_REPO: join(dir, 'ws', 'codeware-agent')
+          },
+          stdio: 'ignore'
+        }
+      );
+      const exited = new Promise<number | null>((resolve) =>
+        child.on('close', (status) => resolve(status))
+      );
+      for (let i = 0; i < 100 && !existsSync(ready); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      expect(existsSync(ready)).toBe(true);
+      child.kill('SIGTERM');
+      expect(await exited).toBe(0);
+      expect(rows('runs.jsonl').map((r) => r['outcome'])).toEqual([
+        'launched',
+        'stopped'
+      ]);
+      expect(rows('runs.jsonl').at(-1)?.['detail']).toContain(
+        'COD-1 answered · stopped: PR 5 merged 20 min ago · cost unknown · log '
+      );
+      // Counted: ended, and not given back
+      expect(
+        JSON.parse(readFileSync(join(queueHome, 'launch.json'), 'utf8'))
+      ).toEqual({ key: 'COD-1 answered', launches: 1, ended: true });
+      const told = readFileSync(notified, 'utf8');
+      expect(told).toContain('--level action');
+      expect(told).toContain(
+        'stopped the implementing session on COD-1: PR 5 merged 20 min ago'
+      );
+      expect(existsSync(join(queueHome, 'implement.lock'))).toBe(false);
+    }, 20000);
+
     describe('a session that could not take its key', () => {
       const launchFile = (): string => join(queueHome, 'launch.json');
       const seed = (key: string, launches: number): void => {
