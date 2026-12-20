@@ -59,6 +59,7 @@ const blocks: Record<BlockSlug, boolean> = {
   form: false,
   gallery: false,
   hero: false,
+  letter: false,
   mermaid: false,
   'pill-list': false,
   posts: false,

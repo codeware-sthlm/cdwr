@@ -177,6 +177,7 @@ export interface Config {
     gallery: GalleryBlock;
     hero: HeroBlock;
     image: ImageBlock;
+    letter: LetterBlock;
     mermaid: MermaidBlock;
     'pill-list': PillListBlock;
     posts: PostsBlock;
@@ -781,6 +782,7 @@ export interface Page {
     | GalleryBlock
     | HeroBlock
     | ImageBlock
+    | LetterBlock
     | PillListBlock
     | PostsBlock
     | ReusableContentBlock
@@ -1900,6 +1902,57 @@ export interface HeroActionLink {
    */
   url?: string | null;
   label: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LetterBlock".
+ */
+export interface LetterBlock {
+  heading?: string | null;
+  /**
+   * Write it the way you would say it. A few short paragraphs read best.
+   */
+  text?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Optional. Only the parts you fill in are shown.
+   */
+  signature?: {
+    /**
+     * For example "Warm regards".
+     */
+    greeting?: string | null;
+    name?: string | null;
+    role?: string | null;
+    /**
+     * Shown as a round picture beside the name.
+     */
+    portrait?: (number | null) | Media;
+    /**
+     * An image of your signature. A dark signature on a transparent background works best.
+     */
+    signatureImage?: (number | null) | Media;
+  };
+  /**
+   * Sets the block apart with a background across the page. Strong shows it in the site’s dark colours and Gradient in a deep run of its brand colour, both also in light mode.
+   */
+  band?: ('none' | 'subtle' | 'strong' | 'gradient') | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'letter';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

@@ -14,6 +14,7 @@ export { formBlock } from './lib/form/form.block';
 export { galleryBlock } from './lib/gallery/gallery.block';
 export { heroBlock } from './lib/hero/hero.block';
 export { imageBlock } from './lib/image/image.block';
+export { letterBlock } from './lib/letter/letter.block';
 export { mermaidBlock } from './lib/mermaid/mermaid.block';
 export { pillListBlock } from './lib/pill-list/pill-list.block';
 export { postsBlock } from './lib/posts/posts.block';

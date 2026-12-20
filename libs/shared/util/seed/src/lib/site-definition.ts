@@ -11,6 +11,7 @@ import type {
   GalleryBlock,
   HeroBlock,
   ImageBlock,
+  LetterBlock,
   Page,
   PillListBlock,
   Place,
@@ -72,6 +73,7 @@ type ReferencingBlock =
   | GalleryBlock
   | HeroBlock
   | ImageBlock
+  | LetterBlock
   | PillListBlock
   | PostsBlock
   | ReusableContentBlock
@@ -224,6 +226,17 @@ export type TestimonialBlockDefinition = Omit<
   logo?: MediaRef | null;
 };
 
+/** Two media fields in the signature group: the portrait and the handwriting. */
+export type LetterBlockDefinition = Omit<Authored<LetterBlock>, 'signature'> & {
+  signature?: Omit<
+    NonNullable<LetterBlock['signature']>,
+    'portrait' | 'signatureImage'
+  > & {
+    portrait?: MediaRef | null;
+    signatureImage?: MediaRef | null;
+  };
+};
+
 /** A media field and a list of tags. */
 export type FileAreaBlockDefinition = Omit<
   Authored<FileAreaBlock>,
@@ -283,6 +296,7 @@ export type BlockDefinition =
   | ContentBlockDefinition
   | ReusableContentBlockDefinition
   | TestimonialBlockDefinition
+  | LetterBlockDefinition
   | FileAreaBlockDefinition
   | PillListBlockDefinition
   | PostsBlockDefinition;

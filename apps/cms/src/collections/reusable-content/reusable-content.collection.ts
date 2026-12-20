@@ -36,6 +36,7 @@ const blocks: Record<BlockSlug, boolean> = {
   'feature-cards': false,
   'feature-section': false,
   hero: false,
+  letter: false,
   mermaid: false,
   'pill-list': false,
   posts: false,

@@ -180,6 +180,29 @@ export function resolveBlockReferences(
       };
     }
 
+    case 'letter': {
+      // Both pictures belong to the signature group
+      const signature = source['signature'];
+      return {
+        ...source,
+        ...(signature && typeof signature === 'object'
+          ? {
+              signature: {
+                ...signature,
+                ...swap('portrait', 'lookupFilename', resolver.media, {
+                  values: signature as AnyBlock,
+                  path: 'signature.portrait'
+                }),
+                ...swap('signatureImage', 'lookupFilename', resolver.media, {
+                  values: signature as AnyBlock,
+                  path: 'signature.signatureImage'
+                })
+              }
+            }
+          : {})
+      };
+    }
+
     case 'file-area':
       return {
         ...source,
