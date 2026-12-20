@@ -4,7 +4,6 @@ import {
   ToggleGroup,
   ToggleGroupItem
 } from '@codeware/shared/ui/shadcn/components/toggle-group';
-import { cn } from '@codeware/shared/util/ui';
 
 export type LimitToggleProps = {
   /** Accessible name describing what the options control. */
@@ -35,14 +34,12 @@ export function LimitToggle({
         if (next) onValueChange(Number(next));
       }}
       aria-label={label}
-      className={cn('rounded-lg bg-muted p-0.5', className)}
+      variant="segmented"
+      size="sm"
+      className={className}
     >
       {options.map((option) => (
-        <ToggleGroupItem
-          key={option}
-          value={String(option)}
-          className="h-6 min-w-8 rounded-md px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
-        >
+        <ToggleGroupItem key={option} value={String(option)}>
           {option}
         </ToggleGroupItem>
       ))}
