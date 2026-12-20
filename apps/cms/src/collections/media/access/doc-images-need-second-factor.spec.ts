@@ -1,0 +1,56 @@
+/** @jest-environment node */
+import type { Access, AccessArgs } from 'payload';
+
+import { docImagesNeedSecondFactor } from './doc-images-need-second-factor';
+
+// The misc barrel reaches this ESM-only module, which Jest cannot load
+jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: jest.fn(),
+  getTenantListFilter: jest.fn()
+}));
+
+const notDocImage = { filename: { not_like: 'docs-' } };
+const scoped = { tenant: { in: [7] } };
+
+const moonMember = (session: object) => ({
+  id: 3,
+  role: 'user',
+  tenants: [{ tenant: 7, role: 'reader' }],
+  ...session
+});
+
+const read = (inner: Awaited<ReturnType<Access>>, user: unknown) =>
+  docImagesNeedSecondFactor(() => inner)({
+    req: { user }
+  } as unknown as AccessArgs);
+
+describe('docImagesNeedSecondFactor', () => {
+  it('keeps doc images from a member signed in with a password only', async () => {
+    await expect(
+      read(scoped, moonMember({ _strategy: 'local-jwt' }))
+    ).resolves.toEqual({ and: [scoped, notDocImage] });
+  });
+
+  it('keeps doc images from a tenant key', async () => {
+    await expect(
+      read(true, { id: 7, collection: 'tenants', slug: 'moon' })
+    ).resolves.toEqual(notDocImage);
+  });
+
+  it('gives a member past the code every image in scope', async () => {
+    await expect(
+      read(scoped, moonMember({ _strategy: 'totp', hasTotp: true }))
+    ).resolves.toEqual(scoped);
+  });
+
+  it('leaves a visitor to the external check', async () => {
+    await expect(read(true, null)).resolves.toBe(true);
+    await expect(read(false, null)).resolves.toBe(false);
+  });
+
+  it('never widens a refusal', async () => {
+    await expect(
+      read(false, moonMember({ _strategy: 'local-jwt' }))
+    ).resolves.toBe(false);
+  });
+});

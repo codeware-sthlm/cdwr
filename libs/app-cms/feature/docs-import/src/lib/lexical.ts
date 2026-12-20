@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { basename, join, posix } from 'node:path';
 
 import { convertMarkdownToLexical } from '@codeware/app-cms/util/content-templates';
+import { DOC_MEDIA_PREFIX } from '@codeware/app-cms/util/definitions';
 import type { MediaOutcome, PreparedDoc } from '@codeware/shared/util/docs';
 import type { Doc } from '@codeware/shared/util/payload-types';
 import type { Payload, TypedLocale } from 'payload';
@@ -135,7 +136,7 @@ export const segmentsToLexical = async (
 
         const source = repoPath ?? segment.src;
         const name = basename(source);
-        const filename = `docs-${sha1(source).slice(0, 8)}-${name}`;
+        const filename = `${DOC_MEDIA_PREFIX}${sha1(source).slice(0, 8)}-${name}`;
 
         let mediaId: number | undefined;
         try {
@@ -156,7 +157,8 @@ export const segmentsToLexical = async (
               payload,
               {
                 alt: segment.alt || name,
-                external: true,
+                // Docs are members-only, so their images must not be public
+                external: false,
                 filename,
                 filePath: repoPath ? join(root, repoPath) : segment.src,
                 tags: [],
@@ -170,6 +172,28 @@ export const segmentsToLexical = async (
               }
             );
             mediaId = typeof result === 'number' ? result : result.id;
+            if (typeof result === 'number') {
+              // An earlier import may have left the existing file public
+              const { errors } = await payload.update({
+                collection: 'media',
+                where: {
+                  and: [
+                    { id: { equals: result } },
+                    { external: { equals: true } }
+                  ]
+                },
+                data: { external: false },
+                depth: 0,
+                select: { external: true },
+                overrideAccess: true,
+                req: { transactionID }
+              });
+              if (errors.length) {
+                throw new Error(
+                  errors.map(({ message }) => message).join('; ')
+                );
+              }
+            }
             ctx.media.push({
               filename,
               action: typeof result === 'number' ? 'existed' : 'uploaded'

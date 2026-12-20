@@ -21,6 +21,7 @@ import type {
 
 import { userOnlyAccess } from '../../security/user-only-access';
 
+import { docImagesNeedSecondFactor } from './access/doc-images-need-second-factor';
 import { externalOrApiKeyAccess } from './access/external-or-api-key-access';
 import { ensureMimeType } from './ensure-mime-type';
 import { imageUploadConfig } from './image-upload';
@@ -120,7 +121,7 @@ const media: CollectionConfig = {
     }
   },
   access: {
-    read: externalOrApiKeyAccess(),
+    read: docImagesNeedSecondFactor(externalOrApiKeyAccess()),
     create: userOnlyAccess(),
     update: userOnlyAccess(),
     delete: userOnlyAccess()
