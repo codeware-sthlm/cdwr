@@ -10,7 +10,7 @@ The scheduler runs in the NUC's agent container, plan-only every 10 minutes; `cd
 
 Without the job, bare `status` shows the attended rows and `pause`, `resume` and `run` name the host that has the scheduler; `status`, `notify`, `pause`, `resume` and `run` take `--host <host>` to act on the container's queue over ssh (`run` there wakes its loop). Any other `cdwr` command in the container, such as a hand-off, is `cdwr agent exec --host <host> -- <args>` (a hand-off for the NUC is written as the one line `pnpm cdwr agent exec --host agent-host -- <command> --yes`, never a shell inside the container; a command that runs `gh` gets the app's token), which runs it through `secrets.sh` with the vault's keys; a plain `docker exec` has none.
 
-Launchd runs an installed copy of `tools/cdwr/agent-queue/run.sh` (and its `watch.jq`, `guard.jq`, `waits.sh`, `deploy-watch.sh`, `triage.sh`, `apply.sh`, `implement.sh`, `linear-tools.txt` and `github-app.sh`), so a merged change to its guardrails waits for the next `install`, which `cdwr agent attend` runs when the scripts drift.
+Launchd runs an installed copy of `tools/cdwr/agent-queue/run.sh` (and its `watch.jq`, `guard.jq`, `waits.sh`, `deploy-watch.sh`, `triage.sh`, `apply.sh`, `platform.sh`, `implement.sh`, `linear-tools.txt` and `github-app.sh`), so a merged change to its guardrails waits for the next `install`, which `cdwr agent attend` runs when the scripts drift.
 
 ### Waking on events
 
@@ -296,7 +296,7 @@ Each tick also records the platform's state.
 
 ### When it runs
 
-After the desk commands and the queue lock, and in a paused tick too, `record_platform` in `run.sh` starts `cdwr agent platform-record` detached. In the container a queue run can be an hour apart, so the sleep loop also calls `run.sh --platform` on every 10-minute step between runs: the platform step alone, with no desk commands or pause check. Both run the code on `origin/main`, so a merge reaches the step within one interval.
+After the desk commands and the queue lock, and in a paused tick too, `record_platform` in `platform.sh` (sourced by `run.sh`) starts `cdwr agent platform-record` detached. In the container a queue run can be an hour apart, so the sleep loop also calls `run.sh --platform` on every 10-minute step between runs: the platform step alone, with no desk commands or pause check. Both run the code on `origin/main`, so a merge reaches the step within one interval.
 
 An unpaused tick fetches and moves the checkout (`to_main platform`) under its own queue lock before it collects. The `--platform` step moves it inside its detached part: it takes the queue lock without waiting, fetches, moves, installs when the lockfile changed, and drops the lock before the command starts (`platform_move`). The move is skipped while a run holds the queue lock or a live `implement.lock` (an implementing session runs in the checkout), and a paused tick doesn't move; the step then collects with the code it has. A dirty worktree or a failed fetch or install is a warn, as in `to_main`; from the detached move it only goes to `scheduler.log`. The `--platform` step is skipped when the last collection started under 5 minutes ago (`platform-ran-at` in the queue home, written by either path), so `tenant_state` is never much more than 15 minutes old.
 
@@ -357,7 +357,7 @@ The credentials live in the agent-host Infisical `/agent-queue` folder:
 
 ## Sites in motion
 
-While a site is in motion, the machines move faster than the 10-minute read (COD-995). Every tick, a paused or busy one too and before the queue lock, and every `--platform` step, `motion_watch` in `run.sh` asks what is in motion (`motion_now`):
+While a site is in motion, the machines move faster than the 10-minute read (COD-995). Every tick, a paused or busy one too and before the queue lock, and every `--platform` step, `motion_watch` in `platform.sh` (sourced by `run.sh`) asks what is in motion (`motion_now`):
 
 1. a production deploy run open in `deploy_runs` (main, push, requested or in progress, updated in the last 2 hours, the desk's In motion rule),
 2. else this host's `restart` and `rollback` desk commands that are pending or were applied under 10 minutes ago,
