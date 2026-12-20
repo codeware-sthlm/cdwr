@@ -1710,20 +1710,43 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(11);
-    expect(code.match(/commentCreate\b/g)).toHaveLength(9);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(12);
+    expect(code.match(/commentCreate\b/g)).toHaveLength(10);
   });
 
   it.each([
     ['RELABEL', 'relabel_merged'],
-    ['CLOSE_PARENT', 'close_parents'],
-    ['LABEL_PART', 'label_parts'],
     ['PROMOTE_SWAP', 'promote_plans']
   ])('uses "$%s" only inside %s', (name, owner) => {
     const body = fn(owner);
     expect(body).toContain(`linear "$${name}" "$vars"`);
     expect(code.split(`"$${name}"`)).toHaveLength(2);
     expect(code.replace(body, '')).not.toContain(`$${name}`);
+  });
+
+  it.each([
+    ['CLOSE_PARENT', ['close_parents', 'idea_pass']],
+    ['LABEL_PART', ['label_parts', 'idea_pass']]
+  ])('uses "$%s" only inside %j', (name, owners) => {
+    for (const owner of owners) {
+      expect(fn(owner)).toContain(`linear "$${name}" "$vars"`);
+    }
+    expect(code.split(`"$${name}"`)).toHaveLength(owners.length + 1);
+    const bare = (text: string) =>
+      text
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('#'))
+        .join('\n');
+    expect(
+      owners.reduce((rest, owner) => rest.replace(bare(fn(owner)), ''), code)
+    ).not.toContain(`$${name}`);
+  });
+
+  it('runs idea_pass once, after label_parts and before promote_plans', () => {
+    expect(code.match(/^ {2}idea_pass$/gm)).toHaveLength(1);
+    expect(code).toMatch(
+      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}err="\$\(promote_plans\)"/
+    );
   });
 
   // drop_write holds comments, which `code` leaves out, so only the count is compared
@@ -1749,7 +1772,7 @@ describe('run.sh without Linear documents', () => {
     expect(code.match(/\bdrop_pass "/g)).toHaveLength(1);
   });
 
-  it('uses "$CLOSE_COMMENT" only inside close_parents, clear_labels, label_parts and promote_plans', () => {
+  it('uses "$CLOSE_COMMENT" only inside close_parents, clear_labels, label_parts, promote_plans and idea_pass', () => {
     const owners = [
       'close_parents',
       'clear_labels',
@@ -1759,7 +1782,9 @@ describe('run.sh without Linear documents', () => {
     for (const owner of owners) {
       expect(fn(owner)).toContain('linear "$CLOSE_COMMENT" "$vars"');
     }
-    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(7);
+    owners.push('idea_pass');
+    expect(fn('idea_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
+    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(8);
     // `code` has no comment lines, so the owners are compared without theirs
     const bare = (text: string) =>
       text
@@ -1773,7 +1798,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -6277,6 +6302,334 @@ describe('run.sh drop_pass', () => {
   });
 });
 
+// Yes and No on a suggestion card: the comment first, then agent:ready or the cancel
+describe('run.sh idea_pass', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const issue = (
+    labels: string[] = ['agent-idea'],
+    over: Record<string, unknown> = {}
+  ) => ({
+    id: 'uuid-9',
+    identifier: 'COD-9',
+    team: { key: 'COD' },
+    state: { type: 'backlog' },
+    labels: { nodes: labels.map((name) => ({ name })) },
+    ...over
+  });
+  const answer = (i: unknown) => ({
+    data: {
+      issue: i,
+      issueLabels: { nodes: [{ id: 'l-ready', team: { key: 'COD' } }] },
+      teams: {
+        nodes: [
+          {
+            states: {
+              nodes: [
+                {
+                  id: 's-dup',
+                  name: 'Duplicate',
+                  type: 'canceled',
+                  position: 1
+                },
+                {
+                  id: 's-canc',
+                  name: 'Canceled',
+                  type: 'canceled',
+                  position: 2
+                },
+                { id: 's-todo', name: 'Todo', type: 'unstarted', position: 0 }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  });
+
+  type Opts = {
+    kind?: 'idea-accept' | 'idea-decline';
+    args?: Record<string, unknown>;
+    ageSecs?: number;
+    read?: unknown;
+    fail?: Array<'comment' | 'update'>;
+    resetEmpty?: boolean;
+  };
+  const run = (opts: Opts = {}) => {
+    const kind = opts.kind ?? 'idea-accept';
+    writeFileSync(
+      join(home, 'rows.json'),
+      JSON.stringify([
+        {
+          id: 5,
+          at: new Date(Date.now() - (opts.ageSecs ?? 60) * 1000)
+            .toISOString()
+            .replace('Z', '+00:00'),
+          kind,
+          args:
+            opts.args ??
+            (kind === 'idea-accept'
+              ? { ticket: 'COD-9' }
+              : { ticket: 'COD-9', word: 'not worth it' }),
+          actor: 'mac'
+        }
+      ])
+    );
+    writeFileSync(
+      join(home, 'read.json'),
+      JSON.stringify(opts.read ?? answer(issue()))
+    );
+    for (const f of ['fail-comment', 'fail-update', 'reset-empty']) {
+      rmSync(join(home, f), { force: true });
+    }
+    if (opts.resetEmpty) writeFileSync(join(home, 'reset-empty'), '');
+    for (const f of opts.fail ?? []) writeFileSync(join(home, `fail-${f}`), '');
+    for (const f of ['calls', 'patches', 'upserts', 'notes', 'records']) {
+      rmSync(join(home, f), { force: true });
+    }
+    const script = [
+      `HOME_DIR="${home}"; DESK_STALE_SECS=7200`,
+      'IDEA_READ=IDEAREAD; CLOSE_COMMENT=COMMENT; LABEL_PART=LABEL; CLOSE_PARENT=CANCEL',
+      'telemetry_on() { return 0; }',
+      'telemetry_host() { print nuc; }',
+      `supabase_select() { print -r -- "$2" > "${home}/query"; cat "${home}/rows.json"; }`,
+      'supabase_patch() {',
+      '  local id="${2#id=eq.}"; id="${id%%&*}"',
+      `  print -r -- "$1|$2|$3" >> "${home}/patches"`,
+      `  if [[ -e "${home}/reset-empty" && "$3" == *'"pending"'* ]]; then print -r -- '[]'; return 0; fi`,
+      '  print -r -- "[{\\"id\\":$id}]"',
+      '}',
+      `supabase_upsert() { print -r -- "$1|$2|$3|$4" >> "${home}/upserts"; }`,
+      `note() { print -r -- "$*" >> "${home}/notes"; }`,
+      `record() { print -r -- "$*" >> "${home}/records"; }`,
+      'linear() {',
+      '  case "$1" in',
+      `    IDEAREAD) print -r -- "read $2" >> "${home}/calls"; cat "${home}/read.json" ;;`,
+      `    COMMENT) print -r -- "comment $2" >> "${home}/calls"; [[ -e "${home}/fail-comment" ]] && print '{}' || print -r -- '{"data":{"commentCreate":{"success":true}}}' ;;`,
+      `    LABEL) print -r -- "label $2" >> "${home}/calls"; [[ -e "${home}/fail-update" ]] && print '{}' || print -r -- '{"data":{"issueUpdate":{"success":true}}}' ;;`,
+      `    CANCEL) print -r -- "cancel $2" >> "${home}/calls"; [[ -e "${home}/fail-update" ]] && print '{}' || print -r -- '{"data":{"issueUpdate":{"success":true}}}' ;;`,
+      '  esac',
+      '}',
+      fn('idea_pass'),
+      'idea_pass'
+    ].join('\n');
+    const result = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', HOME: home }
+    });
+    const lines = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8').trim().split('\n')
+        : [];
+    const calls = lines('calls').map((l) => {
+      const at = l.indexOf(' ');
+      return {
+        kind: l.slice(0, at),
+        vars: JSON.parse(l.slice(at + 1)) as Record<string, string>
+      };
+    });
+    return {
+      stderr: result.stderr,
+      calls,
+      writes: calls.filter((c) => c.kind !== 'read'),
+      patches: lines('patches').map((l) => {
+        const [table, query, ...b] = l.split('|');
+        return {
+          table,
+          query,
+          body: JSON.parse(b.join('|')) as Record<string, unknown>
+        };
+      }),
+      upserts: lines('upserts').map(
+        (l) =>
+          JSON.parse(l.split('|').slice(2, -1).join('|')) as Record<
+            string,
+            unknown
+          >
+      ),
+      notes: lines('notes'),
+      records: lines('records'),
+      query: existsSync(join(home, 'query'))
+        ? readFileSync(join(home, 'query'), 'utf8')
+        : ''
+    };
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'idea-pass-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it("is found in run.sh and reads this host's pending idea commands", () => {
+    expect(fn('idea_pass')).toContain('idea_pass()');
+    const r = run();
+    expect(r.query).toContain('host=eq.nuc&status=eq.pending');
+    expect(r.query).toContain('kind=in.(idea-accept,idea-decline)');
+  });
+
+  it('accept: acks applied, comments, then adds agent:ready, with an activity row', () => {
+    const r = run();
+    expect(r.patches[0].query).toBe('id=eq.5&status=eq.pending');
+    expect(r.patches[0].body).toMatchObject({ status: 'applied', note: null });
+    expect(r.writes).toEqual([
+      {
+        kind: 'comment',
+        vars: { id: 'uuid-9', body: '**Agent: accepted on the desk** mac' }
+      },
+      { kind: 'label', vars: { id: 'uuid-9', label: 'l-ready' } }
+    ]);
+    expect(r.patches).toHaveLength(1);
+    expect(r.upserts).toEqual([
+      expect.objectContaining({
+        event_id: 'desk:5',
+        ticket: 'COD-9',
+        actor: 'human',
+        change: 'accepted COD-9 from the desk (mac), agent:ready'
+      })
+    ]);
+  });
+
+  it('decline: the comment carries the word and the cancel uses the Canceled state', () => {
+    const r = run({ kind: 'idea-decline' });
+    expect(r.patches[0].body).toMatchObject({ status: 'applied' });
+    expect(r.writes).toEqual([
+      {
+        kind: 'comment',
+        vars: {
+          id: 'uuid-9',
+          body: '**Agent: declined on the desk** not worth it (mac)'
+        }
+      },
+      { kind: 'cancel', vars: { id: 'uuid-9', state: 's-canc' } }
+    ]);
+    expect(r.upserts[0]).toMatchObject({
+      change: 'declined COD-9 from the desk (mac): not worth it'
+    });
+  });
+
+  it.each([
+    [
+      'already has agent:ready',
+      answer(issue(['agent-idea', 'agent:ready'])),
+      'already decided: agent:ready'
+    ],
+    [
+      'is canceled',
+      answer(issue(['agent-idea'], { state: { type: 'canceled' } })),
+      'already closed'
+    ],
+    [
+      'is not an agent-idea ticket',
+      answer(issue(['bug'])),
+      'not an agent-idea ticket'
+    ],
+    ['does not exist', answer(null), 'no such ticket']
+  ])('refuses when the ticket %s', (_name, read, why) => {
+    const r = run({ read });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toHaveLength(1);
+    expect(r.patches[0].body).toMatchObject({ status: 'refused', note: why });
+    expect(r.upserts[0]['change']).toBe(
+      `idea-accept refused from the desk (mac): ${why}`
+    );
+  });
+
+  it('refuses a word the discard list does not have, without reading Linear', () => {
+    const r = run({
+      kind: 'idea-decline',
+      args: { ticket: 'COD-9', word: 'whatever' }
+    });
+    expect(r.calls).toEqual([]);
+    expect(r.patches[0].body).toMatchObject({
+      status: 'refused',
+      note: 'bad word'
+    });
+  });
+
+  it('refuses a bad ticket and an expired row without reading Linear', () => {
+    const bad = run({ args: { ticket: 'ABC-1' } });
+    expect(bad.calls).toEqual([]);
+    expect(bad.patches[0].body).toMatchObject({ note: 'bad ticket' });
+    const old = run({ ageSecs: 3 * 3600 });
+    expect(old.calls).toEqual([]);
+    expect(old.patches[0].body).toMatchObject({
+      status: 'refused',
+      note: 'expired'
+    });
+  });
+
+  it('leaves the row unpatched when Linear gives no issue answer', () => {
+    const r = run({ read: {} });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toEqual([]);
+    expect(r.upserts).toEqual([]);
+    expect(r.notes.join('\n')).toContain('tried again next tick');
+  });
+
+  it('refuses a ticket Linear answers with an Entity not found error', () => {
+    const r = run({
+      read: {
+        data: null,
+        errors: [{ message: 'Entity not found: Issue' }]
+      }
+    });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toHaveLength(1);
+    expect(r.patches[0].body).toMatchObject({
+      status: 'refused',
+      note: 'no such ticket'
+    });
+  });
+
+  it('warns when the reset to pending after a failed comment finds no row', () => {
+    const r = run({ fail: ['comment'], resetEmpty: true });
+    expect(r.writes.map((c) => c.kind)).toEqual(['comment']);
+    expect(r.patches).toHaveLength(2);
+    expect(r.notes.join('\n')).toContain('warn: desk command 5');
+    expect(r.records).toEqual([
+      'warn COD-9 idea: command 5 reads applied, nothing written'
+    ]);
+  });
+
+  it.each(['idea-accept', 'idea-decline'] as const)(
+    'a comment Linear did not take puts %s back to pending and does not decide',
+    (kind) => {
+      const r = run({ kind, fail: ['comment'] });
+      expect(r.writes.map((c) => c.kind)).toEqual(['comment']);
+      expect(r.patches).toHaveLength(2);
+      expect(r.patches[1].query).toBe('id=eq.5');
+      expect(r.patches[1].body).toMatchObject({
+        status: 'pending',
+        applied_at: null
+      });
+      expect(r.upserts).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['idea-accept', 'label', 'Linear did not take the label'],
+    ['idea-decline', 'cancel', 'Linear did not take the cancel']
+  ] as const)(
+    'a %s Linear did not take after the comment is refused',
+    (kind, write, why) => {
+      const r = run({ kind, fail: ['update'] });
+      expect(r.writes.map((c) => c.kind)).toEqual(['comment', write]);
+      expect(r.patches[1].body).toMatchObject({ status: 'refused', note: why });
+      expect(r.records.join('\n')).toContain(
+        `COD-9 idea: ${why} after its comment`
+      );
+      expect(r.upserts[0]['change']).toBe(
+        `${kind} refused from the desk (mac): ${why}`
+      );
+    }
+  );
+});
+
 // Desk commands are read and applied before the pause is, so a resume lifts it in the same tick
 describe('run.sh apply_commands', () => {
   const fn = (name: string) =>
@@ -6408,7 +6761,7 @@ describe('run.sh apply_commands', () => {
   it('reads this host pending commands in id order', () => {
     const r = apply([]);
     expect(r.selects).toEqual([
-      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop)&order=id.asc&select=id,at,kind,args,actor'
+      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline)&order=id.asc&select=id,at,kind,args,actor'
     ]);
     expect(r.patches).toEqual([]);
   });

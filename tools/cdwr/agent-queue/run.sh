@@ -538,8 +538,9 @@ apply_commands() {
   setopt local_options no_err_exit
   local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute
   host="$(telemetry_host)"
-  # A drop waits for drop_pass, after the watch: Linear is not reachable yet here
-  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop)&order=id.asc&select=id,at,kind,args,actor")"
+  # A drop waits for drop_pass and an idea decision for idea_pass, after the watch: Linear is not
+  # reachable yet here
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline)&order=id.asc&select=id,at,kind,args,actor")"
   if $check; then say "commands: $(jq 'length' <<<"$rows" 2>/dev/null || print 0) pending"; return 0; fi
   now="$(date +%s)"
   # One line per row: id, kind, actor, at in epoch seconds (0 when unreadable, so expired), ticket
@@ -2677,6 +2678,118 @@ promote_plans() {
   return 0
 }
 
+# Idea decisions: Yes and No on a suggestion card (DESK.md). The ticket as idea_pass checks it, with
+# the agent:ready label and the team's canceled state it may write
+read -r -d '' IDEA_READ <<'GQL' || true
+query($id: String!) {
+  issue(id: $id) {
+    id identifier
+    team { key }
+    state { type }
+    labels(first: 20) { nodes { name } }
+  }
+  issueLabels(filter: { name: { eq: "agent:ready" } }) { nodes { id team { key } } }
+  teams(filter: { key: { eq: "COD" } }) { nodes { states { nodes { id name type position } } } }
+}
+GQL
+
+# idea_pass: this host's pending idea-accept and idea-decline commands (apply_commands leaves them
+# here, where Linear is reachable), each checked against a fresh read of its ticket before the ack
+# and written after it, as drop_pass does. Only an open agent-idea ticket with no agent label is
+# decided, so a second press is refused. Yes posts the queue's `**Agent: accepted on the desk**` and
+# then adds agent:ready, which watch.jq counts as Håkan's label only after that comment
+# (`accepted_on_desk`); No posts `**Agent: declined on the desk**` with the discard word and cancels
+# the ticket, so the word is its last comment, where the suggest skill and the desk read it. A
+# comment Linear did not take leaves the command pending for the next tick; a label or cancel it did
+# not take after the comment refuses it, so a retry never posts the comment twice.
+idea_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line id kind actor at ticket word now resp issue verdict why body stamp acked change label state vars ans
+  host="$(telemetry_host)"
+  now="$(date +%s)"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=in.(idea-accept,idea-decline)&order=id.asc&select=id,at,kind,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, kind, actor: (.actor // "unknown"), ticket: (.args.ticket // ""), word: (.args.word // ""),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    kind="$(jq -r '.kind' <<<"$line")" actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")"
+    ticket="$(jq -r '.ticket' <<<"$line")" word="$(jq -r '.word' <<<"$line")"
+    verdict=refused why="" issue="" label="" state=""
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
+    elif [[ "$kind" == idea-decline && "$word" != ("not worth it"|"wrong direction"|later|"already decided") ]]; then why="bad word"
+    else
+      resp="$(linear "$IDEA_READ" "$(jq -nc --arg id "$ticket" '{id: $id}')")"
+      # Linear answers an unknown ticket with no data and an error; any other failure is no verdict,
+      # and the command stays pending for the next tick
+      if jq -e '(.data.issue == null) and ((.errors[0].message // "") | test("not found"; "i"))' >/dev/null 2>&1 <<<"$resp"; then
+        resp='{"data":{"issue":null}}'
+      fi
+      if ! jq -e '.data | has("issue")' >/dev/null 2>&1 <<<"$resp"; then
+        note "desk command $id ($kind): $ticket was not read, tried again next tick"; continue
+      fi
+      why="$(jq -r '.data.issue as $i
+        | if $i == null then "no such ticket"
+          elif ($i.team.key // "") != "COD" then "not a Codeware ticket"
+          elif ($i.state.type // "") | IN("completed", "canceled", "duplicate") then "already closed"
+          elif ([ $i.labels.nodes[].name ] | index("agent-idea")) == null then "not an agent-idea ticket"
+          else ([ $i.labels.nodes[].name | select(startswith("agent:")) ] | first) as $l
+            | if $l != null then "already decided: \($l)" else "ok" end
+          end' <<<"$resp" 2>/dev/null)"
+      issue="$(jq -r '.data.issue.id // empty' <<<"$resp")"
+      label="$(jq -r '[.data.issueLabels.nodes[] | select((.team.key // "COD") == "COD")][0].id // empty' <<<"$resp")"
+      state="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "canceled")] | sort_by(.name != "Canceled", .position) | first.id // empty' <<<"$resp")"
+      if [[ "$why" == ok && "$kind" == idea-accept && -z "$label" ]]; then why="no agent:ready label in team COD"
+      elif [[ "$why" == ok && "$kind" == idea-decline && -z "$state" ]]; then why="no canceled state in team COD"
+      elif [[ "$why" == ok && -n "$issue" ]]; then verdict=applied why=""
+      elif [[ -z "$why" ]]; then why="no answer"; fi
+    fi
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id ($kind): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    if [[ "$verdict" == applied ]]; then
+      if [[ "$kind" == idea-accept ]]; then body="**Agent: accepted on the desk** $actor"
+      else body="**Agent: declined on the desk** $word ($actor)"; fi
+      ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+      if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        if [[ "$(supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}' | jq 'length' 2>/dev/null)" == 1 ]]; then
+          note "desk command $id ($kind): the comment on $ticket failed, tried again next tick"
+        else
+          note "warn: desk command $id ($kind): the comment on $ticket failed and the command reads applied"
+          record warn "$ticket" "idea: command $id reads applied, nothing written"
+        fi
+        continue
+      fi
+      if [[ "$kind" == idea-accept ]]; then
+        vars="$(jq -nc --arg id "$issue" --arg l "$label" '{id: $id, label: $l}')"
+        ans="$(linear "$LABEL_PART" "$vars")"
+      else
+        vars="$(jq -nc --arg id "$issue" --arg s "$state" '{id: $id, state: $s}')"
+        ans="$(linear "$CLOSE_PARENT" "$vars")"
+      fi
+      if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        verdict=refused why="Linear did not take the $([[ "$kind" == idea-accept ]] && print label || print cancel)"
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+        record warn "$ticket" "idea: $why after its comment"
+      fi
+    fi
+    if [[ "$verdict" == applied && "$kind" == idea-accept ]]; then change="accepted $ticket from the desk ($actor), agent:ready"
+    elif [[ "$verdict" == applied ]]; then change="declined $ticket from the desk ($actor): $word"
+    else change="$kind refused from the desk ($actor): $why"; fi
+    note "desk command $id ($kind): $verdict${why:+ ($why)}"
+    [[ "$ticket" == COD-<-> ]] || ticket=""
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      --arg ticket "$ticket" \
+      '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
 # The renovate-labelled tickets with their attachments: a PR one carries is tended, never offered
 # again, so closed tickets count too
 read -r -d '' RENOVATE_TICKETS <<'GQL' || true
@@ -2767,6 +2880,7 @@ if ! $check; then
   err="$(close_parents)" || { note "warn: parent close failed (${err:-unknown})"; record warn "" "parent close failed: ${err:-unknown}"; }
   err="$(clear_labels "$watched")" || { note "warn: label clear failed (${err:-unknown})"; record warn "" "label clear failed: ${err:-unknown}"; }
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
+  idea_pass
   err="$(promote_plans)" || { note "warn: plan promotion failed (${err:-unknown})"; record warn "" "plan promotion failed: ${err:-unknown}"; }
 fi
 
