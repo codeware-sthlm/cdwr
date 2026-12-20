@@ -98,8 +98,11 @@ function cachedRead(
       req
     })
     .catch((error: unknown) => {
-      // Never leave a rejected read cached for the rest of the request
-      reads?.delete(key);
+      // Never leave a rejected read cached for the rest of the request, but
+      // keep a newer read that replaced it after `forgetTenantReads`
+      if (reads?.get(key) === read) {
+        reads.delete(key);
+      }
       throw error;
     });
 

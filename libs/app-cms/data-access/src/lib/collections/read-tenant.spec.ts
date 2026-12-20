@@ -89,6 +89,28 @@ describe('readTenant', () => {
     expect(findByID).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a newer read when an older one rejects after a write', async () => {
+    let rejectOld: (error: Error) => void = () => undefined;
+    const findByID = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          rejectOld = reject;
+        })
+      )
+      .mockResolvedValue(tenant);
+    const { req } = setup(findByID);
+
+    const old = readTenant(req, 7, { overrideAccess: true });
+    forgetTenantReads(req, 7);
+    await readTenant(req, 7, { overrideAccess: true });
+    rejectOld(new Error('db down'));
+    await expect(old).rejects.toThrow('db down');
+    await readTenant(req, 7, { overrideAccess: true });
+
+    expect(findByID).toHaveBeenCalledTimes(2);
+  });
+
   it('reads again after the tenant was written', async () => {
     const { req, findByID } = setup();
 
