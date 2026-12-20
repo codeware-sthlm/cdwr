@@ -1660,7 +1660,7 @@ export const BLOCK_META: Record<BlockSlug, BlockMeta> = {
         },
         description: {
           en: 'Write it the way you would say it. A few short paragraphs read best.',
-          sv: 'Skriv som du skulle sagt det. Några korta stycken fungerar bäst.'
+          sv: 'Skriv som du skulle säga det. Några korta stycken fungerar bäst.'
         }
       },
       {
