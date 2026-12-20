@@ -255,6 +255,58 @@ describe('parseCommand', () => {
       expect(parseCommand({ host: 'nuc', kind, args })).toBe(message);
   });
 
+  it('accepts idea-accept with a ticket', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'idea-accept',
+        args: { ticket: 'COD-9' }
+      })
+    ).toEqual({ host: 'nuc', kind: 'idea-accept', args: { ticket: 'COD-9' } });
+  });
+
+  it.each([
+    undefined,
+    {},
+    { ticket: 'cod-9' },
+    { ticket: 'COD-9', word: 'later' }
+  ])('refuses idea-accept with %j', (args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'idea-accept', args })).toBe(
+      'idea-accept takes only a ticket'
+    );
+  });
+
+  it.each(['not worth it', 'wrong direction', 'later', 'already decided'])(
+    'accepts idea-decline with the word %s',
+    (word) => {
+      expect(
+        parseCommand({
+          host: 'nuc',
+          kind: 'idea-decline',
+          args: { ticket: 'COD-9', word }
+        })
+      ).toEqual({
+        host: 'nuc',
+        kind: 'idea-decline',
+        args: { ticket: 'COD-9', word }
+      });
+    }
+  );
+
+  it.each([
+    undefined,
+    { ticket: 'COD-9' },
+    { word: 'later' },
+    { ticket: 'COD-9', word: 'Later' },
+    { ticket: 'COD-9', word: 'meh' },
+    { ticket: 'ENG-9', word: 'later' },
+    { ticket: 'COD-9', word: 'later', note: 'x' }
+  ])('refuses idea-decline with %j', (args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'idea-decline', args })).toBe(
+      'idea-decline takes a ticket and a word: not worth it, wrong direction, later, already decided'
+    );
+  });
+
   it('accepts restart with a sha, a null sha or no sha key', () => {
     const base = { tenant: 'acme', app: 'cdwr-cms-acme' };
     for (const [args, sha] of [
@@ -1289,6 +1341,25 @@ describe('createHandler', () => {
       status: 'pending',
       applied_at: null,
       note: null
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('stores an idea-decline pending for a known host, with no RPC and no activity', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'idea-decline',
+        args: { ticket: 'COD-9', word: 'later' }
+      })
+    );
+    expect(res.status).toBe(202);
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
+      kind: 'idea-decline',
+      args: { ticket: 'COD-9', word: 'later' },
+      status: 'pending'
     });
     expect(callsTo(fetch, 'activity')).toHaveLength(0);
   });

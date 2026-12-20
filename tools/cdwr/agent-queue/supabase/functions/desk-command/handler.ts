@@ -25,9 +25,20 @@ export const KINDS = [
   'gap-dismiss',
   'gap-restore',
   'seen',
-  'triage'
+  'triage',
+  'idea-accept',
+  'idea-decline'
 ] as const;
 export type Kind = (typeof KINDS)[number];
+
+/** The words a No on a suggestion card carries, as the suggest-improvement skill reads them back */
+export const DISCARD_WORDS = [
+  'not worth it',
+  'wrong direction',
+  'later',
+  'already decided'
+] as const;
+export type DiscardWord = (typeof DISCARD_WORDS)[number];
 
 /** The notify dial's levels, as `cdwr agent notify` takes them */
 export const NOTIFY_LEVELS = ['urgent', 'action', 'all'] as const;
@@ -119,7 +130,8 @@ export type Command = {
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
    * `level` for guard; `id`, the suggestion's, for guard-decline; `gap` and an optional `note`
    * for gap-dismiss, `gap` alone for gap-restore; `key` and `at`, the time seen up to, for seen;
-   * `shortId`, a Sentry issue's, for triage
+   * `shortId`, a Sentry issue's, for triage; `ticket` for idea-accept, with a discard `word` for
+   * idea-decline
    */
   args: {
     key?: MarkKey;
@@ -146,6 +158,7 @@ export type Command = {
     muteUntil?: string | null;
     id?: number;
     shortId?: string;
+    word?: DiscardWord;
   };
 };
 
@@ -244,6 +257,31 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return 'abandon takes only a session id';
     return { host, kind, args: { session } };
+  }
+  if (kind === 'idea-accept') {
+    const ticket = isRecord(args) ? args['ticket'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 1 ||
+      typeof ticket !== 'string' ||
+      !TICKET.test(ticket)
+    )
+      return 'idea-accept takes only a ticket';
+    return { host, kind, args: { ticket } };
+  }
+  if (kind === 'idea-decline') {
+    const ticket = isRecord(args) ? args['ticket'] : undefined;
+    const word = isRecord(args) ? args['word'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 2 ||
+      typeof ticket !== 'string' ||
+      !TICKET.test(ticket) ||
+      typeof word !== 'string' ||
+      !(DISCARD_WORDS as readonly string[]).includes(word)
+    )
+      return `idea-decline takes a ticket and a word: ${DISCARD_WORDS.join(', ')}`;
+    return { host, kind, args: { ticket, word: word as DiscardWord } };
   }
   if (kind === 'wake') {
     const ticket = isRecord(args) ? args['ticket'] : undefined;
@@ -596,7 +634,11 @@ export const changeText = (
                                 ? `restored gap ${command.args.gap} from the desk (${device})`
                                 : command.kind === 'triage'
                                   ? `triage of ${command.args.shortId} asked on ${command.host} from the desk (${device})`
-                                  : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                  : command.kind === 'idea-accept'
+                                    ? `yes to ${ticket} asked from the desk (${device})`
+                                    : command.kind === 'idea-decline'
+                                      ? `no to ${ticket} (${command.args.word}) asked from the desk (${device})`
+                                      : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -848,7 +890,9 @@ export const createHandler = ({
         if (
           command.kind === 'copilot' ||
           command.kind === 'merge' ||
-          command.kind === 'drop'
+          command.kind === 'drop' ||
+          command.kind === 'idea-accept' ||
+          command.kind === 'idea-decline'
         )
           ticket = command.args.ticket ?? null;
         if (!known) {
