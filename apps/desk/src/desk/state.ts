@@ -62,9 +62,9 @@ export type Detail = PlanProgress & {
 /** The Notices tab's filter: every notice, or one level */
 export type NoticeFilter = 'all' | NoticeLevel;
 
-export const TREE_SHOWS = ['open', 'gaps', 'unqueued'] as const;
+export const TREE_SHOWS = ['open', 'gaps', 'unqueued', 'active'] as const;
 
-/** Which roots the Ticket tree lists: the open ones, those with a gap, or those the queue would never pick */
+/** Which roots the Ticket tree lists: the open ones, those with a gap, those the queue would never pick, or those with work under way */
 export type TreeShow = (typeof TREE_SHOWS)[number];
 
 /** The Ticket tree's filters: one set of roots to show, and whether finished roots and branches come back */

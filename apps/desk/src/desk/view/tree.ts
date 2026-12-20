@@ -1,6 +1,6 @@
 import { isClosed } from '../../linear';
 import type { TreeFilter, TreeShow } from '../state';
-import type { QueueTreeNode } from '../types';
+import type { QueueTreeNode, SessionState } from '../types';
 
 import type { StatusTone } from './queue';
 
@@ -38,35 +38,69 @@ export const hasBlocker = (root: QueueTreeNode): boolean =>
 export const closedBranch = (node: QueueTreeNode): boolean =>
   finishedInFull(node) && !hasGap(node) && !hasBlocker(node);
 
+/** What the tree needs to know beyond the nodes: the ticket a live session works on */
+export type TreeContext = { liveTicket: string | null };
+
+/** The ticket of a session that is alive or waiting; none for an ended one */
+export const liveTicketOf = (
+  session: SessionState | null | undefined
+): string | null =>
+  session && (session.state === 'alive' || session.state === 'waiting')
+    ? (session.ticket ?? null)
+    : null;
+
+/** The tree context of a queue view */
+export const treeContext = (m: {
+  session: SessionState | null;
+}): TreeContext => ({
+  liveTicket: liveTicketOf(m.session)
+});
+
+/** An open ticket in progress, with a pull request, or the live session's: on the root or a descendant */
+export const isActive = (root: QueueTreeNode, ctx: TreeContext): boolean =>
+  nodes(root).some(
+    (n) =>
+      !finished(n) &&
+      (n.state === 'started' || n.pr !== null || n.ticket === ctx.liveTicket)
+  );
+
 /** Whether a root belongs to a show */
-const SHOWS: Record<TreeShow, (root: QueueTreeNode) => boolean> = {
+const SHOWS: Record<
+  TreeShow,
+  (root: QueueTreeNode, ctx: TreeContext) => boolean
+> = {
   open: () => true,
   gaps: hasGap,
-  unqueued: (root) => !hasPosition(root)
+  unqueued: (root) => !hasPosition(root),
+  active: isActive
 };
 
 /**
  * The roots to list: those the show keeps (open: all, gaps: a gap in the root or a child, unqueued:
- * one the queue would never pick), without the closed ones unless finished ones are shown. A kept
- * root keeps all its children.
+ * one the queue would never pick, active: work under way), without the closed ones unless finished
+ * ones are shown. A kept root keeps all its children.
  */
 export const filterTree = (
   tree: readonly QueueTreeNode[],
-  filter: TreeFilter
+  filter: TreeFilter,
+  ctx: TreeContext
 ): QueueTreeNode[] =>
   tree.filter(
     (root) =>
-      (filter.finished || !closedBranch(root)) && SHOWS[filter.show](root)
+      (filter.finished || !closedBranch(root)) && SHOWS[filter.show](root, ctx)
   );
 
 /** How many roots each show lists, so a count always equals what a click lists */
 export const showCounts = (
   tree: readonly QueueTreeNode[],
-  finishedShown: boolean
+  finishedShown: boolean,
+  ctx: TreeContext
 ): Record<TreeShow, number> => ({
-  open: filterTree(tree, { show: 'open', finished: finishedShown }).length,
-  gaps: filterTree(tree, { show: 'gaps', finished: finishedShown }).length,
-  unqueued: filterTree(tree, { show: 'unqueued', finished: finishedShown })
+  open: filterTree(tree, { show: 'open', finished: finishedShown }, ctx).length,
+  gaps: filterTree(tree, { show: 'gaps', finished: finishedShown }, ctx).length,
+  unqueued: filterTree(tree, { show: 'unqueued', finished: finishedShown }, ctx)
+    .length,
+  active: filterTree(tree, { show: 'active', finished: finishedShown }, ctx)
     .length
 });
 
@@ -95,9 +129,10 @@ const foldedBranches = (node: QueueTreeNode): number =>
 /** The branches Show finished adds back for a show; per-branch overrides are ignored */
 export const hiddenBranches = (
   tree: readonly QueueTreeNode[],
-  show: TreeShow
+  show: TreeShow,
+  ctx: TreeContext
 ): number =>
-  filterTree(tree, { show, finished: true }).reduce(
+  filterTree(tree, { show, finished: true }, ctx).reduce(
     (sum, root) => sum + (closedBranch(root) ? 1 : foldedBranches(root)),
     0
   );
