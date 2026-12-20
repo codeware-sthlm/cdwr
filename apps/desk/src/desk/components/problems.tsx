@@ -351,7 +351,7 @@ const unknownCard = (
         finished_at.
       </>
     ) : (
-      "Can't tell running from crashed."
+      "Can't tell running from crashed, so it says neither."
     ),
   extra: m.controls ? undefined : (
     <span className="p-note text-xs text-muted-foreground">
