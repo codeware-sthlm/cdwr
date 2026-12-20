@@ -260,7 +260,7 @@ export function OverridePanel({
                   </code>
                   {tokenIssues.length > 0 && (
                     <span
-                      className="text-destructive-subtle flex shrink-0 items-center gap-1 rounded-sm bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium"
+                      className="flex shrink-0 items-center gap-1 rounded-sm bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive-subtle"
                       title={tokenIssues.join('\n')}
                     >
                       <TriangleAlertIcon className="size-3" />

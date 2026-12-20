@@ -133,7 +133,7 @@ export function ThemePreview({ id, dark, className }: ThemePreviewProps) {
               The pair most likely to fail contrast — muted text on a muted
               surface.
             </p>
-            <p className="text-destructive-subtle mt-2">
+            <p className="mt-2 text-destructive-subtle">
               Something went wrong.
             </p>
           </div>

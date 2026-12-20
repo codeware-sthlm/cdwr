@@ -3,3 +3,9 @@
 @import './tokens-dark.css';
 
 @import '../_core/tailwind-setup.css';
+
+/* The admin's link accent; only this theme defines --link, so it stays out of
+   the shared contract in tailwind-setup.css */
+@theme inline {
+  --color-link: var(--link);
+}

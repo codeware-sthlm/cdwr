@@ -18,6 +18,11 @@
 @import '../../../libs/shared/theme/src/lib/_core/tailwind-setup.css';
 @import './themes.css';
 
+/* The admin's link accent, as in payload-admin/tailwind-base.css */
+@theme inline {
+  --color-link: var(--link);
+}
+
 @layer utilities {
   @import 'tailwindcss/utilities.css';
 }
