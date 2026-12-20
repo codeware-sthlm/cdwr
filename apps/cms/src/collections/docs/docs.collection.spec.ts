@@ -85,8 +85,13 @@ describe('docs access', () => {
     it('gives a tenant key its own published public docs only', async () => {
       await expect(access('read')(args(moonKey))).resolves.toEqual({
         and: [
-          { tenant: { equals: 7 } },
-          publishedOrLegacy,
+          {
+            and: [
+              { tenant: { equals: 7 } },
+              publishedOrLegacy,
+              publicVisibilityWhere
+            ]
+          },
           publicVisibilityWhere
         ]
       });
@@ -97,12 +102,94 @@ describe('docs access', () => {
 
       expect(where).toEqual({
         and: [
-          { tenant: { equals: 8 } },
-          publishedOrLegacy,
+          {
+            and: [
+              { tenant: { equals: 8 } },
+              publishedOrLegacy,
+              publicVisibilityWhere
+            ]
+          },
           publicVisibilityWhere
         ]
       });
       expect(JSON.stringify(where)).not.toContain('"equals":7');
+    });
+  });
+
+  describe('second factor', () => {
+    const moonMember = (session: object) => ({
+      id: 3,
+      role: 'user',
+      tenants: [{ tenant: 7, role: 'reader' }],
+      ...session
+    });
+    const publicVersions: Where = {
+      or: [
+        { 'version.visibility': { equals: 'public' } },
+        { 'version.visibility': { exists: false } }
+      ]
+    };
+    const readVersions = () => docs.access?.readVersions as Access;
+
+    it('gives a member signed in with a password only public docs', async () => {
+      await expect(
+        access('read')(args(moonMember({ _strategy: 'local-jwt' })))
+      ).resolves.toEqual({
+        and: [
+          { and: [{ tenant: { in: [7] } }, publishedOrLegacy] },
+          publicVisibilityWhere
+        ]
+      });
+    });
+
+    it('gives a member past the code the members docs', async () => {
+      await expect(
+        access('read')(args(moonMember({ _strategy: 'totp', hasTotp: true })))
+      ).resolves.toEqual({
+        and: [{ tenant: { in: [7] } }, publishedOrLegacy]
+      });
+    });
+
+    it('gives an editor signed in with a password only public docs', async () => {
+      await expect(
+        access('read')(args({ ...moonEditor, _strategy: 'local-jwt' }))
+      ).resolves.toEqual({
+        and: [{ tenant: { in: [7] } }, publicVisibilityWhere]
+      });
+    });
+
+    it('gives a system user signed in with a password only public docs', async () => {
+      await expect(
+        access('read')(args({ ...systemUser, _strategy: 'local-jwt' }))
+      ).resolves.toEqual(publicVisibilityWhere);
+    });
+
+    it('keeps members versions from an editor without the code', async () => {
+      await expect(
+        readVersions()(args({ ...systemUser, _strategy: 'local-jwt' }))
+      ).resolves.toEqual(publicVersions);
+    });
+
+    it.each(['update', 'delete'] as const)(
+      'lets an editor without the code %s public docs only',
+      async (operation) => {
+        await expect(
+          access(operation)(args({ ...moonEditor, _strategy: 'local-jwt' }))
+        ).resolves.toEqual({
+          and: [
+            { and: [{ tenant: { in: [7] } }, notImported] },
+            publicVisibilityWhere
+          ]
+        });
+      }
+    );
+
+    it('leaves versions to an editor past the code', async () => {
+      await expect(
+        readVersions()(
+          args({ ...systemUser, _strategy: 'totp', hasTotp: true })
+        )
+      ).resolves.toBe(true);
     });
   });
 

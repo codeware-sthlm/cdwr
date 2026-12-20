@@ -54,6 +54,29 @@ export const isTotpSetupPending = (
 };
 
 /**
+ * Whether a user's session has passed the second factor: the `totp` strategy
+ * with a secret, an api key, or a seeded user the environment exempts. A user
+ * who signed in with only a password has not, enrolled or not.
+ *
+ * A user document passed to the Local API by our own code carries no
+ * `_strategy` and counts as verified, as `isSecondFactorPending` leaves it
+ * alone too. Anything that is not a user has no second factor.
+ */
+export const hasVerifiedSecondFactor = (
+  user: UserAny | null | undefined
+): boolean => {
+  if (!isUser(user ?? null)) {
+    return false;
+  }
+  const session = user as SessionUser;
+  return (
+    !session._strategy ||
+    isVerifiedStrategy(session) ||
+    isExemptSeededUser(user ?? null)
+  );
+};
+
+/**
  * Whether a signed-in user has not completed the second factor in this
  * session: enrolled but no code entered yet, or required to enrol and not
  * enrolled. Use it wherever code trusts `req.user` outside access control,
