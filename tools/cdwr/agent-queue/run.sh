@@ -168,7 +168,8 @@ implement_near() {
 # stayed so for AGENT_QUEUE_DRIFT_GRACE minutes (15). The PR number is cached from watch.json in
 # implement.lock/pr; GitHub is read only when the watch has no entry or says merged or closed, and it
 # decides. Only a PR on the ticket's own branch counts, and a closed one with an open replacement on
-# that branch prefix is left alone. A session started for an already ended PR never matches.
+# that branch prefix is left alone. A session started for an already ended PR never matches, and
+# neither does a pid that is no longer implement.sh.
 # implement.sh sees the stop file, records stopped and sends the notice. A stop that has not taken
 # gets TERM again after 5 min and one warn after 15; never KILL.
 implement_drift() {
@@ -178,6 +179,8 @@ implement_drift() {
   zmodload -F zsh/stat b:zstat 2>/dev/null || return 0
   owner="$(cat "$lock/pid" 2>/dev/null)"
   [[ "$owner" == <-> ]] || return 0
+  # A lock left by a killed run can name a pid since reused by another process
+  [[ "$(ps -o command= -p "$owner" 2>/dev/null)" == *implement.sh* ]] || return 0
   now="$(date +%s)"
   if [[ -e "$lock/stop" ]]; then
     stopat="$(zstat +mtime "$lock/stop" 2>/dev/null)"
@@ -219,8 +222,9 @@ implement_drift() {
   (( end > since )) || return 0
   (( now - end >= grace * 60 )) || return 0
   if [[ "$state" == CLOSED ]]; then
-    open="$(gh_read gh pr list --repo codeware-sthlm/cdwr --state open --json number,headRefName --limit 100 2>/dev/null)" || return 0
-    jq -e --arg p "$prefix" 'type == "array" and all(.[]; .headRefName | startswith($p) | not)' <<<"$open" >/dev/null 2>&1 || return 0
+    open="$(gh_read gh pr list --repo codeware-sthlm/cdwr --state open --json number,headRefName --limit 1000 2>/dev/null)" || return 0
+    # A full page may hide the replacement: leave the session alone
+    jq -e --arg p "$prefix" 'type == "array" and length < 1000 and all(.[]; .headRefName | startswith($p) | not)' <<<"$open" >/dev/null 2>&1 || return 0
   fi
   reason="PR $pr $kind $(( (now - end) / 60 )) min ago"
   print -r -- "$reason" > "$lock/stop" 2>/dev/null || return 0
