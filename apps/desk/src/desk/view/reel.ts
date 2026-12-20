@@ -1,6 +1,6 @@
 import type { Issue } from '../../linear';
 import { type SuggestionCardRow, localDay } from '../../supabase';
-import { type Model, agentState } from '../model';
+import { type Model, agentState, ideaVerdict } from '../model';
 import type { DeskState } from '../state';
 
 import type { Press } from './needs-buttons';
@@ -58,12 +58,22 @@ export const shotUrl = (bucket: string, path: string | null): string | null =>
     ? `${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`
     : null;
 
-const stateOf = (m: Model, state: DeskState, i: Issue): ReelState =>
-  m.ideasDiscarded.some((x) => x.id === i.id)
-    ? { kind: 'no', word: state.ideaReasons.get(i.id) ?? null }
-    : m.ideasAccepted.some((x) => x.id === i.id)
-      ? { kind: 'yes', label: agentState(i) ?? i.status.toLowerCase() }
-      : { kind: 'deciding' };
+/** The discard word in a cancelled idea's last comment; null when the comment holds none of them */
+const discardWord = (reason: string | undefined): DiscardWord | null => {
+  const text = reason?.toLowerCase() ?? '';
+  return DISCARD_WORDS.find((w) => text.includes(w)) ?? null;
+};
+
+const stateOf = (state: DeskState, i: Issue): ReelState => {
+  switch (ideaVerdict(i)) {
+    case 'discarded':
+      return { kind: 'no', word: discardWord(state.ideaReasons.get(i.id)) };
+    case 'accepted':
+      return { kind: 'yes', label: agentState(i) ?? i.status.toLowerCase() };
+    case 'to decide':
+      return { kind: 'deciding' };
+  }
+};
 
 const cardOf = (
   i: Issue,
@@ -114,8 +124,11 @@ export const reelOf = (m: Model, state: DeskState, now: Date): Reel => {
   const bucket = payload?.bucket ?? '';
   const ideas = [...m.ideasPending, ...m.ideasAccepted, ...m.ideasDiscarded];
   const cards = ideas
-    .filter((i) => rows.has(i.id) || m.ideasPending.includes(i))
-    .map((i) => cardOf(i, rows.get(i.id), bucket, stateOf(m, state, i)));
+    .map((i) => ({ i, reelState: stateOf(state, i) }))
+    .filter(
+      ({ i, reelState }) => rows.has(i.id) || reelState.kind === 'deciding'
+    )
+    .map(({ i, reelState }) => cardOf(i, rows.get(i.id), bucket, reelState));
   const deciding = (c: ReelCard): number =>
     c.state.kind === 'deciding' ? 0 : 1;
   const today = localDay(now);

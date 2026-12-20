@@ -510,7 +510,14 @@ export const QueuePage = ({
               tree
             ) : tab === 'ideas' ? (
               <SuggestionReel
-                reel={state.data.ideas === null ? null : reelOf(m, state, now)}
+                reel={
+                  // The cards are waited for, so the stage does not jump when they land; a failed read shows text cards
+                  state.data.ideas === null ||
+                  (state.data.suggestionCards === null &&
+                    !state.errors.has('suggestionCards'))
+                    ? null
+                    : reelOf(m, state, now)
+                }
                 ticket={state.ui.queueTicket}
                 onSelect={onSelect}
                 onPress={onPress}

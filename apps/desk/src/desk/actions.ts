@@ -197,8 +197,8 @@ export function showPage(
     state.ui.queueTab = target.tab;
     state.ui.queueTicket = target.ticket;
     view = viewOfQueue(target.tab);
-    // The pane quotes the agent's latest comment, which no list carries
-    if (target.ticket) loadNote(target.ticket);
+    // The pane quotes the agent's latest comment, which no list carries; the Suggestions tab draws no pane
+    if (target.ticket && target.tab !== 'ideas') loadNote(target.ticket);
   }
   if (PAGE_TARGET[view].surface === 'sites') {
     const target = sites ?? { tab: state.ui.sitesTab, key: null };
