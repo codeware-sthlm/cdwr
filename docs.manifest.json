@@ -44,6 +44,11 @@
       "path": "agent-queue",
       "intro": "tools/cdwr/agent-queue/README.md",
       "docs": [
+        {
+          "file": "tools/cdwr/agent-queue/MAP.md",
+          "path": "agent-queue-map",
+          "title": "Technical map"
+        },
         { "file": "apps/agent-host/README.md", "path": "agent-host" },
         { "file": "apps/agent-host/NUC.md", "path": "nuc" },
         {
@@ -71,11 +76,6 @@
         {
           "file": "tools/cdwr/agent-queue/SELF-DEPLOY.md",
           "path": "self-deploy"
-        },
-        {
-          "file": "tools/cdwr/agent-queue/MAP.md",
-          "path": "agent-queue-map",
-          "title": "Technical map"
         }
       ]
     },
