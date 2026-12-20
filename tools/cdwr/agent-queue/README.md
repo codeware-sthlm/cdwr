@@ -40,7 +40,7 @@ stateDiagram-v2
 
 Tickets carrying a Linear `agent:*` label (Agent group, Codeware team) are worked by the `/work-queue` skill (`.claude/skills/work-queue`). It plans into the ticket, hands planned steps to the `implementer` subagent (`.claude/agents/implementer.md`, Sonnet) in a worktree per ticket, asks in Linear instead of waiting in the terminal, and keeps going until a limit of what waits on Håkan. The skill holds the queue order, the labels and how a gate asks.
 
-When a split's sub-issue has all its blockers Done, Canceled or Duplicate and its report asks nothing first, the scheduler labels it `agent:ready` itself (see [Labelling a split's next part](TICK.md#labelling-a-splits-next-part)). One that asks first is listed as ready to label (`COD-n label`) among what waits on Håkan. Otherwise only he sets `agent:ready`.
+When a split's sub-issue has all its blockers Done, Canceled or Duplicate and its report asks nothing first, the scheduler labels it `agent:ready` itself (see [Labelling a split's next part](TICK.md#labelling-a-splits-next-part)). One that asks first is listed as ready to label (`COD-n label`) among what waits on Håkan. Otherwise only he sets `agent:ready`, or he says Yes to a suggestion card on the desk: the scheduler then posts `**Agent: accepted on the desk**` and adds the label right after it, and `watch.jq` (`accepted_on_desk`) counts that label as his ([Desk commands](DESK.md)).
 
 The label carries the plan state: `agent:ready` means plan it, `agent:planned` means implement it, whoever wrote the plan.
 
