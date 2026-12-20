@@ -11,8 +11,8 @@ const notDocImage: Where = { filename: { not_like: DOC_MEDIA_PREFIX } };
  *
  * Doc images belong to members docs, which a password alone never opens, so a
  * diagram must not reach that session through the media api or its file url.
- * A request without a user is left alone: doc images are never `external`, so
- * it reads none of them anyway.
+ * A request without a user never gets a doc image's file either, even one an
+ * earlier import left `external`; any other file is left to `external`.
  *
  * @param access - The access control to narrow
  */
@@ -22,7 +22,16 @@ export const docImagesNeedSecondFactor =
     const result = await access(args);
     const { user } = args.req;
 
-    if (!result || !user || hasVerifiedSecondFactor(user)) {
+    if (!user) {
+      const filename = (args.data as { filename?: unknown } | undefined)
+        ?.filename;
+      return typeof filename === 'string' &&
+        filename.startsWith(DOC_MEDIA_PREFIX)
+        ? false
+        : result;
+    }
+
+    if (!result || hasVerifiedSecondFactor(user)) {
       return result;
     }
 

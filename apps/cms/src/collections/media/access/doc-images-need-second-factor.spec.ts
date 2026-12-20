@@ -19,9 +19,14 @@ const moonMember = (session: object) => ({
   ...session
 });
 
-const read = (inner: Awaited<ReturnType<Access>>, user: unknown) =>
+const read = (
+  inner: Awaited<ReturnType<Access>>,
+  user: unknown,
+  filename?: string
+) =>
   docImagesNeedSecondFactor(() => inner)({
-    req: { user }
+    req: { user },
+    ...(filename ? { isReadingStaticFile: true, data: { filename } } : {})
   } as unknown as AccessArgs);
 
 describe('docImagesNeedSecondFactor', () => {
@@ -43,9 +48,15 @@ describe('docImagesNeedSecondFactor', () => {
     ).resolves.toEqual(scoped);
   });
 
-  it('leaves a visitor to the external check', async () => {
-    await expect(read(true, null)).resolves.toBe(true);
-    await expect(read(false, null)).resolves.toBe(false);
+  it('leaves a visitor to the external check for other files', async () => {
+    await expect(read(true, null, 'hero.png')).resolves.toBe(true);
+    await expect(read(false, null, 'hero.png')).resolves.toBe(false);
+  });
+
+  it('never serves a visitor a doc image, even one left external', async () => {
+    await expect(read(true, null, 'docs-1a2b3c4d-map.svg')).resolves.toBe(
+      false
+    );
   });
 
   it('never widens a refusal', async () => {
