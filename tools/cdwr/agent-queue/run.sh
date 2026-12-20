@@ -164,6 +164,70 @@ drop_run_lock() {
 implement_near() {
   implement_live || [[ -n "$(find "$HOME_DIR/launch.json" -mmin -1 2>/dev/null)" ]]
 }
+# Stops a live implement session whose ticket's PR merged or closed after the session started and has
+# stayed so for AGENT_QUEUE_DRIFT_GRACE minutes (15). The PR number is cached from watch.json in
+# implement.lock/pr; GitHub is read only when the watch has no entry or says merged or closed, and it
+# decides. Only a PR on the ticket's own branch counts, and a closed one with an open replacement on
+# that branch prefix is left alone. A session started for an already ended PR never matches.
+# implement.sh sees the stop file, records stopped and sends the notice. A stop that has not taken
+# gets TERM again after 5 min and one warn after 15; never KILL.
+implement_drift() {
+  setopt local_options no_err_exit
+  local lock="$HOME_DIR/implement.lock" key ticket pr cached out row state end head prefix open wstate now since stopat age grace kind=merged owner reason
+  implement_live || return 0
+  zmodload -F zsh/stat b:zstat 2>/dev/null || return 0
+  owner="$(cat "$lock/pid" 2>/dev/null)"
+  [[ "$owner" == <-> ]] || return 0
+  now="$(date +%s)"
+  if [[ -e "$lock/stop" ]]; then
+    stopat="$(zstat +mtime "$lock/stop" 2>/dev/null)"
+    [[ "$stopat" == <-> ]] || return 0
+    age=$(( now - stopat ))
+    (( age >= 300 )) && kill -TERM "$owner" 2>/dev/null
+    if (( age >= 900 )) && [[ ! -e "$lock/stop-warned" ]]; then
+      : > "$lock/stop-warned" 2>/dev/null || return 0
+      ticket="$(cat "$lock/key" 2>/dev/null)"
+      ticket="${ticket%% *}"
+      note "warn: drift: the stop on $ticket has not taken after 15 min"
+      record warn "$ticket" "drift: the stop on $ticket has not taken after 15 min"
+    fi
+    return 0
+  fi
+  key="$(cat "$lock/key" 2>/dev/null)"
+  ticket="${key%% *}"
+  [[ "$ticket" == COD-<-> ]] || return 0
+  pr="$(jq -r --arg t "$ticket" '.[$t] | objects | .pr | numbers | tostring' "$HOME_DIR/watch.json" 2>/dev/null)"
+  if [[ "$pr" == <-> ]]; then
+    cached="$(cat "$lock/pr" 2>/dev/null)"
+    [[ "$cached" == "$pr" ]] || print -r -- "$pr" > "$lock/pr" 2>/dev/null
+  fi
+  pr="$(cat "$lock/pr" 2>/dev/null)"
+  [[ "$pr" == <-> ]] || return 0
+  wstate="$(jq -r --arg t "$ticket" '.[$t] | objects | .state // "open"' "$HOME_DIR/watch.json" 2>/dev/null)"
+  [[ -z "$wstate" || "$wstate" == (merged|closed) ]] || return 0
+  prefix="${(L)ticket}-"
+  out="$(gh_read gh pr view "$pr" --repo codeware-sthlm/cdwr --json state,mergedAt,closedAt,headRefName 2>/dev/null)" || return 0
+  row="$(jq -r '[.state // "-", ((if .state == "MERGED" then .mergedAt elif .state == "CLOSED" then .closedAt else null end)
+    // "" | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // 0), .headRefName // "-"] | join(" ")' <<<"$out" 2>/dev/null)"
+  read -r state end head <<<"$row"
+  [[ "$state" == (MERGED|CLOSED) && "$end" == <-> && "$head" == "$prefix"* ]] || return 0
+  [[ "$state" == CLOSED ]] && kind=closed
+  grace="${AGENT_QUEUE_DRIFT_GRACE:-15}"
+  [[ "$grace" == <-> ]] || grace=15
+  since="$(zstat +mtime "$lock/pid" 2>/dev/null)"
+  [[ "$since" == <-> ]] || return 0
+  (( end > since )) || return 0
+  (( now - end >= grace * 60 )) || return 0
+  if [[ "$state" == CLOSED ]]; then
+    open="$(gh_read gh pr list --repo codeware-sthlm/cdwr --state open --json number,headRefName --limit 100 2>/dev/null)" || return 0
+    jq -e --arg p "$prefix" 'type == "array" and all(.[]; .headRefName | startswith($p) | not)' <<<"$open" >/dev/null 2>&1 || return 0
+  fi
+  reason="PR $pr $kind $(( (now - end) / 60 )) min ago"
+  print -r -- "$reason" > "$lock/stop" 2>/dev/null || return 0
+  kill -TERM "$owner" 2>/dev/null
+  note "drift: stopped the implement session on $ticket: $reason"
+  return 0
+}
 
 source "${0:A:h}/checkin.sh"
 source "${0:A:h}/telemetry.sh"
@@ -2669,6 +2733,8 @@ fi
 if ! $check; then
   watched=true
   err="$(watch_prs)" || { watched=false; note "warn: watch failed (${err:-unknown})"; record warn "" "watch failed: ${err:-unknown}"; }
+  # After the watch, which refreshes the cached PR number; reads the PR itself, so a failed watch is fine
+  implement_drift
   # After the watch, which stores each list at its merge
   apply_lists
   err="$(watch_renovate)" || { note "warn: renovate watch failed (${err:-unknown})"; record warn "" "renovate watch failed: ${err:-unknown}"; }
