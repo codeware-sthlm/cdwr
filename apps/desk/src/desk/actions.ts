@@ -960,11 +960,13 @@ export function start(next: Adapter | null): void {
   loader?.stop();
   loader = next ? createLoader({ adapter: next, state, render }) : null;
   loader?.watchAll();
-  // A deep link opened its pane before there was a loader to read the note
+  // A deep link opened its pane before there was a loader to read the note; the Suggestions tab draws no pane
   const surface = PAGE_TARGET[state.ui.view].surface;
   const open =
     surface === 'queue'
-      ? state.ui.queueTicket
+      ? state.ui.queueTab === 'ideas'
+        ? null
+        : state.ui.queueTicket
       : surface === 'sentry'
         ? state.ui.sentryTicket
         : surface === 'activity'

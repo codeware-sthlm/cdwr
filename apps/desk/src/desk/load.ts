@@ -504,11 +504,11 @@ export const createLoader = ({
     dropErrors('detail:');
     dropErrors('handoffs:');
     dropErrors('reason:');
-    // The pane of the open ticket reads its note again
+    // The pane of the open ticket reads its note again; the Suggestions tab draws no pane
     dropErrors('note:');
     state.agentNotes.clear();
     const open = state.ui.queueTicket;
-    if (open !== null) void loadNote(open);
+    if (open !== null && state.ui.queueTab !== 'ideas') void loadNote(open);
     await loadDetails();
   };
 
