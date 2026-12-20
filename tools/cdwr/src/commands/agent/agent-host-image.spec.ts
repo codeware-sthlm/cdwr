@@ -253,6 +253,13 @@ describe('agent-host entrypoint', () => {
     expect(entrypoint).toContain(
       'install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \\\n  "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out"'
     );
+    // Sticky: the queue's user makes each reel there, and no session may swap one
+    expect(entrypoint).toContain(
+      'install -d -m 3770 -g queue "$AGENT_QUEUE_HOME/reels"'
+    );
+    expect(entrypoint).toContain(
+      'install -d -m 2770 -g queue "$AGENT_QUEUE_REPO/tools/cdwr/agent-queue/shots/.reel"'
+    );
     expect(entrypoint).toContain(
       'own=("$AGENT_QUEUE_HOME"/{sessions,notify-spool}/**/*(DNU))'
     );

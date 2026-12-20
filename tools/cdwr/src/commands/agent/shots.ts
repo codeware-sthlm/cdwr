@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import {
-  cp,
   lstat,
   mkdir,
   open,
@@ -13,7 +12,7 @@ import {
 } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 
 import { defineCommand } from '../../cli/command';
 import type { Context } from '../../cli/context';
@@ -43,12 +42,15 @@ import {
   cardRow,
   cardTableRow,
   imageCount,
+  isMockupName,
   isPng,
   isUi,
+  parseTickets,
   serversNeeded,
   sessionFileProblem,
   shotFile,
   shotsModeOf,
+  splitByTickets,
   viewportOf
 } from './shots.logic';
 
@@ -59,11 +61,14 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const SHOTS_DIR = 'tools/cdwr/agent-queue/shots';
 const STORYBOOK_DIST = 'dist/storybook';
 const OUT_DIR = 'shots';
+const REEL_DIR = '.reel';
 const MAX_REEL_BYTES = 1024 * 1024;
 
 interface Data {
   dir: string;
   reel: Reel;
+  /** Cards the store leaves alone, as their ticket is not in --tickets */
+  skipped: readonly Card[];
   url: string;
   key: string;
   mode: ShotsMode;
@@ -166,14 +171,32 @@ const buildStorybook = (root: string): Promise<string | null> =>
     );
   });
 
-/** The reel's files except the spec and the output folder, the harness's `.reel` */
-const copyMockups = async (dir: string, target: string): Promise<void> => {
-  await rm(target, { recursive: true, force: true });
+/** The ui cards' mockup files, and nothing else of the reel, into the harness's `.reel` */
+const copyMockups = async (
+  dir: string,
+  cards: readonly Card[],
+  target: string
+): Promise<void> => {
+  // The folder itself stays: an unprivileged render may write only inside it
   await mkdir(target, { recursive: true });
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (!entry.isFile() || entry.name === REEL_FILE) continue;
-    await cp(join(dir, entry.name), join(target, entry.name));
+  for (const entry of await readdir(target)) {
+    await rm(join(target, entry), { recursive: true, force: true });
   }
+  const names = new Set(cards.filter(isUi).map((card) => card.after));
+  for (const name of names) {
+    if (!isMockupName(name)) {
+      throw new Error(`${name} is not a plain .tsx file name`);
+    }
+    await writeFile(
+      join(target, name),
+      await readSessionFile(join(dir, name), MAX_REEL_BYTES)
+    );
+  }
+  // Lets Vite's tsconfig paths resolve @codeware/* for the mockups
+  await writeFile(
+    join(target, 'tsconfig.json'),
+    JSON.stringify({ extends: '../tsconfig.json', include: ['*.tsx'] })
+  );
 };
 
 /**
@@ -198,7 +221,26 @@ const readSessionFile = async (path: string, cap: number): Promise<Buffer> => {
       cap
     );
     if (problem) throw new Error(problem);
-    return await handle.readFile();
+    // Never past the cap, whatever the file grows to after the stat
+    const buffer = Buffer.alloc(cap + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        length,
+        buffer.length - length,
+        length
+      );
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+    if (length > cap) {
+      throw new Error(
+        sessionFileProblem({ isFile: true, size: length }, cap) ??
+          'over the cap'
+      );
+    }
+    return buffer.subarray(0, length);
   } finally {
     await handle.close();
   }
@@ -277,9 +319,18 @@ const renderShots = async (
   ctx: Context,
   dir: string,
   cards: readonly Card[],
-  failures: ShotFailure[]
+  failures: ShotFailure[],
+  mode: ShotsMode
 ): Promise<Images> => {
   const need = serversNeeded(cards);
+  const renderOnly = mode === 'render';
+  const reelDir = join(ctx.root, SHOTS_DIR, REEL_DIR);
+  // The render user can't write the checkout, so Vite caches beside the reel folder, which
+  // keeps the deps cache from one daily reel to the next
+  const viteOptions = (name: 'desk' | 'shots') => ({
+    configLoader: 'runner' as const,
+    ...(renderOnly ? { cacheDir: join(dirname(dir), '.shots-vite', name) } : {})
+  });
   const outDir = join(dir, OUT_DIR);
   const shotsDir = join(ctx.root, SHOTS_DIR);
   const closers: Array<() => Promise<void>> = [];
@@ -308,6 +359,7 @@ const renderShots = async (
           const port = await freePort();
           const server = await createServer({
             configFile: join(ctx.root, 'apps/desk-e2e/vite.config.mts'),
+            ...viteOptions('desk'),
             server: { port, strictPort: true, host: 'localhost' }
           });
           closers.push(() => server.close());
@@ -316,11 +368,23 @@ const renderShots = async (
         });
       }
       if (need.story) {
-        storyError = await ctx.ui.task(
-          'Building Storybook',
-          () => buildStorybook(ctx.root),
-          (error) => (error ? 'Storybook did not build' : 'Storybook built')
-        );
+        if (renderOnly) {
+          const built = await stat(
+            join(ctx.root, STORYBOOK_DIST, 'index.html')
+          ).then(
+            (s) => s.isFile(),
+            () => false
+          );
+          storyError = built
+            ? null
+            : 'Storybook not built (run.sh builds it before the session)';
+        } else {
+          storyError = await ctx.ui.task(
+            'Building Storybook',
+            () => buildStorybook(ctx.root),
+            (error) => (error ? 'Storybook did not build' : 'Storybook built')
+          );
+        }
         if (!storyError) {
           storyError = await attempt(async () => {
             const port = await freePort();
@@ -333,10 +397,11 @@ const renderShots = async (
       }
       if (need.shots) {
         shotsError = await attempt(async () => {
-          await copyMockups(dir, join(shotsDir, '.reel'));
+          await copyMockups(dir, cards, reelDir);
           const port = await freePort();
           const server = await createServer({
             configFile: join(shotsDir, 'shots.vite.mts'),
+            ...viteOptions('shots'),
             server: { port, strictPort: true, host: 'localhost' }
           });
           closers.push(() => server.close());
@@ -559,7 +624,7 @@ const storeCards = async (
 export default defineCommand({
   summary:
     "Render the suggestion reel's before and after images and store the cards",
-  description: `Reads reel.json in the reel folder (the shape is reel.schema.ts), renders the before and after image of every ui card in a headless Chromium, and writes them to <reel>/${OUT_DIR}. The before is the desk harness at a route or a Storybook story (the cached storybook:build-storybook build); the after is the card's TSX mockup, mounted by the shots harness (${SHOTS_DIR}) inside the desk's or the cms admin's stylesheet. With ${URL_ENV} and ${KEY_ENV} set, it then uploads the images to the ${SHOTS_BUCKET} bucket and upserts the cards into suggestion_cards; without them it only renders. A side that does not render or upload is reported and stored without its image; it never fails the reel. Code cards render nothing and store their diff. The suggest run splits the two halves, so a mockup never runs beside the service key: --render only renders and never reads the key, even when it is set; --store never runs a mockup, and uploads only the regular, size-capped PNG files it finds in <reel>/${OUT_DIR}.`,
+  description: `Reads reel.json in the reel folder (the shape is reel.schema.ts), renders the before and after image of every ui card in a headless Chromium, and writes them to <reel>/${OUT_DIR}. The before is the desk harness at a route or a Storybook story (the cached storybook:build-storybook build); the after is the card's TSX mockup, mounted by the shots harness (${SHOTS_DIR}) inside the desk's or the cms admin's stylesheet. With ${URL_ENV} and ${KEY_ENV} set, it then uploads the images to the ${SHOTS_BUCKET} bucket and upserts the cards into suggestion_cards; without them it only renders. A side that does not render or upload is reported and stored without its image; it never fails the reel. Code cards render nothing and store their diff. The suggest run splits the two halves, so a mockup never runs beside the service key: --render only renders and never reads the key, even when it is set, and never builds Storybook: it serves an existing ${STORYBOOK_DIST} build and fails the story-based before images when there is none; --store never runs a mockup, needs --tickets <COD-1,COD-2>, stores only the cards of the listed tickets (any other card is skipped, its images never read), and uploads only the regular, size-capped PNG files it finds in <reel>/${OUT_DIR}.`,
   danger: 'mutate',
   // The suggest skill runs it unattended
   history: false,
@@ -583,27 +648,73 @@ export default defineCommand({
       description: `Only upload the images already in <reel>/${OUT_DIR} and upsert the cards; no mockup runs`,
       default: false,
       flagOnly: true
-    })
+    }),
+    tickets: input.optional(
+      input.string({
+        prompt: 'Which tickets may be stored?',
+        short: 'T',
+        description:
+          'Only with --store: the tickets this run made, comma separated; any other card in the reel is skipped',
+        placeholder: 'COD-1,COD-2',
+        flagOnly: true
+      }),
+      (resolved) => resolved['store'] === true,
+      'goes only with --store'
+    )
   },
 
-  async plan(ctx, { reel: folder, render, store }) {
+  async plan(ctx, { reel: folder, render, store, tickets }) {
     const mode = shotsModeOf({ render, store });
     if (!mode) {
       throw new CliError(
         '--render and --store are the two halves of a run; give one or neither'
       );
     }
+    // Code a render runs must never see the store's credentials, even if dotenv loaded them
+    if (mode === 'render') {
+      for (const name of Object.keys(process.env)) {
+        if (name.startsWith('AGENT_SUPABASE_')) delete process.env[name];
+      }
+    }
     const dir = resolve(ctx.root, folder);
+    if (mode === 'store') {
+      const link = await lstat(dir).then(
+        (s) => s.isSymbolicLink(),
+        () => false
+      );
+      if (link) throw new CliError(`${dir} is a symlink, not a reel folder`);
+    }
     const isDir = await stat(dir).then(
       (s) => s.isDirectory(),
       () => false
     );
     if (!isDir) throw new CliError(`${dir} is not a folder`);
-    const reel = await readReel(dir, mode === 'store');
+    if (tickets !== undefined && mode !== 'store') {
+      throw new CliError('--tickets only goes with --store');
+    }
+    if (mode === 'store' && tickets === undefined) {
+      throw new CliError(
+        '--store needs --tickets <COD-1,COD-2>, the tickets this run made'
+      );
+    }
+    const whole = await readReel(dir, mode === 'store');
+    // The store takes only the listed tickets' cards; the rest are named and left alone
+    const split = splitByTickets(
+      whole.cards,
+      mode === 'store' ? parseTickets(tickets ?? '') : []
+    );
+    const reel: Reel =
+      mode === 'store' ? { ...whole, cards: split.allowed } : whole;
+    const skipped = mode === 'store' ? split.skipped : [];
     if (mode !== 'store') {
       const missing: string[] = [];
       for (const card of reel.cards) {
         if (!isUi(card)) continue;
+        if (!isMockupName(card.after)) {
+          throw new CliError(
+            `${card.ticket}: ${card.after} is not a plain .tsx file name`
+          );
+        }
         const found = await stat(join(dir, card.after)).then(
           (s) => s.isFile(),
           () => false
@@ -624,7 +735,7 @@ export default defineCommand({
     if (mode === 'store' && !send) {
       throw new CliError(`--store needs ${URL_ENV} and ${KEY_ENV}`);
     }
-    const data: Data = { dir, reel, url, key, mode };
+    const data: Data = { dir, reel, url, key, mode, skipped };
     if (reel.cards.length === 0) {
       return { steps: [], nothing: 'The reel has no cards', data };
     }
@@ -671,13 +782,16 @@ export default defineCommand({
     };
   },
 
-  async apply(ctx, { dir, reel, url, key, mode }) {
+  async apply(ctx, { dir, reel, url, key, mode, skipped }) {
     const outDir = join(dir, OUT_DIR);
     const failures: ShotFailure[] = [];
+    for (const card of skipped) {
+      ctx.ui.warn(`${card.ticket}: not a ticket this run made, skipped`);
+    }
     const images =
       mode === 'store'
         ? await loadShots(outDir, reel.cards, failures)
-        : await renderShots(ctx, dir, reel.cards, failures);
+        : await renderShots(ctx, dir, reel.cards, failures, mode);
     const send = Boolean(url && key);
     const stored = send
       ? await storeCards(reel, images, url, key, failures)

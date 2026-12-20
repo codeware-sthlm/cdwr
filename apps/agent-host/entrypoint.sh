@@ -31,7 +31,7 @@ cp /opt/agent-queue/* "$AGENT_QUEUE_HOME/"
 
 # Every claude run is another user's, and the queue group is what the two share: /work takes the
 # session's clone and ticket worktrees beside this checkout, the queue home is theirs to read, the
-# sessions dir, the notice spool and the devlog and review runs' output dirs theirs to write.
+# sessions dir, the notice spool and the devlog, review and suggest runs' output dirs theirs to write.
 # Docker applies the image's modes to a new, empty volume only, so this runs at every start.
 chgrp queue /work && chmod 1775 /work
 # Node looks for a module in /work/node_modules when a checkout lacks it: this user's, empty and
@@ -43,6 +43,8 @@ own=("$AGENT_QUEUE_HOME" "$AGENT_QUEUE_HOME"/**/*(DNU))
 chgrp queue "${own[@]}" && chmod g+rX "${own[@]}" && chmod 750 "$AGENT_QUEUE_HOME"
 install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \
   "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out"
+# Sticky too: the queue's user makes each reel in it, and no session may rename or replace one
+install -d -m 3770 -g queue "$AGENT_QUEUE_HOME/reels"
 own=("$AGENT_QUEUE_HOME"/{sessions,notify-spool}/**/*(DNU))
 (( ! ${#own} )) || chmod g+rwX "${own[@]}"
 # Ticket worktrees from before the session user are linked to this checkout and are this user's:
@@ -92,6 +94,9 @@ if [[ ! -d "$AGENT_QUEUE_REPO/.git" ]]; then
   git clone https://github.com/codeware-sthlm/cdwr.git "$AGENT_QUEUE_REPO"
   git -C "$AGENT_QUEUE_REPO" checkout --detach origin/main
 fi
+# The suggest session renders its reel's mockups from here, so they resolve `@codeware/*`: the
+# one folder of this checkout it may write
+install -d -m 2770 -g queue "$AGENT_QUEUE_REPO/tools/cdwr/agent-queue/shots/.reel"
 # Apart from the clone. The marker comes only after a finished install, so a failed or
 # interrupted one is tried again on the next start
 INSTALLED="$AGENT_QUEUE_REPO/node_modules/.agent-host-installed"

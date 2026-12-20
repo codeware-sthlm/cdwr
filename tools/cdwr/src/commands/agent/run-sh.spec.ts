@@ -3,12 +3,15 @@ import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs';
@@ -8479,24 +8482,111 @@ describe('run.sh suggest session', () => {
         '"Edit(/$reel/**)"'
       ]);
     });
+
+    it('may run shots only as the render of its own reel', () => {
+      const shots = allowed.match(/"Bash\([^"]*agent shots[^"]*\)"/g) ?? [];
+      expect(shots).toEqual([
+        '"Bash(node tools/cdwr/bin/cdwr.mjs agent shots --reel $reel --render --yes --json)"'
+      ]);
+    });
+
+    it('puts the reel in the queue group in the container', () => {
+      expect(run).toContain(
+        '[[ "${AGENT_QUEUE_HOST:-}" == container ]] && reel="$HOME_DIR/reels/${${log:t}%-suggest.log}"'
+      );
+      expect(run).toContain('reel="$(mktemp -d "$reel.XXXXXX")"');
+      expect(run).toContain('chmod 2770 "$reel"');
+    });
+  });
+
+  describe('with_deadline', () => {
+    const deadline = (secs: number, cmd: string) =>
+      spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${root}"`,
+            fn('with_deadline'),
+            `with_deadline ${secs} t ${cmd} </dev/null; print -r -- "rc=$?"`
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      );
+
+    it('passes the exit status of a command that finishes in time', () => {
+      expect(deadline(30, 'true').stdout.trim()).toBe('rc=0');
+      expect(deadline(30, 'false').stdout.trim()).toBe('rc=1');
+    });
+
+    it('fails a command that outlasts the deadline, and leaves no flag', () => {
+      const started = Date.now();
+      expect(deadline(1, 'sleep 20').stdout.trim()).toBe('rc=1');
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(existsSync(join(root, 't-timeout'))).toBe(false);
+    });
+
+    const alive = (file: string) => {
+      const pid = Number(readFileSync(join(root, file), 'utf8').trim());
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    it('kills a grandchild with the rest of the process group at the deadline', () => {
+      const r = deadline(
+        1,
+        `zsh -c 'sleep 33 & print $! > ${root}/gc; sleep 33; wait'`
+      );
+      expect(r.stdout.trim()).toBe('rc=1');
+      expect(alive('gc')).toBe(false);
+    });
+
+    it('kills a command that ignores TERM, ten seconds later', () => {
+      const started = Date.now();
+      const r = deadline(
+        1,
+        `perl -e '$SIG{TERM}="IGNORE"; open F, ">${root}/stubborn"; print F $$; close F; sleep 34'`
+      );
+      expect(r.stdout.trim()).toBe('rc=1');
+      expect(Date.now() - started).toBeGreaterThanOrEqual(9_000);
+      expect(alive('stubborn')).toBe(false);
+    }, 30_000);
   });
 
   describe('the verdicts', () => {
-    // Runs suggest_run with a claude that prints `result`, and a cdwr.mjs that exits `shotsRc`
+    type Made = [id: string, title: string];
+
+    // Runs suggest_run with a claude that prints `result`, a Linear that lists `made` (or fails),
+    // a pnpm that exits `pnpmRc` and a cdwr.mjs that prints `storeOut` and exits `shotsRc`
     const suggest = (
-      result: string,
+      result: string | undefined,
       opts: {
+        made?: Made[] | 'fail';
+        tele?: boolean;
         reel?: boolean;
         shotsRc?: number;
+        storeOut?: string;
+        pnpmRc?: number;
         rc?: number;
         subtype?: string;
+        host?: string;
+        open?: number;
+        plant?: string;
       } = {}
     ) => {
       const repo = join(root, 'repo');
       mkdirSync(join(repo, 'tools/cdwr/bin'), { recursive: true });
       writeFileSync(
         join(repo, 'tools/cdwr/bin/cdwr.mjs'),
-        `import { appendFileSync } from 'node:fs';\nappendFileSync('${root}/shots', process.argv.slice(2).join(' ') + '\\n');\nprocess.exit(${opts.shotsRc ?? 0});\n`
+        `import { appendFileSync } from 'node:fs';\nappendFileSync('${root}/shots', process.argv.slice(2).join(' ') + '\\n');\nappendFileSync('${root}/store-env', (process.env.AGENT_SUPABASE_URL ?? '') + ' ' + (process.env.AGENT_SUPABASE_SERVICE_KEY ?? '') + '\\n');\n${
+          opts.storeOut === undefined
+            ? ''
+            : `console.log(${JSON.stringify(opts.storeOut)});\n`
+        }process.exit(${opts.shotsRc ?? 0});\n`
       );
       writeFileSync(
         join(root, 'claude'),
@@ -8512,28 +8602,81 @@ describe('run.sh suggest session', () => {
           num_turns: 7
         })
       );
+      const made = opts.made ?? 'fail';
+      if (made !== 'fail') {
+        // Listed newest first, so the sort by creation time is what puts them in order
+        writeFileSync(
+          join(root, 'made.json'),
+          JSON.stringify({
+            data: {
+              issues: {
+                nodes: made
+                  .map(([identifier, title], i) => ({
+                    identifier,
+                    title,
+                    createdAt: `2026-12-20T08:0${i + 1}:00.000Z`
+                  }))
+                  .reverse()
+              }
+            }
+          })
+        );
+      }
       const logs = join(root, 'logs');
       mkdirSync(logs);
+      // A link at the old predictable name, for this minute and the next
+      for (const plus of opts.plant ? [0, 1] : []) {
+        const t = new Date(Date.now() + plus * 60_000);
+        const p = (n: number) => String(n).padStart(2, '0');
+        symlinkSync(
+          opts.plant ?? '',
+          join(
+            logs,
+            `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}_${p(t.getHours())}${p(t.getMinutes())}-reel`
+          )
+        );
+      }
       const script = [
-        `ROOT="${root}"; HOME_DIR="${root}"; LOGS="${logs}"; REPO="${repo}"; RUNS=r; L=L; SUGGEST_BUDGET_USD=10`,
+        `ROOT="${root}"; HOME_DIR="${root}"; LOGS="${logs}"; REPO="${repo}"; RUNS=r; L=L; SUGGEST_BUDGET_USD=10; AGENT_QUEUE_HOST="${opts.host ?? ''}"; IDEAS_MADE=q`,
         'claude_env=(env); claude_launch=("$ROOT/claude"); LINEAR_MCP_ARGS=()',
+        `AGENT_SUPABASE_URL=https://db.test; AGENT_SUPABASE_SERVICE_KEY=svc-key`,
         `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
         `record() { print -r -- "$*" >> "$ROOT/records"; }`,
         `notice() { print -r -- "$*" >> "$ROOT/notices"; }`,
         `suggested_line() { print -r -- "$*" > "$ROOT/line"; }`,
         'linear_ok() { true; }; to_main() { :; }; gh_identity_or_note() { :; }; limit_hold() { return 1; }',
+        // The Linear answer is the file, or a failure without it
+        'linear() { print -r -- "$1|$2" >> "$ROOT/linear"; [[ -e "$ROOT/made.json" ]] || return 1; cat "$ROOT/made.json"; }',
+        `telemetry_on() { ${opts.tele === false ? 'return 1' : 'true'}; }`,
         // The reel directory is made by suggest_run; the session writes reel.json into it
         opts.reel === false
           ? ''
-          : 'mkdir() { command mkdir "$@" && [[ "$2" == *-reel ]] && print -r -- "{}" > "$2/reel.json"; return 0; }',
+          : 'mktemp() { local d; d="$(command mktemp "$@")" || return 1; print -r -- "{}" > "$d/reel.json"; print -r -- "$d"; }',
+        fn('with_deadline'),
         fn('run_outcome'),
         fn('suggest_run'),
-        'suggest_run 2'
+        `suggest_run ${opts.open ?? 2}`
       ].join('\n');
-      return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+      // with_deadline runs executables, so pnpm is one, found first on the PATH
+      const bin = join(root, 'bin');
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(
+        join(bin, 'pnpm'),
+        `#!/bin/sh\necho "$*" >> "${root}/pnpm"\nexit ${opts.pnpmRc ?? 0}\n`
+      );
+      chmodSync(join(bin, 'pnpm'), 0o755);
+      return spawnSync('zsh', ['-c', script], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` }
+      });
     };
 
-    const THREE = [
+    const THREE: Made[] = [
+      ['COD-1', 'First idea'],
+      ['COD-2', 'Second idea'],
+      ['COD-3', 'Third idea']
+    ];
+    const THREE_LINES = [
       '```',
       'SUGGESTED COD-1 First idea',
       '',
@@ -8542,8 +8685,14 @@ describe('run.sh suggest session', () => {
       '```'
     ].join('\n');
 
-    it('records one row per idea, the cost once, and one notice', () => {
-      const r = suggest(THREE);
+    // The ids of the one store call, order aside
+    const storedTickets = () =>
+      (/--tickets (\S+) --yes/.exec(read('shots'))?.[1] ?? '')
+        .split(',')
+        .sort();
+
+    it('records one row per ticket Linear lists, in creation order, the cost once, and one notice', () => {
+      const r = suggest(THREE_LINES, { made: THREE });
       expect(r.status).toBe(0);
       expect(read('records').trim().split('\n')).toEqual([
         'suggested COD-1 First idea · $1.50 in 7 turns',
@@ -8556,35 +8705,190 @@ describe('run.sh suggest session', () => {
       expect(read('line')).toBe('3 ideas\n');
     });
 
-    it('renders and stores the reel in its own shell', () => {
-      suggest(THREE);
-      expect(read('shots')).toMatch(
-        /^agent shots --reel \S+-reel --yes --json\n$/
+    it('asks Linear for the tickets made since the run started', () => {
+      suggest('anything', { made: THREE });
+      expect(read('linear')).toMatch(
+        /^q\|\{"since":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"\}\n$/
       );
     });
 
+    it('takes the tickets from Linear, not from the lines the session wrote', () => {
+      suggest('SUGGESTED COD-9 Made up', { made: THREE });
+      expect(read('records')).not.toContain('COD-9');
+      expect(read('records')).toContain('suggested COD-2 Second idea');
+    });
+
+    it('records the tickets of a capped run that left no result text', () => {
+      suggest(undefined, {
+        made: THREE.slice(0, 2),
+        rc: 1,
+        subtype: 'error_max_budget_usd'
+      });
+      expect(read('records')).toContain(
+        'suggested COD-1 First idea · $1.50 in 7 turns'
+      );
+      expect(read('records')).toContain('suggested COD-2 Second idea');
+      expect(storedTickets()).toEqual(['COD-1', 'COD-2']);
+      expect(read('line')).toBe('2 ideas, then stopped at the budget\n');
+    });
+
+    it('stores the reel in its own shell, with exactly the listed tickets', () => {
+      suggest(THREE_LINES, { made: THREE });
+      expect(read('shots')).toMatch(
+        /^agent shots --reel \S+-reel\.\w{6} --store --tickets \S+ --yes --json\n$/
+      );
+      expect(storedTickets()).toEqual(['COD-1', 'COD-2', 'COD-3']);
+    });
+
+    it('stores a ticket Linear lists once, and none the session only named', () => {
+      suggest('SUGGESTED COD-9 Made up', {
+        made: [...THREE, ['COD-2', 'Second idea']]
+      });
+      expect(storedTickets()).toEqual(['COD-1', 'COD-2', 'COD-3']);
+    });
+
+    it('hands the store the Supabase url and key on its command line', () => {
+      suggest(THREE_LINES, { made: THREE });
+      expect(read('store-env')).toBe('https://db.test svc-key\n');
+    });
+
+    it('records and stores at most the reel top-up, the oldest first', () => {
+      suggest('x', { made: [...THREE, ['COD-4', 'Fourth idea']], open: 3 });
+      expect(read('records').trim().split('\n')).toEqual([
+        'suggested COD-1 First idea · $1.50 in 7 turns',
+        'suggested COD-2 Second idea'
+      ]);
+      expect(storedTickets()).toEqual(['COD-1', 'COD-2']);
+      expect(read('line')).toBe('2 ideas\n');
+    });
+
+    it('does not follow a symlink planted at the old reel name', () => {
+      const target = join(root, 'victim');
+      mkdirSync(target, { mode: 0o755 });
+      chmodSync(target, 0o755);
+      suggest(THREE_LINES, { made: THREE, plant: target });
+      expect(statSync(target).mode & 0o7777).toBe(0o755);
+      expect(readdirSync(target)).toEqual([]);
+      const reel = reels()[0] ?? '';
+      expect(reel).not.toBe('');
+      const info = lstatSync(join(root, 'logs', reel));
+      expect(info.isDirectory()).toBe(true);
+      expect(info.isSymbolicLink()).toBe(false);
+      expect(statSync(join(root, 'logs', reel)).mode & 0o7777).toBe(0o2770);
+    });
+
+    it('keeps the store output beside the log', () => {
+      suggest(THREE_LINES, {
+        made: THREE,
+        storeOut: '{"ok":true}'
+      });
+      const out = readdirSync(join(root, 'logs')).find((f) =>
+        f.endsWith('-suggest-store.json')
+      );
+      expect(readFileSync(join(root, 'logs', out ?? ''), 'utf8')).toBe(
+        '{"ok":true}\n'
+      );
+    });
+
+    it('does not store without telemetry, and records the tickets all the same', () => {
+      suggest(THREE_LINES, { made: THREE, tele: false });
+      expect(read('shots')).toBe('');
+      expect(read('records')).toContain('suggested COD-3 Third idea');
+      expect(read('records')).not.toContain('warn');
+      expect(read('notices')).toContain('Agent reel: 3 ideas.');
+    });
+
+    it('falls back to the lines anywhere in the result when Linear does not answer, and stores nothing', () => {
+      suggest(
+        [
+          'Today I suggested:',
+          'SUGGESTED COD-1 First idea',
+          'prose in between',
+          '  SUGGESTED COD-2 Second idea',
+          '',
+          'SUGGESTED COD-1 First idea',
+          'SUGGESTED COD-2 Second idea'
+        ].join('\n')
+      );
+      expect(read('shots')).toBe('');
+      expect(read('notes')).toContain(
+        "warn: suggest: Linear did not list the run's tickets"
+      );
+      expect(read('records').trim().split('\n')).toEqual([
+        'suggested COD-1 First idea · $1.50 in 7 turns',
+        'suggested COD-2 Second idea'
+      ]);
+      expect(read('line')).toBe('2 ideas\n');
+    });
+
+    it('falls back when Linear answers without the issues', () => {
+      writeFileSync(join(root, 'made.json'), '{"errors":[{}]}');
+      suggest('SUGGESTED COD-1 First idea', { made: 'fail' });
+      expect(read('shots')).toBe('');
+      expect(read('records')).toContain('suggested COD-1 First idea');
+    });
+
+    it('builds the Storybook before the session', () => {
+      suggest(THREE_LINES, { made: THREE });
+      expect(read('pnpm')).toBe('exec nx run storybook:build-storybook\n');
+      expect(read('notes')).not.toContain('Storybook');
+    });
+
+    it('only notes when the Storybook build fails, and goes on', () => {
+      suggest(THREE_LINES, { made: THREE, pnpmRc: 1 });
+      expect(read('notes')).toContain(
+        'warn: suggest: Storybook did not build, story cards render no before (see '
+      );
+      expect(read('records')).not.toContain('warn');
+      expect(read('records')).toContain('suggested COD-1 First idea');
+      expect(storedTickets()).toEqual(['COD-1', 'COD-2', 'COD-3']);
+    });
+
     it('says idea in the singular', () => {
-      suggest('SUGGESTED COD-1 Only idea');
+      suggest('x', { made: [['COD-1', 'Only idea']] });
       expect(read('notices')).toContain('Agent reel: 1 idea. Accept');
       expect(read('line')).toBe('1 idea\n');
     });
 
     it('keeps the tickets and warns when the shots fail', () => {
-      suggest(THREE, { shotsRc: 1 });
+      suggest(THREE_LINES, { made: THREE, shotsRc: 1 });
       expect(read('notes')).toContain('warn: suggest: shots failed (see ');
       expect(read('records')).toContain('warn  suggest: shots failed, see ');
       expect(read('notices')).toContain('Agent reel: 3 ideas.');
     });
 
-    it('warns without a reel.json and renders nothing', () => {
-      suggest(THREE, { reel: false });
+    it('warns when the shots fail with a store answer that has no card count', () => {
+      suggest(THREE_LINES, {
+        made: THREE,
+        shotsRc: 1,
+        storeOut: '{"ok":false,"error":"boom"}'
+      });
+      expect(read('records')).toContain('warn  suggest: shots failed, see ');
+    });
+
+    it('takes a partly stored reel for no failure', () => {
+      suggest(THREE_LINES, {
+        made: THREE,
+        shotsRc: 1,
+        storeOut: '{"ok":false,"result":{"cards":3}}'
+      });
+      expect(read('notes')).toContain(
+        'suggest: reel stored, some images missing (see '
+      );
+      expect(read('notes')).not.toContain('warn: suggest: shots failed');
+      expect(read('records')).not.toContain('warn');
+      expect(read('notices')).toContain('Agent reel: 3 ideas.');
+    });
+
+    it('warns without a reel.json and stores nothing', () => {
+      suggest(THREE_LINES, { made: THREE, reel: false });
       expect(read('shots')).toBe('');
       expect(read('records')).toContain('warn  suggest: no reel.json, see ');
       expect(read('line')).toBe('3 ideas\n');
     });
 
     it('records nothing today without a reel', () => {
-      suggest('nothing today');
+      suggest('nothing today', { made: [] });
       expect(read('shots')).toBe('');
       expect(read('records')).toBe(
         'nothing  suggest: nothing today · $1.50 in 7 turns\n'
@@ -8592,19 +8896,34 @@ describe('run.sh suggest session', () => {
       expect(read('line')).toBe('nothing today\n');
     });
 
+    it('finds nothing today on its own line anywhere in the result', () => {
+      suggest('I looked around.\n  nothing today  \nThat is all.', {
+        made: []
+      });
+      expect(read('line')).toBe('nothing today\n');
+      expect(read('records')).toContain('nothing  suggest: nothing today');
+    });
+
     it('reports a result without a verdict', () => {
-      suggest('thinking out loud');
+      suggest('thinking out loud', { made: [] });
       expect(read('line')).toBe('no verdict\n');
     });
 
-    it('records what a failed run wrote, then says it failed', () => {
-      suggest(THREE, { rc: 1 });
-      expect(read('records')).toContain('suggested COD-2 Second idea');
+    it('records what a failed run made, then says it failed, with the cost on the failed row only', () => {
+      suggest(THREE_LINES, { made: THREE, rc: 1 });
+      const rows = read('records').trim().split('\n');
+      expect(rows).toContain('suggested COD-1 First idea');
+      expect(rows).toContain('suggested COD-2 Second idea');
+      expect(rows.filter((r) => r.includes('$1.50'))).toHaveLength(1);
+      expect(rows.find((r) => r.includes('$1.50'))).toMatch(
+        /^failed .*claude exited 1/
+      );
       expect(read('line')).toBe('3 ideas, then claude failed\n');
     });
 
-    it('records and renders what a capped run wrote, then says it stopped', () => {
+    it('records and stores what a capped run made, then says it stopped', () => {
       suggest('SUGGESTED COD-1 First idea\nSUGGESTED COD-2 Second idea', {
+        made: THREE.slice(0, 2),
         rc: 1,
         subtype: 'error_max_budget_usd'
       });
@@ -8615,70 +8934,70 @@ describe('run.sh suggest session', () => {
     });
 
     it('says only that a capped run with no ideas stopped', () => {
-      suggest('thinking out loud', { rc: 1, subtype: 'error_max_budget_usd' });
+      suggest('thinking out loud', {
+        made: [],
+        rc: 1,
+        subtype: 'error_max_budget_usd'
+      });
       expect(read('line')).toBe('stopped at the budget\n');
     });
 
-    it('counts ideas repeated in a summary above the final block once', () => {
-      suggest(
-        [
-          'Today I suggested:',
-          'SUGGESTED COD-1 First idea',
-          'SUGGESTED COD-2 Second idea',
-          'Summary done.',
-          '',
-          'SUGGESTED COD-1 First idea',
-          'SUGGESTED COD-2 Second idea',
-          'SUGGESTED COD-2 Second idea'
-        ].join('\n')
-      );
-      expect(read('records').trim().split('\n')).toEqual([
-        'suggested COD-1 First idea · $1.50 in 7 turns',
-        'suggested COD-2 Second idea'
-      ]);
-      expect(read('line')).toBe('2 ideas\n');
-    });
-
-    it('ignores verdict lines above other text', () => {
-      suggest('SUGGESTED COD-1 First idea\nthen some prose\nnothing today');
-      expect(read('line')).toBe('nothing today\n');
-      expect(read('records')).not.toContain('suggested');
-    });
-
-    it('ignores the skill template line', () => {
-      suggest('SUGGESTED COD-1234 <the ticket title>');
+    it('ignores the skill template title', () => {
+      suggest('x', { made: [['COD-1234', '<the ticket title>']] });
       expect(read('records')).not.toContain('suggested');
       expect(read('line')).toBe('no verdict\n');
     });
 
     it('ignores an id that is not a ticket', () => {
-      suggest('SUGGESTED COD-x Bad\nSUGGESTED COD-7 Good');
+      suggest('x', {
+        made: [
+          ['COD-x', 'Bad'],
+          ['COD-7', 'Good']
+        ]
+      });
       expect(read('records').trim()).toBe(
         'suggested COD-7 Good · $1.50 in 7 turns'
       );
+      expect(storedTickets()).toEqual(['COD-7']);
     });
 
     const reels = () =>
-      readdirSync(join(root, 'logs')).filter((f) => f.endsWith('-reel'));
+      readdirSync(join(root, 'logs')).filter((f) => /-reel\.\w{6}$/.test(f));
 
     it('removes an empty reel directory after nothing today', () => {
-      suggest('nothing today', { reel: false });
+      suggest('nothing today', { made: [], reel: false });
       expect(reels()).toEqual([]);
     });
 
     it('keeps a reel directory that holds files', () => {
-      suggest(THREE);
+      suggest(THREE_LINES, { made: THREE });
       expect(reels()).toHaveLength(1);
     });
 
     it('names the reel directory after the log stamp', () => {
-      suggest(THREE);
+      suggest(THREE_LINES, { made: THREE });
       const log =
         readdirSync(join(root, 'logs')).find((f) =>
           f.endsWith('-suggest.log')
         ) ?? '';
       expect(log).not.toBe('');
-      expect(reels()).toEqual([log.replace('-suggest.log', '-reel')]);
+      expect(reels()).toHaveLength(1);
+      expect(reels()[0]).toMatch(
+        new RegExp(`^${log.replace('-suggest.log', '-reel')}\\.\\w{6}$`)
+      );
+    });
+
+    it('makes the reel in the queue home reels dir in the container, writable by the group', () => {
+      mkdirSync(join(root, 'reels'));
+      suggest(THREE_LINES, { made: THREE, host: 'container' });
+      const stamps = readdirSync(join(root, 'reels'));
+      expect(stamps).toHaveLength(1);
+      expect(stamps[0]).toMatch(/^\d{4}-\d{2}-\d{2}_\d{4}\.\w{6}$/);
+      expect(statSync(join(root, 'reels', stamps[0] ?? '')).mode & 0o7777).toBe(
+        0o2770
+      );
+      expect(reels()).toEqual([]);
+      expect(read('shots')).toContain(`--reel ${join(root, 'reels')}/`);
     });
   });
 });

@@ -3170,6 +3170,38 @@ query {
 }
 GQL
 
+# The agent-idea tickets the queue's app created since a suggest run started: the run's own
+read -r -d '' IDEAS_MADE <<'GQL' || true
+query($since: DateTimeOrDuration!) {
+  issues(first: 20, filter: {
+    team: { key: { eq: "COD" } }
+    creator: { isMe: { eq: true } }
+    createdAt: { gte: $since }
+    labels: { some: { name: { eq: "agent-idea" } } }
+  }) {
+    nodes { identifier title createdAt }
+  }
+}
+GQL
+
+# with_deadline <seconds> <tag> <command...>: runs the command, an executable, in a process group
+# of its own; past the deadline the whole group gets TERM, then KILL 10 seconds on, and it counts as
+# a failure. A hung step must not hold the tick. perl makes the group: a script can't set monitor
+with_deadline() {
+  local secs="$1" flag="$HOME_DIR/$2-timeout" cpid watchdog rc=0
+  shift 2
+  rm -f "$flag"
+  perl -e 'setpgrp(0, 0); exec @ARGV or die "exec: $!\n"' -- "$@" &
+  cpid=$!
+  ( sleep "$secs" && { : > "$flag"; kill -TERM -- -$cpid; sleep 10; kill -KILL -- -$cpid; } 2>/dev/null ) >/dev/null 2>&1 &
+  watchdog=$!
+  wait $cpid || rc=$?
+  pkill -P $watchdog 2>/dev/null; kill $watchdog 2>/dev/null
+  [[ -e "$flag" ]] && rc=1
+  rm -f "$flag"
+  return $rc
+}
+
 # suggest_gate: prints due (open <n>), done today, not before HH:00, skipped, <n> ideas open
 # (five or more undecided), unavailable (Linear did not answer, so nothing runs), or off.
 suggest_gate() {
@@ -3256,10 +3288,10 @@ run_outcome() {
 
 # The once-a-day suggest session, a reel of up to five ideas: read-only like the planning run, plus a
 # taste file in memory and the reel directory. It ends with `SUGGESTED COD-n <title>`, one per idea,
-# or `nothing today`; the reel is rendered and stored here, after the session.
+# or `nothing today`. The session renders the reel's images itself; they are stored here, after it.
 suggest_run() {
-  local open="$1" log result rc=0 spent="" outcome verdict id title line reel noun count=0 i cpid watchdog shots_rc=0
-  local -a lines block
+  local open="$1" log result rc=0 spent="" outcome id title line reel noun count=0 since made made_ok=0 tickets
+  local -a lines ids
   local -A seen
   local S=mcp__claude_ai_Sentry
   run_kind=suggest
@@ -3269,10 +3301,21 @@ suggest_run() {
   log="$LOGS/$(date +%F_%H%M)-suggest.log"
   result="${log%.log}.json"
   reel="${log%-suggest.log}-reel"
-  mkdir -p "$reel"
+  # In the container the session is another user, who renders into the reel: a dir in the queue
+  # group's setgid, sticky reels dir (the entrypoint makes it). mktemp makes a new dir under a name
+  # nobody can plant beforehand, so a planted symlink is never followed, and the sticky bit keeps
+  # the session from swapping it after
+  [[ "${AGENT_QUEUE_HOST:-}" == container ]] && reel="$HOME_DIR/reels/${${log:t}%-suggest.log}"
+  reel="$(mktemp -d "$reel.XXXXXX")" || { note "warn: suggest: no reel folder"; suggested_line "no reel folder"; return 0; }
+  chmod 2770 "$reel"
   note "suggest: $open ideas open → $log"
   # Stamped as soon as it starts, so a crash can't run it twice in a day
   date +%F > "$HOME_DIR/suggest-ran-on"
+  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  # The session's render serves this build and never builds: in the container it can't write the
+  # checkout. Cached, so mostly instant; without it a story-based card renders no before
+  with_deadline 900 suggest-storybook pnpm exec nx run storybook:build-storybook >> "$log" 2>&1 </dev/null ||
+    note "warn: suggest: Storybook did not build, story cards render no before (see $log)"
 
   # Tool search would defer the Linear tools behind ToolSearch, which --tools leaves out.
   # The memory rules start with `//`: one leading slash is project-relative, two anchor at the root.
@@ -3289,9 +3332,10 @@ suggest_run() {
       "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__save_issue \
       "$S"__find_organizations "$S"__find_projects "$S"__search_issues "$S"__get_sentry_resource \
       "Bash(git log --since=30.days --name-only --format=)" "Bash(git log --since=30.days --grep=fix --name-only --format=)" "Bash(gh pr list *)" "Bash(gh pr view *)" "Bash(tools/cdwr/agent-queue/gh-review.sh threads *)" "Bash(node tools/cdwr/bin/cdwr.mjs agent usage*)" \
+      "Bash(node tools/cdwr/bin/cdwr.mjs agent shots --reel $reel --render --yes --json)" \
       ${MEMORY_DIR:+"Write(/$MEMORY_DIR/feedback_suggestion_taste.md)"} ${MEMORY_DIR:+"Edit(/$MEMORY_DIR/feedback_suggestion_taste.md)"} \
       "Write(/$reel/**)" "Edit(/$reel/**)"
-  ) > "$result" 2> "$log" || rc=$?
+  ) > "$result" 2>> "$log" || rc=$?
 
   run_outcome "a suggest run" suggest "$SUGGEST_BUDGET_USD" "$log" "$result" "$rc"
   case "$outcome" in
@@ -3299,22 +3343,26 @@ suggest_run() {
     limited) rm -f "$HOME_DIR/suggest-ran-on"; rmdir "$reel" 2>/dev/null; suggested_line "session limit, runs after the reset"; return 0 ;;
   esac
 
-  # Only the trailing block of verdict lines counts: blank lines and code fences inside or after it
-  # are skipped, any other text ends it, so a summary above it is never read. A capped or failed
-  # exit may still have written tickets: their lines are recorded before it is reported
+  # The tickets the run made come from Linear, not from what the session says: a capped run has no
+  # result text, and the store trusts no id the session names. Its SUGGESTED lines, read anywhere in
+  # the result, stand in only when Linear does not answer, and then nothing is stored
+  made="$(linear "$IDEAS_MADE" "$(jq -nc --arg s "$since" '{since: $s}')" 2>/dev/null)" &&
+    jq -e '.data.issues.nodes' >/dev/null 2>&1 <<<"$made" && made_ok=1
+  if (( made_ok )); then
+    # At most the reel's top-up, oldest first: another run of the app may label one later
+    ids=("${(@f)$(jq -r --argjson n $(( open < 5 ? 5 - open : 0 )) \
+      '.data.issues.nodes | sort_by(.createdAt) | .[:$n][] | "\(.identifier) \(.title)"' <<<"$made")}")
+  else
+    note "warn: suggest: Linear did not list the run's tickets, its own lines are recorded and nothing is stored"
+    ids=("${(@f)$(jq -r '.result // empty' "$result" 2>/dev/null | sed -n 's/^[[:space:]`]*SUGGESTED \(COD-[0-9][0-9]*.*\)$/\1/p')}")
+  fi
   lines=("${(@f)$(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')}")
-  for (( i = ${#lines[@]}; i >= 1; i-- )); do
-    line="${lines[i]}"
-    [[ -z "$line" || "$line" == '```'* ]] && continue
-    [[ "$line" == "SUGGESTED "?* || "$line" == "nothing today" ]] || break
-    block=("$line" "${block[@]}")
-  done
-  line="${block[-1]:-}"
-  for verdict in "${block[@]}"; do
-    [[ "$verdict" == "SUGGESTED "* ]] || continue
-    verdict="${verdict#SUGGESTED }"
-    id="${verdict%% *}"; title="${verdict#* }"
-    [[ "$title" == "$verdict" ]] && title=""
+  line=""; (( ${lines[(Ie)nothing today]} )) && line="nothing today"
+  # A failed run's cost is on its failed row already
+  [[ "$outcome" == failed ]] && spent=""
+  for id in "${ids[@]}"; do
+    title="${id#* }"; id="${id%% *}"
+    [[ "$title" == "$id" ]] && title=""
     # The skill's `COD-1234 <the ticket title>` template is no idea, and a ticket counts once
     [[ "$id" == COD-<-> && "$title" != '<the ticket title>' && -z "${seen[$id]:-}" ]] || continue
     seen[$id]=1
@@ -3324,22 +3372,25 @@ suggest_run() {
     (( ++count ))
   done
   if (( count > 0 )); then
-    # The tickets stand whether or not the reel renders
-    if [[ -e "$reel/reel.json" ]]; then
-      # A hung render must not hold the tick: killed after 15 minutes, which counts as a failed step
-      rm -f "$HOME_DIR/suggest-shots-timeout"
-      ( cd "$REPO" && AGENT_SUPABASE_URL="${AGENT_SUPABASE_URL:-}" AGENT_SUPABASE_SERVICE_KEY="${AGENT_SUPABASE_SERVICE_KEY:-}" node tools/cdwr/bin/cdwr.mjs agent shots --reel "$reel" --yes --json ) >> "$log" 2>&1 </dev/null &
-      cpid=$!
-      ( sleep 900; : > "$HOME_DIR/suggest-shots-timeout"; pkill -TERM -P $cpid 2>/dev/null; kill -TERM $cpid 2>/dev/null ) >/dev/null 2>&1 &
-      watchdog=$!
-      wait $cpid || shots_rc=$?
-      kill $watchdog 2>/dev/null
-      [[ -e "$HOME_DIR/suggest-shots-timeout" ]] && shots_rc=1
-      rm -f "$HOME_DIR/suggest-shots-timeout"
-      (( shots_rc == 0 )) || {
+    # The tickets stand whether or not the reel is stored
+    if (( ! made_ok )) || ! telemetry_on; then
+      :
+    elif [[ -e "$reel/reel.json" ]]; then
+      # The session rendered the images (its --render rule); this side holds the service key, so it
+      # only stores, and only the cards of the tickets Linear listed: no mockup runs here, and only
+      # regular PNG files are uploaded. A side without its image is no failure
+      tickets="${(j:,:)${(@ok)seen}}"
+      # The key is no exported variable (telemetry.sh), so the store gets it on its own command line
+      if with_deadline 900 suggest-shots env AGENT_SUPABASE_URL="$AGENT_SUPABASE_URL" AGENT_SUPABASE_SERVICE_KEY="$AGENT_SUPABASE_SERVICE_KEY" \
+        node tools/cdwr/bin/cdwr.mjs agent shots --reel "$reel" --store --tickets "$tickets" --yes --json \
+        > "${log%.log}-store.json" 2>> "$log" </dev/null; then
+        :
+      elif jq -e '.ok == false and (.result.cards | type) == "number"' "${log%.log}-store.json" >/dev/null 2>&1; then
+        note "suggest: reel stored, some images missing (see ${log%.log}-store.json)"
+      else
         note "warn: suggest: shots failed (see $log)"
         record warn "" "suggest: shots failed, see $log"
-      }
+      fi
     else
       note "warn: suggest: no reel.json (see $log)"
       record warn "" "suggest: no reel.json, see $log"

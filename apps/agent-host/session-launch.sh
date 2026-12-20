@@ -15,6 +15,8 @@ export HOME=/home/session
 export CDWR_HOME=/home/agent/.cdwr
 export AGENT_QUEUE_NOTIFY_SPOOL="$CDWR_HOME/agent-queue/notify-spool"
 export pnpm_config_store_dir=/session-pnpm-store
+# The image's Chromium, for the suggest session's render; sudo's env reset drops the image's value
+export PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 export AGENT_QUEUE_WORKTREE_REPO=/work/codeware-session
 export GIT_TERMINAL_PROMPT=0
 # The checkout claude runs from is the queue user's: git refuses another owner's repo otherwise

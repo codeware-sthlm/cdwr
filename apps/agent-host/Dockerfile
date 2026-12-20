@@ -68,7 +68,7 @@ RUN case "${TARGETARCH}" in \
 
 RUN npm install -g pnpm@11.23.0 @anthropic-ai/claude-code@2.1.302
 
-# The scheduler renders the suggestion shots with Chromium; PLAYWRIGHT_VERSION must match the root
+# The suggest session renders the suggestion shots with Chromium; PLAYWRIGHT_VERSION must match the root
 # package.json's playwright, since a browser of another revision won't launch
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps --only-shell chromium \
