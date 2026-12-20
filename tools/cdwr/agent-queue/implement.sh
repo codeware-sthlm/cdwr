@@ -193,9 +193,11 @@ stop_session() {
     kill -TERM "$claude_pid" 2>/dev/null || true
   fi
 }
-# A signal after claude has finished is ignored, so that run keeps its real outcome.
+# A signal after claude has finished is ignored, so that run keeps its real outcome: claude_done,
+# or a claude_pid already reaped (wait returned, claude_done not yet set). ps, since kill -0 can't
+# see the session user's process.
 claude_done=false
-trap '$claude_done || { interrupted=true; stop_session; }' TERM INT
+trap '$claude_done || { [[ -n "$claude_pid" ]] && ! ps -p "$claude_pid" >/dev/null 2>&1; } || { interrupted=true; stop_session; }' TERM INT
 # The session hook tells the sessions table what kind this is
 export AGENT_QUEUE_SESSION_KIND=implement
 # and which ticket it was launched for, so its row names it before it registers (a Renovate key has none)
