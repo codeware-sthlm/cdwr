@@ -2606,12 +2606,13 @@ describe('run.sh implement_drift', () => {
         })
       );
   };
-  // kill -0 stays real for implement_live; the TERM is only recorded. gh prints the given PR answer
+  // kill -0 stays real for implement_live; the TERM is only recorded. ps names the owner's command. gh prints the given PR answer
   // (or fails without one) and gh_read runs it as is.
   const drift = (
     grace?: string,
     pr?: Record<string, unknown> | null,
-    open: Record<string, unknown>[] | null = []
+    open: Record<string, unknown>[] | null = [],
+    psCommand = 'zsh /home/agent/.cdwr/agent-queue/implement.sh COD-7 plan approved'
   ) =>
     spawnSync(
       'zsh',
@@ -2624,6 +2625,7 @@ describe('run.sh implement_drift', () => {
           'record() { print -r -- "$*" >> "$HOME_DIR/records"; }',
           'kill() { if [[ "$1" == -0 ]]; then builtin kill "$@"; else print -r -- "$*" >> "$HOME_DIR/kills"; fi; }',
           'gh_read() { "$@"; }',
+          'ps() { print -r -- "$PS_COMMAND"; }',
           pr
             ? 'gh() { print -r -- "$*" >> "$HOME_DIR/gh"; if [[ "$2" == list ]]; then [[ -n "$GH_LIST" ]] && print -r -- "$GH_LIST"; else print -r -- "$GH_ANSWER"; fi; }'
             : 'gh() { return 1; }',
@@ -2636,7 +2638,8 @@ describe('run.sh implement_drift', () => {
         env: {
           ...process.env,
           GH_ANSWER: JSON.stringify(pr ?? {}),
-          GH_LIST: open ? JSON.stringify(open) : ''
+          GH_LIST: open ? JSON.stringify(open) : '',
+          PS_COMMAND: psCommand
         }
       }
     ).status;
@@ -2733,6 +2736,24 @@ describe('run.sh implement_drift', () => {
     session({ entry: {} });
     drift(undefined, closed(20), [{ number: 13, headRefName: 'cod-70-x' }]);
     expect(read('implement.lock/stop')).toBe('PR 12 closed 20 min ago\n');
+  });
+
+  it('leaves a closed PR alone when the open PRs fill a whole page', () => {
+    session({ entry: {} });
+    const page = Array.from({ length: 1000 }, (_, i) => ({
+      number: 100 + i,
+      headRefName: 'cod-70-x'
+    }));
+    drift(undefined, closed(20), page);
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('leaves a lock alone whose pid is no longer implement.sh', () => {
+    session({ entry: {} });
+    drift(undefined, merged(20), [], 'node vitest');
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
   });
 
   it('leaves a closed PR alone when the open PRs cannot be read', () => {
