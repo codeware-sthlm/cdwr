@@ -57,7 +57,7 @@ export function CollectionCard({
     <Card variant="bordered" interactive className="relative h-full gap-3 py-4">
       <CardHeader className="flex flex-row items-center gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent">
-          <Icon className="size-5 text-(--link)" aria-hidden />
+          <Icon className="text-link size-5" aria-hidden />
         </div>
         <CardTitle className="text-sm leading-snug font-semibold">
           <LinkComp
@@ -79,7 +79,7 @@ export function CollectionCard({
             onClick={() => onStarredChange(!starred)}
           >
             {starred ? (
-              <StarSolidIcon className="text-(--link)" aria-hidden />
+              <StarSolidIcon className="text-link" aria-hidden />
             ) : (
               <StarIcon aria-hidden />
             )}

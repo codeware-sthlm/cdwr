@@ -88,13 +88,13 @@ export const LegalPagesStatus: React.FC<Props> = async ({
         <>
           <span>{page.title}</span>
           {!page.published && (
-            <span className="text-(--destructive-subtle)">
+            <span className="text-destructive-subtle">
               ({t('tourSignups:legalDraft')})
             </span>
           )}
         </>
       ) : (
-        <span className="text-(--destructive-subtle)">
+        <span className="text-destructive-subtle">
           {t('tourSignups:legalMissing')}
         </span>
       )}

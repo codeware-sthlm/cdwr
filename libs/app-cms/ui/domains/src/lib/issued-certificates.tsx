@@ -48,7 +48,7 @@ export function IssuedCertificates({
           <span
             className={
               certificate.expiringSoon
-                ? 'text-(--warning-subtle)'
+                ? 'text-warning-subtle'
                 : 'text-muted-foreground'
             }
           >

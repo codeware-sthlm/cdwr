@@ -35,7 +35,7 @@ export function PendingSiteCard({
     <Card variant="bordered" className={cn('gap-4', className)}>
       <CardHeader>
         <div className="flex items-center gap-3">
-          <ClockIcon className="size-5 shrink-0 text-(--link)" aria-hidden />
+          <ClockIcon className="text-link size-5 shrink-0" aria-hidden />
           <CardTitle>{title}</CardTitle>
         </div>
       </CardHeader>

@@ -26,7 +26,7 @@ export function DocRow({
       className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-150 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
     >
       <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent">
-        <Icon className="size-4 text-(--link)" aria-hidden />
+        <Icon className="text-link size-4" aria-hidden />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground">{title}</p>

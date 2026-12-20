@@ -33,9 +33,9 @@ export type StatusWidgetProps = {
  * icon in a row of green ones findable at a glance.
  */
 const TONE_CLASSES: Record<StatusTone, string> = {
-  ok: 'text-(--success-subtle) bg-(--success-subtle)/10',
-  warning: 'text-(--warning-subtle) bg-(--warning-subtle)/10',
-  error: 'text-(--destructive-subtle) bg-destructive/10',
+  ok: 'text-success-subtle bg-success-subtle/10',
+  warning: 'text-warning-subtle bg-warning-subtle/10',
+  error: 'text-destructive-subtle bg-destructive/10',
   neutral: 'text-muted-foreground bg-muted'
 };
 
@@ -86,7 +86,7 @@ export function StatusWidget({
         </div>
         {interactive && (
           <ArrowRightIcon
-            className="size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5 group-hover:text-(--link)"
+            className="group-hover:text-link size-4 shrink-0 text-muted-foreground transition-[translate,color] duration-150 group-hover:translate-x-0.5"
             aria-hidden
           />
         )}

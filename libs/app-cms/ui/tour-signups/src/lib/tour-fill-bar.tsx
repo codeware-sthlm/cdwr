@@ -45,11 +45,7 @@ export function TourFillBar({
   const overbooked = hasLimit && booked > maxCustomers;
   const full = hasLimit && booked >= maxCustomers;
 
-  const tone = overbooked
-    ? 'bg-destructive'
-    : full
-      ? 'bg-primary'
-      : 'bg-(--link)';
+  const tone = overbooked ? 'bg-destructive' : full ? 'bg-primary' : 'bg-link';
 
   return (
     <div className="flex w-full items-center justify-start gap-2 text-left">
@@ -75,7 +71,7 @@ export function TourFillBar({
           // The count is the number the guide actually reads; the bar is
           // context, so it does not shrink below the table's own text size
           'shrink-0 text-sm tabular-nums',
-          overbooked ? 'font-medium text-(--destructive-subtle)' : undefined
+          overbooked ? 'font-medium text-destructive-subtle' : undefined
         )}
       >
         {hasLimit ? `${booked} / ${maxCustomers}` : booked}

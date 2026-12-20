@@ -206,7 +206,7 @@ function PaletteDialog({
                   value={value}
                   onSelect={() => runAndClose(run)}
                 >
-                  <Icon className="size-4 text-(--link)" aria-hidden />
+                  <Icon className="text-link size-4" aria-hidden />
                   <span>{label}</span>
                 </CommandItem>
               ))}

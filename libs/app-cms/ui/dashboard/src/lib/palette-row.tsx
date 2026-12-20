@@ -24,7 +24,7 @@ export function PaletteRow({
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent">
-        <Icon className="size-4 text-(--link)" aria-hidden />
+        <Icon className="text-link size-4" aria-hidden />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground">{title}</p>

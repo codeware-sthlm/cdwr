@@ -55,8 +55,8 @@ export const FormNotificationRecipient: React.FC<Props> = ({
       <ExclamationTriangleIcon
         className={
           hasGenericRecipient
-            ? 'size-4 shrink-0 text-(--warning-subtle)'
-            : 'size-4 shrink-0 text-(--destructive-subtle)'
+            ? 'size-4 shrink-0 text-warning-subtle'
+            : 'size-4 shrink-0 text-destructive-subtle'
         }
       />
       {hasGenericRecipient ? (
@@ -66,7 +66,7 @@ export const FormNotificationRecipient: React.FC<Props> = ({
           })}
         </span>
       ) : (
-        <span className="text-(--destructive-subtle)">
+        <span className="text-destructive-subtle">
           {t('forms:notificationRecipientMissing')}
         </span>
       )}

@@ -99,7 +99,7 @@ export const LegalPageStarters: React.FC = () => {
         ))}
       </div>
       {error && (
-        <p role="alert" className="text-sm text-(--destructive-subtle)">
+        <p role="alert" className="text-sm text-destructive-subtle">
           {error}
         </p>
       )}

@@ -51,7 +51,7 @@ export function SubmissionRow({
           both kinds aligned, indenting every row for the sake of some */}
       {!read && (
         <span
-          className="absolute top-1/2 left-1.5 size-2 -translate-y-1/2 rounded-full bg-(--link)"
+          className="bg-link absolute top-1/2 left-1.5 size-2 -translate-y-1/2 rounded-full"
           aria-hidden="true"
         />
       )}

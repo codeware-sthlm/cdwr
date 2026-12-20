@@ -285,7 +285,7 @@ export function HelpDrawer() {
             <div className="border-t border-border p-6 py-4">
               <Link
                 href="/admin/collections/faq"
-                className="text-sm text-(--link) hover:underline"
+                className="text-link text-sm hover:underline"
                 onClick={() => setOpen(false)}
               >
                 {t('help:manageFaq')}

@@ -29,7 +29,7 @@ import { useActiveTab } from './use-active-tab';
  * must be spelled out at the same specificity as the base class it replaces.
  */
 const TAB_TRIGGER_CLASSES =
-  'text-muted-foreground hover:text-foreground -mb-px h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 py-3.5 text-sm font-semibold transition-colors after:hidden data-active:border-(--link) data-active:text-foreground dark:data-active:border-(--link) dark:group-data-[variant=line]/tabs-list:data-active:border-(--link)';
+  'text-muted-foreground hover:text-foreground -mb-px h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 py-3.5 text-sm font-semibold transition-colors after:hidden data-active:border-link data-active:text-foreground dark:data-active:border-link dark:group-data-[variant=line]/tabs-list:data-active:border-link';
 
 /**
  * Custom admin dashboard: the tabbed shell hosting the Home, All-content and
