@@ -132,6 +132,34 @@ describe('searchTickets', () => {
     expect(searched(desk(), '797')[0]).toMatchObject({ idea: false });
   });
 
+  it('opens a decided idea without a card as a ticket, as the reel leaves it out', () => {
+    const s = desk();
+    expect(searched(s, '51')[0]).toMatchObject({
+      ticket: 'COD-51',
+      where: ['idea'],
+      idea: false
+    });
+    s.data.suggestionCards = {
+      rows: [
+        {
+          ticket: 'COD-51',
+          reel_on: '2026-10-29',
+          kind: 'ui',
+          area: 'desk',
+          wild: false,
+          title: 'Card of COD-51',
+          why: 'Because',
+          before_path: null,
+          after_path: null,
+          diff: null,
+          created_at: '2026-10-29T06:00:00Z'
+        }
+      ],
+      bucket: 'https://x.supabase.co/storage/v1/object/public/suggestion-shots'
+    };
+    expect(searched(s, '51')[0]).toMatchObject({ idea: true });
+  });
+
   it.each([
     ['30', ['closed']],
     ['50', ['idea']],

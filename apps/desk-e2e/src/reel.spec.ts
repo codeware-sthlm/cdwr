@@ -1,9 +1,10 @@
 import { type Page, expect, test } from '@playwright/test';
 
-// The Cinema page's two layouts, measured in a real browser on the harness page: from 1024 the
+// The Cinema page's two layouts, measured in a real browser on the harness page: from 1280 the
 // filmstrip above the stage with the Screenings panel to its right, one card a screen below it
 
 const DESKTOP = { width: 1440, height: 900 };
+const JUST_BELOW = { width: 1279, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 /** A 1×1 PNG for every card image, which the harness does not serve */
@@ -106,6 +107,16 @@ test.describe('Cinema reel', () => {
       clientWidth: document.scrollingElement?.clientWidth ?? 0
     }));
     expect(doc.scrollWidth).toBeLessThanOrEqual(doc.clientWidth);
+  });
+
+  test('one pixel below the desktop width it keeps the phone layout', async ({
+    page
+  }) => {
+    const stage = await open(page, JUST_BELOW);
+    await expect(
+      page.getByRole('navigation', { name: "Today's reel" })
+    ).toBeHidden();
+    await expect(stage.locator('[data-side="before"]')).toBeHidden();
   });
 
   test('a decided card shows its word instead of the buttons', async ({
