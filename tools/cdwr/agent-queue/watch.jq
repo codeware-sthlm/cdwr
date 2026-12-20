@@ -689,6 +689,18 @@ def label_added($name):
   [ (.history.nodes // [])[] | select(any((.addedLabels // [])[]; .name == $name)) ]
   | sort_by(.createdAt) | last;
 
+# True when the queue's agent:ready entry $h is a Yes on the desk: the queue's own user added it and
+# the newest comment at or before it is the queue's `**Agent: accepted on the desk**`, which run.sh
+# `idea_pass` posts right before the label. That Yes is Håkan's approval, so the label counts as his;
+# any other label the queue adds to a new ticket stays refused, and so does any on a ticket that is not
+# an `agent-idea`, the only kind the desk decides.
+def accepted_on_desk($h):
+  $h != null and ($h.actor | type) == "object" and $h.actor.id == agent_user_id
+  and any((.labels.nodes // [])[]; .name == "agent-idea")
+  and (($h.createdAt | epoch) as $at
+       | [ (.comments.nodes // [])[] | select((.createdAt | epoch) <= $at) ] | sort_by(.createdAt) | last
+       | . != null and agent_kind("**Agent: accepted on the desk**"));
+
 # True when an app added the ticket's agent:ready: the newest history entry adding it has an app
 # user as its actor, the queue's own or any other integration. Only Håkan makes a ticket ready, with
 # one exception: the queue's own label on a sub-issue that carries its `**Agent: labelled ready**`
@@ -698,7 +710,8 @@ def label_added($name):
 def ready_by_app:
   label_added("agent:ready") as $h
   | $h != null and ($h.actor.app == true or $h.actor.id == agent_user_id)
-    and (($h.actor.id == agent_user_id and .parent != null and labelled_by_queue and (asks_first | not)) | not);
+    and (($h.actor.id == agent_user_id and .parent != null and labelled_by_queue and (asks_first | not)) | not)
+    and (accepted_on_desk($h) | not);
 
 # The newest history entry adding the label $name when a person made it, else null: not an app, not
 # the queue's own user. No entry, or an actor the page doesn't show, is null.
@@ -707,9 +720,11 @@ def label_by_person($name):
   | if $h != null and ($h.actor | type) == "object" and $h.actor.app != true and $h.actor.id != agent_user_id
     then $h else null end;
 
-# True when a person added the ticket's agent:ready, as the history shows: stricter than
-# `ready_by_app | not`, which also lets through a missing entry and the queue's split-part label
-def ready_by_hakan: label_by_person("agent:ready") != null;
+# True when a person added the ticket's agent:ready, as the history shows, or the queue added it for
+# his Yes on the desk (`accepted_on_desk`): stricter than `ready_by_app | not`, which also lets
+# through a missing entry and the queue's split-part label
+def ready_by_hakan:
+  label_by_person("agent:ready") != null or accepted_on_desk(label_added("agent:ready"));
 
 # True for an `**Agent: plan approved**` comment of the current round: posted after the newest
 # agent:ready label, or any one when the history read has none. An approval from an earlier round
