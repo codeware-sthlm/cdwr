@@ -1,7 +1,7 @@
 import type { PayloadRequest } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
 
-import { readTenant } from './read-tenant';
+import { forgetTenantReads, readTenant } from './read-tenant';
 
 const tenant = { id: 7, slug: 'moon', name: 'Moon', supportedLocales: ['en'] };
 
@@ -87,6 +87,20 @@ describe('readTenant', () => {
     );
     expect(await readTenant(req, 7, { overrideAccess: true })).toEqual(tenant);
     expect(findByID).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again after the tenant was written', async () => {
+    const { req, findByID } = setup();
+
+    await readTenant(req, 7, { overrideAccess: true });
+    await readTenant(req, 7, { overrideAccess: false });
+    await readTenant(req, 70, { overrideAccess: true });
+    forgetTenantReads(req, 7);
+    await readTenant(req, 7, { overrideAccess: true });
+    await readTenant(req, 7, { overrideAccess: false });
+    await readTenant(req, 70, { overrideAccess: true });
+
+    expect(findByID).toHaveBeenCalledTimes(5);
   });
 
   it('returns null when the tenant is not found', async () => {
