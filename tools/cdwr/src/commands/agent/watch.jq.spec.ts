@@ -4118,6 +4118,91 @@ describe('attended picks', () => {
         expect(attended([n]).verdict).toBe('idle');
       });
     });
+
+    describe('accepted on the desk', () => {
+      const LABELLED = '2026-10-02T00:00:00Z';
+      const accepted = (
+        createdAt = '2026-10-02T00:00:00Z',
+        user: unknown = app
+      ) => ({
+        body: '**Agent: accepted on the desk** mac',
+        createdAt,
+        user
+      });
+      const personComment = (createdAt: string) => ({
+        body: 'hmm, not so sure',
+        createdAt,
+        user: person
+      });
+      const idea = (
+        comments: unknown[],
+        actor: unknown = app,
+        labels = ['agent:ready', 'agent-idea']
+      ) =>
+        ready('COD-9', {
+          labels: { nodes: labels.map((name) => ({ name })) },
+          comments: { nodes: comments },
+          history: { nodes: [entry(LABELLED, actor)] }
+        });
+      const byApp = (n: unknown) => run('ready_by_app', n);
+      const byHakan = (n: unknown) => run('ready_by_hakan', n);
+
+      it('counts the queue’s label after its own accepted comment as Håkan’s', () => {
+        const n = idea([accepted('2026-10-01T23:59:59Z')]);
+        expect(byApp(n)).toBe(false);
+        expect(byHakan(n)).toBe(true);
+        expect(refused([n])).toEqual([]);
+        expect(attended([n])).toMatchObject({
+          verdict: 'run',
+          ticket: 'COD-9'
+        });
+      });
+
+      it('does not count it on a ticket without the agent-idea label', () => {
+        const n = idea([accepted('2026-10-01T23:59:59Z')], app, [
+          'agent:ready'
+        ]);
+        expect(byApp(n)).toBe(true);
+        expect(byHakan(n)).toBe(false);
+        expect(attended([n]).verdict).toBe('idle');
+      });
+
+      it('counts a comment made in the same second as the label', () => {
+        const n = idea([accepted(LABELLED)]);
+        expect(byApp(n)).toBe(false);
+        expect(byHakan(n)).toBe(true);
+      });
+
+      it('does not count it when a person commented after the accepted comment', () => {
+        const n = idea([
+          accepted('2026-10-01T23:00:00Z'),
+          personComment('2026-10-01T23:30:00Z')
+        ]);
+        expect(byApp(n)).toBe(true);
+        expect(byHakan(n)).toBe(false);
+        expect(refused([n])).toHaveLength(1);
+      });
+
+      it('does not count the marker comment of a person', () => {
+        const n = idea([accepted('2026-10-01T23:59:59Z', person)]);
+        expect(byApp(n)).toBe(true);
+        expect(byHakan(n)).toBe(false);
+      });
+
+      it('does not count an accepted comment made after the label', () => {
+        const n = idea([accepted('2026-10-02T00:00:05Z')]);
+        expect(byApp(n)).toBe(true);
+        expect(byHakan(n)).toBe(false);
+        expect(attended([n]).verdict).toBe('idle');
+      });
+
+      it('does not count another app’s label after the comment', () => {
+        const other = { id: 'cccc0000-0000-4000-8000-000000000002', app: true };
+        const n = idea([accepted('2026-10-01T23:59:59Z')], other);
+        expect(byApp(n)).toBe(true);
+        expect(byHakan(n)).toBe(false);
+      });
+    });
   });
 
   describe('plan approved', () => {
