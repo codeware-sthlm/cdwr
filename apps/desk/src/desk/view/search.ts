@@ -3,6 +3,7 @@ import type { DeskState } from '../state';
 import type { QueueTreeNode } from '../types';
 
 import { canonicalId, isTicketId } from './ids';
+import { reelTickets } from './reel';
 
 // The header search: which tickets a query finds among everything the desk holds, and where each one shows up
 
@@ -34,7 +35,7 @@ export type SearchHit = {
   title: string;
   /** The places the ticket shows up, in `SEARCH_PLACES` order */
   where: SearchPlace[];
-  /** An idea the Cinema reel shows: it opens there, as the Queue no longer lists ideas */
+  /** An idea the Cinema reel shows: it opens there. A decided idea without a card is not in the reel and opens as a ticket. */
   idea: boolean;
 };
 
@@ -100,11 +101,7 @@ export const searchTickets = (
     const lower = title.toLowerCase();
     return words.every((w) => lower.includes(w)) ? 2 : 3;
   };
-  const ideas = new Set(
-    [...m.ideasPending, ...m.ideasAccepted, ...m.ideasDiscarded].map(
-      (i) => i.id
-    )
-  );
+  const ideas = reelTickets(m, state);
   return [...collect(m, state)]
     .map(([ticket, { places, title }]) => ({
       ticket,

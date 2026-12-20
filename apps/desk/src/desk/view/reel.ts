@@ -140,6 +140,25 @@ const cardOf = (
   };
 };
 
+/** The ideas the reel shows, each with its state: those with a card, and those still to decide */
+const reelIdeas = (
+  m: Model,
+  state: DeskState
+): { i: Issue; reelState: ReelState }[] => {
+  const rows = new Set(
+    (state.data.suggestionCards?.rows ?? []).map((r) => r.ticket)
+  );
+  return [...m.ideasPending, ...m.ideasAccepted, ...m.ideasDiscarded]
+    .map((i) => ({ i, reelState: stateOf(state, i) }))
+    .filter(
+      ({ i, reelState }) => rows.has(i.id) || reelState.kind === 'deciding'
+    );
+};
+
+/** The ids of the ideas the reel shows */
+export const reelTickets = (m: Model, state: DeskState): Set<string> =>
+  new Set(reelIdeas(m, state).map(({ i }) => i.id));
+
 /**
  * The reel: every idea with a card, and every idea still to decide even without one, as a text
  * card. A card whose ticket the desk does not hold (older than the ideas window, or another
@@ -149,15 +168,9 @@ export const reelOf = (m: Model, state: DeskState, now: Date): Reel => {
   const payload = state.data.suggestionCards;
   const rows = new Map((payload?.rows ?? []).map((r) => [r.ticket, r]));
   const bucket = payload?.bucket ?? '';
-  const ideas = [...m.ideasPending, ...m.ideasAccepted, ...m.ideasDiscarded];
-  const cards = ideas
-    .map((i) => ({ i, reelState: stateOf(state, i) }))
-    .filter(
-      ({ i, reelState }) => rows.has(i.id) || reelState.kind === 'deciding'
-    )
-    .map(({ i, reelState }) =>
-      cardOf(i, rows.get(i.id), bucket, reelState, commandOf(m, state, i.id))
-    );
+  const cards = reelIdeas(m, state).map(({ i, reelState }) =>
+    cardOf(i, rows.get(i.id), bucket, reelState, commandOf(m, state, i.id))
+  );
   const deciding = (c: ReelCard): number =>
     c.state.kind === 'deciding' ? 0 : 1;
   const today = localDay(now);
