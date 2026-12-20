@@ -177,6 +177,63 @@ describe('parseSuggested', () => {
       }
     ],
     [
+      'one idea',
+      'Suggested: 2026-10-28 · 1 idea',
+      { date: '2026-10-28', kind: 'reel', count: 1, then: null, text: '1 idea' }
+    ],
+    [
+      'several ideas',
+      'Suggested: 2026-10-28 · 3 ideas',
+      {
+        date: '2026-10-28',
+        kind: 'reel',
+        count: 3,
+        then: null,
+        text: '3 ideas'
+      }
+    ],
+    [
+      'ideas, then a failure',
+      'Suggested: 2026-10-28 · 2 ideas, then claude failed',
+      {
+        date: '2026-10-28',
+        kind: 'reel',
+        count: 2,
+        then: 'failed',
+        text: '2 ideas, then claude failed'
+      }
+    ],
+    [
+      'an idea, then the budget',
+      'Suggested: 2026-10-28 · 1 idea, then stopped at the budget',
+      {
+        date: '2026-10-28',
+        kind: 'reel',
+        count: 1,
+        then: 'cap',
+        text: '1 idea, then stopped at the budget'
+      }
+    ],
+    [
+      'a skip for open ideas',
+      'Suggested: 2026-10-28 · 5 ideas open',
+      { date: '2026-10-28', kind: 'skipped', count: 5, text: '5 ideas open' }
+    ],
+    [
+      'a failure said with claude',
+      'Suggested: 2026-10-28 · claude failed',
+      { date: '2026-10-28', kind: 'failed', text: 'claude failed' }
+    ],
+    [
+      'the session limit',
+      'Suggested: 2026-10-28 · session limit, runs after the reset',
+      {
+        date: '2026-10-28',
+        kind: 'other',
+        text: 'session limit, runs after the reset'
+      }
+    ],
+    [
       'nothing today',
       'Suggested: 2026-10-28 · nothing today',
       { date: '2026-10-28', kind: 'nothing', text: 'nothing today' }
