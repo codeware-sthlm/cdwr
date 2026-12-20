@@ -11,7 +11,10 @@ const toggleVariants = cva(
     variants: {
       variant: {
         default: 'bg-transparent',
-        outline: 'border border-input bg-transparent hover:bg-muted'
+        outline: 'border border-input bg-transparent hover:bg-muted',
+        // Meant for a single-select ToggleGroup, which draws the muted track
+        segmented:
+          'text-muted-foreground hover:bg-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm'
       },
       size: {
         default:
@@ -20,6 +23,8 @@ const toggleVariants = cva(
         lg: 'h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2'
       }
     },
+    // After the size classes, so every size nests inside the track's rounded-lg
+    compoundVariants: [{ variant: 'segmented', className: 'rounded-md' }],
     defaultVariants: {
       variant: 'default',
       size: 'default'

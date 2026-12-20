@@ -39,7 +39,11 @@ function ToggleGroup({
       data-orientation={orientation}
       style={{ '--gap': spacing } as React.CSSProperties}
       className={cn(
-        'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch',
+        'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-vertical:flex-col data-vertical:items-stretch',
+        // The segmented track keeps rounded-lg at every size, around its rounded-md items
+        variant === 'segmented'
+          ? 'bg-muted p-0.5'
+          : 'data-[size=sm]:rounded-[min(var(--radius-md),10px)]',
         className
       )}
       {...props}
