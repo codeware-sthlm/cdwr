@@ -16,6 +16,7 @@ import {
   type Reel,
   type ReelCard,
   type ReelState,
+  reelBusy,
   reelOrder,
   reelPresses,
   reelStep,
@@ -32,6 +33,8 @@ type Props = {
   reel: Reel | null;
   /** The card the hash names; null for the first to decide */
   ticket: string | null;
+  /** Whether the desk can send commands: Yes and No then decide the card itself, else they open the ticket in Linear */
+  canCommand: boolean;
   /** Puts a card on the stage, and its id in the hash */
   onSelect: (ticket: string) => void;
   onPress: (press: Press) => void;
@@ -203,14 +206,41 @@ const Pips = ({
   );
 };
 
+/** What Yes and No say while their command is on its way or done; the ticket then moves the card on */
+const busyText = (card: ReelCard): string | null => {
+  switch (card.command.phase) {
+    case 'sending':
+      return 'sending…';
+    case 'pending':
+      return 'pending…';
+    case 'applied':
+      return 'applied';
+    case 'idle':
+      return null;
+  }
+};
+
 const Actions = ({
   card,
+  canCommand,
   onPress
 }: {
   card: ReelCard;
+  canCommand: boolean;
   onPress: (press: Press) => void;
 }) => {
-  const presses = reelPresses(card);
+  const presses = reelPresses(card, canCommand);
+  const busy = reelBusy(card, canCommand);
+  const busyLabel = busy ? busyText(card) : null;
+  const note =
+    canCommand && card.command.note ? (
+      <span
+        className="text-xs text-muted-foreground"
+        data-idea-note={card.ticket}
+      >
+        {card.command.note}
+      </span>
+    ) : null;
   if (card.state.kind !== 'deciding')
     return (
       <div className="flex flex-wrap items-center gap-2">
@@ -234,9 +264,10 @@ const Actions = ({
         <Button
           type="button"
           variant="outline"
+          disabled={busy}
           onClick={() => onPress(presses.no(null))}
         >
-          No
+          {busyLabel ?? 'No'}
         </Button>
         {DISCARD_WORDS.map((w) => (
           <Button
@@ -245,12 +276,14 @@ const Actions = ({
             variant="outline"
             size="sm"
             className="rounded-full"
+            disabled={busy}
             onClick={() => onPress(presses.no(w))}
           >
             {w}
           </Button>
         ))}
         <span className="flex-1" />
+        {note}
         <Button
           type="button"
           variant="ghost"
@@ -258,23 +291,36 @@ const Actions = ({
         >
           Comment
         </Button>
-        <Button type="button" onClick={() => onPress(presses.yes)}>
-          Yes, build it
+        <Button
+          type="button"
+          disabled={busy}
+          onClick={() => onPress(presses.yes)}
+        >
+          {busyLabel ?? 'Yes, build it'}
         </Button>
       </div>
       {/* Below 1280: two big buttons, as a swipe does */}
-      <div className="grid grid-cols-2 gap-3 xl:hidden">
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => onPress(presses.no(null))}
-        >
-          No
-        </Button>
-        <Button type="button" size="lg" onClick={() => onPress(presses.yes)}>
-          Yes, build it
-        </Button>
+      <div className="flex flex-col gap-2 xl:hidden">
+        {note}
+        <div className="grid grid-cols-2 gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            disabled={busy}
+            onClick={() => onPress(presses.no(null))}
+          >
+            {busyLabel ?? 'No'}
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            disabled={busy}
+            onClick={() => onPress(presses.yes)}
+          >
+            {busyLabel ?? 'Yes, build it'}
+          </Button>
+        </div>
       </div>
     </>
   );
@@ -284,12 +330,14 @@ const Stage = ({
   card,
   cards,
   side,
+  canCommand,
   onSide,
   onPress
 }: {
   card: ReelCard;
   cards: readonly ReelCard[];
   side: Side;
+  canCommand: boolean;
   onSide: (side: Side) => void;
   onPress: (press: Press) => void;
 }) => {
@@ -302,9 +350,10 @@ const Stage = ({
     const start = from.current;
     from.current = null;
     if (start === null || card.state.kind !== 'deciding') return;
+    if (reelBusy(card, canCommand)) return;
     const dx = e.clientX - start;
     if (Math.abs(dx) < SWIPE_PX) return;
-    const presses = reelPresses(card);
+    const presses = reelPresses(card, canCommand);
     onPress(dx > 0 ? presses.yes : presses.no(null));
   };
   return (
@@ -361,7 +410,7 @@ const Stage = ({
           No card for this one: the ticket says what it suggests.
         </p>
       )}
-      <Actions card={card} onPress={onPress} />
+      <Actions card={card} canCommand={canCommand} onPress={onPress} />
     </Card>
   );
 };
@@ -383,7 +432,13 @@ const bothSides = (): boolean =>
  * The Suggestions tab: the reel on the left and the card on the stage at 1280 and up, one card a
  * screen below that. ← is No, → is Yes, space turns before and after, j and k move through the reel
  */
-export const SuggestionReel = ({ reel, ticket, onSelect, onPress }: Props) => {
+export const SuggestionReel = ({
+  reel,
+  ticket,
+  canCommand,
+  onSelect,
+  onPress
+}: Props) => {
   const card = reel ? stageCard(reel, ticket) : null;
   // The side belongs to the card it was chosen on: each card opens on its after side
   const [chosen, setChosen] = useState<{ ticket: string; side: Side } | null>(
@@ -400,8 +455,10 @@ export const SuggestionReel = ({ reel, ticket, onSelect, onPress }: Props) => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (!forReel(e.target)) return;
-      const presses = reelPresses(card);
-      const deciding = card.state.kind === 'deciding';
+      const presses = reelPresses(card, canCommand);
+      // A card whose Yes or No is on its way takes no second one
+      const deciding =
+        card.state.kind === 'deciding' && !reelBusy(card, canCommand);
       const move = (step: 1 | -1) => {
         const next = reelStep(reel, card.ticket, step);
         if (next) onSelect(next.ticket);
@@ -439,7 +496,7 @@ export const SuggestionReel = ({ reel, ticket, onSelect, onPress }: Props) => {
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [reel, card, side, onSelect, onPress]);
+  }, [reel, card, side, canCommand, onSelect, onPress]);
 
   if (!reel) return <Loading />;
   if (!card)
@@ -471,6 +528,7 @@ export const SuggestionReel = ({ reel, ticket, onSelect, onPress }: Props) => {
         card={card}
         cards={reelOrder(reel)}
         side={side}
+        canCommand={canCommand}
         onSide={choose}
         onPress={onPress}
       />

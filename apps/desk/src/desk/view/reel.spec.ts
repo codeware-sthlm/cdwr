@@ -109,6 +109,21 @@ describe('reelOf', () => {
     });
   });
 
+  it('takes the discard word that comes first in the comment, not a device name after it', () => {
+    const s = desk([row('COD-51', { reel_on: '2026-10-20' })]);
+    s.ideaReasons.set(
+      'COD-51',
+      '**Agent: declined on the desk** already decided (later-mac)'
+    );
+    const by = new Map(
+      reelOrder(reelOf(model(s, NOW), s, NOW)).map((c) => [c.ticket, c])
+    );
+    expect(by.get('COD-51')?.state).toEqual({
+      kind: 'no',
+      word: 'already decided'
+    });
+  });
+
   it('puts today first, those to decide first, then earlier days newest first', () => {
     const r = reel([
       row('COD-52'),
@@ -143,15 +158,79 @@ describe('stageCard and reelStep', () => {
 });
 
 describe('reelPresses', () => {
-  it('opens the ticket in Linear for every button', () => {
+  const open = {
+    kind: 'url',
+    url: 'https://linear.app/codeware/issue/COD-50'
+  };
+
+  it('opens the ticket in Linear for every button without commands', () => {
     const card = reel([row('COD-50')]).today[0];
-    const open = {
-      kind: 'url',
-      url: 'https://linear.app/codeware/issue/COD-50'
-    };
-    const p = reelPresses(card);
+    const p = reelPresses(card, false);
     expect(p.yes).toEqual(open);
     expect(p.no('later')).toEqual(open);
     expect(p.comment).toEqual(open);
+  });
+
+  it('sends Yes and a No word as commands, and opens the ticket for a bare No and Comment', () => {
+    const card = reel([row('COD-50')]).today[0];
+    const p = reelPresses(card, true);
+    expect(p.yes).toEqual({ kind: 'idea-accept', ticket: 'COD-50' });
+    expect(p.no('later')).toEqual({
+      kind: 'idea-decline',
+      ticket: 'COD-50',
+      word: 'later'
+    });
+    expect(p.no(null)).toEqual(open);
+    expect(p.comment).toEqual(open);
+  });
+});
+
+describe('a card’s command', () => {
+  const stateOf = (s: ReturnType<typeof desk>) =>
+    reelOrder(reelOf(model(s, NOW), s, NOW)).find((c) => c.ticket === 'COD-50')
+      ?.command;
+
+  it('is idle without a command or a note', () => {
+    expect(stateOf(desk([row('COD-50')]))).toEqual({ phase: 'idle', note: '' });
+  });
+
+  it('is sending while the request is in flight, with a note from the desk kept', () => {
+    const s = desk([row('COD-50')]);
+    s.controls.ideaSending.add('COD-50');
+    s.controls.ideaNotes.set('COD-50', 'earlier failure');
+    expect(stateOf(s)).toEqual({ phase: 'sending', note: 'earlier failure' });
+  });
+
+  it('follows the newest command row: pending, applied, or refused with its note', () => {
+    const at = new Date(NOW.getTime() - 60_000).toISOString();
+    const withRow = (status: string, note: string | null) => {
+      const s = desk([row('COD-50')]);
+      s.data.deskCommands = [
+        {
+          id: 1,
+          at,
+          host: 'nuc',
+          kind: 'idea-accept',
+          args: { ticket: 'COD-50' },
+          actor: 'desk',
+          status,
+          applied_at: status === 'pending' ? null : at,
+          note
+        }
+      ] as typeof s.data.deskCommands;
+      return s;
+    };
+    expect(stateOf(withRow('pending', null))).toEqual({
+      phase: 'pending',
+      note: ''
+    });
+    expect(stateOf(withRow('applied', null))).toEqual({
+      phase: 'applied',
+      note: ''
+    });
+    expect(stateOf(withRow('refused', 'not an idea'))).toEqual({
+      phase: 'idle',
+      note: 'not an idea'
+    });
   });
 });

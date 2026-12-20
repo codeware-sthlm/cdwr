@@ -613,6 +613,10 @@ export type ControlsUi = {
   triageSending: Set<string>;
   /** Sentry short id -> why its last Triage failed or was refused, shown until it is used again */
   triageNotes: Map<string, string>;
+  /** Idea tickets whose Yes or No request is in flight */
+  ideaSending: Set<string>;
+  /** Idea ticket -> why its last Yes or No failed or was refused, shown until it is used again */
+  ideaNotes: Map<string, string>;
   /** `guardKey`s whose guard request is in flight */
   guardSending: Set<string>;
   /** `guardKey` -> why its last guard request failed or was refused, shown until it is used again */
@@ -737,6 +741,8 @@ export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   dropNotes: new Map(),
   triageSending: new Set(),
   triageNotes: new Map(),
+  ideaSending: new Set(),
+  ideaNotes: new Map(),
   guardSending: new Set(),
   guardNotes: new Map()
 });

@@ -5,6 +5,7 @@ import type { DeskState } from '../state';
 
 import { isTicketId } from './ids';
 import type { NeedsAction, NeedsRow } from './overview';
+import type { DiscardWord } from './reel';
 import {
   awaitsWatch,
   copilotView,
@@ -15,7 +16,7 @@ import {
 
 // What a Needs you row's button and menu say and do, from the wait rows. Pure.
 
-/** What a press does: send the PR's merge or Copilot request, snooze, wake or label the ticket, open a URL in a new tab, or open the ticket's pane */
+/** What a press does: send the PR's merge or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, or open the ticket's pane */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'copilot'; ticket: string; host: string; pr: number }
@@ -28,6 +29,8 @@ export type Press =
   | { kind: 'gap-dismiss'; gap: string; note: string }
   | { kind: 'gap-restore'; gap: string }
   | { kind: 'label'; ticket: string }
+  | { kind: 'idea-accept'; ticket: string }
+  | { kind: 'idea-decline'; ticket: string; word: DiscardWord }
   | { kind: 'url'; url: string }
   | { kind: 'ticket'; ticket: string };
 

@@ -5,11 +5,12 @@ import {
   dismissGap,
   openExternal,
   openTicket,
-  restoreGap
+  restoreGap,
+  sendIdea
 } from './actions';
 import type { Press } from './view/needs-buttons';
 
-/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze and the label go through the desk's commands */
+/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze, the label and an idea's Yes or No go through the desk's commands */
 export const press = (p: Press): void => {
   switch (p.kind) {
     case 'merge':
@@ -32,6 +33,12 @@ export const press = (p: Press): void => {
       return;
     case 'label':
       clickLabel(p.ticket);
+      return;
+    case 'idea-accept':
+      sendIdea(p.ticket, { kind: 'idea-accept' });
+      return;
+    case 'idea-decline':
+      sendIdea(p.ticket, { kind: 'idea-decline', word: p.word });
       return;
     case 'url':
       openExternal(p.url);
