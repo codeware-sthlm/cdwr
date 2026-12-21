@@ -61,6 +61,7 @@ The desk steers the queue through the `desk-command` Edge Function. Anon may onl
 | `drop`                       | an open hand-off or Apply list item   | the scheduler, in `drop_pass`               | Drops the item (see [Drop an item](DROP.md)).                                                                                   |
 | `idea-accept`                | `{ticket}`                            | the scheduler, in `idea_pass`               | Yes on a suggestion card: posts `**Agent: accepted on the desk**` and adds `agent:ready`, which counts as Håkan's label.        |
 | `idea-decline`               | `{ticket, word}`                      | the scheduler, in `idea_pass`               | No on a suggestion card: posts `**Agent: declined on the desk** <word>` and cancels the ticket; the word is the discard reason. |
+| `chat-file`                  | `{thread, event}`                     | the scheduler, once the chat session lands  | Files a chat thread's ticket draft ([Chat](#chat)); refused as `unknown kind` until then.                                       |
 | `guard`                      |                                       | the function, through `desk_guard`          | Writes the guard config (see [Guard config](README.md#guard-config)).                                                           |
 | `guard-decline`              | `{id}`                                | the function, through `desk_guard_decline`  | Declines a guard suggestion; needs no token (see [Guard config](README.md#guard-config)).                                       |
 | `abandon`                    |                                       | the function, through `desk_abandon`        | Ends a session row on the desk ([Ticket and session commands](#ticket-and-session-commands)).                                   |
@@ -69,6 +70,10 @@ The desk steers the queue through the `desk-command` Edge Function. Anon may onl
 | `dismiss`                    |                                       | the function                                | Writes `review_dismissals` (a review finding's Dismiss).                                                                        |
 | `gap-dismiss`, `gap-restore` |                                       | the function                                | Write `gap_dismissals`.                                                                                                         |
 | `seen`                       |                                       | the function                                | Writes `desk_marks` (see [Telemetry](TELEMETRY.md#tables)).                                                                     |
+
+### Chat
+
+The desk's chat with the agent reads and posts through its own Edge Function, `desk-chat`, with the same device token; the tables and the function are on [Desk chat](TELEMETRY.md#desk-chat). Filing a thread's ticket draft is the command `chat-file`. Its args only point at the draft, a `ticket-draft` event in `chat_events`, since anon reads `desk_commands` and a draft may quote Sentry data or logs. The function refuses a `chat-file` whose event is no ticket draft in that thread, or whose draft a pending or applied `chat-file` already names. Whether the ticket gets `agent:ready` is part of the draft.
 
 ### Tokens
 
@@ -86,11 +91,12 @@ The function checks the token's SHA-256 against `DESK_CONTROL_TOKENS`, a JSON ob
    printf %s '<token>' | shasum -a 256
    ```
 
-3. Set the secret and deploy the function:
+3. Set the secret and deploy the functions that read it:
 
    ```sh
    supabase secrets set DESK_CONTROL_TOKENS='{"mac-studio":"<hash>"}' --project-ref xwmrptothspulojaxrvf
    supabase functions deploy desk-command --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
+   supabase functions deploy desk-chat --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
    ```
 
 ### Host commands
