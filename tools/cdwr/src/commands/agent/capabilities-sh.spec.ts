@@ -30,6 +30,7 @@ const IMPLEMENT = 'tools/cdwr/agent-queue/implement.sh';
 const RUN = 'tools/cdwr/agent-queue/run.sh';
 const TRIAGE = 'tools/cdwr/agent-queue/triage.sh';
 const APPLY = 'tools/cdwr/agent-queue/apply.sh';
+const DAILY = 'tools/cdwr/agent-queue/daily.sh';
 const PLATFORM = 'tools/cdwr/agent-queue/platform.sh';
 const LINEAR = 'tools/cdwr/agent-queue/linear-tools.txt';
 const LIB = 'tools/cdwr/agent-queue/lib.sh';
@@ -120,6 +121,7 @@ triage_run() {
 }
 `,
   [APPLY]: '#!/bin/zsh\napply_run() { :; }\n',
+  [DAILY]: '#!/bin/zsh\nsuggest_run() { :; }\n',
   [PLATFORM]: '#!/bin/zsh\nplatform_run() { :; }\n',
   '.claude/commands/run.md':
     '---\nallowed-tools: Bash(tools/cdwr/agent-queue/gh-review.sh *), Bash($REPO/tools/pref.sh), Bash(tools/glob-*), Bash(tools/missing.sh), Bash(git status)\n---\nbody\n',
@@ -679,6 +681,15 @@ describe('capabilities.sh', () => {
             '"${claude_launch[@]}" -p "x" \\\n  --max-budget-usd "$APPLY_BUDGET_USD" \\\n  --allowedTools Skill \\\n  > "$result"\n'
         },
         widened: ['apply.sh $APPLY_BUDGET_USD: new invocation']
+      },
+      {
+        name: 'an invocation added in daily.sh, which run.sh sources, widens',
+        changes: {
+          [DAILY]:
+            BASE[DAILY] +
+            '"${claude_launch[@]}" -p "x" \\\n  --max-budget-usd "$SUGGEST_BUDGET_USD" \\\n  --allowedTools Skill \\\n  > "$result"\n'
+        },
+        widened: ['daily.sh $SUGGEST_BUDGET_USD: new invocation']
       },
       {
         name: 'an invocation added in platform.sh, which run.sh sources, widens',
