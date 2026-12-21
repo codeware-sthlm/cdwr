@@ -716,18 +716,26 @@ export const createHandler = ({
     return row;
   };
 
-  /** Stores a command as it is, returning its id */
-  const insert = async (row: CommandRow): Promise<number> => {
+  /** Stores a command as it is, returning its id, or null when a unique index refused it */
+  const tryInsert = async (row: CommandRow): Promise<number | null> => {
     const res = await rest('desk_commands?select=id', {
       method: 'POST',
       body: row,
       prefer: 'return=representation'
     });
+    if (res.status === 409) return null;
     if (!res.ok) throw new Error(`desk_commands ${res.status}`);
     const [stored] = (await res.json()) as { id: number }[];
     if (typeof stored?.id !== 'number')
       throw new Error('desk_commands returned no id');
     return stored.id;
+  };
+
+  /** Stores a command as it is, returning its id */
+  const insert = async (row: CommandRow): Promise<number> => {
+    const id = await tryInsert(row);
+    if (id === null) throw new Error('desk_commands 409');
+    return id;
   };
 
   return async (request: Request): Promise<Response> => {
@@ -927,15 +935,24 @@ export const createHandler = ({
             p_at: at,
             p_session: session?.id ?? null
           }));
-        } else
-          id = await insert({
+        } else {
+          const row = {
             ...command,
             at,
             actor: device,
             status,
             applied_at: null,
             note
-          });
+          };
+          const stored = await tryInsert(row);
+          // Only chat-file has a unique index: another press filed the draft since the check
+          if (stored === null && command.kind === 'chat-file') {
+            status = 'refused';
+            note = `ticket draft ${command.args.event} is already filed`;
+            id = await insert({ ...row, status, note });
+          } else if (stored === null) throw new Error('desk_commands 409');
+          else id = stored;
+        }
       }
 
       // The command is stored either way; a missing activity row is only logged. A mark logs

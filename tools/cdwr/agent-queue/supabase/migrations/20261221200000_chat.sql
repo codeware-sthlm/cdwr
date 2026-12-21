@@ -16,6 +16,12 @@ alter table public.desk_commands add constraint desk_commands_kind_check
     )
   );
 
+-- One live chat-file per draft: a second press, or a second device at the same moment, is refused
+-- by the desk-command function on the conflict, so the host never files a draft twice
+create unique index if not exists desk_commands_chat_file_idx
+  on public.desk_commands ((args ->> 'event'))
+  where kind = 'chat-file' and status in ('pending', 'applied');
+
 create table if not exists public.chat_threads (
   id uuid primary key default gen_random_uuid(),
   -- the first line of the first message
