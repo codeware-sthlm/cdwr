@@ -89,6 +89,7 @@
         { "file": ".claude/skills/triage-sentry/SKILL.md" },
         { "file": ".claude/skills/suggest-improvement/SKILL.md" },
         { "file": ".claude/skills/review-backlog/SKILL.md" },
+        { "file": ".claude/skills/refine-backlog/SKILL.md" },
         { "file": ".claude/skills/devlog-draft/SKILL.md" }
       ]
     },
