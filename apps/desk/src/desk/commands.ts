@@ -262,6 +262,8 @@ export type Reported = {
   paused: boolean;
   limit: number | null;
   cap: number | null;
+  /** The monthly chat cap from the job line; null from a host that does not publish it */
+  chatCap: number | null;
   /** The host's notification dial; undefined when it reports none */
   notify: NotifyDial | undefined;
 };
@@ -297,8 +299,9 @@ const tookEffect = (
   reported: Reported,
   now: number
 ): boolean => {
-  // The host reports no chat cap, so an applied one is all there is to wait for
-  if (kind === 'abandon' || kind === 'chat-cap') return true;
+  // A host that publishes no chat cap leaves an applied one all there is to wait for
+  if (kind === 'abandon' || (kind === 'chat-cap' && reported.chatCap === null))
+    return true;
   if (appliedAt === null || reported.at === null) return false;
   if (Date.parse(reported.at) < Date.parse(appliedAt)) return false;
   switch (kind) {
@@ -312,6 +315,8 @@ const tookEffect = (
       return reported.limit === valueOf(args);
     case 'cap':
       return reported.cap === valueOf(args);
+    case 'chat-cap':
+      return reported.chatCap === valueOf(args);
     case 'notify':
       return notifyTookEffect(args, reported.notify, now);
   }
@@ -377,8 +382,8 @@ export const controlStates = (
 };
 
 /**
- * The chat cap the host last applied from the desk, in dollars: the host reports none, so the
- * newest applied `chat-cap` row among those read is the nearest to its value; null with none.
+ * The chat cap the host last applied from the desk, in dollars: for a host whose job line carries
+ * no cap, the newest applied `chat-cap` row among those read is the nearest to its value; null with none.
  */
 export const appliedChatCap = (
   rows: readonly CommandRowLike[],

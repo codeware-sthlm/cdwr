@@ -349,9 +349,11 @@ export const BudgetRows = ({
         <ControlRow
           title="Monthly chat cap"
           line={
-            c.chatCap.current === null
-              ? `Stops the desk chat for the month · ${usd(CHAT_CAP_DEFAULT)} unless set here; the host reports no value`
-              : 'Stops the desk chat for the month · as last set from the desk'
+            c.chatCap.source === 'host'
+              ? 'Stops the desk chat for the month · as the host reports'
+              : c.chatCap.source === 'desk'
+                ? 'Stops the desk chat for the month · as last set from the desk'
+                : `Stops the desk chat for the month · ${usd(CHAT_CAP_DEFAULT)} unless set here; the host reports no value`
           }
           value={c.chatCap.current === null ? NONE : usd(c.chatCap.current)}
           actions={

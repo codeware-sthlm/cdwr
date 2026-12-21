@@ -1010,14 +1010,16 @@ implement_cap() {
   [[ "$cap" == <->(|.<->) ]] || cap=null
   print -r -- "$cap"
 }
-# The job line as queue_state carries it: the day's spend against the cap, and a pause, after the
+# The job line as queue_state carries it: the day's spend against the cap, the month's chat spend against its cap, and a pause, after the
 # line's own segments. The run row keeps the bare line, whose last segment is its version.
 queue_job_line() {
   setopt local_options no_err_exit
-  local line="$job" spent cap
+  local line="$job" spent cap chat
   [[ -n "$line" ]] || return 0
   spent="$(spent_today)" cap="$(implement_cap)"
   [[ "$spent" != null && "$cap" != null ]] && line+=" · effort \$$(printf '%.2f' "$spent") of \$$cap"
+  chat="$(chat_spent 2>/dev/null)" || chat=""
+  [[ "$chat" == <->(|.<->) ]] && line+=" · chat \$$(printf '%.2f' "$chat") of \$$(chat_cap)"
   $paused && line+=" · paused"
   print -r -- "$line"
 }

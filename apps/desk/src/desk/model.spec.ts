@@ -1046,6 +1046,7 @@ describe('model', () => {
       install: 'current' as const,
       items: '',
       effort: null,
+      chat: null,
       paused: false,
       ...over
     });
@@ -1153,6 +1154,7 @@ describe('model', () => {
           install: 'current',
           items: '',
           effort: null,
+          chat: null,
           paused: false
         }
       });
@@ -1171,6 +1173,7 @@ describe('model', () => {
           install: 'stale',
           items: 'run.sh',
           effort: null,
+          chat: null,
           paused: false
         }
       });
@@ -1271,6 +1274,7 @@ describe('model', () => {
                   install: 'current',
                   items: '',
                   effort: null,
+                  chat: null,
                   paused: false
                 }
               : null
@@ -1305,6 +1309,7 @@ describe('model', () => {
               install: 'current',
               items: '',
               effort: null,
+              chat: null,
               paused: false
             }
           });
@@ -2234,6 +2239,7 @@ describe('limits, nuc and versions in the model', () => {
     install: 'current' as const,
     items: '',
     effort: null,
+    chat: null,
     paused: false,
     ...over
   });
@@ -2712,6 +2718,7 @@ describe('controls', () => {
   it('starts the chat cap at the default, which the host does not report', () => {
     expect(model(on(), NOW).controls?.chatCap).toEqual({
       current: null,
+      source: null,
       draft: 30
     });
   });
@@ -2724,6 +2731,7 @@ describe('controls', () => {
       ]);
     expect(model(on(applied), NOW).controls?.chatCap).toEqual({
       current: 45,
+      source: 'desk',
       draft: 45
     });
     expect(
@@ -2734,7 +2742,23 @@ describe('controls', () => {
         }),
         NOW
       ).controls?.chatCap
-    ).toEqual({ current: 45, draft: 60 });
+    ).toEqual({ current: 45, source: 'desk', draft: 60 });
+  });
+
+  it('takes the chat cap from the job line over an applied command', () => {
+    const c = model(
+      on((s) => {
+        s.data.deskCommands = [
+          { ...row(1, 'chat-cap', 'applied'), args: { value: 45 } }
+        ];
+        const runs = s.data.runs;
+        if (runs?.job) runs.job = { ...runs.job, chat: { spent: 4, cap: 50 } };
+      }),
+      NOW
+    ).controls;
+    expect(c?.chatCap).toEqual({ current: 50, source: 'host', draft: 50 });
+    // The host has not reported the applied 45 yet
+    expect(c?.states.chatCap).toEqual({ state: 'pending', kind: 'chat-cap' });
   });
 
   it('keeps the chat cap control apart from the effort cap', () => {

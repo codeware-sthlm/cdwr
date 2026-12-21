@@ -474,7 +474,7 @@ export const openApply = (items: readonly ApplyItem[]): ApplyItem[] =>
 // commit for a local build (the CI build passes AGENT_IMAGE_SHA).
 // With the listener up the interval reads "live · fallback 60 min" instead of "every 10 min".
 // queue_state appends "· effort $12.34 of $40" (the day's implement spend against its cap) when both are known,
-// and a last "· paused" while the queue is paused.
+// then "· chat $4.50 of $30" (the month's chat spend against its cap), and a last "· paused" while the queue is paused.
 export function parseJob(text: string | null | undefined): Job | null {
   const line = lineAfter(text, 'Job:');
   if (!line) return null;
@@ -496,6 +496,7 @@ export function parseJob(text: string | null | undefined): Job | null {
       ? 'current'
       : 'unknown';
   const spend = line.match(/effort \$(\d+(?:\.\d+)?) of \$(\d+(?:\.\d+)?)/);
+  const chat = line.match(/chat \$(\d+(?:\.\d+)?) of \$(\d+(?:\.\d+)?)/);
   return {
     line,
     minutes,
@@ -505,6 +506,7 @@ export function parseJob(text: string | null | undefined): Job | null {
     install,
     items: between(line, 'out of date (', ')'),
     effort: spend ? { spent: Number(spend[1]), cap: Number(spend[2]) } : null,
+    chat: chat ? { spent: Number(chat[1]), cap: Number(chat[2]) } : null,
     paused: /·\s*paused\b/.test(line)
   };
 }
