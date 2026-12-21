@@ -49,6 +49,45 @@ for (const { name, size, hash } of SIZES) {
   });
 }
 
+// The harness lists COD-20's subtree in every tree view, and COD-91 in Done, each with a title of
+// 100+ characters: the list's width decides a row's, never the title's, and the page never scrolls
+// sideways
+for (const { name, size, hash } of SIZES) {
+  test(`at ${name} no row is wider than its list in any view`, async ({
+    page
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto(`/${hash}`);
+    for (const show of ['open', 'gaps', 'unqueued', 'active', 'done']) {
+      await page.locator(`[data-filter="${show}"]`).click();
+      const rows = page.locator('main#tickets [data-ticket]');
+      await expect(
+        rows.filter({ hasText: show === 'done' ? 'COD-91' : 'COD-23' })
+      ).toBeVisible();
+
+      const widths = await rows.evaluateAll((els) =>
+        els.map((el) => ({
+          ticket: el.getAttribute('data-ticket'),
+          row: el.getBoundingClientRect().width,
+          right: el.getBoundingClientRect().right,
+          list: el.closest('ul')?.getBoundingClientRect().width ?? 0,
+          page: document.scrollingElement?.clientWidth ?? 0
+        }))
+      );
+      for (const w of widths) {
+        expect(
+          w.row,
+          `${show}: ${w.ticket} in a list ${w.list}px wide`
+        ).toBeLessThanOrEqual(w.list + 1);
+        expect(
+          w.right,
+          `${show}: ${w.ticket} on a page ${w.page}px wide`
+        ).toBeLessThanOrEqual(w.page + 1);
+      }
+    }
+  });
+}
+
 test('at 1440px with no pane the badge column lines up across rows', async ({
   page
 }) => {
