@@ -16,5 +16,8 @@
     "ui": "@codeware/shared/ui/shadcn/components",
     "utils": "@codeware/shared/util/ui"
   },
-  "iconLibrary": "lucide"
+  "iconLibrary": "lucide",
+  "registries": {
+    "@ai-elements": "https://ai-sdk.dev/elements/api/registry/{name}.json"
+  }
 }
