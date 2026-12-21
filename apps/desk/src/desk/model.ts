@@ -164,8 +164,16 @@ export type ControlsModel = {
   states: Record<Control, ControlView>;
   limit: { current: number | null; draft: number | null };
   cap: { current: number | null; draft: number | null };
-  /** The monthly chat cap; the host reports none, so `current` is the last one applied from the desk (null when none was in the commands read) and `draft` starts from it, else from the default */
-  chatCap: { current: number | null; draft: number };
+  /**
+   * The monthly chat cap: `current` is the host's own, from its job line (`source` host), else the
+   * last one applied from the desk (`source` desk), else null (`source` null: none in the job line
+   * or the commands read); `draft` starts from `current`, else from the default
+   */
+  chatCap: {
+    current: number | null;
+    source: 'host' | 'desk' | null;
+    draft: number;
+  };
   /** The host's dial and the choices on show: the draft where set, else what the host reports */
   notify: {
     current: NotifyDial | undefined;
@@ -1289,6 +1297,7 @@ const controlsOf = (
     paused: runs.job?.paused ?? false,
     limit,
     cap,
+    chatCap: runs.job?.chat?.cap ?? null,
     notify: runs.notify
   };
   // In flight first, then a failure that stored no row, then the newest row or reply
@@ -1308,7 +1317,10 @@ const controlsOf = (
     notify: view('notify', own.notify)
   };
   const session = runs.qv?.session.id ?? null;
-  const chatCap = appliedChatCap(rows, runs.host);
+  // The host's own value when its job line carries one, else the last the desk applied
+  const applied =
+    reported.chatCap === null ? appliedChatCap(rows, runs.host) : null;
+  const chatCap = reported.chatCap ?? applied;
   // A mute that has passed reads as none
   const liveDial: NotifyDial | undefined = runs.notify && {
     level: runs.notify.level,
@@ -1324,6 +1336,8 @@ const controlsOf = (
     cap: { current: cap, draft: ui.drafts.cap ?? cap },
     chatCap: {
       current: chatCap,
+      source:
+        reported.chatCap !== null ? 'host' : applied !== null ? 'desk' : null,
       draft: ui.drafts.chatCap ?? chatCap ?? CHAT_CAP_DEFAULT
     },
     notify: {

@@ -5667,6 +5667,8 @@ describe('run.sh job.json', () => {
       job?: string;
       spent?: string;
       cap?: string;
+      chat?: string;
+      chatCap?: string;
       paused?: boolean;
     }) =>
       zsh(
@@ -5675,6 +5677,9 @@ describe('run.sh job.json', () => {
           `paused=${opts.paused ?? false}`,
           `spent_today() { print -r -- ${opts.spent ?? '0'}; }`,
           `implement_cap() { print -r -- ${opts.cap ?? '40'}; }`,
+          // Unreadable unless a case says otherwise, so the other cases keep the effort alone
+          `chat_spent() { ${opts.chat === undefined ? 'return 1' : `print -r -- ${opts.chat}`}; }`,
+          `chat_cap() { print -r -- ${opts.chatCap ?? '30'}; }`,
           fn('queue_job_line'),
           'queue_job_line'
         ].join('\n')
@@ -5695,9 +5700,28 @@ describe('run.sh job.json', () => {
       expect(line({ cap: 'null' })).toBe(bare);
     });
 
+    it('appends the month of chat spend against its cap after the effort', () => {
+      expect(line({ chat: '4.5', chatCap: '25' })).toBe(
+        'Job: every 10 min · image sha-0123456 · effort $0.00 of $40 · chat $4.50 of $25'
+      );
+      expect(line({ chat: '0' })).toBe(
+        'Job: every 10 min · image sha-0123456 · effort $0.00 of $40 · chat $0.00 of $30'
+      );
+      expect(line({ spent: 'null', chat: '1' })).toBe(
+        'Job: every 10 min · image sha-0123456 · chat $1.00 of $30'
+      );
+    });
+
+    it('omits the chat spend when the ledger is unreadable', () => {
+      expect(line({ spent: '1' })).not.toContain('chat');
+    });
+
     it('appends the pause last', () => {
       expect(line({ spent: '1', paused: true })).toBe(
         'Job: every 10 min · image sha-0123456 · effort $1.00 of $40 · paused'
+      );
+      expect(line({ spent: '1', chat: '2', paused: true })).toBe(
+        'Job: every 10 min · image sha-0123456 · effort $1.00 of $40 · chat $2.00 of $30 · paused'
       );
       expect(line({ cap: 'null', paused: true })).toBe(
         'Job: every 10 min · image sha-0123456 · paused'

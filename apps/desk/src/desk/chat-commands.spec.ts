@@ -31,7 +31,7 @@ const row = (
 });
 
 describe('the chat cap control', () => {
-  const states = (rows: CommandRowLike[]) =>
+  const states = (rows: CommandRowLike[], chatCap: number | null = null) =>
     controlStates(
       rows,
       'nuc',
@@ -40,6 +40,7 @@ describe('the chat cap control', () => {
         paused: false,
         limit: 5,
         cap: 40,
+        chatCap,
         notify: undefined
       },
       NOW
@@ -61,6 +62,15 @@ describe('the chat cap control', () => {
     ).toEqual({ state: 'idle' });
   });
 
+  it('waits for the cap the host publishes on its job line', () => {
+    const applied = [row(1, 'chat-cap', 'applied', { args: { value: 50 } })];
+    expect(states(applied, 30)).toEqual({
+      state: 'pending',
+      kind: 'chat-cap'
+    });
+    expect(states(applied, 50)).toEqual({ state: 'idle' });
+  });
+
   it('shows a refusal with its note', () => {
     expect(
       states([row(1, 'chat-cap', 'refused', { note: 'bad value' })])
@@ -71,7 +81,14 @@ describe('the chat cap control', () => {
     const all = controlStates(
       [row(1, 'chat-cap', 'pending')],
       'nuc',
-      { at: AT, paused: false, limit: 5, cap: 40, notify: undefined },
+      {
+        at: AT,
+        paused: false,
+        limit: 5,
+        cap: 40,
+        chatCap: null,
+        notify: undefined
+      },
       NOW
     );
     expect(all.chatCap.state).toBe('pending');

@@ -47,6 +47,8 @@ The storage bucket `suggestion-shots` holds the before and after images of the `
 
 The `queue_state` row carries an `Attended:` line saying whether an attended `/work-queue` has something to do, and `cdwr agent status` shows it too.
 
+Its `Job:` line ends with the day's implement spend (`· effort $12.34 of $40`), the month's desk chat spend against its cap (`· chat $4.50 of $30`, read from `chat-spend.jsonl` and `chat-cap` in the queue home) and a last `· paused` while the queue is paused. The desk reads the chat cap from it.
+
 It also carries `watch`, the host's `watch.json`: the PRs of agent-labelled tickets with their state, checks, Copilot review and the unresolved review threads a person or Copilot spoke last in, Copilot's share as `copilotThreads`. A review ticket with only Copilot threads open reads `review feedback (Copilot review)`. It is written in its own patch after the row, and needs the migration `20261105120000_queue_state_watch.sql`.
 
 It carries `renovate`, the host's `renovate.json`, the same way, after `20261105210000_queue_state_renovate.sql`. Until that is applied only its patch fails, and a Mac reads the row without it.

@@ -772,6 +772,7 @@ describe('parseJob', () => {
   ])('reads %s', (_name, text, expected) => {
     expect(parseJob(text)).toEqual({
       effort: null,
+      chat: null,
       paused: false,
       ...expected
     });
@@ -805,6 +806,26 @@ describe('parseJob', () => {
   ])('reads %s', (_name, text, effort, paused) => {
     const job = parseJob(text);
     expect(job?.effort).toEqual(effort);
+    expect(job?.paused).toBe(paused);
+  });
+
+  it.each([
+    [
+      'the chat spend after the effort',
+      'Job: every 10 min · image sha-0123456 · effort $1.00 of $40 · chat $4.50 of $30',
+      { spent: 4.5, cap: 30 },
+      false
+    ],
+    [
+      'the chat spend before a pause',
+      'Job: every 10 min · image sha-0123456 · chat $0.00 of $12.5 · paused',
+      { spent: 0, cap: 12.5 },
+      true
+    ],
+    ['no chat spend', 'Job: every 10 min · image sha-0123456', null, false]
+  ])('reads %s', (_name, text, chat, paused) => {
+    const job = parseJob(text);
+    expect(job?.chat).toEqual(chat);
     expect(job?.paused).toBe(paused);
   });
 

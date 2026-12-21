@@ -408,6 +408,7 @@ describe('toRuns', () => {
       install: 'current',
       items: '',
       effort: null,
+      chat: null,
       paused: false
     });
     expect(result?.attended).toEqual({

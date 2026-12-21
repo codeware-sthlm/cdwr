@@ -537,6 +537,22 @@ queue_limit() {
   if [[ "$v" == <-> ]] && (( 10#$v >= 1 && 10#$v <= 20 )); then print -r -- "$(( 10#$v ))"; else print -r -- 5; fi
 }
 
+# --- The desk chat's monthly ledger ---
+# chat.sh settles it, run.sh publishes it on the job line.
+# chat_spent: this month's chat spend in dollars. A line that doesn't parse is skipped, so one torn
+# append can't zero the month.
+chat_spent() {
+  local home="${HOME_DIR:-${AGENT_QUEUE_HOME:-$HOME/.cdwr/agent-queue}}"
+  [[ -e "$home/chat-spend.jsonl" ]] || { print 0; return 0; }
+  jq -nR --arg m "${MONTH:-$(date +%Y-%m)}" '[inputs | fromjson? | select(type == "object" and .month == $m) | .cost | numbers] | add // 0' "$home/chat-spend.jsonl"
+}
+# chat_cap: the monthly cap in dollars, the desk's chat-cap file when it holds a number, else 30
+chat_cap() {
+  local c
+  c="$(cat "${HOME_DIR:-${AGENT_QUEUE_HOME:-$HOME/.cdwr/agent-queue}}/chat-cap" 2>/dev/null || true)"
+  [[ "$c" == <->(|.<->) ]] && print -r -- "$c" || print 30
+}
+
 # --- The plan's session limit (COD-801) ---
 # A claude run that ends with `"api_error": "usage_limit_reached"` never worked. run.sh and
 # implement.sh record it as `limited` and write limited-until.json in the queue home; until that

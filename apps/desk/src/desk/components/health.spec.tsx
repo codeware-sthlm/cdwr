@@ -616,6 +616,20 @@ describe('the health parts with controls', () => {
     );
   });
 
+  it('says the host reports the chat cap when its job line carries one', () => {
+    const p = mount(
+      on((s) => {
+        s.data.deskCommands = [
+          { ...row(1, 'chat-cap', 'applied'), args: { value: 45 } }
+        ];
+        const runs = s.data.runs;
+        if (runs?.job) runs.job = { ...runs.job, chat: { spent: 4, cap: 50 } };
+      })
+    );
+    expect(p.text).toContain('as the host reports');
+    expect(p.text).not.toContain('as last set from the desk');
+  });
+
   it('shows no chat cap without a control token', () => {
     expect(mount(on((s) => (s.controls.target = null))).text).not.toContain(
       'Monthly chat cap'

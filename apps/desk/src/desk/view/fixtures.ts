@@ -246,6 +246,7 @@ export const runs = (qv: QueueView | null): RunsPayload => ({
     install: 'current',
     items: '',
     effort: null,
+    chat: null,
     paused: false
   },
   qv,
