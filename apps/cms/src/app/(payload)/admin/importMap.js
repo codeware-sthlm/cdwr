@@ -40,6 +40,7 @@ import { MetaTitleComponent as MetaTitleComponent_a8a977ebc872c5d5ea7ee689724c08
 import { MetaImageComponent as MetaImageComponent_a8a977ebc872c5d5ea7ee689724c0860 } from '@payloadcms/plugin-seo/client';
 import { MetaDescriptionComponent as MetaDescriptionComponent_a8a977ebc872c5d5ea7ee689724c0860 } from '@payloadcms/plugin-seo/client';
 import { PreviewComponent as PreviewComponent_a8a977ebc872c5d5ea7ee689724c0860 } from '@payloadcms/plugin-seo/client';
+import { default as default_7dc2699631c5078ca95b1f8218e13dc4 } from '@codeware/apps/cms/components/admin/collab/CollabPresence';
 import { default as default_ae19db27eee762af26f037dd7af0b736 } from '@codeware/app-cms/ui/fields/icon-picker/IconPickerField.client';
 import { default as default_3ecb273768f8dd5ef812cc5c5d6c2630 } from '@codeware/apps/cms/components/admin/domains/PlatformDomainsField';
 import { default as default_6ce36d4866397d4b300a1e5f5ce3ac7d } from '@codeware/apps/cms/components/admin/single-doc/SingleDocListView';
@@ -186,6 +187,8 @@ export const importMap = {
     MetaDescriptionComponent_a8a977ebc872c5d5ea7ee689724c0860,
   '@payloadcms/plugin-seo/client#PreviewComponent':
     PreviewComponent_a8a977ebc872c5d5ea7ee689724c0860,
+  '@codeware/apps/cms/components/admin/collab/CollabPresence#default':
+    default_7dc2699631c5078ca95b1f8218e13dc4,
   '@codeware/app-cms/ui/fields/icon-picker/IconPickerField.client#default':
     default_ae19db27eee762af26f037dd7af0b736,
   '@codeware/apps/cms/components/admin/domains/PlatformDomainsField#default':

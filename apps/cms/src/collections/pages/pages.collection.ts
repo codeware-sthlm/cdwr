@@ -9,6 +9,7 @@ import { BlockSlug } from '@codeware/shared/util/payload-types';
 import { getActiveKeys } from '@codeware/shared/util/pure';
 import type { CollectionConfig } from 'payload';
 
+import { collabAdmin } from '../../components/admin/collab/collab-admin';
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
 import { markMediaExternal } from '../media/hooks/mark-media-external.hook';
@@ -53,6 +54,7 @@ const blocks: Record<BlockSlug, boolean> = {
 const pages: CollectionConfig<'pages'> = {
   slug: 'pages',
   admin: {
+    ...collabAdmin(),
     group: adminGroups.content,
     defaultColumns: ['name', 'slug', 'updatedAt', '_status'],
     useAsTitle: 'name',
