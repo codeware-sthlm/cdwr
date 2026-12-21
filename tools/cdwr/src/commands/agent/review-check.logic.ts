@@ -6,6 +6,8 @@ import {
   toReview
 } from '@codeware/shared/util/agent-review';
 
+import { SECRET_PATTERNS, findSecret, longRun } from './secret-text';
+
 /** The reviews table row the desk reads; `id` and `at` are the database's */
 export interface ReviewRow extends Review {
   host: string;
@@ -17,38 +19,6 @@ export interface ReviewRow extends Review {
 
 export type ReviewCheck =
   { ok: true; row: ReviewRow } | { ok: false; message: string };
-
-const SECRET_PATTERNS = [
-  // A JWT: eyJ, then two more dot-separated base64url parts
-  /eyJ[\w-]*\.[\w-]+\.[\w-]+/,
-  // An sk-/sk_ key
-  /\bsk[-_][\w-]{8,}/,
-  // GitHub, Slack, AWS and Supabase tokens by their prefixes
-  /\b(gh[pousr]_|github_pat_)\w{20,}/,
-  /\bxox[abprs]-[\w-]{10,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\b(sbp_|sb_secret_)\w{20,}/,
-  /-----BEGIN/
-];
-
-/** A run of 40 or more base64 or hex characters holding a digit; a bare path or word has none */
-const longRun = (text: string): boolean =>
-  (text.match(/[A-Za-z0-9+/]{40,}/g) ?? []).some((run) => /\d/.test(run));
-
-const looksSecret = (text: string): boolean =>
-  SECRET_PATTERNS.some((pattern) => pattern.test(text)) || longRun(text);
-
-/** The path of the first string in the value that looks like a secret, or null */
-const findSecret = (value: unknown, path: string[] = []): string | null => {
-  if (typeof value === 'string')
-    return looksSecret(value) ? path.join('.') : null;
-  if (typeof value !== 'object' || value === null) return null;
-  for (const [key, child] of Object.entries(value)) {
-    const found = findSecret(child, [...path, key]);
-    if (found !== null) return found;
-  }
-  return null;
-};
 
 /**
  * Own items name files, tags and commit shas, which are public: the long-run check reads each path

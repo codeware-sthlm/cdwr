@@ -988,6 +988,7 @@ The `agent` commands run and look after the scheduled agent queue. The queue and
 | `agent activity`           | Who did what to which ticket, from Linear's history and the runs file                                                     |
 | `agent area-events`        | Reopened and cancelled tickets, from Linear's history                                                                     |
 | `agent review-check`       | Check a review file and print the reviews row for it                                                                      |
+| `agent refine-check`       | Check a refine sweep file and print the refinement and index rows                                                         |
 | `agent apply-list check`   | Check the apply list in a PR-ready comment                                                                                |
 | `agent run`                | Start a planning run now                                                                                                  |
 | `agent pause`              | Stop scheduled runs until resumed                                                                                         |

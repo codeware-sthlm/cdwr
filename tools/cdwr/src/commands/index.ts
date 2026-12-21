@@ -423,6 +423,13 @@ export const ENTRIES: Entry[] = [
     load: () => import('./agent/review-check').then((m) => m.default)
   },
   {
+    path: ['agent', 'refine-check'],
+    summary:
+      'Check a refine sweep file and print the refinement and index rows',
+    danger: 'read',
+    load: () => import('./agent/refine-check').then((m) => m.default)
+  },
+  {
     path: ['agent', 'apply-list', 'check'],
     summary: 'Check the apply list in a PR-ready comment',
     danger: 'read',
