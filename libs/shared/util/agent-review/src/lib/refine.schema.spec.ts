@@ -4,10 +4,13 @@ import {
   type DriftAction,
   type DriftKind,
   KIND_ACTIONS,
+  type RefineRead,
+  indexRowsSchema,
   refineFileSchema,
   refineTicketsSchema,
   toProposals
 } from './refine.schema';
+import { toIndex } from './refine.score';
 import { findingId } from './review.schema';
 
 const read = (ticket = 'COD-1') => ({
@@ -196,5 +199,33 @@ describe('toProposals', () => {
     ]);
     expect(result).toHaveLength(2);
     expect(result[0]?.id).not.toBe(result[1]?.id);
+  });
+});
+
+describe('indexRowsSchema', () => {
+  const [row] = toIndex({
+    tickets: [
+      { ticket: 'COD-1', title: 'A', priority: 2, blocks: 0, project: null }
+    ],
+    read: [refineFileSchema.parse(file([])).read[0] as RefineRead],
+    previous: [],
+    at: '2026-12-21T07:00:00.000Z'
+  });
+  const parse = (over: Record<string, unknown>) =>
+    indexRowsSchema.safeParse([{ ...row, ...over }]).success;
+
+  it('accepts a row toIndex gives, and an offset timestamp', () => {
+    expect(parse({})).toBe(true);
+    expect(parse({ refined_at: '2026-12-21T07:00:00+00:00' })).toBe(true);
+  });
+
+  it('refuses scores outside the table bounds', () => {
+    expect(parse({ score: 101 })).toBe(false);
+    expect(parse({ previous_score: -1 })).toBe(false);
+  });
+
+  it('refuses a refined_at that is no offset datetime', () => {
+    expect(parse({ refined_at: 'last week' })).toBe(false);
+    expect(parse({ refined_at: '2026-12-21T07:00:00' })).toBe(false);
   });
 });

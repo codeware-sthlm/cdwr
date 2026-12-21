@@ -162,12 +162,13 @@ export const indexPartsSchema = z.object({
 export const indexRowSchema = z.object({
   ticket,
   title: z.string(),
-  score: z.number().int(),
-  previous_score: z.number().int().nullable(),
+  // The table's bounds, so a row read back never writes what it refuses
+  score: z.number().int().min(0).max(100),
+  previous_score: z.number().int().min(0).max(100).nullable(),
   parts: indexPartsSchema,
   /** False until a run read the ticket in depth: its judged parts are defaults */
   judged: z.boolean(),
-  refined_at: z.string().nullable()
+  refined_at: z.iso.datetime({ offset: true }).nullable()
 });
 
 export const indexRowsSchema = z.array(indexRowSchema);
