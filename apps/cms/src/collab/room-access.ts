@@ -1,0 +1,114 @@
+import { createHash } from 'node:crypto';
+
+import { isSecondFactorPending } from '@codeware/app-cms/util/access';
+import {
+  type Peer,
+  colorFor,
+  isCollabCollection,
+  roomKey
+} from '@codeware/app-cms/util/collab';
+import { isUser } from '@codeware/app-cms/util/misc';
+import type { Payload } from 'payload';
+
+/** How long a granted room is trusted before the document is read again */
+export const ACCESS_CACHE_MS = 30_000;
+
+/** A document id as it may appear in a room path */
+const DOCUMENT_ID = /^[\w-]{1,64}$/;
+
+export type RoomAccess = {
+  /** `<tenant>:<collection>:<id>`, from the document's own tenant */
+  room: string;
+  /** The identity every message from this user carries */
+  viewer: Peer;
+};
+
+/** Past this many cached grants, the expired ones are swept */
+const MAX_GRANTS = 1000;
+
+const granted = new Map<string, { access: RoomAccess; until: number }>();
+
+/** What identifies a session, hashed so no token is kept in memory */
+const credentialsHash = (headers: Headers) =>
+  createHash('sha256')
+    .update(headers.get('cookie') ?? '')
+    .update('\n')
+    .update(headers.get('authorization') ?? '')
+    .digest('base64url');
+
+/** Forgets every cached grant; for specs */
+export const resetRoomAccess = () => granted.clear();
+
+/**
+ * The room of a document, for a signed-in admin user who may read it, else
+ * `null`.
+ *
+ * A tenant API key, a session that still owes its second factor, a collection
+ * that hasn't opted in, a wrong tenant, no read access and a missing document
+ * all get the same `null`, so a refusal tells nothing about the document. The
+ * document is read as the user with access enforced, and only its tenant. A
+ * grant is kept for 30 s per session and document, since every send checks
+ * again, so a sign-out or lost access shows within that time.
+ */
+export const resolveRoom = async (
+  payload: Payload,
+  headers: Headers,
+  collection: string,
+  id: string,
+  now = Date.now()
+): Promise<RoomAccess | null> => {
+  if (!isCollabCollection(collection) || !DOCUMENT_ID.test(id)) {
+    return null;
+  }
+
+  // Keyed by the credentials the request carries, so a granted session skips
+  // the auth lookup too: a moving pointer sends 20 requests a second
+  const cacheKey = `${credentialsHash(headers)}:${collection}:${id}`;
+  const cached = granted.get(cacheKey);
+  if (cached && cached.until > now) {
+    return cached.access;
+  }
+  granted.delete(cacheKey);
+
+  const { user } = await payload.auth({ headers });
+  if (!isUser(user) || isSecondFactorPending(user)) {
+    return null;
+  }
+
+  let doc: { tenant?: unknown } | null;
+  try {
+    doc = await payload.findByID({
+      collection,
+      id,
+      user,
+      overrideAccess: false,
+      disableErrors: true,
+      draft: true,
+      depth: 0,
+      select: { tenant: true }
+    });
+  } catch {
+    return null;
+  }
+  if (!doc) {
+    return null;
+  }
+
+  const tenant =
+    typeof doc.tenant === 'object' && doc.tenant !== null
+      ? (doc.tenant as { id: unknown }).id
+      : doc.tenant;
+  const viewerId = String(user.id);
+  const access: RoomAccess = {
+    room: roomKey(String(tenant ?? 'none'), collection, id),
+    viewer: { id: viewerId, name: user.name, color: colorFor(viewerId) }
+  };
+  if (granted.size >= MAX_GRANTS) {
+    for (const [key, entry] of granted) {
+      if (entry.until <= now) granted.delete(key);
+    }
+  }
+  granted.set(cacheKey, { access, until: now + ACCESS_CACHE_MS });
+
+  return access;
+};

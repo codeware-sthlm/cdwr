@@ -62,10 +62,12 @@ A pushed value changes on the app's next deploy or on `cdwr tenant secrets-sync`
 
 Each cms process opens a pool of at most `DATABASE_POOL_MAX` connections (default 4). Keep it small: every machine of every cms app pools against the one Supabase database, and a scanner burst wakes them all at once.
 
-| Variable              | In production                                                                                                    | When it is not set                                                                                         |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`        | Supabase's **transaction** pooler (port 6543), so Postgres sees Supavisor's pool size however many machines wake | Required: the env check refuses to start the cms                                                           |
-| `DIRECT_DATABASE_URL` | The direct connection, which `migrate.mjs` takes at every release since a migration needs a session              | The migrations use `DATABASE_URL`, which is what preview, e2e and local development do: no pooler in front |
+Beside the pool, a process opens one more connection once someone opens a page or post in the admin: the collaboration relay's `LISTEN`, which carries who is on a document between the machines (`src/collab/`).
+
+| Variable              | In production                                                                                                                                                          | When it is not set                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`        | Supabase's **transaction** pooler (port 6543), so Postgres sees Supavisor's pool size however many machines wake                                                       | Required: the env check refuses to start the cms                                                                         |
+| `DIRECT_DATABASE_URL` | The direct connection, which `migrate.mjs` takes at every release since a migration needs a session, and the collaboration relay, since a `LISTEN` needs a session too | The migrations and the relay use `DATABASE_URL`, which is what preview, e2e and local development do: no pooler in front |
 
 Both URLs live in Infisical under `/apps/cms`.
 
