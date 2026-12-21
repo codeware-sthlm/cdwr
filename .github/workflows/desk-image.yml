@@ -14,6 +14,9 @@ on:
       - "libs/shared/util/agent-review/**"
       - "libs/shared/util/platform-problems/**"
       - "libs/shared/util/ui/**"
+      # The args rules and limits it shares with the desk-command and desk-chat functions
+      - "tools/cdwr/agent-queue/supabase/functions/_shared/command-args.ts"
+      - "tools/cdwr/agent-queue/supabase/functions/_shared/chat-limits.ts"
       - "tsconfig.base.json"
       - "pnpm-workspace.yaml"
       - "patches/**"

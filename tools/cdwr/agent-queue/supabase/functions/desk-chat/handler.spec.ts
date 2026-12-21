@@ -1,6 +1,7 @@
+import { CHAT_TEXT_MAX } from '../_shared/chat-limits';
 import { sha256 } from '../_shared/device';
 
-import { READ_MAX, TEXT_MAX, createHandler, parseRequest } from './handler';
+import { READ_MAX, createHandler, parseRequest } from './handler';
 
 const NOW = Date.parse('2026-12-21T10:00:00Z');
 const AT = new Date(NOW).toISOString();
@@ -92,7 +93,7 @@ describe('parseRequest', () => {
     { action: 'post', text: 'Hi' },
     { action: 'post', thread: null },
     { action: 'post', thread: null, text: '   ' },
-    { action: 'post', thread: null, text: 'x'.repeat(TEXT_MAX + 1) },
+    { action: 'post', thread: null, text: 'x'.repeat(CHAT_TEXT_MAX + 1) },
     { action: 'post', thread: 'not-a-uuid', text: 'Hi' },
     { action: 'post', thread: THREAD.toUpperCase(), text: 'Hi' },
     { action: 'post', thread: null, text: 'Hi', actor: 'phone' }

@@ -133,15 +133,16 @@ The listener starts `chat.sh` for a thread when its row moves, and `chat.sh` ans
 | `command-proposal` | `{kind, args, why}`                              | From a block tagged `cdwr-command-proposal`; `why` is a line or null.                                           |
 | `turn-end`         | `{upto, cost, turns, session, error?}`           | `upto` is the newest `user-text` id the turn answered. A turn that never started has only `upto` and `error`.   |
 
-`chat.jq` takes only the shapes `desk-command` takes, so the desk never shows a card the function would refuse. A `command-proposal` is one of these kinds and args, and the function checks them again when it is pressed:
+`chat.jq` takes only the args `desk-command` takes, so the desk never shows a card the function would refuse. The rules are one file, `supabase/functions/_shared/command-args.ts`, which the function and the desk (`apps/desk/src/desk/command-args.ts`, checked before a card can be pressed) import; `chat.jq` repeats them in jq, and `chat-jq.spec.ts` checks it against `parseCommand`. A `command-proposal` is one of these kinds and args, and the function checks them again when it is pressed:
 
-| Kind                  | Args                                  |
-| --------------------- | ------------------------------------- |
-| `merge`, `copilot`    | `{ticket, pr}`                        |
-| `restart`, `rollback` | `{tenant, app, sha}`, `sha` or `null` |
-| `gate`                | `{tenant, action}`, `open` or `close` |
-| `drop`                | `{ticket, item, note}`                |
-| `triage`              | `{shortId}`                           |
+| Kind               | Args                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `merge`, `copilot` | `{ticket, pr}`, a ticket of up to 9 digits and a PR of 1 to 999999                                  |
+| `restart`          | `{tenant, app, sha}`, `app` the tenant's `cdwr-cms-<slug>`, `sha` or `null`                         |
+| `rollback`         | `{tenant, app, sha}`, `app` `cdwr-cms-<tenant>` or `cdwr-headless-<tenant>`, `sha` or `null`        |
+| `gate`             | `{tenant, action}`, `open` or `close`                                                               |
+| `drop`             | `{ticket, item, note}`, an item of 1 to 500 characters on one line, a note of at most 200 or `null` |
+| `triage`           | `{shortId}`                                                                                         |
 
 The claude session id is the thread id. The first turn starts it with `--session-id` and a later turn resumes it with `--resume`, once a `turn-end` has `session: true`. A turn ends with `error` when the container stops it, when it reaches its budget, when claude fails, when the month's cap is reached (`cap`) or when the host has no GitHub identity or Linear tools. The thread then waits for the next message, and a closed thread gets no turn.
 
