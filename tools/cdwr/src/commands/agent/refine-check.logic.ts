@@ -87,21 +87,12 @@ export const checkRefine = (
   }
   const tickets = parseWith(refineTicketsSchema, inputs.tickets, 'tickets: ');
   if (!tickets.ok) return tickets;
-  // Titles reach the same public table as the index rows
-  const titleSecret = findSecret(tickets.data);
-  if (titleSecret !== null) {
-    return {
-      ok: false,
-      message: `failed: secret-like text in tickets.${titleSecret}`
-    };
-  }
   const previous: Parsed<IndexRow[]> =
     inputs.previous === undefined
       ? { ok: true, data: [] }
       : parseWith(indexRowsSchema, inputs.previous, 'previous: ');
   if (!previous.ok) return previous;
-  return {
-    ok: true,
+  const rows = {
     refinement: {
       host: inputs.host,
       read: file.data.read.map((r) => r.ticket),
@@ -117,4 +108,10 @@ export const checkRefine = (
       at: inputs.at
     })
   };
+  // Titles, flags and evidence carried from the previous rows reach the same public tables
+  const rowSecret = findSecret(rows);
+  if (rowSecret !== null) {
+    return { ok: false, message: `failed: secret-like text in ${rowSecret}` };
+  }
+  return { ok: true, ...rows };
 };

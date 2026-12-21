@@ -102,7 +102,19 @@ describe('checkRefine', () => {
       })
     ).toEqual({
       ok: false,
-      message: 'failed: secret-like text in tickets.0.title'
+      message: 'failed: secret-like text in index.0.title'
+    });
+  });
+
+  it('refuses a secret in the host flag', () => {
+    const result = checkRefine(JSON.stringify(file), {
+      tickets: JSON.stringify(tickets),
+      host: `ghp_${'aB3d'.repeat(9)}`,
+      at: AT
+    });
+    expect(result).toEqual({
+      ok: false,
+      message: 'failed: secret-like text in refinement.host'
     });
   });
 
