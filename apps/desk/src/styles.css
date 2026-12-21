@@ -86,10 +86,11 @@
   --info-soft: color-mix(in srgb, var(--info) 14%, var(--card));
   --review-soft: color-mix(in srgb, var(--review) 14%, var(--card));
 
-  /* Spend roles: dataviz categorical slots 1-3 */
+  /* Spend roles: dataviz categorical slots 1-4 */
   --planning: #3987e5;
   --orchestrating: #d95926;
   --implementing: #199e70;
+  --chat: #d6a21e;
 
   /* The Flow tab's ready to merge; the others of its colours are the roles' above and --off */
   --merging: #9085e9;
@@ -209,6 +210,7 @@
   --color-planning: var(--planning);
   --color-orchestrating: var(--orchestrating);
   --color-implementing: var(--implementing);
+  --color-chat: var(--chat);
   --color-merging: var(--merging);
 
   /* The rounding scale shadcn's components reach for */

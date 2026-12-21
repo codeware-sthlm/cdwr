@@ -684,6 +684,7 @@ describe('toUsage', () => {
         planning: 0,
         orchestrating: 0,
         implementing: 3,
+        chat: 0,
         total: 3
       },
       {
@@ -691,6 +692,7 @@ describe('toUsage', () => {
         planning: 0.5,
         orchestrating: 0,
         implementing: 0,
+        chat: 0,
         total: 0.5
       }
     ]);
@@ -700,6 +702,7 @@ describe('toUsage', () => {
         planning: 0,
         orchestrating: 0,
         implementing: 3,
+        chat: 0,
         total: 3,
         output: 100,
         cacheRead: 1200
@@ -709,11 +712,25 @@ describe('toUsage', () => {
         planning: 0.5,
         orchestrating: 0,
         implementing: 0,
+        chat: 0,
         total: 0.5,
         output: 10,
         cacheRead: 0
       }
     ]);
+  });
+
+  it('books a chat row under its own role, unattributed', () => {
+    const result = toUsage(
+      [use({ role: 'chat', ticket: null, cost_usd: 2 })],
+      now
+    );
+    expect(result.days[0]).toMatchObject({ chat: 2, implementing: 0 });
+    expect(result.tickets[0]).toMatchObject({
+      ticket: 'unattributed',
+      chat: 2,
+      total: 2
+    });
   });
 
   it('leaves out days before the 30 day window', () => {

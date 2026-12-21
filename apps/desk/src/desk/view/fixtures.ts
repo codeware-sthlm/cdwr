@@ -293,6 +293,7 @@ export const usage: UsagePayload = {
       planning: 1,
       orchestrating: 2,
       implementing: 3,
+      chat: 0,
       total: 6
     }
   ],
@@ -302,6 +303,7 @@ export const usage: UsagePayload = {
       planning: 1,
       orchestrating: 2,
       implementing: 3,
+      chat: 0,
       total: 6,
       output: 1,
       cacheRead: 1
@@ -545,6 +547,7 @@ export const ticketDesk = (): DeskState => {
         planning: 1,
         orchestrating: 2,
         implementing: 3,
+        chat: 0,
         total: 6,
         output: 1,
         cacheRead: 1

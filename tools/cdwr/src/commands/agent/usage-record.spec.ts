@@ -21,6 +21,7 @@ const findCalls: unknown[] = [];
 vi.mock('./usage.collect', () => ({
   DAY_MS: 86_400_000,
   transcriptHomes: () => ['/home/x'],
+  chatSessionIds: () => new Set<string>(),
   findTranscripts: (_root: string, _days: number, options?: unknown) => {
     findCalls.push(options);
     return { base: '/b', dirs: [], transcripts: [] };

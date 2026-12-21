@@ -628,7 +628,7 @@ export const activityMissing = (activity: ActivityPayload): boolean =>
 export const isLimited = (outcome: string): boolean => outcome === 'limited';
 
 export const isProblem = (outcome: string): boolean =>
-  !/^(idle|paused|planned( [A-Z]+-\d+)?|launched|implemented|untried|interrupted|stopped|limited|auto-merge|suggested( [A-Z]+-\d+)?|drafted( \S+)?|triaged|nothing|skip)$/.test(
+  !/^(idle|paused|planned( [A-Z]+-\d+)?|launched|answered|implemented|untried|interrupted|stopped|limited|auto-merge|suggested( [A-Z]+-\d+)?|drafted( \S+)?|triaged|nothing|skip)$/.test(
     outcome
   );
 
@@ -1027,6 +1027,7 @@ const totalsSince = (
     planning: 0,
     orchestrating: 0,
     implementing: 0,
+    chat: 0,
     other: 0,
     total: 0
   };

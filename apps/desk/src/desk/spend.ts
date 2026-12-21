@@ -24,6 +24,7 @@ export const spendDays = (
       planning: d?.planning || 0,
       orchestrating: d?.orchestrating || 0,
       implementing: d?.implementing || 0,
+      chat: d?.chat || 0,
       total: d?.total ?? 0
     };
   });

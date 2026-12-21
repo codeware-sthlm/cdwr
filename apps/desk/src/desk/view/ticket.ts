@@ -82,7 +82,7 @@ export type TicketPlan = { done: number; steps: number; next: string | null };
 
 export type TicketSpend = Pick<
   UsagePayload['tickets'][number],
-  'planning' | 'orchestrating' | 'implementing' | 'total'
+  'planning' | 'orchestrating' | 'implementing' | 'chat' | 'total'
 >;
 
 /** One event of the ticket's history, from the Linear activity or from GitHub */
@@ -249,6 +249,7 @@ const spendOf = (state: DeskState, id: string): TicketSpend | null => {
         planning: t.planning,
         orchestrating: t.orchestrating,
         implementing: t.implementing,
+        chat: t.chat,
         total: t.total
       }
     : null;

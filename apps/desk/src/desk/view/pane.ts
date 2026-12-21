@@ -348,7 +348,7 @@ export const paneOf = (
     spend: t.spend
       ? {
           total: usd(t.spend.total, 2),
-          split: `planning ${usd(t.spend.planning, 2)} · orchestrating ${usd(t.spend.orchestrating, 2)} · implementing ${usd(t.spend.implementing, 2)}`
+          split: `planning ${usd(t.spend.planning, 2)} · orchestrating ${usd(t.spend.orchestrating, 2)} · implementing ${usd(t.spend.implementing, 2)}${t.spend.chat > 0 ? ` · chat ${usd(t.spend.chat, 2)}` : ''}`
         }
       : null,
     relatives: relativesOf(t.tree),

@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path';
 
-export type Role = 'planning' | 'implementing' | 'orchestrating';
+export type Role = 'planning' | 'implementing' | 'orchestrating' | 'chat';
 
 /** `other` is a Claude project outside this repo */
 export type HourRole = Role | 'other';
@@ -69,19 +69,23 @@ export const countsDir = (dirName: string, base: string): boolean => {
 /**
  * Subagents implement and sessions orchestrate. In the planner checkout (`<base>-agent`) a session
  * that never ran `session.sh register` plans (plan-only runs, `/suggest-improvement`), and so do
- * its subagents. `registered` is the session's own, or the parent's for a subagent.
+ * its subagents. `registered` is the session's own, or the parent's for a subagent. A desk chat
+ * thread, and its subagents, is `chat` before any of that.
  */
 export const roleOf = ({
   dirName,
   base,
   subagent,
-  registered = false
+  registered = false,
+  chat = false
 }: {
   dirName: string;
   base: string;
   subagent: boolean;
   registered?: boolean;
+  chat?: boolean;
 }): Role => {
+  if (chat) return 'chat';
   if (dirName === `${encodeProjectPath(base)}-agent` && !registered) {
     return 'planning';
   }
@@ -346,7 +350,12 @@ export const aggregate = (
   };
 };
 
-export const ROLES: Role[] = ['planning', 'orchestrating', 'implementing'];
+export const ROLES: Role[] = [
+  'planning',
+  'orchestrating',
+  'implementing',
+  'chat'
+];
 
 const isRole = (role: HourRole): role is Role => ROLES.includes(role as Role);
 

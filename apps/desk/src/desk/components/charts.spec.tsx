@@ -30,6 +30,7 @@ const spend = (planning: number, orchestrating = 0, implementing = 0) =>
     planning,
     orchestrating,
     implementing,
+    chat: 0,
     total: planning + orchestrating + implementing
   }));
 

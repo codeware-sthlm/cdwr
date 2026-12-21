@@ -4,6 +4,7 @@ import { theme } from '../../ui/theme';
 
 import {
   DAY_MS,
+  chatSessionIds,
   findTranscripts,
   readReplies,
   transcriptHomes
@@ -42,7 +43,11 @@ export default defineCommand({
   async apply(ctx, { base, days, dirs, transcripts }) {
     const now = new Date();
     const since = new Date(now.getTime() - days * DAY_MS);
-    const { records, skippedLines } = readReplies(base, transcripts);
+    const { records, skippedLines } = readReplies(
+      base,
+      transcripts,
+      chatSessionIds(ctx.env)
+    );
 
     const result = aggregate(dedupeReplies(records), {
       since,

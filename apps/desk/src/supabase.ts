@@ -117,7 +117,7 @@ const PAGE_SIZE = 1000;
 /** The newest applied abandons read past the 24 h window */
 const ABANDONS_LIMIT = 20;
 const MAX_PAGES = 20;
-type Role = 'planning' | 'orchestrating' | 'implementing';
+type Role = 'planning' | 'orchestrating' | 'implementing' | 'chat';
 
 export type RunsPayload = {
   last: { when: string; outcome: string } | null;
@@ -376,7 +376,8 @@ export const toRuns = (
 const noCosts = (): RoleCosts => ({
   planning: 0,
   orchestrating: 0,
-  implementing: 0
+  implementing: 0,
+  chat: 0
 });
 
 const rolledUp = <T extends { total: number } & RoleCosts>(row: T): T => ({
@@ -384,6 +385,7 @@ const rolledUp = <T extends { total: number } & RoleCosts>(row: T): T => ({
   planning: cents(row.planning),
   orchestrating: cents(row.orchestrating),
   implementing: cents(row.implementing),
+  chat: cents(row.chat),
   total: cents(row.total)
 });
 

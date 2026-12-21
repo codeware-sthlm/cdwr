@@ -470,6 +470,7 @@ describe('isProblem', () => {
     ['planned', false],
     ['planned COD-12', false],
     ['launched', false],
+    ['answered', false],
     ['implemented', false],
     ['untried', false],
     ['interrupted', false],
@@ -482,6 +483,7 @@ describe('isProblem', () => {
     ['skip', false],
     ['failed', true],
     ['cap', true],
+    ['answered again', true],
     ['planned nothing', true],
     ['idle again', true]
   ])('%s -> %s', (outcome, problem) => {
@@ -2586,6 +2588,7 @@ describe('usageBurn', () => {
         row(0, 1),
         row(4, 2, { role: 'implementing' }),
         row(5, 4, { role: 'other' }),
+        row(3, 64, { role: 'chat' }),
         row(6, 32),
         row(24 * 6, 8, { role: 'orchestrating' }),
         row(24 * 8, 16)
@@ -2597,15 +2600,17 @@ describe('usageBurn', () => {
       planning: 1,
       orchestrating: 0,
       implementing: 2,
+      chat: 64,
       other: 4,
-      total: 7
+      total: 71
     });
     expect(b.sevenDay).toMatchObject({
       planning: 33,
       orchestrating: 8,
       implementing: 2,
+      chat: 64,
       other: 4,
-      total: 47
+      total: 111
     });
   });
 

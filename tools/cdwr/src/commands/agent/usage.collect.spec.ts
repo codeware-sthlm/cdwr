@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 import {
   type Transcript,
+  chatSessionIds,
   findTranscripts,
   parentOf,
   readReplies,
@@ -117,6 +118,33 @@ describe('readReplies', () => {
     expect(read([{ file, dirName: PLANNER, subagent: true }])).toEqual([
       ['a', 'implementing', 'COD-1'],
       ['b', 'implementing', 'COD-1']
+    ]);
+  });
+
+  it('books a chat thread and its subagents as chat, ahead of the planner rule', () => {
+    const parent = write(PLANNER, 'thread-1.jsonl', [
+      reply('2026-11-12T06:00:00.000Z', 'a')
+    ]);
+    const sub = write(PLANNER, 'thread-1/subagents/agent-c.jsonl', [
+      reply('2026-11-12T06:01:00.000Z', 'b')
+    ]);
+    const other = write(PLANNER, 'thread-2.jsonl', [
+      reply('2026-11-12T06:02:00.000Z', 'c')
+    ]);
+    const transcripts: Transcript[] = [
+      { file: parent, dirName: PLANNER, subagent: false },
+      { file: sub, dirName: PLANNER, subagent: true },
+      { file: other, dirName: PLANNER, subagent: false }
+    ];
+    expect(
+      readReplies(BASE, transcripts, new Set(['thread-1'])).records.map((r) => [
+        r.id,
+        r.role
+      ])
+    ).toEqual([
+      ['a', 'chat'],
+      ['c', 'planning'],
+      ['b', 'chat']
     ]);
   });
 
@@ -338,5 +366,31 @@ describe('findTranscripts', () => {
     } finally {
       chmodSync(locked, 0o755);
     }
+  });
+});
+
+describe('chatSessionIds', () => {
+  let home: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'usage-chat-'));
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('lists the marker files of the chat sessions folder', () => {
+    mkdirSync(join(home, 'chat', 'sessions'), { recursive: true });
+    writeFileSync(join(home, 'chat', 'sessions', 'aaa-111'), '');
+    writeFileSync(join(home, 'chat', 'sessions', 'bbb-222'), '');
+    expect(chatSessionIds({ AGENT_QUEUE_HOME: home })).toEqual(
+      new Set(['aaa-111', 'bbb-222'])
+    );
+  });
+
+  it('gives none for a missing folder or without a queue home', () => {
+    expect(chatSessionIds({ AGENT_QUEUE_HOME: home })).toEqual(new Set());
+    expect(chatSessionIds({})).toEqual(new Set());
   });
 });
