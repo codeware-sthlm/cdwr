@@ -22,11 +22,26 @@ export const emptyRoom = (): Room => ({ peers: {}, left: {} });
 
 const tabKey = (peerId: string, tab: string) => `${peerId}\n${tab}`;
 
+const isPresenceMessage = (
+  message: ServerMessage
+): message is Extract<
+  ServerMessage,
+  { type: 'hello' | 'state' | 'pointer' | 'leave' }
+> =>
+  message.type === 'hello' ||
+  message.type === 'state' ||
+  message.type === 'pointer' ||
+  message.type === 'leave';
+
+/** Applies a presence message; any other type leaves the room as is. */
 export const applyMessage = (
   room: Room,
   message: ServerMessage,
   now: number
 ): Room => {
+  if (!isPresenceMessage(message)) {
+    return room;
+  }
   const existing = room.peers[message.from.id];
   const tabs = { ...existing?.tabs };
   const key = tabKey(message.from.id, message.tab);
