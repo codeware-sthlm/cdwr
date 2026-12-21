@@ -747,6 +747,7 @@ export interface Page {
   tenant?: (number | null) | Tenant;
   managedBy?: string | null;
   appliedAt?: string | null;
+  updatedBy?: (number | null) | User;
   /**
    * The name of the page used for navigation links.
    */
@@ -804,6 +805,54 @@ export interface Page {
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * Manage users and their access to workspaces.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "users".
+ */
+export interface User {
+  id: number;
+  password?: string | null;
+  name: string;
+  /**
+   * System users have access to manage the whole system and do not need to be members of a workspace. For normal users, it is a requirement to be members of a workspace.
+   */
+  role: 'user' | 'system-user';
+  /**
+   * Short description of the user.
+   */
+  description?: string | null;
+  tenants?: TenantsArrayField;
+  statsAccount?: {
+    umamiUserId?: string | null;
+    createdAt?: string | null;
+  };
+  trustEpoch?: number | null;
+  totpRequired?: boolean | null;
+  totpSecret?: string | null;
+  hasTotp?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+  email: string;
+  resetPasswordToken?: string | null;
+  resetPasswordExpiration?: string | null;
+  salt?: string | null;
+  hash?: string | null;
+  resetPasswordRequestedAt?: string | null;
+  _verified?: boolean | null;
+  _verificationToken?: string | null;
+  loginAttempts?: number | null;
+  lockUntil?: string | null;
+  sessions?:
+    | {
+        id: string;
+        createdAt?: string | null;
+        expiresAt: string;
+      }[]
+    | null;
+  collection: 'users';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -875,6 +924,7 @@ export interface Post {
   tenant?: (number | null) | Tenant;
   managedBy?: string | null;
   appliedAt?: string | null;
+  updatedBy?: (number | null) | User;
   /**
    * The title of the post and name used in navigation.
    */
@@ -925,54 +975,6 @@ export interface Post {
   createdAt: string;
   deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
-}
-/**
- * Manage users and their access to workspaces.
- *
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "users".
- */
-export interface User {
-  id: number;
-  password?: string | null;
-  name: string;
-  /**
-   * System users have access to manage the whole system and do not need to be members of a workspace. For normal users, it is a requirement to be members of a workspace.
-   */
-  role: 'user' | 'system-user';
-  /**
-   * Short description of the user.
-   */
-  description?: string | null;
-  tenants?: TenantsArrayField;
-  statsAccount?: {
-    umamiUserId?: string | null;
-    createdAt?: string | null;
-  };
-  trustEpoch?: number | null;
-  totpRequired?: boolean | null;
-  totpSecret?: string | null;
-  hasTotp?: boolean | null;
-  updatedAt: string;
-  createdAt: string;
-  email: string;
-  resetPasswordToken?: string | null;
-  resetPasswordExpiration?: string | null;
-  salt?: string | null;
-  hash?: string | null;
-  resetPasswordRequestedAt?: string | null;
-  _verified?: boolean | null;
-  _verificationToken?: string | null;
-  loginAttempts?: number | null;
-  lockUntil?: string | null;
-  sessions?:
-    | {
-        id: string;
-        createdAt?: string | null;
-        expiresAt: string;
-      }[]
-    | null;
-  collection: 'users';
 }
 /**
  * Categories makes it possible to group blog posts by topic for better overview.
@@ -3389,10 +3391,6 @@ export interface PayloadLockedDocument {
         value: number | Navigation;
       } | null)
     | ({
-        relationTo: 'pages';
-        value: number | Page;
-      } | null)
-    | ({
         relationTo: 'places';
         value: number | Place;
       } | null)
@@ -3403,10 +3401,6 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'platform-settings';
         value: number | PlatformSetting;
-      } | null)
-    | ({
-        relationTo: 'posts';
-        value: number | Post;
       } | null)
     | ({
         relationTo: 'reusable-content';
@@ -3824,6 +3818,7 @@ export interface PagesSelect<T extends boolean = true> {
   tenant?: T;
   managedBy?: T;
   appliedAt?: T;
+  updatedBy?: T;
   name?: T;
   slug?: T;
   visibility?: T;
@@ -3925,6 +3920,7 @@ export interface PostsSelect<T extends boolean = true> {
   tenant?: T;
   managedBy?: T;
   appliedAt?: T;
+  updatedBy?: T;
   title?: T;
   slug?: T;
   visibility?: T;

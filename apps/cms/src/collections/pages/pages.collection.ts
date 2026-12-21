@@ -3,12 +3,14 @@ import { seoTab } from '@codeware/app-cms/ui/tabs';
 import {
   adminGroups,
   appliedAtField,
-  managedByField
+  managedByField,
+  updatedByField
 } from '@codeware/app-cms/util/definitions';
 import { BlockSlug } from '@codeware/shared/util/payload-types';
 import { getActiveKeys } from '@codeware/shared/util/pure';
 import type { CollectionConfig } from 'payload';
 
+import { publishSaved } from '../../collab/saved-hook';
 import { collabAdmin } from '../../components/admin/collab/collab-admin';
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
@@ -71,8 +73,10 @@ const pages: CollectionConfig<'pages'> = {
     delete: userOnlyAccess()
   },
   hooks: {
-    afterChange: [markMediaExternal({ publishedOnly: true })]
+    afterChange: [markMediaExternal({ publishedOnly: true })],
+    afterOperation: [publishSaved]
   },
+  lockDocuments: false,
   labels: {
     singular: { en: 'Page', sv: 'Sida' },
     plural: { en: 'Pages', sv: 'Sidor' }
@@ -80,6 +84,7 @@ const pages: CollectionConfig<'pages'> = {
   fields: [
     managedByField(),
     appliedAtField(),
+    updatedByField(),
     {
       name: 'name',
       label: { en: 'Name', sv: 'Namn' },
@@ -149,7 +154,8 @@ const pages: CollectionConfig<'pages'> = {
   versions: {
     drafts: {
       autosave: {
-        interval: 3000
+        interval: 3000,
+        showSaveDraftButton: true
       }
     }
   }

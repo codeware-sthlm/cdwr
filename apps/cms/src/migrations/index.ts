@@ -115,6 +115,7 @@ import * as migration_20261218_215128_human_check_rate_limit from './20261218_21
 import * as migration_20261218_235629_tenant_restricted_fonts from './20261218_235629_tenant_restricted_fonts';
 import * as migration_20261219_200833_docs_source_committed_at from './20261219_200833_docs_source_committed_at';
 import * as migration_20261220_204302_letter_block from './20261220_204302_letter_block';
+import * as migration_20261221_213644_collab_updated_by from './20261221_213644_collab_updated_by';
 
 export const migrations = [
   {
@@ -701,5 +702,10 @@ export const migrations = [
     up: migration_20261220_204302_letter_block.up,
     down: migration_20261220_204302_letter_block.down,
     name: '20261220_204302_letter_block'
+  },
+  {
+    up: migration_20261221_213644_collab_updated_by.up,
+    down: migration_20261221_213644_collab_updated_by.down,
+    name: '20261221_213644_collab_updated_by'
   }
 ];

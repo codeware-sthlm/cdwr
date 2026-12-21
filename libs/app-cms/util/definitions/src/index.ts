@@ -38,6 +38,7 @@ export {
   STARTER_PAGES,
   STARTER_PURPOSES
 } from './lib/starter-choices';
+export { stampUpdatedBy, updatedByField } from './lib/updated-by';
 export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH

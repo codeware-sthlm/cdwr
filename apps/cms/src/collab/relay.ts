@@ -59,6 +59,37 @@ type Unfinished = {
 };
 
 /**
+ * The notification payloads that carry a message to a room, in send order: one
+ * when it fits, else base64 chunks.
+ *
+ * Everything that notifies the channel builds its payloads here, so a sender
+ * outside the relay stays in step with what the relay receives.
+ */
+export const notifyPayloads = (
+  room: string,
+  message: ServerMessage
+): string[] => {
+  const text = JSON.stringify({ room, message } satisfies Envelope);
+  if (Buffer.byteLength(text) <= NOTIFY_INLINE_BYTES) {
+    return [text];
+  }
+
+  const encoded = Buffer.from(JSON.stringify(message)).toString('base64');
+  const n = Math.ceil(encoded.length / CHUNK_CHARS);
+  if (n > MAX_PARTS) {
+    throw new Error(`Collab message needs ${n} parts, over ${MAX_PARTS}`);
+  }
+  const id = randomUUID();
+  return Array.from({ length: n }, (_, i) =>
+    JSON.stringify({
+      room,
+      part: { id, i, n },
+      data: encoded.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS)
+    } satisfies Chunk)
+  );
+};
+
+/**
  * A relay between the cms machines, over Postgres `LISTEN`/`NOTIFY`.
  *
  * One client per process listens, started by the first subscriber or send.
@@ -224,26 +255,16 @@ export const createRelay = (
     },
 
     async publish(room, message) {
-      const text = JSON.stringify({ room, message } satisfies Envelope);
-      if (Buffer.byteLength(text) <= NOTIFY_INLINE_BYTES) {
+      const chunks = notifyPayloads(room, message);
+      if (chunks.length === 1) {
         const client = await connect();
-        await client.query('SELECT pg_notify($1, $2)', [COLLAB_CHANNEL, text]);
+        await client.query('SELECT pg_notify($1, $2)', [
+          COLLAB_CHANNEL,
+          chunks[0]
+        ]);
         return;
       }
 
-      const encoded = Buffer.from(JSON.stringify(message)).toString('base64');
-      const n = Math.ceil(encoded.length / CHUNK_CHARS);
-      if (n > MAX_PARTS) {
-        throw new Error(`Collab message needs ${n} parts, over ${MAX_PARTS}`);
-      }
-      const id = randomUUID();
-      const chunks = Array.from({ length: n }, (_, i) =>
-        JSON.stringify({
-          room,
-          part: { id, i, n },
-          data: encoded.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS)
-        } satisfies Chunk)
-      );
       const client = await connect();
       // One statement, not BEGIN/COMMIT: the client is shared by concurrent
       // publishes, and a single statement is one transaction

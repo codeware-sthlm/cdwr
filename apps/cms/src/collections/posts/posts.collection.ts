@@ -8,7 +8,8 @@ import { seoTab } from '@codeware/app-cms/ui/tabs';
 import {
   adminGroups,
   appliedAtField,
-  managedByField
+  managedByField,
+  updatedByField
 } from '@codeware/app-cms/util/definitions';
 import { filterByTenantScope } from '@codeware/app-cms/util/filters';
 import { isAgent } from '@codeware/app-cms/util/misc';
@@ -18,6 +19,7 @@ import { BlocksFeature } from '@payloadcms/richtext-lexical';
 import { lexicalEditor } from '@payloadcms/richtext-lexical';
 import type { CollectionConfig } from 'payload';
 
+import { publishSaved } from '../../collab/saved-hook';
 import { collabAdmin } from '../../components/admin/collab/collab-admin';
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
@@ -103,8 +105,10 @@ const posts: CollectionConfig<'posts'> = {
   hooks: {
     beforeOperation: [agentDraftOnly, agentOwnCategories],
     beforeChange: [agentNeverPublishes],
-    afterChange: [markMediaExternal({ publishedOnly: true })]
+    afterChange: [markMediaExternal({ publishedOnly: true })],
+    afterOperation: [publishSaved]
   },
+  lockDocuments: false,
   trash: true,
   labels: {
     singular: { en: 'Post', sv: 'Inlägg' },
@@ -113,6 +117,7 @@ const posts: CollectionConfig<'posts'> = {
   fields: [
     managedByField(),
     appliedAtField(),
+    updatedByField(),
     {
       name: 'title',
       label: { en: 'Title', sv: 'Titel' },
@@ -226,7 +231,8 @@ const posts: CollectionConfig<'posts'> = {
   versions: {
     drafts: {
       autosave: {
-        interval: 3000
+        interval: 3000,
+        showSaveDraftButton: true
       }
     }
   }
