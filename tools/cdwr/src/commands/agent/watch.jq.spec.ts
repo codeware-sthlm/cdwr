@@ -4202,6 +4202,62 @@ describe('attended picks', () => {
         expect(byApp(n)).toBe(true);
         expect(byHakan(n)).toBe(false);
       });
+
+      describe('filed from the desk chat', () => {
+        const filed = (
+          createdAt = '2026-10-01T23:59:59Z',
+          user: unknown = app
+        ) => ({
+          body: '**Agent: filed from the desk chat**\nFiled ready for the agent by mac.',
+          createdAt,
+          user
+        });
+        const chat = (comments: unknown[], actor: unknown = app) =>
+          idea(comments, actor, ['agent:ready']);
+
+        it('counts the queue’s label after its filed comment as Håkan’s, with no agent-idea label', () => {
+          const n = chat([filed()]);
+          expect(byApp(n)).toBe(false);
+          expect(byHakan(n)).toBe(true);
+          expect(refused([n])).toEqual([]);
+          expect(attended([n])).toMatchObject({
+            verdict: 'run',
+            ticket: 'COD-9'
+          });
+        });
+
+        it('does not count it when a person commented after the filed comment', () => {
+          const n = chat([
+            filed('2026-10-01T23:00:00Z'),
+            personComment('2026-10-01T23:30:00Z')
+          ]);
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+        });
+
+        it('does not count the marker comment of a person', () => {
+          const n = chat([filed('2026-10-01T23:59:59Z', person)]);
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+        });
+
+        it('does not count a filed comment made after the label', () => {
+          const n = chat([filed('2026-10-02T00:00:05Z')]);
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+          expect(attended([n]).verdict).toBe('idle');
+        });
+
+        it('does not count another app’s label after the comment', () => {
+          const other = {
+            id: 'cccc0000-0000-4000-8000-000000000002',
+            app: true
+          };
+          const n = chat([filed()], other);
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+        });
+      });
     });
   });
 

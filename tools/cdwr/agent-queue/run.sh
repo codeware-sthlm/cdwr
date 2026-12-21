@@ -600,9 +600,9 @@ apply_commands() {
   setopt local_options no_err_exit
   local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute
   host="$(telemetry_host)"
-  # A drop waits for drop_pass and an idea decision for idea_pass, after the watch: Linear is not
-  # reachable yet here
-  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline)&order=id.asc&select=id,at,kind,args,actor")"
+  # A drop waits for drop_pass, an idea decision for idea_pass and a chat-file for chat_pass, after
+  # the watch: Linear is not reachable yet here
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,chat-file)&order=id.asc&select=id,at,kind,args,actor")"
   if $check; then say "commands: $(jq 'length' <<<"$rows" 2>/dev/null || print 0) pending"; return 0; fi
   now="$(date +%s)"
   # One line per row: id, kind, actor, at in epoch seconds (0 when unreadable, so expired), ticket
@@ -2616,6 +2616,127 @@ idea_pass() {
   return 0
 }
 
+# Chat filing: File on a ticket draft in the desk chat (chat-file). The team and the agent:ready
+# label it may write
+read -r -d '' CHAT_READ <<'GQL' || true
+query {
+  teams(filter: { key: { eq: "COD" } }) { nodes { id } }
+  issueLabels(filter: { name: { eq: "agent:ready" } }) { nodes { id team { key } } }
+}
+GQL
+read -r -d '' CHAT_CREATE <<'GQL' || true
+mutation($team: String!, $title: String!, $description: String!) {
+  issueCreate(input: { teamId: $team, title: $title, description: $description }) {
+    success
+    issue { id identifier }
+  }
+}
+GQL
+
+# chat_pass: closes the chat threads idle for 7 days, then files this host's pending chat-file
+# commands (apply_commands leaves them here, where Linear is reachable). Each reads its ticket-draft
+# row with the service key and checks it before the ack; the ack comes before anything is created, so
+# a second tick never files twice. The ticket gets the queue's `**Agent: filed from the desk chat**`
+# comment, which watch.jq counts as Håkan's approval (`accepted_on_desk`) for the agent:ready label
+# added after it, only when the draft says ready. A create Linear did not take refuses the command;
+# a comment or label it did not take leaves the command applied with the ticket named in its note, as
+# a refused command may be pressed again. Nothing is retried.
+chat_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line id actor at thread event now resp draft verdict why stamp acked change ticket issue team label vars ans ready body text cutoff
+  host="$(telemetry_host)"
+  now="$(date +%s)"
+  cutoff="$(jq -nr --argjson c "$(( now - 7 * 86400 ))" '$c | todate')"
+  supabase_patch chat_threads "status=eq.open&updated_at=lt.$cutoff" '{"status":"closed"}' >/dev/null
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.chat-file&order=id.asc&select=id,at,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), thread: (.args.thread // ""), event: (.args.event // "" | tostring),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")"
+    thread="$(jq -r '.thread' <<<"$line")" event="$(jq -r '.event' <<<"$line")"
+    verdict=refused why="" issue="" team="" label="" draft="" ready=false
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ ! "$thread" =~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || "$event" != <-> ]]; then why="bad draft"
+    else
+      rows="$(supabase_select_checked chat_events "select=id,thread,body&id=eq.$event&thread=eq.$thread&kind=eq.ticket-draft")" ||
+        { note "desk command $id (chat-file): the draft was not read, tried again next tick"; continue; }
+      why="$(jq -r '.[0].body as $b
+        | if $b == null then "no ticket draft in that thread"
+          elif ($b | type) != "object" then "bad draft"
+          elif (($b.title | type) != "string") or ($b.title | length) == 0 or ($b.title | length) > 200 then "bad draft title"
+          elif (($b.description | type) != "string") or ($b.description | length) > 20000 then "bad draft description"
+          elif ($b.ready | type) != "boolean" then "bad draft ready flag"
+          else "ok" end' <<<"$rows" 2>/dev/null)"
+      if [[ "$why" == ok ]]; then
+        draft="$(jq -c '.[0].body | {title, description, ready}' <<<"$rows")"
+        ready="$(jq -r '.ready' <<<"$draft")"
+        resp="$(linear "$CHAT_READ")"
+        if ! jq -e '(.data.teams.nodes != null) and ((.errors // []) | length == 0)' >/dev/null 2>&1 <<<"$resp"; then
+          note "desk command $id (chat-file): Linear was not read, tried again next tick"; continue
+        fi
+        team="$(jq -r '.data.teams.nodes[0].id // empty' <<<"$resp")"
+        label="$(jq -r '[.data.issueLabels.nodes[] | select((.team.key // "COD") == "COD")][0].id // empty' <<<"$resp")"
+        if [[ -z "$team" ]]; then why="no team COD"
+        elif [[ "$ready" == true && -z "$label" ]]; then why="no agent:ready label in team COD"
+        else verdict=applied why=""; fi
+      elif [[ -z "$why" ]]; then why="no answer"; fi
+    fi
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (chat-file): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    ticket=""
+    if [[ "$verdict" == applied ]]; then
+      vars="$(jq -nc --argjson d "$draft" --arg team "$team" \
+        '{team: $team, title: $d.title, description: (if $d.description == "" then "_Filed from the desk chat._" else "\($d.description)\n\n_Filed from the desk chat._" end)}')"
+      ans="$(linear "$CHAT_CREATE" "$vars")"
+      ticket="$(jq -r 'select(.data.issueCreate.success == true) | .data.issueCreate.issue.identifier // empty' <<<"$ans" 2>/dev/null)"
+      issue="$(jq -r '.data.issueCreate.issue.id // empty' <<<"$ans" 2>/dev/null)"
+      if [[ "$ticket" != COD-<-> || -z "$issue" ]]; then
+        verdict=refused why="Linear did not create the ticket: $(jq -r '.errors[0].message // "no answer"' <<<"$ans" 2>/dev/null)"
+        ticket=""
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+        record warn "" "chat: $why"
+      else
+        why="filed $ticket"
+        [[ "$ready" == true ]] && why="$why ready"
+        text="Filed as $ticket."
+        if [[ "$ready" == true ]]; then body="**Agent: filed from the desk chat**"$'\n'"Filed ready for the agent by $actor."
+        else body="**Agent: filed from the desk chat**"$'\n'"Filed not ready by $actor."; fi
+        ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+        if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+          why="filed $ticket, but its comment failed"
+          [[ "$ready" == true ]] && why="$why and agent:ready was not added"
+          record warn "$ticket" "chat: $why"
+        elif [[ "$ready" == true ]]; then
+          vars="$(jq -nc --arg id "$issue" --arg l "$label" '{id: $id, label: $l}')"
+          ans="$(linear "$LABEL_PART" "$vars")"
+          if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+            why="filed $ticket, but agent:ready was not added"
+            record warn "$ticket" "chat: $why"
+          fi
+        fi
+        [[ "$why" == "filed $ticket ready" ]] && text="Filed as $ticket, ready for the agent."
+        [[ "$why" == *but* ]] && text="Filed as $ticket, but ${why#*, but }."
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{note: $n}')" >/dev/null
+        supabase_insert chat_events "$(jq -nc --arg t "$thread" --arg x "$text" '[{thread: $t, kind: "agent-text", body: {text: $x}}]')"
+      fi
+    fi
+    if [[ "$verdict" == applied ]]; then change="filed $ticket from the desk chat ($actor)"; [[ "$ready" == true ]] && change="$change, agent:ready"
+    else change="chat-file refused from the desk ($actor): $why"; fi
+    note "desk command $id (chat-file): $verdict${why:+ ($why)}"
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      --arg ticket "$ticket" \
+      '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
 # The renovate-labelled tickets with their attachments: a PR one carries is tended, never offered
 # again, so closed tickets count too
 read -r -d '' RENOVATE_TICKETS <<'GQL' || true
@@ -2709,6 +2830,7 @@ if ! $check; then
   err="$(clear_labels "$watched")" || { note "warn: label clear failed (${err:-unknown})"; record warn "" "label clear failed: ${err:-unknown}"; }
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
   idea_pass
+  chat_pass
   err="$(promote_plans)" || { note "warn: plan promotion failed (${err:-unknown})"; record warn "" "plan promotion failed: ${err:-unknown}"; }
 fi
 
