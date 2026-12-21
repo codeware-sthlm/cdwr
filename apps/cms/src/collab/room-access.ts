@@ -7,7 +7,7 @@ import {
   isCollabCollection,
   roomKey
 } from '@codeware/app-cms/util/collab';
-import { isUser } from '@codeware/app-cms/util/misc';
+import { canEdit } from '@codeware/app-cms/util/misc';
 import type { Payload } from 'payload';
 
 /** How long a granted room is trusted before the document is read again */
@@ -43,7 +43,8 @@ export const resetRoomAccess = () => granted.clear();
  * The room of a document, for a signed-in admin user who may read it, else
  * `null`.
  *
- * A tenant API key, a session that still owes its second factor, a collection
+ * A tenant API key, a user with only a reader role, a session that still owes
+ * its second factor, a collection
  * that hasn't opted in, a wrong tenant, no read access and a missing document
  * all get the same `null`, so a refusal tells nothing about the document. The
  * document is read as the user with access enforced, and only its tenant. A
@@ -71,7 +72,8 @@ export const resolveRoom = async (
   granted.delete(cacheKey);
 
   const { user } = await payload.auth({ headers });
-  if (!isUser(user) || isSecondFactorPending(user)) {
+  // The admin panel's own rule: a reader may read a page but not enter admin
+  if (!canEdit(user) || isSecondFactorPending(user)) {
     return null;
   }
 

@@ -11,7 +11,12 @@ jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
 
 const payload = { auth: jest.fn(), findByID: jest.fn() };
 
-const user = { id: 3, name: 'Ada', role: 'user', tenants: [] };
+const user = {
+  id: 3,
+  name: 'Ada',
+  role: 'user',
+  tenants: [{ tenant: 7, role: 'user' }]
+};
 
 const resolve = (collection = 'pages', id = '12', now?: number) =>
   resolveRoom(
@@ -53,6 +58,15 @@ describe('resolveRoom', () => {
   it('refuses a tenant api key', async () => {
     payload.auth.mockResolvedValue({
       user: { id: 1, name: 'Tenant', slug: 'tenant', collection: 'tenants' }
+    });
+
+    expect(await resolve()).toBeNull();
+    expect(payload.findByID).not.toHaveBeenCalled();
+  });
+
+  it('refuses a user with only a reader role', async () => {
+    payload.auth.mockResolvedValue({
+      user: { ...user, tenants: [{ tenant: 7, role: 'reader' }] }
     });
 
     expect(await resolve()).toBeNull();
