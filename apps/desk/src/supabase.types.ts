@@ -56,7 +56,7 @@ export type Database = {
           day: string;
           ticket: string | null;
           model: string;
-          role: 'planning' | 'orchestrating' | 'implementing';
+          role: 'planning' | 'orchestrating' | 'implementing' | 'chat';
           input_tokens: number;
           output_tokens: number;
           cache_read_tokens: number;
@@ -69,7 +69,7 @@ export type Database = {
           day: string;
           ticket?: string | null;
           model: string;
-          role: 'planning' | 'orchestrating' | 'implementing';
+          role: 'planning' | 'orchestrating' | 'implementing' | 'chat';
           input_tokens?: number;
           output_tokens?: number;
           cache_read_tokens?: number;
@@ -82,7 +82,7 @@ export type Database = {
           day?: string;
           ticket?: string | null;
           model?: string;
-          role?: 'planning' | 'orchestrating' | 'implementing';
+          role?: 'planning' | 'orchestrating' | 'implementing' | 'chat';
           input_tokens?: number;
           output_tokens?: number;
           cache_read_tokens?: number;

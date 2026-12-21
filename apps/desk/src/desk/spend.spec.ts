@@ -46,6 +46,7 @@ const ticket = (
   planning: 0,
   orchestrating: total,
   implementing: 0,
+  chat: 0,
   total,
   output: 0,
   cacheRead: 0,
@@ -84,6 +85,7 @@ describe('spendDays', () => {
         planning: 0,
         orchestrating: 0,
         implementing: 0,
+        chat: 0,
         total: 0
       },
       {
@@ -91,6 +93,7 @@ describe('spendDays', () => {
         planning: 1,
         orchestrating: 2,
         implementing: 3,
+        chat: 0,
         total: 6
       },
       {
@@ -98,6 +101,7 @@ describe('spendDays', () => {
         planning: 0,
         orchestrating: 0,
         implementing: 0,
+        chat: 0,
         total: 0
       }
     ]);
@@ -167,6 +171,7 @@ describe('ticketCosts', () => {
             planning: 1,
             orchestrating: 2,
             implementing: 3,
+            chat: 0,
             output: 40,
             cacheRead: 500
           })
@@ -178,6 +183,7 @@ describe('ticketCosts', () => {
       planning: 1,
       orchestrating: 2,
       implementing: 3,
+      chat: 0,
       output: 40,
       cacheRead: 500
     });

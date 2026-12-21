@@ -5,7 +5,12 @@ import { input } from '../../cli/inputs';
 import { keyHeaders } from '../../services/supabase-rest';
 
 import { hostId } from './host-id';
-import { findTranscripts, readReplies, transcriptHomes } from './usage.collect';
+import {
+  chatSessionIds,
+  findTranscripts,
+  readReplies,
+  transcriptHomes
+} from './usage.collect';
 import {
   type UsageHourRow,
   type UsageTelemetryRow,
@@ -106,7 +111,11 @@ export default defineCommand({
       const { base, transcripts } = findTranscripts(ctx.root, days, {
         homes: transcriptHomes(ctx.env)
       });
-      const { records } = readReplies(base, transcripts);
+      const { records } = readReplies(
+        base,
+        transcripts,
+        chatSessionIds(ctx.env)
+      );
       rows = usageRows(dedupeReplies(records), {
         since,
         host,
@@ -121,7 +130,11 @@ export default defineCommand({
         after: sinceHour.getTime(),
         homes: transcriptHomes(ctx.env)
       });
-      const { records } = readReplies(base, transcripts);
+      const { records } = readReplies(
+        base,
+        transcripts,
+        chatSessionIds(ctx.env)
+      );
       hourList = hourRows(dedupeReplies(records), { since: sinceHour, host });
     }
     if (ctx.flags.dryRun && rows.length > 0) {

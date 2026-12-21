@@ -155,6 +155,24 @@ export const marksOf = (lines: any[]): SessionMarks => {
 
 const NO_MARKS: SessionMarks = { registered: false, tickets: [] };
 
+/**
+ * The desk chat threads, by session id: `chat.sh` leaves an empty file named after the thread
+ * in `<queue home>/chat/sessions/` before each turn. No home or an unreadable directory gives none.
+ */
+export const chatSessionIds = (env: NodeJS.ProcessEnv): Set<string> => {
+  const home = env['AGENT_QUEUE_HOME'];
+  if (!home) return new Set();
+  try {
+    return new Set(readdirSync(join(home, 'chat', 'sessions')));
+  } catch {
+    return new Set();
+  }
+};
+
+/** The session a transcript belongs to: its own file name, or the folder a subagent sits in */
+const sessionIdOf = (file: string, subagent: boolean): string =>
+  subagent ? basename(dirname(dirname(file))) : basename(file, '.jsonl');
+
 /** `<dir>/<session id>/subagents/agent-….jsonl` → `<dir>/<session id>.jsonl` */
 export const parentOf = (file: string): string => {
   const session = dirname(dirname(file));
@@ -168,11 +186,12 @@ export const parentOf = (file: string): string => {
  * parent's ticket at its own first reply, and its parent's registration for the role. The parent
  * is read even when it is outside the window. A planning session can't print markers (a plan-only
  * run has no Bash), so it and its subagents take the first ticket it wrote to in Linear, from its
- * first reply on.
+ * first reply on. A session in `chatSessions` is `chat`, whatever its checkout.
  */
 export const readReplies = (
   base: string,
-  transcripts: Transcript[]
+  transcripts: Transcript[],
+  chatSessions: ReadonlySet<string> = new Set()
 ): { records: Entry[]; skippedLines: number } => {
   const records: Entry[] = [];
   let skippedLines = 0;
@@ -204,7 +223,13 @@ export const readReplies = (
       marks = parentMarks(file);
     }
     const role = ours
-      ? roleOf({ dirName, base, subagent, registered: marks.registered })
+      ? roleOf({
+          dirName,
+          base,
+          subagent,
+          registered: marks.registered,
+          chat: chatSessions.has(sessionIdOf(file, subagent))
+        })
       : 'other';
     let firstReply: string | undefined;
 

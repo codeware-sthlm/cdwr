@@ -91,6 +91,28 @@ describe('roleOf', () => {
       ).toBe(expected);
     }
   );
+
+  // A chat thread wins over every other rule
+  it.each([
+    ['-x-codeware-agent', false, false],
+    ['-x-codeware-agent', true, false],
+    ['-x-codeware-agent', false, true],
+    ['-x-codeware-cod-533', true, false],
+    ['-x-codeware', false, false]
+  ])(
+    '%s subagent=%s registered=%s, chat → chat',
+    (dirName, subagent, registered) => {
+      expect(
+        roleOf({
+          dirName,
+          base: '/x/codeware',
+          subagent,
+          registered,
+          chat: true
+        })
+      ).toBe('chat');
+    }
+  );
 });
 
 describe('marksIn', () => {

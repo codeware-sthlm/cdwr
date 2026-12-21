@@ -213,6 +213,8 @@ while :; do
   # cut short may have created it already, so a refused create resumes instead
   if [[ "$(jq -r '.[0].body.session // false' <<<"$ends")" == true ]]; then flag=--resume; else flag=--session-id; fi
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  # The usage collector reads a transcript named after a thread as the chat's, not planning
+  mkdir -p "$HOME_DIR/chat/sessions" && : > "$HOME_DIR/chat/sessions/$THREAD"
   tlog="$LOGS/chat_$(date +%F)_${THREAD[1,8]}.log"
   cd "$REPO"
   turn "$newest" "$prompt" "$flag" "$tlog"

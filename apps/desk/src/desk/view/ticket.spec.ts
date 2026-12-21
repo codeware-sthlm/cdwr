@@ -35,7 +35,13 @@ describe('ticketState', () => {
       session: { id: 's1', host: 'nuc', kind: 'implement', state: 'alive' },
       plan: { done: 2, steps: 4, next: 'Step 3' },
       snooze: { ticket: 'COD-3', kind: 'review' },
-      spend: { planning: 1, orchestrating: 2, implementing: 3, total: 6 }
+      spend: {
+        planning: 1,
+        orchestrating: 2,
+        implementing: 3,
+        chat: 0,
+        total: 6
+      }
     });
     expect(t.activity).not.toBeNull();
   });

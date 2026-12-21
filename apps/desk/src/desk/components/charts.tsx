@@ -14,12 +14,14 @@ import type { SpendDay } from '../spend';
 export const ROLE_BG: Record<(typeof ROLES)[number], string> = {
   planning: 'bg-planning',
   orchestrating: 'bg-orchestrating',
-  implementing: 'bg-implementing'
+  implementing: 'bg-implementing',
+  chat: 'bg-chat'
 };
 const ROLE_FILL: Record<(typeof ROLES)[number], string> = {
   planning: 'fill-planning',
   orchestrating: 'fill-orchestrating',
-  implementing: 'fill-implementing'
+  implementing: 'fill-implementing',
+  chat: 'fill-chat'
 };
 
 // The two day charts and the CPU line as SVG components. A day chart measures its own box, so text

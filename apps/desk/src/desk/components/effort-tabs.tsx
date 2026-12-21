@@ -356,8 +356,8 @@ const Spend = ({
         and its worktrees, at prices from {usage.pricesDate}. Nothing is billed
         on Max; the cost is the weight the allowance follows. Planning is the
         scheduled planner; implementing is subagents; orchestrating is every
-        other session. Planning runs on <code>origin/main</code>, so its cost is
-        never tied to a ticket.
+        other session; chat is the desk's chat threads. Planning runs on{' '}
+        <code>origin/main</code>, so its cost is never tied to a ticket.
         {usage.unpriced.length
           ? ` Not priced, left out: ${usage.unpriced.join(', ')}.`
           : ''}{' '}
