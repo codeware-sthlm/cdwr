@@ -74,6 +74,23 @@ describe('fieldUpdateAllowed', () => {
     ).toBe(true);
   });
 
+  it.each([
+    ['a row id', 'items.#r1.id'],
+    ['a row block type', 'layout.#b1.blockType'],
+    ['a row id of a nested row', 'layout.#b1.items.#r2.id'],
+    ['a row index', 'items.0.label'],
+    ['a numeric segment', 'seo.1'],
+    ['an empty segment', 'items..label'],
+    ['a trailing dot', 'title.']
+  ])('refuses %s, also when every field is allowed', (_, path) => {
+    expect(fieldUpdateAllowed(fields, path)).toBe(false);
+    expect(fieldUpdateAllowed(true, path)).toBe(false);
+  });
+
+  it('allows a field named id that is not a row key', () => {
+    expect(fieldUpdateAllowed(true, 'group.id')).toBe(true);
+  });
+
   it('refuses an update-denied field kept in the form state, like managedBy', () => {
     expect(
       fieldUpdateAllowed({ managedBy: {}, title: allowed }, 'managedBy')

@@ -48,9 +48,16 @@ const form = (
   return state;
 };
 
+const self = { id: SELF_ID, name: 'Me', color: '#111' };
+
 const remote = (message: Record<string, unknown>): ServerMessage =>
   // The messages are built by the tests, so their shape is the schema's
-  ({ from: peer, at: 0, locale: null, ...message }) as ServerMessage;
+  ({
+    from: message.tab === ME ? self : peer,
+    at: 0,
+    locale: null,
+    ...message
+  }) as ServerMessage;
 
 // The test environment has no `Response`; the sync reads `ok` and `status`
 const respond = (status: number) =>
@@ -227,8 +234,8 @@ describe('createEditSync', () => {
       expect(posted()).toHaveLength(1);
     });
 
-    it('does not send a local edit it replaced before the debounce ended', async () => {
-      const { sync, posted } = setup();
+    it('holds a remote value while the local edit waits for its debounce, and sends the local one', async () => {
+      const { sync, posted, calls } = setup();
       sync.update(form({ title: 'a' }));
       sync.update(form({ title: 'typing' }));
       sync.receive(
@@ -239,6 +246,44 @@ describe('createEditSync', () => {
           changes: [{ path: 'title', value: 'theirs' }]
         })
       );
+      expect(calls.update).not.toHaveBeenCalled();
+      await settle();
+      expect(posted()).toEqual([
+        expect.objectContaining({
+          type: 'edit',
+          changes: [{ path: 'title', value: 'typing' }]
+        })
+      ]);
+
+      // Our echo drops the held value
+      sync.receive(
+        remote({
+          type: 'edit',
+          tab: ME,
+          seq: 1,
+          changes: [{ path: 'title', value: 'typing' }]
+        })
+      );
+      expect(calls.update).not.toHaveBeenCalled();
+    });
+
+    it('applies the held value when the local edit is typed back before it is sent', async () => {
+      const { sync, posted, calls } = setup();
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'typing' }));
+      sync.receive(
+        remote({
+          type: 'edit',
+          tab: OTHER,
+          seq: 1,
+          changes: [{ path: 'title', value: 'theirs' }]
+        })
+      );
+      sync.update(form({ title: 'a' }));
+      expect(calls.update).toHaveBeenCalledWith({
+        path: 'title',
+        value: 'theirs'
+      });
       await settle();
       expect(posted()).toEqual([]);
     });
@@ -715,9 +760,34 @@ describe('createEditSync', () => {
         })
       ]);
 
-      sync.streamReady();
       sync.update(form({ title: 'b' }));
       expect(requestIn(posted())).toHaveLength(1);
+    });
+
+    it('asks again with a new request id when the stream reconnects', async () => {
+      const { sync, posted } = setup();
+      sync.update(form());
+      sync.streamReady();
+      sync.streamReady();
+      await advance(1);
+      const ids = requestIn(posted()).map((m) => m.request);
+      expect(ids).toHaveLength(2);
+      expect(ids[0]).not.toBe(ids[1]);
+    });
+
+    it('retries a failed request with a new id, up to 3 times', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementation(async () => respond(503));
+      sync.update(form());
+      sync.streamReady();
+      for (let retry = 1; retry <= 3; retry++) {
+        await advance(EDIT_RETRY_MS);
+        expect(requestIn(posted())).toHaveLength(1 + retry);
+      }
+      await advance(EDIT_RETRY_MS * 4);
+      const ids = requestIn(posted()).map((m) => m.request);
+      expect(ids).toHaveLength(4);
+      expect(new Set(ids).size).toBe(4);
     });
 
     it('applies the first reply only, without echoing it', async () => {
@@ -964,8 +1034,9 @@ describe('createEditSync', () => {
       remote({ type: 'saved', versionId, from });
     const savedState = (
       applied: Record<string, number>,
-      versionId: string | number = 'v1'
-    ) => remote({ type: 'saved-state', tab: OTHER, versionId, applied });
+      versionId: string | number = 'v1',
+      from: typeof BOB = BOB
+    ) => remote({ type: 'saved-state', tab: OTHER, versionId, applied, from });
     const savedStates = (messages: EditMessage[]) =>
       messages.flatMap((m) => (m.type === 'saved-state' ? [m] : []));
 
@@ -1001,6 +1072,56 @@ describe('createEditSync', () => {
 
         sync.receive(saved(own, 'v2'));
         expect(savedStates(posted())).toHaveLength(1);
+      });
+
+      it('does not count a rich text value kept aside as applied', async () => {
+        const { sync, posted, hasFocus } = setup();
+        const rich = (n: number) => ({ root: { children: [], n } });
+        hasFocus.mockReturnValue(true);
+        sync.update(form({ body: rich(0) }));
+        sync.receive(
+          remote({
+            type: 'edit',
+            tab: OTHER,
+            seq: 3,
+            changes: [{ path: 'body', value: rich(5) }]
+          })
+        );
+        sync.receive(theirs(4));
+        sync.submitStarted();
+        sync.receive(saved(own));
+        expect(savedStates(posted())[0].applied).toEqual({ [OTHER]: 2 });
+
+        hasFocus.mockReturnValue(false);
+        sync.blur('body');
+        sync.submitStarted();
+        sync.receive(saved(own, 'v2'));
+        await advance(1);
+        expect(savedStates(posted())[1].applied).toEqual({ [OTHER]: 4 });
+      });
+
+      it('does not count a value held for an own send as applied, until it is dropped', async () => {
+        const { sync, posted } = setup();
+        sync.update(form({ title: 'a' }));
+        sync.update(form({ title: 'mine' }));
+        await settle();
+        sync.receive(theirs(2));
+        sync.submitStarted();
+        sync.receive(saved(own));
+        expect(savedStates(posted())[0].applied).toEqual({ [OTHER]: 1 });
+
+        sync.receive(
+          remote({
+            type: 'edit',
+            tab: ME,
+            seq: 1,
+            changes: [{ path: 'title', value: 'mine' }]
+          })
+        );
+        sync.submitStarted();
+        sync.receive(saved(own, 'v2'));
+        await advance(1);
+        expect(savedStates(posted())[1].applied).toEqual({ [OTHER]: 2 });
       });
 
       it('posts nothing for a saved message without a submit', () => {
@@ -1085,6 +1206,41 @@ describe('createEditSync', () => {
         sync.receive(saved(BOB));
         expect(calls.setModified).toHaveBeenCalledWith(false);
         expect(notify).toHaveBeenCalledWith('savedBy', 'Bob');
+      });
+
+      it('ignores a saver state from anyone but the saver, while waiting', async () => {
+        const { sync, calls, notify } = setup();
+        await sendOwnEdit(sync);
+        sync.receive(saved(BOB));
+        sync.receive(savedState({ [ME]: 1 }, 'v1', peer));
+        expect(calls.setModified).not.toHaveBeenCalled();
+        expect(notify).not.toHaveBeenCalled();
+
+        sync.receive(savedState({ [ME]: 1 }));
+        expect(calls.setModified).toHaveBeenCalledWith(false);
+      });
+
+      it('ignores a saver state from anyone but the saver, buffered before the notice', async () => {
+        const { sync, calls, notify } = setup();
+        await sendOwnEdit(sync);
+        sync.receive(savedState({ [ME]: 1 }, 'v1', peer));
+        // The real one arriving later is not displaced by the forged one
+        sync.receive(savedState({ [ME]: 0 }));
+        sync.receive(saved(BOB));
+        expect(calls.setModified).not.toHaveBeenCalled();
+        expect(notify).toHaveBeenCalledWith('savedBefore', 'Bob');
+      });
+
+      it('ignores a forged saver state buffered before the notice', async () => {
+        const { sync, calls, notify } = setup();
+        await sendOwnEdit(sync);
+        sync.receive(savedState({ [ME]: 1 }, 'v1', peer));
+        sync.receive(saved(BOB));
+        expect(calls.setModified).not.toHaveBeenCalled();
+        // No state counted: it tells without clearing modified
+        await advance(3000);
+        expect(notify).toHaveBeenCalledWith('savedBy', 'Bob');
+        expect(calls.setModified).not.toHaveBeenCalled();
       });
 
       it('ignores a saver state of another version', async () => {
@@ -1383,19 +1539,51 @@ describe('createEditSync', () => {
       expect(posted()[4]).toMatchObject({ type: 'row-remove', rowId: 'b' });
     });
 
-    it.each([403, 413])(
-      'does not announce again after a %s',
-      async (status) => {
-        const { sync, post, posted } = setup();
-        fail(post, status);
-        sync.update(form({ layout: [{ id: 'a' }] }));
-        sync.update(form({ layout: [{ id: 'a' }, { id: 'n' }] }));
-        await settle();
-        sync.update(form({ layout: [{ id: 'a' }, { id: 'n' }] }));
-        await settle();
-        expect(posted()).toHaveLength(1);
-      }
-    );
+    it('sends a row add over the cap bare, then its values as edits', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementation(async (message) =>
+        respond(
+          message.type === 'row-add' && message.values.text !== undefined
+            ? 413
+            : 200
+        )
+      );
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'n', text: 'new' }] }));
+      await settle();
+      await advance(1);
+      expect(types(posted())).toEqual(['row-add', 'row-add', 'edit']);
+      expect(posted()[1]).toMatchObject({
+        rowId: 'n',
+        after: 'a',
+        values: {},
+        rows: []
+      });
+      expect(posted()[2]).toMatchObject({
+        changes: [{ path: 'layout.#n.text', value: 'new' }]
+      });
+    });
+
+    it('gives up when the bare row add fails too', async () => {
+      const { sync, post, posted } = setup();
+      fail(post, 413);
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'n', text: 'new' }] }));
+      await settle();
+      await advance(1);
+      expect(types(posted())).toEqual(['row-add', 'row-add']);
+    });
+
+    it.each([403])('does not announce again after a %s', async (status) => {
+      const { sync, post, posted } = setup();
+      fail(post, status);
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'n' }] }));
+      await settle();
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'n' }] }));
+      await settle();
+      expect(posted()).toHaveLength(1);
+    });
   });
 
   describe('retry jitter', () => {
@@ -1484,6 +1672,38 @@ describe('createEditSync', () => {
           rows: [{ path: 'items', ids: [{ id: 'i1', blockType: null }] }]
         })
       ]);
+    });
+
+    it('announces the nested rows of a row add over the cap with the next diff', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementation(async (message) =>
+        respond(
+          message.type === 'row-add' && message.rows.length > 0 ? 413 : 200
+        )
+      );
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(withItems([{ id: 'i1', label: 'inner' }]));
+      await settle();
+      await advance(1);
+      expect(posted().map((m) => m.type)).toEqual([
+        'row-add',
+        'row-add',
+        'edit'
+      ]);
+      expect(posted()[1]).toMatchObject({ values: {}, rows: [] });
+      // The values of the nested row stay out of the edit
+      expect(posted()[2]).toMatchObject({
+        changes: [{ path: 'layout.#n.text', value: 'new' }]
+      });
+
+      sync.update(withItems([{ id: 'i1', label: 'inner' }]));
+      await settle();
+      expect(posted()[3]).toMatchObject({
+        type: 'row-add',
+        path: 'layout.#n.items',
+        rowId: 'i1',
+        values: { label: 'inner' }
+      });
     });
 
     it('adds the nested rows of a remote row once it has loaded, then their values', async () => {
@@ -1656,6 +1876,190 @@ describe('createEditSync', () => {
       sync.update(form({ title: 'edited' }));
       await settle();
       expect(posted()).toHaveLength(1);
+    });
+  });
+
+  describe('a message with the own tab id from another viewer', () => {
+    it('is neither an echo nor a remote edit', async () => {
+      const { sync, calls } = setup();
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'mine' }));
+      await settle();
+      sync.receive(
+        remote({
+          type: 'edit',
+          tab: OTHER,
+          seq: 1,
+          changes: [{ path: 'title', value: 'theirs' }]
+        })
+      );
+      // A forged echo must not release the held value
+      sync.receive(
+        remote({
+          type: 'edit',
+          tab: ME,
+          from: peer,
+          seq: 1,
+          changes: [{ path: 'title', value: 'forged' }]
+        })
+      );
+      expect(calls.update).not.toHaveBeenCalled();
+      expect(calls.setModified).not.toHaveBeenCalled();
+
+      sync.receive(
+        remote({
+          type: 'edit',
+          tab: OTHER,
+          seq: 2,
+          changes: [{ path: 'title', value: 'later' }]
+        })
+      );
+      expect(calls.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('typing in the settle window', () => {
+    it('sends an edit of the focused field, and takes the rest as baseline', async () => {
+      const { sync, posted, hasFocus } = setup({}, { settled: false });
+      hasFocus.mockImplementation((path) => path === 'title');
+      sync.update(form({ title: 'a', body: { root: { n: 0 } } }));
+      sync.update(form({ title: 'ab', body: { root: { n: 1 } } }));
+      await settle();
+      expect(posted()).toEqual([
+        expect.objectContaining({
+          type: 'edit',
+          changes: [{ path: 'title', value: 'ab' }]
+        })
+      ]);
+    });
+
+    it('still takes everything as baseline while the form initializes', async () => {
+      const { sync, posted, hasFocus, view } = setup({}, { settled: false });
+      hasFocus.mockReturnValue(true);
+      view.initializing = true;
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'loaded' }));
+      await settle();
+      expect(posted()).toEqual([]);
+    });
+  });
+
+  describe('sending in order', () => {
+    const values = (messages: EditMessage[]) =>
+      messages.map((m) => (m.type === 'edit' ? m.changes[0].value : m.type));
+
+    it('waits for the previous message to finish', async () => {
+      const { sync, post, posted } = setup();
+      let release: (response: Response) => void = () => undefined;
+      post.mockImplementationOnce(
+        () => new Promise<Response | null>((resolve) => (release = resolve))
+      );
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'b' }));
+      await settle();
+      sync.update(form({ title: 'c' }));
+      await settle();
+      expect(values(posted())).toEqual(['b']);
+
+      release(respond(200));
+      await advance(1);
+      expect(values(posted())).toEqual(['b', 'c']);
+    });
+
+    it('holds a remote value of a path whose edit waits in the queue', async () => {
+      const { sync, post, calls } = setup();
+      let release: (response: Response) => void = () => undefined;
+      post.mockImplementationOnce(
+        () => new Promise<Response | null>((resolve) => (release = resolve))
+      );
+      const state = (a: string, b: string): FormStateLike => ({
+        a: { value: a },
+        b: { value: b }
+      });
+      sync.update(state('1', '1'));
+      sync.update(state('2', '1'));
+      await settle();
+      sync.update(state('2', '2'));
+      await settle();
+
+      sync.receive(
+        remote({
+          type: 'edit',
+          tab: OTHER,
+          seq: 1,
+          changes: [{ path: 'b', value: 'theirs' }]
+        })
+      );
+      expect(calls.update).not.toHaveBeenCalled();
+
+      release(respond(200));
+      await advance(1);
+      sync.receive(
+        remote({
+          type: 'edit',
+          tab: ME,
+          seq: 2,
+          changes: [{ path: 'b', value: '2' }]
+        })
+      );
+      expect(calls.update).not.toHaveBeenCalled();
+    });
+
+    it('retries a failed message before the next one', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementationOnce(async () => respond(503));
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'b' }));
+      await settle();
+      sync.update(form({ title: 'c' }));
+      await settle();
+      expect(values(posted())).toEqual(['b']);
+
+      await advance(EDIT_RETRY_MS);
+      await advance(1);
+      expect(values(posted())).toEqual(['b', 'b', 'c']);
+    });
+
+    it('goes on with the next message after a give-up', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementationOnce(async () => respond(403));
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'b' }));
+      await settle();
+      sync.update(form({ title: 'c' }));
+      await settle();
+      expect(values(posted())).toEqual(['b', 'c']);
+    });
+  });
+
+  describe('a row move that is retried', () => {
+    it('is dropped when a newer op for the row was issued meanwhile', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementationOnce(async () => respond(503));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }));
+      sync.update(form({ layout: [{ id: 'c' }, { id: 'a' }, { id: 'b' }] }));
+      await settle();
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'c' }, { id: 'b' }] }));
+      await settle();
+      expect(posted()).toHaveLength(1);
+
+      await advance(EDIT_RETRY_MS);
+      await advance(1);
+      const moves = posted().flatMap((m) => (m.type === 'row-move' ? [m] : []));
+      expect(moves.map((m) => [m.rowId, m.after])).toEqual([
+        ['c', null],
+        ['c', 'a']
+      ]);
+    });
+
+    it('is retried when nothing newer was issued', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementationOnce(async () => respond(503));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }));
+      sync.update(form({ layout: [{ id: 'c' }, { id: 'a' }, { id: 'b' }] }));
+      await settle();
+      await advance(EDIT_RETRY_MS);
+      expect(posted().map((m) => m.type)).toEqual(['row-move', 'row-move']);
     });
   });
 

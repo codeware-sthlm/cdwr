@@ -25,6 +25,9 @@ export const PROTECTED_ROOT_FIELDS: ReadonlySet<string> = new Set([
 /** Row keys Payload keeps beside a row's fields; only `blockName` is typed */
 const ROW_KEYS = new Set(['blockName']);
 
+/** Row keys the server owns; an edit may not set them */
+const ROW_META_KEYS = new Set(['id', 'blockType']);
+
 const walk = (
   fields: FieldsPermissions | undefined,
   segments: string[]
@@ -74,7 +77,20 @@ export const fieldUpdateAllowed = (
   fields: FieldsPermissions,
   wirePath: string
 ): boolean => {
-  const segments = wirePath.split('.').filter((s) => !s.startsWith('#'));
+  const raw = wirePath.split('.');
+  // Wire paths name rows by `#<rowId>`; an index or an empty segment is not one,
+  // and a row's own `id` and `blockType` are not editable fields
+  if (
+    raw.some(
+      (s, i) =>
+        s === '' ||
+        /^\d+$/.test(s) ||
+        (i > 0 && raw[i - 1].startsWith('#') && ROW_META_KEYS.has(s))
+    )
+  ) {
+    return false;
+  }
+  const segments = raw.filter((s) => !s.startsWith('#'));
   if (segments.length === 0 || PROTECTED_ROOT_FIELDS.has(segments[0])) {
     return false;
   }
