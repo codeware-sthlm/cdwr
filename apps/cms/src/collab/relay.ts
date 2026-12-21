@@ -1,10 +1,27 @@
-import type { ServerMessage } from '@codeware/app-cms/util/collab';
+import { randomUUID } from 'node:crypto';
+
+import {
+  NOTIFY_INLINE_BYTES,
+  type ServerMessage
+} from '@codeware/app-cms/util/collab';
 
 /** The Postgres channel every cms machine listens on */
 export const COLLAB_CHANNEL = 'cdwr_collab';
 
 /** The longest wait between two reconnect attempts */
 const MAX_BACKOFF_MS = 30_000;
+
+/** Characters of base64 in one chunk, well under the 8000 byte notify limit */
+const CHUNK_CHARS = 6000;
+
+/** A message needing more chunks than this is refused */
+const MAX_PARTS = 256;
+
+/** Unfinished messages kept at once, the oldest dropped first */
+const MAX_PARTIALS = 16;
+
+/** An unfinished message is dropped after this long */
+const PARTIAL_TTL_MS = 10_000;
 
 /** What the relay needs of a `pg` client, so a spec can hand it a fake */
 export type RelayClient = {
@@ -27,6 +44,20 @@ export type Relay = {
 
 type Envelope = { room: string; message: ServerMessage };
 
+/** One piece of a message too large for a single notification */
+type Chunk = {
+  room: string;
+  part: { id: string; i: number; n: number };
+  data: string;
+};
+
+type Unfinished = {
+  room: string;
+  n: number;
+  parts: string[];
+  started: number;
+};
+
 /**
  * A relay between the cms machines, over Postgres `LISTEN`/`NOTIFY`.
  *
@@ -35,6 +66,10 @@ type Envelope = { room: string; message: ServerMessage };
  * so every machine sees the same order. A lost connection is opened again with
  * backoff while anyone listens; what was sent meanwhile is lost, which the
  * protocol allows for, since each tab resends its whole state.
+ *
+ * A message too large for one notification is sent as base64 chunks in one
+ * statement. That is one transaction, so the chunks reach every listener
+ * contiguous and in order, and a receiver can join them without reordering.
  *
  * @param createClient - Makes a new, unconnected client
  */
@@ -48,9 +83,62 @@ export const createRelay = (
   let backoff = 1000;
   let retry: ReturnType<typeof setTimeout> | null = null;
 
+  const partials = new Map<string, Unfinished>();
+
+  /** The whole message once its last chunk arrives, else `undefined` */
+  const collect = (envelope: Chunk): ServerMessage | undefined => {
+    const { room, part, data } = envelope;
+    if (typeof part !== 'object' || part === null) return;
+    const { id, i, n } = part;
+    if (typeof data !== 'string' || data.length > CHUNK_CHARS) return;
+    if (typeof id !== 'string' || id.length > 64) return;
+    if (typeof i !== 'number' || !Number.isInteger(i)) return;
+    if (typeof n !== 'number' || !Number.isInteger(n)) return;
+    if (n < 1 || n > MAX_PARTS || i < 0 || i >= n) return;
+
+    // Oldest first, so the first fresh one ends the sweep
+    const now = Date.now();
+    for (const [key, old] of partials) {
+      if (now - old.started <= PARTIAL_TTL_MS) break;
+      partials.delete(key);
+    }
+
+    let partial = partials.get(id);
+    if (i === 0) {
+      partials.delete(id);
+      partial = { room, n, parts: [], started: now };
+      partials.set(id, partial);
+      while (partials.size > MAX_PARTIALS) {
+        const oldest = partials.keys().next();
+        if (oldest.done) break;
+        partials.delete(oldest.value);
+      }
+    } else if (
+      !partial ||
+      partial.room !== room ||
+      partial.n !== n ||
+      partial.parts.length !== i
+    ) {
+      partials.delete(id);
+      return;
+    }
+
+    partial.parts.push(data);
+    if (i < n - 1) return;
+
+    partials.delete(id);
+    try {
+      return JSON.parse(
+        Buffer.from(partial.parts.join(''), 'base64').toString('utf8')
+      );
+    } catch {
+      return;
+    }
+  };
+
   const deliver = (payload: string | undefined) => {
     if (!payload) return;
-    let envelope: Envelope;
+    let envelope: Envelope | Chunk;
     try {
       envelope = JSON.parse(payload);
     } catch {
@@ -60,9 +148,17 @@ export const createRelay = (
     // throw in the client's event handler
     if (typeof envelope !== 'object' || envelope === null) return;
     if (typeof envelope.room !== 'string') return;
+
+    let message: ServerMessage | undefined;
+    if ('part' in envelope) {
+      message = collect(envelope);
+      if (message === undefined) return;
+    } else {
+      message = envelope.message;
+    }
     for (const listener of rooms.get(envelope.room) ?? []) {
       try {
-        listener(envelope.message);
+        listener(message);
       } catch (error) {
         log.warn('[collab] listener failed:', error);
       }
@@ -74,6 +170,7 @@ export const createRelay = (
     if (client !== current) return;
     current = null;
     connection = null;
+    partials.clear();
     client.end().catch(() => undefined);
     if (rooms.size > 0 && !retry) {
       retry = setTimeout(() => {
@@ -127,11 +224,33 @@ export const createRelay = (
     },
 
     async publish(room, message) {
+      const text = JSON.stringify({ room, message } satisfies Envelope);
+      if (Buffer.byteLength(text) <= NOTIFY_INLINE_BYTES) {
+        const client = await connect();
+        await client.query('SELECT pg_notify($1, $2)', [COLLAB_CHANNEL, text]);
+        return;
+      }
+
+      const encoded = Buffer.from(JSON.stringify(message)).toString('base64');
+      const n = Math.ceil(encoded.length / CHUNK_CHARS);
+      if (n > MAX_PARTS) {
+        throw new Error(`Collab message needs ${n} parts, over ${MAX_PARTS}`);
+      }
+      const id = randomUUID();
+      const chunks = Array.from({ length: n }, (_, i) =>
+        JSON.stringify({
+          room,
+          part: { id, i, n },
+          data: encoded.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS)
+        } satisfies Chunk)
+      );
       const client = await connect();
-      await client.query('SELECT pg_notify($1, $2)', [
-        COLLAB_CHANNEL,
-        JSON.stringify({ room, message } satisfies Envelope)
-      ]);
+      // One statement, not BEGIN/COMMIT: the client is shared by concurrent
+      // publishes, and a single statement is one transaction
+      await client.query(
+        'SELECT pg_notify($1, x) FROM unnest($2::text[]) WITH ORDINALITY AS t(x, ord) ORDER BY ord',
+        [COLLAB_CHANNEL, chunks]
+      );
     }
   };
 };

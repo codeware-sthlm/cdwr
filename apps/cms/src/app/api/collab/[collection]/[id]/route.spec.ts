@@ -75,6 +75,20 @@ describe('POST /api/collab/[collection]/[id]', () => {
     expect(relay.publish).not.toHaveBeenCalled();
   });
 
+  it('refuses an edit message, which has its own route', async () => {
+    const response = await send({
+      type: 'row-remove',
+      tab: 'tab-1',
+      seq: 1,
+      locale: null,
+      path: 'layout',
+      rowId: 'r1'
+    });
+
+    expect(response.status).toBe(400);
+    expect(relay.publish).not.toHaveBeenCalled();
+  });
+
   it('publishes to the room as the viewer, whatever the body claims', async () => {
     const response = await send({
       ...state,

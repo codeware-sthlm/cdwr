@@ -1,7 +1,7 @@
 import {
   MAX_BODY_BYTES,
   RATE_LIMIT_PER_SECOND,
-  parseClientMessage
+  parsePresenceMessage
 } from '@codeware/app-cms/util/collab';
 import { rateLimit } from '@codeware/shared/util/human-check';
 import { NextRequest, NextResponse } from 'next/server';
@@ -49,7 +49,8 @@ export async function POST(request: NextRequest, { params }: Context) {
   } catch {
     return answer(400);
   }
-  const message = parseClientMessage(body);
+  // Presence only: an edit message here would skip the update-access check
+  const message = parsePresenceMessage(body);
   if (!message) {
     return answer(400);
   }

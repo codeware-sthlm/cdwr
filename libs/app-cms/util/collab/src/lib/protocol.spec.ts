@@ -1,8 +1,34 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseClientMessage, parseServerMessage } from './protocol';
+import {
+  parseClientMessage,
+  parsePresenceMessage,
+  parseServerMessage
+} from './protocol';
 
 const state = { focus: 'title', idle: false };
+
+describe('parsePresenceMessage', () => {
+  it.each([
+    { type: 'hello', tab: 't1', state },
+    { type: 'state', tab: 't1', state },
+    { type: 'pointer', tab: 't1', pointer: null },
+    { type: 'leave', tab: 't1' }
+  ])('accepts $type', (message) => {
+    expect(parsePresenceMessage(message)).toEqual(message);
+  });
+
+  it('refuses an edit-family message', () => {
+    expect(
+      parsePresenceMessage({
+        type: 'sync-request',
+        tab: 't1',
+        locale: null,
+        request: 'r1'
+      })
+    ).toBe(null);
+  });
+});
 
 describe('parseClientMessage', () => {
   it('accepts every message type', () => {
