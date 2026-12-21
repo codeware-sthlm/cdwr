@@ -449,7 +449,7 @@ const Pips = ({
             aria-current={c.ticket === current ? 'true' : undefined}
             // A tap target only: the keys have Previous and Next, and j and k
             tabIndex={-1}
-            className="rounded-full p-2 outline-none"
+            className="rounded-full p-2.5 outline-none"
             onClick={() => onSelect(c.ticket)}
           >
             <span
