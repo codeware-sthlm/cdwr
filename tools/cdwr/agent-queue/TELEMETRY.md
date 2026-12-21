@@ -34,6 +34,8 @@ The schema is in `agent-queue/supabase/migrations`, applied by hand.
 | `review_dismissals` | the desk's `dismiss`                                                          | Dismissed review findings.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `gap_dismissals`    | the desk's `gap-dismiss` and `gap-restore`                                    | Dismissed audit gaps.                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `desk_marks`        | the desk's `seen`                                                             | The newest agent row the Activity page has shown, so its unseen badge follows Håkan across devices. It moves only forward and logs no activity row.                                                                                                                                                                                                                                                                                      |
+| `chat_threads`      | the `desk-chat` function, through `chat_post`                                 | One row per desk chat thread: `id`, `title`, `status` (`open` or `closed`), `created_at` and `updated_at`. Anon may read it, and Realtime on it wakes the desk ([Desk chat](#desk-chat)).                                                                                                                                                                                                                                                |
+| `chat_events`       | the `desk-chat` function, and the host's chat session                         | One row per message, tool call or draft in a thread. Service role only, and not in Realtime ([Desk chat](#desk-chat)).                                                                                                                                                                                                                                                                                                                   |
 | `notices`           | the notice spool, and the `github-webhook` function                           | Notices (see [Notices](NOTICES.md)).                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `suggestion_cards`  | `cdwr agent shots`                                                            | One row per suggested ticket: `ticket` (primary key, `COD-n`), `reel_on` date, `kind` (`ui` or `code`), `area` (`desk`, `cms`, `headless` or `shared`), `wild`, `title`, `why` (two lines at most), `before_path` and `after_path` (bucket paths, null on a code card or a side whose render failed), `diff` (code cards) and `created_at`. Written with the service key, read by anon. Migration `20261219210000_suggestion_cards.sql`. |
 
@@ -75,12 +77,14 @@ The function keeps one row per subject: `pr/<n>` when the event names a pull req
 
 Commit statuses aren't subscribed: the required checks and Chromatic run as Actions jobs, which `check_suite` covers.
 
-Both webhooks share `functions/_shared/hmac.ts` with `desk-command`, so a change to it means deploying all three:
+Both webhooks share `functions/_shared/hmac.ts` with `desk-command` and `desk-chat`, so a change to it means deploying all four:
 
 ```sh
 supabase functions deploy github-webhook --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
 supabase secrets set GITHUB_WEBHOOK_SECRET=… --project-ref xwmrptothspulojaxrvf
 ```
+
+The device-token check, `functions/_shared/device.ts`, is shared by `desk-command` and `desk-chat` only, so a change to it means deploying those two ([Tokens](DESK.md#tokens) has both commands).
 
 ### Deploy notices
 
@@ -106,3 +110,27 @@ A completed `workflow_run` of `fly-deployment.yml`, `agent-host-image.yml` or `d
 Runs can finish out of order or be re-run, so a trigger keeps the row of the run created last, which a re-run of an old run never is. The image workflow also queues its runs, so the `main` tag lands in the same order. `builds` is its own table because the NUC wakes on `github_events`, and a desk build should not wake it.
 
 The desk compares it with the commit the NUC's image reports (`· image sha-…` on the Job line) and with its own (`VITE_DESK_SHA`, set by `desk.yml`), and says which is behind main. Until the first run lands the table is empty and the desk says nothing; a `workflow_dispatch` of each workflow on main fills it.
+
+## Desk chat
+
+The desk's chat with the agent lives in two tables, from migration `20261221200000_chat.sql`.
+
+- `chat_threads` holds only a thread's id, title, status and times, so anon may read it and the desk lists threads from it directly. It is in the Realtime publication: every new `chat_events` row, the agent's too, moves the thread's `updated_at` through a trigger, which wakes the desk and the host. The host can't hear `chat_events` with the anon key, so it wakes on this row and reads the new messages with the service key.
+- `chat_events` holds whatever the agent read (Sentry data, tickets, logs), so it has no anon policy or grant and is not in Realtime. Its kinds are `user-text`, `agent-text`, `tool-use`, `tool-result`, `ticket-draft`, `command-proposal` and `turn-end`, which ends a turn with its cost or error. A row's `body` is at most 256 KiB; `actor` is the device for a user row and null for the agent's.
+
+A thread closes after 7 days without a message and stays readable. `chat_post`, the only way a user message is posted, checks it: a post to a thread whose newest message is older closes the thread and is refused. A thread nobody posts to again stays `open` until the host's chat session closes it.
+
+The desk reaches `chat_events` only through the Edge Function `desk-chat`, with the same per-device bearer token as `desk-command` (`DESK_CONTROL_TOKENS`, a project secret both read). It takes POST only:
+
+| Body                                              | Answer                                                                                                                                 |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `{action: "post", thread: <id> or null, text}`    | `201 {thread, event}`; a null thread starts one titled with the text's first line. `409` for a closed thread, `404` for a missing one. |
+| `{action: "read", thread: <id>, after?: <event>}` | `200 {thread, events, more}`: at most 500 events after `after`, oldest first; `more` says there are newer ones.                        |
+
+The text is trimmed and at most 8000 characters. The function writes no activity row, since a chat would flood Activity, and logs the device, the action and the ids, never the text.
+
+Filing a thread's ticket draft is a desk command, `chat-file` ([Desk commands](DESK.md#desk-commands)). Deploy the function after a change to it, with JWT verification off:
+
+```sh
+supabase functions deploy desk-chat --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
+```
