@@ -165,6 +165,7 @@ export const PAGES = [
   'needs',
   'queue',
   'cinema',
+  'chat',
   'tickets',
   'sites',
   'agent',
@@ -185,6 +186,7 @@ export type Surface =
   | 'sentry'
   | 'queue'
   | 'cinema'
+  | 'chat'
   | 'tickets'
   | 'sites'
   | 'guard'
@@ -198,6 +200,7 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   needs: { surface: 'queue' },
   queue: { surface: 'queue' },
   cinema: { surface: 'cinema' },
+  chat: { surface: 'chat' },
   tickets: { surface: 'tickets' },
   sites: { surface: 'sites' },
   agent: { surface: 'agent' },

@@ -9,6 +9,7 @@ import {
   ListTodo,
   ListTree,
   type LucideIcon,
+  MessagesSquare,
   Shield,
   TriangleAlert
 } from 'lucide-react';
@@ -21,6 +22,7 @@ export const PAGE_ICON: Record<Page, LucideIcon> = {
   needs: Inbox,
   queue: ListTodo,
   cinema: Clapperboard,
+  chat: MessagesSquare,
   tickets: ListTree,
   sites: Globe,
   agent: Cpu,
