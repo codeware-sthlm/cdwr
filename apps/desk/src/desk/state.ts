@@ -70,7 +70,7 @@ export const TREE_SHOWS = [
   'done'
 ] as const;
 
-/** What the Ticket tree lists: the open roots, those with a gap, those the queue would never pick, those with work under way, or the Done tickets as a flat list */
+/** What the Ticket tree lists: the open roots, those with a gap, those the queue would never pick, those with work under way, queued or waiting, or the Done tickets as a flat list */
 export type TreeShow = (typeof TREE_SHOWS)[number];
 
 /** The Ticket tree's filters: one set of roots to show, and whether finished roots and branches come back */
