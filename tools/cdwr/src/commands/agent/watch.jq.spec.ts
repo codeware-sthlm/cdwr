@@ -13493,3 +13493,226 @@ describe('flow_numbers', () => {
     });
   });
 });
+
+// The weekly refinement sweep: the bulk read as the schema lists it, and the rotation pick
+describe('refine_tickets', () => {
+  const node = (over: Record<string, unknown> = {}) => ({
+    identifier: 'COD-1',
+    title: 'A ticket',
+    priority: 3,
+    updatedAt: '2026-12-20T08:00:00.000Z',
+    labels: { nodes: [] },
+    project: null,
+    relations: { nodes: [] },
+    ...over
+  });
+  const list = (...nodes: unknown[]) =>
+    run('refine_tickets', { data: { issues: { nodes } } }) as Array<
+      Record<string, unknown>
+    >;
+  const labels = (...names: string[]) => ({
+    nodes: names.map((name) => ({ name }))
+  });
+  const rel = (type: string, state: string) => ({
+    type,
+    relatedIssue: { identifier: 'COD-9', state: { type: state } }
+  });
+
+  it('keeps the facts nobody judges, and the update time', () => {
+    expect(list(node())).toEqual([
+      {
+        ticket: 'COD-1',
+        title: 'A ticket',
+        priority: 3,
+        blocks: 0,
+        project: null,
+        worked: false,
+        updatedAt: '2026-12-20T08:00:00.000Z'
+      }
+    ]);
+  });
+
+  it.each([
+    [[], false],
+    [['sentry'], false],
+    [['agent:ready'], true],
+    [['agent:planned'], true],
+    [['agent:working'], true],
+    [['agent:needs-input'], true],
+    [['agent:review'], true],
+    [['agent:copilot'], false]
+  ])('reads labels %j as worked: %j', (names, expected) => {
+    expect(list(node({ labels: labels(...names) }))[0]?.['worked']).toBe(
+      expected
+    );
+  });
+
+  it('skips other repos and agent-ideas the queue has not taken up', () => {
+    const tickets = list(
+      node({ identifier: 'COD-1', labels: labels('nx-plugins') }),
+      node({ identifier: 'COD-2', labels: labels('enjinex') }),
+      node({ identifier: 'COD-3', labels: labels('agent-idea') }),
+      node({
+        identifier: 'COD-4',
+        labels: labels('agent-idea', 'agent:ready')
+      }),
+      node({ identifier: 'COD-5', labels: labels('agent:review') })
+    );
+    expect(tickets.map((t) => t['ticket'])).toEqual(['COD-4', 'COD-5']);
+  });
+
+  it('counts the open tickets it blocks, and only those', () => {
+    const [t] = list(
+      node({
+        relations: {
+          nodes: [
+            rel('blocks', 'started'),
+            rel('blocks', 'unstarted'),
+            rel('blocks', 'completed'),
+            rel('blocks', 'canceled'),
+            rel('blocks', 'duplicate'),
+            rel('related', 'started')
+          ]
+        }
+      })
+    );
+    expect(t?.['blocks']).toBe(2);
+  });
+
+  it.each([
+    [null, null],
+    [{ state: 'completed' }, null],
+    [{ state: 'canceled' }, null],
+    [{ state: 'started' }, 'started'],
+    [{ state: 'planned' }, 'other'],
+    [{ state: 'backlog' }, 'other'],
+    [{ state: 'paused' }, 'other']
+  ])('reads project %j as %j', (project, expected) => {
+    expect(list(node({ project }))[0]?.['project']).toBe(expected);
+  });
+
+  it('counts no priority as 0', () => {
+    expect(list(node({ priority: null }))[0]?.['priority']).toBe(0);
+  });
+});
+
+describe('refine_pick', () => {
+  const ticket = (n: number, updatedAt = '2026-12-01T00:00:00.000Z') => ({
+    ticket: `COD-${n}`,
+    title: 't',
+    priority: 0,
+    blocks: 0,
+    project: null,
+    worked: false,
+    updatedAt
+  });
+  const row = (
+    n: number,
+    refined_at: string | null,
+    judged = refined_at !== null
+  ) => ({ ticket: `COD-${n}`, judged, refined_at });
+  const pick = (tickets: unknown[], index: unknown[]) =>
+    run(`refine_pick(${JSON.stringify(index)})`, tickets) as string[];
+  const many = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => ticket(from + i));
+
+  it('takes never-judged first, then the oldest read, ties by number', () => {
+    expect(
+      pick(
+        [ticket(1), ticket(2), ticket(3), ticket(4), ticket(10)],
+        [
+          row(1, '2026-12-10T00:00:00+00:00'),
+          row(2, '2026-12-05T00:00:00+00:00'),
+          row(3, null),
+          row(4, '2026-12-05T00:00:00Z')
+        ]
+      )
+    ).toEqual(['COD-3', 'COD-10', 'COD-2', 'COD-4', 'COD-1']);
+  });
+
+  it('counts a row not judged as never judged, whatever its time', () => {
+    expect(
+      pick(
+        [ticket(1), ticket(2)],
+        [row(1, '2026-12-10T00:00:00Z', false), row(2, '2026-12-01T00:00:00Z')]
+      )
+    ).toEqual(['COD-1', 'COD-2']);
+  });
+
+  it('takes 40 in rotation', () => {
+    const picked = pick(many(1, 60), []);
+    expect(picked).toHaveLength(40);
+    expect(picked[0]).toBe('COD-1');
+    expect(picked[39]).toBe('COD-40');
+  });
+
+  it('adds what changed since its read, by number, up to 50', () => {
+    const tickets = [
+      ...many(1, 40),
+      ticket(70, '2026-12-20T00:00:00.000Z'),
+      ticket(50, '2026-12-20T00:00:00.000Z'),
+      ticket(60, '2026-11-01T00:00:00.000Z')
+    ];
+    const index = [
+      ...Array.from({ length: 40 }, (_, i) =>
+        row(i + 1, '2026-12-02T00:00:00+00:00')
+      ),
+      row(70, '2026-12-15T00:00:00+00:00'),
+      row(50, '2026-12-15T00:00:00+00:00'),
+      row(60, '2026-12-15T00:00:00+00:00')
+    ];
+    // 60 was read after its last change, so it waits its turn
+    const picked = pick(tickets, index);
+    expect(picked.slice(40)).toEqual(['COD-50', 'COD-70']);
+    expect(picked).toHaveLength(42);
+  });
+
+  it('gives a worked ticket no changed slot, but rotates it in the 40', () => {
+    const worked = (n: number, updatedAt: string) => ({
+      ...ticket(n, updatedAt),
+      worked: true
+    });
+    const tickets = [
+      ...many(1, 40),
+      worked(50, '2026-12-20T00:00:00.000Z'),
+      ticket(60, '2026-12-20T00:00:00.000Z'),
+      worked(70, '2026-12-20T00:00:00.000Z')
+    ];
+    const index = [
+      ...Array.from({ length: 40 }, (_, i) =>
+        row(i + 1, '2026-12-02T00:00:00Z')
+      ),
+      row(50, '2026-12-15T00:00:00Z'),
+      row(60, '2026-12-15T00:00:00Z')
+    ];
+    expect(pick(tickets, index).slice(40)).toEqual(['COD-60']);
+    // never judged and worked: it takes its turn in the base
+    expect(pick([worked(3, '2026-12-20T00:00:00.000Z')], [])).toEqual([
+      'COD-3'
+    ]);
+  });
+
+  it('stops at 50 in all', () => {
+    const tickets = [
+      ...many(1, 40),
+      ...Array.from({ length: 20 }, (_, i) =>
+        ticket(100 + i, '2026-12-20T00:00:00.000Z')
+      )
+    ];
+    const index = [
+      ...Array.from({ length: 40 }, (_, i) =>
+        row(i + 1, '2026-12-02T00:00:00Z')
+      ),
+      ...Array.from({ length: 20 }, (_, i) =>
+        row(100 + i, '2026-12-15T00:00:00Z')
+      )
+    ];
+    const picked = pick(tickets, index);
+    expect(picked).toHaveLength(50);
+    expect(picked[49]).toBe('COD-109');
+  });
+
+  it('picks nothing from an empty read', () => {
+    expect(pick([], [row(1, null)])).toEqual([]);
+  });
+});

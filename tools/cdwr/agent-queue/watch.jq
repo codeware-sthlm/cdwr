@@ -2145,3 +2145,48 @@ def flow_numbers($segments; $waits; $now):
              | select(.group != null)
              | { ticket, group, since: .started_at, hours: (flow_hours($now) | flow_round) } ]
            | sort_by(-.hours) | .[:20]) };
+
+# --- The weekly refinement sweep: the bulk read of the open tickets and the rotation ---
+# The open tickets (daily.sh REFINE_TICKETS) as the refine schema lists them: the facts nobody
+# judges. Tickets of another repo, and agent-ideas the queue has not taken up, are left out. `blocks`
+# counts the open tickets it blocks; `project` is started, other, or null without an open project;
+# `worked` is true for a ticket with an Agent-group label, whose updates the queue's own writes bump.
+def refine_tickets:
+  [ .data.issues.nodes[]
+    | select(other_repo | not)
+    | [ (.labels.nodes // [])[].name ] as $names
+    | ($names | any(IN("agent:ready", "agent:planned", "agent:working", "agent:needs-input", "agent:review"))) as $worked
+    | select((($names | index("agent-idea")) != null and ($worked | not)) | not)
+    | { ticket: .identifier,
+        title,
+        priority: (.priority // 0),
+        blocks: ([ (.relations.nodes // [])[]
+                   | select(.type == "blocks" and ((.relatedIssue.state.type // "") | IN(closed_types[]) | not)) ] | length),
+        project: (if .project == null or (.project.state | IN("completed", "canceled")) then null
+                  elif .project.state == "started" then "started"
+                  else "other" end),
+        worked: $worked,
+        updatedAt } ];
+
+# The number of a COD-<n> id
+def ticket_number: ltrimstr("COD-") | tonumber;
+
+# The tickets one sweep reads in depth, from the refine_tickets array and the ticket_index rows: the
+# 40 longest waiting (never judged first, then the oldest refined_at, ties by number), then those
+# changed since their last read, by number, up to 50 in all. A worked ticket doesn't take a changed
+# slot: the queue's own label and comment writes bump its update time. It still rotates through the 40.
+def refine_pick($index):
+  ([ $index[] | { key: .ticket, value: . } ] | from_entries) as $rows
+  | ([ .[] | . + { row: $rows[.ticket] } ]) as $all
+  | ([ $all[]
+       | { ticket,
+           key: [ (if .row != null and .row.judged == true and .row.refined_at != null then 1 else 0 end),
+                  (if .row != null and .row.refined_at != null then (.row.refined_at | ts_epoch) else 0 end),
+                  (.ticket | ticket_number) ] } ]
+     | sort_by(.key) | .[:40] | map(.ticket)) as $base
+  | $base
+    + ([ $all[]
+         | select(.row != null and .row.refined_at != null and (.worked != true) and (.ticket | IN($base[]) | not)
+                  and (.updatedAt | ts_epoch) > (.row.refined_at | ts_epoch))
+         | .ticket ]
+       | sort_by(ticket_number) | .[:(50 - ($base | length))]);
