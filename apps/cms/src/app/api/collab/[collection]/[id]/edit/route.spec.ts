@@ -10,7 +10,10 @@ import { getPayload } from 'payload';
 
 import { collabRelay } from '../../../../../../collab/collab-relay';
 import { resolveEditAccess } from '../../../../../../collab/edit-access';
-import { resolveRoom } from '../../../../../../collab/room-access';
+import {
+  type RoomUser,
+  resolveRoom
+} from '../../../../../../collab/room-access';
 
 import { POST } from './route';
 
@@ -28,6 +31,7 @@ jest.mock('../../../../../../collab/edit-access', () => ({
 
 const relay = { subscribe: jest.fn(), publish: jest.fn() };
 const viewer = { id: '3', name: 'Ada', color: '#123456' };
+const user = { id: 3, name: 'Ada' } as unknown as RoomUser;
 const allows = jest.fn();
 
 const edit = {
@@ -55,7 +59,9 @@ beforeEach(() => {
   resetRateLimits();
   jest.mocked(getPayload).mockResolvedValue({} as never);
   jest.mocked(collabRelay).mockReturnValue(relay as never);
-  jest.mocked(resolveRoom).mockResolvedValue({ room: '7:pages:12', viewer });
+  jest
+    .mocked(resolveRoom)
+    .mockResolvedValue({ room: '7:pages:12', viewer, user });
   allows.mockReturnValue(true);
   jest.mocked(resolveEditAccess).mockResolvedValue({ allows });
   relay.publish.mockResolvedValue(undefined);
@@ -95,7 +101,7 @@ describe('POST /api/collab/[collection]/[id]/edit', () => {
     expect(relay.publish).not.toHaveBeenCalled();
   });
 
-  it('refuses an edit over 64 KB', async () => {
+  it('refuses an edit over the edit cap', async () => {
     const response = await send({
       ...edit,
       changes: [{ path: 'title', value: 'x'.repeat(MAX_EDIT_BYTES) }]
@@ -105,7 +111,26 @@ describe('POST /api/collab/[collection]/[id]/edit', () => {
     expect(relay.publish).not.toHaveBeenCalled();
   });
 
-  it('accepts a sync reply over 64 KB', async () => {
+  it('measures the cap in bytes, not characters', async () => {
+    // Two bytes each: fewer characters than the cap, more bytes
+    const response = await send({
+      ...edit,
+      changes: [{ path: 'title', value: 'é'.repeat(MAX_EDIT_BYTES / 2) }]
+    });
+
+    expect(response.status).toBe(413);
+  });
+
+  it('accepts an edit just under the edit cap', async () => {
+    const response = await send({
+      ...edit,
+      changes: [{ path: 'title', value: 'x'.repeat(MAX_EDIT_BYTES - 1024) }]
+    });
+
+    expect(response.status).toBe(204);
+  });
+
+  it('accepts a sync reply over the edit cap', async () => {
     const response = await send({
       type: 'sync-reply',
       tab: 'tab-1',
@@ -157,6 +182,22 @@ describe('POST /api/collab/[collection]/[id]/edit', () => {
         values: { heading: 'Hi', 'columns.#c1.text': 'Text' }
       },
       ['layout', 'layout.#r1.heading', 'layout.#r1.columns.#c1.text']
+    ],
+    [
+      'a row add, with its nested rows',
+      {
+        type: 'row-add',
+        tab: 'tab-1',
+        seq: 1,
+        locale: null,
+        path: 'layout',
+        rowId: 'r1',
+        after: null,
+        blockType: 'hero',
+        values: { 'columns.#c1.text': 'Text' },
+        rows: [{ path: 'columns', ids: [{ id: 'c1', blockType: null }] }]
+      },
+      ['layout', 'layout.#r1.columns.#c1.text', 'layout.#r1.columns']
     ],
     [
       'a row move',
@@ -242,6 +283,29 @@ describe('POST /api/collab/[collection]/[id]/edit', () => {
 
     expect(response.status).toBe(429);
     expect(relay.publish).toHaveBeenCalledTimes(limit);
+  });
+
+  it('checks the rate limit before the access of the fields', async () => {
+    const limit = EDIT_RATE_LIMIT_PER_SECOND * 2;
+    for (let i = 0; i < limit; i++) {
+      await send(edit);
+    }
+    jest.mocked(resolveEditAccess).mockClear();
+
+    expect((await send(edit)).status).toBe(429);
+    expect(resolveEditAccess).not.toHaveBeenCalled();
+  });
+
+  it('hands the user the room authenticated to the access check', async () => {
+    await send(edit);
+
+    expect(resolveEditAccess).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'pages',
+      '12',
+      user
+    );
   });
 
   it('answers 503 when the relay cannot publish', async () => {

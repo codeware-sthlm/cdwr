@@ -1,9 +1,14 @@
+import { TextEncoder } from 'node:util';
+
 import {
   EDIT_BADGE_MS,
   EDIT_DEBOUNCE_MS,
   EDIT_RETRY_MS,
+  EDIT_SETTLE_MS,
   type EditMessage,
+  type FieldsPermissions,
   type FormStateLike,
+  MAX_EDIT_BYTES,
   MAX_SYNC_BYTES,
   RICH_TEXT_QUIET_MS,
   SYNC_REPLY_FALLBACK_MS,
@@ -51,7 +56,10 @@ const remote = (message: Record<string, unknown>): ServerMessage =>
 const respond = (status: number) =>
   ({ ok: status >= 200 && status < 300, status }) as Response;
 
-const setup = (overrides: Partial<EditSyncDeps> = {}) => {
+const setup = (
+  overrides: Partial<EditSyncDeps> = {},
+  { settled = true }: { settled?: boolean } = {}
+) => {
   const post = jest.fn(
     async (_message: EditMessage): Promise<Response | null> => respond(200)
   );
@@ -63,7 +71,12 @@ const setup = (overrides: Partial<EditSyncDeps> = {}) => {
     setModified: jest.fn()
   };
   const hasFocus = jest.fn((_path: string) => false);
-  const view = { modified: false, tabs: [ME, OTHER] };
+  const view = {
+    modified: false,
+    initializing: false,
+    tabs: [ME, OTHER],
+    permissions: true as FieldsPermissions | undefined
+  };
   const notify = jest.fn();
   const badges = createEditBadges();
   const sync = createEditSync({
@@ -75,10 +88,14 @@ const setup = (overrides: Partial<EditSyncDeps> = {}) => {
     selfId: () => SELF_ID,
     roomTabs: () => view.tabs,
     isModified: () => view.modified,
+    isInitializing: () => view.initializing,
+    permissions: () => view.permissions,
     badges,
     notify,
     ...overrides
   });
+  // A new sync takes what the form shows for its baseline for a while
+  if (settled) jest.advanceTimersByTime(EDIT_SETTLE_MS);
   const posted = () => post.mock.calls.map(([message]) => message);
   return { sync, post, posted, calls, hasFocus, view, notify, badges };
 };
@@ -91,8 +108,13 @@ const settle = () => advance(EDIT_DEBOUNCE_MS + 1);
 describe('createEditSync', () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    // The test environment has no `TextEncoder` either
+    Object.assign(globalThis, { TextEncoder });
+    // No jitter, unless a test asks for it
+    jest.spyOn(Math, 'random').mockReturnValue(0);
   });
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -472,7 +494,8 @@ describe('createEditSync', () => {
           rowId: 'r9',
           after: 'a',
           blockType: null,
-          values: { text: 'hello' }
+          values: { text: 'hello' },
+          rows: []
         })
       );
       expect(calls.addRow).toHaveBeenCalledWith({
@@ -508,7 +531,8 @@ describe('createEditSync', () => {
           rowId: 'r9',
           after: null,
           blockType: 'hero',
-          values: {}
+          values: {},
+          rows: []
         })
       );
       expect(calls.addRow).toHaveBeenCalledWith(
@@ -587,7 +611,8 @@ describe('createEditSync', () => {
           rowId: 'n',
           after: 'a',
           blockType: null,
-          values: { text: 'new' }
+          values: { text: 'new' },
+          rows: []
         }
       ]);
     });
@@ -912,6 +937,16 @@ describe('createEditSync', () => {
         expect(replies(posted())).toEqual([]);
       });
 
+      it('does not reply with more bytes than the server accepts', async () => {
+        const { sync, posted, view } = setup();
+        view.modified = true;
+        // Two bytes a character: under the cap in characters only
+        sync.update(form({ title: 'é'.repeat(MAX_SYNC_BYTES / 2) }));
+        sync.receive(request());
+        await advance(1);
+        expect(replies(posted())).toEqual([]);
+      });
+
       it('does not reply with more than the server accepts', async () => {
         const { sync, posted, view } = setup();
         view.modified = true;
@@ -1131,6 +1166,496 @@ describe('createEditSync', () => {
         })
       );
       expect(badges.isEditing(peer.id, 'title', Date.now())).toBe(false);
+    });
+  });
+
+  describe('field permissions', () => {
+    const allowed = { update: true } as const;
+    const withHidden = (title: string): FormStateLike => ({
+      ...form({ title }),
+      managedBy: { value: `by-${title}` }
+    });
+    const edits = (messages: EditMessage[]) =>
+      messages.flatMap((m) => (m.type === 'edit' ? [m] : []));
+
+    it('leaves an update-denied field out of an edit', async () => {
+      const { sync, posted, view } = setup();
+      view.permissions = { title: allowed, body: allowed };
+      sync.update(withHidden('a'));
+      sync.update(withHidden('b'));
+      await settle();
+      expect(edits(posted())).toHaveLength(1);
+      expect(edits(posted())[0].changes).toEqual([
+        { path: 'title', value: 'b' }
+      ]);
+    });
+
+    it('sends nothing without permissions, and nothing for the denied field later', async () => {
+      const { sync, posted, view } = setup();
+      view.permissions = undefined;
+      sync.update(withHidden('a'));
+      sync.update(withHidden('b'));
+      await settle();
+      expect(posted()).toEqual([]);
+
+      view.permissions = { title: allowed };
+      sync.update(withHidden('c'));
+      await settle();
+      expect(edits(posted())[0].changes).toEqual([
+        { path: 'title', value: 'c' }
+      ]);
+    });
+
+    it('leaves denied values and nested arrays out of a row add', async () => {
+      const { sync, posted, view } = setup();
+      view.permissions = {
+        layout: {
+          update: true,
+          fields: {
+            text: allowed,
+            items: { update: true, fields: { label: allowed } }
+          }
+        }
+      };
+      const row = (n: number): FormStateLike => ({
+        ...form({ layout: [{ id: 'a' }, { id: 'n', text: 'new' }] }),
+        'layout.1.secret': { value: `s${n}` },
+        'layout.1.items': { value: 1, rows: [{ id: 'i1' }] },
+        'layout.1.items.0.id': { value: 'i1' },
+        'layout.1.items.0.label': { value: 'x' },
+        'layout.1.hidden': { value: 0, rows: [{ id: 'h1' }] },
+        'layout.1.hidden.0.id': { value: 'h1' }
+      });
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(row(1));
+      await settle();
+      const [add] = posted().flatMap((m) => (m.type === 'row-add' ? [m] : []));
+      expect(add.values).toEqual({ text: 'new', 'items.#i1.label': 'x' });
+      expect(add.rows).toEqual([
+        { path: 'items', ids: [{ id: 'i1', blockType: null }] }
+      ]);
+    });
+
+    it('does not send a row op of an array that is denied', async () => {
+      const { sync, posted, view } = setup();
+      view.permissions = { title: allowed };
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'n' }] }));
+      sync.update(form({ layout: [{ id: 'n' }] }));
+      await settle();
+      expect(posted()).toEqual([]);
+    });
+
+    it('replies with the allowed fields and rows only', async () => {
+      const { sync, posted, view } = setup();
+      view.modified = true;
+      view.permissions = { title: allowed, layout: allowed };
+      sync.update({
+        ...withHidden('mine'),
+        ...form({ title: 'mine', layout: [{ id: 'a' }] })
+      });
+      sync.receive(
+        remote({ type: 'sync-request', tab: OTHER, request: 'req1' })
+      );
+      await advance(1);
+      const [reply] = posted().flatMap((m) =>
+        m.type === 'sync-reply' ? [m] : []
+      );
+      const paths = reply.fields.map(({ path }) => path);
+      expect(paths).toContain('title');
+      expect(paths).not.toContain('managedBy');
+      expect(paths).not.toContain('body');
+      expect(reply.rows.map(({ path }) => path)).toEqual(['layout']);
+    });
+
+    it('does not reply without permissions', async () => {
+      const { sync, posted, view } = setup();
+      view.modified = true;
+      view.permissions = undefined;
+      sync.update(form());
+      sync.receive(
+        remote({ type: 'sync-request', tab: OTHER, request: 'req1' })
+      );
+      await advance(SYNC_REPLY_FALLBACK_MS * 5);
+      expect(posted()).toEqual([]);
+    });
+  });
+
+  describe('edit size', () => {
+    const big = (n: number) => 'x'.repeat(n);
+    const fields = (values: Record<string, string>): FormStateLike =>
+      Object.fromEntries(
+        Object.entries(values).map(([path, value]) => [path, { value }])
+      );
+    const edits = (messages: EditMessage[]) =>
+      messages.flatMap((m) => (m.type === 'edit' ? [m] : []));
+
+    it('splits a batch so each message stays under the byte cap', async () => {
+      const { sync, posted } = setup();
+      const state = (suffix: string) =>
+        fields({
+          a: big(200_000) + suffix,
+          b: big(200_000) + suffix,
+          c: big(200_000) + suffix
+        });
+      sync.update(state(''));
+      sync.update(state('!'));
+      await settle();
+      expect(edits(posted()).map((m) => m.changes.length)).toEqual([2, 1]);
+      for (const message of posted()) {
+        expect(
+          new TextEncoder().encode(JSON.stringify(message)).length
+        ).toBeLessThan(MAX_EDIT_BYTES);
+      }
+    });
+
+    it('counts bytes, not characters', async () => {
+      const { sync, posted } = setup();
+      // Two bytes a character: together under the cap in characters only
+      const state = (suffix: string) =>
+        fields({
+          a: 'é'.repeat(150_000) + suffix,
+          b: 'é'.repeat(150_000) + suffix
+        });
+      sync.update(state(''));
+      sync.update(state('!'));
+      await settle();
+      expect(edits(posted()).map((m) => m.changes.length)).toEqual([1, 1]);
+    });
+
+    it('gives up quietly on a single change over the cap, and sends the rest', async () => {
+      const { sync, posted } = setup();
+      sync.update(fields({ a: 'a', b: 'b' }));
+      sync.update(fields({ a: 'é'.repeat(MAX_EDIT_BYTES / 2), b: 'b2' }));
+      await settle();
+      expect(edits(posted())).toHaveLength(1);
+      expect(edits(posted())[0].changes).toEqual([{ path: 'b', value: 'b2' }]);
+
+      // Not tried again with every later update
+      sync.update(fields({ a: 'é'.repeat(MAX_EDIT_BYTES / 2), b: 'b2' }));
+      await settle();
+      expect(edits(posted())).toHaveLength(1);
+    });
+  });
+
+  describe('a row op that gives up', () => {
+    const fail = (post: jest.Mock, status: number) =>
+      post.mockImplementation(async () => respond(status));
+    const giveUp = async () => {
+      for (let retry = 1; retry <= 3; retry++) await advance(EDIT_RETRY_MS);
+    };
+    const types = (messages: EditMessage[]) => messages.map((m) => m.type);
+
+    it('announces a row add again on the next form update', async () => {
+      const { sync, post, posted } = setup();
+      fail(post, 503);
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'n', text: 'new' }] }));
+      await settle();
+      await giveUp();
+      expect(types(posted())).toEqual(Array(4).fill('row-add'));
+
+      post.mockImplementation(async () => respond(200));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'n', text: 'new' }] }));
+      await settle();
+      expect(posted()).toHaveLength(5);
+      expect(posted()[4]).toMatchObject({
+        type: 'row-add',
+        rowId: 'n',
+        after: 'a',
+        values: { text: 'new' }
+      });
+    });
+
+    it('announces a row remove again, with the row still in place for later ones', async () => {
+      const { sync, post, posted } = setup();
+      fail(post, 503);
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'c' }] }));
+      await settle();
+      await giveUp();
+      expect(types(posted())).toEqual(Array(4).fill('row-remove'));
+
+      post.mockImplementation(async () => respond(200));
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'c' }] }));
+      await settle();
+      expect(posted()).toHaveLength(5);
+      expect(posted()[4]).toMatchObject({ type: 'row-remove', rowId: 'b' });
+    });
+
+    it.each([403, 413])(
+      'does not announce again after a %s',
+      async (status) => {
+        const { sync, post, posted } = setup();
+        fail(post, status);
+        sync.update(form({ layout: [{ id: 'a' }] }));
+        sync.update(form({ layout: [{ id: 'a' }, { id: 'n' }] }));
+        await settle();
+        sync.update(form({ layout: [{ id: 'a' }, { id: 'n' }] }));
+        await settle();
+        expect(posted()).toHaveLength(1);
+      }
+    );
+  });
+
+  describe('retry jitter', () => {
+    it('waits up to twice the retry time, by chance', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementation(async () => respond(429));
+      jest.spyOn(Math, 'random').mockReturnValue(0.5);
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'b' }));
+      await settle();
+      expect(posted()).toHaveLength(1);
+
+      await advance(EDIT_RETRY_MS);
+      expect(posted()).toHaveLength(1);
+      await advance(EDIT_RETRY_MS / 2);
+      expect(posted()).toHaveLength(2);
+    });
+
+    it('does not retry at the retry time when the draw is the highest', async () => {
+      const { sync, post, posted } = setup();
+      post.mockImplementation(async () => respond(429));
+      jest.spyOn(Math, 'random').mockReturnValue(0.999);
+      sync.update(form({ title: 'a' }));
+      sync.update(form({ title: 'b' }));
+      await settle();
+      await advance(EDIT_RETRY_MS * 1.9);
+      expect(posted()).toHaveLength(1);
+      await advance(EDIT_RETRY_MS * 0.2);
+      expect(posted()).toHaveLength(2);
+    });
+  });
+
+  describe('nested rows', () => {
+    type Item = { id: string; label?: string; loading?: boolean };
+
+    /** `layout` with a row `n` whose `items` array holds the given items. */
+    const withItems = (items: Item[], rowId = 'n'): FormStateLike => {
+      const state: FormStateLike = {
+        ...form({
+          layout: [
+            { id: 'a' },
+            { id: rowId, text: rowId === 'n' ? 'new' : 'hello' }
+          ]
+        }),
+        'layout.1.items': {
+          value: items.length,
+          rows: items.map((item) => ({
+            id: item.id,
+            isLoading: item.loading
+          }))
+        }
+      };
+      items.forEach((item, i) => {
+        state[`layout.1.items.${i}.id`] = { value: item.id };
+        if (!item.loading) {
+          state[`layout.1.items.${i}.label`] = { value: item.label ?? '' };
+        }
+      });
+      return state;
+    };
+
+    const rowAdd = (extra: Record<string, unknown> = {}) =>
+      remote({
+        type: 'row-add',
+        tab: OTHER,
+        seq: 1,
+        path: 'layout',
+        rowId: 'r9',
+        after: 'a',
+        blockType: null,
+        values: { text: 'hello', 'items.#i1.label': 'inner' },
+        rows: [{ path: 'items', ids: [{ id: 'i1', blockType: 'card' }] }],
+        ...extra
+      });
+
+    it('sends the arrays inside a new row with their rows and values', async () => {
+      const { sync, posted } = setup();
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(withItems([{ id: 'i1', label: 'inner' }]));
+      await settle();
+      expect(posted()).toEqual([
+        expect.objectContaining({
+          type: 'row-add',
+          rowId: 'n',
+          values: { text: 'new', 'items.#i1.label': 'inner' },
+          rows: [{ path: 'items', ids: [{ id: 'i1', blockType: null }] }]
+        })
+      ]);
+    });
+
+    it('adds the nested rows of a remote row once it has loaded, then their values', async () => {
+      const { sync, calls, posted } = setup();
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.receive(rowAdd());
+      expect(calls.addRow).toHaveBeenCalledTimes(1);
+
+      // The parent is still loading: nothing nested yet
+      sync.update(form({ layout: [{ id: 'a' }, { id: 'r9', loading: true }] }));
+      expect(calls.addRow).toHaveBeenCalledTimes(1);
+
+      // Loaded, with its empty array: the nested row is added, not its value
+      sync.update(withItems([], 'r9'));
+      expect(calls.addRow).toHaveBeenLastCalledWith({
+        path: 'layout.1.items',
+        rowIndex: 0,
+        rowId: 'i1',
+        blockType: 'card'
+      });
+      expect(calls.update).toHaveBeenCalledWith({
+        path: 'layout.1.text',
+        value: 'hello'
+      });
+      expect(calls.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ value: 'inner' })
+      );
+
+      // The nested row loads on its own, then takes its value
+      sync.update(withItems([{ id: 'i1', loading: true }], 'r9'));
+      expect(calls.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ value: 'inner' })
+      );
+      sync.update(withItems([{ id: 'i1', label: '' }], 'r9'));
+      expect(calls.update).toHaveBeenCalledWith({
+        path: 'layout.1.items.0.label',
+        value: 'inner'
+      });
+
+      sync.update(withItems([{ id: 'i1', label: 'inner' }], 'r9'));
+      await settle();
+      expect(posted()).toEqual([]);
+    });
+
+    it('adds nested rows of a nested row in turn', () => {
+      const { sync, calls } = setup();
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.receive(
+        rowAdd({
+          values: {},
+          rows: [
+            { path: 'items', ids: [{ id: 'i1', blockType: null }] },
+            { path: 'items.#i1.parts', ids: [{ id: 'p1', blockType: null }] }
+          ]
+        })
+      );
+      sync.update(withItems([], 'r9'));
+      expect(calls.addRow).toHaveBeenLastCalledWith(
+        expect.objectContaining({ path: 'layout.1.items', rowId: 'i1' })
+      );
+
+      sync.update({
+        ...withItems([{ id: 'i1', label: '' }], 'r9'),
+        'layout.1.items.0.parts': { value: 0, rows: [] }
+      });
+      expect(calls.addRow).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          path: 'layout.1.items.0.parts',
+          rowId: 'p1'
+        })
+      );
+    });
+
+    it('does the same for the rows of a sync reply, parents first', async () => {
+      const { sync, calls, posted } = setup();
+      sync.update(form({ title: 'a', layout: [{ id: 'a' }] }));
+      sync.streamReady();
+      const [request] = posted().flatMap((m) =>
+        m.type === 'sync-request' ? [m] : []
+      );
+      sync.receive(
+        remote({
+          type: 'sync-reply',
+          tab: OTHER,
+          request: request.request,
+          to: ME,
+          fields: [
+            { path: 'layout.#r9.text', value: 'hello' },
+            { path: 'layout.#r9.items.#i1.label', value: 'inner' }
+          ],
+          rows: [
+            {
+              path: 'layout.#r9.items',
+              ids: [{ id: 'i1', blockType: 'card' }]
+            },
+            {
+              path: 'layout',
+              ids: [
+                { id: 'a', blockType: null },
+                { id: 'r9', blockType: null }
+              ]
+            }
+          ],
+          modified: true
+        })
+      );
+      expect(calls.addRow).toHaveBeenCalledTimes(1);
+
+      sync.update(withItems([], 'r9'));
+      expect(calls.addRow).toHaveBeenLastCalledWith({
+        path: 'layout.1.items',
+        rowIndex: 0,
+        rowId: 'i1',
+        blockType: 'card'
+      });
+
+      sync.update(withItems([{ id: 'i1', label: '' }], 'r9'));
+      expect(calls.update).toHaveBeenCalledWith({
+        path: 'layout.1.items.0.label',
+        value: 'inner'
+      });
+
+      sync.update(withItems([{ id: 'i1', label: 'inner' }], 'r9'));
+      await settle();
+      expect(posted().map((m) => m.type)).toEqual(['sync-request']);
+    });
+  });
+
+  describe('a form that is created or loads', () => {
+    it('takes values replaced right after a locale change as its baseline', async () => {
+      const { sync, posted } = setup({}, { settled: false });
+      sync.update(form({ title: 'in the old locale' }));
+      await advance(200);
+      // The form reloads its values for the new locale
+      sync.update(form({ title: 'i det nya språket' }));
+      await settle();
+      expect(posted()).toEqual([]);
+
+      await advance(EDIT_SETTLE_MS);
+      sync.update(form({ title: 'edited' }));
+      await settle();
+      expect(posted()).toEqual([
+        expect.objectContaining({
+          type: 'edit',
+          changes: [{ path: 'title', value: 'edited' }]
+        })
+      ]);
+    });
+
+    it('takes rows replaced in the window as its baseline', async () => {
+      const { sync, posted } = setup({}, { settled: false });
+      sync.update(form({ layout: [{ id: 'a' }] }));
+      sync.update(form({ layout: [{ id: 'b' }, { id: 'c' }] }));
+      await advance(EDIT_SETTLE_MS);
+      sync.update(form({ layout: [{ id: 'b' }, { id: 'c' }] }));
+      await settle();
+      expect(posted()).toEqual([]);
+    });
+
+    it('takes values while the form is initializing, after the window', async () => {
+      const { sync, posted, view } = setup();
+      sync.update(form({ title: 'a' }));
+      view.initializing = true;
+      sync.update(form({ title: 'loaded' }));
+      view.initializing = false;
+      sync.update(form({ title: 'loaded' }));
+      await settle();
+      expect(posted()).toEqual([]);
+
+      sync.update(form({ title: 'edited' }));
+      await settle();
+      expect(posted()).toHaveLength(1);
     });
   });
 

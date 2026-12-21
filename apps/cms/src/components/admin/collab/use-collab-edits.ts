@@ -1,5 +1,6 @@
 'use client';
 
+import { isUnder } from '@codeware/app-cms/util/collab';
 import { customT } from '@codeware/app-cms/util/i18n';
 import {
   toast,
@@ -7,6 +8,7 @@ import {
   useDocumentInfo,
   useForm,
   useFormBackgroundProcessing,
+  useFormInitializing,
   useFormModified,
   useFormProcessing,
   useLocale,
@@ -19,9 +21,6 @@ import { type EditSync, createEditSync } from './create-edit-sync';
 import type { EditBadges } from './edit-badges';
 import { pathFromElement } from './field-dom';
 import type { Collab } from './use-collab';
-
-const isInside = (path: string, field: string): boolean =>
-  path === field || path.startsWith(`${field}.`);
 
 /**
  * Shares this tab's field edits with the other tabs on the document and
@@ -53,7 +52,8 @@ export const useCollabEdits = ({
   const backgroundProcessing = useFormBackgroundProcessing();
   const { t } = useTranslation();
   const locale = useLocale();
-  const { docConfig } = useDocumentInfo();
+  const { docConfig, docPermissions } = useDocumentInfo();
+  const initializing = useFormInitializing();
   const code = locale?.code ?? null;
 
   // The form functions change identity between renders; the sync reads them
@@ -68,7 +68,9 @@ export const useCollabEdits = ({
     modified,
     selfId,
     roomTabs,
-    t
+    t,
+    initializing,
+    permissions: docPermissions?.fields
   });
   useLayoutEffect(() => {
     live.current = {
@@ -81,7 +83,9 @@ export const useCollabEdits = ({
       modified,
       selfId,
       roomTabs,
-      t
+      t,
+      initializing,
+      permissions: docPermissions?.fields
     };
   });
   const syncRef = useRef<EditSync | null>(null);
@@ -119,11 +123,13 @@ export const useCollabEdits = ({
           document.activeElement instanceof Element
             ? pathFromElement(document.activeElement)
             : null;
-        return focused !== null && isInside(focused, localPath);
+        return focused !== null && isUnder(focused, localPath);
       },
       selfId: () => live.current.selfId,
       roomTabs: () => live.current.roomTabs(),
       isModified: () => live.current.modified,
+      isInitializing: () => live.current.initializing,
+      permissions: () => live.current.permissions,
       badges,
       notify: (kind, name) =>
         toast.info(

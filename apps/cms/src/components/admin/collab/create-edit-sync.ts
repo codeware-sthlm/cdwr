@@ -1,9 +1,12 @@
 import {
   EDIT_DEBOUNCE_MS,
   EDIT_RETRY_MS,
+  EDIT_SETTLE_MS,
   type EditChange,
   type EditMessage,
+  type FieldsPermissions,
   type FormStateLike,
+  MAX_EDIT_BYTES,
   MAX_SYNC_BYTES,
   RICH_TEXT_QUIET_MS,
   type RowIds,
@@ -13,6 +16,7 @@ import {
   applyRowOp,
   createEditState,
   diffRows,
+  fieldUpdateAllowed,
   isRichText,
   isUnder,
   loadingRowIds,
@@ -49,6 +53,19 @@ const MAX_EARLY_SAVED_STATES = 10;
 /** Limits of a sync reply the server accepts besides its size. */
 const MAX_SYNC_FIELDS = 5000;
 const MAX_SYNC_ROWS = 1000;
+
+/** Nested arrays a row add names, at most. */
+const MAX_NESTED_ARRAYS = 200;
+
+/** Room the envelope of an edit message needs beside its changes, in bytes. */
+const EDIT_ENVELOPE_BYTES = 256;
+
+/** The size a text has on the wire, in UTF-8 bytes. */
+const byteLength = (text: string): number =>
+  new TextEncoder().encode(text).length;
+
+/** The arrays inside a new row, by path relative to the row. */
+type NestedRows = { path: string; ids: RowRef[] }[];
 
 type Applied = Record<string, number>;
 type SyncRequest = Extract<ServerMessage, { type: 'sync-request' }>;
@@ -97,6 +114,10 @@ export type EditSyncDeps = {
   roomTabs: () => string[];
   /** True while the form has unsaved changes. */
   isModified: () => boolean;
+  /** True while the form is still loading its state. */
+  isInitializing: () => boolean;
+  /** The field permissions of the document; `undefined` until known. */
+  permissions: () => FieldsPermissions | undefined;
   /** Records who edited which field, for the overlay. */
   badges: EditBadges;
   /** Tells the viewer that someone saved the document. */
@@ -121,10 +142,18 @@ export const createEditSync = (deps: EditSyncDeps) => {
   const due = new Set<string>();
   /** A remote rich text value kept aside while the user is in the field. */
   const heldRich = new Map<string, { value: unknown; base: unknown }>();
-  /** Values of a remote row, applied once the form has loaded the row. */
+  /**
+   * A remote row's values and nested rows, applied once the form has loaded
+   * the row. The paths inside are relative to the row.
+   */
   const pendingRows = new Map<
     string,
-    { path: string; rowId: string; values: Record<string, unknown> }
+    {
+      path: string;
+      rowId: string;
+      values: Record<string, unknown>;
+      nested: NestedRows;
+    }
   >();
   const sentAt = new Map<string, number>();
   const retryTimers = new Set<Timer>();
@@ -132,6 +161,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
   let latest: ReturnType<typeof snapshotForm> = { values: {}, rows: {} };
   let loading = new Set<string>();
   let disposed = false;
+  const createdAt = Date.now();
 
   let seeded = false;
   let streamOpen = false;
@@ -156,6 +186,16 @@ export const createEditSync = (deps: EditSyncDeps) => {
   };
 
   const toLocal = (wire: string) => toLocalPath(wire, rowIds);
+
+  /** True when the server would take a change of the wire path. */
+  const canSend = (wire: string): boolean => {
+    const permissions = deps.permissions();
+    return permissions !== undefined && fieldUpdateAllowed(permissions, wire);
+  };
+
+  /** True while the form still loads and shows values not edited by anyone. */
+  const isSettling = (): boolean =>
+    deps.isInitializing() || Date.now() - createdAt < EDIT_SETTLE_MS;
 
   const staleKey = (kind: 'v' | 'r', path: string) => `${kind}:${path}`;
 
@@ -186,11 +226,15 @@ export const createEditSync = (deps: EditSyncDeps) => {
     }
   };
 
-  /** Sends a message, and again with a new seq when it can succeed later. */
+  /**
+   * Sends a message, and again with a new seq when it can succeed later, after
+   * a jittered wait so a burst that was throttled doesn't retry in lockstep.
+   * `onGiveUp` is told whether the send could still have succeeded later.
+   */
   const deliver = (
     build: (seq: number) => EditMessage | null,
     onSeq: (seq: number) => void,
-    onGiveUp: () => void
+    onGiveUp: (retryable: boolean) => void
   ) => {
     const attempt = (tries: number) => {
       if (disposed) return;
@@ -205,13 +249,16 @@ export const createEditSync = (deps: EditSyncDeps) => {
           response.status >= 500 ||
           response.status === 429;
         if (retryable && tries < MAX_RETRIES) {
-          const timer = setTimeout(() => {
-            retryTimers.delete(timer);
-            attempt(tries + 1);
-          }, EDIT_RETRY_MS);
+          const timer = setTimeout(
+            () => {
+              retryTimers.delete(timer);
+              attempt(tries + 1);
+            },
+            EDIT_RETRY_MS * (1 + Math.random())
+          );
           retryTimers.add(timer);
         } else {
-          onGiveUp();
+          onGiveUp(retryable);
         }
       });
     };
@@ -278,7 +325,8 @@ export const createEditSync = (deps: EditSyncDeps) => {
     rowId: string,
     after: string | null,
     blockType: string | null,
-    values: Record<string, unknown>
+    values: Record<string, unknown>,
+    nested: NestedRows
   ) => {
     const rows = rowsBase.get(path);
     const local = toLocal(path);
@@ -293,7 +341,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
     markStale(staleKey('r', path), latest.rows[path]);
     rowsBase.set(path, next);
     latest.rows[path] = next;
-    pendingRows.set(`${path}#${rowId}`, { path, rowId, values });
+    pendingRows.set(`${path}#${rowId}`, { path, rowId, values, nested });
     deps.form.addRow({
       path: local,
       rowIndex: next.findIndex((row) => row.id === rowId),
@@ -325,6 +373,34 @@ export const createEditSync = (deps: EditSyncDeps) => {
     }
   };
 
+  /**
+   * Splits changes into batches within the change count and byte limits of a
+   * message. A change that is too big alone is given up quietly: the baseline
+   * takes it, so it is not tried again.
+   */
+  const batchChanges = (changes: EditChange[]): EditChange[][] => {
+    const batches: EditChange[][] = [];
+    let batch: EditChange[] = [];
+    let bytes = EDIT_ENVELOPE_BYTES;
+    for (const change of changes) {
+      // One byte more for the comma between changes
+      const size = byteLength(JSON.stringify(change)) + 1;
+      if (EDIT_ENVELOPE_BYTES + size > MAX_EDIT_BYTES) {
+        state.seed({ [change.path]: change.value });
+        continue;
+      }
+      if (batch.length >= MAX_CHANGES || bytes + size > MAX_EDIT_BYTES) {
+        batches.push(batch);
+        batch = [];
+        bytes = EDIT_ENVELOPE_BYTES;
+      }
+      batch.push(change);
+      bytes += size;
+    }
+    if (batch.length > 0) batches.push(batch);
+    return batches;
+  };
+
   /** Sends the due changes, a batch at a time. */
   const flush = () => {
     flushTimer = null;
@@ -338,8 +414,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
     const changes: EditChange[] = paths
       .filter((path) => differing.has(path))
       .map((path) => ({ path, value: latest.values[path] }));
-    for (let i = 0; i < changes.length; i += MAX_CHANGES) {
-      const batch = changes.slice(i, i + MAX_CHANGES);
+    for (const batch of batchChanges(changes)) {
       sendEdit(batch);
     }
   };
@@ -399,6 +474,21 @@ export const createEditSync = (deps: EditSyncDeps) => {
     });
   };
 
+  /**
+   * What the form shows while it is created or loads, a locale change's new
+   * values among them, is nobody's edit: it becomes the baseline unsent.
+   */
+  const takeAsBaseline = () => {
+    state.seed(latest.values);
+    const adding = new Set([...pendingRows.values()].map((row) => row.path));
+    for (const [path, rows] of Object.entries(latest.rows)) {
+      if (!adding.has(path)) rowsBase.set(path, rows);
+    }
+    for (const path of [...timers.keys()]) clearTimer(path);
+    stale.clear();
+    applyPendingRows();
+  };
+
   /** True when every row on the path is known to the others. */
   const isShared = (wire: string) => toLocal(wire) !== null;
 
@@ -406,6 +496,11 @@ export const createEditSync = (deps: EditSyncDeps) => {
     const differing = new Set<string>();
     for (const path of state.changed(latest.values)) {
       const value = latest.values[path];
+      if (!canSend(path)) {
+        // The server would refuse the whole message over it
+        state.seed({ [path]: value });
+        continue;
+      }
       if (!isShared(path)) {
         // Inside a row not announced yet; its row-add carries the value
         state.seed({ [path]: value });
@@ -438,16 +533,49 @@ export const createEditSync = (deps: EditSyncDeps) => {
       if (isStale(key, latest.rows[path])) continue;
       for (const op of pathOps) {
         if (op.kind === 'add' && loading.has(op.rowId)) break;
-        sendRowOp(op);
-        rowsBase.set(path, applyRowOp(rowsBase.get(path) ?? [], op));
+        const before = rowsBase.get(path) ?? [];
+        sendRowOp(op, before);
+        rowsBase.set(path, applyRowOp(before, op));
       }
     }
   };
 
-  const sendRowOp = (op: RowOp) => {
+  /**
+   * Takes a row add back out of the shared view of the rows, so the next form
+   * update diffs it again and announces it anew.
+   */
+  const revertAdd = (path: string, rowId: string) => {
+    const rows = rowsBase.get(path);
+    if (rows) {
+      rowsBase.set(
+        path,
+        rows.filter((row) => row.id !== rowId)
+      );
+    }
+  };
+
+  /** Puts a removed row back into the shared view, where it was. */
+  const revertRemove = (path: string, row: RowRef, after: string | null) => {
+    const rows = rowsBase.get(path);
+    if (!rows || rows.some((r) => r.id === row.id)) return;
+    rowsBase.set(
+      path,
+      applyRowOp(rows, {
+        kind: 'add',
+        path,
+        rowId: row.id,
+        after,
+        blockType: row.blockType
+      })
+    );
+  };
+
+  /** `before` is the shared view of the array's rows ahead of the op. */
+  const sendRowOp = (op: RowOp, before: readonly RowRef[]) => {
     const { path, rowId } = op;
     switch (op.kind) {
       case 'add': {
+        if (!canSend(path)) return;
         const prefix = `${path}.#${rowId}.`;
         const values = Object.fromEntries(
           Object.entries(latest.values)
@@ -459,6 +587,16 @@ export const createEditSync = (deps: EditSyncDeps) => {
             Object.entries(values).map(([rel, value]) => [prefix + rel, value])
           )
         );
+        const sendable = Object.fromEntries(
+          Object.entries(values).filter(([rel]) => canSend(prefix + rel))
+        );
+        const rows: NestedRows = Object.entries(latest.rows)
+          .filter(([wire]) => wire.startsWith(prefix))
+          .map(([wire, ids]) => ({ path: wire.slice(prefix.length), ids }))
+          .filter(
+            ({ path: rel, ids }) => ids.length > 0 && canSend(prefix + rel)
+          )
+          .slice(0, MAX_NESTED_ARRAYS);
         deliver(
           (seq) => ({
             type: 'row-add',
@@ -469,10 +607,13 @@ export const createEditSync = (deps: EditSyncDeps) => {
             rowId,
             after: op.after,
             blockType: op.blockType,
-            values
+            values: sendable,
+            rows
           }),
           (seq) => state.sentRow(seq),
-          () => undefined
+          (retryable) => {
+            if (retryable) revertAdd(path, rowId);
+          }
         );
         return;
       }
@@ -494,9 +635,13 @@ export const createEditSync = (deps: EditSyncDeps) => {
           }
         );
         return;
-      case 'remove':
+      case 'remove': {
         clearUnder(`${path}.#${rowId}`);
         state.removeRow(path, rowId);
+        if (!canSend(path)) return;
+        const index = before.findIndex((row) => row.id === rowId);
+        const removed = index === -1 ? null : before[index];
+        const after = index > 0 ? before[index - 1].id : null;
         deliver(
           (seq) => ({
             type: 'row-remove',
@@ -507,19 +652,70 @@ export const createEditSync = (deps: EditSyncDeps) => {
             rowId
           }),
           (seq) => state.sentRow(seq),
-          () => undefined
+          (retryable) => {
+            if (retryable && removed) revertRemove(path, removed, after);
+          }
         );
+        return;
+      }
     }
   };
 
-  /** Applies the values of remote rows once the form has loaded them. */
+  /**
+   * Adds the rows of the arrays inside a loaded remote row, in the sender's
+   * order and with its ids; each of them waits for its own load before it has
+   * its values and arrays set.
+   */
+  const addNestedRows = (row: {
+    path: string;
+    rowId: string;
+    values: Record<string, unknown>;
+    nested: NestedRows;
+  }) => {
+    const prefix = `${row.path}.#${row.rowId}.`;
+    // Arrays inside the rows of an array are for those rows to add
+    const direct = row.nested.filter(({ path }) => !path.includes('#'));
+    for (const { path: rel, ids } of direct) {
+      const array = prefix + rel;
+      if (!rowsBase.has(array)) continue;
+      let after: string | null = null;
+      for (const ref of ids) {
+        const own = `${rel}.#${ref.id}.`;
+        addRemote(
+          array,
+          ref.id,
+          after,
+          ref.blockType,
+          Object.fromEntries(
+            Object.entries(row.values)
+              .filter(([path]) => path.startsWith(own))
+              .map(([path, value]) => [path.slice(own.length), value])
+          ),
+          row.nested
+            .filter(({ path }) => path.startsWith(own))
+            .map(({ path, ids: nestedIds }) => ({
+              path: path.slice(own.length),
+              ids: nestedIds
+            }))
+        );
+        after = ref.id;
+      }
+    }
+  };
+
+  /** Adds the nested rows of remote rows and applies their values once loaded. */
   const applyPendingRows = () => {
-    for (const [key, row] of pendingRows) {
+    // Rows added meanwhile wait for the form to show them
+    for (const [key, row] of [...pendingRows]) {
       const present = latest.rows[row.path]?.some((r) => r.id === row.rowId);
       if (!present || loading.has(row.rowId)) continue;
       pendingRows.delete(key);
+      addNestedRows(row);
       const prefix = `${row.path}.#${row.rowId}.`;
       for (const [rel, value] of Object.entries(row.values)) {
+        // The values inside a nested row come with that row
+        if (row.nested.some(({ path }) => rel.startsWith(`${path}.#`)))
+          continue;
         const wire = prefix + rel;
         const local = toLocal(wire);
         if (local === null) continue;
@@ -558,15 +754,14 @@ export const createEditSync = (deps: EditSyncDeps) => {
   };
 
   const sendSyncReply = (to: SyncRequest) => {
-    if (!deps.isModified()) return;
-    const fields = Object.entries(latest.values).map(([path, value]) => ({
-      path,
-      value
-    }));
-    const rows = Object.entries(latest.rows).map(([path, ids]) => ({
-      path,
-      ids
-    }));
+    if (!deps.isModified() || deps.permissions() === undefined) return;
+    // What the server would refuse makes it refuse the whole reply
+    const fields = Object.entries(latest.values)
+      .filter(([path]) => canSend(path))
+      .map(([path, value]) => ({ path, value }));
+    const rows = Object.entries(latest.rows)
+      .filter(([path]) => canSend(path))
+      .map(([path, ids]) => ({ path, ids }));
     if (fields.length > MAX_SYNC_FIELDS || rows.length > MAX_SYNC_ROWS) return;
     const message: EditMessage = {
       type: 'sync-reply',
@@ -578,7 +773,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
       rows,
       modified: true
     };
-    if (JSON.stringify(message).length > MAX_SYNC_BYTES) return;
+    if (byteLength(JSON.stringify(message)) > MAX_SYNC_BYTES) return;
     void deps.post(message);
   };
 
@@ -596,7 +791,13 @@ export const createEditSync = (deps: EditSyncDeps) => {
   /** Brings the form to the replier's state without echoing any of it. */
   const applySyncReply = (reply: SyncReply) => {
     const addedRows: string[] = [];
-    for (const { path, ids } of reply.rows) {
+    // Parents first, so an array inside a row the reply adds is not looked up
+    // before that row is known
+    const depth = (path: string) => path.split('.').length;
+    const ordered = [...reply.rows].sort(
+      (a, b) => depth(a.path) - depth(b.path)
+    );
+    for (const { path, ids } of ordered) {
       const before = rowsBase.get(path);
       if (!before) continue;
       for (const op of diffRows({ [path]: before }, { [path]: ids })) {
@@ -618,7 +819,21 @@ export const createEditSync = (deps: EditSyncDeps) => {
                   value
                 ])
             );
-            addRemote(op.path, op.rowId, op.after, op.blockType, values);
+            // The arrays inside the row come with it; its load comes first
+            const nested = reply.rows
+              .filter(({ path: array }) => array.startsWith(prefix))
+              .map(({ path: array, ids: refs }) => ({
+                path: array.slice(prefix.length),
+                ids: refs
+              }));
+            addRemote(
+              op.path,
+              op.rowId,
+              op.after,
+              op.blockType,
+              values,
+              nested
+            );
           }
         }
       }
@@ -742,12 +957,16 @@ export const createEditSync = (deps: EditSyncDeps) => {
       if (disposed) return;
       latest = snapshotForm(formState);
       loading = loadingRowIds(formState);
-      const touched = new Set<string>();
-      syncRows(touched);
-      applyPendingRows();
-      syncValues(touched);
-      for (const key of [...stale.keys()]) {
-        if (!touched.has(key)) stale.delete(key);
+      if (isSettling()) {
+        takeAsBaseline();
+      } else {
+        const touched = new Set<string>();
+        syncRows(touched);
+        applyPendingRows();
+        syncValues(touched);
+        for (const key of [...stale.keys()]) {
+          if (!touched.has(key)) stale.delete(key);
+        }
       }
       if (Object.keys(formState).length > 0) seeded = true;
       maybeRequestSync();
@@ -812,7 +1031,8 @@ export const createEditSync = (deps: EditSyncDeps) => {
               message.rowId,
               message.after,
               message.blockType,
-              message.values
+              message.values,
+              message.rows
             );
           }
           return;

@@ -22,7 +22,8 @@ export const emptyRoom = (): Room => ({ peers: {}, left: {} });
 
 const tabKey = (peerId: string, tab: string) => `${peerId}\n${tab}`;
 
-const isPresenceMessage = (
+/** True for the messages that carry presence; the rest are edits and notices. */
+export const isPresenceMessage = (
   message: ServerMessage
 ): message is Extract<
   ServerMessage,
