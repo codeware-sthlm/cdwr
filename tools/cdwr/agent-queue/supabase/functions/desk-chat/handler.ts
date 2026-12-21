@@ -161,7 +161,7 @@ export const createHandler = ({
     );
     if (!thread) return reply(404, { error: 'no such thread' });
     const events = await read<Record<string, unknown>>(
-      `chat_events?select=id,at,kind,actor,body&thread=eq.${request.thread}&id=gt.${request.after}&order=id.asc&limit=${READ_MAX}`
+      `chat_events?select=id,at,kind,actor,body&thread=eq.${request.thread}&id=gt.${request.after}&order=id.asc&limit=${READ_MAX + 1}`
     );
     log({
       event: 'read',
@@ -170,7 +170,12 @@ export const createHandler = ({
       after: request.after,
       count: events.length
     });
-    return reply(200, { thread, events, more: events.length === READ_MAX });
+    // One row past the cap says whether there are newer ones, so a full page never asks again
+    return reply(200, {
+      thread,
+      events: events.slice(0, READ_MAX),
+      more: events.length > READ_MAX
+    });
   };
 
   return async (request: Request): Promise<Response> => {
