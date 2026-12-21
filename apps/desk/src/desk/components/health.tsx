@@ -1,3 +1,4 @@
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import type { ComponentProps, ReactNode } from 'react';
@@ -25,13 +26,7 @@ import { health } from '../view/header';
 import type { StatusTone } from '../view/queue';
 
 import { percent } from './capacity';
-import {
-  ChoiceGroup,
-  CmdButton,
-  ControlStatus,
-  MINI,
-  Stepper
-} from './controls';
+import { ChoiceGroup, CmdButton, ControlStatus, Stepper } from './controls';
 import {
   SectionLabel,
   SettingLine,
@@ -58,9 +53,6 @@ export type HealthActions = {
   notifyMute: (mute: MuteChoice) => void;
   notify: () => void;
 };
-
-/** The classes of a control button: the controls' small outline button */
-export const CONTROL_BUTTON = MINI;
 
 /** A quiet mono value: a code or a span */
 const MonoText = ({
@@ -166,9 +158,9 @@ const ControlRow = ({
     <SettingTitle>{title}</SettingTitle>
     <SettingLine>{line}</SettingLine>
     {actions ? (
-      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         {actions}
-      </span>
+      </div>
     ) : null}
   </SettingRow>
 );
@@ -202,19 +194,18 @@ const SchedulerRow = ({ m, a }: { m: Model; a: HealthActions }) => {
             label="Run now"
             view={c.states.run}
             onClick={a.run}
-            className={CONTROL_BUTTON}
           />
         ) : null}
         {SCHEDULER_TABS.map(([id, label]) => (
-          <button
+          <Button
             key={id}
-            type="button"
-            className={CONTROL_BUTTON}
+            variant="outline"
+            size="sm"
             data-w={id}
             onClick={() => a.tab(id)}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </span>
       {c ? <ControlStatus view={c.states.run} /> : null}
@@ -274,9 +265,10 @@ const NotifyRow = ({
               disabled={busy(c.states.notify) || silent}
               onPick={(mute) => a.notifyMute(mute)}
             />
-            <button
-              type="button"
-              className={cn('ctl-apply', CONTROL_BUTTON)}
+            <Button
+              variant="outline"
+              size="sm"
+              className="ctl-apply"
               data-apply="notify"
               disabled={
                 busy(c.states.notify) ||
@@ -287,7 +279,7 @@ const NotifyRow = ({
               onClick={a.notify}
             >
               Apply
-            </button>
+            </Button>
             <ControlStatus view={c.states.notify} />
           </>
         ) : null
@@ -318,6 +310,7 @@ export const BudgetRows = ({
           c ? (
             <Stepper
               control="limit"
+              label="Agent PRs in flight"
               range={LIMIT_RANGE}
               current={c.limit.current}
               draft={c.limit.draft}
@@ -337,6 +330,7 @@ export const BudgetRows = ({
           c ? (
             <Stepper
               control="cap"
+              label="Daily effort cap"
               range={CAP_RANGE}
               current={c.cap.current}
               draft={c.cap.draft}
@@ -384,7 +378,6 @@ export const AgentControls = ({
                   label={c.paused ? 'Resume' : 'Pause'}
                   view={c.states.pause}
                   onClick={() => a.pause(c.paused ? 'resume' : 'pause')}
-                  className={CONTROL_BUTTON}
                 />
                 <ControlStatus view={c.states.pause} />
               </>

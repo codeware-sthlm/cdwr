@@ -4,10 +4,7 @@ import {
   AlertTitle,
   Alert as UiAlert
 } from '@codeware/shared/ui/shadcn/components/alert';
-import {
-  Button,
-  buttonVariants
-} from '@codeware/shared/ui/shadcn/components/button';
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card as UiCard } from '@codeware/shared/ui/shadcn/components/card';
 import {
   Collapsible,
@@ -363,7 +360,6 @@ const unknownCard = (
     <>
       <CmdButton
         cmd="abandon"
-        className={buttonVariants({ variant: 'outline', size: 'sm' })}
         label={m.controls.confirming ? 'Confirm abandon' : 'Mark run abandoned'}
         view={m.controls.states.abandon}
         onClick={actions.abandon}

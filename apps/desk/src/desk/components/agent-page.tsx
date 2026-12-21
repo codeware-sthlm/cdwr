@@ -41,12 +41,7 @@ import { CmdButton, ControlStatus } from './controls';
 import { PageColumn, PaneList, PaneRow } from './detail-pane';
 import { EffortBody, ShippedBody } from './effort-tabs';
 import { FlowBody } from './flow-tab';
-import {
-  AgentControls,
-  CONTROL_BUTTON,
-  type HealthActions,
-  HealthStats
-} from './health';
+import { AgentControls, type HealthActions, HealthStats } from './health';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 import { TabPanel, TabStrip } from './tab-panel';
@@ -102,14 +97,12 @@ export const AgentHeader = ({
               label={c.paused ? 'Resume' : 'Pause'}
               view={c.states.pause}
               onClick={() => actions.pause(c.paused ? 'resume' : 'pause')}
-              className={CONTROL_BUTTON}
             />
             <CmdButton
               cmd="run"
               label="Run now"
               view={c.states.run}
               onClick={actions.run}
-              className={CONTROL_BUTTON}
             />
             <ControlStatus view={c.states.pause} />
             <ControlStatus view={c.states.run} />
