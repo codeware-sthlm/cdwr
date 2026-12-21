@@ -104,6 +104,38 @@ for (const c of [queue, sites, activity]) {
   });
 }
 
+// COD-22's parent and sub-issue in the harness have titles of 100+ characters: the pane's width
+// decides a relative's line, never the title's
+for (const size of [DESKTOP, PHONE]) {
+  test(`at ${size.width}px a long-titled relative is no wider than the pane`, async ({
+    page
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto('/#/tickets/COD-22');
+    const pane = page.getByRole('complementary', { name: 'Ticket COD-22' });
+    const lines = pane.locator('ul[aria-label] > li > button');
+    await expect(lines).toHaveCount(2);
+
+    // The pane's own edge, and the page's: a line reaches into the pane's padding by design
+    const edge = await pane.evaluate((el) =>
+      Math.min(
+        el.getBoundingClientRect().right,
+        document.scrollingElement?.clientWidth ?? 0
+      )
+    );
+    for (const line of await lines.evaluateAll((els) =>
+      els.map((el) => ({
+        text: el.textContent?.slice(0, 6),
+        right: el.getBoundingClientRect().right
+      }))
+    ))
+      expect(
+        line.right,
+        `${line.text} past the pane's edge at ${edge}px`
+      ).toBeLessThanOrEqual(edge + 1);
+  });
+}
+
 for (const c of LONG) {
   test.describe(`${c.page} pane, taller than the screen`, () => {
     test('on a desktop it scrolls inside itself, its cards kept whole', async ({
