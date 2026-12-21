@@ -150,6 +150,14 @@ export type PeerView = {
   tabs: number;
 };
 
+/** The tabs in the room other than `ownTab`, the own user's other tabs included. */
+export const otherTabCount = (room: Room, ownTab: string): number =>
+  Object.values(room.peers).reduce(
+    (count, { tabs }) =>
+      count + Object.keys(tabs).filter((tab) => tab !== ownTab).length,
+    0
+  );
+
 /** One view per peer, taken from its most active tab, `selfId` left out. */
 export const peerViews = (room: Room, selfId?: string): PeerView[] =>
   Object.entries(room.peers)

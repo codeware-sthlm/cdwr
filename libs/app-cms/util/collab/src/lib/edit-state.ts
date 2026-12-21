@@ -84,7 +84,10 @@ export const createEditState = () => {
       for (const [path, value] of Object.entries(current)) {
         if (!baseline.has(path)) {
           baseline.set(path, value);
-        } else if (!sameValue(baseline.get(path), value)) {
+        } else if (
+          baseline.get(path) !== value &&
+          !sameValue(baseline.get(path), value)
+        ) {
           paths.push(path);
         }
       }

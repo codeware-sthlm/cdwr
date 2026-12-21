@@ -2,21 +2,24 @@
 
 import {
   type ClientMessage,
+  type EditMessage,
   HEARTBEAT_MS,
   HIDDEN_CLOSE_MS,
   type Peer,
   type PeerView,
   type Pointer,
+  type ServerMessage,
   applyMessage,
   createThrottle,
   emptyRoom,
   expire,
   isIdle,
+  otherTabCount,
   parseServerMessage,
   peerSchema,
   peerViews
 } from '@codeware/app-cms/util/collab';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { boxForElement, pathFromElement, relativePoint } from './field-dom';
 
@@ -37,12 +40,29 @@ const fieldPath = (el: EventTarget | null): string | null => {
   return path && path.length <= MAX_PATH ? path : null;
 };
 
+const isPresenceType = (type: ServerMessage['type']): boolean =>
+  type === 'hello' ||
+  type === 'state' ||
+  type === 'pointer' ||
+  type === 'leave';
+
+export type ServerMessageListener = (message: ServerMessage) => void;
+
 export type Collab = {
   /** The viewer's own identity, once the stream has opened. */
   self: Peer | null;
+  selfId: string | null;
   /** Everyone else on the document. */
   peers: PeerView[];
   connected: boolean;
+  /** This tab's id in the room. */
+  tab: string;
+  /** Tabs in the room other than this one, the viewer's own included. */
+  otherTabs: number;
+  /** Posts an edit-family message; `null` on a network error. */
+  postEdit: (message: EditMessage) => Promise<Response | null>;
+  /** Listens to the edit-family and `saved` messages of the same stream. */
+  subscribe: (listener: ServerMessageListener) => () => void;
 };
 
 /**
@@ -54,11 +74,29 @@ export const useCollab = (collection: string, id: string): Collab => {
   const [self, setSelf] = useState<Peer | null>(null);
   const [room, setRoom] = useState(emptyRoom);
   const [connected, setConnected] = useState(false);
+  const tab = useMemo(newTabId, [collection, id]);
+  const base = `/api/collab/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`;
+  const listeners = useRef(new Set<ServerMessageListener>());
+
+  const subscribe = useCallback((listener: ServerMessageListener) => {
+    listeners.current.add(listener);
+    return () => {
+      listeners.current.delete(listener);
+    };
+  }, []);
+
+  const postEdit = useCallback(
+    (message: EditMessage): Promise<Response | null> =>
+      fetch(`${base}/edit`, {
+        method: 'POST',
+        body: JSON.stringify(message),
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin'
+      }).catch(() => null),
+    [base]
+  );
 
   useEffect(() => {
-    const tab = newTabId();
-    const base = `/api/collab/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`;
-
     let source: EventSource | null = null;
     let focus: string | null = fieldPath(document.activeElement);
     let idle = false;
@@ -125,6 +163,9 @@ export const useCollab = (collection: string, id: string): Collab => {
         const message = parseServerMessage(json);
         if (!message) return;
         setRoom((prev) => applyMessage(prev, message, Date.now()));
+        if (!isPresenceType(message.type)) {
+          for (const listener of listeners.current) listener(message);
+        }
         // Tell a late joiner who is here
         if (message.type === 'hello' && message.tab !== tab) {
           sendState('state');
@@ -271,12 +312,22 @@ export const useCollab = (collection: string, id: string): Collab => {
       setConnected(false);
       setRoom(emptyRoom());
     };
-  }, [collection, id]);
+  }, [base, tab]);
 
   const peers = useMemo(
     () => (self ? peerViews(room, self.id) : []),
     [room, self]
   );
+  const otherTabs = useMemo(() => otherTabCount(room, tab), [room, tab]);
 
-  return { self, peers, connected };
+  return {
+    self,
+    selfId: self?.id ?? null,
+    peers,
+    connected,
+    tab,
+    otherTabs,
+    postEdit,
+    subscribe
+  };
 };
