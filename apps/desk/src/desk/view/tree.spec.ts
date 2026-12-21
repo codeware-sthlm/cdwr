@@ -320,6 +320,32 @@ describe('isActive', () => {
       }),
       NO_CTX,
       true
+    ],
+    ['a queued root', idle({ position: 2 }), NO_CTX, true],
+    ['a waiting root', node('X', 'backlog', { waiting: true }), NO_CTX, true],
+    [
+      'a queued part under an idle parent',
+      idle({ children: [node('P', 'backlog', { position: 1 })] }),
+      NO_CTX,
+      true
+    ],
+    [
+      'a waiting part under an idle parent',
+      idle({ children: [node('P', 'backlog', { waiting: true })] }),
+      NO_CTX,
+      true
+    ],
+    [
+      'a finished ticket with a position',
+      node('X', 'completed', { position: 1 }),
+      NO_CTX,
+      false
+    ],
+    [
+      'a finished ticket that waits',
+      node('X', 'completed', { waiting: true }),
+      NO_CTX,
+      false
     ]
   ] satisfies [string, QueueTreeNode, TreeContext, boolean][])(
     'is decided by %s',
@@ -348,18 +374,22 @@ describe('Active', () => {
     node('A', 'unstarted'),
     node('B', 'unstarted', { children: [node('B1', 'started')] }),
     node('C', 'backlog', { pr: 5 }),
-    node('D', 'backlog', { children: [node('D1', 'backlog')] })
+    node('D', 'backlog', { children: [node('D1', 'backlog')] }),
+    node('E', 'backlog', { waiting: true }),
+    node('F', 'backlog', {
+      children: [node('F1', 'unstarted', { position: 1 })]
+    })
   ];
 
-  it('lists the roots with work under way, the live session included', () => {
+  it('lists the roots with work under way, queued or waiting, the live session included', () => {
     expect(
       filterTree(tree, only({ show: 'active' }), NO_CTX).map((n) => n.ticket)
-    ).toEqual(['B', 'C']);
+    ).toEqual(['B', 'C', 'E', 'F']);
     expect(
       filterTree(tree, only({ show: 'active' }), { liveTicket: 'D1' }).map(
         (n) => n.ticket
       )
-    ).toEqual(['B', 'C', 'D']);
+    ).toEqual(['B', 'C', 'D', 'E', 'F']);
   });
 
   it('leaves out a completed root with a PR, finished shown or not', () => {

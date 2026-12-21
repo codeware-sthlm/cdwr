@@ -56,12 +56,15 @@ export const treeContext = (m: {
   liveTicket: liveTicketOf(m.session)
 });
 
-/** An open ticket in progress, with a pull request, or the live session's: on the root or a descendant */
+/** An open ticket in progress, with a pull request, the live session's, queued or waiting: on the root or a descendant */
 export const isActive = (root: QueueTreeNode, ctx: TreeContext): boolean =>
   nodes(root).some(
     (n) =>
       !finished(n) &&
-      (n.state === 'started' || n.pr !== null || n.ticket === ctx.liveTicket)
+      (n.state === 'started' ||
+        n.pr !== null ||
+        n.ticket === ctx.liveTicket ||
+        queued(n))
   );
 
 /** Whether a root belongs to a show */
@@ -79,7 +82,7 @@ const SHOWS: Record<
 
 /**
  * The roots to list: those the show keeps (open: all, gaps: a gap in the root or a child, unqueued:
- * one the queue would never pick, active: work under way), without the closed ones unless finished
+ * one the queue would never pick, active: work under way, queued or waiting), without the closed ones unless finished
  * ones are shown. A kept root keeps all its children.
  */
 export const filterTree = (
