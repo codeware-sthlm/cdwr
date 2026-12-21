@@ -99,6 +99,7 @@ export type AdapterOptions = {
     | 'readDismissals'
     | 'readGapDismissals'
     | 'readDeskMarks'
+    | 'readChatThreads'
     | 'readTenants'
     | 'readNotices'
     | 'readGuard'
@@ -328,6 +329,7 @@ export const createAdapter = ({
   const dismissals = track(SUPABASE, () => supabase.readDismissals());
   const gapDismissals = track(SUPABASE, () => supabase.readGapDismissals());
   const deskMarks = track(SUPABASE, () => supabase.readDeskMarks());
+  const chatThreads = track(SUPABASE, () => supabase.readChatThreads());
   const tenants = track(SUPABASE, () => supabase.readTenants());
   const notices = track(SUPABASE, () => supabase.readNotices());
   const guard = track(SUPABASE, () => supabase.readGuard());
@@ -410,6 +412,7 @@ export const createAdapter = ({
       if (tool === 'dismissals') return bind(dismissals, (rows) => rows);
       if (tool === 'gapDismissals') return bind(gapDismissals, (rows) => rows);
       if (tool === 'deskMarks') return bind(deskMarks, (rows) => rows);
+      if (tool === 'chatThreads') return bind(chatThreads, (rows) => rows);
       if (tool === 'tenants') return bind(tenants, (payload) => payload);
       if (tool === 'notices') return bind(notices, (rows) => rows);
       if (tool === 'guard') return bind(guard, (config) => config);
@@ -466,6 +469,9 @@ export const createAdapter = ({
   };
   const refreshDeskMarks = () => {
     if (!stopped && deskMarks.watching()) void deskMarks.refresh();
+  };
+  const refreshChatThreads = () => {
+    if (!stopped && chatThreads.watching()) void chatThreads.refresh();
   };
   const refreshTenants = () => {
     if (!stopped && tenants.watching()) void tenants.refresh();
@@ -708,7 +714,8 @@ export const createAdapter = ({
       refreshNotices,
       refreshGuard,
       refreshGapDismissals,
-      refreshDeskMarks
+      refreshDeskMarks,
+      refreshChatThreads
     );
   };
   let leave = join();

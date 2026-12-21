@@ -45,6 +45,7 @@ export type SnoozeRow = Tables['snoozes']['Row'];
 export type DismissalRow = Tables['review_dismissals']['Row'];
 export type GapDismissalRow = Tables['gap_dismissals']['Row'];
 export type DeskMarkRow = Tables['desk_marks']['Row'];
+export type ChatThreadRow = Tables['chat_threads']['Row'];
 export type NoticeRow = Tables['notices']['Row'];
 export type GuardHoldRow = Tables['guard_holds']['Row'];
 export type GuardAreaRow = Tables['guard_areas']['Row'];
@@ -116,6 +117,10 @@ const DEBOUNCE_MS = 500;
 const PAGE_SIZE = 1000;
 /** The newest applied abandons read past the 24 h window */
 const ABANDONS_LIMIT = 20;
+
+/** The newest applied chat-file commands read past the 24 h window */
+const FILED_DRAFTS_LIMIT = 500;
+export const CHAT_THREADS_LIMIT = 100;
 const MAX_PAGES = 20;
 type Role = 'planning' | 'orchestrating' | 'implementing' | 'chat';
 
@@ -218,6 +223,8 @@ export type Payloads = QueuePayloads & {
   gapDismissals: GapDismissalRow[];
   /** The desk's marks, by key; the Activity mark today */
   deskMarks: DeskMarkRow[];
+  /** The newest chat threads, newest message first; empty before the migration is applied */
+  chatThreads: ChatThreadRow[];
   /** The newest 200 notices, newest first */
   notices: NoticeRow[];
   /** The desk's guard holds and area levels; empty before the migration is applied */
@@ -841,6 +848,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
 
   // The table is applied by hand after merge, so a missing one reads as no commands; paged by id, like sessions.
   // The newest applied abandons come whatever their age: they end a session a long-silent host still names.
+  // So do the newest filed chat drafts, since a draft is filed once and its button must not return.
   const readDeskCommands = (): Promise<DeskCommandRow[]> =>
     attempt(async () => {
       const since = new Date(Date.now() - DAY_MS).toISOString();
@@ -852,7 +860,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         result.error && MISSING_TABLE.includes(result.error.code ?? '')
           ? []
           : settle(result);
-      const [recent, abandons] = await Promise.all([
+      const [recent, abandons, filed] = await Promise.all([
         readAllPages(
           async (from, to) =>
             orMissing(
@@ -872,10 +880,18 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           .eq('status', 'applied')
           .order('id', { ascending: false })
           .limit(ABANDONS_LIMIT)
+          .then(orMissing),
+        client
+          .from('desk_commands')
+          .select('*')
+          .eq('kind', 'chat-file')
+          .eq('status', 'applied')
+          .order('id', { ascending: false })
+          .limit(FILED_DRAFTS_LIMIT)
           .then(orMissing)
       ]);
       const byId = new Map(
-        [...abandons, ...recent].map((row) => [row.id, row])
+        [...filed, ...abandons, ...recent].map((row) => [row.id, row])
       );
       return [...byId.values()].sort((a, b) => a.id - b.id);
     });
@@ -938,6 +954,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
   const readDeskMarks = (): Promise<DeskMarkRow[]> =>
     attempt(async () => {
       const result = await client.from('desk_marks').select('*').limit(100);
+      return result.error && MISSING_TABLE.includes(result.error.code ?? '')
+        ? []
+        : settle(result);
+    });
+
+  // The chat migration is applied by hand after merge, so a missing table reads as no threads; the newest message first
+  const readChatThreads = (): Promise<ChatThreadRow[]> =>
+    attempt(async () => {
+      const result = await client
+        .from('chat_threads')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .limit(CHAT_THREADS_LIMIT);
       return result.error && MISSING_TABLE.includes(result.error.code ?? '')
         ? []
         : settle(result);
@@ -1062,7 +1091,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
    * `onTenants` likewise on a new, updated or deleted `tenant_state` row; `onNotices` on a new or updated `notices` row;
    * `onGuard` on a new, updated or deleted `guard_holds` or `guard_areas` row, a new `area_events`
    * row, or a new or updated `guard_suggestions` row; `onGapDismissals` on a new, updated or deleted
-   * `gap_dismissals` row; `onDeskMarks` on a new or updated `desk_marks` row.
+   * `gap_dismissals` row; `onDeskMarks` on a new or updated `desk_marks` row; `onChatThreads` on a new
+   * or updated `chat_threads` row, which every chat message moves.
    */
   const subscribe = (
     onChange: () => void,
@@ -1081,7 +1111,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     onNotices?: () => void,
     onGuard?: () => void,
     onGapDismissals?: () => void,
-    onDeskMarks?: () => void
+    onDeskMarks?: () => void,
+    onChatThreads?: () => void
   ): (() => Promise<void>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hostTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1097,6 +1128,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     let guardTimer: ReturnType<typeof setTimeout> | undefined;
     let gapDismissalsTimer: ReturnType<typeof setTimeout> | undefined;
     let deskMarksTimer: ReturnType<typeof setTimeout> | undefined;
+    let chatThreadsTimer: ReturnType<typeof setTimeout> | undefined;
     const changed = (): void => {
       clearTimeout(timer);
       timer = setTimeout(onChange, DEBOUNCE_MS);
@@ -1140,6 +1172,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     const deskMarksChanged = (): void => {
       clearTimeout(deskMarksTimer);
       deskMarksTimer = setTimeout(() => onDeskMarks?.(), DEBOUNCE_MS);
+    };
+    const chatThreadsChanged = (): void => {
+      clearTimeout(chatThreadsTimer);
+      chatThreadsTimer = setTimeout(() => onChatThreads?.(), DEBOUNCE_MS);
     };
     const tenantsChanged = (): void => {
       clearTimeout(tenantsTimer);
@@ -1321,6 +1357,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     deskMarks.subscribe((status) => {
       if (status === 'SUBSCRIBED') deskMarksChanged();
     });
+    // Its own channel too, so before the chat migration is applied a refused subscription costs the chat only
+    let chatThreads = client.channel('desk-chat-threads');
+    for (const event of ['INSERT', 'UPDATE'] as const) {
+      chatThreads = chatThreads.on(
+        'postgres_changes',
+        { event, schema: 'public', table: 'chat_threads' },
+        chatThreadsChanged
+      );
+    }
+    // A (re)join catches up on a thread that moved while it was away
+    chatThreads.subscribe((status) => {
+      if (status === 'SUBSCRIBED') chatThreadsChanged();
+    });
     // Its own channel too, so before the tenant_state migration is applied a refused subscription costs the tenant view only
     let tenants = client.channel('desk-tenants');
     for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
@@ -1422,6 +1471,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       clearTimeout(dismissalsTimer);
       clearTimeout(gapDismissalsTimer);
       clearTimeout(deskMarksTimer);
+      clearTimeout(chatThreadsTimer);
       clearTimeout(tenantsTimer);
       clearTimeout(noticesTimer);
       clearTimeout(guardTimer);
@@ -1439,6 +1489,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           dismissals,
           gapDismissals,
           deskMarks,
+          chatThreads,
           tenants,
           notices,
           guard,
@@ -1470,6 +1521,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readDismissals,
     readGapDismissals,
     readDeskMarks,
+    readChatThreads,
     readTenants,
     readNotices,
     readGuard,

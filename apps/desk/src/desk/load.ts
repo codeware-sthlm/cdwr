@@ -25,6 +25,8 @@ export type LoaderOptions = {
   adapter: Adapter;
   state: DeskState;
   render: () => void;
+  /** Called after the chat threads arrive, so the thread on show can read what its moved row says is new */
+  onChatThreads?: () => void;
 };
 
 export type Loader = {
@@ -69,7 +71,8 @@ export const prAttachment = (
 export const createLoader = ({
   adapter,
   state,
-  render
+  render,
+  onChatThreads
 }: LoaderOptions): Loader => {
   let stopped = false;
 
@@ -379,6 +382,19 @@ export const createLoader = ({
         if (RETRACT.includes(ev.error.code)) state.data.deskMarks = null;
       }
       render();
+    });
+    adapter.watchTool('Supabase', 'chatThreads', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.chatThreads = ev.result.payload;
+        state.errors.delete('chatThreads');
+        render();
+        onChatThreads?.();
+      } else {
+        state.errors.set('chatThreads', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.chatThreads = null;
+        render();
+      }
     });
     adapter.watchTool('Supabase', 'tenants', {}, (ev) => {
       if (stopped) return;
