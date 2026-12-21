@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { PEER_TTL_MS } from './constants';
-import { applyMessage, emptyRoom, expire, peerViews } from './presence';
+import {
+  applyMessage,
+  emptyRoom,
+  expire,
+  otherTabCount,
+  peerViews
+} from './presence';
 import type { Peer, ServerMessage } from './protocol';
 
 const ada: Peer = { id: '1', name: 'Ada', color: '#e11d48' };
@@ -212,5 +218,16 @@ describe('peerViews', () => {
     room = applyMessage(room, hello(zed, 'z'), 100);
     expect(peerViews(room).map((v) => v.peer.id)).toEqual(['0', '1', '2']);
     expect(peerViews(room, '1').map((v) => v.peer.id)).toEqual(['0', '2']);
+  });
+});
+
+describe('otherTabCount', () => {
+  it('counts every tab but the own, own user included', () => {
+    let room = applyMessage(emptyRoom(), hello(ada, 'a'), 100);
+    expect(otherTabCount(room, 'a')).toBe(0);
+    room = applyMessage(room, hello(ada, 'a2'), 100);
+    room = applyMessage(room, hello(bob, 'b'), 100);
+    expect(otherTabCount(room, 'a')).toBe(2);
+    expect(otherTabCount(room, 'unknown')).toBe(3);
   });
 });

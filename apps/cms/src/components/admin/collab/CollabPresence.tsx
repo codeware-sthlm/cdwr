@@ -12,7 +12,8 @@ import { useDocumentInfo, useTranslation } from '@payloadcms/ui';
 import React, { useCallback, useState } from 'react';
 
 import { CollabOverlay } from './CollabOverlay';
-import { useCollab } from './use-collab';
+import { type Collab, useCollab } from './use-collab';
+import { useCollabEdits } from './use-collab-edits';
 
 /** Avatars shown before the rest are counted. */
 const MAX_AVATARS = 5;
@@ -29,12 +30,19 @@ const initials = (name: string): string => {
   return (letters || '?').toUpperCase();
 };
 
+/** Its own component, as it re-renders on every form change. */
+const CollabEdits: React.FC<{ collab: Collab }> = ({ collab }) => {
+  useCollabEdits(collab);
+  return null;
+};
+
 const Presence: React.FC<{ collection: string; id: string }> = ({
   collection,
   id
 }) => {
   const { t } = useTranslation();
-  const { peers } = useCollab(collection, id);
+  const collab = useCollab(collection, id);
+  const { peers } = collab;
   const [followedId, setFollowedId] = useState<string | null>(null);
   const stopFollow = useCallback(() => setFollowedId(null), []);
 
@@ -97,6 +105,7 @@ const Presence: React.FC<{ collection: string; id: string }> = ({
           </AvatarGroup>
         </div>
       ) : null}
+      <CollabEdits collab={collab} />
       <CollabOverlay
         peers={peers}
         followedId={followed}
