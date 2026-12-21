@@ -31,7 +31,7 @@ import {
 import type { NoticeLevel } from '../types';
 import { isTicketId } from '../view/ids';
 
-import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { PaneList, PaneRow } from './detail-pane';
 import { IdLink, Inline } from './links';
 import { StatusBadge } from './status-badge';
 import { TabPanel, TabStrip } from './tab-panel';
@@ -111,7 +111,21 @@ const Note = ({ children }: { children: ReactNode }) => (
   <p className="px-4 py-6 text-sm text-muted-foreground">{children}</p>
 );
 
-const WHEN = 'text-muted-foreground font-mono text-xs tabular-nums';
+/** The time of a row, in mono digits */
+const When = ({
+  dateTime,
+  children
+}: {
+  dateTime?: string;
+  children: ReactNode;
+}) => (
+  <time
+    className="font-mono text-xs text-muted-foreground tabular-nums"
+    dateTime={dateTime}
+  >
+    {children}
+  </time>
+);
 
 /** A row that opens its ticket's pane; one without a ticket opens nothing */
 const rowProps = (
@@ -200,7 +214,7 @@ const ActivityTable = ({
               {rows.map((r, n) => (
                 <TableRow key={n} {...rowProps(r.ticket, selected, onSelect)}>
                   <TableCell>
-                    <time className={WHEN}>{r.when}</time>
+                    <When>{r.when}</When>
                   </TableCell>
                   <TableCell>
                     <IdLink id={r.ticket} />
@@ -290,9 +304,9 @@ const NoticesTable = ({
                   {...rowProps(n.ticket, selected, onSelect)}
                 >
                   <TableCell>
-                    <time className={WHEN} dateTime={n.at}>
+                    <When dateTime={n.at}>
                       {dayTime(Date.parse(n.at), now.getTime())}
-                    </time>
+                    </When>
                   </TableCell>
                   <TableCell>{n.level}</TableCell>
                   <TableCell className="max-lg:hidden">
@@ -330,10 +344,9 @@ export const ActivityPage = ({
 }: Props) => {
   const open = selected !== null && pane !== null;
   return (
-    <div className={PANE_ROW}>
-      <div
+    <PaneRow>
+      <PaneList
         className={cn(
-          PANE_LIST,
           // A pane takes the whole page on a screen too narrow to hold both
           open && 'max-xl:hidden'
         )}
@@ -373,8 +386,8 @@ export const ActivityPage = ({
             )}
           </TabPanel>
         </Tabs>
-      </div>
+      </PaneList>
       {open ? pane : null}
-    </div>
+    </PaneRow>
   );
 };

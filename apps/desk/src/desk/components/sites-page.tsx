@@ -56,7 +56,7 @@ import {
 } from '../view/sites';
 
 import { CopyCommand, type OnCopy } from './copy-command';
-import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { PaneList, PaneRow } from './detail-pane';
 import { Prn } from './links';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
@@ -714,10 +714,9 @@ export const SitesPage = ({
   const previews = previewRows(tenants);
   const counts = sitesCounts({ sites: rows, problems, drift, previews });
   return (
-    <div className={PANE_ROW}>
-      <div
+    <PaneRow>
+      <PaneList
         className={cn(
-          PANE_LIST,
           // A pane takes the whole page on a screen too narrow to hold both
           selected && 'max-xl:hidden'
         )}
@@ -797,8 +796,8 @@ export const SitesPage = ({
             )}
           </TabPanel>
         </Tabs>
-      </div>
+      </PaneList>
       {selected ? pane : null}
-    </div>
+    </PaneRow>
   );
 };

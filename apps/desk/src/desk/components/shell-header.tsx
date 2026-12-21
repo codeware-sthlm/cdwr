@@ -51,7 +51,13 @@ type Props = {
 };
 
 /** The last crumb, a run's label, a ticket or a site key: one line, cut short on a phone */
-const LAST = 'min-w-0 truncate font-mono';
+const LastCrumb = ({ label }: { label: string }) => (
+  <BreadcrumbItem className="min-w-0">
+    <BreadcrumbPage className="min-w-0 truncate font-mono" title={label}>
+      {label}
+    </BreadcrumbPage>
+  </BreadcrumbItem>
+);
 
 /** The header: the sidebar trigger, where you are, the search, Refresh and Pause queue */
 export const ShellHeader = ({
@@ -112,14 +118,7 @@ export const ShellHeader = ({
                 {agent.id ? (
                   <>
                     <BreadcrumbSeparator />
-                    <BreadcrumbItem className="min-w-0">
-                      <BreadcrumbPage
-                        className={LAST}
-                        title={agent.label ?? agent.id}
-                      >
-                        {agent.label ?? agent.id}
-                      </BreadcrumbPage>
-                    </BreadcrumbItem>
+                    <LastCrumb label={agent.label ?? agent.id} />
                   </>
                 ) : null}
               </>
@@ -157,11 +156,7 @@ export const ShellHeader = ({
                 {queue.ticket ? (
                   <>
                     <BreadcrumbSeparator />
-                    <BreadcrumbItem className="min-w-0">
-                      <BreadcrumbPage className={LAST} title={queue.ticket}>
-                        {queue.ticket}
-                      </BreadcrumbPage>
-                    </BreadcrumbItem>
+                    <LastCrumb label={queue.ticket} />
                   </>
                 ) : null}
               </>
@@ -199,11 +194,7 @@ export const ShellHeader = ({
                 {sites.key ? (
                   <>
                     <BreadcrumbSeparator />
-                    <BreadcrumbItem className="min-w-0">
-                      <BreadcrumbPage className={LAST} title={sites.key}>
-                        {sites.key}
-                      </BreadcrumbPage>
-                    </BreadcrumbItem>
+                    <LastCrumb label={sites.key} />
                   </>
                 ) : null}
               </>

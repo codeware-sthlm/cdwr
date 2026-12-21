@@ -4,7 +4,7 @@ import type {
   TenantRow
 } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import {
   type CommandArgs,
@@ -38,7 +38,12 @@ export const NO_HOST_TITLE = 'No host applies platform commands.';
 
 const BUTTON_QUIET = buttonVariants({ variant: 'outline', size: 'sm' });
 const BUTTON_DANGER = cn(BUTTON_QUIET, 'border-bad text-bad-text');
-const NOTE = 'font-mono text-xs text-muted-foreground wrap-anywhere';
+const Note = (props: ComponentProps<'span'>) => (
+  <span
+    {...props}
+    className="font-mono text-xs wrap-anywhere text-muted-foreground"
+  />
+);
 
 /** An app reads as down when its health check failed or none of its machines is started */
 export const appDown = (app: TenantApp): boolean =>
@@ -181,11 +186,7 @@ export const TenantActions = ({
   const status = (item: Item) => {
     const state = api.commands.get(item.key);
     const text = commandNote(state, failed[item.key]);
-    return text ? (
-      <span className={NOTE} data-platform-status={item.key}>
-        {text}
-      </span>
-    ) : null;
+    return text ? <Note data-platform-status={item.key}>{text}</Note> : null;
   };
 
   const asked = [...appItems, ...gates].find((item) => item.id === asking);
@@ -225,11 +226,9 @@ export const TenantActions = ({
       ) : null}
       {gateState?.state === 'applied' && gateState.action === 'close' ? (
         <div className="grid gap-0.5" data-platform-password>
-          <span className={NOTE}>The password is in Infisical:</span>
+          <Note>The password is in Infisical:</Note>
           {passwordPaths(slug, row.apps).map((path) => (
-            <span key={path} className={NOTE}>
-              {path}
-            </span>
+            <Note key={path}>{path}</Note>
           ))}
         </div>
       ) : null}

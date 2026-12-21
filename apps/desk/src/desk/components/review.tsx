@@ -14,7 +14,7 @@ import {
 } from '@codeware/shared/util/agent-review';
 import { cn } from '@codeware/shared/util/ui';
 import { ChevronRight } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 
 import { dayKey, dayLabel, seenAgo, usd } from '../format';
 import type { ReviewRecord } from '../types';
@@ -26,8 +26,25 @@ import { StatusBadge } from './status-badge';
 
 // The review the scheduler's review run wrote: on the tree page as a panel, and its findings as AI chips on the rows and in the ticket pane
 
-const ROW = 'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm';
-const META = 'text-xs text-muted-foreground';
+/** A line of the review's lists: an id, a title and what follows, wrapping */
+const ReviewRow = (props: ComponentProps<'li'>) => (
+  <li
+    {...props}
+    className={cn(
+      'flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm',
+      props.className
+    )}
+  />
+);
+
+/** Small muted text beside a row's title; a paragraph when it stands alone */
+const Meta = ({
+  as: Tag = 'span',
+  children
+}: {
+  as?: 'p' | 'span';
+  children: ReactNode;
+}) => <Tag className="text-xs text-muted-foreground">{children}</Tag>;
 
 /** The panel's frame: a bordered card in a labelled region */
 const Panel = ({ children }: { children: ReactNode }) => (
@@ -109,7 +126,7 @@ const OwnPart = ({ own }: { own: ReviewOwn | null }) => {
   if (!own) return null;
   const since = dayLabel(dayKey(own.since));
   if (!own.items.length)
-    return <p className={META}>Nothing on its own since {since}.</p>;
+    return <Meta as="p">Nothing on its own since {since}.</Meta>;
   return (
     <Section title={`On its own since ${since}`}>
       <ul className="grid gap-1.5" data-own>
@@ -118,9 +135,8 @@ const OwnPart = ({ own }: { own: ReviewOwn | null }) => {
           .map((o, n) => {
             const trouble = OWN_TROUBLE.includes(o.result);
             return (
-              <li
+              <ReviewRow
                 key={`${o.at}-${n}`}
-                className={ROW}
                 data-own-item={trouble ? 'trouble' : ''}
               >
                 {o.ticket ? (
@@ -133,8 +149,8 @@ const OwnPart = ({ own }: { own: ReviewOwn | null }) => {
                   {ownWording(o)}
                 </span>
                 {o.title ? <span>{o.title}</span> : null}
-                {o.reason ? <span className={META}>{o.reason}</span> : null}
-              </li>
+                {o.reason ? <Meta>{o.reason}</Meta> : null}
+              </ReviewRow>
             );
           })}
       </ul>
@@ -235,13 +251,13 @@ export const ReviewPanel = ({
             <Section title="Do next">
               <ol className="grid gap-1.5 pl-5">
                 {review.actions.map((a, n) => (
-                  <li key={`${a.ticket}-${n}`} className={ROW}>
+                  <ReviewRow key={`${a.ticket}-${n}`}>
                     <IdLink id={a.ticket} />
                     <TicketButton id={a.ticket} onOpen={onTicket}>
                       {a.action}
                     </TicketButton>
-                    <span className={META}>{a.why}</span>
-                  </li>
+                    <Meta>{a.why}</Meta>
+                  </ReviewRow>
                 ))}
               </ol>
             </Section>
@@ -250,12 +266,12 @@ export const ReviewPanel = ({
             <Section title="Stale">
               <ul className="grid gap-1.5">
                 {review.stale.map((s, n) => (
-                  <li key={`${s.ticket}-${n}`} className={ROW}>
+                  <ReviewRow key={`${s.ticket}-${n}`}>
                     <IdLink id={s.ticket} />
                     <span>
                       <Inline text={s.why} />
                     </span>
-                  </li>
+                  </ReviewRow>
                 ))}
               </ul>
             </Section>
@@ -264,17 +280,17 @@ export const ReviewPanel = ({
             <Section title="Suggestions">
               <ul className="grid gap-1.5">
                 {review.suggestions.map((s, n) => (
-                  <li key={`${s.ticket}-${n}`} className={ROW}>
+                  <ReviewRow key={`${s.ticket}-${n}`}>
                     <IdLink id={s.ticket} />
                     <span>
                       <Inline text={s.why} />
                     </span>
-                  </li>
+                  </ReviewRow>
                 ))}
               </ul>
             </Section>
           ) : null}
-          <span className={META}>
+          <Meta>
             {[
               `reviewed ${ran}`,
               review.cost === null ? null : usd(review.cost, 2),
@@ -282,7 +298,7 @@ export const ReviewPanel = ({
             ]
               .filter(Boolean)
               .join(' · ')}
-          </span>
+          </Meta>
         </CollapsibleContent>
       </Collapsible>
     </Panel>

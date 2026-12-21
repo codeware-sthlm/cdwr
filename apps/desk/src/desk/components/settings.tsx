@@ -5,7 +5,14 @@ import {
   FieldLabel
 } from '@codeware/shared/ui/shadcn/components/field';
 import { Input } from '@codeware/shared/ui/shadcn/components/input';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { cn } from '@codeware/shared/util/ui';
+import {
+  type ComponentProps,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState
+} from 'react';
 
 import {
   type Settings,
@@ -27,7 +34,9 @@ export const SETTINGS_TITLE = 'Settings';
 export const SETTINGS_SUB =
   'Kept on this computer. The desk reads Linear and Supabase with them.';
 
-const NOTE = 'text-sm text-muted-foreground';
+const Note = ({ className, ...props }: ComponentProps<'p'>) => (
+  <p {...props} className={cn(className, 'text-sm text-muted-foreground')} />
+);
 
 type FieldSpec = {
   field: SettingsField;
@@ -137,20 +146,20 @@ export const SettingsForm = ({
 
   return (
     <form className="settings grid gap-[14px]" noValidate onSubmit={submit}>
-      <p className={`settings-note ${NOTE}`}>
+      <Note className="settings-note">
         Create a personal API key in Linear (Settings → Account → Security &
         access). Give it write scope (or issues:create) to use Label
         agent:ready; a read-only key works for everything else.
-      </p>
-      <p className={`settings-note ${NOTE}`}>
+      </Note>
+      <Note className="settings-note">
         The anon key is in the Supabase project agent-queue, under Project
         Settings → API.
-      </p>
-      <p className={`settings-note ${NOTE}`}>
+      </Note>
+      <Note className="settings-note">
         The control token lets this desk pause, run and limit the queue. It is
         the device token whose hash is in DESK_CONTROL_TOKENS; leave it empty to
         only watch.
-      </p>
+      </Note>
       {FIELD_SPECS.map(({ field, label, secret, placeholder }) => {
         const issue = issues.find((i) => i.field === field);
         const id = `settings-${field}`;
@@ -207,9 +216,9 @@ export const SettingsForm = ({
           Slack notices
         </Button>
       </div>
-      <p className={`settings-status ${NOTE}`} role="status">
+      <Note className="settings-status" role="status">
         {status}
-      </p>
+      </Note>
     </form>
   );
 };

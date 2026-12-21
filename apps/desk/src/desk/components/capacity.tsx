@@ -1,5 +1,6 @@
 import { Progress } from '@codeware/shared/ui/shadcn/components/progress';
 import { cn } from '@codeware/shared/util/ui';
+import type { ComponentProps } from 'react';
 
 import { LIMIT } from '../constants';
 import { NONE, hhmm, plural, usd } from '../format';
@@ -40,8 +41,27 @@ const VALUE: Record<Tone, string> = {
   bad: 'text-bad-text'
 };
 
-const CV = 'cap-v font-mono text-sm font-semibold tabular-nums';
-const NOTE = 'cap-note text-muted-foreground text-xs empty:hidden';
+/** A meter's figure */
+const MeterValue = ({ className, ...props }: ComponentProps<'b'>) => (
+  <b
+    className={cn(
+      'cap-v font-mono text-sm font-semibold tabular-nums',
+      className
+    )}
+    {...props}
+  />
+);
+
+/** A meter's note; empty hides it */
+const MeterNote = ({ className, ...props }: ComponentProps<'span'>) => (
+  <span
+    className={cn(
+      'cap-note text-xs text-muted-foreground empty:hidden',
+      className
+    )}
+    {...props}
+  />
+);
 
 const Bar = ({
   share,
@@ -79,16 +99,16 @@ export const PrsMeter = ({ m, onOpen }: { m: Model; onOpen: () => void }) => {
     >
       <span className="flex items-baseline justify-between gap-3 text-sm">
         <span>Agent PRs in flight</span>
-        <b className={cn(CV, VALUE[tone])}>
+        <MeterValue className={VALUE[tone]}>
           {loaded ? `${used} / ${max}` : NONE}
-        </b>
+        </MeterValue>
       </span>
       <Bar
         share={loaded ? used / max : 0}
         tone={tone}
         label="Agent PRs in flight"
       />
-      <span className={NOTE}>{note}</span>
+      <MeterNote>{note}</MeterNote>
     </button>
   );
 };
@@ -106,10 +126,12 @@ export const EffortMeter = ({ m }: { m: Model }) => {
     <div className="flex min-w-0 flex-col gap-1.5" data-tone={tone}>
       <span className="flex items-baseline justify-between gap-3 text-sm">
         <span>Agent effort today</span>
-        <b className={cn(CV, VALUE[tone])}>{e ? percent(e.share) : NONE}</b>
+        <MeterValue className={VALUE[tone]}>
+          {e ? percent(e.share) : NONE}
+        </MeterValue>
       </span>
       <Bar share={e ? e.share : 0} tone={tone} label="Agent effort today" />
-      <span className={NOTE}>{note}</span>
+      <MeterNote>{note}</MeterNote>
     </div>
   );
 };

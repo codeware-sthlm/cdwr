@@ -1,6 +1,7 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import { cn } from '@codeware/shared/util/ui';
 import { ArrowLeft, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { PANE_TITLE } from '../constants';
 import { PAGE_TARGET, type View } from '../state';
@@ -35,28 +36,50 @@ export const panePage = (view: View): boolean =>
  * A column between the shell's content area and a pane's row; on a wide screen it passes the
  * height on, so the row fills what is left of the screen
  */
-export const PANE_FILL = 'xl:min-h-0 xl:flex-1';
+export const PageColumn = ({
+  as: Tag = 'div',
+  className,
+  ...props
+}: ComponentProps<'div'> & { as?: 'div' | 'main' }) => (
+  <Tag
+    {...props}
+    className={cn(
+      'flex flex-col gap-3 md:gap-4',
+      'xl:min-h-0 xl:flex-1',
+      className
+    )}
+  />
+);
 
 /**
  * The row of a list and its pane; on a wide screen as tall as what is left of the screen, but
  * never so short that what sits above it squeezes the list and the pane away: the content area
  * scrolls then
  */
-export const PANE_ROW = 'flex min-w-0 gap-4 xl:min-h-96 xl:flex-1';
-
-/**
- * Scrolling on its own on a wide screen. Its children keep their height, or the column would
- * squeeze its cards to fit instead of scrolling; the inset keeps the rings and focus outlines of
- * what touches the edges inside the clip
- */
-const OWN_SCROLL = 'xl:-m-1 xl:overflow-y-auto xl:p-1 xl:*:shrink-0';
+export const PaneRow = ({ className, ...props }: ComponentProps<'div'>) => (
+  <div
+    {...props}
+    className={cn('flex min-w-0 gap-4 xl:min-h-96 xl:flex-1', className)}
+  />
+);
 
 /**
  * The list beside a pane; on a wide screen it scrolls on its own. A size container, so its
  * tables hide columns by the list's own width (`@max-3xl:hidden`), which an open pane narrows
- * on a screen that is still wide
+ * on a screen that is still wide. Scrolling on its own: its children keep their height, or the
+ * column would squeeze its cards to fit instead of scrolling; the inset keeps the rings and
+ * focus outlines of what touches the edges inside the clip
  */
-export const PANE_LIST = `@container flex min-w-0 flex-1 flex-col ${OWN_SCROLL}`;
+export const PaneList = ({ className, ...props }: ComponentProps<'div'>) => (
+  <div
+    {...props}
+    className={cn(
+      '@container flex min-w-0 flex-1 flex-col',
+      'xl:-m-1 xl:overflow-y-auto xl:p-1 xl:*:shrink-0',
+      className
+    )}
+  />
+);
 
 /**
  * A detail beside a list: a column of its own on a wide screen, as tall as the row and
@@ -73,7 +96,7 @@ export const DetailPane = ({
 }: Props) => (
   <aside
     aria-label={label}
-    className={`flex w-full min-w-0 flex-col gap-4 xl:w-96 xl:flex-none ${OWN_SCROLL}`}
+    className="flex w-full min-w-0 flex-col gap-4 xl:-m-1 xl:w-96 xl:flex-none xl:overflow-y-auto xl:p-1 xl:*:shrink-0"
   >
     <div className="flex flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2">

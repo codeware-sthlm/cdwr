@@ -38,7 +38,7 @@ import {
 } from './agent-tabs';
 import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
 import { CmdButton, ControlStatus } from './controls';
-import { PANE_FILL, PANE_LIST, PANE_ROW } from './detail-pane';
+import { PageColumn, PaneList, PaneRow } from './detail-pane';
 import { EffortBody, ShippedBody } from './effort-tabs';
 import { FlowBody } from './flow-tab';
 import {
@@ -125,7 +125,7 @@ export const AgentHeader = ({
 };
 
 /** A row that opens its pane on a click, Enter or Space */
-const PaneRow = ({
+const OpenRow = ({
   id,
   selected,
   onSelect,
@@ -182,7 +182,7 @@ const RunsTable = ({
     </TableHeader>
     <TableBody>
       {rows.map((r) => (
-        <PaneRow
+        <OpenRow
           key={r.id}
           id={r.id}
           selected={selected === r.id}
@@ -210,7 +210,7 @@ const RunsTable = ({
                 ? 'running'
                 : NONE}
           </TableCell>
-        </PaneRow>
+        </OpenRow>
       ))}
     </TableBody>
   </Table>
@@ -240,7 +240,7 @@ const HostsTable = ({
     </TableHeader>
     <TableBody>
       {rows.map((h) => (
-        <PaneRow
+        <OpenRow
           key={h.id}
           id={h.id}
           selected={selected === h.id}
@@ -266,7 +266,7 @@ const HostsTable = ({
           <TableCell className="font-mono text-xs max-lg:hidden">
             {share(h.disk)}
           </TableCell>
-        </PaneRow>
+        </OpenRow>
       ))}
     </TableBody>
   </Table>
@@ -379,8 +379,20 @@ const TabBody = ({
   }
 };
 
-/** How a frozen header and tabs read as stale: the desk's dashed muted look for unknown things, at full text contrast */
-const FROZEN = 'frozen border-l-2 border-dashed border-muted-foreground pl-3';
+/**
+ * How a frozen header and tabs read as stale, as props for the element: the desk's dashed muted
+ * look for unknown things, at full text contrast. A group, since a screen reader announces a
+ * description on entering one, never on a plain div
+ */
+const frozenProps = (frozen: boolean) =>
+  frozen
+    ? {
+        className:
+          'frozen border-l-2 border-dashed border-muted-foreground pl-3',
+        role: 'group',
+        'aria-describedby': 'frozen-label'
+      }
+    : {};
 
 /** The Agent page: the limit and effort in the header, a tab per view of the agent, and the pane of the selected run or host beside it */
 export const AgentPage = ({
@@ -398,20 +410,15 @@ export const AgentPage = ({
 }: Props) => {
   const tab = state.ui.agentTab;
   const selected = state.ui.agentId !== null && pane !== null;
-  // A group, since a screen reader announces a description on entering one, never on a plain div
-  const stale = frozen
-    ? { role: 'group', 'aria-describedby': 'frozen-label' }
-    : {};
   return (
-    <div className={cn('flex min-w-0 flex-col gap-3 md:gap-4', PANE_FILL)}>
+    <PageColumn className="min-w-0">
       {problems}
-      <div className={cn(frozen && FROZEN)} {...stale}>
+      <div {...frozenProps(frozen)}>
         <AgentHeader m={m} onFlight={onFlight} actions={actions} />
       </div>
-      <div className={cn(PANE_ROW, frozen && FROZEN)} {...stale}>
-        <div
+      <PaneRow {...frozenProps(frozen)}>
+        <PaneList
           className={cn(
-            PANE_LIST,
             'gap-3',
             // A pane takes the whole page on a screen too narrow to hold both
             selected && 'max-xl:hidden'
@@ -444,9 +451,9 @@ export const AgentPage = ({
               />
             </TabPanel>
           </Tabs>
-        </div>
+        </PaneList>
         {selected ? pane : null}
-      </div>
-    </div>
+      </PaneRow>
+    </PageColumn>
   );
 };

@@ -5,14 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { model } from '../model';
 import { NOW, filled } from '../view/fixtures';
 
-import {
-  Parts,
-  RunsFigures,
-  SessionBody,
-  TIMER_NARROW,
-  TIMER_WIDE,
-  TimersBody
-} from './agent-tabs';
+import { Parts, RunsFigures, SessionBody, TimersBody } from './agent-tabs';
 
 describe('Parts', () => {
   it('renders text, ids, PRs and code', () => {
@@ -142,7 +135,7 @@ describe('the Agent tab bodies', () => {
     );
     for (const h of container.querySelectorAll('thead th')) {
       if (h.textContent === 'Value' || h.textContent === 'Source')
-        expect(h.className).toContain(TIMER_WIDE);
+        expect(h.className).toContain('@max-xl:hidden');
     }
     const rows = [
       ...container.querySelectorAll<HTMLTableRowElement>('tbody tr')
@@ -152,12 +145,12 @@ describe('the Agent tab bodies', () => {
       const [what, value, source] = [...row.cells];
       const stackValue = what.querySelector('[data-stack="value"]');
       const stackSource = what.querySelector('[data-stack="source"]');
-      expect(stackValue?.className).toContain(TIMER_NARROW);
-      expect(stackSource?.className).toContain(TIMER_NARROW);
+      expect(stackValue?.className).toContain('@xl:hidden');
+      expect(stackSource?.className).toContain('@xl:hidden');
       expect(stackValue?.textContent).toBe(value.textContent);
       expect(stackSource?.textContent).toBe(source.textContent);
-      expect(value.className).toContain(TIMER_WIDE);
-      expect(source.className).toContain(TIMER_WIDE);
+      expect(value.className).toContain('@max-xl:hidden');
+      expect(source.className).toContain('@max-xl:hidden');
     }
   });
 
