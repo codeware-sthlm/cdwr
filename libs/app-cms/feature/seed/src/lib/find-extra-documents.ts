@@ -3,6 +3,8 @@ import type { Config } from '@codeware/shared/util/payload-types';
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 import type { Payload } from 'payload';
 
+import { fieldOf } from './fields-of';
+
 /**
  * Who put an extra document there, as far as anything recorded it.
  *
@@ -201,7 +203,7 @@ export async function findExtraDocuments(
 
     for (const doc of docs) {
       // Safe by declaration: `field` was checked against this collection above
-      const value = (doc as unknown as Record<string, unknown>)[field];
+      const value = fieldOf(doc, field);
       if (typeof value !== 'string') {
         continue;
       }
