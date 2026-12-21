@@ -1,0 +1,8 @@
+{
+  "name": "app-cms-util-collab",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/app-cms/util/collab/src",
+  "projectType": "library",
+  "tags": ["scope:app-cms", "type:util"],
+  "targets": {}
+}
