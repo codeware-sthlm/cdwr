@@ -9,6 +9,7 @@ import {
   InputGroupInput,
   InputGroupText
 } from './input-group';
+import { Kbd } from './kbd';
 
 const meta = {
   title: 'Shadcn/InputGroup'
@@ -25,9 +26,7 @@ export const Demo: StoryObj = {
         </InputGroupAddon>
         <InputGroupInput placeholder="Search…" aria-label="Search" />
         <InputGroupAddon align="inline-end">
-          <kbd className="rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground">
-            ⌘K
-          </kbd>
+          <Kbd>⌘K</Kbd>
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
