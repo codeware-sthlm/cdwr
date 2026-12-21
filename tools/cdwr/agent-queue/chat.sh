@@ -22,10 +22,13 @@ LOGS="$HOME_DIR/logs"
 mkdir -p "$LOGS"
 
 note() { print -r -- "$(date '+%F %T') chat: $*" >> "$LOGS/scheduler.log"; }
-# The same rows run.sh writes, so the run history shows chat turns too
+# The same rows run.sh writes, so the run history shows chat turns too, and once telemetry.sh is
+# sourced the telemetry database's `runs` row of kind chat
 record() {
   jq -nc --arg w "$(date '+%F %H:%M')" --arg o "$1" --arg d "chat ${THREAD[1,8]} · ${2:-}" \
     '{when: $w, outcome: $o, ticket: "", detail: $d}' >> "$HOME_DIR/runs.jsonl" 2>/dev/null || true
+  (( $+functions[telemetry_run] )) &&
+    telemetry_run "${started:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" "$1" "" "chat ${THREAD[1,8]} · ${2:-}" false chat "" "" "" || true
 }
 
 [[ "$THREAD" =~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ]] ||
@@ -246,10 +249,8 @@ while :; do
   if [[ -n "$error" ]]; then
     note "fail: ${THREAD[1,8]}: $error · $spentmsg"
     record failed "$error · $spentmsg"
-    telemetry_run "$started" failed "" "chat ${THREAD[1,8]} · $error · $spentmsg" false chat "" "" "" || true
     break
   fi
   note "answered: ${THREAD[1,8]} · $spentmsg"
   record answered "$spentmsg"
-  telemetry_run "$started" answered "" "chat ${THREAD[1,8]} · $spentmsg" false chat "" "" "" || true
 done
