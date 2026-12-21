@@ -609,8 +609,8 @@ describe('the health parts with controls', () => {
       expect(p.text).not.toContain('muted until');
       expect(
         p
-          .q('[role="group"][aria-label="Mute"]')
-          ?.querySelector('[aria-pressed="true"]')?.textContent
+          .q('[role="radiogroup"][aria-label="Mute"]')
+          ?.querySelector('[aria-checked="true"]')?.textContent
       ).toBe('Unmuted');
     });
 
@@ -636,8 +636,9 @@ describe('the health parts with controls', () => {
       for (const name of ['Level', 'Mute']) {
         const buttons =
           p
-            .q(`[role="group"][aria-label="${name}"]`)
+            .q(`[role="radiogroup"][aria-label="${name}"]`)
             ?.querySelectorAll('button') ?? [];
+        expect(buttons.length).toBeGreaterThan(0);
         expect([...buttons].every((b) => b.disabled)).toBe(true);
       }
     });
@@ -646,8 +647,8 @@ describe('the health parts with controls', () => {
       const p = mount(withDial({ level: 'action' }));
       const pressed = (name: string, label: string) =>
         p
-          .q(`[role="group"][aria-label="${name}"]`)
-          ?.querySelector(`[aria-pressed="true"]`)?.textContent === label;
+          .q(`[role="radiogroup"][aria-label="${name}"]`)
+          ?.querySelector(`[aria-checked="true"]`)?.textContent === label;
       expect(pressed('Level', 'Action')).toBe(true);
       expect(pressed('Mute', 'Unmuted')).toBe(true);
       expect(p.q<HTMLButtonElement>('[data-apply="notify"]')?.disabled).toBe(
@@ -664,12 +665,12 @@ describe('the health parts with controls', () => {
         })
       );
       const group = (name: string) =>
-        p.q(`[role="group"][aria-label="${name}"]`);
+        p.q(`[role="radiogroup"][aria-label="${name}"]`);
       expect(
-        group('Level')?.querySelector('[aria-pressed="true"]')?.textContent
+        group('Level')?.querySelector('[aria-checked="true"]')?.textContent
       ).toBe('All');
       expect(
-        group('Mute')?.querySelector('[aria-pressed="true"]')?.textContent
+        group('Mute')?.querySelector('[aria-checked="true"]')?.textContent
       ).toBe('4 hours');
       expect(p.q<HTMLButtonElement>('[data-apply="notify"]')?.disabled).toBe(
         false
@@ -681,7 +682,7 @@ describe('the health parts with controls', () => {
       const click = (name: string, label: string) => {
         const button = [
           ...(p
-            .q(`[role="group"][aria-label="${name}"]`)
+            .q(`[role="radiogroup"][aria-label="${name}"]`)
             ?.querySelectorAll('button') ?? [])
         ].find((b) => b.textContent === label);
         fireEvent.click(button as HTMLElement);

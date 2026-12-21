@@ -1,14 +1,18 @@
-import { buttonVariants } from '@codeware/shared/ui/shadcn/components/button';
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import {
+  ButtonGroup,
+  ButtonGroupText
+} from '@codeware/shared/ui/shadcn/components/button-group';
+import {
+  ToggleGroup,
+  ToggleGroupItem
+} from '@codeware/shared/ui/shadcn/components/toggle-group';
 
 import { NONE } from '../format';
 import type { ControlView } from '../model';
 import { busy, statusText } from '../view/controls';
 
 // The desk's control buttons as components; shown only with a control token
-
-/** The compact control button's utilities, after its `pf-mini` class: shadcn's small outline button */
-export const MINI = buttonVariants({ variant: 'outline', size: 'sm' });
-const STEP = buttonVariants({ variant: 'outline', size: 'icon-sm' });
 
 /** What the state says next to its button; nothing when idle */
 export const ControlStatus = ({ view }: { view: ControlView }) => {
@@ -32,30 +36,24 @@ type CmdProps = {
   label: string;
   view: ControlView;
   onClick: () => void;
-  /** The button's class, where it sits among buttons of another style */
-  className?: string;
 };
 
-export const CmdButton = ({
-  cmd,
-  label,
-  view,
-  onClick,
-  className = `pf-mini ${MINI}`
-}: CmdProps) => (
-  <button
-    type="button"
-    className={className}
+export const CmdButton = ({ cmd, label, view, onClick }: CmdProps) => (
+  <Button
+    variant="outline"
+    size="sm"
     data-cmd={cmd}
     disabled={busy(view)}
     onClick={onClick}
   >
     {label}
-  </button>
+  </Button>
 );
 
 type StepperProps = {
   control: 'limit' | 'cap';
+  /** The stepper group's accessible name */
+  label: string;
   range: { min: number; max: number; step: number };
   current: number | null;
   draft: number | null;
@@ -68,6 +66,7 @@ type StepperProps = {
 /** A `−` draft `+` group with Apply; `fmt` formats the draft */
 export const Stepper = ({
   control,
+  label,
   range,
   current,
   draft,
@@ -80,40 +79,45 @@ export const Stepper = ({
   const at = draft ?? range.min;
   return (
     <>
-      <span className="ctl-stepper inline-flex items-center gap-1.5">
-        <button
-          type="button"
-          className={`pf-mini ctl-step ${STEP}`}
-          data-step={`${control}:${-range.step}`}
-          aria-label="Decrease"
-          disabled={off || at <= range.min}
-          onClick={() => onStep(-range.step)}
-        >
-          −
-        </button>
-        <b className="ctl-draft min-w-8 text-center font-mono text-sm font-semibold tabular-nums">
-          {draft === null ? NONE : fmt(draft)}
-        </b>
-        <button
-          type="button"
-          className={`pf-mini ctl-step ${STEP}`}
-          data-step={`${control}:${range.step}`}
-          aria-label="Increase"
-          disabled={off || at >= range.max}
-          onClick={() => onStep(range.step)}
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className={`pf-mini ctl-apply ${MINI}`}
+      <div className="ctl-stepper inline-flex items-center gap-1.5">
+        <ButtonGroup aria-label={label}>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            data-step={`${control}:${-range.step}`}
+            aria-label="Decrease"
+            disabled={off || at <= range.min}
+            onClick={() => onStep(-range.step)}
+          >
+            −
+          </Button>
+          <ButtonGroupText asChild>
+            <b className="ctl-draft min-w-8 justify-center text-center font-mono text-sm font-semibold tabular-nums">
+              {draft === null ? NONE : fmt(draft)}
+            </b>
+          </ButtonGroupText>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            data-step={`${control}:${range.step}`}
+            aria-label="Increase"
+            disabled={off || at >= range.max}
+            onClick={() => onStep(range.step)}
+          >
+            +
+          </Button>
+        </ButtonGroup>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ctl-apply"
           data-apply={control}
           disabled={off || draft === null || draft === current}
           onClick={onApply}
         >
           Apply
-        </button>
-      </span>
+        </Button>
+      </div>
       <ControlStatus view={view} />
     </>
   );
@@ -133,22 +137,24 @@ export const ChoiceGroup = <K extends string>({
   disabled,
   onPick
 }: ChoiceGroupProps<K>) => (
-  <span
-    className="inline-flex flex-wrap gap-1.5"
-    role="group"
+  <ToggleGroup
+    type="single"
+    variant="segmented"
+    size="sm"
     aria-label={label}
+    className="flex-wrap"
+    disabled={disabled}
+    value={choices.find((choice) => choice.pressed)?.key ?? ''}
+    onValueChange={(next) => {
+      // Ignore deselection: one choice stays pressed
+      const hit = choices.find((choice) => choice.key === next);
+      if (hit) onPick(hit.key);
+    }}
   >
     {choices.map((choice) => (
-      <button
-        key={choice.key}
-        type="button"
-        className={`pf-mini ${MINI} text-muted-foreground aria-pressed:bg-secondary aria-pressed:text-foreground`}
-        aria-pressed={choice.pressed}
-        disabled={disabled}
-        onClick={() => onPick(choice.key)}
-      >
+      <ToggleGroupItem key={choice.key} value={choice.key}>
         {choice.label}
-      </button>
+      </ToggleGroupItem>
     ))}
-  </span>
+  </ToggleGroup>
 );
