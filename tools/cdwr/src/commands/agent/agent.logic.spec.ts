@@ -76,6 +76,7 @@ import {
   remoteListLogs,
   remoteLogFile,
   remoteReadLog,
+  refineSettings,
   renderPlist,
   reviewSettings,
   schedulerHere,
@@ -482,7 +483,8 @@ describe('renderPlist', () => {
     memoryDir: '/h/.claude/projects/-w-dev/memory',
     suggest: { budgetUsd: 10, hour: 6, days: 1 },
     devlog: { budgetUsd: 5, days: 7 },
-    review: { budgetUsd: 5, days: 1 }
+    review: { budgetUsd: 5, days: 1 },
+    refine: { budgetUsd: 5, days: 7 }
   };
 
   it('describes the job', () => {
@@ -518,6 +520,12 @@ describe('renderPlist', () => {
       '<key>AGENT_QUEUE_REVIEW_DAYS</key>\n    <string>1</string>'
     );
     expect(plist).toContain(
+      '<key>AGENT_QUEUE_REFINE_BUDGET_USD</key>\n    <string>5</string>'
+    );
+    expect(plist).toContain(
+      '<key>AGENT_QUEUE_REFINE_DAYS</key>\n    <string>7</string>'
+    );
+    expect(plist).toContain(
       '<key>AGENT_QUEUE_MEMORY_DIR</key>\n    <string>/h/.claude/projects/-w-dev/memory</string>'
     );
     expect(plist).toContain('<key>RunAtLoad</key>\n  <false/>');
@@ -550,7 +558,8 @@ describe('renderPlist', () => {
       memoryDir: '/m',
       suggest: { budgetUsd: 5, hour: 6, days: 1 },
       devlog: { budgetUsd: 5, days: 7 },
-      review: { budgetUsd: 5, days: 1 }
+      review: { budgetUsd: 5, days: 1 },
+      refine: { budgetUsd: 5, days: 7 }
     });
     expect(plist).toContain('/a&amp;b/run.sh');
     expect(plist).toContain('/&lt;h&gt;');
@@ -1025,6 +1034,27 @@ describe('reviewSettings', () => {
   });
 });
 
+describe('refineSettings', () => {
+  it('defaults to $5 a week', () => {
+    expect(refineSettings({})).toEqual({ budgetUsd: 5, days: 7 });
+  });
+
+  it('reads the environment, 0 days switching it off', () => {
+    expect(
+      refineSettings({
+        AGENT_QUEUE_REFINE_BUDGET_USD: '3',
+        AGENT_QUEUE_REFINE_DAYS: '0'
+      })
+    ).toEqual({ budgetUsd: 3, days: 0 });
+  });
+
+  it('rejects a bad value', () => {
+    expect(() => refineSettings({ AGENT_QUEUE_REFINE_DAYS: 'weekly' })).toThrow(
+      'AGENT_QUEUE_REFINE_DAYS'
+    );
+  });
+});
+
 describe('devlogSettings', () => {
   it('defaults without the environment', () => {
     expect(devlogSettings({})).toEqual({ budgetUsd: 5, days: 7 });
@@ -1091,7 +1121,8 @@ describe('installedEnv', () => {
       memoryDir: '/h/.claude/projects/-w-dev/memory',
       suggest: { budgetUsd: 3, hour: 7, days: 0 },
       devlog: { budgetUsd: 5, days: 7 },
-      review: { budgetUsd: 5, days: 1 }
+      review: { budgetUsd: 5, days: 1 },
+      refine: { budgetUsd: 5, days: 7 }
     });
     expect(installedEnv(plist)).toMatchObject({
       AGENT_QUEUE_SUGGEST_BUDGET_USD: '3',
@@ -1871,7 +1902,8 @@ describe('implement spend', () => {
       memoryDir: '/m',
       suggest: { budgetUsd: 5, hour: 6, days: 1 },
       devlog: { budgetUsd: 5, days: 7 },
-      review: { budgetUsd: 5, days: 1 }
+      review: { budgetUsd: 5, days: 1 },
+      refine: { budgetUsd: 5, days: 7 }
     });
     expect(plistPath(plist)).toBe('/a&b/bin:/usr/bin');
   });

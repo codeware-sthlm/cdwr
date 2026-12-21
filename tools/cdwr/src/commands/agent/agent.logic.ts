@@ -283,6 +283,25 @@ export const reviewSettings = (env: NodeJS.ProcessEnv): ReviewSettings => ({
   days: readNonNegativeInt(env, 'AGENT_QUEUE_REVIEW_DAYS', REVIEW_DAYS)
 });
 
+/** Weekly ticket refinement sweep: budget in USD, days between runs (0 switches the schedule off) */
+export const REFINE_BUDGET_USD = 5;
+export const REFINE_DAYS = 7;
+
+export interface RefineSettings {
+  budgetUsd: number;
+  days: number;
+}
+
+/** The refine sweep's settings: the environment when set, the defaults otherwise */
+export const refineSettings = (env: NodeJS.ProcessEnv): RefineSettings => ({
+  budgetUsd: readNonNegativeInt(
+    env,
+    'AGENT_QUEUE_REFINE_BUDGET_USD',
+    REFINE_BUDGET_USD
+  ),
+  days: readNonNegativeInt(env, 'AGENT_QUEUE_REFINE_DAYS', REFINE_DAYS)
+});
+
 /** Claude Code names a project's directory after its path, every character but letters and digits becoming `-` */
 export const memoryDir = (userHome: string, repoRoot: string): string =>
   join(
@@ -563,6 +582,7 @@ export interface PlistInput {
   suggest: SuggestSettings;
   devlog: DevlogSettings;
   review: ReviewSettings;
+  refine: RefineSettings;
 }
 
 export const renderPlist = ({
@@ -573,7 +593,8 @@ export const renderPlist = ({
   memoryDir,
   suggest,
   devlog,
-  review
+  review,
+  refine
 }: PlistInput): string => {
   const e = escapeXml;
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -611,6 +632,10 @@ export const renderPlist = ({
     <string>${review.budgetUsd}</string>
     <key>AGENT_QUEUE_REVIEW_DAYS</key>
     <string>${review.days}</string>
+    <key>AGENT_QUEUE_REFINE_BUDGET_USD</key>
+    <string>${refine.budgetUsd}</string>
+    <key>AGENT_QUEUE_REFINE_DAYS</key>
+    <string>${refine.days}</string>
     <key>AGENT_QUEUE_MEMORY_DIR</key>
     <string>${e(memoryDir)}</string>
   </dict>
