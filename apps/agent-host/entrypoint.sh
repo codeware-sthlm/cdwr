@@ -201,7 +201,8 @@ supervise_listener() {
   trap '[[ -n "$listener" ]] && kill -TERM $listener 2>/dev/null; exit 0' TERM
   while true; do
     started=$SECONDS
-    (cd "$AGENT_QUEUE_REPO" && exec node tools/cdwr/bin/cdwr.mjs agent listen --notify-pid "$loop_pid") &
+    # --chat: this host also starts chat.sh for the desk chat's threads
+    (cd "$AGENT_QUEUE_REPO" && exec node tools/cdwr/bin/cdwr.mjs agent listen --notify-pid "$loop_pid" --chat) &
     listener=$!
     wait $listener || true
     listener=
@@ -392,4 +393,22 @@ if [[ "$impl_pid" == <-> ]] && kill -0 "$impl_pid" 2>/dev/null; then
   if kill -0 "$impl_pid" 2>/dev/null; then
     print -r -- "agent-host: the implementing session $impl_pid did not stop in 100s, giving up"
   fi
+fi
+
+# A chat turn is the listener's detached child, not this loop's: each gets TERM, and its trap writes
+# the turn's end and frees the thread's lock
+chat_pids=()
+for pidfile in "$AGENT_QUEUE_HOME"/chat/*.lock/pid(N); do
+  pid="$(cat "$pidfile" 2>/dev/null || true)"
+  [[ "$pid" == <-> ]] && kill -0 "$pid" 2>/dev/null && chat_pids+=("$pid")
+done
+if (( ${#chat_pids} )); then
+  print -r -- "agent-host: stopping ${#chat_pids} chat turn(s), waiting up to 20s"
+  kill -TERM "${chat_pids[@]}" 2>/dev/null || true
+  for (( i = 0; i < 20; i++ )); do
+    live=0
+    for pid in "${chat_pids[@]}"; do kill -0 "$pid" 2>/dev/null && live=1; done
+    (( live )) || break
+    sleep 1
+  done
 fi

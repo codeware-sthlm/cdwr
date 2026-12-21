@@ -43,6 +43,61 @@ const globalTimers: Timers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)
 };
 
+/** A chat thread's id, as `chat_threads.id`; the only argument the listener ever gives chat.sh */
+export const THREAD_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Moves of one thread's row inside this window start chat.sh once */
+export const CHAT_DEBOUNCE_MS = 2_000;
+/** The sweep on subscribe looks at threads this recent; an older one is closed at its next post */
+export const CHAT_SWEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface ChatDeps {
+  /** Starts chat.sh for the thread, detached */
+  start: (thread: string) => void;
+  log: (line: string) => void;
+  timers?: Timers;
+}
+
+export interface ChatDispatcher {
+  /** A thread's row moved: a message, the agent's own rows included */
+  thread: (id: unknown) => void;
+  /** Cancels the pending starts */
+  stop: () => void;
+}
+
+/**
+ * Starts chat.sh per thread, outside the scheduler's tick. Fixed-window like the wake: the first
+ * move starts a CHAT_DEBOUNCE_MS timer and later ones join it. chat.sh decides whether the thread
+ * has anything to answer and turns a busy thread away, so a start too many costs one lock check.
+ */
+export const createChatDispatcher = (deps: ChatDeps): ChatDispatcher => {
+  const timers = deps.timers ?? globalTimers;
+  const pending = new Map<string, unknown>();
+  let stopped = false;
+  return {
+    thread: (id) => {
+      if (stopped) return;
+      if (typeof id !== 'string' || !THREAD_ID.test(id)) {
+        deps.log('chat: ignored a thread row without a thread id');
+        return;
+      }
+      if (pending.has(id)) return;
+      pending.set(
+        id,
+        timers.set(() => {
+          pending.delete(id);
+          if (!stopped) deps.start(id);
+        }, CHAT_DEBOUNCE_MS)
+      );
+    },
+    stop: () => {
+      stopped = true;
+      for (const handle of pending.values()) timers.clear(handle);
+      pending.clear();
+    }
+  };
+};
+
 export interface ListenerDeps {
   pid: number;
   now: () => Date;

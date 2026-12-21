@@ -1,9 +1,90 @@
 import {
+  CHAT_DEBOUNCE_MS,
   type ListenerState,
   WATCHED,
+  createChatDispatcher,
   createListener,
   listenerStateShape
 } from './listen.logic';
+
+const A = '0b9d2f4e-1a3c-4e5f-8a7b-123456789abc';
+const B = '7c1e9a20-5d4b-4c3a-9e8f-abcdef012345';
+
+const chatSetup = () => {
+  const start = vi.fn();
+  const log = vi.fn();
+  return { dispatcher: createChatDispatcher({ start, log }), start, log };
+};
+
+describe('chat dispatcher', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['undefined', undefined],
+    ['a number', 42],
+    ['a short string', 'abc'],
+    ['an uppercase uuid', A.toUpperCase()]
+  ])('ignores and logs %s', (_name, id) => {
+    const { dispatcher, start, log } = chatSetup();
+    dispatcher.thread(id);
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS * 10);
+    expect(start).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts once after the debounce', () => {
+    const { dispatcher, start } = chatSetup();
+    dispatcher.thread(A);
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS - 1);
+    expect(start).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(start).toHaveBeenCalledExactlyOnceWith(A);
+  });
+
+  it('joins moves inside the window into one start', () => {
+    const { dispatcher, start } = chatSetup();
+    dispatcher.thread(A);
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS - 500);
+    dispatcher.thread(A);
+    dispatcher.thread(A);
+    vi.advanceTimersByTime(500);
+    expect(start).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS * 5);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts two threads independently', () => {
+    const { dispatcher, start } = chatSetup();
+    dispatcher.thread(A);
+    vi.advanceTimersByTime(1_000);
+    dispatcher.thread(B);
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS - 1_000);
+    expect(start.mock.calls).toEqual([[A]]);
+    vi.advanceTimersByTime(1_000);
+    expect(start.mock.calls).toEqual([[A], [B]]);
+  });
+
+  it('starts again for a move after the fire', () => {
+    const { dispatcher, start } = chatSetup();
+    dispatcher.thread(A);
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS);
+    dispatcher.thread(A);
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS);
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels pending starts on stop and ignores later moves', () => {
+    const { dispatcher, start, log } = chatSetup();
+    dispatcher.thread(A);
+    dispatcher.stop();
+    dispatcher.thread(B);
+    dispatcher.thread('abc');
+    vi.advanceTimersByTime(CHAT_DEBOUNCE_MS * 10);
+    expect(start).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+});
 
 describe('WATCHED', () => {
   it('wakes on new desk commands only, not on the scheduler ack that updates them', () => {
