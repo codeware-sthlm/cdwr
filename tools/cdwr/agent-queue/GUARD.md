@@ -169,7 +169,7 @@ A change can widen what the agent may do outside any held path (a skill's or age
 
 - `.claude/settings*.json` and `.mcp.json`
 - skill and agent tool lists
-- the claude invocations, `DENY` and budget defaults in `implement.sh`, `run.sh` and `triage.sh`
+- the claude invocations, `DENY` and budget defaults in `implement.sh`, `run.sh` and the files it sources (`triage.sh`, `apply.sh`, `daily.sh` and `platform.sh`)
 - the tool definitions in `lib.sh`, and `linear-tools.txt`
 - workflow `permissions:` and `pull_request_target`
 - `apps/agent-host/**` (sudoers and the Dockerfile `USER` typed, any other change there counted)

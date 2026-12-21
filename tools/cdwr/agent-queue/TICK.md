@@ -10,7 +10,7 @@ The scheduler runs in the NUC's agent container, plan-only every 10 minutes; `cd
 
 Without the job, bare `status` shows the attended rows and `pause`, `resume` and `run` name the host that has the scheduler; `status`, `notify`, `pause`, `resume` and `run` take `--host <host>` to act on the container's queue over ssh (`run` there wakes its loop). Any other `cdwr` command in the container, such as a hand-off, is `cdwr agent exec --host <host> -- <args>` (a hand-off for the NUC is written as the one line `pnpm cdwr agent exec --host agent-host -- <command> --yes`, never a shell inside the container; a command that runs `gh` gets the app's token), which runs it through `secrets.sh` with the vault's keys; a plain `docker exec` has none.
 
-Launchd runs an installed copy of `tools/cdwr/agent-queue/run.sh` (and its `watch.jq`, `guard.jq`, `waits.sh`, `deploy-watch.sh`, `triage.sh`, `apply.sh`, `platform.sh`, `implement.sh`, `linear-tools.txt` and `github-app.sh`), so a merged change to its guardrails waits for the next `install`, which `cdwr agent attend` runs when the scripts drift.
+Launchd runs an installed copy of `tools/cdwr/agent-queue/run.sh` (and its `watch.jq`, `guard.jq`, `waits.sh`, `deploy-watch.sh`, `triage.sh`, `apply.sh`, `daily.sh`, `platform.sh`, `implement.sh`, `linear-tools.txt` and `github-app.sh`), so a merged change to its guardrails waits for the next `install`, which `cdwr agent attend` runs when the scripts drift.
 
 ### Waking on events
 

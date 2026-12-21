@@ -51,6 +51,12 @@ const APPLY = readFileSync(
   'utf8'
 );
 
+// The daily runs (suggest, devlog and review) are sourced from daily.sh, with their own claude calls
+const DAILY = readFileSync(
+  fileURLToPath(new URL('../../../agent-queue/daily.sh', import.meta.url)),
+  'utf8'
+);
+
 // The platform step and the motion watch are sourced from platform.sh
 const PLATFORM = readFileSync(
   fileURLToPath(new URL('../../../agent-queue/platform.sh', import.meta.url)),
@@ -68,6 +74,7 @@ const SOURCES = [
   'deploy-watch.sh',
   'triage.sh',
   'apply.sh',
+  'daily.sh',
   'platform.sh'
 ]
   .map((name) =>
@@ -197,7 +204,7 @@ describe('run.sh', () => {
 
   // The suggest session reads review threads through the read-only wrapper, never raw GraphQL
   it('allows the suggest session no raw gh api', () => {
-    expect(SCRIPT).toContain(
+    expect(DAILY).toContain(
       '"Bash(tools/cdwr/agent-queue/gh-review.sh threads *)"'
     );
     expect(SOURCES).not.toContain('Bash(gh api');
@@ -209,7 +216,7 @@ describe('run.sh', () => {
       /^\s*"\$\{claude_env\[@\]\}" ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /m
     );
     // The plan-only, suggest, devlog, review and triage runs all go through the launcher
-    const both = `${SCRIPT}\n${TRIAGE}`;
+    const both = `${SCRIPT}\n${TRIAGE}\n${DAILY}`;
     expect(
       both.match(/ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /g)
     ).toHaveLength(5);
@@ -228,10 +235,15 @@ describe('run.sh', () => {
   it('defines the devlog gate before the paused tick records the state', () => {
     const paused = SCRIPT.indexOf('if $paused; then');
     expect(paused).toBeGreaterThan(0);
-    for (const fn of ['stamp_age', 'devlog_gate', 'devlog_next']) {
-      const at = SCRIPT.search(new RegExp(`^${fn}\\(\\) \\{`, 'm'));
-      expect(at).toBeGreaterThan(0);
-      expect(at).toBeLessThan(paused);
+    const stamp = SCRIPT.search(/^stamp_age\(\) \{/m);
+    expect(stamp).toBeGreaterThan(0);
+    expect(stamp).toBeLessThan(paused);
+    // daily.sh holds the gate, sourced above the paused block
+    const daily = SCRIPT.indexOf('\nsource "${0:A:h}/daily.sh"\n');
+    expect(daily).toBeGreaterThan(0);
+    expect(daily).toBeLessThan(paused);
+    for (const fn of ['devlog_gate', 'devlog_next']) {
+      expect(DAILY).toMatch(new RegExp(`^${fn}\\(\\) \\{`, 'm'));
     }
   });
 
@@ -476,6 +488,18 @@ describe('run.sh', () => {
     expect(SCRIPT).not.toMatch(/^APPLY_WAIT_SECS=/m);
   });
 
+  // The daily runs live in daily.sh, sourced after the apply list
+  it('sources the suggest, devlog and review runs from daily.sh', () => {
+    expect(SCRIPT).toContain(
+      'source "${0:A:h}/apply.sh"\nsource "${0:A:h}/daily.sh"\n'
+    );
+    // A copy left in run.sh would win at runtime: it is defined after the source line
+    expect(SCRIPT).not.toMatch(
+      /^(suggested_line|devlog_line|review_line|devlog_gate|devlog_next|with_deadline|suggest_gate|review_gate|review_own_line|suggest_run|devlog_run|own_read|flow_pages|flow_read|review_notice|review_run)\(\) \{/m
+    );
+    expect(SCRIPT).not.toMatch(/^read -r -d '' IDEAS(_MADE)? /m);
+  });
+
   // The platform step and the motion watch live in platform.sh, sourced where they used to sit:
   // run.sh calls them before it sources lib.sh and the rest
   it('sources the platform step and the motion watch from platform.sh', () => {
@@ -565,6 +589,7 @@ describe('Linear state type filters', () => {
     'deploy-watch.sh',
     'triage.sh',
     'apply.sh',
+    'daily.sh',
     'platform.sh'
   ].map((name) => ({
     name,
@@ -1362,7 +1387,7 @@ describe('run.sh guard_propose', () => {
 // The review lists what the queue did on its own, read by code and passed to review-check
 describe('run.sh review own list', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DAILY}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
@@ -1648,7 +1673,7 @@ describe('run.sh review own list', () => {
   });
 
   describe('review_run', () => {
-    const body = SCRIPT.slice(SCRIPT.indexOf('review_run() {'));
+    const body = DAILY.slice(DAILY.indexOf('review_run() {'));
     const before = (a: string, b: string) => {
       expect(body.indexOf(a)).toBeGreaterThan(-1);
       expect(body.indexOf(b)).toBeGreaterThan(-1);
@@ -1915,7 +1940,7 @@ describe('run.sh without Linear documents', () => {
 });
 
 describe('run.sh Linear tools', () => {
-  const code = `${SCRIPT}\n${TRIAGE}`
+  const code = `${SCRIPT}\n${TRIAGE}\n${DAILY}`
     .split('\n')
     .filter((line) => !line.trim().startsWith('#'))
     .join('\n');
@@ -2111,7 +2136,7 @@ describe('run.sh telemetry', () => {
     expect(SCRIPT).toContain(
       'outcome_name="$1" outcome_ticket="${2:-}" outcome_detail="${3:-}"'
     );
-    expect(SCRIPT).toContain('run_kind=suggest');
+    expect(DAILY).toContain('run_kind=suggest');
   });
 
   it('upserts the activity rows by event id, merging edits, and records usage detached', () => {
@@ -3204,21 +3229,21 @@ describe('run.sh page_check', () => {
   });
 
   it.each([
-    ['QUERY', 'page_check plan '],
-    ['IDEAS', 'page_check suggest '],
-    ['PLANNED', 'page_check planned '],
-    ['PARENTS', 'page_check close '],
-    ['PARTS', 'page_check label ']
-  ])('%s asks for its page and its answer is checked', (name, call) => {
-    const start = SCRIPT.indexOf(`read -r -d '' ${name} <<'GQL'`);
-    const query = SCRIPT.slice(start, SCRIPT.indexOf('\nGQL\n', start));
+    ['QUERY', 'page_check plan ', SCRIPT],
+    ['IDEAS', 'page_check suggest ', DAILY],
+    ['PLANNED', 'page_check planned ', SCRIPT],
+    ['PARENTS', 'page_check close ', SCRIPT],
+    ['PARTS', 'page_check label ', SCRIPT]
+  ])('%s asks for its page and its answer is checked', (name, call, text) => {
+    const start = text.indexOf(`read -r -d '' ${name} <<'GQL'`);
+    const query = text.slice(start, text.indexOf('\nGQL\n', start));
     expect(query).toContain('pageInfo { hasNextPage }');
     // The variable the answer is read into, then the check of that variable after the read
-    const read = SCRIPT.match(new RegExp(`(\\w+)="\\$\\(linear "\\$${name}"`));
+    const read = text.match(new RegExp(`(\\w+)="\\$\\(linear "\\$${name}"`));
     expect(read).not.toBeNull();
-    const at = SCRIPT.indexOf(read?.[0] ?? '');
-    const line = SCRIPT.slice(SCRIPT.indexOf(call, at)).split('\n')[0];
-    expect(SCRIPT.indexOf(call, at)).toBeGreaterThan(at);
+    const at = text.indexOf(read?.[0] ?? '');
+    const line = text.slice(text.indexOf(call, at)).split('\n')[0];
+    expect(text.indexOf(call, at)).toBeGreaterThan(at);
     expect(line).toContain(`<<<"$${read?.[1]}"`);
   });
 
@@ -5503,6 +5528,7 @@ describe('run.sh job.json', () => {
     'deploy-watch.sh',
     'triage.sh',
     'apply.sh',
+    'daily.sh',
     'platform.sh',
     'watch.jq',
     'guard.jq',
@@ -8354,7 +8380,7 @@ describe('watch.jq platform_verdict', () => {
 
 describe('run.sh devlog session', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DAILY}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh');
@@ -8506,7 +8532,7 @@ describe('run.sh devlog session', () => {
   });
 
   it('runs only from the idle block, after the suggest gate', () => {
-    expect(SCRIPT.match(/\bdevlog_run\b/g)).toHaveLength(2);
+    expect(`${SCRIPT}\n${DAILY}`.match(/\bdevlog_run\b/g)).toHaveLength(2);
     const idle = SCRIPT.slice(SCRIPT.indexOf('if [[ -z "$ready" ]]; then'));
     // Only when the review leaves the tick
     expect(idle).toContain(
@@ -8537,7 +8563,7 @@ describe('run.sh devlog session', () => {
 
 describe('run.sh review session', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DAILY}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
@@ -8679,7 +8705,7 @@ describe('run.sh review session', () => {
   );
 
   it('takes the idle tick after the suggestion and before the devlog', () => {
-    expect(SCRIPT.match(/\breview_run\b/g)).toHaveLength(3);
+    expect(`${SCRIPT}\n${DAILY}`.match(/\breview_run\b/g)).toHaveLength(3);
     const idle = SCRIPT.slice(SCRIPT.indexOf('if [[ -z "$ready" ]]; then'));
     expect(idle).toContain('if [[ "$review_state" == due ]]');
     expect(idle.indexOf('suggest_gate')).toBeLessThan(
@@ -9063,7 +9089,7 @@ describe('run.sh MEMORY_DIR', () => {
 
 describe('run.sh suggest session', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DAILY}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
@@ -9679,7 +9705,7 @@ describe('run.sh suggest session', () => {
 // A limit never ran the session, so the claude runs give their stamps back and the idle tick waits
 describe('run.sh session limit', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DAILY}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
 
