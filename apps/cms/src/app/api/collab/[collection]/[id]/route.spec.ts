@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
 
 import { collabRelay } from '../../../../../collab/collab-relay';
-import { resolveRoom } from '../../../../../collab/room-access';
+import { type RoomUser, resolveRoom } from '../../../../../collab/room-access';
 
 import { POST } from './route';
 
@@ -20,6 +20,7 @@ jest.mock('../../../../../collab/room-access', () => ({
 
 const relay = { subscribe: jest.fn(), publish: jest.fn() };
 const viewer = { id: '3', name: 'Ada', color: '#123456' };
+const user = { id: 3, name: 'Ada' } as unknown as RoomUser;
 
 const state = {
   type: 'state',
@@ -41,7 +42,9 @@ beforeEach(() => {
   resetRateLimits();
   jest.mocked(getPayload).mockResolvedValue({} as never);
   jest.mocked(collabRelay).mockReturnValue(relay as never);
-  jest.mocked(resolveRoom).mockResolvedValue({ room: '7:pages:12', viewer });
+  jest
+    .mocked(resolveRoom)
+    .mockResolvedValue({ room: '7:pages:12', viewer, user });
   relay.publish.mockResolvedValue(undefined);
 });
 

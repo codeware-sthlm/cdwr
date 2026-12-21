@@ -131,6 +131,42 @@ describe('edit-family messages', () => {
     expect(parseEditMessage(row(501))).toBeNull();
   });
 
+  describe('row-add nested rows', () => {
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        path: `columns${i}`,
+        ids: [{ id: `c${i}`, blockType: null }]
+      }));
+    const row = (extra: Record<string, unknown>) => ({
+      ...(messages['row-add'] as object),
+      ...extra
+    });
+
+    it('defaults to no nested rows', () => {
+      expect(parseEditMessage(messages['row-add'])).toMatchObject({ rows: [] });
+    });
+
+    it('keeps the nested rows with their block types', () => {
+      const nested = [
+        { path: 'columns', ids: [{ id: 'c1', blockType: 'text' }] },
+        { path: 'columns.#c1.items', ids: [{ id: 'i1', blockType: null }] }
+      ];
+      expect(parseEditMessage(row({ rows: nested }))).toMatchObject({
+        rows: nested
+      });
+    });
+
+    it('caps the nested arrays at 200', () => {
+      expect(parseEditMessage(row({ rows: rows(200) }))).not.toBeNull();
+      expect(parseEditMessage(row({ rows: rows(201) }))).toBeNull();
+    });
+
+    it('refuses a row id that is not a plain id', () => {
+      const bad = [{ path: 'columns', ids: [{ id: 'a b', blockType: null }] }];
+      expect(parseEditMessage(row({ rows: bad }))).toBeNull();
+    });
+  });
+
   it('caps saved-state applied at 50 tabs', () => {
     const applied = (n: number) =>
       Object.fromEntries(Array.from({ length: n }, (_, i) => [`t${i}`, 1]));

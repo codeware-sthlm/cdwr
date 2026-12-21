@@ -30,13 +30,13 @@ export const MAX_BODY_BYTES = 1024;
 /** Messages accepted per second from one sender. */
 export const RATE_LIMIT_PER_SECOND = 25;
 
-/** Largest accepted edit-family request body. */
-export const MAX_EDIT_BYTES = 64 * 1024;
+/** Largest accepted edit-family request body, in bytes. */
+export const MAX_EDIT_BYTES = 512 * 1024;
 
-/** Largest accepted sync-reply body. */
+/** Largest accepted sync-reply body, in bytes. */
 export const MAX_SYNC_BYTES = 1024 * 1024;
 
-/** Larger notify bodies go via a blob table. */
+/** Larger notify bodies go as base64 chunks in one `pg_notify` statement. */
 export const NOTIFY_INLINE_BYTES = 7000;
 
 /** Edit-family messages accepted per second from one sender. */
@@ -53,6 +53,9 @@ export const SYNC_REPLY_FALLBACK_MS = 1500;
 
 /** A failed edit send is retried after this long. */
 export const EDIT_RETRY_MS = 5000;
+
+/** A new edit sync takes form changes as the baseline for this long. */
+export const EDIT_SETTLE_MS = 1500;
 
 /** A field shows who edited it for this long. */
 export const EDIT_BADGE_MS = 5000;

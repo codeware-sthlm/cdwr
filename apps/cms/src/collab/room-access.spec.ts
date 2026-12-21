@@ -97,7 +97,8 @@ describe('resolveRoom', () => {
   it('grants the room of the document tenant, with the viewer', async () => {
     expect(await resolve()).toEqual({
       room: '7:pages:12',
-      viewer: { id: '3', name: 'Ada', color: colorFor('3') }
+      viewer: { id: '3', name: 'Ada', color: colorFor('3') },
+      user
     });
   });
 

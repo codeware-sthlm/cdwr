@@ -14,6 +14,7 @@ import {
   emptyRoom,
   expire,
   isIdle,
+  isPresenceMessage,
   otherTabCount,
   parseServerMessage,
   peerSchema,
@@ -40,12 +41,6 @@ const fieldPath = (el: EventTarget | null): string | null => {
   const path = el instanceof Element ? pathFromElement(el) : null;
   return path && path.length <= MAX_PATH ? path : null;
 };
-
-const isPresenceType = (type: ServerMessage['type']): boolean =>
-  type === 'hello' ||
-  type === 'state' ||
-  type === 'pointer' ||
-  type === 'leave';
 
 export type ServerMessageListener = (message: ServerMessage) => void;
 
@@ -172,7 +167,7 @@ export const useCollab = (collection: string, id: string): Collab => {
         const message = parseServerMessage(json);
         if (!message) return;
         setRoom((prev) => applyMessage(prev, message, Date.now()));
-        if (!isPresenceType(message.type)) {
+        if (!isPresenceMessage(message)) {
           for (const listener of listeners.current) listener(message);
         }
         // Tell a late joiner who is here

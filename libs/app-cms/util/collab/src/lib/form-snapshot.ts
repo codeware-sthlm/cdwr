@@ -1,3 +1,4 @@
+import { PROTECTED_ROOT_FIELDS } from './field-access';
 import { type RowIds, toWirePath } from './wire-path';
 
 /** The part of a Payload form field the snapshot reads. */
@@ -17,16 +18,6 @@ export type FormSnapshot = {
   /** Row ids and block types of each array or blocks field by wire path. */
   rows: Record<string, RowRef[]>;
 };
-
-/** Document fields at the root that are never shared. */
-const ROOT_SKIPPED = new Set([
-  'id',
-  '_status',
-  'createdAt',
-  'updatedAt',
-  'updatedBy',
-  'tenant'
-]);
 
 const isIndex = (segment: string): boolean => /^\d+$/.test(segment);
 
@@ -60,7 +51,7 @@ export const snapshotForm = (formState: FormStateLike): FormSnapshot => {
   const values: FormSnapshot['values'] = {};
   const rows: FormSnapshot['rows'] = {};
   for (const [path, field] of Object.entries(formState)) {
-    if (ROOT_SKIPPED.has(path)) continue;
+    if (PROTECTED_ROOT_FIELDS.has(path)) continue;
     if (Array.isArray(field.rows)) {
       const wire = toWirePath(path, rowIds);
       if (wire !== null) {

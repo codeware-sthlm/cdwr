@@ -16,11 +16,18 @@ export const ACCESS_CACHE_MS = 30_000;
 /** A document id as it may appear in a room path */
 const DOCUMENT_ID = /^[\w-]{1,64}$/;
 
+/** The user a request authenticated as */
+export type RoomUser = NonNullable<
+  Awaited<ReturnType<Payload['auth']>>['user']
+>;
+
 export type RoomAccess = {
   /** `<tenant>:<collection>:<id>`, from the document's own tenant */
   room: string;
   /** The identity every message from this user carries */
   viewer: Peer;
+  /** The authenticated user, as of the grant */
+  user: RoomUser;
 };
 
 /** Past this many cached grants, the expired ones are swept */
@@ -128,7 +135,8 @@ export const resolveRoom = async (
 
   const access: RoomAccess = {
     room: roomOf(doc, collection, id),
-    viewer: viewerOf(user)
+    viewer: viewerOf(user),
+    user
   };
   sweepExpired(granted, now);
   granted.set(cacheKey, { access, until: now + ACCESS_CACHE_MS });

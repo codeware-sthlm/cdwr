@@ -34,6 +34,9 @@ const wirePaths = (message: EditMessage): string[] => {
         message.path,
         ...Object.keys(message.values).map(
           (key) => `${message.path}.#${message.rowId}.${key}`
+        ),
+        ...message.rows.map(
+          (row) => `${message.path}.#${message.rowId}.${row.path}`
         )
       ];
     case 'row-move':
@@ -56,9 +59,10 @@ const wirePaths = (message: EditMessage): string[] => {
  * Same checks as the presence route, and the user must be allowed to update
  * the document and every field the message names, so a user who may only read
  * never shows a change to the others. The sender's identity comes from the
- * session, never from the body. A body past 64 KB (1 MB for a sync reply), a
+ * session, never from the body. A body past 512 KB (1 MB for a sync reply), a
  * message the protocol doesn't know and more than 40 messages a second from
- * one user on the document are refused.
+ * one user on the document are refused. The rate limit is checked before the
+ * body is parsed or the field access resolved.
  */
 export async function POST(request: NextRequest, { params }: Context) {
   const { collection, id } = await params;
@@ -72,6 +76,16 @@ export async function POST(request: NextRequest, { params }: Context) {
   const access = await resolveRoom(payload, request.headers, collection, id);
   if (!access) {
     return answer(404);
+  }
+
+  // Per user and room, never per tab: the tab id is the client's to choose.
+  // Two tabs' worth, so a second tab on the document isn't throttled
+  const limited = rateLimit(`collab-edit:${access.viewer.id}:${access.room}`, {
+    limit: EDIT_RATE_LIMIT_PER_SECOND * 2,
+    windowMs: 1000
+  });
+  if (!limited.ok) {
+    return answer(429);
   }
 
   let body: unknown;
@@ -95,23 +109,14 @@ export async function POST(request: NextRequest, { params }: Context) {
     payload,
     request.headers,
     collection,
-    id
+    id,
+    access.user
   );
   if (!editAccess) {
     return answer(403);
   }
   if (!wirePaths(message).every((path) => editAccess.allows(path))) {
     return answer(403);
-  }
-
-  // Per user and room, never per tab: the tab id is the client's to choose.
-  // Two tabs' worth, so a second tab on the document isn't throttled
-  const limited = rateLimit(`collab-edit:${access.viewer.id}:${access.room}`, {
-    limit: EDIT_RATE_LIMIT_PER_SECOND * 2,
-    windowMs: 1000
-  });
-  if (!limited.ok) {
-    return answer(429);
   }
 
   try {

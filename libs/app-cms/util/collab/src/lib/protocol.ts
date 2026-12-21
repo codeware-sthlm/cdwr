@@ -16,6 +16,11 @@ const locale = z.string().min(1).max(16).nullable();
 const seq = z.number().int().min(1);
 const versionId = z.union([z.string().min(1).max(64), z.number().int()]);
 
+/** The rows of one array field, in order. */
+const rowRefs = z
+  .array(z.object({ id: rowId, blockType: z.string().max(64).nullable() }))
+  .max(1000);
+
 /**
  * A Payload field path where each array or blocks row index is replaced by
  * `#<rowId>`, e.g. `layout.#64f1a2.columns.#9c0e.text`.
@@ -47,7 +52,12 @@ const editVariants = {
     /** Field values by path relative to the row, e.g. `columns.#x.text`. */
     values: z
       .record(wirePathSchema, z.unknown())
-      .refine((values) => Object.keys(values).length <= 500)
+      .refine((values) => Object.keys(values).length <= 500),
+    /** Every array inside the new row, by path relative to the row. */
+    rows: z
+      .array(z.object({ path: wirePathSchema, ids: rowRefs }))
+      .max(200)
+      .default([])
   }),
   rowMove: z.object({
     type: z.literal('row-move'),
@@ -80,18 +90,7 @@ const editVariants = {
     request: tabId,
     to: tabId,
     fields: z.array(fieldValue).max(5000),
-    rows: z
-      .array(
-        z.object({
-          path: wirePathSchema,
-          ids: z
-            .array(
-              z.object({ id: rowId, blockType: z.string().max(64).nullable() })
-            )
-            .max(1000)
-        })
-      )
-      .max(1000),
+    rows: z.array(z.object({ path: wirePathSchema, ids: rowRefs })).max(1000),
     modified: z.boolean()
   }),
   /** The saving tab's sequence vector at submit time. */

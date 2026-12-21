@@ -5,6 +5,7 @@ import {
   applyMessage,
   emptyRoom,
   expire,
+  isPresenceMessage,
   otherTabCount,
   peerViews,
   roomTabIds
@@ -33,6 +34,29 @@ const pointer = (from: Peer, tab: string, x = 0.5): ServerMessage => ({
   pointer: { path: 'title', x, y: 0.5 },
   from,
   at: 0
+});
+
+describe('isPresenceMessage', () => {
+  it('is true for the presence messages only', () => {
+    expect(isPresenceMessage(hello(ada, 'a'))).toBe(true);
+    expect(isPresenceMessage(pointer(ada, 'a'))).toBe(true);
+    expect(
+      isPresenceMessage({ type: 'leave', tab: 'a', from: ada, at: 0 })
+    ).toBe(true);
+    expect(
+      isPresenceMessage({ type: 'saved', versionId: 1, from: ada, at: 0 })
+    ).toBe(false);
+    expect(
+      isPresenceMessage({
+        type: 'sync-request',
+        tab: 'a',
+        locale: null,
+        request: 'r1',
+        from: ada,
+        at: 0
+      })
+    ).toBe(false);
+  });
 });
 
 describe('applyMessage', () => {
