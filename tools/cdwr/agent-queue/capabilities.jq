@@ -327,6 +327,7 @@ def kind:
   elif test("^\\.claude/commands/.+\\.md$") then "command"
   elif . == "tools/cdwr/agent-queue/implement.sh" or . == "tools/cdwr/agent-queue/run.sh"
     or . == "tools/cdwr/agent-queue/triage.sh"
+    or . == "tools/cdwr/agent-queue/chat.sh"
     or . == "tools/cdwr/agent-queue/apply.sh"
     or . == "tools/cdwr/agent-queue/daily.sh"
     or . == "tools/cdwr/agent-queue/platform.sh" then "queue"

@@ -1,0 +1,307 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+import { requireTools } from '../../testing/require-tools';
+
+const CHAT_JQ = fileURLToPath(
+  new URL('../../../agent-queue/chat.jq', import.meta.url)
+);
+const THREAD = '11111111-2222-4333-8444-555555555555';
+
+requireTools('jq');
+
+type Row = { kind: string; thread: string; body: Record<string, unknown> };
+
+// One stream-json line through the real chat.jq, as chat.sh runs it
+const rowsOf = (line: unknown): Row[] => {
+  const res = spawnSync(
+    'jq',
+    ['-c', '--arg', 'thread', THREAD, '-f', CHAT_JQ],
+    { input: JSON.stringify(line), encoding: 'utf8' }
+  );
+  if (res.error) throw res.error;
+  if (res.status !== 0) throw new Error(res.stderr);
+  return JSON.parse(res.stdout) as Row[];
+};
+
+const assistant = (...content: unknown[]) => ({
+  type: 'assistant',
+  message: { content }
+});
+const text = (value: string) => ({ type: 'text', text: value });
+const fence = (tag: string, json: unknown) =>
+  `\`\`\`${tag}\n${typeof json === 'string' ? json : JSON.stringify(json)}\n\`\`\``;
+
+describe('chat.jq', () => {
+  describe('plain text', () => {
+    it('is one agent-text row, trimmed, with the thread', () => {
+      expect(rowsOf(assistant(text('  hello\n\n')))).toEqual([
+        { kind: 'agent-text', thread: THREAD, body: { text: 'hello' } }
+      ]);
+    });
+
+    it('makes no row of a blank text', () => {
+      expect(rowsOf(assistant(text(' \n ')))).toEqual([]);
+    });
+  });
+
+  describe('ticket-draft', () => {
+    const draft = {
+      title: 'A ticket',
+      description: 'Why\n\nWhat',
+      ready: false
+    };
+
+    it('a valid draft becomes a card between its text', () => {
+      expect(
+        rowsOf(
+          assistant(
+            text(`Here you go.\n\n${fence('cdwr-ticket-draft', draft)}`)
+          )
+        )
+      ).toEqual([
+        { kind: 'agent-text', thread: THREAD, body: { text: 'Here you go.' } },
+        { kind: 'ticket-draft', thread: THREAD, body: draft }
+      ]);
+    });
+
+    it.each([
+      ['an extra key', { ...draft, labels: ['x'] }],
+      ['ready not a boolean', { ...draft, ready: 'yes' }],
+      ['no ready', { title: 'A ticket', description: 'd' }],
+      ['an empty title', { ...draft, title: '' }],
+      ['a title over 200 characters', { ...draft, title: 'x'.repeat(201) }],
+      ['a description that is not text', { ...draft, description: 3 }]
+    ])('shows a draft with %s as text with a note', (_name, bad) => {
+      const block = fence('cdwr-ticket-draft', bad);
+      expect(rowsOf(assistant(text(block)))).toEqual([
+        {
+          kind: 'agent-text',
+          thread: THREAD,
+          body: {
+            text: block,
+            note: 'not a valid ticket-draft, shown as text'
+          }
+        }
+      ]);
+    });
+
+    it('shows a block that is not JSON as text with a note', () => {
+      const rows = rowsOf(assistant(text(fence('cdwr-ticket-draft', '{nope'))));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        kind: 'agent-text',
+        body: { note: 'not a valid ticket-draft, shown as text' }
+      });
+    });
+  });
+
+  describe('command-proposal', () => {
+    it.each([
+      ['merge', { ticket: 'COD-12', pr: 345 }],
+      ['copilot', { ticket: 'COD-12', pr: 1 }],
+      ['restart', { tenant: 'acme', app: 'cms', sha: null }],
+      ['rollback', { tenant: 'acme', app: 'headless', sha: 'abc1234' }],
+      ['gate', { tenant: 'acme', action: 'open' }],
+      ['gate', { tenant: 'acme', action: 'close' }],
+      ['drop', { ticket: 'COD-12', item: 'Rotate the key', note: 'done' }],
+      ['drop', { ticket: 'COD-12', item: 'Rotate the key', note: null }],
+      ['triage', { shortId: 'CMS-2Z' }]
+    ])('a valid %s with %j becomes a card', (kind, args) => {
+      const proposal = { kind, args, why: 'one line' };
+      expect(
+        rowsOf(assistant(text(fence('cdwr-command-proposal', proposal))))
+      ).toEqual([{ kind: 'command-proposal', thread: THREAD, body: proposal }]);
+    });
+
+    it('reads a missing why as null', () => {
+      expect(
+        rowsOf(
+          assistant(
+            text(
+              fence('cdwr-command-proposal', {
+                kind: 'triage',
+                args: { shortId: 'CMS-2Z' }
+              })
+            )
+          )
+        )
+      ).toEqual([
+        {
+          kind: 'command-proposal',
+          thread: THREAD,
+          body: { kind: 'triage', args: { shortId: 'CMS-2Z' }, why: null }
+        }
+      ]);
+    });
+
+    it.each([
+      ['an unknown kind', { kind: 'nuke', args: {}, why: 'x' }],
+      [
+        'an extra top-level key',
+        { kind: 'triage', args: { shortId: 'CMS-2Z' }, x: 1 }
+      ],
+      ['merge with pr 0', { kind: 'merge', args: { ticket: 'COD-1', pr: 0 } }],
+      [
+        'merge with a fractional pr',
+        { kind: 'merge', args: { ticket: 'COD-1', pr: 1.5 } }
+      ],
+      [
+        'merge with an extra arg',
+        { kind: 'merge', args: { ticket: 'COD-1', pr: 2, force: true } }
+      ],
+      [
+        'merge with a bad ticket',
+        { kind: 'merge', args: { ticket: 'cod-1', pr: 2 } }
+      ],
+      [
+        'gate with an unknown action',
+        { kind: 'gate', args: { tenant: 'acme', action: 'toggle' } }
+      ],
+      [
+        'restart with a bad slug',
+        { kind: 'restart', args: { tenant: 'Acme!', app: 'cms', sha: null } }
+      ],
+      [
+        'rollback with a bad sha',
+        { kind: 'rollback', args: { tenant: 'acme', app: 'cms', sha: 'xyz' } }
+      ],
+      ['drop without an item', { kind: 'drop', args: { ticket: 'COD-1' } }],
+      [
+        'triage with a bad short id',
+        { kind: 'triage', args: { shortId: 'nope' } }
+      ],
+      ['args that are not an object', { kind: 'triage', args: 'CMS-2Z' }]
+    ])('shows a proposal with %s as text with a note', (_name, bad) => {
+      const block = fence('cdwr-command-proposal', bad);
+      expect(rowsOf(assistant(text(block)))).toEqual([
+        {
+          kind: 'agent-text',
+          thread: THREAD,
+          body: {
+            text: block,
+            note: 'not a valid command-proposal, shown as text'
+          }
+        }
+      ]);
+    });
+  });
+
+  describe('tool use', () => {
+    it('keeps a small input as it is', () => {
+      expect(
+        rowsOf(
+          assistant({
+            type: 'tool_use',
+            id: 'tu1',
+            name: 'Read',
+            input: { file_path: '/x' }
+          })
+        )
+      ).toEqual([
+        {
+          kind: 'tool-use',
+          thread: THREAD,
+          body: { id: 'tu1', name: 'Read', input: { file_path: '/x' } }
+        }
+      ]);
+    });
+
+    it('cuts a huge input into input_text', () => {
+      const [row] = rowsOf(
+        assistant({
+          type: 'tool_use',
+          id: 'tu2',
+          name: 'Bash',
+          input: { command: 'x'.repeat(40000) }
+        })
+      );
+      expect(row?.kind).toBe('tool-use');
+      expect(row?.body).not.toHaveProperty('input');
+      const cut = row?.body['input_text'] as string;
+      expect(cut.endsWith('\n… (cut)')).toBe(true);
+      expect(cut.length).toBeLessThan(16400);
+      expect(row?.body).toMatchObject({ id: 'tu2', name: 'Bash' });
+    });
+
+    it('keeps text and tool use of one message in order', () => {
+      const rows = rowsOf(
+        assistant(text('Looking.'), {
+          type: 'tool_use',
+          id: 'tu3',
+          name: 'Grep',
+          input: {}
+        })
+      );
+      expect(rows.map((r) => r.kind)).toEqual(['agent-text', 'tool-use']);
+    });
+  });
+
+  describe('tool result', () => {
+    const result = (content: unknown, extra: object = {}) => ({
+      type: 'user',
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 'tu1', content, ...extra }
+        ]
+      }
+    });
+
+    it('takes content that is a string', () => {
+      expect(rowsOf(result('file text'))).toEqual([
+        {
+          kind: 'tool-result',
+          thread: THREAD,
+          body: { id: 'tu1', text: 'file text', error: false }
+        }
+      ]);
+    });
+
+    it('joins the text blocks of content that is an array', () => {
+      expect(
+        rowsOf(
+          result([
+            { type: 'text', text: 'one' },
+            { type: 'image', source: {} },
+            { type: 'text', text: 'two' }
+          ])
+        )
+      ).toEqual([
+        {
+          kind: 'tool-result',
+          thread: THREAD,
+          body: { id: 'tu1', text: 'one\ntwo', error: false }
+        }
+      ]);
+    });
+
+    it('carries the error flag', () => {
+      const [row] = rowsOf(result('denied', { is_error: true }));
+      expect(row?.body['error']).toBe(true);
+    });
+
+    it('cuts a huge result', () => {
+      const [row] = rowsOf(result('y'.repeat(40000)));
+      const body = row?.body['text'] as string;
+      expect(body.endsWith('\n… (cut)')).toBe(true);
+      expect(body.length).toBeLessThan(16400);
+    });
+
+    it('skips user content that is no tool result', () => {
+      expect(
+        rowsOf({ type: 'user', message: { content: [text('hi')] } })
+      ).toEqual([]);
+    });
+  });
+
+  it.each([
+    [
+      'a result line',
+      { type: 'result', subtype: 'success', total_cost_usd: 1 }
+    ],
+    ['a system line', { type: 'system', subtype: 'init', session_id: THREAD }],
+    ['a line of another type', { type: 'rate_limit_event' }]
+  ])('makes no row of %s', (_name, line) => {
+    expect(rowsOf(line)).toEqual([]);
+  });
+});

@@ -24,6 +24,8 @@ tools/cdwr/agent-queue/guard.jq  # kernel, ruleset: the merge verdict and what i
 tools/cdwr/agent-queue/hold-paths.txt  # kernel, ruleset: this list
 tools/cdwr/agent-queue/guard-config.sh  # kernel: reads the desk's holds the watch adds to this list
 tools/cdwr/agent-queue/implement.sh  # kernel, ruleset: what an implement run may do
+tools/cdwr/agent-queue/chat.sh  # kernel: what a desk chat turn may do
+tools/cdwr/agent-queue/chat.jq  # kernel: which cards a chat turn may put on the desk
 tools/cdwr/agent-queue/github-app.sh  # kernel: the GitHub App token
 tools/cdwr/agent-queue/lib.sh  # kernel: the claude launch and the credentials
 tools/cdwr/agent-queue/linear-tools.txt  # kernel: the Linear tools a session may call

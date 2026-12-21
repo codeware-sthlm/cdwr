@@ -155,6 +155,8 @@ export const QUEUE_FILES = [
   'platform.sh',
   'run.sh',
   'implement.sh',
+  'chat.sh',
+  'chat.jq',
   'github-app.sh',
   'checkin.sh',
   'watch.jq',
@@ -176,6 +178,8 @@ export const byFile = <T>(
 ): Record<QueueFile, T> => ({
   'run.sh': fn('run.sh'),
   'implement.sh': fn('implement.sh'),
+  'chat.sh': fn('chat.sh'),
+  'chat.jq': fn('chat.jq'),
   'github-app.sh': fn('github-app.sh'),
   'checkin.sh': fn('checkin.sh'),
   'lib.sh': fn('lib.sh'),

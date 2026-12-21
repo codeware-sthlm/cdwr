@@ -39,7 +39,7 @@ wanted() {
   case "$1" in
     .claude/settings*.json|.mcp.json) return 0 ;;
     .claude/skills/*/SKILL.md|.claude/agents/*.md|.claude/commands/*.md) return 0 ;;
-    tools/cdwr/agent-queue/implement.sh|tools/cdwr/agent-queue/run.sh|tools/cdwr/agent-queue/triage.sh|tools/cdwr/agent-queue/apply.sh|tools/cdwr/agent-queue/daily.sh|tools/cdwr/agent-queue/platform.sh) return 0 ;;
+    tools/cdwr/agent-queue/implement.sh|tools/cdwr/agent-queue/chat.sh|tools/cdwr/agent-queue/run.sh|tools/cdwr/agent-queue/triage.sh|tools/cdwr/agent-queue/apply.sh|tools/cdwr/agent-queue/daily.sh|tools/cdwr/agent-queue/platform.sh) return 0 ;;
     tools/cdwr/agent-queue/linear-tools.txt|tools/cdwr/agent-queue/lib.sh) return 0 ;;
     .github/workflows/*.yml|.github/workflows/*.yaml) return 0 ;;
     apps/agent-host/sudoers|apps/agent-host/Dockerfile) return 0 ;;

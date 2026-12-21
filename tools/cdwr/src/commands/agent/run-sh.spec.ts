@@ -5533,6 +5533,8 @@ describe('run.sh job.json', () => {
     'watch.jq',
     'guard.jq',
     'implement.sh',
+    'chat.sh',
+    'chat.jq',
     'github-app.sh',
     'notify.sh',
     'checkin.sh',
