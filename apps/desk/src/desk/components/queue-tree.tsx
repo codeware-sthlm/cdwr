@@ -334,7 +334,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
         ) : null}
         {node.children.length ? (
           <CollapsibleContent asChild>
-            <ul className="ml-4 grid gap-1.5 border-l border-border pl-2 @max-2xl:ml-1 @max-2xl:pl-1.5">
+            <ul className="ml-4 grid grid-cols-1 gap-1.5 border-l border-border pl-2 @max-2xl:ml-1 @max-2xl:pl-1.5">
               {shown.map((c) => (
                 <Node key={c.ticket} node={c} {...rest} />
               ))}
@@ -536,7 +536,7 @@ const DoneView = ({
           </p>
         )
       ) : rows.length ? (
-        <ul className="grid gap-1.5">
+        <ul className="grid grid-cols-1 gap-1.5">
           {rows.map((r) => (
             <li key={r.ticket}>
               <div
@@ -654,7 +654,7 @@ export const QueueTree = ({
             onRetry={onRetryDone}
           />
         ) : roots.length ? (
-          <ul className="grid gap-1.5">
+          <ul className="grid grid-cols-1 gap-1.5">
             {roots.map((root) => (
               <Node
                 key={root.ticket}
