@@ -14,13 +14,23 @@ import { NONE } from '../format';
 import type { Model, SentryRow } from '../model';
 import type { StatusTone } from '../view/queue';
 
-import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { PaneList, PaneRow } from './detail-pane';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
 // The open `sentry` tickets with the triage run's verdict, each with what is left to do. None of it counts as waiting on you
 
-const LINK = 'text-muted-foreground hover:text-foreground text-xs underline';
+/** An external link in a row: small, muted and underlined, opening in a new tab */
+const RowLink = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a
+    className="text-xs text-muted-foreground underline hover:text-foreground"
+    href={href}
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    {children}
+  </a>
+);
 
 const verdictTone = (v: SentryRow['verdict']): StatusTone =>
   v === 'bug' ? 'bad' : v === 'transient' ? 'warn' : 'muted';
@@ -97,24 +107,8 @@ const Line = ({
       </TableCell>
       <TableCell>
         <span className="flex items-center gap-2">
-          <a
-            className={LINK}
-            href={r.url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {r.id}
-          </a>
-          {r.sentryUrl ? (
-            <a
-              className={LINK}
-              href={r.sentryUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Sentry
-            </a>
-          ) : null}
+          <RowLink href={r.url}>{r.id}</RowLink>
+          {r.sentryUrl ? <RowLink href={r.sentryUrl}>Sentry</RowLink> : null}
         </span>
       </TableCell>
     </TableRow>
@@ -148,8 +142,8 @@ export const SentryPage = ({
     );
   const open = selected !== null && pane !== null;
   return (
-    <div className={PANE_ROW}>
-      <div className={cn(PANE_LIST, 'gap-3', open && 'max-xl:hidden')}>
+    <PaneRow>
+      <PaneList className={cn('gap-3', open && 'max-xl:hidden')}>
         <Card className="gap-0 py-0 ring-border">
           <Table label="Sentry tickets">
             <TableHeader>
@@ -175,8 +169,8 @@ export const SentryPage = ({
             </TableBody>
           </Table>
         </Card>
-      </div>
+      </PaneList>
       {open ? pane : null}
-    </div>
+    </PaneRow>
   );
 };

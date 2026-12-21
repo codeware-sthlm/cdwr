@@ -55,7 +55,7 @@ import { AgentPage } from './components/agent-page';
 import { HostPane, RunPane } from './components/agent-panes';
 import { CinemaPage } from './components/cinema-page';
 import { DatabasePage } from './components/database-page';
-import { PANE_FILL, panePage } from './components/detail-pane';
+import { PageColumn, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
 import { Overview } from './components/overview';
 import {
@@ -310,7 +310,7 @@ export const App = () => {
             'wrap mx-auto flex w-full max-w-7xl flex-col gap-3 md:gap-6',
             // A page with a pane is bounded by the screen on a wide one, so the list and the
             // pane each scroll on their own; any other page grows and scrolls as one
-            panePage(view) && PANE_FILL
+            panePage(view) && 'xl:min-h-0 xl:flex-1'
           )}
         >
           {problems && surface !== 'overview' ? (
@@ -360,11 +360,7 @@ export const App = () => {
               />
             </main>
           ) : surface === 'sentry' ? (
-            <main
-              id="sentry"
-              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
-              aria-labelledby="sentry-title"
-            >
+            <PageColumn as="main" id="sentry" aria-labelledby="sentry-title">
               <h1 id="sentry-title" tabIndex={-1} className="sr-only">
                 Sentry
               </h1>
@@ -374,14 +370,12 @@ export const App = () => {
                 onSelect={selectSentryTicket}
                 pane={ticketPane(sentryTicket)}
               />
-            </main>
+            </PageColumn>
           ) : surface === 'guard' ? (
-            <main
+            <PageColumn
+              as="main"
               id="guard"
-              className={cn(
-                'guard-view flex flex-col gap-3 md:gap-4',
-                PANE_FILL
-              )}
+              className="guard-view"
               aria-labelledby="guard-title"
             >
               <GuardPage
@@ -406,11 +400,11 @@ export const App = () => {
                   )
                 }
               />
-            </main>
+            </PageColumn>
           ) : surface === 'activity' ? (
-            <main
+            <PageColumn
+              as="main"
               id="activity"
-              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
               aria-labelledby="activity-title"
             >
               <h1 id="activity-title" tabIndex={-1} className="sr-only">
@@ -428,7 +422,7 @@ export const App = () => {
                 onSelect={selectActivityTicket}
                 pane={ticketPane(state.ui.activityTicket)}
               />
-            </main>
+            </PageColumn>
           ) : surface === 'database' ? (
             <main
               id="database"
@@ -441,11 +435,7 @@ export const App = () => {
               <DatabasePage tenants={tenants} now={now} />
             </main>
           ) : surface === 'sites' ? (
-            <main
-              id="sites"
-              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
-              aria-labelledby="sites-title"
-            >
+            <PageColumn as="main" id="sites" aria-labelledby="sites-title">
               <h1 id="sites-title" tabIndex={-1} className="sr-only">
                 Sites
               </h1>
@@ -474,13 +464,9 @@ export const App = () => {
                   )
                 }
               />
-            </main>
+            </PageColumn>
           ) : surface === 'cinema' ? (
-            <main
-              id="cinema"
-              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
-              aria-labelledby="cinema-title"
-            >
+            <PageColumn as="main" id="cinema" aria-labelledby="cinema-title">
               <h1 id="cinema-title" tabIndex={-1} className="sr-only">
                 Cinema
               </h1>
@@ -491,13 +477,9 @@ export const App = () => {
                 onSelect={selectCinemaCard}
                 onPress={press}
               />
-            </main>
+            </PageColumn>
           ) : surface === 'queue' ? (
-            <main
-              id="queue"
-              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
-              aria-labelledby="queue-title"
-            >
+            <PageColumn as="main" id="queue" aria-labelledby="queue-title">
               <h1 id="queue-title" tabIndex={-1} className="sr-only">
                 Queue
               </h1>
@@ -547,13 +529,9 @@ export const App = () => {
                   />
                 }
               />
-            </main>
+            </PageColumn>
           ) : (
-            <main
-              id="agent"
-              className={cn('flex flex-col gap-3 md:gap-4', PANE_FILL)}
-              aria-labelledby="agent-title"
-            >
+            <PageColumn as="main" id="agent" aria-labelledby="agent-title">
               <h1 id="agent-title" tabIndex={-1} className="sr-only">
                 Agent
               </h1>
@@ -613,7 +591,7 @@ export const App = () => {
                   ) : null
                 }
               />
-            </main>
+            </PageColumn>
           )}
         </div>
       </Shell>

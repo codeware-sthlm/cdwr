@@ -1,4 +1,9 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useState
+} from 'react';
 
 import { ROLES, SHIP_DAYS } from '../constants';
 import { dayLabel, niceCeil, usd } from '../format';
@@ -26,7 +31,13 @@ export const PAD = { l: 38, r: 4, t: 8, b: 20 };
 const MIN_WIDTH = 240;
 
 // An axis label and the tooltip; only the hit bands take the pointer (the rule in desk.css)
-const AX = 'ax fill-muted-foreground font-mono';
+const AxisLabel = (props: ComponentProps<'text'>) => (
+  <text
+    {...props}
+    className="ax fill-muted-foreground font-mono"
+    fontSize="10"
+  />
+);
 
 /** A chart's tooltip, `left` (px or a percentage) and `top` px into the chart's box, drawn above that point */
 export const Tip = ({
@@ -196,15 +207,9 @@ const WeekLabel = ({
   height: number;
 }) =>
   (count - 1 - n) % 7 === 0 ? (
-    <text
-      className={AX}
-      fontSize="10"
-      x={cx}
-      y={height - 5}
-      textAnchor="middle"
-    >
+    <AxisLabel x={cx} y={height - 5} textAnchor="middle">
       {dayLabel(dayKey)}
-    </text>
+    </AxisLabel>
   ) : null;
 
 const DayChart = ({
@@ -250,15 +255,9 @@ const DayChart = ({
                 y1={f.y(t)}
                 y2={f.y(t)}
               />
-              <text
-                className={AX}
-                fontSize="10"
-                x={PAD.l - 6}
-                y={f.y(t) + 3}
-                textAnchor="end"
-              >
+              <AxisLabel x={PAD.l - 6} y={f.y(t) + 3} textAnchor="end">
                 {tickLabel(t)}
-              </text>
+              </AxisLabel>
             </g>
           ))}
           {keys.map((key, n) => {

@@ -1,3 +1,4 @@
+import { cn } from '@codeware/shared/util/ui';
 import type { ReactNode } from 'react';
 
 import { GH_PR, LINEAR_ISSUE } from '../constants';
@@ -13,26 +14,45 @@ import { StatusBadge } from './status-badge';
 
 // The desk's links, pills and chips: ticket ids, pull requests and Linear text
 
-/** A ticket or PR id: small and muted; `ID_GAP` adds the gap before a title */
-const ID = 'id font-mono text-xs font-normal text-muted-foreground';
-/** The gap an id keeps before a title; an id inside a sentence has none */
-const ID_GAP = 'mr-1.5';
-const idClass = (inline?: boolean) => (inline ? ID : `${ID} ${ID_GAP}`);
-/** An id link: Preflight takes the underline off links, and an id keeps it */
-const idLinkClass = (inline?: boolean) => `${idClass(inline)} underline`;
+/**
+ * A ticket or PR id: small and muted. With an `href` it is a link, which keeps its underline
+ * (Preflight takes it off links); without, a plain span. It keeps a gap before a title; an
+ * id inside a sentence is `inline` and has none
+ */
+const MonoId = ({
+  inline,
+  href,
+  children
+}: {
+  inline?: boolean;
+  href?: string;
+  children: ReactNode;
+}) => {
+  const className = cn(
+    'id font-mono text-xs font-normal text-muted-foreground',
+    !inline && 'mr-1.5',
+    href && 'underline'
+  );
+  return href ? (
+    <a
+      className={className}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children}
+    </a>
+  ) : (
+    <span className={className}>{children}</span>
+  );
+};
 
-/** A PR number in the accent colour of its live state */
-const PRN = 'prn font-mono text-xs font-medium tabular-nums hover:underline';
 const PRN_TONE: Record<PrTone, string> = {
   neutral: 'text-info-text',
   ok: 'text-ok-text',
   wait: 'text-warn-text',
   bad: 'text-bad-text'
 };
-
-/** A title that is a button, not a link: the title's look without the button's frame */
-const TITLE_BUTTON =
-  'title cursor-pointer border-0 bg-transparent p-0 text-left font-medium text-foreground wrap-anywhere hover:underline';
 
 const PILL_TONE: Record<PrTone, StatusTone> = {
   wait: 'warn',
@@ -50,17 +70,29 @@ export const IdLink = ({
   inline?: boolean;
 }) =>
   isTicketId(id) ? (
-    <a
-      className={idLinkClass(inline)}
-      href={LINEAR_ISSUE + id}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
+    <MonoId inline={inline} href={LINEAR_ISSUE + id}>
       {id}
-    </a>
+    </MonoId>
   ) : (
-    <span className={idClass(inline)}>{id || NONE}</span>
+    <MonoId inline={inline}>{id || NONE}</MonoId>
   );
+
+/** A title that is a button, not a link: the title's look without the button's frame */
+const TitleButton = ({
+  onClick,
+  children
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) => (
+  <button
+    type="button"
+    className="title cursor-pointer border-0 bg-transparent p-0 text-left font-medium wrap-anywhere text-foreground hover:underline"
+    onClick={onClick}
+  >
+    {children}
+  </button>
+);
 
 /** A ticket's title as a button that opens the ticket pane for `id` */
 export const TicketButton = ({
@@ -71,11 +103,7 @@ export const TicketButton = ({
   id: string;
   children: ReactNode;
   onOpen: (id: string) => void;
-}) => (
-  <button type="button" className={TITLE_BUTTON} onClick={() => onOpen(id)}>
-    {children}
-  </button>
-);
+}) => <TitleButton onClick={() => onOpen(id)}>{children}</TitleButton>;
 
 /** The pull request's number as a link, tinted by its live tone; nothing without one */
 export const Prn = ({
@@ -87,7 +115,7 @@ export const Prn = ({
 }) =>
   n ? (
     <a
-      className={`${PRN} ${PRN_TONE[tone ?? 'neutral']}${tone && tone !== 'neutral' ? ' ' + tone : ''}`}
+      className={`prn font-mono text-xs font-medium tabular-nums hover:underline ${PRN_TONE[tone ?? 'neutral']}${tone && tone !== 'neutral' ? ' ' + tone : ''}`}
       href={GH_PR + n}
       target="_blank"
       rel="noopener noreferrer"
@@ -106,14 +134,9 @@ export const PrLink = ({
   inline?: boolean;
 }) =>
   n ? (
-    <a
-      className={idLinkClass(inline)}
-      href={GH_PR + n}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
+    <MonoId inline={inline} href={GH_PR + n}>
       #{n}
-    </a>
+    </MonoId>
   ) : null;
 
 // The team's ids only: free text also holds UTF-8 and SHA-256

@@ -1,7 +1,6 @@
-import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { SESSION_ATTENDED_MIN, SESSION_HANDBACK_MIN } from '../constants';
 import { NONE, ageText, hhmm, plural, runTime, usd } from '../format';
@@ -33,6 +32,13 @@ import {
   MINI,
   Stepper
 } from './controls';
+import {
+  SectionLabel,
+  SettingLine,
+  SettingRow,
+  SettingTitle,
+  SettingsCard
+} from './setting-row';
 import { StatusBadge } from './status-badge';
 
 // The Agent page's controls, hosts, versions and health checks; the queue's controls show when the
@@ -56,15 +62,36 @@ export type HealthActions = {
 /** The classes of a control button: the controls' small outline button */
 export const CONTROL_BUTTON = MINI;
 
-const LABEL =
-  'text-muted-foreground font-mono text-xs font-medium tracking-widest uppercase';
-const ROW =
-  'border-border flex items-start justify-between gap-4 border-t py-3 first:border-t-0 first:pt-0';
-const MAIN = 'flex min-w-0 flex-col gap-0.5 text-sm';
-const LINE = 'text-muted-foreground text-xs';
-const MONO_TEXT =
-  'text-muted-foreground font-mono text-xs wrap-anywhere bg-transparent p-0';
-const BOX = 'flex flex-col gap-2 rounded-lg border px-4 py-3';
+/** A quiet mono value: a code or a span */
+const MonoText = ({
+  as: Tag = 'code',
+  className,
+  ...props
+}: ComponentProps<'code'> & { as?: 'code' | 'span' }) => (
+  <Tag
+    className={cn(
+      'bg-transparent p-0 font-mono text-xs wrap-anywhere text-muted-foreground',
+      className
+    )}
+    {...props}
+  />
+);
+
+/** A host's bordered box */
+const Box = ({ className, ...props }: ComponentProps<'div'>) => (
+  <div
+    className={cn('flex flex-col gap-2 rounded-lg border px-4 py-3', className)}
+    {...props}
+  />
+);
+
+/** A health stat: a mono figure, its tone class on top */
+const Stat = ({ className, ...props }: ComponentProps<'span'>) => (
+  <span
+    className={cn('pf-stat font-mono text-xs font-medium', className)}
+    {...props}
+  />
+);
 
 const Chip = ({ text, tone }: { text: string; tone: StatusTone }) => (
   <StatusBadge tone={tone}>{text}</StatusBadge>
@@ -109,24 +136,6 @@ const Sub = ({ children }: { children: ReactNode }) => (
   <p className="text-xs text-muted-foreground">{children}</p>
 );
 
-const Section = ({
-  label,
-  src,
-  children
-}: {
-  label: string;
-  src?: string;
-  children: ReactNode;
-}) => (
-  <Card className="gap-3 px-4 py-4 ring-border" data-section={label}>
-    <div className="flex items-center justify-between gap-2">
-      <h2 className={cn('cap-label', LABEL)}>{label}</h2>
-      {src ? <span className={LABEL}>{src}</span> : null}
-    </div>
-    {children}
-  </Card>
-);
-
 // ---------- Controls ----------
 
 const ControlRow = ({
@@ -142,25 +151,26 @@ const ControlRow = ({
   warn?: boolean;
   actions?: ReactNode;
 }) => (
-  <div className={ROW}>
-    <div className={MAIN}>
-      <b>{title}</b>
-      <span className={LINE}>{line}</span>
-      {actions ? (
-        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {actions}
-        </span>
-      ) : null}
-    </div>
-    <b
-      className={cn(
-        'pf-val flex-none font-mono text-sm font-semibold tabular-nums',
-        warn && 'warn text-warn-text'
-      )}
-    >
-      {value}
-    </b>
-  </div>
+  <SettingRow
+    aside={
+      <b
+        className={cn(
+          'pf-val flex-none font-mono text-sm font-semibold tabular-nums',
+          warn && 'warn text-warn-text'
+        )}
+      >
+        {value}
+      </b>
+    }
+  >
+    <SettingTitle>{title}</SettingTitle>
+    <SettingLine>{line}</SettingLine>
+    {actions ? (
+      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {actions}
+      </span>
+    ) : null}
+  </SettingRow>
 );
 
 const SCHEDULER_TABS = [
@@ -176,38 +186,39 @@ const SchedulerRow = ({ m, a }: { m: Model; a: HealthActions }) => {
   const value = m.live ? 'on events' : m.nextRun ? `~${hhmm(m.nextRun)}` : NONE;
   const c = m.controls;
   return (
-    <div className={ROW}>
-      <div className={MAIN}>
-        <b>Scheduler</b>
-        <span className={LINE}>{last}</span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {c ? (
-            <CmdButton
-              cmd="run"
-              label="Run now"
-              view={c.states.run}
-              onClick={a.run}
-              className={CONTROL_BUTTON}
-            />
-          ) : null}
-          {SCHEDULER_TABS.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={CONTROL_BUTTON}
-              data-w={id}
-              onClick={() => a.tab(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </span>
-        {c ? <ControlStatus view={c.states.run} /> : null}
-      </div>
-      <b className="pf-val flex-none font-mono text-sm font-semibold tabular-nums">
-        {value}
-      </b>
-    </div>
+    <SettingRow
+      aside={
+        <b className="pf-val flex-none font-mono text-sm font-semibold tabular-nums">
+          {value}
+        </b>
+      }
+    >
+      <SettingTitle>Scheduler</SettingTitle>
+      <SettingLine>{last}</SettingLine>
+      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {c ? (
+          <CmdButton
+            cmd="run"
+            label="Run now"
+            view={c.states.run}
+            onClick={a.run}
+            className={CONTROL_BUTTON}
+          />
+        ) : null}
+        {SCHEDULER_TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={CONTROL_BUTTON}
+            data-w={id}
+            onClick={() => a.tab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </span>
+      {c ? <ControlStatus view={c.states.run} /> : null}
+    </SettingRow>
   );
 };
 
@@ -354,7 +365,7 @@ export const AgentControls = ({
   const queue = !loaded ? NONE : m.limits.paused ? 'Paused' : 'Running';
   const c = m.controls;
   return (
-    <Section label="CONTROLS" src={c ? '' : 'read-only'}>
+    <SettingsCard title="CONTROLS" src={c ? '' : 'read-only'}>
       <div className="flex flex-col">
         <ControlRow
           title="Queue"
@@ -389,7 +400,7 @@ export const AgentControls = ({
           ? `Commands go to ${c.host}, which applies them at its next tick.`
           : 'Read-only here: add a control token in Settings to steer from the desk. The CLI steers the queue meanwhile.'}
       </p>
-    </Section>
+    </SettingsCard>
   );
 };
 
@@ -430,7 +441,7 @@ export const MacPanel = ({ m }: { m: Model }) => {
         ? ''
         : `seen ${shortAge(h.ageMin)} ago`;
   return (
-    <div className={cn('pf-box mac border-info/25 bg-info/12', BOX)}>
+    <Box className="pf-box mac border-info/25 bg-info/12">
       <HostHead kind="mac" name={h.host}>
         {attended ? (
           <Chip text="ATTENDED" tone="info" />
@@ -471,7 +482,7 @@ export const MacPanel = ({ m }: { m: Model }) => {
         min it is handing back; after that the NUC's heartbeat decides between
         handed back and idle. An ended session drops at once.
       </p>
-    </div>
+    </Box>
   );
 };
 
@@ -485,18 +496,18 @@ const VERDICT: Record<string, { text: string; tone: StatusTone }> = {
 export const NucRow = ({ m }: { m: Model }) => {
   const n = m.nuc;
   const host = m.host;
-  const box = cn('border-border bg-background', BOX);
+  const box = 'border-border bg-background';
   if (!n || !host)
     return (
-      <div className={box}>
+      <Box className={box}>
         <HostHead kind="stale" name="nuc" />
         <Sub>no samples yet</Sub>
-      </div>
+      </Box>
     );
   const v =
     VERDICT[n.verdict === 'ok' ? (n.busy ? 'busy' : 'idle') : n.verdict];
   return (
-    <div className={box}>
+    <Box className={box}>
       <HostHead kind={n.verdict} name={n.host}>
         <Chip text={v.text} tone={v.tone} />
       </HostHead>
@@ -504,7 +515,7 @@ export const NucRow = ({ m }: { m: Model }) => {
         {`heartbeat ${shortAge(n.ageMin)} ago · every ${Math.round(host.intervalMin)} min · CPU ${percent(n.cpu)}`}
       </Sub>
       {n.reboot ? <p className="text-xs text-warn-text">{n.reboot}</p> : null}
-    </div>
+    </Box>
   );
 };
 
@@ -514,7 +525,9 @@ export const MacToday = ({ m }: { m: Model }) => {
   const time = 'pf-t text-foreground font-mono font-medium';
   return (
     <div>
-      <h3 className={cn('mb-1.5', LABEL)}>mac today</h3>
+      <SectionLabel as="h3" className="mb-1.5">
+        mac today
+      </SectionLabel>
       {m.macToday.length || attended ? (
         <div className="grid grid-cols-5 gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {m.macToday.map((e, i) => [
@@ -559,16 +572,17 @@ const VersionRow = ({
         ? ['up to date', 'ok', v.runs ?? NONE]
         : ['unknown', 'muted', v.runs ?? NONE];
   return (
-    <div className={ROW}>
-      <div className={MAIN}>
-        <b>{title}</b>
-        {extra ? <span className={LINE}>{extra}</span> : null}
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
-        <Chip text={text} tone={tone} />
-        <code className={MONO_TEXT}>{mono}</code>
-      </div>
-    </div>
+    <SettingRow
+      aside={
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
+          <Chip text={text} tone={tone} />
+          <MonoText>{mono}</MonoText>
+        </div>
+      }
+    >
+      <SettingTitle>{title}</SettingTitle>
+      {extra ? <SettingLine>{extra}</SettingLine> : null}
+    </SettingRow>
   );
 };
 
@@ -582,20 +596,21 @@ const InstallRow = ({ m }: { m: Model }) => {
         ? ['stale', 'warn', `out of date${items ? ` (${items})` : ''}`]
         : ['unknown', 'muted', 'unknown'];
   return (
-    <div className={ROW}>
-      <div className={MAIN}>
-        <b>Scheduler scripts</b>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
-        <Chip text={chipText} tone={tone} />
-        <span className={MONO_TEXT}>{line}</span>
-      </div>
-    </div>
+    <SettingRow
+      aside={
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
+          <Chip text={chipText} tone={tone} />
+          <MonoText as="span">{line}</MonoText>
+        </div>
+      }
+    >
+      <SettingTitle>Scheduler scripts</SettingTitle>
+    </SettingRow>
   );
 };
 
 export const Versions = ({ m }: { m: Model }) => (
-  <Section label="VERSIONS & UPDATES">
+  <SettingsCard title="VERSIONS & UPDATES">
     <div className="flex flex-col">
       <VersionRow
         title="nuc image"
@@ -616,7 +631,7 @@ export const Versions = ({ m }: { m: Model }) => (
       />
       <InstallRow m={m} />
     </div>
-  </Section>
+  </SettingsCard>
 );
 
 // ---------- Health ----------
@@ -658,7 +673,7 @@ export const HealthChecks = ({
   now: Date;
   onProblem: (id: string) => void;
 }) => (
-  <Section label="HEALTH CHECKS">
+  <SettingsCard title="HEALTH CHECKS">
     {m.health.length ? (
       <ul className="flex flex-col gap-2.5 text-sm">
         {m.health.map((c) => (
@@ -676,19 +691,17 @@ export const HealthChecks = ({
                 <Why m={m} c={c} onProblem={onProblem} />
               )}
             </span>
-            <code className={cn(MONO_TEXT, 'text-right whitespace-nowrap')}>
+            <MonoText className="text-right whitespace-nowrap">
               {c.at === null ? 'never' : ageText((now.getTime() - c.at) / 6e4)}
-            </code>
+            </MonoText>
           </li>
         ))}
       </ul>
     ) : (
       <Sub>no checks yet</Sub>
     )}
-  </Section>
+  </SettingsCard>
 );
-
-const STAT = 'pf-stat font-mono text-xs font-medium';
 
 /** How many checks pass or fail, and how many updates wait */
 export const HealthStats = ({ m }: { m: Model }) => {
@@ -697,20 +710,18 @@ export const HealthStats = ({ m }: { m: Model }) => {
   return (
     <div className="pf-stats flex flex-wrap gap-2">
       {!m.runs ? (
-        <span className={cn(STAT, 'text-muted-foreground')}>checks {NONE}</span>
+        <Stat className="text-muted-foreground">checks {NONE}</Stat>
       ) : p.failing.length ? (
-        <span className={cn(STAT, 'bad text-bad-text')}>
-          {p.failing.length} failing
-        </span>
+        <Stat className="bad text-bad-text">{p.failing.length} failing</Stat>
       ) : (
-        <span className={cn(STAT, 'ok text-ok-text')}>
+        <Stat className="ok text-ok-text">
           {ok} of {m.health.length} checks ok
-        </span>
+        </Stat>
       )}
       {p.updates ? (
-        <span className={cn(STAT, 'warn text-warn-text')}>
+        <Stat className="warn text-warn-text">
           {plural(p.updates, 'update', 'updates')}
-        </span>
+        </Stat>
       ) : null}
     </div>
   );

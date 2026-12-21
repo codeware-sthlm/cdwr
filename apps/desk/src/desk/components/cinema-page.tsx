@@ -3,7 +3,7 @@ import type { DeskState } from '../state';
 import type { Press } from '../view/needs-buttons';
 import { reelOf } from '../view/reel';
 
-import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { PaneList, PaneRow } from './detail-pane';
 import { SuggestionReel } from './suggestion-reel';
 
 type Props = {
@@ -17,8 +17,8 @@ type Props = {
 
 /** The Cinema page: the day's suggestions as a reel, a card on the stage to say Yes or No to */
 export const CinemaPage = ({ m, state, now, onSelect, onPress }: Props) => (
-  <div className={PANE_ROW}>
-    <div className={PANE_LIST}>
+  <PaneRow>
+    <PaneList>
       <SuggestionReel
         reel={
           // The cards are waited for, so the stage does not jump when they land; a failed read shows text cards
@@ -34,6 +34,6 @@ export const CinemaPage = ({ m, state, now, onSelect, onPress }: Props) => (
         onSelect={onSelect}
         onPress={onPress}
       />
-    </div>
-  </div>
+    </PaneList>
+  </PaneRow>
 );

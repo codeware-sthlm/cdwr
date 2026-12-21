@@ -559,13 +559,9 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
   ];
 };
 
-/** The Value and Source columns, shown on a list wide enough for three columns */
-export const TIMER_WIDE = '@max-xl:hidden';
-
-/** Value and Source stacked under What, shown on a narrower list instead of the columns */
-export const TIMER_NARROW = '@xl:hidden';
-
-// A container of its own, so the rows stack by the width it gets wherever it is drawn
+// A container of its own, so the rows stack by the width it gets wherever it is drawn.
+// The Value and Source columns (`@max-xl:hidden`) show on a list wide enough for three columns;
+// on a narrower one they stack under What (`@xl:hidden`) instead
 export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
   <div className="@container flex min-w-0 flex-col gap-3" data-timers>
     {timerGroups(m).map(([h, rows]) => (
@@ -574,8 +570,8 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
           <TableHeader>
             <TableRow>
               <TableHead>What</TableHead>
-              <TableHead className={TIMER_WIDE}>Value</TableHead>
-              <TableHead className={TIMER_WIDE}>Source</TableHead>
+              <TableHead className="@max-xl:hidden">Value</TableHead>
+              <TableHead className="@max-xl:hidden">Source</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -585,26 +581,22 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
                   {what}
                   {/* On a narrow list the row stacks: Value, then Source, under What */}
                   <div
-                    className={`font-mono text-xs font-normal ${TIMER_NARROW}`}
+                    className="font-mono text-xs font-normal @xl:hidden"
                     data-stack="value"
                   >
                     {value}
                   </div>
                   <div
-                    className={`text-xs font-normal text-muted-foreground ${TIMER_NARROW}`}
+                    className="text-xs font-normal text-muted-foreground @xl:hidden"
                     data-stack="source"
                   >
                     <Inline text={src} />
                   </div>
                 </TableCell>
-                <TableCell
-                  className={`align-top font-mono text-xs whitespace-normal ${TIMER_WIDE}`}
-                >
+                <TableCell className="align-top font-mono text-xs whitespace-normal @max-xl:hidden">
                   {value}
                 </TableCell>
-                <TableCell
-                  className={`align-top text-xs whitespace-normal text-muted-foreground ${TIMER_WIDE}`}
-                >
+                <TableCell className="align-top text-xs whitespace-normal text-muted-foreground @max-xl:hidden">
                   <Inline text={src} />
                 </TableCell>
               </TableRow>

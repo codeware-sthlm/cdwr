@@ -47,9 +47,16 @@ import {
   recordOf
 } from '../view/guard';
 
-import { DetailPane, PANE_LIST, PANE_ROW } from './detail-pane';
+import { DetailPane, PaneList, PaneRow } from './detail-pane';
 import { BudgetRows, type HealthActions } from './health';
 import { IdLink, Prn } from './links';
+import {
+  SectionLabel,
+  SettingLine,
+  SettingRow,
+  SettingTitle,
+  SettingsCard
+} from './setting-row';
 import { Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
@@ -120,34 +127,6 @@ const Line = ({ children }: { children: ReactNode }) => (
   <p className="text-xs text-muted-foreground">{children}</p>
 );
 
-const ROW =
-  'flex items-start justify-between gap-4 border-t py-3 first:border-t-0 first:pt-0';
-
-/** A section of the page: a titled card, and the file or table it is read from */
-const GuardCard = ({
-  title,
-  src,
-  children
-}: {
-  title: string;
-  src?: string;
-  children: ReactNode;
-}) => (
-  <Card className="gap-3 py-3 ring-border" data-section={title}>
-    <CardHeader className="flex items-center gap-2 px-4">
-      <h2 className="text-xs font-semibold text-muted-foreground">{title}</h2>
-      {src ? (
-        <span className="ml-auto font-mono text-xs text-muted-foreground">
-          {src}
-        </span>
-      ) : null}
-    </CardHeader>
-    <CardContent className="flex flex-col gap-3 px-4 text-sm">
-      {children}
-    </CardContent>
-  </Card>
-);
-
 // ---------- The warning ----------
 
 const ConfigError = ({ error }: { error: string }) => (
@@ -164,7 +143,7 @@ const ConfigError = ({ error }: { error: string }) => (
 const Kernel = ({ m }: { m: Model }) => {
   const rules = kernelHolds(m.guard?.holds ?? []);
   return (
-    <GuardCard title="KERNEL RULES" src="hold-paths.txt">
+    <SettingsCard className="py-3" title="KERNEL RULES" src="hold-paths.txt">
       <Line>
         A change to any of these always waits for you. The desk cannot edit
         them.
@@ -172,18 +151,16 @@ const Kernel = ({ m }: { m: Model }) => {
       {rules.length ? (
         <div className="flex flex-col">
           {rules.map((h) => (
-            <div key={h.glob} className={ROW}>
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <Code>{h.glob}</Code>
-                <Line>{h.reason}</Line>
-              </div>
-            </div>
+            <SettingRow key={h.glob}>
+              <Code>{h.glob}</Code>
+              <SettingLine>{h.reason}</SettingLine>
+            </SettingRow>
           ))}
         </div>
       ) : (
         <Nothing title={m.guard ? 'no kernel rules' : 'not read'} />
       )}
-    </GuardCard>
+    </SettingsCard>
   );
 };
 
@@ -271,51 +248,55 @@ const Holds = ({
   const file = fileHolds(m.guard?.holds ?? []);
   const rows = deskHolds(m.guardRows?.holds);
   return (
-    <GuardCard title="HOLD RULES" src="hold-paths.txt + guard_holds">
+    <SettingsCard
+      className="py-3"
+      title="HOLD RULES"
+      src="hold-paths.txt + guard_holds"
+    >
       <Line>
         A change that touches one of these waits for you, whatever its area is
         set to.
       </Line>
       <div className="flex flex-col">
         {file.map((h) => (
-          <div key={`file ${h.glob}`} className={ROW}>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="flex flex-wrap items-center gap-2">
-                <Code>{h.glob}</Code>
-                <StatusBadge tone="muted">file</StatusBadge>
-              </span>
-              <Line>{h.reason}</Line>
-            </div>
-          </div>
+          <SettingRow key={`file ${h.glob}`}>
+            <span className="flex flex-wrap items-center gap-2">
+              <Code>{h.glob}</Code>
+              <StatusBadge tone="muted">file</StatusBadge>
+            </span>
+            <SettingLine>{h.reason}</SettingLine>
+          </SettingRow>
         ))}
         {rows.map((h) => {
           const key = guardKey('hold-remove', h.glob);
           return (
-            <div key={`desk ${h.glob}`} className={ROW}>
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="flex flex-wrap items-center gap-2">
-                  <Code>{h.glob}</Code>
-                  <StatusBadge tone="info">desk</StatusBadge>
-                </span>
-                <Line>{h.reason}</Line>
-                <Line>
-                  {h.actor}
-                  {when(h.at, now) ? ` · ${when(h.at, now)}` : ''}
-                </Line>
-                <Note text={edit.notes.get(key)} />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-cmd="guard-hold-remove"
-                aria-label={`Remove ${h.glob}`}
-                disabled={!edit.can || edit.sending.has(key)}
-                onClick={() => void actions.holdRemove(h.glob)}
-              >
-                Remove
-              </Button>
-            </div>
+            <SettingRow
+              key={`desk ${h.glob}`}
+              aside={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-cmd="guard-hold-remove"
+                  aria-label={`Remove ${h.glob}`}
+                  disabled={!edit.can || edit.sending.has(key)}
+                  onClick={() => void actions.holdRemove(h.glob)}
+                >
+                  Remove
+                </Button>
+              }
+            >
+              <span className="flex flex-wrap items-center gap-2">
+                <Code>{h.glob}</Code>
+                <StatusBadge tone="info">desk</StatusBadge>
+              </span>
+              <SettingLine>{h.reason}</SettingLine>
+              <SettingLine>
+                {h.actor}
+                {when(h.at, now) ? ` · ${when(h.at, now)}` : ''}
+              </SettingLine>
+              <Note text={edit.notes.get(key)} />
+            </SettingRow>
           );
         })}
       </div>
@@ -325,7 +306,7 @@ const Holds = ({
         />
       ) : null}
       <HoldForm edit={edit} onAdd={actions.holdAdd} />
-    </GuardCard>
+    </SettingsCard>
   );
 };
 
@@ -387,12 +368,6 @@ const AreaLine = ({
   );
 };
 
-/**
- * On a table's header and body: the outer cells line up with the card's `px-4` header and text.
- * Below `lg` the last column is hidden, so Level is the last one seen
- */
-const CARD_EDGES = '*:*:first:pl-4 *:*:last:pr-4 max-lg:*:*:nth-2:pr-4';
-
 const Areas = ({
   m,
   selected,
@@ -408,10 +383,12 @@ const Areas = ({
   return (
     <Card className="gap-3 py-3 ring-border" data-section="AREAS">
       <CardHeader className="flex items-center gap-2 px-4">
-        <h2 className="text-xs font-semibold text-muted-foreground">AREAS</h2>
-        <span className="ml-auto font-mono text-xs text-muted-foreground">
+        <SectionLabel as="h2" className="cap-label">
+          AREAS
+        </SectionLabel>
+        <SectionLabel className="ml-auto">
           guard_areas + guard_record
-        </span>
+        </SectionLabel>
       </CardHeader>
       <CardContent className="px-4">
         <Line>
@@ -425,14 +402,15 @@ const Areas = ({
         </Line>
       </CardContent>
       <Table label="Areas">
-        <TableHeader className={CARD_EDGES}>
+        {/* The outer cells line up with the card's `px-4` header and text; below `lg` the last column is hidden, so Level is the last one seen */}
+        <TableHeader className="*:*:first:pl-4 *:*:last:pr-4 max-lg:*:*:nth-2:pr-4">
           <TableRow>
             <TableHead>Area</TableHead>
             <TableHead>Level</TableHead>
             <TableHead className="max-lg:hidden">Last 30 days</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody className={CARD_EDGES}>
+        <TableBody className="*:*:first:pl-4 *:*:last:pr-4 max-lg:*:*:nth-2:pr-4">
           {guardAreas(m).map(({ area, globs }) => (
             <AreaLine
               key={area}
@@ -660,7 +638,7 @@ const Capabilities = ({ m }: { m: Model }) => {
   const caps = m.guard?.capabilities ?? null;
   const view = caps ? capabilityView(caps) : null;
   return (
-    <GuardCard title="CAPABILITIES" src="origin/main">
+    <SettingsCard className="py-3" title="CAPABILITIES" src="origin/main">
       {!view ? (
         <Nothing title="not read" />
       ) : (
@@ -681,15 +659,15 @@ const Capabilities = ({ m }: { m: Model }) => {
               </h3>
               <div className="flex flex-col">
                 {g.lines.map((l, i) => (
-                  <div key={`${l.label} ${i}`} className={ROW}>
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <b>{l.label}</b>
-                        {l.credential ? <Line>as {l.credential}</Line> : null}
-                      </span>
-                      <Globs globs={l.items} />
+                  <SettingRow key={`${l.label} ${i}`}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <SettingTitle>{l.label}</SettingTitle>
+                      {l.credential ? (
+                        <SettingLine>as {l.credential}</SettingLine>
+                      ) : null}
                     </div>
-                  </div>
+                    <Globs globs={l.items} />
+                  </SettingRow>
                 ))}
               </div>
             </div>
@@ -699,14 +677,14 @@ const Capabilities = ({ m }: { m: Model }) => {
           ) : null}
         </>
       )}
-    </GuardCard>
+    </SettingsCard>
   );
 };
 
 // ---------- Budgets and caps ----------
 
 const Budgets = ({ m, actions }: { m: Model; actions: GuardActions }) => (
-  <GuardCard title="BUDGETS & CAPS">
+  <SettingsCard className="py-3" title="BUDGETS & CAPS">
     <div className="flex flex-col">
       <BudgetRows m={m} a={actions} />
     </div>
@@ -714,7 +692,7 @@ const Budgets = ({ m, actions }: { m: Model; actions: GuardActions }) => (
       The same limits as on Agent health; a change goes to the host at its next
       tick.
     </Line>
-  </GuardCard>
+  </SettingsCard>
 );
 
 // ---------- Held PRs ----------
@@ -724,38 +702,37 @@ const Held = ({ m, now }: { m: Model; now: Date }) => {
     (b.at ?? '').localeCompare(a.at ?? '')
   );
   return (
-    <GuardCard title="RECENT HELD PRS" src="queue view">
+    <SettingsCard className="py-3" title="RECENT HELD PRS" src="queue view">
       {held.length ? (
         <div className="flex flex-col">
           {held.map((h) => (
-            <div
+            <SettingRow
               key={`${h.ticket} ${h.pr}`}
-              className={ROW}
               data-held={h.ticket}
-            >
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="flex flex-wrap items-baseline gap-2">
-                  <IdLink id={h.ticket} />
-                  <Prn n={h.pr} />
-                  {h.title ? <span>{h.title}</span> : null}
+              aside={
+                <span className="flex-none font-mono text-xs text-muted-foreground">
+                  {when(h.at, now)}
                 </span>
-                <Line>{h.reason}</Line>
-                {h.widened.length ? (
-                  <span className="text-xs text-muted-foreground">
-                    widened: <Globs globs={h.widened} />
-                  </span>
-                ) : null}
-              </div>
-              <span className="flex-none font-mono text-xs text-muted-foreground">
-                {when(h.at, now)}
+              }
+            >
+              <span className="flex flex-wrap items-baseline gap-2">
+                <IdLink id={h.ticket} />
+                <Prn n={h.pr} />
+                {h.title ? <span>{h.title}</span> : null}
               </span>
-            </div>
+              <SettingLine>{h.reason}</SettingLine>
+              {h.widened.length ? (
+                <span className="text-xs text-muted-foreground">
+                  widened: <Globs globs={h.widened} />
+                </span>
+              ) : null}
+            </SettingRow>
           ))}
         </div>
       ) : (
         <Nothing title={m.guard ? 'no PR held lately' : 'not read'} />
       )}
-    </GuardCard>
+    </SettingsCard>
   );
 };
 
@@ -790,10 +767,9 @@ export const GuardPage = ({
   const edit: Edit = { can: m.controls !== null, sending, notes };
   const heads = m.guard ? plural(m.guard.holds.length, 'hold', 'holds') : '';
   return (
-    <div className={PANE_ROW}>
-      <div
+    <PaneRow>
+      <PaneList
         className={cn(
-          PANE_LIST,
           'gap-4',
           // A pane takes the whole page on a screen too narrow to hold both
           pane !== null && 'max-xl:hidden'
@@ -820,8 +796,8 @@ export const GuardPage = ({
         <Budgets m={m} actions={actions} />
         <Capabilities m={m} />
         <Held m={m} now={now} />
-      </div>
+      </PaneList>
       {pane}
-    </div>
+    </PaneRow>
   );
 };

@@ -47,7 +47,7 @@ import {
 import type { WaitRow } from '../view/waiting';
 
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
-import { PANE_LIST, PANE_ROW } from './detail-pane';
+import { PaneList, PaneRow } from './detail-pane';
 import { DismissedGaps } from './gaps';
 import { SnoozedFold } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
@@ -463,10 +463,9 @@ export const QueuePage = ({
   const counts = queueCounts(m, waits);
   const selected = state.ui.queueTicket !== null && pane !== null;
   return (
-    <div className={PANE_ROW}>
-      <div
+    <PaneRow>
+      <PaneList
         className={cn(
-          PANE_LIST,
           // A pane takes the whole page on a screen too narrow to hold both
           selected && 'max-xl:hidden'
         )}
@@ -516,8 +515,8 @@ export const QueuePage = ({
             )}
           </TabPanel>
         </Tabs>
-      </div>
+      </PaneList>
       {selected ? pane : null}
-    </div>
+    </PaneRow>
   );
 };
