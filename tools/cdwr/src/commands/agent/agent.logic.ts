@@ -332,6 +332,9 @@ export interface QueuePaths {
   limit: string;
   /** The daily implementing cap in dollars the desk sets; absent means the env or default */
   implementCap: string;
+  /** The monthly chat spend ledger and the monthly chat cap in dollars the desk sets */
+  chatSpend: string;
+  chatCap: string;
   /** Written by a run that hit the plan's session limit: no claude run starts before its `until` */
   limitedUntil: string;
   /** The container loop's pid, which a SIGUSR1 wakes; written by the image's entrypoint */
@@ -363,6 +366,8 @@ export const queuePaths = (
     implementSpend: join(home, 'implement-spend.jsonl'),
     limit: join(home, 'limit'),
     implementCap: join(home, 'implement-cap'),
+    chatSpend: join(home, 'chat-spend.jsonl'),
+    chatCap: join(home, 'chat-cap'),
     limitedUntil: join(home, 'limited-until.json'),
     loopPid: join(home, 'loop.pid'),
     runs: join(home, 'runs.jsonl'),
@@ -949,6 +954,48 @@ export const formatImplement = (
           ? `last ${last.outcome}${last.ticket ? ` ${last.ticket}` : ''}${last.when ? ` (${last.when})` : ''}`
           : 'no implementing session yet'
       ].join(', ');
+
+/** The monthly chat cap in dollars when the desk has set none; chat.sh has the same default */
+export const CHAT_CAP_USD = 30;
+
+/** The monthly chat cap: the desk's `chat-cap` file when it holds a number, else the default, as chat.sh reads it */
+export const chatCapSource = (
+  file?: string
+): { cap: number; source: 'file' | 'default' } => {
+  const text = file?.trim() ?? '';
+  return /^\d+(\.\d+)?$/.test(text)
+    ? { cap: Number(text), source: 'file' }
+    : { cap: CHAT_CAP_USD, source: 'default' };
+};
+
+/**
+ * Sum of the chat ledger's costs for one month (YYYY-MM), reservations and settling rows
+ * alike. A month that sums below zero reads 0, and a line that is no row is skipped.
+ */
+export const chatSpendForMonth = (
+  ledger: string | undefined,
+  month: string
+): number => {
+  let sum = 0;
+  for (const row of jsonLines(ledger)) {
+    const cost = row['cost'];
+    if (
+      row['month'] === month &&
+      typeof cost === 'number' &&
+      Number.isFinite(cost)
+    ) {
+      sum += cost;
+    }
+  }
+  return Math.max(0, sum);
+};
+
+export const formatChat = (
+  spent: number,
+  cap: number,
+  source: 'file' | 'default' = 'default'
+): string =>
+  `chat spend this month $${spent.toFixed(2)} of $${cap}${source === 'file' ? ' (desk)' : ''}${spent >= cap ? ' (over; no turn starts until the cap is raised)' : ''}`;
 
 /** The PATH in the installed job plist's EnvironmentVariables; undefined when absent or empty */
 export const plistPath = (plist: string | undefined): string | undefined => {

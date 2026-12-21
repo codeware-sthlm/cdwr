@@ -7,6 +7,7 @@ import { defineCommand, readOnly } from '../../cli/command';
 import type { Context } from '../../cli/context';
 import { CliError } from '../../cli/errors';
 import {
+  chatReport,
   checkRun,
   implementReport,
   jobState,
@@ -34,6 +35,7 @@ import {
   dismissedGaps,
   filesDrift,
   formatBlocked,
+  formatChat,
   formatDeployHold,
   formatGaps,
   formatHeld,
@@ -251,6 +253,20 @@ export default defineCommand({
           report.implement.limitedUntil
         )
       ),
+      // Absent from a container on an older image
+      ...(report.chat
+        ? [
+            row(
+              report.chat.spent >= report.chat.cap ? 'warn' : true,
+              'chat',
+              formatChat(
+                report.chat.spent,
+                report.chat.cap,
+                report.chat.capSource
+              )
+            )
+          ]
+        : []),
       row(
         true,
         'limit',
@@ -476,6 +492,7 @@ async function localReport(ctx: Context): Promise<RemoteReport> {
         ),
         lock: queue.lock,
         implement: implementReport(queue, ctx.env),
+        chat: chatReport(queue),
         limit: queueLimit(readText(queue.limit)),
         listener:
           host === 'container'

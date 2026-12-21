@@ -111,6 +111,20 @@ describe('parseRemoteStatus', () => {
     expect(parseRemoteStatus(old)).toMatchObject({ kind: 'report' });
   });
 
+  it('reads the chat month, which an older image omits', () => {
+    const chat = { spent: 2.5, cap: 20, capSource: 'file' };
+    expect(
+      parseRemoteStatus(
+        JSON.stringify({ ok: true, result: { ...report, chat } })
+      )
+    ).toMatchObject({ kind: 'report', report: { chat } });
+    expect(
+      parseRemoteStatus(
+        JSON.stringify({ ok: true, result: { ...report, chat: { spent: 1 } } })
+      )
+    ).not.toMatchObject({ kind: 'report' });
+  });
+
   it('reads a limited outcome and the hold, which an older image omits', () => {
     const implement = {
       cap: 40,

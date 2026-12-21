@@ -19,6 +19,8 @@ import {
   type QueuePaths,
   WORKTREE_PREF,
   byFile,
+  chatCapSource,
+  chatSpendForMonth,
   filesDrift,
   hostKind,
   implementBudget,
@@ -302,6 +304,20 @@ export function implementReport(
       readText(queue.limitedUntil),
       now.getTime() / 1000
     )
+  };
+}
+
+/** This month's chat spend against the monthly cap; the month chat.sh stamps is the local one */
+export function chatReport(
+  queue: QueuePaths,
+  now: Date = new Date()
+): { spent: number; cap: number; capSource: 'file' | 'default' } {
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const { cap, source } = chatCapSource(readText(queue.chatCap));
+  return {
+    spent: chatSpendForMonth(readText(queue.chatSpend), month),
+    cap,
+    capSource: source
   };
 }
 

@@ -30,7 +30,8 @@ export const KINDS = [
   'triage',
   'idea-accept',
   'idea-decline',
-  'chat-file'
+  'chat-file',
+  'chat-cap'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -105,12 +106,13 @@ export type MarkKey = (typeof MARK_KEYS)[number];
 /** How far past the server clock a mark may lie, for a device whose clock runs ahead */
 export const MARK_SKEW_MS = 60 * 1000;
 
-/** The PR limit and the implement cap in dollars, as the steppers allow them */
+/** The PR limit, the implement cap and the chat cap, as the steppers allow them */
 export const RANGES = {
   limit: { min: 1, max: 20, integer: true },
-  cap: { min: 0, max: 500, integer: false }
+  cap: { min: 0, max: 500, integer: false },
+  'chat-cap': { min: 0, max: 500, integer: false }
 } as const satisfies Record<
-  Extract<Kind, 'limit' | 'cap'>,
+  Extract<Kind, 'limit' | 'cap' | 'chat-cap'>,
   { min: number; max: number; integer: boolean }
 >;
 
@@ -538,7 +540,7 @@ export const parseCommand = (payload: unknown): Command | string => {
       }
     };
   }
-  if (kind !== 'limit' && kind !== 'cap') {
+  if (kind !== 'limit' && kind !== 'cap' && kind !== 'chat-cap') {
     if (
       args !== undefined &&
       !(isRecord(args) && Object.keys(args).length === 0)
