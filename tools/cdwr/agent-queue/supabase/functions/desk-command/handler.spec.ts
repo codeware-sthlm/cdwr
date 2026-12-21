@@ -30,6 +30,10 @@ type Options = {
   /** desk_abandon, desk_snooze or desk_wake result rows, a status to fail with, or a throw */
   rpc?: unknown[] | number | 'throw';
   activity?: number | 'throw';
+  /** chat_events rows a chat-file's draft check finds; one by default */
+  drafts?: unknown[];
+  /** desk_commands rows of an earlier chat-file for the same draft; none by default */
+  filed?: unknown[];
   fail?: boolean;
 };
 
@@ -52,6 +56,10 @@ const setup = async (options: Options = {}) => {
       }
       if (path.startsWith('reviews?') && method === 'GET')
         return json(options.reviews ?? []);
+      if (path.startsWith('chat_events?') && method === 'GET')
+        return json(options.drafts ?? [{ id: 41 }]);
+      if (path.startsWith('desk_commands?') && method === 'GET')
+        return json(options.filed ?? []);
       if (path.startsWith('rpc/desk_') && method === 'POST') {
         if (options.rpc === 'throw') throw new Error('offline');
         const rpc = options.rpc ?? [{ id: 7, status: 'applied', note: null }];
@@ -121,6 +129,7 @@ const bodyOf = (call: [string, RequestInit]) =>
 const HEX = 'a'.repeat(64);
 const FINDING = 'stale:COD-9:0a1b2c3d';
 const GAP = 'COD-9:stale-plan';
+const THREAD = '0b6f6c1e-2a3d-4c5e-8f90-1a2b3c4d5e6f';
 
 describe('sha256', () => {
   it('matches the known vector', async () => {
@@ -273,6 +282,37 @@ describe('parseCommand', () => {
   ])('refuses idea-accept with %j', (args) => {
     expect(parseCommand({ host: 'nuc', kind: 'idea-accept', args })).toBe(
       'idea-accept takes only a ticket'
+    );
+  });
+
+  it('accepts chat-file with a thread and an event', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'chat-file',
+        args: { thread: THREAD, event: 41 }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'chat-file',
+      args: { thread: THREAD, event: 41 }
+    });
+  });
+
+  it.each([
+    undefined,
+    {},
+    { thread: THREAD },
+    { event: 41 },
+    { thread: 'not-a-uuid', event: 41 },
+    { thread: THREAD.toUpperCase(), event: 41 },
+    { thread: THREAD, event: 0 },
+    { thread: THREAD, event: 1.5 },
+    { thread: THREAD, event: '41' },
+    { thread: THREAD, event: 41, draft: { title: 'x' } }
+  ])('refuses chat-file with %j', (args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'chat-file', args })).toBe(
+      'chat-file takes a thread id and a ticket-draft event id'
     );
   });
 
@@ -1362,6 +1402,74 @@ describe('createHandler', () => {
       status: 'pending'
     });
     expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  const CHAT_FILE = {
+    host: 'nuc',
+    kind: 'chat-file',
+    args: { thread: THREAD, event: 41 }
+  };
+
+  it('stores a chat-file pending when its event is a ticket draft in the thread', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(post(CHAT_FILE));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ id: 7, status: 'pending', note: null });
+    const [check] = callsTo(fetch, 'chat_events', 'GET');
+    expect(check[0]).toBe(
+      `${BASE}/chat_events?select=id&id=eq.41&thread=eq.${THREAD}&kind=eq.ticket-draft`
+    );
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toEqual({
+      ...CHAT_FILE,
+      at: AT,
+      actor: 'mac',
+      status: 'pending',
+      applied_at: null,
+      note: null
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('refuses a chat-file whose event is no ticket draft in the thread', async () => {
+    const { handle, fetch } = await setup({ drafts: [] });
+    const res = await handle(post(CHAT_FILE));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'no ticket draft 41 in that thread'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity', 'POST')[0])).toMatchObject({
+      event_id: 'desk:7',
+      ticket: null,
+      change:
+        'chat-file refused from the desk (mac): no ticket draft 41 in that thread'
+    });
+  });
+
+  it('refuses a chat-file whose draft is already filed or pending', async () => {
+    const { handle, fetch } = await setup({ filed: [{ id: 6 }] });
+    const res = await handle(post(CHAT_FILE));
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'ticket draft 41 is already filed'
+    });
+    const [check] = callsTo(fetch, 'desk_commands?', 'GET');
+    expect(check[0]).toBe(
+      `${BASE}/desk_commands?select=id&kind=eq.chat-file&status=in.(pending,applied)&args->>event=eq.41&limit=1`
+    );
+  });
+
+  it('refuses a chat-file for a host nothing reports from, without reading the draft', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(post(CHAT_FILE));
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'no scheduler reports from nuc'
+    });
+    expect(callsTo(fetch, 'chat_events')).toHaveLength(0);
   });
 
   it('stores a drop pending for a known host, with no RPC and no activity', async () => {
