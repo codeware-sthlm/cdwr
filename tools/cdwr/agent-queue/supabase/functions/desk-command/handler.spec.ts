@@ -917,7 +917,10 @@ describe('parseCommand', () => {
     ['limit', 20],
     ['cap', 0],
     ['cap', 500],
-    ['cap', 12.5]
+    ['cap', 12.5],
+    ['chat-cap', 0],
+    ['chat-cap', 500],
+    ['chat-cap', 12.5]
   ])('accepts %s %s', (kind, value) => {
     expect(parseCommand({ host: 'nuc', kind, args: { value } })).toEqual({
       host: 'nuc',
@@ -934,7 +937,12 @@ describe('parseCommand', () => {
     ['cap', 501],
     ['limit', '3'],
     ['cap', null],
-    ['cap', true]
+    ['cap', true],
+    ['chat-cap', -1],
+    ['chat-cap', 501],
+    ['chat-cap', '30'],
+    ['chat-cap', null],
+    ['chat-cap', Number.NaN]
   ])('refuses %s %j', (kind, value) => {
     expect(typeof parseCommand({ host: 'nuc', kind, args: { value } })).toBe(
       'string'
@@ -949,6 +957,26 @@ describe('parseCommand', () => {
     expect(parseCommand({ host: 'nuc', kind: 'limit', args })).toBe(
       'limit takes a value from 1 to 20'
     );
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no value', {}],
+    ['args that are not an object', 3]
+  ])('refuses a chat-cap with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'chat-cap', args })).toBe(
+      'chat-cap takes a value from 0 to 500'
+    );
+  });
+
+  it('keeps only the value of a chat-cap', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'chat-cap',
+        args: { value: 20, extra: 1 }
+      })
+    ).toEqual({ host: 'nuc', kind: 'chat-cap', args: { value: 20 } });
   });
 
   it.each([

@@ -14,6 +14,8 @@ import {
   STALE_WATCH_MS,
   attendedLinearServer,
   attendedLinearServerCurrent,
+  chatCapSource,
+  chatSpendForMonth,
   devlogSettings,
   dismissedGaps,
   domainTarget,
@@ -22,6 +24,7 @@ import {
   envWithheldFor,
   filesDrift,
   formatBlocked,
+  formatChat,
   formatDeployHold,
   formatGaps,
   formatHeld,
@@ -405,6 +408,8 @@ describe('queuePaths', () => {
       implementSpend: '/h/.cdwr/agent-queue/implement-spend.jsonl',
       limit: '/h/.cdwr/agent-queue/limit',
       implementCap: '/h/.cdwr/agent-queue/implement-cap',
+      chatSpend: '/h/.cdwr/agent-queue/chat-spend.jsonl',
+      chatCap: '/h/.cdwr/agent-queue/chat-cap',
       limitedUntil: '/h/.cdwr/agent-queue/limited-until.json',
       loopPid: '/h/.cdwr/agent-queue/loop.pid',
       runs: '/h/.cdwr/agent-queue/runs.jsonl',
@@ -1726,6 +1731,45 @@ describe('implement spend', () => {
     ['20', 20]
   ])('budget %j is %i', (value, expected) => {
     expect(implementBudget(value)).toBe(expected);
+  });
+
+  it.each([
+    [undefined, 30, 'default'],
+    ['', 30, 'default'],
+    ['abc', 30, 'default'],
+    ['-5', 30, 'default'],
+    ['1e2', 30, 'default'],
+    ['0', 0, 'file'],
+    ['12.5\n', 12.5, 'file']
+  ])('chat cap file %j is %i from %s', (file, cap, source) => {
+    expect(chatCapSource(file)).toEqual({ cap, source });
+  });
+
+  it('sums the chat ledger for the month, reservations and settling rows alike', () => {
+    const ledger = [
+      '{"month":"2026-12","thread":"a","cost":2,"kind":"reserve"}',
+      '{"month":"2026-12","thread":"a","cost":-0.5,"kind":"settle"}',
+      '{"month":"2026-11","thread":"a","cost":9,"kind":"reserve"}',
+      'not json',
+      '{"month":"2026-12","thread":"b","cost":"x"}',
+      '{"month":"2026-12","thread":"b","cost":1}'
+    ].join('\n');
+    expect(chatSpendForMonth(ledger, '2026-12')).toBe(2.5);
+    expect(chatSpendForMonth(ledger, '2027-01')).toBe(0);
+    expect(chatSpendForMonth(undefined, '2026-12')).toBe(0);
+    expect(chatSpendForMonth('{"month":"2026-12","cost":-3}', '2026-12')).toBe(
+      0
+    );
+  });
+
+  it('formats the chat month and marks a cap from the desk or one reached', () => {
+    expect(formatChat(2.5, 30)).toBe('chat spend this month $2.50 of $30');
+    expect(formatChat(2.5, 20, 'file')).toBe(
+      'chat spend this month $2.50 of $20 (desk)'
+    );
+    expect(formatChat(20, 20, 'file')).toBe(
+      'chat spend this month $20.00 of $20 (desk) (over; no turn starts until the cap is raised)'
+    );
   });
 
   it('reads the last implementing row', () => {

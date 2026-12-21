@@ -168,6 +168,14 @@ const reportShape = z.object({
       })
       .optional()
   }),
+  // This month's chat spend against its cap; absent from a container on an older image
+  chat: z
+    .object({
+      spent: z.number(),
+      cap: z.number(),
+      capSource: z.enum(['file', 'default'])
+    })
+    .optional(),
   next: z
     .object({
       kind: z.enum(['idle', 'ready', 'busy', 'skip', 'unknown']),

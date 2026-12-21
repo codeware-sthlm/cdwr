@@ -648,6 +648,10 @@ apply_commands() {
           if [[ "$value" == <->(|.<->) ]] && (( value <= 500 )); then
             effect=implement-cap change="implement cap set to \$$value from the desk ($actor)"
           else verdict=refused why="bad value"; fi ;;
+        chat-cap)
+          if [[ "$value" == <->(|.<->) ]] && (( value <= 500 )); then
+            effect=chat-cap change="chat cap set to \$$value from the desk ($actor)"
+          else verdict=refused why="bad value"; fi ;;
         notify)
           level="$(jq -r '.level // ""' <<<"$args" 2>/dev/null)"
           mute="$(jq -r '.muteUntil // ""' <<<"$args" 2>/dev/null)"
@@ -696,7 +700,7 @@ apply_commands() {
       pause) : > "$HOME_DIR/paused" ;;
       resume) rm -f "$HOME_DIR/paused" ;;
       review) : > "$HOME_DIR/review-requested" ;;
-      limit|implement-cap)
+      limit|implement-cap|chat-cap)
         print -r -- "$value" > "$HOME_DIR/$effect.tmp" && mv "$HOME_DIR/$effect.tmp" "$HOME_DIR/$effect" ;;
       notify)
         print -r -- "$level" > "$HOME_DIR/notify-level.tmp" && mv "$HOME_DIR/notify-level.tmp" "$HOME_DIR/notify-level" &&

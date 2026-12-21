@@ -7688,6 +7688,23 @@ describe('run.sh apply_commands', () => {
     expect(file('implement-cap')).toBe('25.5');
   });
 
+  it('sets the chat cap up to 500 and refuses the rest', () => {
+    const zero = apply([{ id: 1, kind: 'chat-cap', value: 0 }]);
+    expect(file('chat-cap')).toBe('0');
+    expect(statuses(zero)).toEqual([['applied', null]]);
+
+    const frac = apply([{ id: 1, kind: 'chat-cap', value: 25.5 }]);
+    expect(file('chat-cap')).toBe('25.5');
+    expect(changes(frac)).toEqual([
+      'chat cap set to $25.5 from the desk (mac)'
+    ]);
+
+    const big = apply([{ id: 1, kind: 'chat-cap', value: 501 }]);
+    expect(statuses(big)).toEqual([['refused', 'bad value']]);
+    expect(file('chat-cap')).toBe('25.5');
+    expect(file('implement-cap')).toBeNull();
+  });
+
   it('refuses a command 3 hours old and applies nothing', () => {
     const r = apply([{ id: 1, kind: 'pause', ageMs: 3 * 3600_000 }]);
     expect(statuses(r)).toEqual([['refused', 'expired']]);
