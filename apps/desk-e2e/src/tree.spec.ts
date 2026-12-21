@@ -8,12 +8,12 @@ const DESKTOP = { width: 1440, height: 900 };
 
 // A phone, a tablet, and a desktop whose list is narrowed by the open pane
 const SIZES = [
-  { name: '375px', size: { width: 375, height: 667 }, hash: '#/queue/tree' },
-  { name: '768px', size: { width: 768, height: 900 }, hash: '#/queue/tree' },
+  { name: '375px', size: { width: 375, height: 667 }, hash: '#/tickets' },
+  { name: '768px', size: { width: 768, height: 900 }, hash: '#/tickets' },
   {
     name: '1440px with the pane open',
     size: DESKTOP,
-    hash: '#/queue/tree/COD-3'
+    hash: '#/tickets/COD-3'
   }
 ];
 
@@ -53,7 +53,7 @@ test('at 1440px with no pane the badge column lines up across rows', async ({
   page
 }) => {
   await page.setViewportSize(DESKTOP);
-  await page.goto('/#/queue/tree');
+  await page.goto('/#/tickets');
   await expect(page.locator('#tree-row-COD-3')).toBeVisible();
 
   const rows = await page.locator('[data-ticket]').evaluateAll((els) =>
