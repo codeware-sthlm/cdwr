@@ -88,6 +88,9 @@
       "@codeware/app-cms/util/access": [
         "./libs/app-cms/util/access/src/index.ts"
       ],
+      "@codeware/app-cms/util/collab": [
+        "./libs/app-cms/util/collab/src/index.ts"
+      ],
       "@codeware/app-cms/util/content-templates": [
         "./libs/app-cms/util/content-templates/src/index.ts"
       ],
