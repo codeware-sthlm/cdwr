@@ -23,11 +23,16 @@ const env = {
   AGENT_SUPABASE_ANON_KEY: 'anon'
 };
 
-async function plan(envVars: Record<string, string>, stateFile = '') {
+async function plan(
+  envVars: Record<string, string>,
+  stateFile = '',
+  chat = false
+) {
   const command = (await import('./listen')).default;
   return command.plan({ env: envVars } as unknown as Context, {
     notifyPid: 42,
-    stateFile
+    stateFile,
+    chat
   });
 }
 
@@ -59,4 +64,33 @@ describe('agent listen plan', () => {
       expect.anything()
     );
   });
+
+  it('has no chat step and no chat script without --chat', async () => {
+    const result = await plan(env);
+    expect(result.data.chatScript).toBeNull();
+    expect(result.steps).toHaveLength(1);
+    expect(requireHost).toHaveBeenCalledTimes(1);
+  });
+
+  it('with --chat adds the step and the chat script in the queue home, container only', async () => {
+    const result = await plan(env, '', true);
+    expect(result.data.chatScript).toBe('/queue/home/chat.sh');
+    expect(result.steps).toHaveLength(2);
+    expect(requireHost).toHaveBeenCalledWith(['container'], expect.anything());
+  });
+
+  it('refuses --chat on a launchd host', async () => {
+    const refusal = new CliError('not here');
+    // The first check allows launchd; the container-only check for --chat refuses it
+    requireHost.mockReturnValueOnce(undefined).mockImplementationOnce(() => {
+      throw refusal;
+    });
+    await expect(plan(env, '', true)).rejects.toThrow(refusal);
+    expect(requireHost).toHaveBeenLastCalledWith(
+      ['container'],
+      expect.anything()
+    );
+  });
 });
+
+// apply needs a live Realtime channel, so the chat subscription and the spawn are not exercised here

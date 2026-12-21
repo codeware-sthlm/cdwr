@@ -713,7 +713,18 @@ relay_notices`;
     expect(entrypoint).toMatch(
       /if \[\[ -n "\$\{AGENT_SUPABASE_URL:-\}" && -n "\$\{AGENT_SUPABASE_ANON_KEY:-\}" \]\]; then\n {2}supervise_listener &/
     );
-    expect(entrypoint).toContain('agent listen --notify-pid "$loop_pid"');
+    expect(entrypoint).toContain(
+      'agent listen --notify-pid "$loop_pid" --chat'
+    );
+  });
+
+  it('stops the live chat turns from their lock pid files at shutdown', () => {
+    const read = '"$AGENT_QUEUE_HOME"/chat/*.lock/pid(N)';
+    expect(entrypoint).toContain(read);
+    expect(entrypoint.indexOf(read)).toBeGreaterThan(
+      entrypoint.indexOf('the implementing session')
+    );
+    expect(entrypoint).toContain('kill -TERM "${chat_pids[@]}"');
   });
 
   it('brings the checkout the listener runs from to origin/main at start', () => {
