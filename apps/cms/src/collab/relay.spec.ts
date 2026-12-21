@@ -122,6 +122,9 @@ describe('createRelay', () => {
 
     client.handlers.notification?.({ payload: 'not json' });
     client.handlers.notification?.({});
+    for (const payload of ['null', '42', '{"room":7}']) {
+      expect(() => client.handlers.notification?.({ payload })).not.toThrow();
+    }
 
     expect(listener).not.toHaveBeenCalled();
   });
