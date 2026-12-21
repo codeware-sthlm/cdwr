@@ -173,7 +173,9 @@ const reportShape = z.object({
     .object({
       spent: z.number(),
       cap: z.number(),
-      capSource: z.enum(['file', 'default'])
+      capSource: z.enum(['file', 'default']),
+      // The per-turn budget a turn must still fit under the cap; absent from an older image
+      budget: z.number().optional()
     })
     .optional(),
   next: z

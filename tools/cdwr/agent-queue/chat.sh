@@ -22,6 +22,12 @@ LOGS="$HOME_DIR/logs"
 mkdir -p "$LOGS"
 
 note() { print -r -- "$(date '+%F %T') chat: $*" >> "$LOGS/scheduler.log"; }
+# notify <urgent|action|info> <message>: through notify.sh beside the installed scripts, as implement.sh
+notify() {
+  local hook="$HOME_DIR/notify.sh"
+  [[ -x "$hook" ]] || return 0
+  ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source chat "$2" ) || true
+}
 # The same rows run.sh writes, so the run history shows chat turns too, and once telemetry.sh is
 # sourced the telemetry database's `runs` row of kind chat
 record() {
@@ -41,20 +47,19 @@ if [[ "${AGENT_QUEUE_HOST:-}" != container ]]; then
   exit 1
 fi
 
-# One turn at a time per thread. The lock holds this script's pid; only its owner removes it, and a
-# lock whose owner is gone is taken over. First, before anything is sourced: the listener starts
-# this script on every move of the thread's row, the turn's own rows included, and a busy thread
-# turns those away at once
+# One turn at a time per thread: a kernel lock on chat/<thread>.lock, which no other starter can
+# take while this process lives and which goes with it, a killed container's included. First,
+# before anything is sourced: the listener starts this script on every move of the thread's row,
+# the turn's own rows included, and a busy thread turns those away at once. The pid file beside it
+# is for the container's stop only
+zmodload zsh/system
 mkdir -p "$HOME_DIR/chat"
 LOCK="$HOME_DIR/chat/$THREAD.lock"
-if ! mkdir "$LOCK" 2>/dev/null; then
-  owner="$(cat "$LOCK/pid" 2>/dev/null || true)"
-  if [[ "$owner" == <-> ]] && kill -0 "$owner" 2>/dev/null; then exit 0; fi
-  rm -rf "$LOCK"
-  mkdir "$LOCK" 2>/dev/null || exit 0
-fi
-print -r -- "$$" > "$LOCK/pid"
-trap '[[ "$(cat "$LOCK/pid" 2>/dev/null)" == "$$" ]] && rm -rf "$LOCK"' EXIT
+PIDFILE="$HOME_DIR/chat/$THREAD.pid"
+: >> "$LOCK"
+zsystem flock -t 0 "$LOCK" 2>/dev/null || exit 0
+print -r -- "$$" > "$PIDFILE"
+trap '[[ "$(cat "$PIDFILE" 2>/dev/null)" == "$$" ]] && rm -f "$PIDFILE"' EXIT
 
 # This script's directory, read here: inside a function zsh's $0 is the function's name
 QUEUE_DIR="${0:A:h}"
@@ -84,7 +89,11 @@ ledger() {
   jq -nc --arg m "$MONTH" --arg t "$THREAD" --argjson c "$1" --arg k "$2" \
     '{month: $m, thread: $t, cost: $c, kind: $k}' >> "$LEDGER"
 }
-spent() { jq -s --arg m "$MONTH" '[.[] | select(.month == $m) | .cost] | add // 0' "$LEDGER" 2>/dev/null || print 0; }
+# A line that doesn't parse is skipped, so one torn append can't zero the month
+spent() {
+  [[ -e "$LEDGER" ]] || { print 0; return 0; }
+  jq -nR --arg m "$MONTH" '[inputs | fromjson? | select(type == "object" and .month == $m) | .cost | numbers] | add // 0' "$LEDGER"
+}
 chat_cap() {
   local c
   c="$(cat "$HOME_DIR/chat-cap" 2>/dev/null || true)"
@@ -112,7 +121,7 @@ DENY=(
 # turn <upto> <prompt> <session flag> <log>: one claude turn as the session user, streamed through
 # chat.jq into rows; sets rc and result (the stream's last `result` line)
 turn() {
-  local upto=$1 prompt=$2 flag=$3 tlog=$4 fifo="$LOCK/stream" line out
+  local upto=$1 prompt=$2 flag=$3 tlog=$4 fifo="$HOME_DIR/chat/$THREAD.stream" line out
   rm -f "$fifo"; mkfifo "$fifo"
   local -a session_args=("$flag" "$THREAD")
   "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "$prompt" \
@@ -162,6 +171,8 @@ unset AGENT_QUEUE_SESSION_TICKET
 
 ready=false
 while :; do
+  # A stop between turns starts no new one
+  $interrupted && break
   # Only an open thread gets a turn; a closed one stays readable and its session is not resumed
   [[ "$(supabase_select_checked chat_threads "select=status&id=eq.$THREAD" | jq -r '.[0].status // empty')" == open ]] || break
   # The newest answered message, then the messages after it; none means nothing to answer
@@ -191,6 +202,8 @@ while :; do
     linear_mcp "$HOME_DIR"
     if ! linear_gate "$HOME_DIR"; then
       note "fail: ${THREAD[1,8]}: no Linear tools ($linear_why)"
+      # linear_gate keeps one marker per outage for every claude run; the run that opens it tells Håkan
+      $linear_new && notify urgent "Agent queue: the desk chat has no Linear tools ($linear_why)."
       say "I can't answer right now: the host has no Linear tools ($linear_why)." || true
       turn_end "$newest" "$(jq -nc --arg e "no Linear tools" '{error: $e}')" || true
       record failed "no Linear tools ($linear_why)"
@@ -206,6 +219,7 @@ while :; do
     record cap "monthly cap \$$cap reached"
     break
   fi
+  $interrupted && break
   if ! ledger "$CHAT_BUDGET_USD" reserve 2>/dev/null; then
     note "fail: ${THREAD[1,8]}: spend ledger not writable"
     record failed "spend ledger not writable"
@@ -218,10 +232,10 @@ while :; do
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   # The usage collector reads a transcript named after a thread as the chat's, not planning
   mkdir -p "$HOME_DIR/chat/sessions" && : > "$HOME_DIR/chat/sessions/$THREAD"
-  tlog="$LOGS/chat_$(date +%F)_${THREAD[1,8]}.log"
+  tlog="$LOGS/chat_$(date +%F_%H%M%S)_${THREAD[1,8]}.log"
   cd "$REPO"
   turn "$newest" "$prompt" "$flag" "$tlog"
-  if (( rc != 0 )) && [[ "$flag" == --session-id ]] && grep -q 'already in use' "$tlog" 2>/dev/null; then
+  if ! $interrupted && (( rc != 0 )) && [[ "$flag" == --session-id ]] && grep -q 'already in use' "$tlog" 2>/dev/null; then
     turn "$newest" "$prompt" --resume "$tlog"
   fi
 
@@ -241,9 +255,13 @@ while :; do
   session=false
   [[ "$(jq -r '.session_id // empty' <<<"$result")" == "$THREAD" ]] && session=true
   [[ "$(jq -r '.[0].body.session // false' <<<"$ends")" == true ]] && session=true
-  turn_end "$newest" "$(jq -nc --argjson c "$cost" --argjson n "$turns" --arg e "$error" --argjson s "$session" \
-    '{cost: $c, turns: $n, session: $s} + (if $e == "" then {} else {error: $e} end)')" ||
-    note "warn: ${THREAD[1,8]}: turn end not stored"
+  # A turn whose end isn't stored stops the loop: the next look would answer the same messages again
+  fields="$(jq -nc --argjson c "$cost" --argjson n "$turns" --arg e "$error" --argjson s "$session" \
+    '{cost: $c, turns: $n, session: $s} + (if $e == "" then {} else {error: $e} end)')"
+  if ! turn_end "$newest" "$fields" && ! turn_end "$newest" "$fields"; then
+    note "warn: ${THREAD[1,8]}: turn end not stored, stopping"
+    [[ -n "$error" ]] || error="turn end not stored"
+  fi
 
   spentmsg="\$$(printf '%.2f' "$cost") in $turns turns · log $tlog"
   if [[ -n "$error" ]]; then

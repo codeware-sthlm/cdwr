@@ -19,6 +19,7 @@ import {
   type QueuePaths,
   WORKTREE_PREF,
   byFile,
+  chatBudget,
   chatCapSource,
   chatSpendForMonth,
   filesDrift,
@@ -310,14 +311,21 @@ export function implementReport(
 /** This month's chat spend against the monthly cap; the month chat.sh stamps is the local one */
 export function chatReport(
   queue: QueuePaths,
+  env: NodeJS.ProcessEnv,
   now: Date = new Date()
-): { spent: number; cap: number; capSource: 'file' | 'default' } {
+): {
+  spent: number;
+  cap: number;
+  capSource: 'file' | 'default';
+  budget: number;
+} {
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const { cap, source } = chatCapSource(readText(queue.chatCap));
   return {
     spent: chatSpendForMonth(readText(queue.chatSpend), month),
     cap,
-    capSource: source
+    capSource: source,
+    budget: chatBudget(env['AGENT_QUEUE_CHAT_BUDGET_USD'])
   };
 }
 

@@ -49,10 +49,11 @@ def proposal:
       and ($p.why == null or ($p.why | type == "string" and length <= 500)))
   | {kind, args, why: (.why // null)};
 
-# The text of one assistant message as rows: plain text between the blocks, a card for each block
+# The text of one assistant message as rows: plain text between the blocks, a card for each block.
+# A block ends at a fence on a line of its own, so a fence inside the JSON's strings doesn't end it
 def text_rows:
   . as $t
-  | [ match("```cdwr-(ticket-draft|command-proposal)[ \\t]*\\n([\\s\\S]*?)\\n?```"; "g") ] as $ms
+  | [ match("```cdwr-(ticket-draft|command-proposal)[ \\t]*\\n([\\s\\S]*?)\\n```[ \\t]*(?=\\n|\\z)"; "g") ] as $ms
   | reduce $ms[] as $m ({at: 0, out: []};
       .out += [{kind: "agent-text", body: {text: $t[.at:$m.offset]}}]
       | ($m.captures[0].string) as $k

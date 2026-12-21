@@ -718,13 +718,24 @@ relay_notices`;
     );
   });
 
-  it('stops the live chat turns from their lock pid files at shutdown', () => {
-    const read = '"$AGENT_QUEUE_HOME"/chat/*.lock/pid(N)';
+  it('stops the live chat turns from their pid files at shutdown, and only a chat.sh', () => {
+    const read = '"$AGENT_QUEUE_HOME"/chat/*.pid(N)';
     expect(entrypoint).toContain(read);
-    expect(entrypoint.indexOf(read)).toBeGreaterThan(
+    // The loop at the stop, not the cleanup at the start
+    expect(entrypoint.lastIndexOf(read)).toBeGreaterThan(
       entrypoint.indexOf('the implementing session')
     );
+    expect(entrypoint).toContain('ps -o command= -p "$pid"');
+    expect(entrypoint).toContain('*chat.sh*');
     expect(entrypoint).toContain('kill -TERM "${chat_pids[@]}"');
+  });
+
+  it('removes the chat pid files a killed container left, before the listener starts', () => {
+    const rm = 'rm -f "$AGENT_QUEUE_HOME"/chat/*.pid(N)';
+    expect(entrypoint).toContain(rm);
+    expect(entrypoint.indexOf(rm)).toBeLessThan(
+      entrypoint.indexOf('supervise_listener &')
+    );
   });
 
   it('brings the checkout the listener runs from to origin/main at start', () => {

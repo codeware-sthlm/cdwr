@@ -14,6 +14,8 @@ import {
   STALE_WATCH_MS,
   attendedLinearServer,
   attendedLinearServerCurrent,
+  chatBudget,
+  chatCapReached,
   chatCapSource,
   chatSpendForMonth,
   devlogSettings,
@@ -1770,6 +1772,28 @@ describe('implement spend', () => {
     expect(formatChat(20, 20, 'file')).toBe(
       'chat spend this month $20.00 of $20 (desk) (over; no turn starts until the cap is raised)'
     );
+  });
+
+  it('counts a cap as reached when the spend plus a turn budget passes it', () => {
+    // chat.sh refuses a turn at spent + budget > cap; the default budget is 3
+    expect(chatCapReached(27, 30)).toBe(false);
+    expect(chatCapReached(27.01, 30)).toBe(true);
+    expect(chatCapReached(27, 30, 5)).toBe(true);
+    expect(formatChat(28, 30)).toContain('(over;');
+    expect(formatChat(28, 30, 'default', 1)).not.toContain('(over;');
+  });
+
+  it.each([
+    [undefined, 3],
+    ['', 3],
+    ['lots', 3],
+    ['-1', 3],
+    ['1e2', 3],
+    ['0', 0],
+    ['5', 5],
+    ['2.5', 2.5]
+  ])('chat budget %j is %d', (value, budget) => {
+    expect(chatBudget(value)).toBe(budget);
   });
 
   it('reads the last implementing row', () => {

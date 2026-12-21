@@ -4204,18 +4204,31 @@ describe('attended picks', () => {
       });
 
       describe('filed from the desk chat', () => {
+        const CREATED = '2026-10-01T23:50:00Z';
+        const READY_MARKER =
+          '**Agent: filed ready from the desk chat**\nFiled ready for the agent by mac.';
+        const NOT_READY_MARKER =
+          '**Agent: filed from the desk chat**\nFiled not ready by mac.';
         const filed = (
-          createdAt = '2026-10-01T23:59:59Z',
-          user: unknown = app
-        ) => ({
-          body: '**Agent: filed from the desk chat**\nFiled ready for the agent by mac.',
-          createdAt,
-          user
-        });
-        const chat = (comments: unknown[], actor: unknown = app) =>
-          idea(comments, actor, ['agent:ready']);
+          createdAt = '2026-10-01T23:55:00Z',
+          user: unknown = app,
+          body = READY_MARKER
+        ) => ({ body, createdAt, user });
+        const chat = (
+          comments: unknown[],
+          actor: unknown = app,
+          over: Record<string, unknown> = {}
+        ) =>
+          ready('COD-9', {
+            labels: { nodes: [{ name: 'agent:ready' }] },
+            comments: { nodes: comments },
+            history: { nodes: [entry(LABELLED, actor)] },
+            createdAt: CREATED,
+            creator: app,
+            ...over
+          });
 
-        it('counts the queue’s label after its filed comment as Håkan’s, with no agent-idea label', () => {
+        it('counts the queue’s label after its ready-filed comment as Håkan’s, with no agent-idea label', () => {
           const n = chat([filed()]);
           expect(byApp(n)).toBe(false);
           expect(byHakan(n)).toBe(true);
@@ -4226,17 +4239,54 @@ describe('attended picks', () => {
           });
         });
 
+        it('does not count the not-ready filing’s marker', () => {
+          const n = chat([filed(undefined, app, NOT_READY_MARKER)]);
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+          expect(attended([n]).verdict).toBe('idle');
+        });
+
+        it('does not count a ticket someone else created', () => {
+          const n = chat([filed()], app, { creator: person });
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+          expect(attended([n]).verdict).toBe('idle');
+        });
+
+        it('does not count a ticket with no creator', () => {
+          const n = chat([filed()], app, { creator: null });
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+        });
+
+        it('does not count a marker posted 11 minutes after the ticket', () => {
+          const n = chat([filed('2026-10-02T00:01:00Z')], app, {
+            createdAt: '2026-10-01T23:50:00Z',
+            history: { nodes: [entry('2026-10-02T00:02:00Z', app)] }
+          });
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+        });
+
+        it('counts a marker posted 10 minutes after the ticket', () => {
+          const n = chat([filed('2026-10-02T00:00:00Z')], app, {
+            createdAt: '2026-10-01T23:50:00Z',
+            history: { nodes: [entry('2026-10-02T00:00:30Z', app)] }
+          });
+          expect(byHakan(n)).toBe(true);
+        });
+
         it('does not count it when a person commented after the filed comment', () => {
           const n = chat([
-            filed('2026-10-01T23:00:00Z'),
-            personComment('2026-10-01T23:30:00Z')
+            filed('2026-10-01T23:51:00Z'),
+            personComment('2026-10-01T23:52:00Z')
           ]);
           expect(byApp(n)).toBe(true);
           expect(byHakan(n)).toBe(false);
         });
 
         it('does not count the marker comment of a person', () => {
-          const n = chat([filed('2026-10-01T23:59:59Z', person)]);
+          const n = chat([filed('2026-10-01T23:55:00Z', person)]);
           expect(byApp(n)).toBe(true);
           expect(byHakan(n)).toBe(false);
         });

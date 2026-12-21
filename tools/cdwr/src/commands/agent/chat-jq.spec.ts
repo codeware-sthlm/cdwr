@@ -86,6 +86,37 @@ describe('chat.jq', () => {
       ]);
     });
 
+    it('keeps a fence inside the description from ending the block', () => {
+      const fenced = {
+        ...draft,
+        description: 'Run:\n```sh\nnx test\n```\nThen stop.'
+      };
+      // JSON escapes the newlines, so the fences sit mid-line in the text
+      expect(
+        rowsOf(assistant(text(fence('cdwr-ticket-draft', fenced))))
+      ).toEqual([{ kind: 'ticket-draft', thread: THREAD, body: fenced }]);
+    });
+
+    it('leaves a block with no closing fence as text', () => {
+      const open = `Here.\n\n\`\`\`cdwr-ticket-draft\n${JSON.stringify(draft)}`;
+      expect(rowsOf(assistant(text(open)))).toEqual([
+        { kind: 'agent-text', thread: THREAD, body: { text: open } }
+      ]);
+    });
+
+    it('turns the text after a block into its own agent-text', () => {
+      expect(
+        rowsOf(
+          assistant(
+            text(`${fence('cdwr-ticket-draft', draft)}\n\nAnything else?`)
+          )
+        )
+      ).toEqual([
+        { kind: 'ticket-draft', thread: THREAD, body: draft },
+        { kind: 'agent-text', thread: THREAD, body: { text: 'Anything else?' } }
+      ]);
+    });
+
     it('shows a block that is not JSON as text with a note', () => {
       const rows = rowsOf(assistant(text(fence('cdwr-ticket-draft', '{nope'))));
       expect(rows).toHaveLength(1);
