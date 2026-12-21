@@ -22,6 +22,12 @@ const customTranslationsSchema = z.object({
     passwordTooShort: z.string(),
     tooManyLoginAttempts: z.string()
   }),
+  collab: z.object({
+    follow: z.string(),
+    idle: z.string(),
+    present: z.string(),
+    stopFollow: z.string()
+  }),
   collection: z.object({
     cardWithSuffix: z.string(),
     singleDocMissing: z.string(),
@@ -873,6 +879,12 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
       passwordTooShort: 'Use at least {{count}} characters.',
       tooManyLoginAttempts:
         'Too many sign-in attempts from your network. Try again in a few minutes.'
+    },
+    collab: {
+      follow: 'Follow {{name}}',
+      idle: 'idle',
+      present: 'Also on this document',
+      stopFollow: 'Stop following {{name}}'
     },
     collection: {
       cardWithSuffix: 'Card {{suffix}}',
@@ -1868,6 +1880,12 @@ Supported locales: {{locales}}`,
       passwordTooShort: 'Använd minst {{count}} tecken.',
       tooManyLoginAttempts:
         'För många inloggningsförsök från ditt nätverk. Försök igen om några minuter.'
+    },
+    collab: {
+      follow: 'Följ {{name}}',
+      idle: 'inaktiv',
+      present: 'Också i dokumentet',
+      stopFollow: 'Sluta följa {{name}}'
     },
     collection: {
       cardWithSuffix: 'Kort {{suffix}}',

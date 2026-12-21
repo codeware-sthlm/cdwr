@@ -18,6 +18,7 @@ import { BlocksFeature } from '@payloadcms/richtext-lexical';
 import { lexicalEditor } from '@payloadcms/richtext-lexical';
 import type { CollectionConfig } from 'payload';
 
+import { collabAdmin } from '../../components/admin/collab/collab-admin';
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
 import { markMediaExternal } from '../media/hooks/mark-media-external.hook';
@@ -74,6 +75,7 @@ const blocks: Record<BlockSlug, boolean> = {
 const posts: CollectionConfig<'posts'> = {
   slug: 'posts',
   admin: {
+    ...collabAdmin(),
     group: adminGroups.content,
     defaultColumns: ['title', 'updatedAt', '_status'],
     useAsTitle: 'title',
