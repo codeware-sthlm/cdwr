@@ -1,4 +1,45 @@
-import { PAUSED_AUTOSAVE_MS, pauseAutosave } from './autosave-pause';
+import {
+  PAUSED_AUTOSAVE_MS,
+  nudgeAutosave,
+  pauseAutosave
+} from './autosave-pause';
+
+describe('nudgeAutosave', () => {
+  it('updates updatedAt without a value, so nothing is marked modified', () => {
+    const dispatch = jest.fn();
+    nudgeAutosave({ title: {}, updatedAt: {} }, dispatch);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'UPDATE',
+      path: 'updatedAt'
+    });
+    expect(dispatch.mock.calls[0][0]).not.toHaveProperty('value');
+  });
+
+  it('falls back to the first field outside a row', () => {
+    const dispatch = jest.fn();
+    nudgeAutosave({ 'layout.0.title': {}, title: {} }, dispatch);
+    expect(dispatch).toHaveBeenCalledWith({ type: 'UPDATE', path: 'title' });
+  });
+
+  it('does nothing without a field', () => {
+    const dispatch = jest.fn();
+    nudgeAutosave({ 'layout.0.title': {} }, dispatch);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('pauseAutosave rerender', () => {
+  it('runs after pausing and after restoring', () => {
+    const config = { versions: { drafts: { autosave: { interval: 800 } } } };
+    const calls: number[] = [];
+    const restore = pauseAutosave(config, () =>
+      calls.push(config.versions.drafts.autosave.interval)
+    );
+    restore?.();
+    expect(calls).toEqual([PAUSED_AUTOSAVE_MS, 800]);
+  });
+});
 
 describe('pauseAutosave', () => {
   it('raises the interval and puts the original back', () => {

@@ -156,6 +156,10 @@ export const createEditSync = (deps: EditSyncDeps) => {
     }
   >();
   const sentAt = new Map<string, number>();
+  /** How many ops were issued per row, as `<arrayPath>#<rowId>`. */
+  const rowOps = new Map<string, number>();
+  /** Edit jobs waiting in the send queue for their first send, per path. */
+  const unsent = new Map<string, number>();
   const retryTimers = new Set<Timer>();
   let flushTimer: Timer | null = null;
   let latest: ReturnType<typeof snapshotForm> = { values: {}, rows: {} };
@@ -166,18 +170,46 @@ export const createEditSync = (deps: EditSyncDeps) => {
   let seeded = false;
   let streamOpen = false;
   let requested = false;
+  let syncRequests = 0;
   /** The own sync request, until it has been answered. */
   let request: { id: string; at: number; answered: boolean } | null = null;
   /** Replies to other tabs' sync requests, by request id. */
   const replies = new Map<string, Timer>();
   /** The highest edit seq received from each other tab. */
-  const applied: Applied = {};
+  const received: Applied = {};
+  /** Remote changes kept aside, by key, with the tab and seq they came in. */
+  const deferred = new Map<string, { tab: string; seq: number }>();
   /** The applied vector at the start of the own manual save. */
   let saving: { applied: Applied; at: number } | null = null;
   /** Saved notices waiting for the saver's state, by version. */
-  const waiting = new Map<string, { timer: Timer; name: string }>();
-  /** Saver states that arrived before their saved notice, by version. */
+  const waiting = new Map<
+    string,
+    { timer: Timer; name: string; from: string }
+  >();
+  /** Saver states that arrived before their saved notice, by version and sender. */
   const earlyStates = new Map<string, Applied>();
+  const earlyKey = (version: string, from: string) => `${version}\n${from}`;
+
+  /** True while an own change of the key waits for its debounce or flush. */
+  const isQueued = (key: string) =>
+    timers.has(key) || due.has(key) || unsent.has(key);
+
+  /**
+   * What this tab has applied of each other tab: the highest seq received,
+   * below the lowest change still kept aside.
+   */
+  const appliedVector = (): Applied => {
+    const vector = { ...received };
+    for (const [key, { tab, seq }] of [...deferred]) {
+      // Applied, or dropped for good: it no longer holds the seq back
+      if (!state.isHeld(key) && !heldRich.has(key)) {
+        deferred.delete(key);
+        continue;
+      }
+      vector[tab] = Math.min(vector[tab] ?? 0, seq - 1);
+    }
+    return vector;
+  };
 
   /** Row ids by local array path, from the shared view of the rows. */
   const rowIds: RowIds = (localPath) => {
@@ -226,46 +258,100 @@ export const createEditSync = (deps: EditSyncDeps) => {
     }
   };
 
-  /**
-   * Sends a message, and again with a new seq when it can succeed later, after
-   * a jittered wait so a burst that was throttled doesn't retry in lockstep.
-   * `onGiveUp` is told whether the send could still have succeeded later.
-   */
-  const deliver = (
-    build: (seq: number) => EditMessage | null,
-    onSeq: (seq: number) => void,
-    onGiveUp: (retryable: boolean) => void
-  ) => {
-    const attempt = (tries: number) => {
+  /** The messages to send, one at a time and in order. */
+  type Job = {
+    build: (seq: number) => EditMessage | null;
+    onSeq: (seq: number) => void;
+    onGiveUp: (retryable: boolean, status: number | null) => void;
+    onDone?: () => void;
+    tries: number;
+  };
+  const queue: Job[] = [];
+  let sending = false;
+
+  const pump = () => {
+    if (sending || disposed) return;
+    const job = queue[0];
+    if (!job) return;
+    const seq = state.nextSeq();
+    const message = job.build(seq);
+    if (!message) {
+      queue.shift();
+      pump();
+      return;
+    }
+    sending = true;
+    job.onSeq(seq);
+    void deps.post(message).then((response) => {
       if (disposed) return;
-      const seq = state.nextSeq();
-      const message = build(seq);
-      if (!message) return;
-      onSeq(seq);
-      void deps.post(message).then((response) => {
-        if (disposed || response?.ok) return;
-        const retryable =
-          response === null ||
-          response.status >= 500 ||
-          response.status === 429;
-        if (retryable && tries < MAX_RETRIES) {
-          const timer = setTimeout(
-            () => {
-              retryTimers.delete(timer);
-              attempt(tries + 1);
-            },
-            EDIT_RETRY_MS * (1 + Math.random())
-          );
-          retryTimers.add(timer);
-        } else {
-          onGiveUp(retryable);
-        }
-      });
-    };
-    attempt(0);
+      if (response?.ok) {
+        queue.shift();
+        sending = false;
+        job.onDone?.();
+        pump();
+        return;
+      }
+      const retryable =
+        response === null || response.status >= 500 || response.status === 429;
+      if (retryable && job.tries < MAX_RETRIES) {
+        // The job keeps the head of the queue, so the order holds
+        job.tries += 1;
+        const timer = setTimeout(
+          () => {
+            retryTimers.delete(timer);
+            sending = false;
+            pump();
+          },
+          EDIT_RETRY_MS * (1 + Math.random())
+        );
+        retryTimers.add(timer);
+        return;
+      }
+      queue.shift();
+      sending = false;
+      job.onGiveUp(retryable, response?.status ?? null);
+      pump();
+    });
   };
 
+  /**
+   * Sends a message after the ones before it, and again with a new seq when it
+   * can succeed later, after a jittered wait so a burst that was throttled
+   * doesn't retry in lockstep. `onGiveUp` is told whether the send could still
+   * have succeeded later, and the status of the last response.
+   */
+  const deliver = (
+    build: Job['build'],
+    onSeq: Job['onSeq'],
+    onGiveUp: Job['onGiveUp'],
+    { onDone, head = false }: { onDone?: () => void; head?: boolean } = {}
+  ) => {
+    if (disposed) return;
+    const job: Job = { build, onSeq, onGiveUp, onDone, tries: 0 };
+    if (head) queue.unshift(job);
+    else queue.push(job);
+    pump();
+  };
+
+  /** A message that needs no seq and no bookkeeping once sent. */
+  const post = (message: EditMessage) =>
+    deliver(
+      () => message,
+      () => undefined,
+      () => undefined
+    );
+
   const finish = () => deps.form.setModified(true);
+
+  /**
+   * Applies the remote value kept aside for a path whose own change is not sent
+   * after all, such as an edit typed back to what it was.
+   */
+  const applyHeld = (path: string) => {
+    if (state.isPending(path)) return;
+    const held = state.giveUp(path);
+    if (held) applyValue(held.path, held.value);
+  };
 
   /** Sets a remote value on the form; the baseline is already set. */
   const dispatchValue = (local: string, wire: string, value: unknown) => {
@@ -411,6 +497,9 @@ export const createEditSync = (deps: EditSyncDeps) => {
         Object.fromEntries(paths.map((path) => [path, latest.values[path]]))
       )
     );
+    for (const path of paths) {
+      if (!differing.has(path)) applyHeld(path);
+    }
     const changes: EditChange[] = paths
       .filter((path) => differing.has(path))
       .map((path) => ({ path, value: latest.values[path] }));
@@ -422,6 +511,10 @@ export const createEditSync = (deps: EditSyncDeps) => {
   const sendEdit = (batch: EditChange[]) => {
     let last = 0;
     let live = batch;
+    // Until its first send, the paths count as queued: a remote value is held
+    for (const { path } of batch) {
+      unsent.set(path, (unsent.get(path) ?? 0) + 1);
+    }
     deliver(
       (seq) => {
         // A newer send of a path replaces this one, so a retry leaves it out
@@ -440,6 +533,13 @@ export const createEditSync = (deps: EditSyncDeps) => {
             };
       },
       (seq) => {
+        if (last === 0) {
+          for (const { path } of batch) {
+            const count = (unsent.get(path) ?? 1) - 1;
+            if (count > 0) unsent.set(path, count);
+            else unsent.delete(path);
+          }
+        }
         last = seq;
         state.sent(live, seq);
         for (const { path } of live) sentAt.set(path, seq);
@@ -478,13 +578,25 @@ export const createEditSync = (deps: EditSyncDeps) => {
    * What the form shows while it is created or loads, a locale change's new
    * values among them, is nobody's edit: it becomes the baseline unsent.
    */
-  const takeAsBaseline = () => {
-    state.seed(latest.values);
+  const takeAsBaseline = (keepFocused: boolean) => {
     const adding = new Set([...pendingRows.values()].map((row) => row.path));
     for (const [path, rows] of Object.entries(latest.rows)) {
       if (!adding.has(path)) rowsBase.set(path, rows);
     }
-    for (const path of [...timers.keys()]) clearTimer(path);
+    // A field the user is typing in is an edit, even this early
+    const typing = (wire: string) => {
+      if (!keepFocused) return false;
+      const local = toLocal(wire);
+      return local !== null && deps.hasFocus(local);
+    };
+    state.seed(
+      Object.fromEntries(
+        Object.entries(latest.values).filter(([wire]) => !typing(wire))
+      )
+    );
+    for (const path of [...timers.keys()]) {
+      if (!typing(path)) clearTimer(path);
+    }
     stale.clear();
     applyPendingRows();
   };
@@ -513,7 +625,9 @@ export const createEditSync = (deps: EditSyncDeps) => {
       schedule(path, value);
     }
     for (const path of [...timers.keys()]) {
-      if (!differing.has(path)) clearTimer(path);
+      if (differing.has(path)) continue;
+      clearTimer(path);
+      applyHeld(path);
     }
   };
 
@@ -570,6 +684,38 @@ export const createEditSync = (deps: EditSyncDeps) => {
     );
   };
 
+  /**
+   * Sends a row op. The retry of a `supersedable` one (a move) is dropped when
+   * a newer op for the same row has been issued since; a dropped add or remove
+   * would leave the row unknown to the others.
+   */
+  const deliverRow = (
+    path: string,
+    rowId: string,
+    build: Job['build'],
+    onSeq: Job['onSeq'],
+    onGiveUp: Job['onGiveUp'],
+    {
+      supersedable = false,
+      ...options
+    }: Parameters<typeof deliver>[3] & { supersedable?: boolean } = {}
+  ) => {
+    const key = `${path}#${rowId}`;
+    const token = (rowOps.get(key) ?? 0) + 1;
+    rowOps.set(key, token);
+    let sent = false;
+    deliver(
+      (seq) =>
+        supersedable && sent && rowOps.get(key) !== token ? null : build(seq),
+      (seq) => {
+        sent = true;
+        onSeq(seq);
+      },
+      onGiveUp,
+      options
+    );
+  };
+
   /** `before` is the shared view of the array's rows ahead of the op. */
   const sendRowOp = (op: RowOp, before: readonly RowRef[]) => {
     const { path, rowId } = op;
@@ -597,28 +743,63 @@ export const createEditSync = (deps: EditSyncDeps) => {
             ({ path: rel, ids }) => ids.length > 0 && canSend(prefix + rel)
           )
           .slice(0, MAX_NESTED_ARRAYS);
-        deliver(
-          (seq) => ({
-            type: 'row-add',
-            tab: deps.tab,
-            seq,
-            locale: deps.locale,
+        const sendAdd = (bare: boolean) =>
+          deliverRow(
             path,
             rowId,
-            after: op.after,
-            blockType: op.blockType,
-            values: sendable,
-            rows
-          }),
-          (seq) => state.sentRow(seq),
-          (retryable) => {
-            if (retryable) revertAdd(path, rowId);
-          }
-        );
+            (seq) => ({
+              type: 'row-add',
+              tab: deps.tab,
+              seq,
+              locale: deps.locale,
+              path,
+              rowId,
+              after: op.after,
+              blockType: op.blockType,
+              values: bare ? {} : sendable,
+              rows: bare ? [] : rows
+            }),
+            (seq) => state.sentRow(seq),
+            (retryable, status) => {
+              if (retryable) revertAdd(path, rowId);
+              // Over the size cap: the row alone, then its values as edits
+              else if (
+                !bare &&
+                status === 413 &&
+                (rows.length > 0 || Object.keys(sendable).length > 0)
+              ) {
+                for (const { path: rel } of rows) {
+                  // The next diff announces the rows of the arrays directly in
+                  // the row; the ones further down come with those rows
+                  if (!rel.includes('#')) rowsBase.set(prefix + rel, []);
+                }
+                sendAdd(true);
+              }
+            },
+            {
+              head: bare,
+              onDone: bare
+                ? () => {
+                    const own = Object.entries(sendable)
+                      .filter(
+                        ([rel]) =>
+                          !rows.some(({ path: nested }) =>
+                            rel.startsWith(`${nested}.#`)
+                          )
+                      )
+                      .map(([rel, value]) => ({ path: prefix + rel, value }));
+                    for (const batch of batchChanges(own)) sendEdit(batch);
+                  }
+                : undefined
+            }
+          );
+        sendAdd(false);
         return;
       }
       case 'move':
-        deliver(
+        deliverRow(
+          path,
+          rowId,
           (seq) => ({
             type: 'row-move',
             tab: deps.tab,
@@ -632,7 +813,8 @@ export const createEditSync = (deps: EditSyncDeps) => {
           () => {
             const applied = state.giveUp(`${path}#${rowId}`);
             if (applied) applyAll([applied]);
-          }
+          },
+          { supersedable: true }
         );
         return;
       case 'remove': {
@@ -642,7 +824,9 @@ export const createEditSync = (deps: EditSyncDeps) => {
         const index = before.findIndex((row) => row.id === rowId);
         const removed = index === -1 ? null : before[index];
         const after = index > 0 ? before[index - 1].id : null;
-        deliver(
+        deliverRow(
+          path,
+          rowId,
           (seq) => ({
             type: 'row-remove',
             tab: deps.tab,
@@ -743,14 +927,27 @@ export const createEditSync = (deps: EditSyncDeps) => {
   const maybeRequestSync = () => {
     if (requested || !seeded || !streamOpen) return;
     requested = true;
-    const id = newRequestId();
-    request = { id, at: Date.now(), answered: false };
-    void deps.post({
-      type: 'sync-request',
-      tab: deps.tab,
-      locale: deps.locale,
-      request: id
-    });
+    // A retry asks with a new request id
+    let tries = 0;
+    const mine = ++syncRequests;
+    deliver(
+      () => {
+        // A newer request, from a reconnect, takes over
+        if (mine !== syncRequests) return null;
+        if (tries > 0 && request?.answered) return null;
+        tries += 1;
+        const id = newRequestId();
+        request = { id, at: Date.now(), answered: false };
+        return {
+          type: 'sync-request',
+          tab: deps.tab,
+          locale: deps.locale,
+          request: id
+        };
+      },
+      () => undefined,
+      () => undefined
+    );
   };
 
   const sendSyncReply = (to: SyncRequest) => {
@@ -774,7 +971,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
       modified: true
     };
     if (byteLength(JSON.stringify(message)) > MAX_SYNC_BYTES) return;
-    void deps.post(message);
+    post(message);
   };
 
   const onSyncRequest = (message: SyncRequest) => {
@@ -893,7 +1090,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
     if (saving && message.from.id === deps.selfId()) {
       const capture = saving;
       saving = null;
-      void deps.post({
+      post({
         type: 'saved-state',
         tab: deps.tab,
         versionId: message.versionId,
@@ -902,9 +1099,10 @@ export const createEditSync = (deps: EditSyncDeps) => {
       return;
     }
     const key = String(message.versionId);
-    const early = earlyStates.get(key);
+    // Only the saver's own state counts; the server sets `from` of both
+    const early = earlyStates.get(earlyKey(key, message.from.id));
     if (early) {
-      earlyStates.delete(key);
+      earlyStates.delete(earlyKey(key, message.from.id));
       settleSaved(message.from.name, early);
       return;
     }
@@ -913,7 +1111,11 @@ export const createEditSync = (deps: EditSyncDeps) => {
       waiting.delete(key);
       settleSaved(message.from.name, null);
     }, SAVED_STATE_WAIT_MS);
-    waiting.set(key, { timer, name: message.from.name });
+    waiting.set(key, {
+      timer,
+      name: message.from.name,
+      from: message.from.id
+    });
   };
 
   const onSavedState = (message: SavedState) => {
@@ -921,12 +1123,14 @@ export const createEditSync = (deps: EditSyncDeps) => {
     const key = String(message.versionId);
     const entry = waiting.get(key);
     if (entry) {
+      // A state from anyone but the saver is ignored; the wait goes on
+      if (entry.from !== message.from.id) return;
       clearTimeout(entry.timer);
       waiting.delete(key);
       settleSaved(entry.name, message.applied);
       return;
     }
-    earlyStates.set(key, message.applied);
+    earlyStates.set(earlyKey(key, message.from.id), message.applied);
     if (earlyStates.size > MAX_EARLY_SAVED_STATES) {
       const oldest = earlyStates.keys().next();
       if (!oldest.done) earlyStates.delete(oldest.value);
@@ -958,7 +1162,10 @@ export const createEditSync = (deps: EditSyncDeps) => {
       latest = snapshotForm(formState);
       loading = loadingRowIds(formState);
       if (isSettling()) {
-        takeAsBaseline();
+        const initializing = deps.isInitializing();
+        takeAsBaseline(!initializing);
+        // What the user types in the window is sent like any edit
+        if (!initializing) syncValues(new Set());
       } else {
         const touched = new Set<string>();
         syncRows(touched);
@@ -976,13 +1183,15 @@ export const createEditSync = (deps: EditSyncDeps) => {
     streamReady() {
       if (disposed) return;
       streamOpen = true;
+      // A reconnect asks the room again, with a new request id
+      requested = false;
       maybeRequestSync();
     },
 
     /** A manual save started: what this tab has applied is what it saves. */
     submitStarted() {
       if (disposed) return;
-      saving = { applied: { ...applied }, at: Date.now() };
+      saving = { applied: appliedVector(), at: Date.now() };
     },
 
     /** A relayed message arrived. */
@@ -1011,15 +1220,34 @@ export const createEditSync = (deps: EditSyncDeps) => {
       }
       if (message.locale !== deps.locale) return;
       const own = message.tab === deps.tab;
+      // Another viewer with our tab id is not our echo, and not a remote tab
+      if (own && message.from.id !== deps.selfId()) return;
       if (!own) {
-        applied[message.tab] = Math.max(applied[message.tab] ?? 0, message.seq);
+        received[message.tab] = Math.max(
+          received[message.tab] ?? 0,
+          message.seq
+        );
         recordBadge(message);
       }
       switch (message.type) {
         case 'edit':
-        case 'row-move':
-          applyAll(state.receive(message, deps.tab));
+        case 'row-move': {
+          applyAll(state.receive(message, deps.tab, isQueued));
+          if (own) return;
+          // A change kept aside is not applied yet, so the tab's seq is not
+          const keys =
+            message.type === 'edit'
+              ? message.changes.map(({ path }) => path)
+              : [`${message.path}#${message.rowId}`];
+          for (const key of keys) {
+            if (state.isHeld(key) || heldRich.has(key)) {
+              deferred.set(key, { tab: message.tab, seq: message.seq });
+            } else {
+              deferred.delete(key);
+            }
+          }
           return;
+        }
         case 'row-remove':
           state.receive(message, deps.tab);
           if (!own) removeRemote(message.path, message.rowId);
@@ -1065,6 +1293,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
       for (const { timer } of waiting.values()) clearTimeout(timer);
       replies.clear();
       waiting.clear();
+      queue.length = 0;
       timers.clear();
       retryTimers.clear();
       due.clear();

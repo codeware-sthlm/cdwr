@@ -16,7 +16,7 @@ import {
 } from '@payloadcms/ui';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-import { pauseAutosave } from './autosave-pause';
+import { nudgeAutosave, pauseAutosave } from './autosave-pause';
 import { type EditSync, createEditSync } from './create-edit-sync';
 import type { EditBadges } from './edit-badges';
 import { pathFromElement } from './field-dom';
@@ -185,7 +185,12 @@ export const useCollabEdits = ({
   // each render; with another tab open the saves would race, so it is paused
   const shared = otherTabs > 0;
   useEffect(
-    () => (shared ? pauseAutosave(docConfig) : null) ?? undefined,
+    () =>
+      (shared
+        ? pauseAutosave(docConfig, () =>
+            nudgeAutosave(live.current.fields, live.current.dispatchFields)
+          )
+        : null) ?? undefined,
     [shared, docConfig]
   );
 };

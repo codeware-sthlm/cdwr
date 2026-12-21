@@ -125,6 +125,27 @@ describe('pending and held', () => {
     expect(state.giveUp('a')).toBeNull();
   });
 
+  it('holds a remote value while our change of the key is queued', () => {
+    const state = createEditState();
+    state.seed({ a: 1 });
+    expect(
+      state.receive(
+        edit('other', 1, [{ path: 'a', value: 9 }]),
+        me,
+        (key) => key === 'a'
+      )
+    ).toEqual([]);
+    expect(state.isHeld('a')).toBe(true);
+    // Without the queue it applies
+    expect(
+      state.receive(
+        edit('other', 2, [{ path: 'b', value: 3 }]),
+        me,
+        () => false
+      )
+    ).toEqual([{ path: 'b', value: 3 }]);
+  });
+
   it('holds a remote move of a row while our move is pending', () => {
     const state = createEditState();
     state.sentMove('layout', 'r1', 1);

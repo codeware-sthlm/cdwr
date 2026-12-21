@@ -64,9 +64,13 @@ export const createEditState = () => {
     }
   };
 
-  /** A remote value is held while own is pending, else applied. */
-  const remote = (key: string, value: unknown): Apply[] => {
-    if (pending.has(key)) {
+  /** A remote value is held while own is pending or queued, else applied. */
+  const remote = (
+    key: string,
+    value: unknown,
+    queued: (key: string) => boolean
+  ): Apply[] => {
+    if (pending.has(key) || queued(key)) {
       held.set(key, value);
       return [];
     }
@@ -124,8 +128,15 @@ export const createEditState = () => {
       lastSeqSent = Math.max(lastSeqSent, sentSeq);
     },
 
-    /** Returns the remote values to apply to the form. */
-    receive(message: ServerEditMessage, ownTab: string): Apply[] {
+    /**
+     * Returns the remote values to apply to the form. `queued` says whether an
+     * own change of the key waits to be sent, which holds a remote value too.
+     */
+    receive(
+      message: ServerEditMessage,
+      ownTab: string,
+      queued: (key: string) => boolean = () => false
+    ): Apply[] {
       const own = message.tab === ownTab;
       switch (message.type) {
         case 'edit': {
@@ -134,7 +145,7 @@ export const createEditState = () => {
             return [];
           }
           return message.changes.flatMap(({ path, value }) =>
-            remote(path, value)
+            remote(path, value, queued)
           );
         }
         case 'row-move': {
@@ -143,7 +154,7 @@ export const createEditState = () => {
             echo(key, message.seq);
             return [];
           }
-          return remote(key, message.after);
+          return remote(key, message.after, queued);
         }
         case 'row-remove':
           removeRow(message.path, message.rowId);
@@ -166,6 +177,11 @@ export const createEditState = () => {
     /** True while an own send of the key is not echoed yet. */
     isPending(key: string): boolean {
       return pending.has(key);
+    },
+
+    /** True while a remote value of the key is held back. */
+    isHeld(key: string): boolean {
+      return held.has(key);
     },
 
     /** Drops every key under the row. */
