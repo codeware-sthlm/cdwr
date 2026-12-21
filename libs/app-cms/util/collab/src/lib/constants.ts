@@ -30,6 +30,33 @@ export const MAX_BODY_BYTES = 1024;
 /** Messages accepted per second from one sender. */
 export const RATE_LIMIT_PER_SECOND = 25;
 
+/** Largest accepted edit-family request body. */
+export const MAX_EDIT_BYTES = 64 * 1024;
+
+/** Largest accepted sync-reply body. */
+export const MAX_SYNC_BYTES = 1024 * 1024;
+
+/** Larger notify bodies go via a blob table. */
+export const NOTIFY_INLINE_BYTES = 7000;
+
+/** Edit-family messages accepted per second from one sender. */
+export const EDIT_RATE_LIMIT_PER_SECOND = 20;
+
+/** Changes are batched for this long before they are sent. */
+export const EDIT_DEBOUNCE_MS = 300;
+
+/** A rich text field is sent after this long without typing. */
+export const RICH_TEXT_QUIET_MS = 1500;
+
+/** Each rank behind the first answers a sync request this much later. */
+export const SYNC_REPLY_FALLBACK_MS = 1500;
+
+/** A failed edit send is retried after this long. */
+export const EDIT_RETRY_MS = 5000;
+
+/** A field shows who edited it for this long. */
+export const EDIT_BADGE_MS = 5000;
+
 export const roomKey = (
   tenant: string | number,
   collection: string,
