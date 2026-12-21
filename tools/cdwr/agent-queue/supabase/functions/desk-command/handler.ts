@@ -1,6 +1,8 @@
 // Web APIs only, so the same file runs in Deno on Supabase and under vitest
-import { sameText } from '../_shared/hmac.ts';
+import { deviceFor, parseTokens } from '../_shared/device.ts';
 import { keyHeaders } from '../_shared/keys.ts';
+
+export { deviceFor, parseTokens, sha256 } from '../_shared/device.ts';
 
 export const KINDS = [
   'pause',
@@ -27,7 +29,8 @@ export const KINDS = [
   'seen',
   'triage',
   'idea-accept',
-  'idea-decline'
+  'idea-decline',
+  'chat-file'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -87,6 +90,8 @@ const GAP = /^COD-[0-9]{1,9}:[a-z0-9-]{1,60}$/;
 const TENANT = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CMS_APP = /^cdwr-cms-[a-z0-9][a-z0-9-]{0,59}$/;
 const SHA = /^[0-9a-f]{7,40}$/;
+/** A chat thread's id, as gen_random_uuid() writes it */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A Sentry short id, as run.sh's triage_gate reads one */
 const SHORT_ID = /^[A-Z][A-Z0-9-]{0,63}$/;
 const NOTE_MAX = 200;
@@ -131,9 +136,12 @@ export type Command = {
    * `level` for guard; `id`, the suggestion's, for guard-decline; `gap` and an optional `note`
    * for gap-dismiss, `gap` alone for gap-restore; `key` and `at`, the time seen up to, for seen;
    * `shortId`, a Sentry issue's, for triage; `ticket` for idea-accept, with a discard `word` for
-   * idea-decline
+   * idea-decline; `thread` and its ticket-draft `event` for chat-file, never the draft itself,
+   * since anon reads this table
    */
   args: {
+    thread?: string;
+    event?: number;
     key?: MarkKey;
     at?: string;
     op?: 'hold-add' | 'hold-remove' | 'area';
@@ -184,59 +192,8 @@ export type HandlerOptions = {
   log?: (line: Record<string, unknown>) => void;
 };
 
-const encoder = new TextEncoder();
-
-/** The hex SHA-256 of the text */
-export const sha256 = async (text: string): Promise<string> =>
-  Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))),
-    (b) => b.toString(16).padStart(2, '0')
-  ).join('');
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** The device table, or null when the secret is not a `{name: hex}` object */
-export const parseTokens = (
-  raw: string | undefined
-): Record<string, string> | null => {
-  if (!raw) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!isRecord(parsed)) return null;
-  const entries = Object.entries(parsed);
-  if (
-    entries.length === 0 ||
-    !entries.every(
-      ([name, hash]) =>
-        name !== '' &&
-        typeof hash === 'string' &&
-        /^[0-9a-f]{64}$/.test(hash.toLowerCase())
-    )
-  )
-    return null;
-  return Object.fromEntries(
-    entries.map(([name, hash]) => [name, (hash as string).toLowerCase()])
-  );
-};
-
-/** The device whose token this is; every entry is compared, so the time taken names none */
-export const deviceFor = async (
-  tokens: Record<string, string>,
-  authorization: string | null
-): Promise<string | null> => {
-  const match = /^Bearer (.+)$/.exec(authorization?.trim() ?? '');
-  if (!match) return null;
-  const hash = await sha256(match[1]);
-  let device: string | null = null;
-  for (const [name, expected] of Object.entries(tokens))
-    if (sameText(hash, expected) && device === null) device = name;
-  return device;
-};
 
 const isKind = (value: unknown): value is Kind =>
   typeof value === 'string' && (KINDS as readonly string[]).includes(value);
@@ -282,6 +239,21 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return `idea-decline takes a ticket and a word: ${DISCARD_WORDS.join(', ')}`;
     return { host, kind, args: { ticket, word: word as DiscardWord } };
+  }
+  if (kind === 'chat-file') {
+    const thread = isRecord(args) ? args['thread'] : undefined;
+    const event = isRecord(args) ? args['event'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 2 ||
+      typeof thread !== 'string' ||
+      !UUID.test(thread) ||
+      typeof event !== 'number' ||
+      !Number.isSafeInteger(event) ||
+      event < 1
+    )
+      return 'chat-file takes a thread id and a ticket-draft event id';
+    return { host, kind, args: { thread, event } };
   }
   if (kind === 'wake') {
     const ticket = isRecord(args) ? args['ticket'] : undefined;
@@ -638,7 +610,9 @@ export const changeText = (
                                     ? `yes to ${ticket} asked from the desk (${device})`
                                     : command.kind === 'idea-decline'
                                       ? `no to ${ticket} (${command.args.word}) asked from the desk (${device})`
-                                      : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                      : command.kind === 'chat-file'
+                                        ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
+                                        : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -910,6 +884,26 @@ export const createHandler = ({
           if (now() - ranAt < REVIEW_GAP_MS) {
             status = 'refused';
             note = `a review ran at ${new Date(ranAt).toISOString().slice(11, 16)} UTC`;
+          }
+        }
+
+        // A chat-file points at a ticket draft in its thread; the host reads the draft from there
+        if (known && command.kind === 'chat-file') {
+          const drafts = await read<{ id: unknown }>(
+            `chat_events?select=id&id=eq.${command.args.event}&thread=eq.${command.args.thread}&kind=eq.ticket-draft`
+          );
+          if (drafts.length === 0) {
+            status = 'refused';
+            note = `no ticket draft ${command.args.event} in that thread`;
+          } else {
+            // A second press, or a second device, never files the same draft twice
+            const filed = await read<{ id: unknown }>(
+              `desk_commands?select=id&kind=eq.chat-file&status=in.(pending,applied)&args->>event=eq.${command.args.event}&limit=1`
+            );
+            if (filed.length > 0) {
+              status = 'refused';
+              note = `ticket draft ${command.args.event} is already filed`;
+            }
           }
         }
 
