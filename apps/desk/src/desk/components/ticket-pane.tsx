@@ -324,7 +324,7 @@ const RelativeList = ({
         .map(([label, rows]) => (
           <div key={label} className="grid gap-1">
             <span className="text-xs text-muted-foreground">{label}</span>
-            <ul className="grid" aria-label={label}>
+            <ul className="grid grid-cols-1" aria-label={label}>
               {rows.map((r) => (
                 <RelativeLine key={r.id} row={r} onPress={onPress} />
               ))}
