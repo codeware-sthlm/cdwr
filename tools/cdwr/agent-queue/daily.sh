@@ -44,6 +44,24 @@ devlog_next() {
     '{state: $state, next: ($next | if . == "" then null else . end), hour: ($hour | tonumber? // null), text: $text}'
 }
 
+# refine_gate: prints due, done (next in N day(s)), held until HH:MM, not before HH:00, or off. It
+# starts after SUGGEST_HOUR like the devlog, on an idle tick the review and the devlog leave. A run
+# that failed before its session started holds it for 6 hours (refine_hold), so it doesn't retry each tick.
+refine_gate() {
+  setopt local_options no_err_exit
+  local age hour held
+  if [[ "$REFINE_DAYS" != <-> || "$REFINE_DAYS" == 0 ]]; then print off; return 0; fi
+  age="$(stamp_age "$HOME_DIR/refine-ran-on")"
+  if [[ -n "$age" ]] && (( age < REFINE_DAYS )); then print "done, next in $(( REFINE_DAYS - age )) day(s)"; return 0; fi
+  held="$(cat "$HOME_DIR/refine-held-until" 2>/dev/null)"
+  if [[ "$held" == <-> ]] && (( held > $(date +%s) )); then
+    print "held until $(date -d "@$held" +%H:%M 2>/dev/null || date -r "$held" +%H:%M)"; return 0
+  fi
+  hour=$(( 10#$(date +%H) ))
+  if (( hour < SUGGEST_HOUR )); then printf 'not before %02d:00\n' "$SUGGEST_HOUR"; return 0; fi
+  print due
+}
+
 # The daily suggestion: team COD tickets labelled agent-idea still open, minus those the queue
 # has already taken up (any Agent-group label); five left means no new reel.
 read -r -d '' IDEAS <<'GQL' || true
@@ -69,6 +87,25 @@ query($since: DateTimeOrDuration!) {
     labels: { some: { name: { eq: "agent-idea" } } }
   }) {
     nodes { identifier title createdAt }
+  }
+}
+GQL
+
+# The weekly refinement sweep's bulk read: every open COD ticket with the facts nobody judges
+# (watch.jq refine_tickets), a page of 100 at a time (refine_tickets pages through it).
+read -r -d '' REFINE_TICKETS <<'GQL' || true
+query($after: String) {
+  issues(first: 100, after: $after, filter: {
+    team: { key: { eq: "COD" } }
+    state: { type: { nin: ["completed", "canceled", "duplicate"] } }
+  }) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      identifier title priority updatedAt
+      labels(first: 20) { nodes { name } }
+      project { state }
+      relations(first: 20) { nodes { type relatedIssue { identifier state { type } } } }
+    }
   }
 }
 GQL
@@ -562,5 +599,216 @@ review_run() {
     note "warn: review: no verdict (see $log)"
     record warn "" "review: no verdict, see $log"
     review_line "no verdict"
+  fi
+}
+
+# refine_hold: holds the sweep for 6 hours (refine_gate). A run that stopped before its session
+# started puts its stamp back and calls this, so the next tick doesn't try again at once.
+refine_hold() {
+  rm -f "$HOME_DIR/refine-ran-on"
+  print -r -- $(( $(date +%s) + 6 * 3600 )) > "$HOME_DIR/refine-held-until"
+}
+
+# refine_tickets <file>: the open tickets of the team as watch.jq refine_tickets lists them, written to
+# <file>. The read pages 100 at a time, up to 10 pages: a partial list would drop the rest from the
+# index, so a page that fails or an 11th page is a failure and <file> is then absent.
+refine_tickets() {
+  setopt local_options no_err_exit
+  local resp after=null next n pages="$1.pages"
+  rm -f "$1" "$pages"
+  for (( n = 1; n <= 10; n++ )); do
+    resp="$(linear "$REFINE_TICKETS" "$(jq -nc --argjson a "$after" '{after: $a}')" 2>/dev/null)" &&
+      jq -ce '.data.issues | select((.nodes | type) == "array") | .nodes' <<<"$resp" >> "$pages" 2>/dev/null || { rm -f "$pages"; return 1; }
+    next="$(jq -c '.data.issues.pageInfo | select(.hasNextPage == true) | .endCursor' <<<"$resp" 2>/dev/null)"
+    [[ -n "$next" ]] || break
+    if (( n == 10 )); then
+      note "warn: refine: more than 1000 open tickets, the rest not read"
+      rm -f "$pages"; return 1
+    fi
+    after="$next"
+  done
+  jq -sc '{data: {issues: {nodes: add}}}' "$pages" 2>/dev/null |
+    watch -c 'include "watch"; refine_tickets' > "$1.tmp" 2>/dev/null
+  local rc=${pipestatus[2]}
+  rm -f "$pages"
+  [[ $rc -eq 0 && -s "$1.tmp" ]] && mv -f "$1.tmp" "$1" && return 0
+  rm -f "$1.tmp"
+  return 1
+}
+
+# The weekly refinement sweep: reads every open ticket (the bulk read, no judgement) and the index of
+# the last sweep, picks the tickets to read in depth (watch.jq refine_pick) and the last 90 days of
+# dismissals, and writes what it found to refine-out/refine-out.json, a dir of its own like the review's.
+# It ends with `REFINED <n> proposals` or `failed: <line>`. `cdwr agent refine-check` validates the
+# file and prints the refinements row and the index rows; nothing is stored for a file it refuses.
+refine_run() {
+  local log result rc=0 spent="" outcome line cost out_json issue since stored id np nread tickets
+  local refinement index rows capped=false nr_in np_in nr_kept np_kept
+  local out="$HOME_DIR/refine-out/refine-out.json" model=opus
+  run_kind=refine
+  linear_ok || { note "refine: no Linear tools"; return 0; }
+  telemetry_on || { note "refine: no telemetry"; return 0; }
+  cd "$REPO"
+  to_main refining
+  log="$LOGS/$(date +%F_%H%M)-refine.log"
+  result="${log%.log}.json"
+  note "refine: → $log"
+  # Stamped as soon as it starts, so a crash can't run it twice in a week
+  date +%F > "$HOME_DIR/refine-ran-on"
+  mkdir -p "${out:h}"
+  rm -f "$out"
+
+  # What the last sweep stored; a read that failed stops the run, since a missing index would
+  # re-read every ticket as new. The stamp goes back and the sweep is held for 6 hours, so it tries
+  # again after that, not on the next tick.
+  supabase_select_checked ticket_index "select=ticket,title,score,previous_score,parts,judged,refined_at&limit=1000" > "$HOME_DIR/refine-index.json" || {
+    note "warn: refine: index not read"; record warn "" "refine: index not read"
+    rm -f "$HOME_DIR/refine-index.json"; refine_hold; return 0
+  }
+  refine_tickets "$HOME_DIR/refine-tickets.json" || {
+    note "warn: refine: tickets not read"; record warn "" "refine: tickets not read"
+    refine_hold; return 0
+  }
+  watch --slurpfile index "$HOME_DIR/refine-index.json" 'include "watch"; refine_pick($index[0])' "$HOME_DIR/refine-tickets.json" > "$HOME_DIR/refine-pick.json" || {
+    note "warn: refine: no pick$(watch_err)"; record warn "" "refine: no pick"
+    refine_hold; return 0
+  }
+
+  # Dismissals hold for 90 days, as the desk reads them. Each goes to the session with the stored
+  # proposal it names, found in the refinements of the same window; the rows go through files. A
+  # dismissal whose proposal is no longer stored still goes, bare, when it is a drift kind.
+  since="$(TZ=UTC date -v-90d +%F 2>/dev/null || TZ=UTC date -d "90 days ago" +%F 2>/dev/null)"
+  supabase_select review_dismissals "at=gte.$since&order=at.desc" > "$HOME_DIR/refine-dismissals.tmp" ||
+    print -r -- '[]' > "$HOME_DIR/refine-dismissals.tmp"
+  supabase_select refinements "at=gte.$since&select=proposals" > "$HOME_DIR/refine-proposals.tmp" ||
+    print -r -- '[]' > "$HOME_DIR/refine-proposals.tmp"
+  jq --slurpfile runs "$HOME_DIR/refine-proposals.tmp" '
+      ([$runs[0][]? | .proposals[]? | objects] | INDEX(.id)) as $found
+      | ["duplicate", "superseded", "moved-code", "no-done", "too-large", "orphaned", "done-on-main"] as $drift
+      | [.[] | . as $d | {finding_id: $d.finding_id, at: $d.at, note: $d.note} as $row
+        | if $found[$d.finding_id] != null
+          then $row + ($found[$d.finding_id] | {ticket, kind, key, summary} | with_entries(select(.value != null)))
+          elif (($d.finding_id | strings | split(":")[0]) // "") | IN($drift[]) then $row
+          else empty end]' \
+    "$HOME_DIR/refine-dismissals.tmp" > "$HOME_DIR/refine-dismissed.json" 2>/dev/null ||
+    print -r -- '[]' > "$HOME_DIR/refine-dismissed.json"
+  rm -f "$HOME_DIR/refine-dismissals.tmp" "$HOME_DIR/refine-proposals.tmp"
+  # The session starts from here: the hold of an earlier failure is over
+  rm -f "$HOME_DIR/refine-held-until"
+
+  # Same shape as the review call; it writes only the out file and its taste file in memory.
+  ( gh_identity_or_note
+  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/refine-backlog memory=${MEMORY_DIR:-none} tickets=$HOME_DIR/refine-tickets.json pick=$HOME_DIR/refine-pick.json dismissed=$HOME_DIR/refine-dismissed.json out=$out" \
+    --model "$model" "${LINEAR_MCP_ARGS[@]}" \
+    --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
+    --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs \
+      "Read(**/.env*)" "Read(//**/.claude.json)" "Read(//**/.cdwr/*.*)" "Read(//run/agent/**)" \
+      "Read(/$HOME_DIR/linear.token*)" "Read(/$HOME_DIR/linear-app.env*)" \
+      "Bash(*/run/agent/*)" "Bash(*linear.token*)" "Bash(*linear-app.env*)" "Bash(*security find-generic-password*)" "Bash(*AGENT_QUEUE_LINEAR*)" \
+      "Bash(*force-push.sh*)" \
+    --tools "Read,Grep,Glob,Skill,Bash,Write,Edit" \
+    --permission-mode dontAsk --permission-prompts none \
+    --max-budget-usd "$REFINE_BUDGET_USD" --output-format json \
+    --allowedTools Skill Read Grep Glob \
+      "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels \
+      "Bash(git log --since=60.days --oneline)" "Bash(gh pr list *)" "Bash(gh pr view *)" \
+      "Write(/$out)" "Edit(/$out)" \
+      ${MEMORY_DIR:+"Write(/$MEMORY_DIR/feedback_refine_taste.md)"} ${MEMORY_DIR:+"Edit(/$MEMORY_DIR/feedback_refine_taste.md)"}
+  ) > "$result" 2> "$log" || rc=$?
+
+  run_outcome "a refine run" refine "$REFINE_BUDGET_USD" "$log" "$result" "$rc"
+  case "$outcome" in
+    # Never ran: the stamp goes back, so it runs after the reset
+    limited) rm -f "$HOME_DIR/refine-ran-on"; return 0 ;;
+    failed) return 0 ;;
+  esac
+
+  # A run stopped at its budget leaves the file it wrote every ten tickets: it goes on as a
+  # REFINED run, with no line to read
+  if [[ "$outcome" == cap ]]; then
+    [[ -e "$out" || -L "$out" ]] || return 0
+    capped=true line="REFINED capped"
+  else
+    line="$(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' |
+      grep -E '^(REFINED [0-9]+ proposals?|failed: .+)$' | tail -n 1 || true)"
+  fi
+  # The session writes the file as another user, in a dir any session can change: moved into the
+  # queue home first and read there, only as a plain file (as the review does)
+  local got="$HOME_DIR/refine-in.json"
+  rm -f "$got"
+  [[ "$line" == "REFINED "* ]] && { mv -f "$out" "$got" 2>/dev/null || true; }
+  if [[ "$line" == "REFINED "* && ( -L "$got" || ! -f "$got" ) ]]; then
+    note "warn: refine: the out file is not a plain file (see $log)"
+    record warn "" "refine: the out file is not a plain file"
+  elif [[ "$line" == "REFINED "* ]]; then
+    cost="$(jq -r '.total_cost_usd // empty' "$result" 2>/dev/null || true)"
+    [[ "$cost" == <->(|.<->) ]] || cost=0
+    # Only the picked tickets reach the check: a read of another ticket goes, and so does a proposal
+    # on a ticket not read or with a target that isn't open. A filter that fails counts as a refusal.
+    local kept="$HOME_DIR/refine-kept.json"
+    rm -f "$kept"
+    if jq -c --slurpfile pick "$HOME_DIR/refine-pick.json" --slurpfile open "$HOME_DIR/refine-tickets.json" '
+        [$open[0][].ticket] as $t
+        | [(.read // [])[] | select(.ticket | IN($pick[0][]))] as $read
+        | [$read[].ticket] as $rt
+        | .read = $read
+        | .proposals = [(.proposals // [])[] | select((.ticket | IN($rt[])) and (((.target // null) == null) or (.target | IN($t[]))))]' \
+        "$got" > "$kept" 2>> "$log"; then
+      read -r nr_in np_in <<<"$(jq -r '[(.read // [] | length), (.proposals // [] | length)] | @tsv' "$got" 2>/dev/null)"
+      read -r nr_kept np_kept <<<"$(jq -r '[(.read | length), (.proposals | length)] | @tsv' "$kept" 2>/dev/null)"
+      if [[ "$nr_in" == <-> && "$np_in" == <-> && "$nr_kept" == <-> && "$np_kept" == <-> ]] &&
+         (( nr_in > nr_kept || np_in > np_kept )); then
+        note "refine: dropped $(( nr_in - nr_kept )) read, $(( np_in - np_kept )) proposal(s) outside the pick"
+      fi
+      out_json=""
+    else
+      out_json='{"ok":false,"error":{"message":"failed: the out file could not be filtered"}}'
+    fi
+    # With --json the check prints {"ok":true,"result":{refinement,index}}, or {"ok":false,"error":{"message":"failed: …"}}
+    [[ -n "$out_json" ]] || out_json="$(node "$REPO/tools/cdwr/bin/cdwr.mjs" agent refine-check "$kept" --tickets "$HOME_DIR/refine-tickets.json" --previous "$HOME_DIR/refine-index.json" \
+      --host "$(telemetry_host)" --cost "$cost" --model "$model" --json 2>> "$log" </dev/null || true)"
+    if [[ -n "$out_json" ]] && refinement="$(jq -ce 'select(.ok == true) | .result.refinement | objects' <<<"$out_json" 2>/dev/null)" &&
+       index="$(jq -ce '.result.index | arrays' <<<"$out_json" 2>/dev/null)"; then
+      # The run's row first: the index rows name it
+      stored="$(supabase_insert_returning refinements "$refinement")" && id="$(jq -r '.[0].id // empty' <<<"$stored" 2>/dev/null)"
+      if [[ "${id:-}" != <-> ]]; then
+        note "warn: refine: not stored (see $log)"
+        record warn "" "refine: not stored"
+        return 0
+      fi
+      rows="$(jq -c --argjson id "$id" --arg at "$(TZ=UTC date +%FT%TZ)" '[.[] | . + {refinement: $id, updated_at: $at}]' <<<"$index")"
+      if ! supabase_upsert ticket_index ticket "$rows" merge strict; then
+        note "warn: refine: index not stored (see $log)"
+        record warn "" "refine: index not stored"
+        # The run's row without its index rows would read as a sweep that kept nothing
+        supabase_delete refinements "id=eq.$id"
+        return 0
+      fi
+      # A ticket no longer open leaves the index; an empty index would drop every row
+      tickets="$(jq -r '[.[].ticket] | join(",")' <<<"$index" 2>/dev/null)"
+      [[ -n "$tickets" ]] && supabase_delete ticket_index "ticket=not.in.($tickets)"
+      np="$(jq -r '.proposals | length' <<<"$refinement")"
+      nread="$(jq -r '.read | length' <<<"$refinement")"
+      if $capped; then
+        note "refine: stopped at the budget, stored what it wrote ($np proposal(s), $nread read)"
+        record nothing "" "refine: stopped at the budget, stored what it wrote ($np proposal(s))$spent"
+        notice info refine "Refinement stopped at the budget: $np proposal(s), $nread tickets read"
+      else
+        note "refine: $np proposal(s), $nread read"
+        record nothing "" "refine: $np proposal(s)$spent"
+        notice info refine "Refinement: $np proposal(s), $nread tickets read"
+      fi
+      return 0
+    fi
+    issue="$(jq -r '.error.message // empty' <<<"$out_json" 2>/dev/null || true)"
+    issue="${${issue#failed: }:-refine-check printed no row}"
+    note "warn: refine: $issue (see $log)"
+    record warn "" "refine: $issue"
+  elif [[ "$line" == "failed: "* ]]; then
+    note "fail: refine: $line"
+    record warn "" "refine: ${line#failed: }$spent"
+  else
+    note "warn: refine: no verdict (see $log)"
+    record warn "" "refine: no verdict, see $log"
   fi
 }

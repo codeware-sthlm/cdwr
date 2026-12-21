@@ -42,7 +42,8 @@ install -d -m 755 /work/node_modules
 own=("$AGENT_QUEUE_HOME" "$AGENT_QUEUE_HOME"/**/*(DNU))
 chgrp queue "${own[@]}" && chmod g+rX "${own[@]}" && chmod 750 "$AGENT_QUEUE_HOME"
 install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \
-  "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out"
+  "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out" \
+  "$AGENT_QUEUE_HOME/refine-out"
 # Sticky too: the queue's user makes each reel in it, and no session may rename or replace one
 install -d -m 3770 -g queue "$AGENT_QUEUE_HOME/reels"
 own=("$AGENT_QUEUE_HOME"/{sessions,notify-spool}/**/*(DNU))

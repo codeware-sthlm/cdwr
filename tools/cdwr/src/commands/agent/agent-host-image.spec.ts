@@ -251,7 +251,7 @@ describe('agent-host entrypoint', () => {
       'chgrp queue "${own[@]}" && chmod g+rX "${own[@]}" && chmod 750 "$AGENT_QUEUE_HOME"'
     );
     expect(entrypoint).toContain(
-      'install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \\\n  "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out"'
+      'install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \\\n  "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out" \\\n  "$AGENT_QUEUE_HOME/refine-out"'
     );
     // Sticky: the queue's user makes each reel there, and no session may swap one
     expect(entrypoint).toContain(
