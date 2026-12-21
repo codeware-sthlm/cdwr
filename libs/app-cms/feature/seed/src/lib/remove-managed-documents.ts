@@ -6,6 +6,7 @@ import {
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 import type { Payload } from 'payload';
 
+import { fieldOf } from './fields-of';
 import { type ExtraDocument, identifierField } from './find-extra-documents';
 
 /** A document a fresh apply removed, or in a dry run would remove. */
@@ -136,9 +137,7 @@ export async function removeRecreatedDocuments(
 
       await payload.delete({ collection, id: doc.id, req: { transactionID } });
 
-      const identifier = (doc as unknown as Record<string, unknown>)[
-        identifierField[collection]
-      ];
+      const identifier = fieldOf(doc, identifierField[collection]);
       removed.push({
         collection,
         identifier:
@@ -332,9 +331,7 @@ const identifierOf = (
   ];
   // Signups and submissions are a visitor's own data: named by id, never by
   // an email address or a message
-  const value = field
-    ? (doc as unknown as Record<string, unknown>)[field]
-    : undefined;
+  const value = field ? fieldOf(doc, field) : undefined;
   return typeof value === 'string' ? value : `#${doc.id}`;
 };
 
