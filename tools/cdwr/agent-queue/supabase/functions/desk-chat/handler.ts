@@ -1,9 +1,7 @@
 // Web APIs only, so the same file runs in Deno on Supabase and under vitest
+import { CHAT_TEXT_MAX } from '../_shared/chat-limits.ts';
 import { deviceFor, parseTokens } from '../_shared/device.ts';
 import { keyHeaders } from '../_shared/keys.ts';
-
-/** The longest message the desk may post, in characters after trimming */
-export const TEXT_MAX = 8000;
 
 /** The most events one read returns; `more` says there are newer ones */
 export const READ_MAX = 500;
@@ -34,7 +32,7 @@ export const parseRequest = (payload: unknown): ChatRequest | string => {
   const { action } = payload;
   const keys = Object.keys(payload);
   if (action === 'post') {
-    const message = `post takes a thread id or null and a text of 1 to ${TEXT_MAX} characters`;
+    const message = `post takes a thread id or null and a text of 1 to ${CHAT_TEXT_MAX} characters`;
     const { thread, text } = payload;
     if (
       keys.some((k) => !['action', 'thread', 'text'].includes(k)) ||
@@ -43,7 +41,7 @@ export const parseRequest = (payload: unknown): ChatRequest | string => {
     )
       return message;
     const trimmed = text.trim();
-    if (trimmed === '' || trimmed.length > TEXT_MAX) return message;
+    if (trimmed === '' || trimmed.length > CHAT_TEXT_MAX) return message;
     return { action, thread, text: trimmed };
   }
   if (action === 'read') {

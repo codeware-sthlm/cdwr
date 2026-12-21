@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { parseCommand } from '../../../agent-queue/supabase/functions/desk-command/handler';
 import { requireTools } from '../../testing/require-tools';
 
 const CHAT_JQ = fileURLToPath(
@@ -131,8 +132,12 @@ describe('chat.jq', () => {
     it.each([
       ['merge', { ticket: 'COD-12', pr: 345 }],
       ['copilot', { ticket: 'COD-12', pr: 1 }],
-      ['restart', { tenant: 'acme', app: 'cms', sha: null }],
-      ['rollback', { tenant: 'acme', app: 'headless', sha: 'abc1234' }],
+      ['restart', { tenant: 'acme', app: 'cdwr-cms-acme', sha: null }],
+      [
+        'rollback',
+        { tenant: 'acme', app: 'cdwr-headless-acme', sha: 'abc1234' }
+      ],
+      ['rollback', { tenant: 'acme', app: 'cdwr-cms-acme' }],
       ['gate', { tenant: 'acme', action: 'open' }],
       ['gate', { tenant: 'acme', action: 'close' }],
       ['drop', { ticket: 'COD-12', item: 'Rotate the key', note: 'done' }],
@@ -191,11 +196,17 @@ describe('chat.jq', () => {
       ],
       [
         'restart with a bad slug',
-        { kind: 'restart', args: { tenant: 'Acme!', app: 'cms', sha: null } }
+        {
+          kind: 'restart',
+          args: { tenant: 'Acme!', app: 'cdwr-cms-acme', sha: null }
+        }
       ],
       [
         'rollback with a bad sha',
-        { kind: 'rollback', args: { tenant: 'acme', app: 'cms', sha: 'xyz' } }
+        {
+          kind: 'rollback',
+          args: { tenant: 'acme', app: 'cdwr-cms-acme', sha: 'xyz' }
+        }
       ],
       ['drop without an item', { kind: 'drop', args: { ticket: 'COD-1' } }],
       [
@@ -215,6 +226,121 @@ describe('chat.jq', () => {
           }
         }
       ]);
+    });
+  });
+
+  // chat.jq must take a proposal exactly when desk-command's parseCommand takes its args
+  describe('command-proposal against parseCommand', () => {
+    const long = (n: number) => 'x'.repeat(n);
+    const cases: [string, string, unknown][] = [
+      ['merge', 'merge', { ticket: 'COD-123456789', pr: 999999 }],
+      [
+        'merge with a ticket over 9 digits',
+        'merge',
+        { ticket: 'COD-1234567890', pr: 1 }
+      ],
+      [
+        'merge with a pr over 999999',
+        'merge',
+        { ticket: 'COD-1', pr: 1000000 }
+      ],
+      ['merge with a missing pr', 'merge', { ticket: 'COD-1' }],
+      ['copilot with a string pr', 'copilot', { ticket: 'COD-1', pr: '2' }],
+      ['restart', 'restart', { tenant: 'acme', app: 'cdwr-cms-acme' }],
+      [
+        'restart of a headless app',
+        'restart',
+        { tenant: 'acme', app: 'cdwr-headless-acme', sha: null }
+      ],
+      [
+        'restart of a bare slug',
+        'restart',
+        { tenant: 'acme', app: 'acme', sha: null }
+      ],
+      [
+        'restart of any slug',
+        'restart',
+        { tenant: 'acme', app: 'cms', sha: null }
+      ],
+      [
+        'rollback of the tenant cms',
+        'rollback',
+        { tenant: 'acme', app: 'cdwr-cms-acme', sha: null }
+      ],
+      [
+        'rollback of the tenant headless',
+        'rollback',
+        { tenant: 'acme', app: 'cdwr-headless-acme', sha: 'abc1234' }
+      ],
+      [
+        'rollback of another tenant app',
+        'rollback',
+        { tenant: 'acme', app: 'cdwr-cms-other', sha: null }
+      ],
+      [
+        'rollback of a bare slug',
+        'rollback',
+        { tenant: 'acme', app: 'headless', sha: null }
+      ],
+      [
+        'rollback with a short sha',
+        'rollback',
+        { tenant: 'acme', app: 'cdwr-cms-acme', sha: 'abc12' }
+      ],
+      [
+        'gate with an extra arg',
+        'gate',
+        { tenant: 'acme', action: 'open', x: 1 }
+      ],
+      ['gate with a missing action', 'gate', { tenant: 'acme' }],
+      ['drop', 'drop', { ticket: 'COD-1', item: long(500), note: long(200) }],
+      [
+        'drop with an item of 501',
+        'drop',
+        { ticket: 'COD-1', item: long(501), note: null }
+      ],
+      [
+        'drop with a note of 201',
+        'drop',
+        { ticket: 'COD-1', item: 'a', note: long(201) }
+      ],
+      [
+        'drop with a newline in the item',
+        'drop',
+        { ticket: 'COD-1', item: 'a\nb' }
+      ],
+      ['drop with a blank item', 'drop', { ticket: 'COD-1', item: '  ' }],
+      [
+        'drop with a padded item',
+        'drop',
+        { ticket: 'COD-1', item: `  ${long(500)} ` }
+      ],
+      [
+        'drop with a multiline note',
+        'drop',
+        { ticket: 'COD-1', item: 'a', note: 'x\ny' }
+      ],
+      [
+        'drop with a note that is not text',
+        'drop',
+        { ticket: 'COD-1', item: 'a', note: 3 }
+      ],
+      ['triage', 'triage', { shortId: `C${'X'.repeat(63)}` }],
+      [
+        'triage with a short id of 65',
+        'triage',
+        { shortId: `C${'X'.repeat(64)}` }
+      ],
+      ['triage with a lowercase id', 'triage', { shortId: 'cms-2z' }]
+    ];
+
+    it.each(cases)('agrees on %s', (_name, kind, args) => {
+      const verdict =
+        typeof parseCommand({ host: 'nuc', kind, args }) !== 'string';
+      const rows = rowsOf(
+        assistant(text(fence('cdwr-command-proposal', { kind, args })))
+      );
+      expect(rows[0]?.kind === 'command-proposal').toBe(verdict);
     });
   });
 

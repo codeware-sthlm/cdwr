@@ -1,4 +1,10 @@
 // Web APIs only, so the same file runs in Deno on Supabase and under vitest
+import {
+  NOTE_MAX,
+  TICKET,
+  isProposalKind,
+  parseProposalArgs
+} from '../_shared/command-args.ts';
 import { deviceFor, parseTokens } from '../_shared/device.ts';
 import { keyHeaders } from '../_shared/keys.ts';
 
@@ -80,7 +86,6 @@ const GLOB = /^[A-Za-z0-9._@+*?-][A-Za-z0-9._@+*?/-]*$/;
 const GLOB_MAX = 200;
 const REASON_MAX = 200;
 
-const TICKET = /^COD-[0-9]{1,9}$/;
 /**
  * A review finding's id, `<kind>:<ticket>:<8 hex>`, or a flow finding's, `flow-<rule>:flow:<8 hex>`,
  * which names no ticket; the lib's own check is not importable in Deno
@@ -88,14 +93,8 @@ const TICKET = /^COD-[0-9]{1,9}$/;
 const FINDING = /^[a-z0-9-]+:(COD-\d+|flow):[0-9a-f]{8}$/;
 /** An audit gap's id, `<ticket>:<kind>`, as watch.jq's `gap` builds it */
 const GAP = /^COD-[0-9]{1,9}:[a-z0-9-]{1,60}$/;
-const TENANT = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const CMS_APP = /^cdwr-cms-[a-z0-9][a-z0-9-]{0,59}$/;
-const SHA = /^[0-9a-f]{7,40}$/;
 /** A chat thread's id, as gen_random_uuid() writes it */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** A Sentry short id, as run.sh's triage_gate reads one */
-const SHORT_ID = /^[A-Z][A-Z0-9-]{0,63}$/;
-const NOTE_MAX = 200;
 const ISO_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -268,64 +267,10 @@ export const parseCommand = (payload: unknown): Command | string => {
       return 'wake takes only a ticket';
     return { host, kind, args: { ticket } };
   }
-  if (kind === 'copilot' || kind === 'merge') {
-    const ticket = isRecord(args) ? args['ticket'] : undefined;
-    const pr = isRecord(args) ? args['pr'] : undefined;
-    if (
-      !isRecord(args) ||
-      Object.keys(args).length !== 2 ||
-      typeof ticket !== 'string' ||
-      !TICKET.test(ticket) ||
-      typeof pr !== 'number' ||
-      !Number.isInteger(pr) ||
-      pr < 1 ||
-      pr > 999999
-    )
-      return `${kind} takes a ticket and a PR number`;
-    return { host, kind, args: { ticket, pr } };
-  }
-  if (kind === 'restart') {
-    const message = 'restart takes a tenant, a cms app and a sha or null';
-    if (!isRecord(args)) return message;
-    const { tenant, app, sha = null } = args;
-    if (
-      Object.keys(args).some((k) => !['tenant', 'app', 'sha'].includes(k)) ||
-      typeof tenant !== 'string' ||
-      !TENANT.test(tenant) ||
-      typeof app !== 'string' ||
-      !CMS_APP.test(app) ||
-      (sha !== null && (typeof sha !== 'string' || !SHA.test(sha)))
-    )
-      return message;
-    return { host, kind, args: { tenant, app, sha } };
-  }
-  if (kind === 'rollback') {
-    const message =
-      "rollback takes a tenant, the tenant's cms or headless app and a sha or null";
-    if (!isRecord(args)) return message;
-    const { tenant, app, sha = null } = args;
-    if (
-      Object.keys(args).some((k) => !['tenant', 'app', 'sha'].includes(k)) ||
-      typeof tenant !== 'string' ||
-      !TENANT.test(tenant) ||
-      (app !== `cdwr-cms-${tenant}` && app !== `cdwr-headless-${tenant}`) ||
-      (sha !== null && (typeof sha !== 'string' || !SHA.test(sha)))
-    )
-      return message;
-    return { host, kind, args: { tenant, app: app as string, sha } };
-  }
-  if (kind === 'gate') {
-    const message = 'gate takes a tenant and open or close';
-    if (!isRecord(args)) return message;
-    const { tenant, action } = args;
-    if (
-      Object.keys(args).length !== 2 ||
-      typeof tenant !== 'string' ||
-      !TENANT.test(tenant) ||
-      (action !== 'open' && action !== 'close')
-    )
-      return message;
-    return { host, kind, args: { tenant, action } };
+  // The kinds a chat may propose have their rules in one file the desk reads too
+  if (isProposalKind(kind)) {
+    const parsed = parseProposalArgs(kind, args);
+    return typeof parsed === 'string' ? parsed : { host, kind, ...parsed };
   }
   if (kind === 'dismiss') {
     const message = `dismiss takes a finding id and a note of at most ${NOTE_MAX} characters`;
@@ -392,29 +337,6 @@ export const parseCommand = (payload: unknown): Command | string => {
       args: { key: key as MarkKey, at: new Date(at).toISOString() }
     };
   }
-  if (kind === 'drop') {
-    const message = `drop takes a ticket, an item's text and a note of at most ${NOTE_MAX} characters`;
-    if (!isRecord(args)) return message;
-    const { ticket, item, note } = args;
-    if (
-      Object.keys(args).some((k) => !['ticket', 'item', 'note'].includes(k)) ||
-      typeof ticket !== 'string' ||
-      !TICKET.test(ticket) ||
-      typeof item !== 'string' ||
-      (note !== undefined && note !== null && typeof note !== 'string')
-    )
-      return message;
-    const itemText = item.trim();
-    if (itemText === '' || itemText.length > 500 || /[\r\n]/.test(itemText))
-      return message;
-    const text = typeof note === 'string' ? note.trim() : '';
-    if (text.length > NOTE_MAX) return message;
-    return {
-      host,
-      kind,
-      args: { ticket, item: itemText, note: text === '' ? null : text }
-    };
-  }
   if (kind === 'guard') {
     const message =
       'guard takes hold-add with a glob and a reason, hold-remove with a glob, or area with an area and a level';
@@ -471,17 +393,6 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return 'guard-decline takes only a suggestion id';
     return { host, kind, args: { id } };
-  }
-  if (kind === 'triage') {
-    const shortId = isRecord(args) ? args['shortId'] : undefined;
-    if (
-      !isRecord(args) ||
-      Object.keys(args).length !== 1 ||
-      typeof shortId !== 'string' ||
-      !SHORT_ID.test(shortId)
-    )
-      return 'triage takes only a Sentry short id';
-    return { host, kind, args: { shortId } };
   }
   if (kind === 'snooze') {
     const message = 'snooze takes a ticket, a row kind and a gate time or null';

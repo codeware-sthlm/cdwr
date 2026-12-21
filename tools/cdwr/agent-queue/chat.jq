@@ -13,26 +13,36 @@ def text_of:
   elif type == "array" then [ .[] | select(.type == "text") | .text ] | join("\n")
   else tojson end;
 
-def ticket: type == "string" and test("^COD-[0-9]+$");
+def ticket: type == "string" and test("^COD-[0-9]{1,9}$");
 def slug: type == "string" and test("^[a-z0-9][a-z0-9-]{0,62}$");
+def cms_app: type == "string" and test("^cdwr-cms-[a-z0-9][a-z0-9-]{0,59}$");
 def sha_or_null: . == null or (type == "string" and test("^[0-9a-f]{7,40}$"));
+def trimmed: sub("^\\s+"; "") | sub("\\s+$"; "");
 def only($allowed): type == "object" and (keys - $allowed | length) == 0;
+# Exactly these keys, as parseCommand counts them
+def exactly($keys): only($keys) and length == ($keys | length);
 
-# The args each kind takes in desk-command (parseCommand); the desk checks them again before a card
-# can be pressed, and the function once more
+# The args each kind takes in desk-command (parseProposalArgs in
+# supabase/functions/_shared/command-args.ts, which the desk checks again before a card can be
+# pressed); chat-jq.spec.ts keeps the two in step
 def proposal_args($kind):
   if $kind == "merge" or $kind == "copilot" then
-    only(["ticket", "pr"]) and (.ticket | ticket) and (.pr | type == "number" and . >= 1 and floor == .)
-  elif $kind == "restart" or $kind == "rollback" then
-    only(["tenant", "app", "sha"]) and (.tenant | slug) and (.app | slug) and (.sha | sha_or_null)
+    exactly(["ticket", "pr"]) and (.ticket | ticket)
+      and (.pr | type == "number" and . >= 1 and . <= 999999 and floor == .)
+  elif $kind == "restart" then
+    only(["tenant", "app", "sha"]) and (.tenant | slug) and (.app | cms_app) and (.sha | sha_or_null)
+  elif $kind == "rollback" then
+    only(["tenant", "app", "sha"]) and (.tenant | slug)
+      and (.app == "cdwr-cms-\(.tenant)" or .app == "cdwr-headless-\(.tenant)")
+      and (.sha | sha_or_null)
   elif $kind == "gate" then
-    only(["tenant", "action"]) and (.tenant | slug) and (.action == "open" or .action == "close")
+    exactly(["tenant", "action"]) and (.tenant | slug) and (.action == "open" or .action == "close")
   elif $kind == "drop" then
     only(["ticket", "item", "note"]) and (.ticket | ticket)
-      and (.item | type == "string" and length >= 1 and length <= 500)
-      and (.note == null or (.note | type == "string" and length <= 500))
+      and (.item | type == "string" and (trimmed | length >= 1 and length <= 500 and (test("[\\r\\n]") | not)))
+      and (.note == null or (.note | type == "string" and (trimmed | length <= 200)))
   elif $kind == "triage" then
-    only(["shortId"]) and (.shortId | type == "string" and test("^[A-Z][A-Z0-9-]{0,40}-[A-Z0-9]+$"))
+    exactly(["shortId"]) and (.shortId | type == "string" and test("^[A-Z][A-Z0-9-]{0,63}$"))
   else false end;
 
 def draft:
