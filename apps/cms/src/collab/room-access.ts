@@ -47,6 +47,25 @@ export const credentialsHash = (headers: Headers) =>
     .update(headers.get('authorization') ?? '')
     .digest('base64url');
 
+/** The room of a document, from the document's own tenant */
+export const roomOf = (
+  doc: { tenant?: unknown },
+  collection: string,
+  id: string | number
+): string => {
+  const tenant =
+    typeof doc.tenant === 'object' && doc.tenant !== null
+      ? (doc.tenant as { id: unknown }).id
+      : doc.tenant;
+  return roomKey(String(tenant ?? 'none'), collection, String(id));
+};
+
+/** The identity every message from a user carries */
+export const viewerOf = (user: { id: number | string; name: string }): Peer => {
+  const id = String(user.id);
+  return { id, name: user.name, color: colorFor(id) };
+};
+
 /** Forgets every cached grant; for specs */
 export const resetRoomAccess = () => granted.clear();
 
@@ -107,14 +126,9 @@ export const resolveRoom = async (
     return null;
   }
 
-  const tenant =
-    typeof doc.tenant === 'object' && doc.tenant !== null
-      ? (doc.tenant as { id: unknown }).id
-      : doc.tenant;
-  const viewerId = String(user.id);
   const access: RoomAccess = {
-    room: roomKey(String(tenant ?? 'none'), collection, id),
-    viewer: { id: viewerId, name: user.name, color: colorFor(viewerId) }
+    room: roomOf(doc, collection, id),
+    viewer: viewerOf(user)
   };
   sweepExpired(granted, now);
   granted.set(cacheKey, { access, until: now + ACCESS_CACHE_MS });
