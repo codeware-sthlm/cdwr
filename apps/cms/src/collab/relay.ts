@@ -56,6 +56,10 @@ export const createRelay = (
     } catch {
       return;
     }
+    // Anyone with the database can notify; a `null` or a bare value must not
+    // throw in the client's event handler
+    if (typeof envelope !== 'object' || envelope === null) return;
+    if (typeof envelope.room !== 'string') return;
     for (const listener of rooms.get(envelope.room) ?? []) {
       try {
         listener(envelope.message);
