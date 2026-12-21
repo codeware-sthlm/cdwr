@@ -507,16 +507,20 @@ describe('QueueTree', () => {
     const tree = [
       node('COD-10', { state: 'started' }),
       node('COD-20', { state: 'unstarted' }),
-      node('COD-30', { state: 'unstarted' })
+      node('COD-30', { state: 'unstarted' }),
+      node('COD-40', { state: 'backlog', waiting: true }),
+      node('COD-50', { state: 'unstarted', position: 1 })
     ];
     const c = mountWith(tree, {
       filter: { show: 'active', finished: false },
       session: { state: 'alive', ticket: 'COD-30', id: 's1' }
     });
-    expect(text(c.querySelector('[data-filter="active"]'))).toBe('Active2');
+    expect(text(c.querySelector('[data-filter="active"]'))).toBe('Active4');
     expect(c.querySelector('#tree-row-COD-10')).not.toBeNull();
     expect(c.querySelector('#tree-row-COD-20')).toBeNull();
     expect(c.querySelector('#tree-row-COD-30')).not.toBeNull();
+    expect(c.querySelector('#tree-row-COD-40')).not.toBeNull();
+    expect(c.querySelector('#tree-row-COD-50')).not.toBeNull();
   });
 
   it('toggles finished from the switch and says how many rows it hides', () => {
