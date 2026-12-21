@@ -1746,9 +1746,9 @@ describe('capabilities.sh', () => {
       for (const entry of [
         'implement.sh $BUDGET_USD: new invocation',
         'run.sh $BUDGET_USD: new invocation',
-        'run.sh $SUGGEST_BUDGET_USD: new invocation',
-        'run.sh $DEVLOG_BUDGET_USD: new invocation',
-        'run.sh $REVIEW_BUDGET_USD: new invocation',
+        'daily.sh $SUGGEST_BUDGET_USD: new invocation',
+        'daily.sh $DEVLOG_BUDGET_USD: new invocation',
+        'daily.sh $REVIEW_BUDGET_USD: new invocation',
         'budget AGENT_QUEUE_IMPLEMENT_BUDGET_USD new (15)',
         'mcp server linear added in .mcp.json'
       ]) {
