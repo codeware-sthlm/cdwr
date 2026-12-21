@@ -1,10 +1,5 @@
 import { type Adapter, type DataFailure } from '../data';
-import {
-  IDEA_LABEL,
-  type Issue,
-  type OpenStatusType,
-  SENTRY_LABEL
-} from '../linear';
+import { IDEA_LABEL, type OpenStatusType, SENTRY_LABEL } from '../linear';
 
 import { RETRACT, STATES } from './constants';
 import { agentState, ideaVerdict, isSentry, openIssues } from './model';
@@ -521,14 +516,17 @@ export const createLoader = ({
     await loadDetails();
   };
 
+  // Only the newest Done read may land: an older one, of any window, is dropped
+  let doneSeq = 0;
   const loadDone = async (windows: number): Promise<void> => {
+    const seq = ++doneSeq;
+    const before = state.data.done;
     state.data.done = {
       windows,
-      issues: state.data.done?.issues ?? null,
+      issues: before?.issues ?? null,
       loading: true
     };
     render();
-    let result: Issue[] | null = null;
     try {
       const r = await adapter.callTool(
         SERVER,
@@ -536,25 +534,28 @@ export const createLoader = ({
         { state: 'done', windows },
         { cache: { staleTime: DONE_STALE_MS } }
       );
-      result = r.payload.issues;
-      if (!stopped && state.data.done?.windows === windows)
-        state.errors.delete('list:done');
+      if (stopped || seq !== doneSeq) return;
+      state.data.done = { windows, issues: r.payload.issues, loading: false };
+      state.errors.delete('list:done');
     } catch (e) {
-      if (!stopped && state.data.done?.windows === windows)
-        state.errors.set('list:done', failure(e));
+      if (stopped || seq !== doneSeq) return;
+      // The list on screen keeps the window it was read for
+      state.data.done = {
+        windows: before?.issues ? before.windows : windows,
+        issues: before?.issues ?? null,
+        loading: false
+      };
+      state.errors.set('list:done', failure(e));
     }
-    if (stopped || state.data.done?.windows !== windows) return;
-    state.data.done = {
-      windows,
-      issues: result ?? state.data.done.issues,
-      loading: false
-    };
     render();
   };
 
   const stop = (): void => {
     stopped = true;
     clearTimeout(detailTimer);
+    // A Done read in flight is never answered now; the next loader reads it again
+    if (state.data.done?.loading)
+      state.data.done = { ...state.data.done, loading: false };
   };
 
   // A comment the agent wrote starts with its bold name, as `parseHandoffs` reads

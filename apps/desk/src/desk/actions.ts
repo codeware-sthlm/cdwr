@@ -1050,7 +1050,7 @@ export function start(next: Adapter | null): void {
   if (open !== null && !state.agentNotes.has(open)) loadNote(open);
   // A read the replaced loader left half way is never answered
   if (surface === 'tickets' && state.ui.tree.show === 'done')
-    if (state.data.done === null || state.data.done.loading)
+    if (state.data.done === null || state.data.done.issues === null)
       loadDone(state.data.done?.windows ?? 1);
   render();
 }

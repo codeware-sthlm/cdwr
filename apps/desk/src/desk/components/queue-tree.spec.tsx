@@ -1007,10 +1007,16 @@ describe('QueueTree', () => {
       fireEvent.click(older);
       expect(onOlder).toHaveBeenCalledTimes(1);
       cleanup();
-      const busy = mountDone({ done: list({ loading: true }) });
-      expect(
-        (busy.querySelector('[data-show-older]') as HTMLButtonElement).disabled
-      ).toBe(true);
+      const waiting = vi.fn();
+      const busy = mountDone({
+        onOlder: waiting,
+        done: list({ loading: true })
+      });
+      const pressed = busy.querySelector('[data-show-older]') as HTMLElement;
+      // Not disabled, so it keeps focus; a press while it reads does nothing
+      expect(pressed.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(pressed);
+      expect(waiting).not.toHaveBeenCalled();
       expect(ids(busy)).toHaveLength(3);
     });
 
