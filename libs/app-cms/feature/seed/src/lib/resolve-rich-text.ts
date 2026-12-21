@@ -1,6 +1,15 @@
 import { convertMarkdownToLexical } from '@codeware/app-cms/util/content-templates';
 import type { Payload } from 'payload';
 
+/** The markdown a definition states for a rich text field, if any. */
+const markdownOf = (value: unknown): string | undefined =>
+  value &&
+  typeof value === 'object' &&
+  'markdown' in value &&
+  typeof value.markdown === 'string'
+    ? value.markdown
+    : undefined;
+
 /**
  * Turns the markdown a definition states into the Lexical Payload stores.
  *
@@ -14,50 +23,49 @@ import type { Payload } from 'payload';
  * intro above the fields. Nothing else does.
  *
  * @param payload - Payload instance, for the editor config the conversion needs
- * @param block - One layout block, as the definition states it
+ * @param block - One layout block, its references already resolved
  * @returns The same block with any markdown converted
  */
-export async function resolveRichText<TBlock>(
+export async function resolveRichText(
   payload: Payload,
-  block: TBlock
-): Promise<TBlock> {
-  const candidate = block as unknown as {
-    blockType?: string;
-    introContent?: { markdown?: unknown } | null;
-    columns?: Array<{ richText?: { markdown?: unknown } | null }> | null;
-  };
+  block: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  if (block['blockType'] === 'form') {
+    const markdown = markdownOf(block['introContent']);
 
-  if (candidate.blockType === 'form') {
-    const markdown = candidate.introContent?.markdown;
-
-    if (typeof markdown !== 'string') {
+    if (markdown === undefined) {
       return block;
     }
 
     return {
-      ...candidate,
+      ...block,
       introContent: await convertMarkdownToLexical(payload.config, markdown)
-    } as unknown as TBlock;
+    };
   }
 
-  if (candidate.blockType !== 'content' || !candidate.columns) {
+  const columns = block['columns'];
+  if (block['blockType'] !== 'content' || !Array.isArray(columns)) {
     return block;
   }
 
-  const columns = await Promise.all(
-    candidate.columns.map(async (column) => {
-      const markdown = column?.richText?.markdown;
+  return {
+    ...block,
+    columns: await Promise.all(
+      columns.map(async (column: unknown) => {
+        if (!column || typeof column !== 'object' || !('richText' in column)) {
+          return column;
+        }
+        const markdown = markdownOf(column.richText);
 
-      if (typeof markdown !== 'string') {
-        return column;
-      }
+        if (markdown === undefined) {
+          return column;
+        }
 
-      return {
-        ...column,
-        richText: await convertMarkdownToLexical(payload.config, markdown)
-      };
-    })
-  );
-
-  return { ...candidate, columns } as unknown as TBlock;
+        return {
+          ...column,
+          richText: await convertMarkdownToLexical(payload.config, markdown)
+        };
+      })
+    )
+  };
 }
