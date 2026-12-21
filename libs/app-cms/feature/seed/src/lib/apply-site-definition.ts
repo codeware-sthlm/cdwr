@@ -5,7 +5,6 @@ import {
 } from '@codeware/app-cms/util/definitions';
 import type {
   Page,
-  Post,
   ReusableContent,
   Tenant
 } from '@codeware/shared/util/payload-types';
@@ -16,6 +15,7 @@ import {
 } from '@codeware/shared/util/seed';
 import type { NavigationLinkDefinition } from '@codeware/shared/util/seed';
 import type {
+  BlockDefinition,
   MetaDefinition,
   PageDefinition,
   PostDefinition,
@@ -30,6 +30,7 @@ import type { CollectionSlug, Payload, TypedLocale } from 'payload';
 
 import { type ContentDrift, contentDrift } from './content-drift';
 import { defaultSiteSettings } from './default-site-settings';
+import { fieldsOf } from './fields-of';
 import { type ExtraDocument, findExtraDocuments } from './find-extra-documents';
 import {
   type AppliedRecord,
@@ -530,7 +531,7 @@ export async function applySiteDefinition(
       locale: ctx.locale,
       req: { transactionID: ctx.transactionID }
     });
-    return contentDrift(stated, doc as unknown as Record<string, unknown>);
+    return contentDrift(stated, fieldsOf(doc));
   };
 
   const forced = new Set(update);
@@ -799,23 +800,28 @@ export async function applySiteDefinition(
     };
 
     // What a document is written with, shared by the main locale and its
-    // translations so a twin's copy lands in the shape the main locale stored
-    const layoutOf = (
-      blocks: ReadonlyArray<object>,
+    // translations so a twin's copy lands in the shape the main locale stored.
+    // The caller names the layout it builds: a page's and reusable content's
+    // are different unions
+    const layoutOf = async <
+      TLayout extends Page['layout'] | ReusableContent['layout']
+    >(
+      blocks: ReadonlyArray<BlockDefinition>,
       sink: Array<UnresolvedReference>
-    ) =>
-      Promise.all(
+    ): Promise<TLayout> => {
+      const layout = await Promise.all(
         blocks.map(async (block) =>
           resolveRichText(
             payload,
-            resolveBlockReferences(
-              block as Parameters<typeof resolveBlockReferences>[0],
-              resolver,
-              sink
-            )
+            resolveBlockReferences(block, resolver, sink)
           )
         )
       );
+      // A stated block with its references swapped for ids and its markdown
+      // for Lexical is the stored block, which no type here can follow.
+      // Payload validates every block on the way in
+      return layout as unknown as TLayout;
+    };
 
     const pageContent = async (
       page: PageDefinition,
@@ -824,7 +830,7 @@ export async function applySiteDefinition(
       header: page.header,
       // Payload validates the blocks on the way in, inside this
       // transaction — which is what makes a dry run exact
-      layout: (await layoutOf(page.layout, sink)) as unknown as Page['layout'],
+      layout: await layoutOf<Page['layout']>(page.layout, sink),
       meta: toPayloadMeta(page.meta),
       name: page.name,
       visibility: page.visibility ?? 'public'
@@ -833,10 +839,7 @@ export async function applySiteDefinition(
     const postCopy = async (post: PostDefinition) => ({
       // Markdown, like a page's body. The cast that used to stand here put
       // the raw string where Payload expects Lexical
-      content: (await convertMarkdownToLexical(
-        payload.config,
-        post.content
-      )) as unknown as Post['content'],
+      content: await convertMarkdownToLexical(payload.config, post.content),
       meta: toPayloadMeta(post.meta),
       title: post.title
     });
@@ -857,7 +860,10 @@ export async function applySiteDefinition(
     // hold a `reusable-content` block — the collection refuses it — so
     // `resolver.reusableContent` above is never actually reached here
     for (const item of definition.reusableContent ?? []) {
-      const layout = await layoutOf(item.layout, unresolved);
+      const layout = await layoutOf<ReusableContent['layout']>(
+        item.layout,
+        unresolved
+      );
 
       reusableContent.set(
         item.title,
@@ -867,7 +873,7 @@ export async function applySiteDefinition(
           await ensureReusableContent(
             payload,
             {
-              layout: layout as unknown as ReusableContent['layout'],
+              layout,
               tenant: tenant.id,
               title: item.title
             },
@@ -1240,6 +1246,8 @@ export async function applySiteDefinition(
 
     if (definition.siteSettings) {
       const { general, legal, ...rest } = definition.siteSettings;
+      // Named by slug in the definition, stored by id below
+      const { customThemes: themeRefs, ...generalRest } = general ?? {};
 
       // These name a page the same way everything else does, so they have to
       // be resolved the same way. Spreading them through put the reference
@@ -1270,16 +1278,15 @@ export async function applySiteDefinition(
             // Always present: `ensureSiteSetting` reads through it when
             // filling in what a document is missing
             general: {
-              ...general,
+              ...generalRest,
               // Not null in the database and without a default, so a workspace
               // that has no settings row yet cannot get one without this.
               // `ctx.locale` is the tenant's own: its settings, else the
               // first locale it supports
               defaultLocale: general?.defaultLocale ?? ctx.locale,
               landingPage: page(general?.landingPage, 'landingPage'),
-              // Named by slug in the definition, stored by id
-              ...(general?.customThemes && {
-                customThemes: general.customThemes.flatMap(({ lookupSlug }) => {
+              ...(themeRefs && {
+                customThemes: themeRefs.flatMap(({ lookupSlug }) => {
                   const id = customThemes.get(lookupSlug);
                   if (id === undefined) {
                     unresolved.push({
@@ -1300,7 +1307,7 @@ export async function applySiteDefinition(
               }
             }),
             tenant: tenant.id
-          } as unknown as Parameters<typeof ensureSiteSetting>[1],
+          },
           { ...ctx, definitionWins: fresh }
         )
       );
@@ -1378,14 +1385,16 @@ export async function applySiteDefinition(
         const fields = payload.collections[collection].config.fields;
         const blocks = payload.config.blocks ?? [];
         const read = (readLocale: TypedLocale, fallback: boolean) =>
-          payload.findByID({
-            collection,
-            id,
-            depth: 0,
-            locale: readLocale,
-            ...(fallback ? {} : { fallbackLocale: false as const }),
-            req: { transactionID }
-          }) as unknown as Promise<Record<string, unknown>>;
+          payload
+            .findByID({
+              collection,
+              id,
+              depth: 0,
+              locale: readLocale,
+              ...(fallback ? {} : { fallbackLocale: false as const }),
+              req: { transactionID }
+            })
+            .then(fieldsOf);
 
         // Fill gaps, as the main locale does: what this run wrote gets its
         // copy, and one that already existed only while nobody wrote the
@@ -1466,7 +1475,7 @@ export async function applySiteDefinition(
       const reusableData = async (
         item: NonNullable<typeof twin.reusableContent>[number]
       ) => ({
-        layout: await layoutOf(item.layout, ignored),
+        layout: await layoutOf<ReusableContent['layout']>(item.layout, ignored),
         title: item.title
       });
 

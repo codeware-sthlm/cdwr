@@ -5,8 +5,12 @@ import type { Payload, TypedLocale } from 'payload';
 
 export type SiteSettingData = Pick<
   SiteSetting,
-  'footer' | 'forms' | 'general' | 'legal' | 'tenant'
->;
+  'footer' | 'forms' | 'legal' | 'tenant'
+> & {
+  // A definition may leave any of it, the landing page included, to what the
+  // row already holds or to the field's default
+  general: Partial<SiteSetting['general']>;
+};
 
 /**
  * Ensure that a site setting exist with the given tenant.
@@ -172,7 +176,9 @@ export async function ensureSiteSetting(
     data: {
       footer: footerFromProps,
       forms: formsFromProps,
-      general: generalFromProps,
+      // What the definition left out takes the field's default, and a new row
+      // without a landing page is Payload's to refuse: it is required
+      general: generalFromProps as SiteSetting['general'],
       legal: legalFromProps,
       tenant
     },
