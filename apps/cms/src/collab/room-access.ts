@@ -24,12 +24,23 @@ export type RoomAccess = {
 };
 
 /** Past this many cached grants, the expired ones are swept */
-const MAX_GRANTS = 1000;
+export const MAX_GRANTS = 1000;
 
 const granted = new Map<string, { access: RoomAccess; until: number }>();
 
+/** Drops the expired entries once the cache has reached `MAX_GRANTS` */
+export const sweepExpired = (
+  cache: Map<string, { until: number }>,
+  now: number
+) => {
+  if (cache.size < MAX_GRANTS) return;
+  for (const [key, entry] of cache) {
+    if (entry.until <= now) cache.delete(key);
+  }
+};
+
 /** What identifies a session, hashed so no token is kept in memory */
-const credentialsHash = (headers: Headers) =>
+export const credentialsHash = (headers: Headers) =>
   createHash('sha256')
     .update(headers.get('cookie') ?? '')
     .update('\n')
@@ -105,11 +116,7 @@ export const resolveRoom = async (
     room: roomKey(String(tenant ?? 'none'), collection, id),
     viewer: { id: viewerId, name: user.name, color: colorFor(viewerId) }
   };
-  if (granted.size >= MAX_GRANTS) {
-    for (const [key, entry] of granted) {
-      if (entry.until <= now) granted.delete(key);
-    }
-  }
+  sweepExpired(granted, now);
   granted.set(cacheKey, { access, until: now + ACCESS_CACHE_MS });
 
   return access;

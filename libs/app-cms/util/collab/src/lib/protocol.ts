@@ -116,12 +116,7 @@ export const pointerSchema = z.object({
   y: z.number().min(0).max(1)
 });
 
-/**
- * What a tab sends. Identity in a body is ignored: the variants are not
- * strict, so unknown keys such as a forged `from` are stripped on parse and
- * the server sets the sender itself.
- */
-export const clientMessageSchema = z.discriminatedUnion('type', [
+const presenceVariants = [
   z.object({
     type: z.literal('hello'),
     tab: tabId,
@@ -138,7 +133,22 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     /** `null` means the pointer left the form. */
     pointer: pointerSchema.nullable()
   }),
-  z.object({ type: z.literal('leave'), tab: tabId }),
+  z.object({ type: z.literal('leave'), tab: tabId })
+] as const;
+
+/** The presence client messages, which go to the presence route. */
+export const presenceMessageSchema = z.discriminatedUnion(
+  'type',
+  presenceVariants
+);
+
+/**
+ * What a tab sends. Identity in a body is ignored: the variants are not
+ * strict, so unknown keys such as a forged `from` are stripped on parse and
+ * the server sets the sender itself.
+ */
+export const clientMessageSchema = z.discriminatedUnion('type', [
+  ...presenceVariants,
   editVariants.edit,
   editVariants.rowAdd,
   editVariants.rowMove,
@@ -202,6 +212,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
+export type PresenceMessage = z.infer<typeof presenceMessageSchema>;
 export type EditMessage = z.infer<typeof editMessageSchema>;
 export type EditMessageType = EditMessage['type'];
 /** An edit-family message as relayed, with the sender. */
@@ -221,6 +232,13 @@ export type Pointer = z.infer<typeof pointerSchema>;
 
 export const parseClientMessage = (input: unknown): ClientMessage | null => {
   const result = clientMessageSchema.safeParse(input);
+  return result.success ? result.data : null;
+};
+
+export const parsePresenceMessage = (
+  input: unknown
+): PresenceMessage | null => {
+  const result = presenceMessageSchema.safeParse(input);
   return result.success ? result.data : null;
 };
 
