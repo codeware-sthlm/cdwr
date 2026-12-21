@@ -131,6 +131,7 @@ The kernel. `hold-paths.txt` holds the product-security paths and, marked `kerne
 | `capabilities.sh`, `capabilities.jq`                | the capability diff                                                                                                                            |
 | `guard-config.sh`                                   | the desk's holds                                                                                                                               |
 | `implement.sh`                                      | what an implement run may do                                                                                                                   |
+| `chat.sh`, `chat.jq`                                | what a desk chat turn may do, and which cards it may put on the desk                                                                           |
 | `github-app.sh`                                     | the app token                                                                                                                                  |
 | `lib.sh`                                            | the claude launch and the credentials                                                                                                          |
 | `linear-tools.txt`                                  | the Linear tools a session may call                                                                                                            |
@@ -169,7 +170,7 @@ A change can widen what the agent may do outside any held path (a skill's or age
 
 - `.claude/settings*.json` and `.mcp.json`
 - skill and agent tool lists
-- the claude invocations, `DENY` and budget defaults in `implement.sh`, `run.sh` and the files it sources (`triage.sh`, `apply.sh`, `daily.sh` and `platform.sh`)
+- the claude invocations, `DENY` and budget defaults in `implement.sh`, `chat.sh`, `run.sh` and the files it sources (`triage.sh`, `apply.sh`, `daily.sh` and `platform.sh`)
 - the tool definitions in `lib.sh`, and `linear-tools.txt`
 - workflow `permissions:` and `pull_request_target`
 - `apps/agent-host/**` (sudoers and the Dockerfile `USER` typed, any other change there counted)

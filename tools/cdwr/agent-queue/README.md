@@ -68,6 +68,14 @@ Before each push or PR the session checks that `GIT_AUTHOR_NAME` ends in `[bot]`
 
 The scheduler wakes on Linear and GitHub events and new desk commands, with a run every hour as the fallback; without its listener it polls every 10 minutes. Each run, a tick, watches the agent's PRs, closes finished parents, labels the next part of a split, plans a ready ticket or launches an implement run, and collects the platform's state, backup and drift. [The tick](TICK.md) lists the steps in order, with what each reads and writes.
 
+## The desk chat
+
+`chat.sh` is a launch path next to `implement.sh`, for the desk's chat with the agent. `cdwr agent listen --chat` starts it with a thread's id when that thread's `chat_threads` row moves, and once for each recent open thread when the listener subscribes. Only the container's entrypoint passes `--chat`, and `chat.sh` refuses to start anywhere else. It runs outside the tick, one turn at a time per thread: a lock under `chat/<thread>.lock` in the queue home turns a second start away, and the script loops until the thread's newest message has an answer. The claude session id is the thread's id, so a later turn resumes it.
+
+The session is read-only. Its tools are Read, Grep and Glob over the checkout, the Linear read tools, `pnpm cdwr agent status` and `logs`, and `gh api repos/codeware-sthlm/cdwr/…` reads with an app token that holds read permissions only. It has no Sentry. A ticket draft or a command it proposes is a row the desk shows as a card, and only Håkan's press sends it ([Chat](DESK.md#chat)). `chat.jq` turns the stream into `chat_events` rows and keeps a card that the desk would refuse as plain text ([Desk chat](TELEMETRY.md#desk-chat)).
+
+A chat turn never registers as a work-queue session, so it doesn't hold back an implement launch. The container's stop sends TERM to every live turn, and each ends with an error row and frees its lock. A turn's cost is capped by `AGENT_QUEUE_CHAT_BUDGET_USD` ($3), and a month's by `chat-cap` ($30 unless the desk sets it), kept in `chat-spend.jsonl`; `cdwr agent status` shows the month's spend. The kernel holds `chat.sh` and `chat.jq` (`hold-paths.txt`), and `capabilities.sh` reads the claude line of `chat.sh` like those of the other queue scripts ([The guard](GUARD.md#the-guard)).
+
 ## The desk and telemetry
 
 The CDWR Desk shows the queue and the platform, and steers both through its buttons: [The desk](DESK.md) lists its pages and the [desk commands](DESK.md#desk-commands). Each run sends its telemetry to the `agent-queue` Supabase project, which the desk reads: [Telemetry](TELEMETRY.md) lists the tables and the Linear and GitHub webhooks that feed them.
