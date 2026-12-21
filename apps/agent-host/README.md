@@ -20,14 +20,14 @@ it. A command given to `secrets.sh` (`cdwr agent exec`) still gets the whole vau
 (tini) keeps the Infisical identity from the compose `.env` in its environment, which only `agent`
 can read.
 
-Every claude run the scheduler starts, planning, suggestion, review, devlog and implement, runs as
+Every claude run the scheduler starts, planning, suggestion, review, devlog, refinement and implement, runs as
 `session` (uid 1001), through `claude_launch` in `lib.sh`. That is the boundary: a session runs
 code, so a deny list alone cannot keep the secrets from it.
 
 A session owns `/home/session` with its own claude home (the volume
 `session-claude-home`) and pnpm store (`session-pnpm-store`), the clone `/work/codeware-session`
 and the ticket worktrees beside it. It reads the queue's checkout and the queue home, and writes
-the sessions dir, the notice spool, `devlog-drafts/` and `review-out/` there, through the group `queue` both users are in (the
+the sessions dir, the notice spool, `devlog-drafts/`, `review-out/` and `refine-out/` there, through the group `queue` both users are in (the
 entrypoint sets those modes at every start, since Docker applies the image's to a new volume
 only).
 

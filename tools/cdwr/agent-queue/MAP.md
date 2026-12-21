@@ -285,7 +285,7 @@ flowchart TD
   launch -->|no| idle["idle"]
   implement --> rec
   idle --> daily{"a daily or weekly job due?"}
-  daily -->|yes| jobs["Sentry triage · /suggest-improvement<br>after 06:00 · /review-backlog · weekly /devlog-draft"]
+  daily -->|yes| jobs["Sentry triage · /suggest-improvement<br>after 06:00 · /review-backlog · weekly /devlog-draft · weekly /refine-backlog"]
   daily -->|no| rec
   jobs --> rec
   rec["runs.jsonl · telemetry rows · queue_state<br>Sentry check-in"]
