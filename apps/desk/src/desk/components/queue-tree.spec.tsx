@@ -196,6 +196,27 @@ describe('QueueTree', () => {
     expect(text(col)).toContain('in progress');
   });
 
+  it('wraps the badges under the title below lg and keeps the fixed column from lg up', () => {
+    const c = mount([node('COD-10')]);
+    const col = badges(c, 'COD-10').classList;
+    // Below lg: a line of its own, indented past the chevron and the ticket
+    expect(col).toContain('max-lg:basis-full');
+    expect(col).toContain('max-lg:pl-32');
+    // From lg up: the column that lines up across rows
+    expect(col).toContain('lg:w-80');
+    expect(col).toContain('lg:flex-none');
+    expect(col).not.toContain('w-80');
+  });
+
+  it('indents each nesting level less on a phone', () => {
+    const c = mount([node('COD-10', { children: [node('COD-11')] })]);
+    const kids = c.querySelector(':scope ul > li > ul') as HTMLElement;
+    expect(kids.classList).toContain('ml-4');
+    expect(kids.classList).toContain('pl-2');
+    expect(kids.classList).toContain('max-md:ml-1');
+    expect(kids.classList).toContain('max-md:pl-1.5');
+  });
+
   it('shows the state by its type name, and an unknown one raw', () => {
     const c = mount([
       node('COD-10', { state: 'unstarted' }),
