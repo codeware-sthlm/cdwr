@@ -290,7 +290,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
           </button>
           <div
             data-badges=""
-            className="flex flex-wrap items-center gap-1 max-lg:basis-full max-lg:pl-32 lg:w-80 lg:flex-none"
+            className="flex flex-wrap items-center gap-1 @max-4xl:basis-full @max-4xl:pl-32 @4xl:w-80 @4xl:flex-none"
           >
             <Badges
               node={node}
@@ -300,7 +300,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
               findings={rest.findings}
             />
           </div>
-          <span className="w-12 flex-none text-right font-mono text-xs text-muted-foreground max-lg:hidden">
+          <span className="w-12 flex-none text-right font-mono text-xs text-muted-foreground @max-4xl:hidden">
             {age ?? ''}
           </span>
         </div>
@@ -311,7 +311,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
         ) : null}
         {node.children.length ? (
           <CollapsibleContent asChild>
-            <ul className="ml-4 grid gap-1.5 border-l border-border pl-2 max-md:ml-1 max-md:pl-1.5">
+            <ul className="ml-4 grid gap-1.5 border-l border-border pl-2 @max-2xl:ml-1 @max-2xl:pl-1.5">
               {shown.map((c) => (
                 <Node key={c.ticket} node={c} {...rest} />
               ))}
