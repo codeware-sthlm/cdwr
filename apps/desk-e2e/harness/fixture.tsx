@@ -121,6 +121,16 @@ const filledDesk = (): DeskState => {
       reelCard('COD-51', '2026-10-20', { title: 'A denser table' })
     ]
   };
+  // The Done view's list, out of order, as Linear returns it
+  state.data.done = {
+    windows: 1,
+    loading: false,
+    issues: [
+      issue('COD-90', { completedAt: '2026-10-20T09:00:00.000Z' }),
+      issue('COD-92', { completedAt: '2026-10-28T09:00:00.000Z' }),
+      issue('COD-91', { completedAt: '2026-10-24T09:00:00.000Z' })
+    ]
+  };
   state.data.tenants = payload([
     tenant('acme'),
     // Unhealthy, so the Problems tab has a card
@@ -148,6 +158,7 @@ const emptyDesk = (): DeskState => {
     tenants: payload([]),
     guard: { holds: [], areas: [], record: [], suggestions: [] },
     closed: [],
+    done: { windows: 1, issues: [], loading: false },
     ideas: [],
     suggestionCards: { rows: [], bucket: '/shots' },
     hostMetrics: [],

@@ -392,7 +392,7 @@ const Filters = ({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div
-        className="flex items-center gap-2"
+        className="flex max-w-full min-w-0 items-center gap-2"
         title="Which roots to list. One at a time; each narrows the list."
       >
         <span className="text-xs text-muted-foreground">Show</span>
@@ -400,6 +400,8 @@ const Filters = ({
           type="single"
           variant="outline"
           spacing={0}
+          // Five shows are wider than a phone: the group scrolls rather than the page
+          className="min-w-0 overflow-x-auto"
           aria-label="Show"
           value={filter.show}
           onValueChange={(v) => {
@@ -595,7 +597,7 @@ const DoneView = ({
   );
 };
 
-/** The Tree tab: the Review panel, the filters and each root with its sub-issues, a badge column that lines up */
+/** The Tickets page's tree: the Review panel, the filters and each root with its sub-issues, a badge column that lines up */
 export const QueueTree = ({
   m,
   details,
