@@ -14,9 +14,13 @@ export type TabState = {
 export type Room = {
   /** Keyed by peer id. */
   peers: Record<string, { peer: Peer; tabs: Record<string, TabState> }>;
+  /** When each tab left, keyed by {@link tabKey}, kept for the peer ttl. */
+  left: Record<string, number>;
 };
 
-export const emptyRoom = (): Room => ({ peers: {} });
+export const emptyRoom = (): Room => ({ peers: {}, left: {} });
+
+const tabKey = (peerId: string, tab: string) => `${peerId}\n${tab}`;
 
 export const applyMessage = (
   room: Room,
@@ -25,6 +29,7 @@ export const applyMessage = (
 ): Room => {
   const existing = room.peers[message.from.id];
   const tabs = { ...existing?.tabs };
+  const key = tabKey(message.from.id, message.tab);
 
   if (message.type === 'leave') {
     delete tabs[message.tab];
@@ -34,13 +39,26 @@ export const applyMessage = (
     } else {
       peers[message.from.id] = { peer: message.from, tabs };
     }
-    return { peers };
+    return { peers, left: { ...room.left, [key]: now } };
   }
 
+  // Sends can overtake each other: a pointer or state behind its tab's leave
+  // must not bring the tab back. Only a hello does, as a tab sends one when it
+  // opens its stream again
   const previous = tabs[message.tab];
+  let left = room.left;
+  if (message.type === 'hello') {
+    if (key in left) {
+      left = { ...left };
+      delete left[key];
+    }
+  } else if (!previous && key in left) {
+    return room;
+  }
+
   if (message.type === 'pointer') {
-    // Sends can overtake each other: a pointer behind its tab's leave must
-    // not bring the tab back. A live tab's hello or state comes within 10 s
+    // Nor does a pointer of an unknown tab: a live tab's hello or state comes
+    // within 10 s
     if (!previous) {
       return room;
     }
@@ -62,11 +80,15 @@ export const applyMessage = (
   }
 
   return {
-    peers: { ...room.peers, [message.from.id]: { peer: message.from, tabs } }
+    peers: { ...room.peers, [message.from.id]: { peer: message.from, tabs } },
+    left
   };
 };
 
-/** Drops silent tabs and empty peers; returns `room` itself when unchanged. */
+/**
+ * Drops silent tabs, empty peers and old leaves; returns `room` itself when
+ * unchanged.
+ */
 export const expire = (
   room: Room,
   now: number,
@@ -93,7 +115,16 @@ export const expire = (
     }
   }
 
-  return changed ? { peers } : room;
+  const left: Room['left'] = {};
+  for (const [key, at] of Object.entries(room.left)) {
+    if (now - at > ttl) {
+      changed = true;
+    } else {
+      left[key] = at;
+    }
+  }
+
+  return changed ? { peers, left } : room;
 };
 
 export type PeerView = {
