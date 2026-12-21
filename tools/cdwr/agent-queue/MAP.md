@@ -170,11 +170,13 @@ flowchart TB
       proxy["Linear MCP proxy<br>only the tools in linear-tools.txt"]
       sampler["sampler<br>host metrics, sessions, notices"]
       session["session-launch.sh → implement.sh → claude -p<br>as the user session, GitHub as the App"]
+      chat["chat.sh → claude -p, read-only<br>one desk chat turn at a time per thread"]
       secrets --> entry --> loop
       entry --> listen
       entry --> proxy
       entry --> sampler
       listen -->|SIGUSR1| loop
+      listen -->|a chat thread moves| chat
       loop -->|work waits, no live session| session
     end
     deskc["Container cdwr-desk<br>the Desk as a static site, on loopback<br>tailscale serve publishes it"]
@@ -200,7 +202,7 @@ flowchart TB
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Secrets    | The NUC holds only the Infisical identity. The container reads `/agent-queue` at start: the GitHub App, the Linear key, the Claude OAuth token, the Supabase keys, the Sentry DSN, the Slack webhook, and the production tokens the desk and the platform step write and read with (Fly, Infisical, the Supabase and platform databases, the Sentry API). A rotation takes a `docker compose restart`. |
 | Two users  | The queue's own work runs as `agent` and holds the key secrets. Every claude run starts as `session` through `session-launch.sh`, which cannot read them.                                                                                                                                                                                                                                              |
-| Waking     | The listener subscribes to `issue_events`, `github_events` and new desk commands. It signals the loop 15 seconds after the first event, at most once a minute. Without a live listener the loop runs every 10 minutes.                                                                                                                                                                                 |
+| Waking     | The listener subscribes to `issue_events`, `github_events` and new desk commands. It signals the loop 15 seconds after the first event, at most once a minute. Without a live listener the loop runs every 10 minutes. It also starts `chat.sh` for a desk chat thread whose row moves, outside the loop.                                                                                              |
 | Updating   | The self-deploy timer pulls the newest green image on main, pauses the queue until it is quiet, restarts the container and rolls back when the first run is unhealthy. `cdwr agent deploy --host agent-host` is the manual route.                                                                                                                                                                      |
 | Host files | The installer timer applies the scripts and units in `apps/agent-host/nuc` from main, through one root-owned script. A change to what it installs always waits for Håkan's merge.                                                                                                                                                                                                                      |
 
@@ -342,6 +344,7 @@ sequenceDiagram
 | Whether a session is alive          | `~/.cdwr/agent-queue/sessions/*.json`, mirrored                    | The NUC's run loop, an attended session's `wait.sh`      |
 | What the PR watch last sent         | `watch.json` in the queue home                                     | `run.sh`, `cdwr agent status`                            |
 | Spend of launched sessions          | `implement-spend.jsonl` in the queue home                          | The caps in `run.sh`                                     |
+| Spend of the desk chat              | `chat-spend.jsonl` and `chat-cap` in the queue home                | `chat.sh`, `status`                                      |
 | Run history, queue view, attended   | Supabase `runs`, `queue_state`; `runs.jsonl` locally               | The desk, `status`, the suggestion run                   |
 | Tenant and site state               | Supabase `tenant_state`                                            | The desk's platform pages                                |
 | Desk commands                       | Supabase `desk_commands`, through the `desk-command` function      | The scheduler, at the start of each tick                 |
