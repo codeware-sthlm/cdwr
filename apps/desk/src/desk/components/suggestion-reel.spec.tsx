@@ -155,6 +155,53 @@ describe('SuggestionReel', () => {
     expect(screen.queryByAltText('COD-52 after')).toBeNull();
   });
 
+  it('moves to the previous and next card from the pips, disabled at the ends', () => {
+    let on = mount('COD-52');
+    let pips = screen.getByRole('navigation', { name: 'Card 2 of 3' });
+    fireEvent.click(within(pips).getByRole('button', { name: 'Next card' }));
+    expect(on.onSelect).toHaveBeenLastCalledWith('COD-51');
+    fireEvent.click(
+      within(pips).getByRole('button', { name: 'Previous card' })
+    );
+    expect(on.onSelect).toHaveBeenLastCalledWith('COD-50');
+    cleanup();
+    on = mount('COD-50');
+    pips = screen.getByRole('navigation', { name: 'Card 1 of 3' });
+    const prev = within(pips).getByRole('button', { name: 'Previous card' });
+    expect(prev.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(prev);
+    expect(on.onSelect).not.toHaveBeenCalled();
+    cleanup();
+    on = mount('COD-51');
+    pips = screen.getByRole('navigation', { name: 'Card 3 of 3' });
+    const next = within(pips).getByRole('button', { name: 'Next card' });
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(next);
+    expect(on.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('decides nothing from an arrow key on the pips, and keeps the dots out of the tab order', () => {
+    const on = mount('COD-52');
+    const pips = screen.getByRole('navigation', { name: 'Card 2 of 3' });
+    const next = within(pips).getByRole('button', { name: 'Next card' });
+    fireEvent.keyDown(next, { key: 'ArrowRight' });
+    fireEvent.keyDown(next, { key: 'ArrowLeft' });
+    expect(on.onPress).not.toHaveBeenCalled();
+    const dot = within(pips).getByRole('button', { name: 'Show COD-51' });
+    expect(dot.tabIndex).toBe(-1);
+  });
+
+  it('stages a card from its pip and marks the current one', () => {
+    const on = mount('COD-52');
+    const pips = screen.getByRole('navigation', { name: 'Card 2 of 3' });
+    const current = within(pips).getByRole('button', { name: 'Show COD-52' });
+    expect(current.getAttribute('aria-current')).toBe('true');
+    const other = within(pips).getByRole('button', { name: 'Show COD-51' });
+    expect(other.hasAttribute('aria-current')).toBe(false);
+    fireEvent.click(other);
+    expect(on.onSelect).toHaveBeenCalledWith('COD-51');
+  });
+
   it('selects a card from the list', () => {
     const on = mount();
     fireEvent.click(screen.getByRole('button', { name: /Title of COD-51/ }));
@@ -507,6 +554,19 @@ describe('SuggestionReel', () => {
       swipe(10, 200, 'mouse');
       swipe(10, 30);
       expect(on.onPress).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes no press on the pips for a swipe, but still one that starts on the shot', () => {
+      const on = mount();
+      const stage = document.querySelector('[data-stage]') as HTMLElement;
+      const next = screen.getByRole('button', { name: 'Next card' });
+      fireEvent.pointerDown(next, { clientX: 10, pointerType: 'touch' });
+      fireEvent.pointerUp(stage, { clientX: 200, pointerType: 'touch' });
+      expect(on.onPress).not.toHaveBeenCalled();
+      const shot = screen.getByAltText('COD-50 after');
+      fireEvent.pointerDown(shot, { clientX: 10, pointerType: 'touch' });
+      fireEvent.pointerUp(shot, { clientX: 200, pointerType: 'touch' });
+      expect(on.onPress).toHaveBeenCalledTimes(1);
     });
   });
 });

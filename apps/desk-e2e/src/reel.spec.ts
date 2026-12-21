@@ -6,6 +6,7 @@ import { type Page, expect, test } from '@playwright/test';
 const DESKTOP = { width: 1440, height: 900 };
 const JUST_BELOW = { width: 1279, height: 900 };
 const PHONE = { width: 390, height: 844 };
+const SMALL_PHONE = { width: 375, height: 667 };
 
 /** A 1×1 PNG for every card image, which the harness does not serve */
 const PNG = Buffer.from(
@@ -122,6 +123,30 @@ test.describe('Cinema reel', () => {
       clientWidth: document.scrollingElement?.clientWidth ?? 0
     }));
     expect(doc.scrollWidth).toBeLessThanOrEqual(doc.clientWidth);
+  });
+
+  test('on a small phone the pips move between cards and the hash follows', async ({
+    page
+  }) => {
+    const stage = await open(page, SMALL_PHONE);
+    const pips = stage.locator('[data-reel-pips]');
+    await expect(pips).toBeVisible();
+    await expect(
+      pips.getByRole('button', { name: 'Previous card' })
+    ).toHaveAttribute('aria-disabled', 'true');
+
+    await pips.getByRole('button', { name: 'Next card' }).click();
+    await expect(page).toHaveURL(/#\/cinema\/COD-53$/);
+    await expect(page.locator('[data-stage="COD-53"]')).toBeVisible();
+
+    await pips.getByRole('button', { name: 'Previous card' }).click();
+    await expect(page).toHaveURL(/#\/cinema\/COD-50$/);
+
+    await pips.getByRole('button', { name: 'Show COD-53' }).click();
+    await expect(page).toHaveURL(/#\/cinema\/COD-53$/);
+    await expect(
+      pips.getByRole('button', { name: 'Show COD-53' })
+    ).toHaveAttribute('aria-current', 'true');
   });
 
   test('one pixel below the desktop width it keeps the phone layout', async ({
