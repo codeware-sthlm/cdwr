@@ -102,9 +102,9 @@ query($after: String) {
     pageInfo { hasNextPage endCursor }
     nodes {
       identifier title priority updatedAt
-      labels(first: 20) { nodes { name } }
+      labels(first: 50) { nodes { name } }
       project { state }
-      relations(first: 20) { nodes { type relatedIssue { identifier state { type } } } }
+      relations(first: 50) { nodes { type relatedIssue { identifier state { type } } } }
     }
   }
 }
