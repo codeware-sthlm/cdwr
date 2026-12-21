@@ -573,6 +573,7 @@ export const ideaVerdict = (i: Issue): IdeaVerdict =>
 /** Titles and links for the ids the queue view names: open tickets, then the recently closed */
 export const issueIndex = (data: DeskData): Map<string, Issue> => {
   const map = new Map<string, Issue>();
+  for (const i of data.done?.issues ?? []) map.set(i.id, i);
   for (const i of data.closed ?? []) map.set(i.id, i);
   for (const s of STATES)
     for (const i of data.buckets.get(s) ?? []) map.set(i.id, i);

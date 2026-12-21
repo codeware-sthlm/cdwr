@@ -1,4 +1,4 @@
-import { isClosed } from '../../linear';
+import { type Issue, isClosed } from '../../linear';
 import type { TreeFilter, TreeShow } from '../state';
 import type { QueueTreeNode, SessionState } from '../types';
 
@@ -72,7 +72,9 @@ const SHOWS: Record<
   open: () => true,
   gaps: hasGap,
   unqueued: (root) => !hasPosition(root),
-  active: isActive
+  active: isActive,
+  // Done is a flat list of its own, not a filter of the tree
+  done: () => false
 };
 
 /**
@@ -90,12 +92,12 @@ export const filterTree = (
       (filter.finished || !closedBranch(root)) && SHOWS[filter.show](root, ctx)
   );
 
-/** How many roots each show lists, so a count always equals what a click lists */
+/** How many roots each tree show lists, so a count always equals what a click lists; Done counts its own rows */
 export const showCounts = (
   tree: readonly QueueTreeNode[],
   finishedShown: boolean,
   ctx: TreeContext
-): Record<TreeShow, number> => ({
+): Record<Exclude<TreeShow, 'done'>, number> => ({
   open: filterTree(tree, { show: 'open', finished: finishedShown }, ctx).length,
   gaps: filterTree(tree, { show: 'gaps', finished: finishedShown }, ctx).length,
   unqueued: filterTree(tree, { show: 'unqueued', finished: finishedShown }, ctx)
@@ -103,6 +105,28 @@ export const showCounts = (
   active: filterTree(tree, { show: 'active', finished: finishedShown }, ctx)
     .length
 });
+
+/** A row of the Done list */
+export type DoneRow = {
+  ticket: string;
+  title: string;
+  completedAt: string | null;
+};
+
+/** The Done list's rows, the newest finished first; one without a date last */
+export const doneRows = (issues: readonly Issue[]): DoneRow[] =>
+  issues
+    .map((i) => ({
+      ticket: i.id,
+      title: i.title,
+      completedAt: i.completedAt
+    }))
+    .sort((a, b) => {
+      if (a.completedAt === b.completedAt) return 0;
+      if (a.completedAt === null) return 1;
+      if (b.completedAt === null) return -1;
+      return Date.parse(b.completedAt) - Date.parse(a.completedAt);
+    });
 
 const NO_KEEP: ReadonlySet<string> = new Set();
 

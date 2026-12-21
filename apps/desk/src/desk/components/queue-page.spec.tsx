@@ -68,7 +68,6 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
       now={NOW}
       {...on}
       waits={waitsOf(s)}
-      tree={<p>the tree</p>}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
     />
   );
@@ -181,8 +180,7 @@ describe('QueuePage tabs', () => {
       'table',
       'prs',
       'handoffs',
-      'all',
-      'tree'
+      'all'
     ]);
     expect(
       tabs.find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
@@ -194,8 +192,6 @@ describe('QueuePage tabs', () => {
     expect(screen.getByRole('tab', { name: /All open/ }).textContent).toContain(
       '4'
     );
-    // The tree has no count
-    expect(screen.getByRole('tab', { name: 'Tree' }).textContent).toBe('Tree');
   });
 
   it('asks for the tab that was pressed', () => {
@@ -206,10 +202,9 @@ describe('QueuePage tabs', () => {
     expect(onTab).toHaveBeenCalledWith('prs');
   });
 
-  it('draws the tree on its tab and no table', () => {
-    const { container } = mount(desk('tree'));
-    expect(screen.getByText('the tree')).not.toBeNull();
-    expect(container.querySelector('table')).toBeNull();
+  it('has no Tree tab, the tree lives on the Tickets page', () => {
+    mount(desk('all'));
+    expect(screen.queryByRole('tab', { name: 'Tree' })).toBeNull();
   });
 });
 

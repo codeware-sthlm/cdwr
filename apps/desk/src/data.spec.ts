@@ -66,6 +66,9 @@ const setup = () => {
     listClosedSentry: vi.fn(() =>
       Promise.resolve([issue('COD-8', 'canceled')])
     ),
+    listDone: vi.fn((windows: number) =>
+      Promise.resolve([issue('COD-' + (100 + windows), 'completed')])
+    ),
     getIssue: vi.fn((id: string) =>
       Promise.resolve({
         description: id,
@@ -312,6 +315,31 @@ describe('createAdapter', () => {
     expect(detail.payload).toMatchObject({ description: 'COD-9' });
     await adapter.callTool('Linear', 'list_comments', { issueId: 'COD-9' });
     expect(linear.listComments).toHaveBeenCalledWith('COD-9');
+  });
+
+  it('keeps one Done source per windows value and rejects a bad one', async () => {
+    const { adapter, linear } = setup();
+    const done = (windows: unknown) =>
+      adapter.callTool('Linear', 'list_issues', { state: 'done', windows });
+    const one = await done(1);
+    expect(one.payload).toMatchObject({ issues: [{ id: 'COD-101' }] });
+    expect(linear.listDone).toHaveBeenCalledWith(1);
+    const two = await done(2);
+    expect(two.payload).toMatchObject({ issues: [{ id: 'COD-102' }] });
+    expect(linear.listDone).toHaveBeenCalledWith(2);
+
+    await done(1);
+    expect(linear.listDone).toHaveBeenCalledTimes(3);
+    await adapter.callTool(
+      'Linear',
+      'list_issues',
+      { state: 'done', windows: 1 },
+      { cache: { staleTime: 60000 } }
+    );
+    expect(linear.listDone).toHaveBeenCalledTimes(3);
+
+    for (const bad of [0, -1, 1.5, '2', undefined])
+      await expect(done(bad)).rejects.toMatchObject({ code: 'tool_error' });
   });
 
   it('caches callTool inside the stale time only', async () => {

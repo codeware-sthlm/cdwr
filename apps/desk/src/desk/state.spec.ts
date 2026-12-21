@@ -20,11 +20,13 @@ import {
   hashOfQueue,
   hashOfSentry,
   hashOfSites,
+  hashOfTickets,
   hashOfView,
   queueOf,
   redirectOf,
   sentryOf,
   sitesOf,
+  ticketsOf,
   treeFilterOf,
   viewOf,
   viewOfQueue
@@ -42,7 +44,7 @@ describe('viewOf', () => {
     ['/sentry', 'sentry'],
     ['/guard', 'guard'],
     ['/activity', 'activity'],
-    ['/tree', 'tree']
+    ['/tickets', 'tickets']
   ] as const)('names %s from its page hash', (hash, view) => {
     expect(viewOf(hash)).toBe(view);
   });
@@ -50,7 +52,6 @@ describe('viewOf', () => {
   it.each([
     ['platform', 'sites'],
     ['tenants', 'sites'],
-    ['tree', 'tree'],
     ['guard', 'guard']
   ] as const)('names %s from the older hash', (hash, view) => {
     expect(viewOf(hash)).toBe(view);
@@ -64,6 +65,8 @@ describe('viewOf', () => {
       'health',
       'nuc',
       '/health',
+      'tree',
+      '/queue/tree',
       '/nope',
       '/',
       '',
@@ -75,15 +78,15 @@ describe('viewOf', () => {
 
 describe('hashOfView', () => {
   it('round-trips every view through the hash it writes', () => {
-    for (const view of [...PAGES, 'tree'] as const)
+    for (const view of PAGES)
       expect(view === 'overview' ? '' : viewOf(hashOfView(view))).toBe(
         view === 'overview' ? '' : view
       );
   });
 
-  it('writes none for the Overview, and the bare name for the tree', () => {
+  it('writes none for the Overview, and the page path for the rest', () => {
     expect(hashOfView('overview')).toBe('');
-    expect(hashOfView('tree')).toBe('tree');
+    expect(hashOfView('tickets')).toBe('/tickets');
     expect(hashOfView('sites')).toBe('/sites');
   });
 });
@@ -92,7 +95,6 @@ describe('queueOf', () => {
   it.each([
     ['/needs', 'needs', null],
     ['/queue', 'all', null],
-    ['tree', 'tree', null],
     ['/queue/needs', 'needs', null],
     ['/queue/table', 'table', null],
     ['/queue/prs', 'prs', null],
@@ -102,7 +104,6 @@ describe('queueOf', () => {
     ['/queue/flight/COD-3', 'prs', 'COD-3'],
     ['/queue/handoffs', 'handoffs', null],
     ['/queue/all', 'all', null],
-    ['/queue/tree', 'tree', null],
     ['/queue/all/COD-12', 'all', 'COD-12'],
     ['/queue/needs/COD-3', 'needs', 'COD-3'],
     ['/queue/table/cod-7', 'table', 'COD-7'],
@@ -122,6 +123,8 @@ describe('queueOf', () => {
       'queue/all',
       '/sites',
       '/tree',
+      'tree',
+      '/queue/tree',
       '',
       null
     ])
@@ -134,8 +137,8 @@ describe('hashOfQueue', () => {
     expect(hashOfQueue({ tab: 'needs', ticket: null })).toBe('/needs');
     expect(hashOfQueue({ tab: 'all', ticket: null })).toBe('/queue');
     expect(hashOfQueue({ tab: 'table', ticket: null })).toBe('/queue/table');
-    expect(hashOfQueue({ tab: 'tree', ticket: 'COD-4' })).toBe(
-      '/queue/tree/COD-4'
+    expect(hashOfQueue({ tab: 'prs', ticket: 'COD-4' })).toBe(
+      '/queue/prs/COD-4'
     );
   });
 
@@ -246,7 +249,7 @@ describe('PAGE_TARGET', () => {
     expect(PAGE_TARGET.needs).toEqual({ surface: 'queue' });
     expect(PAGE_TARGET.activity).toEqual({ surface: 'activity' });
     expect(PAGE_TARGET.queue.surface).toBe('queue');
-    expect(PAGE_TARGET.tree.surface).toBe('queue');
+    expect(PAGE_TARGET.tickets).toEqual({ surface: 'tickets' });
     expect(PAGE_TARGET.cinema.surface).toBe('cinema');
     expect(PAGE_TARGET.sites.surface).toBe('sites');
     expect(PAGE_TARGET.database.surface).toBe('database');
@@ -264,7 +267,7 @@ describe('OLD_SHEET_IDS', () => {
     ['handoffs', '/queue/handoffs'],
     ['all', '/queue'],
     ['ideas', '/cinema'],
-    ['tree', '/queue/tree'],
+    ['tree', '/tickets'],
     ['session', '/agent'],
     ['scheduler', '/agent/scheduler'],
     ['runs', '/agent/runs'],
@@ -343,6 +346,27 @@ describe('cinemaOf and hashOfCinema', () => {
   });
 });
 
+describe('ticketsOf and hashOfTickets', () => {
+  it('round-trips the page and a ticket', () => {
+    expect(hashOfTickets(null)).toBe('/tickets');
+    expect(hashOfTickets('COD-7')).toBe('/tickets/COD-7');
+    expect(ticketsOf('/tickets')).toBeNull();
+    expect(ticketsOf('/tickets/COD-7')).toBe('COD-7');
+    expect(ticketsOf('/tickets/cod-7')).toBe('COD-7');
+  });
+
+  it.each([
+    'tickets',
+    '/tickets/nope',
+    '/tickets/COD-7/more',
+    '/queue/tree',
+    '/cinema',
+    7
+  ])('is no Tickets hash for %j', (value) => {
+    expect(ticketsOf(value)).toBeUndefined();
+  });
+});
+
 describe('redirectOf', () => {
   it('maps an old sheet id onto its route', () => {
     expect(redirectOf('ideas')).toBe('/cinema');
@@ -355,6 +379,17 @@ describe('redirectOf', () => {
     ['/queue/ideas/cod-50', '/cinema/cod-50']
   ])('maps the older Suggestions tab hash %s onto %s', (old, route) => {
     expect(redirectOf(old)).toBe(route);
+  });
+
+  it.each([
+    ['/queue/tree', '/tickets'],
+    ['/queue/tree/COD-5', '/tickets/COD-5']
+  ])('maps the older Tree tab hash %s onto %s', (old, route) => {
+    expect(redirectOf(old)).toBe(route);
+  });
+
+  it('maps the bare older tree hash onto the Tickets page', () => {
+    expect(redirectOf('tree')).toBe('/tickets');
   });
 
   it.each(['/queue/ideasx', '/queue/all', '/cinema/COD-7', ''])(

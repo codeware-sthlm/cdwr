@@ -92,6 +92,7 @@ describe('Shell sidebar', () => {
       'Needs you',
       'Queue',
       'Cinema',
+      'Tickets',
       'Sites',
       'Agent',
       'Database',
@@ -107,7 +108,7 @@ describe('Shell sidebar', () => {
   it.each([
     ['overview', 'overview'],
     ['sites', 'sites'],
-    ['tree', 'queue'],
+    ['tickets', 'tickets'],
     ['agent', 'agent']
   ] as const)('lights the %s view on the %s row only', (view, page) => {
     const { container } = mount(filled(), view);
@@ -369,7 +370,7 @@ describe('Shell on a phone', () => {
   });
 
   it('marks the tab of the current page', () => {
-    mount(filled(), 'tree');
+    mount(filled(), 'queue');
     const bar = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       bar.querySelector('[aria-current="page"]')?.getAttribute('data-tab')

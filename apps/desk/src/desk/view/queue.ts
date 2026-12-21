@@ -253,7 +253,7 @@ const needsRowOf = (ctx: Ctx, r: NeedsRow): QueueRow => {
   };
 };
 
-/** The rows of a tab, in the queue's order; none for the tree, which draws itself. `waits` are the wait rows already worked out */
+/** The rows of a tab, in the queue's order. `waits` are the wait rows already worked out */
 export const queueRows = (
   tab: QueueTab,
   m: Model,
@@ -321,8 +321,6 @@ export const queueRows = (
           ...(agent ? { kind: agent } : {})
         };
       });
-    case 'tree':
-      return [];
   }
 };
 
@@ -363,7 +361,7 @@ export const statusOptions = (rows: readonly QueueRow[]): string[] =>
 export const hostOptions = (rows: readonly QueueRow[]): string[] =>
   distinct(rows.map((r) => r.host));
 
-/** The tab strip's counts; the tree has none. Needs you leaves out an approved plan, which only waits on a blocker */
+/** The tab strip's counts. Needs you leaves out an approved plan, which only waits on a blocker */
 export const queueCounts = (
   m: Model,
   waits: readonly WaitRow[]
@@ -375,6 +373,5 @@ export const queueCounts = (
   table: tableItems(m, waits).length,
   prs: prItems(m).length,
   handoffs: m.handoffs.length,
-  all: m.all.length,
-  tree: null
+  all: m.all.length
 });

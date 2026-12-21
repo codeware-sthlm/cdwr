@@ -28,9 +28,16 @@ type Props = {
  * other page grows and the document scrolls
  */
 export const panePage = (view: View): boolean =>
-  ['queue', 'cinema', 'sites', 'agent', 'sentry', 'guard', 'activity'].includes(
-    PAGE_TARGET[view].surface
-  );
+  [
+    'queue',
+    'cinema',
+    'tickets',
+    'sites',
+    'agent',
+    'sentry',
+    'guard',
+    'activity'
+  ].includes(PAGE_TARGET[view].surface);
 
 /**
  * A column between the shell's content area and a pane's row; on a wide screen it passes the

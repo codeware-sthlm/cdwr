@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Issue } from '../../linear';
 import { NO_TREE_FILTER, type TreeFilter, type TreeShow } from '../state';
 import type { QueueTreeNode, SessionState } from '../types';
 
@@ -7,6 +8,7 @@ import {
   type TreeContext,
   childProgress,
   closedBranch,
+  doneRows,
   filterTree,
   finished,
   gapTone,
@@ -148,6 +150,12 @@ describe('filterTree', () => {
     }
   );
 
+  it('lists no root for Done, which is not a tree filter', () => {
+    expect(filterTree(TREE, { show: 'done', finished: true }, NO_CTX)).toEqual(
+      []
+    );
+  });
+
   it('keeps all the children of a kept root', () => {
     const [root] = filterTree(TREE, only({ show: 'gaps' }), NO_CTX).slice(1);
     expect(root?.children.map((c) => c.ticket)).toEqual(['E1', 'E2']);
@@ -169,6 +177,49 @@ describe('filterTree', () => {
       children: [node('H1', 'completed')]
     });
     expect(filterTree([cut], NO_TREE_FILTER, NO_CTX)).toHaveLength(1);
+  });
+});
+
+describe('doneRows', () => {
+  const done = (id: string, completedAt: string | null): Issue => ({
+    id,
+    title: `Title ${id}`,
+    priority: { value: 2 },
+    status: 'Done',
+    statusType: 'completed',
+    labels: [],
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: '2026-10-01T00:00:00.000Z',
+    url: `https://linear.app/${id}`,
+    completedAt,
+    canceledAt: null,
+    prReady: false
+  });
+
+  it('sorts the newest finished first and a ticket without a date last', () => {
+    const rows = doneRows([
+      done('COD-1', '2026-10-01T09:00:00.000Z'),
+      done('COD-2', null),
+      done('COD-3', '2026-11-01T09:00:00.000Z'),
+      done('COD-4', '2026-10-15T09:00:00.000Z')
+    ]);
+    expect(rows.map((r) => r.ticket)).toEqual([
+      'COD-3',
+      'COD-4',
+      'COD-1',
+      'COD-2'
+    ]);
+    expect(rows[0]).toEqual({
+      ticket: 'COD-3',
+      title: 'Title COD-3',
+      completedAt: '2026-11-01T09:00:00.000Z'
+    });
+  });
+
+  it('leaves the issues alone', () => {
+    const issues = [done('COD-1', '2026-10-01T00:00:00.000Z')];
+    expect(doneRows(issues)).not.toBe(issues);
+    expect(doneRows([])).toEqual([]);
   });
 });
 

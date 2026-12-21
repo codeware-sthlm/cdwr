@@ -18,9 +18,12 @@ import { cn } from '@codeware/shared/util/ui';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import type { DataFailure } from '../../data';
+import { DONE_WINDOW_DAYS } from '../../linear';
 import { type Model, prOf } from '../model';
 import {
   type DeskState,
+  type DoneList,
   TREE_SHOWS,
   type TreeFilter,
   type TreeShow
@@ -32,6 +35,7 @@ import {
   type TreeContext,
   childProgress,
   closedBranch,
+  doneRows,
   filterTree,
   finished,
   finishedInFull,
@@ -74,6 +78,14 @@ type Props = {
   findings?: ReadonlyMap<string, readonly ReviewFinding[]>;
   /** The Review panel, above the filters */
   review?: ReactNode;
+  /** The Done list; null until the Done show was first asked for */
+  done: DoneList | null;
+  /** Why the last read of the Done list failed, if it did */
+  doneError: DataFailure | undefined;
+  /** Reads one Done window further back */
+  onOlder: () => void;
+  /** Reads the Done list again */
+  onRetryDone: () => void;
 };
 
 const NO_FINDINGS: ReadonlyMap<string, readonly ReviewFinding[]> = new Map();
@@ -83,8 +95,19 @@ const SHOW_LABEL: Record<TreeShow, string> = {
   open: 'Open',
   gaps: 'Gaps',
   unqueued: 'Not queued',
-  active: 'Active'
+  active: 'Active',
+  done: 'Done'
 };
+
+/** The day a ticket finished, as the Done rows show it */
+const finishedDate = (at: string | null): string =>
+  at === null
+    ? ''
+    : new Date(at).toLocaleDateString([], {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      });
 
 /** A ticket and every descendant of it that has sub-issues */
 const parentsIn = (node: QueueTreeNode): string[] =>
@@ -356,10 +379,13 @@ const Filters = ({
   ctx,
   filter,
   onFilter,
-  onExpand
+  onExpand,
+  doneCount
 }: Pick<Props, 'm' | 'filter' | 'onFilter'> & {
   ctx: TreeContext;
   onExpand: (open: boolean) => void;
+  /** How many Done rows are loaded; null before the first read */
+  doneCount: number | null;
 }) => {
   const counts = showCounts(m.tree, filter.finished, ctx);
   const hidden = hiddenBranches(m.tree, filter.show, ctx);
@@ -386,50 +412,54 @@ const Filters = ({
             <ToggleGroupItem key={show} value={show} data-filter={show}>
               {SHOW_LABEL[show]}
               <span className="font-mono text-xs text-muted-foreground">
-                {counts[show]}
+                {show === 'done' ? (doneCount ?? '') : counts[show]}
               </span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
       </div>
-      <div
-        className="flex items-center gap-2"
-        title="Adds the finished roots and branches back. Finished work with a gap or a blocker always shows."
-      >
-        <Switch
-          id="tree-finished"
-          aria-label="Show finished"
-          data-filter="finished"
-          checked={filter.finished}
-          onCheckedChange={(finished) => onFilter({ ...filter, finished })}
-        />
-        <Label htmlFor="tree-finished">Show finished</Label>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {filter.finished ? `(${hidden} shown)` : `(${hidden} hidden)`}
-        </span>
-      </div>
-      <div className="ml-auto flex items-center gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="text-muted-foreground"
-          data-expand-all
-          onClick={() => onExpand(true)}
-        >
-          Expand all
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="text-muted-foreground"
-          data-collapse-all
-          onClick={() => onExpand(false)}
-        >
-          Collapse all
-        </Button>
-      </div>
+      {filter.show === 'done' ? null : (
+        <>
+          <div
+            className="flex items-center gap-2"
+            title="Adds the finished roots and branches back. Finished work with a gap or a blocker always shows."
+          >
+            <Switch
+              id="tree-finished"
+              aria-label="Show finished"
+              data-filter="finished"
+              checked={filter.finished}
+              onCheckedChange={(finished) => onFilter({ ...filter, finished })}
+            />
+            <Label htmlFor="tree-finished">Show finished</Label>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {filter.finished ? `(${hidden} shown)` : `(${hidden} hidden)`}
+            </span>
+          </div>
+          <div className="ml-auto flex items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-muted-foreground"
+              data-expand-all
+              onClick={() => onExpand(true)}
+            >
+              Expand all
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-muted-foreground"
+              data-collapse-all
+              onClick={() => onExpand(false)}
+            >
+              Collapse all
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   );
 };
@@ -462,6 +492,109 @@ const Legend = () => (
   </div>
 );
 
+/** The Done show: a flat list of finished tickets, newest first, and a button for the window before */
+const DoneView = ({
+  done,
+  error,
+  selected,
+  onSelect,
+  onOlder,
+  onRetry
+}: Pick<Props, 'selected' | 'onSelect' | 'onOlder'> & {
+  done: DoneList | null;
+  error: DataFailure | undefined;
+  onRetry: () => void;
+}) => {
+  const rows = done?.issues ? doneRows(done.issues) : null;
+  const days = (done?.windows ?? 1) * DONE_WINDOW_DAYS;
+  return (
+    <>
+      {error ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-destructive"
+        >
+          <span data-done-error="">{error.message}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            data-done-retry
+            disabled={done?.loading === true}
+            onClick={onRetry}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
+      {rows === null ? (
+        error ? null : (
+          <p className="px-4 py-6 text-sm text-muted-foreground">
+            Loading finished tickets…
+          </p>
+        )
+      ) : rows.length ? (
+        <ul className="grid gap-1.5">
+          {rows.map((r) => (
+            <li key={r.ticket}>
+              <div
+                id={`tree-row-${r.ticket}`}
+                tabIndex={0}
+                data-ticket={r.ticket}
+                aria-current={selected === r.ticket ? 'true' : undefined}
+                className={cn(
+                  'flex cursor-pointer items-center gap-x-3 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring',
+                  selected === r.ticket && 'bg-muted'
+                )}
+                onClick={() => onSelect(r.ticket)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelect(r.ticket);
+                  }
+                }}
+              >
+                <span className="w-20 flex-none font-mono text-xs font-semibold">
+                  {r.ticket}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {r.title}
+                </span>
+                <span
+                  data-finished=""
+                  className="flex-none text-right font-mono text-xs text-muted-foreground"
+                >
+                  {finishedDate(r.completedAt)}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-6 text-sm text-muted-foreground">
+          {`No ticket finished in the last ${days} days`}
+        </p>
+      )}
+      {done ? (
+        <div className="px-2 pt-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="text-muted-foreground"
+            data-show-older
+            disabled={done.loading}
+            onClick={onOlder}
+          >
+            {`Show older than ${days} days`}
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+};
+
 /** The Tree tab: the Review panel, the filters and each root with its sub-issues, a badge column that lines up */
 export const QueueTree = ({
   m,
@@ -477,13 +610,18 @@ export const QueueTree = ({
   selected,
   onSelect,
   findings = NO_FINDINGS,
-  review
+  review,
+  done,
+  doneError,
+  onOlder,
+  onRetryDone
 }: Props) => {
   const ctx = treeContext(m);
   const roots = filterTree(m.tree, filter, ctx);
   const live = ctx.liveTicket;
   const forced = new Set(live ? pathTo(m.tree, live) : []);
   const keep = new Set(live ? [...forced, live] : []);
+  const showDone = filter.show === 'done';
   return (
     <>
       {review ? <Card className="gap-0 px-4 ring-border">{review}</Card> : null}
@@ -492,6 +630,7 @@ export const QueueTree = ({
         ctx={ctx}
         filter={filter}
         onFilter={onFilter}
+        doneCount={done?.issues ? done.issues.length : null}
         onExpand={(o) =>
           onOpenAll(
             roots.flatMap(parentsIn).filter((t) => !forced.has(t)),
@@ -500,7 +639,16 @@ export const QueueTree = ({
         }
       />
       <Card className="gap-0 py-2 ring-border">
-        {roots.length ? (
+        {showDone ? (
+          <DoneView
+            done={done}
+            error={doneError}
+            selected={selected}
+            onSelect={onSelect}
+            onOlder={onOlder}
+            onRetry={onRetryDone}
+          />
+        ) : roots.length ? (
           <ul className="grid gap-1.5">
             {roots.map((root) => (
               <Node
@@ -530,7 +678,7 @@ export const QueueTree = ({
           </p>
         )}
       </Card>
-      <Legend />
+      {showDone ? null : <Legend />}
     </>
   );
 };

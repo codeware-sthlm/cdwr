@@ -54,8 +54,7 @@ describe('queueRows', () => {
     ['table', ['COD-2', 'COD-3', 'COD-1']],
     ['prs', ['COD-3', 'COD-2']],
     ['handoffs', ['COD-5']],
-    ['all', ['COD-1', 'COD-2', 'COD-3', 'COD-4']],
-    ['tree', []]
+    ['all', ['COD-1', 'COD-2', 'COD-3', 'COD-4']]
   ] as const)('lists %s in the sheet order', (tab, expected) => {
     expect(ids(rowsOf(tab))).toEqual(expected);
   });
@@ -459,14 +458,13 @@ describe('filterRows', () => {
 });
 
 describe('queueCounts', () => {
-  it('counts each tab, and the tree none', () => {
+  it('counts each tab', () => {
     const s = desk();
     const counts = queueCounts(model(s, NOW), waitsOf(s));
     expect(counts).toMatchObject({
       prs: 2,
       handoffs: 1,
-      all: 4,
-      tree: null
+      all: 4
     });
     expect(counts.needs).toBeGreaterThan(0);
     expect(counts.table).toBe(rowsOf('table').length);

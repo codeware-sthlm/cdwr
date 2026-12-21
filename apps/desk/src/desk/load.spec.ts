@@ -44,6 +44,7 @@ const setup = (
     listIdeas: vi.fn(() => Promise.resolve([])),
     listClosed: vi.fn(() => Promise.resolve([])),
     listClosedSentry: vi.fn(() => Promise.resolve([])),
+    listDone: vi.fn((_windows: number) => Promise.resolve<Issue[]>([])),
     getIssue: vi.fn(getIssue),
     getIssueSummary: vi.fn(() => Promise.resolve(null)),
     listComments: vi.fn(() => Promise.resolve({ comments: [] }))
@@ -168,6 +169,98 @@ describe('createLoader', () => {
     await loader.loadNote('COD-1');
     expect(state.agentNotes.has('COD-1')).toBe(false);
     expect(state.errors.has('note:COD-1')).toBe(true);
+    loader.stop();
+  });
+
+  it('reads the Done list, showing the earlier one while a wider window loads', async () => {
+    const { loader, state, linear, render } = setup(() =>
+      Promise.resolve(detail)
+    );
+    linear.listDone.mockResolvedValueOnce([issue('COD-5')]);
+    await loader.loadDone(1);
+    expect(linear.listDone).toHaveBeenCalledWith(1);
+    expect(state.data.done).toEqual({
+      windows: 1,
+      issues: [expect.objectContaining({ id: 'COD-5' })],
+      loading: false
+    });
+
+    let answer: (issues: Issue[]) => void = () => undefined;
+    linear.listDone.mockReturnValueOnce(
+      new Promise<Issue[]>((resolve) => (answer = resolve))
+    );
+    const wider = loader.loadDone(2);
+    expect(state.data.done).toMatchObject({ windows: 2, loading: true });
+    expect(state.data.done?.issues).toHaveLength(1);
+    expect(render).toHaveBeenCalled();
+    answer([issue('COD-5'), issue('COD-4')]);
+    await wider;
+    expect(state.data.done).toMatchObject({ windows: 2, loading: false });
+    expect(state.data.done?.issues).toHaveLength(2);
+    loader.stop();
+  });
+
+  it('keeps a failed Done read as an error and clears it on the next', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    linear.listDone.mockRejectedValueOnce(new Error('boom'));
+    await loader.loadDone(1);
+    expect(state.errors.get('list:done')).toMatchObject({ message: 'boom' });
+    expect(state.data.done).toEqual({
+      windows: 1,
+      issues: null,
+      loading: false
+    });
+    await loader.loadDone(1);
+    expect(state.errors.has('list:done')).toBe(false);
+    expect(state.data.done?.issues).toEqual([]);
+    loader.stop();
+  });
+
+  it('drops a Done answer for a window that is no longer asked for, and one after stop', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    let first: (issues: Issue[]) => void = () => undefined;
+    linear.listDone.mockReturnValueOnce(
+      new Promise<Issue[]>((resolve) => (first = resolve))
+    );
+    const old = loader.loadDone(1);
+    linear.listDone.mockResolvedValueOnce([issue('COD-4')]);
+    await loader.loadDone(2);
+    first([issue('COD-5')]);
+    await old;
+    expect(state.data.done).toMatchObject({ windows: 2, loading: false });
+    expect(state.data.done?.issues?.map((i) => i.id)).toEqual(['COD-4']);
+
+    let late: (issues: Issue[]) => void = () => undefined;
+    linear.listDone.mockReturnValueOnce(
+      new Promise<Issue[]>((resolve) => (late = resolve))
+    );
+    const last = loader.loadDone(3);
+    loader.stop();
+    late([issue('COD-9')]);
+    await last;
+    expect(state.data.done).toMatchObject({ windows: 3, loading: true });
+    expect(state.data.done?.issues?.map((i) => i.id)).toEqual(['COD-4']);
+  });
+
+  it('reads the Done list again on refresh, only once it was asked for', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    await loader.refresh();
+    expect(linear.listDone).not.toHaveBeenCalled();
+    await loader.loadDone(2);
+    await loader.refresh();
+    await settle();
+    expect(linear.listDone).toHaveBeenCalledTimes(2);
+    expect(linear.listDone).toHaveBeenLastCalledWith(2);
+    expect(state.data.done?.windows).toBe(2);
+    loader.stop();
+  });
+
+  it('reads the note of the Tickets page pane on refresh', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    state.ui.ticketsTicket = 'COD-3';
+    await loader.refresh();
+    await settle();
+    expect(linear.listComments).toHaveBeenCalledWith('COD-3');
     loader.stop();
   });
 

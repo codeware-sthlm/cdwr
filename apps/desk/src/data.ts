@@ -78,6 +78,7 @@ export type AdapterOptions = {
     | 'listIdeas'
     | 'listClosed'
     | 'listClosedSentry'
+    | 'listDone'
     | 'getIssue'
     | 'getIssueSummary'
     | 'listComments'
@@ -331,6 +332,7 @@ export const createAdapter = ({
   const notices = track(SUPABASE, () => supabase.readNotices());
   const guard = track(SUPABASE, () => supabase.readGuard());
   const suggestionCards = track(SUPABASE, () => supabase.readSuggestionCards());
+  const done = new Map<number, Source<Issue[]>>();
   const details = new Map<string, Source<IssueDetail>>();
   const comments = new Map<string, Source<{ comments: Comment[] }>>();
 
@@ -346,6 +348,22 @@ export const createAdapter = ({
         if (args.label === IDEA_LABEL) return bind(ideas, issues);
         if (args.label === SENTRY_LABEL) return bind(closedSentry, issues);
         if (args.state === 'completed') return bind(closed, issues);
+        if (args.state === 'done') {
+          const windows = args.windows;
+          if (
+            typeof windows !== 'number' ||
+            !Number.isInteger(windows) ||
+            windows < 1
+          )
+            return undefined;
+          let source = done.get(windows);
+          if (!source) {
+            // Not `listed`: no issue event patches this list, so it can't tell a lookup it overtook
+            source = track(LINEAR, () => linear.listDone(windows));
+            done.set(windows, source);
+          }
+          return bind(source, issues);
+        }
         const state = args.state;
         if (isOpenState(state))
           return bind(open, (buckets) => issues(buckets[state]));
