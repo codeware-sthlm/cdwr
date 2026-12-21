@@ -316,6 +316,10 @@ describe('AI badges on the tree', () => {
         onOpen={vi.fn()}
         selected={null}
         onSelect={vi.fn()}
+        done={null}
+        doneError={undefined}
+        onOlder={vi.fn()}
+        onRetryDone={vi.fn()}
         findings={findingsByTicket(
           reviewRecord(),
           dismissed.map((finding_id) => ({
