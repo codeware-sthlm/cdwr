@@ -28,6 +28,8 @@ import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
 import {
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ImageOff,
   Lightbulb,
   PanelRight,
@@ -404,31 +406,74 @@ const Diff = ({ diff }: { diff: string }) => (
   </pre>
 );
 
-/** Pips under the phone card: one per card, the current one filled */
+/** Pips on the phone card: one button per card, the current one filled, between a previous and a next button */
 const Pips = ({
   cards,
-  current
+  current,
+  onSelect
 }: {
   cards: readonly ReelCard[];
   current: string;
+  onSelect: (ticket: string) => void;
 }) => {
   const at = cards.findIndex((c) => c.ticket === current);
+  // The same order j and k step through
+  const prev = cards[at - 1];
+  const next = cards[at + 1];
   return (
-    <div
-      className="flex flex-wrap items-center justify-center gap-1.5 xl:hidden"
-      role="img"
+    <nav
+      data-reel-pips=""
+      className="flex items-center justify-center gap-1 xl:hidden"
       aria-label={`Card ${at + 1} of ${cards.length}`}
     >
-      {cards.map((c) => (
-        <span
-          key={c.ticket}
-          className={cn(
-            'size-1.5 rounded-full bg-muted-foreground/40',
-            c.ticket === current && 'bg-foreground'
-          )}
-        />
-      ))}
-    </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Previous card"
+        data-reel-prev=""
+        // aria-disabled keeps focus on the button when a press reaches the end
+        aria-disabled={!prev}
+        className="aria-disabled:opacity-50"
+        onClick={() => prev && onSelect(prev.ticket)}
+      >
+        <ChevronLeft />
+      </Button>
+      <div className="flex flex-wrap items-center justify-center">
+        {cards.map((c) => (
+          <button
+            key={c.ticket}
+            type="button"
+            data-pip={c.ticket}
+            aria-label={`Show ${c.ticket}`}
+            aria-current={c.ticket === current ? 'true' : undefined}
+            // A tap target only: the keys have Previous and Next, and j and k
+            tabIndex={-1}
+            className="rounded-full p-2 outline-none"
+            onClick={() => onSelect(c.ticket)}
+          >
+            <span
+              className={cn(
+                'block size-1.5 rounded-full bg-muted-foreground/40',
+                c.ticket === current && 'bg-foreground'
+              )}
+            />
+          </button>
+        ))}
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Next card"
+        data-reel-next=""
+        aria-disabled={!next}
+        className="aria-disabled:opacity-50"
+        onClick={() => next && onSelect(next.ticket)}
+      >
+        <ChevronRight />
+      </Button>
+    </nav>
   );
 };
 
@@ -664,6 +709,7 @@ const Stage = ({
   canCommand,
   onSide,
   onViewer,
+  onSelect,
   onPress
 }: {
   card: ReelCard;
@@ -674,6 +720,7 @@ const Stage = ({
   canCommand: boolean;
   onSide: (side: Side) => void;
   onViewer: (side: Side | null) => void;
+  onSelect: (ticket: string) => void;
   onPress: (press: Press) => void;
 }) => {
   const from = useRef<number | null>(null);
@@ -684,7 +731,12 @@ const Stage = ({
     onViewer(shot);
   };
   const down = (e: PointerEvent<HTMLElement>) => {
-    from.current = e.pointerType === 'mouse' || viewer ? null : e.clientX;
+    // A press on the pips is never a swipe; one on the shot still is, as it fills the card
+    const onPips =
+      e.target instanceof Element &&
+      e.target.closest('[data-reel-pips]') !== null;
+    from.current =
+      e.pointerType === 'mouse' || viewer || onPips ? null : e.clientX;
   };
   // A swipe does what the buttons do: right is Yes, left is No; a decided card has nothing to swipe
   const up = (e: PointerEvent<HTMLElement>) => {
@@ -709,7 +761,7 @@ const Stage = ({
         from.current = null;
       }}
     >
-      <Pips cards={cards} current={card.ticket} />
+      <Pips cards={cards} current={card.ticket} onSelect={onSelect} />
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline" className="font-mono">
           {card.ticket}
@@ -792,11 +844,12 @@ const forReel = (target: EventTarget | null): boolean =>
 const CONTROLS =
   'button, a[href], input, select, textarea, summary, [role="radio"], [role="button"], [role="menuitem"], [role="tab"]';
 
-/** Whether focus is on a control outside the stage, which keeps its arrow keys: ← and → decide only from the stage or the page */
+/** Whether focus is on a control outside the stage or on its pips, which keep their arrow keys: ← and → decide only from the stage or the page */
 const onOtherControl = (target: EventTarget | null): boolean =>
   target instanceof Element &&
   target.closest(CONTROLS) !== null &&
-  target.closest('[data-stage]') === null;
+  (target.closest('[data-stage]') === null ||
+    target.closest('[data-reel-pips]') !== null);
 
 /** At 1280 and up both sides show, so space has nothing to turn */
 const bothSides = (): boolean =>
@@ -941,6 +994,7 @@ export const SuggestionReel = ({
           canCommand={canCommand}
           onSide={choose}
           onViewer={view}
+          onSelect={onSelect}
           onPress={onPress}
         />
       </div>
