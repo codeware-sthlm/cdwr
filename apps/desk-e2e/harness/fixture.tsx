@@ -10,6 +10,7 @@ import {
 import { App } from '../../desk/src/desk/app';
 import { STATES } from '../../desk/src/desk/constants';
 import { type DeskState, createState } from '../../desk/src/desk/state';
+import type { QueueTreeNode } from '../../desk/src/desk/types';
 import {
   issue,
   sentryIssue,
@@ -47,10 +48,55 @@ const reelCard = (
   ...over
 });
 
+/** A title of 100+ characters, so a row truncates it in any list narrower than the title */
+const longTitle = (ticket: string) =>
+  `${ticket}: the tree rows overflow their list when a title runs long, so the column must follow the list's own width`;
+
+/** A tree node with no position, gap or blocker unless `over` says otherwise */
+const treeNode = (
+  ticket: string,
+  over: Partial<QueueTreeNode> = {}
+): QueueTreeNode => ({
+  ticket,
+  title: longTitle(ticket),
+  state: 'unstarted',
+  label: null,
+  pr: null,
+  position: null,
+  waiting: false,
+  blockers: [],
+  gaps: [],
+  children: [],
+  ...over
+});
+
 // The desk from fixture data, with no Linear or Supabase behind it: the filled desk with COD-3
 // held by every part, so its pane is long, and enough tickets and sites for both lists to scroll
 const filledDesk = (): DeskState => {
   const state = ticketDesk();
+  // A long-titled root beside COD-10, four levels deep with several badges, that every tree view
+  // lists: no position (Not queued), a started descendant with a PR (Active) and a gap (Gaps)
+  const tree = state.data.runs?.qv?.tree;
+  if (!tree) throw new Error('ticketDesk() has no queue tree to extend');
+  tree.push(
+    treeNode('COD-20', {
+      children: [
+        treeNode('COD-21', {
+          state: 'started',
+          label: 'agent:review',
+          pr: 8,
+          children: [
+            treeNode('COD-22', {
+              label: 'agent:needs-input',
+              blockers: ['COD-9'],
+              gaps: [{ kind: 'stale', candidate: false }],
+              children: [treeNode('COD-23', { blockers: ['COD-9'] })]
+            })
+          ]
+        })
+      ]
+    })
+  );
   state.data.buckets.set('unstarted', [
     ...(state.data.buckets.get('unstarted') ?? []),
     ...Array.from({ length: 60 }, (_, i) => issue(`COD-${100 + i}`))
@@ -128,7 +174,10 @@ const filledDesk = (): DeskState => {
     issues: [
       issue('COD-90', { completedAt: '2026-10-20T09:00:00.000Z' }),
       issue('COD-92', { completedAt: '2026-10-28T09:00:00.000Z' }),
-      issue('COD-91', { completedAt: '2026-10-24T09:00:00.000Z' })
+      issue('COD-91', {
+        title: longTitle('COD-91'),
+        completedAt: '2026-10-24T09:00:00.000Z'
+      })
     ]
   };
   state.data.tenants = payload([
