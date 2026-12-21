@@ -2709,6 +2709,43 @@ describe('controls', () => {
     expect(c?.cap.draft).toBe(55);
   });
 
+  it('starts the chat cap at the default, which the host does not report', () => {
+    expect(model(on(), NOW).controls?.chatCap).toEqual({
+      current: null,
+      draft: 30
+    });
+  });
+
+  it('takes the last applied chat cap as current, and the draft over it', () => {
+    const applied = (s: DeskState) =>
+      (s.data.deskCommands = [
+        { ...row(1, 'chat-cap', 'applied'), args: { value: 45 } },
+        { ...row(2, 'chat-cap', 'refused'), args: { value: 90 } }
+      ]);
+    expect(model(on(applied), NOW).controls?.chatCap).toEqual({
+      current: 45,
+      draft: 45
+    });
+    expect(
+      model(
+        on((s) => {
+          applied(s);
+          s.controls.drafts = { chatCap: 60 };
+        }),
+        NOW
+      ).controls?.chatCap
+    ).toEqual({ current: 45, draft: 60 });
+  });
+
+  it('keeps the chat cap control apart from the effort cap', () => {
+    const c = model(
+      on((s) => (s.data.deskCommands = [row(1, 'chat-cap')])),
+      NOW
+    ).controls;
+    expect(c?.states.chatCap).toEqual({ state: 'pending', kind: 'chat-cap' });
+    expect(c?.states.cap).toEqual({ state: 'idle' });
+  });
+
   it('reads the notify dial, and takes the draft over it', () => {
     const withDial = (
       draft?: NonNullable<DeskState['controls']['drafts']['notify']>

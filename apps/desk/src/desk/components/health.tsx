@@ -15,10 +15,13 @@ import type { Model, VersionState } from '../model';
 import type { NotifyLevel } from '../types';
 import {
   CAP_RANGE,
+  CHAT_CAP_DEFAULT,
+  CHAT_CAP_RANGE,
   LIMIT_RANGE,
   MUTE_CHOICES,
   type MuteChoice,
   NOTIFY_CHOICES,
+  type StepControl,
   busy,
   muteEndText
 } from '../view/controls';
@@ -47,8 +50,8 @@ export type HealthActions = {
   tab: (tab: 'scheduler' | 'timers' | 'runs') => void;
   pause: (kind: 'pause' | 'resume') => void;
   run: () => void;
-  step: (control: 'limit' | 'cap', delta: number) => void;
-  apply: (control: 'limit' | 'cap') => void;
+  step: (control: StepControl, delta: number) => void;
+  apply: (control: StepControl) => void;
   notifyLevel: (level: NotifyLevel) => void;
   notifyMute: (mute: MuteChoice) => void;
   notify: () => void;
@@ -342,6 +345,30 @@ export const BudgetRows = ({
           ) : null
         }
       />
+      {c ? (
+        <ControlRow
+          title="Monthly chat cap"
+          line={
+            c.chatCap.current === null
+              ? `Stops the desk chat for the month · ${usd(CHAT_CAP_DEFAULT)} unless set here; the host reports no value`
+              : 'Stops the desk chat for the month · as last set from the desk'
+          }
+          value={c.chatCap.current === null ? NONE : usd(c.chatCap.current)}
+          actions={
+            <Stepper
+              control="chatCap"
+              label="Monthly chat cap"
+              range={CHAT_CAP_RANGE}
+              current={c.chatCap.current}
+              draft={c.chatCap.draft}
+              view={c.states.chatCap}
+              fmt={usd}
+              onStep={(delta) => a.step('chatCap', delta)}
+              onApply={() => a.apply('chatCap')}
+            />
+          }
+        />
+      ) : null}
     </>
   );
 };

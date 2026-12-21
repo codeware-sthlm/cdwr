@@ -3,6 +3,7 @@ import type { Issue, OpenStatusType } from '../linear';
 import type {
   ActivityPayload,
   ChannelStatus,
+  ChatThreadRow,
   DeployRunRow,
   DeskCommandRow,
   DeskMarkRow,
@@ -24,6 +25,7 @@ import type {
   UsagePayload
 } from '../supabase';
 
+import type { ChatItem, ChatThread } from './chat';
 import type {
   CommandArgs,
   CommandReply,
@@ -43,7 +45,7 @@ import type {
   ReviewRecord,
   SentryReport
 } from './types';
-import type { MuteChoice } from './view/controls';
+import type { MuteChoice, StepControl } from './view/controls';
 import { canonicalId, isTicketId } from './view/ids';
 
 /** What the page keeps of a ticket's description and relations */
@@ -522,6 +524,8 @@ export type DeskData = {
   gapDismissals: GapDismissalRow[] | null;
   /** The desk's marks, such as the Activity mark; null before they load */
   deskMarks: DeskMarkRow[] | null;
+  /** The chat threads, newest message first; null before they load */
+  chatThreads: ChatThreadRow[] | null;
   /** The platform state of every tenant and the commit main deploys; null before it loads */
   tenants: TenantsPayload | null;
   /** The newest notices, newest first; null before they load */
@@ -601,7 +605,7 @@ export type ControlsUi = {
   /** Where commands go; null without a control token, which hides the controls */
   target: CommandTarget | null;
   /** Stepper values not yet applied */
-  drafts: Partial<Record<'limit' | 'cap', number>> & {
+  drafts: Partial<Record<StepControl, number>> & {
     /** The notify choices not yet applied; a missing part keeps the host's */
     notify?: { level?: NotifyLevel; mute?: MuteChoice };
   };
@@ -669,6 +673,36 @@ export type ControlsUi = {
   guardNotes: Map<string, string>;
 };
 
+/** What a chat card's button has done on this desk: in flight, refused before any row stored, or sent */
+export type ChatAct =
+  | { state: 'sending' }
+  | { state: 'refused'; note: string }
+  | { state: 'sent'; status: 'pending' | 'applied'; note: string | null };
+
+/** The desk chat's own side: which thread is on show and what has been read of the threads */
+export type ChatUi = {
+  /** The thread on show; null for a new one */
+  selected: string | null;
+  /** Thread id -> its events read so far, oldest first, one per id */
+  events: Map<string, ChatItem[]>;
+  /** Thread id -> the row the last read of it answered with; shows a thread the list has not delivered yet */
+  heads: Map<string, ChatThread>;
+  /** Threads the function refused a message to as closed; they show closed until their row says so */
+  closed: Set<string>;
+  /** Threads whose read is in flight */
+  loading: Set<string>;
+  /** Thread id -> why its last read failed, shown until the next read succeeds */
+  readErrors: Map<string, string>;
+  /** A message is being posted */
+  sending: boolean;
+  /** Why the last post did not go through, shown until the next post */
+  sendNote: string | null;
+  /** Event ids of the proposals the viewer dismissed on this device; never kept */
+  dismissed: Set<number>;
+  /** Event id -> what its File or proposal button did */
+  acts: Map<number, ChatAct>;
+};
+
 export type DeskState = {
   data: DeskData;
   /** Ticket id -> plan progress, idea, blockers and PR */
@@ -687,6 +721,7 @@ export type DeskState = {
   refusedOpen: string | null;
   ui: DeskUi;
   controls: ControlsUi;
+  chat: ChatUi;
 };
 
 /** Whether any of the ticket lists has arrived */
@@ -715,6 +750,7 @@ export const createState = (): DeskState => ({
     dismissals: null,
     gapDismissals: null,
     deskMarks: null,
+    chatThreads: null,
     tenants: null,
     notices: null,
     guard: null,
@@ -760,7 +796,22 @@ export const createState = (): DeskState => ({
     activityTicket: null,
     snoozedOpen: false
   },
-  controls: emptyControls(null)
+  controls: emptyControls(null),
+  chat: emptyChat()
+});
+
+/** The chat with nothing read and no thread on show */
+export const emptyChat = (): ChatUi => ({
+  selected: null,
+  events: new Map(),
+  heads: new Map(),
+  closed: new Set(),
+  loading: new Set(),
+  readErrors: new Map(),
+  sending: false,
+  sendNote: null,
+  dismissed: new Set(),
+  acts: new Map()
 });
 
 /** The controls with nothing in flight, aimed at `target` (null: the controls are off) */

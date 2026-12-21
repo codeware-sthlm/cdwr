@@ -10,7 +10,7 @@ import {
 
 import { NONE } from '../format';
 import type { ControlView } from '../model';
-import { busy, statusText } from '../view/controls';
+import { type StepControl, busy, statusText } from '../view/controls';
 
 // The desk's control buttons as components; shown only with a control token
 
@@ -51,7 +51,7 @@ export const CmdButton = ({ cmd, label, view, onClick }: CmdProps) => (
 );
 
 type StepperProps = {
-  control: 'limit' | 'cap';
+  control: StepControl;
   /** The stepper group's accessible name */
   label: string;
   range: { min: number; max: number; step: number };

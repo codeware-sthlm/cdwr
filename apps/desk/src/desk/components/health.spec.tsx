@@ -582,6 +582,46 @@ describe('the health parts with controls', () => {
     expect(p.a.apply).toHaveBeenCalledWith('limit');
   });
 
+  it('steps the monthly chat cap and applies a draft', () => {
+    const p = mount(on((s) => (s.controls.drafts = { chatCap: 45 })));
+    expect(p.text).toContain('Monthly chat cap');
+    expect(p.withText('.ctl-draft', '$45')).toBeDefined();
+    fireEvent.click(p.q('[data-step="chatCap:5"]') as HTMLElement);
+    expect(p.a.step).toHaveBeenLastCalledWith('chatCap', 5);
+    fireEvent.click(p.q('[data-apply="chatCap"]') as HTMLElement);
+    expect(p.a.apply).toHaveBeenCalledWith('chatCap');
+  });
+
+  it('starts the chat cap at the default while the host reports none, and says so', () => {
+    const p = mount(on());
+    expect(p.withText('.ctl-draft', '$30')).toBeDefined();
+    expect(p.text).toContain('the host reports no value');
+  });
+
+  it('shows the last applied chat cap as its value, and Apply waits for a change', () => {
+    const p = mount(
+      on(
+        (s) =>
+          (s.data.deskCommands = [
+            {
+              ...row(1, 'chat-cap', 'applied'),
+              args: { value: 60 }
+            }
+          ])
+      )
+    );
+    expect(p.text).toContain('as last set from the desk');
+    expect(p.q<HTMLButtonElement>('[data-apply="chatCap"]')?.disabled).toBe(
+      true
+    );
+  });
+
+  it('shows no chat cap without a control token', () => {
+    expect(mount(on((s) => (s.controls.target = null))).text).not.toContain(
+      'Monthly chat cap'
+    );
+  });
+
   describe('Slack notices', () => {
     const withDial = (notify: RunsPayload['notify']) =>
       on((s) => {

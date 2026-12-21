@@ -28,7 +28,9 @@ export type CommandKind =
   | 'notify'
   | 'guard'
   | 'guard-decline'
-  | 'seen';
+  | 'seen'
+  | 'chat-file'
+  | 'chat-cap';
 
 /** The kinds a PR's buttons send; they belong to a ticket's review row, like snooze and wake */
 export type PrCommandKind = 'copilot' | 'merge';
@@ -36,10 +38,11 @@ export type PrCommandKind = 'copilot' | 'merge';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept and idea-decline belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, and seen moves the Activity mark, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept and idea-decline belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file files a chat thread's draft, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'seen'
+  | 'chat-file'
   | 'guard'
   | 'guard-decline'
   | 'snooze'
@@ -62,7 +65,7 @@ export type ControlKind = Exclude<
 export type CommandStatus = 'pending' | 'applied' | 'refused';
 
 /**
- * `value` for limit and cap; `session` for abandon, the session the desk showed; `ticket` for
+ * `value` for limit, cap and chat-cap; `thread` (its id) with `event` (the ticket-draft's id) for chat-file; `session` for abandon, the session the desk showed; `ticket` for
  * snooze, wake, copilot and merge, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
  * null) for snooze; `pr` (the number) for copilot and merge; `finding` (its id) with an
  * optional `note` for dismiss; `gap` (its id, `COD-n:kind`) with an optional `note` for gap-dismiss, and `gap` alone for gap-restore; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
@@ -95,6 +98,8 @@ export type CommandArgs = {
   reason?: string;
   area?: string;
   id?: number;
+  thread?: string;
+  event?: number;
   key?: string;
   at?: string;
   shortId?: string;
@@ -219,7 +224,8 @@ export const sendCommand = async (
 };
 
 /** The controls the desk shows; pause and resume share one */
-export type Control = 'pause' | 'run' | 'limit' | 'cap' | 'abandon' | 'notify';
+export type Control =
+  'pause' | 'run' | 'limit' | 'cap' | 'chatCap' | 'abandon' | 'notify';
 
 const CONTROL: Record<ControlKind, Control> = {
   pause: 'pause',
@@ -227,6 +233,7 @@ const CONTROL: Record<ControlKind, Control> = {
   run: 'run',
   limit: 'limit',
   cap: 'cap',
+  'chat-cap': 'chatCap',
   abandon: 'abandon',
   notify: 'notify'
 };
@@ -290,7 +297,8 @@ const tookEffect = (
   reported: Reported,
   now: number
 ): boolean => {
-  if (kind === 'abandon') return true;
+  // The host reports no chat cap, so an applied one is all there is to wait for
+  if (kind === 'abandon' || kind === 'chat-cap') return true;
   if (appliedAt === null || reported.at === null) return false;
   if (Date.parse(reported.at) < Date.parse(appliedAt)) return false;
   switch (kind) {
@@ -335,6 +343,7 @@ export const controlStates = (
     run: { state: 'idle' },
     limit: { state: 'idle' },
     cap: { state: 'idle' },
+    chatCap: { state: 'idle' },
     abandon: { state: 'idle' },
     notify: { state: 'idle' }
   };
@@ -365,6 +374,27 @@ export const controlStates = (
       states[control] = { state: 'pending', kind };
   }
   return states;
+};
+
+/**
+ * The chat cap the host last applied from the desk, in dollars: the host reports none, so the
+ * newest applied `chat-cap` row among those read is the nearest to its value; null with none.
+ */
+export const appliedChatCap = (
+  rows: readonly CommandRowLike[],
+  host: string
+): number | null => {
+  let newest: CommandRowLike | null = null;
+  for (const row of rows)
+    if (
+      row.host === host &&
+      row.kind === 'chat-cap' &&
+      row.status === 'applied' &&
+      valueOf(row.args) !== null &&
+      (newest === null || row.id > newest.id)
+    )
+      newest = row;
+  return newest === null ? null : valueOf(newest.args);
 };
 
 /** Where a ticket's Copilot or Merge command stands; `at` is when the scheduler applied it, ISO */
@@ -492,6 +522,60 @@ export const ideaCommandStates = (
     if (!seen || row.id > seen.id) newest.set(ticket, row);
   }
   return settled(newest, now);
+};
+
+const eventOf = (args: unknown): number | null =>
+  typeof args === 'object' &&
+  args !== null &&
+  'event' in args &&
+  typeof args.event === 'number'
+    ? args.event
+    : null;
+
+/** The key a ticket draft's File command is kept under in `chatFileCommandStates`: the draft's event id */
+export const chatFileKey = (event: number): string => String(event);
+
+/** A draft's File command: the command states, or `expired` for a row past its window, which still says a row exists */
+export type ChatFileState = PrCommandState | { state: 'expired' };
+
+/**
+ * The File commands of a chat's ticket drafts from each draft's newest row, keyed by `chatFileKey`.
+ * A pending row shows for PENDING_MAX_MS and a refusal for REFUSED_SHOW_MS, then read `expired`; an
+ * applied one for as long as the rows read hold it, and the desk reads those whatever their age,
+ * since a draft is filed once and the button must not return.
+ */
+export const chatFileCommandStates = (
+  rows: readonly CommandRowLike[],
+  now: number
+): Map<string, ChatFileState> => {
+  const newest = new Map<string, CommandRowLike>();
+  for (const row of rows) {
+    if (row.kind !== 'chat-file') continue;
+    const event = eventOf(row.args);
+    if (event === null) continue;
+    const key = chatFileKey(event);
+    const seen = newest.get(key);
+    if (!seen || row.id > seen.id) newest.set(key, row);
+  }
+  const states = new Map<string, ChatFileState>();
+  for (const [key, row] of newest) {
+    const age = now - Date.parse(row.applied_at ?? row.at);
+    if (row.status === 'pending')
+      states.set(
+        key,
+        age <= PENDING_MAX_MS ? { state: 'pending' } : { state: 'expired' }
+      );
+    else if (row.status === 'refused')
+      states.set(
+        key,
+        age <= REFUSED_SHOW_MS
+          ? { state: 'refused', note: row.note ?? 'refused' }
+          : { state: 'expired' }
+      );
+    else if (row.status === 'applied')
+      states.set(key, { state: 'applied', at: row.applied_at });
+  }
+  return states;
 };
 
 /** Where a tenant's restart, rollback or gate command stands; a gate carries the `action` of its newest row */

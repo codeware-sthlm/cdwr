@@ -18,6 +18,7 @@ import {
   type PlatformCommandState,
   type PrCommandState,
   type Reported,
+  appliedChatCap,
   controlStates,
   ideaCommandStates,
   platformCommandStates,
@@ -115,7 +116,7 @@ import type {
   Suggested,
   WatchEntry
 } from './types';
-import { type MuteChoice, liveMute } from './view/controls';
+import { CHAT_CAP_DEFAULT, type MuteChoice, liveMute } from './view/controls';
 
 // The model: everything the renderers read, computed from the state. Nothing here touches the DOM.
 
@@ -163,6 +164,8 @@ export type ControlsModel = {
   states: Record<Control, ControlView>;
   limit: { current: number | null; draft: number | null };
   cap: { current: number | null; draft: number | null };
+  /** The monthly chat cap; the host reports none, so `current` is the last one applied from the desk (null when none was in the commands read) and `draft` starts from it, else from the default */
+  chatCap: { current: number | null; draft: number };
   /** The host's dial and the choices on show: the draft where set, else what the host reports */
   notify: {
     current: NotifyDial | undefined;
@@ -1300,10 +1303,12 @@ const controlsOf = (
     run: view('run', own.run),
     limit: view('limit', own.limit),
     cap: view('cap', own.cap),
+    chatCap: view('chatCap', own.chatCap),
     abandon: view('abandon', own.abandon),
     notify: view('notify', own.notify)
   };
   const session = runs.qv?.session.id ?? null;
+  const chatCap = appliedChatCap(rows, runs.host);
   // A mute that has passed reads as none
   const liveDial: NotifyDial | undefined = runs.notify && {
     level: runs.notify.level,
@@ -1317,6 +1322,10 @@ const controlsOf = (
     states,
     limit: { current: limit, draft: ui.drafts.limit ?? limit },
     cap: { current: cap, draft: ui.drafts.cap ?? cap },
+    chatCap: {
+      current: chatCap,
+      draft: ui.drafts.chatCap ?? chatCap ?? CHAT_CAP_DEFAULT
+    },
     notify: {
       current: liveDial,
       level: ui.drafts.notify?.level ?? runs.notify?.level ?? null,

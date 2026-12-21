@@ -7,6 +7,7 @@ import { LinearError, linearMessage } from '../linear';
 import { platform } from '../platform';
 import type { IssueEventRow } from '../supabase';
 
+import { type ChatModel, chatModel, createChatActions } from './chat-store';
 import {
   type CommandArgs,
   CommandError,
@@ -69,9 +70,9 @@ import {
 import { createStore } from './store';
 import type { NotifyLevel } from './types';
 import {
-  CAP_RANGE,
-  LIMIT_RANGE,
   type MuteChoice,
+  STEP_RANGE,
+  type StepControl,
   muteUntil
 } from './view/controls';
 import { guardKey } from './view/guard';
@@ -90,6 +91,23 @@ const state = store.state;
 
 /** The model of the state at a moment */
 export const modelAt = (now: Date): Model => model(state, now, DESK, WEB);
+
+const chatActions = createChatActions({
+  state,
+  render,
+  host: () => modelAt(new Date()).controls?.host
+});
+
+/** The desk chat as the page draws it */
+export const chatNow = (now: Date): ChatModel =>
+  chatModel(state, now.getTime());
+
+/** The chat's buttons: show a thread (null opens a new one), post a message, file a ticket draft, press or dismiss a command proposal */
+export const selectChatThread = chatActions.select;
+export const sendChatMessage = chatActions.send;
+export const fileChatDraft = chatActions.file;
+export const pressChatProposal = chatActions.press;
+export const dismissChatProposal = chatActions.dismiss;
 
 let adapter: Adapter | null = null; // set by start()
 let loader: Loader | null = null;
@@ -632,11 +650,18 @@ export function runNow(): void {
   if (m) sendControl('run', m.host, 'run');
 }
 
+/** The command each stepper sends */
+const STEP_KIND = {
+  limit: 'limit',
+  cap: 'cap',
+  chatCap: 'chat-cap'
+} as const satisfies Record<StepControl, ControlKind>;
+
 /** Moves a stepper's draft within its range */
-function stepDraft(control: 'limit' | 'cap', delta: number): void {
+function stepDraft(control: StepControl, delta: number): void {
   const m = controlsNow();
   if (!m) return;
-  const range = control === 'limit' ? LIMIT_RANGE : CAP_RANGE;
+  const range = STEP_RANGE[control];
   const next = (m[control].draft ?? 0) + delta;
   state.controls.drafts[control] = Math.min(
     range.max,
@@ -645,11 +670,11 @@ function stepDraft(control: 'limit' | 'cap', delta: number): void {
   render();
 }
 
-function applyDraft(control: 'limit' | 'cap'): void {
+function applyDraft(control: StepControl): void {
   const m = controlsNow();
   const draft = m?.[control].draft ?? null;
   if (m && draft !== null)
-    sendControl(control, m.host, control, { value: draft });
+    sendControl(control, m.host, STEP_KIND[control], { value: draft });
 }
 
 /** Picks the level a notify applies; the mute stays as it is */
@@ -1033,7 +1058,14 @@ export function setLastIssue(row: IssueEventRow): void {
 export function start(next: Adapter | null): void {
   adapter = next;
   loader?.stop();
-  loader = next ? createLoader({ adapter: next, state, render }) : null;
+  loader = next
+    ? createLoader({
+        adapter: next,
+        state,
+        render,
+        onChatThreads: chatActions.sync
+      })
+    : null;
   loader?.watchAll();
   // A deep link opened its pane before there was a loader to read the note; the Cinema stage draws no pane
   const surface = PAGE_TARGET[state.ui.view].surface;
@@ -1058,6 +1090,8 @@ export function start(next: Adapter | null): void {
 export function setControls(target: CommandTarget | null): void {
   state.controls = emptyControls(target);
   render();
+  // A thread chosen before the token came reads its events now
+  chatActions.sync();
 }
 
 /** Sets what a confirmed Label click calls; the buttons themselves show with the controls */

@@ -933,6 +933,54 @@ describe('createSupabase readHostMetrics', () => {
   });
 });
 
+describe('createSupabase readDeskCommands', () => {
+  const command = (id: number, kind: string, at: string) => ({
+    id,
+    at,
+    host: 'nuc',
+    kind,
+    args: {},
+    actor: 'desk',
+    status: 'applied',
+    applied_at: at,
+    note: null
+  });
+
+  it('reads the filed chat drafts past the 24 h window, one row per id', async () => {
+    const recent = command(3, 'chat-file', new Date().toISOString());
+    const old = command(1, 'chat-file', '2026-01-02T03:04:00.000Z');
+    const queries: URLSearchParams[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const { searchParams } = new URL(String(input));
+        queries.push(searchParams);
+        const body =
+          searchParams.get('kind') === 'eq.chat-file'
+            ? [recent, old]
+            : searchParams.get('kind') === 'eq.abandon'
+              ? []
+              : [recent];
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        });
+      })
+    );
+    const rows = await createSupabase({
+      url: 'https://x.supabase.co',
+      anonKey: 'anon'
+    })
+      .readDeskCommands()
+      .finally(() => vi.unstubAllGlobals());
+    expect(rows.map((r) => r.id)).toEqual([1, 3]);
+    const filed = queries.find((q) => q.get('kind') === 'eq.chat-file');
+    expect(filed?.get('status')).toBe('eq.applied');
+    expect(filed?.get('limit')).toBe('500');
+    expect(filed?.has('at')).toBe(false);
+  });
+});
+
 describe('localStamp', () => {
   it('pads the parts', () => {
     expect(localStamp('2026-01-02T03:04:00.000Z')).toBe('2026-01-02 03:04');

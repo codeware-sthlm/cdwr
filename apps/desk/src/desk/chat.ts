@@ -1,0 +1,123 @@
+// The desk chat's events as the desk-chat function returns them (TELEMETRY.md, Desk chat): one
+// schema per kind, and a parser that never throws, so a row from a newer host shows as unreadable
+// rather than breaking the thread
+
+import { z } from 'zod';
+
+import type { ChatThreadRow } from '../supabase';
+
+/** A chat thread as the page reads it: the table's row, and the function's read answer */
+export type ChatThread = ChatThreadRow;
+
+/** A thread is read-only once it has closed, after 7 days without a message */
+export const isClosed = (thread: Pick<ChatThread, 'status'>): boolean =>
+  thread.status === 'closed';
+
+const event = <K extends string, B extends z.ZodType>(kind: K, body: B) =>
+  z.object({
+    id: z.number().int().positive(),
+    at: z.string(),
+    kind: z.literal(kind),
+    /** The device whose token sent a user row; null for the agent's */
+    actor: z.string().nullable(),
+    body
+  });
+
+export const chatEventSchema = z.discriminatedUnion('kind', [
+  event('user-text', z.object({ text: z.string() })),
+  event(
+    'agent-text',
+    z.object({ text: z.string(), note: z.string().optional() })
+  ),
+  event(
+    'tool-use',
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      input: z.unknown().optional(),
+      /** The input as JSON text, cut at 16 KiB, when it was too big to keep as JSON */
+      input_text: z.string().optional()
+    })
+  ),
+  event(
+    'tool-result',
+    z.object({ id: z.string(), text: z.string(), error: z.boolean() })
+  ),
+  event(
+    'ticket-draft',
+    z.object({
+      title: z.string(),
+      description: z.string(),
+      ready: z.boolean()
+    })
+  ),
+  event(
+    'command-proposal',
+    z.object({
+      kind: z.string(),
+      args: z.unknown(),
+      why: z.string().nullable()
+    })
+  ),
+  event(
+    'turn-end',
+    z.object({
+      /** The newest user-text id the turn answered */
+      upto: z.number().int(),
+      cost: z.number().optional(),
+      turns: z.number().optional(),
+      session: z.boolean().optional(),
+      /** Why the turn stopped; `cap` when the month's chat cap did */
+      error: z.string().optional()
+    })
+  )
+]);
+
+export type ChatEvent = z.infer<typeof chatEventSchema>;
+export type ChatEventKind = ChatEvent['kind'];
+
+/** The event of one kind */
+export type ChatEventOf<K extends ChatEventKind> = Extract<
+  ChatEvent,
+  { kind: K }
+>;
+
+/** A row the desk can't read: an unknown kind or a body that does not fit its kind */
+export type UnreadableEvent = {
+  kind: 'unreadable';
+  id: number;
+  at: string;
+  raw: unknown;
+};
+
+export type ChatItem = ChatEvent | UnreadableEvent;
+
+const idAt = z.object({ id: z.number().int().positive(), at: z.string() });
+
+/** One raw event row as a typed event, else as unreadable; never throws */
+export const parseChatEvent = (raw: unknown): ChatItem => {
+  const parsed = chatEventSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const head = idAt.safeParse(raw);
+  return {
+    kind: 'unreadable',
+    id: head.success ? head.data.id : 0,
+    at: head.success ? head.data.at : '',
+    raw
+  };
+};
+
+/** The events of a thread with `more` added, oldest first and one per id: a re-read that overlaps what is loaded replaces those rows */
+export const mergeChatEvents = (
+  loaded: readonly ChatItem[],
+  more: readonly ChatItem[]
+): ChatItem[] => {
+  const byId = new Map<number, ChatItem>();
+  for (const item of [...loaded, ...more]) byId.set(item.id, item);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+};
+
+/** The newest event id of a thread's loaded events, for the next read's `after`; undefined with none */
+export const lastChatEventId = (
+  events: readonly ChatItem[]
+): number | undefined => events.at(-1)?.id;
