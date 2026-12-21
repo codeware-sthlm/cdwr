@@ -199,6 +199,48 @@ export const classConstantsIn = (text: string, file = 'x.tsx'): string[] => {
   );
 };
 
+/** A source file's name relative to the root, with `/` separators, and its arbitrary tokens */
+export type ScannedFile = { name: string; found: string[] };
+
+/** The arbitrary tokens of each source under `root`, spec files skipped */
+export const scanScale = (root: string): ScannedFile[] =>
+  sources(root).map((file) => ({
+    name: relative(root, file).split(sep).join('/'),
+    found: arbitraryIn(readFileSync(file, 'utf8'), file)
+  }));
+
+/**
+ * What a scan breaks against its exceptions: `outside` lists the tokens of files not on the list,
+ * `grown` those of listed files over their count, and `shrunk` each listed file under its count, or
+ * listed at a count below one, as `name: count`.
+ */
+export const scaleVerdict = (
+  scan: readonly ScannedFile[],
+  exceptions: Readonly<Record<string, number>>
+): {
+  outside: ScannedFile[];
+  grown: string[];
+  shrunk: string[];
+} => {
+  const countOf = (name: string): number =>
+    scan.find((f) => f.name === name)?.found.length ?? 0;
+  return {
+    outside: scan.filter(
+      (f) => f.found.length && !Object.hasOwn(exceptions, f.name)
+    ),
+    grown: Object.entries(exceptions)
+      .filter(([name, count]) => countOf(name) > count)
+      .flatMap(([name]) =>
+        scan
+          .filter((f) => f.name === name)
+          .flatMap((f) => f.found.map((x) => `${f.name}:${x}`))
+      ),
+    shrunk: Object.entries(exceptions)
+      .filter(([name, count]) => count < 1 || countOf(name) < count)
+      .map(([name]) => `${name}: ${countOf(name)}`)
+  };
+};
+
 /**
  * Registers the Tailwind-scale checks for the sources under `root`, spec files skipped.
  *
@@ -211,12 +253,8 @@ export const scaleSpec = (
   root: string,
   exceptions: Readonly<Record<string, number>> = {}
 ): void => {
-  const scan = sources(root).map((file) => ({
-    name: relative(root, file).split(sep).join('/'),
-    found: arbitraryIn(readFileSync(file, 'utf8'), file)
-  }));
-  const countOf = (name: string): number =>
-    scan.find((f) => f.name === name)?.found.length ?? 0;
+  const scan = scanScale(root);
+  const { outside, grown, shrunk } = scaleVerdict(scan, exceptions);
 
   describe('the Tailwind scale', () => {
     it('reads the sources under the root', () => {
@@ -224,9 +262,6 @@ export const scaleSpec = (
     });
 
     it('has no arbitrary value outside the known exceptions', () => {
-      const outside = scan.filter(
-        (f) => f.found.length && !Object.hasOwn(exceptions, f.name)
-      );
       expect(
         outside.flatMap((f) => f.found.map((x) => `${f.name}:${x}`)),
         'Use a scale step or a theme token; a missing value goes into the theme, named. Counts: ' +
@@ -235,13 +270,6 @@ export const scaleSpec = (
     });
 
     it('adds no arbitrary value to a known exception', () => {
-      const grown = Object.entries(exceptions)
-        .filter(([name, count]) => countOf(name) > count)
-        .flatMap(([name]) =>
-          scan
-            .filter((f) => f.name === name)
-            .flatMap((f) => f.found.map((x) => `${f.name}:${x}`))
-        );
       expect(
         grown,
         'These files hold more arbitrary values than their count allows: use a scale step or a theme token'
@@ -249,9 +277,6 @@ export const scaleSpec = (
     });
 
     it('counts no more than each known exception still has', () => {
-      const shrunk = Object.entries(exceptions)
-        .filter(([name, count]) => count < 1 || countOf(name) < count)
-        .map(([name]) => `${name}: ${countOf(name)}`);
       expect(
         shrunk,
         'These files have fewer arbitrary values now: lower their count, or remove them at none'
