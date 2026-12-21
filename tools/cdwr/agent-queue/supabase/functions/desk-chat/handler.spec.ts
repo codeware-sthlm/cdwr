@@ -248,21 +248,33 @@ describe('createHandler', () => {
     expect(await res.json()).toEqual({ thread: ROW, events, more: false });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       `${BASE}/chat_threads?select=id,title,status,created_at,updated_at&id=eq.${THREAD}`,
-      `${BASE}/chat_events?select=id,at,kind,actor,body&thread=eq.${THREAD}&id=gt.40&order=id.asc&limit=${READ_MAX}`
+      `${BASE}/chat_events?select=id,at,kind,actor,body&thread=eq.${THREAD}&id=gt.40&order=id.asc&limit=${READ_MAX + 1}`
     ]);
   });
 
-  it('says there is more when a read fills the cap', async () => {
-    const events = Array.from({ length: READ_MAX }, (_, i) => ({
+  const page = (length: number) =>
+    Array.from({ length }, (_, i) => ({
       id: i + 1,
       at: AT,
       kind: 'tool-use',
       actor: null,
       body: {}
     }));
-    const { handle } = await setup({ events });
+
+  it('returns the cap and says there is more when a row lies past it', async () => {
+    const { handle } = await setup({ events: page(READ_MAX + 1) });
     const res = await handle(request({ action: 'read', thread: THREAD }));
-    expect(await res.json()).toMatchObject({ more: true });
+    const body = (await res.json()) as { events: unknown[]; more: boolean };
+    expect(body.events).toHaveLength(READ_MAX);
+    expect(body.more).toBe(true);
+  });
+
+  it('says there is no more when exactly the cap is left', async () => {
+    const { handle } = await setup({ events: page(READ_MAX) });
+    const res = await handle(request({ action: 'read', thread: THREAD }));
+    const body = (await res.json()) as { events: unknown[]; more: boolean };
+    expect(body.events).toHaveLength(READ_MAX);
+    expect(body.more).toBe(false);
   });
 
   it('answers 404 for a read of a thread that does not exist', async () => {
