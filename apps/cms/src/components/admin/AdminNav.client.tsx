@@ -11,8 +11,10 @@ import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput
 } from '@codeware/shared/ui/shadcn/components/input-group';
+import { Kbd } from '@codeware/shared/ui/shadcn/components/kbd';
 import {
   Sidebar,
   SidebarContent,
@@ -440,14 +442,13 @@ function AdminNavContent({
               onChange={(event) => setFilter(event.target.value)}
             />
             <InputGroupAddon align="inline-end">
-              <button
-                type="button"
+              {/* `xs`, not `icon-xs`: the square cap is too narrow for `Ctrl K`. */}
+              <InputGroupButton
                 onClick={openPalette}
                 title={t('palette:openPalette')}
-                className="cursor-pointer rounded border border-border bg-muted px-1 py-px font-sans text-[10px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                {paletteShortcutLabel()}
-              </button>
+                <Kbd>{paletteShortcutLabel()}</Kbd>
+              </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         </SidebarHeader>

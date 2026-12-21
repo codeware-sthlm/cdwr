@@ -5,6 +5,7 @@ import type {
   TranslationsObject
 } from '@codeware/app-cms/util/i18n';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import { Kbd } from '@codeware/shared/ui/shadcn/components/kbd';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@payloadcms/ui';
 import React from 'react';
@@ -41,9 +42,7 @@ export function PaletteTrigger() {
       >
         <MagnifyingGlassIcon className="size-3.5" />
         <span className="max-lg:hidden">{t('palette:openPalette')}</span>
-        <kbd className="rounded border border-border bg-muted px-1 py-px font-sans text-[10px] text-muted-foreground max-lg:hidden">
-          {paletteShortcutLabel()}
-        </kbd>
+        <Kbd className="max-lg:hidden">{paletteShortcutLabel()}</Kbd>
       </Button>
       <PaletteDialogHost />
     </div>
