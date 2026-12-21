@@ -238,8 +238,21 @@ describe('createLoader', () => {
     loader.stop();
     late([issue('COD-9')]);
     await last;
-    expect(state.data.done).toMatchObject({ windows: 3, loading: true });
+    // Stopping ends the wait, so the next loader may read it again
+    expect(state.data.done).toMatchObject({ windows: 3, loading: false });
     expect(state.data.done?.issues?.map((i) => i.id)).toEqual(['COD-4']);
+  });
+
+  it('keeps the window of the list on screen when a wider read fails', async () => {
+    const { loader, state, linear } = setup(() => Promise.resolve(detail));
+    linear.listDone.mockResolvedValueOnce([issue('COD-4')]);
+    await loader.loadDone(1);
+    linear.listDone.mockRejectedValueOnce(new Error('down'));
+    await loader.loadDone(2);
+    expect(state.data.done).toMatchObject({ windows: 1, loading: false });
+    expect(state.data.done?.issues?.map((i) => i.id)).toEqual(['COD-4']);
+    expect(state.errors.has('list:done')).toBe(true);
+    loader.stop();
   });
 
   it('reads the Done list again on refresh, only once it was asked for', async () => {

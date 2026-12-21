@@ -531,7 +531,7 @@ const DoneView = ({
       ) : null}
       {rows === null ? (
         error ? null : (
-          <p className="px-4 py-6 text-sm text-muted-foreground">
+          <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
             Loading finished tickets…
           </p>
         )
@@ -586,8 +586,11 @@ const DoneView = ({
             size="xs"
             className="text-muted-foreground"
             data-show-older
-            disabled={done.loading}
-            onClick={onOlder}
+            // Not disabled while it reads: the button keeps the focus that pressed it
+            aria-disabled={done.loading}
+            onClick={() => {
+              if (!done.loading) onOlder();
+            }}
           >
             {`Show older than ${days} days`}
           </Button>
