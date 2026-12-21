@@ -6,7 +6,8 @@ import {
   emptyRoom,
   expire,
   otherTabCount,
-  peerViews
+  peerViews,
+  roomTabIds
 } from './presence';
 import type { Peer, ServerMessage } from './protocol';
 
@@ -229,5 +230,15 @@ describe('otherTabCount', () => {
     room = applyMessage(room, hello(bob, 'b'), 100);
     expect(otherTabCount(room, 'a')).toBe(2);
     expect(otherTabCount(room, 'unknown')).toBe(3);
+  });
+});
+
+describe('roomTabIds', () => {
+  it('lists every tab, the own included', () => {
+    let room = applyMessage(emptyRoom(), hello(ada, 'a'), 100);
+    room = applyMessage(room, hello(ada, 'a2'), 100);
+    room = applyMessage(room, hello(bob, 'b'), 100);
+    expect(roomTabIds(room).sort()).toEqual(['a', 'a2', 'b']);
+    expect(roomTabIds(emptyRoom())).toEqual([]);
   });
 });

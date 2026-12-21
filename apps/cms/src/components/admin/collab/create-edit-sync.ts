@@ -4,6 +4,7 @@ import {
   type EditChange,
   type EditMessage,
   type FormStateLike,
+  MAX_SYNC_BYTES,
   RICH_TEXT_QUIET_MS,
   type RowIds,
   type RowOp,
@@ -17,9 +18,12 @@ import {
   loadingRowIds,
   sameValue,
   snapshotForm,
+  syncReplyDelay,
   toLocalPath,
   toWirePath
 } from '@codeware/app-cms/util/collab';
+
+import type { EditBadges } from './edit-badges';
 
 /** Changes per edit message the server accepts. */
 const MAX_CHANGES = 100;
@@ -29,6 +33,35 @@ const MAX_RETRIES = 3;
 
 /** A row move is applied under the key `<arrayPath>#<rowId>`. */
 const MOVE_KEY = /[^.]#[\w-]+$/;
+
+/** The joiner takes a sync reply only this long after its request. */
+const SYNC_WINDOW_MS = 10_000;
+
+/** A submit counts for a saved notice arriving within this long. */
+const SAVE_WINDOW_MS = 15_000;
+
+/** A peer waits this long for the saver's state after a saved notice. */
+const SAVED_STATE_WAIT_MS = 3000;
+
+/** Saved states kept for a saved notice that has not arrived yet. */
+const MAX_EARLY_SAVED_STATES = 10;
+
+/** Limits of a sync reply the server accepts besides its size. */
+const MAX_SYNC_FIELDS = 5000;
+const MAX_SYNC_ROWS = 1000;
+
+type Applied = Record<string, number>;
+type SyncRequest = Extract<ServerMessage, { type: 'sync-request' }>;
+type SyncReply = Extract<ServerMessage, { type: 'sync-reply' }>;
+type SavedNotice = Extract<ServerMessage, { type: 'saved' }>;
+type SavedState = Extract<ServerMessage, { type: 'saved-state' }>;
+
+export type SavedNoticeKind = 'savedBy' | 'savedBefore';
+
+const newRequestId = (): string =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID().replaceAll('-', '')
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 
 export type EditSyncDeps = {
   tab: string;
@@ -54,10 +87,20 @@ export type EditSyncDeps = {
       moveToIndex: number;
     }) => void;
     removeRow: (args: { path: string; rowIndex: number }) => void;
-    setModified: () => void;
+    setModified: (modified: boolean) => void;
   };
   /** True while the keyboard focus is inside the field at the local path. */
   hasFocus: (localPath: string) => boolean;
+  /** The viewer's peer id, once the stream has opened. */
+  selfId: () => string | null;
+  /** The ids of the tabs in the presence room, the own one included. */
+  roomTabs: () => string[];
+  /** True while the form has unsaved changes. */
+  isModified: () => boolean;
+  /** Records who edited which field, for the overlay. */
+  badges: EditBadges;
+  /** Tells the viewer that someone saved the document. */
+  notify: (kind: SavedNoticeKind, name: string) => void;
 };
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -89,6 +132,22 @@ export const createEditSync = (deps: EditSyncDeps) => {
   let latest: ReturnType<typeof snapshotForm> = { values: {}, rows: {} };
   let loading = new Set<string>();
   let disposed = false;
+
+  let seeded = false;
+  let streamOpen = false;
+  let requested = false;
+  /** The own sync request, until it has been answered. */
+  let request: { id: string; at: number; answered: boolean } | null = null;
+  /** Replies to other tabs' sync requests, by request id. */
+  const replies = new Map<string, Timer>();
+  /** The highest edit seq received from each other tab. */
+  const applied: Applied = {};
+  /** The applied vector at the start of the own manual save. */
+  let saving: { applied: Applied; at: number } | null = null;
+  /** Saved notices waiting for the saver's state, by version. */
+  const waiting = new Map<string, { timer: Timer; name: string }>();
+  /** Saver states that arrived before their saved notice, by version. */
+  const earlyStates = new Map<string, Applied>();
 
   /** Row ids by local array path, from the shared view of the rows. */
   const rowIds: RowIds = (localPath) => {
@@ -159,7 +218,7 @@ export const createEditSync = (deps: EditSyncDeps) => {
     attempt(0);
   };
 
-  const finish = () => deps.form.setModified();
+  const finish = () => deps.form.setModified(true);
 
   /** Sets a remote value on the form; the baseline is already set. */
   const dispatchValue = (local: string, wire: string, value: unknown) => {
@@ -484,6 +543,199 @@ export const createEditSync = (deps: EditSyncDeps) => {
     finish();
   };
 
+  /** Asks the room for its unsaved state, once the stream and form are ready. */
+  const maybeRequestSync = () => {
+    if (requested || !seeded || !streamOpen) return;
+    requested = true;
+    const id = newRequestId();
+    request = { id, at: Date.now(), answered: false };
+    void deps.post({
+      type: 'sync-request',
+      tab: deps.tab,
+      locale: deps.locale,
+      request: id
+    });
+  };
+
+  const sendSyncReply = (to: SyncRequest) => {
+    if (!deps.isModified()) return;
+    const fields = Object.entries(latest.values).map(([path, value]) => ({
+      path,
+      value
+    }));
+    const rows = Object.entries(latest.rows).map(([path, ids]) => ({
+      path,
+      ids
+    }));
+    if (fields.length > MAX_SYNC_FIELDS || rows.length > MAX_SYNC_ROWS) return;
+    const message: EditMessage = {
+      type: 'sync-reply',
+      tab: deps.tab,
+      locale: deps.locale,
+      request: to.request,
+      to: to.tab,
+      fields,
+      rows,
+      modified: true
+    };
+    if (JSON.stringify(message).length > MAX_SYNC_BYTES) return;
+    void deps.post(message);
+  };
+
+  const onSyncRequest = (message: SyncRequest) => {
+    if (message.tab === deps.tab || message.locale !== deps.locale) return;
+    if (!deps.isModified() || replies.has(message.request)) return;
+    const delay = syncReplyDelay(deps.tab, deps.roomTabs(), message.tab);
+    const timer = setTimeout(() => {
+      replies.delete(message.request);
+      sendSyncReply(message);
+    }, delay);
+    replies.set(message.request, timer);
+  };
+
+  /** Brings the form to the replier's state without echoing any of it. */
+  const applySyncReply = (reply: SyncReply) => {
+    const addedRows: string[] = [];
+    for (const { path, ids } of reply.rows) {
+      const before = rowsBase.get(path);
+      if (!before) continue;
+      for (const op of diffRows({ [path]: before }, { [path]: ids })) {
+        switch (op.kind) {
+          case 'remove':
+            removeRemote(op.path, op.rowId);
+            break;
+          case 'move':
+            moveRemote(`${op.path}#${op.rowId}`, op.after);
+            break;
+          case 'add': {
+            const prefix = `${op.path}.#${op.rowId}.`;
+            addedRows.push(prefix);
+            const values = Object.fromEntries(
+              reply.fields
+                .filter(({ path: field }) => field.startsWith(prefix))
+                .map(({ path: field, value }) => [
+                  field.slice(prefix.length),
+                  value
+                ])
+            );
+            addRemote(op.path, op.rowId, op.after, op.blockType, values);
+          }
+        }
+      }
+    }
+    for (const { path, value } of reply.fields) {
+      if (addedRows.some((prefix) => path.startsWith(prefix))) continue;
+      if (!(path in latest.values) || toLocal(path) === null) continue;
+      if (sameValue(latest.values[path], value)) continue;
+      if (state.isPending(path) || timers.has(path) || due.has(path)) continue;
+      state.seed({ [path]: value });
+      applyValue(path, value);
+    }
+  };
+
+  const onSyncReply = (message: SyncReply) => {
+    // Another tab's answer settles the request for everybody
+    const timer = replies.get(message.request);
+    if (timer) {
+      clearTimeout(timer);
+      replies.delete(message.request);
+    }
+    if (
+      message.locale !== deps.locale ||
+      message.to !== deps.tab ||
+      !request ||
+      request.answered ||
+      request.id !== message.request ||
+      Date.now() - request.at > SYNC_WINDOW_MS
+    ) {
+      return;
+    }
+    request.answered = true;
+    applySyncReply(message);
+  };
+
+  /** True while a change is waiting to be sent. */
+  const hasUnsent = () =>
+    timers.size > 0 || due.size > 0 || flushTimer !== null;
+
+  /** Tells the viewer who saved, and clears the form if that covers it all. */
+  const settleSaved = (name: string, savedApplied: Applied | null) => {
+    if (!savedApplied) {
+      // Nothing says what the save contained, so the form stays as it is
+      deps.notify(deps.isModified() ? 'savedBefore' : 'savedBy', name);
+      return;
+    }
+    if (state.isClean(savedApplied[deps.tab] ?? 0) && !hasUnsent()) {
+      deps.form.setModified(false);
+      deps.notify('savedBy', name);
+    } else {
+      deps.notify('savedBefore', name);
+    }
+  };
+
+  const onSaved = (message: SavedNotice) => {
+    if (saving && Date.now() - saving.at > SAVE_WINDOW_MS) saving = null;
+    if (saving && message.from.id === deps.selfId()) {
+      const capture = saving;
+      saving = null;
+      void deps.post({
+        type: 'saved-state',
+        tab: deps.tab,
+        versionId: message.versionId,
+        applied: capture.applied
+      });
+      return;
+    }
+    const key = String(message.versionId);
+    const early = earlyStates.get(key);
+    if (early) {
+      earlyStates.delete(key);
+      settleSaved(message.from.name, early);
+      return;
+    }
+    if (waiting.has(key)) return;
+    const timer = setTimeout(() => {
+      waiting.delete(key);
+      settleSaved(message.from.name, null);
+    }, SAVED_STATE_WAIT_MS);
+    waiting.set(key, { timer, name: message.from.name });
+  };
+
+  const onSavedState = (message: SavedState) => {
+    if (message.tab === deps.tab) return;
+    const key = String(message.versionId);
+    const entry = waiting.get(key);
+    if (entry) {
+      clearTimeout(entry.timer);
+      waiting.delete(key);
+      settleSaved(entry.name, message.applied);
+      return;
+    }
+    earlyStates.set(key, message.applied);
+    if (earlyStates.size > MAX_EARLY_SAVED_STATES) {
+      const oldest = earlyStates.keys().next();
+      if (!oldest.done) earlyStates.delete(oldest.value);
+    }
+  };
+
+  /** Notes who edited which field, for the badge on their focus ring. */
+  const recordBadge = (
+    message: Extract<
+      ServerMessage,
+      { type: 'edit' | 'row-add' | 'row-move' | 'row-remove' }
+    >
+  ) => {
+    const wires =
+      message.type === 'edit'
+        ? message.changes.map(({ path }) => path)
+        : [message.path];
+    const now = Date.now();
+    for (const wire of wires) {
+      const local = toLocal(wire);
+      if (local !== null) deps.badges.record(message.from.id, local, now);
+    }
+  };
+
   return {
     /** The form state changed. */
     update(formState: FormStateLike) {
@@ -497,12 +749,39 @@ export const createEditSync = (deps: EditSyncDeps) => {
       for (const key of [...stale.keys()]) {
         if (!touched.has(key)) stale.delete(key);
       }
+      if (Object.keys(formState).length > 0) seeded = true;
+      maybeRequestSync();
+    },
+
+    /** The event stream is open; a late joiner asks for the room's state. */
+    streamReady() {
+      if (disposed) return;
+      streamOpen = true;
+      maybeRequestSync();
+    },
+
+    /** A manual save started: what this tab has applied is what it saves. */
+    submitStarted() {
+      if (disposed) return;
+      saving = { applied: { ...applied }, at: Date.now() };
     },
 
     /** A relayed message arrived. */
     receive(message: ServerMessage) {
       if (disposed) return;
       switch (message.type) {
+        case 'sync-request':
+          onSyncRequest(message);
+          return;
+        case 'sync-reply':
+          onSyncReply(message);
+          return;
+        case 'saved':
+          onSaved(message);
+          return;
+        case 'saved-state':
+          onSavedState(message);
+          return;
         case 'edit':
         case 'row-move':
         case 'row-remove':
@@ -513,6 +792,10 @@ export const createEditSync = (deps: EditSyncDeps) => {
       }
       if (message.locale !== deps.locale) return;
       const own = message.tab === deps.tab;
+      if (!own) {
+        applied[message.tab] = Math.max(applied[message.tab] ?? 0, message.seq);
+        recordBadge(message);
+      }
       switch (message.type) {
         case 'edit':
         case 'row-move':
@@ -558,6 +841,10 @@ export const createEditSync = (deps: EditSyncDeps) => {
       for (const entry of timers.values()) clearTimeout(entry.timer);
       for (const timer of retryTimers) clearTimeout(timer);
       if (flushTimer) clearTimeout(flushTimer);
+      for (const timer of replies.values()) clearTimeout(timer);
+      for (const { timer } of waiting.values()) clearTimeout(timer);
+      replies.clear();
+      waiting.clear();
       timers.clear();
       retryTimers.clear();
       due.clear();

@@ -17,7 +17,8 @@ import {
   otherTabCount,
   parseServerMessage,
   peerSchema,
-  peerViews
+  peerViews,
+  roomTabIds
 } from '@codeware/app-cms/util/collab';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -59,6 +60,8 @@ export type Collab = {
   tab: string;
   /** Tabs in the room other than this one, the viewer's own included. */
   otherTabs: number;
+  /** The ids of all tabs in the room now, the own one included. */
+  roomTabs: () => string[];
   /** Posts an edit-family message; `null` on a network error. */
   postEdit: (message: EditMessage) => Promise<Response | null>;
   /** Listens to the edit-family and `saved` messages of the same stream. */
@@ -74,9 +77,15 @@ export const useCollab = (collection: string, id: string): Collab => {
   const [self, setSelf] = useState<Peer | null>(null);
   const [room, setRoom] = useState(emptyRoom);
   const [connected, setConnected] = useState(false);
-  const tab = useMemo(newTabId, [collection, id]);
+  // CollabPresence keys the hook's owner by document, so one id per document
+  const [tab] = useState(newTabId);
   const base = `/api/collab/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`;
   const listeners = useRef(new Set<ServerMessageListener>());
+  const roomRef = useRef(room);
+  useEffect(() => {
+    roomRef.current = room;
+  });
+  const roomTabs = useCallback(() => roomTabIds(roomRef.current), []);
 
   const subscribe = useCallback((listener: ServerMessageListener) => {
     listeners.current.add(listener);
@@ -327,6 +336,7 @@ export const useCollab = (collection: string, id: string): Collab => {
     connected,
     tab,
     otherTabs,
+    roomTabs,
     postEdit,
     subscribe
   };

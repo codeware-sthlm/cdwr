@@ -1,9 +1,12 @@
 'use client';
 
 import type { PeerView } from '@codeware/app-cms/util/collab';
+import { customT } from '@codeware/app-cms/util/i18n';
+import { useTranslation } from '@payloadcms/ui';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import type { EditBadges } from './edit-badges';
 import { fieldBox } from './field-dom';
 
 type Mark = {
@@ -11,6 +14,8 @@ type Mark = {
   name: string;
   color: string;
   idle: boolean;
+  /** The peer is editing the field they have focused. */
+  editing: boolean;
   ring: { left: number; top: number; width: number; height: number } | null;
   pointer: { left: number; top: number } | null;
 };
@@ -30,8 +35,9 @@ const isTyping = (target: EventTarget | null): boolean =>
   (target.isContentEditable ||
     ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-const measure = (peers: PeerView[]): Mark[] =>
-  peers.flatMap((view) => {
+const measure = (peers: PeerView[], badges: EditBadges): Mark[] => {
+  const now = Date.now();
+  return peers.flatMap((view) => {
     const focusBox = view.focus ? fieldBox(view.focus) : null;
     const focusRect = focusBox?.getBoundingClientRect();
     const pointerBox = view.pointer ? fieldBox(view.pointer.path) : null;
@@ -63,23 +69,30 @@ const measure = (peers: PeerView[]): Mark[] =>
             name: view.peer.name,
             color: view.peer.color,
             idle: view.idle,
+            editing: ring
+              ? badges.isEditing(view.peer.id, view.focus, now)
+              : false,
             ring,
             pointer
           }
         ]
       : [];
   });
+};
 
 /**
  * Draws the other editors' focus rings and pointers over the form, and in
  * follow mode scrolls to where the followed editor is until the viewer scrolls
- * on their own.
+ * on their own. A ring says who is editing while the peer's last edit of that
+ * field is recent.
  */
 export const CollabOverlay: React.FC<{
   peers: PeerView[];
+  badges: EditBadges;
   followedId: string | null;
   onStopFollow: () => void;
-}> = ({ peers, followedId, onStopFollow }) => {
+}> = ({ peers, badges, followedId, onStopFollow }) => {
+  const { t } = useTranslation();
   const [marks, setMarks] = useState<Mark[]>([]);
   const peersRef = useRef(peers);
   useEffect(() => {
@@ -95,7 +108,7 @@ export const CollabOverlay: React.FC<{
     let frame = 0;
     let last = '';
     const tick = () => {
-      const next = measure(peersRef.current);
+      const next = measure(peersRef.current, badges);
       const key = JSON.stringify(next);
       if (key !== last) {
         last = key;
@@ -105,7 +118,7 @@ export const CollabOverlay: React.FC<{
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [hasPeers]);
+  }, [hasPeers, badges]);
 
   const followed = followedId
     ? peers.find((view) => view.peer.id === followedId)
@@ -188,7 +201,9 @@ export const CollabOverlay: React.FC<{
                 className="absolute -top-5 left-0 rounded-t px-1.5 text-xs leading-5 whitespace-nowrap text-white"
                 style={{ backgroundColor: mark.color }}
               >
-                {mark.name}
+                {mark.editing
+                  ? customT(t)('collab:editing', { name: mark.name })
+                  : mark.name}
               </span>
             </div>
           ) : null}
