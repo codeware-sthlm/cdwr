@@ -39,7 +39,25 @@ describe('applyMessage', () => {
   it('does not mutate the previous room', () => {
     const before = emptyRoom();
     applyMessage(before, hello(ada, 'a'), 100);
-    expect(before).toEqual({ peers: {} });
+    expect(before).toEqual({ peers: {}, left: {} });
+  });
+
+  it('ignores a state behind its tab leave, until the tab says hello again', () => {
+    const leave: ServerMessage = { type: 'leave', tab: 'a', from: ada, at: 0 };
+    const state: ServerMessage = { ...hello(ada, 'a', 'body'), type: 'state' };
+
+    let room = applyMessage(emptyRoom(), hello(ada, 'a', 'title'), 100);
+    room = applyMessage(room, leave, 110);
+    expect(applyMessage(room, state, 120)).toBe(room);
+
+    room = applyMessage(room, hello(ada, 'a', 'title'), 130);
+    room = applyMessage(room, state, 140);
+    expect(peerViews(room)[0]?.focus).toBe('body');
+  });
+
+  it('takes a state of a tab it never saw, such as one already here', () => {
+    const state: ServerMessage = { ...hello(ada, 'a', 'body'), type: 'state' };
+    expect(peerViews(applyMessage(emptyRoom(), state, 100))).toHaveLength(1);
   });
 
   it('state updates focus and keeps the pointer', () => {
@@ -141,6 +159,17 @@ describe('expire', () => {
     room = applyMessage(room, hello(ada, 'b'), 20_000);
     const next = expire(room, 20_001);
     expect(peerViews(next)[0]?.tabs).toBe(1);
+  });
+
+  it('forgets a leave after the ttl', () => {
+    let room = applyMessage(emptyRoom(), hello(ada, 'a'), 1000);
+    room = applyMessage(
+      room,
+      { type: 'leave', tab: 'a', from: ada, at: 0 },
+      1000
+    );
+    expect(expire(room, 1000 + PEER_TTL_MS)).toBe(room);
+    expect(expire(room, 1000 + PEER_TTL_MS + 1).left).toEqual({});
   });
 
   it('honours a custom ttl', () => {
