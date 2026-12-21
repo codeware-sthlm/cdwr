@@ -125,12 +125,68 @@ export const arbitraryIn = (text: string, file = 'x.tsx'): string[] => {
   return found;
 };
 
+/** A constant's name in capitals, as `ROW` or `PANE_LIST` */
+const UPPER_CASE = /^[A-Z][A-Z0-9_]*$/;
+
+/**
+ * Whether text is a list of classes for a constant: every word a utility, and among several one with
+ * a dash, a variant, a bracket or a slash, so lowercase copy (`no data yet`, `pending: soon`) is none;
+ * a single word needs a variant or a number (`mr-1.5`, `xl:hidden`), so a key such as `any` is none.
+ * A selector list (`button, a[href]`) is none either: a class never ends in a comma. Tone maps and
+ * `buttonVariants` calls are out of its reach on purpose.
+ */
+const isClassList = (text: string): boolean => {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  return (
+    looksLikeClasses(text) &&
+    !tokens.some((t) => t.endsWith(',')) &&
+    (tokens.length > 1
+      ? tokens.some((t) => /[-[@/]|:\S/.test(t))
+      : /:\S|-\d/.test(tokens[0]))
+  );
+};
+
+/**
+ * The top-level UPPER_CASE constants of a `.tsx` file whose value is a string of classes, as
+ * `line: NAME`. Classes belong in a small component named for what it draws, or in the one element
+ * that uses them, never in a constant. A constant of copy, a selector or a key is no finding.
+ */
+export const classConstantsIn = (text: string, file = 'x.tsx'): string[] => {
+  if (!file.endsWith('.tsx')) return [];
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  return sf.statements.flatMap((s) =>
+    ts.isVariableStatement(s) && s.declarationList.flags & ts.NodeFlags.Const
+      ? s.declarationList.declarations.flatMap((d) => {
+          const name = nameOf(d.name);
+          const init = d.initializer;
+          const value = !init
+            ? null
+            : ts.isStringLiteral(init) ||
+                ts.isNoSubstitutionTemplateLiteral(init)
+              ? init.text
+              : ts.isTemplateExpression(init)
+                ? [
+                    init.head.text,
+                    ...init.templateSpans.map((t) => t.literal.text)
+                  ].join(' ')
+                : null;
+          return UPPER_CASE.test(name) && value !== null && isClassList(value)
+            ? [
+                `${sf.getLineAndCharacterOfPosition(d.getStart(sf)).line + 1}: ${name}`
+              ]
+            : [];
+        })
+      : []
+  );
+};
+
 const findings = (file: string): string[] =>
   arbitraryIn(readFileSync(file, 'utf8'), file);
 
 const scan = sources(ROOT).map((file) => ({
   name: relative(ROOT, file).split(sep).join('/'),
-  found: findings(file)
+  found: findings(file),
+  constants: classConstantsIn(readFileSync(file, 'utf8'), file)
 }));
 
 describe('the Tailwind scale', () => {
@@ -152,6 +208,32 @@ describe('the Tailwind scale', () => {
       clean,
       'These files have no arbitrary value any more: remove them from KNOWN_EXCEPTIONS'
     ).toEqual([]);
+  });
+
+  it('has no UPPER_CASE constant of classes', () => {
+    expect(
+      scan.flatMap((f) => f.constants.map((x) => `${f.name}:${x}`)),
+      'Draw the classes in a small component named for what it is, or put them on the one element that uses them'
+    ).toEqual([]);
+  });
+
+  it('takes a constant of classes for one, and copy, selectors and keys for none', () => {
+    const src = [
+      "const ROW = 'flex items-start gap-4 border-t py-3';",
+      "export const GAP = 'mr-1.5';",
+      'const LIST = `@container flex ${OWN}`;',
+      "const NOTE_TEXT = 'No activity yet. The scheduler publishes it after its next run.';",
+      'const CONTROLS = \'button, a[href], [role="tab"]\';',
+      'const BADGE = \'[data-slot="badge"]\';',
+      "const ANY = 'any';",
+      "const EMPTY = 'no data yet';",
+      "const PENDING = 'pending: the next tick';",
+      "const PHONE = '(max-width: 600px)';",
+      "const row = 'flex items-start gap-4';",
+      "const X = cn('flex gap-2');"
+    ].join('\n');
+    expect(classConstantsIn(src)).toEqual(['1: ROW', '2: GAP', '3: LIST']);
+    expect(classConstantsIn(src, 'x.ts')).toEqual([]);
   });
 
   it('spots the shapes it exists for', () => {
