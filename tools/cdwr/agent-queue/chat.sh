@@ -39,6 +39,9 @@ record() {
 
 [[ "$THREAD" =~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ]] ||
   { note "fail: not a thread id: ${THREAD[1,64]}"; exit 2; }
+# A budget that is no plain number would fail the reservation halfway: refuse it up front
+[[ "$CHAT_BUDGET_USD" == <->(|.<->) ]] ||
+  { note "fail: AGENT_QUEUE_CHAT_BUDGET_USD is not a number: ${CHAT_BUDGET_USD[1,32]}"; exit 1; }
 
 # The container only, as implement.sh: its session user and deny rules are what this session's
 # permissions assume
@@ -85,6 +88,8 @@ turn_end() {
 # host that dies mid-turn still counts the whole budget against the month
 MONTH="$(date +%Y-%m)"
 LEDGER="$HOME_DIR/chat-spend.jsonl"
+LEDGER_LOCK="$HOME_DIR/chat/ledger.lock"
+: >> "$LEDGER_LOCK"
 ledger() {
   jq -nc --arg m "$MONTH" --arg t "$THREAD" --argjson c "$1" --arg k "$2" \
     '{month: $m, thread: $t, cost: $c, kind: $k}' >> "$LEDGER"
@@ -212,19 +217,28 @@ while :; do
   fi
 
   cap="$(chat_cap)"
+  # The check and the reservation under one host-wide lock: turns on other threads share the ledger
+  if ! zsystem flock -t 10 -f ledger_fd "$LEDGER_LOCK" 2>/dev/null; then
+    note "fail: ${THREAD[1,8]}: the chat ledger stayed locked"
+    record failed "chat ledger locked"
+    break
+  fi
   if jq -en --argjson s "$(spent)" --argjson b "$CHAT_BUDGET_USD" --argjson c "$cap" '$s + $b > $c' >/dev/null; then
+    zsystem flock -u $ledger_fd
     say "The chat's monthly cap of \$$cap is reached, so I can't answer until next month or until the cap is raised on the desk." || true
     turn_end "$newest" '{"error":"cap"}' || true
     note "cap: ${THREAD[1,8]}: monthly cap \$$cap reached"
     record cap "monthly cap \$$cap reached"
     break
   fi
-  $interrupted && break
-  if ! ledger "$CHAT_BUDGET_USD" reserve 2>/dev/null; then
+  if $interrupted || ! ledger "$CHAT_BUDGET_USD" reserve 2>/dev/null; then
+    zsystem flock -u $ledger_fd
+    $interrupted && break
     note "fail: ${THREAD[1,8]}: spend ledger not writable"
     record failed "spend ledger not writable"
     break
   fi
+  zsystem flock -u $ledger_fd
 
   # The thread's id is its session's: the first turn creates it, later ones resume it. A first turn
   # cut short may have created it already, so a refused create resumes instead
