@@ -1,0 +1,300 @@
+import { type Page, expect, test } from '@playwright/test';
+
+// The Chat page in a real browser on the harness page, which reads its threads through a fake
+// desk-chat and desk-command (harness/chat-fixture.ts): layout, the cards, and the markdown styles
+
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+const LONG_THREAD = /Why does the moon tenant keep failing/;
+const LONG_TOOL = /^mcp__linear__list_issues_with_a_deliberately_long/;
+
+// The desk's policy (apps/desk/nginx.conf) except the dev server's inline scripts and socket: the
+// part that matters here is a script-src without `wasm-unsafe-eval` or `unsafe-eval`
+const CSP =
+  "default-src 'self'; connect-src 'self' ws://localhost:* https://*.supabase.co; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'";
+
+type Size = typeof DESKTOP;
+
+/** The page's console errors and uncaught errors */
+const watch = (page: Page): string[] => {
+  const seen: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') seen.push(message.text());
+  });
+  page.on('pageerror', (error) => seen.push(error.message));
+  return seen;
+};
+
+/** Opens the Chat page with the control target on, under the desk's script policy */
+const open = async (page: Page, size: Size) => {
+  const seen = watch(page);
+  await page.route(
+    (url) => url.pathname === '/',
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), 'content-security-policy': CSP }
+      });
+    }
+  );
+  await page.setViewportSize(size);
+  await page.goto('/?chat#/chat');
+  await expect(page.locator('#chat')).toBeVisible();
+  return seen;
+};
+
+const panel = (page: Page) => page.getByRole('region', { name: /^Thread / });
+const threads = (page: Page) =>
+  page.getByRole('complementary', { name: 'Threads' });
+
+/** Shows a thread by its title; a phone opens the list first */
+const show = async (page: Page, size: Size, title: string | RegExp) => {
+  if (size === PHONE && !(await threads(page).isVisible()))
+    await page.getByRole('button', { name: 'Show threads' }).click();
+  await threads(page)
+    .locator('[data-thread]')
+    .filter({ hasText: title })
+    .click();
+  await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
+    title
+  );
+};
+
+const calls = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __deskCalls: { url: string; body: unknown }[] })
+        .__deskCalls
+  );
+
+const noOverflow = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.documentElement;
+    return { scroll: el.scrollWidth, client: el.clientWidth };
+  });
+
+test.describe('Chat page layout', () => {
+  test('opens from the sidebar, the thread list to the right of the conversation', async ({
+    page
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.goto('/?chat');
+    await page.locator('[data-view="chat"]').click();
+    await expect(page).toHaveURL(/#\/chat$/);
+    await expect(page.locator('#chat')).toBeVisible();
+
+    const conversation = await panel(page).boundingBox();
+    const list = await threads(page).boundingBox();
+    expect(list).not.toBeNull();
+    expect(conversation).not.toBeNull();
+    expect(list?.x ?? 0).toBeGreaterThanOrEqual(
+      (conversation?.x ?? 0) + (conversation?.width ?? 0) - 1
+    );
+  });
+
+  test('on a phone the list is hidden, then opens under the conversation', async ({
+    page
+  }) => {
+    await open(page, PHONE);
+    await expect(threads(page)).toBeHidden();
+    await page.getByRole('button', { name: 'Show threads' }).click();
+    await expect(threads(page)).toBeVisible();
+
+    const conversation = await panel(page).boundingBox();
+    const list = await threads(page).boundingBox();
+    expect(list?.y ?? 0).toBeGreaterThanOrEqual(
+      (conversation?.y ?? 0) + (conversation?.height ?? 0) - 1
+    );
+
+    await page.getByRole('button', { name: 'Hide threads' }).click();
+    await expect(threads(page)).toBeHidden();
+  });
+
+  for (const size of [DESKTOP, PHONE])
+    test(`at ${size.width}px the long titles overflow nothing, and the long tool title is not cut`, async ({
+      page
+    }) => {
+      await open(page, size);
+      if (size === PHONE)
+        await page.getByRole('button', { name: 'Show threads' }).click();
+      await show(page, size, LONG_THREAD);
+      const tool = panel(page).getByText(LONG_TOOL);
+      await expect(tool).toBeVisible();
+
+      const width = await noOverflow(page);
+      expect(width.scroll).toBeLessThanOrEqual(width.client);
+
+      const box = await tool.evaluate((el) => {
+        const trigger = el.closest('button');
+        return {
+          height: el.getBoundingClientRect().height,
+          line: parseFloat(getComputedStyle(el).lineHeight),
+          right: el.getBoundingClientRect().right,
+          triggerRight: trigger?.getBoundingClientRect().right ?? 0
+        };
+      });
+      expect(box.right).toBeLessThanOrEqual(box.triggerRight);
+      // A phone is narrower than the name, so it wraps onto more lines
+      if (size === PHONE) expect(box.height).toBeGreaterThan(box.line * 1.5);
+    });
+
+  test('the avatars sit in the header row and do not indent the body', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const log = page.getByRole('log');
+    const body = log.getByText('Here is what');
+    await expect(body).toBeVisible();
+
+    const left = await log.evaluate((el) => el.getBoundingClientRect().left);
+    // The first avatar is the user's, the second the agent's
+    const avatar = log.locator('[data-slot="avatar"]').nth(1);
+    await avatar.scrollIntoViewIfNeeded();
+    const head = await avatar.boundingBox();
+    const text = await body.boundingBox();
+    expect(head).not.toBeNull();
+    expect(Math.abs((text?.x ?? 0) - (head?.x ?? 0))).toBeLessThanOrEqual(2);
+    // Inside the conversation's padding, not pushed in by the avatar's width
+    expect((head?.x ?? 0) - left).toBeLessThanOrEqual(24);
+    // The body starts below the avatar's row
+    expect(text?.y ?? 0).toBeGreaterThan(
+      (head?.y ?? 0) + (head?.height ?? 0) - 4
+    );
+  });
+
+  test('is dark like the rest of the desk', async ({ page }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const colours = await page.evaluate(() => {
+      const channels = (colour: string) =>
+        (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      const card = document.querySelector('#chat [data-slot="card"]');
+      return {
+        body: channels(getComputedStyle(document.body).backgroundColor),
+        card: channels(
+          card ? getComputedStyle(card).backgroundColor : 'rgb(255 255 255)'
+        )
+      };
+    });
+    for (const channel of [...colours.body, ...colours.card])
+      expect(channel).toBeLessThan(60);
+  });
+});
+
+test.describe('Chat cards', () => {
+  test('File sends the chat-file command and the draft reads as filed', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const draft = page.locator('[data-ticket-draft]');
+    await expect(draft).toBeVisible();
+    await draft.getByRole('button', { name: 'File ticket' }).click();
+    await expect(draft.getByText('Ticket filed')).toBeVisible();
+
+    const sent = (await calls(page)).filter((c) =>
+      c.url.endsWith('/desk-command')
+    );
+    expect(sent.map((c) => c.body)).toEqual([
+      {
+        host: 'nuc',
+        kind: 'chat-file',
+        args: { thread: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e01', event: 5 }
+      }
+    ]);
+  });
+
+  test('a valid command sends with the controls host, an invalid one cannot, and Dismiss collapses it', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const cards = page.locator('[data-command-card]');
+    await expect(cards).toHaveCount(2);
+
+    const valid = cards.nth(0);
+    const send = valid.getByRole('button', { name: 'Send' });
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(
+      valid.getByText('Sent, the scheduler applies it next')
+    ).toBeVisible();
+    const sent = (await calls(page)).filter((c) =>
+      c.url.endsWith('/desk-command')
+    );
+    expect(sent.map((c) => c.body)).toEqual([
+      {
+        host: 'nuc',
+        kind: 'restart',
+        args: { tenant: 'moon', app: 'cdwr-cms-moon', sha: null }
+      }
+    ]);
+
+    const invalid = cards.nth(1);
+    await expect(invalid.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await expect(
+      invalid.getByText('restart takes a tenant, a cms app and a sha or null')
+    ).toBeVisible();
+    await invalid.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(page.getByText(/^Dismissed: restart/)).toBeVisible();
+  });
+
+  test('a closed thread has a badge and a note, no composer, and starts a new thread', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, 'An old thread from last week');
+    const conversation = panel(page);
+    await expect(
+      conversation.getByText('closed', { exact: true })
+    ).toBeVisible();
+    await expect(conversation.getByText(/closed after 7 days/)).toBeVisible();
+    await expect(
+      conversation.getByPlaceholder('Message the agent…')
+    ).toHaveCount(0);
+    await conversation
+      .getByRole('button', { name: 'Start a new thread' })
+      .click();
+    await expect(conversation.getByRole('heading', { level: 2 })).toHaveText(
+      'New thread'
+    );
+    await expect(
+      conversation.getByPlaceholder('Message the agent…')
+    ).toBeVisible();
+  });
+});
+
+test.describe('Chat markdown', () => {
+  test("carries streamdown's styles, and shiki raises no CSP or WASM error under the desk's script policy", async ({
+    page
+  }) => {
+    const seen = await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const log = page.getByRole('log');
+    await expect(log.getByText('Here is what')).toBeVisible();
+
+    // Preflight clears a list's bullets; only streamdown's own classes bring them back
+    const bullets = await log
+      .locator('ul')
+      .first()
+      .evaluate((el) => getComputedStyle(el).listStyleType);
+    expect(bullets).toBe('disc');
+
+    // The highlighted code block, painted by shiki's tokens
+    const code = log.locator('pre').filter({ hasText: 'const waiting' });
+    await expect(code).toBeVisible();
+    await expect
+      .poll(() =>
+        code.locator('span[style*="color"], span[style*="--"]').count()
+      )
+      .toBeGreaterThan(0);
+
+    expect(
+      seen.filter((text) => /wasm|csp|content security/i.test(text))
+    ).toEqual([]);
+  });
+});

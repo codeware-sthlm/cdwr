@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import {
   openSettings,
   openStartHash,
+  setControls,
   setSettingsOpener,
   store
 } from '../../desk/src/desk/actions';
@@ -24,6 +25,8 @@ import {
   shared,
   tenant
 } from '../../desk/src/tenants/fixtures';
+
+import { type DeskCall, calls, chatTarget, chatThreads } from './chat-fixture';
 
 import '../../desk/src/fonts.css';
 import './harness.css';
@@ -228,6 +231,17 @@ Object.assign(
   store.state,
   new URLSearchParams(location.search).has('empty') ? emptyDesk() : filledDesk()
 );
+
+// The Chat page's threads. Its control target (so it can read and post through the fake
+// functions) is only on with `?chat`, since a target also turns on the buttons of every other page
+store.state.data.chatThreads = chatThreads;
+declare global {
+  interface Window {
+    __deskCalls?: DeskCall[];
+  }
+}
+window.__deskCalls = calls;
+if (new URLSearchParams(location.search).has('chat')) setControls(chatTarget);
 
 // Settings opens the sheet on placeholder values; nothing is verified or saved
 setSettingsOpener(() =>
