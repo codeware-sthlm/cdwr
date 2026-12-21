@@ -5,12 +5,15 @@ import { platformHost } from '../tenants/host';
 import { tenantsView } from '../tenants/status';
 
 import {
+  chatNow,
   clickSettings,
   closePane,
   closeSettings,
   copyText,
+  dismissChatProposal,
   dismissFinding,
   dropItem,
+  fileChatDraft,
   frame,
   guardActions,
   hasAdapter,
@@ -20,18 +23,21 @@ import {
   modelAt,
   openTicket,
   pauseQueue,
+  pressChatProposal,
   problemActions,
   refresh,
   requestTriage,
   reviewNow,
   selectActivityTicket,
   selectAgentItem,
+  selectChatThread,
   selectCinemaCard,
   selectGuardArea,
   selectSentryTicket,
   selectSite,
   selectTicket,
   selectTreeTicket,
+  sendChatMessage,
   sendPlatform,
   sendSeen,
   setActFilter,
@@ -56,6 +62,7 @@ import {
 import { ActivityPage } from './components/activity-page';
 import { AgentPage } from './components/agent-page';
 import { HostPane, RunPane } from './components/agent-panes';
+import { ChatPage } from './components/chat';
 import { CinemaPage } from './components/cinema-page';
 import { DatabasePage } from './components/database-page';
 import { PageColumn, panePage } from './components/detail-pane';
@@ -481,6 +488,21 @@ export const App = () => {
                 now={now}
                 onSelect={selectCinemaCard}
                 onPress={press}
+              />
+            </PageColumn>
+          ) : surface === 'chat' ? (
+            <PageColumn as="main" id="chat" aria-labelledby="chat-title">
+              <h1 id="chat-title" tabIndex={-1} className="sr-only">
+                Chat
+              </h1>
+              <ChatPage
+                chat={chatNow(now)}
+                now={now}
+                onSelect={selectChatThread}
+                onSend={sendChatMessage}
+                onFile={(id) => void fileChatDraft(id)}
+                onPress={(id) => void pressChatProposal(id)}
+                onDismiss={dismissChatProposal}
               />
             </PageColumn>
           ) : surface === 'tickets' ? (

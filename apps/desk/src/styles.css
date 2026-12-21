@@ -15,6 +15,10 @@
 /* Tailwind scans the app by default; the shared components live in the lib */
 @source '../../../libs/shared/ui/shadcn/src';
 
+/* Streamdown, the chat's markdown, ships its Tailwind classes in its build */
+@source '../../../node_modules/streamdown/dist';
+@source '../../../node_modules/@streamdown/code/dist';
+
 /* The Radix state variants shadcn's components use, as libs/shared/theme's tailwind-setup.css
    defines them. The desk imports none of that file: it carries the site webfaces, the brand
    palette and the core tokens, and theme-sync and theme-export parse it. */

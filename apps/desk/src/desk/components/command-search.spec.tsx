@@ -94,6 +94,7 @@ describe('CommandSearch', () => {
       'Needs you',
       'Queue',
       'Cinema',
+      'Chat',
       'Tickets',
       'Sites',
       'Agent',

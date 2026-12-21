@@ -31,6 +31,7 @@ export const panePage = (view: View): boolean =>
   [
     'queue',
     'cinema',
+    'chat',
     'tickets',
     'sites',
     'agent',
