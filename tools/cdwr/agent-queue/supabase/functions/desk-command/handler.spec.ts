@@ -34,6 +34,8 @@ type Options = {
   drafts?: unknown[];
   /** desk_commands rows of an earlier chat-file for the same draft; none by default */
   filed?: unknown[];
+  /** The first desk_commands insert meets a unique index, as a concurrent chat-file would */
+  conflictOnce?: boolean;
   fail?: boolean;
 };
 
@@ -45,6 +47,7 @@ const setup = async (options: Options = {}) => {
           mac: await sha256(TOKEN),
           phone: await sha256(OTHER_TOKEN)
         });
+  let conflict = options.conflictOnce ?? false;
   const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
     async (url, init) => {
       if (options.fail) throw new Error('offline');
@@ -64,6 +67,10 @@ const setup = async (options: Options = {}) => {
         if (options.rpc === 'throw') throw new Error('offline');
         const rpc = options.rpc ?? [{ id: 7, status: 'applied', note: null }];
         return typeof rpc === 'number' ? json([], rpc) : json(rpc);
+      }
+      if (path.startsWith('desk_commands') && method === 'POST' && conflict) {
+        conflict = false;
+        return json({ code: '23505' }, 409);
       }
       if (path.startsWith('desk_commands') && method === 'POST')
         return options.insert && options.insert >= 400
@@ -1459,6 +1466,28 @@ describe('createHandler', () => {
     expect(check[0]).toBe(
       `${BASE}/desk_commands?select=id&kind=eq.chat-file&status=in.(pending,applied)&args->>event=eq.41&limit=1`
     );
+  });
+
+  it('stores a chat-file refused when a concurrent press wins the unique index', async () => {
+    const { handle, fetch } = await setup({ conflictOnce: true });
+    const res = await handle(post(CHAT_FILE));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'ticket draft 41 is already filed'
+    });
+    const inserts = callsTo(fetch, 'desk_commands?select=id', 'POST');
+    expect(inserts.map((call) => bodyOf(call)['status'])).toEqual([
+      'pending',
+      'refused'
+    ]);
+  });
+
+  it('fails a write that meets a unique index for any other kind', async () => {
+    const { handle } = await setup({ conflictOnce: true });
+    const res = await handle(post(MERGE));
+    expect(res.status).toBe(500);
   });
 
   it('refuses a chat-file for a host nothing reports from, without reading the draft', async () => {
