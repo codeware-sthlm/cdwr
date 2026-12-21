@@ -120,6 +120,13 @@ supabase_insert_checked() {
   _supabase_post "${AGENT_SUPABASE_URL%/}/rest/v1/$1" 'return=minimal' "$2" strict
 }
 
+# supabase_insert_returning <table> <json>: inserts the row and prints the stored rows as an array, for
+# the id the database gave. Returns 1 when the insert failed or telemetry is off.
+supabase_insert_returning() {
+  telemetry_on || return 1
+  _supabase_rows POST "${AGENT_SUPABASE_URL%/}/rest/v1/$1" "$2" strict
+}
+
 supabase_upsert() {
   [[ -n "${AGENT_SUPABASE_URL:-}" && -n "${AGENT_SUPABASE_SERVICE_KEY:-}" ]] || return 0
   local resolution=merge-duplicates

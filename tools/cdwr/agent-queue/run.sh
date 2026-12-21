@@ -34,6 +34,10 @@ REVIEW_BUDGET_USD="${AGENT_QUEUE_REVIEW_BUDGET_USD:-5}"
 # Days between review sessions; 0 switches the schedule off (a desk request still runs one). It
 # starts after SUGGEST_HOUR too.
 REVIEW_DAYS="${AGENT_QUEUE_REVIEW_DAYS:-1}"
+# Budget for the weekly refinement sweep, same reading as above.
+REFINE_BUDGET_USD="${AGENT_QUEUE_REFINE_BUDGET_USD:-5}"
+# Days between refine sessions; 0 switches the feature off. It starts after SUGGEST_HOUR too.
+REFINE_DAYS="${AGENT_QUEUE_REFINE_DAYS:-7}"
 # Budget for the Sentry triage session, same reading as above. It runs at most once an hour.
 TRIAGE_BUDGET_USD="${AGENT_QUEUE_TRIAGE_BUDGET_USD:-2}"
 # The dev checkout's Claude memory directory; empty means no memory file is writable.
@@ -3258,7 +3262,7 @@ if [[ -z "$ready" ]]; then
   # The decision stays the last line: status reads it from there
   if $check; then
     limit_at="$(limit_held)" && print -r -- "limit: claude runs held until $limit_at"
-    print -r -- "triage: $(triage_gate)"; print -r -- "suggest: $gate"; print -r -- "review: $(review_gate)"; print -r -- "review-own: $(review_own_line)"; print -r -- "devlog: $(devlog_gate)"; echo "idle: nothing to plan"; exit 0
+    print -r -- "triage: $(triage_gate)"; print -r -- "suggest: $gate"; print -r -- "review: $(review_gate)"; print -r -- "review-own: $(review_own_line)"; print -r -- "devlog: $(devlog_gate)"; print -r -- "refine: $(refine_gate)"; echo "idle: nothing to plan"; exit 0
   fi
   # The plan's session limit holds every claude run until the reset; a note, not a row, each tick
   if limit_at="$(limit_held)"; then note "skip: session limit, claude runs held until $limit_at"; exit 0; fi
@@ -3276,11 +3280,12 @@ if [[ -z "$ready" ]]; then
       record skip "" "suggest: ${gate#skipped, }"
       suggested_line "${gate#skipped, }" ;;
     unavailable*) note "suggest: $gate" ;;
-    # The review takes an idle tick the suggestion leaves, the weekly devlog one the review leaves:
-    # one claude session per run
+    # The review takes an idle tick the suggestion leaves, the weekly devlog one the review leaves,
+    # the weekly refine one the devlog leaves: one claude session per run
     *) review_state="$(review_gate)"
        if [[ "$review_state" == due ]]; then review_run
-       elif [[ "$(devlog_gate)" == due ]]; then devlog_run; fi ;;
+       elif [[ "$(devlog_gate)" == due ]]; then devlog_run
+       elif [[ "$(refine_gate)" == due ]]; then refine_run; fi ;;
   esac
   exit 0
 fi
@@ -3290,6 +3295,7 @@ if $check; then
   print -r -- "review: $(review_gate)"
   print -r -- "review-own: $(review_own_line)"
   print -r -- "devlog: $(devlog_gate)"
+  print -r -- "refine: $(refine_gate)"
   limit_at="$(limit_held)" && print -r -- "limit: claude runs held until $limit_at"
   hold="$(session_hold)"; [[ -n "$hold" ]] && { print -r -- "$hold"; exit 0; }
   echo "would plan one of: $(print -r -- "$ready" | tr '\n' ' ')"; exit 0

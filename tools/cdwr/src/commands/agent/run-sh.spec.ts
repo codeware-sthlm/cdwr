@@ -215,11 +215,11 @@ describe('run.sh', () => {
     expect(SCRIPT).toMatch(
       /^\s*"\$\{claude_env\[@\]\}" ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /m
     );
-    // The plan-only, suggest, devlog, review and triage runs all go through the launcher
+    // The plan-only, suggest, devlog, review, refine and triage runs all go through the launcher
     const both = `${SCRIPT}\n${TRIAGE}\n${DAILY}`;
     expect(
       both.match(/ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /g)
-    ).toHaveLength(5);
+    ).toHaveLength(6);
     expect(both).not.toMatch(/ENABLE_TOOL_SEARCH=false claude /);
     expect(both).not.toMatch(/^\s*claude -p /m);
   });
@@ -495,9 +495,11 @@ describe('run.sh', () => {
     );
     // A copy left in run.sh would win at runtime: it is defined after the source line
     expect(SCRIPT).not.toMatch(
-      /^(suggested_line|devlog_line|review_line|devlog_gate|devlog_next|with_deadline|suggest_gate|review_gate|review_own_line|suggest_run|devlog_run|own_read|flow_pages|flow_read|review_notice|review_run)\(\) \{/m
+      /^(suggested_line|devlog_line|review_line|devlog_gate|devlog_next|with_deadline|suggest_gate|review_gate|review_own_line|suggest_run|devlog_run|own_read|flow_pages|flow_read|review_notice|review_run|refine_gate|refine_hold|refine_tickets|refine_run)\(\) \{/m
     );
-    expect(SCRIPT).not.toMatch(/^read -r -d '' IDEAS(_MADE)? /m);
+    expect(SCRIPT).not.toMatch(
+      /^read -r -d '' (IDEAS(_MADE)?|REFINE_TICKETS) /m
+    );
   });
 
   // The platform step and the motion watch live in platform.sh, sourced where they used to sit:
@@ -8950,7 +8952,7 @@ describe('run.sh devlog session', () => {
     const idle = SCRIPT.slice(SCRIPT.indexOf('if [[ -z "$ready" ]]; then'));
     // Only when the review leaves the tick
     expect(idle).toContain(
-      'elif [[ "$(devlog_gate)" == due ]]; then devlog_run; fi ;;'
+      'elif [[ "$(devlog_gate)" == due ]]; then devlog_run\n'
     );
     expect(idle.indexOf('suggest_gate')).toBeLessThan(
       idle.indexOf('devlog_gate')
@@ -9103,20 +9105,23 @@ describe('run.sh review session', () => {
 
   // A trusted checkout (COD-798) brings the project's force-push.sh allow rule into every run;
   // the runs that only read and suggest deny it, and a deny wins over an allow
-  it.each(['suggest_run', 'devlog_run', 'review_run', 'triage_run'])(
-    '%s denies force-push.sh',
-    (name) => {
-      // triage_run lives in triage.sh
-      const run =
-        name === 'triage_run'
-          ? (TRIAGE.match(/^triage_run\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '')
-          : fn(name);
-      expect(run).not.toBe('');
-      const from = run.indexOf('--disallowedTools');
-      const denied = run.slice(from, run.indexOf('--tools "', from));
-      expect(denied).toContain('"Bash(*force-push.sh*)"');
-    }
-  );
+  it.each([
+    'suggest_run',
+    'devlog_run',
+    'review_run',
+    'refine_run',
+    'triage_run'
+  ])('%s denies force-push.sh', (name) => {
+    // triage_run lives in triage.sh
+    const run =
+      name === 'triage_run'
+        ? (TRIAGE.match(/^triage_run\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '')
+        : fn(name);
+    expect(run).not.toBe('');
+    const from = run.indexOf('--disallowedTools');
+    const denied = run.slice(from, run.indexOf('--tools "', from));
+    expect(denied).toContain('"Bash(*force-push.sh*)"');
+  });
 
   it('takes the idle tick after the suggestion and before the devlog', () => {
     expect(`${SCRIPT}\n${DAILY}`.match(/\breview_run\b/g)).toHaveLength(3);
@@ -9457,6 +9462,709 @@ describe('run.sh review session', () => {
       const again = review({ limited: true });
       // The notices file accumulates: the second run adds none
       expect(again.notices).toHaveLength(1);
+    });
+  });
+});
+
+describe('run.sh refine session', () => {
+  const fn = (name: string) =>
+    `${DAILY}\n${SCRIPT}`.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+  const dir = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+
+  const day = (daysAgo: number) => {
+    const d = new Date(Date.now() - daysAgo * 86_400_000);
+    return [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, '0'),
+      String(d.getDate()).padStart(2, '0')
+    ].join('-');
+  };
+
+  const gate = (
+    env: { days?: string; hour: string },
+    stamp?: string,
+    heldUntil?: number
+  ) => {
+    if (stamp) writeFileSync(join(home, 'refine-ran-on'), `${stamp}\n`);
+    if (heldUntil !== undefined)
+      writeFileSync(join(home, 'refine-held-until'), `${heldUntil}\n`);
+    return spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          `HOME_DIR="${home}"`,
+          `REFINE_DAYS="${env.days ?? '7'}"`,
+          `SUGGEST_HOUR="${env.hour}"`,
+          fn('stamp_age'),
+          fn('refine_gate'),
+          'refine_gate'
+        ].join('\n')
+      ],
+      { encoding: 'utf8' }
+    ).stdout.trim();
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'refine-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  describe('the gate', () => {
+    it('is off when the interval is 0 or not a number', () => {
+      expect(gate({ days: '0', hour: '0' })).toBe('off');
+      expect(gate({ days: 'weekly', hour: '0' })).toBe('off');
+    });
+
+    it('is done for the week after a run', () => {
+      expect(gate({ hour: '0' }, day(0))).toBe('done, next in 7 day(s)');
+      expect(gate({ hour: '0' }, day(2))).toBe('done, next in 5 day(s)');
+    });
+
+    it('waits for the hour', () => {
+      expect(gate({ hour: '24' })).toBe('not before 24:00');
+    });
+
+    it('is held while a failed run waits, before the hour check', () => {
+      const soon = Math.floor(Date.now() / 1000) + 3600;
+      expect(gate({ hour: '24' }, undefined, soon)).toMatch(
+        /^held until \d\d:\d\d$/
+      );
+      expect(gate({ hour: '0' }, undefined, soon)).toMatch(
+        /^held until \d\d:\d\d$/
+      );
+    });
+
+    it('is off or done before it is held', () => {
+      const soon = Math.floor(Date.now() / 1000) + 3600;
+      expect(gate({ days: '0', hour: '0' }, undefined, soon)).toBe('off');
+      expect(gate({ hour: '0' }, day(0), soon)).toBe('done, next in 7 day(s)');
+    });
+
+    it('is due again once the hold has passed', () => {
+      const past = Math.floor(Date.now() / 1000) - 60;
+      expect(gate({ hour: '0' }, undefined, past)).toBe('due');
+    });
+
+    it('is due a week later, once past the hour', () => {
+      expect(gate({ hour: '0' })).toBe('due');
+      expect(gate({ hour: '0' }, day(8))).toBe('due');
+    });
+  });
+
+  it('runs only from the idle block, after the review and the devlog', () => {
+    expect(`${SCRIPT}\n${DAILY}`.match(/\brefine_run\b/g)).toHaveLength(2);
+    const idle = SCRIPT.slice(SCRIPT.indexOf('if [[ -z "$ready" ]]; then'));
+    expect(idle).toContain(
+      'elif [[ "$(refine_gate)" == due ]]; then refine_run'
+    );
+    expect(idle.indexOf('devlog_gate')).toBeLessThan(
+      idle.indexOf('refine_gate')
+    );
+  });
+
+  it('reports the gate on --check, idle or not', () => {
+    expect(
+      SCRIPT.match(/print -r -- "refine: \$\(refine_gate\)"/g)
+    ).toHaveLength(2);
+  });
+
+  it('reads the open tickets a page at a time, with the facts the pick needs', () => {
+    const query = DAILY.match(
+      /read -r -d '' REFINE_TICKETS <<'GQL' \|\| true\n([\s\S]*?)\nGQL\n/
+    )?.[1];
+    expect(query).toContain('query($after: String)');
+    expect(query).toContain('issues(first: 100, after: $after');
+    expect(query).toContain('pageInfo { hasNextPage endCursor }');
+    expect(query).toContain('labels(first: 20)');
+    expect(query).toContain('relations(first: 20)');
+    expect(query).toContain('project { state }');
+  });
+
+  describe('refine_tickets', () => {
+    // linear stands in for the bulk read: the given answers one call after the other, a null one a failure
+    const read = (answers: Array<string | null>) => {
+      const file = join(home, 'tickets.json');
+      mkdirSync(join(home, 'logs'), { recursive: true });
+      answers.forEach((a, i) => {
+        if (a !== null)
+          writeFileSync(join(home, `answer-${i + 1}.json`), `${a}\n`);
+      });
+      const r = spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${home}"; REFINE_TICKETS=query`,
+            `note() { print -r -- "$*" >> "${home}/notes"; }`,
+            `watch() { jq -L "${dir}" "$@"; }`,
+            `linear() { local c=$(( $(cat "${home}/calls" 2>/dev/null || print 0) + 1 )); print $c > "${home}/calls"; print -r -- "$2" >> "${home}/vars"; cat "${home}/answer-$c.json" 2>/dev/null; }`,
+            fn('refine_tickets'),
+            `refine_tickets "${file}"`
+          ].join('\n')
+        ],
+        { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '' } }
+      );
+      return {
+        status: r.status,
+        file: existsSync(file)
+          ? (JSON.parse(readFileSync(file, 'utf8')) as unknown)
+          : null,
+        pages: existsSync(`${file}.pages`),
+        calls: existsSync(join(home, 'calls'))
+          ? Number(readFileSync(join(home, 'calls'), 'utf8'))
+          : 0,
+        vars: existsSync(join(home, 'vars'))
+          ? readFileSync(join(home, 'vars'), 'utf8').trim().split('\n')
+          : [],
+        notes: existsSync(join(home, 'notes'))
+          ? readFileSync(join(home, 'notes'), 'utf8')
+          : ''
+      };
+    };
+
+    const answer = (id: string, next: string | null = null) =>
+      JSON.stringify({
+        data: {
+          issues: {
+            pageInfo: { hasNextPage: next !== null, endCursor: next },
+            nodes: [
+              {
+                identifier: id,
+                title: 'A ticket',
+                priority: 2,
+                updatedAt: '2026-12-20T08:00:00.000Z',
+                labels: { nodes: [{ name: 'agent:review' }] },
+                project: null,
+                relations: { nodes: [] }
+              }
+            ]
+          }
+        }
+      });
+    const listed = (id: string) => ({
+      ticket: id,
+      title: 'A ticket',
+      priority: 2,
+      blocks: 0,
+      project: null,
+      worked: true,
+      updatedAt: '2026-12-20T08:00:00.000Z'
+    });
+
+    it('writes the tickets as the schema lists them', () => {
+      const r = read([answer('COD-7')]);
+      expect(r.status).toBe(0);
+      expect(r.file).toEqual([listed('COD-7')]);
+      expect(r.vars).toEqual(['{"after":null}']);
+      expect(r.pages).toBe(false);
+    });
+
+    it('pages on from the end cursor, and merges the pages in order', () => {
+      const r = read([
+        answer('COD-7', 'c1'),
+        answer('COD-3', 'c2'),
+        answer('COD-9')
+      ]);
+      expect(r.status).toBe(0);
+      expect(r.calls).toBe(3);
+      expect(r.vars).toEqual([
+        '{"after":null}',
+        '{"after":"c1"}',
+        '{"after":"c2"}'
+      ]);
+      expect(r.file).toEqual([
+        listed('COD-7'),
+        listed('COD-3'),
+        listed('COD-9')
+      ]);
+      expect(r.pages).toBe(false);
+    });
+
+    it('reads ten pages, and no more', () => {
+      const pages = Array.from({ length: 10 }, (_, i) =>
+        answer(`COD-${i + 1}`, i < 9 ? `c${i + 1}` : null)
+      );
+      const r = read(pages);
+      expect(r.status).toBe(0);
+      expect(r.calls).toBe(10);
+      expect(r.file).toHaveLength(10);
+    });
+
+    it('fails with no file, and says so, when an 11th page is due', () => {
+      const pages = Array.from({ length: 11 }, (_, i) =>
+        answer(`COD-${i + 1}`, `c${i + 1}`)
+      );
+      const r = read(pages);
+      expect(r.status).toBe(1);
+      expect(r.file).toBeNull();
+      expect(r.pages).toBe(false);
+      expect(r.calls).toBe(10);
+      expect(r.notes).toContain('warn: refine: more than 1000 open tickets');
+    });
+
+    it('fails with no file when Linear did not answer', () => {
+      const r = read([null]);
+      expect(r.status).toBe(1);
+      expect(r.file).toBeNull();
+    });
+
+    it('fails with no file when a later page did not answer', () => {
+      const r = read([answer('COD-7', 'c1'), null]);
+      expect(r.status).toBe(1);
+      expect(r.file).toBeNull();
+      expect(r.pages).toBe(false);
+    });
+
+    it('fails with no file when the answer has no issues', () => {
+      const r = read(['{"errors":[{"message":"x"}]}']);
+      expect(r.status).toBe(1);
+      expect(r.file).toBeNull();
+    });
+  });
+
+  describe('the claude call', () => {
+    const run = fn('refine_run');
+    const allowed = run.slice(
+      run.indexOf('--allowedTools'),
+      run.indexOf(') > "$result"')
+    );
+
+    it('is read-only on Linear, with no raw gh api and no review threads', () => {
+      expect(run).not.toBe('');
+      expect(allowed).toContain('"$L"__get_issue');
+      expect(allowed).toContain('"$L"__list_comments');
+      expect(allowed).not.toContain('save_');
+      expect(allowed).not.toContain('gh api');
+      expect(allowed).not.toContain('gh-review.sh');
+      expect(run.slice(run.indexOf('--disallowedTools'))).toContain(
+        '"Bash(*force-push.sh*)"'
+      );
+    });
+
+    it('writes only the out file and its taste file', () => {
+      const writes = allowed.match(/"(?:Write|Edit)\([^"]*\)"/g) ?? [];
+      expect(writes).toEqual([
+        '"Write(/$out)"',
+        '"Edit(/$out)"',
+        '"Write(/$MEMORY_DIR/feedback_refine_taste.md)"',
+        '"Edit(/$MEMORY_DIR/feedback_refine_taste.md)"'
+      ]);
+    });
+  });
+
+  describe('refine_run order', () => {
+    const body = fn('refine_run');
+    const before = (a: string, b: string) => {
+      expect(body.indexOf(a)).toBeGreaterThan(-1);
+      expect(body.indexOf(b)).toBeGreaterThan(-1);
+      expect(body.indexOf(a)).toBeLessThan(body.indexOf(b));
+    };
+
+    it('reads the index and the tickets before the session starts', () => {
+      before('supabase_select_checked ticket_index', 'claude_launch');
+      before('refine_tickets "$HOME_DIR/refine-tickets.json"', 'claude_launch');
+      before('refine_pick($index[0])', 'claude_launch');
+    });
+
+    it('filters the file to the pick before the check reads it', () => {
+      before('refine-kept.json', 'agent refine-check');
+      expect(body).toContain('agent refine-check "$kept"');
+    });
+
+    it('checks the file before it stores the run, the run before the index', () => {
+      before('agent refine-check', 'supabase_insert_returning refinements');
+      before(
+        'supabase_insert_returning refinements',
+        'supabase_upsert ticket_index'
+      );
+      before('supabase_upsert ticket_index', 'supabase_delete ticket_index');
+    });
+
+    it('deletes only with an index to name the open tickets', () => {
+      expect(body).toContain(
+        '[[ -n "$tickets" ]] && supabase_delete ticket_index "ticket=not.in.($tickets)"'
+      );
+    });
+  });
+
+  describe('a run', () => {
+    // refine_run over stubs: claude prints the given result, node stands in for refine-check
+    const refine = (opts: {
+      result?: string;
+      check?: 'pass' | 'fail';
+      insert?: 'pass' | 'fail';
+      upsert?: 'pass' | 'fail';
+      index?: 'read' | 'fail';
+      tickets?: 'read' | 'fail' | 'bad';
+      telemetry?: 'on' | 'off';
+      limited?: boolean;
+      cap?: boolean;
+      out?: 'plain' | 'symlink' | 'missing';
+      outJson?: string;
+      rows?: string;
+    }) => {
+      const t = (name: string) => join(home, `t-${name}`);
+      const out = {
+        plain: `print -r -- '${
+          opts.outJson ?? '{}'
+        }' > "$HOME_DIR/refine-out/refine-out.json"; `,
+        symlink: `ln -s /etc/hostname "$HOME_DIR/refine-out/refine-out.json"; `,
+        missing: ''
+      }[opts.out ?? 'plain'];
+      mkdirSync(join(home, 'logs'), { recursive: true });
+      const result = JSON.stringify(
+        opts.limited
+          ? {
+              is_error: true,
+              api_error: 'usage_limit_reached',
+              result: 'Session limit reached · resets 7:10am (UTC)',
+              total_cost_usd: 0,
+              num_turns: 1
+            }
+          : opts.cap
+            ? {
+                is_error: true,
+                subtype: 'error_max_budget_usd',
+                total_cost_usd: 5,
+                num_turns: 40
+              }
+            : {
+                result: opts.result ?? 'Done.\nREFINED 2 proposals',
+                total_cost_usd: 1.2,
+                num_turns: 7
+              }
+      );
+      const rows =
+        opts.rows ??
+        '[{"ticket":"COD-1","title":"a"},{"ticket":"COD-2","title":"b"}]';
+      const script = [
+        `source "${join(dir, 'lib.sh')}"`,
+        `HOME_DIR="${home}"; REPO="${home}"; LOGS="${home}/logs"; MEMORY_DIR=""`,
+        `REFINE_BUDGET_USD=5; L=linear; claude_env=(runenv); LINEAR_MCP_ARGS=(); WATCH_DIR="${dir}"`,
+        'runenv() { shift; "$@"; }',
+        'linear_ok() { return 0; }',
+        `telemetry_on() { [[ ${opts.telemetry ?? 'on'} == on ]]; }`,
+        'to_main() { :; }',
+        'gh_identity_or_note() { :; }',
+        'telemetry_host() { print nuc; }',
+        'watch_err() { :; }',
+        `watch() { jq -L "${dir}" "$@"; }`,
+        `note() { print -r -- "$*" >> "${t('note')}"; }`,
+        `record() { print -r -- "$*" >> "${t('record')}"; }`,
+        `notice() { print -r -- "$1|$2|$3" >> "${t('notice')}"; }`,
+        `supabase_select_checked() { ${
+          opts.index === 'fail' ? 'return 1' : `print -r -- '${rows}'`
+        }; }`,
+        `refine_tickets() { ${
+          opts.tickets === 'fail'
+            ? 'return 1'
+            : opts.tickets === 'bad'
+              ? 'print -r -- \'"x"\' > "$1"'
+              : `print -r -- '[{"ticket":"COD-1","title":"a","priority":0,"blocks":0,"project":null,"worked":false,"updatedAt":"2026-12-20T08:00:00Z"}]' > "$1"`
+        }; }`,
+        `supabase_select() { print -r -- "$*" >> "${t('select')}"; case "$1" in
+          review_dismissals) print -r -- '[{"finding_id":"a:COD-1:0123abcd","at":"2026-11-01T08:00:00Z","note":"fine"},{"finding_id":"zzz","at":"2026-11-02T08:00:00Z","note":null},{"finding_id":"duplicate:COD-5:ff00","at":"2026-11-03T08:00:00Z","note":"no"},{"finding_id":"done-on-main:COD-6:ee11","at":"2026-11-04T08:00:00Z","note":null},{"finding_id":"stale:COD-7:cc22","at":"2026-11-05T08:00:00Z","note":"review kind"}]' ;;
+          *) print -r -- '[{"proposals":[{"id":"a:COD-1:0123abcd","ticket":"COD-1","kind":"a","key":"k","summary":"do it","evidence":["e"]}]}]' ;;
+        esac; }`,
+        `claude() { print -r -- "$*" >> "${t('claude')}"; ${out}print -r -- '${result}'; ${opts.limited || opts.cap ? 'return 1' : 'return 0'}; }`,
+        `supabase_insert_returning() { print -r -- "$1|$2" >> "${t('insert')}"; ${
+          opts.insert === 'fail' ? 'return 1' : 'print -r -- \'[{"id":42}]\''
+        }; }`,
+        `supabase_upsert() { print -r -- "$1|$2|$4|$5|$3" >> "${t('upsert')}"; ${
+          opts.upsert === 'fail' ? 'return 1' : 'return 0'
+        }; }`,
+        `supabase_delete() { print -r -- "$1|$2" >> "${t('delete')}"; }`,
+        `node() { print -r -- "$*" >> "${t('node')}"; ${
+          opts.check === 'fail'
+            ? 'print -r -- \'{"ok":false,"error":{"message":"failed: ticket COD-9 was not read"}}\'; return 1'
+            : 'print -r -- \'{"ok":true,"result":{"refinement":{"host":"nuc","read":["COD-1"],"proposals":[{"id":"a"},{"id":"b"}],"tickets":2},"index":[{"ticket":"COD-1","title":"a"},{"ticket":"COD-2","title":"b"}]}}\''
+        }; }`,
+        fn('run_outcome'),
+        fn('refine_hold'),
+        fn('refine_run'),
+        'refine_run'
+      ].join('\n');
+      const r = spawnSync('zsh', ['-c', script], {
+        encoding: 'utf8',
+        env: { PATH: process.env['PATH'] ?? '', HOME: home }
+      });
+      const lines = (name: string) =>
+        existsSync(t(name))
+          ? readFileSync(t(name), 'utf8').trim().split('\n')
+          : [];
+      return {
+        stderr: r.stderr,
+        inserts: lines('insert'),
+        upserts: lines('upsert'),
+        deletes: lines('delete'),
+        records: lines('record'),
+        nodes: lines('node'),
+        selects: lines('select'),
+        notices: lines('notice'),
+        claudes: lines('claude'),
+        notes: lines('note')
+      };
+    };
+    const file = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8').trim()
+        : null;
+    // The hold is 6 hours from now
+    const expectHeld = () => {
+      const until = Number(file('refine-held-until'));
+      const now = Date.now() / 1000;
+      expect(until).toBeGreaterThan(now + 6 * 3600 - 60);
+      expect(until).toBeLessThanOrEqual(now + 6 * 3600 + 1);
+    };
+
+    it('stores the run, then the index with its id, then drops closed tickets', () => {
+      const r = refine({});
+      expect(r.stderr).toBe('');
+      expect(r.nodes).toHaveLength(1);
+      expect(r.nodes[0]).toMatch(
+        /refine-check \S*\/refine-kept\.json --tickets \S*\/refine-tickets\.json --previous \S*\/refine-index\.json --host nuc --cost 1\.2 --model opus --json$/
+      );
+      expect(r.inserts).toEqual([
+        expect.stringMatching(/^refinements\|\{"host":"nuc"/)
+      ]);
+      expect(r.upserts).toHaveLength(1);
+      expect(r.upserts[0]).toMatch(/^ticket_index\|ticket\|merge\|strict\|/);
+      expect(r.upserts[0]).toContain('"refinement":42');
+      expect(r.deletes).toEqual(['ticket_index|ticket=not.in.(COD-1,COD-2)']);
+      expect(r.records).toEqual([
+        expect.stringMatching(/^nothing {2}refine: 2 proposal\(s\)/)
+      ]);
+      expect(r.notices).toEqual([
+        'info|refine|Refinement: 2 proposal(s), 1 tickets read'
+      ]);
+      expect(file('refine-ran-on')).toBe(day(0));
+      expect(file('refine-in.json')).toBe('{}');
+      expect(JSON.parse(file('refine-kept.json') ?? '')).toEqual({
+        read: [],
+        proposals: []
+      });
+      expect(r.notes.at(-1)).toBe('refine: 2 proposal(s), 1 read');
+      expect(existsSync(join(home, 'refine-out', 'refine-out.json'))).toBe(
+        false
+      );
+    });
+
+    it('picks from the tickets and the index, and hands the session the files', () => {
+      const r = refine({});
+      expect(r.claudes[0]).toContain(
+        `/refine-backlog memory=none tickets=${home}/refine-tickets.json pick=${home}/refine-pick.json dismissed=${home}/refine-dismissed.json out=`
+      );
+      expect(JSON.parse(file('refine-pick.json') ?? '')).toEqual(['COD-1']);
+    });
+
+    it('hands over 90 days of dismissals, each with the proposal it names', () => {
+      const r = refine({});
+      expect(r.selects[0]).toMatch(
+        /^review_dismissals at=gte\.\d{4}-\d\d-\d\d/
+      );
+      expect(r.selects[1]).toMatch(
+        /^refinements at=gte\.[\d-]+&select=proposals$/
+      );
+      expect(JSON.parse(file('refine-dismissed.json') ?? '')).toEqual([
+        {
+          finding_id: 'a:COD-1:0123abcd',
+          at: '2026-11-01T08:00:00Z',
+          note: 'fine',
+          ticket: 'COD-1',
+          kind: 'a',
+          key: 'k',
+          summary: 'do it'
+        },
+        // Its proposal is no longer stored, so it goes bare: a drift kind
+        {
+          finding_id: 'duplicate:COD-5:ff00',
+          at: '2026-11-03T08:00:00Z',
+          note: 'no'
+        },
+        {
+          finding_id: 'done-on-main:COD-6:ee11',
+          at: '2026-11-04T08:00:00Z',
+          note: null
+        }
+      ]);
+    });
+
+    it('does nothing without telemetry', () => {
+      const r = refine({ telemetry: 'off' });
+      expect(r.claudes).toEqual([]);
+      expect(r.notes).toEqual(['refine: no telemetry']);
+      expect(file('refine-ran-on')).toBeNull();
+    });
+
+    it('puts the stamp back and starts no session when the index was not read', () => {
+      const r = refine({ index: 'fail' });
+      expect(r.claudes).toEqual([]);
+      expect(r.records).toEqual(['warn  refine: index not read']);
+      expect(file('refine-ran-on')).toBeNull();
+      expectHeld();
+    });
+
+    it('puts the stamp back and starts no session when the tickets were not read', () => {
+      const r = refine({ tickets: 'fail' });
+      expect(r.claudes).toEqual([]);
+      expect(r.records).toEqual(['warn  refine: tickets not read']);
+      expect(file('refine-ran-on')).toBeNull();
+      expectHeld();
+    });
+
+    it('puts the stamp back and holds when there is no pick', () => {
+      const r = refine({ tickets: 'bad' });
+      expect(r.claudes).toEqual([]);
+      expect(r.records).toEqual(['warn  refine: no pick']);
+      expect(file('refine-ran-on')).toBeNull();
+      expectHeld();
+    });
+
+    it('ends an earlier hold once the session starts', () => {
+      writeFileSync(join(home, 'refine-held-until'), '1\n');
+      const r = refine({});
+      expect(r.claudes).toHaveLength(1);
+      expect(file('refine-held-until')).toBeNull();
+    });
+
+    it('keeps the index when the run is not stored', () => {
+      const r = refine({ insert: 'fail' });
+      expect(r.upserts).toEqual([]);
+      expect(r.deletes).toEqual([]);
+      expect(r.records).toEqual(['warn  refine: not stored']);
+    });
+
+    it('takes the run row back when the index is not stored', () => {
+      const r = refine({ upsert: 'fail' });
+      expect(r.deletes).toEqual(['refinements|id=eq.42']);
+      expect(r.records).toEqual(['warn  refine: index not stored']);
+    });
+
+    it('stores nothing and warns when the check fails', () => {
+      const r = refine({ check: 'fail' });
+      expect(r.inserts).toEqual([]);
+      expect(r.records).toEqual(['warn  refine: ticket COD-9 was not read']);
+    });
+
+    it.each(['symlink', 'missing'] as const)(
+      'stores nothing and warns when the out file is %s',
+      (out) => {
+        const r = refine({ out });
+        expect(r.nodes).toEqual([]);
+        expect(r.inserts).toEqual([]);
+        expect(r.records).toEqual([
+          'warn  refine: the out file is not a plain file'
+        ]);
+      }
+    );
+
+    it('stores nothing and warns on a failed: verdict or none', () => {
+      const failed = refine({ result: 'failed: no tickets to read' });
+      expect(failed.inserts).toEqual([]);
+      expect(failed.records[0]).toMatch(/^warn {2}refine: no tickets to read/);
+      const none = refine({ result: 'all done' });
+      expect(none.inserts).toEqual([]);
+      expect(none.records.at(-1)).toMatch(/^warn {2}refine: no verdict/);
+    });
+
+    it('puts the stamp back after a limit', () => {
+      const r = refine({ limited: true });
+      expect(r.inserts).toEqual([]);
+      expect(file('refine-ran-on')).toBeNull();
+      expect(file('refine-held-until')).toBeNull();
+    });
+
+    describe('the pick filter', () => {
+      const out = JSON.stringify({
+        read: [{ ticket: 'COD-1' }, { ticket: 'COD-9' }],
+        proposals: [
+          { ticket: 'COD-1', kind: 'no-done', key: 'scope' },
+          { ticket: 'COD-1', kind: 'duplicate', key: 'COD-1', target: 'COD-1' },
+          {
+            ticket: 'COD-1',
+            kind: 'duplicate',
+            key: 'COD-77',
+            target: 'COD-77'
+          },
+          { ticket: 'COD-9', kind: 'no-done', key: 'scope' }
+        ]
+      });
+
+      it('keeps the picked reads and the proposals on them with an open target', () => {
+        const r = refine({ outJson: out });
+        expect(JSON.parse(file('refine-kept.json') ?? '')).toEqual({
+          read: [{ ticket: 'COD-1' }],
+          proposals: [
+            { ticket: 'COD-1', kind: 'no-done', key: 'scope' },
+            {
+              ticket: 'COD-1',
+              kind: 'duplicate',
+              key: 'COD-1',
+              target: 'COD-1'
+            }
+          ]
+        });
+        expect(r.notes).toContain(
+          'refine: dropped 1 read, 2 proposal(s) outside the pick'
+        );
+        expect(r.inserts).toHaveLength(1);
+      });
+
+      it('says nothing when nothing was dropped', () => {
+        const r = refine({});
+        expect(r.notes.join('\n')).not.toContain('dropped');
+      });
+
+      it('stores nothing and warns when the filter fails', () => {
+        const r = refine({ outJson: '[]' });
+        expect(r.nodes).toEqual([]);
+        expect(r.inserts).toEqual([]);
+        expect(r.records).toEqual([
+          'warn  refine: the out file could not be filtered'
+        ]);
+      });
+    });
+
+    describe('a run stopped at its budget', () => {
+      it('stores the file it wrote, and says it was capped', () => {
+        const r = refine({ cap: true });
+        expect(r.inserts).toHaveLength(1);
+        expect(r.upserts).toHaveLength(1);
+        expect(r.notes).toContain(
+          'refine: stopped at the budget, stored what it wrote (2 proposal(s), 1 read)'
+        );
+        expect(r.records[0]).toMatch(
+          /^cap {2}refine: stopped at the \$5 budget/
+        );
+        expect(r.records[1]).toMatch(
+          /^nothing {2}refine: stopped at the budget, stored what it wrote \(2 proposal\(s\)\)/
+        );
+        expect(r.notices[0]).toMatch(/^urgent\|scheduler\|.*hit the \$5 cap/);
+        expect(r.notices).toContain(
+          'info|refine|Refinement stopped at the budget: 2 proposal(s), 1 tickets read'
+        );
+        expect(file('refine-ran-on')).toBe(day(0));
+      });
+
+      it('stores nothing without a file', () => {
+        const r = refine({ cap: true, out: 'missing' });
+        expect(r.inserts).toEqual([]);
+        expect(r.records).toHaveLength(1);
+        expect(r.records[0]).toMatch(/^cap /);
+      });
+
+      it('does not trust a symlink in place of the file', () => {
+        const r = refine({ cap: true, out: 'symlink' });
+        expect(r.inserts).toEqual([]);
+        expect(r.records.at(-1)).toBe(
+          'warn  refine: the out file is not a plain file'
+        );
+      });
     });
   });
 });
