@@ -1,10 +1,11 @@
 import type { ActivityPayload } from '../../supabase';
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import { PAGES, type View } from '../state';
+import { PAGES } from '../state';
 
 import { health } from './header';
 import { unseenAgentRows } from './seen';
+import { filterTree, treeContext } from './tree';
 import { type WaitRow, countedRows } from './waiting';
 
 // The sidebar's rows: which page a view belongs to, its title, and the counts the rows carry. Pure.
@@ -16,6 +17,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   needs: 'Needs you',
   queue: 'Queue',
   cinema: 'Cinema',
+  tickets: 'Tickets',
   sites: 'Sites',
   agent: 'Agent',
   database: 'Database',
@@ -23,9 +25,6 @@ export const PAGE_TITLE: Record<Page, string> = {
   guard: 'Guard',
   activity: 'Activity'
 };
-
-/** The sidebar row a view lights: the Ticket tree is Queue */
-export const pageOf = (view: View): Page => (view === 'tree' ? 'queue' : view);
 
 /** A row's badge: `warn` for what waits on you, `bad` for a failure, `muted` for a plain count */
 export type NavCount = { text: string; tone: 'warn' | 'bad' | 'muted' };
@@ -52,6 +51,13 @@ export const navCounts = (
     if (needs) counts.needs = { text: String(needs), tone: 'warn' };
     counts.queue = { text: String(m.all.length), tone: 'muted' };
     counts.sentry = { text: String(m.sentry.length), tone: 'muted' };
+    // The roots the tree's Gaps show lists; none at zero
+    const gaps = filterTree(
+      m.tree,
+      { show: 'gaps', finished: false },
+      treeContext(m)
+    ).length;
+    if (gaps) counts.tickets = { text: String(gaps), tone: 'muted' };
     const failing = health(m).failing.length;
     if (failing) counts.agent = { text: String(failing), tone: 'bad' };
   }

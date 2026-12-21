@@ -1,5 +1,10 @@
 import { type Adapter, type DataFailure } from '../data';
-import { IDEA_LABEL, type OpenStatusType, SENTRY_LABEL } from '../linear';
+import {
+  IDEA_LABEL,
+  type Issue,
+  type OpenStatusType,
+  SENTRY_LABEL
+} from '../linear';
 
 import { RETRACT, STATES } from './constants';
 import { agentState, ideaVerdict, isSentry, openIssues } from './model';
@@ -19,6 +24,7 @@ const DETAIL_DELAY = 150;
 export const DETAIL_STALE_MS = 60000;
 export const HANDOFF_STALE_MS = 30000;
 export const REASON_STALE_MS = 600000;
+export const DONE_STALE_MS = 300000;
 
 export type LoaderOptions = {
   adapter: Adapter;
@@ -35,6 +41,8 @@ export type Loader = {
   refresh: () => Promise<void>;
   /** Reads the newest comment the agent wrote on a ticket, for its pane */
   loadNote: (ticket: string) => Promise<void>;
+  /** Reads the Done tickets of the last `windows` Done windows, keeping the list on screen while it loads */
+  loadDone: (windows: number) => Promise<void>;
 };
 
 const failure = (error: unknown): DataFailure =>
@@ -507,9 +515,41 @@ export const createLoader = ({
     // The pane of the open ticket reads its note again; the Cinema stage draws no pane
     dropErrors('note:');
     state.agentNotes.clear();
-    const open = state.ui.queueTicket;
-    if (open !== null) void loadNote(open);
+    for (const open of new Set([state.ui.queueTicket, state.ui.ticketsTicket]))
+      if (open !== null) void loadNote(open);
+    if (state.data.done !== null) void loadDone(state.data.done.windows);
     await loadDetails();
+  };
+
+  const loadDone = async (windows: number): Promise<void> => {
+    state.data.done = {
+      windows,
+      issues: state.data.done?.issues ?? null,
+      loading: true
+    };
+    render();
+    let result: Issue[] | null = null;
+    try {
+      const r = await adapter.callTool(
+        SERVER,
+        'list_issues',
+        { state: 'done', windows },
+        { cache: { staleTime: DONE_STALE_MS } }
+      );
+      result = r.payload.issues;
+      if (!stopped && state.data.done?.windows === windows)
+        state.errors.delete('list:done');
+    } catch (e) {
+      if (!stopped && state.data.done?.windows === windows)
+        state.errors.set('list:done', failure(e));
+    }
+    if (stopped || state.data.done?.windows !== windows) return;
+    state.data.done = {
+      windows,
+      issues: result ?? state.data.done.issues,
+      loading: false
+    };
+    render();
   };
 
   const stop = (): void => {
@@ -543,5 +583,5 @@ export const createLoader = ({
     render();
   };
 
-  return { watchAll, refresh, stop, loadNote };
+  return { watchAll, refresh, stop, loadNote, loadDone };
 };

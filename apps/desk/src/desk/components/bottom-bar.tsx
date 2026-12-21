@@ -4,7 +4,7 @@ import { cva } from 'class-variance-authority';
 import { Ellipsis } from 'lucide-react';
 
 import type { View } from '../state';
-import { type NavCount, PAGE_TITLE, type Page, pageOf } from '../view/nav';
+import { type NavCount, PAGE_TITLE, type Page } from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
 
@@ -32,7 +32,7 @@ type Props = {
 /** The phone's bottom bar: four pages and More, which opens the sidebar */
 export const BottomBar = ({ view, counts, onPage }: Props) => {
   const { setOpenMobile } = useSidebar();
-  const current = pageOf(view);
+  const current = view;
   const needs = counts.needs;
   return (
     <nav

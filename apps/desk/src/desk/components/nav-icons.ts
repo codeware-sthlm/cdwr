@@ -7,6 +7,7 @@ import {
   House,
   Inbox,
   ListTodo,
+  ListTree,
   type LucideIcon,
   Shield,
   TriangleAlert
@@ -20,6 +21,7 @@ export const PAGE_ICON: Record<Page, LucideIcon> = {
   needs: Inbox,
   queue: ListTodo,
   cinema: Clapperboard,
+  tickets: ListTree,
   sites: Globe,
   agent: Cpu,
   database: Database,

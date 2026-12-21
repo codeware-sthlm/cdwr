@@ -17,6 +17,8 @@ export const SENTRY_LABEL = 'sentry';
 export const IDEA_WINDOW_DAYS = 60;
 export const CLOSED_WINDOW_DAYS = 30;
 export const SENTRY_WINDOW_DAYS = 180;
+/** Days of finished tickets one read of the Done list covers. */
+export const DONE_WINDOW_DAYS = 90;
 
 export type LinearErrorCode =
   | 'unauthorized'
@@ -436,6 +438,15 @@ export const createLinear = ({
         ...teamFilter,
         state: { type: { eq: 'completed' } },
         updatedAt: { gt: since(CLOSED_WINDOW_DAYS) }
+      });
+    },
+
+    /** Issues completed within `windows` Done windows, for the Tickets page's Done list. */
+    listDone(windows: number): Promise<Issue[]> {
+      return fetchIssues({
+        ...teamFilter,
+        state: { type: { eq: 'completed' } },
+        completedAt: { gt: since(windows * DONE_WINDOW_DAYS) }
       });
     },
 

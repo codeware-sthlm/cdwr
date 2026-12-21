@@ -2,9 +2,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { DataFailure } from '../../data';
+import type { Issue } from '../../linear';
 import { model } from '../model';
 import {
   type DeskState,
+  type DoneList,
   NO_TREE_FILTER,
   type TreeFilter,
   createState
@@ -53,8 +56,16 @@ const mountWith = (
     session = { state: 'none' },
     audit = [],
     review,
+    done = null,
+    doneError,
+    onOlder = vi.fn(),
+    onRetryDone = vi.fn(),
     prepare = () => undefined
   }: {
+    done?: DoneList | null;
+    doneError?: DataFailure;
+    onOlder?: () => void;
+    onRetryDone?: () => void;
     onFilter?: (filter: TreeFilter) => void;
     onSelect?: (id: string) => void;
     filter?: TreeFilter;
@@ -88,6 +99,10 @@ const mountWith = (
       selected={selected}
       onSelect={onSelect}
       review={review}
+      done={done}
+      doneError={doneError}
+      onOlder={onOlder}
+      onRetryDone={onRetryDone}
     />
   ).container;
 };
@@ -901,5 +916,126 @@ describe('QueueTree', () => {
     const c = mountWith([node('COD-10')], { review: <p>the review</p> });
     expect(text(c)).toContain('the review');
     expect(mount([node('COD-10')]).textContent).not.toContain('the review');
+  });
+
+  describe('Done', () => {
+    const DONE: TreeFilter = { show: 'done', finished: false };
+    const issue = (id: string, completedAt: string | null): Issue => ({
+      id,
+      title: `Finished ${id}`,
+      priority: { value: 2 },
+      status: 'Done',
+      statusType: 'completed',
+      labels: [],
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+      url: `https://linear.app/${id}`,
+      completedAt,
+      canceledAt: null,
+      prReady: false
+    });
+    const list = (over: Partial<DoneList> = {}): DoneList => ({
+      windows: 1,
+      loading: false,
+      issues: [
+        issue('COD-1', '2026-10-05T09:00:00.000Z'),
+        issue('COD-2', '2026-10-20T09:00:00.000Z'),
+        issue('COD-3', '2026-10-12T09:00:00.000Z')
+      ],
+      ...over
+    });
+    const mountDone = (over: Parameters<typeof mountWith>[1] = {}) =>
+      mountWith([node('COD-10')], { filter: DONE, done: list(), ...over });
+    const ids = (c: HTMLElement) =>
+      [...c.querySelectorAll('[data-ticket]')].map((r) =>
+        r.getAttribute('data-ticket')
+      );
+
+    it('lists the Done tickets newest first with the day they finished', () => {
+      const c = mountDone();
+      expect(ids(c)).toEqual(['COD-2', 'COD-3', 'COD-1']);
+      expect(text(row(c, 'COD-2'))).toContain('COD-2');
+      expect(text(row(c, 'COD-2'))).toContain('Finished COD-2');
+      expect(text(row(c, 'COD-2'))).toContain('2026');
+      expect(text(row(c, 'COD-2').querySelector('[data-finished]'))).toBe(
+        new Date('2026-10-20T09:00:00.000Z').toLocaleDateString([], {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric'
+        })
+      );
+      expect(c.querySelector('#tree-row-COD-10')).toBeNull();
+    });
+
+    it('counts the rows once loaded and shows no count before', () => {
+      const count = (c: HTMLElement) =>
+        text(c.querySelector('[data-filter="done"]'));
+      expect(count(mountDone())).toBe('Done3');
+      cleanup();
+      expect(count(mountDone({ done: null }))).toBe('Done');
+      cleanup();
+      expect(
+        count(mountDone({ done: list({ issues: null, loading: true }) }))
+      ).toBe('Done');
+    });
+
+    it('has no finished switch, expand buttons or legend', () => {
+      const c = mountDone();
+      expect(c.querySelector('[data-filter="finished"]')).toBeNull();
+      expect(c.querySelector('[data-expand-all]')).toBeNull();
+      expect(c.querySelector('[data-collapse-all]')).toBeNull();
+      expect(c.querySelector('[aria-label="Legend"]')).toBeNull();
+    });
+
+    it('opens the pane from a click, Enter or Space and marks the selected row', () => {
+      const onSelect = vi.fn();
+      const c = mountDone({ onSelect, selected: 'COD-3' });
+      fireEvent.click(row(c, 'COD-1'));
+      fireEvent.keyDown(row(c, 'COD-2'), { key: 'Enter' });
+      fireEvent.keyDown(row(c, 'COD-3'), { key: ' ' });
+      expect(onSelect.mock.calls).toEqual([['COD-1'], ['COD-2'], ['COD-3']]);
+      expect(row(c, 'COD-3').getAttribute('aria-current')).toBe('true');
+      expect(row(c, 'COD-1').getAttribute('aria-current')).toBeNull();
+      expect(row(c, 'COD-1').tabIndex).toBe(0);
+    });
+
+    it('reads one window further back from Show older, and waits while loading', () => {
+      const onOlder = vi.fn();
+      const c = mountDone({ onOlder, done: list({ windows: 2 }) });
+      const older = c.querySelector('[data-show-older]') as HTMLButtonElement;
+      expect(text(older)).toBe('Show older than 180 days');
+      fireEvent.click(older);
+      expect(onOlder).toHaveBeenCalledTimes(1);
+      cleanup();
+      const busy = mountDone({ done: list({ loading: true }) });
+      expect(
+        (busy.querySelector('[data-show-older]') as HTMLButtonElement).disabled
+      ).toBe(true);
+      expect(ids(busy)).toHaveLength(3);
+    });
+
+    it('says it is loading before the first read arrives', () => {
+      const c = mountDone({ done: list({ issues: null, loading: true }) });
+      expect(text(c)).toContain('Loading finished tickets…');
+      expect(ids(c)).toEqual([]);
+    });
+
+    it('shows the error with a Retry that reads the same windows again', () => {
+      const onRetryDone = vi.fn();
+      const c = mountDone({
+        done: list({ issues: null }),
+        doneError: { code: 'bad_response', message: 'Linear is down' },
+        onRetryDone
+      });
+      expect(text(c.querySelector('[data-done-error]'))).toBe('Linear is down');
+      expect(text(c)).not.toContain('Loading finished tickets…');
+      fireEvent.click(c.querySelector('[data-done-retry]') as HTMLElement);
+      expect(onRetryDone).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so when no ticket finished in the window', () => {
+      const c = mountDone({ done: list({ issues: [], windows: 2 }) });
+      expect(text(c)).toContain('No ticket finished in the last 180 days');
+    });
   });
 });

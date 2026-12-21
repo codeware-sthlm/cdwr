@@ -62,9 +62,15 @@ export type Detail = PlanProgress & {
 /** The Notices tab's filter: every notice, or one level */
 export type NoticeFilter = 'all' | NoticeLevel;
 
-export const TREE_SHOWS = ['open', 'gaps', 'unqueued', 'active'] as const;
+export const TREE_SHOWS = [
+  'open',
+  'gaps',
+  'unqueued',
+  'active',
+  'done'
+] as const;
 
-/** Which roots the Ticket tree lists: the open ones, those with a gap, those the queue would never pick, or those with work under way */
+/** What the Ticket tree lists: the open roots, those with a gap, those the queue would never pick, those with work under way, or the Done tickets as a flat list */
 export type TreeShow = (typeof TREE_SHOWS)[number];
 
 /** The Ticket tree's filters: one set of roots to show, and whether finished roots and branches come back */
@@ -120,7 +126,7 @@ export const OLD_SHEET_IDS: ReadonlyMap<string, string> = new Map([
   ['handoffs', '/queue/handoffs'],
   ['all', '/queue'],
   ['ideas', '/cinema'],
-  ['tree', '/queue/tree'],
+  ['tree', '/tickets'],
   ['session', '/agent'],
   ['scheduler', '/agent/scheduler'],
   ['runs', '/agent/runs'],
@@ -143,9 +149,13 @@ export const OLD_SHEET_IDS: ReadonlyMap<string, string> = new Map([
 /** The older Suggestions tab's hash, `/queue/ideas[/<id>]` */
 const OLD_IDEAS_HASH = /^\/queue\/ideas(?=\/|$)/;
 
-/** A start hash with an older one replaced by the route that took its place: a sheet id, or the Suggestions tab */
+/** The older Tree tab's hash, `/queue/tree[/<COD-n>]` */
+const OLD_TREE_HASH = /^\/queue\/tree(?=\/|$)/;
+
+/** A start hash with an older one replaced by the route that took its place: a sheet id, the Suggestions tab or the Tree tab */
 export const redirectOf = (hash: string): string =>
-  OLD_SHEET_IDS.get(hash) ?? hash.replace(OLD_IDEAS_HASH, '/cinema');
+  OLD_SHEET_IDS.get(hash) ??
+  hash.replace(OLD_IDEAS_HASH, '/cinema').replace(OLD_TREE_HASH, '/tickets');
 
 /** The sidebar's pages, in its order */
 export const PAGES = [
@@ -153,6 +163,7 @@ export const PAGES = [
   'needs',
   'queue',
   'cinema',
+  'tickets',
   'sites',
   'agent',
   'database',
@@ -161,8 +172,8 @@ export const PAGES = [
   'activity'
 ] as const;
 
-/** The pages, and the Ticket tree, which has no sidebar entry */
-export type View = (typeof PAGES)[number] | 'tree';
+/** The pages */
+export type View = (typeof PAGES)[number];
 
 /** What draws a page */
 export type Surface =
@@ -172,6 +183,7 @@ export type Surface =
   | 'sentry'
   | 'queue'
   | 'cinema'
+  | 'tickets'
   | 'sites'
   | 'guard'
   | 'activity';
@@ -184,23 +196,23 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   needs: { surface: 'queue' },
   queue: { surface: 'queue' },
   cinema: { surface: 'cinema' },
+  tickets: { surface: 'tickets' },
   sites: { surface: 'sites' },
   agent: { surface: 'agent' },
   database: { surface: 'database' },
   sentry: { surface: 'sentry' },
   guard: { surface: 'guard' },
-  activity: { surface: 'activity' },
-  tree: { surface: 'queue' }
+  activity: { surface: 'activity' }
 };
 
 export const isView = (value: unknown): value is View =>
-  value === 'tree' || PAGES.some((page) => page === value);
+  PAGES.some((page) => page === value);
 
-/** The URL hash of a view, without the `#`: none for the Overview, the older bare name for the tree */
+/** The URL hash of a view, without the `#`: none for the Overview */
 export const hashOfView = (view: View): string =>
-  view === 'overview' ? '' : view === 'tree' ? view : `/${view}`;
+  view === 'overview' ? '' : `/${view}`;
 
-/** The view a URL hash names: `/<page>`, or an older hash (`platform`, `tenants`, `tree`, `guard`); null for anything else, which opens the Overview */
+/** The view a URL hash names: `/<page>`, or an older hash (`platform`, `tenants`, `guard`); null for anything else, which opens the Overview */
 export const viewOf = (value: unknown): View | null => {
   if (typeof value !== 'string') return null;
   if (value.startsWith('/')) {
@@ -209,22 +221,13 @@ export const viewOf = (value: unknown): View | null => {
   }
   return value === 'platform' || value === 'tenants'
     ? 'sites'
-    : value === 'tree'
-      ? 'tree'
-      : value === 'guard'
-        ? 'guard'
-        : null;
+    : value === 'guard'
+      ? 'guard'
+      : null;
 };
 
 /** The Queue page's tabs, in order */
-export const QUEUE_TABS = [
-  'needs',
-  'table',
-  'prs',
-  'handoffs',
-  'all',
-  'tree'
-] as const;
+export const QUEUE_TABS = ['needs', 'table', 'prs', 'handoffs', 'all'] as const;
 
 export type QueueTab = (typeof QUEUE_TABS)[number];
 
@@ -233,8 +236,7 @@ export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
   table: 'On the table',
   prs: 'Open PRs',
   handoffs: 'Hand-offs',
-  all: 'All open',
-  tree: 'Tree'
+  all: 'All open'
 };
 
 export const isQueueTab = (value: unknown): value is QueueTab =>
@@ -263,10 +265,9 @@ const OLD_QUEUE_TABS: Readonly<Record<string, QueueTab>> = {
   flight: 'prs'
 };
 
-/** The tab and pane a URL hash names: the hashes `hashOfQueue` writes, the older `tree`, and the older tab ids `next` and `flight`; null for anything else */
+/** The tab and pane a URL hash names: the hashes `hashOfQueue` writes, and the older tab ids `next` and `flight`; null for anything else */
 export const queueOf = (value: unknown): QueueTarget | null => {
   if (typeof value !== 'string') return null;
-  if (value === 'tree') return { tab: 'tree', ticket: null };
   if (value === '/needs') return { tab: 'needs', ticket: null };
   if (value === '/queue') return { tab: 'all', ticket: null };
   const [, root, id, raw, ...rest] = value.split('/');
@@ -406,6 +407,18 @@ export const cinemaOf = (value: unknown): string | null | undefined => {
   return tab === undefined ? null : (ticketOf(tab) ?? undefined);
 };
 
+/** The URL hash of the Tickets page, without the `#`: `/tickets`, and `/tickets/<COD-n>` with a pane */
+export const hashOfTickets = (ticket: string | null): string =>
+  ticket ? `/tickets/${ticket}` : '/tickets';
+
+/** The pane a Tickets hash names, null for none; undefined when the hash is no Tickets hash */
+export const ticketsOf = (value: unknown): string | null | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const [, root, raw, ...rest] = value.split('/');
+  if (value[0] !== '/' || root !== 'tickets' || rest.length) return undefined;
+  return raw === undefined ? null : (ticketOf(raw) ?? undefined);
+};
+
 /** The URL hash of the Guard page, without the `#`: `/guard`, and `/guard/<area>` with a pane */
 export const hashOfGuard = (area: string | null): string =>
   area ? `/guard/${encodeURIComponent(area)}` : '/guard';
@@ -463,6 +476,13 @@ export const activityOf = (value: unknown): ActivityTarget | null => {
   return ticket ? { tab, ticket } : null;
 };
 
+/** The Done list of the Tickets page: `windows` Done windows read so far; `issues` is null until the first read arrives */
+export type DoneList = {
+  windows: number;
+  issues: Issue[] | null;
+  loading: boolean;
+};
+
 /** What the sources have delivered; null until they have */
 export type DeskData = {
   /** State type -> issues */
@@ -471,6 +491,8 @@ export type DeskData = {
   closed: Issue[] | null;
   /** `sentry` tickets Done or Canceled in the last 180 days, archived ones too */
   closedSentry: Issue[] | null;
+  /** Done tickets for the Done view; null until it is first asked for */
+  done: DoneList | null;
   /** agent-idea tickets updated in the last 60 days, every state */
   ideas: Issue[] | null;
   runs: RunsPayload | null;
@@ -536,7 +558,7 @@ export type DeskUi = {
   tree: TreeFilter;
   /** The roots the viewer opened (true) or closed (false) by hand, over the default of their state */
   treeOpen: Record<string, boolean>;
-  /** The Review panel on the Tree tab is open; never kept */
+  /** The Review panel on the Tickets page is open; never kept */
   reviewOpen: boolean;
   /** The parents whose finished sub-issues the viewer showed, for that branch only; never kept */
   treeFinished: Record<string, boolean>;
@@ -552,6 +574,8 @@ export type DeskUi = {
   queueTicket: string | null;
   /** The card the Cinema page has on the stage; null for the first to decide */
   cinemaTicket: string | null;
+  /** The ticket whose pane the Tickets page shows; null with none open */
+  ticketsTicket: string | null;
   /** The Sites page's tab */
   sitesTab: SitesTab;
   /** The site whose pane the Sites page shows; null with none open */
@@ -674,6 +698,7 @@ export const createState = (): DeskState => ({
     buckets: new Map(),
     closed: null,
     closedSentry: null,
+    done: null,
     ideas: null,
     runs: null,
     usage: null,
@@ -724,6 +749,7 @@ export const createState = (): DeskState => ({
     queueTab: 'all',
     queueTicket: null,
     cinemaTicket: null,
+    ticketsTicket: null,
     sitesTab: 'sites',
     sitesKey: null,
     agentTab: 'session',

@@ -31,7 +31,7 @@ import {
   hashOfSites
 } from '../state';
 import { busy } from '../view/controls';
-import { PAGE_TITLE, pageOf } from '../view/nav';
+import { PAGE_TITLE } from '../view/nav';
 
 type Props = {
   m: Model;
@@ -200,7 +200,7 @@ export const ShellHeader = ({
               </>
             ) : (
               <BreadcrumbItem>
-                <BreadcrumbPage>{PAGE_TITLE[pageOf(view)]}</BreadcrumbPage>
+                <BreadcrumbPage>{PAGE_TITLE[view]}</BreadcrumbPage>
               </BreadcrumbItem>
             )}
           </BreadcrumbList>

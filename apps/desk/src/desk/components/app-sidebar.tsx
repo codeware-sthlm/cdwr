@@ -20,7 +20,7 @@ import { deskSha } from '../../build-info';
 import { AGENT_AVATAR, GH_COMMIT } from '../constants';
 import type { Model } from '../model';
 import { type Connection, PAGES, type View } from '../state';
-import { type NavCount, PAGE_TITLE, type Page, pageOf } from '../view/nav';
+import { type NavCount, PAGE_TITLE, type Page } from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
 import { ConnectionLine } from './status';
@@ -57,7 +57,7 @@ export const AppSidebar = ({
   onSettings
 }: Props) => {
   const { setOpenMobile } = useSidebar();
-  const current = pageOf(view);
+  const current = view;
   const desk = deskSha();
   return (
     <Sidebar collapsible="icon">

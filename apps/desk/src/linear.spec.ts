@@ -98,6 +98,24 @@ describe('request', () => {
     });
   });
 
+  it('listDone filters on completed and a completedAt window of 90 days per window', async () => {
+    const { linear, sent } = setup(json(page([])), json(page([])));
+    await linear.listDone(1);
+    await linear.listDone(2);
+    expect(sent[0].body.variables).toEqual({
+      filter: {
+        team: { name: { eq: 'Codeware' } },
+        state: { type: { eq: 'completed' } },
+        completedAt: { gt: '2026-07-30T12:00:00.000Z' }
+      },
+      first: 100,
+      after: null
+    });
+    expect(sent[1].body.variables.filter).toMatchObject({
+      completedAt: { gt: '2026-05-01T12:00:00.000Z' }
+    });
+  });
+
   it('listClosedSentry filters on the label, Done or Canceled and a 180 day closure window, archived included', async () => {
     const { linear, sent } = setup(json(page([])));
     await linear.listClosedSentry();

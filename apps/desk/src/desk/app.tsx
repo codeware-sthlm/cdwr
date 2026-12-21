@@ -15,6 +15,7 @@ import {
   guardActions,
   hasAdapter,
   healthActions,
+  loadDone,
   loadNote,
   modelAt,
   openTicket,
@@ -30,6 +31,7 @@ import {
   selectSentryTicket,
   selectSite,
   selectTicket,
+  selectTreeTicket,
   sendPlatform,
   sendSeen,
   setActFilter,
@@ -45,6 +47,7 @@ import {
   showActivityFor,
   showAgent,
   showCinema,
+  showOlderDone,
   showPage,
   showQueue,
   showSites,
@@ -78,6 +81,7 @@ import { Shell, type ShellActions } from './components/shell';
 import { SitePane } from './components/site-pane';
 import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
+import { TicketsPage } from './components/tickets-page';
 import { notice } from './notice';
 import { press } from './press';
 import { useActivityMark, useActivitySeen } from './seen';
@@ -186,6 +190,7 @@ export const App = () => {
       // A pane closes first; one left over on another page is not Escape's
       if (
         (surface === 'queue' && queueTicket !== null) ||
+        (surface === 'tickets' && store.state.ui.ticketsTicket !== null) ||
         (surface === 'sites' && siteShown.current) ||
         (surface === 'agent' && agentShown.current) ||
         (surface === 'sentry' && sentryShown.current) ||
@@ -260,7 +265,7 @@ export const App = () => {
       ? state.ui.sentryTicket
       : null;
   sentryShown.current = sentryTicket !== null;
-  // The ticket pane of the Sentry or Activity page, the Queue's own
+  // The ticket pane of the Tickets, Sentry or Activity page, the Queue's own
   const ticketPane = (ticket: string | null) =>
     ticket === null ? null : (
       <TicketPane
@@ -478,23 +483,13 @@ export const App = () => {
                 onPress={press}
               />
             </PageColumn>
-          ) : surface === 'queue' ? (
-            <PageColumn as="main" id="queue" aria-labelledby="queue-title">
-              <h1 id="queue-title" tabIndex={-1} className="sr-only">
-                Queue
+          ) : surface === 'tickets' ? (
+            <PageColumn as="main" id="tickets" aria-labelledby="tickets-title">
+              <h1 id="tickets-title" tabIndex={-1} className="sr-only">
+                Tickets
               </h1>
-              <QueuePage
-                m={m}
-                state={state}
-                now={now}
-                onTab={(tab) => showQueue(tab, null, false)}
-                onSelect={selectTicket}
-                onPrs={(ticket) => showQueue('prs', ticket, false)}
-                onPress={press}
-                onCopy={copyText}
-                onSnoozedOpen={setSnoozedOpen}
-                waits={waits}
-                pane={ticketPane(state.ui.queueTicket)}
+              <TicketsPage
+                pane={ticketPane(state.ui.ticketsTicket)}
                 tree={
                   <QueueTree
                     m={m}
@@ -507,8 +502,12 @@ export const App = () => {
                     onOpenAll={setTreeOpenAll}
                     open={state.ui.treeOpen}
                     onOpen={setTreeOpen}
-                    selected={state.ui.queueTicket}
-                    onSelect={selectTicket}
+                    selected={state.ui.ticketsTicket}
+                    onSelect={selectTreeTicket}
+                    done={state.data.done}
+                    doneError={state.errors.get('list:done')}
+                    onOlder={showOlderDone}
+                    onRetryDone={() => loadDone(state.data.done?.windows ?? 1)}
                     findings={findingsByTicket(
                       state.data.reviews,
                       state.data.dismissals
@@ -528,6 +527,25 @@ export const App = () => {
                     }
                   />
                 }
+              />
+            </PageColumn>
+          ) : surface === 'queue' ? (
+            <PageColumn as="main" id="queue" aria-labelledby="queue-title">
+              <h1 id="queue-title" tabIndex={-1} className="sr-only">
+                Queue
+              </h1>
+              <QueuePage
+                m={m}
+                state={state}
+                now={now}
+                onTab={(tab) => showQueue(tab, null, false)}
+                onSelect={selectTicket}
+                onPrs={(ticket) => showQueue('prs', ticket, false)}
+                onPress={press}
+                onCopy={copyText}
+                onSnoozedOpen={setSnoozedOpen}
+                waits={waits}
+                pane={ticketPane(state.ui.queueTicket)}
               />
             </PageColumn>
           ) : (

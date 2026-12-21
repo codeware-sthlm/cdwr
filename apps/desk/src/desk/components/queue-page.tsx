@@ -71,8 +71,6 @@ type Props = {
   onSnoozedOpen: (open: boolean) => void;
   /** The wait rows, worked out once a render */
   waits: readonly WaitRow[];
-  /** What the Tree tab draws */
-  tree: ReactNode;
   /** The pane of the selected ticket; drawn beside the table, or instead of it on a narrow screen */
   pane: ReactNode | null;
 };
@@ -80,7 +78,7 @@ type Props = {
 /** The Select value for no filter; Radix has no empty item value */
 const ANY = 'any';
 
-const EMPTY_TEXT: Record<Exclude<QueueTab, 'tree'>, string> = {
+const EMPTY_TEXT: Record<QueueTab, string> = {
   needs: 'Nothing waits on you',
   table: 'Nothing on the table',
   prs: 'No open PR',
@@ -334,7 +332,7 @@ const TabTable = ({
   | 'onCopy'
   | 'onSnoozedOpen'
 > & {
-  tab: Exclude<QueueTab, 'tree'>;
+  tab: QueueTab;
 }) => {
   const [filter, setFilter] = useState<RowFilter>(NO_ROW_FILTER);
   const rows = queueRows(tab, m, state.details, now, waits);
@@ -456,7 +454,6 @@ export const QueuePage = ({
   onCopy,
   onSnoozedOpen,
   waits,
-  tree,
   pane
 }: Props) => {
   const tab = state.ui.queueTab;
@@ -496,23 +493,19 @@ export const QueuePage = ({
             ))}
           </TabStrip>
           <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
-            {tab === 'tree' ? (
-              tree
-            ) : (
-              <TabTable
-                key={tab}
-                tab={tab}
-                m={m}
-                state={state}
-                now={now}
-                waits={waits}
-                onSelect={onSelect}
-                onPrs={onPrs}
-                onPress={onPress}
-                onCopy={onCopy}
-                onSnoozedOpen={onSnoozedOpen}
-              />
-            )}
+            <TabTable
+              key={tab}
+              tab={tab}
+              m={m}
+              state={state}
+              now={now}
+              waits={waits}
+              onSelect={onSelect}
+              onPrs={onPrs}
+              onPress={onPress}
+              onCopy={onCopy}
+              onSnoozedOpen={onSnoozedOpen}
+            />
           </TabPanel>
         </Tabs>
       </PaneList>

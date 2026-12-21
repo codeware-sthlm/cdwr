@@ -55,11 +55,13 @@ import {
   hashOfQueue,
   hashOfSentry,
   hashOfSites,
+  hashOfTickets,
   hashOfView,
   queueOf,
   redirectOf,
   sentryOf,
   sitesOf,
+  ticketsOf,
   treeFilterOf,
   viewOf,
   viewOfQueue
@@ -126,20 +128,22 @@ function setHash(): void {
       ? hashOfQueue({ tab: queueTab, ticket: queueTicket })
       : surface === 'cinema'
         ? hashOfCinema(state.ui.cinemaTicket)
-        : surface === 'sites'
-          ? hashOfSites({ tab: sitesTab, key: sitesKey })
-          : surface === 'agent'
-            ? hashOfAgent({ tab: agentTab, id: agentId })
-            : surface === 'sentry'
-              ? hashOfSentry(sentryTicket)
-              : surface === 'guard'
-                ? hashOfGuard(guardArea)
-                : surface === 'activity'
-                  ? hashOfActivity({
-                      tab: activityTab,
-                      ticket: activityTicket
-                    })
-                  : hashOfView(view);
+        : surface === 'tickets'
+          ? hashOfTickets(state.ui.ticketsTicket)
+          : surface === 'sites'
+            ? hashOfSites({ tab: sitesTab, key: sitesKey })
+            : surface === 'agent'
+              ? hashOfAgent({ tab: agentTab, id: agentId })
+              : surface === 'sentry'
+                ? hashOfSentry(sentryTicket)
+                : surface === 'guard'
+                  ? hashOfGuard(guardArea)
+                  : surface === 'activity'
+                    ? hashOfActivity({
+                        tab: activityTab,
+                        ticket: activityTicket
+                      })
+                    : hashOfView(view);
   try {
     window.history.replaceState(
       null,
@@ -153,19 +157,17 @@ function setHash(): void {
 
 const VIEW_KEY = 'aq-view';
 
-/** Pages kept for the next visit; only Sites is restored, so the others clear it. The tree and the rest follow from a link */
+/** Pages kept for the next visit; only Sites is restored, so the others clear it. The rest follow from a link */
 const REMEMBERED: readonly View[] = ['overview', 'agent', 'sites'];
 
-/** The tab and pane a Queue view opens on: Needs you and the tree have theirs, Queue keeps its last tab */
+/** The tab and pane a Queue view opens on: Needs you has its own, Queue keeps its last tab */
 const queueTargetOf = (view: View): QueueTarget =>
   view === 'needs'
     ? { tab: 'needs', ticket: null }
-    : view === 'tree'
-      ? { tab: 'tree', ticket: null }
-      : {
-          tab: state.ui.queueTab === 'needs' ? 'all' : state.ui.queueTab,
-          ticket: null
-        };
+    : {
+        tab: state.ui.queueTab === 'needs' ? 'all' : state.ui.queueTab,
+        ticket: null
+      };
 
 /**
  * Shows a page. The new page's title takes
@@ -190,6 +192,11 @@ export function showPage(
   }
   if (page === 'guard') state.ui.guardArea = panes.guard ?? null;
   if (page === 'cinema') state.ui.cinemaTicket = panes.cinema ?? null;
+  if (page === 'tickets') {
+    state.ui.ticketsTicket = panes.tickets ?? null;
+    if (panes.tickets) loadNote(panes.tickets);
+    if (state.ui.tree.show === 'done' && state.data.done === null) loadDone(1);
+  }
   if (page === 'activity') {
     const target = panes.activity ?? {
       tab: state.ui.activityTab,
@@ -266,13 +273,24 @@ export function showAgent(
   showPage('agent', focus, undefined, undefined, { tab, id });
 }
 
-/** The panes of the Sentry, Guard and Activity pages and the card of the Cinema page `showPage` opens on */
+/** The panes of the Tickets, Sentry, Guard and Activity pages and the card of the Cinema page `showPage` opens on */
 type Panes = {
+  tickets?: string;
   sentry?: string;
   guard?: string;
   activity?: ActivityTarget;
   cinema?: string;
 };
+
+/** Shows the Tickets page, with the pane of `ticket` beside the tree when given */
+export function showTickets(
+  ticket: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('tickets', focus, undefined, undefined, undefined, {
+    tickets: ticket ?? undefined
+  });
+}
 
 /** Shows the Cinema page, with the card of `ticket` on the stage when given */
 export function showCinema(
@@ -385,6 +403,12 @@ export function selectAgentItem(id: string | null): void {
   if (id !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
 }
 
+/** Opens the pane of a ticket on the Tickets page, or closes it with null; focus as `selectTicket` leaves it */
+export function selectTreeTicket(ticket: string | null): void {
+  showTickets(ticket, false);
+  if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
 /** Opens the pane of a ticket on the Sentry page, or closes it with null; focus as `selectTicket` leaves it */
 export function selectSentryTicket(ticket: string | null): void {
   showSentry(ticket, false);
@@ -403,21 +427,26 @@ export function selectActivityTicket(ticket: string | null): void {
   if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
 }
 
-/** Closes the pane of the Sentry, Guard or Activity page and gives focus back to its row, else to the page's title or tab strip */
-function closeOtherPane(surface: 'sentry' | 'guard' | 'activity'): void {
+/** Closes the pane of the Tickets, Sentry, Guard or Activity page and gives focus back to its row, else to the page's title or tab strip */
+function closeOtherPane(
+  surface: 'tickets' | 'sentry' | 'guard' | 'activity'
+): void {
   const row =
-    surface === 'sentry'
-      ? state.ui.sentryTicket && `#sentry-row-${state.ui.sentryTicket}`
-      : surface === 'guard'
-        ? state.ui.guardArea &&
-          `[id="guard-row-${CSS.escape(state.ui.guardArea)}"]`
-        : state.ui.activityTicket &&
-          `#activity [data-ticket="${state.ui.activityTicket}"]`;
+    surface === 'tickets'
+      ? state.ui.ticketsTicket && `#tree-row-${state.ui.ticketsTicket}`
+      : surface === 'sentry'
+        ? state.ui.sentryTicket && `#sentry-row-${state.ui.sentryTicket}`
+        : surface === 'guard'
+          ? state.ui.guardArea &&
+            `[id="guard-row-${CSS.escape(state.ui.guardArea)}"]`
+          : state.ui.activityTicket &&
+            `#activity [data-ticket="${state.ui.activityTicket}"]`;
   const fallback =
     surface === 'activity'
       ? `[data-tab="${state.ui.activityTab}"]`
       : `#${surface}-title`;
-  if (surface === 'sentry') selectSentryTicket(null);
+  if (surface === 'tickets') selectTreeTicket(null);
+  else if (surface === 'sentry') selectSentryTicket(null);
   else if (surface === 'guard') selectGuardArea(null);
   else selectActivityTicket(null);
   if (!row) return;
@@ -458,7 +487,12 @@ export function closePane(): void {
     closeAgentPane();
     return;
   }
-  if (surface === 'sentry' || surface === 'guard' || surface === 'activity') {
+  if (
+    surface === 'tickets' ||
+    surface === 'sentry' ||
+    surface === 'guard' ||
+    surface === 'activity'
+  ) {
     closeOtherPane(surface);
     return;
   }
@@ -466,9 +500,7 @@ export function closePane(): void {
   selectTicket(null);
   if (ticket === null) return;
   const tab = state.ui.queueTab;
-  const row = document.getElementById(
-    tab === 'tree' ? `tree-row-${ticket}` : `queue-row-${ticket}`
-  );
+  const row = document.getElementById(`queue-row-${ticket}`);
   (row ?? document.querySelector<HTMLElement>(`[data-tab="${tab}"]`))?.focus();
 }
 
@@ -507,11 +539,12 @@ export function clickSettings(): void {
   settingsOpener?.();
 }
 
-/** Opens the ticket's pane on the Queue page, on the tab on show there, else All open */
+/** Opens the ticket's pane on the Tickets page when it is on show, else on the Queue page, on the tab on show there, else All open */
 export function openTicket(id: string, focus = true): void {
   if (frame.settings) return;
-  const onQueue = PAGE_TARGET[state.ui.view].surface === 'queue';
-  showQueue(onQueue ? state.ui.queueTab : 'all', id, false);
+  const { surface } = PAGE_TARGET[state.ui.view];
+  if (surface === 'tickets') showTickets(id, false);
+  else showQueue(surface === 'queue' ? state.ui.queueTab : 'all', id, false);
   // Opened from search or another page, focus goes to the ticket, not the Queue heading
   if (focus) document.getElementById(PANE_TITLE)?.focus();
 }
@@ -532,6 +565,7 @@ export function openStartHash(): void {
   const startHash = redirectOf(raw);
   const queue = queueOf(startHash);
   const cinema = cinemaOf(startHash);
+  const tickets = ticketsOf(startHash);
   const sites = sitesOf(startHash);
   const agent = agentOf(startHash);
   const sentry = sentryOf(startHash);
@@ -540,6 +574,7 @@ export function openStartHash(): void {
   const view = viewOf(startHash);
   if (queue) showQueue(queue.tab, queue.ticket, false);
   else if (cinema !== undefined) showCinema(cinema, false);
+  else if (tickets !== undefined) showTickets(tickets, false);
   else if (sites) showSites(sites.tab, sites.key, false);
   else if (agent) showAgent(agent.tab, agent.id, false);
   else if (sentry !== undefined) showSentry(sentry, false);
@@ -900,9 +935,20 @@ export function setSnoozedOpen(open: boolean): void {
 
 const TREE_OPEN_KEY = 'aq-tree-open';
 
+/** Reads the Done tickets of the last `windows` Done windows, for the Done view */
+export function loadDone(windows: number): void {
+  void loader?.loadDone(windows);
+}
+
+/** Reads one Done window further back; the list on screen stays while it loads */
+export function showOlderDone(): void {
+  loadDone((state.data.done?.windows ?? 1) + 1);
+}
+
 /** Sets the Ticket tree's filters, kept for the next visit */
 export function setTreeFilter(tree: TreeFilter): void {
   state.ui.tree = tree;
+  if (tree.show === 'done' && state.data.done === null) loadDone(1);
   try {
     localStorage.setItem('aq-tree', JSON.stringify(tree));
   } catch {
@@ -916,7 +962,7 @@ export function setTreeOpen(ticket: string, open: boolean): void {
   setTreeOpenAll([ticket], open);
 }
 
-/** Opens or closes the Review panel on the Tree tab */
+/** Opens or closes the Review panel on the Tickets page */
 export function setReviewOpen(open: boolean): void {
   state.ui.reviewOpen = open;
   render();
@@ -994,12 +1040,18 @@ export function start(next: Adapter | null): void {
   const open =
     surface === 'queue'
       ? state.ui.queueTicket
-      : surface === 'sentry'
-        ? state.ui.sentryTicket
-        : surface === 'activity'
-          ? state.ui.activityTicket
-          : null;
+      : surface === 'tickets'
+        ? state.ui.ticketsTicket
+        : surface === 'sentry'
+          ? state.ui.sentryTicket
+          : surface === 'activity'
+            ? state.ui.activityTicket
+            : null;
   if (open !== null && !state.agentNotes.has(open)) loadNote(open);
+  // A read the replaced loader left half way is never answered
+  if (surface === 'tickets' && state.ui.tree.show === 'done')
+    if (state.data.done === null || state.data.done.loading)
+      loadDone(state.data.done?.windows ?? 1);
   render();
 }
 

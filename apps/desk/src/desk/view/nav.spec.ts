@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { model } from '../model';
 import { PAGES, createState } from '../state';
 
-import { NOW, filled } from './fixtures';
-import { PAGE_TITLE, navCounts, pageOf } from './nav';
+import { NOW, filled, ticketDesk } from './fixtures';
+import { PAGE_TITLE, navCounts } from './nav';
 
 describe('navCounts: Activity', () => {
   const m = model(createState(), NOW);
@@ -67,15 +67,21 @@ describe('navCounts: Cinema', () => {
   });
 });
 
-describe('pageOf', () => {
-  it('lights the Queue row for the tree', () => {
-    expect(pageOf('tree')).toBe('queue');
-  });
+describe('navCounts: Tickets', () => {
+  const tenants = { kind: 'loading' } as const;
 
-  it.each(PAGES)('keeps %s as itself', (page) => {
-    expect(pageOf(page)).toBe(page);
+  it('counts the roots the Gaps show lists, and shows none at zero', () => {
+    expect(navCounts(model(ticketDesk(), NOW), [], tenants).tickets).toEqual({
+      text: '1',
+      tone: 'muted'
+    });
+    expect(
+      navCounts(model(filled(), NOW), [], tenants).tickets
+    ).toBeUndefined();
   });
+});
 
+describe('PAGE_TITLE', () => {
   it('titles every page', () => {
     expect(Object.keys(PAGE_TITLE)).toEqual([...PAGES]);
   });
