@@ -693,13 +693,17 @@ def label_added($name):
 # the newest comment at or before it is the queue's `**Agent: accepted on the desk**`, which run.sh
 # `idea_pass` posts right before the label. That Yes is Håkan's approval, so the label counts as his;
 # any other label the queue adds to a new ticket stays refused, and so does any on a ticket that is not
-# an `agent-idea`, the only kind the desk decides.
+# an `agent-idea`, the only kind the desk decides. A ticket filed from the desk chat counts the same
+# way: the label follows the queue's `**Agent: filed from the desk chat**` comment (`chat_pass`),
+# and the ticket is no `agent-idea`.
 def accepted_on_desk($h):
-  $h != null and ($h.actor | type) == "object" and $h.actor.id == agent_user_id
-  and any((.labels.nodes // [])[]; .name == "agent-idea")
+  . as $t
+  | $h != null and ($h.actor | type) == "object" and $h.actor.id == agent_user_id
   and (($h.createdAt | epoch) as $at
-       | [ (.comments.nodes // [])[] | select((.createdAt | epoch) <= $at) ] | sort_by(.createdAt) | last
-       | . != null and agent_kind("**Agent: accepted on the desk**"));
+       | [ ($t.comments.nodes // [])[] | select((.createdAt | epoch) <= $at) ] | sort_by(.createdAt) | last
+       | . != null
+         and ((agent_kind("**Agent: accepted on the desk**") and any(($t.labels.nodes // [])[]; .name == "agent-idea"))
+              or agent_kind("**Agent: filed from the desk chat**")));
 
 # True when an app added the ticket's agent:ready: the newest history entry adding it has an app
 # user as its actor, the queue's own or any other integration. Only Håkan makes a ticket ready, with
