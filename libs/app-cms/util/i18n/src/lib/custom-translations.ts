@@ -23,9 +23,12 @@ const customTranslationsSchema = z.object({
     tooManyLoginAttempts: z.string()
   }),
   collab: z.object({
+    editing: z.string(),
     follow: z.string(),
     idle: z.string(),
     present: z.string(),
+    savedBefore: z.string(),
+    savedBy: z.string(),
     stopFollow: z.string()
   }),
   collection: z.object({
@@ -881,9 +884,13 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
         'Too many sign-in attempts from your network. Try again in a few minutes.'
     },
     collab: {
+      editing: '{{name}} is editing',
       follow: 'Follow {{name}}',
       idle: 'idle',
       present: 'Also on this document',
+      savedBefore:
+        "{{name}} saved. Your latest changes came after that and aren't saved yet.",
+      savedBy: '{{name}} saved',
       stopFollow: 'Stop following {{name}}'
     },
     collection: {
@@ -1882,9 +1889,13 @@ Supported locales: {{locales}}`,
         'För många inloggningsförsök från ditt nätverk. Försök igen om några minuter.'
     },
     collab: {
+      editing: '{{name}} redigerar',
       follow: 'Följ {{name}}',
       idle: 'inaktiv',
       present: 'Också i dokumentet',
+      savedBefore:
+        '{{name}} sparade. Dina senaste ändringar kom efter det och är inte sparade än.',
+      savedBy: '{{name}} sparade',
       stopFollow: 'Sluta följa {{name}}'
     },
     collection: {

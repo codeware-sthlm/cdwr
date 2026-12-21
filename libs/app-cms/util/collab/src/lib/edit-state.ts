@@ -163,6 +163,11 @@ export const createEditState = () => {
       return { path, value };
     },
 
+    /** True while an own send of the key is not echoed yet. */
+    isPending(key: string): boolean {
+      return pending.has(key);
+    },
+
     /** Drops every key under the row. */
     removeRow,
 

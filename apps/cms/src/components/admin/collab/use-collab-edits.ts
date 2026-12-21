@@ -1,15 +1,22 @@
 'use client';
 
+import { customT } from '@codeware/app-cms/util/i18n';
 import {
+  toast,
   useAllFormFields,
   useDocumentInfo,
   useForm,
-  useLocale
+  useFormBackgroundProcessing,
+  useFormModified,
+  useFormProcessing,
+  useLocale,
+  useTranslation
 } from '@payloadcms/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { pauseAutosave } from './autosave-pause';
 import { type EditSync, createEditSync } from './create-edit-sync';
+import type { EditBadges } from './edit-badges';
 import { pathFromElement } from './field-dom';
 import type { Collab } from './use-collab';
 
@@ -24,10 +31,27 @@ export const useCollabEdits = ({
   tab,
   postEdit,
   subscribe,
-  otherTabs
-}: Pick<Collab, 'tab' | 'postEdit' | 'subscribe' | 'otherTabs'>): void => {
+  otherTabs,
+  connected,
+  selfId,
+  roomTabs,
+  badges
+}: Pick<
+  Collab,
+  | 'tab'
+  | 'postEdit'
+  | 'subscribe'
+  | 'otherTabs'
+  | 'connected'
+  | 'selfId'
+  | 'roomTabs'
+> & { badges: EditBadges }): void => {
   const [fields, dispatchFields] = useAllFormFields();
   const { addFieldRow, moveFieldRow, removeFieldRow, setModified } = useForm();
+  const modified = useFormModified();
+  const processing = useFormProcessing();
+  const backgroundProcessing = useFormBackgroundProcessing();
+  const { t } = useTranslation();
   const locale = useLocale();
   const { docConfig } = useDocumentInfo();
   const code = locale?.code ?? null;
@@ -40,16 +64,26 @@ export const useCollabEdits = ({
     addFieldRow,
     moveFieldRow,
     removeFieldRow,
-    setModified
+    setModified,
+    modified,
+    selfId,
+    roomTabs,
+    t
   });
-  live.current = {
-    fields,
-    dispatchFields,
-    addFieldRow,
-    moveFieldRow,
-    removeFieldRow,
-    setModified
-  };
+  useLayoutEffect(() => {
+    live.current = {
+      fields,
+      dispatchFields,
+      addFieldRow,
+      moveFieldRow,
+      removeFieldRow,
+      setModified,
+      modified,
+      selfId,
+      roomTabs,
+      t
+    };
+  });
   const syncRef = useRef<EditSync | null>(null);
 
   useEffect(() => {
@@ -78,7 +112,7 @@ export const useCollabEdits = ({
           }),
         moveRow: (args) => live.current.moveFieldRow(args),
         removeRow: (args) => live.current.removeFieldRow(args),
-        setModified: () => live.current.setModified(true)
+        setModified: (value) => live.current.setModified(value)
       },
       hasFocus: (localPath) => {
         const focused =
@@ -86,7 +120,18 @@ export const useCollabEdits = ({
             ? pathFromElement(document.activeElement)
             : null;
         return focused !== null && isInside(focused, localPath);
-      }
+      },
+      selfId: () => live.current.selfId,
+      roomTabs: () => live.current.roomTabs(),
+      isModified: () => live.current.modified,
+      badges,
+      notify: (kind, name) =>
+        toast.info(
+          customT(live.current.t)(
+            kind === 'savedBy' ? 'collab:savedBy' : 'collab:savedBefore',
+            { name }
+          )
+        )
     });
     syncRef.current = sync;
     const unsubscribe = subscribe(sync.receive);
@@ -111,11 +156,24 @@ export const useCollabEdits = ({
       sync.dispose();
       syncRef.current = null;
     };
-  }, [tab, code, postEdit, subscribe]);
+  }, [tab, code, postEdit, subscribe, badges]);
 
   useEffect(() => {
     syncRef.current?.update(fields);
   }, [fields]);
+
+  // A late joiner asks for the unsaved state once the stream is open; the
+  // effect above has already seeded the sync with the form
+  useEffect(() => {
+    if (connected) syncRef.current?.streamReady();
+  }, [connected, tab, code, postEdit, subscribe, badges]);
+
+  // Autosave sets the background flag and leaves `processing` alone, so a
+  // processing form without it is a manual save
+  const saving = processing && !backgroundProcessing;
+  useEffect(() => {
+    if (saving) syncRef.current?.submitStarted();
+  }, [saving]);
 
   // Payload autosaves a draft on a timer it reads from the client config on
   // each render; with another tab open the saves would race, so it is paused

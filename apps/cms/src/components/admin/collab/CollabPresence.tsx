@@ -12,6 +12,7 @@ import { useDocumentInfo, useTranslation } from '@payloadcms/ui';
 import React, { useCallback, useState } from 'react';
 
 import { CollabOverlay } from './CollabOverlay';
+import { type EditBadges, createEditBadges } from './edit-badges';
 import { type Collab, useCollab } from './use-collab';
 import { useCollabEdits } from './use-collab-edits';
 
@@ -31,8 +32,11 @@ const initials = (name: string): string => {
 };
 
 /** Its own component, as it re-renders on every form change. */
-const CollabEdits: React.FC<{ collab: Collab }> = ({ collab }) => {
-  useCollabEdits(collab);
+const CollabEdits: React.FC<{ collab: Collab; badges: EditBadges }> = ({
+  collab,
+  badges
+}) => {
+  useCollabEdits({ ...collab, badges });
   return null;
 };
 
@@ -43,6 +47,7 @@ const Presence: React.FC<{ collection: string; id: string }> = ({
   const { t } = useTranslation();
   const collab = useCollab(collection, id);
   const { peers } = collab;
+  const [badges] = useState(createEditBadges);
   const [followedId, setFollowedId] = useState<string | null>(null);
   const stopFollow = useCallback(() => setFollowedId(null), []);
 
@@ -105,9 +110,10 @@ const Presence: React.FC<{ collection: string; id: string }> = ({
           </AvatarGroup>
         </div>
       ) : null}
-      <CollabEdits collab={collab} />
+      <CollabEdits collab={collab} badges={badges} />
       <CollabOverlay
         peers={peers}
+        badges={badges}
         followedId={followed}
         onStopFollow={stopFollow}
       />
@@ -123,7 +129,13 @@ const Presence: React.FC<{ collection: string; id: string }> = ({
 export const CollabPresence: React.FC = () => {
   const { id, collectionSlug } = useDocumentInfo();
   if (!id || !collectionSlug) return null;
-  return <Presence collection={collectionSlug} id={String(id)} />;
+  return (
+    <Presence
+      key={`${collectionSlug}:${id}`}
+      collection={collectionSlug}
+      id={String(id)}
+    />
+  );
 };
 
 export default CollabPresence;

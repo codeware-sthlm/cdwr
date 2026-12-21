@@ -180,6 +180,28 @@ describe('removeRow', () => {
   });
 });
 
+describe('isPending', () => {
+  it('is true from the send until our echo', () => {
+    const state = createEditState();
+    state.sent([{ path: 'title', value: 'a' }], 1);
+    expect(state.isPending('title')).toBe(true);
+    expect(state.isPending('other')).toBe(false);
+    state.receive(
+      {
+        type: 'edit',
+        tab: 'me',
+        seq: 1,
+        locale: null,
+        changes: [{ path: 'title', value: 'a' }],
+        from: { id: '1', name: 'Ann', color: '#fff' },
+        at: 0
+      },
+      'me'
+    );
+    expect(state.isPending('title')).toBe(false);
+  });
+});
+
 describe('isClean', () => {
   it('needs the saver to have applied our latest send', () => {
     const state = createEditState();

@@ -158,6 +158,10 @@ export const otherTabCount = (room: Room, ownTab: string): number =>
     0
   );
 
+/** The ids of all tabs in the room, the own one included. */
+export const roomTabIds = (room: Room): string[] =>
+  Object.values(room.peers).flatMap(({ tabs }) => Object.keys(tabs));
+
 /** One view per peer, taken from its most active tab, `selfId` left out. */
 export const peerViews = (room: Room, selfId?: string): PeerView[] =>
   Object.entries(room.peers)
