@@ -189,6 +189,9 @@ for (( i = 0; i < 20; i++ )); do
   sleep 0.5
 done
 
+# A chat turn's pid file left by a killed container names no turn of this one; its lock went with it
+rm -f "$AGENT_QUEUE_HOME"/chat/*.pid(N)
+
 # The listener (`cdwr agent listen`) wakes the loop on Supabase events and keeps listener.json
 # beating; without its env the loop polls every RUN_INTERVAL_SECONDS as before
 LISTENER_FILE="$AGENT_QUEUE_HOME/listener.json"
@@ -396,11 +399,11 @@ if [[ "$impl_pid" == <-> ]] && kill -0 "$impl_pid" 2>/dev/null; then
 fi
 
 # A chat turn is the listener's detached child, not this loop's: each gets TERM, and its trap writes
-# the turn's end and frees the thread's lock
+# the turn's end. A pid file whose process is no chat.sh is a leftover, never signalled
 chat_pids=()
-for pidfile in "$AGENT_QUEUE_HOME"/chat/*.lock/pid(N); do
+for pidfile in "$AGENT_QUEUE_HOME"/chat/*.pid(N); do
   pid="$(cat "$pidfile" 2>/dev/null || true)"
-  [[ "$pid" == <-> ]] && kill -0 "$pid" 2>/dev/null && chat_pids+=("$pid")
+  [[ "$pid" == <-> && "$(ps -o command= -p "$pid" 2>/dev/null)" == *chat.sh* ]] && chat_pids+=("$pid")
 done
 if (( ${#chat_pids} )); then
   print -r -- "agent-host: stopping ${#chat_pids} chat turn(s), waiting up to 20s"

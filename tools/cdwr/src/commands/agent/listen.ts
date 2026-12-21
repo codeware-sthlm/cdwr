@@ -102,10 +102,15 @@ export default defineCommand({
         ? createChatDispatcher({
             start: (thread) => {
               try {
+                // A launch failure (ENOENT, EACCES, EAGAIN) arrives as an async 'error' event
                 spawn(chatScript, [thread], {
                   detached: true,
                   stdio: 'ignore'
-                }).unref();
+                })
+                  .on('error', (error) =>
+                    log(`chat: could not start chat.sh: ${error.message}`)
+                  )
+                  .unref();
                 log(`chat: started for ${thread.slice(0, 8)}`);
               } catch (error) {
                 log(`chat: could not start chat.sh: ${String(error)}`);

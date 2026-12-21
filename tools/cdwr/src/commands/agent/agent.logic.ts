@@ -990,12 +990,29 @@ export const chatSpendForMonth = (
   return Math.max(0, sum);
 };
 
+/** The per-turn budget in dollars when `AGENT_QUEUE_CHAT_BUDGET_USD` is no number; chat.sh has the same default */
+export const CHAT_BUDGET_USD = 3;
+
+/** The per-turn chat budget: the env value when it is a non-negative number, else the default */
+export const chatBudget = (value: string | undefined): number =>
+  value !== undefined && /^\d+(\.\d+)?$/.test(value.trim())
+    ? Number(value)
+    : CHAT_BUDGET_USD;
+
+/** chat.sh refuses a turn when the month's spend plus the turn's budget would pass the cap */
+export const chatCapReached = (
+  spent: number,
+  cap: number,
+  budget: number = CHAT_BUDGET_USD
+): boolean => spent + budget > cap;
+
 export const formatChat = (
   spent: number,
   cap: number,
-  source: 'file' | 'default' = 'default'
+  source: 'file' | 'default' = 'default',
+  budget: number = CHAT_BUDGET_USD
 ): string =>
-  `chat spend this month $${spent.toFixed(2)} of $${cap}${source === 'file' ? ' (desk)' : ''}${spent >= cap ? ' (over; no turn starts until the cap is raised)' : ''}`;
+  `chat spend this month $${spent.toFixed(2)} of $${cap}${source === 'file' ? ' (desk)' : ''}${chatCapReached(spent, cap, budget) ? ' (over; no turn starts until the cap is raised)' : ''}`;
 
 /** The PATH in the installed job plist's EnvironmentVariables; undefined when absent or empty */
 export const plistPath = (plist: string | undefined): string | undefined => {

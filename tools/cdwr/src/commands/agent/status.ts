@@ -32,6 +32,7 @@ import {
   RUN_FALLBACK_SECONDS,
   RUN_INTERVAL_SECONDS,
   byFile,
+  chatCapReached,
   dismissedGaps,
   filesDrift,
   formatBlocked,
@@ -257,12 +258,19 @@ export default defineCommand({
       ...(report.chat
         ? [
             row(
-              report.chat.spent >= report.chat.cap ? 'warn' : true,
+              chatCapReached(
+                report.chat.spent,
+                report.chat.cap,
+                report.chat.budget
+              )
+                ? 'warn'
+                : true,
               'chat',
               formatChat(
                 report.chat.spent,
                 report.chat.cap,
-                report.chat.capSource
+                report.chat.capSource,
+                report.chat.budget
               )
             )
           ]
@@ -492,7 +500,7 @@ async function localReport(ctx: Context): Promise<RemoteReport> {
         ),
         lock: queue.lock,
         implement: implementReport(queue, ctx.env),
-        chat: chatReport(queue),
+        chat: chatReport(queue, ctx.env),
         limit: queueLimit(readText(queue.limit)),
         listener:
           host === 'container'

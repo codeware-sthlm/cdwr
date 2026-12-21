@@ -2640,9 +2640,10 @@ GQL
 # chat_pass: closes the chat threads idle for 7 days, then files this host's pending chat-file
 # commands (apply_commands leaves them here, where Linear is reachable). Each reads its ticket-draft
 # row with the service key and checks it before the ack; the ack comes before anything is created, so
-# a second tick never files twice. The ticket gets the queue's `**Agent: filed from the desk chat**`
-# comment, which watch.jq counts as Håkan's approval (`accepted_on_desk`) for the agent:ready label
-# added after it, only when the draft says ready. A create Linear did not take refuses the command;
+# a second tick never files twice. A draft that says ready gets the queue's `**Agent: filed ready from
+# the desk chat**` comment, which watch.jq counts as Håkan's approval (`accepted_on_desk`) for the
+# agent:ready label added after it; any other gets `**Agent: filed from the desk chat**` and no label.
+# A create Linear did not take refuses the command;
 # a comment or label it did not take leaves the command applied with the ticket named in its note, as
 # a refused command may be pressed again. Nothing is retried.
 chat_pass() {
@@ -2710,7 +2711,7 @@ chat_pass() {
         why="filed $ticket"
         [[ "$ready" == true ]] && why="$why ready"
         text="Filed as $ticket."
-        if [[ "$ready" == true ]]; then body="**Agent: filed from the desk chat**"$'\n'"Filed ready for the agent by $actor."
+        if [[ "$ready" == true ]]; then body="**Agent: filed ready from the desk chat**"$'\n'"Filed ready for the agent by $actor."
         else body="**Agent: filed from the desk chat**"$'\n'"Filed not ready by $actor."; fi
         ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
         if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then

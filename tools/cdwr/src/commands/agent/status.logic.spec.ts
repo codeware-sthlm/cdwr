@@ -118,6 +118,15 @@ describe('parseRemoteStatus', () => {
         JSON.stringify({ ok: true, result: { ...report, chat } })
       )
     ).toMatchObject({ kind: 'report', report: { chat } });
+    const withBudget = { ...chat, budget: 5 };
+    expect(
+      parseRemoteStatus(
+        JSON.stringify({
+          ok: true,
+          result: { ...report, chat: withBudget }
+        })
+      )
+    ).toMatchObject({ kind: 'report', report: { chat: withBudget } });
     expect(
       parseRemoteStatus(
         JSON.stringify({ ok: true, result: { ...report, chat: { spent: 1 } } })

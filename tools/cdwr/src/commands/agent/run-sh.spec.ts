@@ -7176,7 +7176,7 @@ describe('run.sh chat_pass', () => {
         kind: 'comment',
         vars: {
           id: 'uuid-77',
-          body: '**Agent: filed from the desk chat**\nFiled ready for the agent by mac.'
+          body: '**Agent: filed ready from the desk chat**\nFiled ready for the agent by mac.'
         }
       },
       { kind: 'label', vars: { id: 'uuid-77', label: 'l-ready' } }

@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync
 } from 'node:fs';
@@ -52,8 +53,9 @@ describe('chat.sh', () => {
   });
 
   it('holds the thread lock before it sources anything', () => {
-    expect(code.indexOf('mkdir "$LOCK"')).toBeGreaterThan(-1);
-    expect(code.indexOf('mkdir "$LOCK"')).toBeLessThan(
+    const lock = code.indexOf('zsystem flock -t 0 "$LOCK"');
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(
       code.indexOf('source "$QUEUE_DIR/github-app.sh"')
     );
   });
@@ -68,6 +70,8 @@ describe('chat.sh', () => {
     let events: Event[];
     let runPosts: Record<string, unknown>[];
     let requests: string[];
+    // Row kinds the fake Supabase refuses to store
+    let rejectKinds: string[];
 
     let dir: string;
     let bin: string;
@@ -77,6 +81,7 @@ describe('chat.sh', () => {
     let argvFile: string;
     let streamFile: string;
     let tokenPerms: string;
+    let holder: ChildProcess | undefined;
 
     beforeAll(async () => {
       server = createServer((req, res) => {
@@ -95,6 +100,11 @@ describe('chat.sh', () => {
               Record<string, unknown> | Record<string, unknown>[];
             const list = Array.isArray(body) ? body : [body];
             if (table === 'chat_events') {
+              if (
+                list.some((row) => rejectKinds.includes(row['kind'] as string))
+              ) {
+                return send(500, { message: 'refused' });
+              }
               for (const row of list) {
                 events.push({
                   id: events.length + 1,
@@ -235,6 +245,7 @@ describe('chat.sh', () => {
       events = [];
       runPosts = [];
       requests = [];
+      rejectKinds = [];
       dir = mkdtempSync(join(tmpdir(), 'chat-sh-'));
       bin = join(dir, 'bin');
       queueHome = join(dir, 'queue');
@@ -267,6 +278,8 @@ describe('chat.sh', () => {
     });
 
     afterEach(() => {
+      holder?.kill();
+      holder = undefined;
       rmSync(dir, { recursive: true, force: true });
     });
 
@@ -312,7 +325,7 @@ describe('chat.sh', () => {
         ).toBe(1);
         expect(claudeRan()).toBe(false);
         expect(schedulerLog()).toContain('no Supabase service key');
-        expect(existsSync(join(queueHome, 'chat', `${THREAD}.lock`))).toBe(
+        expect(existsSync(join(queueHome, 'chat', `${THREAD}.pid`))).toBe(
           false
         );
       });
@@ -538,7 +551,7 @@ describe('chat.sh', () => {
             job: expect.objectContaining({ kind: 'chat' }) as unknown
           })
         ]);
-        expect(existsSync(join(queueHome, 'chat', `${THREAD}.lock`))).toBe(
+        expect(existsSync(join(queueHome, 'chat', `${THREAD}.pid`))).toBe(
           false
         );
         expect(schedulerLog()).toContain('chat: answered: 3f2b9c1e');
@@ -662,6 +675,28 @@ describe('chat.sh', () => {
         );
       });
 
+      it('counts the valid rows when a torn line sits among them', async () => {
+        fakeClaude([]);
+        mkdirSync(queueHome, { recursive: true });
+        const row = JSON.stringify({
+          month: month(),
+          thread: 'other',
+          cost: 28,
+          kind: 'settle'
+        });
+        writeFileSync(
+          join(queueHome, 'chat-spend.jsonl'),
+          `${row}\n{"month":"${month()}","th\n`
+        );
+        seed([user('hi')]);
+        await start();
+        // 28 + the $3 budget passes the default cap of $30
+        expect(claudeRan()).toBe(false);
+        expect(stored()[0]?.body['text']).toEqual(
+          expect.stringContaining('monthly cap of $30 is reached')
+        );
+      });
+
       it('counts this month only', async () => {
         fakeClaude([{ type: 'result', total_cost_usd: 0.2, num_turns: 1 }]);
         mkdirSync(queueHome, { recursive: true });
@@ -708,7 +743,7 @@ describe('chat.sh', () => {
         expect(runPosts).toEqual([
           expect.objectContaining({ outcome: 'failed' })
         ]);
-        expect(existsSync(join(queueHome, 'chat', `${THREAD}.lock`))).toBe(
+        expect(existsSync(join(queueHome, 'chat', `${THREAD}.pid`))).toBe(
           false
         );
       });
@@ -782,75 +817,187 @@ describe('chat.sh', () => {
     });
 
     describe('the thread lock', () => {
-      const lockDir = (): string => join(queueHome, 'chat', `${THREAD}.lock`);
+      const lockFile = (thread: string = THREAD): string =>
+        join(queueHome, 'chat', `${thread}.lock`);
+      const pidFile = (): string => join(queueHome, 'chat', `${THREAD}.pid`);
 
-      it('exits quietly without running when a live process holds it', async () => {
+      // Holds the kernel lock the way a running chat.sh would, until killed
+      const hold = (file: string): Promise<void> =>
+        new Promise((resolve, reject) => {
+          mkdirSync(join(queueHome, 'chat'), { recursive: true });
+          holder = spawn(
+            'zsh',
+            [
+              '-c',
+              'zmodload zsh/system; : >> "$1"; zsystem flock -t 0 "$1" || exit 1; print held; read -r _',
+              'zsh',
+              file
+            ],
+            { stdio: ['pipe', 'pipe', 'ignore'] }
+          );
+          holder.stdout?.once('data', () => resolve());
+          holder.on('error', reject);
+          holder.on('close', (status) =>
+            reject(new Error(`the holder ended with ${status}`))
+          );
+        });
+      const release = (): Promise<void> =>
+        new Promise((resolve) => {
+          const child = holder;
+          holder = undefined;
+          if (!child) return resolve();
+          child.removeAllListeners('close');
+          child.on('close', () => resolve());
+          child.kill();
+        });
+
+      it('exits quietly without running while another process holds it', async () => {
         fakeClaude([{ type: 'result', total_cost_usd: 0.1, num_turns: 1 }]);
         seed([user('hi')]);
-        mkdirSync(lockDir(), { recursive: true });
-        // This process is running
-        writeFileSync(join(lockDir(), 'pid'), `${process.pid}\n`);
+        await hold(lockFile());
         const result = await start();
         expect(result.status).toBe(0);
         expect(claudeRan()).toBe(false);
         expect(requests).toEqual([]);
         expect(existsSync(join(queueHome, 'chat-spend.jsonl'))).toBe(false);
-        // Not ours to remove
-        expect(readFileSync(join(lockDir(), 'pid'), 'utf8').trim()).toBe(
-          String(process.pid)
-        );
+        // The holder's file, not ours to write or remove
+        expect(existsSync(pidFile())).toBe(false);
+        expect(existsSync(lockFile())).toBe(true);
       });
 
-      it('takes over a lock whose owner is gone', async () => {
+      it('is not blocked by a lock file left behind', async () => {
         fakeClaude([{ type: 'result', total_cost_usd: 0.1, num_turns: 1 }]);
         seed([user('hi')]);
-        const dead = spawnSync('sh', ['-c', 'echo $$'], {
-          encoding: 'utf8'
-        }).stdout.trim();
-        mkdirSync(lockDir(), { recursive: true });
-        writeFileSync(join(lockDir(), 'pid'), `${dead}\n`);
+        mkdirSync(join(queueHome, 'chat'), { recursive: true });
+        writeFileSync(lockFile(), 'x\n');
         const result = await start();
         expect(result.status).toBe(0);
         expect(claudeRan()).toBe(true);
         expect(stored().at(-1)?.kind).toBe('turn-end');
-        expect(existsSync(lockDir())).toBe(false);
       });
 
-      it('takes over a lock with no readable pid', async () => {
+      it('is not blocked by a holder that died', async () => {
         fakeClaude([{ type: 'result', total_cost_usd: 0.1, num_turns: 1 }]);
         seed([user('hi')]);
-        mkdirSync(lockDir(), { recursive: true });
-        await start();
+        await hold(lockFile());
+        await release();
+        const result = await start();
+        expect(result.status).toBe(0);
         expect(claudeRan()).toBe(true);
-        expect(existsSync(lockDir())).toBe(false);
       });
 
-      it('holds the lock while claude runs, as its own pid', async () => {
-        const seen = join(dir, 'lock-pid');
+      it('writes the pid file while claude runs and removes it after', async () => {
+        const seen = join(dir, 'pid-seen');
         writeFileSync(
           join(bin, 'claude'),
-          `#!/bin/sh\ncat "${queueHome}/chat/${THREAD}.lock/pid" > "${seen}"\nprintf '%s\\n' '{"type":"result"}'\n`
+          `#!/bin/sh\ncat "${queueHome}/chat/${THREAD}.pid" > "${seen}"\nprintf '%s\\n' '{"type":"result"}'\n`
         );
         chmodSync(join(bin, 'claude'), 0o755);
         seed([user('hi')]);
         await start();
         expect(readFileSync(seen, 'utf8').trim()).toMatch(/^\d+$/);
-        expect(existsSync(lockDir())).toBe(false);
+        expect(existsSync(pidFile())).toBe(false);
       });
 
       it('keeps another thread out of the way', async () => {
         fakeClaude([{ type: 'result', total_cost_usd: 0.1, num_turns: 1 }]);
         seed([user('hi')]);
-        const other = '00000000-0000-4000-8000-000000000000';
-        mkdirSync(join(queueHome, 'chat', `${other}.lock`), {
-          recursive: true
-        });
-        writeFileSync(
-          join(queueHome, 'chat', `${other}.lock`, 'pid'),
-          `${process.pid}\n`
-        );
+        await hold(lockFile('00000000-0000-4000-8000-000000000000'));
         await start();
         expect(claudeRan()).toBe(true);
+      });
+    });
+
+    describe('the turn end is not stored', () => {
+      it('stops after one claude turn and records failed', async () => {
+        fakeClaude([{ type: 'result', total_cost_usd: 0.2, num_turns: 1 }]);
+        seed([user('hi')]);
+        rejectKinds = ['turn-end'];
+        const result = await start();
+        expect(result.status).toBe(0);
+        // Not a second turn on the same messages
+        expect(readFileSync(calls, 'utf8')).toBe('called\n');
+        expect(stored().filter((r) => r.kind === 'turn-end')).toEqual([]);
+        expect(jsonl('runs.jsonl')).toEqual([
+          expect.objectContaining({ outcome: 'failed' })
+        ]);
+        expect(jsonl('runs.jsonl')[0]?.['detail']).toContain(
+          'turn end not stored'
+        );
+        expect(schedulerLog()).toContain('turn end not stored, stopping');
+        expect(existsSync(join(queueHome, 'chat', `${THREAD}.pid`))).toBe(
+          false
+        );
+      });
+    });
+
+    describe('a retry on a session that is already in use', () => {
+      // The first call is refused with claude's message; the retry resumes and answers
+      const fakeInUse = (message: string): void => {
+        writeFileSync(
+          join(bin, 'claude'),
+          `#!/bin/sh\nprintf '%s\\0' "$@" > "${argvFile}"\necho called >> "${calls}"\nif [ "$(wc -l < "${calls}")" -eq 1 ]; then echo '${message}' >&2; exit 1; fi\nprintf '%s\\n' '{"type":"result","total_cost_usd":0.1,"num_turns":1,"session_id":"${THREAD}"}'\n`
+        );
+        chmodSync(join(bin, 'claude'), 0o755);
+      };
+
+      it('resumes once when the turn log says so, in a log of its own', async () => {
+        fakeInUse('Error: Session ID is already in use.');
+        seed([user('hi')]);
+        await start();
+        expect(readFileSync(calls, 'utf8')).toBe('called\ncalled\n');
+        expect(after('--resume')).toBe(THREAD);
+        expect(argv()).not.toContain('--session-id');
+        expect(stored().at(-1)?.body).toMatchObject({ session: true });
+        const logs = readdirSync(join(queueHome, 'logs')).filter((name) =>
+          name.startsWith('chat_')
+        );
+        expect(logs).toEqual([
+          expect.stringMatching(/^chat_\d{4}-\d{2}-\d{2}_\d{6}_3f2b9c1e\.log$/)
+        ]);
+      });
+
+      it('does not resume on any other failure', async () => {
+        fakeInUse('Error: something else');
+        seed([user('hi')]);
+        await start();
+        expect(readFileSync(calls, 'utf8')).toBe('called\n');
+        expect(stored().at(-1)?.body).toMatchObject({
+          error: 'claude exited 1'
+        });
+      });
+    });
+
+    describe('no Linear tools', () => {
+      let sent: string;
+
+      beforeEach(() => {
+        sent = join(dir, 'notices');
+        mkdirSync(queueHome, { recursive: true });
+        writeFileSync(
+          join(queueHome, 'notify.sh'),
+          `#!/bin/sh\necho "$@" >> "${sent}"\n`
+        );
+        chmodSync(join(queueHome, 'notify.sh'), 0o755);
+      });
+
+      it('tells Håkan urgently once per outage, and answers with the reason', async () => {
+        fakeClaude([]);
+        seed([user('hi'), user('again')]);
+        const env = { AGENT_QUEUE_LINEAR_TOOLS_CMD: 'print -r -- "no key"' };
+        await start(THREAD, env);
+        expect(claudeRan()).toBe(false);
+        expect(readFileSync(sent, 'utf8')).toBe(
+          '--level urgent --source chat Agent queue: the desk chat has no Linear tools (no key).\n'
+        );
+        expect(stored().map((r) => r.kind)).toEqual(['agent-text', 'turn-end']);
+        expect(jsonl('runs.jsonl')).toEqual([
+          expect.objectContaining({ outcome: 'failed' })
+        ]);
+        // The marker of the outage is kept: a second turn in it stays quiet
+        seed([user('and again')]);
+        await start(THREAD, env);
+        expect(readFileSync(sent, 'utf8').trim().split('\n')).toHaveLength(1);
       });
     });
   });
