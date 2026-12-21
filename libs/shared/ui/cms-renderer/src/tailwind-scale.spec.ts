@@ -4,7 +4,7 @@ scaleSpec(import.meta.dirname, {
   'lib/RenderBlocks.tsx': 1,
   'lib/about/AppAbout.tsx': 1,
   'lib/blocks/RichText.tsx': 1,
-  'lib/blocks/alert/AlertBlock.tsx': 9,
+  'lib/blocks/alert/AlertBlock.tsx': 6,
   'lib/blocks/block-gallery/BlockGalleryBlock.tsx': 4,
   'lib/blocks/block-gallery/BlockGalleryEntry.tsx': 24,
   'lib/blocks/card/CardBlock.tsx': 3,
