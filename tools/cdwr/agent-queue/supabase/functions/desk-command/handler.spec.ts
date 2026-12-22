@@ -581,6 +581,35 @@ describe('parseCommand', () => {
     });
   });
 
+  it('accepts refine-accept with a proposal id', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'refine-accept',
+        args: { finding: FINDING }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'refine-accept',
+      args: { finding: FINDING }
+    });
+  });
+
+  it.each([
+    [
+      'a flow finding, which names no ticket',
+      { finding: 'flow-plans:flow:0a1b2c3d' }
+    ],
+    ['a malformed id', { finding: 'stale:COD-9' }],
+    ['a ticket of ten digits', { finding: 'stale:COD-1234567890:0a1b2c3d' }],
+    ['a note', { finding: FINDING, note: 'x' }],
+    ['no finding', {}]
+  ])('refuses refine-accept with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'refine-accept', args })).toBe(
+      'refine-accept takes a refinement proposal id'
+    );
+  });
+
   it('accepts dismiss with a flow finding', () => {
     const finding = 'flow-plans:flow:0a1b2c3d';
     expect(
@@ -1865,6 +1894,36 @@ describe('createHandler', () => {
       ticket: 'COD-9',
       actor: 'human',
       change: `dismissed ${FINDING} from the desk (mac)`,
+      host: 'nuc'
+    });
+  });
+
+  it('accepts a proposal through desk_refine_accept without reading the host, and logs activity', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(
+      post({ host: 'nuc', kind: 'refine-accept', args: { finding: FINDING } })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+
+    expect(
+      fetch.mock.calls.map(
+        ([url, init]) =>
+          `${init.method} ${url.slice(BASE.length + 1).split('?')[0]}`
+      )
+    ).toEqual(['POST rpc/desk_refine_accept', 'POST activity']);
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_refine_accept')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_finding: FINDING
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toEqual({
+      event_id: 'desk:7',
+      at: AT,
+      ticket: 'COD-9',
+      actor: 'human',
+      change: `accepted ${FINDING} from the desk (mac)`,
       host: 'nuc'
     });
   });
