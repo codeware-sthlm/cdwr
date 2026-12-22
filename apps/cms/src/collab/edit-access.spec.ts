@@ -68,6 +68,26 @@ describe('resolveEditAccess', () => {
     expect(await resolve()).toBeNull();
   });
 
+  it('grants an update given by a query the document matches', async () => {
+    const where = { tenant: { equals: 1 } };
+    jest.mocked(docAccessOperation).mockResolvedValue({
+      update: { permission: true, where },
+      fields
+    } as never);
+
+    expect(await resolve()).not.toBeNull();
+  });
+
+  it('is null for an update query the document does not match', async () => {
+    const where = { tenant: { equals: 1 } };
+    jest.mocked(docAccessOperation).mockResolvedValue({
+      update: { permission: false, where },
+      fields
+    } as never);
+
+    expect(await resolve()).toBeNull();
+  });
+
   it('is null when the access check throws', async () => {
     jest.mocked(docAccessOperation).mockRejectedValue(new Error('Forbidden'));
 
