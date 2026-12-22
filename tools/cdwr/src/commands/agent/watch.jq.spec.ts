@@ -13016,6 +13016,33 @@ describe('requests', () => {
       ]);
       expect(kinds([], [t])).toEqual([]);
     });
+
+    it.each([
+      ['a yes', 'yes'],
+      ['a correction', 'Make it shorter, and ask for the plan too.']
+    ])(
+      'a refinement draft comment followed by %s raises no gap on an open unlabelled ticket',
+      (_name, reply) => {
+        const t = one([
+          agent('**Agent: draft** rewrite (mac)\n\nThe new text.', d(1)),
+          person(reply, d(2))
+        ]);
+        expect(kinds([], [t])).toEqual([]);
+        expect(run('request_gaps', t)).toEqual([]);
+        expect(
+          run(`audit(0; {}; null; []; ${JSON.stringify([t])})`, [])
+        ).toEqual([]);
+      }
+    );
+
+    it('a refinement draft comment alone raises no request gap', () => {
+      expect(
+        kinds(
+          [],
+          [one([agent('**Agent: draft** split (mac)\n\nPart 1 ...', d(1))])]
+        )
+      ).toEqual([]);
+    });
   });
 
   describe('merged_comment', () => {
@@ -13898,5 +13925,231 @@ describe('refine_pick', () => {
 
   it('picks nothing from an empty read', () => {
     expect(pick([], [row(1, null)])).toEqual([]);
+  });
+});
+
+describe('draft_check', () => {
+  const check = (draft: unknown, action = 'rewrite', ticket = 'COD-1') =>
+    run(`draft_check(${JSON.stringify({ ticket, action })})`, draft) as {
+      ok: boolean;
+      why?: string;
+      draft?: unknown;
+    };
+  const rewrite = (over: Record<string, unknown> = {}) => ({
+    ticket: 'COD-1',
+    action: 'rewrite',
+    description: 'A clearer description.\n\nDone when it works.',
+    ...over
+  });
+  const part = (n: number, over: Record<string, unknown> = {}) => ({
+    title: `Part ${n}`,
+    description: `Do part ${n}.`,
+    ...over
+  });
+  const split = (parts: unknown[]) => ({
+    ticket: 'COD-1',
+    action: 'split',
+    parts
+  });
+
+  it('takes a rewrite and keeps only its description', () => {
+    expect(check(rewrite({ extra: 'x' }))).toEqual({
+      ok: true,
+      draft: { description: 'A clearer description.\n\nDone when it works.' }
+    });
+  });
+
+  it('refuses a draft that is not an object', () => {
+    expect(check('text').ok).toBe(false);
+    expect(check(null).ok).toBe(false);
+  });
+
+  it('refuses a draft for another ticket', () => {
+    expect(check(rewrite({ ticket: 'COD-2' }))).toEqual({
+      ok: false,
+      why: 'the draft names another ticket'
+    });
+  });
+
+  it('refuses a draft for another action', () => {
+    expect(check(rewrite({ action: 'split' }))).toEqual({
+      ok: false,
+      why: 'the draft is for another action'
+    });
+    expect(check(rewrite(), 'split')).toEqual({
+      ok: false,
+      why: 'the draft is for another action'
+    });
+  });
+
+  it('refuses an action that is neither rewrite nor split', () => {
+    expect(check({ ticket: 'COD-1', action: 'cancel' }, 'cancel')).toEqual({
+      ok: false,
+      why: 'bad action'
+    });
+  });
+
+  it.each([
+    ['an empty description', ''],
+    ['no description', null],
+    ['a description of 20001 characters', 'x'.repeat(20001)],
+    ['a Plan heading', 'Intro\n\n## Plan\n\n- step'],
+    ['a Plan heading at the start', '## Plan\nsteps'],
+    ['a claim line', 'Text\n\n**Claim:** mac'],
+    ['a next line', 'Text\n\n**Next:** step']
+  ])('refuses a rewrite with %s', (_name, description) => {
+    expect(check(rewrite({ description }))).toEqual({
+      ok: false,
+      why: 'bad draft description'
+    });
+  });
+
+  it('takes a description of 20000 characters and a heading that only starts with Plan', () => {
+    expect(check(rewrite({ description: 'x'.repeat(20000) })).ok).toBe(true);
+    expect(check(rewrite({ description: '## Planning notes\ntext' })).ok).toBe(
+      true
+    );
+  });
+
+  it('takes a split of 2 parts and keeps only titles and descriptions', () => {
+    expect(check(split([part(1, { extra: 1 }), part(2)]), 'split')).toEqual({
+      ok: true,
+      draft: {
+        parts: [
+          { title: 'Part 1', description: 'Do part 1.' },
+          { title: 'Part 2', description: 'Do part 2.' }
+        ]
+      }
+    });
+  });
+
+  it('takes a split of 6 parts', () => {
+    expect(
+      check(split([1, 2, 3, 4, 5, 6].map((n) => part(n))), 'split').ok
+    ).toBe(true);
+  });
+
+  it.each([
+    ['1 part', 1],
+    ['7 parts', 7],
+    ['no parts', 0]
+  ])('refuses a split of %s', (_name, count) => {
+    expect(
+      check(
+        split(Array.from({ length: count }, (_, i) => part(i + 1))),
+        'split'
+      )
+    ).toEqual({ ok: false, why: 'a split takes 2 to 6 parts' });
+  });
+
+  it('refuses a split whose parts are not a list', () => {
+    expect(check(split('x' as unknown as unknown[]), 'split')).toEqual({
+      ok: false,
+      why: 'a split takes 2 to 6 parts'
+    });
+  });
+
+  it.each([
+    ['a title with a newline', part(2, { title: 'Two\nlines' })],
+    ['an empty title', part(2, { title: '' })],
+    ['a title of 201 characters', part(2, { title: 'x'.repeat(201) })],
+    ['an empty description', part(2, { description: '' })],
+    ['a claim line', part(2, { description: 'x\n**Claim:** mac' })],
+    ['a part that is not an object', 'part']
+  ])('refuses a split with %s', (_name, bad) => {
+    expect(check(split([part(1), bad]), 'split')).toEqual({
+      ok: false,
+      why: 'bad draft part'
+    });
+  });
+});
+
+describe('draft_reply', () => {
+  const AGENT = { id: APP_ID, app: true };
+  const PERSON = { id: PERSON_ID, app: false };
+  const SINCE = '2026-12-20T10:00:00Z';
+  const c = (body: string, createdAt: string, user: unknown = PERSON) => ({
+    body,
+    createdAt,
+    user
+  });
+  const AFTER = '2026-12-20T11:00:00Z';
+  const reply = (comments: unknown[], since = SINCE) =>
+    run(`draft_reply(${JSON.stringify(since)})`, {
+      comments: { nodes: comments }
+    });
+
+  it('waits when there are no comments', () => {
+    expect(reply([])).toEqual({ reply: 'wait' });
+    expect(run(`draft_reply("${SINCE}")`, {})).toEqual({ reply: 'wait' });
+  });
+
+  it('waits when only the queue has commented', () => {
+    expect(
+      reply([
+        c('**Agent: draft** rewrite (mac)', SINCE, AGENT),
+        c('**Agent:** more', AFTER, AGENT)
+      ])
+    ).toEqual({ reply: 'wait' });
+  });
+
+  it.each(['Yes', ' ok ', 'go!', '👍', 'YES.', 'Go!!', ' 👍\n'])(
+    'reads %j as a yes',
+    (body) => {
+      expect(reply([c(body, AFTER)])).toEqual({ reply: 'yes' });
+    }
+  );
+
+  it('reads other text as a correction with the text trimmed', () => {
+    expect(reply([c('  Make it shorter, yes.\n', AFTER)])).toEqual({
+      reply: 'correction',
+      text: 'Make it shorter, yes.'
+    });
+    expect(reply([c('yes please', AFTER)])).toEqual({
+      reply: 'correction',
+      text: 'yes please'
+    });
+  });
+
+  it('lets the newest person comment decide', () => {
+    expect(
+      reply([
+        c('yes', '2026-12-20T11:00:00Z'),
+        c('wait, shorter', '2026-12-20T12:00:00Z')
+      ])
+    ).toEqual({ reply: 'correction', text: 'wait, shorter' });
+    expect(
+      reply([
+        c('go', '2026-12-20T12:00:00Z'),
+        c('shorter', '2026-12-20T11:00:00Z')
+      ])
+    ).toEqual({ reply: 'yes' });
+  });
+
+  it('ignores a person comment at or before the draft', () => {
+    expect(reply([c('yes', '2026-12-20T09:00:00Z'), c('yes', SINCE)])).toEqual({
+      reply: 'wait'
+    });
+  });
+
+  it('ignores a comment by another app', () => {
+    expect(reply([c('yes', AFTER, { id: 'other-app', app: true })])).toEqual({
+      reply: 'wait'
+    });
+    expect(
+      reply([
+        c('shorter', AFTER),
+        c('yes', '2026-12-20T12:00:00Z', { id: 'other-app', app: true })
+      ])
+    ).toEqual({ reply: 'correction', text: 'shorter' });
+  });
+
+  it('reads the time of the draft as ...+00:00 too', () => {
+    expect(reply([c('yes', AFTER)], '2026-12-20T10:00:00.000+00:00')).toEqual({
+      reply: 'yes'
+    });
+    expect(
+      reply([c('yes', '2026-12-20T09:59:00Z')], '2026-12-20T10:00:00+00:00')
+    ).toEqual({ reply: 'wait' });
   });
 });
