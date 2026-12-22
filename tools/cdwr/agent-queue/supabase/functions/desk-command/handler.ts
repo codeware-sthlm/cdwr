@@ -717,7 +717,8 @@ export const createHandler = ({
           p_note: command.args.note ?? null
         }));
       } else if (command.kind === 'refine-accept') {
-        // An accept belongs to a proposal, not a host, so a silent host doesn't refuse it
+        // An accept belongs to a proposal, not a host, so a silent host doesn't refuse it. The RPC
+        // looks the proposal up and leaves a cancel, merge or re-parent pending for refine_pass
         const finding = command.args.finding ?? '';
         ticket = /:(COD-\d+):/.exec(finding)?.[1] ?? null;
         ({ id, status, note } = await rpc('desk_refine_accept', {
