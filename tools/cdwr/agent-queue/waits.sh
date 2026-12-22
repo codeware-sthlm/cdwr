@@ -10,12 +10,14 @@ WAITS_DIR="${0:A:h}"
 # GH_READ_FALLBACK to stderr, so a caller keeping stderr tells the two attempts' errors apart.
 GH_READ_FALLBACK="gh_read: retrying as the signed-in user"
 gh_read() {
-  local flag="${LOGS:-}/gh-read-fallback.$$" out rc
+  # run.sh's scratch dir: logs/, or a temp dir under --check
+  local dir="${SCRATCH:-${LOGS:-}}" out rc
+  local flag="$dir/gh-read-fallback.$$"
   out="$("$@")"; rc=$?
   if (( rc != 0 )) && [[ -n "${GH_TOKEN:-}" ]]; then
     print -ru2 -- "$GH_READ_FALLBACK"
     out="$(GH_TOKEN= GITHUB_TOKEN= "$@")"; rc=$?
-    if [[ -n "${LOGS:-}" && ! -e "$flag" ]]; then
+    if [[ -n "$dir" && ! -e "$flag" ]]; then
       : > "$flag"
       (( $+functions[note] )) && note "warn: GitHub read fell back to the signed-in user"
     fi
