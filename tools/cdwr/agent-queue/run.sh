@@ -51,7 +51,16 @@ OTHER_REPOS='["nx-plugins","enjinex"]'
 LOGS="$HOME_DIR/logs"
 mkdir -p "$LOGS"
 
-note() { print -r -- "$(date '+%F %T') $*" >> "$LOGS/scheduler.log"; }
+# --check writes nothing, so it logs nothing: it may run as the session user, who can read the queue
+# home but not write it. A failed append never ends a run; it says so on stderr, once per shell.
+log_warned=false
+note() {
+  $check && return 0
+  { print -r -- "$(date '+%F %T') $*" >> "$LOGS/scheduler.log"; } 2>/dev/null && return 0
+  $log_warned || print -r -- "scheduler.log not writable ($(id -un))" >&2
+  log_warned=true
+  return 0
+}
 say() { note "$*"; $check && print -r -- "$*"; return 0; }
 # notice <urgent|action|info> <source> <message>: notify.sh applies the dial and spools or posts.
 # No notify.sh, no-op.
@@ -61,6 +70,15 @@ notice() {
   ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source "$2" "$3" ) || true
 }
 check=false; [[ "${1:-}" == "--check" ]] && check=true
+# Scratch files of this run (jq and token stderr): logs/, or under --check a temp dir, removed on exit
+SCRATCH="$LOGS"
+if $check; then
+  SCRATCH="$(mktemp -d)"
+  # Until on_exit's trap replaces it, for the exits before that
+  trap 'rm -rf "$SCRATCH"' EXIT
+  [[ -e "$LOGS/scheduler.log" && ! -w "$LOGS/scheduler.log" ]] &&
+    print -r -- "log: scheduler.log not writable by $(id -un)"
+fi
 # Set by the container loop when the listener woke this run
 wake=false; [[ "${1:-}" == "--wake" ]] && wake=true
 # Set by the container loop between runs: record_platform and nothing else
@@ -97,7 +115,9 @@ to_main() {
     { note "warn: worktree not clean, $1 against its current state"; [[ -n "${2:-}" ]] || record warn "" "worktree not clean"; return 0; }
   lock="$(git -C "$REPO" hash-object pnpm-lock.yaml 2>/dev/null)" || return 0
   [[ -r "$marker" && "$(<"$marker")" == "$lock" ]] && return 0
-  if pnpm -C "$REPO" install --frozen-lockfile >> "$LOGS/scheduler.log" 2>&1; then
+  local out="$LOGS/scheduler.log"
+  [[ ! -e "$out" || -w "$out" ]] || out=/dev/null
+  if pnpm -C "$REPO" install --frozen-lockfile >> "$out" 2>&1; then
     print -r -- "$lock" > "$marker" 2>/dev/null || true
   else
     note "warn: install failed after a lockfile change"; [[ -n "${2:-}" ]] || record warn "" "install failed after a lockfile change"
@@ -113,7 +133,8 @@ implement_live() {
   [[ -d "$lockdir" ]] || return 1
   owner="$(cat "$lockdir/pid" 2>/dev/null)"
   if [[ "$owner" == <-> ]]; then
-    kill -0 "$owner" 2>/dev/null
+    # ps, not kill -0, as in run_lock_live
+    ps -p "$owner" >/dev/null 2>&1
   else
     [[ -z "$(find "$lockdir" -maxdepth 0 -mmin +1 2>/dev/null)" ]]
   fi
@@ -125,7 +146,8 @@ run_lock_live() {
   [[ -d "$lockdir" ]] || return 1
   owner="$(cat "$lockdir/pid" 2>/dev/null)"
   if [[ "$owner" == <-> ]]; then
-    kill -0 "$owner" 2>/dev/null
+    # ps, not kill -0: a --check as the session user may see the agent's run but not signal it
+    ps -p "$owner" >/dev/null 2>&1
   else
     [[ -z "$(find "$lockdir" -maxdepth 0 -mmin +1 2>/dev/null)" ]]
   fi
@@ -340,15 +362,15 @@ GQL
 # when an attended-only machine's `status` runs the checkout's run.sh
 WATCH_DIR="${0:A:h}"
 watch() {
-  jq -L "$WATCH_DIR" "$@" 2> "$LOGS/watch.$$.err" && return 0
+  jq -L "$WATCH_DIR" "$@" 2> "$SCRATCH/watch.$$.err" && return 0
   local st=$?
-  cat "$LOGS/watch.$$.err" >&2
+  cat "$SCRATCH/watch.$$.err" >&2
   return $st
 }
 watch_err() {
   setopt local_options no_err_exit extended_glob
   local line=""
-  [[ -s "$LOGS/watch.$$.err" ]] && IFS= read -r line < "$LOGS/watch.$$.err"
+  [[ -s "$SCRATCH/watch.$$.err" ]] && IFS= read -r line < "$SCRATCH/watch.$$.err"
   line="${${line##[[:space:]]#}%%[[:space:]]#}"
   [[ -n "$line" ]] && print -rn -- " (${line[1,120]})"
   return 0
@@ -360,7 +382,7 @@ watch_err() {
 gh_reason=""
 gh_identity() {
   # Its own file: implement.sh writes github-app.err and may run at the same time
-  local errf="$LOGS/github-app.run.$$.err"
+  local errf="$SCRATCH/github-app.run.$$.err"
   if { app_env "$REPO/tools/cdwr/.env" && app_token; } 2> "$errf"; then
     rm -f "$errf"; return 0
   fi
@@ -884,8 +906,13 @@ paused=false
 if [[ -e "$HOME_DIR/paused" ]] && ! $check; then paused=true; fi
 fetched=false
 if ! $paused; then
-  if ! take_run_lock $$; then say "busy: a run is in progress"; exit 0; fi
-  trap 'drop_run_lock $$' EXIT
+  # --check only reads the lock: taking it would hold back the scheduler's own run
+  if $check; then
+    run_lock_live && { say "busy: a run is in progress"; exit 0; }
+  else
+    if ! take_run_lock $$; then say "busy: a run is in progress"; exit 0; fi
+    trap 'drop_run_lock $$' EXIT
+  fi
   # Under the lock, so no claude run is mid-flight on the checkout: the collection runs main's code
   if ! $check && platform_on && telemetry_on; then
     if implement_near; then
@@ -1069,7 +1096,8 @@ linear_auth || { say "skip: no Linear credentials (AGENT_QUEUE_LINEAR_CLIENT_ID 
 # No network is not a Linear failure: no record, no warn rows, the next run catches up
 if offline; then say "skip: offline (Mac asleep?)"; exit 0; fi
 
-linear_mcp "$HOME_DIR"
+# --check starts no claude, so key mode's config goes to the scratch dir
+if $check; then linear_mcp "$SCRATCH"; else linear_mcp "$HOME_DIR"; fi
 # linear_ok: true when the claude runs would have Linear tools. Without them nothing starts, the
 # run is recorded as such, and one notice goes out per spell.
 linear_ok() {
@@ -1452,7 +1480,7 @@ record_run() {
 # Every handled outcome exits 0, so a non-zero exit is a failure nothing recorded.
 on_exit() {
   local st=$1
-  rm -f "$LOGS/gh-read-fallback.$$" "$LOGS/watch.$$.err" "$LOGS/renovate.$$.err"
+  rm -f "$SCRATCH/gh-read-fallback.$$" "$SCRATCH/watch.$$.err" "$SCRATCH/renovate.$$.err"
   if (( st != 0 )); then
     note "fail: run.sh exited $st"
     record failed "" "run.sh exited $st, see scheduler.log"
@@ -1473,6 +1501,8 @@ on_exit() {
   if ! $check; then
     if (( st == 0 )); then checkin ok "$CHECKIN_ID"; else checkin error "$CHECKIN_ID"; fi
   fi
+  # Last, so every step above still has it
+  $check && rm -rf "$SCRATCH"
   return 0
 }
 trap 'st=$?; on_exit $st; exit $st' EXIT
@@ -2785,7 +2815,7 @@ gh_err() {
 # why: gh's own error (gh_err), or the start of an answer that is no list, on one line.
 watch_renovate() {
   setopt local_options no_err_exit
-  local file="$HOME_DIR/renovate.json" errf="$LOGS/renovate.$$.err" prs resp prev out level msg
+  local file="$HOME_DIR/renovate.json" errf="$SCRATCH/renovate.$$.err" prs resp prev out level msg
   # gh asks for 100 commits × 100 authors per PR, and GitHub refuses a query over 500k nodes
   local renovate_limit=30
   gh_identity_or_note
@@ -2930,7 +2960,7 @@ tree_wide() {
     cat "$f"; return 0
   fi
   if out="$(tree_nodes)" && jq -e '.nodes | type == "array"' >/dev/null 2>&1 <<<"$out"; then
-    print -r -- "$out" > "$f.tmp" && mv "$f.tmp" "$f"
+    [[ "${check:-false}" == true ]] || { print -r -- "$out" > "$f.tmp" && mv "$f.tmp" "$f"; }
     # Only on a fresh read: a cached file would repeat it every run
     jq -e '.truncated == true' >/dev/null 2>&1 <<<"$out" &&
       note "warn: tree: more than $(jq '.nodes | length' <<<"$out") tickets, the rest left out"
@@ -2988,10 +3018,12 @@ attended() {
         [[ -n "$pid" ]] && ps -p "$pid" >/dev/null 2>&1 && pa=true
         [[ "$wpid" == <-> ]] && ps -p "$wpid" >/dev/null 2>&1 && wa=true
       fi
-      # Ended or dead for over 24 h: delete
+      # Ended or dead for over 24 h: delete (skipped alone under --check, which writes nothing)
       if [[ "$pa" == false || "$(jq -r '.state' "$f" 2>/dev/null)" == ended ]] &&
          (( $(date +%s) - $(jq -r '.lastSeen // empty | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' "$f" 2>/dev/null || echo 0) > 86400 )); then
-        rm -f "$f" "${f%.json}.watcher" "${f%.json}.seen" "$f.mirrored" "$f.beat" "$f.beatpending" "$f.relayed"; continue
+        [[ "${check:-false}" == true ]] ||
+          rm -f "$f" "${f%.json}.watcher" "${f%.json}.seen" "$f.mirrored" "$f.beat" "$f.beatpending" "$f.relayed"
+        continue
       fi
       # A killed implement session fires no SessionEnd, so mark its file ended here: every reader,
       # wait.sh included, then sees a plain ended, and relay_sessions forwards it. It is dead only
@@ -3018,13 +3050,15 @@ attended() {
              then {lockHeld: true} else {} end)' "$f" 2>/dev/null)")
       fi
     done
-    # A watcher file whose pid is dead, with or without a session file
+    # A watcher file whose pid is dead, with or without a session file; not under --check
     for w in "$SESSIONS"/*.watcher(N); do
+      [[ "${check:-false}" == true ]] && break
       wpid="$(cat "$w" 2>/dev/null)"
       [[ "$wpid" == <-> ]] && ps -p "$wpid" >/dev/null 2>&1 || rm -f "$w"
     done
     # What wait.sh last reported to a session that no longer exists
     for w in "$SESSIONS"/*.seen(N); do
+      [[ "${check:-false}" == true ]] && break
       [[ -f "${w%.seen}.json" ]] || rm -f "$w"
     done
     (( ${#items[@]} )) && sessions_json="$(printf '%s\n' "${items[@]}" | jq -cs '.' 2>/dev/null || echo '[]')"
@@ -3054,7 +3088,7 @@ attended() {
   # large for an argument.
   [[ -f "$HOME_DIR/launch.json" ]] && launch_state="$(jq -ce 'objects' "$HOME_DIR/launch.json" 2>/dev/null || print null)"
   if [[ -n "$queue_view" ]]; then
-    local ax="$HOME_DIR/audit-view.tmp.$$" wide order guard keep_dismissals=$check
+    local ax="$SCRATCH/audit-view.tmp.$$" wide order guard keep_dismissals=$check
     # The wider ticket read, kept for a while; without it the audit and the tree keep to the agent
     # tickets. The nodes go through a file: they outgrow an argument. Without all of it, no gap
     # dismissal ends.
@@ -3120,9 +3154,10 @@ attended() {
   local lockdir="$HOME_DIR/implement.lock" locked=false spent cap last decision owner
   if [[ -d "$lockdir" ]] && ! implement_live; then
     owner="$(cat "$lockdir/pid" 2>/dev/null)"
-    rm -rf "$lockdir" && note "warn: cleared implement.lock; its session ${owner:-?} is gone"
+    # --check reads a dead lock as free and leaves it to the next run
+    $check || { rm -rf "$lockdir" && note "warn: cleared implement.lock; its session ${owner:-?} is gone"; }
   fi
-  [[ -d "$lockdir" ]] && locked=true
+  [[ -d "$lockdir" ]] && implement_live && locked=true
   spent="$(spent_today)"
   [[ "$spent" == null ]] && note "warn: implement-spend.jsonl unreadable; no launch today"
   cap="$(implement_cap)"
