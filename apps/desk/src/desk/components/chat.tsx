@@ -87,7 +87,7 @@ const ThreadList = ({
 }) => {
   const [filter, setFilter] = useChatFilter();
   const [text, setText] = useState('');
-  useDebouncedSearch(text, onSearch);
+  useDebouncedSearch(text, onSearch, chat.available);
   const shown =
     chat.threads === null ? null : filterThreads(chat.threads, filter, text);
   return (

@@ -21,6 +21,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { type ChatEventOf, type ChatItem, threadLabels } from '../chat';
+import { CHAT_LABELS_MAX } from '../chat-limits';
 import type { ChatModel } from '../chat-store';
 import { checkProposal } from '../command-args';
 import { hhmm, plural, span, usd } from '../format';
@@ -377,11 +378,15 @@ const SuggestionCard = ({
   chat: ChatModel;
   actions: ChatCardActions;
 }) => {
-  const offered = suggestedLabels(
-    event.body.labels,
-    chat.selected === null ? [] : threadLabels(chat.selected)
-  );
-  if (chat.dismissed.has(event.id) || offered.length === 0) return null;
+  const current = chat.selected === null ? [] : threadLabels(chat.selected);
+  const offered = suggestedLabels(event.body.labels, current);
+  // A thread at the label limit can take none of them
+  if (
+    chat.dismissed.has(event.id) ||
+    offered.length === 0 ||
+    current.length >= CHAT_LABELS_MAX
+  )
+    return null;
   return (
     <div
       className="flex min-w-0 flex-wrap items-center gap-1.5"

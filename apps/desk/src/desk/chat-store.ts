@@ -415,7 +415,9 @@ export const createChatActions = ({
       chat.closed.delete(id);
       return true;
     } catch (error) {
-      chat.actionNote = message(error, 'The change was not made.');
+      // Only on the thread it was for: another thread shown meanwhile didn't fail
+      if (chat.selected === id)
+        chat.actionNote = message(error, 'The change was not made.');
       return false;
     } finally {
       chat.busy = false;

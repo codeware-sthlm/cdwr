@@ -168,12 +168,12 @@ grant execute on function public.chat_set_labels(uuid, text[]) to service_role;
 -- match. The query is matched literally, case-insensitive. No index: the table is small and the
 -- read is on demand. Service role only.
 create or replace function public.chat_search(p_query text, p_limit int)
-returns table (thread uuid, event bigint, at timestamptz, snippet text)
+returns table (thread uuid, event bigint, at timestamptz, title text, snippet text)
 language sql
 stable
 set search_path = ''
 as $$
-  select m.thread, m.id, m.at,
+  select m.thread, m.id, m.at, t.title,
     substr(
       m.text,
       greatest(1, strpos(lower(m.text), lower(p_query)) - 40),
@@ -186,6 +186,7 @@ as $$
       and strpos(lower(e.body ->> 'text'), lower(p_query)) > 0
     order by e.thread, e.id desc
   ) m
+  join public.chat_threads t on t.id = m.thread
   order by m.id desc
   limit least(greatest(coalesce(p_limit, 50), 1), 50)
 $$;
