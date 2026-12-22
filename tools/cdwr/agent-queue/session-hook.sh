@@ -153,11 +153,12 @@ main() {
     cmd="$(jq -r '.tool_input.command // empty' <<<"$payload")"
     # The line session.sh prints registers, so a `cd … &&` prefix or a chained command still
     # counts; grepping or printing the script never outputs that line on its own.
-    # The bare command is the fallback for a payload without the output.
+    # The bare command is the fallback for a payload without the output; a refusal (no app
+    # identity) prints a line of its own, so it never registers.
     out="$(jq -r '.tool_response.stdout // empty' <<<"$payload")"
     cmd="${${cmd##[[:space:]]##}%%[[:space:]]##}"
     if [[ $'\n'"$out"$'\n' == *$'\n'"registered work-queue session"$'\n'* ||
-          "$cmd" == (([^[:space:]\;\&\|\`\$\(\)\<\>]##/|))tools/cdwr/agent-queue/session.sh\ register ]]; then
+          -z "$out" && "$cmd" == (([^[:space:]\;\&\|\`\$\(\)\<\>]##/|))tools/cdwr/agent-queue/session.sh\ register ]]; then
       mkdir -p "$DIR" || return 0
       # A session resumed after it ended beats at once
       state="$(jq -r '.state // empty' "$file" 2>/dev/null)"
