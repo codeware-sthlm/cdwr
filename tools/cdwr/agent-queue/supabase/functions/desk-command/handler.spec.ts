@@ -1928,6 +1928,37 @@ describe('createHandler', () => {
     });
   });
 
+  it('answers 202 and logs no activity when desk_refine_accept leaves a proposal pending', async () => {
+    const { handle, fetch } = await setup({
+      queue: [],
+      rpc: [{ id: 7, status: 'pending', note: null }]
+    });
+    const res = await handle(
+      post({ host: 'nuc', kind: 'refine-accept', args: { finding: FINDING } })
+    );
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ id: 7, status: 'pending', note: null });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it.each(['no such proposal', 'already applied'])(
+    'logs a refused desk_refine_accept (%s) as activity',
+    async (note) => {
+      const { handle, fetch } = await setup({
+        queue: [],
+        rpc: [{ id: 7, status: 'refused', note }]
+      });
+      const res = await handle(
+        post({ host: 'nuc', kind: 'refine-accept', args: { finding: FINDING } })
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ id: 7, status: 'refused', note });
+      expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+        change: `refine-accept refused from the desk (mac): ${note}`
+      });
+    }
+  );
+
   it('passes a null note to desk_dismiss when there is none', async () => {
     const { handle, fetch } = await setup({ queue: [] });
     await handle(
