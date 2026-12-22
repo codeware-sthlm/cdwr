@@ -1065,7 +1065,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       return { rows, bucket };
     });
 
-  // The tables are applied by the apply list after merge, so a missing one reads as none; the index has a row per open ticket, so up to the writer's own 1000
+  // The tables are applied by the apply list after merge, so a missing one reads as none; the index has a row per open ticket, so up to the writer's own 1000.
+  // Only the newest run's proposals show, so only their accepts are read, however many there are in all.
   const readRefinement = (): Promise<RefinementPayload> =>
     attempt(async () => {
       const orEmpty = <T>(result: {
@@ -1076,7 +1077,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         result.error && MISSING_TABLE.includes(result.error.code ?? '')
           ? []
           : settle(result);
-      const [latest, index, accepts] = await Promise.all([
+      const [latestRows, index] = await Promise.all([
         client
           .from('refinements')
           .select('*')
@@ -1087,18 +1088,29 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           .select('*')
           .order('score', { ascending: false })
           .order('ticket', { ascending: true })
-          .limit(1000),
-        client
-          .from('refinement_accepts')
-          .select('*')
-          .order('at', { ascending: false })
           .limit(1000)
       ]);
-      return {
-        latest: orEmpty(latest)[0] ?? null,
-        index: orEmpty(index),
-        accepts: orEmpty(accepts)
-      };
+      const latest = orEmpty(latestRows)[0] ?? null;
+      const ids = Array.isArray(latest?.proposals)
+        ? latest.proposals.flatMap((p) =>
+            typeof p === 'object' &&
+            p !== null &&
+            'id' in p &&
+            typeof p.id === 'string'
+              ? [p.id]
+              : []
+          )
+        : [];
+      const accepts =
+        ids.length === 0
+          ? []
+          : orEmpty(
+              await client
+                .from('refinement_accepts')
+                .select('*')
+                .in('finding_id', ids)
+            );
+      return { latest, index: orEmpty(index), accepts };
     });
 
   // The tenant_state table is applied by hand after merge, so a missing one reads as no rows; the newest fly-deployment build is the commit a tenant's machines should run
