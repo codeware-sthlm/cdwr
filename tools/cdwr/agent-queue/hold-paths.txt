@@ -37,6 +37,7 @@ tools/cdwr/agent-queue/session-github.sh  # kernel: an attended session's GitHub
 tools/cdwr/agent-queue/telemetry.sh  # kernel: sourced by implement.sh and the session hook
 tools/cdwr/agent-queue/force-push.sh  # kernel: the only force push an implement run may make
 tools/cdwr/agent-queue/gh-review.sh  # kernel: the only GitHub GraphQL an implement run may make
+tools/cdwr/agent-queue/gh-get.sh  # kernel: the only GitHub REST read with a query an agent may make
 tools/cdwr/agent-queue/linear-upload.sh  # kernel: the only upload an implement run may make
 tools/cdwr/agent-queue/supabase/migrations/**  # kernel: one-way on the queue's database
 tools/cdwr/agent-queue/supabase/functions/**  # kernel: the desk's command token and webhook checks
