@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync
 } from 'node:fs';
@@ -51,7 +52,7 @@ describe('github-app.sh', () => {
     expect(code).toContain('-d "$body"');
   });
 
-  it('asks only for permissions the app has, as CREDENTIALS.md lists them', () => {
+  it('narrows every token in the queue to permissions the app has, as CREDENTIALS.md lists them', () => {
     const queue = fileURLToPath(
       new URL('../../../agent-queue/', import.meta.url)
     );
@@ -79,14 +80,22 @@ describe('github-app.sh', () => {
       'workflows'
     ]);
 
-    const requested = ['chat.sh', 'run.sh', 'platform.sh'].flatMap((file) =>
+    // A bare app_token takes the installation's own permissions, so only a narrowed one can ask too much
+    const scripts = readdirSync(queue).filter((f) => f.endsWith('.sh'));
+    const calls = scripts.flatMap((file) =>
       [
         ...readFileSync(join(queue, file), 'utf8').matchAll(
-          /app_token '(\{[^']*\})'/g
+          /^[^#\n]*\bapp_token\b(?!\(\))( '[^']*'| [^\s;&|)}]+)?/gm
         )
-      ].map((m) => ({ file, perms: JSON.parse(m[1] ?? '{}') }))
+      ].map((m) => ({ file, arg: m[1]?.trim() }))
     );
-    expect(requested.map((r) => r.file).sort()).toEqual([
+    expect(calls.filter((c) => c.arg && !/^'\{[^']*\}'$/.test(c.arg))).toEqual(
+      []
+    );
+    const requested = calls.flatMap(({ file, arg }) =>
+      arg ? [{ file, perms: JSON.parse(arg.slice(1, -1)) }] : []
+    );
+    expect([...new Set(requested.map((r) => r.file))].sort()).toEqual([
       'chat.sh',
       'platform.sh',
       'run.sh'
