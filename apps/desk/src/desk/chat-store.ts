@@ -10,8 +10,22 @@ import {
   lastChatEventId,
   mergeChatEvents
 } from './chat';
-import { ChatError, postChat, readChat } from './chat-client';
-import { CHAT_TEXT_MAX } from './chat-limits';
+import {
+  ChatError,
+  closeChat,
+  labelChat,
+  postChat,
+  readChat,
+  reopenChat,
+  searchChat
+} from './chat-client';
+import {
+  CHAT_LABELS_MAX,
+  CHAT_SEARCH_MAX,
+  CHAT_SEARCH_MIN,
+  CHAT_TEXT_MAX,
+  normalizeChatLabels
+} from './chat-limits';
 import { checkProposal } from './command-args';
 import {
   type ChatFileState,
@@ -20,7 +34,7 @@ import {
   chatFileCommandStates,
   sendCommand
 } from './commands';
-import type { ChatAct, DeskState } from './state';
+import type { ChatAct, ChatSearchUi, DeskState } from './state';
 import { type ProposalState, proposalState } from './view/chat';
 
 /** What the page needs to know to draw the chat */
@@ -53,6 +67,12 @@ export type ChatModel = {
   filed: ReadonlyMap<string, ChatFileState>;
   /** Each command proposal of the thread on show by event id, from the command rows and this desk's own press until its row arrives */
   proposals: ReadonlyMap<number, ProposalState>;
+  /** A close, reopen or label change is in flight */
+  busy: boolean;
+  /** Why the last close, reopen or label change did not go through */
+  actionNote: string | null;
+  /** The message search */
+  search: ChatSearchUi;
 };
 
 /** A thread as shown: closed too when the function refused a message to it as closed */
@@ -105,7 +125,10 @@ export const chatModel = (
     dismissed: chat.dismissed,
     acts: chat.acts,
     filed: chatFileCommandStates(commands, now),
-    proposals
+    proposals,
+    busy: chat.busy,
+    actionNote: chat.actionNote,
+    search: chat.search
   };
 };
 
@@ -135,6 +158,14 @@ export type ChatActions = {
   press: (event: number) => Promise<void>;
   /** Hides a proposal on this device */
   dismiss: (event: number) => void;
+  /** Closes the thread on show; its row stands in at once, so it is read-only before Realtime delivers it */
+  close: () => Promise<void>;
+  /** Opens the closed thread on show again, so it takes messages at once */
+  reopen: () => Promise<void>;
+  /** Sets the whole label list of the thread on show; false when it was refused, with the note on the model */
+  label: (labels: readonly string[]) => Promise<boolean>;
+  /** Searches the messages for a query; under 2 characters it only clears the hits */
+  search: (query: string) => Promise<void>;
 };
 
 export const createChatActions = ({
@@ -358,5 +389,99 @@ export const createChatActions = ({
     render();
   };
 
-  return { select, sync, send, file, press, dismiss };
+  /** Runs one change to the thread on show and applies the row it answers with, until Realtime delivers the same */
+  const change = async (
+    run: (
+      target: NonNullable<DeskState['controls']['target']>,
+      id: string
+    ) => Promise<ChatThread>
+  ): Promise<boolean> => {
+    const { chat } = state;
+    const target = state.controls.target;
+    const id = chat.selected;
+    if (!target || id === null || chat.busy) return false;
+    chat.busy = true;
+    chat.actionNote = null;
+    render();
+    try {
+      const row = await run(target, id);
+      chat.heads.set(id, row);
+      const listed = state.data.chatThreads;
+      if (listed)
+        state.data.chatThreads = listed.map((t) => (t.id === id ? row : t));
+      // The thread's own row says what it is now, not the mark of an earlier refusal
+      chat.closed.delete(id);
+      return true;
+    } catch (error) {
+      chat.actionNote = message(error, 'The change was not made.');
+      return false;
+    } finally {
+      chat.busy = false;
+      render();
+    }
+  };
+
+  const close = async (): Promise<void> => {
+    await change((target, id) => closeChat(target, id));
+  };
+
+  const reopen = async (): Promise<void> => {
+    await change((target, id) => reopenChat(target, id));
+  };
+
+  const label = async (labels: readonly string[]): Promise<boolean> => {
+    const normalized = normalizeChatLabels(labels);
+    if (normalized === null) {
+      state.chat.actionNote = `A thread takes at most ${CHAT_LABELS_MAX} labels, each 1 to 24 of a-z, 0-9 and -.`;
+      render();
+      return false;
+    }
+    return change((target, id) => labelChat(target, id, normalized));
+  };
+
+  /** The search in flight, so an answer to an older query is dropped */
+  let searchRun = 0;
+
+  const search = async (query: string): Promise<void> => {
+    const { chat } = state;
+    const target = state.controls.target;
+    const q = query.trim().slice(0, CHAT_SEARCH_MAX);
+    if (q === chat.search.query && chat.search.error === null) return;
+    const run = ++searchRun;
+    if (!target || q.length < CHAT_SEARCH_MIN) {
+      chat.search = { query: q, hits: [], loading: false, error: null };
+      render();
+      return;
+    }
+    chat.search = { query: q, hits: [], loading: true, error: null };
+    render();
+    try {
+      const hits = await searchChat(target, q);
+      if (run === searchRun)
+        chat.search = { query: q, hits, loading: false, error: null };
+    } catch (error) {
+      if (run === searchRun)
+        chat.search = {
+          query: q,
+          hits: [],
+          loading: false,
+          error: message(error, 'The search failed.')
+        };
+    } finally {
+      if (run === searchRun) render();
+    }
+  };
+
+  return {
+    select,
+    sync,
+    send,
+    file,
+    press,
+    dismiss,
+    close,
+    reopen,
+    label,
+    search
+  };
 };

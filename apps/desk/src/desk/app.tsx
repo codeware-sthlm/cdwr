@@ -8,6 +8,7 @@ import {
   acceptProposal,
   chatNow,
   clickSettings,
+  closeChatThread,
   closePane,
   closeSettings,
   copyText,
@@ -19,6 +20,7 @@ import {
   guardActions,
   hasAdapter,
   healthActions,
+  labelChatThread,
   loadDone,
   loadNote,
   modelAt,
@@ -27,8 +29,10 @@ import {
   pressChatProposal,
   problemActions,
   refresh,
+  reopenChatThread,
   requestTriage,
   reviewNow,
+  searchChatMessages,
   selectActivityTicket,
   selectAgentItem,
   selectChatThread,
@@ -558,6 +562,10 @@ export const App = () => {
                 onFile={(id) => void fileChatDraft(id)}
                 onPress={(id) => void pressChatProposal(id)}
                 onDismiss={dismissChatProposal}
+                onClose={() => void closeChatThread()}
+                onReopen={() => void reopenChatThread()}
+                onLabel={labelChatThread}
+                onSearch={searchChatMessages}
               />
             </PageColumn>
           ) : surface === 'tickets' ? (

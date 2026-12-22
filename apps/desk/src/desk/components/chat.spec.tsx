@@ -21,7 +21,11 @@ import type { ChatModel } from '../chat-store';
 import { ChatPage } from './chat';
 import { stubDom } from './dom-stubs';
 
-beforeEach(() => stubDom());
+beforeEach(() => {
+  stubDom();
+  // The list's filter is kept on the device
+  localStorage.clear();
+});
 
 afterEach(() => {
   cleanup();
@@ -34,8 +38,10 @@ const thread = (over: Partial<ChatThread> = {}): ChatThread => ({
   id: 't1',
   title: 'Docs search finds nothing in Swedish',
   status: 'open',
+  labels: [],
   created_at: '2026-12-21T14:02:00Z',
   updated_at: '2026-12-21T14:50:00Z',
+  reopened_at: null,
   ...over
 });
 
@@ -63,6 +69,9 @@ const chatModel = (over: Partial<ChatModel> = {}): ChatModel => ({
   acts: new Map(),
   filed: new Map(),
   proposals: new Map(),
+  busy: false,
+  actionNote: null,
+  search: { query: '', hits: [], loading: false, error: null },
   ...over
 });
 
@@ -71,7 +80,11 @@ const handlers = () => ({
   onSend: vi.fn(() => Promise.resolve(true)),
   onFile: vi.fn(),
   onPress: vi.fn(),
-  onDismiss: vi.fn()
+  onDismiss: vi.fn(),
+  onClose: vi.fn(),
+  onReopen: vi.fn(),
+  onLabel: vi.fn((_labels: readonly string[]) => Promise.resolve(true)),
+  onSearch: vi.fn((_query: string) => Promise.resolve())
 });
 
 const mount = (chat: ChatModel, h = handlers()) => {
@@ -560,11 +573,141 @@ describe('a closed thread', () => {
     );
     expect(screen.getAllByText('closed').length).toBeGreaterThan(0);
     expect(screen.queryByPlaceholderText('Message the agent…')).toBeNull();
-    expect(
-      screen.getByText(/closed after 7 days without a message/)
-    ).not.toBeNull();
+    expect(screen.getByText(/This thread is closed/)).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close thread' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Start a new thread' }));
     expect(h.onSelect).toHaveBeenCalledWith(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen thread' }));
+    expect(h.onReopen).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a refused reopen beside the thread', () => {
+    const closed = thread({ status: 'closed' });
+    mount(
+      chatModel({
+        selected: closed,
+        closed: true,
+        canPost: false,
+        actionNote: 'Bad action'
+      })
+    );
+    expect(screen.getByRole('alert').textContent).toBe('Bad action');
+  });
+});
+
+describe('closing a thread', () => {
+  it('has a Close thread button on an open thread', () => {
+    const h = mount(chatModel());
+    fireEvent.click(screen.getByRole('button', { name: 'Close thread' }));
+    expect(h.onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Reopen thread' })).toBeNull();
+  });
+
+  it('has none for a new thread, and waits while a change is in flight', () => {
+    mount(chatModel({ selected: null, selectedId: null }));
+    expect(screen.queryByRole('button', { name: 'Close thread' })).toBeNull();
+    cleanup();
+    mount(chatModel({ busy: true }));
+    expect(
+      screen
+        .getByRole('button', { name: 'Close thread' })
+        .hasAttribute('disabled')
+    ).toBe(true);
+  });
+});
+
+describe('the labels of a thread', () => {
+  const labelled = thread({ labels: ['docs', 'search'] });
+
+  it('shows chips that remove their label', () => {
+    const h = mount(chatModel({ selected: labelled, threads: [labelled] }));
+    expect(screen.getByText('docs')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove label docs' }));
+    expect(h.onLabel).toHaveBeenCalledWith(['search']);
+  });
+
+  it('adds a label on Enter and clears the box when it was taken', async () => {
+    const h = mount(chatModel({ selected: labelled, threads: [labelled] }));
+    const box = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'Add a label'
+    });
+    fireEvent.change(box, { target: { value: ' bug ' } });
+    fireEvent.submit(box.closest('form') as HTMLFormElement);
+    await waitFor(() =>
+      expect(h.onLabel).toHaveBeenCalledWith(['docs', 'search', 'bug'])
+    );
+    await waitFor(() => expect(box.value).toBe(''));
+  });
+
+  it('keeps the text when the labels were refused, and shows the note', async () => {
+    const h = handlers();
+    h.onLabel.mockResolvedValueOnce(false);
+    mount(
+      chatModel({
+        selected: labelled,
+        threads: [labelled],
+        actionNote:
+          'A thread takes at most 8 labels, each 1 to 24 of a-z, 0-9 and -.'
+      }),
+      h
+    );
+    const box = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'Add a label'
+    });
+    fireEvent.change(box, { target: { value: 'Bad!' } });
+    fireEvent.submit(box.closest('form') as HTMLFormElement);
+    await waitFor(() => expect(h.onLabel).toHaveBeenCalledTimes(1));
+    expect(box.value).toBe('Bad!');
+    expect(screen.getByRole('alert').textContent).toContain('at most 8 labels');
+  });
+
+  it('suggests the labels in use on other threads, not those it has', () => {
+    const other = thread({ id: 't2', labels: ['fly', 'docs'] });
+    mount(chatModel({ selected: labelled, threads: [labelled, other] }));
+    const options = [...document.querySelectorAll('datalist option')].map((o) =>
+      o.getAttribute('value')
+    );
+    expect(options).toEqual(['fly']);
+  });
+
+  it('does not send an empty box', () => {
+    const h = mount(chatModel());
+    const box = screen.getByRole('combobox', { name: 'Add a label' });
+    fireEvent.submit(box.closest('form') as HTMLFormElement);
+    expect(h.onLabel).not.toHaveBeenCalled();
+  });
+});
+
+describe('a label suggestion', () => {
+  const suggestion = event(6, 'label-suggestion', { labels: ['docs', 'bug'] });
+
+  it('adds nothing until a chip is pressed, then adds that label to the thread’s', () => {
+    const t = thread({ labels: ['bug'] });
+    const h = mount(
+      chatModel({ items: [suggestion], selected: t, threads: [t] })
+    );
+    expect(h.onLabel).not.toHaveBeenCalled();
+    const card = document.querySelector('[data-label-suggestion]');
+    // `bug` is on the thread already: only `docs` is offered
+    const chips = within(card as HTMLElement).getAllByRole('button');
+    expect(chips.map((c) => c.textContent)).toEqual(['docs', 'Ignore']);
+    fireEvent.click(chips[0]);
+    expect(h.onLabel).toHaveBeenCalledWith(['bug', 'docs']);
+  });
+
+  it('hides once every label is on the thread', () => {
+    const t = thread({ labels: ['bug', 'docs'] });
+    mount(chatModel({ items: [suggestion], selected: t, threads: [t] }));
+    expect(document.querySelector('[data-label-suggestion]')).toBeNull();
+  });
+
+  it('is hidden on this device by Ignore', () => {
+    const h = mount(chatModel({ items: [suggestion] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ignore' }));
+    expect(h.onDismiss).toHaveBeenCalledWith(6);
+    cleanup();
+    mount(chatModel({ items: [suggestion], dismissed: new Set([6]) }));
+    expect(document.querySelector('[data-label-suggestion]')).toBeNull();
   });
 });
 
@@ -606,6 +749,144 @@ describe('the thread list', () => {
     expect(within(row as HTMLElement).getByText(long).className).toContain(
       'truncate'
     );
+  });
+});
+
+describe('filtering and searching the thread list', () => {
+  const threads = [
+    thread({ labels: ['docs'] }),
+    thread({
+      id: 't2',
+      title: 'Fly 502',
+      status: 'closed',
+      labels: ['fly'],
+      updated_at: '2026-12-21T12:00:00Z'
+    }),
+    thread({
+      id: 't3',
+      title: 'Merge COD-3',
+      labels: ['docs', 'fly'],
+      updated_at: '2026-12-21T11:00:00Z'
+    })
+  ];
+
+  const list = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Show threads' }));
+    return screen.getByRole('complementary', { name: 'Threads' });
+  };
+  const rows = (el: HTMLElement) =>
+    [...el.querySelectorAll('[data-thread]')].map((r) =>
+      r.getAttribute('data-thread')
+    );
+
+  it('shows all threads at first, then the open or the closed ones', () => {
+    mount(chatModel({ threads }));
+    const aside = list();
+    expect(rows(aside)).toEqual(['t1', 't2', 't3']);
+    fireEvent.click(within(aside).getByRole('radio', { name: 'Open' }));
+    expect(rows(aside)).toEqual(['t1', 't3']);
+    fireEvent.click(within(aside).getByRole('radio', { name: 'Closed' }));
+    expect(rows(aside)).toEqual(['t2']);
+    fireEvent.click(within(aside).getByRole('radio', { name: 'All' }));
+    expect(rows(aside)).toEqual(['t1', 't2', 't3']);
+  });
+
+  it('keeps the threads with any chosen label, from the labels on the loaded threads', () => {
+    mount(chatModel({ threads }));
+    const aside = list();
+    const chips = within(aside).getByRole('group', { name: 'Labels' });
+    expect(
+      within(chips)
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+    ).toEqual(['docs', 'fly']);
+    fireEvent.click(within(chips).getByRole('button', { name: 'fly' }));
+    expect(rows(aside)).toEqual(['t2', 't3']);
+    fireEvent.click(within(chips).getByRole('button', { name: 'docs' }));
+    expect(rows(aside)).toEqual(['t1', 't2', 't3']);
+    fireEvent.click(within(chips).getByRole('button', { name: 'fly' }));
+    expect(rows(aside)).toEqual(['t1', 't3']);
+  });
+
+  it('keeps the choice on the device, for the next visit', () => {
+    mount(chatModel({ threads }));
+    fireEvent.click(within(list()).getByRole('radio', { name: 'Closed' }));
+    expect(
+      JSON.parse(localStorage.getItem('aq-chat-filter') ?? 'null')
+    ).toEqual({ status: 'closed', labels: [] });
+    cleanup();
+    mount(chatModel({ threads }));
+    expect(rows(list())).toEqual(['t2']);
+  });
+
+  it('survives a filter in storage it cannot read', () => {
+    localStorage.setItem('aq-chat-filter', '{"status":"nope"');
+    mount(chatModel({ threads }));
+    expect(rows(list())).toEqual(['t1', 't2', 't3']);
+  });
+
+  it('filters by title as the box is typed in', () => {
+    mount(chatModel({ threads }));
+    const aside = list();
+    fireEvent.change(within(aside).getByRole('searchbox'), {
+      target: { value: 'fly' }
+    });
+    expect(rows(aside)).toEqual(['t2']);
+    fireEvent.change(within(aside).getByRole('searchbox'), {
+      target: { value: 'zzz' }
+    });
+    expect(within(aside).getByText('No thread matches')).not.toBeNull();
+  });
+
+  it('asks for a message search after a pause, and lists the hits under the titles', async () => {
+    const hit = {
+      thread: 't2',
+      event: 9,
+      at: '2026-12-21T12:00:00Z',
+      snippet: 'the 502 came back'
+    };
+    const h = handlers();
+    mount(
+      chatModel({
+        threads,
+        search: { query: 'moon', hits: [hit], loading: false, error: null }
+      }),
+      h
+    );
+    const aside = list();
+    fireEvent.change(within(aside).getByRole('searchbox'), {
+      target: { value: 'moon' }
+    });
+    expect(h.onSearch).not.toHaveBeenCalledWith('moon');
+    await waitFor(() => expect(h.onSearch).toHaveBeenCalledWith('moon'));
+    const hits = within(aside).getByRole('region', { name: 'Messages' });
+    expect(within(hits).getByText('the 502 came back')).not.toBeNull();
+    fireEvent.click(within(hits).getByText('the 502 came back'));
+    expect(h.onSelect).toHaveBeenCalledWith('t2');
+  });
+
+  it('lists no hits for one character, and says when none match or the search failed', () => {
+    mount(chatModel({ threads }));
+    const aside = list();
+    const box = within(aside).getByRole('searchbox');
+    fireEvent.change(box, { target: { value: 'm' } });
+    expect(
+      within(aside).queryByRole('region', { name: 'Messages' })
+    ).toBeNull();
+    fireEvent.change(box, { target: { value: 'mo' } });
+    expect(within(aside).getByText('No message matches.')).not.toBeNull();
+    cleanup();
+    mount(
+      chatModel({
+        threads,
+        search: { query: 'mo', hits: [], loading: false, error: 'Bad action' }
+      })
+    );
+    const failed = list();
+    fireEvent.change(within(failed).getByRole('searchbox'), {
+      target: { value: 'mo' }
+    });
+    expect(within(failed).getByRole('alert').textContent).toBe('Bad action');
   });
 });
 

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ChatEventKind, type ChatEventOf, parseChatEvent } from '../chat';
+import {
+  type ChatEventKind,
+  type ChatEventOf,
+  type ChatThread,
+  parseChatEvent
+} from '../chat';
 import {
   type CommandRowLike,
   PENDING_MAX_MS,
@@ -11,14 +16,18 @@ import type { ChatAct } from '../state';
 
 import {
   STALE_TURN_MS,
+  type ThreadFilter,
   type ToolPart,
   chatMessages,
   draftState,
+  filterThreads,
   proposalState,
   stopText,
+  suggestedLabels,
   toolName,
   toolsSummary,
-  turnState
+  turnState,
+  usedLabels
 } from './chat';
 
 const event = <K extends ChatEventKind>(
@@ -504,6 +513,67 @@ describe('proposalState', () => {
     expect(proposalState(bad, [], 'nuc', undefined, NOW)).toEqual({
       state: 'open'
     });
+  });
+});
+
+describe('a label suggestion', () => {
+  it('is its own part in the agent’s run', () => {
+    const [message] = chatMessages([
+      event(1, 'agent-text', { text: 'hi' }),
+      event(2, 'label-suggestion', { labels: ['docs'] })
+    ]);
+    expect(message).toMatchObject({
+      from: 'agent',
+      parts: [{ kind: 'text' }, { kind: 'suggestion' }]
+    });
+  });
+
+  it('offers the labels the thread does not carry', () => {
+    expect(suggestedLabels(['docs', 'bug'], ['bug'])).toEqual(['docs']);
+    expect(suggestedLabels(['bug'], ['bug'])).toEqual([]);
+  });
+});
+
+describe('filterThreads and usedLabels', () => {
+  const row = (
+    id: string,
+    title: string,
+    status: string,
+    labels?: string[]
+  ): ChatThread => ({
+    id,
+    title,
+    status,
+    labels: labels ?? [],
+    created_at: '2026-12-21T14:02:00Z',
+    updated_at: '2026-12-21T14:02:00Z',
+    reopened_at: null
+  });
+  const threads = [
+    row('a', 'Docs search in Swedish', 'open', ['docs', 'search']),
+    row('b', 'Fly 502', 'closed', ['fly']),
+    row('c', 'Merge COD-3', 'open')
+  ];
+  const ids = (filter: ThreadFilter, text = '') =>
+    filterThreads(threads, filter, text).map((t) => t.id);
+
+  it('keeps the open, the closed or all', () => {
+    expect(ids({ status: 'open', labels: [] })).toEqual(['a', 'c']);
+    expect(ids({ status: 'closed', labels: [] })).toEqual(['b']);
+    expect(ids({ status: 'all', labels: [] })).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps the threads with any of the chosen labels', () => {
+    expect(ids({ status: 'all', labels: ['docs', 'fly'] })).toEqual(['a', 'b']);
+    expect(ids({ status: 'open', labels: ['fly'] })).toEqual([]);
+  });
+
+  it('keeps the titles that hold the text, whatever its case', () => {
+    expect(ids({ status: 'all', labels: [] }, ' SWEDISH ')).toEqual(['a']);
+  });
+
+  it('lists the labels in use once each, sorted', () => {
+    expect(usedLabels(threads)).toEqual(['docs', 'fly', 'search']);
   });
 });
 

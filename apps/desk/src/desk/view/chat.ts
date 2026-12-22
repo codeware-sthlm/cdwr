@@ -1,6 +1,13 @@
 // The Chat page's view model: a thread's events grouped into the messages the page draws
 
-import type { ChatEventOf, ChatItem, UnreadableEvent } from '../chat';
+import {
+  type ChatEventOf,
+  type ChatItem,
+  type ChatThread,
+  type UnreadableEvent,
+  isClosed,
+  threadLabels
+} from '../chat';
 import { checkProposal } from '../command-args';
 import {
   type ChatFileState,
@@ -37,6 +44,7 @@ export type ChatPart =
   | ToolsPart
   | { kind: 'draft'; event: ChatEventOf<'ticket-draft'> }
   | { kind: 'command'; event: ChatEventOf<'command-proposal'> }
+  | { kind: 'suggestion'; event: ChatEventOf<'label-suggestion'> }
   | { kind: 'end'; event: ChatEventOf<'turn-end'> }
   | { kind: 'unreadable'; event: UnreadableEvent };
 
@@ -126,6 +134,9 @@ export const chatMessages = (items: readonly ChatItem[]): ChatMessage[] => {
         break;
       case 'command-proposal':
         part(item, { kind: 'command', event: item });
+        break;
+      case 'label-suggestion':
+        part(item, { kind: 'suggestion', event: item });
         break;
       case 'turn-end':
         part(item, { kind: 'end', event: item });
@@ -329,6 +340,39 @@ export const turnState = (
     ? { state: 'stale', tool, minutes: Math.floor(age / 60_000) }
     : { state: 'working', tool, minutes: 0 };
 };
+
+/** Which threads the list shows: open, closed or both, and those carrying any of the labels (all of them with none chosen) */
+export type ThreadFilter = {
+  status: 'open' | 'closed' | 'all';
+  labels: readonly string[];
+};
+
+/** The threads that pass the filter and whose title holds `text`, in the order given */
+export const filterThreads = (
+  threads: readonly ChatThread[],
+  filter: ThreadFilter,
+  text: string
+): ChatThread[] => {
+  const q = text.trim().toLowerCase();
+  return threads.filter(
+    (t) =>
+      (filter.status === 'all' ||
+        (filter.status === 'closed') === isClosed(t)) &&
+      (filter.labels.length === 0 ||
+        threadLabels(t).some((l) => filter.labels.includes(l))) &&
+      (q === '' || t.title.toLowerCase().includes(q))
+  );
+};
+
+/** The labels in use on the threads, sorted, one each */
+export const usedLabels = (threads: readonly ChatThread[]): string[] =>
+  [...new Set(threads.flatMap((t) => threadLabels(t)))].sort();
+
+/** The labels of a suggestion still to offer: those the thread does not carry yet; empty once it carries them all */
+export const suggestedLabels = (
+  suggested: readonly string[],
+  current: readonly string[]
+): string[] => suggested.filter((l) => !current.includes(l));
 
 /** The avatar letters of the desk's one user, whichever device sent the message */
 export const OWNER_INITIALS = 'HS';

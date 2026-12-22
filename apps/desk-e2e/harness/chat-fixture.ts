@@ -32,24 +32,29 @@ const thread = (
   id: string,
   title: string,
   minutesAgo: number,
-  status = 'open'
+  status = 'open',
+  labels: string[] = []
 ): ChatThreadRow => ({
   id,
   title,
   status,
+  labels,
   created_at: at(minutesAgo + 30),
-  updated_at: at(minutesAgo)
+  updated_at: at(minutesAgo),
+  reopened_at: null
 });
 
 /** The threads, newest message first */
 export const chatThreads: ChatThreadRow[] = [
-  thread(THREAD.long, LONG_TITLE, 5),
-  thread(THREAD.sentry, 'Any new Sentry issues?', 60),
+  thread(THREAD.long, LONG_TITLE, 5, 'open', ['health', 'moon']),
+  thread(THREAD.sentry, 'Any new Sentry issues?', 60, 'open', ['sentry']),
   // Listed by an older message, so it does not open first; its events are recent, so the turn runs
   thread(THREAD.running, 'Which tickets wait on review?', 120),
   thread(THREAD.ideas, 'Draft a ticket for the digest', 180),
   thread(THREAD.merge, 'Merge COD-3', 600),
-  thread(THREAD.closed, 'An old thread from last week', 60 * 24 * 8, 'closed')
+  thread(THREAD.closed, 'An old thread from last week', 60 * 24 * 8, 'closed', [
+    'sentry'
+  ])
 ];
 
 type Row = {
@@ -141,6 +146,8 @@ const events: Row[] = [
     26
   ),
   row(THREAD.long, 8, 'turn-end', { upto: 1, cost: 0.42, turns: 3 }, 25),
+  // `moon` is on the thread already, so only `ops` is offered
+  row(THREAD.long, 19, 'label-suggestion', { labels: ['ops', 'moon'] }, 24),
   row(THREAD.sentry, 9, 'user-text', { text: 'Any new Sentry issues?' }, 61),
   row(
     THREAD.sentry,
@@ -202,6 +209,15 @@ const events: Row[] = [
   )
 ];
 
+/** The text of a message a search looks in: user and agent texts only */
+const eventText = (e: Row): string => {
+  const body = e.body as { text?: unknown };
+  return (e.kind === 'user-text' || e.kind === 'agent-text') &&
+    typeof body.text === 'string'
+    ? body.text
+    : '';
+};
+
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status });
 
@@ -223,7 +239,35 @@ export const chatFetch: typeof fetch = (input, init) => {
         note: null
       })
     );
+  if (body.action === 'search') {
+    const query = String(body.query).toLowerCase();
+    const hits = events
+      .map((e) => ({ e, text: eventText(e) }))
+      .filter(({ text }) => text.toLowerCase().includes(query))
+      .map(({ e, text }) => ({
+        thread: e.thread,
+        event: e.id,
+        at: e.at,
+        snippet: text.slice(0, 120)
+      }));
+    return Promise.resolve(json(200, { hits }));
+  }
   const found = chatThreads.find((t) => t.id === body.thread);
+  if (
+    found &&
+    (body.action === 'close' ||
+      body.action === 'reopen' ||
+      body.action === 'label')
+  ) {
+    const next: ChatThreadRow =
+      body.action === 'close'
+        ? { ...found, status: 'closed' }
+        : body.action === 'reopen'
+          ? { ...found, status: 'open', reopened_at: at(0) }
+          : { ...found, labels: (body.labels as string[]).slice().sort() };
+    chatThreads[chatThreads.indexOf(found)] = next;
+    return Promise.resolve(json(200, { thread: next }));
+  }
   if (body.action === 'post')
     return Promise.resolve(
       json(201, { thread: found?.id ?? THREAD.long, event: 100 })

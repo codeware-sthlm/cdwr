@@ -83,21 +83,41 @@ export const Composer = ({
 );
 
 /** What a closed thread shows in place of the message box */
-export const ClosedNote = ({ onNew }: { onNew: () => void }) => (
+export const ClosedNote = ({
+  busy,
+  onNew,
+  onReopen
+}: {
+  busy: boolean;
+  onNew: () => void;
+  onReopen: () => void;
+}) => (
   <div className="flex shrink-0 flex-col gap-3 border-t bg-muted/40 p-3 sm:flex-row sm:items-center">
     <p className="flex flex-1 items-start gap-2 text-xs text-muted-foreground">
       <Lock className="mt-0.5 size-3.5 flex-none" aria-hidden="true" />
-      This thread closed after 7 days without a message. It stays readable; its
-      session has ended.
+      This thread is closed, after 7 days without a message or by you. It stays
+      readable; reopen it to write again.
     </p>
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="w-fit"
-      onClick={onNew}
-    >
-      Start a new thread
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      <Button
+        type="button"
+        size="sm"
+        className="w-fit"
+        disabled={busy}
+        data-reopen-thread
+        onClick={onReopen}
+      >
+        Reopen thread
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        onClick={onNew}
+      >
+        Start a new thread
+      </Button>
+    </div>
   </div>
 );
