@@ -1,0 +1,238 @@
+import { PART_CAPS } from '@codeware/shared/util/agent-review';
+import { describe, expect, it } from 'vitest';
+
+import type { RefinementPayload } from '../../supabase';
+import type { RefineFilter } from '../state';
+
+import {
+  REFINE_ACCEPTED,
+  REFINE_DISMISSED,
+  REFINE_OPEN,
+  indexParts,
+  indexRow,
+  refineDismissals,
+  refinement
+} from './fixtures';
+import {
+  changeText,
+  refineRow,
+  refinementView,
+  validityLine
+} from './refinement';
+
+const ALL: RefineFilter = { proposalsOnly: false, project: 'all' };
+
+const viewOf = (
+  data: RefinementPayload | null = refinement(),
+  filter: RefineFilter = ALL
+) => refinementView(data, refineDismissals(), filter);
+
+describe('refinementView', () => {
+  it('is null before the data loads', () => {
+    expect(viewOf(null)).toBeNull();
+  });
+
+  it('reads the header from the newest run', () => {
+    expect(viewOf()?.run).toEqual({
+      at: '2026-12-21T06:00:00+00:00',
+      read: 4,
+      proposals: 4
+    });
+  });
+
+  it('has no run before the first', () => {
+    const data = { latest: null, index: [indexRow('COD-1', 10)], accepts: [] };
+    expect(viewOf(data)?.run).toBeNull();
+    expect(viewOf(data)?.all.map((r) => r.ticket)).toEqual(['COD-1']);
+  });
+
+  it('ranks by score, a tie by ticket number', () => {
+    const data = {
+      ...refinement(),
+      index: [
+        indexRow('COD-10', 50),
+        indexRow('COD-9', 50),
+        indexRow('COD-2', 90)
+      ]
+    };
+    expect(viewOf(data)?.all.map((r) => [r.rank, r.ticket])).toEqual([
+      [1, 'COD-2'],
+      [2, 'COD-9'],
+      [3, 'COD-10']
+    ]);
+  });
+
+  it('reads the change since the last run: up, the same, new and down', () => {
+    const rows = viewOf()?.all ?? [];
+    expect(rows.map((r) => r.change)).toEqual([
+      { kind: 'up', by: 10 },
+      { kind: 'same' },
+      { kind: 'new' },
+      { kind: 'down', by: 15 },
+      { kind: 'same' }
+    ]);
+    expect(rows.map((r) => changeText(r.change))).toEqual([
+      '▲ 10',
+      '0',
+      'new',
+      '▼ 15',
+      '0'
+    ]);
+  });
+
+  it('gives each part a bar of its points against the cap from the lib', () => {
+    const [first] = viewOf()?.all ?? [];
+    expect(first?.parts.map((p) => [p.key, p.points, p.cap])).toEqual([
+      ['priority', 22, PART_CAPS.priority],
+      ['blocks', 14, PART_CAPS.blocks],
+      ['impact', 10, PART_CAPS.impact],
+      ['project', 15, PART_CAPS.project],
+      ['size', 8, PART_CAPS.size]
+    ]);
+    expect(first?.parts.map((p) => Math.round(p.share))).toEqual([
+      73, 70, 50, 100, 53
+    ]);
+    expect(Object.values(PART_CAPS)).toEqual([30, 20, 20, 15, 15]);
+  });
+
+  it('caps a bar that its points overshoot', () => {
+    const data = {
+      ...refinement(),
+      index: [
+        indexRow('COD-1', 10, {
+          parts: indexParts({ blocks: { points: 99, evidence: [] } })
+        })
+      ]
+    };
+    expect(viewOf(data)?.all[0]?.parts[1]?.share).toBe(100);
+  });
+
+  it('reads the project from the points its part carries', () => {
+    expect(viewOf()?.all.map((r) => r.project)).toEqual([
+      'started',
+      'started',
+      'started',
+      'open',
+      'none'
+    ]);
+  });
+
+  it('puts each proposal on its ticket with where it stands', () => {
+    const rows = viewOf()?.all ?? [];
+    const states = (ticket: string) =>
+      rows.find((r) => r.ticket === ticket)?.proposals.map((p) => p.state);
+    expect(states('COD-1')).toEqual(['open', 'open']);
+    expect(states('COD-2')).toEqual([]);
+    expect(states('COD-3')).toEqual(['accepted']);
+    expect(states('COD-4')).toEqual(['dismissed']);
+    expect(rows.map((r) => r.open)).toEqual([2, 0, 0, 0, 0]);
+  });
+
+  it('lets the later of an accept and a dismissal win', () => {
+    const at = (iso: string) => ({ at: iso });
+    const data = {
+      ...refinement(),
+      accepts: [
+        {
+          finding_id: REFINE_DISMISSED.id,
+          actor: 'desk',
+          ...at('2026-12-21T09:00:00+00:00')
+        },
+        {
+          finding_id: REFINE_ACCEPTED.id,
+          actor: 'desk',
+          ...at('2026-12-21T11:00:00+00:00')
+        }
+      ]
+    };
+    // The dismissal at 10:00 is later than the accept at 09:00, the accept at 11:00 later than none
+    const states = viewOf(data)?.all.flatMap((r) =>
+      r.proposals.map((p) => [p.ticket, p.state])
+    );
+    expect(states).toContainEqual(['COD-4', 'dismissed']);
+    expect(states).toContainEqual(['COD-3', 'accepted']);
+  });
+
+  it('keeps the proposals open while the dismissals have not loaded', () => {
+    const view = refinementView(refinement(), null, ALL);
+    expect(view?.all.flatMap((r) => r.proposals.map((p) => p.state))).toEqual([
+      'open',
+      'open',
+      'accepted',
+      'open'
+    ]);
+  });
+
+  it('leaves out a row or a proposal that does not parse', () => {
+    const data = refinement();
+    data.index = [
+      indexRow('COD-1', 80),
+      indexRow('COD-2', 500),
+      { ...indexRow('COD-3', 10), parts: { priority: 'high' } }
+    ];
+    data.latest = data.latest && {
+      ...data.latest,
+      proposals: [...REFINE_OPEN, { ticket: 'COD-1' }, 'junk']
+    };
+    const view = viewOf(data);
+    expect(view?.all.map((r) => r.ticket)).toEqual(['COD-1']);
+    expect(view?.all[0]?.proposals).toHaveLength(2);
+    expect(view?.run?.proposals).toBe(2);
+  });
+
+  it('counts no tickets read when the run holds no list', () => {
+    const data = refinement();
+    data.latest = data.latest && { ...data.latest, read: 'oops' };
+    expect(viewOf(data)?.run?.read).toBe(0);
+  });
+
+  describe('filters', () => {
+    const tickets = (filter: RefineFilter) =>
+      viewOf(refinement(), filter)?.rows.map((r) => r.ticket);
+
+    it('keeps every ticket with none', () => {
+      expect(tickets(ALL)).toEqual([
+        'COD-1',
+        'COD-2',
+        'COD-3',
+        'COD-4',
+        'COD-5'
+      ]);
+    });
+
+    it('keeps the tickets with an open proposal', () => {
+      expect(tickets({ ...ALL, proposalsOnly: true })).toEqual(['COD-1']);
+    });
+
+    it('keeps the tickets of one project state, ranks unchanged', () => {
+      expect(tickets({ ...ALL, project: 'open' })).toEqual(['COD-4']);
+      expect(tickets({ ...ALL, project: 'none' })).toEqual(['COD-5']);
+      expect(
+        viewOf(refinement(), { ...ALL, project: 'open' })?.rows[0]?.rank
+      ).toBe(4);
+    });
+
+    it('combines them', () => {
+      expect(tickets({ proposalsOnly: true, project: 'none' })).toEqual([]);
+    });
+  });
+});
+
+describe('refineRow', () => {
+  it('finds a ticket whatever the filters hide, and none for another', () => {
+    const view = viewOf(refinement(), { proposalsOnly: true, project: 'none' });
+    expect(view?.rows).toEqual([]);
+    expect(refineRow(view, 'COD-3')?.ticket).toBe('COD-3');
+    expect(refineRow(view, 'COD-404')).toBeNull();
+    expect(refineRow(view, null)).toBeNull();
+    expect(refineRow(null, 'COD-3')).toBeNull();
+  });
+});
+
+describe('validityLine', () => {
+  it('names the validity and its multiplier', () => {
+    expect(
+      validityLine({ multiplier: 0.7, value: 'unsure', evidence: [] })
+    ).toBe('unsure, ×0.7');
+  });
+});

@@ -16,6 +16,7 @@ import type {
   IssueEventRow,
   NoticeRow,
   PlanUsageRow,
+  RefinementPayload,
   RunsPayload,
   SessionRow,
   SnoozeRow,
@@ -167,6 +168,7 @@ export const PAGES = [
   'cinema',
   'chat',
   'tickets',
+  'refinement',
   'sites',
   'agent',
   'database',
@@ -188,6 +190,7 @@ export type Surface =
   | 'cinema'
   | 'chat'
   | 'tickets'
+  | 'refinement'
   | 'sites'
   | 'guard'
   | 'activity';
@@ -202,6 +205,7 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   cinema: { surface: 'cinema' },
   chat: { surface: 'chat' },
   tickets: { surface: 'tickets' },
+  refinement: { surface: 'refinement' },
   sites: { surface: 'sites' },
   agent: { surface: 'agent' },
   database: { surface: 'database' },
@@ -424,6 +428,30 @@ export const ticketsOf = (value: unknown): string | null | undefined => {
   return raw === undefined ? null : (ticketOf(raw) ?? undefined);
 };
 
+/** The URL hash of the Refinement page, without the `#`: `/refinement`, and `/refinement/<COD-n>` with a pane */
+export const hashOfRefinement = (ticket: string | null): string =>
+  ticket ? `/refinement/${ticket}` : '/refinement';
+
+/** The pane a Refinement hash names, null for none; undefined when the hash is no Refinement hash */
+export const refinementOf = (value: unknown): string | null | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const [, root, raw, ...rest] = value.split('/');
+  if (value[0] !== '/' || root !== 'refinement' || rest.length)
+    return undefined;
+  return raw === undefined ? null : (ticketOf(raw) ?? undefined);
+};
+
+/** What the Refinement table filters a ticket's Linear project on: its state, or none */
+export const REFINE_PROJECTS = ['all', 'started', 'open', 'none'] as const;
+
+export type RefineProject = (typeof REFINE_PROJECTS)[number];
+
+export const isRefineProject = (value: unknown): value is RefineProject =>
+  REFINE_PROJECTS.some((p) => p === value);
+
+/** The Refinement table's filters: only the tickets with an open proposal, and the project state */
+export type RefineFilter = { proposalsOnly: boolean; project: RefineProject };
+
 /** The URL hash of the Guard page, without the `#`: `/guard`, and `/guard/<area>` with a pane */
 export const hashOfGuard = (area: string | null): string =>
   area ? `/guard/${encodeURIComponent(area)}` : '/guard';
@@ -539,6 +567,8 @@ export type DeskData = {
   flow: FlowPayload | null;
   /** The suggestion reel's cards and their bucket; null before they load */
   suggestionCards: SuggestionCardsPayload | null;
+  /** The weekly refinement: its newest run, the score index and the accepted proposals; null before they load */
+  refinement: RefinementPayload | null;
   /** The Realtime channel as the adapter reports it */
   connection: Connection;
   /** When the open tickets were last stored, in ms */
@@ -583,6 +613,10 @@ export type DeskUi = {
   cinemaTicket: string | null;
   /** The ticket whose pane the Tickets page shows; null with none open */
   ticketsTicket: string | null;
+  /** The ticket whose pane the Refinement page shows; null with none open */
+  refineTicket: string | null;
+  /** The Refinement table's filters; never kept */
+  refineFilter: RefineFilter;
   /** The Sites page's tab */
   sitesTab: SitesTab;
   /** The site whose pane the Sites page shows; null with none open */
@@ -674,6 +708,10 @@ export type ControlsUi = {
   guardSending: Set<string>;
   /** `guardKey` -> why its last guard request failed or was refused, shown until it is used again */
   guardNotes: Map<string, string>;
+  /** Proposal ids whose Accept request is in flight */
+  refineSending: Set<string>;
+  /** Proposal id -> why its last Accept failed or was refused, shown until it is used again */
+  refineNotes: Map<string, string>;
 };
 
 /** What a chat card's button has done on this desk: in flight, refused before any row stored, or sent */
@@ -759,6 +797,7 @@ export const createState = (): DeskState => ({
     guard: null,
     flow: null,
     suggestionCards: null,
+    refinement: null,
     connection: {
       live: false,
       retries: 0,
@@ -789,6 +828,8 @@ export const createState = (): DeskState => ({
     queueTicket: null,
     cinemaTicket: null,
     ticketsTicket: null,
+    refineTicket: null,
+    refineFilter: { proposalsOnly: false, project: 'all' },
     sitesTab: 'sites',
     sitesKey: null,
     agentTab: 'session',
@@ -847,5 +888,7 @@ export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   ideaSending: new Set(),
   ideaNotes: new Map(),
   guardSending: new Set(),
-  guardNotes: new Map()
+  guardNotes: new Map(),
+  refineSending: new Set(),
+  refineNotes: new Map()
 });

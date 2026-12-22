@@ -94,6 +94,7 @@ describe('Shell sidebar', () => {
       'Cinema',
       'Chat',
       'Tickets',
+      'Refinement',
       'Sites',
       'Agent',
       'Database',

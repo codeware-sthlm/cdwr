@@ -451,6 +451,17 @@ export const createLoader = ({
       }
       render();
     });
+    adapter.watchTool('Supabase', 'refinement', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.refinement = ev.result.payload;
+        state.errors.delete('refinement');
+      } else {
+        state.errors.set('refinement', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.refinement = null;
+      }
+      render();
+    });
     adapter.watchTool(SERVER, 'list_issues', { label: IDEA_LABEL }, (ev) => {
       if (stopped) return;
       if (ev.type === 'data') {

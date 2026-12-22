@@ -28,6 +28,7 @@ export type CommandKind =
   | 'notify'
   | 'guard'
   | 'guard-decline'
+  | 'refine-accept'
   | 'seen'
   | 'chat-file'
   | 'chat-cap';
@@ -38,7 +39,7 @@ export type PrCommandKind = 'copilot' | 'merge';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept and idea-decline belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file files a chat thread's draft, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file files a chat thread's draft, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'seen'
@@ -57,6 +58,7 @@ export type ControlKind = Exclude<
   | 'triage'
   | 'idea-accept'
   | 'idea-decline'
+  | 'refine-accept'
   | 'restart'
   | 'rollback'
   | 'gate'
@@ -74,6 +76,7 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify;
  * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`;
  * `id` (the suggestion's) for guard-decline; `key` (`activity`) with `at` (a UTC ISO time) for seen;
+ * `finding` (the proposal's id) for refine-accept;
  * `shortId` (the Sentry issue's) for triage; `ticket` for idea-accept, and `ticket` with `word` (a discard word) for idea-decline
  */
 export type CommandArgs = {

@@ -19,6 +19,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   cinema: 'Cinema',
   chat: 'Chat',
   tickets: 'Tickets',
+  refinement: 'Refinement',
   sites: 'Sites',
   agent: 'Agent',
   database: 'Database',

@@ -18,12 +18,14 @@ import {
   hashOfCinema,
   hashOfGuard,
   hashOfQueue,
+  hashOfRefinement,
   hashOfSentry,
   hashOfSites,
   hashOfTickets,
   hashOfView,
   queueOf,
   redirectOf,
+  refinementOf,
   sentryOf,
   sitesOf,
   ticketsOf,
@@ -44,7 +46,8 @@ describe('viewOf', () => {
     ['/sentry', 'sentry'],
     ['/guard', 'guard'],
     ['/activity', 'activity'],
-    ['/tickets', 'tickets']
+    ['/tickets', 'tickets'],
+    ['/refinement', 'refinement']
   ] as const)('names %s from its page hash', (hash, view) => {
     expect(viewOf(hash)).toBe(view);
   });
@@ -505,5 +508,26 @@ describe('treeFilterOf', () => {
     { show: 'open' }
   ])('rejects %j', (value) => {
     expect(treeFilterOf(value)).toBeNull();
+  });
+});
+
+describe('refinementOf and hashOfRefinement', () => {
+  it('round-trips the page and a ticket', () => {
+    expect(hashOfRefinement(null)).toBe('/refinement');
+    expect(hashOfRefinement('COD-3')).toBe('/refinement/COD-3');
+    expect(refinementOf('/refinement/COD-3')).toBe('COD-3');
+    expect(refinementOf('/refinement/cod-3')).toBe('COD-3');
+    expect(refinementOf('/refinement')).toBeNull();
+  });
+
+  it.each([
+    '/refinement/',
+    '/refinement/x',
+    '/refinement/COD-3/COD-4',
+    '/refinements',
+    'refinement',
+    null
+  ])('is no Refinement hash for %j', (value) => {
+    expect(refinementOf(value)).toBeUndefined();
   });
 });

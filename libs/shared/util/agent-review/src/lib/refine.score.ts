@@ -15,12 +15,21 @@ const BLOCK_POINTS = 7;
 const BLOCKS_MAX = 20;
 const SENTRY_POINTS = 10;
 const TENANT_POINTS = 10;
-const PROJECT_POINTS = { started: 15, other: 5 } as const;
+export const PROJECT_POINTS = { started: 15, other: 5 } as const;
 export const SIZE_POINTS: Record<Size, number> = {
   small: 15,
   medium: 8,
   large: 0
 };
+
+/** The most points each part gives; validity is a multiplier, not a part */
+export const PART_CAPS = {
+  priority: Math.max(...PRIORITY_POINTS),
+  blocks: BLOCKS_MAX,
+  impact: SENTRY_POINTS + TENANT_POINTS,
+  project: Math.max(...Object.values(PROJECT_POINTS)),
+  size: Math.max(...Object.values(SIZE_POINTS))
+} satisfies Record<Exclude<keyof IndexParts, 'validity'>, number>;
 /** In tenths, so the score rounds without float error */
 const VALIDITY_TENTHS: Record<Validity, number> = {
   valid: 10,
