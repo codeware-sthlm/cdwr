@@ -947,7 +947,7 @@ describe('createSupabase readDeskCommands', () => {
     note: null
   });
 
-  it('reads the filed chat drafts past the 24 h window, one row per id', async () => {
+  it('reads every filed chat draft past the 24 h window, paged, one row per id', async () => {
     const recent = command(3, 'chat-file', new Date().toISOString());
     const old = command(1, 'chat-file', '2026-01-02T03:04:00.000Z');
     const queries: URLSearchParams[] = [];
@@ -977,7 +977,8 @@ describe('createSupabase readDeskCommands', () => {
     expect(rows.map((r) => r.id)).toEqual([1, 3]);
     const filed = queries.find((q) => q.get('kind') === 'eq.chat-file');
     expect(filed?.get('status')).toBe('eq.applied');
-    expect(filed?.get('limit')).toBe('500');
+    expect(filed?.get('offset')).toBe('0');
+    expect(filed?.get('limit')).toBe('1000');
     expect(filed?.has('at')).toBe(false);
   });
 });
