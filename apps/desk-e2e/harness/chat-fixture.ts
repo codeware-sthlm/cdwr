@@ -13,7 +13,8 @@ const THREAD = {
   closed: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e02',
   sentry: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e03',
   ideas: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e04',
-  merge: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e05'
+  merge: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e05',
+  running: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e06'
 } as const;
 
 /** A title of 100+ characters, so a row truncates it in a list narrower than the title */
@@ -44,6 +45,8 @@ const thread = (
 export const chatThreads: ChatThreadRow[] = [
   thread(THREAD.long, LONG_TITLE, 5),
   thread(THREAD.sentry, 'Any new Sentry issues?', 60),
+  // Listed by an older message, so it does not open first; its events are recent, so the turn runs
+  thread(THREAD.running, 'Which tickets wait on review?', 120),
   thread(THREAD.ideas, 'Draft a ticket for the digest', 180),
   thread(THREAD.merge, 'Merge COD-3', 600),
   thread(THREAD.closed, 'An old thread from last week', 60 * 24 * 8, 'closed')
@@ -177,6 +180,25 @@ const events: Row[] = [
     'turn-end',
     { upto: 16, cost: 0.2, turns: 1 },
     60 * 24 * 8
+  ),
+  // A turn with no turn-end yet, its tool still running
+  row(
+    THREAD.running,
+    19,
+    'user-text',
+    { text: 'Which tickets wait on review?' },
+    2
+  ),
+  row(
+    THREAD.running,
+    20,
+    'tool-use',
+    {
+      id: 'tool-2',
+      name: 'mcp__linear__list_issues',
+      input: { label: 'agent:review' }
+    },
+    1
   )
 ];
 
