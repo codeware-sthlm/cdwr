@@ -627,9 +627,9 @@ apply_commands() {
   setopt local_options no_err_exit
   local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute
   host="$(telemetry_host)"
-  # A drop waits for drop_pass, an idea decision for idea_pass and a chat-file for chat_pass, after
-  # the watch: Linear is not reachable yet here
-  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,chat-file)&order=id.asc&select=id,at,kind,args,actor")"
+  # A drop waits for drop_pass, an idea decision for idea_pass, a refinement accept for refine_pass
+  # and a chat-file for chat_pass, after the watch: Linear is not reachable yet here
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,refine-accept,chat-file)&order=id.asc&select=id,at,kind,args,actor")"
   if $check; then say "commands: $(jq 'length' <<<"$rows" 2>/dev/null || print 0) pending"; return 0; fi
   now="$(date +%s)"
   # One line per row: id, kind, actor, at in epoch seconds (0 when unreadable, so expired), ticket
@@ -2657,6 +2657,186 @@ idea_pass() {
   return 0
 }
 
+# Refinement accepts: Accept on a cancel, merge or re-parent proposal on the desk's Refinement page
+# (DESK.md). The ticket as refine_pass checks it, with its parent and the team's states it may write
+read -r -d '' REFINE_READ <<'GQL' || true
+query($id: String!) {
+  issue(id: $id) {
+    id identifier
+    team { key }
+    state { type }
+    labels(first: 20) { nodes { name } }
+    parent { identifier }
+  }
+  teams(filter: { key: { eq: "COD" } }) { nodes { states { nodes { id name type position } } } }
+}
+GQL
+# The target of a merge or re-parent, and the ticket's state after its duplicate relation
+read -r -d '' REFINE_ISSUE <<'GQL' || true
+query($id: String!) {
+  issue(id: $id) { id identifier team { key } state { type } }
+}
+GQL
+read -r -d '' REFINE_PARENT <<'GQL' || true
+mutation($id: String!, $parent: String!) {
+  issueUpdate(id: $id, input: { parentId: $parent }) { success }
+}
+GQL
+read -r -d '' REFINE_DUPLICATE <<'GQL' || true
+mutation($id: String!, $target: String!) {
+  issueRelationCreate(input: { issueId: $id, relatedIssueId: $target, type: duplicate }) { success }
+}
+GQL
+
+# refine_read: a ticket read for refine_pass, or nothing when Linear did not answer. An unknown
+# ticket reads as `{"data":{"issue":null}}`, as in idea_pass
+refine_read() {
+  local query="$1" ticket="$2" resp
+  resp="$(linear "$query" "$(jq -nc --arg id "$ticket" '{id: $id}')")"
+  if jq -e '(.data.issue == null) and ((.errors[0].message // "") | test("not found"; "i"))' >/dev/null 2>&1 <<<"$resp"; then
+    resp='{"data":{"issue":null}}'
+  fi
+  jq -e '(.data | has("issue")) and ((.errors // []) | length == 0)' >/dev/null 2>&1 <<<"$resp" || return 1
+  print -r -- "$resp"
+}
+
+# refine_pass: this host's pending refine-accept commands (apply_commands leaves them here, where
+# Linear is reachable). desk_refine_accept left only cancel, merge and re-parent pending, with the
+# ticket, action and target it looked up in the refinement run, never the desk's. Each is checked
+# against a fresh read of its ticket and target before the ack and written after it, as idea_pass
+# does: a ticket the queue holds (any agent: label), a closed or missing ticket or target, the
+# ticket as its own target or a parent it already has is refused. The queue's `**Agent: accepted on
+# the desk** <action> (<actor>)` comment with the summary and the evidence comes first; a comment
+# Linear did not take leaves the command pending for the next tick, and a write it did not take
+# after the comment refuses it, so one command never posts the comment twice (an accept pressed
+# again after a refusal is a new command, with a comment of its own). A merge adds the duplicate
+# relation, then sets the team's duplicate state (else Canceled) when Linear left the ticket open.
+# The accept row takes the outcome (applied, or refused with the reason), which the card shows.
+refine_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line id actor at finding ticket action target summary evidence now resp tresp issue tissue verdict why body stamp acked change state dupstate vars ans what
+  host="$(telemetry_host)"
+  now="$(date +%s)"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.refine-accept&order=id.asc&select=id,at,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), finding: (.args.finding // ""), ticket: (.args.ticket // ""),
+      action: (.args.action // ""), target: (.args.target // ""), summary: (.args.summary // ""),
+      evidence: (.args.evidence // [] | if type == "array" then map("- \(.)") | join("\n") else tostring end),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")" finding="$(jq -r '.finding' <<<"$line")"
+    ticket="$(jq -r '.ticket' <<<"$line")" action="$(jq -r '.action' <<<"$line")" target="$(jq -r '.target' <<<"$line")"
+    summary="$(jq -r '.summary' <<<"$line")" evidence="$(jq -r '.evidence' <<<"$line")"
+    verdict=refused why="" issue="" tissue="" state="" dupstate=""
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
+    elif [[ "$action" != (cancel|merge|re-parent) ]]; then why="bad action"
+    elif [[ "$action" != cancel && "$target" != COD-<-> ]]; then why="bad target"
+    elif [[ "$action" != cancel && "$target" == "$ticket" ]]; then why="the target is the ticket itself"
+    else
+      resp="$(refine_read "$REFINE_READ" "$ticket")" ||
+        { note "desk command $id (refine-accept): $ticket was not read, tried again next tick"; continue; }
+      why="$(jq -r --arg a "$action" --arg t "$target" '.data.issue as $i
+        | if $i == null then "no such ticket"
+          elif ($i.team.key // "") != "COD" then "not a Codeware ticket"
+          elif ($i.state.type // "") | IN("completed", "canceled", "duplicate") then "already closed"
+          else ([ $i.labels.nodes[].name | select(startswith("agent:")) ] | first) as $l
+            | if $l != null then "the queue holds it: \($l)"
+              elif $a == "re-parent" and ($i.parent.identifier // "") == $t then "already under \($t)"
+              else "ok" end
+          end' <<<"$resp" 2>/dev/null)"
+      issue="$(jq -r '.data.issue.id // empty' <<<"$resp")"
+      state="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "canceled")] | sort_by(.name != "Canceled", .position) | first.id // empty' <<<"$resp")"
+      dupstate="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "duplicate" or (.type == "canceled" and .name == "Duplicate"))] | sort_by(.position) | first.id // empty' <<<"$resp")"
+      [[ -n "$dupstate" ]] || dupstate="$state"
+      if [[ "$why" == ok && "$action" != re-parent && -z "$state" ]]; then why="no canceled state in team COD"
+      elif [[ "$why" == ok && "$action" != cancel ]]; then
+        tresp="$(refine_read "$REFINE_ISSUE" "$target")" ||
+          { note "desk command $id (refine-accept): $target was not read, tried again next tick"; continue; }
+        why="$(jq -r --arg t "$target" '.data.issue as $i
+          | if $i == null then "no such target \($t)"
+            elif ($i.team.key // "") != "COD" then "\($t) is not a Codeware ticket"
+            elif ($i.state.type // "") | IN("completed", "canceled", "duplicate") then "\($t) is closed"
+            else "ok" end' <<<"$tresp" 2>/dev/null)"
+        tissue="$(jq -r '.data.issue.id // empty' <<<"$tresp")"
+        [[ "$why" != ok || -n "$tissue" ]] || why="no answer"
+      fi
+      if [[ "$why" == ok && -n "$issue" ]]; then verdict=applied why=""
+      elif [[ -z "$why" || "$why" == ok ]]; then why="no answer"; fi
+    fi
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (refine-accept): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    if [[ "$verdict" == applied ]]; then
+      case "$action" in
+        cancel) what="Cancelled." ;;
+        merge) what="Marked as a duplicate of $target." ;;
+        *) what="Moved under $target." ;;
+      esac
+      body="$(jq -nr --arg a "$action" --arg who "$actor" --arg w "$what" --arg s "$summary" --arg e "$evidence" \
+        '"**Agent: accepted on the desk** \($a) (\($who))\n\n\($w)\(if $s == "" then "" else " \($s)" end)\(if $e == "" then "" else "\n\nEvidence:\n\($e)" end)"')"
+      ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+      if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        if [[ "$(supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}' | jq 'length' 2>/dev/null)" == 1 ]]; then
+          note "desk command $id (refine-accept): the comment on $ticket failed, tried again next tick"
+        else
+          note "warn: desk command $id (refine-accept): the comment on $ticket failed and the command reads applied"
+          record warn "$ticket" "refine: command $id reads applied, nothing written"
+          # No tick resolves it now, so the card must not wait on it: refused may be accepted again
+          supabase_patch refinement_accepts "finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')" \
+            '{"state": "refused", "note": "the comment failed, nothing written"}' >/dev/null
+        fi
+        continue
+      fi
+      case "$action" in
+        cancel)
+          ans="$(linear "$CLOSE_PARENT" "$(jq -nc --arg id "$issue" --arg s "$state" '{id: $id, state: $s}')")"
+          jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans" || verdict=refused ;;
+        re-parent)
+          ans="$(linear "$REFINE_PARENT" "$(jq -nc --arg id "$issue" --arg p "$tissue" '{id: $id, parent: $p}')")"
+          jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans" || verdict=refused ;;
+        merge)
+          ans="$(linear "$REFINE_DUPLICATE" "$(jq -nc --arg id "$issue" --arg t "$tissue" '{id: $id, target: $t}')")"
+          if ! jq -e '.data.issueRelationCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then verdict=refused
+          else
+            # Linear may move a duplicate's state itself; when it left the ticket open, the pass does
+            resp="$(refine_read "$REFINE_ISSUE" "$ticket")"
+            if ! jq -e '(.data.issue.state.type // "") | IN("completed", "canceled", "duplicate")' >/dev/null 2>&1 <<<"$resp"; then
+              ans="$(linear "$CLOSE_PARENT" "$(jq -nc --arg id "$issue" --arg s "$dupstate" '{id: $id, state: $s}')")"
+              jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans" || verdict=refused
+            fi
+          fi ;;
+      esac
+      if [[ "$verdict" == refused ]]; then
+        why="Linear did not take the $action"
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+        record warn "$ticket" "refine: $why after its comment"
+      fi
+    fi
+    # The card reads the outcome from the accept row; one the RPC never wrote matches nothing
+    [[ -n "$finding" ]] && supabase_patch refinement_accepts "finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')" \
+      "$(jq -nc --arg s "$verdict" --arg n "$why" '{state: $s, note: (if $n == "" then null else $n end)}')" >/dev/null
+    if [[ "$verdict" == applied ]]; then
+      case "$action" in
+        cancel) change="cancelled $ticket from the desk's refinement ($actor)" ;;
+        merge) change="marked $ticket a duplicate of $target from the desk's refinement ($actor)" ;;
+        *) change="moved $ticket under $target from the desk's refinement ($actor)" ;;
+      esac
+    else change="refine-accept refused from the desk ($actor): $why"; fi
+    note "desk command $id (refine-accept): $verdict${why:+ ($why)}"
+    [[ "$ticket" == COD-<-> ]] || ticket=""
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      --arg ticket "$ticket" \
+      '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
 # Chat filing: File on a ticket draft in the desk chat (chat-file). The team and the agent:ready
 # label it may write
 read -r -d '' CHAT_READ <<'GQL' || true
@@ -2873,6 +3053,7 @@ if ! $check; then
   err="$(clear_labels "$watched")" || { note "warn: label clear failed (${err:-unknown})"; record warn "" "label clear failed: ${err:-unknown}"; }
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
   idea_pass
+  refine_pass
   chat_pass
   err="$(promote_plans)" || { note "warn: plan promotion failed (${err:-unknown})"; record warn "" "plan promotion failed: ${err:-unknown}"; }
 fi

@@ -4326,6 +4326,22 @@ describe('attended picks', () => {
         });
       });
 
+      it.each(['cancel', 'merge', 're-parent'])(
+        'does not count a refinement’s accepted %s comment',
+        (action) => {
+          const n = idea([
+            {
+              body: `**Agent: accepted on the desk** ${action} (mac)`,
+              createdAt: '2026-10-01T23:59:59Z',
+              user: app
+            }
+          ]);
+          expect(byApp(n)).toBe(true);
+          expect(byHakan(n)).toBe(false);
+          expect(attended([n]).verdict).toBe('idle');
+        }
+      );
+
       it('does not count it on a ticket without the agent-idea label', () => {
         const n = idea([accepted('2026-10-01T23:59:59Z')], app, [
           'agent:ready'
