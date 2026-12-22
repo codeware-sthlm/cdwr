@@ -29,6 +29,7 @@ resumes. One ticket is active at a time; others may be parked on a Copilot or CI
 - `key="COD-123 answered"` (with `implement-only`): the scheduler's launch key, the work it
   launched this run for. See **Implement-only runs**, step 1.
 - `plan-only` (scheduled runs): investigate one ticket and write its plan, nothing else.
+  `ticket=COD-n claim=<id>` name the ticket and the claim line the scheduler wrote on it.
   See **Plan-only runs** below.
 
 ## Start
@@ -38,6 +39,12 @@ Unless the run is `plan-only`, the first Bash call registers the session:
 ```sh
 tools/cdwr/agent-queue/session.sh register
 ```
+
+When it prints `not registered: no codeware-agent identity, …` instead, the session has no
+`codeware-agent` identity (it wasn't started by `cdwr agent attend`). Stop there: claim nothing,
+write nothing to Linear, and end with that line and the advice to restart through
+`cdwr agent attend [COD-n]`. Such a session could never open its PR, and unregistered it holds
+nothing back from the scheduler.
 
 The command itself does nothing. The repo's `PostToolUse` hook sees it and writes
 `~/.cdwr/agent-queue/sessions/<session id>.json`, and the hooks keep that file current from then
@@ -176,7 +183,9 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
     `**Agent: warning** agent:planned without a plan, planning first`, plan as in **Per ticket**
     step 2 and approve as in step 3, then go on. Otherwise go on to step 4.
 12. **A broken Renovate PR** (`run now: PR 754 renovate`): see **Renovate PRs**.
-13. **A new `agent:ready` ticket** by the queue rule. A ready ticket that already has a Status
+13. **A new `agent:ready` ticket** by the queue rule. Skip one whose **Claim:** line names
+    another holder under 2 hours old: the scheduler claims a ready ticket (`plan-…`) before its
+    planning run starts, and `wait.sh --now` already passes it over. A ready ticket that already has a Status
     table is never offered: when Håkan set the label on a plan not yet started whose report asks
     nothing first, the scheduler swaps it for `agent:planned` (`promote_plans` in `run.sh`), and
     any other is a `plan-unapproved` gap in the audit for him.
@@ -1005,7 +1014,10 @@ its command.
 A scheduled run gets read tools and Linear only. It can't edit files, run shell writes or
 push, and it shouldn't try.
 
-1. Take the first `agent:ready` ticket by the queue rule. Skip resuming: `agent:working`,
+1. Take the ticket the arguments name (`ticket=COD-n`); the scheduler picked it and wrote the
+   claim line `claim=<id>` names, so a session starting meanwhile passes it over. Without those
+   arguments (a scheduler installed before the one-ticket pick), take the first `agent:ready`
+   ticket by the queue rule, and expect no claim line of your own. Skip resuming: `agent:working`,
    answered `agent:needs-input`, review feedback and merged-ticket comments wait for an attended
    session, and the limit doesn't apply. Skip a ready ticket whose description already has a Status
    table: the scheduler swaps it for `agent:planned` when Håkan's label approved it, and the
@@ -1018,9 +1030,10 @@ push, and it shouldn't try.
    `/Users/<user>/.cdwr/agent-queue` under launchd (the user from the checkout's path; see
    **A denied tool**), and says whether a deploy (container) or an install (launchd) has to come
    before implementing.
-3. Read the ticket again (`get_issue`) right before writing. A **Claim:** line, or an `agent:`
-   label other than `agent:ready`, means an attended session took it meanwhile: write nothing, post
-   nothing, and end the run with this result line, last:
+3. Read the ticket again (`get_issue`) right before writing. A **Claim:** line with an id other
+   than `claim=` names (any claim line, without the argument), or an `agent:` label other than
+   `agent:ready`, means an attended session took it meanwhile: write nothing, post nothing, and end
+   the run with this result line, last:
 
    ```text
    not planned: COD-n · <why, one line>
@@ -1029,8 +1042,11 @@ push, and it shouldn't try.
    The scheduler notes it as a skip, not a failure.
 
 4. Write the plan into the description exactly as in **Plan**, with every Status row
-   `Planned` and no **Claim:** line. Append it under the report with `patch`, never as a full
-   description, so a claim that lands after the read survives. Any command the plan hands off
+   `Planned` and no **Claim:** line. With `claim=`, write it with `patch` replacing your own
+   claim line, exactly as read, with the plan: the plan lands where the claim was, and the claim is
+   gone in the same write. Without it, append the plan under the report. Never write a full
+   description, so a claim that lands after the read survives. The scheduler removes a claim line
+   of yours that is still there once the run ends. Any command the plan hands off
    ends in `(unverified)`, since nothing here can run it; the implementing session checks it
    as in **Per ticket** step 6, by running it or, when it can't, against its definition.
 5. Approve it as in **Per ticket** step 3. Approved: record it under **Decisions**, set

@@ -151,6 +151,29 @@ describe('session-hook.sh', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  // session.sh refuses a session without the app identity, and its line never registers
+  it('does not register when session.sh refused', () => {
+    run({
+      ...REGISTER,
+      tool_response: {
+        stdout:
+          'not registered: no codeware-agent identity, start with cdwr agent attend\n'
+      }
+    });
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('registers on the line session.sh prints', () => {
+    run({
+      ...REGISTER,
+      tool_input: {
+        command: 'cd /x && tools/cdwr/agent-queue/session.sh register'
+      },
+      tool_response: { stdout: 'registered work-queue session\n' }
+    });
+    expect(read()).toMatchObject({ id: 'abc', state: 'working' });
+  });
+
   it.each([
     ['./tools/cdwr/agent-queue/session.sh register'],
     ['/abs/path/tools/cdwr/agent-queue/session.sh register\n']

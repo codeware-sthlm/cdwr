@@ -21,7 +21,11 @@ session_id() {
   return 1
 }
 case "${1:-}" in
-  register) print -r -- "registered work-queue session" ;;
+  # Only a session with the app's identity registers: one without it would stop at gate:identity
+  # before its PR, so it claims nothing and holds nothing back
+  register)
+    if [[ "${GIT_AUTHOR_NAME:-}" == *"[bot]" ]]; then print -r -- "registered work-queue session"
+    else print -r -- "not registered: no codeware-agent identity, start with cdwr agent attend"; exit 1; fi ;;
   ticket)
     case "${2:-}" in
       COD-<->|-) print -r -- "work-queue ticket $2" ;;

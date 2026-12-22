@@ -132,12 +132,12 @@ flowchart TB
   cliapp --- env
 ```
 
-| Part                 | What it does                                                                                                                                                                                                   |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Attended session     | `cdwr agent attend [COD-n]` moves `codeware-queue` to `origin/main` and starts `/work-queue` there. Linear goes through the Linear app, and GitHub through the `codeware-agent` app, minted by a session hook. |
-| Session heartbeat    | A session file that says a session is alive and which ticket it holds. It is mirrored to the NUC, which then launches nothing for that session's ticket.                                                       |
-| CDWR Desk            | Reads the Supabase tables and Linear, refetches when Realtime says a row changed, and sends commands through the `desk-command` function.                                                                      |
-| Scheduler on the Mac | None by default. `cdwr agent install --scheduler` can add a launchd job, but the NUC is the scheduler host.                                                                                                    |
+| Part                 | What it does                                                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Attended session     | `cdwr agent attend [COD-n]` moves `codeware-queue` to `origin/main` and starts `/work-queue` there. Linear goes through the Linear app, and GitHub through the `codeware-agent` app, minted by a session hook.                                         |
+| Session heartbeat    | A session file that says a session is alive and which ticket it holds. It is mirrored to the NUC, which then launches nothing for that session's ticket and plans other ready tickets beside it. Only a session with the app's identity registers one. |
+| CDWR Desk            | Reads the Supabase tables and Linear, refetches when Realtime says a row changed, and sends commands through the `desk-command` function.                                                                                                              |
+| Scheduler on the Mac | None by default. `cdwr agent install --scheduler` can add a launchd job, but the NUC is the scheduler host.                                                                                                                                            |
 
 ### The NUC
 

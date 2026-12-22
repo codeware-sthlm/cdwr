@@ -10,6 +10,36 @@ const SCRIPT = fileURLToPath(
   new URL('../../../agent-queue/session.sh', import.meta.url)
 );
 
+// A session without the app's identity stops at gate:identity before its PR, so it never registers
+describe('session.sh register', () => {
+  requireTools('zsh');
+
+  const run = (name?: string) => {
+    const { GIT_AUTHOR_NAME: _, ...env } = process.env;
+    if (name !== undefined) env['GIT_AUTHOR_NAME'] = name;
+    return spawnSync('zsh', [SCRIPT, 'register'], { env, encoding: 'utf8' });
+  };
+
+  it('registers a session with the app identity', () => {
+    expect(run('codeware-agent[bot]')).toMatchObject({
+      status: 0,
+      stdout: 'registered work-queue session\n'
+    });
+  });
+
+  it.each([[undefined], [''], ['Håkan Ströberg']])(
+    'refuses without it (%j)',
+    (name) => {
+      const result = run(name);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe(
+        'not registered: no codeware-agent identity, start with cdwr agent attend\n'
+      );
+      expect(result.stdout).not.toContain('registered work-queue session');
+    }
+  );
+});
+
 describe('session.sh id', () => {
   requireTools('zsh');
 
