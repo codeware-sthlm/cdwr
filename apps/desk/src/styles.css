@@ -163,6 +163,12 @@
   padding-bottom: calc(var(--spacing) * 20 + env(safe-area-inset-bottom));
 }
 
+/* A scrollbar's room on its own side only; use-stick-to-bottom sets both edges inline, which
+   indents a conversation by the scrollbar's width where scrollbars take space */
+@utility scrollbar-gutter-end {
+  scrollbar-gutter: stable !important;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
