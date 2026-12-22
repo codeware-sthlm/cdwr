@@ -51,6 +51,57 @@ describe('github-app.sh', () => {
     expect(code).toContain('-d "$body"');
   });
 
+  it('asks only for permissions the app has, as CREDENTIALS.md lists them', () => {
+    const queue = fileURLToPath(
+      new URL('../../../agent-queue/', import.meta.url)
+    );
+    const line = readFileSync(join(queue, 'CREDENTIALS.md'), 'utf8')
+      .split('\n')
+      .find((l) => l.startsWith("The app's permissions: "));
+    const granted = new Map<string, string>();
+    // "Contents, Pull requests and Workflows read and write, Metadata, Checks and Actions read."
+    for (const [, names, level] of (line ?? '').matchAll(
+      /(?:: |, )?([A-Z][A-Za-z ,]*?) (read and write|read)\b/g
+    )) {
+      for (const name of (names ?? '').split(/, | and /)) {
+        granted.set(
+          name.toLowerCase().replace(/ /g, '_'),
+          level === 'read' ? 'read' : 'write'
+        );
+      }
+    }
+    expect([...granted.keys()].sort()).toEqual([
+      'actions',
+      'checks',
+      'contents',
+      'metadata',
+      'pull_requests',
+      'workflows'
+    ]);
+
+    const requested = ['chat.sh', 'run.sh', 'platform.sh'].flatMap((file) =>
+      [
+        ...readFileSync(join(queue, file), 'utf8').matchAll(
+          /app_token '(\{[^']*\})'/g
+        )
+      ].map((m) => ({ file, perms: JSON.parse(m[1] ?? '{}') }))
+    );
+    expect(requested.map((r) => r.file).sort()).toEqual([
+      'chat.sh',
+      'platform.sh',
+      'run.sh'
+    ]);
+    for (const { file, perms } of requested) {
+      for (const [name, level] of Object.entries(perms)) {
+        expect({ file, name, granted: granted.get(name) }).toEqual({
+          file,
+          name,
+          granted: level === 'read' ? expect.any(String) : 'write'
+        });
+      }
+    }
+  });
+
   it('answers git from the env token only and never offers an SSH key', () => {
     expect(code).toContain(
       "export GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0=''"

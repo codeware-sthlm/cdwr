@@ -186,7 +186,7 @@ while :; do
     # let a write through would meet a token that can't
     errf="$LOGS/github-app.chat.err"
     if ! { app_env "$REPO/tools/cdwr/.env" &&
-      app_token '{"contents":"read","pull_requests":"read","issues":"read","actions":"read","checks":"read","statuses":"read"}'; } 2> "$errf"; then
+      app_token '{"contents":"read","pull_requests":"read","actions":"read","checks":"read"}'; } 2> "$errf"; then
       why="$(tr '\n' ' ' < "$errf" | sed 's/ *$//')"; rm -f "$errf"
       note "fail: ${THREAD[1,8]}: $why"
       say "I can't answer right now: the host has no GitHub identity ($why)." || true
