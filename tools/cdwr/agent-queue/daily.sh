@@ -829,3 +829,137 @@ refine_run() {
     record warn "" "refine: no verdict, see $log"
   fi
 }
+
+# draft_next: the oldest accept waiting for its draft run (state drafting, no host on it), as one
+# JSON row; false when there is none or the table was not read (COD-1238)
+draft_next() {
+  setopt local_options no_err_exit
+  local rows
+  telemetry_on || return 1
+  rows="$(supabase_select_checked refinement_accepts "state=eq.drafting&note=is.null&order=at.asc&limit=1&select=finding_id,at,actor,action,draft,correction" 2>/dev/null)" ||
+    return 1
+  jq -ce '.[0] | objects | select((.draft | type) == "object")' <<<"$rows" 2>/dev/null
+}
+
+# draft_refuse <accept filter> <why>: the draft is refused with its reason, which the card shows;
+# Accept again drafts anew
+draft_refuse() {
+  draft_settle "$1" "$(jq -nc --arg n "$2" '{state: "refused", note: $n}')" ||
+    note "warn: draft: the accept row was not refused ($2)"
+}
+
+# A refinement draft (COD-1238): Accept on a rewrite or split proposal, once refine_pass moved it to
+# drafting. The row is claimed through its note, so two hosts never draft it twice, and the ticket
+# is read first: closed or held by the queue is refused. The session gets the proposal and Håkan's
+# correction, if any, from a file, reads the ticket and the code, and writes its draft to
+# draft-out/draft-out.json; it posts and writes nothing in Linear. It ends with `DRAFTED COD-n` or
+# `failed: <line>`. watch.jq `draft_check` checks the file; the queue then posts `**Agent: draft**`
+# on the ticket and stores the same draft on the row (drafted), which draft_pass applies on a yes.
+# A run that failed, a file refused or a comment Linear did not take refuses the accept.
+draft_run() {
+  local row="$1" log result rc=0 spent="" outcome line finding owner accept actor action ticket input
+  local resp why check draft body ans stamp host got
+  local out="$HOME_DIR/draft-out/draft-out.json" in="$HOME_DIR/draft-in.json" model=opus
+  run_kind=draft
+  host="$(telemetry_host)"
+  finding="$(jq -r '.finding_id' <<<"$row")" owner="$(jq -r '.at | tostring' <<<"$row")"
+  actor="$(jq -r '.actor // "unknown"' <<<"$row")" action="$(jq -r '.action // ""' <<<"$row")"
+  ticket="$(jq -r '.draft.ticket // ""' <<<"$row")"
+  accept="finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')&at=eq.$(jq -nr --arg a "$owner" '$a | @uri')&state=eq.drafting"
+  draft_settle "$accept&note=is.null" "$(jq -nc --arg h "$host" '{note: "drafting on \($h)"}')" ||
+    { note "draft: $finding taken by another host"; return 0; }
+  accept="$accept&note=eq.$(jq -nr --arg n "drafting on $host" '$n | @uri')"
+  if [[ "$ticket" != COD-<-> || "$action" != (rewrite|split) ]]; then draft_refuse "$accept" "bad draft"; return 0; fi
+  linear_ok || { note "draft: no Linear tools"; draft_settle "$accept" '{"note": null}'; return 0; }
+  resp="$(refine_read "$DRAFT_READ" "$ticket")" ||
+    { note "draft: $ticket was not read, tried again next tick"; draft_settle "$accept" '{"note": null}'; return 0; }
+  why="$(draft_why "$resp")"
+  [[ "$why" == ok ]] || { note "draft: $finding refused (${why:-no answer})"; draft_refuse "$accept" "${why:-no answer}"; return 0; }
+
+  cd "$REPO"
+  to_main drafting
+  log="$LOGS/$(date +%F_%H%M)-draft.log"
+  result="${log%.log}.json"
+  note "draft: $finding → $log"
+  input="$(jq -c '.draft | {ticket, action, summary, evidence} + {correction: $c}' --argjson c "$(jq -c '.correction' <<<"$row")" <<<"$row")"
+  print -r -- "$input" > "$in"
+  mkdir -p "${out:h}"
+  rm -f "$out"
+
+  # Same shape as the refine call; it writes only the out file
+  ( gh_identity_or_note
+  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/refine-draft in=$in out=$out" \
+    --model "$model" "${LINEAR_MCP_ARGS[@]}" \
+    --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
+    --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs \
+      "Read(**/.env*)" "Read(//**/.claude.json)" "Read(//**/.cdwr/*.*)" "Read(//run/agent/**)" \
+      "Read(/$HOME_DIR/linear.token*)" "Read(/$HOME_DIR/linear-app.env*)" \
+      "Bash(*/run/agent/*)" "Bash(*linear.token*)" "Bash(*linear-app.env*)" "Bash(*security find-generic-password*)" "Bash(*AGENT_QUEUE_LINEAR*)" \
+      "Bash(*force-push.sh*)" \
+    --tools "Read,Grep,Glob,Skill,Write,Edit" \
+    --permission-mode dontAsk --permission-prompts none \
+    --max-budget-usd "$REFINE_DRAFT_BUDGET_USD" --output-format json \
+    --allowedTools Skill Read Grep Glob \
+      "$L"__get_issue "$L"__list_comments \
+      "Write(/$out)" "Edit(/$out)"
+  ) > "$result" 2> "$log" || rc=$?
+
+  run_outcome "a draft run" draft "$REFINE_DRAFT_BUDGET_USD" "$log" "$result" "$rc"
+  case "$outcome" in
+    # Never ran: the row is free again, so it drafts after the reset
+    limited) draft_settle "$accept" '{"note": null}'; return 0 ;;
+    failed) draft_refuse "$accept" "the draft run failed"; return 0 ;;
+    cap) draft_refuse "$accept" "the draft run hit its budget"; return 0 ;;
+  esac
+  line="$(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' |
+    grep -E '^(DRAFTED COD-[0-9]+|failed: .+)$' | tail -n 1 || true)"
+  if [[ "$line" == "failed: "* ]]; then
+    note "draft: $finding $line"; record warn "$ticket" "draft: ${line#failed: }$spent"
+    draft_refuse "$accept" "${line#failed: }"; return 0
+  elif [[ "$line" != "DRAFTED $ticket" ]]; then
+    note "warn: draft: no verdict (see $log)"; record warn "$ticket" "draft: no verdict, see $log"
+    draft_refuse "$accept" "the draft run gave no verdict"; return 0
+  fi
+  # The session writes the file as another user, in a dir any session can change: moved into the
+  # queue home first and read there, only as a plain file (as the refine run does)
+  got="$HOME_DIR/draft-got.json"
+  rm -f "$got"
+  mv -f "$out" "$got" 2>/dev/null || true
+  if [[ -L "$got" || ! -f "$got" ]]; then
+    draft_refuse "$accept" "the draft file is not a plain file"; return 0
+  fi
+  check="$(watch -c --argjson in "$input" 'include "watch"; draft_check($in)' "$got" 2>/dev/null)"
+  if ! jq -e '.ok == true' >/dev/null 2>&1 <<<"$check"; then
+    why="$(jq -r '.why // empty' <<<"$check" 2>/dev/null)"
+    draft_refuse "$accept" "${why:-the draft file is not JSON}"; return 0
+  fi
+  draft="$(jq -c --argjson in "$input" '$in + .draft | del(.correction)' <<<"$check")"
+  # The ticket may have closed while the session ran
+  resp="$(refine_read "$DRAFT_READ" "$ticket")" ||
+    { draft_refuse "$accept" "$ticket was not read after the draft"; return 0; }
+  why="$(draft_why "$resp")"
+  [[ "$why" == ok ]] || { draft_refuse "$accept" "${why:-no answer}"; return 0; }
+  body="$(jq -nr --argjson d "$draft" --arg who "$actor" '
+    "**Agent: draft** \($d.action) (\($who))\n\n"
+    + (if $d.summary == "" then "" else "\($d.summary)\n\n" end)
+    + (if $d.action == "rewrite"
+       then "The new description:\n\n>>> Draft\n\n\($d.description)\n\n>>>"
+       else "The sub-issues, in order:\n\n" + ([ $d.parts | to_entries[] | "### \(.key + 1). \(.value.title)\n\n\(.value.description)" ] | join("\n\n")) end)
+    + (if ($d.evidence | length) == 0 then "" else "\n\nEvidence:\n" + ([ $d.evidence[] | "- \(.)" ] | join("\n")) end)
+    + "\n\nReply yes to apply it, or correct me."')"
+  ans="$(linear "$DRAFT_COMMENT" "$(jq -nc --arg id "$(jq -r '.data.issue.id' <<<"$resp")" --arg b "$body" '{id: $id, body: $b}')")"
+  stamp="$(jq -r 'select(.data.commentCreate.success == true) | .data.commentCreate.comment.createdAt // empty' <<<"$ans" 2>/dev/null)"
+  if [[ -z "$stamp" ]]; then
+    record warn "$ticket" "draft: the draft comment failed"
+    draft_refuse "$accept" "the draft comment failed"; return 0
+  fi
+  if ! draft_settle "$accept" "$(jq -nc --argjson d "$draft" --arg at "$stamp" '{state: "drafted", draft: $d, drafted_at: $at, note: null, correction: null}')"; then
+    note "warn: draft: $finding posted on $ticket, the accept row was not updated"
+    record warn "$ticket" "draft: posted, the accept row was not updated"
+    return 0
+  fi
+  note "draft: $action of $ticket posted"
+  record nothing "$ticket" "draft: $action posted$spent"
+  draft_activity "$finding" "$ticket" "drafted the $action of $ticket for approval"
+  notice action refine "$ticket: refinement draft posted, reply yes on the ticket to apply it"
+}
