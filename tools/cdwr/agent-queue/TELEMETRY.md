@@ -122,6 +122,15 @@ The desk's chat with the agent lives in two tables, from migration `202612212000
 
 A thread closes after 7 days without a message and stays readable. `chat_post`, the only way a user message is posted, checks it: a post to a thread whose newest message is older closes the thread and is refused. A thread nobody posts to again stays `open` until the tick's `chat_pass` closes it ([The tick](TICK.md)), which does so for every open thread idle for 7 days.
 
+Migration `20261222170000_chat_labels.sql` adds the desk's own close and reopen, labels and message search, through the apply list's `supabase-migration` item after `20261222000000_chat_cap.sql`:
+
+- `chat_threads.labels` is a sorted list of at most 8 labels, each 1 to 24 characters of `a-z`, `0-9` and `-`. `chat_set_labels(thread, labels)` sets the whole list, trimmed, lowercased and deduped, so two devices end with the last write.
+- `chat_threads.reopened_at` is the last reopen. `chat_set_status(thread, status, at)` closes or reopens a thread; a reopen stamps it, and `chat_post` and `chat_pass` count the 7 days from the newest message or the reopen, whichever is later. `updated_at` stays the newest message's time, so the list's order doesn't move.
+- `chat_search(query, limit)` returns the threads whose `user-text` or `agent-text` holds the query, matched literally and case-insensitive: at most 50, newest match first, with the matching text cut to 120 characters. There's no index; the table is small and the read is on demand.
+- `chat_events` takes the kind `label-suggestion`.
+
+All three functions are service role only; the desk calls them through `desk-chat`.
+
 ### What the host writes
 
 The listener starts `chat.sh` for a thread when its row moves, and `chat.sh` answers the newest `user-text` rows that no `turn-end` covers yet ([the desk chat](README.md#the-desk-chat)). It writes the turn into `chat_events` as the stream arrives, through `chat.jq`, with no actor. The bodies:
@@ -156,8 +165,11 @@ The desk reaches `chat_events` only through the Edge Function `desk-chat`, with 
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `{action: "post", thread: <id> or null, text}`    | `201 {thread, event}`; a null thread starts one titled with the text's first line. `409` for a closed thread, `404` for a missing one. |
 | `{action: "read", thread: <id>, after?: <event>}` | `200 {thread, events, more}`: at most 500 events after `after`, oldest first; `more` says there are newer ones.                        |
+| `{action: "close" or "reopen", thread: <id>}`     | `200 {thread}`, the updated row, through `chat_set_status`. `404` for a missing thread.                                                |
+| `{action: "label", thread: <id>, labels}`         | `200 {thread}`, the updated row, through `chat_set_labels`: the whole list, at most 8 labels after it is normalized. `404` as above.   |
+| `{action: "search", query}`                       | `200 {hits}`: `[{thread, event, at, snippet}]` from `chat_search`, at most 50. The query is trimmed, 2 to 100 characters.              |
 
-The text is trimmed and at most 8000 characters. The function writes no activity row, since a chat would flood Activity, and logs the device, the action and the ids, never the text.
+The text is trimmed and at most 8000 characters. The function writes no activity row, since a chat would flood Activity, and logs the device, the action and the ids, never the text (nor a search's query, only its length).
 
 Filing a thread's ticket draft is a desk command, `chat-file` ([Desk commands](DESK.md#desk-commands)). Deploy the function after a change to it, with JWT verification off:
 
