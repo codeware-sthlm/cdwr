@@ -176,3 +176,34 @@ test('Dismiss sends dismiss and marks the proposal dismissed', async ({
     expect.objectContaining({ kind: 'dismiss', args: { finding: id } })
   ]);
 });
+
+test('the ? beside the last run opens the help, which names the score parts', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/#/refinement');
+  await page.getByRole('button', { name: 'How refinement works' }).click();
+  const help = page.locator('[data-help-content]');
+  await expect(help).toBeVisible();
+  await expect(help).toContainText(
+    'priority up to 30, blocks up to 20, impact up to 20, project up to 15 and size up to 15'
+  );
+  await expect(help).toContainText('It stays dismissed for 90 days');
+});
+
+test('an open proposal says what Accept does, and the scores are tinted by band', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/#/refinement/COD-1');
+  const card = page.locator('[data-proposal][data-state="open"]').first();
+  await expect(card.locator('[data-accept-line]')).toContainText('Accept: ');
+
+  // 80 is high, 40 is mid and 20 is low
+  const band = (ticket: string) =>
+    page.locator(`#refine-row-${ticket} [data-band]`);
+  await expect(band('COD-1')).toHaveAttribute('data-band', 'high');
+  await expect(band('COD-1')).toHaveClass(/text-review-text/);
+  await expect(band('COD-4')).toHaveAttribute('data-band', 'mid');
+  await expect(band('COD-5')).toHaveAttribute('data-band', 'low');
+});
