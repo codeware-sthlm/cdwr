@@ -29,6 +29,7 @@ import {
   QUEUE_TABS,
   QUEUE_TAB_TITLE,
   type QueueTab,
+  type TableTab,
   bucketsLoaded
 } from '../state';
 import { type Press, rowButtons } from '../view/needs-buttons';
@@ -50,6 +51,7 @@ import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
 import { PaneList, PaneRow } from './detail-pane';
 import { DismissedGaps } from './gaps';
 import { SnoozedFold } from './needs-you';
+import { QueueBoard } from './queue-board';
 import { PressButton, RowMenu } from './row-actions';
 import { Loading, Nothing } from './states';
 import { PrMark, StatusBadge } from './status-badge';
@@ -78,7 +80,7 @@ type Props = {
 /** The Select value for no filter; Radix has no empty item value */
 const ANY = 'any';
 
-const EMPTY_TEXT: Record<QueueTab, string> = {
+const EMPTY_TEXT: Record<TableTab, string> = {
   needs: 'Nothing waits on you',
   table: 'Nothing on the table',
   prs: 'No open PR',
@@ -87,7 +89,7 @@ const EMPTY_TEXT: Record<QueueTab, string> = {
 };
 
 /** The tabs whose rows come from the queue view, which has not loaded until the scheduler has published it */
-const needsView = (tab: QueueTab): boolean =>
+const needsView = (tab: TableTab): boolean =>
   tab === 'needs' || tab === 'table' || tab === 'prs' || tab === 'handoffs';
 
 const Filters = ({
@@ -332,7 +334,7 @@ const TabTable = ({
   | 'onCopy'
   | 'onSnoozedOpen'
 > & {
-  tab: QueueTab;
+  tab: TableTab;
 }) => {
   const [filter, setFilter] = useState<RowFilter>(NO_ROW_FILTER);
   const rows = queueRows(tab, m, state.details, now, waits);
@@ -493,19 +495,23 @@ export const QueuePage = ({
             ))}
           </TabStrip>
           <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
-            <TabTable
-              key={tab}
-              tab={tab}
-              m={m}
-              state={state}
-              now={now}
-              waits={waits}
-              onSelect={onSelect}
-              onPrs={onPrs}
-              onPress={onPress}
-              onCopy={onCopy}
-              onSnoozedOpen={onSnoozedOpen}
-            />
+            {tab === 'board' ? (
+              <QueueBoard m={m} state={state} now={now} onSelect={onSelect} />
+            ) : (
+              <TabTable
+                key={tab}
+                tab={tab}
+                m={m}
+                state={state}
+                now={now}
+                waits={waits}
+                onSelect={onSelect}
+                onPrs={onPrs}
+                onPress={onPress}
+                onCopy={onCopy}
+                onSnoozedOpen={onSnoozedOpen}
+              />
+            )}
           </TabPanel>
         </Tabs>
       </PaneList>

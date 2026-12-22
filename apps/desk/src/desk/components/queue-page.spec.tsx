@@ -178,6 +178,7 @@ describe('QueuePage tabs', () => {
     expect(tabs.map((t) => t.getAttribute('data-tab'))).toEqual([
       'needs',
       'table',
+      'board',
       'prs',
       'handoffs',
       'all'
