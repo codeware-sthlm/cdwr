@@ -139,6 +139,7 @@ The kernel. `hold-paths.txt` holds the product-security paths and, marked `kerne
 | `session-github.sh`                                 | an attended session's app token                                                                                                                |
 | `telemetry.sh`                                      | sourced by `implement.sh` and the session hook                                                                                                 |
 | `force-push.sh`, `gh-review.sh`, `linear-upload.sh` | the only force push, GraphQL and upload an implement run may make                                                                              |
+| `gh-get.sh`                                         | the only GitHub REST read with a query string a session may make                                                                               |
 | `supabase/migrations/**`                            | one-way on the queue's database                                                                                                                |
 | `supabase/functions/**`                             | the desk's command token and webhook checks                                                                                                    |
 | `apps/agent-host/**`                                | the image, its secrets and the NUC's installer and units                                                                                       |

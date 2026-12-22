@@ -499,7 +499,8 @@ describe('chat.sh', () => {
           'Bash(pnpm cdwr agent status *)',
           'Bash(pnpm cdwr agent logs)',
           'Bash(pnpm cdwr agent logs *)',
-          'Bash(gh api repos/codeware-sthlm/cdwr/*)'
+          'Bash(gh api repos/codeware-sthlm/cdwr/*)',
+          'Bash(tools/cdwr/agent-queue/gh-get.sh *)'
         ]);
         // The Linear reads, and only those
         expect(allowed.filter((rule) => rule.startsWith('mcp__'))).toEqual([
@@ -512,6 +513,8 @@ describe('chat.sh', () => {
         expect(allowed.join(' ')).not.toMatch(/__(save|create|delete|update)_/);
         const denied = listAfter('--disallowedTools');
         expect(denied).toContain('Bash(gh api graphql*)');
+        expect(denied).toContain('Bash(gh *--jq*env*)');
+        expect(denied).toContain('Bash(gh *--jq*ENV*)');
         expect(denied).toContain('Read(//**/tools/cdwr/.env)');
       });
 

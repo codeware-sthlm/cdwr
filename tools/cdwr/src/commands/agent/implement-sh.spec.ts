@@ -186,6 +186,25 @@ describe('implement.sh', () => {
     expect(code).not.toMatch(/"Bash\([^"]*--force-with-lease=/);
   });
 
+  it('reads GitHub with a query string only through gh-get.sh', () => {
+    expect(code).toContain('"Bash(tools/cdwr/agent-queue/gh-get.sh *)"');
+    expect(code).toContain('"Bash(gh api * -f *)"');
+    expect(code).toContain('"Bash(gh api * --method *)"');
+  });
+
+  it.each([
+    "gh pr view 1 --jq 'env.GH_TOKEN'",
+    "gh api repos/codeware-sthlm/cdwr/pulls/1 --jq '$ENV.GH_TOKEN'",
+    "gh run view 1 -q 'env'",
+    'gh api repos/codeware-sthlm/cdwr/pulls/1 --jq \'import "x" as $d; $d\''
+  ])('keeps the token and files out of jq: %s', (command) => {
+    expect(isDenied(command)).toBe(true);
+  });
+
+  it('still reads a field with jq', () => {
+    expect(isDenied("gh pr view 1 --json number --jq '.number'")).toBe(false);
+  });
+
   it('writes the review diff only through review-diff.sh', () => {
     expect(code).toContain('"Bash(tools/cdwr/agent-queue/review-diff.sh *)"');
   });

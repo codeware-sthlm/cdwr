@@ -934,7 +934,9 @@ listed.
    `pnpm -C <worktree> exec nx …` with absolute paths; without `exec`, pnpm runs the directory
    as a command and fails. Every implementer prompt must say the same. Dependencies change
    the same way, `pnpm -C <worktree> add -w …` and `remove -w …`, when the plan names them.
-4. GitHub through `gh pr …`, REST reads (`gh api repos/codeware-sthlm/cdwr/…`) and
+4. GitHub through `gh pr …`, REST reads (`gh api repos/codeware-sthlm/cdwr/…`),
+   `tools/cdwr/agent-queue/gh-get.sh <path> key=value … [--jq <expr>]` for a REST read with a
+   query string, and
    `tools/cdwr/agent-queue/gh-review.sh threads <pr>`, `reply <thread id> <body>` and
    `resolve <thread id>` for review threads. Raw `gh api graphql` and any `gh api` write are
    denied. A push is `git -C <worktree> push origin HEAD`, with no option: every push option
