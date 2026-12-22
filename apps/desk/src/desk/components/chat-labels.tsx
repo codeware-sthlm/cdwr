@@ -180,12 +180,14 @@ export const ThreadFilters = ({
 /** Debounces the box into a message search; under 2 characters it asks for the hits to clear */
 export const useDebouncedSearch = (
   text: string,
-  onSearch: (query: string) => Promise<void>
+  onSearch: (query: string) => Promise<void>,
+  // The search runs again once a control token makes the chat available
+  available = true
 ): void => {
   useEffect(() => {
     const id = setTimeout(() => void onSearch(text), 300);
     return () => clearTimeout(id);
-  }, [text, onSearch]);
+  }, [text, onSearch, available]);
 };
 
 /** The messages a search found, under the title matches; clicking one shows its thread */
@@ -232,7 +234,7 @@ export const SearchHits = ({
                 className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-1 py-1.5 text-left hover:bg-muted/50"
               >
                 <span className="truncate text-xs font-semibold">
-                  {titles.get(hit.thread) ?? 'Thread'}
+                  {titles.get(hit.thread) ?? hit.title ?? 'Thread'}
                 </span>
                 <span className="text-xs wrap-anywhere text-muted-foreground">
                   {hit.snippet}

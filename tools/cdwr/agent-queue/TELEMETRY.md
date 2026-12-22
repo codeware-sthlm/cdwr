@@ -168,7 +168,7 @@ The desk reaches `chat_events` only through the Edge Function `desk-chat`, with 
 | `{action: "read", thread: <id>, after?: <event>}` | `200 {thread, events, more}`: at most 500 events after `after`, oldest first; `more` says there are newer ones.                        |
 | `{action: "close" or "reopen", thread: <id>}`     | `200 {thread}`, the updated row, through `chat_set_status`. `404` for a missing thread.                                                |
 | `{action: "label", thread: <id>, labels}`         | `200 {thread}`, the updated row, through `chat_set_labels`: the whole list, at most 8 labels after it is normalized. `404` as above.   |
-| `{action: "search", query}`                       | `200 {hits}`: `[{thread, event, at, snippet}]` from `chat_search`, at most 50. The query is trimmed, 2 to 100 characters.              |
+| `{action: "search", query}`                       | `200 {hits}`: `[{thread, event, at, title, snippet}]` from `chat_search`, at most 50. The query is trimmed, 2 to 100 characters.       |
 
 The text is trimmed and at most 8000 characters. The function writes no activity row, since a chat would flood Activity, and logs the device, the action and the ids, never the text (nor a search's query, only its length).
 

@@ -49,6 +49,8 @@ const searchAnswer = z.object({
       thread: z.guid(),
       event: z.number().int().positive(),
       at: z.string(),
+      // The thread's title, so a hit outside the loaded list still names its thread
+      title: z.string().optional(),
       snippet: z.string()
     })
   )
