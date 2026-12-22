@@ -1232,7 +1232,7 @@ describe('run.sh guard_propose', () => {
       [
         '-c',
         [
-          `HOME_DIR="${home}"; LOGS="${home}"; check=false; WATCH_DIR="${fileURLToPath(new URL('../../../agent-queue', import.meta.url))}"`,
+          `HOME_DIR="${home}"; LOGS="${home}"; SCRATCH="${home}"; check=false; WATCH_DIR="${fileURLToPath(new URL('../../../agent-queue', import.meta.url))}"`,
           `telemetry_on() { ${telemetry ? 'return 0' : 'return 1'}; }`,
           `supabase_select_checked() { print -r -- "$1" >> "${home}/reads"; [[ -e "${home}/fail-$1" ]] && return 1; cat "${home}/sel-$1"; }`,
           `supabase_patch() { print -r -- "$1|$2|$3" >> "${home}/patches"; if [[ -e "${home}/nomatch" ]]; then print -r -- '[]'; else print -r -- '[{}]'; fi }`,
@@ -1410,7 +1410,7 @@ describe('run.sh review own list', () => {
       [
         '-c',
         [
-          `HOME_DIR="${home}"; WATCH_DIR="${WATCH_DIR}"; LOGS="${home}"`,
+          `HOME_DIR="${home}"; WATCH_DIR="${WATCH_DIR}"; LOGS="${home}"; SCRATCH="${home}"`,
           'supabase_select_checked() {',
           '  print -r -- "$1 $2" >> "$HOME_DIR/selects"',
           '  local off="${2##*offset=}"',
@@ -2176,7 +2176,11 @@ describe('run.sh Sentry check-ins', () => {
     expect(SCRIPT).toContain(
       'if [[ -e "$HOME_DIR/paused" ]] && ! $check; then paused=true; fi'
     );
-    expect(SCRIPT).toContain('if ! $paused; then\n  if ! take_run_lock $$');
+    // --check only reads the lock; a normal run takes it
+    expect(SCRIPT).toContain(
+      "if ! $paused; then\n  # --check only reads the lock: taking it would hold back the scheduler's own run\n  if $check; then\n    run_lock_live &&"
+    );
+    expect(SCRIPT).toContain('    if ! take_run_lock $$; then say "busy');
     const at = SCRIPT.indexOf('if $paused; then\n  last_outcome=paused');
     expect(at).toBeGreaterThan(SCRIPT.indexOf('take_run_lock $$'));
     expect(at).toBeLessThan(SCRIPT.indexOf('linear_auth || {'));
@@ -2232,7 +2236,7 @@ describe('run.sh GitHub identity', () => {
         const notes = join(dir, 'notes');
         const body = [
           `source "${WAITS_SH}"`,
-          `LOGS="${dir}"`,
+          `LOGS="${dir}"; SCRATCH="${dir}"`,
           `note() { print -r -- "$*" >> "${notes}"; }`,
           'gh() { [[ -n "${GH_TOKEN:-}" ]] && return 1; print -r -- "read as user"; }',
           'export GH_TOKEN=ghs_x GITHUB_TOKEN=ghs_x',
@@ -2303,7 +2307,7 @@ describe('run.sh GitHub identity', () => {
       const notes = join(repo, 'notes');
       const body = [
         `source "${APP_SH}"`,
-        `REPO="${repo}"; LOGS="${logs}"; check=false`,
+        `REPO="${repo}"; LOGS="${logs}"; SCRATCH="${logs}"; check=false`,
         `note() { print -r -- "$*" >> "${notes}"; }`,
         functions(),
         'gh() { print -r -- "gh sees ${GH_TOKEN:-nothing}"; }',
@@ -2429,7 +2433,7 @@ describe('run.sh to_main', () => {
   const run = (args = 'planning', cwd = `${root}/work`) => {
     const script = [
       'set -euo pipefail',
-      `LOGS="${root}"; REPO="${root}/work"`,
+      `LOGS="${root}"; SCRATCH="${root}"; REPO="${root}/work"`,
       `note() { print -r -- "$*" >> "$LOGS/notes"; }`,
       `record() { print -r -- "$*" >> "$LOGS/records"; }`,
       fn,
@@ -5085,7 +5089,7 @@ describe('run.sh watch_renovate', () => {
     );
     writeFileSync(join(root, 'linear.json'), JSON.stringify(linear));
     const script = [
-      `ROOT="${root}"; HOME_DIR="${root}"; LOGS="${root}"`,
+      `ROOT="${root}"; HOME_DIR="${root}"; LOGS="${root}"; SCRATCH="${root}"`,
       `source "${WAITS_SH}"`,
       token ? 'export GH_TOKEN=ghs_x GITHUB_TOKEN=ghs_x' : 'unset GH_TOKEN',
       `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
@@ -5850,7 +5854,7 @@ describe('run.sh watch.jq errors', () => {
       writeFileSync(join(dir, 'watch.jq'), `def long: ${'x'.repeat(200)};\n`);
       const body = [
         'set -euo pipefail',
-        `HOME_DIR="${dir}" LOGS="${dir}" WATCH_DIR="${dir}"`,
+        `HOME_DIR="${dir}" LOGS="${dir}" SCRATCH="${dir}" WATCH_DIR="${dir}"`,
         fn('watch'),
         fn('watch_err'),
         'out="$(watch -n \'include "watch"; long\')" || print -r -- "fail:$(watch_err)|"',
@@ -7929,7 +7933,7 @@ describe('run.sh apply_commands', () => {
       return {
         env: { PATH: `${bin}:${process.env['PATH'] ?? ''}` },
         stubs: [
-          `LOGS="${home}"; WATCH_DIR="${AQ}"; REPO="${home}"`,
+          `LOGS="${home}"; SCRATCH="${home}"; WATCH_DIR="${AQ}"; REPO="${home}"`,
           ...(creds
             ? [
                 // plain shell variables, as unexported_env leaves them
@@ -11268,7 +11272,7 @@ describe('run.sh sweep step', () => {
     const script = [
       `exec 2>>"${root}/err"`,
       'set -euo pipefail',
-      `HOME_DIR="${root}"; REPO="${root}"; LOGS="${root}"; check=false`,
+      `HOME_DIR="${root}"; REPO="${root}"; LOGS="${root}"; SCRATCH="${root}"; check=false`,
       `note() { print -r -- "$*" >> "${root}/notes"; }`,
       `record() { print -r -- "$*" >> "${root}/records"; }`,
       `notice() { print -r -- "$*" >> "${root}/notices"; }`,
@@ -11497,6 +11501,91 @@ describe('run.sh notice drain', () => {
     expect(SCRIPT.match(/notices_fallback "\$HOME_DIR"/g)).toHaveLength(1);
   });
 });
+
+// --check may run as a user who can read the queue home but not write it. Root writes through
+// chmod, so a read-only log can't be made there.
+describe.skipIf(process.getuid?.() === 0)(
+  'run.sh with a scheduler.log it cannot write',
+  () => {
+    requireTools('zsh', 'jq', 'git');
+    let root: string;
+    let home: string;
+    let log: string;
+    const before = 'earlier line\n';
+    const SCRIPT_PATH = fileURLToPath(
+      new URL('../../../agent-queue/run.sh', import.meta.url)
+    );
+
+    // No Linear credentials, so both a --check and a normal run end at the skip, before any network
+    const run = (...args: string[]) =>
+      spawnSync('zsh', [SCRIPT_PATH, ...args], {
+        encoding: 'utf8',
+        env: {
+          PATH: process.env['PATH'],
+          HOME: root,
+          TMPDIR: root,
+          AGENT_QUEUE_HOME: home,
+          AGENT_QUEUE_REPO: join(root, 'repo'),
+          AGENT_QUEUE_LINEAR_CLIENT_ID: '',
+          AGENT_QUEUE_LINEAR_CLIENT_SECRET: '',
+          AGENT_QUEUE_LINEAR_KEY: ''
+        }
+      });
+    const lastLine = (out: string) => out.trim().split('\n').pop();
+    const lockDirs = () =>
+      readdirSync(home).filter((name) => name.includes('lock'));
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'run-log-'));
+      home = join(root, 'home');
+      mkdirSync(join(root, 'repo'));
+      execFileSync('git', ['init', '-q', join(root, 'repo')]);
+      mkdirSync(join(home, 'logs'), { recursive: true });
+      log = join(home, 'logs', 'scheduler.log');
+      writeFileSync(log, before);
+    });
+    afterEach(() => {
+      chmodSync(join(home, 'logs'), 0o755);
+      rmSync(root, { recursive: true, force: true });
+    });
+
+    it('reads a read-only log and writes nothing on --check', () => {
+      chmodSync(log, 0o444);
+      chmodSync(join(home, 'logs'), 0o555);
+      const lockedBefore = lockDirs();
+      const r = run('--check');
+      expect(r.status).toBe(0);
+      const lines = r.stdout.trim().split('\n');
+      expect(
+        lines.some((l) => l.startsWith('log: scheduler.log not writable by '))
+      ).toBe(true);
+      expect(lastLine(r.stdout)).toMatch(/^skip: no Linear credentials/);
+      expect(readFileSync(log, 'utf8')).toBe(before);
+      expect(lockDirs()).toEqual(lockedBefore);
+      expect(existsSync(join(home, 'lock'))).toBe(false);
+      // The scratch dir is gone too, on an exit before on_exit's trap
+      expect(readdirSync(root).sort()).toEqual(['home', 'repo']);
+    });
+
+    it('does not append to a writable log on --check', () => {
+      const r = run('--check');
+      expect(r.status).toBe(0);
+      expect(r.stdout).not.toContain('scheduler.log not writable');
+      expect(lastLine(r.stdout)).toMatch(/^skip: no Linear credentials/);
+      expect(readFileSync(log, 'utf8')).toBe(before);
+      expect(existsSync(join(home, 'lock'))).toBe(false);
+    });
+
+    it('goes on after a failed append, naming the log once on stderr', () => {
+      chmodSync(log, 0o444);
+      const r = run();
+      expect(r.status).toBe(0);
+      expect(r.stderr).toContain('scheduler.log not writable');
+      expect(r.stderr.match(/scheduler\.log not writable/g)).toHaveLength(1);
+      expect(readFileSync(log, 'utf8')).toBe(before);
+    });
+  }
+);
 
 describe('queue scripts under zsh', () => {
   const dirs = ['../../../agent-queue/', '../../../../../apps/agent-host/'];
