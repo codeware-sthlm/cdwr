@@ -9,7 +9,17 @@ import {
 import { DAY_MS } from '../format';
 import type { ChatAct } from '../state';
 
-import { chatMessages, draftState, proposalState, stopText } from './chat';
+import {
+  STALE_TURN_MS,
+  type ToolPart,
+  chatMessages,
+  draftState,
+  proposalState,
+  stopText,
+  toolName,
+  toolsSummary,
+  turnState
+} from './chat';
 
 const event = <K extends ChatEventKind>(
   id: number,
@@ -42,34 +52,235 @@ describe('chatMessages', () => {
     ]);
   });
 
-  it('pairs a tool-result with its tool-use by id, in one part', () => {
+  it('folds consecutive tool calls into one part and pairs each result with its tool-use', () => {
     const [message] = chatMessages([
       event(1, 'tool-use', { id: 'a', name: 'search', input: { q: 'x' } }),
       event(2, 'tool-use', { id: 'b', name: 'read' }),
       event(3, 'tool-result', { id: 'a', text: 'found', error: false })
     ]);
     if (message.from !== 'agent') throw new Error('agent message expected');
-    expect(message.parts).toHaveLength(2);
-    expect(message.parts[0]).toMatchObject({
+    expect(message.parts).toHaveLength(1);
+    const [group] = message.parts;
+    if (group.kind !== 'tools') throw new Error('tools part expected');
+    expect(group.id).toBe(1);
+    expect(group.tools).toHaveLength(2);
+    expect(group.tools[0]).toMatchObject({
       kind: 'tool',
       name: 'search',
       result: { text: 'found', error: false }
     });
-    expect(message.parts[1]).toMatchObject({ kind: 'tool', result: null });
+    expect(group.tools[1]).toMatchObject({ kind: 'tool', result: null });
   });
 
-  it('shows a result with no tool-use as a tool of its own', () => {
+  it('starts a new group after any other part', () => {
     const [message] = chatMessages([
+      event(1, 'tool-use', { id: 'a', name: 'search' }),
+      event(2, 'agent-text', { text: 'looking' }),
+      event(3, 'tool-use', { id: 'b', name: 'read' }),
+      event(4, 'tool-use', { id: 'c', name: 'read' }),
+      event(5, 'turn-end', { upto: 1 }),
+      event(6, 'tool-use', { id: 'd', name: 'read' })
+    ]);
+    if (message.from !== 'agent') throw new Error('agent message expected');
+    expect(
+      message.parts.map((p) => [
+        p.kind,
+        p.kind === 'tools' ? p.tools.length : 0
+      ])
+    ).toEqual([
+      ['tools', 1],
+      ['text', 0],
+      ['tools', 2],
+      ['end', 0],
+      ['tools', 1]
+    ]);
+  });
+
+  it('lets a late result reach its tool-use in an earlier group', () => {
+    const [message] = chatMessages([
+      event(1, 'tool-use', { id: 'a', name: 'search' }),
+      event(2, 'agent-text', { text: 'waiting' }),
+      event(3, 'tool-result', { id: 'a', text: 'boom', error: true })
+    ]);
+    if (message.from !== 'agent') throw new Error('agent message expected');
+    expect(message.parts.map((p) => p.kind)).toEqual(['tools', 'text']);
+    const [group] = message.parts;
+    if (group.kind !== 'tools') throw new Error('tools part expected');
+    expect(group.tools[0].result).toEqual({ text: 'boom', error: true });
+  });
+
+  it('shows a result with no tool-use as a tool that joins the group', () => {
+    const [message] = chatMessages([
+      event(2, 'tool-use', { id: 'a', name: 'search' }),
       event(3, 'tool-result', { id: 'gone', text: 'late', error: true })
     ]);
     if (message.from !== 'agent') throw new Error('agent message expected');
     expect(message.parts).toEqual([
       expect.objectContaining({
-        kind: 'tool',
-        name: 'result',
-        result: { text: 'late', error: true }
+        kind: 'tools',
+        id: 2,
+        tools: [
+          expect.objectContaining({ name: 'search' }),
+          expect.objectContaining({
+            kind: 'tool',
+            name: 'result',
+            result: { text: 'late', error: true }
+          })
+        ]
       })
     ]);
+  });
+});
+
+const tool = (name: string, error?: boolean): ToolPart => ({
+  kind: 'tool',
+  id: 1,
+  name,
+  input: undefined,
+  inputText: undefined,
+  result: error === undefined ? null : { text: '', error }
+});
+
+describe('toolName', () => {
+  it('drops the mcp prefix and server, and keeps any other name', () => {
+    expect(toolName('mcp__linear__list_issues')).toBe('list_issues');
+    expect(toolName('mcp__claude_ai_Sentry__search_issues')).toBe(
+      'search_issues'
+    );
+    expect(toolName('Grep')).toBe('Grep');
+  });
+});
+
+describe('toolsSummary', () => {
+  it.each([
+    [[tool('Grep')], '1 tool call · Grep', 0],
+    [
+      [
+        tool('Grep'),
+        tool('Read'),
+        tool('mcp__linear__list_issues'),
+        tool('Read')
+      ],
+      '4 tool calls · Grep, Read, list_issues',
+      0
+    ],
+    [
+      [tool('A'), tool('B'), tool('C'), tool('D'), tool('E')],
+      '5 tool calls · A, B, C +2',
+      0
+    ],
+    [
+      [tool('Grep', true), tool('Read', false), tool('Bash', true), tool('X')],
+      '4 tool calls · Grep, Read, Bash +1',
+      2
+    ]
+  ])('reads %#', (tools, label, failed) => {
+    expect(toolsSummary(tools)).toEqual({ label, failed });
+  });
+});
+
+describe('turnState', () => {
+  const NOW = Date.parse('2026-12-21T14:03:00Z');
+  const ask = event(1, 'user-text', { text: 'hi' });
+
+  it('is working with no tool while nothing runs', () => {
+    expect(turnState([ask], false, NOW)).toEqual({
+      state: 'working',
+      tool: null,
+      minutes: 0
+    });
+  });
+
+  it('names the running tool, and a file for Read', () => {
+    expect(
+      turnState(
+        [
+          ask,
+          event(2, 'tool-use', { id: 'a', name: 'mcp__linear__get_issue' })
+        ],
+        false,
+        NOW
+      )
+    ).toEqual({ state: 'working', tool: 'Running get_issue', minutes: 0 });
+    expect(
+      turnState(
+        [
+          ask,
+          event(2, 'tool-use', {
+            id: 'a',
+            name: 'Read',
+            input: { file_path: '/repo/apps/desk/chat.ts' }
+          })
+        ],
+        false,
+        NOW
+      )
+    ).toEqual({ state: 'working', tool: 'Reading chat.ts', minutes: 0 });
+    expect(
+      turnState(
+        [ask, event(2, 'tool-use', { id: 'a', name: 'Read', input: {} })],
+        false,
+        NOW
+      )
+    ).toEqual({ state: 'working', tool: 'Running Read', minutes: 0 });
+  });
+
+  it('has no tool once its result is in', () => {
+    expect(
+      turnState(
+        [
+          ask,
+          event(2, 'tool-use', { id: 'a', name: 'Grep' }),
+          event(3, 'tool-result', { id: 'a', text: '', error: false })
+        ],
+        false,
+        NOW
+      )
+    ).toEqual({ state: 'working', tool: null, minutes: 0 });
+  });
+
+  it('is idle once a turn-end answers the newest user text', () => {
+    expect(
+      turnState([ask, event(2, 'turn-end', { upto: 1 })], false, NOW)
+    ).toEqual({ state: 'idle' });
+    expect(
+      turnState(
+        [
+          ask,
+          event(2, 'turn-end', { upto: 1 }),
+          event(3, 'user-text', { text: 'more' })
+        ],
+        false,
+        NOW
+      )
+    ).toEqual({ state: 'working', tool: null, minutes: 0 });
+  });
+
+  it('is idle for a closed or empty thread', () => {
+    expect(turnState([ask], true, NOW)).toEqual({ state: 'idle' });
+    expect(turnState([], false, NOW)).toEqual({ state: 'idle' });
+  });
+
+  it('is stale when the newest event is over 10 minutes old', () => {
+    const at = Date.parse('2026-12-21T14:02:00Z');
+    expect(turnState([ask], false, at + STALE_TURN_MS)).toEqual({
+      state: 'working',
+      tool: null,
+      minutes: 0
+    });
+    expect(turnState([ask], false, at + STALE_TURN_MS + 61_000)).toEqual({
+      state: 'stale',
+      tool: null,
+      minutes: 11
+    });
+  });
+
+  it('stays stale with a tool still running, and names the tool', () => {
+    const at = Date.parse('2026-12-21T14:02:00Z');
+    const use = event(2, 'tool-use', { id: 'b', name: 'Bash', input: {} });
+    expect(
+      turnState([ask, { ...use, at: ask.at }], false, at + 12 * 60_000)
+    ).toEqual({ state: 'stale', tool: 'Running Bash', minutes: 12 });
   });
 });
 
