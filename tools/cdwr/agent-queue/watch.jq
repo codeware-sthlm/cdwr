@@ -696,14 +696,18 @@ def label_added($name):
 # an `agent-idea`, the only kind the desk decides. A ticket filed ready from the desk chat counts the
 # same way, with no `agent-idea`: the queue created it, and the comment is `chat_pass`'s ready marker,
 # posted within 10 minutes of the ticket. A ticket filed not ready gets another marker, and a marker
-# added to a ticket later is not its filing, so neither counts.
+# added to a ticket later is not its filing, so neither counts. `refine_pass` posts the same marker
+# with the refinement's action (`cancel (`, `merge (`, `re-parent (`) and adds no label, so that one
+# never counts either.
 def accepted_on_desk($h):
   . as $t
   | $h != null and ($h.actor | type) == "object" and $h.actor.id == agent_user_id
   and (($h.createdAt | epoch) as $at
        | [ ($t.comments.nodes // [])[] | select((.createdAt | epoch) <= $at) ] | sort_by(.createdAt) | last
        | . != null
-         and ((agent_kind("**Agent: accepted on the desk**") and any(($t.labels.nodes // [])[]; .name == "agent-idea"))
+         and ((agent_kind("**Agent: accepted on the desk**")
+               and ((.body // "") | trim | test("^\\*\\*Agent: accepted on the desk\\*\\* (cancel|merge|re-parent) \\(") | not)
+               and any(($t.labels.nodes // [])[]; .name == "agent-idea"))
               or (agent_kind("**Agent: filed ready from the desk chat**")
                   and ($t.creator.id // null) == agent_user_id
                   and ($t.createdAt | type) == "string"
