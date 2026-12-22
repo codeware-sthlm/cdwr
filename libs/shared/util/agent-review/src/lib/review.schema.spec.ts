@@ -2,6 +2,7 @@ import {
   findingId,
   reviewFileSchema,
   reviewFindingSchema,
+  reviewIndexSchema,
   reviewOwnSchema,
   reviewSchema,
   toReview
@@ -70,6 +71,37 @@ describe('reviewOwnSchema', () => {
   it('rejects a missing since or until', () => {
     const { since: _since, ...rest } = own();
     expect(reviewOwnSchema.safeParse(rest).success).toBe(false);
+  });
+});
+
+describe('reviewIndexSchema', () => {
+  const index = () => ({
+    at: '2026-12-20T05:00:00Z',
+    tickets: [{ ticket: 'COD-1', title: 'A title', score: 80 }]
+  });
+
+  it('accepts an index, and an empty one', () => {
+    expect(reviewIndexSchema.safeParse(index()).success).toBe(true);
+    expect(
+      reviewIndexSchema.safeParse({ ...index(), tickets: [] }).success
+    ).toBe(true);
+  });
+
+  it('rejects a missing at, a bad ticket and a non-number score', () => {
+    const { at: _at, ...rest } = index();
+    expect(reviewIndexSchema.safeParse(rest).success).toBe(false);
+    expect(
+      reviewIndexSchema.safeParse({
+        ...index(),
+        tickets: [{ ticket: 'x', title: 't', score: 1 }]
+      }).success
+    ).toBe(false);
+    expect(
+      reviewIndexSchema.safeParse({
+        ...index(),
+        tickets: [{ ticket: 'COD-1', title: 't', score: '1' }]
+      }).success
+    ).toBe(false);
   });
 });
 

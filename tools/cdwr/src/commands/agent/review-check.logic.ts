@@ -1,7 +1,10 @@
 import {
   type Review,
+  type ReviewFile,
+  type ReviewIndex,
   type ReviewOwn,
   reviewFileSchema,
+  reviewIndexSchema,
   reviewOwnSchema,
   toReview
 } from '@codeware/shared/util/agent-review';
@@ -17,8 +20,16 @@ export interface ReviewRow extends Review {
   model: string | null;
 }
 
+/** What an index took out of the file: the stale list, obsolete findings, suggestions off the index */
+export interface ReviewDropped {
+  stale: number;
+  obsolete: number;
+  suggestions: number;
+}
+
 export type ReviewCheck =
-  { ok: true; row: ReviewRow } | { ok: false; message: string };
+  | { ok: true; row: ReviewRow; dropped: ReviewDropped | null }
+  | { ok: false; message: string };
 
 /**
  * Own items name files, tags and commit shas, which are public: the long-run check reads each path
@@ -60,10 +71,61 @@ export const toOwn = (text: string | undefined): ReviewOwn | null => {
   };
 };
 
-/** Parses a review file's text into a row, or says what is wrong in one line */
+/** The index from its file's text, or why it can't be used: the check then runs without it */
+export const toIndex = (
+  text: string
+): { ok: true; index: ReviewIndex } | { ok: false; message: string } => {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (error) {
+    return {
+      ok: false,
+      message: (error instanceof Error ? error.message : String(error)).split(
+        '\n'
+      )[0] as string
+    };
+  }
+  const parsed = reviewIndexSchema.safeParse(json);
+  if (parsed.success) return { ok: true, index: parsed.data };
+  const issue = parsed.error.issues[0];
+  return {
+    ok: false,
+    message: `${issue?.path.join('.') || '(root)'}: ${issue?.message ?? 'invalid index'}`
+  };
+};
+
+/** With a stored sweep the stale list and obsolete findings go, and suggestions keep to its index */
+const applyIndex = (
+  file: ReviewFile,
+  index: ReviewIndex
+): { file: ReviewFile; dropped: ReviewDropped } => {
+  const ranked = new Set(index.tickets.map((t) => t.ticket));
+  const findings = file.findings.filter((f) => f.kind !== 'obsolete');
+  const suggestions = file.suggestions.filter((s) => ranked.has(s.ticket));
+  return {
+    file: { ...file, findings, stale: [], suggestions },
+    dropped: {
+      stale: file.stale.length,
+      obsolete: file.findings.length - findings.length,
+      suggestions: file.suggestions.length - suggestions.length
+    }
+  };
+};
+
+/**
+ * Parses a review file's text into a row, or says what is wrong in one line. With an index the
+ * review drops what the sweep now covers; without one it is stored as written.
+ */
 export const checkReview = (
   text: string,
-  extra: { host: string; cost?: number; model?: string; own?: string }
+  extra: {
+    host: string;
+    cost?: number;
+    model?: string;
+    own?: string;
+    index?: ReviewIndex;
+  }
 ): ReviewCheck => {
   let json: unknown;
   try {
@@ -101,11 +163,13 @@ export const checkReview = (
     return { ok: false, message: `failed: secret-like text in ${secret}` };
   }
   const own = toOwn(extra.own);
+  const kept = extra.index ? applyIndex(parsed.data, extra.index) : null;
   return {
     ok: true,
+    dropped: kept?.dropped ?? null,
     row: {
       host: extra.host,
-      ...toReview(parsed.data),
+      ...toReview(kept?.file ?? parsed.data),
       // Left out when null, so a row still stores before the migration adds the column
       ...(own === null ? {} : { own }),
       cost: extra.cost ?? null,

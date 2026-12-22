@@ -109,6 +109,12 @@ export const reviewOwnSchema = z.object({
   items: z.array(ownItemSchema)
 });
 
+/** The top of the stored sweep's priority index, as the scheduler hands it to the review and its check */
+export const reviewIndexSchema = z.object({
+  at: z.string(),
+  tickets: z.array(z.object({ ticket, title: z.string(), score: z.number() }))
+});
+
 /** Results that went wrong or wait on Håkan; the desk marks them and the notice names them */
 export const OWN_TROUBLE = [
   'left-queue',
@@ -123,6 +129,7 @@ export const OWN_TROUBLE = [
 
 export type Review = z.infer<typeof reviewSchema>;
 export type ReviewOwn = z.infer<typeof reviewOwnSchema>;
+export type ReviewIndex = z.infer<typeof reviewIndexSchema>;
 export type ReviewOwnItem = z.infer<typeof ownItemSchema>;
 export type ReviewFile = z.infer<typeof reviewFileSchema>;
 export type ReviewAction = z.infer<typeof actionSchema>;
