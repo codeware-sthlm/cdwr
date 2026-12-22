@@ -49,7 +49,8 @@ if [[ "${AGENT_QUEUE_HOST:-}" == container ]]; then
 fi
 OTHER_REPOS='["nx-plugins","enjinex"]'
 LOGS="$HOME_DIR/logs"
-mkdir -p "$LOGS"
+# Not under --check, which creates nothing in the queue home
+[[ "${1:-}" == --check ]] || mkdir -p "$LOGS"
 
 # --check writes nothing, so it logs nothing: it may run as the session user, who can read the queue
 # home but not write it. A failed append never ends a run; it says so on stderr, once per shell.
