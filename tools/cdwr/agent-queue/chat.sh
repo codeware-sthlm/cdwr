@@ -107,7 +107,8 @@ DENY=(
   "Bash(gh api graphql*)" "Bash(gh api * -X *)" "Bash(gh api * --method *)"
   "Bash(gh api * -f *)" "Bash(gh api * -F *)" "Bash(gh api * --field *)" "Bash(gh api * --raw-field *)"
   "Bash(gh api * --input*)" "Bash(gh api *@*)"
-  # jq reads the environment, the GitHub token included, and loads modules from files
+  # jq reads the environment, the GitHub token included, and loads modules from files. Best effort:
+  # quoting (e''nv) gets past a glob, so only gh-get.sh checks the expression jq receives
   "Bash(gh *--jq*env*)" "Bash(gh *-q*env*)" "Bash(gh *--jq*ENV*)" "Bash(gh *-q*ENV*)"
   "Bash(gh *--jq*import*)" "Bash(gh *-q*import*)" "Bash(gh *--jq*include*)" "Bash(gh *-q*include*)"
   "Bash(pnpm cdwr agent status *--host*)" "Bash(pnpm cdwr agent logs *--host*)"
