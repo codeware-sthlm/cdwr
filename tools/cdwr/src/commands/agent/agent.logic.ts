@@ -1255,8 +1255,8 @@ export const parseCheck = (line: string): QueueCheck => {
   const text = line.trim();
   const tickets = text.match(/[A-Z][A-Z0-9]*-\d+/g) ?? [];
   if (text.startsWith('idle:')) return { kind: 'idle', tickets: [], text };
-  if (text.startsWith('would plan one of:'))
-    return { kind: 'ready', tickets, text };
+  // `would plan one of:` is what a run.sh from before the one-ticket pick prints
+  if (text.startsWith('would plan ')) return { kind: 'ready', tickets, text };
   if (text.startsWith('busy:')) return { kind: 'busy', tickets: [], text };
   if (text.startsWith('skip:')) return { kind: 'skip', tickets: [], text };
   return { kind: 'unknown', tickets: [], text };

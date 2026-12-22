@@ -247,10 +247,11 @@ describe('run.sh', () => {
     }
   });
 
+  // plan_pick leaves planned tickets out (watch.jq.spec); run.sh reads what it needs
   it('leaves planned tickets out of the plan-only selection', () => {
-    expect(SCRIPT).toContain('select((status_rows | length) == 0)');
+    expect(SCRIPT).toContain('| plan_pick($now; $session; $other)');
     expect(SCRIPT).toMatch(
-      /identifier\n\s+description\n\s+state \{ type \}\n\s+labels \{ nodes \{ name \} \}\n\s+inverseRelations/
+      /identifier\n\s+description\n\s+priority\n\s+createdAt\n\s+state \{ type \}\n\s+labels \{ nodes \{ name \} \}\n\s+inverseRelations/
     );
   });
 
@@ -273,41 +274,193 @@ describe('run.sh', () => {
     expect(SCRIPT).toMatch(/note "fail: planned nothing/);
   });
 
-  // A plan-only run beside a live session raced its claim
-  describe('a live /work-queue session', () => {
+  // A live session holds only the ticket it claimed; the run claims its own before it starts
+  describe('planning beside a live /work-queue session', () => {
     const plan = SCRIPT.slice(
       SCRIPT.indexOf('if $check; then\n  print -r -- "triage: $(triage_gate)"')
     );
 
-    it('holds the plan-only launch with a note, no row and no notice', () => {
+    it('holds the tick only while the session state is unread, with a note', () => {
       const line =
         'hold="$(session_hold)"; [[ -n "$hold" ]] && { note "$hold"; exit 0; }';
       const at = plan.indexOf(line);
       expect(at).toBeGreaterThan(0);
       expect(at).toBeLessThan(plan.indexOf('to_main planning'));
-      expect(at).toBeLessThan(
-        plan.indexOf('"${claude_launch[@]}" -p "/work-queue')
+    });
+
+    // Held tickets never starve the idle runs: nothing to pick is an idle tick
+    it('goes idle, naming the hold, when every ready ticket is held', () => {
+      const gate = SCRIPT.indexOf('if [[ -z "$ready" ]]; then');
+      expect(SCRIPT.indexOf('ready="$plan_ticket"\n')).toBeGreaterThan(0);
+      expect(SCRIPT.indexOf('ready="$plan_ticket"\n')).toBeLessThan(gate);
+      const idle = SCRIPT.slice(gate, SCRIPT.indexOf('\nfi\n', gate));
+      expect(idle).toContain('note "plan hold: $plan_held"');
+      // --check names the hold in its last line, which status reads
+      expect(idle).toContain(
+        'echo "idle: nothing to plan${plan_held:+, every ready ticket is held ($plan_held)}"; exit 0'
       );
     });
 
-    it('says so on --check in place of the tickets it would plan', () => {
+    it('prints its pick as the last --check line', () => {
       const check = plan.slice(0, plan.indexOf('\nfi\n'));
-      const line =
-        'hold="$(session_hold)"; [[ -n "$hold" ]] && { print -r -- "$hold"; exit 0; }';
-      expect(check.indexOf(line)).toBeGreaterThan(0);
-      expect(check.indexOf(line)).toBeLessThan(
-        check.indexOf('would plan one of')
+      const hold = check.indexOf(
+        'hold="$(session_hold)"; [[ -n "$hold" ]] && { print -r -- "$hold"; exit 0; }'
+      );
+      expect(hold).toBeGreaterThan(0);
+      expect(hold).toBeLessThan(
+        check.indexOf('echo "would plan $plan_ticket"')
       );
     });
 
-    // A session at the limit starts no new ticket, so planning goes on beside it; an unread
-    // state waits a tick rather than racing a session
+    it('claims after moving to main and launches with the ticket and the claim', () => {
+      const claim = plan.indexOf(
+        'holder="$(plan_claim "$plan_ticket" "$plan_claim_id")"'
+      );
+      expect(claim).toBeGreaterThan(plan.indexOf('to_main planning'));
+      expect(claim).toBeLessThan(plan.indexOf('"${claude_launch[@]}" -p'));
+      expect(plan).toContain(
+        '-p "/work-queue unattended once plan-only ticket=$plan_ticket claim=$plan_claim_id"'
+      );
+      // Released when another holder won, and after the run, before the outcome is read
+      const lost = plan.indexOf(
+        'if (( crc == 1 )); then\n  plan_release "$plan_ticket" "$plan_claim_id"'
+      );
+      expect(lost).toBeGreaterThan(claim);
+      const outcome = plan.indexOf('run_outcome "a planning run"');
+      const release = plan.indexOf(
+        'plan_release "$plan_ticket" "$plan_claim_id" ||',
+        outcome
+      );
+      expect(release).toBeGreaterThan(outcome);
+      expect(release).toBeLessThan(plan.indexOf("read -r -d '' PLANNED"));
+    });
+
+    it('turns a ticket a session took while planning into a skip', () => {
+      const tail = plan.slice(plan.indexOf("read -r -d '' PLANNED"));
+      const skip = tail.indexOf(
+        'note "skip: $plan_ticket taken by a session while planning"'
+      );
+      expect(skip).toBeGreaterThan(0);
+      expect(skip).toBeLessThan(tail.indexOf('note "fail: planned nothing'));
+    });
+
+    // plan_claim and plan_release against a fake Linear that keeps one description in a file
+    describe('the planning claim', () => {
+      const fns = ['plan_claim_read() {', 'plan_claim() {', 'plan_release() {']
+        .map((f) =>
+          SCRIPT.slice(
+            SCRIPT.indexOf(f),
+            SCRIPT.indexOf('\n}\n', SCRIPT.indexOf(f)) + 3
+          )
+        )
+        .join('');
+      const queries = SCRIPT.slice(
+        SCRIPT.indexOf("read -r -d '' CLAIM_READ"),
+        SCRIPT.indexOf('plan_host=')
+      );
+      const watchDir = fileURLToPath(
+        new URL('../../../agent-queue', import.meta.url)
+      );
+      const run = (
+        description: string,
+        script: string,
+        refuse = false,
+        label = 'agent:ready'
+      ) => {
+        const dir = mkdtempSync(join(tmpdir(), 'plan-claim-'));
+        writeFileSync(join(dir, 'd'), description);
+        const fake = `
+          linear() {
+            if [[ "$1" == mutation* ]]; then
+              ${refuse ? 'print -r -- \'{"data":{"issueUpdate":{"success":false}}}\'; return 0' : ''}
+              jq -j '.d' <<<"$2" > ${dir}/d; print -r -- '{"data":{"issueUpdate":{"success":true}}}'
+            else
+              jq -n --rawfile d ${dir}/d '{data: {issue: {id: "u", identifier: "COD-1", description: $d, labels: {nodes: [{name: "${label}"}]}}}}'
+            fi
+          }
+          watch() { jq -L ${watchDir} "$@"; }
+          plan_host=mac
+        `;
+        const out = spawnSync(
+          'zsh',
+          ['-c', `${queries}\n${fake}\n${fns}\n${script}`],
+          {
+            encoding: 'utf8'
+          }
+        );
+        const after = readFileSync(join(dir, 'd'), 'utf8');
+        rmSync(dir, { recursive: true, force: true });
+        return { out, after };
+      };
+
+      it('appends its line to an unclaimed ticket and reads it back', () => {
+        const { out, after } = run(
+          'Report.',
+          'plan_claim COD-1 plan-mac.1; print "rc=$?"'
+        );
+        expect(out.stdout).toContain('rc=0');
+        expect(after).toMatch(
+          /^Report\.\n\n\*\*Claim:\*\* plan-mac.1 · `plan-only on mac` · \d{4}-\d\d-\d\dT\d\d:\d\dZ$/
+        );
+      });
+
+      it('leaves a ticket another holder claimed alone and names the holder', () => {
+        const d = 'Report.\n\n**Claim:** bc765212 · `/x` · 2026-12-22T17:00Z';
+        const { out, after } = run(
+          d,
+          'plan_claim COD-1 plan-mac.1; print "rc=$?"'
+        );
+        expect(out.stdout).toContain('bc765212');
+        expect(out.stdout).toContain('rc=1');
+        expect(after).toBe(d);
+      });
+
+      it('says Linear failed when the write is refused', () => {
+        const { out } = run(
+          'Report.',
+          'plan_claim COD-1 plan-mac.1; print "rc=$?"',
+          true
+        );
+        expect(out.stdout).toContain('rc=2');
+      });
+
+      it('removes only its own line, and nothing when it is gone', () => {
+        const mine =
+          'Report.\n\n## Plan\n\nx\n\n**Claim:** plan-mac.1 · `plan-only on mac` · 2026-12-22T17:00Z\n';
+        expect(run(mine, 'plan_release COD-1 plan-mac.1').after).toBe(
+          'Report.\n\n## Plan\n\nx\n'
+        );
+        const theirs =
+          'Report.\n\n**Claim:** bc765212 · `/x` · 2026-12-22T17:00Z';
+        expect(run(theirs, 'plan_release COD-1 plan-mac.').after).toBe(theirs);
+      });
+
+      // Blank-line runs in a plan are its own; a release never rewrites them
+      it('leaves the rest of the description as written', () => {
+        const plan = 'Report.\n\n\n\n```\na\n\n\nb\n```';
+        const out = run(plan, 'plan_release COD-1 plan-mac.1');
+        expect(out.after).toBe(plan);
+      });
+
+      it('backs off a ticket a session marked agent:working', () => {
+        const { out, after } = run(
+          'Report.',
+          'plan_claim COD-1 plan-mac.1; print "rc=$?"',
+          false,
+          'agent:working'
+        );
+        expect(out.stdout).toContain('a session');
+        expect(out.stdout).toContain('rc=1');
+        expect(after).toBe('Report.');
+      });
+    });
+
+    // An unread state waits a tick rather than racing a session; a live one holds only its ticket
     it.each([
-      ['{"state":"alive","full":false}', 'a /work-queue session is alive'],
-      ['{"state":"waiting","full":false}', 'a /work-queue session is alive'],
+      ['{"state":"alive"}', ''],
+      ['{"state":"waiting"}', ''],
       ['{"state":"unread"}', 'the session state is unread'],
-      ['{"state":"alive","full":true}', ''],
-      ['{"state":"stopped","full":false}', ''],
+      ['{"state":"stopped"}', ''],
       ['{"state":"none"}', '']
     ])('session_hold on %s says "%s"', (session, hold) => {
       const fn = SCRIPT.slice(
@@ -326,7 +479,7 @@ describe('run.sh', () => {
     it('leaves launched implement sessions out, and holds until attended reads them', () => {
       expect(SCRIPT).toContain(`attended_session='{"state":"unread"}'\n`);
       expect(SCRIPT).toContain(
-        `'include "watch"; include "guard"; [ .[] | select(.kind != "implement") ] | session_state($now) + { full: ($v.used >= $v.limit) }'`
+        `'include "watch"; include "guard"; [ .[] | select(.kind != "implement") ] | session_state($now)'`
       );
     });
   });
@@ -623,13 +776,11 @@ describe('Linear state type filters', () => {
     }
   });
 
-  // The ready selection runs the real watch.jq on the program run.sh holds
+  // The ready selection runs the real watch.jq's plan_pick, as run.sh calls it
   describe('the plan-only ready selection', () => {
     requireTools('jq');
     const program =
-      SCRIPT.match(
-        /^ready="\$\(watch -r --argjson other "\$OTHER_REPOS" '([\s\S]*?)' <<<"\$resp"\)"/m
-      )?.[1] ?? '';
+      'include "watch"; include "guard"; .data.issues.nodes | plan_pick(0; null; $other) | .ticket // ""';
     const select = (blockerType: string) => {
       const res = spawnSync(
         'jq',
@@ -668,7 +819,7 @@ describe('Linear state type filters', () => {
     };
 
     it('is found in run.sh', () => {
-      expect(program).toContain('select(blocked | not)');
+      expect(SCRIPT).toContain('| plan_pick($now; $session; $other)');
     });
 
     it.each([
@@ -1737,9 +1888,13 @@ describe('run.sh without Linear documents', () => {
   // a parent whose agent split finished is closed with a comment, a split's next part is labelled
   // agent:ready with a comment, the apply list ticks its items in the PR-ready comment, and a drop
   // strikes an item there, answers a reply and clears agent:review. Nothing else. The last mutation
-  // is GitHub's, the desk's merge (ENQUEUE). chat_pass files a ticket (CHAT_CREATE).
-  it('holds exactly ten Linear mutations, each in its named query', () => {
-    expect(code.match(/mutation\b/gi)).toHaveLength(10);
+  // is GitHub's, the desk's merge (ENQUEUE). chat_pass files a ticket (CHAT_CREATE). Planning claims
+  // a ready ticket and removes the claim line (CLAIM_WRITE, the description only).
+  it('holds exactly eleven Linear mutations, each in its named query', () => {
+    expect(code.match(/mutation\b/gi)).toHaveLength(11);
+    expect(gql('CLAIM_WRITE')).toMatch(
+      /^mutation\(\$id: String!, \$d: String!\) \{ issueUpdate\(id: \$id, input: \{ description: \$d \}\)/
+    );
     expect(gql('CHAT_CREATE')).toMatch(/^mutation\(/);
     expect(gql('CHAT_CREATE')).toContain('issueCreate(');
     expect(gql('COMMENT_UPDATE')).toMatch(/^mutation\(/);
@@ -1765,7 +1920,7 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(13);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(16);
     expect(code.match(/commentCreate\b/g)).toHaveLength(11);
   });
 
@@ -10941,7 +11096,7 @@ describe('run.sh session limit', () => {
 
   it('holds planning too, after the --check report', () => {
     const at = SCRIPT.indexOf('skip: session limit, planning held until');
-    expect(at).toBeGreaterThan(SCRIPT.lastIndexOf('would plan one of'));
+    expect(at).toBeGreaterThan(SCRIPT.lastIndexOf('would plan $plan_ticket'));
     expect(at).toBeLessThan(SCRIPT.indexOf('to_main planning'));
   });
 
