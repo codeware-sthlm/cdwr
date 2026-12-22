@@ -7398,7 +7398,7 @@ describe('run.sh chat_pass', () => {
     expect(sweep).toHaveLength(1);
     expect(sweep[0].body).toEqual({ status: 'closed' });
     const cut =
-      /^status=eq\.open&updated_at=lt\.(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$/.exec(
+      /^status=eq\.open&updated_at=lt\.(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)&or=\(reopened_at\.is\.null,reopened_at\.lt\.\1\)$/.exec(
         sweep[0].query
       )?.[1];
     expect(cut).toBeDefined();

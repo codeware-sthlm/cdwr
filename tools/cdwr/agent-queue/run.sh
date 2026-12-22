@@ -2690,7 +2690,8 @@ chat_pass() {
   host="$(telemetry_host)"
   now="$(date +%s)"
   cutoff="$(jq -nr --argjson c "$(( now - 7 * 86400 ))" '$c | todate')"
-  supabase_patch chat_threads "status=eq.open&updated_at=lt.$cutoff" '{"status":"closed"}' >/dev/null
+  # A thread reopened on the desk counts its 7 days from the reopen, as chat_post does
+  supabase_patch chat_threads "status=eq.open&updated_at=lt.$cutoff&or=(reopened_at.is.null,reopened_at.lt.$cutoff)" '{"status":"closed"}' >/dev/null
   rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.chat-file&order=id.asc&select=id,at,args,actor")"
   for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), thread: (.args.thread // ""), event: (.args.event // "" | tostring),
       at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do

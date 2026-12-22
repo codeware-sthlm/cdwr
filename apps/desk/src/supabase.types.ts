@@ -976,22 +976,28 @@ export type Database = {
           id: string;
           title: string;
           status: string;
+          labels: string[];
           created_at: string;
           updated_at: string;
+          reopened_at: string | null;
         };
         Insert: {
           id?: string;
           title: string;
           status?: string;
+          labels?: string[];
           created_at?: string;
           updated_at?: string;
+          reopened_at?: string | null;
         };
         Update: {
           id?: string;
           title?: string;
           status?: string;
+          labels?: string[];
           created_at?: string;
           updated_at?: string;
+          reopened_at?: string | null;
         };
         Relationships: [];
       };
