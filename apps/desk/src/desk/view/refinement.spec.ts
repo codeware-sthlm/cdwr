@@ -1,7 +1,14 @@
-import { PART_CAPS } from '@codeware/shared/util/agent-review';
+import {
+  DRIFT_ACTIONS,
+  PART_CAPS,
+  VALIDITIES,
+  multiplierText,
+  validityMultiplier
+} from '@codeware/shared/util/agent-review';
 import { describe, expect, it } from 'vitest';
 
 import type { RefinementPayload } from '../../supabase';
+import { DISMISS_DAYS } from '../constants';
 import type { RefineFilter } from '../state';
 
 import {
@@ -13,12 +20,22 @@ import {
   indexParts,
   indexRow,
   refineDismissals,
+  refineProposal,
   refinement
 } from './fixtures';
 import {
+  BAND_TONE,
+  CAP_TOTAL,
+  CHANGE_TONE,
+  PART_KEYS,
+  PART_TONE,
+  REFINEMENT_HELP,
+  VALIDITY_TONE,
+  acceptLine,
   changeText,
   refineRow,
   refinementView,
+  scoreBand,
   validityLine
 } from './refinement';
 
@@ -392,5 +409,110 @@ describe('validityLine', () => {
     expect(
       validityLine({ multiplier: 0.7, value: 'unsure', evidence: [] })
     ).toBe('unsure, ×0.7');
+    expect(validityLine({ multiplier: 1, value: 'valid', evidence: [] })).toBe(
+      'valid, ×1.0'
+    );
+  });
+});
+
+describe('acceptLine', () => {
+  const line = (action: (typeof DRIFT_ACTIONS)[number], target?: string) =>
+    acceptLine(
+      refineProposal('COD-1', 'k', {
+        kind: 'duplicate',
+        action,
+        target,
+        summary: 'Do it.'
+      })
+    );
+
+  it('says what Accept does for each action', () => {
+    expect(line('cancel')).toBe('Cancels COD-1');
+    expect(line('merge', 'COD-9')).toBe('Marks COD-1 as a duplicate of COD-9');
+    expect(line('re-parent', 'COD-9')).toBe('Moves COD-1 under COD-9');
+    expect(line('rewrite')).toBe(
+      'Drafts a new description for COD-1; your yes on the ticket applies it'
+    );
+    expect(line('split')).toBe(
+      'Drafts a split of COD-1 into sub-issues; your yes on the ticket creates them'
+    );
+  });
+});
+
+describe('scoreBand', () => {
+  it.each([
+    [100, 'high'],
+    [50, 'high'],
+    [49, 'mid'],
+    [25, 'mid'],
+    [24, 'low'],
+    [0, 'low']
+  ] as const)('reads %i as %s for a valid ticket', (score, band) => {
+    expect(scoreBand(score, 'valid')).toBe(band);
+    expect(scoreBand(score, 'unsure')).toBe(band);
+  });
+
+  it('reads an obsolete ticket as obsolete whatever the number', () => {
+    expect(scoreBand(90, 'obsolete')).toBe('obsolete');
+    expect(scoreBand(5, 'obsolete')).toBe('obsolete');
+  });
+});
+
+describe('tones', () => {
+  it('colours the bands, the parts, the change and the validity', () => {
+    expect(BAND_TONE).toEqual({
+      high: 'review',
+      mid: 'info',
+      low: 'muted',
+      obsolete: 'muted'
+    });
+    expect(PART_KEYS.map((k) => PART_TONE[k])).toEqual([
+      'review',
+      'warn',
+      'bad',
+      'info',
+      'ok'
+    ]);
+    expect(CHANGE_TONE).toEqual({
+      up: 'ok',
+      down: 'bad',
+      same: 'muted',
+      new: 'muted'
+    });
+    expect(VALIDITY_TONE).toEqual({
+      valid: 'ok',
+      unsure: 'warn',
+      obsolete: 'muted'
+    });
+  });
+});
+
+describe('REFINEMENT_HELP', () => {
+  const text = REFINEMENT_HELP.flatMap((s) => s.paragraphs).join(' ');
+
+  it('builds the score sentence from the caps and the multipliers', () => {
+    expect(text).toContain(
+      'Each open ticket scores out of 100: priority up to 30, blocks up to 20, impact up to 20, project up to 15 and size up to 15.'
+    );
+    expect(text).toContain('valid ×1.0, unsure ×0.7 and obsolete ×0.4');
+    expect(CAP_TOTAL).toBe(100);
+    for (const key of PART_KEYS) {
+      expect(text).toContain(`${key} up to ${PART_CAPS[key]}`);
+    }
+    for (const v of VALIDITIES) {
+      expect(text).toContain(`${v} ${multiplierText(validityMultiplier(v))}`);
+    }
+  });
+
+  it('builds the proposal sentences from the kinds and their actions', () => {
+    expect(text).toContain(
+      'A duplicate is merged. A superseded ticket or one already done on main is canceled. Moved code or a missing definition of done is rewritten. A ticket that is too large is split. An orphaned ticket is moved under a new parent or canceled.'
+    );
+  });
+
+  it('says how long a dismissal holds', () => {
+    expect(text).toContain(
+      `It stays dismissed for ${DISMISS_DAYS} days, and the sweep learns from it.`
+    );
   });
 });
