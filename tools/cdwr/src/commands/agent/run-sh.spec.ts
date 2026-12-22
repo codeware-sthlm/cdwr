@@ -215,11 +215,11 @@ describe('run.sh', () => {
     expect(SCRIPT).toMatch(
       /^\s*"\$\{claude_env\[@\]\}" ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /m
     );
-    // The plan-only, suggest, devlog, review, refine and triage runs all go through the launcher
+    // The plan-only, suggest, devlog, review, refine, draft and triage runs all go through the launcher
     const both = `${SCRIPT}\n${TRIAGE}\n${DAILY}`;
     expect(
       both.match(/ENABLE_TOOL_SEARCH=false "\$\{claude_launch\[@\]\}" -p /g)
-    ).toHaveLength(6);
+    ).toHaveLength(7);
     expect(both).not.toMatch(/ENABLE_TOOL_SEARCH=false claude /);
     expect(both).not.toMatch(/^\s*claude -p /m);
   });
@@ -1910,9 +1910,20 @@ describe('run.sh without Linear documents', () => {
   // strikes an item there, answers a reply and clears agent:review. Nothing else. The last mutation
   // is GitHub's, the desk's merge (ENQUEUE). chat_pass files a ticket (CHAT_CREATE). Planning claims
   // a ready ticket and removes the claim line (CLAIM_WRITE, the description only). refine_pass
-  // re-parents a ticket (REFINE_PARENT) and relates a duplicate (REFINE_DUPLICATE).
-  it('holds exactly thirteen Linear mutations, each in its named query', () => {
-    expect(code.match(/mutation\b/gi)).toHaveLength(13);
+  // re-parents a ticket (REFINE_PARENT) and relates a duplicate (REFINE_DUPLICATE). draft_pass posts a
+  // comment (DRAFT_COMMENT), replaces a description (DRAFT_DESCRIPTION) and creates a split's parts
+  // (DRAFT_PART).
+  it('holds exactly sixteen Linear mutations, each in its named query', () => {
+    expect(code.match(/mutation\b/gi)).toHaveLength(16);
+    expect(gql('DRAFT_COMMENT')).toMatch(/^mutation\(/);
+    expect(gql('DRAFT_COMMENT')).toContain('commentCreate(');
+    expect(gql('DRAFT_DESCRIPTION')).toMatch(/^mutation\(/);
+    expect(gql('DRAFT_DESCRIPTION')).toContain(
+      'issueUpdate(id: $id, input: { description: $description })'
+    );
+    expect(gql('DRAFT_PART')).toMatch(/^mutation\(/);
+    expect(gql('DRAFT_PART')).toContain('issueCreate(');
+    expect(gql('DRAFT_PART')).toContain('parentId: $parent');
     expect(gql('REFINE_PARENT')).toMatch(/^mutation\(/);
     expect(gql('REFINE_PARENT')).toContain(
       'issueUpdate(id: $id, input: { parentId: $parent })'
@@ -1947,8 +1958,8 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(20);
-    expect(code.match(/commentCreate\b/g)).toHaveLength(12);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(22);
+    expect(code.match(/commentCreate\b/g)).toHaveLength(17);
   });
 
   it.each([
@@ -1986,11 +1997,12 @@ describe('run.sh without Linear documents', () => {
     ).not.toContain(`$${name}`);
   });
 
-  it('runs idea_pass, refine_pass and chat_pass once, after label_parts and before promote_plans', () => {
+  it('runs idea_pass, refine_pass, draft_pass and chat_pass once, after label_parts and before promote_plans', () => {
     expect(code.match(/^ {2}idea_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}refine_pass$/gm)).toHaveLength(1);
+    expect(code.match(/^ {2}draft_pass$/gm)).toHaveLength(1);
     expect(code).toMatch(
-      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}refine_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
+      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
     );
   });
 
@@ -2017,7 +2029,7 @@ describe('run.sh without Linear documents', () => {
     expect(code.match(/\bdrop_pass "/g)).toHaveLength(1);
   });
 
-  it('uses "$CLOSE_COMMENT" only inside close_parents, clear_labels, label_parts, promote_plans, idea_pass, refine_pass and chat_pass', () => {
+  it('uses "$CLOSE_COMMENT" only inside close_parents, clear_labels, label_parts, promote_plans, idea_pass, refine_pass, draft_pass and chat_pass', () => {
     const owners = [
       'close_parents',
       'clear_labels',
@@ -2027,11 +2039,12 @@ describe('run.sh without Linear documents', () => {
     for (const owner of owners) {
       expect(fn(owner)).toContain('linear "$CLOSE_COMMENT" "$vars"');
     }
-    owners.push('idea_pass', 'refine_pass', 'chat_pass');
+    owners.push('idea_pass', 'refine_pass', 'draft_pass', 'chat_pass');
     expect(fn('chat_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('idea_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('refine_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
-    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(10);
+    expect(fn('draft_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
+    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(12);
     // `code` has no comment lines, so the owners are compared without theirs
     const bare = (text: string) =>
       text
@@ -2045,7 +2058,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}refine_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -7258,7 +7271,7 @@ describe('run.sh refine_pass', () => {
   });
 
   type Opts = {
-    action?: 'cancel' | 'merge' | 're-parent';
+    action?: 'cancel' | 'merge' | 're-parent' | 'rewrite' | 'split';
     args?: Record<string, unknown>;
     ageSecs?: number;
     read?: unknown;
@@ -7282,7 +7295,9 @@ describe('run.sh refine_pass', () => {
             finding: FINDING,
             ticket: 'COD-9',
             action,
-            target: action === 'cancel' ? '' : 'COD-7',
+            target: ['cancel', 'rewrite', 'split'].includes(action)
+              ? ''
+              : 'COD-7',
             summary: 'Superseded by the new flow.',
             evidence: ['PR #12 landed it', 'COD-3 covers the rest']
           },
@@ -7496,6 +7511,77 @@ describe('run.sh refine_pass', () => {
     );
   });
 
+  it.each(['rewrite', 'split'] as const)(
+    '%s: moves the accept to drafting with the proposal, no comment and no Linear write',
+    (action) => {
+      const r = run({ action });
+      // Only the ticket is read: a rewrite or split has no target
+      expect(r.calls).toEqual([{ kind: 'read', vars: { id: 'COD-9' } }]);
+      expect(r.writes).toEqual([]);
+      expect(r.patches).toHaveLength(2);
+      expect(r.patches[0].body).toMatchObject({
+        status: 'applied',
+        note: null
+      });
+      expect(r.patches[1]).toEqual({
+        table: 'refinement_accepts',
+        query: ACCEPT,
+        body: {
+          state: 'drafting',
+          note: null,
+          draft: {
+            ticket: 'COD-9',
+            action,
+            summary: 'Superseded by the new flow.',
+            evidence: ['PR #12 landed it', 'COD-3 covers the rest']
+          },
+          drafted_at: null,
+          correction: null
+        }
+      });
+      expect(r.upserts).toEqual([
+        expect.objectContaining({
+          event_id: 'desk:5',
+          ticket: 'COD-9',
+          actor: 'human',
+          change: `queued a draft of the ${action} of COD-9 from the desk's refinement (mac)`
+        })
+      ]);
+    }
+  );
+
+  it.each([
+    [
+      'is closed',
+      { read: answer(issue(['Bug'], { state: { type: 'canceled' } })) },
+      'already closed'
+    ],
+    [
+      'carries an agent: label',
+      { read: answer(issue(['Bug', 'agent:review'])) },
+      'the queue holds it: agent:review'
+    ],
+    ['does not exist', { read: answer(null) }, 'no such ticket']
+  ])('rewrite: refuses a ticket that %s, nothing drafted', (_n, opts, why) => {
+    const r = run({ action: 'rewrite', ...(opts as Opts) });
+    expect(r.writes).toEqual([]);
+    expect(r.patches[0].body).toMatchObject({ status: 'refused', note: why });
+    expect(r.patches[1]).toEqual({
+      table: 'refinement_accepts',
+      query: ACCEPT,
+      body: { state: 'refused', note: why }
+    });
+    expect(r.upserts[0]['change']).toBe(
+      `refine-accept refused from the desk (mac): ${why}`
+    );
+  });
+
+  it('split: leaves the command pending when Linear gives no answer', () => {
+    const r = run({ action: 'split', read: {} });
+    expect(r.patches).toEqual([]);
+    expect(r.writes).toEqual([]);
+  });
+
   it.each([
     ['is expired', { ageSecs: 3 * 3600 }, 'expired'],
     [
@@ -7611,6 +7697,846 @@ describe('run.sh refine_pass', () => {
       );
     }
   );
+});
+
+// Håkan's reply to a refinement draft on the ticket: a yes applies the stored draft, a correction redrafts
+describe('run.sh draft_pass', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+  const dir = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+
+  const FINDING = 'f:COD-9/rewrite';
+  const AT = '2026-12-22T09:00:00+00:00';
+  const DRAFTED_AT = '2026-12-22T10:00:00Z';
+  const AFTER = '2026-12-22T11:00:00Z';
+  // The row as read: its time and finding, and no host's claim on it
+  const READ = `finding_id=eq.${encodeURIComponent(FINDING)}&at=eq.${encodeURIComponent(AT)}&state=eq.drafted&note=is.null`;
+  const CLAIMED = `${READ.replace('&note=is.null', '')}&note=eq.applying%20on%20nuc`;
+  const AGENT = { id: 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841', app: true };
+  const PERSON = { id: 'person-1', app: false };
+  const REWRITE = {
+    ticket: 'COD-9',
+    action: 'rewrite',
+    summary: 'Clearer.',
+    evidence: ['PR #12'],
+    description: 'The new description.\n\nDone when it works.'
+  };
+  const SPLIT = {
+    ticket: 'COD-9',
+    action: 'split',
+    summary: 'Too large.',
+    evidence: [],
+    parts: [
+      { title: 'First part', description: 'Do the first.' },
+      { title: 'Second part', description: 'Do the second.' }
+    ]
+  };
+  const drafted = (at = DRAFTED_AT) => ({
+    body: '**Agent: draft** rewrite (mac)\n\nThe new description',
+    createdAt: at,
+    user: AGENT
+  });
+  const reply = (body: string, createdAt = AFTER, user: unknown = PERSON) => ({
+    body,
+    createdAt,
+    user
+  });
+  const issue = (
+    labels: string[] = [],
+    comments: unknown[] = [drafted(), reply('yes')],
+    over: Record<string, unknown> = {}
+  ) => ({
+    id: 'uuid-9',
+    identifier: 'COD-9',
+    description: 'The old description.',
+    team: { id: 'team-1', key: 'COD' },
+    state: { type: 'backlog' },
+    labels: { nodes: labels.map((name) => ({ name })) },
+    comments: { nodes: comments },
+    ...over
+  });
+  const answer = (i: unknown) => ({ data: { issue: i } });
+
+  type Opts = {
+    action?: 'rewrite' | 'split';
+    draft?: unknown;
+    read?: unknown;
+    row?: Record<string, unknown>;
+    fail?: Array<'comment' | 'update'>;
+    failPart?: number;
+    claimLost?: boolean;
+    telemetry?: boolean;
+  };
+  const run = (opts: Opts = {}) => {
+    const action = opts.action ?? 'rewrite';
+    writeFileSync(
+      join(home, 'rows.json'),
+      JSON.stringify([
+        {
+          finding_id: FINDING,
+          at: AT,
+          actor: 'mac',
+          action,
+          draft: opts.draft ?? (action === 'rewrite' ? REWRITE : SPLIT),
+          drafted_at: DRAFTED_AT,
+          ...opts.row
+        }
+      ])
+    );
+    writeFileSync(
+      join(home, 'read.json'),
+      JSON.stringify(opts.read ?? answer(issue()))
+    );
+    for (const f of ['fail-comment', 'fail-update', 'claim-lost', 'part-n']) {
+      rmSync(join(home, f), { force: true });
+    }
+    for (const f of opts.fail ?? []) writeFileSync(join(home, `fail-${f}`), '');
+    if (opts.failPart)
+      writeFileSync(join(home, 'fail-part'), `${opts.failPart}`);
+    else rmSync(join(home, 'fail-part'), { force: true });
+    if (opts.claimLost) writeFileSync(join(home, 'claim-lost'), '');
+    for (const f of ['calls', 'patches', 'upserts', 'notes', 'records']) {
+      rmSync(join(home, f), { force: true });
+    }
+    const script = [
+      `HOME_DIR="${home}"; WATCH_DIR="${dir}"; SCRATCH="${home}"`,
+      'DRAFT_READ=DREAD; DRAFT_COMMENT=DCOMMENT; DRAFT_DESCRIPTION=DDESC; DRAFT_PART=DPART; CLOSE_COMMENT=COMMENT',
+      `telemetry_on() { [[ ${opts.telemetry === false ? 'off' : 'on'} == on ]]; }`,
+      'telemetry_host() { print nuc; }',
+      `watch() { jq -L "${dir}" "$@"; }`,
+      'watch_err() { :; }',
+      `supabase_select() { print -r -- "$1|$2" > "${home}/query"; cat "${home}/rows.json"; }`,
+      'supabase_patch() {',
+      `  print -r -- "$1|$2|$3" >> "${home}/patches"`,
+      `  if [[ -e "${home}/claim-lost" && "$3" == *'applying on'* ]]; then print -r -- '[]'; return 0; fi`,
+      '  print -r -- \'[{"finding_id":"x"}]\'',
+      '}',
+      `supabase_upsert() { print -r -- "$1|$2|$3|$4" >> "${home}/upserts"; }`,
+      `note() { print -r -- "$*" >> "${home}/notes"; }`,
+      `record() { print -r -- "$*" >> "${home}/records"; }`,
+      'linear() {',
+      '  case "$1" in',
+      `    DREAD) print -r -- "read $2" >> "${home}/calls"; cat "${home}/read.json" ;;`,
+      `    COMMENT) print -r -- "comment $2" >> "${home}/calls"; [[ -e "${home}/fail-comment" ]] && print '{}' || print -r -- '{"data":{"commentCreate":{"success":true}}}' ;;`,
+      `    DDESC) print -r -- "description $2" >> "${home}/calls"; [[ -e "${home}/fail-update" ]] && print '{}' || print -r -- '{"data":{"issueUpdate":{"success":true}}}' ;;`,
+      '    DPART)',
+      `      print -r -- "part $2" >> "${home}/calls"`,
+      `      local n=$(( $(cat "${home}/part-n" 2>/dev/null || print 0) + 1 )); print -r -- $n > "${home}/part-n"`,
+      `      if [[ -e "${home}/fail-part" && "$(cat "${home}/fail-part")" == $n ]]; then print '{}'`,
+      '      else print -r -- "{\\"data\\":{\\"issueCreate\\":{\\"success\\":true,\\"issue\\":{\\"identifier\\":\\"COD-$((100 + n))\\"}}}}"; fi ;;',
+      '  esac',
+      '}',
+      fn('refine_read'),
+      fn('draft_why'),
+      fn('draft_settle'),
+      fn('draft_activity'),
+      fn('draft_pass'),
+      'draft_pass'
+    ].join('\n');
+    const result = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', HOME: home }
+    });
+    const lines = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8').trim().split('\n')
+        : [];
+    const calls = lines('calls').map((l) => {
+      const at = l.indexOf(' ');
+      return {
+        kind: l.slice(0, at),
+        vars: JSON.parse(l.slice(at + 1)) as Record<string, string>
+      };
+    });
+    return {
+      stderr: result.stderr,
+      calls,
+      writes: calls.filter((c) => c.kind !== 'read'),
+      patches: lines('patches').map((l) => {
+        const [table, query, ...b] = l.split('|');
+        return {
+          table,
+          query,
+          body: JSON.parse(b.join('|')) as Record<string, unknown>
+        };
+      }),
+      upserts: lines('upserts'),
+      changes: lines('upserts').map(
+        (l) =>
+          (
+            JSON.parse(l.split('|').slice(2, -1).join('|')) as {
+              change: string;
+            }
+          ).change
+      ),
+      notes: lines('notes'),
+      records: lines('records'),
+      query: existsSync(join(home, 'query'))
+        ? readFileSync(join(home, 'query'), 'utf8')
+        : ''
+    };
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'draft-pass-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it('reads only the accepts in drafted that no host holds', () => {
+    const r = run();
+    expect(r.query.trim()).toBe(
+      'refinement_accepts|state=eq.drafted&note=is.null&order=at.asc&select=finding_id,at,actor,action,draft,drafted_at'
+    );
+  });
+
+  it('does nothing without telemetry', () => {
+    const r = run({ telemetry: false });
+    expect(r.calls).toEqual([]);
+    expect(r.patches).toEqual([]);
+  });
+
+  it('skips a row that has no draft or no draft time', () => {
+    expect(run({ row: { draft: null } }).calls).toEqual([]);
+    expect(run({ row: { drafted_at: null } }).calls).toEqual([]);
+  });
+
+  it('refuses a row whose draft names no ticket, without reading Linear', () => {
+    const r = run({ draft: { ...REWRITE, ticket: 'x' } });
+    expect(r.calls).toEqual([]);
+    expect(r.patches).toEqual([
+      {
+        table: 'refinement_accepts',
+        query: READ,
+        body: { state: 'refused', note: 'bad draft' }
+      }
+    ]);
+  });
+
+  it('rewrite, yes: claims the row, comments with the old description, replaces it, marks it applied', () => {
+    const r = run();
+    expect(r.writes).toEqual([
+      {
+        kind: 'comment',
+        vars: {
+          id: 'uuid-9',
+          body: '**Agent: draft applied** rewrite (mac)\n\nThe description is now the draft above.\n\n>>> The old description\n\nThe old description.\n\n>>>'
+        }
+      },
+      {
+        kind: 'description',
+        vars: { id: 'uuid-9', description: REWRITE.description }
+      }
+    ]);
+    expect(r.patches).toEqual([
+      {
+        table: 'refinement_accepts',
+        query: READ,
+        body: { note: 'applying on nuc' }
+      },
+      {
+        table: 'refinement_accepts',
+        query: CLAIMED,
+        body: { state: 'applied', note: null }
+      }
+    ]);
+    expect(r.changes).toEqual([
+      "rewrote COD-9's description from its approved draft"
+    ]);
+    expect(r.upserts[0]).toMatch(/^activity\|event_id\|\{"event_id":"draft:/);
+  });
+
+  it('rewrite, yes: notes a ticket without a description', () => {
+    const r = run({
+      read: answer(issue([], undefined, { description: null }))
+    });
+    expect(r.writes[0].vars['body']).toBe(
+      '**Agent: draft applied** rewrite (mac)\n\nThe description is now the draft above. The ticket had no description.'
+    );
+    expect(r.writes[1].kind).toBe('description');
+  });
+
+  it.each(['Yes', ' ok ', 'go!', '👍'])('applies on a reply of %j', (body) => {
+    const r = run({ read: answer(issue([], [drafted(), reply(body)])) });
+    expect(r.writes.map((c) => c.kind)).toEqual(['comment', 'description']);
+  });
+
+  it('rewrite, yes: applies the draft stored on the row, not the comment text', () => {
+    const r = run({
+      read: answer(
+        issue(
+          [],
+          [
+            {
+              ...drafted(),
+              body: '**Agent: draft** rewrite (mac)\n\nOTHER TEXT'
+            },
+            reply('yes')
+          ]
+        )
+      )
+    });
+    expect(r.writes[1].vars['description']).toBe(REWRITE.description);
+  });
+
+  it('rewrite: a comment Linear did not take frees the row and writes no description', () => {
+    const r = run({ fail: ['comment'] });
+    expect(r.writes.map((c) => c.kind)).toEqual(['comment']);
+    expect(r.patches).toHaveLength(2);
+    expect(r.patches[1]).toEqual({
+      table: 'refinement_accepts',
+      query: CLAIMED,
+      body: { note: null }
+    });
+    expect(r.notes.join('\n')).toContain(
+      'the comment on COD-9 failed, tried again next tick'
+    );
+  });
+
+  it('rewrite: a description Linear did not take refuses the row after its comment', () => {
+    const r = run({ fail: ['update'] });
+    expect(r.writes.map((c) => c.kind)).toEqual(['comment', 'description']);
+    expect(r.patches[1]).toEqual({
+      table: 'refinement_accepts',
+      query: CLAIMED,
+      body: { state: 'refused', note: 'Linear did not take the rewrite' }
+    });
+    expect(r.records.join('\n')).toContain(
+      'warn COD-9 refine draft: Linear did not take the rewrite after its comment'
+    );
+    expect(r.changes).toEqual([
+      'refinement draft of COD-9 refused: Linear did not take the rewrite'
+    ]);
+  });
+
+  it('split, yes: creates the parts under the ticket in order, then comments, and names them', () => {
+    const r = run({ action: 'split' });
+    expect(r.writes).toEqual([
+      {
+        kind: 'part',
+        vars: {
+          team: 'team-1',
+          parent: 'uuid-9',
+          title: 'First part',
+          description:
+            "Do the first.\n\n_Split from COD-9 on the desk's refinement._"
+        }
+      },
+      {
+        kind: 'part',
+        vars: {
+          team: 'team-1',
+          parent: 'uuid-9',
+          title: 'Second part',
+          description:
+            "Do the second.\n\n_Split from COD-9 on the desk's refinement._"
+        }
+      },
+      {
+        kind: 'comment',
+        vars: {
+          id: 'uuid-9',
+          body: '**Agent: draft applied** split (mac)\n\nCreated COD-101, COD-102 under this ticket, in order.'
+        }
+      }
+    ]);
+    expect(r.patches[1]).toEqual({
+      table: 'refinement_accepts',
+      query: CLAIMED,
+      body: { state: 'applied', note: 'created COD-101, COD-102' }
+    });
+    expect(r.changes).toEqual([
+      'split COD-9 from its approved draft: created COD-101, COD-102'
+    ]);
+  });
+
+  it('split: a part Linear did not take stops it, refuses with the first part named, never retries', () => {
+    const r = run({ action: 'split', failPart: 2 });
+    // Two creates, the second failing, then the comment; no third create and no retry
+    expect(r.writes.map((c) => c.kind)).toEqual(['part', 'part', 'comment']);
+    expect(r.writes[2].vars['body']).toBe(
+      '**Agent: draft applied** split (mac)\n\nLinear stopped after 1 of 2 parts: created COD-101. The rest were not created.'
+    );
+    expect(r.patches[1]).toEqual({
+      table: 'refinement_accepts',
+      query: CLAIMED,
+      body: {
+        state: 'refused',
+        note: 'Linear stopped after 1 of 2 parts: created COD-101'
+      }
+    });
+    expect(r.records.join('\n')).toContain(
+      'warn COD-9 refine draft: Linear stopped after 1 of 2 parts: created COD-101'
+    );
+    expect(r.changes).toEqual([
+      'refinement draft of COD-9 refused: Linear stopped after 1 of 2 parts: created COD-101'
+    ]);
+  });
+
+  it('split: a first part Linear did not take creates nothing and names no part', () => {
+    const r = run({ action: 'split', failPart: 1 });
+    expect(r.writes.map((c) => c.kind)).toEqual(['part', 'comment']);
+    expect(r.patches[1].body).toEqual({
+      state: 'refused',
+      note: 'Linear stopped after 0 of 2 parts'
+    });
+  });
+
+  it('a correction sends the row back to drafting with the text, and writes nothing', () => {
+    const r = run({
+      read: answer(
+        issue([], [drafted(), reply('  Shorter, and keep the heading.\n')])
+      )
+    });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toEqual([
+      {
+        table: 'refinement_accepts',
+        query: READ,
+        body: {
+          state: 'drafting',
+          correction: 'Shorter, and keep the heading.',
+          note: null
+        }
+      }
+    ]);
+    expect(r.changes).toEqual([
+      'corrected the rewrite draft of COD-9, drafted again'
+    ]);
+  });
+
+  it('waits for a reply: nothing is patched or written', () => {
+    const r = run({ read: answer(issue([], [drafted()])) });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toEqual([]);
+    expect(r.upserts).toEqual([]);
+  });
+
+  it('waits when the only reply is older than the draft or by another app', () => {
+    const r = run({
+      read: answer(
+        issue(
+          [],
+          [
+            reply('yes', '2026-12-22T09:30:00Z'),
+            drafted(),
+            reply('yes', AFTER, { id: 'other', app: true })
+          ]
+        )
+      )
+    });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toEqual([]);
+  });
+
+  it.each([
+    [
+      'is closed',
+      answer(issue([], undefined, { state: { type: 'completed' } })),
+      'already closed'
+    ],
+    [
+      'is held by the queue',
+      answer(issue(['agent:ready'])),
+      'the queue holds it: agent:ready'
+    ],
+    ['is gone', answer(null), 'no such ticket'],
+    [
+      'is in another team',
+      answer(issue([], undefined, { team: { id: 't', key: 'OPS' } })),
+      'not a Codeware ticket'
+    ]
+  ])(
+    'refuses the row when the ticket %s, whatever the reply',
+    (_n, read, why) => {
+      const r = run({ read });
+      expect(r.writes).toEqual([]);
+      expect(r.patches).toEqual([
+        {
+          table: 'refinement_accepts',
+          query: READ,
+          body: { state: 'refused', note: why }
+        }
+      ]);
+      expect(r.changes).toEqual([`refinement draft of COD-9 refused: ${why}`]);
+    }
+  );
+
+  it('tries again next tick when Linear gives no answer', () => {
+    const r = run({ read: {} });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toEqual([]);
+    expect(r.notes.join('\n')).toContain(
+      'COD-9 was not read, tried again next tick'
+    );
+  });
+
+  it('writes nothing when another tick claimed the row first', () => {
+    const r = run({ claimLost: true });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toHaveLength(1);
+    expect(r.notes.join('\n')).toContain('taken by another tick');
+  });
+
+  describe('where it runs', () => {
+    const code = SCRIPT;
+    it('runs once per tick, right after refine_pass and before chat_pass', () => {
+      expect(code.match(/^ {2}draft_pass$/gm)).toHaveLength(1);
+      expect(code).toMatch(/^ {2}refine_pass\n {2}draft_pass\n {2}chat_pass$/m);
+    });
+
+    it('takes a drafting accept on an idle tick after the review request and before triage', () => {
+      expect(code).toMatch(
+        /review-requested" \]\]; then review_run; exit 0; fi\n[^\n]*\n {2}if draft_row="\$\(draft_next\)"; then draft_run "\$draft_row"; exit 0; fi\n[^\n]*\n {2}triage_take_requests/
+      );
+    });
+  });
+});
+
+// A refinement draft run: the claude session writes a draft file, the queue checks and posts it
+describe('run.sh draft_run', () => {
+  const fn = (name: string) =>
+    `${DAILY}\n${SCRIPT}`.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+  const dir = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+
+  const FINDING = 'f:COD-9/rewrite';
+  const AT = '2026-12-22T09:00:00+00:00';
+  const CLAIM = `finding_id=eq.${encodeURIComponent(FINDING)}&at=eq.${encodeURIComponent(AT)}&state=eq.drafting`;
+  const ROW = {
+    finding_id: FINDING,
+    at: AT,
+    actor: 'mac',
+    action: 'rewrite',
+    draft: {
+      ticket: 'COD-9',
+      action: 'rewrite',
+      summary: 'Clearer.',
+      evidence: ['PR #12']
+    },
+    correction: null
+  };
+  const FILE = {
+    ticket: 'COD-9',
+    action: 'rewrite',
+    description: 'The new description.'
+  };
+  const issue = (over: Record<string, unknown> = {}) => ({
+    data: {
+      issue: {
+        id: 'uuid-9',
+        identifier: 'COD-9',
+        description: 'old',
+        team: { id: 'team-1', key: 'COD' },
+        state: { type: 'backlog' },
+        labels: { nodes: [] },
+        comments: { nodes: [] },
+        ...over
+      }
+    }
+  });
+
+  type Opts = {
+    row?: Record<string, unknown>;
+    file?: unknown;
+    result?: string;
+    read?: unknown;
+    claimLost?: boolean;
+    commentFail?: boolean;
+    cap?: boolean;
+  };
+  const run = (opts: Opts = {}) => {
+    const t = (name: string) => join(home, `t-${name}`);
+    mkdirSync(join(home, 'logs'), { recursive: true });
+    writeFileSync(join(home, 'file.json'), JSON.stringify(opts.file ?? FILE));
+    writeFileSync(
+      join(home, 'read.json'),
+      JSON.stringify(opts.read ?? issue())
+    );
+    const result = JSON.stringify(
+      opts.cap
+        ? {
+            is_error: true,
+            subtype: 'error_max_budget_usd',
+            total_cost_usd: 2,
+            num_turns: 30
+          }
+        : {
+            result: opts.result ?? 'Done.\nDRAFTED COD-9',
+            total_cost_usd: 0.5,
+            num_turns: 6
+          }
+    );
+    const script = [
+      `source "${join(dir, 'lib.sh')}"`,
+      `HOME_DIR="${home}"; REPO="${home}"; LOGS="${home}/logs"; MEMORY_DIR=""`,
+      `REFINE_DRAFT_BUDGET_USD=2; L=linear; claude_env=(runenv); LINEAR_MCP_ARGS=(); WATCH_DIR="${dir}"`,
+      'DRAFT_READ=DREAD; DRAFT_COMMENT=DCOMMENT',
+      'runenv() { shift; "$@"; }',
+      'linear_ok() { return 0; }',
+      'telemetry_on() { return 0; }',
+      'to_main() { :; }',
+      'gh_identity_or_note() { :; }',
+      'telemetry_host() { print nuc; }',
+      'watch_err() { :; }',
+      `watch() { jq -L "${dir}" "$@"; }`,
+      `note() { print -r -- "$*" >> "${t('note')}"; }`,
+      `record() { print -r -- "$*" >> "${t('record')}"; }`,
+      `notice() { print -r -- "$1|$2|$3" >> "${t('notice')}"; }`,
+      `supabase_patch() { print -r -- "$1|$2|$3" >> "${t('patch')}"; ${
+        opts.claimLost
+          ? `if [[ "$3" == *'drafting on'* ]]; then print -r -- '[]'; return 0; fi; `
+          : ''
+      }print -r -- '[{"finding_id":"x"}]'; }`,
+      `supabase_upsert() { print -r -- "$3" >> "${t('upsert')}"; }`,
+      `claude() { print -r -- "$*" >> "${t('claude')}"; cp "${home}/file.json" "$HOME_DIR/draft-out/draft-out.json"; print -r -- '${result}'; ${opts.cap ? 'return 1' : 'return 0'}; }`,
+      `linear() {
+        case "$1" in
+          DREAD) print -r -- "read $2" >> "${t('call')}"; cat "${home}/read.json" ;;
+          DCOMMENT) print -r -- "comment $2" >> "${t('call')}"; ${
+            opts.commentFail
+              ? "print -r -- '{}'"
+              : `print -r -- '{"data":{"commentCreate":{"success":true,"comment":{"createdAt":"2026-12-22T10:05:00.000Z"}}}}'`
+          } ;;
+        esac
+      }`,
+      fn('run_outcome'),
+      fn('refine_read'),
+      fn('draft_why'),
+      fn('draft_settle'),
+      fn('draft_refuse'),
+      fn('draft_activity'),
+      fn('draft_run'),
+      `draft_run '${JSON.stringify({ ...ROW, ...opts.row }).replace(/'/g, "'\\''")}'`
+    ].join('\n');
+    const r = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', HOME: home }
+    });
+    const lines = (name: string) =>
+      existsSync(t(name))
+        ? readFileSync(t(name), 'utf8').trim().split('\n')
+        : [];
+    return {
+      stderr: r.stderr,
+      patches: lines('patch').map((l) => {
+        const [table, query, ...b] = l.split('|');
+        return {
+          table,
+          query,
+          body: JSON.parse(b.join('|')) as Record<string, unknown>
+        };
+      }),
+      calls: lines('call').map((l) => {
+        const at = l.indexOf(' ');
+        return {
+          kind: l.slice(0, at),
+          vars: JSON.parse(l.slice(at + 1)) as Record<string, string>
+        };
+      }),
+      claudes: lines('claude'),
+      notes: lines('note'),
+      records: lines('record'),
+      notices: lines('notice'),
+      upserts: lines('upsert')
+    };
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'draft-run-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  const CLAIMED = `${CLAIM}&note=eq.drafting%20on%20nuc`;
+
+  it('claims the row, runs /refine-draft with the proposal, posts the draft and stores it as drafted', () => {
+    const r = run({
+      row: {
+        correction: 'Shorter.',
+        draft: { ...ROW.draft, evidence: ['PR #12', 'COD-3'] }
+      }
+    });
+    expect(r.stderr).toBe('');
+    expect(r.patches[0]).toEqual({
+      table: 'refinement_accepts',
+      query: `${CLAIM}&note=is.null`,
+      body: { note: 'drafting on nuc' }
+    });
+    expect(r.claudes).toHaveLength(1);
+    expect(r.claudes[0]).toContain(
+      `/refine-draft in=${home}/draft-in.json out=${home}/draft-out/draft-out.json`
+    );
+    expect(
+      JSON.parse(readFileSync(join(home, 'draft-in.json'), 'utf8'))
+    ).toEqual({
+      ticket: 'COD-9',
+      action: 'rewrite',
+      summary: 'Clearer.',
+      evidence: ['PR #12', 'COD-3'],
+      correction: 'Shorter.'
+    });
+    expect(r.calls.map((c) => c.kind)).toEqual(['read', 'read', 'comment']);
+    const body = r.calls[2].vars['body'];
+    expect(body).toMatch(
+      /^\*\*Agent: draft\*\* rewrite \(mac\)\n\nClearer\.\n\n/
+    );
+    expect(body).toContain('>>> Draft\n\nThe new description.\n\n>>>');
+    expect(body).toContain('Evidence:\n- PR #12\n- COD-3');
+    expect(body).toMatch(/Reply yes to apply it, or correct me\.$/);
+    expect(r.patches).toHaveLength(2);
+    expect(r.patches[1]).toEqual({
+      table: 'refinement_accepts',
+      query: CLAIMED,
+      body: {
+        state: 'drafted',
+        draft: {
+          ticket: 'COD-9',
+          action: 'rewrite',
+          summary: 'Clearer.',
+          evidence: ['PR #12', 'COD-3'],
+          description: 'The new description.'
+        },
+        drafted_at: '2026-12-22T10:05:00.000Z',
+        note: null,
+        correction: null
+      }
+    });
+    expect(r.notices).toEqual([
+      'action|refine|COD-9: refinement draft posted, reply yes on the ticket to apply it'
+    ]);
+  });
+
+  it('posts a split as numbered parts', () => {
+    const r = run({
+      row: {
+        action: 'split',
+        draft: { ...ROW.draft, action: 'split', evidence: [] }
+      },
+      file: {
+        ticket: 'COD-9',
+        action: 'split',
+        parts: [
+          { title: 'One', description: 'a' },
+          { title: 'Two', description: 'b' }
+        ]
+      }
+    });
+    expect(r.calls[2].vars['body']).toContain(
+      'The sub-issues, in order:\n\n### 1. One\n\na\n\n### 2. Two\n\nb'
+    );
+    expect(r.patches[1].body).toMatchObject({ state: 'drafted' });
+  });
+
+  it('does nothing when another host holds the row', () => {
+    const r = run({ claimLost: true });
+    expect(r.claudes).toEqual([]);
+    expect(r.calls).toEqual([]);
+    expect(r.patches).toHaveLength(1);
+  });
+
+  it.each([
+    ['closed', issue({ state: { type: 'canceled' } }), 'already closed'],
+    [
+      'held by the queue',
+      issue({ labels: { nodes: [{ name: 'agent:plan' }] } }),
+      'the queue holds it: agent:plan'
+    ]
+  ])('refuses a ticket that is %s before launching claude', (_n, read, why) => {
+    const r = run({ read });
+    expect(r.claudes).toEqual([]);
+    expect(r.patches[1]).toEqual({
+      table: 'refinement_accepts',
+      query: CLAIMED,
+      body: { state: 'refused', note: why }
+    });
+  });
+
+  it('refuses with the failed line as its reason', () => {
+    const r = run({ result: 'Looked.\nfailed: the ticket is a placeholder' });
+    expect(r.calls.map((c) => c.kind)).toEqual(['read']);
+    expect(r.patches[1].body).toEqual({
+      state: 'refused',
+      note: 'the ticket is a placeholder'
+    });
+  });
+
+  it('refuses a run that gives no verdict', () => {
+    const r = run({ result: 'All good, I think.' });
+    expect(r.patches[1].body).toEqual({
+      state: 'refused',
+      note: 'the draft run gave no verdict'
+    });
+  });
+
+  it('refuses a run that hit its budget', () => {
+    const r = run({ cap: true });
+    expect(r.patches[1].body).toEqual({
+      state: 'refused',
+      note: 'the draft run hit its budget'
+    });
+  });
+
+  it.each([
+    [
+      'names another ticket',
+      { ...FILE, ticket: 'COD-2' },
+      'the draft names another ticket'
+    ],
+    [
+      'is for another action',
+      { ...FILE, action: 'split' },
+      'the draft is for another action'
+    ],
+    [
+      'carries the plan heading',
+      { ...FILE, description: 'x\n\n## Plan\n\n- a' },
+      'bad draft description'
+    ]
+  ])('refuses a draft file that %s, posting nothing', (_n, file, why) => {
+    const r = run({ file });
+    expect(r.calls.map((c) => c.kind)).toEqual(['read']);
+    expect(r.patches[1].body).toEqual({ state: 'refused', note: why });
+  });
+
+  it('refuses when the draft comment did not post', () => {
+    const r = run({ commentFail: true });
+    expect(r.calls.map((c) => c.kind)).toEqual(['read', 'read', 'comment']);
+    expect(r.patches[1].body).toEqual({
+      state: 'refused',
+      note: 'the draft comment failed'
+    });
+  });
+
+  it('draft_next takes the oldest drafting accept that has a draft', () => {
+    const run2 = (rows: unknown) =>
+      spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            'telemetry_on() { return 0; }',
+            `supabase_select_checked() { print -r -- "$1|$2" > "${home}/q"; print -r -- '${JSON.stringify(rows)}'; }`,
+            fn('draft_next'),
+            'draft_next'
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      );
+    const ok = run2([ROW]);
+    expect(ok.status).toBe(0);
+    expect(JSON.parse(ok.stdout)).toMatchObject({ finding_id: FINDING });
+    expect(readFileSync(join(home, 'q'), 'utf8')).toContain(
+      'refinement_accepts|state=eq.drafting&note=is.null&order=at.asc&limit=1'
+    );
+    expect(run2([]).status).not.toBe(0);
+    expect(run2([{ ...ROW, draft: null }]).status).not.toBe(0);
+  });
 });
 
 // File on a ticket draft in the desk chat: the draft is read, the command acked, then the ticket made
