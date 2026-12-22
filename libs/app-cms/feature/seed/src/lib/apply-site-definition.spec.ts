@@ -1,5 +1,6 @@
 import type { SiteDefinition } from '@codeware/shared/util/seed';
 import { bundledStockMediaPath } from '@codeware/shared/util/seed/site-definitions';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 import type { Payload } from 'payload';
 
 import { applySiteDefinition } from './apply-site-definition';
@@ -17,7 +18,7 @@ type Entry = {
   op: 'ensure' | 'update' | 'delete' | 'commit' | 'rollback';
   /** The ensure helper's name, or the collection written */
   target?: string;
-  id?: number;
+  id?: number | string;
   data?: Record<string, unknown>;
   locale?: string;
   /** Whether the write ran inside the transaction */
@@ -161,9 +162,9 @@ type World = {
   /** Documents `find` returns, by collection */
   found: Record<string, Array<Doc>>;
   /** Pages `findByID` returns, by id */
-  pages: Record<number, Doc>;
+  pages: Record<string, Doc>;
   /** What `findByID` returns without fallback, the second locale, by id */
-  translated: Record<number, Doc>;
+  translated: Record<string, Doc>;
   /** What `beginTransaction` hands out */
   transactionID: string | null;
   failMediaDelete: boolean;
@@ -182,46 +183,22 @@ let world = freshWorld();
 const warn = vi.fn();
 
 /** A Payload over `world`, writing every change to the shared log. */
-const payload = {
-  find: async ({ collection }: { collection: string }) => ({
+const payload = fakePayload({
+  find: async ({ collection }) => ({
     docs: world.found[collection] ?? []
   }),
-  findByID: async ({
-    id,
-    fallbackLocale
-  }: {
-    id: number;
-    fallbackLocale?: false;
-  }) =>
+  findByID: async ({ id, fallbackLocale }) =>
     fallbackLocale === false
       ? (world.translated[id] ?? { id })
       : (world.pages[id] ?? null),
-  count: async ({ collection }: { collection: string }) => ({
+  count: async ({ collection }) => ({
     totalDocs: (world.found[collection] ?? []).length
   }),
-  update: async ({
-    collection,
-    id,
-    data,
-    locale
-  }: {
-    collection: string;
-    id: number;
-    data: Record<string, unknown>;
-    locale?: string;
-  }) => {
+  update: async ({ collection, id, data, locale }) => {
     log.push({ op: 'update', target: collection, id, data, locale });
-    return { id };
+    return {};
   },
-  delete: async ({
-    collection,
-    id,
-    req
-  }: {
-    collection: string;
-    id: number;
-    req?: { transactionID?: string };
-  }) => {
+  delete: async ({ collection, id, req }) => {
     if (collection === 'media' && world.failMediaDelete) {
       throw new Error('file is gone');
     }
@@ -231,7 +208,7 @@ const payload = {
       id,
       inTransaction: Boolean(req?.transactionID)
     });
-    return { id };
+    return {};
   },
   db: {
     beginTransaction: async () => world.transactionID,
@@ -272,7 +249,7 @@ const payload = {
       }
     ]
   }
-} as unknown as Payload;
+});
 
 /** The smallest definition the schema accepts: a name and one page. */
 const definitionWith = (

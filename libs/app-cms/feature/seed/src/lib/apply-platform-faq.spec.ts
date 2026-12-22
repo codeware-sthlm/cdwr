@@ -1,3 +1,4 @@
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 import type { Payload } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +10,7 @@ describe('applyPlatformFaq', () => {
   it('logs and never throws when the FAQ cannot be applied', async () => {
     const log = logger();
     // No Postgres pool, so the seed lock refuses
-    const payload = { db: {}, logger: log } as unknown as Payload;
+    const payload = fakePayload({ db: {}, logger: log });
 
     await expect(applyPlatformFaq(payload)).resolves.toBeUndefined();
     expect(log.error).toHaveBeenCalledWith(

@@ -1,3 +1,4 @@
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -6,11 +7,11 @@ import { forgetTenantReads, readTenant } from './read-tenant';
 const tenant = { id: 7, slug: 'moon', name: 'Moon', supportedLocales: ['en'] };
 
 const setup = (findByID = vi.fn().mockResolvedValue(tenant)) => {
-  const req = {
+  const req = fakeReq({
     context: {},
-    payload: { findByID },
+    payload: fakePayload({ findByID }),
     user: { id: 3, collection: 'users' }
-  } as unknown as PayloadRequest;
+  });
   return { req, findByID };
 };
 
@@ -67,7 +68,11 @@ describe('readTenant', () => {
 
   it('reads without a cache when the request has no context', async () => {
     const { req, findByID } = setup();
-    const bare = { ...req, context: undefined } as unknown as PayloadRequest;
+    const bare = fakeReq({
+      payload: req.payload,
+      user: req.user,
+      context: undefined
+    });
 
     await readTenant(bare, 7, { overrideAccess: true });
     await readTenant(bare, 7, { overrideAccess: true });

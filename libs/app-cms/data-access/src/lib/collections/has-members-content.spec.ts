@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { type Stub, fakePayload } from '@codeware/shared/util/testing/payload';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PayloadRuntime } from '../payload-runtime.types';
@@ -8,15 +8,15 @@ import {
   tenantHasMembersContent
 } from './has-members-content';
 
-const fakePayload = (totals: Record<string, number | Error>) => {
-  const count = vi.fn(async ({ collection }: { collection: string }) => {
+const payloadWith = (totals: Record<string, number | Error>) => {
+  const count = vi.fn<Stub<'count'>>(async ({ collection }) => {
     const total = totals[collection] ?? 0;
     if (total instanceof Error) {
       throw total;
     }
     return { totalDocs: total };
   });
-  return { payload: { count } as unknown as Payload, count };
+  return { payload: fakePayload({ count }), count };
 };
 
 const counted = (count: ReturnType<typeof vi.fn>) =>
@@ -24,14 +24,14 @@ const counted = (count: ReturnType<typeof vi.fn>) =>
 
 describe('tenantHasMembersContent', () => {
   it('finds members content in any gated collection', async () => {
-    const { payload, count } = fakePayload({ posts: 1 });
+    const { payload, count } = payloadWith({ posts: 1 });
 
     expect(await tenantHasMembersContent(payload, 7)).toBe(true);
     expect(counted(count)).toEqual(['docs', 'pages', 'posts']);
   });
 
   it('counts past access control, scoped to the tenant', async () => {
-    const { payload, count } = fakePayload({ docs: 1 });
+    const { payload, count } = payloadWith({ docs: 1 });
 
     await tenantHasMembersContent(payload, 7);
 
@@ -45,7 +45,7 @@ describe('tenantHasMembersContent', () => {
   });
 
   it('counts only the collections asked for', async () => {
-    const { payload, count } = fakePayload({ pages: 3 });
+    const { payload, count } = payloadWith({ pages: 3 });
 
     expect(
       await tenantHasMembersContent(payload, 7, { collections: ['docs'] })
@@ -54,7 +54,7 @@ describe('tenantHasMembersContent', () => {
   });
 
   it('counts only published or pre-drafts documents when asked', async () => {
-    const { payload, count } = fakePayload({ docs: 1 });
+    const { payload, count } = payloadWith({ docs: 1 });
 
     await tenantHasMembersContent(payload, 7, {
       collections: ['docs'],
@@ -76,13 +76,13 @@ describe('tenantHasMembersContent', () => {
   });
 
   it('skips a failed count', async () => {
-    const { payload } = fakePayload({ docs: new Error('down'), pages: 1 });
+    const { payload } = payloadWith({ docs: new Error('down'), pages: 1 });
 
     expect(await tenantHasMembersContent(payload, 7)).toBe(true);
   });
 
   it('throws a failed count when strict', async () => {
-    const { payload } = fakePayload({ docs: new Error('down') });
+    const { payload } = payloadWith({ docs: new Error('down') });
 
     await expect(
       tenantHasMembersContent(payload, 7, { strict: true })
@@ -92,7 +92,7 @@ describe('tenantHasMembersContent', () => {
 
 describe('hasMembersContent', () => {
   it('answers false without a tenant', async () => {
-    const { payload, count } = fakePayload({ docs: 1 });
+    const { payload, count } = payloadWith({ docs: 1 });
 
     expect(
       await hasMembersContent({
@@ -104,7 +104,7 @@ describe('hasMembersContent', () => {
   });
 
   it('passes the collections on', async () => {
-    const { payload, count } = fakePayload({ docs: 1 });
+    const { payload, count } = payloadWith({ docs: 1 });
     const runtime = {
       payload,
       tenantConfig: { tenant: { id: 7 } }

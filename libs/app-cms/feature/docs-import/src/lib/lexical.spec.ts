@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
 import type { PreparedDoc } from '@codeware/shared/util/docs';
-import type { Payload } from 'payload';
+import { type Stub, fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { type LexicalContext, segmentsToLexical } from './lexical';
 
@@ -21,21 +21,11 @@ vi.mock('@codeware/app-cms/feature/seed', () => ({
 // The fixture's assets folder sits one level above this root
 const root = join(import.meta.dirname, '__fixtures__', 'repo', 'guide');
 
-const update = vi.fn(
-  async (
-    ..._args: unknown[]
-  ): Promise<{
-    docs: unknown[];
-    errors: Array<{ message: string }>;
-  }> => ({ docs: [], errors: [] })
-);
+const update = vi.fn<Stub<'update'>>(async () => ({ docs: [], errors: [] }));
 
 const run = (src: string, doc: Partial<PreparedDoc> = { file: 'intro.md' }) => {
   const ctx = {
-    payload: {
-      config: { localization: false },
-      update
-    } as unknown as Payload,
+    payload: fakePayload({ config: { localization: false }, update }),
     editorConfig: {},
     alertEditorConfig: {},
     tenantId: 7,

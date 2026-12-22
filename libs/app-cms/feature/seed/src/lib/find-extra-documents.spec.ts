@@ -1,15 +1,15 @@
 import type { SiteDefinition } from '@codeware/shared/util/seed';
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { findExtraDocuments } from './find-extra-documents';
 
 /** A Payload whose `find` answers from a per-collection table. */
 const payloadWith = (tables: Record<string, Array<Record<string, unknown>>>) =>
-  ({
-    find: async ({ collection }: { collection: string }) => ({
+  fakePayload({
+    find: async ({ collection }) => ({
       docs: tables[collection] ?? []
     })
-  }) as unknown as Payload;
+  });
 
 const definition: SiteDefinition = {
   name: 'test',

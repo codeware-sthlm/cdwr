@@ -1,21 +1,21 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { type UserData, ensureUser } from './ensure-user';
 
 const payloadWith = (found: number) => {
   const created: Array<Record<string, unknown>> = [];
   const updated: Array<Record<string, unknown>> = [];
-  const payload = {
+  const payload = fakePayload({
     find: async () => ({ totalDocs: found, docs: [{ id: 7 }] }),
-    create: async (args: { data: Record<string, unknown> }) => {
+    create: async (args) => {
       created.push(args);
-      return { id: 8, ...args.data };
+      return { id: 8 };
     },
-    update: async (args: Record<string, unknown>) => {
+    update: async (args) => {
       updated.push(args);
-      return args;
+      return {};
     }
-  } as unknown as Payload;
+  });
   return { payload, created, updated };
 };
 
