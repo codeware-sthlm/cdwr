@@ -113,19 +113,23 @@ test.describe('Chat page layout', () => {
   });
 
   for (const size of [DESKTOP, PHONE])
-    test(`at ${size.width}px the long titles overflow nothing, and the long tool title is not cut`, async ({
+    test(`at ${size.width}px the long titles overflow nothing, and the long tool title is not cut in the sheet`, async ({
       page
     }) => {
       await open(page, size);
       if (size === PHONE)
         await page.getByRole('button', { name: 'Show threads' }).click();
       await show(page, size, LONG_THREAD);
-      const tool = panel(page).getByText(LONG_TOOL);
-      await expect(tool).toBeVisible();
+      const line = panel(page).locator('[data-tools-line]');
+      await expect(line).toHaveText(/^1 tool call · list_issues_with/);
 
       const width = await noOverflow(page);
       expect(width.scroll).toBeLessThanOrEqual(width.client);
 
+      await line.click();
+      const sheet = page.getByRole('dialog', { name: 'Tool calls' });
+      const tool = sheet.getByText(LONG_TOOL);
+      await expect(tool).toBeVisible();
       const box = await tool.evaluate((el) => {
         const trigger = el.closest('button');
         return {
@@ -138,7 +142,25 @@ test.describe('Chat page layout', () => {
       expect(box.right).toBeLessThanOrEqual(box.triggerRight);
       // A phone is narrower than the name, so it wraps onto more lines
       if (size === PHONE) expect(box.height).toBeGreaterThan(box.line * 1.5);
+      const after = await noOverflow(page);
+      expect(after.scroll).toBeLessThanOrEqual(after.client);
+
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(line).toBeFocused();
     });
+
+  test('a turn still running shows its running tool, and an ended one shows none', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, 'Which tickets wait on review?');
+    await expect(panel(page).locator('[data-turn-status]')).toHaveText(
+      'Running list_issues…'
+    );
+    await show(page, DESKTOP, 'Any new Sentry issues?');
+    await expect(panel(page).locator('[data-turn-status]')).toHaveCount(0);
+  });
 
   test('the avatars sit in the header row and do not indent the body', async ({
     page
