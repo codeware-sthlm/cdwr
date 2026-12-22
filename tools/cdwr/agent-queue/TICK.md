@@ -53,6 +53,8 @@ It never wakes its session for a resolved park that another session holds, by a 
 
 Between runs, the container's loop calls `run.sh --platform`: steps 1, 3 and 5 only, with no desk commands or pause check. It takes the queue lock only for its move to main, without waiting.
 
+`run.sh --check`, what `cdwr agent status` runs, writes nothing in the queue home: no `scheduler.log` line, no lock (it only reads whether a run holds one), and its scratch files go to a temp dir. So it runs as any user in the queue group, the container's session user included, who can read the queue home but not write it. When it can't write `scheduler.log`, it prints `log: scheduler.log not writable by <user>`. A normal run whose append fails says so once on stderr and goes on (COD-1228).
+
 ## The PR watch
 
 Before planning, the same job watches the PRs of `agent:working`, `agent:needs-input` and `agent:review` tickets and sends a notice when a review PR leaves the merge queue, fails or conflicts with main, or any of them merges with hand-offs left. A ticket merged outside review is relabelled `agent:review` with a **Next:** line naming its hand-offs.
