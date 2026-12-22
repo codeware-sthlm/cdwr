@@ -11545,7 +11545,7 @@ describe.skipIf(process.getuid?.() === 0)(
       writeFileSync(log, before);
     });
     afterEach(() => {
-      chmodSync(join(home, 'logs'), 0o755);
+      if (existsSync(join(home, 'logs'))) chmodSync(join(home, 'logs'), 0o755);
       rmSync(root, { recursive: true, force: true });
     });
 
@@ -11565,6 +11565,14 @@ describe.skipIf(process.getuid?.() === 0)(
       expect(existsSync(join(home, 'lock'))).toBe(false);
       // The scratch dir is gone too, on an exit before on_exit's trap
       expect(readdirSync(root).sort()).toEqual(['home', 'repo']);
+    });
+
+    it('creates no logs dir on --check', () => {
+      rmSync(join(home, 'logs'), { recursive: true });
+      const r = run('--check');
+      expect(r.status).toBe(0);
+      expect(lastLine(r.stdout)).toMatch(/^skip: no Linear credentials/);
+      expect(readdirSync(home)).toEqual([]);
     });
 
     it('does not append to a writable log on --check', () => {
