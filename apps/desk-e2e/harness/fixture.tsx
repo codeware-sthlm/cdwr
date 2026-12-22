@@ -10,10 +10,16 @@ import {
 } from '../../desk/src/desk/actions';
 import { App } from '../../desk/src/desk/app';
 import { STATES } from '../../desk/src/desk/constants';
-import { type DeskState, createState } from '../../desk/src/desk/state';
+import {
+  type DeskState,
+  createState,
+  emptyControls
+} from '../../desk/src/desk/state';
 import type { QueueTreeNode } from '../../desk/src/desk/types';
 import {
   issue,
+  refineDismissals,
+  refinement,
   sentryIssue,
   sentryReport,
   ticketDesk
@@ -196,6 +202,23 @@ const filledDesk = (): DeskState => {
     ...Array.from({ length: 30 }, (_, i) => tenant(`site${i}`)),
     shared()
   ]);
+  state.data.refinement = refinement();
+  state.data.dismissals = refineDismissals();
+  // `?controls`: commands go to a stub that keeps what it was sent, for a spec to read
+  if (new URLSearchParams(location.search).has('controls')) {
+    const sent: unknown[] = [];
+    Object.assign(window, { sentCommands: sent });
+    state.controls = emptyControls({
+      supabaseUrl: 'https://fixture.supabase.co',
+      controlToken: 'fixture',
+      fetch: (_url, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return Promise.resolve(
+          Response.json({ id: sent.length, status: 'applied', note: null })
+        );
+      }
+    });
+  }
   return state;
 };
 
@@ -213,6 +236,7 @@ const emptyDesk = (): DeskState => {
     done: { windows: 1, issues: [], loading: false },
     ideas: [],
     suggestionCards: { rows: [], bucket: '/shots' },
+    refinement: { latest: null, index: [], accepts: [] },
     hostMetrics: [],
     planUsage: [],
     usageHours: [],
