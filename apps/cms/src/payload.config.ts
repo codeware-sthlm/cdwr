@@ -504,7 +504,28 @@ export default buildConfig({
       })
     );
     installPoolHolders(payload.db.pool);
-    installStaleClientGuard(payload.db.pool);
+    // A checkout given up at its deadline ends a hang like CMS-2Y's: log each,
+    // and report the first apart from the health check, so triage sees the
+    // guard fire
+    installStaleClientGuard(payload.db.pool, {
+      onDeadline: (report) => {
+        payload.logger.warn(
+          report,
+          'Pool checkout given up past its connection timeout'
+        );
+        if (!report.first) {
+          return;
+        }
+        Sentry.captureException(
+          new Error('Pool checkout given up past its connection timeout'),
+          {
+            fingerprint: ['cms-pool-checkout-deadline'],
+            level: 'warning',
+            extra: report
+          }
+        );
+      }
+    });
 
     if (env.APP_MODE.type === 'host') {
       payload.logger.info('Running in host mode');
