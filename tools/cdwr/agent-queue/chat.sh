@@ -242,7 +242,7 @@ while :; do
   # A turn that creates the session is the thread's first answer: it also suggests labels, with the
   # ones in use as the choice; a failed read passes none
   if [[ "$flag" == --session-id ]]; then
-    inuse="$(supabase_select_checked chat_threads 'select=labels' 2>/dev/null |
+    inuse="$(supabase_select_checked chat_threads 'select=labels&order=updated_at.desc&limit=200' 2>/dev/null |
       jq -r '[.[].labels[]?] | unique | .[:40] | join(", ")' 2>/dev/null)" || inuse=
     prompt+=$'\n\n'"(Chat host: this is the thread's first answer. End your answer with one fenced block tagged cdwr-label-suggestion holding JSON {\"labels\": [...]}: up to 3 labels for the thread, each lowercase a-z, 0-9 and -, at most 24 characters. Reuse labels already in use where they fit."
     [[ -z "$inuse" ]] || prompt+=" Labels in use: $inuse."

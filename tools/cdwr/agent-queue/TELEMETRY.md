@@ -122,7 +122,7 @@ The desk's chat with the agent lives in two tables, from migration `202612212000
 
 A thread closes after 7 days without a message and stays readable. `chat_post`, the only way a user message is posted, checks it: a post to a thread whose newest message is older closes the thread and is refused. A thread nobody posts to again stays `open` until the tick's `chat_pass` closes it ([The tick](TICK.md)), which does so for every open thread idle for 7 days.
 
-Migration `20261222170000_chat_labels.sql` adds the desk's own close and reopen, labels and message search, through the apply list's `supabase-migration` item after `20261222000000_chat_cap.sql`:
+Migration `20261222170000_chat_labels.sql` adds the desk's own close and reopen, labels and message search, through the apply list's `supabase-migration` item after `20261222090000_refinement_accepts.sql`:
 
 - `chat_threads.labels` is a sorted list of at most 8 labels, each 1 to 24 characters of `a-z`, `0-9` and `-`. `chat_set_labels(thread, labels)` sets the whole list, trimmed, lowercased and deduped, so two devices end with the last write.
 - `chat_threads.reopened_at` is the last reopen. `chat_set_status(thread, status, at)` closes or reopens a thread; a reopen stamps it, and `chat_post` and `chat_pass` count the 7 days from the newest message or the reopen, whichever is later. `updated_at` stays the newest message's time, so the list's order doesn't move.

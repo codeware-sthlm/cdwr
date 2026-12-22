@@ -362,7 +362,7 @@ describe('createHandler', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ thread: ROW, events, more: false });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      `${BASE}/chat_threads?select=id,title,status,created_at,updated_at&id=eq.${THREAD}`,
+      `${BASE}/chat_threads?select=*&id=eq.${THREAD}`,
       `${BASE}/chat_events?select=id,at,kind,actor,body&thread=eq.${THREAD}&id=gt.40&order=id.asc&limit=${READ_MAX + 1}`
     ]);
   });

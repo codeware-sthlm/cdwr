@@ -205,7 +205,8 @@ export const createHandler = ({
     device: string
   ): Promise<Response> => {
     const [thread] = await read<Record<string, unknown>>(
-      `chat_threads?select=id,title,status,created_at,updated_at&id=eq.${request.thread}`
+      // Every column, so the labels come along once the labels migration is in, and nothing breaks before
+      `chat_threads?select=*&id=eq.${request.thread}`
     );
     if (!thread) return reply(404, { error: 'no such thread' });
     const events = await read<Record<string, unknown>>(

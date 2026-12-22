@@ -874,7 +874,20 @@ describe('filtering and searching the thread list', () => {
       within(aside).queryByRole('region', { name: 'Messages' })
     ).toBeNull();
     fireEvent.change(box, { target: { value: 'mo' } });
-    expect(within(aside).getByText('No message matches.')).not.toBeNull();
+    // The search for 'mo' hasn't run yet, so nothing says none match
+    expect(within(aside).queryByText('No message matches.')).toBeNull();
+    cleanup();
+    mount(
+      chatModel({
+        threads,
+        search: { query: 'mo', hits: [], loading: false, error: null }
+      })
+    );
+    const none = list();
+    fireEvent.change(within(none).getByRole('searchbox'), {
+      target: { value: 'mo' }
+    });
+    expect(within(none).getByText('No message matches.')).not.toBeNull();
     cleanup();
     mount(
       chatModel({

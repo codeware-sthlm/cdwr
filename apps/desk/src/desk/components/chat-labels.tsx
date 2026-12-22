@@ -109,7 +109,10 @@ export const ThreadFilters = ({
   text: string;
   onText: (text: string) => void;
 }) => {
-  const labels = usedLabels(threads);
+  // A saved label no loaded thread has any more keeps its chip, so it can be turned off
+  const labels = [
+    ...new Set([...usedLabels(threads), ...filter.labels])
+  ].sort();
   return (
     <div className="flex min-w-0 flex-col gap-2" data-thread-filters>
       <Input
@@ -195,8 +198,12 @@ export const SearchHits = ({
   text: string;
   onSelect: (id: string) => void;
 }) => {
-  if (text.trim().length < CHAT_SEARCH_MIN) return null;
-  const { hits, loading, error } = chat.search;
+  const q = text.trim();
+  if (q.length < CHAT_SEARCH_MIN) return null;
+  // Until the debounced search for this text runs, the hits are another query's
+  const current = chat.search.query === q.slice(0, CHAT_SEARCH_MAX);
+  const { hits, error } = chat.search;
+  const loading = chat.search.loading || !current;
   const titles = new Map((chat.threads ?? []).map((t) => [t.id, t.title]));
   return (
     <section
