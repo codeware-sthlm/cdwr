@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { NONE } from '../format';
 import { model, parentChain, parentMap } from '../model';
-import { QUEUE_TABS } from '../state';
+import { QUEUE_TABS, type TableTab } from '../state';
 import type { QueueTreeNode, QueueView } from '../types';
 
 import { NOW, filled, issue, runs, view, waitsOf } from './fixtures';
 import {
   NO_ROW_FILTER,
   type QueueRow,
+  boardColumns,
   filterRows,
   hostOptions,
   queueCounts,
@@ -41,7 +42,7 @@ const desk = () => {
   return s;
 };
 
-const rowsOf = (tab: (typeof QUEUE_TABS)[number]) => {
+const rowsOf = (tab: TableTab) => {
   const s = desk();
   return queueRows(tab, model(s, NOW), s.details, NOW, waitsOf(s));
 };
@@ -60,7 +61,7 @@ describe('queueRows', () => {
   });
 
   it('gives every row a status, and a ticket stub one too', () => {
-    for (const tab of QUEUE_TABS)
+    for (const tab of QUEUE_TABS.filter((t) => t !== 'board'))
       for (const r of rowsOf(tab)) expect(r.status.label).not.toBe('');
     expect(rowsOf('handoffs')[0]?.status).toEqual({
       label: 'Merged',
@@ -160,7 +161,7 @@ describe('queueRows', () => {
       const s = withTree(TREE);
       const m = model(s, NOW);
       for (const tab of QUEUE_TABS)
-        if (tab !== 'table')
+        if (tab !== 'table' && tab !== 'board')
           for (const r of queueRows(tab, m, s.details, NOW, waitsOf(s)))
             expect(r).not.toHaveProperty('parents');
     });
@@ -457,6 +458,139 @@ describe('filterRows', () => {
   });
 });
 
+describe('boardColumns', () => {
+  const SINCE = '2026-10-29T10:00:00';
+  const LABELLED = [
+    ['COD-1', 'agent:ready'],
+    ['COD-2', 'agent:planned'],
+    ['COD-3', 'agent:working'],
+    ['COD-4', 'agent:review'],
+    ['COD-5', 'agent:needs-input'],
+    ['COD-6', null]
+  ] as const;
+
+  const boardDesk = (over: Partial<QueueView> = {}) => {
+    const s = filled();
+    s.data.buckets.set(
+      'unstarted',
+      LABELLED.map(([id, label]) => issue(id, { labels: label ? [label] : [] }))
+    );
+    s.data.runs = runs(view({ next: [], parked: [], ...over }));
+    const m = model(s, NOW);
+    return {
+      m,
+      columns: boardColumns(m, s.details, NOW),
+      counts: queueCounts(m, waitsOf(s))
+    };
+  };
+
+  const placed = (columns: ReturnType<typeof boardColumns>) =>
+    Object.fromEntries(columns.map((c) => [c.column, ids(c.rows)]));
+
+  it('puts a ticket in the column of its Agent label, and leaves the unlabelled off', () => {
+    const { columns, counts } = boardDesk();
+    expect(columns.map((c) => c.title)).toEqual([
+      'Ready',
+      'Planning',
+      'Implementing',
+      'In review',
+      'Waits on Håkan'
+    ]);
+    expect(placed(columns)).toEqual({
+      ready: ['COD-1'],
+      planning: ['COD-2'],
+      implementing: ['COD-3'],
+      review: ['COD-4'],
+      input: ['COD-5']
+    });
+    expect(counts.board).toBe(5);
+  });
+
+  it('moves a ready ticket with a live session on it to Planning, in the order of All open', () => {
+    const { columns } = boardDesk({
+      sessions: [
+        {
+          id: 'abc',
+          host: 'agent-host',
+          kind: 'plan',
+          ticket: 'COD-1',
+          startedAt: SINCE,
+          lastSeen: SINCE,
+          state: 'alive'
+        }
+      ]
+    });
+    expect(placed(columns)).toMatchObject({
+      ready: [],
+      planning: ['COD-1', 'COD-2']
+    });
+  });
+
+  it('keeps a parked ticket in Implementing, with its wait as the status', () => {
+    // Without an open review PR on it, which would show the wait as its PR's note
+    const { columns } = boardDesk({
+      parked: [{ ticket: 'COD-3', wait: 'ci', pr: 5 }],
+      table: { before: [], label: [], after: [] }
+    });
+    expect(columns.find((c) => c.column === 'implementing')?.rows).toEqual([
+      expect.objectContaining({
+        ticket: 'COD-3',
+        status: { label: 'waits on CI', tone: 'info' },
+        pr: { number: 5, tone: 'neutral' },
+        kind: 'parked'
+      })
+    ]);
+  });
+
+  it('shows the wait of a ticket parked on its open PR, too', () => {
+    const { m } = boardDesk();
+    const wait = { ticket: 'COD-4', wait: 'copilot', pr: 7 } as const;
+    const columns = boardColumns(
+      { ...m, prWaits: new Map([['COD-4', wait]]) },
+      new Map(),
+      NOW
+    );
+    expect(columns.find((c) => c.column === 'review')?.rows).toEqual([
+      expect.objectContaining({
+        ticket: 'COD-4',
+        status: { label: 'waits on Copilot review', tone: 'info' },
+        kind: 'parked'
+      })
+    ]);
+  });
+
+  it('leaves a ready ticket in Ready when its session has ended', () => {
+    const { columns } = boardDesk({
+      sessions: [
+        {
+          id: 'abc',
+          host: 'agent-host',
+          kind: 'plan',
+          ticket: 'COD-1',
+          startedAt: SINCE,
+          lastSeen: SINCE,
+          state: 'ended'
+        }
+      ]
+    });
+    expect(placed(columns)).toMatchObject({
+      ready: ['COD-1'],
+      planning: ['COD-2']
+    });
+  });
+
+  it('gives a card the Linear status, as the table row has it', () => {
+    const { columns } = boardDesk();
+    expect(columns[0]?.rows[0]).toMatchObject({
+      ticket: 'COD-1',
+      title: 'Title of COD-1',
+      status: { label: 'Todo', tone: 'muted' },
+      pr: null,
+      host: null
+    });
+  });
+});
+
 describe('queueCounts', () => {
   it('counts each tab', () => {
     const s = desk();
@@ -468,6 +602,10 @@ describe('queueCounts', () => {
     });
     expect(counts.needs).toBeGreaterThan(0);
     expect(counts.table).toBe(rowsOf('table').length);
+    const cards = boardColumns(model(s, NOW), s.details, NOW).flatMap(
+      (c) => c.rows
+    );
+    expect(counts.board).toBe(cards.length);
   });
 
   it('counts a Needs you row only once the view is in', () => {
