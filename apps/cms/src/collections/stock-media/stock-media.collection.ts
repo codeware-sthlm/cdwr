@@ -11,6 +11,7 @@ import { hasRole } from '@codeware/app-cms/util/misc';
 import type { Access, CollectionConfig } from 'payload';
 
 import { ensureMimeType } from '../media/ensure-mime-type';
+import { dropUploadEditsOnStorageUpdate } from '../media/hooks/drop-upload-edits-on-storage-update.hook';
 import { imageUploadConfig } from '../media/image-upload';
 import { platformLabelField } from '../platform-labels/platform-label.field';
 
@@ -61,6 +62,7 @@ const stockMedia: CollectionConfig<'stock-media'> = {
     delete: systemUserAccess
   },
   hooks: {
+    beforeOperation: [dropUploadEditsOnStorageUpdate],
     beforeValidate: [ensureMimeType]
   },
   labels: {
