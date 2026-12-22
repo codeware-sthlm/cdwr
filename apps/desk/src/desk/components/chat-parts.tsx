@@ -170,7 +170,9 @@ const DraftCard = ({
         </div>
         {event.body.ready ? (
           <p className="text-xs text-muted-foreground">
-            Filed with agent:ready
+            {draft.state === 'filed'
+              ? 'Filed with agent:ready'
+              : 'Files with agent:ready'}
           </p>
         ) : null}
         {draft.state === 'filed' ? (
