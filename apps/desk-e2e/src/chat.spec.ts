@@ -274,7 +274,7 @@ test.describe('Chat cards', () => {
     await expect(
       conversation.getByText('closed', { exact: true })
     ).toBeVisible();
-    await expect(conversation.getByText(/closed after 7 days/)).toBeVisible();
+    await expect(conversation.getByText(/This thread is closed/)).toBeVisible();
     await expect(
       conversation.getByPlaceholder('Message the agent…')
     ).toHaveCount(0);
@@ -287,6 +287,147 @@ test.describe('Chat cards', () => {
     await expect(
       conversation.getByPlaceholder('Message the agent…')
     ).toBeVisible();
+  });
+});
+
+const sentTo = async (page: Page, action: string) =>
+  (await calls(page))
+    .filter((c) => c.url.endsWith('/desk-chat'))
+    .map((c) => c.body as Record<string, unknown>)
+    .filter((b) => b.action === action);
+
+test.describe('Chat threads: close, labels and search', () => {
+  test('Close makes a thread read-only and Reopen brings the composer back', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, 'Merge COD-3');
+    const conversation = panel(page);
+    await conversation.getByRole('button', { name: 'Close thread' }).click();
+    await expect(conversation.getByText(/This thread is closed/)).toBeVisible();
+    await expect(
+      conversation.getByPlaceholder('Message the agent…')
+    ).toHaveCount(0);
+    await conversation.getByRole('button', { name: 'Reopen thread' }).click();
+    await expect(
+      conversation.getByPlaceholder('Message the agent…')
+    ).toBeVisible();
+    await expect(
+      conversation.getByRole('button', { name: 'Close thread' })
+    ).toBeVisible();
+    expect(
+      (await sentTo(page, 'close')).length +
+        (await sentTo(page, 'reopen')).length
+    ).toBe(2);
+  });
+
+  test('a label is added on Enter and removed with its chip', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const conversation = panel(page);
+    const box = conversation.getByRole('combobox', { name: 'Add a label' });
+    await box.fill('Ops');
+    await box.press('Enter');
+    await expect(conversation.locator('[data-label="ops"]')).toBeVisible();
+    await expect(box).toHaveValue('');
+    expect((await sentTo(page, 'label')).at(-1)).toMatchObject({
+      labels: ['health', 'moon', 'ops']
+    });
+    await conversation
+      .getByRole('button', { name: 'Remove label moon' })
+      .click();
+    await expect(conversation.locator('[data-label="moon"]')).toHaveCount(0);
+
+    // A label the function would refuse shows its note and keeps the text
+    await box.fill('Not a label!');
+    await box.press('Enter');
+    await expect(conversation.locator('[data-action-note]')).toContainText(
+      'at most 8 labels'
+    );
+    await expect(box).toHaveValue('Not a label!');
+  });
+
+  test('a label suggestion applies only when its chip is pressed, and then goes', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const card = page.locator('[data-label-suggestion]');
+    // `moon` is on the thread already
+    await expect(card.getByRole('button')).toHaveText(['ops', 'Ignore']);
+    expect(await sentTo(page, 'label')).toEqual([]);
+    await card.getByRole('button', { name: 'ops' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(panel(page).locator('[data-label="ops"]')).toBeVisible();
+    expect((await sentTo(page, 'label')).at(-1)).toMatchObject({
+      labels: ['health', 'moon', 'ops']
+    });
+  });
+
+  test('Ignore hides a suggestion and sends nothing', async ({ page }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    await page
+      .locator('[data-label-suggestion]')
+      .getByRole('button', { name: 'Ignore' })
+      .click();
+    await expect(page.locator('[data-label-suggestion]')).toHaveCount(0);
+    expect(await sentTo(page, 'label')).toEqual([]);
+  });
+
+  test('the list filters by status and by label, and keeps the choice after a reload', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    const rows = threads(page).locator('[data-thread]');
+    await expect(rows).toHaveCount(6);
+    await threads(page).getByRole('radio', { name: 'Closed' }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveText(/An old thread from last week/);
+    await page.reload();
+    await expect(page.locator('#chat')).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await threads(page).getByRole('radio', { name: 'All' }).click();
+    await threads(page).locator('[data-label-filter="sentry"]').click();
+    await expect(rows).toHaveCount(2);
+    await threads(page).locator('[data-label-filter="moon"]').click();
+    await expect(rows).toHaveCount(3);
+  });
+
+  for (const size of [DESKTOP, PHONE])
+    test(`at ${size.width}px a search lists the matching messages, a hit opens its thread and nothing overflows`, async ({
+      page
+    }) => {
+      await open(page, size);
+      if (size === PHONE)
+        await page.getByRole('button', { name: 'Show threads' }).click();
+      await threads(page).getByRole('searchbox').fill('digest');
+      const hits = threads(page).getByRole('region', { name: 'Messages' });
+      await expect(hits.locator('[data-hit]')).not.toHaveCount(0);
+      const width = await noOverflow(page);
+      expect(width.scroll).toBeLessThanOrEqual(width.client);
+      expect((await sentTo(page, 'search')).at(-1)).toEqual({
+        action: 'search',
+        query: 'digest'
+      });
+      await hits.locator('[data-hit]').first().click();
+      await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
+        'Draft a ticket for the digest'
+      );
+    });
+
+  test('on a phone the label editor and the filters overflow nothing', async ({
+    page
+  }) => {
+    await open(page, PHONE);
+    await page.getByRole('button', { name: 'Show threads' }).click();
+    await show(page, PHONE, LONG_THREAD);
+    await expect(panel(page).locator('[data-labels]')).toBeVisible();
+    await expect(threads(page).locator('[data-thread-filters]')).toBeVisible();
+    const width = await noOverflow(page);
+    expect(width.scroll).toBeLessThanOrEqual(width.client);
   });
 });
 

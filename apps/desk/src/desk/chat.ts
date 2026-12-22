@@ -6,8 +6,15 @@ import { z } from 'zod';
 
 import type { ChatThreadRow } from '../supabase';
 
+import { CHAT_LABEL } from './chat-limits';
+
 /** A chat thread as the page reads it: the table's row, and the function's read answer */
 export type ChatThread = ChatThreadRow;
+
+/** A thread's labels; a row read before the migration has none */
+export const threadLabels = (
+  thread: Partial<Pick<ChatThread, 'labels'>>
+): readonly string[] => thread.labels ?? [];
 
 /** A thread is read-only once it has closed, after 7 days without a message */
 export const isClosed = (thread: Pick<ChatThread, 'status'>): boolean =>
@@ -58,6 +65,10 @@ export const chatEventSchema = z.discriminatedUnion('kind', [
       args: z.unknown(),
       why: z.string().nullable()
     })
+  ),
+  event(
+    'label-suggestion',
+    z.object({ labels: z.array(z.string().regex(CHAT_LABEL)).min(1).max(3) })
   ),
   event(
     'turn-end',

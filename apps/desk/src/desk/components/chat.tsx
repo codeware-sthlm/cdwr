@@ -4,9 +4,10 @@ import { cn } from '@codeware/shared/util/ui';
 import { PanelRightClose, PanelRightOpen, Plus } from 'lucide-react';
 import { useState } from 'react';
 
-import { type ChatThread, isClosed } from '../chat';
+import { type ChatThread, isClosed, threadLabels } from '../chat';
 import type { ChatModel } from '../chat-store';
 import { dayTime, seenAgo } from '../format';
+import { filterThreads } from '../view/chat';
 
 import {
   Conversation,
@@ -15,6 +16,13 @@ import {
   ConversationScrollButton
 } from './ai-elements/conversation';
 import { ClosedNote, Composer } from './chat-composer';
+import {
+  LabelEditor,
+  SearchHits,
+  ThreadFilters,
+  useChatFilter,
+  useDebouncedSearch
+} from './chat-labels';
 import { ChatMessages } from './chat-parts';
 import type { ChatCardActions } from './chat-parts';
 import { PaneRow } from './detail-pane';
@@ -69,50 +77,73 @@ const ThreadRow = ({
 const ThreadList = ({
   chat,
   now,
-  onSelect
+  onSelect,
+  onSearch
 }: {
   chat: ChatModel;
   now: Date;
   onSelect: (id: string | null) => void;
-}) => (
-  <aside
-    aria-label="Threads"
-    className="flex w-full min-w-0 flex-col gap-3 xl:min-h-0 xl:w-80 xl:flex-none"
-  >
-    {chat.available ? (
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-full"
-        data-new-thread
-        onClick={() => onSelect(null)}
-      >
-        <Plus />
-        New thread
-      </Button>
-    ) : null}
-    <Card className="min-h-0 flex-1 gap-0 overflow-y-auto p-1 ring-border">
-      {chat.threads === null ? (
-        <Loading />
-      ) : chat.threads.length === 0 ? (
-        <Nothing title="No threads yet" />
-      ) : (
-        <ul className="flex flex-col gap-0.5">
-          {chat.threads.map((t) => (
-            <ThreadRow
-              key={t.id}
-              thread={t}
-              now={now}
-              selected={t.id === chat.selectedId}
-              onSelect={chat.available ? onSelect : null}
-            />
-          ))}
-        </ul>
+  onSearch: (query: string) => Promise<void>;
+}) => {
+  const [filter, setFilter] = useChatFilter();
+  const [text, setText] = useState('');
+  useDebouncedSearch(text, onSearch);
+  const shown =
+    chat.threads === null ? null : filterThreads(chat.threads, filter, text);
+  return (
+    <aside
+      aria-label="Threads"
+      className="flex w-full min-w-0 flex-col gap-3 xl:min-h-0 xl:w-80 xl:flex-none"
+    >
+      {chat.available ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full"
+          data-new-thread
+          onClick={() => onSelect(null)}
+        >
+          <Plus />
+          New thread
+        </Button>
+      ) : null}
+      {chat.threads === null || chat.threads.length === 0 ? null : (
+        <ThreadFilters
+          threads={chat.threads}
+          filter={filter}
+          onFilter={setFilter}
+          text={text}
+          onText={setText}
+        />
       )}
-    </Card>
-  </aside>
-);
+      <Card className="min-h-0 flex-1 gap-0 overflow-y-auto p-1 ring-border">
+        {shown === null ? (
+          <Loading />
+        ) : chat.threads?.length === 0 ? (
+          <Nothing title="No threads yet" />
+        ) : shown.length === 0 ? (
+          <Nothing title="No thread matches" />
+        ) : (
+          <ul className="flex flex-col gap-0.5">
+            {shown.map((t) => (
+              <ThreadRow
+                key={t.id}
+                thread={t}
+                now={now}
+                selected={t.id === chat.selectedId}
+                onSelect={chat.available ? onSelect : null}
+              />
+            ))}
+          </ul>
+        )}
+        {chat.available ? (
+          <SearchHits chat={chat} text={text} onSelect={onSelect} />
+        ) : null}
+      </Card>
+    </aside>
+  );
+};
 
 const Thread = ({
   chat,
@@ -160,6 +191,9 @@ const ChatPanel = ({
   onToggleList,
   onSelect,
   onSend,
+  onClose,
+  onReopen,
+  onLabel,
   actions
 }: {
   chat: ChatModel;
@@ -168,6 +202,9 @@ const ChatPanel = ({
   onToggleList: () => void;
   onSelect: (id: string | null) => void;
   onSend: (text: string) => Promise<boolean>;
+  onClose: () => void;
+  onReopen: () => void;
+  onLabel: (labels: readonly string[]) => Promise<boolean>;
   actions: ChatCardActions;
 }) => {
   const { selected } = chat;
@@ -190,7 +227,33 @@ const ChatPanel = ({
                 started{' '}
                 {dayTime(Date.parse(selected.created_at), now.getTime())}
               </span>
+              {chat.closed ? null : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={chat.busy}
+                  data-close-thread
+                  onClick={onClose}
+                >
+                  Close thread
+                </Button>
+              )}
             </div>
+          )}
+          {selected === null ? null : (
+            <LabelEditor
+              key={selected.id}
+              thread={selected}
+              threads={chat.threads ?? []}
+              busy={chat.busy}
+              onLabel={onLabel}
+            />
+          )}
+          {chat.actionNote === null ? null : (
+            <p role="alert" className="text-xs text-bad-text" data-action-note>
+              {chat.actionNote}
+            </p>
           )}
         </div>
         <Button
@@ -208,7 +271,11 @@ const ChatPanel = ({
       <Card className="min-w-0 gap-0 overflow-hidden py-0 ring-border xl:min-h-0 xl:flex-1">
         <Thread chat={chat} now={now} actions={actions} />
         {chat.closed ? (
-          <ClosedNote onNew={() => onSelect(null)} />
+          <ClosedNote
+            busy={chat.busy}
+            onNew={() => onSelect(null)}
+            onReopen={onReopen}
+          />
         ) : (
           <Composer
             key={chat.selectedId ?? 'new'}
@@ -232,7 +299,11 @@ export const ChatPage = ({
   onSend,
   onFile,
   onPress,
-  onDismiss
+  onDismiss,
+  onClose,
+  onReopen,
+  onLabel,
+  onSearch
 }: {
   chat: ChatModel;
   now: Date;
@@ -240,12 +311,29 @@ export const ChatPage = ({
   onSelect: (id: string | null) => void;
   /** Posts a message; true when it went through */
   onSend: (text: string) => Promise<boolean>;
-} & ChatCardActions) => {
+  /** Closes or reopens the thread on show */
+  onClose: () => void;
+  onReopen: () => void;
+  /** Sets the whole label list of the thread on show; true when it was taken */
+  onLabel: (labels: readonly string[]) => Promise<boolean>;
+  /** Searches the messages; stable, as the box debounces on it */
+  onSearch: (query: string) => Promise<void>;
+} & Omit<ChatCardActions, 'onSuggest'>) => {
   // Open on a wide screen, hidden on a phone
   const [listOpen, setListOpen] = useState<boolean>(
     () => window.matchMedia(WIDE).matches
   );
-  const actions: ChatCardActions = { onFile, onPress, onDismiss };
+  const actions: ChatCardActions = {
+    onFile,
+    onPress,
+    onDismiss,
+    // Nothing is applied until pressed; a label the thread carries is not sent twice
+    onSuggest: (labels) =>
+      void onLabel([
+        ...(chat.selected === null ? [] : threadLabels(chat.selected)),
+        ...labels
+      ])
+  };
   return (
     <PaneRow className="max-xl:flex-col">
       {chat.available ? (
@@ -256,6 +344,9 @@ export const ChatPage = ({
           onToggleList={() => setListOpen((open) => !open)}
           onSelect={onSelect}
           onSend={onSend}
+          onClose={onClose}
+          onReopen={onReopen}
+          onLabel={onLabel}
           actions={actions}
         />
       ) : (
@@ -267,7 +358,12 @@ export const ChatPage = ({
         </Card>
       )}
       {listOpen || !chat.available ? (
-        <ThreadList chat={chat} now={now} onSelect={onSelect} />
+        <ThreadList
+          chat={chat}
+          now={now}
+          onSelect={onSelect}
+          onSearch={onSearch}
+        />
       ) : null}
     </PaneRow>
   );

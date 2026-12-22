@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import type { ChatEventOf, ChatItem } from '../chat';
+import { type ChatEventOf, type ChatItem, threadLabels } from '../chat';
 import type { ChatModel } from '../chat-store';
 import { checkProposal } from '../command-args';
 import { hhmm, plural, span, usd } from '../format';
@@ -34,6 +34,7 @@ import {
   chatMessages,
   draftState,
   stopText,
+  suggestedLabels,
   toolsSummary,
   turnState
 } from '../view/chat';
@@ -59,6 +60,8 @@ export type ChatCardActions = {
   onFile: (event: number) => void;
   onPress: (event: number) => void;
   onDismiss: (event: number) => void;
+  /** Adds the labels to the thread on show */
+  onSuggest: (labels: readonly string[]) => void;
 };
 
 const fullDate = (at: string): string => {
@@ -364,6 +367,51 @@ const CommandCard = ({
   );
 };
 
+/** Labels the agent suggests, one chip each; pressing one adds it to the thread, and Ignore hides the card on this device */
+const SuggestionCard = ({
+  event,
+  chat,
+  actions
+}: {
+  event: ChatEventOf<'label-suggestion'>;
+  chat: ChatModel;
+  actions: ChatCardActions;
+}) => {
+  const offered = suggestedLabels(
+    event.body.labels,
+    chat.selected === null ? [] : threadLabels(chat.selected)
+  );
+  if (chat.dismissed.has(event.id) || offered.length === 0) return null;
+  return (
+    <div
+      className="flex min-w-0 flex-wrap items-center gap-1.5"
+      data-label-suggestion
+    >
+      <span className="text-xs text-muted-foreground">Suggested labels</span>
+      {offered.map((label) => (
+        <Button
+          key={label}
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={chat.busy}
+          onClick={() => actions.onSuggest([label])}
+        >
+          {label}
+        </Button>
+      ))}
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        onClick={() => actions.onDismiss(event.id)}
+      >
+        Ignore
+      </Button>
+    </div>
+  );
+};
+
 const TurnEnd = ({ event }: { event: ChatEventOf<'turn-end'> }) => {
   const { cost, turns, error } = event.body;
   const facts = [
@@ -410,6 +458,10 @@ const Part = ({
       return <DraftCard event={part.event} chat={chat} actions={actions} />;
     case 'command':
       return <CommandCard event={part.event} chat={chat} actions={actions} />;
+    case 'suggestion':
+      return (
+        <SuggestionCard event={part.event} chat={chat} actions={actions} />
+      );
     case 'end':
       return <TurnEnd event={part.event} />;
     case 'unreadable':
@@ -422,7 +474,10 @@ const Part = ({
 };
 
 const partKey = (part: ChatPart): string =>
-  part.kind === 'draft' || part.kind === 'command' || part.kind === 'end'
+  part.kind === 'draft' ||
+  part.kind === 'command' ||
+  part.kind === 'suggestion' ||
+  part.kind === 'end'
     ? `${part.kind}-${part.event.id}`
     : part.kind === 'unreadable'
       ? `unreadable-${part.event.id}`

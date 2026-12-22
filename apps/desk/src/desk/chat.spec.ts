@@ -6,7 +6,8 @@ import {
   isClosed,
   lastChatEventId,
   mergeChatEvents,
-  parseChatEvent
+  parseChatEvent,
+  threadLabels
 } from './chat';
 
 const AT = '2026-12-22T10:00:00Z';
@@ -37,6 +38,8 @@ describe('parseChatEvent', () => {
       'command-proposal',
       { kind: 'merge', args: { ticket: 'COD-1', pr: 2 }, why: null }
     ],
+    ['label-suggestion', { labels: ['docs'] }],
+    ['label-suggestion', { labels: ['docs', 'bug-fix', 'a1'] }],
     ['turn-end', { upto: 4, cost: 0.4, turns: 3, session: true }],
     ['turn-end', { upto: 4, error: 'cap' }]
   ];
@@ -67,7 +70,16 @@ describe('parseChatEvent', () => {
       { title: 't', description: 'd', ready: 'yes' }
     ],
     ['command-proposal', 'no why', { kind: 'merge', args: {} }],
-    ['turn-end', 'no upto', { cost: 1 }]
+    ['turn-end', 'no upto', { cost: 1 }],
+    ['label-suggestion', 'no labels', {}],
+    ['label-suggestion', 'an empty list', { labels: [] }],
+    ['label-suggestion', 'four labels', { labels: ['a', 'b', 'c', 'd'] }],
+    ['label-suggestion', 'a label with capitals', { labels: ['Docs'] }],
+    [
+      'label-suggestion',
+      'a label over 24 characters',
+      { labels: ['a'.repeat(25)] }
+    ]
   ];
 
   it.each(invalid)(
@@ -133,6 +145,13 @@ describe('lastChatEventId', () => {
         parseChatEvent(raw('user-text', { text: 'b' }, 8))
       ])
     ).toBe(8);
+  });
+});
+
+describe('threadLabels', () => {
+  it('is the labels, none for a row from before the migration', () => {
+    expect(threadLabels({ labels: ['docs'] })).toEqual(['docs']);
+    expect(threadLabels({})).toEqual([]);
   });
 });
 

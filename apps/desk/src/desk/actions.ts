@@ -111,6 +111,10 @@ export const sendChatMessage = chatActions.send;
 export const fileChatDraft = chatActions.file;
 export const pressChatProposal = chatActions.press;
 export const dismissChatProposal = chatActions.dismiss;
+export const closeChatThread = chatActions.close;
+export const reopenChatThread = chatActions.reopen;
+export const labelChatThread = chatActions.label;
+export const searchChatMessages = chatActions.search;
 
 let adapter: Adapter | null = null; // set by start()
 let loader: Loader | null = null;

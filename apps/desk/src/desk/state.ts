@@ -27,6 +27,7 @@ import type {
 } from '../supabase';
 
 import type { ChatItem, ChatThread } from './chat';
+import type { ChatHit } from './chat-client';
 import type {
   CommandArgs,
   CommandReply,
@@ -742,6 +743,19 @@ export type ChatUi = {
   dismissed: Set<number>;
   /** Event id -> what its File or proposal button did */
   acts: Map<number, ChatAct>;
+  /** A close, reopen or label change is in flight */
+  busy: boolean;
+  /** Why the last close, reopen or label change did not go through, shown until the next */
+  actionNote: string | null;
+  /** The message search: the query last asked (2+ characters when a call went out), what it found and whether it is in flight */
+  search: ChatSearchUi;
+};
+
+export type ChatSearchUi = {
+  query: string;
+  hits: ChatHit[];
+  loading: boolean;
+  error: string | null;
 };
 
 export type DeskState = {
@@ -855,7 +869,10 @@ export const emptyChat = (): ChatUi => ({
   sending: false,
   sendNote: null,
   dismissed: new Set(),
-  acts: new Map()
+  acts: new Map(),
+  busy: false,
+  actionNote: null,
+  search: { query: '', hits: [], loading: false, error: null }
 });
 
 /** The controls with nothing in flight, aimed at `target` (null: the controls are off) */

@@ -19,8 +19,10 @@ const thread = (id: string, updated: string, status = 'open'): ChatThread => ({
   id,
   title: `thread ${id.slice(0, 4)}`,
   status,
+  labels: [],
   created_at: '2026-12-20T09:00:00Z',
-  updated_at: updated
+  updated_at: updated,
+  reopened_at: null
 });
 
 type Stored = {
@@ -58,7 +60,10 @@ const setup = (
     chatCalls: [] as Record<string, unknown>[],
     commands: [] as { host: string; kind: string; args: unknown }[],
     postStatus: 201,
-    postError: 'refused'
+    postError: 'refused',
+    /** Set to make close, reopen, label and search answer 400, as before the function is deployed */
+    notDeployed: false,
+    hits: [] as { thread: string; event: number; at: string; snippet: string }[]
   };
   const fetch = vi.fn<typeof globalThis.fetch>((url, init) => {
     const body: Record<string, unknown> = JSON.parse(String(init?.body));
@@ -92,9 +97,34 @@ const setup = (
       server.threads.set(id, row);
       return Promise.resolve(json(201, { thread: id, event }));
     }
+    if (
+      server.notDeployed &&
+      ['close', 'reopen', 'label', 'search'].includes(String(body.action))
+    )
+      return Promise.resolve(json(400, { error: 'Bad action' }));
+    if (body.action === 'search')
+      return Promise.resolve(json(200, { hits: server.hits }));
     const id = String(body.thread);
     const row = server.threads.get(id);
     if (!row) return Promise.resolve(json(404, { error: 'no such thread' }));
+    if (
+      body.action === 'close' ||
+      body.action === 'reopen' ||
+      body.action === 'label'
+    ) {
+      const next: ChatThread =
+        body.action === 'close'
+          ? { ...row, status: 'closed' }
+          : body.action === 'reopen'
+            ? {
+                ...row,
+                status: 'open',
+                reopened_at: '2026-12-22T11:30:00.000Z'
+              }
+            : { ...row, labels: (body.labels as string[]).slice().sort() };
+      server.threads.set(id, next);
+      return Promise.resolve(json(200, { thread: next }));
+    }
     const after = typeof body.after === 'number' ? body.after : 0;
     const rows = server.events
       .filter((e) => e.thread === id && e.id > after)
@@ -628,5 +658,171 @@ describe('pressing a command proposal', () => {
     expect(s.model().dismissed.has(1)).toBe(true);
     expect(s.model().dismissed.has(2)).toBe(false);
     expect(s.server.commands).toEqual([]);
+  });
+});
+
+describe('closing, reopening and labelling', () => {
+  const shown = async (status = 'open') => {
+    const s = setup();
+    s.server.threads.set(A, thread(A, '2026-12-22T10:00:00.000Z', status));
+    s.deliver();
+    s.actions.select(A);
+    await s.idle();
+    return s;
+  };
+
+  it('closes the thread on show at once from the row the function answers with', async () => {
+    const s = await shown();
+    expect(s.model().canPost).toBe(true);
+    await s.actions.close();
+    expect(s.server.chatCalls.at(-1)).toEqual({ action: 'close', thread: A });
+    expect(s.model().closed).toBe(true);
+    expect(s.model().canPost).toBe(false);
+    expect(s.model().threads?.[0].status).toBe('closed');
+    expect(s.model().busy).toBe(false);
+    expect(s.model().actionNote).toBeNull();
+  });
+
+  it('reopens a closed thread, clearing the closed mark a refused post left', async () => {
+    const s = await shown();
+    s.server.postStatus = 409;
+    s.server.postError = 'the thread is closed';
+    await s.actions.send('hi');
+    expect(s.model().closed).toBe(true);
+    // The row says open still, but the mark held it closed; the reopen's row replaces both
+    await s.actions.reopen();
+    expect(s.server.chatCalls.at(-1)).toEqual({ action: 'reopen', thread: A });
+    expect(s.state.chat.closed.has(A)).toBe(false);
+    expect(s.model().closed).toBe(false);
+    expect(s.model().canPost).toBe(true);
+    expect(s.model().selected?.reopened_at).toBe('2026-12-22T11:30:00.000Z');
+  });
+
+  it('reopens a thread that closed after 7 days', async () => {
+    const s = await shown('closed');
+    expect(s.model().canPost).toBe(false);
+    await s.actions.reopen();
+    expect(s.model().closed).toBe(false);
+    expect(s.model().canPost).toBe(true);
+  });
+
+  it('sets the whole label list, normalized, and shows the row’s labels', async () => {
+    const s = await shown();
+    expect(await s.actions.label(['  Docs ', 'bug', 'docs'])).toBe(true);
+    expect(s.server.chatCalls.at(-1)).toEqual({
+      action: 'label',
+      thread: A,
+      labels: ['bug', 'docs']
+    });
+    expect(s.model().selected?.labels).toEqual(['bug', 'docs']);
+    expect(s.model().threads?.[0].labels).toEqual(['bug', 'docs']);
+  });
+
+  it('refuses labels the table would, before sending, and says why', async () => {
+    const s = await shown();
+    expect(await s.actions.label(['Not a label!'])).toBe(false);
+    expect(
+      await s.actions.label(Array.from({ length: 9 }, (_, i) => `l${i}`))
+    ).toBe(false);
+    expect(s.server.chatCalls.some((c) => c.action === 'label')).toBe(false);
+    expect(s.model().actionNote).toContain('at most 8 labels');
+  });
+
+  it('shows a refused change as a note and leaves the thread as it was', async () => {
+    const s = await shown();
+    s.server.notDeployed = true;
+    await s.actions.close();
+    expect(s.model().actionNote).toBe('Bad action');
+    expect(s.model().closed).toBe(false);
+    expect(s.model().busy).toBe(false);
+    expect(await s.actions.label(['bug'])).toBe(false);
+  });
+
+  it('says when the thread is gone', async () => {
+    const s = await shown();
+    s.server.threads.delete(A);
+    await s.actions.close();
+    expect(s.model().actionNote).toBe('The thread no longer exists.');
+  });
+
+  it('changes nothing with no thread on show or no control token', async () => {
+    const s = setup();
+    await s.actions.close();
+    expect(await s.actions.label(['bug'])).toBe(false);
+    s.state.controls.target = null;
+    s.state.chat.selected = A;
+    await s.actions.reopen();
+    expect(s.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('searching messages', () => {
+  const hit = {
+    thread: A,
+    event: 3,
+    at: '2026-12-22T10:00:00Z',
+    snippet: 'the moon health check'
+  };
+
+  it('asks for a query of 2 characters or more and keeps the hits', async () => {
+    const s = setup();
+    s.server.hits = [hit];
+    await s.actions.search('  moon ');
+    expect(s.server.chatCalls).toEqual([{ action: 'search', query: 'moon' }]);
+    expect(s.model().search).toEqual({
+      query: 'moon',
+      hits: [hit],
+      loading: false,
+      error: null
+    });
+  });
+
+  it('calls nothing for a short query, and clears the hits', async () => {
+    const s = setup();
+    s.server.hits = [hit];
+    await s.actions.search('moon');
+    await s.actions.search('m');
+    expect(s.server.chatCalls).toHaveLength(1);
+    expect(s.model().search.hits).toEqual([]);
+    expect(s.model().search.query).toBe('m');
+  });
+
+  it('does not ask twice for the same query', async () => {
+    const s = setup();
+    await s.actions.search('moon');
+    await s.actions.search('moon ');
+    expect(s.server.chatCalls).toHaveLength(1);
+  });
+
+  it('shows a loading state, then the answer of the newest query only', async () => {
+    const s = setup();
+    s.server.hits = [hit];
+    const first = s.actions.search('moon');
+    expect(s.model().search.loading).toBe(true);
+    const second = s.actions.search('moons');
+    await Promise.all([first, second]);
+    expect(s.model().search.query).toBe('moons');
+    expect(s.model().search.loading).toBe(false);
+  });
+
+  it('shows an error when the function is not deployed, and tries again for the same query', async () => {
+    const s = setup();
+    s.server.notDeployed = true;
+    await s.actions.search('moon');
+    expect(s.model().search.error).toBe('Bad action');
+    expect(s.model().search.hits).toEqual([]);
+    s.server.notDeployed = false;
+    s.server.hits = [hit];
+    await s.actions.search('moon');
+    expect(s.model().search.error).toBeNull();
+    expect(s.model().search.hits).toEqual([hit]);
+  });
+
+  it('searches nothing without a control token', async () => {
+    const s = setup();
+    s.state.controls.target = null;
+    await s.actions.search('moon');
+    expect(s.fetch).not.toHaveBeenCalled();
+    expect(s.model().search.hits).toEqual([]);
   });
 });

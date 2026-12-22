@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ChatError, postChat, readChat } from './chat-client';
+import {
+  ChatError,
+  closeChat,
+  labelChat,
+  postChat,
+  readChat,
+  reopenChat,
+  searchChat
+} from './chat-client';
 
 const URL_ = 'https://abcdefghij0123456789.supabase.co';
 const THREAD = '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e6f';
@@ -33,8 +41,10 @@ const head = {
   id: THREAD,
   title: 'Why is it stuck',
   status: 'open',
+  labels: ['docs'],
   created_at: '2026-12-22T09:00:00Z',
-  updated_at: '2026-12-22T10:00:00Z'
+  updated_at: '2026-12-22T10:00:00Z',
+  reopened_at: null
 };
 
 const sent = (fetch: ReturnType<typeof answering>) => {
@@ -185,6 +195,21 @@ describe('readChat', () => {
     ).toBe(code);
   });
 
+  it('reads a row from before the migration as one with no labels', async () => {
+    const old = {
+      id: head.id,
+      title: head.title,
+      status: head.status,
+      created_at: head.created_at,
+      updated_at: head.updated_at
+    };
+    const read = await readChat(
+      target(answering(200, { thread: old, events: [], more: false })),
+      THREAD
+    );
+    expect(read.thread).toEqual({ ...old, labels: [], reopened_at: null });
+  });
+
   it('fails on a body that is no thread read', async () => {
     expect(
       await codeOf(readChat(target(answering(200, { events: [] })), THREAD))
@@ -198,6 +223,96 @@ describe('readChat', () => {
           THREAD
         )
       )
+    ).toBe('failed');
+  });
+});
+
+describe('closeChat, reopenChat and labelChat', () => {
+  it('send their action with the token and answer the row', async () => {
+    const closed = { ...head, status: 'closed' };
+    const fetch = answering(200, { thread: closed });
+    expect(await closeChat(target(fetch), THREAD)).toEqual(closed);
+    expect(sent(fetch)).toEqual({
+      url: `${URL_}/functions/v1/desk-chat`,
+      method: 'POST',
+      auth: 'Bearer tok',
+      body: { action: 'close', thread: THREAD }
+    });
+
+    const reopened = answering(200, {
+      thread: { ...head, reopened_at: '2026-12-22T11:00:00Z' }
+    });
+    expect((await reopenChat(target(reopened), THREAD)).reopened_at).toBe(
+      '2026-12-22T11:00:00Z'
+    );
+    expect(sent(reopened).body).toEqual({ action: 'reopen', thread: THREAD });
+
+    const labelled = answering(200, { thread: head });
+    expect(
+      (await labelChat(target(labelled), THREAD, ['docs'])).labels
+    ).toEqual(['docs']);
+    expect(sent(labelled).body).toEqual({
+      action: 'label',
+      thread: THREAD,
+      labels: ['docs']
+    });
+  });
+
+  it.each([
+    [404, 'missing'],
+    [401, 'unauthorized'],
+    [400, 'failed'],
+    [500, 'failed']
+  ])('turns %i into %s', async (status, code) => {
+    expect(
+      await codeOf(
+        closeChat(target(answering(status, { error: 'Bad action' })), THREAD)
+      )
+    ).toBe(code);
+  });
+
+  it('carries the text of a 400 from a function not deployed yet', async () => {
+    await expect(
+      labelChat(target(answering(400, { error: 'Bad action' })), THREAD, [
+        'docs'
+      ])
+    ).rejects.toThrow('Bad action');
+  });
+
+  it('fails on a reply with no thread', async () => {
+    expect(await codeOf(reopenChat(target(answering(200, {})), THREAD))).toBe(
+      'failed'
+    );
+  });
+});
+
+describe('searchChat', () => {
+  const hit = {
+    thread: THREAD,
+    event: 4,
+    at: '2026-12-22T09:00:00Z',
+    snippet: 'the moon tenant'
+  };
+
+  it('sends the query and answers the hits', async () => {
+    const fetch = answering(200, { hits: [hit] });
+    expect(await searchChat(target(fetch), 'moon')).toEqual([hit]);
+    expect(sent(fetch).body).toEqual({ action: 'search', query: 'moon' });
+  });
+
+  it.each([
+    [400, 'failed'],
+    [401, 'unauthorized'],
+    [500, 'failed']
+  ])('turns %i into %s', async (status, code) => {
+    expect(
+      await codeOf(searchChat(target(answering(status, { error: 'x' })), 'ab'))
+    ).toBe(code);
+  });
+
+  it('fails on a reply that is no list of hits', async () => {
+    expect(
+      await codeOf(searchChat(target(answering(200, { hits: [{}] })), 'ab'))
     ).toBe('failed');
   });
 });
