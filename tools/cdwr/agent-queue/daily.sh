@@ -857,6 +857,7 @@ draft_refuse() {
 # on the ticket and stores the same draft on the row (drafted), which draft_pass applies on a yes.
 # A run that failed, a file refused or a comment Linear did not take refuses the accept.
 draft_run() {
+  setopt local_options no_err_exit
   local row="$1" log result rc=0 spent="" outcome line finding owner accept actor action ticket input
   local resp why check draft body ans stamp host got
   local out="$HOME_DIR/draft-out/draft-out.json" in="$HOME_DIR/draft-in.json" model=opus
