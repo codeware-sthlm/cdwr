@@ -2667,6 +2667,7 @@ query($id: String!) {
     state { type }
     labels(first: 20) { nodes { name } }
     parent { identifier }
+    relations(first: 50) { nodes { type relatedIssue { identifier } } }
   }
   teams(filter: { key: { eq: "COD" } }) { nodes { states { nodes { id name type position } } } }
 }
@@ -2715,20 +2716,23 @@ refine_read() {
 refine_pass() {
   setopt local_options no_err_exit
   telemetry_on || return 0
-  local host rows line id actor at finding ticket action target summary evidence now resp tresp issue tissue verdict why body stamp acked change state dupstate vars ans what
+  local host rows line id actor at finding ticket action target summary evidence now resp tresp issue tissue verdict why body stamp acked change state dupstate vars ans what owner accept related
   host="$(telemetry_host)"
   now="$(date +%s)"
   rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.refine-accept&order=id.asc&select=id,at,args,actor")"
   for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), finding: (.args.finding // ""), ticket: (.args.ticket // ""),
-      action: (.args.action // ""), target: (.args.target // ""), summary: (.args.summary // ""),
+      action: (.args.action // ""), target: (.args.target // ""), summary: (.args.summary // ""), owner: (.at | tostring),
       evidence: (.args.evidence // [] | if type == "array" then map("- \(.)") | join("\n") else tostring end),
       at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
     id="$(jq -r '.id' <<<"$line")"
     [[ "$id" == <-> ]] || continue
     actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")" finding="$(jq -r '.finding' <<<"$line")"
     ticket="$(jq -r '.ticket' <<<"$line")" action="$(jq -r '.action' <<<"$line")" target="$(jq -r '.target' <<<"$line")"
-    summary="$(jq -r '.summary' <<<"$line")" evidence="$(jq -r '.evidence' <<<"$line")"
-    verdict=refused why="" issue="" tissue="" state="" dupstate=""
+    summary="$(jq -r '.summary' <<<"$line")" evidence="$(jq -r '.evidence' <<<"$line")" owner="$(jq -r '.owner' <<<"$line")"
+    # The accept row this command owns: the RPC wrote both with the same time, so an older command
+    # never writes its outcome over an accept pressed again since
+    accept="finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')&at=eq.$(jq -nr --arg a "$owner" '$a | @uri')"
+    verdict=refused why="" issue="" tissue="" state="" dupstate="" related=false
     if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
     elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
     elif [[ "$action" != (cancel|merge|re-parent) ]]; then why="bad action"
@@ -2750,6 +2754,9 @@ refine_pass() {
       state="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "canceled")] | sort_by(.name != "Canceled", .position) | first.id // empty' <<<"$resp")"
       dupstate="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "duplicate" or (.type == "canceled" and .name == "Duplicate"))] | sort_by(.position) | first.id // empty' <<<"$resp")"
       [[ -n "$dupstate" ]] || dupstate="$state"
+      # A merge whose relation an earlier accept already made only needs its state
+      jq -e --arg t "$target" 'any(.data.issue.relations.nodes[]?; .type == "duplicate" and .relatedIssue.identifier == $t)' \
+        >/dev/null 2>&1 <<<"$resp" && related=true
       if [[ "$why" == ok && "$action" != re-parent && -z "$state" ]]; then why="no canceled state in team COD"
       elif [[ "$why" == ok && "$action" != cancel ]]; then
         tresp="$(refine_read "$REFINE_ISSUE" "$target")" ||
@@ -2788,8 +2795,7 @@ refine_pass() {
           note "warn: desk command $id (refine-accept): the comment on $ticket failed and the command reads applied"
           record warn "$ticket" "refine: command $id reads applied, nothing written"
           # No tick resolves it now, so the card must not wait on it: refused may be accepted again
-          supabase_patch refinement_accepts "finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')" \
-            '{"state": "refused", "note": "the comment failed, nothing written"}' >/dev/null
+          supabase_patch refinement_accepts "$accept" '{"state": "refused", "note": "the comment failed, nothing written"}' >/dev/null
         fi
         continue
       fi
@@ -2801,8 +2807,8 @@ refine_pass() {
           ans="$(linear "$REFINE_PARENT" "$(jq -nc --arg id "$issue" --arg p "$tissue" '{id: $id, parent: $p}')")"
           jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans" || verdict=refused ;;
         merge)
-          ans="$(linear "$REFINE_DUPLICATE" "$(jq -nc --arg id "$issue" --arg t "$tissue" '{id: $id, target: $t}')")"
-          if ! jq -e '.data.issueRelationCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then verdict=refused
+          $related || ans="$(linear "$REFINE_DUPLICATE" "$(jq -nc --arg id "$issue" --arg t "$tissue" '{id: $id, target: $t}')")"
+          if ! $related && ! jq -e '.data.issueRelationCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then verdict=refused
           else
             # Linear may move a duplicate's state itself; when it left the ticket open, the pass does
             resp="$(refine_read "$REFINE_ISSUE" "$ticket")"
@@ -2818,9 +2824,12 @@ refine_pass() {
         record warn "$ticket" "refine: $why after its comment"
       fi
     fi
-    # The card reads the outcome from the accept row; one the RPC never wrote matches nothing
-    [[ -n "$finding" ]] && supabase_patch refinement_accepts "finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')" \
-      "$(jq -nc --arg s "$verdict" --arg n "$why" '{state: $s, note: (if $n == "" then null else $n end)}')" >/dev/null
+    # The card reads the outcome from the accept row; one the RPC never wrote, or an accept pressed
+    # again since, matches nothing. A row left pending may be accepted again after 2 hours
+    if [[ -n "$finding" ]] && [[ "$(supabase_patch refinement_accepts "$accept" \
+        "$(jq -nc --arg s "$verdict" --arg n "$why" '{state: $s, note: (if $n == "" then null else $n end)}')" | jq 'length' 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (refine-accept): the accept row of $finding was not updated"
+    fi
     if [[ "$verdict" == applied ]]; then
       case "$action" in
         cancel) change="cancelled $ticket from the desk's refinement ($actor)" ;;
