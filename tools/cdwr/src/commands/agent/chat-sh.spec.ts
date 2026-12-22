@@ -72,6 +72,9 @@ describe('chat.sh', () => {
     let requests: string[];
     // Row kinds the fake Supabase refuses to store
     let rejectKinds: string[];
+    // The labels the threads carry, and the status the fake answers their read with
+    let threadLabels: string[][];
+    let labelsStatus: number;
 
     let dir: string;
     let bin: string;
@@ -119,6 +122,15 @@ describe('chat.sh', () => {
             return send(201);
           }
           if (table === 'chat_threads') {
+            // The labels read: every thread's list, with no id in the query
+            if (url.searchParams.get('select') === 'labels') {
+              return send(
+                labelsStatus,
+                labelsStatus === 200
+                  ? threadLabels.map((labels) => ({ labels }))
+                  : { message: 'down' }
+              );
+            }
             const id = url.searchParams.get('id')?.replace('eq.', '') ?? '';
             const status = threads[id];
             return send(200, status === undefined ? [] : [{ status }]);
@@ -246,6 +258,8 @@ describe('chat.sh', () => {
       runPosts = [];
       requests = [];
       rejectKinds = [];
+      threadLabels = [];
+      labelsStatus = 200;
       dir = mkdtempSync(join(tmpdir(), 'chat-sh-'));
       bin = join(dir, 'bin');
       queueHome = join(dir, 'queue');
@@ -407,7 +421,64 @@ describe('chat.sh', () => {
         fakeClaude(stream());
         seed([user('Draft a ticket for the chat cost')]);
         await start();
-        expect(after('-p')).toBe('Draft a ticket for the chat cost');
+        // The thread's first answer: the message, then the host's ask for labels
+        expect(after('-p')).toMatch(/^Draft a ticket for the chat cost\n\n/);
+      });
+
+      describe('the label suggestion ask', () => {
+        it('rides the first turn with the labels in use, distinct and sorted', async () => {
+          fakeClaude(stream());
+          threadLabels = [['tickets', 'desk'], ['desk'], []];
+          seed([user('hi')]);
+          await start();
+          const prompt = after('-p') ?? '';
+          expect(prompt).toContain('hi\n\n(Chat host:');
+          expect(prompt).toContain('cdwr-label-suggestion');
+          expect(prompt).toContain('up to 3 labels');
+          expect(prompt).toContain('Labels in use: desk, tickets.');
+        });
+
+        it('cuts the labels in use to 40', async () => {
+          fakeClaude(stream());
+          threadLabels = [
+            Array.from({ length: 8 }, (_, i) => `a${i}`),
+            Array.from({ length: 8 }, (_, i) => `b${i}`),
+            Array.from({ length: 8 }, (_, i) => `c${i}`),
+            Array.from({ length: 8 }, (_, i) => `d${i}`),
+            Array.from({ length: 8 }, (_, i) => `e${i}`),
+            Array.from({ length: 8 }, (_, i) => `f${i}`)
+          ];
+          seed([user('hi')]);
+          await start();
+          const listed = /Labels in use: ([^.]*)\./.exec(
+            after('-p') ?? ''
+          )?.[1];
+          expect(listed?.split(', ')).toHaveLength(40);
+        });
+
+        it('still asks, with no labels in use, when the read fails', async () => {
+          fakeClaude(stream());
+          labelsStatus = 500;
+          seed([user('hi')]);
+          const result = await start();
+          expect(result.status).toBe(0);
+          const prompt = after('-p') ?? '';
+          expect(prompt).toContain('cdwr-label-suggestion');
+          expect(prompt).not.toContain('Labels in use');
+        });
+
+        it('is left out of a resumed turn', async () => {
+          fakeClaude(stream());
+          threadLabels = [['desk']];
+          seed([
+            user('earlier'),
+            turnEnd({ upto: 1, cost: 0.1, turns: 1, session: true }),
+            user('and now')
+          ]);
+          await start();
+          expect(after('--resume')).toBe(THREAD);
+          expect(after('-p')).toBe('and now');
+        });
       });
 
       it('joins several unanswered messages into one prompt and answers them together', async () => {
@@ -418,7 +489,8 @@ describe('chat.sh', () => {
           user('second')
         ]);
         await start();
-        expect(after('-p')).toBe('first\n\nsecond');
+        // The last turn left no session, so this is still a first answer
+        expect(after('-p')).toMatch(/^first\n\nsecond\n\n\(Chat host:/);
         expect(stored().at(-1)).toEqual({
           kind: 'turn-end',
           body: { upto: 3, cost: 0.5, turns: 2, session: true }

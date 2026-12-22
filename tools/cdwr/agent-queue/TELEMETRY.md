@@ -118,7 +118,7 @@ The desk compares it with the commit the NUC's image reports (`· image sha-…`
 The desk's chat with the agent lives in two tables, from migration `20261221200000_chat.sql`.
 
 - `chat_threads` holds only a thread's id, title, status and times, so anon may read it and the desk lists threads from it directly. It is in the Realtime publication: every new `chat_events` row, the agent's too, moves the thread's `updated_at` through a trigger, which wakes the desk and the host. The host can't hear `chat_events` with the anon key, so it wakes on this row and reads the new messages with the service key.
-- `chat_events` holds whatever the agent read (Sentry data, tickets, logs), so it has no anon policy or grant and is not in Realtime. Its kinds are `user-text`, `agent-text`, `tool-use`, `tool-result`, `ticket-draft`, `command-proposal` and `turn-end`, which ends a turn with its cost or error. A row's `body` is at most 256 KiB; `actor` is the device for a user row and null for the agent's.
+- `chat_events` holds whatever the agent read (Sentry data, tickets, logs), so it has no anon policy or grant and is not in Realtime. Its kinds are `user-text`, `agent-text`, `tool-use`, `tool-result`, `ticket-draft`, `command-proposal`, `label-suggestion` and `turn-end`, which ends a turn with its cost or error. A row's `body` is at most 256 KiB; `actor` is the device for a user row and null for the agent's.
 
 A thread closes after 7 days without a message and stays readable. `chat_post`, the only way a user message is posted, checks it: a post to a thread whose newest message is older closes the thread and is refused. A thread nobody posts to again stays `open` until the tick's `chat_pass` closes it ([The tick](TICK.md)), which does so for every open thread idle for 7 days.
 
@@ -135,14 +135,15 @@ All three functions are service role only; the desk calls them through `desk-cha
 
 The listener starts `chat.sh` for a thread when its row moves, and `chat.sh` answers the newest `user-text` rows that no `turn-end` covers yet ([the desk chat](README.md#the-desk-chat)). It writes the turn into `chat_events` as the stream arrives, through `chat.jq`, with no actor. The bodies:
 
-| Kind               | Body                                             | Notes                                                                                                           |
-| ------------------ | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `agent-text`       | `{text}`                                         | A fenced block that is no valid card stays text, with `note` saying so.                                         |
-| `tool-use`         | `{id, name, input}`, or `{id, name, input_text}` | `input_text` is the input as JSON text, cut at 16 KiB.                                                          |
-| `tool-result`      | `{id, text, error}`                              | `id` is the tool use's; `text` is cut at 16 KiB.                                                                |
-| `ticket-draft`     | `{title, description, ready}`                    | From a fenced block tagged `cdwr-ticket-draft`; a title of 1 to 200 characters, a description of at most 20000. |
-| `command-proposal` | `{kind, args, why}`                              | From a block tagged `cdwr-command-proposal`; `why` is a line or null.                                           |
-| `turn-end`         | `{upto, cost, turns, session, error?}`           | `upto` is the newest `user-text` id the turn answered. A turn that never started has only `upto` and `error`.   |
+| Kind               | Body                                             | Notes                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-text`       | `{text}`                                         | A fenced block that is no valid card stays text, with `note` saying so.                                                                                                                   |
+| `tool-use`         | `{id, name, input}`, or `{id, name, input_text}` | `input_text` is the input as JSON text, cut at 16 KiB.                                                                                                                                    |
+| `tool-result`      | `{id, text, error}`                              | `id` is the tool use's; `text` is cut at 16 KiB.                                                                                                                                          |
+| `ticket-draft`     | `{title, description, ready}`                    | From a fenced block tagged `cdwr-ticket-draft`; a title of 1 to 200 characters, a description of at most 20000.                                                                           |
+| `command-proposal` | `{kind, args, why}`                              | From a block tagged `cdwr-command-proposal`; `why` is a line or null.                                                                                                                     |
+| `label-suggestion` | `{labels}`                                       | From a block tagged `cdwr-label-suggestion`; 1 to 3 labels, trimmed, lowercased and deduped, each as `chat_threads.labels` takes. `chat.sh` asks for one only in a thread's first answer. |
+| `turn-end`         | `{upto, cost, turns, session, error?}`           | `upto` is the newest `user-text` id the turn answered. A turn that never started has only `upto` and `error`.                                                                             |
 
 `chat.jq` takes only the args `desk-command` takes, so the desk never shows a card the function would refuse. The rules are one file, `supabase/functions/_shared/command-args.ts`, which the function and the desk (`apps/desk/src/desk/command-args.ts`, checked before a card can be pressed) import; `chat.jq` repeats them in jq, and `chat-jq.spec.ts` checks it against `parseCommand`. A `command-proposal` is one of these kinds and args, and the function checks them again when it is pressed:
 
