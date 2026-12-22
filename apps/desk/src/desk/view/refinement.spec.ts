@@ -231,6 +231,14 @@ describe('refinementView', () => {
       expect(acceptable({ ...over, claimed_at: null }, past)).toBe(false);
     });
 
+    it('offers a stateless accept only for a rewrite or split', () => {
+      const legacy = { state: null, note: null, claimed_at: null };
+      expect(acceptable({ ...legacy, action: 'rewrite' }, within)).toBe(true);
+      expect(acceptable({ ...legacy, action: 'split' }, within)).toBe(true);
+      expect(acceptable({ ...legacy, action: 'cancel' }, within)).toBe(false);
+      expect(acceptable({ ...legacy, action: null }, within)).toBe(false);
+    });
+
     it('offers a refused accept unless a split stopped halfway', () => {
       const refused = { state: 'refused', claimed_at: null };
       expect(acceptable({ ...refused, note: 'no parent' }, within)).toBe(true);
