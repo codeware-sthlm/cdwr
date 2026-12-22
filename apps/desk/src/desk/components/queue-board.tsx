@@ -46,6 +46,7 @@ const TicketCard = ({
   return (
     <Card
       id={`queue-row-${r.ticket}`}
+      role="button"
       tabIndex={0}
       className={cn(
         'cursor-pointer gap-0 py-3 ring-border hover:bg-muted/50',

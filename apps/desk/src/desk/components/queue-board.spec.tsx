@@ -87,6 +87,15 @@ describe('QueueBoard', () => {
     );
   });
 
+  it('announces a card as a button, since Enter and a click open its pane', () => {
+    mount(desk());
+    expect(
+      column('Ready')
+        .querySelector('[data-ticket="COD-1"]')
+        ?.getAttribute('role')
+    ).toBe('button');
+  });
+
   it('ignores a key pressed inside a card', () => {
     const { onSelect } = mount(desk());
     const card = column('Ready').querySelector('[data-ticket="COD-1"]')!;
