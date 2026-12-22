@@ -55,6 +55,7 @@ begin
     v_note := 'no such proposal';
   elsif v_ticket is null or v_ticket !~ '^COD-[0-9]{1,9}$'
     or v_action is null
+    or v_action not in ('cancel', 'merge', 're-parent', 'rewrite', 'split')
     or (v_action in ('merge', 're-parent') and (v_target is null or v_target !~ '^COD-[0-9]{1,9}$'))
   then
     v_status := 'refused';
@@ -87,13 +88,21 @@ begin
     end if;
   else
     -- rewrite and split: accepted, nothing applied (an accept again moves its time, so it can
-    -- follow a dismissal)
+    -- follow a dismissal). An earlier run's action on the same finding that still waits for its
+    -- command keeps the row, so the card never hides what refine_pass is about to write
     insert into public.refinement_accepts as a (finding_id, at, actor, action, target, state, note)
     values (p_finding, p_at, p_actor, v_action, v_target, null, null)
     on conflict (finding_id) do update
       set at = excluded.at, actor = excluded.actor, action = excluded.action,
-        target = excluded.target, state = null, note = null;
-    v_status := 'applied';
+        target = excluded.target, state = null, note = null
+      where a.state is distinct from 'pending' or a.at < p_at - interval '2 hours'
+    returning a.finding_id into v_key;
+    if v_key is null then
+      v_status := 'refused';
+      v_note := 'already pending';
+    else
+      v_status := 'applied';
+    end if;
   end if;
 
   insert into public.desk_commands as c (at, host, kind, args, actor, status, applied_at, note)
