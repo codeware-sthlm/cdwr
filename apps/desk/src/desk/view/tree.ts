@@ -41,13 +41,15 @@ export const closedBranch = (node: QueueTreeNode): boolean =>
 /** What the tree needs to know beyond the nodes: the ticket a live session works on */
 export type TreeContext = { liveTicket: string | null };
 
+/** A session state that counts as live: alive or waiting */
+export const isLiveState = (state: string | null | undefined): boolean =>
+  state === 'alive' || state === 'waiting';
+
 /** The ticket of a session that is alive or waiting; none for an ended one */
 export const liveTicketOf = (
   session: SessionState | null | undefined
 ): string | null =>
-  session && (session.state === 'alive' || session.state === 'waiting')
-    ? (session.ticket ?? null)
-    : null;
+  session && isLiveState(session.state) ? (session.ticket ?? null) : null;
 
 /** The tree context of a queue view */
 export const treeContext = (m: {

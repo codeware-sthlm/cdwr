@@ -237,13 +237,24 @@ export const viewOf = (value: unknown): View | null => {
 };
 
 /** The Queue page's tabs, in order */
-export const QUEUE_TABS = ['needs', 'table', 'prs', 'handoffs', 'all'] as const;
+export const QUEUE_TABS = [
+  'needs',
+  'table',
+  'board',
+  'prs',
+  'handoffs',
+  'all'
+] as const;
 
 export type QueueTab = (typeof QUEUE_TABS)[number];
+
+/** The tabs that list rows in a table; the Board draws cards */
+export type TableTab = Exclude<QueueTab, 'board'>;
 
 export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
   needs: 'Needs you',
   table: 'On the table',
+  board: 'Board',
   prs: 'Open PRs',
   handoffs: 'Hand-offs',
   all: 'All open'

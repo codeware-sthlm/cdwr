@@ -100,6 +100,8 @@ describe('queueOf', () => {
     ['/queue', 'all', null],
     ['/queue/needs', 'needs', null],
     ['/queue/table', 'table', null],
+    ['/queue/board', 'board', null],
+    ['/queue/board/COD-3', 'board', 'COD-3'],
     ['/queue/prs', 'prs', null],
     ['/queue/next', 'table', null],
     ['/queue/flight', 'prs', null],

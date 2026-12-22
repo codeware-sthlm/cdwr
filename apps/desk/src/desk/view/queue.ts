@@ -1,12 +1,14 @@
+import type { Issue } from '../../linear';
 import { waitName } from '../constants';
 import { NONE } from '../format';
 import { type Model, agentState, parentChain } from '../model';
-import type { Detail, QueueTab } from '../state';
+import type { Detail, QueueTab, TableTab } from '../state';
 import type { PrRef, QueueWaitsFor } from '../types';
 
 import { type NeedsKind, type NeedsRow, needsRowsOf } from './overview';
 import { parkedPlain } from './parked';
 import { type PrTone, livePr, prPillData, prTone } from './pr';
+import { isLiveState } from './tree';
 import type { WaitRow } from './waiting';
 
 // The Queue page's tables: one row per ticket for each tab, from the model the sheets read, in the agent's order. Pure.
@@ -253,9 +255,88 @@ const needsRowOf = (ctx: Ctx, r: NeedsRow): QueueRow => {
   };
 };
 
+/** The Board's columns, in order */
+export const BOARD_COLUMNS = [
+  'ready',
+  'planning',
+  'implementing',
+  'review',
+  'input'
+] as const;
+
+export type BoardColumn = (typeof BOARD_COLUMNS)[number];
+
+export const BOARD_COLUMN_TEXT: Record<BoardColumn, string> = {
+  ready: 'Ready',
+  planning: 'Planning',
+  implementing: 'Implementing',
+  review: 'In review',
+  input: 'Waits on Håkan'
+};
+
+/** The Board's column of an open ticket by its Agent label; a ready ticket with a live session on it is being planned. Null without an Agent label */
+const boardColumnOf = (m: Model, i: Issue): BoardColumn | null => {
+  switch (agentState(i)) {
+    case 'ready':
+      return m.liveSessions.some(
+        (s) => s.ticket === i.id && isLiveState(s.state)
+      )
+        ? 'planning'
+        : 'ready';
+    case 'planned':
+      return 'planning';
+    case 'working':
+      return 'implementing';
+    case 'review':
+      return 'review';
+    case 'needs-input':
+      return 'input';
+    default:
+      return null;
+  }
+};
+
+/** The Board: a column per Agent state with a card per open ticket in it, in the order of All open */
+export const boardColumns = (
+  m: Model,
+  details: ReadonlyMap<string, Detail>,
+  now: Date
+): { column: BoardColumn; title: string; rows: QueueRow[] }[] => {
+  const ctx: Ctx = { m, details, now };
+  const cards = m.all.flatMap((i): { column: BoardColumn; row: QueueRow }[] => {
+    const column = boardColumnOf(m, i);
+    if (column === null) return [];
+    // A parked ticket keeps its card, with the wait as its status, also when the wait is on its open PR and it is in review
+    const parked =
+      column === 'implementing' || column === 'review'
+        ? (m.parked.find((p) => p.ticket === i.id) ?? m.prWaits.get(i.id))
+        : undefined;
+    return [
+      {
+        column,
+        row: parked
+          ? {
+              ...base(ctx, i.id, parked),
+              status: { label: parkedPlain(parked), tone: 'info' },
+              kind: 'parked'
+            }
+          : {
+              ...base(ctx, i.id),
+              status: { label: i.status, tone: statusTone(i.status) }
+            }
+      }
+    ];
+  });
+  return BOARD_COLUMNS.map((column) => ({
+    column,
+    title: BOARD_COLUMN_TEXT[column],
+    rows: cards.filter((c) => c.column === column).map((c) => c.row)
+  }));
+};
+
 /** The rows of a tab, in the queue's order. `waits` are the wait rows already worked out */
 export const queueRows = (
-  tab: QueueTab,
+  tab: TableTab,
   m: Model,
   details: ReadonlyMap<string, Detail>,
   now: Date,
@@ -371,6 +452,7 @@ export const queueCounts = (
         .length
     : 0,
   table: tableItems(m, waits).length,
+  board: m.all.filter((i) => boardColumnOf(m, i) !== null).length,
   prs: prItems(m).length,
   handoffs: m.handoffs.length,
   all: m.all.length
