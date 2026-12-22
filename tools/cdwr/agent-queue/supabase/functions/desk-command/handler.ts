@@ -37,7 +37,8 @@ export const KINDS = [
   'idea-accept',
   'idea-decline',
   'chat-file',
-  'chat-cap'
+  'chat-cap',
+  'refine-accept'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -91,6 +92,8 @@ const REASON_MAX = 200;
  * which names no ticket; the lib's own check is not importable in Deno
  */
 const FINDING = /^[a-z0-9-]+:(COD-\d+|flow):[0-9a-f]{8}$/;
+/** A refinement proposal's id, `<kind>:<ticket>:<8 hex>`; it always names a ticket */
+const PROPOSAL = /^[a-z0-9-]+:COD-[0-9]{1,9}:[0-9a-f]{8}$/;
 /** An audit gap's id, `<ticket>:<kind>`, as watch.jq's `gap` builds it */
 const GAP = /^COD-[0-9]{1,9}:[a-z0-9-]{1,60}$/;
 /** A chat thread's id, as gen_random_uuid() writes it */
@@ -130,7 +133,7 @@ export type Command = {
   /**
    * `value` for limit and cap; `session` for abandon, the session the desk showed; `ticket` for
    * snooze and wake, with the row's `kind` and newest gate event `eventAt` for snooze; `ticket`
-   * and `pr` for copilot and merge; `finding` and an optional `note` for dismiss; `ticket`, `item`
+   * and `pr` for copilot and merge; `finding` and an optional `note` for dismiss, `finding` alone for refine-accept; `ticket`, `item`
    * and an optional `note` for drop; `tenant`, `app`
    * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
@@ -290,6 +293,18 @@ export const parseCommand = (payload: unknown): Command | string => {
       kind,
       args: { finding, note: text === '' ? null : text }
     };
+  }
+  if (kind === 'refine-accept') {
+    const message = 'refine-accept takes a refinement proposal id';
+    if (!isRecord(args)) return message;
+    const { finding } = args;
+    if (
+      Object.keys(args).some((k) => k !== 'finding') ||
+      typeof finding !== 'string' ||
+      !PROPOSAL.test(finding)
+    )
+      return message;
+    return { host, kind, args: { finding } };
   }
   if (kind === 'gap-dismiss') {
     const message = `gap-dismiss takes a gap id and a note of at most ${NOTE_MAX} characters`;
@@ -523,9 +538,11 @@ export const changeText = (
                                     ? `yes to ${ticket} asked from the desk (${device})`
                                     : command.kind === 'idea-decline'
                                       ? `no to ${ticket} (${command.args.word}) asked from the desk (${device})`
-                                      : command.kind === 'chat-file'
-                                        ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
-                                        : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                      : command.kind === 'refine-accept'
+                                        ? `accepted ${command.args.finding} from the desk (${device})`
+                                        : command.kind === 'chat-file'
+                                          ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
+                                          : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -603,7 +620,8 @@ export const createHandler = ({
    * `desk_snooze` and `desk_wake` set and remove the ticket's snooze, `desk_dismiss` records a
    * dismissed finding, `desk_guard` writes the guard config, `desk_guard_decline` declines a
    * guard suggestion, `desk_gap_dismiss` and `desk_gap_restore` set and remove a gap's dismissal,
-   * `desk_seen` moves a desk mark forward
+   * `desk_seen` moves a desk mark forward, `desk_refine_accept` records an accepted refinement
+   * proposal
    */
   const rpc = async (
     name:
@@ -615,7 +633,8 @@ export const createHandler = ({
       | 'desk_guard_decline'
       | 'desk_gap_dismiss'
       | 'desk_gap_restore'
-      | 'desk_seen',
+      | 'desk_seen'
+      | 'desk_refine_accept',
     body: Record<string, unknown>
   ): Promise<{ id: number; status: Status; note: string | null }> => {
     const res = await rest(`rpc/${name}`, { method: 'POST', body });
@@ -696,6 +715,16 @@ export const createHandler = ({
           p_at: at,
           p_finding: finding,
           p_note: command.args.note ?? null
+        }));
+      } else if (command.kind === 'refine-accept') {
+        // An accept belongs to a proposal, not a host, so a silent host doesn't refuse it
+        const finding = command.args.finding ?? '';
+        ticket = /:(COD-\d+):/.exec(finding)?.[1] ?? null;
+        ({ id, status, note } = await rpc('desk_refine_accept', {
+          p_host: command.host,
+          p_actor: device,
+          p_at: at,
+          p_finding: finding
         }));
       } else if (
         command.kind === 'gap-dismiss' ||
