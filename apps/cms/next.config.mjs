@@ -10,6 +10,8 @@ import isCI from 'is-ci';
 // Plain TypeScript with no imports, so Node loads it with its types stripped
 import { cspBaseline } from '../../libs/shared/util/csp/src/lib/csp.ts';
 
+import { missingAssetRewrites } from './src/utils/missing-asset.ts';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
@@ -123,6 +125,11 @@ const nextConfig = {
           ]
         : [])
     ];
+  },
+
+  // A missing `_next/static` file answers a bare 404 instead of rendering the site
+  async rewrites() {
+    return missingAssetRewrites;
   },
 
   experimental: {
