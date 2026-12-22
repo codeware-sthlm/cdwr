@@ -2912,15 +2912,25 @@ plan_claim_read() {
   resp="$(linear "$CLAIM_READ" "$(jq -nc --arg id "$1" '{id: $id}')")" || return 1
   jq -ce '.data.issue | objects' <<<"$resp" 2>/dev/null
 }
+# plan_label <node>: true while the ticket's only agent label is agent:ready; otherwise prints who
+# moved it (a session's agent:working, or the label itself) and is false
+plan_label() {
+  local labels
+  labels="$(jq -r '[.labels.nodes[].name | select(startswith("agent:"))] | join(" ")' <<<"$1" 2>/dev/null)"
+  [[ "$labels" == agent:ready ]] && return 0
+  case " $labels " in *" agent:working "*) print -r -- "a session" ;; *) print -r -- "${labels:-no agent label}" ;; esac
+  return 1
+}
 # plan_claim <ticket> <claim id>: appends the claim line when the ticket has none, then reads it back.
 # 0 when the first claim line is this one; 1 when another holder's is (printed); 2 on a Linear error.
 # The write replaces the whole description, so a session's claim landing between the read and the
-# write is lost: its agent:working stays, and the read-back backs off on it. The session reads the
-# claim back too and leaves, and its ticket is taken over once the claim line is 30 minutes missing.
+# write is lost: its agent:working stays, and the read-back backs off on it, as on any label but
+# agent:ready. The session reads the claim back too and leaves, and its ticket is taken over once
+# the claim line is 30 minutes missing.
 plan_claim() {
   local node d resp holder
   node="$(plan_claim_read "$1")" || return 2
-  jq -e 'any(.labels.nodes[]; .name == "agent:working")' >/dev/null 2>&1 <<<"$node" && { print -r -- "a session"; return 1; }
+  plan_label "$node" || return 1
   holder="$(watch -r 'include "watch"; include "guard"; claim | .id // empty' <<<"$node" 2>/dev/null)"
   [[ -n "$holder" ]] && { print -r -- "$holder"; return 1; }
   d="$(jq -c --arg line "**Claim:** $2 · \`plan-only on $plan_host\` · $(date -u +%Y-%m-%dT%H:%MZ)" \
@@ -2929,7 +2939,7 @@ plan_claim() {
   jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$resp" || return 2
   node="$(plan_claim_read "$1")" || return 2
   holder="$(watch -r 'include "watch"; include "guard"; claim | .id // empty' <<<"$node" 2>/dev/null)"
-  jq -e 'any(.labels.nodes[]; .name == "agent:working")' >/dev/null 2>&1 <<<"$node" && { print -r -- "a session"; return 1; }
+  plan_label "$node" || return 1
   [[ "$holder" == "$2" ]] && return 0
   print -r -- "${holder:-nobody}"; return 1
 }

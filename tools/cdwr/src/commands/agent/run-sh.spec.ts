@@ -346,7 +346,12 @@ describe('run.sh', () => {
 
     // plan_claim and plan_release against a fake Linear that keeps one description in a file
     describe('the planning claim', () => {
-      const fns = ['plan_claim_read() {', 'plan_claim() {', 'plan_release() {']
+      const fns = [
+        'plan_claim_read() {',
+        'plan_label() {',
+        'plan_claim() {',
+        'plan_release() {'
+      ]
         .map((f) =>
           SCRIPT.slice(
             SCRIPT.indexOf(f),
@@ -441,6 +446,21 @@ describe('run.sh', () => {
         const out = run(plan, 'plan_release COD-1 plan-mac.1');
         expect(out.after).toBe(plan);
       });
+
+      it.each([['agent:planned'], ['agent:needs-input']])(
+        'backs off a ticket that moved to %s',
+        (label) => {
+          const { out, after } = run(
+            'Report.',
+            'plan_claim COD-1 plan-mac.1; print "rc=$?"',
+            false,
+            label
+          );
+          expect(out.stdout).toContain(label);
+          expect(out.stdout).toContain('rc=1');
+          expect(after).toBe('Report.');
+        }
+      );
 
       it('backs off a ticket a session marked agent:working', () => {
         const { out, after } = run(
