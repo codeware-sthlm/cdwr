@@ -903,6 +903,12 @@ describe('parseCheck', () => {
   it.each([
     ['idle: nothing to plan', 'idle', []],
     ['would plan one of: COD-1 COD-2 ', 'ready', ['COD-1', 'COD-2']],
+    ['would plan COD-3', 'ready', ['COD-3']],
+    [
+      'idle: nothing to plan, every ready ticket is held (COD-1 by bc765212)',
+      'idle',
+      []
+    ],
     ['busy: a run is in progress', 'busy', []],
     [
       'skip: no Linear API key in Keychain (service linear-agent-queue)',

@@ -2888,12 +2888,66 @@ attended_watch=""
 # session_state of the live /work-queue sessions, for the plan-only launch; `unread` until attended
 # reads it, so a Linear error there holds planning for the tick rather than racing a session
 attended_session='{"state":"unread"}'
-# session_hold: why the plan-only launch waits, or nothing. A session below the limit that is alive
-# or waiting at a prompt holds it, a mirrored one included.
+# session_hold: why the plan-only launch waits, or nothing. Only an unread state holds the whole tick;
+# a live session holds just its own ticket (plan_pick).
 session_hold() {
   jq -r 'if .state == "unread" then "skip: the session state is unread, planning waits for the next tick"
-         elif (.state == "alive" or .state == "waiting") and (.full | not) then "skip: a /work-queue session is alive, it plans its own"
          else empty end' <<<"$attended_session" 2>/dev/null
+}
+
+# The planning claim: run.sh claims the picked ticket before the plan-only run starts, so a session
+# that starts meanwhile skips it (held_elsewhere), and the run swaps the line for its plan. Its id
+# names this host, so a later tick here knows a line a killed run left behind.
+read -r -d '' CLAIM_READ <<'GQL' || true
+query($id: String!) { issue(id: $id) { id identifier description labels { nodes { name } } } }
+GQL
+read -r -d '' CLAIM_WRITE <<'GQL' || true
+mutation($id: String!, $d: String!) { issueUpdate(id: $id, input: { description: $d }) { success } }
+GQL
+plan_host="$(host_id | tr -c 'a-zA-Z0-9-\n' '-' | tr 'A-Z' 'a-z')" || plan_host=""
+[[ -n "$plan_host" ]] || plan_host=unknown
+# plan_claim_read <ticket>: the issue node, or non-zero when Linear did not answer
+plan_claim_read() {
+  local resp
+  resp="$(linear "$CLAIM_READ" "$(jq -nc --arg id "$1" '{id: $id}')")" || return 1
+  jq -ce '.data.issue | objects' <<<"$resp" 2>/dev/null
+}
+# plan_claim <ticket> <claim id>: appends the claim line when the ticket has none, then reads it back.
+# 0 when the first claim line is this one; 1 when another holder's is (printed); 2 on a Linear error.
+# The write replaces the whole description, so a session's claim landing between the read and the
+# write is lost: its agent:working stays, and the read-back backs off on it. The session reads the
+# claim back too and leaves, and its ticket is taken over once the claim line is 30 minutes missing.
+plan_claim() {
+  local node d resp holder
+  node="$(plan_claim_read "$1")" || return 2
+  jq -e 'any(.labels.nodes[]; .name == "agent:working")' >/dev/null 2>&1 <<<"$node" && { print -r -- "a session"; return 1; }
+  holder="$(watch -r 'include "watch"; include "guard"; claim | .id // empty' <<<"$node" 2>/dev/null)"
+  [[ -n "$holder" ]] && { print -r -- "$holder"; return 1; }
+  d="$(jq -c --arg line "**Claim:** $2 · \`plan-only on $plan_host\` · $(date -u +%Y-%m-%dT%H:%MZ)" \
+    '{id, d: ((.description // "" | sub("\\s+$"; "")) + "\n\n" + $line)}' <<<"$node")" || return 2
+  resp="$(linear "$CLAIM_WRITE" "$d")" || return 2
+  jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$resp" || return 2
+  node="$(plan_claim_read "$1")" || return 2
+  holder="$(watch -r 'include "watch"; include "guard"; claim | .id // empty' <<<"$node" 2>/dev/null)"
+  jq -e 'any(.labels.nodes[]; .name == "agent:working")' >/dev/null 2>&1 <<<"$node" && { print -r -- "a session"; return 1; }
+  [[ "$holder" == "$2" ]] && return 0
+  print -r -- "${holder:-nobody}"; return 1
+}
+# plan_release <ticket> <claim id or prefix>: removes the claim lines whose id starts with it, read
+# right before the write; nothing to remove is success
+plan_release() {
+  local node d resp
+  node="$(plan_claim_read "$1")" || return 1
+  # Only its own lines go, each with the blank line plan_claim put before it; the rest stays as written
+  d="$(jq -c --arg p "**Claim:** $2" '
+    ((.description // "") | split("\n")) as $l
+    | [ range($l | length) | select($l[.] | startswith($p)) ] as $mine
+    | if ($mine | length) == 0 then empty
+      else ($mine + [ $mine[] | . - 1 | select(. >= 0 and $l[.] == "") ]) as $drop
+      | {id, d: ([ range($l | length) | select(IN($drop[]) | not) | $l[.] ] | join("\n"))} end' <<<"$node")" || return 1
+  [[ -z "$d" ]] && return 0
+  resp="$(linear "$CLAIM_WRITE" "$d")" || return 1
+  jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$resp"
 }
 # audit_notices <view>: one action notice per gap of the view's audit that has stood for 15 minutes
 # without being told, so a state that settles by itself (a merge before its label moves, a label
@@ -3071,10 +3125,9 @@ attended() {
     --argjson renovate "$renovate" --argjson session "$session" \
     'include "watch"; include "guard"; .data.issues.nodes | attended($now; $limit; $watch; $waits; $renovate; $session)' <<<"$resp")" ||
     { note "warn: attended: watch.jq failed$(watch_err)"; return 0; }
-  # A launched implement session never claims a new ticket, so it holds no planning back; nor
-  # does a session at the limit, which starts no new ticket
-  attended_session="$(watch -c --argjson now "$(date +%s)" --argjson v "$verdict" \
-    'include "watch"; include "guard"; [ .[] | select(.kind != "implement") ] | session_state($now) + { full: ($v.used >= $v.limit) }' <<<"$sessions_json" 2>/dev/null)" ||
+  # A launched implement session never claims a new ticket, so it holds no planning back
+  attended_session="$(watch -c --argjson now "$(date +%s)" \
+    'include "watch"; include "guard"; [ .[] | select(.kind != "implement") ] | session_state($now)' <<<"$sessions_json" 2>/dev/null)" ||
     attended_session='{"state":"unread"}'
   attended_line="$(watch -r 'include "watch"; include "guard"; attended_line' <<<"$verdict")"
   [[ "$(jq -r '.verdict' <<<"$verdict" 2>/dev/null)" == idle ]] && attended_work=false || attended_work=true
@@ -3242,6 +3295,8 @@ query {
     nodes {
       identifier
       description
+      priority
+      createdAt
       state { type }
       labels { nodes { name } }
       inverseRelations { nodes { type issue { state { type } } } }
@@ -3258,14 +3313,26 @@ if [[ -z "$resp" ]] || jq -e '.errors' >/dev/null <<<"$resp"; then
 fi
 page_check plan "the agent:ready tickets" <<<"$resp"
 
-# Plan-only: an agent:ready ticket for this repo, not blocked by an open ticket, with no plan yet.
-ready="$(watch -r --argjson other "$OTHER_REPOS" 'include "watch"; include "guard";
-  .data.issues.nodes[]
-  | select((status_rows | length) == 0)
-  | select((.labels.nodes | map(.name | IN($other[])) | any) | not)
-  | select(blocked | not)
-  | .identifier' <<<"$resp")" ||
-  { why="$(watch_err)"; note "warn: watch: watch.jq failed on the ready selection$why"; record warn "" "watch: watch.jq failed on the ready selection$why"; exit 0; }
+# Plan-only: one ticket per run, the first agent:ready ticket for this repo, not blocked, with no
+# plan yet, that no live session names and no claim line holds. Nothing to pick is an idle tick,
+# so held tickets never starve the idle runs. A planning claim this host left (a killed run) is stale, since runs here take turns: it is
+# removed first, outside --check, and read as gone.
+stale_claims="$(watch -r --arg p "plan-$plan_host." 'include "watch"; include "guard";
+  .data.issues.nodes[] | select(claim.id // "" | startswith($p)) | .identifier' <<<"$resp" 2>/dev/null || true)"
+if [[ -n "$stale_claims" ]] && ! $check; then
+  for t in ${(f)stale_claims}; do
+    plan_release "$t" "plan-$plan_host." && note "plan: removed a stale planning claim from $t" ||
+      note "warn: could not remove the stale planning claim from $t"
+  done
+fi
+pick="$(watch -c --argjson now "$(date +%s)" --argjson other "$OTHER_REPOS" --argjson session "$attended_session" \
+  --arg p "**Claim:** plan-$plan_host." 'include "watch"; include "guard";
+  .data.issues.nodes | map(.description |= ((. // "") | split("\n") | map(select(startswith($p) | not)) | join("\n")))
+  | plan_pick($now; $session; $other)' <<<"$resp")" ||
+  { why="$(watch_err)"; note "warn: watch: watch.jq failed on the plan pick$why"; record warn "" "watch: watch.jq failed on the plan pick$why"; exit 0; }
+plan_ticket="$(jq -r '.ticket // empty' <<<"$pick")"
+plan_held="$(jq -r '[.held[] | "\(.ticket) by \(.by)"] | join(", ")' <<<"$pick")"
+ready="$plan_ticket"
 
 # The result handling both claude runs share: appends the readable result to the log, sets
 # `spent`, and on a nonzero exit notes, notifies and records a cap or a failure, setting `outcome`.
@@ -3298,10 +3365,11 @@ run_outcome() {
 
 if [[ -z "$ready" ]]; then
   gate="$(suggest_gate)"
+  [[ -n "$plan_held" ]] && ! $check && note "plan hold: $plan_held"
   # The decision stays the last line: status reads it from there
   if $check; then
     limit_at="$(limit_held)" && print -r -- "limit: claude runs held until $limit_at"
-    print -r -- "triage: $(triage_gate)"; print -r -- "suggest: $gate"; print -r -- "review: $(review_gate)"; print -r -- "review-own: $(review_own_line)"; print -r -- "devlog: $(devlog_gate)"; print -r -- "refine: $(refine_gate)"; echo "idle: nothing to plan"; exit 0
+    print -r -- "triage: $(triage_gate)"; print -r -- "suggest: $gate"; print -r -- "review: $(review_gate)"; print -r -- "review-own: $(review_own_line)"; print -r -- "devlog: $(devlog_gate)"; print -r -- "refine: $(refine_gate)"; echo "idle: nothing to plan${plan_held:+, every ready ticket is held ($plan_held)}"; exit 0
   fi
   # The plan's session limit holds every claude run until the reset; a note, not a row, each tick
   if limit_at="$(limit_held)"; then note "skip: session limit, claude runs held until $limit_at"; exit 0; fi
@@ -3328,6 +3396,7 @@ if [[ -z "$ready" ]]; then
   esac
   exit 0
 fi
+
 if $check; then
   print -r -- "triage: $(triage_gate)"
   print -r -- "suggest: $(suggest_gate)"
@@ -3337,24 +3406,35 @@ if $check; then
   print -r -- "refine: $(refine_gate)"
   limit_at="$(limit_held)" && print -r -- "limit: claude runs held until $limit_at"
   hold="$(session_hold)"; [[ -n "$hold" ]] && { print -r -- "$hold"; exit 0; }
-  echo "would plan one of: $(print -r -- "$ready" | tr '\n' ' ')"; exit 0
+  [[ -n "$plan_held" ]] && print -r -- "plan hold: $plan_held"
+  echo "would plan $plan_ticket"; exit 0
 fi
 
-# A live /work-queue session plans what it claims; a plan-only run beside it races its claim.
-# A note, not a row, each tick.
+# A live /work-queue session holds only the ticket it claimed; a note, not a row, each tick
 hold="$(session_hold)"; [[ -n "$hold" ]] && { note "$hold"; exit 0; }
 if limit_at="$(limit_held)"; then note "skip: session limit, planning held until $limit_at"; exit 0; fi
 linear_ok || exit 0
 cd "$REPO"
 to_main planning
 
+# Claimed last thing before the launch, read back: a session that claimed first keeps the ticket
+plan_claim_id="plan-$plan_host.$(date +%s)"
+crc=0; holder="$(plan_claim "$plan_ticket" "$plan_claim_id")" || crc=$?
+if (( crc == 1 )); then
+  plan_release "$plan_ticket" "$plan_claim_id" || true
+  note "skip: $plan_ticket claimed by $holder before planning"; exit 0
+elif (( crc != 0 )); then
+  plan_release "$plan_ticket" "$plan_claim_id" || true
+  note "warn: could not claim $plan_ticket for planning"; record warn "$plan_ticket" "could not claim for planning"; exit 0
+fi
+
 log="$LOGS/$(date +%F_%H%M).log"
 result="${log%.log}.json"
-note "plan: $(print -r -- "$ready" | tr '\n' ' ')→ $log"
+note "plan: $plan_ticket ($plan_claim_id) → $log"
 
 rc=0
 # Tool search would defer the Linear tools behind ToolSearch, which --tools leaves out.
-"${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/work-queue unattended once plan-only" \
+"${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/work-queue unattended once plan-only ticket=$plan_ticket claim=$plan_claim_id" \
   --model opus "${LINEAR_MCP_ARGS[@]}" \
   --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
   --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs \
@@ -3371,6 +3451,8 @@ rc=0
 
 spent="" outcome=""
 run_outcome "a planning run" "" "$BUDGET_USD" "$log" "$result" "$rc"
+# A run that planned swapped the claim for its plan; any other leaves it, and it holds nothing now
+plan_release "$plan_ticket" "$plan_claim_id" || { note "warn: could not remove the planning claim from $plan_ticket"; record warn "$plan_ticket" "planning claim left"; }
 
 # A ticket offered as agent:ready was planned by this run when it now waits on needs-input (a plan
 # for Håkan to approve), or carries agent:planned (a plan the run approved itself): offered tickets
@@ -3386,7 +3468,7 @@ GQL
 if after="$(linear "$PLANNED")" && [[ -n "$after" ]] && ! jq -e '.errors' >/dev/null <<<"$after"; then
   page_check planned "the agent:planned and agent:needs-input tickets" <<<"$after"
   planned=0
-  for row in $(jq -r --arg ready "$ready" '
+  for row in $(jq -r --arg ready "$plan_ticket" '
       ($ready | split("\n")) as $offered
       | .data.issues.nodes[] | select(.identifier | IN($offered[]))
       | if any(.labels.nodes[]; .name == "agent:needs-input") then "\(.identifier):ask"
@@ -3409,6 +3491,11 @@ if after="$(linear "$PLANNED")" && [[ -n "$after" ]] && ! jq -e '.errors' >/dev/
     not_planned="${not_planned#not planned: }"
     note "skip: ${not_planned%% · *} not planned, ${not_planned#* · }"
     record skip "${not_planned%% · *}" "not planned, ${not_planned#* · }$spent"
+  elif (( rc == 0 && planned == 0 )) && plan_claim_read "$plan_ticket" 2>/dev/null |
+       jq -e 'any(.labels.nodes[]; .name == "agent:working")' >/dev/null 2>&1; then
+    # A session claimed it while the run planned: its label swap lost, which is no failure
+    note "skip: $plan_ticket taken by a session while planning"
+    record skip "$plan_ticket" "taken by a session while planning$spent"
   elif (( rc == 0 && planned == 0 )); then
     note "fail: planned nothing (see $log)"
     notice action plan "Agent queue: a planning run exited cleanly but planned nothing. Log: $log"
