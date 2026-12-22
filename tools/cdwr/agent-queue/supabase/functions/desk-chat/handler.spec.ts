@@ -26,6 +26,10 @@ type Options = {
   post?: unknown[] | number;
   threads?: unknown[];
   events?: unknown[];
+  /** chat_set_status, chat_set_labels and chat_search results, or a status to fail with */
+  setStatus?: unknown[] | number;
+  setLabels?: unknown[] | number;
+  search?: unknown[] | number;
 };
 
 const setup = async (options: Options = {}) => {
@@ -41,6 +45,15 @@ const setup = async (options: Options = {}) => {
           { thread: THREAD, event: 41, status: 'applied', note: null }
         ];
         return typeof post === 'number' ? json({}, post) : json(post);
+      }
+      const rpc = {
+        'rpc/chat_set_status': [options.setStatus, [ROW]],
+        'rpc/chat_set_labels': [options.setLabels, [ROW]],
+        'rpc/chat_search': [options.search, []]
+      }[path];
+      if (rpc && init.method === 'POST') {
+        const result = rpc[0] ?? rpc[1];
+        return typeof result === 'number' ? json({}, result) : json(result);
       }
       if (path.startsWith('chat_threads?') && init.method === 'GET')
         return json(options.threads ?? [ROW]);
@@ -129,6 +142,107 @@ describe('parseRequest', () => {
       expect(typeof parseRequest(payload)).toBe('string');
     }
   );
+
+  it('names every action when the action is bad', () => {
+    expect(parseRequest({ action: 'list' })).toBe(
+      'Bad action: post, read, close, reopen, label or search'
+    );
+  });
+
+  it.each(['close', 'reopen'] as const)('takes a %s', (action) => {
+    expect(parseRequest({ action, thread: THREAD })).toEqual({
+      action,
+      thread: THREAD
+    });
+  });
+
+  it.each(['close', 'reopen'] as const)('refuses a bad %s', (action) => {
+    expect(typeof parseRequest({ action })).toBe('string');
+    expect(typeof parseRequest({ action, thread: 'not-a-uuid' })).toBe(
+      'string'
+    );
+    expect(typeof parseRequest({ action, thread: null })).toBe('string');
+    expect(typeof parseRequest({ action, thread: THREAD, labels: [] })).toBe(
+      'string'
+    );
+  });
+
+  it('takes a label, normalizing the labels', () => {
+    expect(
+      parseRequest({
+        action: 'label',
+        thread: THREAD,
+        labels: [' Bug ', 'agent', 'BUG', 'a-1']
+      })
+    ).toEqual({
+      action: 'label',
+      thread: THREAD,
+      labels: ['a-1', 'agent', 'bug']
+    });
+    expect(
+      parseRequest({ action: 'label', thread: THREAD, labels: [] })
+    ).toEqual({ action: 'label', thread: THREAD, labels: [] });
+  });
+
+  it('takes 8 labels and refuses 9', () => {
+    const labels = Array.from({ length: 9 }, (_, i) => `l${i}`);
+    expect(
+      parseRequest({
+        action: 'label',
+        thread: THREAD,
+        labels: labels.slice(0, 8)
+      })
+    ).toEqual({
+      action: 'label',
+      thread: THREAD,
+      labels: labels.slice(0, 8)
+    });
+    expect(
+      typeof parseRequest({ action: 'label', thread: THREAD, labels })
+    ).toBe('string');
+  });
+
+  it.each([
+    { action: 'label', labels: ['a'] },
+    { action: 'label', thread: 'not-a-uuid', labels: ['a'] },
+    { action: 'label', thread: THREAD },
+    { action: 'label', thread: THREAD, labels: 'a' },
+    { action: 'label', thread: THREAD, labels: ['two words'] },
+    { action: 'label', thread: THREAD, labels: ['x'.repeat(25)] },
+    { action: 'label', thread: THREAD, labels: ['a', 7] },
+    { action: 'label', thread: THREAD, labels: ['a'], extra: true }
+  ])('refuses a label with %j', (payload) => {
+    expect(typeof parseRequest(payload)).toBe('string');
+  });
+
+  it('takes a label of 24 characters', () => {
+    const label = 'x'.repeat(24);
+    expect(
+      parseRequest({ action: 'label', thread: THREAD, labels: [label] })
+    ).toEqual({ action: 'label', thread: THREAD, labels: [label] });
+  });
+
+  it('takes a search, trimming the query', () => {
+    expect(parseRequest({ action: 'search', query: '  stall \n' })).toEqual({
+      action: 'search',
+      query: 'stall'
+    });
+    expect(parseRequest({ action: 'search', query: 'x'.repeat(100) })).toEqual({
+      action: 'search',
+      query: 'x'.repeat(100)
+    });
+  });
+
+  it.each([
+    { action: 'search' },
+    { action: 'search', query: 7 },
+    { action: 'search', query: 'a' },
+    { action: 'search', query: ' a ' },
+    { action: 'search', query: 'x'.repeat(101) },
+    { action: 'search', query: 'stall', limit: 10 }
+  ])('refuses a search with %j', (payload) => {
+    expect(typeof parseRequest(payload)).toBe('string');
+  });
 });
 
 describe('createHandler', () => {
@@ -283,5 +397,126 @@ describe('createHandler', () => {
     const res = await handle(request({ action: 'read', thread: THREAD }));
     expect(res.status).toBe(404);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes a thread through chat_set_status, stamping the time', async () => {
+    const closed = { ...ROW, status: 'closed' };
+    const { handle, fetch, log } = await setup({ setStatus: [closed] });
+    const res = await handle(request({ action: 'close', thread: THREAD }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ thread: closed });
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(`${BASE}/rpc/chat_set_status`);
+    expect(JSON.parse(init.body as string)).toEqual({
+      p_thread: THREAD,
+      p_status: 'closed',
+      p_at: AT
+    });
+    expect(log).toHaveBeenCalledWith({
+      event: 'close',
+      device: 'mac',
+      thread: THREAD
+    });
+  });
+
+  it('reopens a thread through chat_set_status', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(request({ action: 'reopen', thread: THREAD }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ thread: ROW });
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(`${BASE}/rpc/chat_set_status`);
+    expect(JSON.parse(init.body as string)).toEqual({
+      p_thread: THREAD,
+      p_status: 'open',
+      p_at: AT
+    });
+  });
+
+  it('labels a thread through chat_set_labels with the normalized labels', async () => {
+    const labelled = { ...ROW, labels: ['agent', 'bug'] };
+    const { handle, fetch } = await setup({ setLabels: [labelled] });
+    const res = await handle(
+      request({
+        action: 'label',
+        thread: THREAD,
+        labels: ['Bug', ' agent', 'bug']
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ thread: labelled });
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(`${BASE}/rpc/chat_set_labels`);
+    expect(JSON.parse(init.body as string)).toEqual({
+      p_thread: THREAD,
+      p_labels: ['agent', 'bug']
+    });
+  });
+
+  it.each([
+    ['close', 'setStatus'],
+    ['reopen', 'setStatus'],
+    ['label', 'setLabels']
+  ] as const)('answers 404 when %s finds no thread', async (action, key) => {
+    const { handle } = await setup({ [key]: [] });
+    const res = await handle(
+      request({
+        action,
+        thread: THREAD,
+        ...(action === 'label' && { labels: [] })
+      })
+    );
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'no such thread' });
+  });
+
+  it.each([
+    ['close', 'setStatus'],
+    ['reopen', 'setStatus'],
+    ['label', 'setLabels']
+  ] as const)('answers 500 when %s fails', async (action, key) => {
+    const { handle } = await setup({ [key]: 503 });
+    const res = await handle(
+      request({
+        action,
+        thread: THREAD,
+        ...(action === 'label' && { labels: [] })
+      })
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Write failed' });
+  });
+
+  it('searches through chat_search, logging the query length and never the text', async () => {
+    const hits = [{ id: THREAD, title: 'Why did COD-9 stall?' }];
+    const { handle, fetch, log } = await setup({ search: hits });
+    const res = await handle(
+      request({ action: 'search', query: ' secretword ' })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ hits });
+    const [[url, init]] = fetch.mock.calls;
+    expect(url).toBe(`${BASE}/rpc/chat_search`);
+    expect(JSON.parse(init.body as string)).toEqual({
+      p_query: 'secretword',
+      p_limit: 50
+    });
+    expect(log).toHaveBeenCalledWith({
+      event: 'search',
+      device: 'mac',
+      length: 10,
+      count: 1
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secretword');
+  });
+
+  it('answers 500 when chat_search fails', async () => {
+    const { handle, log } = await setup({ search: 503 });
+    const res = await handle(
+      request({ action: 'search', query: 'secretword' })
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Read failed' });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secretword');
   });
 });
