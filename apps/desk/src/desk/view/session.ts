@@ -59,11 +59,33 @@ export const headline = (
       ? '~' + hhmm(m.nextRun)
       : 'its next run';
   const on: Part[] = s.ticket ? [' on ', { id: s.ticket }] : [];
+  // The scheduler plans a ready ticket beside a live session, never one an attended session holds
+  const held = new Set([
+    s.ticket,
+    ...m.hostSessions.flatMap((h) =>
+      h.sessions.filter((x) => x.kind !== 'implement').map((x) => x.ticket)
+    )
+  ]);
+  const planned = m.next.find(
+    (x) => x.reason === 'ready' && canStart(x) && !held.has(x.ticket)
+  );
+  const plans: Part[] = planned
+    ? [
+        ' The scheduler plans ',
+        ...idPr(m, details, planned.ticket),
+        ` at ${when}.`
+      ]
+    : [];
   let tone: Tone = '',
     text: Part[];
   if (s.state === 'waiting') {
     tone = 'wait';
-    text = ['The session', ...on, ' waits on a prompt in your terminal.'];
+    text = [
+      'The session',
+      ...on,
+      ' waits on a prompt in your terminal.',
+      ...plans
+    ];
   } else if (m.stuck !== null && first) {
     tone = 'block';
     text = [
@@ -77,12 +99,13 @@ export const headline = (
       ...on,
       '.'
     ];
-    if (first)
+    if (first && first.ticket !== planned?.ticket)
       text.push(
         ' It takes ',
         ...idPr(m, details, first.ticket),
         ` next (${first.reason}).`
       );
+    text.push(...plans);
   } else if (first) {
     text =
       first.reason === 'ready'
