@@ -70,6 +70,19 @@ describe('edit-family messages', () => {
     expect(parseEditMessage(messages[type])?.type).toBe(type);
   });
 
+  it('parses an unset field value after a JSON round trip', () => {
+    const unset = [{ path: 'layout.#r1.blockName', value: undefined }];
+    const wire = (message: Record<string, unknown>) =>
+      JSON.parse(JSON.stringify(message));
+
+    expect(parseEditMessage(wire(edit({ changes: unset })))).not.toBeNull();
+    expect(
+      parseEditMessage(
+        wire({ ...(messages['sync-reply'] as object), fields: unset })
+      )
+    ).not.toBeNull();
+  });
+
   it.each([
     ['0 changes', edit({ changes: [] }), false],
     ['1 change', edit({ changes: [{ path: 'a', value: 1 }] }), true],

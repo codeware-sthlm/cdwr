@@ -167,15 +167,14 @@ test.describe('/admin — live collaborative editing', () => {
     await expect(spacingRows(b.page)).toHaveCount(1);
 
     await spacingRows(a.page).locator('.array-actions__button').first().click();
-    await spacingRows(a.page).locator('.array-actions__remove').first().click();
+    // The row menu opens in a portal on the body, outside the row
+    await a.page.locator('.popup__content .array-actions__remove').click();
 
     await expect(layoutRows(a.page)).toHaveCount(1);
     await expect(layoutRows(b.page)).toHaveCount(1);
     await expect(spacingRows(b.page)).toHaveCount(0);
   });
 
-  // Not run when written: the column editor is reached through two collapsed
-  // rows, which the first run may find needs other selectors
   test('rich text typed in a column reaches the other editor on blur', async ({
     browser
   }) => {

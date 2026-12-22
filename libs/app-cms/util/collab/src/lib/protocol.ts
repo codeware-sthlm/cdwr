@@ -27,8 +27,14 @@ const rowRefs = z
  */
 export const wirePathSchema = z.string().min(1).max(512);
 
-/** A value is arbitrary JSON; its size is capped by the route. */
-const fieldValue = z.object({ path: wirePathSchema, value: z.unknown() });
+/**
+ * A value is arbitrary JSON; its size is capped by the route. An `undefined`
+ * value, as an unset field has, arrives without the key.
+ */
+const fieldValue = z.object({
+  path: wirePathSchema,
+  value: z.unknown().optional()
+});
 
 const editVariants = {
   edit: z.object({

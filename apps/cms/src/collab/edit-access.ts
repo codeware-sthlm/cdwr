@@ -20,6 +20,20 @@ export type EditAccess = {
 
 const granted = new Map<string, { access: EditAccess; until: number }>();
 
+/**
+ * Whether a sanitized document permission grants the operation.
+ *
+ * Payload types it as `true`, but an access function that returns a query, as
+ * the multi-tenant plugin's do, leaves `{ permission, where }`, with the
+ * permission already checked against the document.
+ */
+const isGranted = (permission: unknown): boolean =>
+  permission === true ||
+  (typeof permission === 'object' &&
+    permission !== null &&
+    'permission' in permission &&
+    permission.permission === true);
+
 /** Forgets every cached grant; for specs */
 export const resetEditAccess = () => granted.clear();
 
@@ -58,7 +72,7 @@ export const resolveEditAccess = async (
   } catch {
     return null;
   }
-  if (permissions.update !== true) {
+  if (!isGranted(permissions.update)) {
     return null;
   }
 
