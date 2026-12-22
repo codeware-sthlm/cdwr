@@ -2818,6 +2818,174 @@ describe('attended picks', () => {
     ).toBe('step 3');
   });
 
+  describe('plan_pick', () => {
+    type Picked = {
+      ticket: string | null;
+      held: Array<{ ticket: string; by: string }>;
+    };
+    const OTHER = ['nx-plugins', 'enjinex'];
+    const at = (n: number) => `2026-01-01T00:00:0${n}.000Z`;
+    const pick = (issues: Node[], session: unknown = null) =>
+      run(
+        `plan_pick(${NOW}; ${JSON.stringify(session)}; ${JSON.stringify(OTHER)})`,
+        issues
+      ) as Picked;
+    const claimed = (id: string, n: number, ago: number, holder = 'sess-9') =>
+      ready(id, {
+        createdAt: at(n),
+        description: claimLine(ago, '`/w`', holder)
+      });
+
+    it('picks the first ready ticket by queue order', () => {
+      expect(
+        pick([
+          ready('COD-2', { createdAt: at(2) }),
+          ready('COD-1', { createdAt: at(1) }),
+          ready('COD-3', { priority: 1, createdAt: at(3) })
+        ])
+      ).toEqual({ ticket: 'COD-3', held: [] });
+      expect(
+        pick([
+          ready('COD-2', { createdAt: at(2) }),
+          ready('COD-1', { createdAt: at(1) })
+        ]).ticket
+      ).toBe('COD-1');
+    });
+
+    it('skips a live session ticket and names the session', () => {
+      const r = pick(
+        [
+          ready('COD-1', { createdAt: at(1) }),
+          ready('COD-2', { createdAt: at(2) })
+        ],
+        {
+          id: 'sess-1',
+          ticket: 'COD-1',
+          sessions: [{ id: 'sess-1', ticket: 'COD-1' }]
+        }
+      );
+      expect(r).toEqual({
+        ticket: 'COD-2',
+        held: [{ ticket: 'COD-1', by: 'sess-1' }]
+      });
+    });
+
+    it('names the session whose ticket it is among several', () => {
+      const r = pick([ready('COD-2', { createdAt: at(2) })], {
+        id: 'sess-1',
+        tickets: ['COD-1', 'COD-2'],
+        sessions: [
+          { id: 'sess-1', ticket: 'COD-1' },
+          { id: 'sess-3', ticket: 'COD-2' }
+        ]
+      });
+      expect(r).toEqual({
+        ticket: null,
+        held: [{ ticket: 'COD-2', by: 'sess-3' }]
+      });
+    });
+
+    it('skips a fresh claim and reports the claim id', () => {
+      expect(
+        pick([
+          claimed('COD-1', 1, 600, 'plan-1766424000'),
+          ready('COD-2', { createdAt: at(2) })
+        ])
+      ).toEqual({
+        ticket: 'COD-2',
+        held: [{ ticket: 'COD-1', by: 'plan-1766424000' }]
+      });
+    });
+
+    // run.sh never writes a second claim line, so any claim holds, and the queue moves on past it
+    it('holds a ticket whose claim is 2 h old', () => {
+      expect(
+        pick([
+          claimed('COD-1', 1, 2 * HOUR),
+          ready('COD-2', { createdAt: at(2) })
+        ])
+      ).toEqual({ ticket: 'COD-2', held: [{ ticket: 'COD-1', by: 'sess-9' }] });
+    });
+
+    it('holds a ticket whose claim holder is known dead', () => {
+      expect(
+        pick([claimed('COD-1', 1, 600)], {
+          id: 'sess-2',
+          ended: [{ id: 'sess-9', local: true }]
+        })
+      ).toEqual({ ticket: null, held: [{ ticket: 'COD-1', by: 'sess-9' }] });
+    });
+
+    it('leaves out tables, blocked and other-repo tickets', () => {
+      const table =
+        '| Step | What | Status |\n| --- | --- | --- |\n| 1 | Do it | Todo |\n';
+      const blocker = {
+        inverseRelations: {
+          nodes: [
+            {
+              type: 'blocks',
+              issue: { identifier: 'COD-0', state: { type: 'started' } }
+            }
+          ]
+        }
+      };
+      expect(
+        pick([
+          ready('COD-1', { createdAt: at(1), description: table }),
+          ready('COD-2', { createdAt: at(2), ...blocker }),
+          ready('COD-3', {
+            createdAt: at(3),
+            labels: { nodes: [{ name: 'agent:ready' }, { name: 'enjinex' }] }
+          }),
+          ready('COD-4', { createdAt: at(4) })
+        ])
+      ).toEqual({ ticket: 'COD-4', held: [] });
+    });
+
+    it('has no ticket when all are held, and lists them in order', () => {
+      expect(
+        pick(
+          [
+            claimed('COD-2', 2, 600, 'plan-2'),
+            claimed('COD-1', 1, 600, 'plan-1')
+          ],
+          {}
+        )
+      ).toEqual({
+        ticket: null,
+        held: [
+          { ticket: 'COD-1', by: 'plan-1' },
+          { ticket: 'COD-2', by: 'plan-2' }
+        ]
+      });
+    });
+
+    it('reads a null or empty session as holding nothing', () => {
+      const issues = [ready('COD-1')];
+      expect(pick(issues, null).ticket).toBe('COD-1');
+      expect(pick(issues, {}).ticket).toBe('COD-1');
+      expect(pick([], null)).toEqual({ ticket: null, held: [] });
+    });
+
+    describe('queue_view of a session', () => {
+      const rdy = (session: unknown) =>
+        (
+          run(`queue_view(${NOW}; 5; {}; ${JSON.stringify(session)}; {})`, [
+            claimed('COD-1', 1, 600, 'sess-9')
+          ]) as { next: Array<{ ticket: string; reason: string }> }
+        ).next.filter((i) => i.reason === 'ready');
+
+      it('skips a ready ticket a fresh foreign claim holds', () => {
+        expect(rdy({ self: true, id: 'sess-2', others: [] })).toEqual([]);
+      });
+
+      it('lists it when the session passes no self', () => {
+        expect(rdy({ id: 'sess-2' }).map((i) => i.ticket)).toEqual(['COD-1']);
+        expect(rdy(null).map((i) => i.ticket)).toEqual(['COD-1']);
+      });
+    });
+  });
+
   describe('runnable and own_pick', () => {
     type Pick = {
       verdict: string;
