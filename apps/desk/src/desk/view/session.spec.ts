@@ -146,4 +146,56 @@ describe('headline', () => {
     );
     expect(text).toContainEqual(expect.objectContaining({ prn: 31 }));
   });
+
+  const alive: SessionState = {
+    state: 'alive',
+    detail: 'working',
+    ticket: 'COD-1',
+    lastSeen: '2026-10-29T11:59:30'
+  };
+
+  it('says the scheduler plans a ready ticket beside a live session', () => {
+    const state = filled(alive);
+    state.data.runs = runs(
+      view({ session: alive, next: [{ ticket: 'COD-2', reason: 'ready' }] })
+    );
+    const { text } = headline(model(state, NOW), state.details, NOW);
+    expect(text).toContain(' The scheduler plans ');
+    expect(text).toContainEqual({ id: 'COD-2' });
+    expect(text).not.toContain(' It takes ');
+  });
+
+  it('adds no scheduler line when the session holds the only ready ticket', () => {
+    const state = filled(alive);
+    state.data.runs = runs(
+      view({ session: alive, next: [{ ticket: 'COD-1', reason: 'ready' }] })
+    );
+    const { text } = headline(model(state, NOW), state.details, NOW);
+    expect(text).not.toContain(' The scheduler plans ');
+  });
+
+  it('says so beside a session waiting on a prompt too', () => {
+    const waiting: SessionState = {
+      ...alive,
+      state: 'waiting',
+      detail: 'permission_prompt'
+    };
+    const state = filled(waiting);
+    state.data.runs = runs(
+      view({ session: waiting, next: [{ ticket: 'COD-2', reason: 'ready' }] })
+    );
+    const { text } = headline(model(state, NOW), state.details, NOW);
+    expect(text).toContain(' waits on a prompt in your terminal.');
+    expect(text).toContain(' The scheduler plans ');
+    expect(text).toContainEqual({ id: 'COD-2' });
+  });
+
+  it('keeps the no-session text', () => {
+    const state = filled();
+    state.data.runs = runs(
+      view({ next: [{ ticket: 'COD-2', reason: 'ready' }] })
+    );
+    const { text } = headline(model(state, NOW), state.details, NOW);
+    expect(text[0]).toBe('No session is running. The scheduler plans ');
+  });
 });
