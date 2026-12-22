@@ -117,9 +117,6 @@ const DEBOUNCE_MS = 500;
 const PAGE_SIZE = 1000;
 /** The newest applied abandons read past the 24 h window */
 const ABANDONS_LIMIT = 20;
-
-/** The newest applied chat-file commands read past the 24 h window */
-const FILED_DRAFTS_LIMIT = 500;
 export const CHAT_THREADS_LIMIT = 100;
 const MAX_PAGES = 20;
 type Role = 'planning' | 'orchestrating' | 'implementing' | 'chat';
@@ -848,7 +845,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
 
   // The table is applied by hand after merge, so a missing one reads as no commands; paged by id, like sessions.
   // The newest applied abandons come whatever their age: they end a session a long-silent host still names.
-  // So do the newest filed chat drafts, since a draft is filed once and its button must not return.
+  // So does every filed chat draft, paged, since a draft is filed once and its button must not return.
   const readDeskCommands = (): Promise<DeskCommandRow[]> =>
     attempt(async () => {
       const since = new Date(Date.now() - DAY_MS).toISOString();
@@ -881,14 +878,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           .order('id', { ascending: false })
           .limit(ABANDONS_LIMIT)
           .then(orMissing),
-        client
-          .from('desk_commands')
-          .select('*')
-          .eq('kind', 'chat-file')
-          .eq('status', 'applied')
-          .order('id', { ascending: false })
-          .limit(FILED_DRAFTS_LIMIT)
-          .then(orMissing)
+        readAllPages(
+          async (from, to) =>
+            orMissing(
+              await client
+                .from('desk_commands')
+                .select('*')
+                .eq('kind', 'chat-file')
+                .eq('status', 'applied')
+                .order('id', { ascending: true })
+                .range(from, to)
+            ),
+          'desk_commands'
+        )
       ]);
       const byId = new Map(
         [...filed, ...abandons, ...recent].map((row) => [row.id, row])
