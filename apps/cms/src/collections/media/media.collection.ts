@@ -25,6 +25,7 @@ import { userOnlyAccess } from '../../security/user-only-access';
 import { docImagesNeedSecondFactor } from './access/doc-images-need-second-factor';
 import { externalOrApiKeyAccess } from './access/external-or-api-key-access';
 import { ensureMimeType } from './ensure-mime-type';
+import { dropUploadEditsOnStorageUpdate } from './hooks/drop-upload-edits-on-storage-update.hook';
 import { imageUploadConfig } from './image-upload';
 
 const filename = fileURLToPath(import.meta.url);
@@ -126,7 +127,7 @@ const media: CollectionConfig = {
     delete: userOnlyAccess()
   },
   hooks: {
-    beforeOperation: [prefixFilenameWithTenant],
+    beforeOperation: [prefixFilenameWithTenant, dropUploadEditsOnStorageUpdate],
     beforeValidate: [ensureMimeType]
   },
   labels: {
