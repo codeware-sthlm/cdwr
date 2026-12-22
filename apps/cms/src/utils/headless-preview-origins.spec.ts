@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { HEADLESS_PREVIEW_ORIGINS } from './csp';
 import {
@@ -44,7 +44,7 @@ describe('headlessOrigins', () => {
 describe('collectHeadlessPreviewOrigins', () => {
   const find = jest.fn();
   const logger = { info: jest.fn(), error: jest.fn() };
-  const payload = { find, logger } as unknown as Payload;
+  const payload = fakePayload({ find, logger });
 
   beforeEach(() => {
     jest.clearAllMocks();

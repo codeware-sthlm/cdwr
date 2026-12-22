@@ -1,6 +1,10 @@
 import { getSiteSettingsForTenant } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
-import type { PayloadRequest } from 'payload';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 
 import { resolveScopedTenant } from '../resolve-scoped-tenant';
 
@@ -37,23 +41,29 @@ const mode = (type: 'host' | 'tenant') =>
     typeof getEnv
   >);
 
-const request = (user: unknown = null) => {
+const request = (user: FakeReqOverrides['user'] = null) => {
   const warn = jest.fn();
-  const req = {
+  const req = fakeReq({
     user,
-    payload: {
+    payload: fakePayload({
       logger: { warn },
       config: { serverURL: 'https://titan.example/' }
-    }
-  } as unknown as PayloadRequest;
+    })
+  });
   return { req, warn };
 };
 
-const member = (...tenants: Array<number | { id: number }>) => ({
+const member = (...tenants: Array<number | { id: number }>) =>
+  ({
+    id: 1,
+    role: 'user',
+    tenants: tenants.map((tenant) => ({ tenant, role: 'admin' }))
+  }) satisfies FakeReqOverrides['user'];
+
+const SYSTEM = {
   id: 1,
-  role: 'user',
-  tenants: tenants.map((tenant) => ({ tenant, role: 'admin' }))
-});
+  role: 'system-user'
+} satisfies FakeReqOverrides['user'];
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -103,7 +113,7 @@ describe('resolveTotpIssuer', () => {
     it.each([
       { name: "several tenants, the app's among them", user: member(7, 8) },
       { name: "one tenant that isn't the app's", user: member(8) },
-      { name: 'a system user', user: { id: 1, role: 'system-user' } },
+      { name: 'a system user', user: SYSTEM },
       { name: 'no user', user: null }
     ])('keeps the platform name for $name', async ({ user }) => {
       expect(await resolveTotpIssuer(request(user).req)).toEqual({
@@ -137,7 +147,7 @@ describe('resolveTotpIssuer', () => {
 
     it('skips a membership whose tenant is gone', async () => {
       fetchSettings.mockResolvedValue(settings({ appName: 'Titan Tours' }));
-      const user = {
+      const user: FakeReqOverrides['user'] = {
         ...member(7),
         tenants: [
           { tenant: null, role: 'user' },
@@ -152,7 +162,7 @@ describe('resolveTotpIssuer', () => {
 
     it.each([
       { name: 'several tenants', user: member(7, 8) },
-      { name: 'a system user', user: { id: 1, role: 'system-user' } },
+      { name: 'a system user', user: SYSTEM },
       { name: 'no user', user: null }
     ])('keeps the platform name for $name', async ({ user }) => {
       expect(await resolveTotpIssuer(request(user).req)).toEqual({

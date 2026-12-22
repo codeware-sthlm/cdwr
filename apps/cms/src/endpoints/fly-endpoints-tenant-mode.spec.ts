@@ -1,6 +1,11 @@
 /** @jest-environment node */
 import { getFlyApi } from '@codeware/app-cms/feature/domains';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
 
 import { platformDomainCertificateEndpoint } from './platform-domain-certificate';
@@ -32,7 +37,7 @@ const systemUser = {
   email: 's@example.com',
   role: 'system-user',
   tenants: []
-};
+} satisfies FakeReqOverrides['user'];
 
 const endpoints = {
   tenantDomainCertificate: tenantDomainCertificateEndpoint,
@@ -42,12 +47,14 @@ const endpoints = {
 };
 
 const call = (handler: (req: PayloadRequest) => Promise<Response>) =>
-  handler({
-    user: systemUser,
-    data: {},
-    headers: new Headers(),
-    payload: { logger: { error: jest.fn() } }
-  } as unknown as PayloadRequest);
+  handler(
+    fakeReq({
+      user: systemUser,
+      data: {},
+      headers: new Headers(),
+      payload: fakePayload({ logger: { error: jest.fn() } })
+    })
+  );
 
 beforeEach(() => {
   jest.resetAllMocks();

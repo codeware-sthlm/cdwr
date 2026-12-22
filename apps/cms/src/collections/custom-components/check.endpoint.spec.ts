@@ -1,5 +1,9 @@
 /** @jest-environment node */
-import type { PayloadRequest } from 'payload';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 
 import { runComponentBuild } from '../../jobs/run-component-build';
 
@@ -26,29 +30,42 @@ jest.mock('@codeware/app-cms/util/misc', () => ({
 
 const build = jest.mocked(runComponentBuild);
 
-const SYSTEM = { collection: 'users', role: 'system-user', tenants: [] };
+type User = FakeReqOverrides['user'];
+
+const SYSTEM = {
+  collection: 'users',
+  role: 'system-user',
+  tenants: []
+} satisfies User;
 const DEVELOPER = {
   collection: 'users',
   role: 'user',
   tenants: [{ tenant: 1, role: 'user', componentDeveloper: true }]
-};
+} satisfies User;
 const EDITOR = {
   collection: 'users',
   role: 'user',
   tenants: [{ tenant: 1, role: 'user', componentDeveloper: false }]
-};
+} satisfies User;
+const NO_MEMBERSHIPS = {
+  collection: 'users',
+  role: 'user',
+  tenants: []
+} satisfies User;
 
-const call = (user: unknown, body: unknown) =>
-  customComponentCheckEndpoint.handler({
-    user,
-    json: async () => {
-      if (body instanceof Error) {
-        throw body;
-      }
-      return body;
-    },
-    payload: { logger: { error: jest.fn() } }
-  } as unknown as PayloadRequest);
+const call = (user: User, body: unknown) =>
+  customComponentCheckEndpoint.handler(
+    fakeReq({
+      user,
+      json: async () => {
+        if (body instanceof Error) {
+          throw body;
+        }
+        return body;
+      },
+      payload: fakePayload({ logger: { error: jest.fn() } })
+    })
+  );
 
 describe('customComponentCheckEndpoint', () => {
   beforeEach(() => {
@@ -66,10 +83,7 @@ describe('customComponentCheckEndpoint', () => {
   it.each([
     ['nobody', null],
     ['an editor without the flag', EDITOR],
-    [
-      'a user without memberships',
-      { collection: 'users', role: 'user', tenants: [] }
-    ]
+    ['a user without memberships', NO_MEMBERSHIPS]
   ])('refuses %s', async (_label, user) => {
     const response = await call(user, { source: 'x' });
 

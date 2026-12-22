@@ -1,5 +1,9 @@
 /** @jest-environment node */
-import type { PayloadRequest } from 'payload';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 
 import { authorizeTotpAdminAction } from './authorize-totp-admin-action';
 
@@ -7,19 +11,25 @@ jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
   getTenantFromCookie: jest.fn()
 }));
 
+type User = FakeReqOverrides['user'];
+
 const SYSTEM = {
   id: 1,
   email: 'system@local.dev',
   role: 'system-user',
   tenants: []
-};
+} satisfies User;
 const ADMIN_OF_7 = {
   id: 2,
   email: 'titan@local.dev',
   role: 'user',
   tenants: [{ tenant: 7, role: 'admin' }]
-};
-const EDITOR_OF_7 = { ...ADMIN_OF_7, tenants: [{ tenant: 7, role: 'user' }] };
+} satisfies User;
+const EDITOR_OF_7 = {
+  ...ADMIN_OF_7,
+  tenants: [{ tenant: 7, role: 'user' }]
+} satisfies User;
+const TENANT_KEY = { id: 7, collection: 'tenants' } satisfies User;
 const MEMBER_OF_7 = {
   id: 10,
   email: 'member@local.dev',
@@ -29,18 +39,18 @@ const MEMBER_OF_7 = {
 
 const run = async (
   {
-    user = SYSTEM as unknown,
-    target = MEMBER_OF_7 as unknown,
+    user = SYSTEM,
+    target = MEMBER_OF_7,
     id = '10'
-  }: { user?: unknown; target?: unknown; id?: string } = {},
+  }: { user?: User; target?: unknown; id?: string } = {},
   options?: { allowSelf?: boolean }
 ) => {
   const findByID = jest.fn().mockResolvedValue(target);
-  const req = {
+  const req = fakeReq({
     user,
     routeParams: { id },
-    payload: { findByID }
-  } as unknown as PayloadRequest;
+    payload: fakePayload({ findByID })
+  });
   return { result: await authorizeTotpAdminAction(req, options), findByID };
 };
 
@@ -92,7 +102,7 @@ describe('authorizeTotpAdminAction', () => {
   it.each([
     { name: 'no user', user: null },
     { name: 'an editor', user: EDITOR_OF_7 },
-    { name: 'a tenant api key', user: { id: 7, collection: 'tenants' } }
+    { name: 'a tenant api key', user: TENANT_KEY }
   ])('answers 403 to $name without a lookup', async ({ user }) => {
     const { result, findByID } = await run({ user });
     expect(status(result)).toBe(403);

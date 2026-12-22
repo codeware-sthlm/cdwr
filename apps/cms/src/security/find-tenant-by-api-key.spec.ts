@@ -1,14 +1,14 @@
 /** @jest-environment node */
-import type { Payload, PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 
 import { findTenantByApiKey } from './find-tenant-by-api-key';
 
 const tenant = { id: 7, slug: 'moon' };
 
 const payloadWith = (find: jest.Mock) =>
-  ({ secret: 'secret', find }) as unknown as Payload;
+  fakePayload({ secret: 'secret', find });
 
-const req = { transactionID: 'tx' } as unknown as PayloadRequest;
+const req = fakeReq({ transactionID: 'tx' });
 
 // The cache lives in the module, so each test uses its own key
 let n = 0;

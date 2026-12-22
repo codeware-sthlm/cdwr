@@ -3,7 +3,7 @@ import {
   getSiteSettingsForTenant
 } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
-import type { PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 
 import { resolveScopedTenant } from '../../security/resolve-scoped-tenant';
 
@@ -47,18 +47,18 @@ const mode = (type: 'host' | 'tenant') =>
 const request = (language: string, serverURL = 'https://titan.example') => {
   const warn = jest.fn();
   const error = jest.fn();
-  const req = {
+  const req = fakeReq({
     i18n: { language },
     origin: 'https://attacker.example',
-    payload: {
+    payload: fakePayload({
       logger: { warn, error },
       config: {
         serverURL,
         routes: { admin: '/admin' },
         admin: { routes: { reset: '/reset' } }
       }
-    }
-  } as unknown as PayloadRequest;
+    })
+  });
   return { req, warn, error };
 };
 

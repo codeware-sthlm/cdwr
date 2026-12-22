@@ -1,7 +1,8 @@
 /**
  * @jest-environment node
  */
-import type { Config, PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
+import type { Config } from 'payload';
 
 import { totpTrustAfterVerify, totpTrustPlugin } from './totp-trust.plugin';
 import { setTrustCookie } from './trust-cookie';
@@ -19,14 +20,14 @@ const run = async (
     .fn()
     .mockResolvedValue({ totpSecret: 'BASE32', trustEpoch: 2 })
 ) => {
-  const req = {
-    payload: {
+  const req = fakeReq({
+    payload: fakePayload({
       logger,
       secret,
       collections: { users: { config: { auth: collectionAuth } } },
       findByID
-    }
-  } as unknown as PayloadRequest;
+    })
+  });
   const user = { id: 5, hasTotp: true } as Parameters<
     typeof totpTrustAfterVerify
   >[0]['user'];

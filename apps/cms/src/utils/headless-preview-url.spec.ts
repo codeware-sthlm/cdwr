@@ -1,7 +1,11 @@
 /** @jest-environment node */
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { verifyPreviewToken } from '@codeware/shared/util/signature';
-import type { PayloadRequest } from 'payload';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 
 import { headlessPreviewUrl } from './headless-preview-url';
 
@@ -36,24 +40,30 @@ const editor = {
   collection: 'users',
   role: 'user',
   tenants: [{ tenant: 7, role: 'user' }]
-};
+} satisfies FakeReqOverrides['user'];
+// `_strategy` is set by the auth strategy at runtime, so the user type has no such field
+const pendingEditor = { ...editor, _strategy: 'local-jwt', hasTotp: true };
 
 const args = ({
-  user = editor as unknown,
-  data = { id: 42, slug: 'about', tenant: 7 } as Record<string, unknown>,
+  user = editor,
+  data = { id: 42, slug: 'about', tenant: 7 },
   collection = 'pages'
+}: {
+  user?: FakeReqOverrides['user'];
+  data?: Record<string, unknown>;
+  collection?: string;
 } = {}) => ({
   collection,
   data,
   locale: 'en',
-  req: {
+  req: fakeReq({
     user,
-    payload: {
+    payload: fakePayload({
       findByID,
       logger: { error },
       config: { serverURL: 'https://cms.example.com/' }
-    }
-  } as unknown as PayloadRequest
+    })
+  })
 });
 
 describe('headlessPreviewUrl', () => {
@@ -124,17 +134,14 @@ describe('headlessPreviewUrl', () => {
     expect(await headlessPreviewUrl(args())).toBeNull();
   });
 
-  it.each([
+  it.each<[string, FakeReqOverrides['user']]>([
     ['no user', null],
     ['a reader', { ...editor, tenants: [{ tenant: 7, role: 'reader' }] }],
     [
       'an editor of another tenant',
       { ...editor, tenants: [{ tenant: 8, role: 'user' }] }
     ],
-    [
-      'an editor who owes the second factor',
-      { ...editor, _strategy: 'local-jwt', hasTotp: true }
-    ]
+    ['an editor who owes the second factor', pendingEditor]
   ])('should give no url to %s', async (_, user) => {
     expect(await headlessPreviewUrl(args({ user }))).toBeNull();
   });

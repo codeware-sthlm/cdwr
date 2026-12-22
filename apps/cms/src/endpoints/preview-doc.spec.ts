@@ -10,6 +10,11 @@ import {
   createPreviewToken,
   generateSignature
 } from '@codeware/shared/util/signature';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
 
 import { PREVIEW_TOKEN_HEADER, previewDocEndpoint } from './preview-doc';
@@ -34,7 +39,11 @@ jest.mock('payload', () => ({
 }));
 
 const secret = 'active-secret';
-const tenant = { id: 7, slug: 'moon', collection: 'tenants' };
+const tenant = {
+  id: 7,
+  slug: 'moon',
+  collection: 'tenants'
+} satisfies FakeReqOverrides['user'];
 const grant = {
   tenant: 'moon',
   collection: 'pages',
@@ -48,12 +57,12 @@ const info = jest.fn();
 const request = ({
   token = createPreviewToken({ payload: grant, secret }),
   query = 'collection=pages&id=42&locale=en',
-  user = tenant as unknown,
+  user = tenant,
   signed = secret
 }: {
   token?: string | null;
   query?: string;
-  user?: unknown;
+  user?: FakeReqOverrides['user'];
   signed?: string;
 } = {}) => {
   const headers = new Headers(
@@ -66,15 +75,15 @@ const request = ({
   if (token) {
     headers.set(PREVIEW_TOKEN_HEADER, token);
   }
-  return {
+  return fakeReq({
     headers,
     searchParams: new URLSearchParams(query),
     user,
-    payload: {
+    payload: fakePayload({
       logger: { info },
       config: { serverURL: 'https://cms.example.com/' }
-    }
-  } as unknown as PayloadRequest;
+    })
+  });
 };
 
 const call = async (req: PayloadRequest) => {
@@ -196,7 +205,7 @@ describe('previewDocEndpoint', () => {
     expect((await call(request())).status).toBe(406);
   });
 
-  it.each([
+  it.each<[string, FakeReqOverrides['user']]>([
     ['no identity', null],
     ['an admin user', { id: 1, collection: 'users' }]
   ])('should refuse %s', async (_, user) => {

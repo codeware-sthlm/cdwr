@@ -1,5 +1,9 @@
 /** @jest-environment node */
-import type { PayloadRequest } from 'payload';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 
 import { componentDeveloperAccess } from '../../security/component-developer-access';
 
@@ -11,7 +15,12 @@ jest.mock('../../security/component-developer-access', () => ({
 
 const access = jest.mocked(componentDeveloperAccess);
 
-const USER = { id: 1, collection: 'users', role: 'user', tenants: [] };
+const USER = {
+  id: 1,
+  collection: 'users',
+  role: 'user',
+  tenants: []
+} satisfies FakeReqOverrides['user'];
 
 const setup = ({
   allowed = true,
@@ -30,13 +39,10 @@ const setup = ({
   const req = {
     user: USER,
     routeParams: { id: '7' },
-    payload: { find, count, update, logger: { error } }
+    payload: fakePayload({ find, count, update, logger: { error } })
   };
   const call = (routeParams: Record<string, string> = { id: '7' }) =>
-    customComponentRebuildEndpoint.handler({
-      ...req,
-      routeParams
-    } as unknown as PayloadRequest);
+    customComponentRebuildEndpoint.handler(fakeReq({ ...req, routeParams }));
   return { call, req, find, update, error };
 };
 
