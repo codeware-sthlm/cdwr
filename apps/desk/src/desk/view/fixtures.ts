@@ -769,14 +769,35 @@ export const REFINE_OPEN = [
 ];
 export const REFINE_ACCEPTED = refineProposal('COD-3', 'twin');
 export const REFINE_DISMISSED = refineProposal('COD-4', 'twin');
+/** Two cancels on COD-2 that refine_pass decided on: one applied in Linear, one refused */
+export const REFINE_APPLIED = refineProposal('COD-2', 'gone', {
+  id: findingId('superseded', 'COD-2', 'gone'),
+  kind: 'superseded',
+  action: 'cancel',
+  target: undefined,
+  summary: 'Cancel it: COD-71 shipped the change.'
+});
+export const REFINE_REFUSED = refineProposal('COD-2', 'stale', {
+  id: findingId('superseded', 'COD-2', 'stale'),
+  kind: 'superseded',
+  action: 'cancel',
+  target: undefined,
+  summary: 'Cancel it: COD-72 replaced the approach.'
+});
 
-/** The weekly refinement: five tickets by score, up, the same, new, down and unjudged with no project, and a run of 4 proposals */
+/** The weekly refinement: five tickets by score, up, the same, new, down and unjudged with no project, and a run of 6 proposals */
 export const refinement = (): RefinementPayload => ({
   latest: {
     id: 1,
     host: 'nuc',
     at: '2026-12-21T06:00:00+00:00',
-    proposals: [...REFINE_OPEN, REFINE_ACCEPTED, REFINE_DISMISSED],
+    proposals: [
+      ...REFINE_OPEN,
+      REFINE_ACCEPTED,
+      REFINE_DISMISSED,
+      REFINE_APPLIED,
+      REFINE_REFUSED
+    ],
     read: ['COD-1', 'COD-2', 'COD-3', 'COD-4'],
     tickets: 5,
     cost: 1.2,
@@ -807,7 +828,29 @@ export const refinement = (): RefinementPayload => ({
     {
       finding_id: REFINE_ACCEPTED.id,
       at: '2026-12-21T09:00:00+00:00',
-      actor: 'desk'
+      actor: 'desk',
+      action: 'merge',
+      target: 'COD-99',
+      state: null,
+      note: null
+    },
+    {
+      finding_id: REFINE_APPLIED.id,
+      at: '2026-12-21T09:10:00+00:00',
+      actor: 'desk',
+      action: 'cancel',
+      target: null,
+      state: 'applied',
+      note: null
+    },
+    {
+      finding_id: REFINE_REFUSED.id,
+      at: '2026-12-21T09:20:00+00:00',
+      actor: 'desk',
+      action: 'cancel',
+      target: null,
+      state: 'refused',
+      note: 'COD-72 is already canceled'
     }
   ]
 });

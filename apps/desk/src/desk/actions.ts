@@ -1335,8 +1335,14 @@ export function dismissFinding(finding: string, note: string): void {
     });
 }
 
-/** Accepts a refinement proposal and opens its ticket in Linear, where the change is made; nothing writes Linear. The proposal reads as accepted at once, Realtime then confirms */
-export function acceptProposal(proposal: string, ticket: string): void {
+/** Accepts a refinement proposal. A cancel, merge or re-parent reads as pending at once and the NUC's refine_pass applies it in Linear; a rewrite or split reads as accepted and opens its ticket in Linear, where he makes the change. Realtime then confirms */
+export function acceptProposal(
+  proposal: string,
+  ticket: string,
+  action: string
+): void {
+  const applies =
+    action === 'cancel' || action === 'merge' || action === 're-parent';
   const c = state.controls;
   const host = modelAt(new Date()).controls?.host;
   if (!c.target || !host || c.refineSending.has(proposal)) return;
@@ -1344,7 +1350,7 @@ export function acceptProposal(proposal: string, ticket: string): void {
   c.refineNotes.delete(proposal);
   render();
   // Opened in the click, since a browser may block a tab opened once the reply is back
-  openExternal(LINEAR_ISSUE + ticket);
+  if (!applies) openExternal(LINEAR_ISSUE + ticket);
   sendCommand(c.target, host, 'refine-accept', { finding: proposal })
     .then((reply) => {
       if (reply.status === 'refused') {
@@ -1359,7 +1365,11 @@ export function acceptProposal(proposal: string, ticket: string): void {
             {
               finding_id: proposal,
               at: new Date().toISOString(),
-              actor: 'desk'
+              actor: 'desk',
+              action,
+              target: null,
+              state: applies ? 'pending' : null,
+              note: null
             },
             ...data.accepts.filter((a) => a.finding_id !== proposal)
           ]

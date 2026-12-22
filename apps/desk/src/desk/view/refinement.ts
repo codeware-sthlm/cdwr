@@ -48,9 +48,15 @@ export type PartBar = {
 export type Change =
   { kind: 'new' } | { kind: 'same' } | { kind: 'up' | 'down'; by: number };
 
-export type ProposalState = 'open' | 'accepted' | 'dismissed';
+/** `accepted` is a rewrite or split he makes himself; `pending`, `applied` and `refused` follow a cancel, merge or re-parent that refine_pass applies in Linear */
+export type ProposalState =
+  'open' | 'accepted' | 'pending' | 'applied' | 'refused' | 'dismissed';
 
-export type ProposalView = RefineProposal & { state: ProposalState };
+export type ProposalView = RefineProposal & {
+  state: ProposalState;
+  /** Why refine_pass refused it; null in any other state */
+  note: string | null;
+};
 
 export type RefineRow = {
   ticket: string;
@@ -67,7 +73,7 @@ export type RefineRow = {
   judged: boolean;
   /** The newest run's proposals on the ticket, whatever became of them */
   proposals: readonly ProposalView[];
-  /** How many of them wait for an answer */
+  /** How many of them wait for an answer from him: open, and refused ones he can accept again */
   open: number;
   url: string;
 };
@@ -134,20 +140,29 @@ export const proposalsOf = (
       })
     : [];
 
-/** Where a proposal stands: the later of its accept and its dismissal wins */
+type Accept = { at: number; state: ProposalState; note: string | null };
+
+/** Where a proposal stands: the later of its accept and its dismissal wins; a won accept reads as its own state, `accepted` when it applies nothing */
 const stateOf = (
   id: string,
-  accepted: ReadonlyMap<string, number>,
+  accepted: ReadonlyMap<string, Accept>,
   dismissed: ReadonlyMap<string, number>
-): ProposalState => {
+): { state: ProposalState; note: string | null } => {
   const a = accepted.get(id);
   const d = dismissed.get(id);
-  if (a !== undefined && (d === undefined || a >= d)) return 'accepted';
-  return d !== undefined ? 'dismissed' : 'open';
+  if (a !== undefined && (d === undefined || a.at >= d))
+    return { state: a.state, note: a.state === 'refused' ? a.note : null };
+  return { state: d !== undefined ? 'dismissed' : 'open', note: null };
 };
 
 const times = (rows: readonly { id: string; at: string }[]) =>
   new Map(rows.map((r) => [r.id, Date.parse(r.at)]));
+
+/** An accept's state: pending, applied or refused as refine_pass left it, else accepted */
+const acceptState = (state: string | null): ProposalState =>
+  state === 'pending' || state === 'applied' || state === 'refused'
+    ? state
+    : 'accepted';
 
 /** The ranked index with the newest run's proposals on it and the filters applied; null before the data loads */
 export const refinementView = (
@@ -156,15 +171,22 @@ export const refinementView = (
   filter: RefineFilter
 ): RefineView | null => {
   if (data === null) return null;
-  const accepted = times(
-    data.accepts.map((r) => ({ id: r.finding_id, at: r.at }))
+  const accepted = new Map<string, Accept>(
+    data.accepts.map((r) => [
+      r.finding_id,
+      {
+        at: Date.parse(r.at),
+        state: acceptState(r.state ?? null),
+        note: r.note ?? null
+      }
+    ])
   );
   const dismissed = times(
     (dismissals ?? []).map((r) => ({ id: r.finding_id, at: r.at }))
   );
   const proposals = proposalsOf(data.latest).map((p): ProposalView => ({
     ...p,
-    state: stateOf(p.id, accepted, dismissed)
+    ...stateOf(p.id, accepted, dismissed)
   }));
   const parsed = data.index.flatMap((row) => {
     const result = indexRowSchema.safeParse(row);
@@ -187,7 +209,8 @@ export const refinementView = (
         project: projectOf(row.parts.project.points),
         judged: row.judged,
         proposals: own,
-        open: own.filter((p) => p.state === 'open').length,
+        open: own.filter((p) => p.state === 'open' || p.state === 'refused')
+          .length,
         url: LINEAR_ISSUE + row.ticket
       };
     });

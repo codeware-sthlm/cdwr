@@ -943,16 +943,28 @@ export type Database = {
           finding_id: string;
           at: string;
           actor: string;
+          action: string | null;
+          target: string | null;
+          state: string | null;
+          note: string | null;
         };
         Insert: {
           finding_id: string;
           at?: string;
           actor: string;
+          action?: string | null;
+          target?: string | null;
+          state?: string | null;
+          note?: string | null;
         };
         Update: {
           finding_id?: string;
           at?: string;
           actor?: string;
+          action?: string | null;
+          target?: string | null;
+          state?: string | null;
+          note?: string | null;
         };
         Relationships: [];
       };

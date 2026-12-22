@@ -33,49 +33,81 @@ const withReply = (reply: () => Promise<Response>) => {
 const applied = () =>
   Promise.resolve(Response.json({ id: 7, status: 'applied', note: null }));
 
+const pending = () =>
+  Promise.resolve(Response.json({ id: 7, status: 'pending', note: null }));
+
 beforeEach(() => {
   openUrl.mockReset();
   openUrl.mockResolvedValue(undefined);
 });
 
 describe('acceptProposal', () => {
-  it('sends refine-accept, shows the proposal as accepted and opens the ticket in Linear', async () => {
-    const sent = withReply(applied);
-    acceptProposal(id, 'COD-1');
-    expect(store.state.controls.refineSending.has(id)).toBe(true);
-    expect(openUrl).toHaveBeenCalledOnce();
-    await settle();
-    expect(sent).toEqual([
-      expect.objectContaining({ kind: 'refine-accept', args: { finding: id } })
-    ]);
-    expect(store.state.data.refinement?.accepts[0]).toMatchObject({
-      finding_id: id,
-      actor: 'desk'
-    });
-    expect(openUrl).toHaveBeenCalledWith(
-      'https://linear.app/codeware/issue/COD-1'
-    );
-    expect(store.state.controls.refineSending.has(id)).toBe(false);
-  });
+  it.each(['rewrite', 'split'])(
+    'sends refine-accept for a %s, shows it as accepted and opens the ticket in Linear',
+    async (action) => {
+      const sent = withReply(applied);
+      acceptProposal(id, 'COD-1', action);
+      expect(store.state.controls.refineSending.has(id)).toBe(true);
+      expect(openUrl).toHaveBeenCalledOnce();
+      await settle();
+      expect(sent).toEqual([
+        expect.objectContaining({
+          kind: 'refine-accept',
+          args: { finding: id }
+        })
+      ]);
+      expect(store.state.data.refinement?.accepts[0]).toMatchObject({
+        finding_id: id,
+        actor: 'desk',
+        state: null
+      });
+      expect(openUrl).toHaveBeenCalledWith(
+        'https://linear.app/codeware/issue/COD-1'
+      );
+      expect(store.state.controls.refineSending.has(id)).toBe(false);
+    }
+  );
+
+  it.each(['cancel', 'merge', 're-parent'])(
+    'sends refine-accept for a %s, shows it as pending and does not open Linear',
+    async (action) => {
+      const sent = withReply(pending);
+      acceptProposal(id, 'COD-1', action);
+      await settle();
+      expect(sent).toEqual([
+        expect.objectContaining({
+          kind: 'refine-accept',
+          args: { finding: id }
+        })
+      ]);
+      expect(store.state.data.refinement?.accepts[0]).toMatchObject({
+        finding_id: id,
+        actor: 'desk',
+        action,
+        state: 'pending'
+      });
+      expect(openUrl).not.toHaveBeenCalled();
+    }
+  );
 
   it('keeps an accept that was already stored once, as the newest', async () => {
     withReply(applied);
-    acceptProposal(id, 'COD-1');
+    acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
-    acceptProposal(id, 'COD-1');
+    acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
     expect(
       store.state.data.refinement?.accepts.filter((a) => a.finding_id === id)
     ).toHaveLength(1);
   });
 
-  it('says why a refused accept did not go through, with Linear already open', async () => {
+  it('says why a refused accept did not go through, with Linear already open for a rewrite', async () => {
     withReply(() =>
       Promise.resolve(
         Response.json({ id: 8, status: 'refused', note: 'not a proposal' })
       )
     );
-    acceptProposal(id, 'COD-1');
+    acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
     expect(store.state.controls.refineNotes.get(id)).toBe('not a proposal');
     expect(
@@ -84,23 +116,35 @@ describe('acceptProposal', () => {
     expect(openUrl).toHaveBeenCalledOnce();
   });
 
+  it('says why a refused cancel did not go through, without opening Linear', async () => {
+    withReply(() =>
+      Promise.resolve(
+        Response.json({ id: 8, status: 'refused', note: 'already applied' })
+      )
+    );
+    acceptProposal(id, 'COD-1', 'cancel');
+    await settle();
+    expect(store.state.controls.refineNotes.get(id)).toBe('already applied');
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+
   it('says why a failed request did not go through', async () => {
     withReply(() => Promise.reject(new Error('offline')));
-    acceptProposal(id, 'COD-1');
+    acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
     expect(store.state.controls.refineNotes.get(id)).toBe('offline');
   });
 
   it('sends nothing without a control token, or while the same request is in flight', async () => {
     const sent = withReply(applied);
-    acceptProposal(id, 'COD-1');
-    acceptProposal(id, 'COD-1');
+    acceptProposal(id, 'COD-1', 'rewrite');
+    acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
     expect(sent).toHaveLength(1);
     expect(openUrl).toHaveBeenCalledOnce();
 
     store.state.controls = emptyControls(null);
-    acceptProposal(id, 'COD-1');
+    acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
     expect(sent).toHaveLength(1);
   });
