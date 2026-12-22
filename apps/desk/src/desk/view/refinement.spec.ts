@@ -177,7 +177,13 @@ describe('refinementView', () => {
   });
 
   it('lets the later of an accept and a dismissal win', () => {
-    const at = (iso: string) => ({ at: iso });
+    const at = (iso: string) => ({
+      at: iso,
+      action: null,
+      target: null,
+      state: null,
+      note: null
+    });
     const data = {
       ...refinement(),
       accepts: [
