@@ -1,4 +1,4 @@
-import { WITHHELD, checkReview, toOwn } from './review-check.logic';
+import { WITHHELD, checkReview, toIndex, toOwn } from './review-check.logic';
 
 const ownItem = {
   at: '2026-11-20T07:12:00Z',
@@ -16,6 +16,33 @@ const ownFile = (item: Record<string, unknown> = {}) =>
     until: '2026-11-20T07:00:00Z',
     items: [{ ...ownItem, ...item }]
   });
+
+describe('toIndex', () => {
+  it('reads a valid index', () => {
+    const index = {
+      at: '2026-12-20T05:00:00Z',
+      tickets: [{ ticket: 'COD-5', title: 'Top', score: 90 }]
+    };
+    expect(toIndex(JSON.stringify(index))).toEqual({ ok: true, index });
+  });
+
+  it('says why text that is not JSON can not be used', () => {
+    const result = toIndex('{nope');
+    expect(result.ok).toBe(false);
+    expect(result).not.toHaveProperty('message', '');
+  });
+
+  it('names the path of the first schema issue', () => {
+    const result = toIndex(
+      JSON.stringify({
+        at: '2026-12-20T05:00:00Z',
+        tickets: [{ ticket: 'COD-5', title: 'Top', score: 90 }, { ticket: 7 }]
+      })
+    );
+    expect(result).toMatchObject({ ok: false });
+    expect(result.ok === false && result.message).toMatch(/^tickets\.1\./);
+  });
+});
 
 describe('toOwn', () => {
   it('is null without a file, and for text that is not JSON or not the schema', () => {
@@ -220,6 +247,7 @@ describe('checkReview', () => {
     });
     expect(result).toEqual({
       ok: true,
+      dropped: null,
       row: { host: 'mac', ...review, cost: 0.5, model: null }
     });
   });
@@ -303,5 +331,50 @@ describe('checkReview flow findings', () => {
       ticket: 'flow',
       kind: 'flow'
     });
+  });
+});
+
+describe('checkReview with an index', () => {
+  const index = {
+    at: '2026-12-20T05:00:00Z',
+    tickets: [{ ticket: 'COD-5', title: 'Ranked', score: 90 }]
+  };
+  const file = {
+    ...review,
+    findings: [
+      { ...finding, kind: 'Obsolete', key: 'a' },
+      { ...finding, kind: 'Missing plan', key: 'b' }
+    ],
+    stale: [{ ticket: 'COD-9', why: 'Quiet', evidence: [] }],
+    suggestions: [
+      { ticket: 'COD-5', why: 'Top of the index' },
+      { ticket: 'COD-6', why: 'Not ranked' }
+    ]
+  };
+
+  it('drops the stale list, obsolete findings and suggestions off the index', () => {
+    const result = checkReview(JSON.stringify(file), { host: 'mac', index });
+    expect(result).toMatchObject({
+      ok: true,
+      dropped: { stale: 1, obsolete: 1, suggestions: 1 }
+    });
+    if (result.ok) {
+      expect(result.row.stale).toEqual([]);
+      expect(result.row.findings.map((f) => f.kind)).toEqual(['missing-plan']);
+      expect(result.row.suggestions).toEqual([
+        { ticket: 'COD-5', why: 'Top of the index' }
+      ]);
+      expect(result.row.actions).toEqual(review.actions);
+    }
+  });
+
+  it('keeps everything without an index', () => {
+    const result = checkReview(JSON.stringify(file), { host: 'mac' });
+    expect(result).toMatchObject({ ok: true, dropped: null });
+    if (result.ok) {
+      expect(result.row.stale).toHaveLength(1);
+      expect(result.row.findings).toHaveLength(2);
+      expect(result.row.suggestions).toHaveLength(2);
+    }
   });
 });

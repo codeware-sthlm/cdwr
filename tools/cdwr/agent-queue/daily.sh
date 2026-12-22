@@ -472,7 +472,8 @@ review_notice() {
 # file and prints the reviews row; nothing is stored for a file it refuses.
 review_run() {
   local log result rc=0 spent="" outcome line cost row out_json issue n since own_file flow_file
-  local -a own_args=()
+  local sweep top index_file="$HOME_DIR/review-index.json" index_arg=none
+  local -a own_args=() index_args=()
   local out="$HOME_DIR/review-out/review-out.json" model=opus requested=false
   run_kind=review
   [[ -e "$HOME_DIR/review-requested" ]] && requested=true
@@ -516,9 +517,24 @@ review_run() {
   flow_file="$HOME_DIR/review-flow.json"
   flow_read "$flow_file" || { flow_file=none; note "warn: review: flow not read"; }
 
+  # A recent weekly sweep gives the review the top 50 of its priority index and review-check drops
+  # stale and obsolete entries; no sweep, an old one, an empty index or a failed read leaves the review
+  # as is (a sweep that stopped running mustn't silence the review for good)
+  rm -f "$index_file"
+  sweep="$(supabase_select_checked refinements "select=at&order=at.desc&limit=1" 2>/dev/null)" &&
+    [[ -n "$(jq -r '.[0].at // empty' <<<"$sweep" 2>/dev/null)" ]] &&
+    top="$(supabase_select_checked ticket_index "select=ticket,title,score&order=score.desc,ticket.asc&limit=50" 2>/dev/null)" &&
+    jq -ce --argjson sweep "$sweep" '
+      ($sweep[0].at | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) as $t
+      | select($t > now - 14 * 86400)
+      | {at: $sweep[0].at, tickets: [.[] | {ticket, title, score}]}
+      | select(.tickets | length > 0)' <<<"$top" > "$index_file" 2>/dev/null &&
+    { index_arg="$index_file"; index_args=(--index "$index_file"); }
+  [[ "$index_arg" == none ]] && rm -f "$index_file"
+
   # Same shape as the suggest call; it writes only the out file and its taste file in memory.
   ( gh_identity_or_note
-  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/review-backlog memory=${MEMORY_DIR:-none} view=$HOME_DIR/review-view.json dismissed=$HOME_DIR/review-dismissed.json flow=$flow_file out=$out" \
+  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/review-backlog memory=${MEMORY_DIR:-none} view=$HOME_DIR/review-view.json dismissed=$HOME_DIR/review-dismissed.json flow=$flow_file index=$index_arg out=$out" \
     --model "$model" "${LINEAR_MCP_ARGS[@]}" \
     --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
     --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs \
@@ -571,7 +587,7 @@ review_run() {
     [[ -n "$own_file" ]] && own_args=(--own "$own_file")
     # With --json the check prints {"ok":true,"result":<row>}, or {"ok":false,"error":{"message":"failed: …"}}
     out_json="$(node "$REPO/tools/cdwr/bin/cdwr.mjs" agent review-check "$got" --host "$(telemetry_host)" --cost "$cost" --model "$model" \
-      "${own_args[@]}" --json 2>> "$log" </dev/null || true)"
+      "${own_args[@]}" "${index_args[@]}" --json 2>> "$log" </dev/null || true)"
     if [[ -n "$out_json" ]] && row="$(jq -ce 'select(.ok == true) | .result | objects' <<<"$out_json" 2>/dev/null)"; then
       if ! supabase_insert_checked reviews "$row"; then
         note "warn: review: not stored (see $log)"

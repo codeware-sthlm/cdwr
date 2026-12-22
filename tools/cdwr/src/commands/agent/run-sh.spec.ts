@@ -9229,6 +9229,9 @@ describe('run.sh review session', () => {
   });
 
   describe('a run', () => {
+    // As Supabase prints a timestamp: microseconds and an offset
+    const sweepAt = (daysAgo: number) =>
+      `${new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 19)}.123456+00:00`;
     // review_run over stubs: claude prints the given result, node stands in for review-check
     const review = (opts: {
       result?: string;
@@ -9239,6 +9242,9 @@ describe('run.sh review session', () => {
       out?: 'plain' | 'symlink' | 'missing';
       files?: Record<string, string>;
       flow?: 'read' | 'fail';
+      // The stored sweep: its newest row, one older than 14 days, one with an empty index,
+      // none yet, or a failed read (the default)
+      sweep?: 'stored' | 'stale' | 'empty' | 'none' | 'fail';
     }) => {
       const t = (name: string) => join(home, `t-${name}`);
       const out = {
@@ -9290,6 +9296,20 @@ describe('run.sh review session', () => {
           review_dismissals) print -r -- '[{"finding_id":"a:COD-1:0123abcd","at":"2026-11-01T08:00:00Z","note":"fine"},{"finding_id":"b:COD-2:0123abcd","at":"2026-11-02T08:00:00Z","note":null}]' ;;
           *) print -r -- '[{"findings":[{"id":"a:COD-1:0123abcd","ticket":"COD-1","kind":"a","key":"k","severity":"note","evidence":[],"fix":"do it"}]}]' ;;
         esac; }`,
+        `supabase_select_checked() { print -r -- "$*" >> "${t('checked')}"; ${
+          opts.sweep === undefined || opts.sweep === 'fail'
+            ? 'return 1'
+            : opts.sweep === 'none'
+              ? "print -r -- '[]'"
+              : `case "$1" in
+                refinements) print -r -- '[{"at":"${sweepAt(opts.sweep === 'stale' ? 15 : 1)}"}]' ;;
+                *) print -r -- '${
+                  opts.sweep === 'empty'
+                    ? '[]'
+                    : '[{"ticket":"COD-5","title":"Top","score":90,"extra":1},{"ticket":"COD-7","title":"Next","score":80}]'
+                }' ;;
+              esac`
+        }; }`,
         `supabase_insert_checked() { print -r -- "$1|$2" >> "${t('insert')}"; ${
           opts.store === 'fail' ? 'return 1' : 'return 0'
         }; }`,
@@ -9318,6 +9338,7 @@ describe('run.sh review session', () => {
         records: lines('record'),
         nodes: lines('node'),
         selects: lines('select'),
+        checked: lines('checked'),
         notices: lines('notice'),
         claudes: lines('claude'),
         notes: lines('note')
@@ -9356,7 +9377,7 @@ describe('run.sh review session', () => {
     it('passes the flow file to the session, after dismissed=', () => {
       const r = review({ flow: 'read' });
       expect(r.claudes[0]).toContain(
-        `dismissed=${home}/review-dismissed.json flow=${home}/review-flow.json out=`
+        `dismissed=${home}/review-dismissed.json flow=${home}/review-flow.json index=none out=`
       );
       expect(r.notes.join('\n')).not.toContain('flow not read');
     });
@@ -9364,9 +9385,39 @@ describe('run.sh review session', () => {
     it('passes flow=none and notes it when the flow was not read', () => {
       const r = review({ flow: 'fail' });
       expect(r.claudes[0]).toContain('dismissed=');
-      expect(r.claudes[0]).toContain(' flow=none out=');
+      expect(r.claudes[0]).toContain(' flow=none index=none out=');
       expect(r.notes.join('\n')).toContain('warn: review: flow not read');
     });
+
+    it('hands a stored sweep: its top tickets to the session and the check', () => {
+      const r = review({ sweep: 'stored' });
+      expect(r.checked).toEqual([
+        'refinements select=at&order=at.desc&limit=1',
+        'ticket_index select=ticket,title,score&order=score.desc,ticket.asc&limit=50'
+      ]);
+      expect(JSON.parse(file('review-index.json') ?? '')).toEqual({
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]{8}\.123456\+00:00$/),
+        tickets: [
+          { ticket: 'COD-5', title: 'Top', score: 90 },
+          { ticket: 'COD-7', title: 'Next', score: 80 }
+        ]
+      });
+      expect(r.claudes[0]).toContain(`index=${home}/review-index.json out=`);
+      expect(r.nodes[0]).toMatch(
+        /--model opus --index \S*\/review-index\.json --json$/
+      );
+    });
+
+    it.each(['none', 'fail', 'stale', 'empty'] as const)(
+      'runs as before with a sweep read that is %s',
+      (sweep) => {
+        const r = review({ sweep, files: { 'review-index.json': '{}' } });
+        expect(file('review-index.json')).toBeNull();
+        expect(r.claudes[0]).toContain(' index=none out=');
+        expect(r.nodes[0]).not.toContain('--index');
+        expect(r.inserts).toHaveLength(1);
+      }
+    );
 
     it('hands over 90 days of dismissals, each with the finding it names', () => {
       const r = review({});
