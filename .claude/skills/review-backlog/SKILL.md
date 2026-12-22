@@ -39,6 +39,12 @@ turn taste into a finding.
 - `flow=<file>|none`: where ticket time went in the last 28 days, computed by the scheduler from
   the Flow page's views. See **Flow**. With `none` the numbers could not be read: write no flow
   finding.
+- `index=<file>|none`: the weekly refinement sweep's stored run, as `{at, tickets}` with the top
+  50 tickets by score (`ticket`, `title`, `score`). With a file the sweep owns obsolete tickets:
+  write no `obsolete` finding, leave `stale` empty, skip the obsolete reads below, and take
+  `suggestions` from the index (see **What Håkan should do next**). With `none` no sweep is stored
+  in the last 14 days, or it could not be read: work as before. The check drops stale entries, obsolete findings and
+  suggestions outside the index whenever the file was given.
 - `memory=<dir>|none`: the Claude memory directory of Håkan's dev checkout. With a directory,
   read `MEMORY.md` and the files its hooks point to for the areas you look at, plus
   `feedback_review_taste.md` there, which you keep (see **Learn**). With `none`, read and write
@@ -60,7 +66,7 @@ only a few dozen in depth.
    - every open parent and its children
    - every ticket with an agent label
    - every Done ticket whose Status table or hand-off list still has open items
-   - the backlog tickets you suspect are stale or obsolete
+   - the backlog tickets you suspect are stale or obsolete, only with `index=none`
 4. **What happened in the repo**: `git log --since=60.days --oneline`, run exactly like that in
    the checkout, with no `-C`, pipes or other flags. Also
    `gh pr list --state merged --limit 50 --json number,title,headRefName,mergedAt,body`.
@@ -91,7 +97,7 @@ Each finding gets a `kind`. Use these, and invent a new one only when none fits:
 - `untouched`: a sub-issue nobody has moved for two weeks while its parent and siblings moved on.
 - `obsolete`: what a ticket asks for already exists on main, was replaced by a later decision, or
   names code that is gone. This goes in `stale`, not `findings`, unless something else depends on
-  it.
+  it. Only with `index=none`: once a sweep is stored, it raises obsolete tickets.
 - `label-mismatch`: the agent label, the state and the PR disagree in a way the audit doesn't
   already report. Don't repeat an audit gap that isn't a candidate.
 - `request-in-prose`: the audit's candidate of that kind. Confirm it when the agent's newest
@@ -160,11 +166,14 @@ will do by itself.
 
 `suggestions` is for when nothing is queued: no node has a `position`, and `next` names no ticket
 that isn't a Renovate PR. Then pick at most three backlog tickets to make `agent:ready`, each one
-small, unblocked, still valid on main, and worth it. Otherwise leave it empty.
+small, unblocked, still valid on main, and worth it. Otherwise leave it empty. With an `index=`
+file, pick them from its tickets in score order instead: the highest-scored that are still open,
+carry no agent label and aren't blocked, with the score in `why` (`score 78: …`).
 
 `stale` lists open tickets that look obsolete or forgotten: the evidence that shows it (a commit,
 a merged PR, a later decision, a file that's gone) and why. Don't list one that a dismissal
-already covers. Untouched for a long time alone isn't stale.
+already covers. Untouched for a long time alone isn't stale. With an `index=` file it stays
+empty: the weekly sweep owns obsolete and forgotten tickets.
 
 `brief` is three to five plain sentences: what moved since yesterday, what's stuck and on what,
 and the one thing that matters most. No lists, no ticket dumps.
