@@ -182,6 +182,8 @@ describe('App', () => {
     ['#/queue/ideas/cod-50', 'cinema', 'cinemaTicket', 'COD-50'],
     ['#/queue/ideas', 'cinema', 'cinemaTicket', null],
     ['#ideas', 'cinema', 'cinemaTicket', null],
+    ['#/refinement/COD-9', 'refinement', 'refineTicket', 'COD-9'],
+    ['#/refinement', 'refinement', 'refineTicket', null],
     ['#/guard/cms', 'guard', 'guardArea', 'cms'],
     ['#guard', 'guard', 'guardArea', null],
     ['#/activity/notices/COD-4', 'activity', 'activityTicket', 'COD-4'],

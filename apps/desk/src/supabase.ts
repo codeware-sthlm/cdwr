@@ -55,6 +55,18 @@ export type FlowWaitRow = Database['public']['Views']['flow_waits']['Row'];
 export type GuardRecordRow = Database['public']['Views']['guard_record']['Row'];
 export type GuardSuggestionRow = Tables['guard_suggestions']['Row'];
 export type SuggestionCardRow = Tables['suggestion_cards']['Row'];
+export type RefinementRow = Tables['refinements']['Row'];
+export type TicketIndexRow = Tables['ticket_index']['Row'];
+export type RefinementAcceptRow = Tables['refinement_accepts']['Row'];
+
+/** The weekly refinement: its newest run, the score index of every open ticket and the proposals accepted so far */
+export type RefinementPayload = {
+  /** The newest run; null before the first */
+  latest: RefinementRow | null;
+  /** By score, highest first */
+  index: TicketIndexRow[];
+  accepts: RefinementAcceptRow[];
+};
 
 /** The bucket `cdwr agent shots` uploads the card images to */
 export const SHOTS_BUCKET = 'suggestion-shots';
@@ -232,6 +244,8 @@ export type Payloads = QueuePayloads & {
   flow: FlowPayload;
   /** The suggestion reel's cards; empty before the migration is applied */
   suggestionCards: SuggestionCardsPayload;
+  /** The weekly refinement; empty before the migration is applied */
+  refinement: RefinementPayload;
 };
 
 /** The Flow tab's reads; every list is empty before the flow views are applied */
@@ -1051,6 +1065,42 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       return { rows, bucket };
     });
 
+  // The tables are applied by the apply list after merge, so a missing one reads as none; the index has a row per open ticket, so up to the writer's own 1000
+  const readRefinement = (): Promise<RefinementPayload> =>
+    attempt(async () => {
+      const orEmpty = <T>(result: {
+        data: T[] | null;
+        error: { message: string; code?: string } | null;
+        status: number;
+      }): T[] =>
+        result.error && MISSING_TABLE.includes(result.error.code ?? '')
+          ? []
+          : settle(result);
+      const [latest, index, accepts] = await Promise.all([
+        client
+          .from('refinements')
+          .select('*')
+          .order('at', { ascending: false })
+          .limit(1),
+        client
+          .from('ticket_index')
+          .select('*')
+          .order('score', { ascending: false })
+          .order('ticket', { ascending: true })
+          .limit(1000),
+        client
+          .from('refinement_accepts')
+          .select('*')
+          .order('at', { ascending: false })
+          .limit(1000)
+      ]);
+      return {
+        latest: orEmpty(latest)[0] ?? null,
+        index: orEmpty(index),
+        accepts: orEmpty(accepts)
+      };
+    });
+
   // The tenant_state table is applied by hand after merge, so a missing one reads as no rows; the newest fly-deployment build is the commit a tenant's machines should run
   const readTenants = (): Promise<TenantsPayload> =>
     attempt(async () => {
@@ -1094,7 +1144,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
    * `onGuard` on a new, updated or deleted `guard_holds` or `guard_areas` row, a new `area_events`
    * row, or a new or updated `guard_suggestions` row; `onGapDismissals` on a new, updated or deleted
    * `gap_dismissals` row; `onDeskMarks` on a new or updated `desk_marks` row; `onChatThreads` on a new
-   * or updated `chat_threads` row, which every chat message moves.
+   * or updated `chat_threads` row, which every chat message moves; `onRefinement`
+   * on a new or updated `refinements`, `ticket_index` or `refinement_accepts` row.
    */
   const subscribe = (
     onChange: () => void,
@@ -1114,7 +1165,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     onGuard?: () => void,
     onGapDismissals?: () => void,
     onDeskMarks?: () => void,
-    onChatThreads?: () => void
+    onChatThreads?: () => void,
+    onRefinement?: () => void
   ): (() => Promise<void>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hostTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1131,6 +1183,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     let gapDismissalsTimer: ReturnType<typeof setTimeout> | undefined;
     let deskMarksTimer: ReturnType<typeof setTimeout> | undefined;
     let chatThreadsTimer: ReturnType<typeof setTimeout> | undefined;
+    let refinementTimer: ReturnType<typeof setTimeout> | undefined;
     const changed = (): void => {
       clearTimeout(timer);
       timer = setTimeout(onChange, DEBOUNCE_MS);
@@ -1178,6 +1231,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     const chatThreadsChanged = (): void => {
       clearTimeout(chatThreadsTimer);
       chatThreadsTimer = setTimeout(() => onChatThreads?.(), DEBOUNCE_MS);
+    };
+    const refinementChanged = (): void => {
+      clearTimeout(refinementTimer);
+      refinementTimer = setTimeout(() => onRefinement?.(), DEBOUNCE_MS);
     };
     const tenantsChanged = (): void => {
       clearTimeout(tenantsTimer);
@@ -1372,6 +1429,25 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     chatThreads.subscribe((status) => {
       if (status === 'SUBSCRIBED') chatThreadsChanged();
     });
+    // Its own channel too, so before the refinement migrations are applied a refused subscription costs the Refinement page only
+    let refinement = client.channel('desk-refinement');
+    for (const table of [
+      'refinements',
+      'ticket_index',
+      'refinement_accepts'
+    ] as const) {
+      for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
+        refinement = refinement.on(
+          'postgres_changes',
+          { event, schema: 'public', table },
+          refinementChanged
+        );
+      }
+    }
+    // A (re)join catches up on a row that changed while it was away
+    refinement.subscribe((status) => {
+      if (status === 'SUBSCRIBED') refinementChanged();
+    });
     // Its own channel too, so before the tenant_state migration is applied a refused subscription costs the tenant view only
     let tenants = client.channel('desk-tenants');
     for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
@@ -1474,6 +1550,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       clearTimeout(gapDismissalsTimer);
       clearTimeout(deskMarksTimer);
       clearTimeout(chatThreadsTimer);
+      clearTimeout(refinementTimer);
       clearTimeout(tenantsTimer);
       clearTimeout(noticesTimer);
       clearTimeout(guardTimer);
@@ -1492,6 +1569,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           gapDismissals,
           deskMarks,
           chatThreads,
+          refinement,
           tenants,
           notices,
           guard,
@@ -1528,6 +1606,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readNotices,
     readGuard,
     readSuggestionCards,
+    readRefinement,
     subscribe,
     check
   };

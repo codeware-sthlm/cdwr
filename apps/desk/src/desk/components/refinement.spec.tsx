@@ -1,0 +1,286 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { RefineFilter } from '../state';
+import {
+  NOW,
+  REFINE_ACCEPTED,
+  REFINE_DISMISSED,
+  REFINE_OPEN,
+  refineDismissals,
+  refinement
+} from '../view/fixtures';
+import { refineRow, refinementView } from '../view/refinement';
+
+import {
+  type RefinementActions,
+  RefinementPage,
+  RefinementPane
+} from './refinement';
+
+afterEach(cleanup);
+
+const ALL: RefineFilter = { proposalsOnly: false, project: 'all' };
+
+const view = (filter: RefineFilter = ALL) =>
+  refinementView(refinement(), refineDismissals(), filter);
+
+const mountPage = (
+  v: ReturnType<typeof view>,
+  over: Partial<Parameters<typeof RefinementPage>[0]> = {}
+) => {
+  const onSelect = vi.fn();
+  const onFilter = vi.fn();
+  const { container } = render(
+    <RefinementPage
+      view={v}
+      now={NOW}
+      filter={ALL}
+      onFilter={onFilter}
+      selected={null}
+      onSelect={onSelect}
+      pane={null}
+      {...over}
+    />
+  );
+  return { container, onSelect, onFilter };
+};
+
+describe('RefinementPage', () => {
+  it('shows Loading… before the data loads', () => {
+    const { container } = mountPage(null);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      'Loading…'
+    );
+    expect(container.querySelector('table')).toBeNull();
+  });
+
+  it('shows an empty state when nothing is indexed', () => {
+    const { container } = mountPage(
+      refinementView({ latest: null, index: [], accepts: [] }, [], ALL)
+    );
+    expect(container.textContent).toContain('No refinement yet');
+    expect(container.querySelector('table')).toBeNull();
+  });
+
+  it('shows the last run, the tickets read and the proposals', () => {
+    const { container } = mountPage(view());
+    const text = (run: string) =>
+      container.querySelector(`[data-run="${run}"]`)?.textContent;
+    expect(text('at')).toContain('Last run');
+    expect(text('read')).toBe('4 tickets read');
+    expect(text('proposals')).toBe('4 proposals');
+  });
+
+  it('draws a ranked row per ticket with its score, change and a bar per part', () => {
+    const { container } = mountPage(view());
+    const rows = [...container.querySelectorAll('tbody tr')];
+    expect(rows.map((r) => r.id)).toEqual([
+      'refine-row-COD-1',
+      'refine-row-COD-2',
+      'refine-row-COD-3',
+      'refine-row-COD-4',
+      'refine-row-COD-5'
+    ]);
+    const cell = (n: number, name: string) =>
+      rows[n]?.querySelector(`.${name}`)?.textContent;
+    expect(cell(0, 'rank')).toBe('1');
+    expect(cell(0, 'score')).toBe('80');
+    expect([0, 1, 2, 3].map((n) => cell(n, 'change'))).toEqual([
+      '▲ 10',
+      '0',
+      'new',
+      '▼ 15'
+    ]);
+    expect(
+      [...(rows[0]?.querySelectorAll('[role="progressbar"]') ?? [])].map((p) =>
+        p.getAttribute('aria-label')
+      )
+    ).toEqual([
+      'Priority 22 of 30',
+      'Blocks 14 of 20',
+      'Impact 10 of 20',
+      'Project 15 of 15',
+      'Size 8 of 15'
+    ]);
+  });
+
+  it('opens the pane of a row on a click and on Enter, but not on a link', () => {
+    const { container, onSelect } = mountPage(view());
+    const row = container.querySelector('#refine-row-COD-2');
+    if (!row) throw new Error('no row');
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenLastCalledWith('COD-2');
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    const link = row.querySelector('a');
+    if (!link) throw new Error('no link');
+    fireEvent.click(link);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks the selected row', () => {
+    const { container } = mountPage(view(), {
+      selected: 'COD-2',
+      pane: <aside aria-label="Pane">pane</aside>
+    });
+    expect(
+      container.querySelector('#refine-row-COD-2')?.getAttribute('aria-current')
+    ).toBe('true');
+    expect(container.querySelector('aside')).not.toBeNull();
+  });
+
+  it('turns the proposals filter on', () => {
+    const { container, onFilter } = mountPage(view());
+    const toggle = container.querySelector('[data-filter="proposals"]');
+    if (!toggle) throw new Error('no switch');
+    fireEvent.click(toggle);
+    expect(onFilter).toHaveBeenCalledWith({ ...ALL, proposalsOnly: true });
+  });
+
+  it('says how many tickets a filter leaves', () => {
+    const { container } = mountPage(
+      view({ proposalsOnly: true, project: 'all' }),
+      { filter: { proposalsOnly: true, project: 'all' } }
+    );
+    expect(container.querySelector('[data-count]')?.textContent).toBe(
+      '1 ticket of 5'
+    );
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+  });
+
+  it('says so when a filter leaves nothing', () => {
+    const { container } = mountPage(
+      view({ proposalsOnly: true, project: 'none' })
+    );
+    expect(container.textContent).toContain('No ticket matches');
+    expect(container.querySelector('table')).toBeNull();
+  });
+});
+
+const mountPane = (
+  ticket: string,
+  over: Partial<Parameters<typeof RefinementPane>[0]> = {}
+) => {
+  const row = refineRow(view(), ticket);
+  if (!row) throw new Error(`no row ${ticket}`);
+  const actions: RefinementActions = { accept: vi.fn(), dismiss: vi.fn() };
+  const { container } = render(
+    <RefinementPane
+      row={row}
+      can
+      actions={actions}
+      accepting={new Set()}
+      dismissing={new Set()}
+      acceptNotes={new Map()}
+      dismissNotes={new Map()}
+      onClose={vi.fn()}
+      {...over}
+    />
+  );
+  return { container, actions };
+};
+
+describe('RefinementPane', () => {
+  it('shows the score, each part with its points, cap and evidence, and the validity', () => {
+    const { container } = mountPane('COD-4');
+    expect(
+      container.querySelector('[data-section="score"]')?.textContent
+    ).toContain('40');
+    const part = (key: string) =>
+      container.querySelector(`[data-part="${key}"]`)?.textContent ?? '';
+    expect(part('priority')).toContain('22 / 30');
+    expect(part('priority')).toContain('Linear priority High');
+    expect(part('project')).toContain('in an open project');
+    expect(part('validity')).toContain('unsure, ×0.7');
+    expect(part('validity')).toContain('the file it names moved');
+    expect(container.querySelectorAll('[data-part]')).toHaveLength(6);
+  });
+
+  it('flags a ticket no run has read in depth', () => {
+    expect(mountPane('COD-5').container.textContent).toContain(
+      'not read in depth'
+    );
+    expect(mountPane('COD-1').container.textContent).not.toContain(
+      'not read in depth'
+    );
+  });
+
+  it('shows a proposal with its kind, action, target, summary and evidence', () => {
+    const [twin] = REFINE_OPEN;
+    const { container } = mountPane('COD-1');
+    const card = container.querySelector(`[data-proposal="${twin?.id}"]`);
+    expect(card?.textContent).toContain('duplicate');
+    expect(card?.textContent).toContain('merge');
+    expect(card?.textContent).toContain('COD-99');
+    expect(card?.textContent).toContain(twin?.summary);
+    expect(card?.textContent).toContain('both name the same files');
+  });
+
+  it('sends Accept and Dismiss with the proposal', () => {
+    const [twin] = REFINE_OPEN;
+    const { container, actions } = mountPane('COD-1');
+    const card = container.querySelector(`[data-proposal="${twin?.id}"]`);
+    const button = (cmd: string) =>
+      card?.querySelector<HTMLButtonElement>(`[data-cmd="${cmd}"]`);
+    button('refine-accept')?.click();
+    expect(actions.accept).toHaveBeenCalledWith(twin?.id, 'COD-1');
+    button('refine-dismiss')?.click();
+    expect(actions.dismiss).toHaveBeenCalledWith(twin?.id);
+  });
+
+  it('disables the buttons without a control token and while a request is in flight', () => {
+    const [twin] = REFINE_OPEN;
+    const disabled = (container: HTMLElement) =>
+      [...container.querySelectorAll<HTMLButtonElement>('[data-cmd]')].map(
+        (b) => b.disabled
+      );
+    expect(disabled(mountPane('COD-1', { can: false }).container)).toEqual([
+      true,
+      true,
+      true,
+      true
+    ]);
+    expect(
+      disabled(
+        mountPane('COD-1', { accepting: new Set([twin?.id ?? '']) }).container
+      )
+    ).toEqual([true, true, false, false]);
+    expect(
+      disabled(
+        mountPane('COD-1', { dismissing: new Set([twin?.id ?? '']) }).container
+      )
+    ).toEqual([true, true, false, false]);
+  });
+
+  it('shows why a request did not go through beside the proposal', () => {
+    const [twin] = REFINE_OPEN;
+    const { container } = mountPane('COD-1', {
+      acceptNotes: new Map([[twin?.id ?? '', 'The command failed.']])
+    });
+    expect(
+      container.querySelector(`[data-proposal="${twin?.id}"] [role="status"]`)
+        ?.textContent
+    ).toBe('The command failed.');
+  });
+
+  it('shows an accepted and a dismissed proposal by their state, with no buttons', () => {
+    for (const [ticket, p, state] of [
+      ['COD-3', REFINE_ACCEPTED, 'accepted'],
+      ['COD-4', REFINE_DISMISSED, 'dismissed']
+    ] as const) {
+      const { container } = mountPane(ticket);
+      const card = container.querySelector(`[data-proposal="${p.id}"]`);
+      expect(card?.getAttribute('data-state')).toBe(state);
+      expect(card?.textContent).toContain(state);
+      expect(card?.querySelector('button')).toBeNull();
+    }
+  });
+
+  it('says so when the run proposed nothing on the ticket', () => {
+    const { container } = mountPane('COD-2');
+    expect(container.textContent).toContain('No proposals');
+    expect(container.querySelector('[data-proposal]')).toBeNull();
+  });
+});

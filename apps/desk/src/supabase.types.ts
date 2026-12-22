@@ -869,6 +869,93 @@ export type Database = {
         };
         Relationships: [];
       };
+      refinements: {
+        Row: {
+          id: number;
+          host: string;
+          at: string;
+          proposals: Json;
+          read: Json;
+          tickets: number;
+          cost: number | null;
+          model: string | null;
+        };
+        Insert: {
+          id?: never;
+          host: string;
+          at?: string;
+          proposals?: Json;
+          read?: Json;
+          tickets: number;
+          cost?: number | null;
+          model?: string | null;
+        };
+        Update: {
+          id?: never;
+          host?: string;
+          at?: string;
+          proposals?: Json;
+          read?: Json;
+          tickets?: number;
+          cost?: number | null;
+          model?: string | null;
+        };
+        Relationships: [];
+      };
+      ticket_index: {
+        Row: {
+          ticket: string;
+          title: string;
+          score: number;
+          previous_score: number | null;
+          parts: Json;
+          judged: boolean;
+          refined_at: string | null;
+          updated_at: string;
+          refinement: number | null;
+        };
+        Insert: {
+          ticket: string;
+          title: string;
+          score: number;
+          previous_score?: number | null;
+          parts: Json;
+          judged?: boolean;
+          refined_at?: string | null;
+          updated_at?: string;
+          refinement?: number | null;
+        };
+        Update: {
+          ticket?: string;
+          title?: string;
+          score?: number;
+          previous_score?: number | null;
+          parts?: Json;
+          judged?: boolean;
+          refined_at?: string | null;
+          updated_at?: string;
+          refinement?: number | null;
+        };
+        Relationships: [];
+      };
+      refinement_accepts: {
+        Row: {
+          finding_id: string;
+          at: string;
+          actor: string;
+        };
+        Insert: {
+          finding_id: string;
+          at?: string;
+          actor: string;
+        };
+        Update: {
+          finding_id?: string;
+          at?: string;
+          actor?: string;
+        };
+        Relationships: [];
+      };
       desk_marks: {
         Row: {
           key: string;

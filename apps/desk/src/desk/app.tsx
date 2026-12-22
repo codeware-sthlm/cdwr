@@ -1,10 +1,11 @@
 import { cn } from '@codeware/shared/util/ui';
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useMemo, useReducer, useRef } from 'react';
 
 import { platformHost } from '../tenants/host';
 import { tenantsView } from '../tenants/status';
 
 import {
+  acceptProposal,
   chatNow,
   clickSettings,
   closePane,
@@ -33,6 +34,7 @@ import {
   selectChatThread,
   selectCinemaCard,
   selectGuardArea,
+  selectRefineTicket,
   selectSentryTicket,
   selectSite,
   selectTicket,
@@ -42,6 +44,7 @@ import {
   sendSeen,
   setActFilter,
   setNoticeFilter,
+  setRefineFilter,
   setReviewOpen,
   setSnoozedOpen,
   setTreeFilter,
@@ -76,6 +79,7 @@ import {
 } from './components/problems';
 import { QueuePage } from './components/queue-page';
 import { QueueTree } from './components/queue-tree';
+import { RefinementPage, RefinementPane } from './components/refinement';
 import { ReviewPanel } from './components/review';
 import { SentryPage } from './components/sentry';
 import {
@@ -97,6 +101,7 @@ import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
 import { guardAreaPane } from './view/guard';
 import { inMotion, needsRowsOf } from './view/overview';
+import { refineRow, refinementView } from './view/refinement';
 import { findingsByTicket } from './view/review';
 import { effectiveMark } from './view/seen';
 import { sitePane } from './view/sites';
@@ -187,6 +192,8 @@ export const App = () => {
   const guardShown = useRef(false);
   // Whether a Sentry ticket pane is drawn
   const sentryShown = useRef(false);
+  // Whether a Refinement ticket pane is drawn
+  const refineShown = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -202,6 +209,7 @@ export const App = () => {
         (surface === 'agent' && agentShown.current) ||
         (surface === 'sentry' && sentryShown.current) ||
         (surface === 'guard' && guardShown.current) ||
+        (surface === 'refinement' && refineShown.current) ||
         (surface === 'activity' && store.state.ui.activityTicket !== null)
       )
         closePane();
@@ -272,6 +280,18 @@ export const App = () => {
       ? state.ui.sentryTicket
       : null;
   sentryShown.current = sentryTicket !== null;
+  // A ticket the index does not hold (a hand-typed link, one closed since the run) is no pane; a filter that hides its row leaves it open
+  const { refinement, dismissals } = state.data;
+  const { refineFilter } = state.ui;
+  const refineView = useMemo(
+    () =>
+      surface === 'refinement'
+        ? refinementView(refinement, dismissals, refineFilter)
+        : null,
+    [surface, refinement, dismissals, refineFilter]
+  );
+  const refineSelected = refineRow(refineView, state.ui.refineTicket);
+  refineShown.current = refineSelected !== null;
   // The ticket pane of the Tickets, Sentry or Activity page, the Queue's own
   const ticketPane = (ticket: string | null) =>
     ticket === null ? null : (
@@ -381,6 +401,41 @@ export const App = () => {
                 selected={sentryTicket}
                 onSelect={selectSentryTicket}
                 pane={ticketPane(sentryTicket)}
+              />
+            </PageColumn>
+          ) : surface === 'refinement' ? (
+            <PageColumn
+              as="main"
+              id="refinement"
+              aria-labelledby="refinement-title"
+            >
+              <h1 id="refinement-title" tabIndex={-1} className="sr-only">
+                Refinement
+              </h1>
+              <RefinementPage
+                view={refineView}
+                now={now}
+                filter={state.ui.refineFilter}
+                onFilter={setRefineFilter}
+                selected={refineSelected?.ticket ?? null}
+                onSelect={selectRefineTicket}
+                pane={
+                  refineSelected === null ? null : (
+                    <RefinementPane
+                      row={refineSelected}
+                      can={m.controls !== null}
+                      actions={{
+                        accept: acceptProposal,
+                        dismiss: (proposal) => dismissFinding(proposal, '')
+                      }}
+                      accepting={state.controls.refineSending}
+                      dismissing={state.controls.dismissing}
+                      acceptNotes={state.controls.refineNotes}
+                      dismissNotes={state.controls.dismissNotes}
+                      onClose={closePane}
+                    />
+                  )
+                }
               />
             </PageColumn>
           ) : surface === 'guard' ? (

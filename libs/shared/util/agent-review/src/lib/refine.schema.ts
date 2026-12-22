@@ -89,6 +89,11 @@ const fileProposalSchema = z
     path: ['target']
   });
 
+/** A proposal as the refinements row keeps it: the sweep's, with the id the check derived */
+export const refineProposalSchema = fileProposalSchema.and(
+  z.object({ id: text })
+);
+
 /** What the weekly sweep writes to its file */
 export const refineFileSchema = z
   .object({

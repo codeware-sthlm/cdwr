@@ -104,6 +104,7 @@ export type AdapterOptions = {
     | 'readNotices'
     | 'readGuard'
     | 'readSuggestionCards'
+    | 'readRefinement'
     | 'subscribe'
   >;
   now?: () => number;
@@ -334,6 +335,7 @@ export const createAdapter = ({
   const notices = track(SUPABASE, () => supabase.readNotices());
   const guard = track(SUPABASE, () => supabase.readGuard());
   const suggestionCards = track(SUPABASE, () => supabase.readSuggestionCards());
+  const refinement = track(SUPABASE, () => supabase.readRefinement());
   const done = new Map<number, Source<Issue[]>>();
   const details = new Map<string, Source<IssueDetail>>();
   const comments = new Map<string, Source<{ comments: Comment[] }>>();
@@ -418,6 +420,7 @@ export const createAdapter = ({
       if (tool === 'guard') return bind(guard, (config) => config);
       if (tool === 'suggestionCards')
         return bind(suggestionCards, (payload) => payload);
+      if (tool === 'refinement') return bind(refinement, (payload) => payload);
     }
     return undefined;
   };
@@ -472,6 +475,9 @@ export const createAdapter = ({
   };
   const refreshChatThreads = () => {
     if (!stopped && chatThreads.watching()) void chatThreads.refresh();
+  };
+  const refreshRefinement = () => {
+    if (!stopped && refinement.watching()) void refinement.refresh();
   };
   const refreshTenants = () => {
     if (!stopped && tenants.watching()) void tenants.refresh();
@@ -715,7 +721,8 @@ export const createAdapter = ({
       refreshGuard,
       refreshGapDismissals,
       refreshDeskMarks,
-      refreshChatThreads
+      refreshChatThreads,
+      refreshRefinement
     );
   };
   let leave = join();

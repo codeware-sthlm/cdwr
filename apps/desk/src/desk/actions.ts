@@ -25,7 +25,7 @@ import type { GuardActions } from './components/guard';
 import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
 import type { SettingsOptions } from './components/settings';
-import { CONFIRM_MS, PANE_TITLE } from './constants';
+import { CONFIRM_MS, LINEAR_ISSUE, PANE_TITLE } from './constants';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import { writeLocalSeen } from './seen';
@@ -39,6 +39,7 @@ import {
   PAGE_TARGET,
   type QueueTab,
   type QueueTarget,
+  type RefineFilter,
   type SitesTab,
   type SitesTarget,
   type TreeFilter,
@@ -54,12 +55,14 @@ import {
   hashOfCinema,
   hashOfGuard,
   hashOfQueue,
+  hashOfRefinement,
   hashOfSentry,
   hashOfSites,
   hashOfTickets,
   hashOfView,
   queueOf,
   redirectOf,
+  refinementOf,
   sentryOf,
   sitesOf,
   ticketsOf,
@@ -148,20 +151,22 @@ function setHash(): void {
         ? hashOfCinema(state.ui.cinemaTicket)
         : surface === 'tickets'
           ? hashOfTickets(state.ui.ticketsTicket)
-          : surface === 'sites'
-            ? hashOfSites({ tab: sitesTab, key: sitesKey })
-            : surface === 'agent'
-              ? hashOfAgent({ tab: agentTab, id: agentId })
-              : surface === 'sentry'
-                ? hashOfSentry(sentryTicket)
-                : surface === 'guard'
-                  ? hashOfGuard(guardArea)
-                  : surface === 'activity'
-                    ? hashOfActivity({
-                        tab: activityTab,
-                        ticket: activityTicket
-                      })
-                    : hashOfView(view);
+          : surface === 'refinement'
+            ? hashOfRefinement(state.ui.refineTicket)
+            : surface === 'sites'
+              ? hashOfSites({ tab: sitesTab, key: sitesKey })
+              : surface === 'agent'
+                ? hashOfAgent({ tab: agentTab, id: agentId })
+                : surface === 'sentry'
+                  ? hashOfSentry(sentryTicket)
+                  : surface === 'guard'
+                    ? hashOfGuard(guardArea)
+                    : surface === 'activity'
+                      ? hashOfActivity({
+                          tab: activityTab,
+                          ticket: activityTicket
+                        })
+                      : hashOfView(view);
   try {
     window.history.replaceState(
       null,
@@ -192,8 +197,8 @@ const queueTargetOf = (view: View): QueueTarget =>
  * focus, unless `focus` is false, or 'keep' for a click on the sidebar or the bottom bar, whose
  * row keeps it. The Queue page opens on `queue` when given, else on its default tab; the Sites
  * page on `sites` and the Agent page on `agent` when given, else on their last tab without a pane;
- * the Sentry, Guard and Activity pages likewise on the pane `panes` names, and the Cinema page on
- * the card it names.
+ * the Sentry, Guard, Refinement and Activity pages likewise on the pane `panes` names, and the
+ * Cinema page on the card it names.
  */
 export function showPage(
   view: View,
@@ -209,6 +214,7 @@ export function showPage(
     if (panes.sentry) loadNote(panes.sentry);
   }
   if (page === 'guard') state.ui.guardArea = panes.guard ?? null;
+  if (page === 'refinement') state.ui.refineTicket = panes.refinement ?? null;
   if (page === 'cinema') state.ui.cinemaTicket = panes.cinema ?? null;
   if (page === 'tickets') {
     state.ui.ticketsTicket = panes.tickets ?? null;
@@ -291,11 +297,12 @@ export function showAgent(
   showPage('agent', focus, undefined, undefined, { tab, id });
 }
 
-/** The panes of the Tickets, Sentry, Guard and Activity pages and the card of the Cinema page `showPage` opens on */
+/** The panes of the Tickets, Sentry, Guard, Refinement and Activity pages and the card of the Cinema page `showPage` opens on */
 type Panes = {
   tickets?: string;
   sentry?: string;
   guard?: string;
+  refinement?: string;
   activity?: ActivityTarget;
   cinema?: string;
 };
@@ -337,6 +344,16 @@ export function showGuard(
 ): void {
   showPage('guard', focus, undefined, undefined, undefined, {
     guard: area ?? undefined
+  });
+}
+
+/** Shows the Refinement page, with the pane of `ticket` beside the table when given */
+export function showRefinement(
+  ticket: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('refinement', focus, undefined, undefined, undefined, {
+    refinement: ticket ?? undefined
   });
 }
 
@@ -433,6 +450,18 @@ export function selectSentryTicket(ticket: string | null): void {
   if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
 }
 
+/** Opens the pane of a ticket on the Refinement page, or closes it with null; focus as `selectTicket` leaves it */
+export function selectRefineTicket(ticket: string | null): void {
+  showRefinement(ticket, false);
+  if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
+}
+
+/** Sets the Refinement table's filters */
+export function setRefineFilter(filter: RefineFilter): void {
+  state.ui.refineFilter = filter;
+  render();
+}
+
 /** Opens the pane of an area on the Guard page, or closes it with null; focus as `selectTicket` leaves it */
 export function selectGuardArea(area: string | null): void {
   showGuard(area, false);
@@ -445,9 +474,9 @@ export function selectActivityTicket(ticket: string | null): void {
   if (ticket !== null && !wide()) document.getElementById(PANE_TITLE)?.focus();
 }
 
-/** Closes the pane of the Tickets, Sentry, Guard or Activity page and gives focus back to its row, else to the page's title or tab strip */
+/** Closes the pane of the Tickets, Sentry, Guard, Refinement or Activity page and gives focus back to its row, else to the page's title or tab strip */
 function closeOtherPane(
-  surface: 'tickets' | 'sentry' | 'guard' | 'activity'
+  surface: 'tickets' | 'sentry' | 'guard' | 'refinement' | 'activity'
 ): void {
   const row =
     surface === 'tickets'
@@ -457,8 +486,10 @@ function closeOtherPane(
         : surface === 'guard'
           ? state.ui.guardArea &&
             `[id="guard-row-${CSS.escape(state.ui.guardArea)}"]`
-          : state.ui.activityTicket &&
-            `#activity [data-ticket="${state.ui.activityTicket}"]`;
+          : surface === 'refinement'
+            ? state.ui.refineTicket && `#refine-row-${state.ui.refineTicket}`
+            : state.ui.activityTicket &&
+              `#activity [data-ticket="${state.ui.activityTicket}"]`;
   const fallback =
     surface === 'activity'
       ? `[data-tab="${state.ui.activityTab}"]`
@@ -466,6 +497,7 @@ function closeOtherPane(
   if (surface === 'tickets') selectTreeTicket(null);
   else if (surface === 'sentry') selectSentryTicket(null);
   else if (surface === 'guard') selectGuardArea(null);
+  else if (surface === 'refinement') selectRefineTicket(null);
   else selectActivityTicket(null);
   if (!row) return;
   (
@@ -509,6 +541,7 @@ export function closePane(): void {
     surface === 'tickets' ||
     surface === 'sentry' ||
     surface === 'guard' ||
+    surface === 'refinement' ||
     surface === 'activity'
   ) {
     closeOtherPane(surface);
@@ -588,6 +621,7 @@ export function openStartHash(): void {
   const agent = agentOf(startHash);
   const sentry = sentryOf(startHash);
   const guard = guardOf(startHash);
+  const refinement = refinementOf(startHash);
   const activity = activityOf(startHash);
   const view = viewOf(startHash);
   if (queue) showQueue(queue.tab, queue.ticket, false);
@@ -597,6 +631,7 @@ export function openStartHash(): void {
   else if (agent) showAgent(agent.tab, agent.id, false);
   else if (sentry !== undefined) showSentry(sentry, false);
   else if (guard !== undefined) showGuard(guard, false);
+  else if (refinement !== undefined) showRefinement(refinement, false);
   else if (activity) showActivity(activity.tab, activity.ticket, false);
   else if (view) showPage(view, false);
   else {
@@ -1292,6 +1327,48 @@ export function dismissFinding(finding: string, note: string): void {
     })
     .finally(() => {
       c.dismissing.delete(finding);
+      render();
+    });
+}
+
+/** Accepts a refinement proposal and opens its ticket in Linear, where the change is made; nothing writes Linear. The proposal reads as accepted at once, Realtime then confirms */
+export function acceptProposal(proposal: string, ticket: string): void {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || c.refineSending.has(proposal)) return;
+  c.refineSending.add(proposal);
+  c.refineNotes.delete(proposal);
+  render();
+  // Opened in the click, since a browser may block a tab opened once the reply is back
+  openExternal(LINEAR_ISSUE + ticket);
+  sendCommand(c.target, host, 'refine-accept', { finding: proposal })
+    .then((reply) => {
+      if (reply.status === 'refused') {
+        c.refineNotes.set(proposal, reply.note ?? 'refused');
+        return;
+      }
+      const data = state.data.refinement;
+      if (data)
+        state.data.refinement = {
+          ...data,
+          accepts: [
+            {
+              finding_id: proposal,
+              at: new Date().toISOString(),
+              actor: 'desk'
+            },
+            ...data.accepts.filter((a) => a.finding_id !== proposal)
+          ]
+        };
+    })
+    .catch((error: unknown) => {
+      c.refineNotes.set(
+        proposal,
+        error instanceof CommandError ? error.message : 'The command failed.'
+      );
+    })
+    .finally(() => {
+      c.refineSending.delete(proposal);
       render();
     });
 }

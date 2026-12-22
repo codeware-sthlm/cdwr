@@ -1,11 +1,20 @@
+import {
+  type IndexParts,
+  type RefineProposal,
+  findingId
+} from '@codeware/shared/util/agent-review';
+
 import type { Issue } from '../../linear';
 import type {
   ActivityPayload,
   DeployRunRow,
+  DismissalRow,
   GithubEventRow,
   HostMetricRow,
   PlanUsageRow,
+  RefinementPayload,
   RunsPayload,
+  TicketIndexRow,
   UsageHourRow,
   UsagePayload
 } from '../../supabase';
@@ -687,3 +696,128 @@ export const waitsOf = (s: DeskState, now: Date = NOW): WaitRow[] => {
   const m = model(s, now);
   return m.runs ? waitRows(m, s.details, now) : [];
 };
+
+/** A title of about 110 characters, so a row truncates it in any list narrower than the title */
+export const longRefineTitle = (ticket: string): string =>
+  `${ticket}: the refinement table must keep this long title to one line whatever the width of its list is`;
+
+/** Every part of a score for a ticket at High priority blocking two, medium in size and valid, unless `over` says otherwise */
+export const indexParts = (over: Partial<IndexParts> = {}): IndexParts => ({
+  priority: { points: 22, evidence: ['Linear priority High'] },
+  blocks: { points: 14, evidence: ['blocks 2 open tickets'] },
+  impact: {
+    points: 10,
+    sentry: true,
+    tenantFacing: false,
+    evidence: ['a production Sentry issue names it']
+  },
+  project: { points: 15, evidence: ['in a started project'] },
+  size: { points: 8, value: 'medium', evidence: ['one lib and its tests'] },
+  validity: {
+    multiplier: 1,
+    value: 'valid',
+    evidence: ['the code it names is still there']
+  },
+  ...over
+});
+
+/** A ticket_index row with a long title, read in depth by run 1 */
+export const indexRow = (
+  ticket: string,
+  score: number,
+  over: Partial<TicketIndexRow> = {}
+): TicketIndexRow => ({
+  ticket,
+  title: longRefineTitle(ticket),
+  score,
+  previous_score: score,
+  parts: indexParts(),
+  judged: true,
+  refined_at: '2026-12-21T06:00:00+00:00',
+  updated_at: '2026-12-21T06:00:00+00:00',
+  refinement: 1,
+  ...over
+});
+
+/** A proposal on `ticket`, a duplicate of COD-99 unless `over` says otherwise; its id comes from kind, ticket and `key` */
+export const refineProposal = (
+  ticket: string,
+  key: string,
+  over: Partial<RefineProposal> = {}
+): RefineProposal => ({
+  id: findingId(over.kind ?? 'duplicate', ticket, key),
+  ticket,
+  kind: 'duplicate',
+  key,
+  evidence: [`${key} describes the same change`, 'both name the same files'],
+  action: 'merge',
+  target: 'COD-99',
+  summary: `Merge ${ticket} into COD-99, which already covers it.`,
+  ...over
+});
+
+/** The proposals of the fixture run: two open on COD-1, one accepted on COD-3, one dismissed on COD-4 */
+export const REFINE_OPEN = [
+  refineProposal('COD-1', 'twin'),
+  refineProposal('COD-1', 'old', {
+    id: findingId('superseded', 'COD-1', 'old'),
+    kind: 'superseded',
+    action: 'cancel',
+    target: undefined,
+    summary: 'Cancel it: COD-70 replaced the approach.'
+  })
+];
+export const REFINE_ACCEPTED = refineProposal('COD-3', 'twin');
+export const REFINE_DISMISSED = refineProposal('COD-4', 'twin');
+
+/** The weekly refinement: five tickets by score, up, the same, new, down and unjudged with no project, and a run of 4 proposals */
+export const refinement = (): RefinementPayload => ({
+  latest: {
+    id: 1,
+    host: 'nuc',
+    at: '2026-12-21T06:00:00+00:00',
+    proposals: [...REFINE_OPEN, REFINE_ACCEPTED, REFINE_DISMISSED],
+    read: ['COD-1', 'COD-2', 'COD-3', 'COD-4'],
+    tickets: 5,
+    cost: 1.2,
+    model: 'opus'
+  },
+  index: [
+    indexRow('COD-1', 80, { previous_score: 70 }),
+    indexRow('COD-2', 65),
+    indexRow('COD-3', 50, { previous_score: null }),
+    indexRow('COD-4', 40, {
+      previous_score: 55,
+      parts: indexParts({
+        project: { points: 5, evidence: ['in an open project'] },
+        validity: {
+          multiplier: 0.7,
+          value: 'unsure',
+          evidence: ['the file it names moved']
+        }
+      })
+    }),
+    indexRow('COD-5', 20, {
+      judged: false,
+      refined_at: null,
+      parts: indexParts({ project: { points: 0, evidence: ['no project'] } })
+    })
+  ],
+  accepts: [
+    {
+      finding_id: REFINE_ACCEPTED.id,
+      at: '2026-12-21T09:00:00+00:00',
+      actor: 'desk'
+    }
+  ]
+});
+
+/** The dismissal of the fixture run's dismissed proposal */
+export const refineDismissals = (): DismissalRow[] => [
+  {
+    finding_id: REFINE_DISMISSED.id,
+    at: '2026-12-21T10:00:00+00:00',
+    actor: 'desk',
+    note: null
+  }
+];

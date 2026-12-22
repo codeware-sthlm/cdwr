@@ -141,6 +141,9 @@ const setup = () => {
       Promise.resolve({ holds: [], areas: [], record: [], suggestions: [] })
     ),
     readSuggestionCards: vi.fn(() => Promise.resolve({ rows: [], bucket: '' })),
+    readRefinement: vi.fn(() =>
+      Promise.resolve({ latest: null, index: [], accepts: [] })
+    ),
     subscribe: vi.fn(
       (
         onChange: () => void,

@@ -1053,3 +1053,76 @@ describe('createSupabase readFlow', () => {
     ).rejects.toMatchObject({ code: 'unauthorized' });
   });
 });
+
+describe('createSupabase readRefinement', () => {
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' }
+    });
+
+  const readWith = (answer: (url: string) => Response) => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        urls.push(String(input));
+        return answer(String(input));
+      })
+    );
+    const read = createSupabase({
+      url: 'https://x.supabase.co',
+      anonKey: 'anon'
+    })
+      .readRefinement()
+      .finally(() => vi.unstubAllGlobals());
+    return { read, urls };
+  };
+
+  const run = {
+    id: 3,
+    host: 'nuc',
+    at: '2026-12-21T06:00:00+00:00',
+    proposals: [],
+    read: ['COD-1'],
+    tickets: 1,
+    cost: null,
+    model: null
+  };
+
+  it('reads the newest run, the index by score and the accepts', async () => {
+    const index = [{ ticket: 'COD-1', score: 80 }];
+    const accepts = [
+      { finding_id: 'a:COD-1:00000000', at: 'x', actor: 'desk' }
+    ];
+    const { read, urls } = readWith((url) =>
+      reply(
+        url.includes('/rest/v1/refinements')
+          ? [run]
+          : url.includes('/rest/v1/ticket_index')
+            ? index
+            : accepts
+      )
+    );
+    expect(await read).toEqual({ latest: run, index, accepts });
+    const asked = (table: string) =>
+      decodeURIComponent(urls.find((u) => u.includes(table)) ?? '');
+    expect(asked('/rest/v1/refinements')).toContain('order=at.desc');
+    expect(asked('/rest/v1/refinements')).toContain('limit=1');
+    expect(asked('/rest/v1/ticket_index')).toContain('order=score.desc');
+  });
+
+  it('reads tables that are not applied yet as nothing', async () => {
+    const { read } = readWith(() =>
+      reply({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    );
+    expect(await read).toEqual({ latest: null, index: [], accepts: [] });
+  });
+
+  it('fails on any other error', async () => {
+    const { read } = readWith(() =>
+      reply({ code: '42501', message: 'denied' }, 401)
+    );
+    await expect(read).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+});
