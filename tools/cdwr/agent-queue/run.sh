@@ -38,6 +38,8 @@ REVIEW_DAYS="${AGENT_QUEUE_REVIEW_DAYS:-1}"
 REFINE_BUDGET_USD="${AGENT_QUEUE_REFINE_BUDGET_USD:-5}"
 # Days between refine sessions; 0 switches the feature off. It starts after SUGGEST_HOUR too.
 REFINE_DAYS="${AGENT_QUEUE_REFINE_DAYS:-7}"
+# Budget for a refinement draft run (Accept on a rewrite or split), same reading as above.
+REFINE_DRAFT_BUDGET_USD="${AGENT_QUEUE_REFINE_DRAFT_BUDGET_USD:-2}"
 # Budget for the Sentry triage session, same reading as above. It runs at most once an hour.
 TRIAGE_BUDGET_USD="${AGENT_QUEUE_TRIAGE_BUDGET_USD:-2}"
 # The dev checkout's Claude memory directory; empty means no memory file is writable.
@@ -2702,8 +2704,9 @@ refine_read() {
 }
 
 # refine_pass: this host's pending refine-accept commands (apply_commands leaves them here, where
-# Linear is reachable). desk_refine_accept left only cancel, merge and re-parent pending, with the
-# ticket, action and target it looked up in the refinement run, never the desk's. Each is checked
+# Linear is reachable). desk_refine_accept left each pending with the ticket, action and target it
+# looked up in the refinement run, never the desk's. A rewrite or split that passes the ticket checks
+# only moves its accept to drafting, with the proposal as the draft run's input. Each is checked
 # against a fresh read of its ticket and target before the ack and written after it, as idea_pass
 # does: a ticket the queue holds (any agent: label), a closed or missing ticket or target, the
 # ticket as its own target or a parent it already has is refused. The queue's `**Agent: accepted on
@@ -2723,6 +2726,8 @@ refine_pass() {
   for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), finding: (.args.finding // ""), ticket: (.args.ticket // ""),
       action: (.args.action // ""), target: (.args.target // ""), summary: (.args.summary // ""), owner: (.at | tostring),
       evidence: (.args.evidence // [] | if type == "array" then map("- \(.)") | join("\n") else tostring end),
+      input: {ticket: (.args.ticket // ""), action: (.args.action // ""), summary: (.args.summary // ""),
+        evidence: (.args.evidence // [] | if type == "array" then map(tostring) else [tostring] end)},
       at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
     id="$(jq -r '.id' <<<"$line")"
     [[ "$id" == <-> ]] || continue
@@ -2735,9 +2740,9 @@ refine_pass() {
     verdict=refused why="" issue="" tissue="" state="" dupstate="" related=false
     if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
     elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
-    elif [[ "$action" != (cancel|merge|re-parent) ]]; then why="bad action"
-    elif [[ "$action" != cancel && "$target" != COD-<-> ]]; then why="bad target"
-    elif [[ "$action" != cancel && "$target" == "$ticket" ]]; then why="the target is the ticket itself"
+    elif [[ "$action" != (cancel|merge|re-parent|rewrite|split) ]]; then why="bad action"
+    elif [[ "$action" == (merge|re-parent) && "$target" != COD-<-> ]]; then why="bad target"
+    elif [[ "$action" == (merge|re-parent) && "$target" == "$ticket" ]]; then why="the target is the ticket itself"
     else
       resp="$(refine_read "$REFINE_READ" "$ticket")" ||
         { note "desk command $id (refine-accept): $ticket was not read, tried again next tick"; continue; }
@@ -2757,8 +2762,8 @@ refine_pass() {
       # A merge whose relation an earlier accept already made only needs its state
       jq -e --arg t "$target" 'any(.data.issue.relations.nodes[]?; .type == "duplicate" and .relatedIssue.identifier == $t)' \
         >/dev/null 2>&1 <<<"$resp" && related=true
-      if [[ "$why" == ok && "$action" != re-parent && -z "$state" ]]; then why="no canceled state in team COD"
-      elif [[ "$why" == ok && "$action" != cancel ]]; then
+      if [[ "$why" == ok && "$action" == (cancel|merge) && -z "$state" ]]; then why="no canceled state in team COD"
+      elif [[ "$why" == ok && "$action" == (merge|re-parent) ]]; then
         tresp="$(refine_read "$REFINE_ISSUE" "$target")" ||
           { note "desk command $id (refine-accept): $target was not read, tried again next tick"; continue; }
         why="$(jq -r --arg t "$target" '.data.issue as $i
@@ -2779,7 +2784,9 @@ refine_pass() {
       note "desk command $id (refine-accept): not acked here, left to the tick that did or the next one"
       continue
     fi
-    if [[ "$verdict" == applied ]]; then
+    # A rewrite or split writes nothing here: the accept goes to drafting, and the draft run
+    # (daily.sh draft_run) drafts the change for Håkan's yes on the ticket
+    if [[ "$verdict" == applied && "$action" != (rewrite|split) ]]; then
       case "$action" in
         cancel) what="Cancelled." ;;
         merge) what="Marked as a duplicate of $target." ;;
@@ -2826,12 +2833,17 @@ refine_pass() {
     fi
     # The card reads the outcome from the accept row; one the RPC never wrote, or an accept pressed
     # again since, matches nothing. A row left pending may be accepted again after 2 hours
-    if [[ -n "$finding" ]] && [[ "$(supabase_patch refinement_accepts "$accept" \
-        "$(jq -nc --arg s "$verdict" --arg n "$why" '{state: $s, note: (if $n == "" then null else $n end)}')" | jq 'length' 2>/dev/null)" != 1 ]]; then
+    if [[ "$verdict" == applied && "$action" == (rewrite|split) ]]; then
+      vars="$(jq -c '{state: "drafting", note: null, draft: .input, drafted_at: null, correction: null}' <<<"$line")"
+    else
+      vars="$(jq -nc --arg s "$verdict" --arg n "$why" '{state: $s, note: (if $n == "" then null else $n end)}')"
+    fi
+    if [[ -n "$finding" ]] && [[ "$(supabase_patch refinement_accepts "$accept" "$vars" | jq 'length' 2>/dev/null)" != 1 ]]; then
       note "desk command $id (refine-accept): the accept row of $finding was not updated"
     fi
     if [[ "$verdict" == applied ]]; then
       case "$action" in
+        rewrite|split) change="queued a draft of the $action of $ticket from the desk's refinement ($actor)" ;;
         cancel) change="cancelled $ticket from the desk's refinement ($actor)" ;;
         merge) change="marked $ticket a duplicate of $target from the desk's refinement ($actor)" ;;
         *) change="moved $ticket under $target from the desk's refinement ($actor)" ;;
@@ -2842,6 +2854,169 @@ refine_pass() {
     supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
       --arg ticket "$ticket" \
       '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
+# Refinement drafts (COD-1238): Accept on a rewrite or split proposal drafts the change on the ticket
+# (daily.sh draft_run), and Håkan's yes there applies it (draft_pass). The ticket as both check it,
+# with its description and the newest comments, where the reply is
+read -r -d '' DRAFT_READ <<'GQL' || true
+query($id: String!) {
+  issue(id: $id) {
+    id identifier description
+    team { id key }
+    state { type }
+    labels(first: 20) { nodes { name } }
+    comments(last: 50, orderBy: createdAt) { nodes { body createdAt user { id app } } }
+  }
+}
+GQL
+# The draft comment, with its time: a reply counts only after it
+read -r -d '' DRAFT_COMMENT <<'GQL' || true
+mutation($id: String!, $body: String!) {
+  commentCreate(input: { issueId: $id, body: $body }) { success comment { createdAt } }
+}
+GQL
+read -r -d '' DRAFT_DESCRIPTION <<'GQL' || true
+mutation($id: String!, $description: String!) {
+  issueUpdate(id: $id, input: { description: $description }) { success }
+}
+GQL
+read -r -d '' DRAFT_PART <<'GQL' || true
+mutation($team: String!, $parent: String!, $title: String!, $description: String!) {
+  issueCreate(input: { teamId: $team, parentId: $parent, title: $title, description: $description }) {
+    success
+    issue { identifier }
+  }
+}
+GQL
+
+# draft_why <DRAFT_READ answer>: ok, or why the ticket can't take its draft: gone, closed, or held by
+# the queue (any agent: label)
+draft_why() {
+  jq -r '.data.issue as $i
+    | if $i == null then "no such ticket"
+      elif ($i.team.key // "") != "COD" then "not a Codeware ticket"
+      elif ($i.state.type // "") | IN("completed", "canceled", "duplicate") then "already closed"
+      else ([ $i.labels.nodes[].name | select(startswith("agent:")) ] | first) as $l
+        | if $l != null then "the queue holds it: \($l)" else "ok" end
+      end' <<<"$1" 2>/dev/null
+}
+
+# draft_settle <accept filter> <patch>: patches the accept row; true when exactly that row took it
+draft_settle() {
+  [[ "$(supabase_patch refinement_accepts "$1" "$2" | jq 'length' 2>/dev/null)" == 1 ]]
+}
+
+# draft_activity <finding> <ticket> <change>: one activity row for a draft step Håkan's reply caused
+draft_activity() {
+  supabase_upsert activity event_id "$(jq -nc --arg id "draft:$1:$(date +%s)" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --arg change "$3" --arg host "$(telemetry_host)" --arg ticket "$2" \
+    '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+}
+
+# draft_pass: Håkan's replies to the posted drafts, read each tick from the accept rows in `drafted`
+# (never by scanning Linear, so the ticket needs no agent label and the queue never counts it). The
+# newest comment by a person after the draft decides (watch.jq `draft_reply`): a yes applies the
+# draft stored on the row, never text read back from the comment; anything else is a correction,
+# kept for the next draft, and the row goes back to drafting. A ticket closed or held by the queue
+# meanwhile is refused. Before writing, the pass claims the row through its note, so two hosts or
+# two ticks never apply it twice. A rewrite posts `**Agent: draft applied**` with the old description
+# first, then replaces it; a comment Linear did not take frees the row for the next tick, and a
+# replace it did not take after the comment refuses it. A split creates its parts under the ticket
+# in order, then posts the comment; a part Linear did not take stops it, refused with the parts
+# already created named in the note, and it is never retried.
+draft_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line finding owner accept actor action ticket since resp why reply text body ans old issue team n total title desc verdict note_text
+  local -a made
+  host="$(telemetry_host)"
+  rows="$(supabase_select refinement_accepts "state=eq.drafted&note=is.null&order=at.asc&select=finding_id,at,actor,action,draft,drafted_at")"
+  for line in ${(f)"$(jq -c '.[] | select((.draft | type) == "object" and (.drafted_at | type) == "string")' <<<"$rows" 2>/dev/null)"}; do
+    finding="$(jq -r '.finding_id' <<<"$line")" owner="$(jq -r '.at | tostring' <<<"$line")"
+    actor="$(jq -r '.actor // "unknown"' <<<"$line")" action="$(jq -r '.action // ""' <<<"$line")"
+    ticket="$(jq -r '.draft.ticket // ""' <<<"$line")" since="$(jq -r '.drafted_at' <<<"$line")"
+    # The row as read: an accept pressed again since, or another host's claim, matches nothing
+    accept="finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')&at=eq.$(jq -nr --arg a "$owner" '$a | @uri')&state=eq.drafted&note=is.null"
+    if [[ "$ticket" != COD-<-> || "$action" != (rewrite|split) ]]; then
+      draft_settle "$accept" '{"state": "refused", "note": "bad draft"}'
+      continue
+    fi
+    resp="$(refine_read "$DRAFT_READ" "$ticket")" ||
+      { note "refine draft $finding: $ticket was not read, tried again next tick"; continue; }
+    why="$(draft_why "$resp")"
+    if [[ "$why" != ok ]]; then
+      why="${why:-no answer}"
+      draft_settle "$accept" "$(jq -nc --arg n "$why" '{state: "refused", note: $n}')" &&
+        { note "refine draft $finding: refused ($why)"; draft_activity "$finding" "$ticket" "refinement draft of $ticket refused: $why"; }
+      continue
+    fi
+    reply="$(watch -c --arg s "$since" 'include "watch"; include "guard"; .data.issue | draft_reply($s)' <<<"$resp")" ||
+      { note "warn: refine draft $finding: no reply read$(watch_err)"; continue; }
+    case "$(jq -r '.reply' <<<"$reply")" in
+      yes) ;;
+      correction)
+        text="$(jq -r '.text' <<<"$reply")"
+        if draft_settle "$accept" "$(jq -nc --arg c "$text" '{state: "drafting", correction: $c, note: null}')"; then
+          note "refine draft $finding: corrected, drafted again"
+          draft_activity "$finding" "$ticket" "corrected the $action draft of $ticket, drafted again"
+        fi
+        continue ;;
+      *) continue ;;
+    esac
+    draft_settle "$accept" "$(jq -nc --arg h "$host" '{note: "applying on \($h)"}')" ||
+      { note "refine draft $finding: taken by another tick"; continue; }
+    accept="${accept%&note=is.null}&note=eq.$(jq -nr --arg n "applying on $host" '$n | @uri')"
+    issue="$(jq -r '.data.issue.id // empty' <<<"$resp")" team="$(jq -r '.data.issue.team.id // empty' <<<"$resp")"
+    verdict=applied note_text=""
+    if [[ "$action" == rewrite ]]; then
+      old="$(jq -r '.data.issue.description // ""' <<<"$resp")"
+      body="$(jq -nr --arg who "$actor" --arg old "$old" \
+        '"**Agent: draft applied** rewrite (\($who))\n\nThe description is now the draft above.\(if $old == "" then " The ticket had no description." else "\n\n>>> The old description\n\n\($old)\n\n>>>" end)"')"
+      ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+      if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        draft_settle "$accept" '{"note": null}' ||
+          { record warn "$ticket" "refine draft: the comment failed and $finding stays claimed"; }
+        note "refine draft $finding: the comment on $ticket failed, tried again next tick"
+        continue
+      fi
+      ans="$(linear "$DRAFT_DESCRIPTION" "$(jq -nc --arg id "$issue" --argjson d "$line" '{id: $id, description: $d.draft.description}')")"
+      if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        verdict=refused note_text="Linear did not take the rewrite"
+        record warn "$ticket" "refine draft: $note_text after its comment"
+      fi
+    else
+      total="$(jq -r '.draft.parts | length' <<<"$line")" made=()
+      for (( n = 0; n < total; n++ )); do
+        title="$(jq -r --argjson n "$n" '.draft.parts[$n].title' <<<"$line")"
+        desc="$(jq -r --argjson n "$n" --arg t "$ticket" '"\(.draft.parts[$n].description)\n\n_Split from \($t) on the desk'"'"'s refinement._"' <<<"$line")"
+        ans="$(linear "$DRAFT_PART" "$(jq -nc --arg team "$team" --arg p "$issue" --arg t "$title" --arg d "$desc" \
+          '{team: $team, parent: $p, title: $t, description: $d}')")"
+        text="$(jq -r 'select(.data.issueCreate.success == true) | .data.issueCreate.issue.identifier // empty' <<<"$ans" 2>/dev/null)"
+        [[ "$text" == COD-<-> ]] || break
+        made+=("$text")
+      done
+      if (( ${#made} < total )); then
+        verdict=refused
+        note_text="Linear stopped after ${#made} of $total parts${made:+: created ${(j:, :)made}}"
+        record warn "$ticket" "refine draft: $note_text"
+        body="**Agent: draft applied** split ($actor)"$'\n\n'"$note_text. The rest were not created."
+      else
+        note_text="created ${(j:, :)made}"
+        body="**Agent: draft applied** split ($actor)"$'\n\n'"Created ${(j:, :)made} under this ticket, in order."
+      fi
+      ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+      jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans" ||
+        record warn "$ticket" "refine draft: the split's comment failed ($note_text)"
+    fi
+    draft_settle "$accept" "$(jq -nc --arg s "$verdict" --arg n "$note_text" '{state: $s, note: (if $n == "" then null else $n end)}')" ||
+      note "warn: refine draft $finding: the accept row was not updated"
+    note "refine draft $finding: $verdict${note_text:+ ($note_text)}"
+    if [[ "$verdict" == applied && "$action" == rewrite ]]; then draft_activity "$finding" "$ticket" "rewrote $ticket's description from its approved draft"
+    elif [[ "$verdict" == applied ]]; then draft_activity "$finding" "$ticket" "split $ticket from its approved draft: $note_text"
+    else draft_activity "$finding" "$ticket" "refinement draft of $ticket refused: $note_text"; fi
   done
   return 0
 }
@@ -3063,6 +3238,7 @@ if ! $check; then
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
   idea_pass
   refine_pass
+  draft_pass
   chat_pass
   err="$(promote_plans)" || { note "warn: plan promotion failed (${err:-unknown})"; record warn "" "plan promotion failed: ${err:-unknown}"; }
 fi
@@ -3575,6 +3751,8 @@ if [[ -z "$ready" ]]; then
   if limit_at="$(limit_held)"; then note "skip: session limit, claude runs held until $limit_at"; exit 0; fi
   # A desk click beats the suggestion as well as the schedule
   if [[ -e "$HOME_DIR/review-requested" ]]; then review_run; exit 0; fi
+  # So does Accept on a rewrite or split: one draft per run, the oldest accept first
+  if draft_row="$(draft_next)"; then draft_run "$draft_row"; exit 0; fi
   # A new production error beats an idea: one claude session per run
   triage_take_requests
   triage="$(triage_gate)"

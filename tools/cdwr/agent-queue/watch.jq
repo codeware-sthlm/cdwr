@@ -713,6 +713,46 @@ def accepted_on_desk($h):
                   and ($t.createdAt | type) == "string"
                   and (.createdAt | epoch) - ($t.createdAt | epoch) <= 600)));
 
+# --- Refinement drafts (COD-1238): only run.sh draft_run and draft_pass call these. They are no
+# part of `attended`, `queue_view`, `labels_to_clear`, the limit or the audit, and the drafted
+# ticket carries no agent label, so the queue never counts it as its own ---
+
+# draft_check($in): the draft run's out file (the input) checked against what it was asked
+# ($in: {ticket, action}). {ok: true, draft: {description}} for a rewrite, {ok: true, draft:
+# {parts: [{title, description}]}} for a split of 2–6 parts, else {ok: false, why}. A description
+# that carries the queue's own plan, status or claim lines is refused: those are the queue's.
+def draft_check($in):
+  def desc_ok: type == "string" and length > 0 and length <= 20000
+    and (test("(^|\\n)## Plan\\s*(\\n|$)|\\*\\*Claim:\\*\\*|\\*\\*Next:\\*\\*") | not);
+  if type != "object" then { ok: false, why: "the draft is not an object" }
+  elif .ticket != $in.ticket then { ok: false, why: "the draft names another ticket" }
+  elif .action != $in.action then { ok: false, why: "the draft is for another action" }
+  elif .action == "rewrite" then
+    if (.description | desc_ok) then { ok: true, draft: { description } }
+    else { ok: false, why: "bad draft description" } end
+  elif .action == "split" then
+    if (.parts | type) != "array" or (.parts | length) < 2 or (.parts | length) > 6 then
+      { ok: false, why: "a split takes 2 to 6 parts" }
+    elif all(.parts[]; type == "object"
+        and (.title | type == "string" and length > 0 and length <= 200 and (test("\\n") | not))
+        and (.description | desc_ok)) then
+      { ok: true, draft: { parts: [ .parts[] | { title, description } ] } }
+    else { ok: false, why: "bad draft part" } end
+  else { ok: false, why: "bad action" } end;
+
+# draft_reply($since): Håkan's reply to a draft posted at $since, from an issue node's comments.
+# The newest comment after it by a person (not the queue, not another app) decides: `yes`, `ok`,
+# `go` or 👍 alone (trimmed, any case, a trailing . or !) is {reply: "yes"}; any other text is
+# {reply: "correction", text}; none is {reply: "wait"}
+def draft_reply($since):
+  ($since | sub("\\+00(:00)?$"; "Z") | epoch) as $s
+  | ([ (.comments.nodes // [])[]
+       | select((.createdAt | epoch) > $s and (is_agent | not) and ((.user.app // false) != true)) ]
+     | sort_by(.createdAt) | last) as $c
+  | if $c == null then { reply: "wait" }
+    elif ($c.body // "" | trim | ascii_downcase | test("^(yes|ok|go|👍)[.!]*$")) then { reply: "yes" }
+    else { reply: "correction", text: ($c.body // "" | trim) } end;
+
 # True when an app added the ticket's agent:ready: the newest history entry adding it has an app
 # user as its actor, the queue's own or any other integration. Only Håkan makes a ticket ready, with
 # one exception: the queue's own label on a sub-issue that carries its `**Agent: labelled ready**`
