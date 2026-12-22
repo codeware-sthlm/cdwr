@@ -378,6 +378,8 @@ describe('App', () => {
     ['#/queue', 'queue', 'all', null, '#/queue'],
     ['#/queue/table', 'queue', 'table', null, '#/queue/table'],
     ['#/queue/next', 'queue', 'table', null, '#/queue/table'],
+    ['#/queue/board', 'queue', 'board', null, '#/queue/board'],
+    ['#/queue/board/COD-3', 'queue', 'board', 'COD-3', '#/queue/board/COD-3'],
     ['#/queue/needs', 'needs', 'needs', null, '#/needs'],
     ['#/queue/prs/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
     ['#/queue/flight/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
