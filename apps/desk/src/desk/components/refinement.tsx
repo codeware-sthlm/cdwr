@@ -5,6 +5,14 @@ import {
   CardHeader
 } from '@codeware/shared/ui/shadcn/components/card';
 import { Label } from '@codeware/shared/ui/shadcn/components/label';
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger
+} from '@codeware/shared/ui/shadcn/components/popover';
 import { Progress } from '@codeware/shared/ui/shadcn/components/progress';
 import {
   Select,
@@ -23,26 +31,39 @@ import {
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
 import { cn } from '@codeware/shared/util/ui';
+import { cva } from 'class-variance-authority';
+import { CircleHelp } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import { dayTime, plural } from '../format';
 import { REFINE_PROJECTS, type RefineFilter, isRefineProject } from '../state';
 import type { StatusTone } from '../view/queue';
 import {
+  BAND_TONE,
+  CAP_TOTAL,
+  CHANGE_TONE,
+  PART_KEYS,
+  PART_LABEL,
+  PART_TONE,
   PROJECT_LABEL,
   type PartBar,
+  type PartKey,
   type ProposalState,
   type ProposalView,
+  REFINEMENT_HELP,
   type RefineRow,
   type RefineView,
+  VALIDITY_TONE,
+  acceptLine,
   changeText,
+  scoreBand,
   validityLine
 } from '../view/refinement';
 
 import { DetailPane, PaneList, PaneRow } from './detail-pane';
 import { IdLink } from './links';
 import { Loading, Nothing } from './states';
-import { StatusBadge } from './status-badge';
+import { StatusBadge, textTone, toneDot } from './status-badge';
 
 // The Refinement page: the open tickets ranked by their weekly score, and the pane of one with its
 // parts, its evidence and the newest run's proposals on it. Accepting a proposal sends the desk's
@@ -52,6 +73,7 @@ import { StatusBadge } from './status-badge';
 /** The columns that give way when the list is narrow, by the list's own width: a phone, or a pane open beside it. Ticket, title, score and change always stay */
 const HIDE = {
   rank: '@max-xl:hidden',
+  validity: '@max-2xl:hidden',
   parts: '@max-3xl:hidden',
   proposals: '@max-2xl:hidden'
 } as const;
@@ -78,7 +100,24 @@ const STATE_LABEL: Record<ProposalState, string> = {
   dismissed: 'dismissed'
 };
 
-/** One bar of a part, filled by its share of the cap */
+const meter = cva('', {
+  variants: {
+    tone: {
+      ok: 'indicator:bg-ok',
+      warn: 'indicator:bg-warn',
+      bad: 'indicator:bg-bad',
+      info: 'indicator:bg-info',
+      review: 'indicator:bg-review',
+      muted: 'indicator:bg-muted-foreground'
+    } satisfies Record<StatusTone, string>
+  }
+});
+
+const Swatch = ({ part }: { part: PartKey }) => (
+  <span className={toneDot({ tone: PART_TONE[part] })} aria-hidden="true" />
+);
+
+/** One bar of a part, in the part's colour and filled by its share of the cap */
 const PartMeter = ({
   part,
   className
@@ -89,8 +128,86 @@ const PartMeter = ({
   <Progress
     value={part.share}
     aria-label={`${part.label} ${part.points} of ${part.cap}`}
-    className={cn('h-1.5', className)}
+    className={cn('h-1.5', meter({ tone: PART_TONE[part.key] }), className)}
   />
+);
+
+/** The score tinted by its band; an obsolete ticket's is struck through */
+const Score = ({ r, className }: { r: RefineRow; className?: string }) => {
+  const band = scoreBand(r.score, r.validity.value);
+  return (
+    <span
+      data-band={band}
+      className={cn(
+        'font-semibold tabular-nums',
+        textTone({ tone: BAND_TONE[band] }),
+        band === 'obsolete' && 'line-through',
+        className
+      )}
+    >
+      {r.score}
+    </span>
+  );
+};
+
+/** The validity a run judged; a ticket none has read has none to show */
+const ValidityPill = ({ r }: { r: RefineRow }) =>
+  r.judged ? (
+    <StatusBadge tone={VALIDITY_TONE[r.validity.value]}>
+      {r.validity.value}
+    </StatusBadge>
+  ) : (
+    <StatusBadge tone="muted">not read</StatusBadge>
+  );
+
+/** Which colour is which part, for the bars */
+const Legend = ({ className }: { className?: string }) => (
+  <span
+    className={cn(
+      'flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground',
+      className
+    )}
+    aria-label="Part colours"
+    data-legend
+  >
+    {PART_KEYS.map((key) => (
+      <span key={key} className="flex items-center gap-1.5">
+        <Swatch part={key} />
+        {PART_LABEL[key]}
+      </span>
+    ))}
+  </span>
+);
+
+const Help = () => (
+  <Popover>
+    <PopoverTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="ml-auto"
+        aria-label="How refinement works"
+        data-help
+      >
+        <CircleHelp />
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent
+      align="end"
+      className="w-80 gap-3 p-4 sm:w-96"
+      data-help-content
+    >
+      {REFINEMENT_HELP.map((section) => (
+        <PopoverHeader key={section.title} className="gap-1 text-xs">
+          <PopoverTitle className="font-semibold">{section.title}</PopoverTitle>
+          {section.paragraphs.map((text) => (
+            <PopoverDescription key={text}>{text}</PopoverDescription>
+          ))}
+        </PopoverHeader>
+      ))}
+    </PopoverContent>
+  </Popover>
 );
 
 const Line = ({ children }: { children: ReactNode }) => (
@@ -149,16 +266,29 @@ const RankRow = ({
       </TableCell>
       {/* Never narrower than a few words, held by the cell since max-w-0 drops a child's minimum */}
       <TableCell className="title w-full max-w-0 min-w-40">
-        <div className="truncate">{r.title}</div>
+        <div
+          className={cn(
+            'truncate',
+            r.validity.value === 'obsolete' && 'text-muted-foreground'
+          )}
+        >
+          {r.title}
+        </div>
       </TableCell>
-      <TableCell className="score font-semibold tabular-nums">
-        {r.score}
+      <TableCell className="score">
+        <Score r={r} />
       </TableCell>
       <TableCell
-        className="change text-muted-foreground tabular-nums"
+        className={cn(
+          'change tabular-nums',
+          textTone({ tone: CHANGE_TONE[r.change.kind] })
+        )}
         data-change={r.change.kind}
       >
         {changeText(r.change)}
+      </TableCell>
+      <TableCell className={HIDE.validity}>
+        <ValidityPill r={r} />
       </TableCell>
       <TableCell className={HIDE.parts}>
         <span className="flex items-center gap-1" data-parts>
@@ -223,6 +353,7 @@ const Filters = ({
       {plural(view.rows.length, 'ticket', 'tickets')}
       {view.rows.length === view.all.length ? '' : ` of ${view.all.length}`}
     </span>
+    <Legend className={cn('ml-auto', HIDE.parts)} />
   </div>
 );
 
@@ -283,7 +414,10 @@ export const RefinementPage = ({
   return (
     <PaneRow>
       <PaneList className={cn('gap-3', open && 'max-xl:hidden')}>
-        <Header view={view} now={now} />
+        <div className="flex items-center gap-2">
+          <Header view={view} now={now} />
+          <Help />
+        </div>
         <Filters view={view} filter={filter} onFilter={onFilter} />
         <Card className="gap-0 py-0 ring-border">
           {view.rows.length ? (
@@ -295,6 +429,7 @@ export const RefinementPage = ({
                   <TableHead>Title</TableHead>
                   <TableHead>Score</TableHead>
                   <TableHead>Change</TableHead>
+                  <TableHead className={HIDE.validity}>Validity</TableHead>
                   <TableHead className={HIDE.parts}>Parts</TableHead>
                   <TableHead className={HIDE.proposals}>Proposals</TableHead>
                 </TableRow>
@@ -348,7 +483,8 @@ type PaneProps = {
 
 const PartCard = ({ part }: { part: PartBar }) => (
   <div className="flex flex-col gap-1" data-part={part.key}>
-    <div className="flex items-baseline gap-2 text-sm">
+    <div className="flex items-center gap-2 text-sm">
+      <Swatch part={part.key} />
       <span className="font-medium">{part.label}</span>
       <span className="ml-auto text-xs text-muted-foreground tabular-nums">
         {part.points} / {part.cap}
@@ -404,6 +540,12 @@ const ProposalCard = ({
         <Note text={acceptNotes.get(p.id)} />
         <Note text={dismissNotes.get(p.id)} />
         {p.acceptable ? (
+          <p className="text-xs" data-accept-line>
+            <span className="text-muted-foreground">Accept: </span>
+            {acceptLine(p)}
+          </p>
+        ) : null}
+        {p.acceptable ? (
           <span className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
@@ -426,15 +568,6 @@ const ProposalCard = ({
             >
               Dismiss
             </Button>
-            {p.action === 'rewrite' || p.action === 'split' ? (
-              <small
-                className="text-xs text-muted-foreground"
-                data-hint="draft"
-              >
-                Accept drafts the change on the ticket; your yes there applies
-                it.
-              </small>
-            ) : null}
           </span>
         ) : null}
       </CardContent>
@@ -450,6 +583,8 @@ export const RefinementPane = ({ row, onClose, ...rest }: PaneProps) => (
       <>
         <IdLink id={row.ticket} inline />
         <StatusBadge tone="muted">#{row.rank}</StatusBadge>
+        <ValidityPill r={row} />
+        <Score r={row} className="ml-1 text-sm" />
       </>
     }
     title={row.title}
@@ -464,11 +599,13 @@ export const RefinementPane = ({ row, onClose, ...rest }: PaneProps) => (
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4">
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-semibold tabular-nums">
-            {row.score}
-          </span>
+          <Score r={row} className="text-2xl" />
           <span className="text-xs text-muted-foreground tabular-nums">
-            / 100 · {changeText(row.change)} since the last run
+            / {CAP_TOTAL} ·{' '}
+            <span className={textTone({ tone: CHANGE_TONE[row.change.kind] })}>
+              {changeText(row.change)}
+            </span>{' '}
+            since the last run
           </span>
         </div>
         {row.parts.map((part) => (

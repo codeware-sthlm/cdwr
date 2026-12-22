@@ -42,7 +42,7 @@ import { Inline } from './links';
 import { type MoreItem, MoreMenu } from './more-menu';
 import { FindingsPart } from './review';
 import { PressButton } from './row-actions';
-import { PrMark, StatusBadge } from './status-badge';
+import { PrMark, StatusBadge, textTone } from './status-badge';
 
 type Props = {
   m: Model;
@@ -197,19 +197,6 @@ const GapList = ({ rows }: { rows: readonly GapRow[] }) => (
     ))}
   </dl>
 );
-
-const standTone = cva('', {
-  variants: {
-    tone: {
-      ok: 'text-ok-text',
-      warn: 'text-warn-text',
-      bad: 'text-bad-text',
-      info: 'text-info-text',
-      review: 'text-review-text',
-      muted: 'text-muted-foreground'
-    }
-  }
-});
 
 const mark = cva(
   'flex size-4 flex-none items-center justify-center rounded-sm border',
@@ -385,7 +372,7 @@ const Stands = ({ stands }: { stands: readonly Stand[] }) => (
     {stands.map((s, n) => (
       <div key={s.label + n} className="col-span-3 grid grid-cols-subgrid">
         <dt className="text-muted-foreground">{s.label}</dt>
-        <dd className={cn('col-span-2 min-w-0', standTone({ tone: s.tone }))}>
+        <dd className={cn('col-span-2 min-w-0', textTone({ tone: s.tone }))}>
           {s.value}
         </dd>
       </div>

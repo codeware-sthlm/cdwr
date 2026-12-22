@@ -31,6 +31,34 @@ export const StatusBadge = ({
   </Badge>
 );
 
+/** Text in the colour of a tone */
+export const textTone = cva('', {
+  variants: {
+    tone: {
+      ok: 'text-ok-text',
+      warn: 'text-warn-text',
+      bad: 'text-bad-text',
+      info: 'text-info-text',
+      review: 'text-review-text',
+      muted: 'text-muted-foreground'
+    } satisfies Record<StatusTone, string>
+  }
+});
+
+/** A dot in the colour of a tone */
+export const toneDot = cva('inline-block size-2 flex-none rounded-full', {
+  variants: {
+    tone: {
+      ok: 'bg-ok',
+      warn: 'bg-warn',
+      bad: 'bg-bad',
+      info: 'bg-info',
+      review: 'bg-review',
+      muted: 'bg-muted-foreground'
+    } satisfies Record<StatusTone, string>
+  }
+});
+
 const dot = cva('inline-block size-2 flex-none rounded-full', {
   variants: {
     tone: {
