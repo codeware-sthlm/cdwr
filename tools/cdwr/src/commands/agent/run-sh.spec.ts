@@ -7217,6 +7217,12 @@ describe('run.sh refine_pass', () => {
 
   const FINDING = 'f:COD-9/cancel';
   const ENCODED = 'f%3ACOD-9%2Fcancel';
+  // The accept row the command owns: its finding and the command's own time
+  const ACCEPT = expect.stringMatching(
+    new RegExp(
+      `^finding_id=eq\\.${ENCODED}&at=eq\\.\\d{4}-\\d\\d-\\d\\dT[^&]+%2B00%3A00$`
+    )
+  );
   const issue = (
     labels: string[] = ['Bug'],
     over: Record<string, unknown> = {}
@@ -7412,7 +7418,7 @@ describe('run.sh refine_pass', () => {
     expect(r.patches).toHaveLength(2);
     expect(r.patches[1]).toEqual({
       table: 'refinement_accepts',
-      query: `finding_id=eq.${ENCODED}`,
+      query: ACCEPT,
       body: { state: 'applied', note: null }
     });
     expect(r.upserts).toEqual([
@@ -7442,6 +7448,26 @@ describe('run.sh refine_pass', () => {
     expect(r.writes).toEqual([
       comment('merge', 'Marked as a duplicate of COD-7.'),
       { kind: 'duplicate', vars: { id: 'uuid-9', target: 'uuid-7' } },
+      { kind: 'state', vars: { id: 'uuid-9', state: 's-dup' } }
+    ]);
+    expect(r.patches[1].body).toEqual({ state: 'applied', note: null });
+  });
+
+  it('merge: skips a duplicate relation an earlier accept already made', () => {
+    const r = run({
+      action: 'merge',
+      read: answer(
+        issue(['Bug'], {
+          relations: {
+            nodes: [
+              { type: 'duplicate', relatedIssue: { identifier: 'COD-7' } }
+            ]
+          }
+        })
+      )
+    });
+    expect(r.writes).toEqual([
+      comment('merge', 'Marked as a duplicate of COD-7.'),
       { kind: 'state', vars: { id: 'uuid-9', state: 's-dup' } }
     ]);
     expect(r.patches[1].body).toEqual({ state: 'applied', note: null });
@@ -7508,7 +7534,7 @@ describe('run.sh refine_pass', () => {
     expect(r.patches[0].body).toMatchObject({ status: 'refused', note: why });
     expect(r.patches[1]).toEqual({
       table: 'refinement_accepts',
-      query: `finding_id=eq.${ENCODED}`,
+      query: ACCEPT,
       body: { state: 'refused', note: why }
     });
     expect(r.upserts[0]['change']).toBe(
@@ -7574,7 +7600,7 @@ describe('run.sh refine_pass', () => {
       expect(r.patches[1].body).toMatchObject({ status: 'refused', note: why });
       expect(r.patches[2]).toEqual({
         table: 'refinement_accepts',
-        query: `finding_id=eq.${ENCODED}`,
+        query: ACCEPT,
         body: { state: 'refused', note: why }
       });
       expect(r.records.join('\n')).toContain(
