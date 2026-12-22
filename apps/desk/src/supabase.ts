@@ -1,6 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 
-import { HOST_SPACING_SAMPLES, QUEUE_WRITER_MIN } from './desk/constants';
+import {
+  DISMISS_DAYS,
+  HOST_SPACING_SAMPLES,
+  QUEUE_WRITER_MIN
+} from './desk/constants';
 import { DAY_MS } from './desk/format';
 import { sampleMinutes, silentAfter } from './desk/live';
 import {
@@ -950,10 +954,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       return row ? parseReviewRow(row) : null;
     });
 
-  // A dismissal holds for 90 days, as the review run reads them; newest first
+  // A dismissal holds for DISMISS_DAYS, as the review run reads them; newest first
   const readDismissals = (): Promise<DismissalRow[]> =>
     attempt(async () => {
-      const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+      const since = new Date(Date.now() - DISMISS_DAYS * DAY_MS).toISOString();
       const result = await client
         .from('review_dismissals')
         .select('*')

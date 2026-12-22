@@ -20,6 +20,9 @@ export const OTHER_REPOS: readonly string[] = ['nx-plugins', 'enjinex'];
 
 export const LINEAR_ISSUE = 'https://linear.app/codeware/issue/';
 
+/** How long a dismissal holds; daily.sh keeps its own copy of the window (`-v-90d`) */
+export const DISMISS_DAYS = 90;
+
 export const GH_PR = 'https://github.com/codeware-sthlm/cdwr/pull/';
 
 export const ROLES = [

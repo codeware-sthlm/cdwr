@@ -1,10 +1,18 @@
 import {
+  DRIFT_KINDS,
+  type DriftAction,
+  type DriftKind,
   type IndexParts,
+  KIND_ACTIONS,
   PART_CAPS,
   PROJECT_POINTS,
   type RefineProposal,
+  VALIDITIES,
+  type Validity,
   indexRowSchema,
-  refineProposalSchema
+  multiplierText,
+  refineProposalSchema,
+  validityMultiplier
 } from '@codeware/shared/util/agent-review';
 
 import type {
@@ -12,8 +20,10 @@ import type {
   RefinementAcceptRow,
   RefinementPayload
 } from '../../supabase';
-import { LINEAR_ISSUE } from '../constants';
+import { DISMISS_DAYS, LINEAR_ISSUE } from '../constants';
 import type { RefineFilter, RefineProject } from '../state';
+
+import type { StatusTone } from './queue';
 
 // What the Refinement page shares between its renderer and its actions: the ranked index of the
 // open tickets, the newest run's proposals and where each stands. Nothing here touches the DOM.
@@ -302,7 +312,7 @@ export const refineRow = (
 
 /** The ticket's validity as a sentence: `valid, ×1.0` */
 export const validityLine = (v: IndexParts['validity']): string =>
-  `${v.value}, ×${v.multiplier.toFixed(1)}`;
+  `${v.value}, ${multiplierText(v.multiplier)}`;
 
 export const PROJECT_LABEL: Record<RefineProject, string> = {
   all: 'Project: all',
@@ -318,3 +328,143 @@ export const changeText = (c: Change): string =>
     : c.kind === 'same'
       ? '0'
       : `${c.kind === 'up' ? '▲' : '▼'} ${c.by}`;
+
+/** What Accept does to the ticket, one line on each proposal's card */
+const ACCEPT_LINES = {
+  cancel: (p) => `Cancels ${p.ticket}`,
+  merge: (p) => `Marks ${p.ticket} as a duplicate of ${p.target}`,
+  're-parent': (p) => `Moves ${p.ticket} under ${p.target}`,
+  rewrite: (p) =>
+    `Drafts a new description for ${p.ticket}; your yes on the ticket applies it`,
+  split: (p) =>
+    `Drafts a split of ${p.ticket} into sub-issues; your yes on the ticket creates them`
+} satisfies Record<DriftAction, (p: RefineProposal) => string>;
+
+export const acceptLine = (p: RefineProposal): string =>
+  ACCEPT_LINES[p.action](p);
+
+/** How a score reads: high from 50, mid from 25; an obsolete ticket is its own band whatever the number */
+export type ScoreBand = 'high' | 'mid' | 'low' | 'obsolete';
+
+export const scoreBand = (score: number, validity: Validity): ScoreBand =>
+  validity === 'obsolete'
+    ? 'obsolete'
+    : score >= 50
+      ? 'high'
+      : score >= 25
+        ? 'mid'
+        : 'low';
+
+export const BAND_TONE = {
+  high: 'review',
+  mid: 'info',
+  low: 'muted',
+  obsolete: 'muted'
+} satisfies Record<ScoreBand, StatusTone>;
+
+export const PART_TONE = {
+  priority: 'review',
+  blocks: 'warn',
+  impact: 'bad',
+  project: 'info',
+  size: 'ok'
+} satisfies Record<PartKey, StatusTone>;
+
+export const CHANGE_TONE = {
+  up: 'ok',
+  down: 'bad',
+  same: 'muted',
+  new: 'muted'
+} satisfies Record<Change['kind'], StatusTone>;
+
+export const VALIDITY_TONE = {
+  valid: 'ok',
+  unsure: 'warn',
+  obsolete: 'muted'
+} satisfies Record<Validity, StatusTone>;
+
+/** `a, b and c`; `a, b or c` with `or` */
+const joinList = (items: readonly string[], word = 'and'): string =>
+  items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} ${word} ${items.at(-1)}`;
+
+/** The most a ticket can score: the part caps added up */
+export const CAP_TOTAL = PART_KEYS.reduce(
+  (sum, key) => sum + PART_CAPS[key],
+  0
+);
+
+/** What a kind of drift is, as the subject of a sentence */
+const KIND_PHRASE: Record<DriftKind, string> = {
+  duplicate: 'a duplicate',
+  superseded: 'a superseded ticket',
+  'done-on-main': 'one already done on main',
+  'moved-code': 'moved code',
+  'no-done': 'a missing definition of done',
+  'too-large': 'a ticket that is too large',
+  orphaned: 'an orphaned ticket'
+};
+
+/** What becomes of a ticket by action, as the end of a sentence */
+const ACTION_PHRASE: Record<DriftAction, string> = {
+  merge: 'merged',
+  cancel: 'canceled',
+  rewrite: 'rewritten',
+  split: 'split',
+  're-parent': 'moved under a new parent'
+};
+
+const capitalize = (s: string): string =>
+  s.charAt(0).toUpperCase() + s.slice(1);
+
+/** One sentence for each set of actions the kinds share: `A superseded ticket or one already done on main is canceled.` */
+const proposalSentences = (): string[] => {
+  const byActions = new Map<string, DriftKind[]>();
+  for (const kind of DRIFT_KINDS) {
+    const actions = joinList(
+      KIND_ACTIONS[kind].map((a) => ACTION_PHRASE[a]),
+      'or'
+    );
+    byActions.set(actions, [...(byActions.get(actions) ?? []), kind]);
+  }
+  return [...byActions].map(
+    ([actions, kinds]) =>
+      `${capitalize(
+        joinList(
+          kinds.map((k) => KIND_PHRASE[k]),
+          'or'
+        )
+      )} is ${actions}.`
+  );
+};
+
+export type HelpSection = { title: string; paragraphs: readonly string[] };
+
+/** The page's help popover: how the score is built, what a proposal is, and what Accept and Dismiss do */
+export const REFINEMENT_HELP: readonly HelpSection[] = [
+  {
+    title: 'The score',
+    paragraphs: [
+      `Each open ticket scores out of ${CAP_TOTAL}: ${joinList(
+        PART_KEYS.map((key) => `${key} up to ${PART_CAPS[key]}`)
+      )}.`,
+      `Validity then scales the sum: ${joinList(
+        VALIDITIES.map((v) => `${v} ${multiplierText(validityMultiplier(v))}`)
+      )}. An obsolete ticket shows its score struck through.`
+    ]
+  },
+  {
+    title: 'Proposals',
+    paragraphs: [
+      `The weekly sweep proposes one fix where a ticket has drifted. ${proposalSentences().join(' ')}`
+    ]
+  },
+  {
+    title: 'Accept and Dismiss',
+    paragraphs: [
+      'Accept applies a cancel, a merge or a move in Linear within a tick. A rewrite or a split first posts a draft on the ticket, and your yes there applies it.',
+      `Dismiss closes the proposal. It stays dismissed for ${DISMISS_DAYS} days, and the sweep learns from it.`
+    ]
+  }
+];

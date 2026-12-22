@@ -31,11 +31,18 @@ export const PART_CAPS = {
   size: Math.max(...Object.values(SIZE_POINTS))
 } satisfies Record<Exclude<keyof IndexParts, 'validity'>, number>;
 /** In tenths, so the score rounds without float error */
-const VALIDITY_TENTHS: Record<Validity, number> = {
+export const VALIDITY_TENTHS: Record<Validity, number> = {
   valid: 10,
   unsure: 7,
   obsolete: 4
 };
+
+export const validityMultiplier = (validity: Validity): number =>
+  VALIDITY_TENTHS[validity] / 10;
+
+/** A multiplier as it reads on a page: `×1.0`, `×0.7` */
+export const multiplierText = (multiplier: number): string =>
+  `×${multiplier.toFixed(1)}`;
 
 /** What a run judged on a ticket, as it reads or as a stored row keeps it */
 type Judged = Pick<IndexParts, 'impact' | 'size' | 'validity'>;
@@ -55,7 +62,7 @@ const judgedFromRead = (read: RefineRead): Judged => ({
     evidence: read.size.evidence
   },
   validity: {
-    multiplier: VALIDITY_TENTHS[read.validity.value] / 10,
+    multiplier: validityMultiplier(read.validity.value),
     value: read.validity.value,
     evidence: read.validity.evidence
   }
