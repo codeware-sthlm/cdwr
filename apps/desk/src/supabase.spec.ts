@@ -1083,14 +1083,14 @@ describe('createSupabase readRefinement', () => {
     id: 3,
     host: 'nuc',
     at: '2026-12-21T06:00:00+00:00',
-    proposals: [],
+    proposals: [{ id: 'a:COD-1:00000000' }, { kind: 'no id' }],
     read: ['COD-1'],
     tickets: 1,
     cost: null,
     model: null
   };
 
-  it('reads the newest run, the index by score and the accepts', async () => {
+  it('reads the newest run, the index by score and the accepts of that run’s proposals', async () => {
     const index = [{ ticket: 'COD-1', score: 80 }];
     const accepts = [
       { finding_id: 'a:COD-1:00000000', at: 'x', actor: 'desk' }
@@ -1110,6 +1110,20 @@ describe('createSupabase readRefinement', () => {
     expect(asked('/rest/v1/refinements')).toContain('order=at.desc');
     expect(asked('/rest/v1/refinements')).toContain('limit=1');
     expect(asked('/rest/v1/ticket_index')).toContain('order=score.desc');
+    expect(asked('/rest/v1/refinement_accepts')).toContain(
+      'finding_id=in.(a:COD-1:00000000)'
+    );
+    expect(asked('/rest/v1/refinement_accepts')).not.toContain('limit=');
+  });
+
+  it('reads no accepts when the newest run has no proposals', async () => {
+    const { read, urls } = readWith((url) =>
+      reply(
+        url.includes('/rest/v1/refinements') ? [{ ...run, proposals: [] }] : []
+      )
+    );
+    expect((await read).accepts).toEqual([]);
+    expect(urls.some((u) => u.includes('refinement_accepts'))).toBe(false);
   });
 
   it('reads tables that are not applied yet as nothing', async () => {
