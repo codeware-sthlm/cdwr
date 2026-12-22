@@ -11,6 +11,7 @@ import {
   REFINE_OPEN,
   REFINE_REFUSED,
   refineDismissals,
+  refineProposal,
   refinement
 } from '../view/fixtures';
 import { refineRow, refinementView } from '../view/refinement';
@@ -319,6 +320,84 @@ describe('RefinementPane', () => {
     expect(card?.getAttribute('data-state')).toBe('pending');
     expect(card?.textContent).toContain('pending');
     expect(card?.querySelector('button')).toBeNull();
+  });
+
+  it.each([
+    ['drafting', 'drafting'],
+    ['drafted', 'draft posted']
+  ])(
+    'shows a %s proposal as "%s", with no buttons and no note',
+    (state, label) => {
+      const data = refinement();
+      data.accepts = data.accepts.map((a) =>
+        a.finding_id === REFINE_APPLIED.id
+          ? { ...a, state, note: 'drafting on nuc' }
+          : a
+      );
+      const row = refineRow(
+        refinementView(data, refineDismissals(), ALL),
+        'COD-2'
+      );
+      if (!row) throw new Error('no row');
+      const { container } = render(
+        <RefinementPane
+          row={row}
+          can
+          actions={{ accept: vi.fn(), dismiss: vi.fn() }}
+          accepting={new Set()}
+          dismissing={new Set()}
+          acceptNotes={new Map()}
+          dismissNotes={new Map()}
+          onClose={vi.fn()}
+        />
+      );
+      const card = container.querySelector(
+        `[data-proposal="${REFINE_APPLIED.id}"]`
+      );
+      expect(card?.getAttribute('data-state')).toBe(state);
+      expect(card?.textContent).toContain(label);
+      expect(card?.querySelector('button')).toBeNull();
+      expect(card?.querySelector('[role="status"]')).toBeNull();
+    }
+  );
+
+  it('says near Accept of a rewrite or split that it drafts first, and not for a cancel', () => {
+    const rewrite = refineProposal('COD-1', 'vague', {
+      kind: 'no-done',
+      action: 'rewrite',
+      target: undefined,
+      summary: 'Rewrite it with a definition of done.'
+    });
+    const data = refinement();
+    if (!data.latest) throw new Error('no run');
+    data.latest = {
+      ...data.latest,
+      proposals: [...(data.latest.proposals as unknown[]), rewrite]
+    };
+    const row = refineRow(
+      refinementView(data, refineDismissals(), ALL),
+      'COD-1'
+    );
+    if (!row) throw new Error('no row');
+    const { container } = render(
+      <RefinementPane
+        row={row}
+        can
+        actions={{ accept: vi.fn(), dismiss: vi.fn() }}
+        accepting={new Set()}
+        dismissing={new Set()}
+        acceptNotes={new Map()}
+        dismissNotes={new Map()}
+        onClose={vi.fn()}
+      />
+    );
+    const hint = (id: string) =>
+      container.querySelector(`[data-proposal="${id}"] [data-hint="draft"]`)
+        ?.textContent;
+    expect(hint(rewrite.id)).toBe(
+      'Accept drafts the change on the ticket; your yes there applies it.'
+    );
+    expect(hint(REFINE_OPEN[0]?.id ?? '')).toBeUndefined();
   });
 
   it('shows why a proposal was refused, with Accept and Dismiss still there', () => {

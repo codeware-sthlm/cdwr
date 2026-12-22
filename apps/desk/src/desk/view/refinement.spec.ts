@@ -156,6 +156,24 @@ describe('refinementView', () => {
     expect(refused).toMatchObject({ state: 'pending', note: null });
   });
 
+  it.each(['drafting', 'drafted'])(
+    'reads an accept in %s as that state, with no note and no open count',
+    (state) => {
+      const data = refinement();
+      data.accepts = data.accepts.map((a) =>
+        a.finding_id === REFINE_REFUSED.id
+          ? { ...a, state, note: 'drafting on nuc' }
+          : a
+      );
+      const view = viewOf(data);
+      const p = view?.all
+        .flatMap((r) => r.proposals)
+        .find((x) => x.id === REFINE_REFUSED.id);
+      expect(p).toMatchObject({ state, note: null });
+      expect(view?.all.map((r) => r.open)).toEqual([2, 0, 0, 0, 0]);
+    }
+  );
+
   it('reads an accept from before the apply columns as accepted', () => {
     const data = refinement();
     data.accepts = data.accepts.map((a) => ({
@@ -182,7 +200,10 @@ describe('refinementView', () => {
       action: null,
       target: null,
       state: null,
-      note: null
+      note: null,
+      draft: null,
+      drafted_at: null,
+      correction: null
     });
     const data = {
       ...refinement(),

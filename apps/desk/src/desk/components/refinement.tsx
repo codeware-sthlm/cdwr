@@ -46,7 +46,8 @@ import { StatusBadge } from './status-badge';
 
 // The Refinement page: the open tickets ranked by their weekly score, and the pane of one with its
 // parts, its evidence and the newest run's proposals on it. Accepting a proposal sends the desk's
-// command and opens the ticket in Linear, where the change is made; nothing here writes Linear.
+// command; the NUC applies it in Linear, or drafts a rewrite or split on the ticket for his yes
+// there. Nothing here writes Linear.
 
 /** The columns that give way when the list is narrow, by the list's own width: a phone, or a pane open beside it. Ticket, title, score and change always stay */
 const HIDE = {
@@ -59,6 +60,8 @@ const STATE_TONE: Record<ProposalState, StatusTone> = {
   open: 'info',
   accepted: 'ok',
   pending: 'info',
+  drafting: 'info',
+  drafted: 'info',
   applied: 'ok',
   refused: 'warn',
   dismissed: 'muted'
@@ -68,6 +71,8 @@ const STATE_LABEL: Record<ProposalState, string> = {
   open: 'open',
   accepted: 'accepted',
   pending: 'pending',
+  drafting: 'drafting',
+  drafted: 'draft posted',
   applied: 'applied',
   refused: 'refused',
   dismissed: 'dismissed'
@@ -399,7 +404,7 @@ const ProposalCard = ({
         <Note text={acceptNotes.get(p.id)} />
         <Note text={dismissNotes.get(p.id)} />
         {p.state === 'open' || p.state === 'refused' ? (
-          <span className="flex gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
@@ -421,6 +426,15 @@ const ProposalCard = ({
             >
               Dismiss
             </Button>
+            {p.action === 'rewrite' || p.action === 'split' ? (
+              <small
+                className="text-xs text-muted-foreground"
+                data-hint="draft"
+              >
+                Accept drafts the change on the ticket; your yes there applies
+                it.
+              </small>
+            ) : null}
           </span>
         ) : null}
       </CardContent>

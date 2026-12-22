@@ -48,9 +48,16 @@ export type PartBar = {
 export type Change =
   { kind: 'new' } | { kind: 'same' } | { kind: 'up' | 'down'; by: number };
 
-/** `accepted` is a rewrite or split he makes himself; `pending`, `applied` and `refused` follow a cancel, merge or re-parent that refine_pass applies in Linear */
+/** `accepted` is an accept from before the apply columns, with no state; `pending`, `applied` and `refused` follow what refine_pass does in Linear, and a rewrite or split goes on through `drafting` (a draft run drafts it) and `drafted` (the draft waits for his yes on the ticket) */
 export type ProposalState =
-  'open' | 'accepted' | 'pending' | 'applied' | 'refused' | 'dismissed';
+  | 'open'
+  | 'accepted'
+  | 'pending'
+  | 'drafting'
+  | 'drafted'
+  | 'applied'
+  | 'refused'
+  | 'dismissed';
 
 export type ProposalView = RefineProposal & {
   state: ProposalState;
@@ -158,9 +165,13 @@ const stateOf = (
 const times = (rows: readonly { id: string; at: string }[]) =>
   new Map(rows.map((r) => [r.id, Date.parse(r.at)]));
 
-/** An accept's state: pending, applied or refused as refine_pass left it, else accepted */
+/** An accept's state: pending, drafting, drafted, applied or refused as the NUC left it, else accepted */
 const acceptState = (state: string | null): ProposalState =>
-  state === 'pending' || state === 'applied' || state === 'refused'
+  state === 'pending' ||
+  state === 'drafting' ||
+  state === 'drafted' ||
+  state === 'applied' ||
+  state === 'refused'
     ? state
     : 'accepted';
 
