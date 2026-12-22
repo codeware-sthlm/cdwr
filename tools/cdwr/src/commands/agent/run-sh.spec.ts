@@ -9580,8 +9580,8 @@ describe('run.sh refine session', () => {
     expect(query).toContain('query($after: String)');
     expect(query).toContain('issues(first: 100, after: $after');
     expect(query).toContain('pageInfo { hasNextPage endCursor }');
-    expect(query).toContain('labels(first: 20)');
-    expect(query).toContain('relations(first: 20)');
+    expect(query).toContain('labels(first: 50)');
+    expect(query).toContain('relations(first: 50)');
     expect(query).toContain('project { state }');
   });
 
