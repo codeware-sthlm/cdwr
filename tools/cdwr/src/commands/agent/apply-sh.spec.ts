@@ -131,7 +131,7 @@ describe('apply.sh apply list', () => {
       [
         '-c',
         [
-          `HOME_DIR="${home}"; REPO="${home}"; LOGS="${home}"; WATCH_DIR="${AQ}"; APPLY_WAIT_SECS=10800`,
+          `HOME_DIR="${home}"; REPO="${home}"; LOGS="${home}"; SCRATCH="${home}"; WATCH_DIR="${AQ}"; APPLY_WAIT_SECS=10800`,
           'telemetry_host() { print -r -- nuc; }',
           ...FNS,
           ...stubs,
