@@ -229,6 +229,8 @@ export const createChatActions = ({
 
   const select = (id: string | null): void => {
     state.chat.selected = id;
+    // A refused change on one thread says nothing about the next
+    state.chat.actionNote = null;
     render();
     if (id !== null && state.controls.target) void load(id);
   };
@@ -449,7 +451,13 @@ export const createChatActions = ({
     if (q === chat.search.query && chat.search.error === null) return;
     const run = ++searchRun;
     if (!target || q.length < CHAT_SEARCH_MIN) {
-      chat.search = { query: q, hits: [], loading: false, error: null };
+      // No query is recorded without a token, so the same query searches once one arrives
+      chat.search = {
+        query: target ? q : '',
+        hits: [],
+        loading: false,
+        error: null
+      };
       render();
       return;
     }

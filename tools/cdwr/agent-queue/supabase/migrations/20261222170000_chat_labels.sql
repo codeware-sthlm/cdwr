@@ -2,7 +2,7 @@
 -- `reopened_at` on `chat_threads`, the `label-suggestion` kind on `chat_events`, and the
 -- service-role functions `chat_set_status`, `chat_set_labels` and `chat_search` the desk-chat
 -- function calls. `chat_post` now reads `reopened_at` in its 7-day close. Applied by the NUC's apply
--- list, after 20261222000000_chat_cap.sql. Safe to run twice.
+-- list, after 20261222090000_refinement_accepts.sql. Safe to run twice.
 -- Realtime publishes the whole row, so the new columns reach the desk and the host as they are.
 
 alter table public.chat_threads
@@ -15,7 +15,9 @@ alter table public.chat_threads add constraint chat_threads_labels_check
   check (
     cardinality(labels) <= 8
     and array_position(labels, null) is null
-    and array_to_string(labels, ',') ~ '^([a-z0-9-]{1,24}(,|$))*$'
+    and array_to_string(labels, ',') ~ '^([a-z0-9-]{1,24}(,[a-z0-9-]{1,24})*)?$'
+    -- a comma inside a label would split into more labels than the list holds
+    and cardinality(string_to_array(array_to_string(labels, ','), ',')) = cardinality(labels)
   );
 
 -- The kind check was written inline in 20261221200000_chat.sql, so its name is Postgres' choice:
@@ -136,8 +138,8 @@ revoke all on function public.chat_set_status(uuid, text, timestamptz)
 grant execute on function public.chat_set_status(uuid, text, timestamptz) to service_role;
 
 -- Sets a thread's whole label list: trimmed, lowercased, deduped and sorted. A list the table's
--- check refuses (over 8, or a label that isn't 1 to 24 of a-z, 0-9 and -) raises, and the
--- function answers it as malformed. Returns the thread's row, none for a missing thread.
+-- check refuses (over 8, or a label that isn't 1 to 24 of a-z, 0-9 and -) raises; the desk-chat
+-- function checks the same rules first, so it never sends one. Returns the thread's row, none for a missing thread.
 -- Service role only.
 create or replace function public.chat_set_labels(p_thread uuid, p_labels text[])
 returns setof public.chat_threads
