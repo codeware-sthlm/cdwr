@@ -7,7 +7,11 @@ import {
   refineProposalSchema
 } from '@codeware/shared/util/agent-review';
 
-import type { DismissalRow, RefinementPayload } from '../../supabase';
+import type {
+  DismissalRow,
+  RefinementAcceptRow,
+  RefinementPayload
+} from '../../supabase';
 import { LINEAR_ISSUE } from '../constants';
 import type { RefineFilter, RefineProject } from '../state';
 
@@ -63,6 +67,8 @@ export type ProposalView = RefineProposal & {
   state: ProposalState;
   /** Why refine_pass refused it; null in any other state */
   note: string | null;
+  /** Accept is on offer: open, or an accept the SQL would take again (see `acceptsAgain`) */
+  acceptable: boolean;
 };
 
 export type RefineRow = {
@@ -80,7 +86,7 @@ export type RefineRow = {
   judged: boolean;
   /** The newest run's proposals on the ticket, whatever became of them */
   proposals: readonly ProposalView[];
-  /** How many of them wait for an answer from him: open, and refused ones he can accept again */
+  /** How many of them wait for an answer from him: open, and the accepts he can accept again */
   open: number;
   url: string;
 };
@@ -147,19 +153,59 @@ export const proposalsOf = (
       })
     : [];
 
-type Accept = { at: number; state: ProposalState; note: string | null };
+type Accept = {
+  at: number;
+  state: ProposalState;
+  note: string | null;
+  /** Whether `desk_refine_accept` would take the accept again */
+  again: boolean;
+};
+
+/** The host's DESK_STALE_SECS: a claim older than this lost its run */
+const STALE_MS = 2 * 60 * 60 * 1000;
+
+const staleSince = (iso: string, now: Date): boolean =>
+  Date.parse(iso) < now.getTime() - STALE_MS;
+
+/** The re-accept rules of `desk_refine_accept`: a refused one unless a split stopped halfway, a pending or drafting one whose claim is stale, and a drafted non-split whose apply claim is stale */
+const acceptsAgain = (
+  r: RefinementAcceptRow,
+  state: ProposalState,
+  now: Date
+): boolean => {
+  const note = r.note ?? '';
+  if (state === 'refused') return !note.startsWith('Linear stopped after');
+  if (state === 'pending' || state === 'drafting')
+    return staleSince(r.claimed_at ?? r.at, now);
+  return (
+    state === 'drafted' &&
+    note.startsWith('applying on ') &&
+    r.claimed_at !== null &&
+    r.action !== null &&
+    r.action !== 'split' &&
+    staleSince(r.claimed_at, now)
+  );
+};
 
 /** Where a proposal stands: the later of its accept and its dismissal wins; a won accept reads as its own state, `accepted` when it applies nothing */
 const stateOf = (
   id: string,
   accepted: ReadonlyMap<string, Accept>,
   dismissed: ReadonlyMap<string, number>
-): { state: ProposalState; note: string | null } => {
+): { state: ProposalState; note: string | null; acceptable: boolean } => {
   const a = accepted.get(id);
   const d = dismissed.get(id);
   if (a !== undefined && (d === undefined || a.at >= d))
-    return { state: a.state, note: a.state === 'refused' ? a.note : null };
-  return { state: d !== undefined ? 'dismissed' : 'open', note: null };
+    return {
+      state: a.state,
+      note: a.state === 'refused' ? a.note : null,
+      acceptable: a.again
+    };
+  return {
+    state: d !== undefined ? 'dismissed' : 'open',
+    note: null,
+    acceptable: d === undefined
+  };
 };
 
 const times = (rows: readonly { id: string; at: string }[]) =>
@@ -179,18 +225,23 @@ const acceptState = (state: string | null): ProposalState =>
 export const refinementView = (
   data: RefinementPayload | null,
   dismissals: readonly DismissalRow[] | null,
-  filter: RefineFilter
+  filter: RefineFilter,
+  now: Date
 ): RefineView | null => {
   if (data === null) return null;
   const accepted = new Map<string, Accept>(
-    data.accepts.map((r) => [
-      r.finding_id,
-      {
-        at: Date.parse(r.at),
-        state: acceptState(r.state ?? null),
-        note: r.note ?? null
-      }
-    ])
+    data.accepts.map((r) => {
+      const state = acceptState(r.state ?? null);
+      return [
+        r.finding_id,
+        {
+          at: Date.parse(r.at),
+          state,
+          note: r.note ?? null,
+          again: acceptsAgain(r, state, now)
+        }
+      ];
+    })
   );
   const dismissed = times(
     (dismissals ?? []).map((r) => ({ id: r.finding_id, at: r.at }))
@@ -220,8 +271,7 @@ export const refinementView = (
         project: projectOf(row.parts.project.points),
         judged: row.judged,
         proposals: own,
-        open: own.filter((p) => p.state === 'open' || p.state === 'refused')
-          .length,
+        open: own.filter((p) => p.acceptable).length,
         url: LINEAR_ISSUE + row.ticket
       };
     });

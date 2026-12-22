@@ -9013,6 +9013,22 @@ describe('parents to close', () => {
       [
         'a comment without the marker',
         { agentComments: { nodes: [{ body: 'Agent work, said a person' }] } }
+      ],
+      [
+        'a refinement draft marker',
+        {
+          agentComments: {
+            nodes: [{ body: '**Agent: draft** rewrite (mac)\n\nThe new text.' }]
+          }
+        }
+      ],
+      [
+        'a refinement draft applied marker',
+        {
+          agentComments: {
+            nodes: [{ body: '**Agent: draft applied** split (mac)\n\nDone.' }]
+          }
+        }
       ]
     ])(
       'skips a part whose only blocker never was agent work: %s',
@@ -14002,6 +14018,49 @@ describe('draft_check', () => {
       ok: false,
       why: 'bad draft description'
     });
+  });
+
+  it.each([
+    ['a >>> line', 'Intro\n\n>>> Notes\n\ntext\n\n>>>', 'collapsible section'],
+    ['a >>> line at the start', '>>> Notes\ntext\n>>>', 'collapsible section'],
+    ['a +++ line', 'Intro\n\n+++ Notes\n\ntext\n\n+++', 'collapsible section'],
+    [
+      'a Status table',
+      'Intro\n\n| Step | What | Status |\n| --- | --- | --- |\n| 1 | a | todo |',
+      'Status table'
+    ],
+    [
+      'a loose, lower-case Status table header',
+      'Intro\n\n  |step|What|Status|\n|-|-|-|',
+      'Status table'
+    ]
+  ])('refuses a rewrite with %s', (_name, description, what) => {
+    expect(check(rewrite({ description }))).toEqual({
+      ok: false,
+      why: `the draft has a ${what}`
+    });
+  });
+
+  it.each([
+    ['a >>> line', 'Intro\n\n>>> Notes\n\ntext\n\n>>>', 'collapsible section'],
+    ['a +++ line', '+++ Notes\ntext\n+++', 'collapsible section'],
+    [
+      'a Status table',
+      'Intro\n\n| Step | What | Status |\n| --- | --- | --- |',
+      'Status table'
+    ]
+  ])('refuses a split with %s in a part', (_name, description, what) => {
+    expect(check(split([part(1), part(2, { description })]), 'split')).toEqual({
+      ok: false,
+      why: `the draft has a ${what}`
+    });
+  });
+
+  it('takes a description that only mentions >>> or a table mid-line', () => {
+    expect(
+      check(rewrite({ description: 'Use a >>> marker and | Step | in prose.' }))
+        .ok
+    ).toBe(true);
   });
 
   it('takes a description of 20000 characters and a heading that only starts with Plan', () => {

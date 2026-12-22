@@ -720,23 +720,32 @@ def accepted_on_desk($h):
 # draft_check($in): the draft run's out file (the input) checked against what it was asked
 # ($in: {ticket, action}). {ok: true, draft: {description}} for a rewrite, {ok: true, draft:
 # {parts: [{title, description}]}} for a split of 2–6 parts, else {ok: false, why}. A description
-# that carries the queue's own plan, status or claim lines is refused: those are the queue's.
+# that carries the queue's own plan, status or claim lines is refused: those are the queue's. So is
+# one with a collapsible section (a line starting `>>>` or `+++`) or a Status table.
 def draft_check($in):
   def desc_ok: type == "string" and length > 0 and length <= 20000
     and (test("(^|\\n)## Plan\\s*(\\n|$)|\\*\\*Claim:\\*\\*|\\*\\*Next:\\*\\*") | not);
+  # Why a description that passed desc_ok is refused, else null
+  def desc_why:
+    if test("(^|\\n)(>>>|\\+\\+\\+)") then "the draft has a collapsible section"
+    elif test("(^|\\n)\\s*\\|\\s*step\\s*\\|"; "i") then "the draft has a Status table"
+    else null end;
   if type != "object" then { ok: false, why: "the draft is not an object" }
   elif .ticket != $in.ticket then { ok: false, why: "the draft names another ticket" }
   elif .action != $in.action then { ok: false, why: "the draft is for another action" }
   elif .action == "rewrite" then
-    if (.description | desc_ok) then { ok: true, draft: { description } }
-    else { ok: false, why: "bad draft description" } end
+    if (.description | desc_ok | not) then { ok: false, why: "bad draft description" }
+    elif (.description | desc_why) != null then { ok: false, why: (.description | desc_why) }
+    else { ok: true, draft: { description } } end
   elif .action == "split" then
     if (.parts | type) != "array" or (.parts | length) < 2 or (.parts | length) > 6 then
       { ok: false, why: "a split takes 2 to 6 parts" }
     elif all(.parts[]; type == "object"
         and (.title | type == "string" and length > 0 and length <= 200 and (test("\\n") | not))
         and (.description | desc_ok)) then
-      { ok: true, draft: { parts: [ .parts[] | { title, description } ] } }
+      ([ .parts[].description | desc_why | select(. != null) ] | first) as $why
+      | if $why != null then { ok: false, why: $why }
+        else { ok: true, draft: { parts: [ .parts[] | { title, description } ] } } end
     else { ok: false, why: "bad draft part" } end
   else { ok: false, why: "bad action" } end;
 
@@ -832,7 +841,7 @@ def parent_approved: parent_approved_at != null;
 def agent_work:
   agent_label != null
   or ((.children.nodes // []) | length) > 0
-  or any((.agentComments.nodes // [])[]; agent_prefixed);
+  or any((.agentComments.nodes // [])[]; agent_prefixed and ((.body // "") | trim | startswith("**Agent: draft") | not));
 
 # True for an open sub-issue whose split is ready for it: not started, this repo, and every blocker
 # done. With blockers, at least one of them is agent work. Without, the parent's split is approved

@@ -27,7 +27,7 @@ afterEach(cleanup);
 const ALL: RefineFilter = { proposalsOnly: false, project: 'all' };
 
 const view = (filter: RefineFilter = ALL) =>
-  refinementView(refinement(), refineDismissals(), filter);
+  refinementView(refinement(), refineDismissals(), filter, NOW);
 
 const mountPage = (
   v: ReturnType<typeof view>,
@@ -61,7 +61,7 @@ describe('RefinementPage', () => {
 
   it('shows an empty state when nothing is indexed', () => {
     const { container } = mountPage(
-      refinementView({ latest: null, index: [], accepts: [] }, [], ALL)
+      refinementView({ latest: null, index: [], accepts: [] }, [], ALL, NOW)
     );
     expect(container.textContent).toContain('No refinement yet');
     expect(container.querySelector('table')).toBeNull();
@@ -298,7 +298,7 @@ describe('RefinementPane', () => {
       a.finding_id === REFINE_APPLIED.id ? { ...a, state: 'pending' } : a
     );
     const row = refineRow(
-      refinementView(data, refineDismissals(), ALL),
+      refinementView(data, refineDismissals(), ALL, NOW),
       'COD-2'
     );
     if (!row) throw new Error('no row');
@@ -335,7 +335,7 @@ describe('RefinementPane', () => {
           : a
       );
       const row = refineRow(
-        refinementView(data, refineDismissals(), ALL),
+        refinementView(data, refineDismissals(), ALL, NOW),
         'COD-2'
       );
       if (!row) throw new Error('no row');
@@ -361,6 +361,62 @@ describe('RefinementPane', () => {
     }
   );
 
+  // The accept of the applied fixture is at 09:10; its claim is at 10:00, so by 12:01 it is over 2 hours old
+  const claimedPane = (
+    over: Partial<ReturnType<typeof refinement>['accepts'][number]>,
+    now: Date
+  ) => {
+    const data = refinement();
+    data.accepts = data.accepts.map((a) =>
+      a.finding_id === REFINE_APPLIED.id
+        ? { ...a, claimed_at: '2026-12-21T10:00:00+00:00', ...over }
+        : a
+    );
+    const row = refineRow(
+      refinementView(data, refineDismissals(), ALL, now),
+      'COD-2'
+    );
+    if (!row) throw new Error('no row');
+    const { container } = render(
+      <RefinementPane
+        row={row}
+        can
+        actions={{ accept: vi.fn(), dismiss: vi.fn() }}
+        accepting={new Set()}
+        dismissing={new Set()}
+        acceptNotes={new Map()}
+        dismissNotes={new Map()}
+        onClose={vi.fn()}
+      />
+    );
+    return container.querySelector(`[data-proposal="${REFINE_APPLIED.id}"]`);
+  };
+
+  it('offers Accept again on a drafting proposal only when its claim is stale', () => {
+    const drafting = { state: 'drafting', note: 'drafting on nuc' };
+    expect(
+      claimedPane(
+        drafting,
+        new Date('2026-12-21T11:59:00+00:00')
+      )?.querySelector('[data-cmd="refine-accept"]')
+    ).toBeNull();
+    expect(
+      claimedPane(
+        drafting,
+        new Date('2026-12-21T12:01:00+00:00')
+      )?.querySelector('[data-cmd="refine-accept"]')
+    ).not.toBeNull();
+  });
+
+  it('offers no Accept on a split whose apply claim is stale', () => {
+    const card = claimedPane(
+      { state: 'drafted', note: 'applying on nuc', action: 'split' },
+      new Date('2026-12-21T12:01:00+00:00')
+    );
+    expect(card?.getAttribute('data-state')).toBe('drafted');
+    expect(card?.querySelector('button')).toBeNull();
+  });
+
   it('says near Accept of a rewrite or split that it drafts first, and not for a cancel', () => {
     const rewrite = refineProposal('COD-1', 'vague', {
       kind: 'no-done',
@@ -375,7 +431,7 @@ describe('RefinementPane', () => {
       proposals: [...(data.latest.proposals as unknown[]), rewrite]
     };
     const row = refineRow(
-      refinementView(data, refineDismissals(), ALL),
+      refinementView(data, refineDismissals(), ALL, NOW),
       'COD-1'
     );
     if (!row) throw new Error('no row');

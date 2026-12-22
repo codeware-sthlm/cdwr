@@ -403,7 +403,7 @@ const ProposalCard = ({
         <Note text={p.note ? `refused: ${p.note}` : undefined} />
         <Note text={acceptNotes.get(p.id)} />
         <Note text={dismissNotes.get(p.id)} />
-        {p.state === 'open' || p.state === 'refused' ? (
+        {p.acceptable ? (
           <span className="flex flex-wrap items-center gap-2">
             <Button
               type="button"

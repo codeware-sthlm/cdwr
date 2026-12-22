@@ -950,6 +950,7 @@ export type Database = {
           draft: Json | null;
           drafted_at: string | null;
           correction: string | null;
+          claimed_at: string | null;
         };
         Insert: {
           finding_id: string;
@@ -962,6 +963,7 @@ export type Database = {
           draft?: Json | null;
           drafted_at?: string | null;
           correction?: string | null;
+          claimed_at?: string | null;
         };
         Update: {
           finding_id?: string;
@@ -974,6 +976,7 @@ export type Database = {
           draft?: Json | null;
           drafted_at?: string | null;
           correction?: string | null;
+          claimed_at?: string | null;
         };
         Relationships: [];
       };

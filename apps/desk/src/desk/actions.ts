@@ -1366,9 +1366,8 @@ export function acceptProposal(
               target: null,
               state: 'pending',
               note: null,
-              draft: null,
               drafted_at: null,
-              correction: null
+              claimed_at: null
             },
             ...data.accepts.filter((a) => a.finding_id !== proposal)
           ]

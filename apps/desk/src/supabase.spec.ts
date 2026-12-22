@@ -1114,6 +1114,11 @@ describe('createSupabase readRefinement', () => {
       'finding_id=in.(a:COD-1:00000000)'
     );
     expect(asked('/rest/v1/refinement_accepts')).not.toContain('limit=');
+    // The anon role may not read the draft or his correction
+    const columns = asked('/rest/v1/refinement_accepts');
+    expect(columns).toContain('select=finding_id,at,actor,');
+    expect(columns).not.toContain('select=*');
+    expect(columns).not.toMatch(/select=[^&]*(draft,|correction)/);
   });
 
   it('reads no accepts when the newest run has no proposals', async () => {
