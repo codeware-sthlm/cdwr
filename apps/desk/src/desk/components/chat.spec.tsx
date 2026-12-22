@@ -101,7 +101,7 @@ describe('the conversation', () => {
     expect(times[0].getAttribute('datetime')).toBe('2026-12-21T14:02:00Z');
   });
 
-  it('draws a tool-use and its result as one lookup that opens to the result', () => {
+  it('folds tool calls into one quiet line that opens a sheet with each call', () => {
     mount(
       chatModel({
         items: [
@@ -114,16 +114,75 @@ describe('the conversation', () => {
             id: 'a',
             text: 'COD-1121 Docs',
             error: false
-          })
+          }),
+          event(3, 'tool-use', { id: 'b', name: 'mcp__linear__get_issue' }),
+          event(4, 'tool-result', { id: 'b', text: 'ok', error: false })
         ]
       })
     );
-    expect(screen.getAllByText('linear_search')).toHaveLength(1);
-    expect(screen.getByText('Completed')).not.toBeNull();
-    expect(screen.queryByText('COD-1121 Docs')).toBeNull();
-    fireEvent.click(screen.getByText('linear_search'));
-    expect(screen.getByText('COD-1121 Docs')).not.toBeNull();
-    expect(screen.getByText(/"query": "docs"/)).not.toBeNull();
+    const line = screen.getByRole('button', { name: /2 tool calls/ });
+    expect(line.textContent).toContain(
+      '2 tool calls · linear_search, get_issue'
+    );
+    expect(line.className).toContain('min-h-11');
+    expect(screen.queryByText('Completed')).toBeNull();
+    fireEvent.click(line);
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByText('Tool calls')).not.toBeNull();
+    expect(within(sheet).getAllByText('Completed')).toHaveLength(2);
+    expect(within(sheet).queryByText('COD-1121 Docs')).toBeNull();
+    fireEvent.click(within(sheet).getByText('linear_search'));
+    expect(within(sheet).getByText('COD-1121 Docs')).not.toBeNull();
+    expect(within(sheet).getByText(/"query": "docs"/)).not.toBeNull();
+  });
+
+  it('counts the failed calls on the line and opens the first failed one in the sheet', () => {
+    mount(
+      chatModel({
+        items: [
+          event(1, 'tool-use', { id: 'a', name: 'Grep' }),
+          event(2, 'tool-result', { id: 'a', text: 'fine', error: false }),
+          event(3, 'tool-use', { id: 'b', name: 'Bash' }),
+          event(4, 'tool-result', { id: 'b', text: 'exit 1', error: true })
+        ]
+      })
+    );
+    const line = screen.getByRole('button', { name: /2 tool calls/ });
+    expect(line.textContent).toContain('· 1 failed');
+    fireEvent.click(line);
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByText('exit 1')).not.toBeNull();
+    expect(within(sheet).queryByText('fine')).toBeNull();
+  });
+
+  it('keeps the open sheet current as the turn adds a call, and returns focus to the line on close', async () => {
+    const items = [event(1, 'tool-use', { id: 'a', name: 'Grep' })];
+    const h = handlers();
+    const view = render(
+      <ChatPage chat={chatModel({ items })} now={NOW} {...h} />
+    );
+    const line = screen.getByRole('button', { name: /1 tool call/ });
+    fireEvent.click(line);
+    expect(
+      within(screen.getByRole('dialog')).getAllByText('Running')
+    ).toHaveLength(1);
+    view.rerender(
+      <ChatPage
+        chat={chatModel({
+          items: [...items, event(2, 'tool-use', { id: 'b', name: 'Read' })]
+        })}
+        now={NOW}
+        {...h}
+      />
+    );
+    expect(
+      within(screen.getByRole('dialog')).getAllByText('Running')
+    ).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toContain('2 tool calls')
+    );
   });
 
   it('lets a long lookup title wrap instead of cutting it', () => {
@@ -131,12 +190,131 @@ describe('the conversation', () => {
     mount(
       chatModel({ items: [event(1, 'tool-use', { id: 'a', name: title })] })
     );
-    const name = screen.getByText(title.trim());
+    fireEvent.click(screen.getByRole('button', { name: /1 tool call/ }));
+    const name = within(screen.getByRole('dialog')).getByText(title.trim());
     expect(name.className).toContain('wrap-anywhere');
     expect(name.className).not.toContain('truncate');
     expect(screen.getByText('Running')).not.toBeNull();
   });
 
+  it('breaks the line where the agent writes text', () => {
+    mount(
+      chatModel({
+        items: [
+          event(1, 'tool-use', { id: 'a', name: 'Grep' }),
+          event(2, 'agent-text', { text: 'Found it.' }),
+          event(3, 'tool-use', { id: 'b', name: 'Read' })
+        ]
+      })
+    );
+    expect(screen.getAllByRole('button', { name: /1 tool call/ })).toHaveLength(
+      2
+    );
+  });
+});
+
+describe('the working indicator', () => {
+  const SOON = new Date('2026-12-21T14:03:00Z');
+  const asked = event(1, 'user-text', { text: 'Find it' });
+
+  it('shows Working… under a user message that has no reply yet, and goes at the turn end', () => {
+    const view = render(
+      <ChatPage
+        chat={chatModel({ items: [asked] })}
+        now={SOON}
+        {...handlers()}
+      />
+    );
+    expect(screen.getByText('Working…')).not.toBeNull();
+    expect(screen.getByText('Agent')).not.toBeNull();
+    view.rerender(
+      <ChatPage
+        chat={chatModel({
+          items: [
+            asked,
+            event(2, 'agent-text', { text: 'Done' }),
+            event(3, 'turn-end', { upto: 1, cost: 0.1 })
+          ]
+        })}
+        now={SOON}
+        {...handlers()}
+      />
+    );
+    expect(screen.queryByText('Working…')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('$0.10')).not.toBeNull();
+  });
+
+  it('says what the running tool does, at the bottom of the reply', () => {
+    render(
+      <ChatPage
+        chat={chatModel({
+          items: [
+            asked,
+            event(2, 'tool-use', {
+              id: 'a',
+              name: 'Read',
+              input: { file_path: '/repo/apps/desk/chat.ts' }
+            })
+          ]
+        })}
+        now={SOON}
+        {...handlers()}
+      />
+    );
+    expect(screen.getByRole('status').textContent).toBe('Reading chat.ts…');
+    expect(screen.getAllByText('Agent')).toHaveLength(1);
+  });
+
+  it('says how long the agent has been quiet, without a spinner', () => {
+    render(
+      <ChatPage
+        chat={chatModel({ items: [asked] })}
+        now={new Date('2026-12-21T14:20:00Z')}
+        {...handlers()}
+      />
+    );
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('No reply for 18 min');
+    expect(status.querySelector('svg')).toBeNull();
+  });
+
+  it('names a tool that has gone quiet, in hours past the hour', () => {
+    render(
+      <ChatPage
+        chat={chatModel({
+          items: [
+            asked,
+            event(2, 'tool-use', { id: 'b', name: 'Bash', input: {} })
+          ]
+        })}
+        now={new Date('2026-12-21T15:07:00Z')}
+        {...handlers()}
+      />
+    );
+    expect(screen.getByRole('status').textContent).toBe(
+      'Running Bash, no news for 1 h 5 min'
+    );
+  });
+
+  it('shows nothing on a closed thread', () => {
+    render(
+      <ChatPage
+        chat={chatModel({
+          items: [asked],
+          closed: true,
+          canPost: false,
+          selected: thread({ status: 'closed' })
+        })}
+        now={SOON}
+        {...handlers()}
+      />
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('the end of a turn', () => {
   it('ends a turn with its cost, and says when the cap stopped it', () => {
     mount(
       chatModel({

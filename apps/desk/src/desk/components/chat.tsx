@@ -116,9 +116,11 @@ const ThreadList = ({
 
 const Thread = ({
   chat,
+  now,
   actions
 }: {
   chat: ChatModel;
+  now: Date;
   actions: ChatCardActions;
 }) => {
   const wide = useMedia(WIDE);
@@ -126,7 +128,12 @@ const Thread = ({
     <Conversation className="xl:min-h-0" initial={wide ? 'instant' : false}>
       <ConversationContent className="gap-6 p-4">
         {chat.items.length > 0 ? (
-          <ChatMessages items={chat.items} chat={chat} actions={actions} />
+          <ChatMessages
+            items={chat.items}
+            chat={chat}
+            actions={actions}
+            now={now}
+          />
         ) : chat.loading ? (
           <Loading className="px-0" />
         ) : (
@@ -199,7 +206,7 @@ const ChatPanel = ({
         </Button>
       </div>
       <Card className="min-w-0 gap-0 overflow-hidden py-0 ring-border xl:min-h-0 xl:flex-1">
-        <Thread chat={chat} actions={actions} />
+        <Thread chat={chat} now={now} actions={actions} />
         {chat.closed ? (
           <ClosedNote onNew={() => onSelect(null)} />
         ) : (

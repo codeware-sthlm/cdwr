@@ -11,21 +11,31 @@ import {
   TooltipTrigger
 } from '@codeware/shared/ui/shadcn/components/tooltip';
 import { cn } from '@codeware/shared/util/ui';
-import { CloudCog, FilePlus, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import {
+  ChevronRight,
+  CloudCog,
+  FilePlus,
+  LoaderCircle,
+  X
+} from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import type { ChatEventOf, ChatItem } from '../chat';
 import type { ChatModel } from '../chat-store';
 import { checkProposal } from '../command-args';
-import { hhmm, plural, usd } from '../format';
+import { hhmm, plural, span, usd } from '../format';
 import {
   type ChatMessage,
   type ChatPart,
   OWNER_INITIALS,
   type ToolPart,
+  type ToolsPart,
+  type TurnState,
   chatMessages,
   draftState,
-  stopText
+  stopText,
+  toolsSummary,
+  turnState
 } from '../view/chat';
 
 import {
@@ -42,6 +52,7 @@ import {
   MessageResponse
 } from './ai-elements/message';
 import { Tool, ToolContent, ToolHeader, ToolOutput } from './ai-elements/tool';
+import { Sheet } from './sheet';
 
 /** What the cards can do; the page wires them to the chat's actions */
 export type ChatCardActions = {
@@ -104,44 +115,107 @@ const Pre = ({ children }: { children: ReactNode }) => (
   </pre>
 );
 
-const ToolCard = ({ tool }: { tool: ToolPart }) => {
+/** One tool call as an accordion, open when it failed; `focus` scrolls it into view when it mounts */
+const ToolCard = ({ tool, focus }: { tool: ToolPart; focus: boolean }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const mountFocus = useRef(focus);
+  useEffect(() => {
+    if (mountFocus.current) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
   const input =
     tool.input === undefined
       ? tool.inputText
       : JSON.stringify(tool.input, null, 2);
   const { result } = tool;
   return (
-    <Tool defaultOpen={result?.error === true} className="mb-0 bg-card">
-      <ToolHeader
-        type={`tool-${tool.name}`}
-        title={tool.name}
-        state={
-          result === null
-            ? 'input-available'
-            : result.error
-              ? 'output-error'
-              : 'output-available'
-        }
-      />
-      <ToolContent className="space-y-3 p-3">
-        {input === undefined || input === '' ? null : (
-          <div className="space-y-1.5">
-            <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Parameters
-            </h4>
-            <Pre>{input}</Pre>
-          </div>
-        )}
-        {result === null ? null : (
-          <ToolOutput
-            output={result.error ? undefined : <Pre>{result.text}</Pre>}
-            errorText={result.error ? result.text : undefined}
-          />
-        )}
-      </ToolContent>
-    </Tool>
+    <div ref={ref}>
+      <Tool defaultOpen={tool.result?.error === true} className="mb-0 bg-card">
+        <ToolHeader
+          type={`tool-${tool.name}`}
+          title={tool.name}
+          state={
+            result === null
+              ? 'input-available'
+              : result.error
+                ? 'output-error'
+                : 'output-available'
+          }
+        />
+        <ToolContent className="space-y-3 p-3">
+          {input === undefined || input === '' ? null : (
+            <div className="space-y-1.5">
+              <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                Parameters
+              </h4>
+              <Pre>{input}</Pre>
+            </div>
+          )}
+          {result === null ? null : (
+            <ToolOutput
+              output={result.error ? undefined : <Pre>{result.text}</Pre>}
+              errorText={result.error ? result.text : undefined}
+            />
+          )}
+        </ToolContent>
+      </Tool>
+    </div>
   );
 };
+
+/** The quiet line a run of tool calls collapses to; it opens the list of them */
+const ToolsLine = ({
+  part,
+  onOpen
+}: {
+  part: ToolsPart;
+  onOpen: (id: number, opener: HTMLElement) => void;
+}) => {
+  const { label, failed } = toolsSummary(part.tools);
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      data-tools-line
+      onClick={(e) => onOpen(part.id, e.currentTarget)}
+      className="flex min-h-11 w-full items-center gap-1 text-left text-xs text-muted-foreground hover:text-foreground"
+    >
+      <span className="min-w-0 wrap-anywhere">
+        {label}
+        {failed > 0 ? (
+          <span className="text-bad-text"> · {failed} failed</span>
+        ) : null}
+      </span>
+      <ChevronRight className="size-3.5 flex-none" aria-hidden="true" />
+    </button>
+  );
+};
+
+/** Whether the agent is working on the reply, or has gone quiet */
+const TurnStatus = ({
+  turn
+}: {
+  turn: Exclude<TurnState, { state: 'idle' }>;
+}) => (
+  <p
+    role="status"
+    data-turn-status
+    className="flex items-center gap-1.5 text-xs text-muted-foreground"
+  >
+    {turn.state === 'working' ? (
+      <>
+        <LoaderCircle
+          className="size-3.5 flex-none motion-safe:animate-spin"
+          aria-hidden="true"
+        />
+        {`${turn.tool ?? 'Working'}…`}
+      </>
+    ) : turn.tool === null ? (
+      `No reply for ${span(turn.minutes)}`
+    ) : (
+      `${turn.tool}, no news for ${span(turn.minutes)}`
+    )}
+  </p>
+);
 
 const DraftCard = ({
   event,
@@ -310,11 +384,13 @@ const TurnEnd = ({ event }: { event: ChatEventOf<'turn-end'> }) => {
 const Part = ({
   part,
   chat,
-  actions
+  actions,
+  onOpenTools
 }: {
   part: ChatPart;
   chat: ChatModel;
   actions: ChatCardActions;
+  onOpenTools: (id: number, opener: HTMLElement) => void;
 }) => {
   switch (part.kind) {
     case 'text':
@@ -328,8 +404,8 @@ const Part = ({
           )}
         </>
       );
-    case 'tool':
-      return <ToolCard tool={part} />;
+    case 'tools':
+      return <ToolsLine part={part} onOpen={onOpenTools} />;
     case 'draft':
       return <DraftCard event={part.event} chat={chat} actions={actions} />;
     case 'command':
@@ -352,14 +428,37 @@ const partKey = (part: ChatPart): string =>
       ? `unreadable-${part.event.id}`
       : `${part.kind}-${part.id}`;
 
+/** An agent row: avatar, name and time over its content */
+const AgentRow = ({ at, children }: { at: string; children: ReactNode }) => (
+  <Message from="assistant" className="max-w-full gap-2">
+    <MessageHead
+      name="Agent"
+      at={at}
+      avatar={
+        <Avatar className="size-6">
+          <AvatarFallback className="bg-primary/15 text-primary">
+            <CloudCog className="size-3.5" aria-hidden="true" />
+          </AvatarFallback>
+        </Avatar>
+      }
+    />
+    {children}
+  </Message>
+);
+
 const Turn = ({
   message,
   chat,
-  actions
+  actions,
+  status,
+  onOpenTools
 }: {
   message: ChatMessage;
   chat: ChatModel;
   actions: ChatCardActions;
+  /** What the agent is doing, on the reply it is writing */
+  status: Exclude<TurnState, { state: 'idle' }> | null;
+  onOpenTools: (id: number, opener: HTMLElement) => void;
 }) =>
   message.from === 'user' ? (
     <Message from="user" className="gap-1">
@@ -380,42 +479,88 @@ const Turn = ({
       </MessageContent>
     </Message>
   ) : (
-    <Message from="assistant" className="max-w-full gap-2">
-      <MessageHead
-        name="Agent"
-        at={message.at}
-        avatar={
-          <Avatar className="size-6">
-            <AvatarFallback className="bg-primary/15 text-primary">
-              <CloudCog className="size-3.5" aria-hidden="true" />
-            </AvatarFallback>
-          </Avatar>
-        }
-      />
+    <AgentRow at={message.at}>
       {message.parts.map((part) => (
-        <Part key={partKey(part)} part={part} chat={chat} actions={actions} />
+        <Part
+          key={partKey(part)}
+          part={part}
+          chat={chat}
+          actions={actions}
+          onOpenTools={onOpenTools}
+        />
       ))}
-    </Message>
+      {status === null ? null : <TurnStatus turn={status} />}
+    </AgentRow>
   );
 
-/** The messages of the thread on show */
+/** The messages of the thread on show; a run of tool calls opens in a sheet */
 export const ChatMessages = ({
   items,
   chat,
-  actions
+  actions,
+  now
 }: {
   items: readonly ChatItem[];
   chat: ChatModel;
   actions: ChatCardActions;
-}) => (
-  <TooltipProvider>
-    {chatMessages(items).map((message) => (
-      <Turn
-        key={`${message.from}-${message.id}`}
-        message={message}
-        chat={chat}
-        actions={actions}
-      />
-    ))}
-  </TooltipProvider>
-);
+  now: Date;
+}) => {
+  const messages = chatMessages(items);
+  const turn = turnState(items, chat.closed, now.getTime());
+  const status = turn.state === 'idle' ? null : turn;
+  // Only the group's id is kept: the group is read from the live messages, so it grows with the turn.
+  // It stays through the close animation and clears once closed
+  const [shown, setShown] = useState<{ id: number; open: boolean } | null>(
+    null
+  );
+  const opener = useRef<HTMLElement | null>(null);
+  const group =
+    shown === null
+      ? null
+      : (messages
+          .flatMap((m) => (m.from === 'agent' ? m.parts : []))
+          .find(
+            (p): p is ToolsPart => p.kind === 'tools' && p.id === shown.id
+          ) ?? null);
+  const first = group?.tools.find((t) => t.result?.error === true);
+  const last = messages.at(-1);
+  return (
+    <TooltipProvider>
+      {messages.map((message) => (
+        <Turn
+          key={`${message.from}-${message.id}`}
+          message={message}
+          chat={chat}
+          actions={actions}
+          status={message === last ? status : null}
+          onOpenTools={(id, el) => {
+            opener.current = el;
+            setShown({ id, open: true });
+          }}
+        />
+      ))}
+      {last?.from === 'user' && status !== null ? (
+        <AgentRow at="">
+          <TurnStatus turn={status} />
+        </AgentRow>
+      ) : null}
+      <Sheet
+        open={shown?.open === true && group !== null}
+        title="Tool calls"
+        sub={group === null ? '' : toolsSummary(group.tools).label}
+        focus
+        onClose={() =>
+          setShown((s) => (s === null ? s : { ...s, open: false }))
+        }
+        onClosed={() => {
+          setShown(null);
+          if (opener.current?.isConnected === true) opener.current.focus();
+        }}
+      >
+        {group?.tools.map((tool) => (
+          <ToolCard key={tool.id} tool={tool} focus={tool === first} />
+        ))}
+      </Sheet>
+    </TooltipProvider>
+  );
+};

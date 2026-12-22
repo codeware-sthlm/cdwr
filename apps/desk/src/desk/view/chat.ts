@@ -9,7 +9,7 @@ import {
   REFUSED_SHOW_MS,
   chatFileKey
 } from '../commands';
-import { DAY_MS } from '../format';
+import { DAY_MS, plural } from '../format';
 import type { ChatAct } from '../state';
 
 /** What the agent looked up: a tool-use paired with its tool-result, when that has arrived */
@@ -24,9 +24,17 @@ export type ToolPart = {
   result: { text: string; error: boolean } | null;
 };
 
+/** A run of consecutive tool calls in an agent reply */
+export type ToolsPart = {
+  kind: 'tools';
+  /** The first tool's id */
+  id: number;
+  tools: ToolPart[];
+};
+
 export type ChatPart =
   | { kind: 'text'; id: number; text: string; note: string | undefined }
-  | ToolPart
+  | ToolsPart
   | { kind: 'draft'; event: ChatEventOf<'ticket-draft'> }
   | { kind: 'command'; event: ChatEventOf<'command-proposal'> }
   | { kind: 'end'; event: ChatEventOf<'turn-end'> }
@@ -44,17 +52,26 @@ export type ChatMessage =
     }
   | { from: 'agent'; id: number; at: string; parts: ChatPart[] };
 
-/** The thread's events as messages: one per user text, and one for each run of the agent's events between them. A result joins the tool-use it answers, wherever that sits */
+/** The thread's events as messages: one per user text, and one for each run of the agent's events between them. Consecutive tool calls fold into one part; a result joins the tool-use it answers, wherever that sits */
 export const chatMessages = (items: readonly ChatItem[]): ChatMessage[] => {
   const messages: ChatMessage[] = [];
   const tools = new Map<string, ToolPart>();
   let agent: Extract<ChatMessage, { from: 'agent' }> | null = null;
-  const part = (item: ChatItem, p: ChatPart) => {
+  const part = (
+    item: ChatItem,
+    p: Exclude<ChatPart, { kind: 'tools' }> | ToolPart
+  ) => {
     if (agent === null) {
       agent = { from: 'agent', id: item.id, at: item.at, parts: [] };
       messages.push(agent);
     }
-    agent.parts.push(p);
+    if (p.kind !== 'tool') {
+      agent.parts.push(p);
+      return;
+    }
+    const last = agent.parts.at(-1);
+    if (last?.kind === 'tools') last.tools.push(p);
+    else agent.parts.push({ kind: 'tools', id: p.id, tools: [p] });
   };
   for (const item of items) {
     switch (item.kind) {
@@ -228,6 +245,89 @@ export const proposalState = (
     if (act?.state === 'refused') return { state: 'refused', note: act.note };
   }
   return now - since > DAY_MS ? { state: 'stale' } : { state: 'open' };
+};
+
+/** A tool's name as shown: `mcp__<server>__<name>` is just `<name>` */
+export const toolName = (name: string): string => {
+  const match = /^mcp__.+?__(.+)$/.exec(name);
+  return match?.[1] ?? name;
+};
+
+const SUMMARY_NAMES = 3;
+
+/** One line for a group of tool calls, and how many of them failed */
+export const toolsSummary = (
+  tools: readonly ToolPart[]
+): { label: string; failed: number } => {
+  const names = [...new Set(tools.map((t) => toolName(t.name)))];
+  const shown = names.slice(0, SUMMARY_NAMES).join(', ');
+  const rest = names.length - SUMMARY_NAMES;
+  return {
+    label: `${plural(tools.length, 'tool call', 'tool calls')} · ${shown}${rest > 0 ? ` +${rest}` : ''}`,
+    failed: tools.filter((t) => t.result?.error === true).length
+  };
+};
+
+/** A thread whose newest event is older than this has probably lost its turn */
+export const STALE_TURN_MS = 10 * 60_000;
+
+export type TurnState =
+  | { state: 'idle' }
+  | {
+      state: 'working' | 'stale';
+      /** What the running tool does, such as `Reading chat.ts`; null with no tool running */
+      tool: string | null;
+      /** Minutes since the newest event; 0 unless stale */
+      minutes: number;
+    };
+
+const basename = (path: string): string => path.split('/').at(-1) ?? path;
+
+const activity = (name: string, input: unknown): string => {
+  if (
+    name === 'Read' &&
+    typeof input === 'object' &&
+    input !== null &&
+    'file_path' in input &&
+    typeof input.file_path === 'string'
+  )
+    return `Reading ${basename(input.file_path)}`;
+  return `Running ${toolName(name)}`;
+};
+
+/** Whether the agent is on a turn: the newest user text has no turn-end after it. A turn with no event for 10 minutes is stale, running tool or not */
+export const turnState = (
+  items: readonly ChatItem[],
+  closed: boolean,
+  now: number
+): TurnState => {
+  if (closed) return { state: 'idle' };
+  let asked = 0;
+  let answered = 0;
+  let newest = 0;
+  const finished = new Set<string>();
+  for (const item of items) {
+    newest = Math.max(newest, Date.parse(item.at) || 0);
+    if (item.kind === 'user-text') asked = Math.max(asked, item.id);
+    else if (item.kind === 'turn-end')
+      answered = Math.max(answered, item.body.upto);
+    else if (item.kind === 'tool-result') finished.add(item.body.id);
+  }
+  if (asked === 0 || asked <= answered) return { state: 'idle' };
+  let running: ChatEventOf<'tool-use'> | null = null;
+  for (const item of items)
+    if (
+      item.kind === 'tool-use' &&
+      item.id > asked &&
+      !finished.has(item.body.id)
+    )
+      running = item;
+  const tool =
+    running === null ? null : activity(running.body.name, running.body.input);
+  const age = now - newest;
+  return age > STALE_TURN_MS
+    ? { state: 'stale', tool, minutes: Math.floor(age / 60_000) }
+    : { state: 'working', tool, minutes: 0 };
 };
 
 /** The avatar letters of the desk's one user, whichever device sent the message */
