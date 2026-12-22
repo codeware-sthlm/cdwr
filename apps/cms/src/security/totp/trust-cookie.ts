@@ -3,8 +3,29 @@ import type { Payload, SanitizedCollectionConfig } from 'payload';
 
 import { TRUST_TTL_SECONDS } from './trust-token';
 
-export const trustCookieName = (cookiePrefix: string | undefined): string =>
-  `${cookiePrefix ?? 'payload'}-totp-trust`;
+type UserId = number | string;
+
+/** The start of every user's trust cookie name */
+export const trustCookiePrefix = (cookiePrefix: string | undefined): string =>
+  `${cookiePrefix ?? 'payload'}-totp-trust-`;
+
+/**
+ * One cookie per user, so each user who trusts a browser keeps that trust
+ * when another user trusts it too
+ */
+export const trustCookieName = (
+  cookiePrefix: string | undefined,
+  userId: UserId
+): string => `${trustCookiePrefix(cookiePrefix)}${userId}`;
+
+/** Whether the `Cookie` request header has a cookie whose name starts with `prefix` */
+export const hasCookieWithPrefix = (
+  headers: Headers,
+  prefix: string
+): boolean =>
+  (headers.get('cookie') ?? '')
+    .split(';')
+    .some((part) => part.trim().startsWith(prefix));
 
 /**
  * The value of `name` in a `Cookie` request header. The last one wins, as in
@@ -43,13 +64,14 @@ const toSameSite = (
 type CookieArgs = {
   payload: Pick<Payload, 'config'>;
   collectionAuth: Pick<SanitizedCollectionConfig['auth'], 'cookies'>;
+  userId: UserId;
 };
 
 /** Flags follow the collection's session cookie, as the plugin's own cookie */
-const cookieAttributes = ({ payload, collectionAuth }: CookieArgs) => {
+const cookieAttributes = ({ payload, collectionAuth, userId }: CookieArgs) => {
   const { cookies: flags } = collectionAuth;
   return {
-    name: trustCookieName(payload.config.cookiePrefix),
+    name: trustCookieName(payload.config.cookiePrefix, userId),
     domain: flags.domain ?? undefined,
     httpOnly: true,
     path: '/',
@@ -70,7 +92,7 @@ export const setTrustCookie = async ({
   });
 };
 
-/** A `Set-Cookie` value that removes the trust cookie, with the flags it was set with */
+/** A `Set-Cookie` value that removes the user's trust cookie, with the flags it was set with */
 export const expiredTrustCookie = (args: CookieArgs): string => {
   const { name, domain, sameSite, secure } = cookieAttributes(args);
   return [

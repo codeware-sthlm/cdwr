@@ -40,6 +40,7 @@ export const totpTrustAfterVerify: AfterVerify = async ({
     await setTrustCookie({
       payload,
       collectionAuth: payload.collections['users'].config.auth,
+      userId: user.id,
       token
     });
   } catch (error) {

@@ -49,9 +49,13 @@ describe('totpTrustAfterVerify', () => {
     async (trust) => {
       await run({ trust });
       expect(setTrustCookie).toHaveBeenCalledTimes(1);
-      const { token, collectionAuth: auth } =
-        jest.mocked(setTrustCookie).mock.calls[0][0];
+      const {
+        token,
+        collectionAuth: auth,
+        userId
+      } = jest.mocked(setTrustCookie).mock.calls[0][0];
       expect(auth).toBe(collectionAuth);
+      expect(userId).toBe(5);
       expect(await verifyTrustToken(token, secret)).toEqual({
         userId: 5,
         secretHash: secretHash('BASE32'),
