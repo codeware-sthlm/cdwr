@@ -5,6 +5,7 @@ import type { RefinementPayload } from '../../supabase';
 import type { RefineFilter } from '../state';
 
 import {
+  NOW,
   REFINE_ACCEPTED,
   REFINE_DISMISSED,
   REFINE_OPEN,
@@ -25,8 +26,9 @@ const ALL: RefineFilter = { proposalsOnly: false, project: 'all' };
 
 const viewOf = (
   data: RefinementPayload | null = refinement(),
-  filter: RefineFilter = ALL
-) => refinementView(data, refineDismissals(), filter);
+  filter: RefineFilter = ALL,
+  now: Date = NOW
+) => refinementView(data, refineDismissals(), filter, now);
 
 describe('refinementView', () => {
   it('is null before the data loads', () => {
@@ -174,6 +176,75 @@ describe('refinementView', () => {
     }
   );
 
+  describe('offering Accept again', () => {
+    // The refused fixture's accept is at 09:20; its claim is at 10:00
+    const claimed = '2026-12-21T10:00:00+00:00';
+    const within = new Date('2026-12-21T11:59:00+00:00');
+    const past = new Date('2026-12-21T12:01:00+00:00');
+    const acceptable = (
+      over: Partial<RefinementPayload['accepts'][number]>,
+      now: Date
+    ) => {
+      const data = refinement();
+      data.accepts = data.accepts.map((a) =>
+        a.finding_id === REFINE_REFUSED.id ? { ...a, ...over } : a
+      );
+      return viewOf(data, ALL, now)
+        ?.all.flatMap((r) => r.proposals)
+        .find((p) => p.id === REFINE_REFUSED.id)?.acceptable;
+    };
+
+    it.each(['pending', 'drafting'])(
+      'offers a %s accept only once its claim is over 2 hours old',
+      (state) => {
+        const over = {
+          state,
+          note: 'drafting on nuc',
+          claimed_at: claimed
+        };
+        expect(acceptable(over, within)).toBe(false);
+        expect(acceptable(over, past)).toBe(true);
+      }
+    );
+
+    it('counts a claimless pending accept from its own time', () => {
+      const over = { state: 'pending', note: null, claimed_at: null };
+      expect(acceptable(over, new Date('2026-12-21T11:19:00+00:00'))).toBe(
+        false
+      );
+      expect(acceptable(over, new Date('2026-12-21T11:21:00+00:00'))).toBe(
+        true
+      );
+    });
+
+    it('offers a drafted accept only when a non-split apply claim is stale', () => {
+      const over = {
+        state: 'drafted',
+        note: 'applying on nuc',
+        action: 'rewrite',
+        claimed_at: claimed
+      };
+      expect(acceptable(over, within)).toBe(false);
+      expect(acceptable(over, past)).toBe(true);
+      expect(acceptable({ ...over, action: 'split' }, past)).toBe(false);
+      expect(acceptable({ ...over, note: null }, past)).toBe(false);
+      expect(acceptable({ ...over, claimed_at: null }, past)).toBe(false);
+    });
+
+    it('offers a refused accept unless a split stopped halfway', () => {
+      const refused = { state: 'refused', claimed_at: null };
+      expect(acceptable({ ...refused, note: 'no parent' }, within)).toBe(true);
+      expect(
+        acceptable({ ...refused, note: 'Linear stopped after part 1' }, past)
+      ).toBe(false);
+    });
+
+    it('offers applied and drafted accepts never otherwise', () => {
+      expect(acceptable({ state: 'applied', note: null }, past)).toBe(false);
+      expect(acceptable({ state: 'drafted', note: null }, past)).toBe(false);
+    });
+  });
+
   it('reads an accept from before the apply columns as accepted', () => {
     const data = refinement();
     data.accepts = data.accepts.map((a) => ({
@@ -201,9 +272,8 @@ describe('refinementView', () => {
       target: null,
       state: null,
       note: null,
-      draft: null,
       drafted_at: null,
-      correction: null
+      claimed_at: null
     });
     const data = {
       ...refinement(),
@@ -229,7 +299,7 @@ describe('refinementView', () => {
   });
 
   it('keeps the proposals open while the dismissals have not loaded', () => {
-    const view = refinementView(refinement(), null, ALL);
+    const view = refinementView(refinement(), null, ALL, NOW);
     expect(view?.all.flatMap((r) => r.proposals.map((p) => p.state))).toEqual([
       'open',
       'open',

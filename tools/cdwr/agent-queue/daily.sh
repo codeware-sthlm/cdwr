@@ -838,13 +838,14 @@ draft_next() {
   telemetry_on || return 1
   rows="$(supabase_select_checked refinement_accepts "state=eq.drafting&note=is.null&order=at.asc&limit=1&select=finding_id,at,actor,action,draft,correction" 2>/dev/null)" ||
     return 1
-  jq -ce '.[0] | objects | select((.draft | type) == "object")' <<<"$rows" 2>/dev/null
+  # A row with no draft object is still returned: draft_run refuses it, so it never blocks the next
+  jq -ce '.[0] | objects' <<<"$rows" 2>/dev/null
 }
 
 # draft_refuse <accept filter> <why>: the draft is refused with its reason, which the card shows;
 # Accept again drafts anew
 draft_refuse() {
-  draft_settle "$1" "$(jq -nc --arg n "$2" '{state: "refused", note: $n}')" ||
+  draft_settle "$1" "$(jq -nc --arg n "$2" '{state: "refused", note: $n, claimed_at: null}')" ||
     note "warn: draft: the accept row was not refused ($2)"
 }
 
@@ -865,15 +866,15 @@ draft_run() {
   host="$(telemetry_host)"
   finding="$(jq -r '.finding_id' <<<"$row")" owner="$(jq -r '.at | tostring' <<<"$row")"
   actor="$(jq -r '.actor // "unknown"' <<<"$row")" action="$(jq -r '.action // ""' <<<"$row")"
-  ticket="$(jq -r '.draft.ticket // ""' <<<"$row")"
+  ticket="$(jq -r '(.draft | objects | .ticket) // ""' <<<"$row")"
   accept="finding_id=eq.$(jq -nr --arg f "$finding" '$f | @uri')&at=eq.$(jq -nr --arg a "$owner" '$a | @uri')&state=eq.drafting"
-  draft_settle "$accept&note=is.null" "$(jq -nc --arg h "$host" '{note: "drafting on \($h)"}')" ||
+  draft_settle "$accept&note=is.null" "$(jq -nc --arg h "$host" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{note: "drafting on \($h)", claimed_at: $at}')" ||
     { note "draft: $finding taken by another host"; return 0; }
   accept="$accept&note=eq.$(jq -nr --arg n "drafting on $host" '$n | @uri')"
   if [[ "$ticket" != COD-<-> || "$action" != (rewrite|split) ]]; then draft_refuse "$accept" "bad draft"; return 0; fi
-  linear_ok || { note "draft: no Linear tools"; draft_settle "$accept" '{"note": null}'; return 0; }
+  linear_ok || { note "draft: no Linear tools"; draft_settle "$accept" '{"note": null, "claimed_at": null}'; return 0; }
   resp="$(refine_read "$DRAFT_READ" "$ticket")" ||
-    { note "draft: $ticket was not read, tried again next tick"; draft_settle "$accept" '{"note": null}'; return 0; }
+    { note "draft: $ticket was not read, tried again next tick"; draft_settle "$accept" '{"note": null, "claimed_at": null}'; return 0; }
   why="$(draft_why "$resp")"
   [[ "$why" == ok ]] || { note "draft: $finding refused (${why:-no answer})"; draft_refuse "$accept" "${why:-no answer}"; return 0; }
 
@@ -908,7 +909,7 @@ draft_run() {
   run_outcome "a draft run" draft "$REFINE_DRAFT_BUDGET_USD" "$log" "$result" "$rc"
   case "$outcome" in
     # Never ran: the row is free again, so it drafts after the reset
-    limited) draft_settle "$accept" '{"note": null}'; return 0 ;;
+    limited) draft_settle "$accept" '{"note": null, "claimed_at": null}'; return 0 ;;
     failed) draft_refuse "$accept" "the draft run failed"; return 0 ;;
     cap) draft_refuse "$accept" "the draft run hit its budget"; return 0 ;;
   esac
@@ -954,7 +955,7 @@ draft_run() {
     record warn "$ticket" "draft: the draft comment failed"
     draft_refuse "$accept" "the draft comment failed"; return 0
   fi
-  if ! draft_settle "$accept" "$(jq -nc --argjson d "$draft" --arg at "$stamp" '{state: "drafted", draft: $d, drafted_at: $at, note: null, correction: null}')"; then
+  if ! draft_settle "$accept" "$(jq -nc --argjson d "$draft" --arg at "$stamp" '{state: "drafted", draft: $d, drafted_at: $at, note: null, correction: null, claimed_at: null}')"; then
     note "warn: draft: $finding posted on $ticket, the accept row was not updated"
     record warn "$ticket" "draft: posted, the accept row was not updated"
     return 0

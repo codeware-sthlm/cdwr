@@ -2970,18 +2970,21 @@ draft_pass() {
         continue ;;
       *) continue ;;
     esac
-    draft_settle "$accept" "$(jq -nc --arg h "$host" '{note: "applying on \($h)"}')" ||
+    draft_settle "$accept" "$(jq -nc --arg h "$host" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{note: "applying on \($h)", claimed_at: $at}')" ||
       { note "refine draft $finding: taken by another tick"; continue; }
     accept="${accept%&note=is.null}&note=eq.$(jq -nr --arg n "applying on $host" '$n | @uri')"
     issue="$(jq -r '.data.issue.id // empty' <<<"$resp")" team="$(jq -r '.data.issue.team.id // empty' <<<"$resp")"
     verdict=applied note_text=""
     if [[ "$action" == rewrite ]]; then
       old="$(jq -r '.data.issue.description // ""' <<<"$resp")"
-      body="$(jq -nr --arg who "$actor" --arg old "$old" \
-        '"**Agent: draft applied** rewrite (\($who))\n\nThe description is now the draft above.\(if $old == "" then " The ticket had no description." else "\n\n>>> The old description\n\n\($old)\n\n>>>" end)"')"
+      # The old text sits in a code fence one backtick longer than any run in it, so nothing inside it can close the fence or the collapsible
+      body="$(jq -nr --arg who "$actor" --arg old "$old" '
+        ([$old | scan("`+") | length] | max // 0) as $run
+        | ([$run + 1, 3] | max | [range(.)] | map("`") | join("")) as $fence
+        | "**Agent: draft applied** rewrite (\($who))\n\nThe description is now the draft above.\(if $old == "" then " The ticket had no description." else "\n\n>>> The old description\n\n\($fence)\n\($old)\n\($fence)\n\n>>>" end)"')"
       ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
       if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
-        draft_settle "$accept" '{"note": null}' ||
+        draft_settle "$accept" '{"note": null, "claimed_at": null}' ||
           { record warn "$ticket" "refine draft: the comment failed and $finding stays claimed"; }
         note "refine draft $finding: the comment on $ticket failed, tried again next tick"
         continue
@@ -3004,9 +3007,15 @@ draft_pass() {
       done
       if (( ${#made} < total )); then
         verdict=refused
-        note_text="Linear stopped after ${#made} of $total parts${made:+: created ${(j:, :)made}}"
+        # Only a split that created parts may not be accepted again: its note starts `Linear stopped after`
+        if (( ${#made} == 0 )); then
+          note_text="Linear refused the first part"
+          body="**Agent: draft applied** split ($actor)"$'\n\n'"$note_text. Nothing was created."
+        else
+          note_text="Linear stopped after ${#made} of $total parts: created ${(j:, :)made}"
+          body="**Agent: draft applied** split ($actor)"$'\n\n'"$note_text. The rest were not created."
+        fi
         record warn "$ticket" "refine draft: $note_text"
-        body="**Agent: draft applied** split ($actor)"$'\n\n'"$note_text. The rest were not created."
       else
         note_text="created ${(j:, :)made}"
         body="**Agent: draft applied** split ($actor)"$'\n\n'"Created ${(j:, :)made} under this ticket, in order."
@@ -3015,7 +3024,7 @@ draft_pass() {
       jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans" ||
         record warn "$ticket" "refine draft: the split's comment failed ($note_text)"
     fi
-    draft_settle "$accept" "$(jq -nc --arg s "$verdict" --arg n "$note_text" '{state: $s, note: (if $n == "" then null else $n end)}')" ||
+    draft_settle "$accept" "$(jq -nc --arg s "$verdict" --arg n "$note_text" '{state: $s, note: (if $n == "" then null else $n end), claimed_at: null}')" ||
       note "warn: refine draft $finding: the accept row was not updated"
     note "refine draft $finding: $verdict${note_text:+ ($note_text)}"
     if [[ "$verdict" == applied && "$action" == rewrite ]]; then draft_activity "$finding" "$ticket" "rewrote $ticket's description from its approved draft"

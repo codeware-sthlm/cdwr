@@ -7923,7 +7923,7 @@ describe('run.sh draft_pass', () => {
         kind: 'comment',
         vars: {
           id: 'uuid-9',
-          body: '**Agent: draft applied** rewrite (mac)\n\nThe description is now the draft above.\n\n>>> The old description\n\nThe old description.\n\n>>>'
+          body: '**Agent: draft applied** rewrite (mac)\n\nThe description is now the draft above.\n\n>>> The old description\n\n```\nThe old description.\n```\n\n>>>'
         }
       },
       {
@@ -7935,18 +7935,36 @@ describe('run.sh draft_pass', () => {
       {
         table: 'refinement_accepts',
         query: READ,
-        body: { note: 'applying on nuc' }
+        body: {
+          note: 'applying on nuc',
+          claimed_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]{8}Z$/)
+        }
       },
       {
         table: 'refinement_accepts',
         query: CLAIMED,
-        body: { state: 'applied', note: null }
+        body: { state: 'applied', note: null, claimed_at: null }
       }
     ]);
     expect(r.changes).toEqual([
       "rewrote COD-9's description from its approved draft"
     ]);
     expect(r.upserts[0]).toMatch(/^activity\|event_id\|\{"event_id":"draft:/);
+  });
+
+  it('rewrite, yes: fences an old description one backtick longer than any run in it', () => {
+    const old =
+      'Intro\n\n>>> Agent notes\n\nplan\n\n>>>\n\n```ts\ncode\n```\n\nEnd';
+    const r = run({ read: answer(issue([], undefined, { description: old })) });
+    expect(r.writes[0].vars['body']).toBe(
+      `**Agent: draft applied** rewrite (mac)\n\nThe description is now the draft above.\n\n>>> The old description\n\n\`\`\`\`\n${old}\n\`\`\`\`\n\n>>>`
+    );
+    const longer = run({
+      read: answer(issue([], undefined, { description: 'a ````` b' }))
+    });
+    expect(longer.writes[0].vars['body']).toContain(
+      '\n``````\na ````` b\n``````\n'
+    );
   });
 
   it('rewrite, yes: notes a ticket without a description', () => {
@@ -7989,7 +8007,7 @@ describe('run.sh draft_pass', () => {
     expect(r.patches[1]).toEqual({
       table: 'refinement_accepts',
       query: CLAIMED,
-      body: { note: null }
+      body: { note: null, claimed_at: null }
     });
     expect(r.notes.join('\n')).toContain(
       'the comment on COD-9 failed, tried again next tick'
@@ -8002,7 +8020,11 @@ describe('run.sh draft_pass', () => {
     expect(r.patches[1]).toEqual({
       table: 'refinement_accepts',
       query: CLAIMED,
-      body: { state: 'refused', note: 'Linear did not take the rewrite' }
+      body: {
+        state: 'refused',
+        note: 'Linear did not take the rewrite',
+        claimed_at: null
+      }
     });
     expect(r.records.join('\n')).toContain(
       'warn COD-9 refine draft: Linear did not take the rewrite after its comment'
@@ -8046,7 +8068,11 @@ describe('run.sh draft_pass', () => {
     expect(r.patches[1]).toEqual({
       table: 'refinement_accepts',
       query: CLAIMED,
-      body: { state: 'applied', note: 'created COD-101, COD-102' }
+      body: {
+        state: 'applied',
+        note: 'created COD-101, COD-102',
+        claimed_at: null
+      }
     });
     expect(r.changes).toEqual([
       'split COD-9 from its approved draft: created COD-101, COD-102'
@@ -8065,7 +8091,8 @@ describe('run.sh draft_pass', () => {
       query: CLAIMED,
       body: {
         state: 'refused',
-        note: 'Linear stopped after 1 of 2 parts: created COD-101'
+        note: 'Linear stopped after 1 of 2 parts: created COD-101',
+        claimed_at: null
       }
     });
     expect(r.records.join('\n')).toContain(
@@ -8076,12 +8103,16 @@ describe('run.sh draft_pass', () => {
     ]);
   });
 
-  it('split: a first part Linear did not take creates nothing and names no part', () => {
+  it('split: a first part Linear did not take creates nothing, and its note leaves Accept open', () => {
     const r = run({ action: 'split', failPart: 1 });
     expect(r.writes.map((c) => c.kind)).toEqual(['part', 'comment']);
+    expect(r.writes[1].vars['body']).toBe(
+      '**Agent: draft applied** split (mac)\n\nLinear refused the first part. Nothing was created.'
+    );
     expect(r.patches[1].body).toEqual({
       state: 'refused',
-      note: 'Linear stopped after 0 of 2 parts'
+      note: 'Linear refused the first part',
+      claimed_at: null
     });
   });
 
@@ -8366,7 +8397,10 @@ describe('run.sh draft_run', () => {
     expect(r.patches[0]).toEqual({
       table: 'refinement_accepts',
       query: `${CLAIM}&note=is.null`,
-      body: { note: 'drafting on nuc' }
+      body: {
+        note: 'drafting on nuc',
+        claimed_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]{8}Z$/)
+      }
     });
     expect(r.claudes).toHaveLength(1);
     expect(r.claudes[0]).toContain(
@@ -8404,7 +8438,8 @@ describe('run.sh draft_run', () => {
         },
         drafted_at: '2026-12-22T10:05:00.000Z',
         note: null,
-        correction: null
+        correction: null,
+        claimed_at: null
       }
     });
     expect(r.notices).toEqual([
@@ -8453,7 +8488,7 @@ describe('run.sh draft_run', () => {
     expect(r.patches[1]).toEqual({
       table: 'refinement_accepts',
       query: CLAIMED,
-      body: { state: 'refused', note: why }
+      body: { state: 'refused', note: why, claimed_at: null }
     });
   });
 
@@ -8462,7 +8497,8 @@ describe('run.sh draft_run', () => {
     expect(r.calls.map((c) => c.kind)).toEqual(['read']);
     expect(r.patches[1].body).toEqual({
       state: 'refused',
-      note: 'the ticket is a placeholder'
+      note: 'the ticket is a placeholder',
+      claimed_at: null
     });
   });
 
@@ -8470,7 +8506,8 @@ describe('run.sh draft_run', () => {
     const r = run({ result: 'All good, I think.' });
     expect(r.patches[1].body).toEqual({
       state: 'refused',
-      note: 'the draft run gave no verdict'
+      note: 'the draft run gave no verdict',
+      claimed_at: null
     });
   });
 
@@ -8478,7 +8515,8 @@ describe('run.sh draft_run', () => {
     const r = run({ cap: true });
     expect(r.patches[1].body).toEqual({
       state: 'refused',
-      note: 'the draft run hit its budget'
+      note: 'the draft run hit its budget',
+      claimed_at: null
     });
   });
 
@@ -8501,7 +8539,11 @@ describe('run.sh draft_run', () => {
   ])('refuses a draft file that %s, posting nothing', (_n, file, why) => {
     const r = run({ file });
     expect(r.calls.map((c) => c.kind)).toEqual(['read']);
-    expect(r.patches[1].body).toEqual({ state: 'refused', note: why });
+    expect(r.patches[1].body).toEqual({
+      state: 'refused',
+      note: why,
+      claimed_at: null
+    });
   });
 
   it('refuses when the draft comment did not post', () => {
@@ -8509,7 +8551,8 @@ describe('run.sh draft_run', () => {
     expect(r.calls.map((c) => c.kind)).toEqual(['read', 'read', 'comment']);
     expect(r.patches[1].body).toEqual({
       state: 'refused',
-      note: 'the draft comment failed'
+      note: 'the draft comment failed',
+      claimed_at: null
     });
   });
 
@@ -8535,8 +8578,25 @@ describe('run.sh draft_run', () => {
       'refinement_accepts|state=eq.drafting&note=is.null&order=at.asc&limit=1'
     );
     expect(run2([]).status).not.toBe(0);
-    expect(run2([{ ...ROW, draft: null }]).status).not.toBe(0);
+    // A row with no draft object is still taken, so it never blocks the rows after it
+    const bad = run2([{ ...ROW, draft: null }]);
+    expect(bad.status).toBe(0);
+    expect(JSON.parse(bad.stdout)).toMatchObject({ finding_id: FINDING });
   });
+
+  it.each([null, 'text', ['COD-9']])(
+    'refuses a row whose draft is %j as a bad draft, without launching claude',
+    (draft) => {
+      const r = run({ row: { draft } });
+      expect(r.claudes).toEqual([]);
+      expect(r.calls).toEqual([]);
+      expect(r.patches[1]).toEqual({
+        table: 'refinement_accepts',
+        query: CLAIMED,
+        body: { state: 'refused', note: 'bad draft', claimed_at: null }
+      });
+    }
+  );
 });
 
 // File on a ticket draft in the desk chat: the draft is read, the command acked, then the ticket made

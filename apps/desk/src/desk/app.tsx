@@ -290,9 +290,9 @@ export const App = () => {
   const refineView = useMemo(
     () =>
       surface === 'refinement'
-        ? refinementView(refinement, dismissals, refineFilter)
+        ? refinementView(refinement, dismissals, refineFilter, now)
         : null,
-    [surface, refinement, dismissals, refineFilter]
+    [surface, refinement, dismissals, refineFilter, now]
   );
   const refineSelected = refineRow(refineView, state.ui.refineTicket);
   refineShown.current = refineSelected !== null;

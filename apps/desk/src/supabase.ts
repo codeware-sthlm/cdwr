@@ -57,7 +57,11 @@ export type GuardSuggestionRow = Tables['guard_suggestions']['Row'];
 export type SuggestionCardRow = Tables['suggestion_cards']['Row'];
 export type RefinementRow = Tables['refinements']['Row'];
 export type TicketIndexRow = Tables['ticket_index']['Row'];
-export type RefinementAcceptRow = Tables['refinement_accepts']['Row'];
+/** An accept without its draft and his correction, which hold ticket text and the anon role may not read */
+export type RefinementAcceptRow = Omit<
+  Tables['refinement_accepts']['Row'],
+  'draft' | 'correction'
+>;
 
 /** The weekly refinement: its newest run, the score index of every open ticket and the proposals accepted so far */
 export type RefinementPayload = {
@@ -1107,7 +1111,9 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           : orEmpty(
               await client
                 .from('refinement_accepts')
-                .select('*')
+                .select(
+                  'finding_id,at,actor,action,target,state,note,drafted_at,claimed_at'
+                )
                 .in('finding_id', ids)
             );
       return { latest, index: orEmpty(index), accepts };
