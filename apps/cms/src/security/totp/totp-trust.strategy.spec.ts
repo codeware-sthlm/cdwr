@@ -16,11 +16,18 @@ const passwordUser = {
   _strategy: 'local-jwt'
 };
 
+const tokenFor = (userId: number, signedWith = secret) =>
+  signTrustToken(
+    { userId, secretHash: secretHash(totpSecret), trustEpoch: 0 },
+    signedWith
+  );
+
 const setup = async ({
   claimsOverride = {},
   stored = { totpSecret, trustEpoch: 0 },
   sessionUser = passwordUser as Record<string, unknown> | null,
   withCookie = true,
+  cookie,
   findByID = jest.fn().mockResolvedValue(stored)
 }: {
   claimsOverride?: Partial<{
@@ -31,6 +38,8 @@ const setup = async ({
   stored?: { totpSecret: string | null; trustEpoch: number | null } | null;
   sessionUser?: Record<string, unknown> | null;
   withCookie?: boolean;
+  /** The whole `Cookie` header, in place of user 5's trust cookie */
+  cookie?: string;
   findByID?: jest.Mock;
 } = {}) => {
   const token = await signTrustToken(
@@ -52,12 +61,17 @@ const setup = async ({
     logger: { info: jest.fn(), warn: jest.fn() }
   };
   const headers = new Headers(
-    withCookie ? { cookie: `a=b; payload-totp-trust=${token}` } : {}
+    cookie !== undefined
+      ? { cookie }
+      : withCookie
+        ? { cookie: `a=b; payload-totp-trust-5=${token}` }
+        : {}
   );
   const args = { headers, payload } as unknown as AuthStrategyFunctionArgs;
   return {
     result: await totpTrustStrategy.authenticate(args),
     authenticate,
+    findByID,
     logger: payload.logger,
     token
   };
@@ -85,6 +99,11 @@ describe('totpTrustStrategy', () => {
       'a bumped epoch',
       'epoch changed',
       { stored: { totpSecret, trustEpoch: 1 } }
+    ],
+    [
+      'a token of another user under this name',
+      'other user',
+      { claimsOverride: { userId: 4 } }
     ]
   ])(
     'refuses %s, expires the trust cookie and logs %s',
@@ -92,7 +111,7 @@ describe('totpTrustStrategy', () => {
       const { result, logger } = await setup(options);
       expect(result.user).toBeNull();
       expect(result.responseHeaders?.get('set-cookie')).toMatch(
-        /^payload-totp-trust=; Path=\/; .*Max-Age=0/
+        /^payload-totp-trust-5=; Path=\/; .*Max-Age=0/
       );
       expect(logger.info).toHaveBeenCalledTimes(1);
       expect(logger.info).toHaveBeenCalledWith(
@@ -105,20 +124,30 @@ describe('totpTrustStrategy', () => {
     ['another user', { ...passwordUser, id: 6 }],
     ['a user of another collection', { ...passwordUser, collection: 'tenants' }]
   ])(
-    'refuses %s but keeps the trust cookie for its owner',
+    'leaves the trust cookie of user 5 alone for %s',
     async (_name, sessionUser) => {
-      const { result, logger } = await setup({ sessionUser });
+      const { result, logger, findByID } = await setup({ sessionUser });
       expect(result).toEqual({ user: null });
-      expect(logger.info).toHaveBeenCalledTimes(1);
-      expect(logger.info.mock.calls[0][0]).toMatch(
-        /^\[totpTrust\] Trust cookie of user 5 ignored: other user .*cookie kept$/
-      );
+      expect(logger.info).not.toHaveBeenCalled();
+      expect(findByID).not.toHaveBeenCalled();
     }
   );
 
   it.each([
+    ['user 4', 4],
+    ['user 1', 1]
+  ])('verifies %s when two users trust the same browser', async (_name, id) => {
+    const { result, logger } = await setup({
+      sessionUser: { ...passwordUser, id },
+      cookie: `payload-totp-trust-4=${await tokenFor(4)}; payload-totp-trust-1=${await tokenFor(1)}`
+    });
+    expect(result.user).toMatchObject({ id, _strategy: 'totp' });
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['a refused cookie', { stored: { totpSecret, trustEpoch: 1 } }],
-    ['another user', { sessionUser: { ...passwordUser, id: 6 } }],
+    ['a token of another user', { claimsOverride: { userId: 4 } }],
     [
       'a failed read',
       { findByID: jest.fn().mockRejectedValue(new Error('pool timeout')) }
@@ -154,28 +183,16 @@ describe('totpTrustStrategy', () => {
 
   it.each([
     ['not a valid token', async () => 'garbage'],
-    [
-      'signed with another secret',
-      () =>
-        signTrustToken(
-          { userId: 5, secretHash: secretHash(totpSecret), trustEpoch: 0 },
-          'old-payload-secret'
-        )
-    ]
+    ['signed with another secret', () => tokenFor(5, 'old-payload-secret')]
   ])('expires a cookie that is %s and logs bad token', async (_name, token) => {
-    const logger = { info: jest.fn(), warn: jest.fn() };
-    const stale = await totpTrustStrategy.authenticate({
-      headers: new Headers({ cookie: `payload-totp-trust=${await token()}` }),
-      payload: {
-        secret,
-        logger,
-        config: { cookiePrefix: 'payload' },
-        collections: { users: { config: { auth: { cookies: {} } } } }
-      }
-    } as unknown as AuthStrategyFunctionArgs);
-    expect(stale.responseHeaders?.get('set-cookie')).toContain('Max-Age=0');
+    const { result, logger } = await setup({
+      cookie: `payload-totp-trust-5=${await token()}`
+    });
+    expect(result.responseHeaders?.get('set-cookie')).toMatch(
+      /^payload-totp-trust-5=; .*Max-Age=0/
+    );
     expect(logger.info).toHaveBeenCalledWith(
-      '[totpTrust] Trust cookie of user unknown refused: bad token (bad signature, expired, or the Payload secret changed)'
+      '[totpTrust] Trust cookie of user 5 refused: bad token (bad signature, expired, or the Payload secret changed)'
     );
   });
 
@@ -186,8 +203,14 @@ describe('totpTrustStrategy', () => {
     expect(result.user).toMatchObject({ id: 5, _strategy: 'totp' });
   });
 
-  it('refuses without the trust cookie, before asking for a session', async () => {
-    const { result, authenticate } = await setup({ withCookie: false });
+  it.each([
+    ['without a trust cookie', { withCookie: false }],
+    [
+      'with only the old single-user cookie',
+      { cookie: 'payload-totp-trust=anything' }
+    ]
+  ])('refuses %s, before asking for a session', async (_name, options) => {
+    const { result, authenticate } = await setup(options);
     expect(result).toEqual({ user: null });
     expect(authenticate).not.toHaveBeenCalled();
   });
