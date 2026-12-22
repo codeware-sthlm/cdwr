@@ -2993,6 +2993,11 @@ draft_pass() {
       if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
         verdict=refused note_text="Linear did not take the rewrite"
         record warn "$ticket" "refine draft: $note_text after its comment"
+        # The comment above already says the description changed: say that it did not
+        body="**Agent: draft applied** rewrite ($actor)"$'\n\n'"$note_text: the description is unchanged, and the comment above is wrong. Accept again on the desk drafts it anew."
+        ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+        jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans" ||
+          record warn "$ticket" "refine draft: the correction of its applied comment failed"
       fi
     else
       total="$(jq -r '.draft.parts | length' <<<"$line")" made=()
@@ -3021,8 +3026,11 @@ draft_pass() {
         body="**Agent: draft applied** split ($actor)"$'\n\n'"Created ${(j:, :)made} under this ticket, in order."
       fi
       ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
-      jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans" ||
+      # The parts can't be created twice, so a lost comment is never retried: the card says so instead
+      if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
         record warn "$ticket" "refine draft: the split's comment failed ($note_text)"
+        note_text="$note_text; the comment on $ticket failed"
+      fi
     fi
     draft_settle "$accept" "$(jq -nc --arg s "$verdict" --arg n "$note_text" '{state: $s, note: (if $n == "" then null else $n end), claimed_at: null}')" ||
       note "warn: refine draft $finding: the accept row was not updated"

@@ -1959,7 +1959,7 @@ describe('run.sh without Linear documents', () => {
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
     expect(code.match(/issueUpdate\b/g)).toHaveLength(22);
-    expect(code.match(/commentCreate\b/g)).toHaveLength(17);
+    expect(code.match(/commentCreate\b/g)).toHaveLength(18);
   });
 
   it.each([
@@ -2044,7 +2044,7 @@ describe('run.sh without Linear documents', () => {
     expect(fn('idea_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('refine_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('draft_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
-    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(12);
+    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(13);
     // `code` has no comment lines, so the owners are compared without theirs
     const bare = (text: string) =>
       text
@@ -8014,9 +8014,16 @@ describe('run.sh draft_pass', () => {
     );
   });
 
-  it('rewrite: a description Linear did not take refuses the row after its comment', () => {
+  it('rewrite: a description Linear did not take refuses the row and corrects its comment', () => {
     const r = run({ fail: ['update'] });
-    expect(r.writes.map((c) => c.kind)).toEqual(['comment', 'description']);
+    expect(r.writes.map((c) => c.kind)).toEqual([
+      'comment',
+      'description',
+      'comment'
+    ]);
+    expect(JSON.stringify(r.writes[2])).toContain(
+      'the description is unchanged, and the comment above is wrong'
+    );
     expect(r.patches[1]).toEqual({
       table: 'refinement_accepts',
       query: CLAIMED,
@@ -8077,6 +8084,16 @@ describe('run.sh draft_pass', () => {
     expect(r.changes).toEqual([
       'split COD-9 from its approved draft: created COD-101, COD-102'
     ]);
+  });
+
+  it('split: a comment Linear did not take keeps it applied and says so on the card', () => {
+    const r = run({ action: 'split', fail: ['comment'] });
+    expect(r.writes.map((c) => c.kind)).toEqual(['part', 'part', 'comment']);
+    expect(r.patches[1]?.body).toEqual({
+      state: 'applied',
+      note: 'created COD-101, COD-102; the comment on COD-9 failed',
+      claimed_at: null
+    });
   });
 
   it('split: a part Linear did not take stops it, refuses with the first part named, never retries', () => {
