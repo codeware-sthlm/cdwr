@@ -14093,6 +14093,16 @@ describe('draft_reply', () => {
     ).toEqual({ reply: 'wait' });
   });
 
+  it.each(['No', ' drop ', 'cancel.'])('reads %j as a no', (body) => {
+    expect(reply([c(body, AFTER)])).toEqual({ reply: 'no' });
+  });
+
+  it('ignores an integration comment with no user', () => {
+    expect(reply([c('Synced from GitHub', AFTER, null)])).toEqual({
+      reply: 'wait'
+    });
+  });
+
   it.each(['Yes', ' ok ', 'go!', '👍', 'YES.', 'Go!!', ' 👍\n'])(
     'reads %j as a yes',
     (body) => {

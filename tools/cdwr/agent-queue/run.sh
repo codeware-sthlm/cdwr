@@ -2964,6 +2964,10 @@ draft_pass() {
           draft_activity "$finding" "$ticket" "corrected the $action draft of $ticket, drafted again"
         fi
         continue ;;
+      no)
+        draft_settle "$accept" '{"state": "refused", "note": "declined on the ticket"}' &&
+          { note "refine draft $finding: declined"; draft_activity "$finding" "$ticket" "declined the $action draft of $ticket"; }
+        continue ;;
       *) continue ;;
     esac
     draft_settle "$accept" "$(jq -nc --arg h "$host" '{note: "applying on \($h)"}')" ||

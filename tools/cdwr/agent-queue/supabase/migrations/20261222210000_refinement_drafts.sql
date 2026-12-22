@@ -16,9 +16,9 @@ alter table public.refinement_accepts add constraint refinement_accepts_state_ch
 
 -- Accepts the proposal and records the command in one transaction. An id no run holds is refused
 -- and no accept row is written. An accept already pending, drafting, drafted or applied is refused:
--- a refused one may be accepted again, and so may one pending or drafting for over 2 hours (the
--- host's DESK_STALE_SECS), which lost its command or its draft run. A drafted one waits for
--- Håkan's reply on the ticket. Service role only.
+-- a refused one may be accepted again (not a split that stopped halfway), and so may one pending or
+-- drafting for over 2 hours (the host's DESK_STALE_SECS), which lost its command or its draft run. A
+-- drafted one waits for Håkan's reply on the ticket, unless its apply died. Service role only.
 create or replace function public.desk_refine_accept(
   p_host text,
   p_actor text,
@@ -73,8 +73,12 @@ begin
       set at = excluded.at, actor = excluded.actor, action = excluded.action,
         target = excluded.target, state = 'pending', note = null,
         draft = null, drafted_at = null, correction = null
-      where a.state is null or a.state = 'refused'
+      where a.state is null
+        -- a split that stopped halfway already created parts: a new draft would create them again
+        or (a.state = 'refused' and coalesce(a.note, '') not like 'Linear stopped after%')
         or (a.state in ('pending', 'drafting') and a.at < p_at - interval '2 hours')
+        -- a yes whose apply died with its claim (a killed tick) is never resumed by draft_pass
+        or (a.state = 'drafted' and a.note like 'applying on %' and a.drafted_at < p_at - interval '2 hours')
     returning a.finding_id into v_key;
     if v_key is null then
       select a.state into v_state from public.refinement_accepts a where a.finding_id = p_finding;

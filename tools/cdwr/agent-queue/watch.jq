@@ -741,16 +741,19 @@ def draft_check($in):
   else { ok: false, why: "bad action" } end;
 
 # draft_reply($since): Håkan's reply to a draft posted at $since, from an issue node's comments.
-# The newest comment after it by a person (not the queue, not another app) decides: `yes`, `ok`,
-# `go` or 👍 alone (trimmed, any case, a trailing . or !) is {reply: "yes"}; any other text is
-# {reply: "correction", text}; none is {reply: "wait"}
+# The newest comment after it by a person (a user that is not the queue and not an app; an
+# integration's comment has no user) decides: `yes`, `ok`, `go` or 👍 alone (trimmed, any case, a
+# trailing . or !) is {reply: "yes"}; `no`, `drop` or `cancel` alone is {reply: "no"}; any other
+# text is {reply: "correction", text}; none is {reply: "wait"}
 def draft_reply($since):
   ($since | sub("\\+00(:00)?$"; "Z") | epoch) as $s
   | ([ (.comments.nodes // [])[]
-       | select((.createdAt | epoch) > $s and (is_agent | not) and ((.user.app // false) != true)) ]
+       | select((.createdAt | epoch) > $s and (.user | type) == "object" and (.user.id // null) != null
+           and (is_agent | not) and ((.user.app // false) != true)) ]
      | sort_by(.createdAt) | last) as $c
   | if $c == null then { reply: "wait" }
     elif ($c.body // "" | trim | ascii_downcase | test("^(yes|ok|go|👍)[.!]*$")) then { reply: "yes" }
+    elif ($c.body // "" | trim | ascii_downcase | test("^(no|drop|cancel)[.!]*$")) then { reply: "no" }
     else { reply: "correction", text: ($c.body // "" | trim) } end;
 
 # True when an app added the ticket's agent:ready: the newest history entry adding it has an app
