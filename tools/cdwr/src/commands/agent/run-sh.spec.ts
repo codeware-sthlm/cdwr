@@ -9302,7 +9302,7 @@ describe('run.sh review session', () => {
             : opts.sweep === 'none'
               ? "print -r -- '[]'"
               : `case "$1" in
-                refinements) print -r -- '[{"at":"${sweepAt(opts.sweep === 'stale' ? 15 : 1)}"}]' ;;
+                refinements) print -r -- '[{"id":7,"at":"${sweepAt(opts.sweep === 'stale' ? 15 : 1)}"}]' ;;
                 *) print -r -- '${
                   opts.sweep === 'empty'
                     ? '[]'
@@ -9392,8 +9392,8 @@ describe('run.sh review session', () => {
     it('hands a stored sweep: its top tickets to the session and the check', () => {
       const r = review({ sweep: 'stored' });
       expect(r.checked).toEqual([
-        'refinements select=at&order=at.desc&limit=1',
-        'ticket_index select=ticket,title,score&order=score.desc,ticket.asc&limit=50'
+        'refinements select=id,at&order=at.desc&limit=1',
+        'ticket_index select=ticket,title,score&refinement=eq.7&order=score.desc,ticket.asc&limit=50'
       ]);
       expect(JSON.parse(file('review-index.json') ?? '')).toEqual({
         at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]{8}\.123456\+00:00$/),
