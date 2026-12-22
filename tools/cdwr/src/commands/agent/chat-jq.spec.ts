@@ -229,6 +229,87 @@ describe('chat.jq', () => {
     });
   });
 
+  describe('label-suggestion', () => {
+    const suggestion = (labels: unknown) =>
+      fence('cdwr-label-suggestion', { labels });
+
+    it('a valid block becomes a card', () => {
+      expect(
+        rowsOf(assistant(text(`Done.\n\n${suggestion(['desk', 'tickets'])}`)))
+      ).toEqual([
+        { kind: 'agent-text', thread: THREAD, body: { text: 'Done.' } },
+        {
+          kind: 'label-suggestion',
+          thread: THREAD,
+          body: { labels: ['desk', 'tickets'] }
+        }
+      ]);
+    });
+
+    it('trims, lowercases, drops empties and dedupes in order', () => {
+      expect(
+        rowsOf(assistant(text(suggestion([' Desk ', 'tickets', 'DESK']))))
+      ).toEqual([
+        {
+          kind: 'label-suggestion',
+          thread: THREAD,
+          body: { labels: ['desk', 'tickets'] }
+        }
+      ]);
+      expect(
+        rowsOf(assistant(text(suggestion(['desk', ' ']))))[0]?.body
+      ).toEqual({ labels: ['desk'] });
+    });
+
+    it('takes a label of 24 characters', () => {
+      const label = 'a'.repeat(24);
+      expect(rowsOf(assistant(text(suggestion([label]))))[0]).toMatchObject({
+        kind: 'label-suggestion',
+        body: { labels: [label] }
+      });
+    });
+
+    it.each([
+      ['4 labels', { labels: ['a', 'b', 'c', 'd'] }],
+      ['no labels', { labels: [] }],
+      ['only blank labels', { labels: [' ', ''] }],
+      ['a label over 24 characters', { labels: ['a'.repeat(25)] }],
+      ['a label with a space', { labels: ['two words'] }],
+      ['a label with a symbol', { labels: ['desk!'] }],
+      ['a label that is not text', { labels: ['desk', 3] }],
+      ['labels that are no array', { labels: 'desk' }],
+      ['an extra key', { labels: ['desk'], why: 'x' }],
+      ['no labels key', { tags: ['desk'] }],
+      ['a bare array', ['desk']]
+    ])('shows a block with %s as text with a note', (_name, bad) => {
+      const block = fence('cdwr-label-suggestion', bad);
+      expect(rowsOf(assistant(text(block)))).toEqual([
+        {
+          kind: 'agent-text',
+          thread: THREAD,
+          body: {
+            text: block,
+            note: 'not a valid label-suggestion, shown as text'
+          }
+        }
+      ]);
+    });
+
+    it('shows a block that is not JSON as text with a note', () => {
+      const block = fence('cdwr-label-suggestion', '{nope');
+      expect(rowsOf(assistant(text(block)))).toEqual([
+        {
+          kind: 'agent-text',
+          thread: THREAD,
+          body: {
+            text: block,
+            note: 'not a valid label-suggestion, shown as text'
+          }
+        }
+      ]);
+    });
+  });
+
   // chat.jq must take a proposal exactly when desk-command's parseCommand takes its args
   describe('command-proposal against parseCommand', () => {
     const long = (n: number) => 'x'.repeat(n);
