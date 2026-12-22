@@ -1355,6 +1355,25 @@ def held_elsewhere($now; $session):
     and ($c | holder_dead($session) | not)
     and (($now - $c.at) < 7200 or any(($session.others // [])[]; startswith($c.id)));
 
+# The plan-only run's pick over run.sh's plan query nodes: { ticket, held }. Candidates are the ready
+# tickets in queue order; one a live session names, or with any claim line, is listed in `held` with
+# `by`. Any claim, however old: run.sh never writes a second line beside it (`claim` reads the first)
+def plan_pick($now; $session; $other):
+  (($session.tickets // [ $session.ticket ]) | map(select(. != null))) as $mine
+  | [ .[]
+      | select((status_rows | length) == 0)
+      | select((.labels.nodes | map(.name | IN($other[])) | any) | not)
+      | select(blocked | not) ]
+  | sort_by(queue_order)
+  | map(. as $i | claim as $c
+        | { ticket: $i.identifier,
+            by: (if ($i.identifier | IN($mine[]))
+                 then ((($session.sessions // []) | map(select(.ticket == $i.identifier)) | first | .id) // $session.id)
+                 elif $c != null then $c.id
+                 else null end) }) as $c
+  | { ticket: (([ $c[] | select(.by == null) ] | first | .ticket) // null),
+      held: [ $c[] | select(.by != null) ] };
+
 # The whole queue: { at, limit, session, next, held, blocked, refused, parked, renovate, table }.
 # `next` is every actionable item in the order the skill takes them, then every ready or approved
 # ticket an open blocker holds, in queue order, each with `waitsFor: {kind: "blocker", tickets}`: the
@@ -1469,9 +1488,10 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
      | map({ ticket: .identifier, reason: "merge checks", detail: "\(merge_checks | length) left" })) as $mck
   # An approved plan (agent:planned) is implement work, held by the limit like a ready ticket
   | ([ $all[] | select(planned) ] | sort_by(queue_order) | map(.identifier)) as $pa
-  # A ticket with a Status table is no ready pick: the scheduler promotes it, or the audit names it
+  # A ticket with a Status table is no ready pick: the scheduler promotes it, or the audit names it.
+  # A session's own pick skips a ready ticket another holder claimed (the scheduler passes no self)
   | ([ $all[] | select(agent_label == "agent:ready" and is_open and (blocked | not) and (ready_by_app | not)
-                       and (status_rows | length) == 0) ]
+                       and (status_rows | length) == 0 and (held_elsewhere($now; $session) | not)) ]
      | sort_by(queue_order) | map(.identifier)) as $rdy
   # Listed rather than dropped silently, so the desk and status show why it doesn't start
   | ([ $all[] | select(is_open and ((agent_label == "agent:ready" and ready_by_app)
