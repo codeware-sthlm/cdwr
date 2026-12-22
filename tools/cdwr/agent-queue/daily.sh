@@ -472,7 +472,7 @@ review_notice() {
 # file and prints the reviews row; nothing is stored for a file it refuses.
 review_run() {
   local log result rc=0 spent="" outcome line cost row out_json issue n since own_file flow_file
-  local sweep top index_file="$HOME_DIR/review-index.json" index_arg=none
+  local sweep sweep_id top index_file="$HOME_DIR/review-index.json" index_arg=none
   local -a own_args=() index_args=()
   local out="$HOME_DIR/review-out/review-out.json" model=opus requested=false
   run_kind=review
@@ -519,11 +519,12 @@ review_run() {
 
   # A recent weekly sweep gives the review the top 50 of its priority index and review-check drops
   # stale and obsolete entries; no sweep, an old one, an empty index or a failed read leaves the review
-  # as is (a sweep that stopped running mustn't silence the review for good)
+  # as is (a sweep that stopped running mustn't silence the review for good). Only the newest run's
+  # rows count: a run that kept no index leaves the one before it in the table
   rm -f "$index_file"
-  sweep="$(supabase_select_checked refinements "select=at&order=at.desc&limit=1" 2>/dev/null)" &&
-    [[ -n "$(jq -r '.[0].at // empty' <<<"$sweep" 2>/dev/null)" ]] &&
-    top="$(supabase_select_checked ticket_index "select=ticket,title,score&order=score.desc,ticket.asc&limit=50" 2>/dev/null)" &&
+  sweep="$(supabase_select_checked refinements "select=id,at&order=at.desc&limit=1" 2>/dev/null)" &&
+    sweep_id="$(jq -re '.[0].id | numbers' <<<"$sweep" 2>/dev/null)" &&
+    top="$(supabase_select_checked ticket_index "select=ticket,title,score&refinement=eq.$sweep_id&order=score.desc,ticket.asc&limit=50" 2>/dev/null)" &&
     jq -ce --argjson sweep "$sweep" '
       ($sweep[0].at | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) as $t
       | select($t > now - 14 * 86400)
