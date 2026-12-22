@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { DISMISS_DAYS } from '../constants';
 import type { RefineFilter } from '../state';
 import {
   NOW,
@@ -14,7 +15,7 @@ import {
   refineProposal,
   refinement
 } from '../view/fixtures';
-import { refineRow, refinementView } from '../view/refinement';
+import { CAP_TOTAL, refineRow, refinementView } from '../view/refinement';
 
 import {
   type RefinementActions,
@@ -162,6 +163,89 @@ describe('RefinementPage', () => {
   });
 });
 
+describe('RefinementPage colours', () => {
+  const band = (container: HTMLElement, ticket: string) =>
+    container.querySelector(`#refine-row-${ticket} [data-band]`);
+
+  it('tints each score by its band, and a validity of obsolete wins over the number', () => {
+    const data = refinement();
+    data.index = data.index.map((row) =>
+      (row as { ticket: string }).ticket === 'COD-1'
+        ? {
+            ...(row as object),
+            parts: {
+              ...(row as { parts: object }).parts,
+              validity: { multiplier: 0.4, value: 'obsolete', evidence: [] }
+            }
+          }
+        : row
+    );
+    const { container } = mountPage(
+      refinementView(data, refineDismissals(), ALL, NOW)
+    );
+    const bands = ['COD-1', 'COD-2', 'COD-3', 'COD-4', 'COD-5'].map((t) =>
+      band(container, t)?.getAttribute('data-band')
+    );
+    expect(bands).toEqual(['obsolete', 'high', 'high', 'mid', 'low']);
+    expect(band(container, 'COD-1')?.className).toContain('line-through');
+    expect(band(container, 'COD-2')?.className).toContain('text-review-text');
+    expect(band(container, 'COD-4')?.className).toContain('text-info-text');
+    expect(band(container, 'COD-5')?.className).toContain(
+      'text-muted-foreground'
+    );
+    expect(band(container, 'COD-2')?.className).not.toContain('line-through');
+  });
+
+  it('colours the change and shows the validity as a pill', () => {
+    const { container } = mountPage(view());
+    const change = (n: string) =>
+      container.querySelector(`#refine-row-${n} .change`)?.className;
+    expect(change('COD-1')).toContain('text-ok-text');
+    expect(change('COD-4')).toContain('text-bad-text');
+    expect(change('COD-2')).toContain('text-muted-foreground');
+    expect(container.querySelector('#refine-row-COD-4')?.textContent).toContain(
+      'unsure'
+    );
+  });
+
+  it('shows a not-read pill instead of the validity for a ticket no run has read', () => {
+    const { container } = mountPage(view());
+    const cells = (n: string) =>
+      container.querySelector(`#refine-row-${n}`)?.textContent ?? '';
+    expect(cells('COD-5')).toContain('not read');
+    expect(cells('COD-5')).not.toContain('valid');
+    expect(cells('COD-4')).not.toContain('not read');
+  });
+
+  it('draws each bar in its part colour, with a legend of the parts', () => {
+    const { container } = mountPage(view());
+    const bars = [
+      ...(container
+        .querySelector('#refine-row-COD-1')
+        ?.querySelectorAll('[role="progressbar"]') ?? [])
+    ].map((p) => p.className);
+    ['review', 'warn', 'bad', 'info', 'ok'].forEach((tone, i) => {
+      expect(bars[i]).toContain(`indicator:bg-${tone}`);
+    });
+    expect(container.querySelector('[data-legend]')?.textContent).toBe(
+      'PriorityBlocksImpactProjectSize'
+    );
+  });
+
+  it('opens the help from the ? beside the last run, naming the score parts', () => {
+    const { container } = mountPage(view());
+    expect(document.body.querySelector('[data-help-content]')).toBeNull();
+    const help = container.querySelector('[data-help]');
+    if (!help) throw new Error('no help button');
+    fireEvent.click(help);
+    const content = document.body.querySelector('[data-help-content]');
+    expect(content?.textContent).toContain(
+      'priority up to 30, blocks up to 20, impact up to 20, project up to 15 and size up to 15'
+    );
+    expect(content?.textContent).toContain(`${DISMISS_DAYS} days`);
+  });
+});
+
 const mountPane = (
   ticket: string,
   over: Partial<Parameters<typeof RefinementPane>[0]> = {}
@@ -201,6 +285,23 @@ describe('RefinementPane', () => {
     expect(container.querySelectorAll('[data-part]')).toHaveLength(6);
   });
 
+  it('tints the score in the header and the score card, and shows the validity pill', () => {
+    const { container } = mountPane('COD-4');
+    const bands = [...container.querySelectorAll('[data-band]')];
+    expect(bands.map((b) => b.getAttribute('data-band'))).toEqual([
+      'mid',
+      'mid'
+    ]);
+    expect(bands[0]?.parentElement?.textContent).toContain('unsure');
+    expect(
+      container.querySelector('[data-part="priority"] .bg-review')
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-section="score"] .text-bad-text')
+        ?.textContent
+    ).toBe('▼ 15');
+  });
+
   it('flags a ticket no run has read in depth', () => {
     expect(mountPane('COD-5').container.textContent).toContain(
       'not read in depth'
@@ -208,6 +309,22 @@ describe('RefinementPane', () => {
     expect(mountPane('COD-1').container.textContent).not.toContain(
       'not read in depth'
     );
+  });
+
+  it('shows a not-read pill, not a validity, in the pane header of a ticket no run has read', () => {
+    const pills = (ticket: string) =>
+      [...mountPane(ticket).container.querySelectorAll('div, span')].filter(
+        (e) => e.children.length === 0 && e.textContent === 'not read'
+      );
+    expect(pills('COD-5')).toHaveLength(1);
+    expect(pills('COD-1')).toHaveLength(0);
+  });
+
+  it('caps the score card at the part caps added up', () => {
+    expect(
+      mountPane('COD-4').container.querySelector('[data-section="score"]')
+        ?.textContent
+    ).toContain(`/ ${CAP_TOTAL}`);
   });
 
   it('shows a proposal with its kind, action, target, summary and evidence', () => {
@@ -417,7 +534,7 @@ describe('RefinementPane', () => {
     expect(card?.querySelector('button')).toBeNull();
   });
 
-  it('says near Accept of a rewrite or split that it drafts first, and not for a cancel', () => {
+  it('says what Accept does on each open proposal, and nothing once it is answered', () => {
     const rewrite = refineProposal('COD-1', 'vague', {
       kind: 'no-done',
       action: 'rewrite',
@@ -447,13 +564,18 @@ describe('RefinementPane', () => {
         onClose={vi.fn()}
       />
     );
-    const hint = (id: string) =>
-      container.querySelector(`[data-proposal="${id}"] [data-hint="draft"]`)
+    const line = (id: string) =>
+      container.querySelector(`[data-proposal="${id}"] [data-accept-line]`)
         ?.textContent;
-    expect(hint(rewrite.id)).toBe(
-      'Accept drafts the change on the ticket; your yes there applies it.'
+    expect(line(rewrite.id)).toBe(
+      'Accept: Drafts a new description for COD-1; your yes on the ticket applies it'
     );
-    expect(hint(REFINE_OPEN[0]?.id ?? '')).toBeUndefined();
+    expect(line(REFINE_OPEN[0]?.id ?? '')).toBe(
+      'Accept: Marks COD-1 as a duplicate of COD-99'
+    );
+    expect(line(REFINE_OPEN[1]?.id ?? '')).toBe('Accept: Cancels COD-1');
+    const answered = mountPane('COD-3').container;
+    expect(answered.querySelector('[data-accept-line]')).toBeNull();
   });
 
   it('shows why a proposal was refused, with Accept and Dismiss still there', () => {
