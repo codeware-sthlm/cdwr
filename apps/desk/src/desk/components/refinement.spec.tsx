@@ -6,8 +6,10 @@ import type { RefineFilter } from '../state';
 import {
   NOW,
   REFINE_ACCEPTED,
+  REFINE_APPLIED,
   REFINE_DISMISSED,
   REFINE_OPEN,
+  REFINE_REFUSED,
   refineDismissals,
   refinement
 } from '../view/fixtures';
@@ -70,7 +72,7 @@ describe('RefinementPage', () => {
       container.querySelector(`[data-run="${run}"]`)?.textContent;
     expect(text('at')).toContain('Last run');
     expect(text('read')).toBe('4 tickets read');
-    expect(text('proposals')).toBe('4 proposals');
+    expect(text('proposals')).toBe('6 proposals');
   });
 
   it('draws a ranked row per ticket with its score, change and a bar per part', () => {
@@ -145,9 +147,9 @@ describe('RefinementPage', () => {
       { filter: { proposalsOnly: true, project: 'all' } }
     );
     expect(container.querySelector('[data-count]')?.textContent).toBe(
-      '1 ticket of 5'
+      '2 tickets of 5'
     );
-    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
   });
 
   it('says so when a filter leaves nothing', () => {
@@ -225,7 +227,7 @@ describe('RefinementPane', () => {
     const button = (cmd: string) =>
       card?.querySelector<HTMLButtonElement>(`[data-cmd="${cmd}"]`);
     button('refine-accept')?.click();
-    expect(actions.accept).toHaveBeenCalledWith(twin?.id, 'COD-1');
+    expect(actions.accept).toHaveBeenCalledWith(twin?.id, 'COD-1', 'merge');
     button('refine-dismiss')?.click();
     expect(actions.dismiss).toHaveBeenCalledWith(twin?.id);
   });
@@ -278,8 +280,69 @@ describe('RefinementPane', () => {
     }
   });
 
-  it('says so when the run proposed nothing on the ticket', () => {
+  it('shows an applied proposal by its state, with no buttons and no note', () => {
     const { container } = mountPane('COD-2');
+    const card = container.querySelector(
+      `[data-proposal="${REFINE_APPLIED.id}"]`
+    );
+    expect(card?.getAttribute('data-state')).toBe('applied');
+    expect(card?.textContent).toContain('applied');
+    expect(card?.querySelector('button')).toBeNull();
+    expect(card?.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('shows a pending proposal by its state, with no buttons', () => {
+    const data = refinement();
+    data.accepts = data.accepts.map((a) =>
+      a.finding_id === REFINE_APPLIED.id ? { ...a, state: 'pending' } : a
+    );
+    const row = refineRow(
+      refinementView(data, refineDismissals(), ALL),
+      'COD-2'
+    );
+    if (!row) throw new Error('no row');
+    const { container } = render(
+      <RefinementPane
+        row={row}
+        can
+        actions={{ accept: vi.fn(), dismiss: vi.fn() }}
+        accepting={new Set()}
+        dismissing={new Set()}
+        acceptNotes={new Map()}
+        dismissNotes={new Map()}
+        onClose={vi.fn()}
+      />
+    );
+    const card = container.querySelector(
+      `[data-proposal="${REFINE_APPLIED.id}"]`
+    );
+    expect(card?.getAttribute('data-state')).toBe('pending');
+    expect(card?.textContent).toContain('pending');
+    expect(card?.querySelector('button')).toBeNull();
+  });
+
+  it('shows why a proposal was refused, with Accept and Dismiss still there', () => {
+    const { container, actions } = mountPane('COD-2');
+    const card = container.querySelector(
+      `[data-proposal="${REFINE_REFUSED.id}"]`
+    );
+    expect(card?.getAttribute('data-state')).toBe('refused');
+    expect(card?.querySelector('[role="status"]')?.textContent).toBe(
+      'refused: COD-72 is already canceled'
+    );
+    card
+      ?.querySelector<HTMLButtonElement>('[data-cmd="refine-accept"]')
+      ?.click();
+    expect(actions.accept).toHaveBeenCalledWith(
+      REFINE_REFUSED.id,
+      'COD-2',
+      'cancel'
+    );
+    expect(card?.querySelector('[data-cmd="refine-dismiss"]')).not.toBeNull();
+  });
+
+  it('says so when the run proposed nothing on the ticket', () => {
+    const { container } = mountPane('COD-5');
     expect(container.textContent).toContain('No proposals');
     expect(container.querySelector('[data-proposal]')).toBeNull();
   });

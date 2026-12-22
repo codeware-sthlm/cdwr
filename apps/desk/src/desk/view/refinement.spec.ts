@@ -8,6 +8,7 @@ import {
   REFINE_ACCEPTED,
   REFINE_DISMISSED,
   REFINE_OPEN,
+  REFINE_REFUSED,
   indexParts,
   indexRow,
   refineDismissals,
@@ -36,7 +37,7 @@ describe('refinementView', () => {
     expect(viewOf()?.run).toEqual({
       at: '2026-12-21T06:00:00+00:00',
       read: 4,
-      proposals: 4
+      proposals: 6
     });
   });
 
@@ -122,10 +123,57 @@ describe('refinementView', () => {
     const states = (ticket: string) =>
       rows.find((r) => r.ticket === ticket)?.proposals.map((p) => p.state);
     expect(states('COD-1')).toEqual(['open', 'open']);
-    expect(states('COD-2')).toEqual([]);
+    expect(states('COD-2')).toEqual(['applied', 'refused']);
     expect(states('COD-3')).toEqual(['accepted']);
     expect(states('COD-4')).toEqual(['dismissed']);
-    expect(rows.map((r) => r.open)).toEqual([2, 0, 0, 0, 0]);
+    expect(states('COD-5')).toEqual([]);
+    // A refused proposal waits for him again, so it counts
+    expect(rows.map((r) => r.open)).toEqual([2, 1, 0, 0, 0]);
+  });
+
+  it('carries the note of a refused accept and none for any other state', () => {
+    const notes = viewOf()?.all.flatMap((r) =>
+      r.proposals.map((p) => [p.id, p.state, p.note])
+    );
+    expect(notes).toContainEqual([
+      REFINE_REFUSED.id,
+      'refused',
+      'COD-72 is already canceled'
+    ]);
+    expect(notes?.filter(([, , note]) => note !== null)).toHaveLength(1);
+  });
+
+  it('reads an accept with a pending state as pending', () => {
+    const data = refinement();
+    data.accepts = data.accepts.map((a) =>
+      a.finding_id === REFINE_REFUSED.id
+        ? { ...a, state: 'pending', note: null }
+        : a
+    );
+    const refused = viewOf(data)
+      ?.all.flatMap((r) => r.proposals)
+      .find((p) => p.id === REFINE_REFUSED.id);
+    expect(refused).toMatchObject({ state: 'pending', note: null });
+  });
+
+  it('reads an accept from before the apply columns as accepted', () => {
+    const data = refinement();
+    data.accepts = data.accepts.map((a) => ({
+      finding_id: a.finding_id,
+      at: a.at,
+      actor: a.actor
+    })) as typeof data.accepts;
+    const states = viewOf(data)?.all.flatMap((r) =>
+      r.proposals.map((p) => p.state)
+    );
+    expect(states).toEqual([
+      'open',
+      'open',
+      'accepted',
+      'accepted',
+      'accepted',
+      'dismissed'
+    ]);
   });
 
   it('lets the later of an accept and a dismissal win', () => {
@@ -158,6 +206,8 @@ describe('refinementView', () => {
     expect(view?.all.flatMap((r) => r.proposals.map((p) => p.state))).toEqual([
       'open',
       'open',
+      'applied',
+      'refused',
       'accepted',
       'open'
     ]);
@@ -201,7 +251,10 @@ describe('refinementView', () => {
     });
 
     it('keeps the tickets with an open proposal', () => {
-      expect(tickets({ ...ALL, proposalsOnly: true })).toEqual(['COD-1']);
+      expect(tickets({ ...ALL, proposalsOnly: true })).toEqual([
+        'COD-1',
+        'COD-2'
+      ]);
     });
 
     it('keeps the tickets of one project state, ranks unchanged', () => {

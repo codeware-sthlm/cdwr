@@ -58,12 +58,18 @@ const HIDE = {
 const STATE_TONE: Record<ProposalState, StatusTone> = {
   open: 'info',
   accepted: 'ok',
+  pending: 'info',
+  applied: 'ok',
+  refused: 'warn',
   dismissed: 'muted'
 };
 
 const STATE_LABEL: Record<ProposalState, string> = {
   open: 'open',
   accepted: 'accepted',
+  pending: 'pending',
+  applied: 'applied',
+  refused: 'refused',
   dismissed: 'dismissed'
 };
 
@@ -315,7 +321,7 @@ export const RefinementPage = ({
 
 /** What the pane's buttons do; each starts a request the page then shows */
 export type RefinementActions = {
-  accept: (proposal: string, ticket: string) => void;
+  accept: (proposal: string, ticket: string, action: string) => void;
   dismiss: (proposal: string) => void;
 };
 
@@ -389,9 +395,10 @@ const ProposalCard = ({
             <Line key={`${i} ${line}`}>{line}</Line>
           ))}
         </ul>
+        <Note text={p.note ? `refused: ${p.note}` : undefined} />
         <Note text={acceptNotes.get(p.id)} />
         <Note text={dismissNotes.get(p.id)} />
-        {p.state === 'open' ? (
+        {p.state === 'open' || p.state === 'refused' ? (
           <span className="flex gap-2">
             <Button
               type="button"
@@ -399,7 +406,7 @@ const ProposalCard = ({
               data-cmd="refine-accept"
               aria-label={`Accept the ${p.kind} proposal`}
               disabled={!can || busy}
-              onClick={() => actions.accept(p.id, p.ticket)}
+              onClick={() => actions.accept(p.id, p.ticket, p.action)}
             >
               Accept
             </Button>

@@ -54,7 +54,7 @@ test('the header and the ranked rows read from the newest run', async ({
   await page.goto('/#/refinement');
   await expect(page.locator('[data-run="read"]')).toHaveText('4 tickets read');
   await expect(page.locator('[data-run="proposals"]')).toHaveText(
-    '4 proposals'
+    '6 proposals'
   );
   const rows = page.locator('main#refinement [data-ticket]');
   await expect(rows.locator('.score')).toHaveText([
@@ -73,15 +73,16 @@ test('the header and the ranked rows read from the newest run', async ({
   ]);
 });
 
-test('the proposals filter keeps the tickets with an open proposal', async ({
+test('the proposals filter keeps the tickets with an open or refused proposal', async ({
   page
 }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto('/#/refinement');
   await page.locator('[data-filter="proposals"]').click();
-  // COD-3 and COD-4 answered theirs
+  // COD-3 and COD-4 answered theirs; COD-2 has one refused, which waits for an answer again
   await expect(page.locator('main#refinement [data-ticket]')).toHaveText([
-    /COD-1/
+    /COD-1/,
+    /COD-2/
   ]);
 });
 
@@ -115,27 +116,47 @@ for (const [ticket, state] of [
   });
 }
 
-test('Accept sends refine-accept, opens the ticket in Linear and marks the proposal accepted', async ({
+test('an applied proposal shows its state with no buttons, a refused one its reason with both', async ({
   page
 }) => {
-  await page
-    .context()
-    .route('https://linear.app/**', (route) => route.fulfill({ body: '' }));
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/?controls#/refinement/COD-2');
+  const applied = page.locator('[data-proposal][data-state="applied"]');
+  await expect(applied).toBeVisible();
+  await expect(applied.getByRole('button')).toHaveCount(0);
+
+  const refused = page.locator('[data-proposal][data-state="refused"]');
+  await expect(refused).toBeVisible();
+  await expect(refused).toContainText('refused: COD-72 is already canceled');
+  await expect(refused.getByRole('button', { name: /^Accept/ })).toBeVisible();
+  await expect(refused.getByRole('button', { name: /^Dismiss/ })).toBeVisible();
+});
+
+test('Accept on a cancel sends refine-accept, marks the proposal pending and opens no Linear tab', async ({
+  page
+}) => {
   await page.setViewportSize(DESKTOP);
   await page.goto('/?controls#/refinement/COD-1');
-  const card = page.locator('[data-proposal][data-state="open"]').first();
+  const card = page
+    .locator('[data-proposal][data-state="open"]')
+    .filter({ hasText: 'cancel' })
+    .first();
   const id = await card.getAttribute('data-proposal');
+  let opened = false;
+  page.on('popup', () => (opened = true));
 
-  const popup = page.waitForEvent('popup');
   await card.getByRole('button', { name: /^Accept/ }).click();
-  expect((await popup).url()).toBe('https://linear.app/codeware/issue/COD-1');
 
   expect(await sentCommands(page)).toEqual([
     expect.objectContaining({ kind: 'refine-accept', args: { finding: id } })
   ]);
   await expect(
-    page.locator(`[data-proposal="${id}"][data-state="accepted"]`)
+    page.locator(`[data-proposal="${id}"][data-state="pending"]`)
   ).toBeVisible();
+  await expect(
+    page.locator(`[data-proposal="${id}"]`).getByRole('button')
+  ).toHaveCount(0);
+  expect(opened).toBe(false);
 });
 
 test('Dismiss sends dismiss and marks the proposal dismissed', async ({
