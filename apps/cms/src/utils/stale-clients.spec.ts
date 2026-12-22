@@ -3,6 +3,8 @@ import { EventEmitter } from 'node:events';
 
 import { MAX_HOLDERS } from './pool-holders';
 import {
+  CheckoutDeadlineError,
+  DEADLINE_SLACK_MS,
   type GuardedPool,
   STALE_SLACK_MS,
   StaleClientError,
@@ -280,6 +282,202 @@ describe('pendingCheckouts', () => {
 
   it('lists none for a pool the guard never saw', () => {
     expect(pendingCheckouts({})).toEqual([]);
+  });
+});
+
+describe('checkout deadline', () => {
+  const DEADLINE = 10_000 + DEADLINE_SLACK_MS;
+
+  type Opening = {
+    _connecting: boolean;
+    _connected: boolean;
+    connection: { stream: { destroy: jest.Mock } };
+    release: jest.Mock;
+  };
+
+  const opening = (): Opening => ({
+    _connecting: true,
+    _connected: false,
+    connection: { stream: { destroy: jest.fn() } },
+    release: jest.fn()
+  });
+
+  /**
+   * A guarded pool whose checkouts open a client, as pg-pool's `newClient`
+   * does, and wait until the spec answers them
+   */
+  const stalling = (
+    options: GuardedPool['options'] = {
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000
+    },
+    onDeadline?: jest.Mock
+  ) => {
+    const calls: Array<{
+      client: Opening;
+      resolve: (client: unknown) => void;
+      reject: (error: Error) => void;
+    }> = [];
+    const pool = Object.assign(new EventEmitter(), {
+      options,
+      _clients: [] as Array<Opening>,
+      _pulseQueue: jest.fn(),
+      connect: jest.fn(() => {
+        const client = opening();
+        pool._clients.push(client);
+        return new Promise((resolve, reject) => {
+          calls.push({ client, resolve, reject });
+        });
+      })
+    });
+    installStaleClientGuard(pool as unknown as GuardedPool, { onDeadline });
+    const connect = () => pool.connect() as unknown as Promise<unknown>;
+    return { pool, connect, calls };
+  };
+
+  it('gives up an attempt at the deadline and drops its entry', async () => {
+    const { pool, connect } = stalling();
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE - 1);
+    expect(pendingCheckouts(pool)).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1);
+
+    await result;
+    expect(pendingCheckouts(pool)).toEqual([]);
+  });
+
+  it('answers a checkout that settles before the deadline', async () => {
+    const { connect, calls } = stalling();
+    const client = { release: jest.fn() };
+
+    const result = connect();
+    await jest.advanceTimersByTimeAsync(DEADLINE - 1);
+    calls[0].resolve(client);
+
+    await expect(result).resolves.toBe(client);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+    expect(calls[0].client.connection.stream.destroy).not.toHaveBeenCalled();
+  });
+
+  it('frees the client it was opening and hands the slot on', async () => {
+    const { pool, connect, calls } = stalling();
+    const other = opening();
+    pool._clients.push(other);
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await result;
+
+    // Only the attempt's own client leaves: another checkout's is not its own
+    expect(pool._clients).toEqual([other]);
+    expect(calls[0].client.connection.stream.destroy).toHaveBeenCalledWith(
+      expect.any(CheckoutDeadlineError)
+    );
+    expect(other.connection.stream.destroy).not.toHaveBeenCalled();
+    expect(pool._pulseQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a client that finished connecting in the pool', async () => {
+    const { pool, connect, calls } = stalling();
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    calls[0].client._connecting = false;
+    calls[0].client._connected = true;
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await result;
+
+    expect(pool._clients).toEqual([calls[0].client]);
+    expect(pool._pulseQueue).not.toHaveBeenCalled();
+  });
+
+  it('releases a client that comes after the deadline clean, to idle', async () => {
+    const { connect, calls } = stalling();
+    const late = { release: jest.fn() };
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await result;
+    calls[0].resolve(late);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(late.release).toHaveBeenCalledWith(undefined);
+  });
+
+  it('closes a late client that already left the pool', async () => {
+    const { connect, calls } = stalling();
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await result;
+    calls[0].resolve(calls[0].client);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(calls[0].client.release).toHaveBeenCalledWith(
+      expect.any(CheckoutDeadlineError)
+    );
+  });
+
+  it('drops an error that comes after the deadline', async () => {
+    const { connect, calls } = stalling();
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+    calls[0].reject(new Error('Connection terminated'));
+
+    await result;
+  });
+
+  it('tells of each deadline, marking the first', async () => {
+    const onDeadline = jest.fn();
+    const { connect } = stalling(undefined, onDeadline);
+
+    const first = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    const second = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await Promise.all([first, second]);
+
+    expect(onDeadline.mock.calls).toEqual([
+      [{ deadlineMs: DEADLINE, waitedMs: DEADLINE, freed: 1, first: true }],
+      [{ deadlineMs: DEADLINE, waitedMs: DEADLINE, freed: 1, first: false }]
+    ]);
+  });
+
+  it('fails the checkout even when freeing its client throws', async () => {
+    const { pool, connect } = stalling();
+    pool._pulseQueue.mockImplementation(() => {
+      throw new Error('unexpected condition');
+    });
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+
+    await result;
+  });
+
+  it('fails the checkout even when the report throws', async () => {
+    const onDeadline = jest.fn(() => {
+      throw new Error('no logger');
+    });
+    const { connect } = stalling(undefined, onDeadline);
+
+    const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
+    await jest.advanceTimersByTimeAsync(DEADLINE);
+
+    await result;
+  });
+
+  it('sets no deadline without a connection timeout', async () => {
+    const { pool, connect } = stalling({
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 0
+    });
+
+    void connect();
+    await jest.advanceTimersByTimeAsync(DEADLINE * 10);
+
+    expect(pendingCheckouts(pool)).toHaveLength(1);
+    expect(pool._clients).toHaveLength(1);
   });
 });
 

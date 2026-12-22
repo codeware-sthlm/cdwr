@@ -3,6 +3,12 @@ import { type Server, type Socket, createServer } from 'node:net';
 
 import pg from 'pg';
 
+import {
+  CheckoutDeadlineError,
+  type GuardedPool,
+  freeOpeningClients
+} from './stale-clients';
+
 /**
  * A server that answers pg's SSL request with `S` and then says nothing, so
  * the TLS handshake stalls, as one lost to a machine suspend does
@@ -29,14 +35,18 @@ const stallingServer = async () => {
 const TIMEOUT_MS = 200;
 
 /** Settles with what `connect` did, or `pending` once `wait` ms passed */
-const settle = (connect: Promise<unknown>, wait: number) =>
-  Promise.race([
+const settle = (connect: Promise<unknown>, wait: number) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
     connect.then(
       () => 'connected',
       (error: Error) => error.message
     ),
-    new Promise((resolve) => setTimeout(() => resolve('pending'), wait))
-  ]);
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve('pending'), wait);
+    })
+  ]).finally(() => clearTimeout(timer));
+};
 
 describe('pg-pool against a stalled TLS handshake', () => {
   // pg-pool's timer destroys the TLS socket, which closes the raw socket pg
@@ -60,6 +70,45 @@ describe('pg-pool against a stalled TLS handshake', () => {
       );
       expect(pool.totalCount).toBe(0);
     } finally {
+      await pool.end();
+      await server.close();
+    }
+  }, 10_000);
+
+  // The guard's deadline reads private pg and pg-pool fields: an upgrade that
+  // renames them fails here instead of in production
+  it('lets the guard free a client still opening', async () => {
+    const server = await stallingServer();
+    // No timeout, so nothing but the guard ends the connect
+    const pool = new pg.Pool({
+      host: '127.0.0.1',
+      port: server.port,
+      user: 'u',
+      database: 'd',
+      ssl: { rejectUnauthorized: false },
+      max: 1
+    });
+    const guarded = pool as unknown as GuardedPool;
+
+    try {
+      const connect = settle(pool.connect(), TIMEOUT_MS * 10);
+      // Past the `S`, into the TLS handshake
+      await new Promise((resolve) => setTimeout(resolve, TIMEOUT_MS));
+      const clients = [...(guarded._clients ?? [])];
+      expect(clients).toHaveLength(1);
+      expect(clients[0]).toMatchObject({
+        _connecting: true,
+        _connected: false
+      });
+      expect(typeof guarded._pulseQueue).toBe('function');
+
+      const error = new CheckoutDeadlineError(TIMEOUT_MS);
+      expect(freeOpeningClients(guarded, clients, error)).toEqual(clients);
+
+      expect(pool.totalCount).toBe(0);
+      expect(await connect).toBe(error.message);
+    } finally {
+      await pool.end();
       await server.close();
     }
   }, 10_000);
