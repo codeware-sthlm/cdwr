@@ -1,5 +1,5 @@
 import type { SiteDefinition } from '@codeware/shared/util/seed';
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import type { ExtraDocument } from './find-extra-documents';
 import {
@@ -16,24 +16,22 @@ type Doc = Record<string, unknown> & { id: number; managedBy?: string | null };
  */
 const payloadWith = (tables: Record<string, Array<Doc>>) => {
   const deleted: Array<string> = [];
-  const payload = {
-    find: async ({
-      collection,
-      where
-    }: {
-      collection: string;
-      where: { and: Array<{ managedBy?: { equals: string } }> };
-    }) => {
-      const owner = where.and.find((c) => c.managedBy)?.managedBy?.equals;
+  const payload = fakePayload({
+    find: async ({ collection, where }) => {
+      const condition = where?.and?.find((c) => c['managedBy'])?.['managedBy'];
+      if (!condition || !('equals' in condition)) {
+        throw new Error(`a read without managedBy: ${JSON.stringify(where)}`);
+      }
+      const owner = condition.equals;
       return {
-        docs: (tables[collection] ?? []).filter((d) => d.managedBy === owner)
+        docs: (tables[collection] ?? []).filter((d) => d['managedBy'] === owner)
       };
     },
-    delete: async ({ collection, id }: { collection: string; id: number }) => {
+    delete: async ({ collection, id }) => {
       deleted.push(`${collection}:${id}`);
       return {};
     }
-  } as unknown as Payload;
+  });
   return { payload, deleted };
 };
 

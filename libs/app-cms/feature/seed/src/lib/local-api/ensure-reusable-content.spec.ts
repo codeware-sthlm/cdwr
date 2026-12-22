@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { ensureReusableContent } from './ensure-reusable-content';
 
@@ -6,13 +6,13 @@ const layout = [{ blockType: 'code' as const, id: null, code: 'hi' }];
 
 const payloadWith = (found: number) => {
   const created: Array<Record<string, unknown>> = [];
-  const payload = {
+  const payload = fakePayload({
     find: async () => ({ totalDocs: found, docs: [{ id: 7 }] }),
-    create: async ({ data }: { data: Record<string, unknown> }) => {
+    create: async ({ data }) => {
       created.push(data);
-      return { id: 8, ...data };
+      return { id: 8 };
     }
-  } as unknown as Payload;
+  });
   return { payload, created };
 };
 

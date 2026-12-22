@@ -1,3 +1,4 @@
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 import type { Payload } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -10,9 +11,9 @@ const input = {
   notice: { to: 'owner@example.com', mail: mail('Notice') }
 };
 
-const makePayload = (sendEmail: ReturnType<typeof vi.fn>) => {
+const makePayload = (sendEmail: Payload['sendEmail']) => {
   const error = vi.fn();
-  const payload = { sendEmail, logger: { error } } as unknown as Payload;
+  const payload = fakePayload({ sendEmail, logger: { error } });
   return { payload, error };
 };
 

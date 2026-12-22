@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { ensureNavigation } from './ensure-navigation';
 
@@ -8,7 +8,18 @@ type Item = {
   appearance?: 'link' | 'button';
   type?: 'link' | 'group';
   label?: string;
-  children?: Array<{ reference?: { relationTo: 'pages'; value: number } }>;
+  children?: Array<{
+    id?: string;
+    reference?: { relationTo: 'pages'; value: number };
+  }>;
+};
+
+/** The items a write carries, as the spec's loose rows; a write without them fails the spec */
+const itemsOf = (data: object): Array<Item> => {
+  if (!('items' in data) || !Array.isArray(data.items)) {
+    throw new Error('a navigation write without items');
+  }
+  return data.items;
 };
 
 /** A Payload holding one tenant's navigation, recording what is written. */
@@ -18,21 +29,21 @@ const payloadWith = (stored: Array<Item> | null) => {
     created: [] as Array<Item>,
     update: [] as Array<Array<Item>>
   };
-  const payload = {
+  const payload = fakePayload({
     find: async () =>
       stored === null
         ? { totalDocs: 0, docs: [] }
         : { totalDocs: 1, docs: [{ id: 9, items: stored }] },
-    update: async ({ data }: { data: { items: Array<Item> } }) => {
-      calls.update.push(data.items);
+    update: async ({ data }) => {
+      calls.update.push(itemsOf(data));
       return {};
     },
-    create: async ({ data }: { data: { items: Array<Item> } }) => {
+    create: async ({ data }) => {
       calls.create += 1;
-      calls.created = data.items;
+      calls.created = itemsOf(data);
       return { id: 10 };
     }
-  } as unknown as Payload;
+  });
   return { payload, calls };
 };
 

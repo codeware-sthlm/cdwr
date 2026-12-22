@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { anonymizeSignups, sweepExpiredSignups } from './anonymize-signups';
@@ -6,7 +6,7 @@ import { anonymizeSignups, sweepExpiredSignups } from './anonymize-signups';
 const find = vi.fn();
 const update = vi.fn();
 
-const payload = { find, update } as unknown as Payload;
+const payload = fakePayload({ find, update });
 
 describe('anonymizeSignups', () => {
   beforeEach(() => vi.clearAllMocks());

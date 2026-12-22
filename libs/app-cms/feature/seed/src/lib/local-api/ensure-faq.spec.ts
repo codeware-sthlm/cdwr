@@ -1,5 +1,5 @@
 import type { FaqDefinition } from '@codeware/shared/util/seed';
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 import { describe, expect, it } from 'vitest';
 
 import { ensureFaq } from './ensure-faq';
@@ -28,21 +28,26 @@ const stored = (
 const payloadWith = (existing?: ReturnType<typeof stored>) => {
   const created: Array<Record<string, unknown>> = [];
   const updated: Array<Record<string, unknown>> = [];
-  const payload = {
+  const payload = fakePayload({
     find: async () =>
       existing
         ? { totalDocs: 1, docs: [{ id: existing.id }] }
         : { totalDocs: 0, docs: [] },
-    findByID: async () => existing,
-    create: async (args: Record<string, unknown>) => {
+    findByID: async () => {
+      if (!existing) {
+        throw new Error('nothing stored to read');
+      }
+      return existing;
+    },
+    create: async (args) => {
       created.push(args);
       return { id: 8 };
     },
-    update: async (args: Record<string, unknown>) => {
+    update: async (args) => {
       updated.push(args);
-      return args;
+      return {};
     }
-  } as unknown as Payload;
+  });
   return { payload, created, updated };
 };
 

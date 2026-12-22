@@ -1,16 +1,16 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { ensureForm } from './ensure-form';
 
 const payloadWith = (found: number) => {
   const created: Array<{ data: Record<string, unknown> }> = [];
-  const payload = {
+  const payload = fakePayload({
     find: async () => ({ totalDocs: found, docs: [{ id: 7 }] }),
-    create: async (args: { data: Record<string, unknown> }) => {
+    create: async (args) => {
       created.push(args);
-      return { id: 8, ...args.data };
+      return { id: 8 };
     }
-  } as unknown as Payload;
+  });
   return { payload, created };
 };
 
@@ -32,7 +32,7 @@ describe('ensureForm', () => {
       options
     );
 
-    expect(created[0].data.fields).toEqual([
+    expect(created[0].data['fields']).toEqual([
       {
         blockType: 'email',
         name: 'email',
@@ -53,7 +53,7 @@ describe('ensureForm', () => {
 
     await ensureForm(payload, { ...common, fields }, options);
 
-    expect(created[0].data.fields).toEqual(fields);
+    expect(created[0].data['fields']).toEqual(fields);
   });
 
   it('leaves an existing form alone', async () => {

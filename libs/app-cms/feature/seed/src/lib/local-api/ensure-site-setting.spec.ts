@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { ensureSiteSetting } from './ensure-site-setting';
 
@@ -17,16 +17,16 @@ const stored = {
 
 const payloadHolding = () => {
   const updates: Array<Record<string, unknown>> = [];
-  const payload = {
+  const payload = fakePayload({
     find: async () => ({ totalDocs: 1, docs: [stored] }),
-    update: async ({ data }: { data: Record<string, unknown> }) => {
+    update: async ({ data }) => {
       updates.push(data);
       return {};
     },
     create: async () => {
       throw new Error('must not create when a row exists');
     }
-  } as unknown as Payload;
+  });
   return { payload, updates };
 };
 
@@ -72,13 +72,13 @@ describe('ensureSiteSetting', () => {
       general: { ...stored.general, icon: emptyIcon }
     };
     const updates: Array<Record<string, unknown>> = [];
-    const payload = {
+    const payload = fakePayload({
       find: async () => ({ totalDocs: 1, docs: [holding] }),
-      update: async ({ data }: { data: Record<string, unknown> }) => {
+      update: async ({ data }) => {
         updates.push(data);
         return {};
       }
-    } as unknown as Payload;
+    });
     const icon = { source: 'svg', svgCode: '<svg viewBox="0 0 1 1"/>' };
 
     await ensureSiteSetting(
@@ -94,16 +94,16 @@ describe('ensureSiteSetting', () => {
   describe('themes on an existing row', () => {
     const holding = (general: Record<string, unknown>) => {
       const updates: Array<Record<string, unknown>> = [];
-      const payload = {
+      const payload = fakePayload({
         find: async () => ({
           totalDocs: 1,
           docs: [{ ...stored, general: { ...stored.general, ...general } }]
         }),
-        update: async ({ data }: { data: Record<string, unknown> }) => {
+        update: async ({ data }) => {
           updates.push(data);
           return {};
         }
-      } as unknown as Payload;
+      });
       return { payload, updates };
     };
     const stating = {

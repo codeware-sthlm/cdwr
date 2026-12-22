@@ -1,3 +1,4 @@
+import { type Stub, fakePayload } from '@codeware/shared/util/testing/payload';
 import type { Payload } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -10,24 +11,24 @@ import {
   rotateDemoPassword
 } from './demo-user';
 
-const fakePayload = (existing: Array<{ id: number }> = []) => {
-  const find = vi.fn(async (_args: Record<string, unknown>) => ({
+const payloadWith = (existing: Array<{ id: number }> = []) => {
+  const find = vi.fn<Stub<'find'>>(async () => ({
     docs: existing
   }));
-  const create = vi.fn(async (_args: Record<string, unknown>) => ({ id: 9 }));
-  const update = vi.fn(async (_args: Record<string, unknown>) => ({}));
-  const unlock = vi.fn(async (_args: Record<string, unknown>) => true);
+  const create = vi.fn<Stub<'create'>>(async () => ({ id: 9 }));
+  const update = vi.fn<Stub<'update'>>(async () => ({}));
+  const unlock = vi.fn<Payload['unlock']>(async () => true);
   const beginTransaction = vi.fn(async () => 'tx');
   const commitTransaction = vi.fn(async () => undefined);
   const rollbackTransaction = vi.fn(async () => undefined);
   return {
-    payload: {
+    payload: fakePayload({
       find,
       create,
       update,
       unlock,
       db: { beginTransaction, commitTransaction, rollbackTransaction }
-    } as unknown as Payload,
+    }),
     find,
     create,
     update,
@@ -70,7 +71,7 @@ describe('generateDemoPassword', () => {
 
 describe('ensureDemoUser', () => {
   it('creates a verified editor of the workspace when missing', async () => {
-    const { payload, create, update } = fakePayload();
+    const { payload, create, update } = payloadWith();
 
     await expect(
       ensureDemoUser(payload, {
@@ -89,7 +90,7 @@ describe('ensureDemoUser', () => {
   });
 
   it('puts an existing user back to exactly that membership', async () => {
-    const { payload, create, update } = fakePayload([{ id: 4 }]);
+    const { payload, create, update } = payloadWith([{ id: 4 }]);
 
     await expect(
       ensureDemoUser(payload, {
@@ -114,7 +115,7 @@ describe('rotateDemoPassword', () => {
   const login = { tenantId: 3, userId: 4, email: 'demo@resor.cdwr.io' };
 
   it('sets the password and shows the same one, in one transaction', async () => {
-    const { payload, update, unlock, commitTransaction } = fakePayload();
+    const { payload, update, unlock, commitTransaction } = payloadWith();
 
     await rotateDemoPassword(payload, login, 'otter-lantern-fjord-maple-42');
 
@@ -141,7 +142,7 @@ describe('rotateDemoPassword', () => {
 
   it('rolls both back when the tenant write fails', async () => {
     const { payload, update, commitTransaction, rollbackTransaction } =
-      fakePayload();
+      payloadWith();
     update
       .mockResolvedValueOnce({})
       .mockRejectedValueOnce(new Error('db gone'));
@@ -153,7 +154,7 @@ describe('rotateDemoPassword', () => {
   });
 
   it('writes nothing when no transaction starts', async () => {
-    const { payload, update, unlock } = fakePayload();
+    const { payload, update, unlock } = payloadWith();
     vi.mocked(payload.db.beginTransaction).mockResolvedValueOnce(null);
 
     await expect(rotateDemoPassword(payload, login)).rejects.toThrow(
@@ -167,7 +168,7 @@ describe('rotateDemoPassword', () => {
 
 describe('clearDemoPassword', () => {
   it('empties the shown password', async () => {
-    const { payload, update } = fakePayload();
+    const { payload, update } = payloadWith();
 
     await clearDemoPassword(payload, 3);
 

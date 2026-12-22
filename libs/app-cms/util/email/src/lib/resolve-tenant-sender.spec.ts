@@ -1,23 +1,24 @@
-import type { Payload } from 'payload';
+import type { Tenant } from '@codeware/shared/util/payload-types';
+import { type Stub, fakePayload } from '@codeware/shared/util/testing/payload';
 import { describe, expect, it, vi } from 'vitest';
 
 import { resolveTenantSender } from './resolve-tenant-sender';
 
-const setup = (result: unknown) => {
-  const findByID = vi.fn(async () => {
+const setup = (result: Awaited<ReturnType<Stub<'findByID'>>> | Error) => {
+  const findByID = vi.fn<Stub<'findByID'>>(async () => {
     if (result instanceof Error) {
       throw result;
     }
     return result;
   });
   const logger = { error: vi.fn() };
-  const payload = { findByID, logger } as unknown as Payload;
+  const payload = fakePayload({ findByID, logger });
   return { payload, findByID, logger };
 };
 
-const own = (overrides: Record<string, unknown> = {}) => ({
+const own = (overrides: Partial<NonNullable<Tenant['mailSender']>> = {}) => ({
   mailSender: {
-    kind: 'own',
+    kind: 'own' as const,
     name: 'Fjord Tours',
     address: 'hello@fjord.example',
     ...overrides

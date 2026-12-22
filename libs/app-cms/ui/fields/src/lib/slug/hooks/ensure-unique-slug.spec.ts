@@ -1,22 +1,23 @@
-import type { Payload, PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
+import type { PayloadRequest } from 'payload';
 
 import { ensureUniqueSlug } from './ensure-unique-slug';
 
 /** A request whose payload records the `req` each query was given. */
 const requestWith = (taken: boolean) => {
   const seen: Array<unknown> = [];
-  const payload = {
+  const payload = fakePayload({
     logger: { warn: () => undefined },
-    find: async ({ req }: { req?: unknown }) => {
+    find: async ({ req }) => {
       seen.push(req);
       return { docs: taken ? [{ id: 2 }] : [] };
     },
-    findByID: async ({ req }: { req?: unknown }) => {
+    findByID: async ({ req }) => {
       seen.push(req);
       return { name: 'cdwr.io' };
     }
-  } as unknown as Payload;
-  const req = { payload, transactionID: 'tx' } as unknown as PayloadRequest;
+  });
+  const req = fakeReq({ payload, transactionID: 'tx' });
   return { req, seen };
 };
 

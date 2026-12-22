@@ -1,3 +1,4 @@
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 import type { Payload } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -139,7 +140,7 @@ describe('withSeedLock', () => {
   });
 
   it('refuses a database adapter without a pool', async () => {
-    const payload = { db: {}, logger: {} } as unknown as Payload;
+    const payload = fakePayload({ db: {}, logger: {} });
 
     await expect(withSeedLock(payload, async () => 'seeded')).rejects.toThrow(
       'needs the Postgres adapter'

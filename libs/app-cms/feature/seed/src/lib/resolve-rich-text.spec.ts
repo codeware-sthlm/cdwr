@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { resolveRichText } from './resolve-rich-text';
 
@@ -10,7 +10,7 @@ vi.mock('@codeware/app-cms/util/content-templates', () => ({
   )
 }));
 
-const payload = { config: {} } as unknown as Payload;
+const payload = fakePayload({ config: {} });
 
 describe('resolveRichText', () => {
   it('converts the markdown a column states', async () => {

@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { ensureInviteCode } from './ensure-invite-code';
 
@@ -6,21 +6,21 @@ const payloadWith = (found: number) => {
   const calls: Array<Record<string, unknown>> = [];
   const created: Array<Record<string, unknown>> = [];
   const updated: Array<Record<string, unknown>> = [];
-  const payload = {
-    find: async (args: Record<string, unknown>) => {
+  const payload = fakePayload({
+    find: async (args) => {
       calls.push(args);
       return { totalDocs: found, docs: [{ id: 7, uses: 1, maxUses: 1 }] };
     },
-    create: async (args: { data: Record<string, unknown> }) => {
+    create: async (args) => {
       calls.push(args);
       created.push(args.data);
-      return { id: 8, ...args.data };
+      return { id: 8 };
     },
-    update: async (args: Record<string, unknown>) => {
+    update: async (args) => {
       updated.push(args);
-      return args;
+      return {};
     }
-  } as unknown as Payload;
+  });
   return { payload, calls, created, updated };
 };
 

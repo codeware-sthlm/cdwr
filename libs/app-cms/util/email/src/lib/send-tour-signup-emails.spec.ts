@@ -1,4 +1,4 @@
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,10 +8,10 @@ import {
 
 const setup = (overrides: Partial<TourSignupMailInput> = {}) => {
   const sendEmail = vi.fn(async () => undefined);
-  const payload = {
+  const payload = fakePayload({
     sendEmail,
     logger: { error: vi.fn() }
-  } as unknown as Payload;
+  });
 
   const input: TourSignupMailInput = {
     payload,

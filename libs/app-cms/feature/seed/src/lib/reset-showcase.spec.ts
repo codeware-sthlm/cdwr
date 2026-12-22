@@ -1,3 +1,4 @@
+import { type Stub, fakePayload } from '@codeware/shared/util/testing/payload';
 import type { Payload } from 'payload';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -65,25 +66,26 @@ const reportOf = (overrides: Partial<Report> = {}): Report =>
 const now = new Date('2026-12-09T03:00:00.000Z');
 
 /** A payload whose tenants are looked up by slug and whose updates are recorded */
-const fakePayload = (
+const showcasePayload = (
   provisioned: Array<string> = ['showcase-tours', 'showcase-blog'],
   showcase = true,
   managedPages = 1
 ) => {
-  const find = vi.fn(
-    async ({ where }: { where: { slug: { equals: string } } }) => ({
-      docs: provisioned.includes(where.slug.equals)
-        ? [{ id: provisioned.indexOf(where.slug.equals) + 1, showcase }]
-        : []
-    })
-  );
-  const count = vi.fn(async (_args: Record<string, unknown>) => ({
+  const find = vi.fn<Stub<'find'>>(async ({ where }) => {
+    const slug = where?.['slug'];
+    if (!slug || !('equals' in slug) || typeof slug.equals !== 'string') {
+      throw new Error(`a tenant read without a slug: ${JSON.stringify(where)}`);
+    }
+    const at = provisioned.indexOf(slug.equals);
+    return { docs: at >= 0 ? [{ id: at + 1, showcase }] : [] };
+  });
+  const count = vi.fn<Stub<'count'>>(async () => ({
     totalDocs: managedPages
   }));
-  const update = vi.fn(async (_args: Record<string, unknown>) => ({}));
+  const update = vi.fn<Stub<'update'>>(async () => ({}));
   const error = vi.fn();
   return {
-    payload: { find, count, update, logger: { error } } as unknown as Payload,
+    payload: fakePayload({ find, count, update, logger: { error } }),
     find,
     count,
     update,
@@ -103,7 +105,7 @@ beforeEach(() => {
 
 describe('resetShowcase', () => {
   it('throws for a slug outside the registry', async () => {
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     await expect(resetShowcase(payload, 'nope')).rejects.toThrow(
       "'nope' is not in the showcase registry"
@@ -111,7 +113,7 @@ describe('resetShowcase', () => {
   });
 
   it('skips a showcase with no tenant', async () => {
-    const { payload, update } = fakePayload([]);
+    const { payload, update } = showcasePayload([]);
 
     await expect(
       resetShowcase(payload, 'showcase-tours', { now })
@@ -125,7 +127,7 @@ describe('resetShowcase', () => {
   });
 
   it('leaves a tenant that is not flagged as a showcase alone', async () => {
-    const { payload, update } = fakePayload(['showcase-tours'], false);
+    const { payload, update } = showcasePayload(['showcase-tours'], false);
 
     await expect(
       resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
@@ -136,7 +138,11 @@ describe('resetShowcase', () => {
   });
 
   it('leaves a flagged tenant with no page of the definition alone', async () => {
-    const { payload, update, count } = fakePayload(['showcase-tours'], true, 0);
+    const { payload, update, count } = showcasePayload(
+      ['showcase-tours'],
+      true,
+      0
+    );
 
     await expect(
       resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
@@ -156,7 +162,7 @@ describe('resetShowcase', () => {
   });
 
   it('logs a failed record and keeps the result, marked unrecorded', async () => {
-    const { payload, update, error } = fakePayload();
+    const { payload, update, error } = showcasePayload();
     update.mockRejectedValue(new Error('db gone'));
 
     const result = await resetShowcase(payload, 'showcase-tours', {
@@ -172,7 +178,7 @@ describe('resetShowcase', () => {
 
   it('keeps a failed result when recording it fails too', async () => {
     apply.mockRejectedValue(new Error('boom'));
-    const { payload, update, error } = fakePayload();
+    const { payload, update, error } = showcasePayload();
     update.mockRejectedValue(new Error('db gone'));
 
     await expect(
@@ -188,7 +194,7 @@ describe('resetShowcase', () => {
   });
 
   it('is a dry run by default and writes no outcome', async () => {
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     const result = await resetShowcase(payload, 'showcase-tours', { now });
 
@@ -206,7 +212,7 @@ describe('resetShowcase', () => {
   });
 
   it('records ok after a real run', async () => {
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     const result = await resetShowcase(payload, 'showcase-tours', {
       dryRun: false,
@@ -235,7 +241,7 @@ describe('resetShowcase', () => {
 
   it('records the message when the apply throws', async () => {
     apply.mockRejectedValue(new Error('boom'));
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     await expect(
       resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
@@ -253,7 +259,7 @@ describe('resetShowcase', () => {
 
   it('cuts a long outcome to 500 characters', async () => {
     apply.mockRejectedValue(new Error('x'.repeat(800)));
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     await resetShowcase(payload, 'showcase-tours', { dryRun: false, now });
 
@@ -268,7 +274,7 @@ describe('resetShowcase', () => {
     apply.mockResolvedValue(
       reportOf({ unresolved: [{}] as unknown as Report['unresolved'] })
     );
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     const result = await resetShowcase(payload, 'showcase-tours', {
       dryRun: false,
@@ -284,7 +290,7 @@ describe('resetShowcase', () => {
 
   it('fails a dry run that throws, writing nothing', async () => {
     apply.mockRejectedValue(new Error('boom'));
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     await expect(
       resetShowcase(payload, 'showcase-tours', { now })
@@ -299,7 +305,7 @@ describe('resetShowcase', () => {
   });
 
   it('renews the demo login after a real reset', async () => {
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     const result = await resetShowcase(payload, 'showcase-tours', {
       dryRun: false,
@@ -321,7 +327,7 @@ describe('resetShowcase', () => {
   });
 
   it('clears the shown password of a showcase without a demo login', async () => {
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     await resetShowcase(payload, 'showcase-blog', { dryRun: false, now });
 
@@ -331,7 +337,7 @@ describe('resetShowcase', () => {
   });
 
   it('leaves the demo login alone on a dry run', async () => {
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     await resetShowcase(payload, 'showcase-tours', { now });
 
@@ -342,7 +348,7 @@ describe('resetShowcase', () => {
 
   it('leaves the demo login alone when the reset fails', async () => {
     apply.mockRejectedValue(new Error('boom'));
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     await resetShowcase(payload, 'showcase-tours', { dryRun: false, now });
 
@@ -352,7 +358,7 @@ describe('resetShowcase', () => {
 
   it('fails the reset when the rotation fails', async () => {
     rotate.mockRejectedValue(new Error('db gone'));
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     await expect(
       resetShowcase(payload, 'showcase-tours', { dryRun: false, now })
@@ -371,7 +377,7 @@ describe('resetShowcase', () => {
 describe('resetShowcases', () => {
   it('resets every showcase for real, in registry order, past a failure', async () => {
     apply.mockRejectedValueOnce(new Error('boom'));
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     const run = await resetShowcases(payload, { now });
 
@@ -389,7 +395,7 @@ describe('resetShowcases', () => {
   });
 
   it('goes on to the next showcase when recording one fails', async () => {
-    const { payload, update, error } = fakePayload();
+    const { payload, update, error } = showcasePayload();
     update.mockRejectedValueOnce(new Error('db gone'));
 
     const run = await resetShowcases(payload, { now });
@@ -408,7 +414,7 @@ describe('resetShowcases', () => {
 
   it('applies nothing when another machine holds the lock', async () => {
     lock.mockResolvedValue({ busy: true });
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     await expect(resetShowcases(payload)).resolves.toEqual({ busy: true });
 
@@ -418,7 +424,7 @@ describe('resetShowcases', () => {
 
 describe('resetShowcaseAlone', () => {
   it('resets the showcase when the lock is free', async () => {
-    const { payload } = fakePayload();
+    const { payload } = showcasePayload();
 
     const result = await resetShowcaseAlone(payload, 'showcase-tours', {
       dryRun: false,
@@ -432,7 +438,7 @@ describe('resetShowcaseAlone', () => {
 
   it('says busy and applies nothing when another reset holds the lock', async () => {
     lock.mockResolvedValue({ busy: true });
-    const { payload, update } = fakePayload();
+    const { payload, update } = showcasePayload();
 
     await expect(
       resetShowcaseAlone(payload, 'showcase-tours', { dryRun: false, now })
@@ -454,8 +460,8 @@ describe('showcasesResetSince', () => {
       showcaseResetOutcome?: string | null;
     }>
   ) => {
-    const find = vi.fn(async (_args: Record<string, unknown>) => ({ docs }));
-    return { payload: { find } as unknown as Payload, find };
+    const find = vi.fn<Stub<'find'>>(async () => ({ docs }));
+    return { payload: fakePayload({ find }), find };
   };
 
   it('asks for the registry slugs flagged as showcases only', async () => {

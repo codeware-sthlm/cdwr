@@ -1,4 +1,4 @@
-import type { PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,7 +10,7 @@ import {
 const find = vi.fn();
 const update = vi.fn();
 
-const req = () => ({ payload: { find, update } }) as unknown as PayloadRequest;
+const req = () => fakeReq({ payload: fakePayload({ find, update }) });
 
 describe('renumberQueue', () => {
   beforeEach(() => vi.clearAllMocks());
