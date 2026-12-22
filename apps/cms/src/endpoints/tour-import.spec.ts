@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import { ValidationError } from 'payload';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
@@ -69,18 +69,18 @@ const rollbackTransaction = jest.fn();
 const logger = { error: jest.fn() };
 
 const call = (text: unknown = fixtureText) => {
-  const req = {
+  const req = fakeReq({
     user: { id: 1 },
     data: { text },
     headers: new Headers(),
-    payload: {
+    payload: fakePayload({
       find,
       create,
       logger,
       config: {},
       db: { beginTransaction, commitTransaction, rollbackTransaction }
-    }
-  } as unknown as PayloadRequest;
+    })
+  });
   return tourImportEndpoint.handler(req);
 };
 

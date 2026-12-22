@@ -1,6 +1,11 @@
 /** @jest-environment node */
 import { forgetTotpTrust } from '@codeware/app-cms/data-access';
-import type { Config, Endpoint, PayloadRequest } from 'payload';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
+import type { Config, Endpoint } from 'payload';
 
 import { totpEnrolmentPlugin } from '../../security/totp/totp-enrolment.plugin';
 
@@ -15,44 +20,49 @@ jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
 
 const forget = jest.mocked(forgetTotpTrust);
 
+type User = FakeReqOverrides['user'];
+
 const SYSTEM = {
   id: 1,
   email: 'system@local.dev',
   collection: 'users',
   role: 'system-user',
   tenants: []
-};
+} satisfies User;
 const ADMIN_OF_7 = {
   id: 2,
   email: 'titan@local.dev',
   collection: 'users',
   role: 'user',
   tenants: [{ tenant: 7, role: 'admin' }]
-};
+} satisfies User;
 const MEMBER_OF_7 = {
   id: 10,
   email: 'member@local.dev',
   collection: 'users',
   role: 'user',
   tenants: [{ tenant: 7, role: 'user' }]
-};
+} satisfies User;
+const TENANT_KEY = { id: 7, collection: 'tenants' } satisfies User;
 
 const setup = ({
-  user = SYSTEM as unknown,
-  target = MEMBER_OF_7 as unknown
-}: { user?: unknown; target?: unknown } = {}) => {
+  user = SYSTEM,
+  target = MEMBER_OF_7
+}: { user?: User; target?: unknown } = {}) => {
   forget.mockReset().mockResolvedValue(1);
   const findByID = jest.fn().mockResolvedValue(target);
   const info = jest.fn();
   const error = jest.fn();
-  const payload = { findByID, logger: { info, error } };
+  const payload = fakePayload({ findByID, logger: { info, error } });
   const call = (id = '10', endpoint = userTotpTrustForgetEndpoint) =>
-    endpoint.handler({
-      user,
-      routeParams: { id },
-      payload,
-      t: (key: string) => key
-    } as unknown as PayloadRequest);
+    endpoint.handler(
+      fakeReq({
+        user,
+        routeParams: { id },
+        payload,
+        t: (key: string) => key
+      })
+    );
   return { call, payload, findByID, info, error };
 };
 
@@ -105,7 +115,7 @@ describe('userTotpTrustForgetEndpoint', () => {
 
   it.each([
     { name: 'no user', user: null },
-    { name: 'a tenant api key', user: { id: 7, collection: 'tenants' } }
+    { name: 'a tenant api key', user: TENANT_KEY }
   ])('answers 403 to $name', async ({ user }) => {
     const { call, findByID } = setup({ user });
 

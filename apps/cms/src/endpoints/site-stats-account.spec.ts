@@ -6,6 +6,11 @@ import {
   UmamiUserExistsError,
   getUmamiAdminApi
 } from '@codeware/app-cms/feature/site-stats';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
@@ -67,20 +72,20 @@ const adminUser = {
   email: 'Ada@Example.com',
   role: 'user',
   tenants: [{ tenant: 5, role: 'admin' }]
-};
+} satisfies FakeReqOverrides['user'];
 const systemUser = {
   id: 1,
   collection: 'users',
   email: 's@example.com',
   role: 'system-user'
-};
+} satisfies FakeReqOverrides['user'];
 const readerUser = {
   id: 3,
   collection: 'users',
   email: 'r@example.com',
   role: 'user',
   tenants: [{ tenant: 5, role: 'reader' }]
-};
+} satisfies FakeReqOverrides['user'];
 
 /** The tenant read, then the caller's own record */
 const givenAccount = (umamiUserId?: string) =>
@@ -93,20 +98,25 @@ const givenAccount = (umamiUserId?: string) =>
         }
   );
 
-const call = (user: unknown, data: unknown = { action: 'create' }) =>
-  siteStatsAccountEndpoint.handler({
-    user,
-    data,
-    headers: new Headers(),
-    i18n: { language: 'sv' },
-    payload: {
-      findByID,
-      update,
-      sendEmail,
-      config: { serverURL: 'https://cms.example' },
-      logger: { info, warn, error }
-    }
-  } as unknown as PayloadRequest);
+const call = (
+  user: FakeReqOverrides['user'],
+  data: FakeReqOverrides['data'] = { action: 'create' }
+) =>
+  siteStatsAccountEndpoint.handler(
+    fakeReq({
+      user,
+      data,
+      headers: new Headers(),
+      i18n: { language: 'sv' },
+      payload: fakePayload({
+        findByID,
+        update,
+        sendEmail,
+        config: { serverURL: 'https://cms.example' },
+        logger: { info, warn, error }
+      })
+    })
+  );
 
 beforeEach(() => {
   jest.resetAllMocks();

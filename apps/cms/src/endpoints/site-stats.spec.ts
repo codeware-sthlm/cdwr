@@ -9,6 +9,11 @@ import {
   shareDashboardUrl,
   siteStatsCache
 } from '@codeware/app-cms/feature/site-stats';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
@@ -59,19 +64,29 @@ const findByID = jest.fn();
 const logError = jest.fn();
 const logWarn = jest.fn();
 
-const systemUser = { id: 1, role: 'system-user', tenants: [] };
-const memberOf = (tenant: number) => ({
-  id: 2,
-  role: 'user',
-  tenants: [{ tenant, role: 'reader' }]
-});
+const systemUser = {
+  id: 1,
+  role: 'system-user',
+  tenants: []
+} satisfies FakeReqOverrides['user'];
+const memberOf = (tenant: number) =>
+  ({
+    id: 2,
+    role: 'user',
+    tenants: [{ tenant, role: 'reader' }]
+  }) satisfies FakeReqOverrides['user'];
 
-const call = (user: unknown) =>
-  siteStatsEndpoint.handler({
-    user,
-    headers: new Headers(),
-    payload: { findByID, logger: { error: logError, warn: logWarn } }
-  } as unknown as PayloadRequest);
+const call = (user: FakeReqOverrides['user']) =>
+  siteStatsEndpoint.handler(
+    fakeReq({
+      user,
+      headers: new Headers(),
+      payload: fakePayload({
+        findByID,
+        logger: { error: logError, warn: logWarn }
+      })
+    })
+  );
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -246,14 +261,15 @@ describe('siteStatsEndpoint', () => {
   });
 
   describe('account', () => {
-    const adminOf = (tenant: number) => ({
-      id: 2,
-      role: 'user',
-      tenants: [{ tenant, role: 'admin' }]
-    });
+    const adminOf = (tenant: number) =>
+      ({
+        id: 2,
+        role: 'user',
+        tenants: [{ tenant, role: 'admin' }]
+      }) satisfies FakeReqOverrides['user'];
     const withTeam = { statsWebsiteId: 'site-1', statsTeamId: 'team-1' };
 
-    const accountOf = async (user: unknown) =>
+    const accountOf = async (user: FakeReqOverrides['user']) =>
       ((await (await call(user)).json()) as { account?: string }).account;
 
     /** The tenant read, then the caller's own record */

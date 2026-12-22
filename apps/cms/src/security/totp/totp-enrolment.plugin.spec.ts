@@ -1,13 +1,8 @@
 /**
  * @jest-environment node
  */
-import type {
-  Access,
-  CollectionConfig,
-  Config,
-  Endpoint,
-  Payload
-} from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
+import type { Access, CollectionConfig, Config, Endpoint } from 'payload';
 
 import {
   enrolmentAccess,
@@ -368,18 +363,19 @@ describe('totpEnrolmentPlugin', () => {
       order.push('original');
     });
     const result = await apply(build({ onInit: originalOnInit }));
-    const jobs = { slug: 'payload-jobs', access: {} };
-    const locked = { slug: 'payload-locked-documents', access: {} };
-    const folders = { slug: 'folders', access: {} };
-    const other = { slug: 'pages', access: {} };
-    const jobsStats = { slug: 'payload-jobs-stats', access: {} };
-    const payload = {
+    const jobs = { slug: 'payload-jobs' as const, access: {} };
+    const locked = { slug: 'payload-locked-documents' as const, access: {} };
+    // The folders collection is not in the typed slugs, so a real one stands in; the plugin matches `config.folders.slug`
+    const folders = { slug: 'media' as const, access: {} };
+    const other = { slug: 'pages' as const, access: {} };
+    const jobsStats = { slug: 'payload-jobs-stats' as const, access: {} };
+    const payload = fakePayload({
       config: {
-        folders: { slug: 'folders' },
+        folders: { slug: 'media' },
         collections: [jobs, locked, folders, other],
         globals: [jobsStats]
       }
-    } as unknown as Payload;
+    });
 
     await result.onInit?.(payload);
 
@@ -401,9 +397,7 @@ describe('totpEnrolmentPlugin', () => {
     const result = await apply(build());
 
     await expect(
-      result.onInit?.({
-        config: { collections: [] }
-      } as unknown as Payload)
+      result.onInit?.(fakePayload({ config: { collections: [] } }))
     ).resolves.toBeUndefined();
   });
 });

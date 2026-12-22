@@ -1,5 +1,5 @@
 import type { CustomComponent } from '@codeware/shared/util/payload-types';
-import type { PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 
 import {
   BUILD_CUSTOM_COMPONENT_TASK,
@@ -141,10 +141,10 @@ describe('queueComponentBuild', () => {
     const queue = jest.fn().mockResolvedValue({ id: 'job-1' });
     const runByID = jest.fn().mockResolvedValue({});
     const logger = { error: jest.fn() };
-    const req = {
+    const req = fakeReq({
       transactionID,
-      payload: { jobs: { queue, runByID }, logger }
-    } as unknown as PayloadRequest;
+      payload: fakePayload({ jobs: { queue, runByID }, logger })
+    });
     const call = (
       status: string,
       context: Record<string, unknown> = {}

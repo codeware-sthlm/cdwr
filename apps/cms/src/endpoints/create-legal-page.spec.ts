@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { tenantHasMembersContent } from '@codeware/app-cms/data-access';
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
@@ -42,13 +43,15 @@ const create = jest.fn();
 const logger = { error: jest.fn() };
 
 const call = () =>
-  createLegalPageEndpoint.handler({
-    user: { id: 1 },
-    data: { kind: 'privacy' },
-    headers: new Headers(),
-    locale: 'en',
-    payload: { count, find, findByID, create, logger }
-  } as unknown as PayloadRequest);
+  createLegalPageEndpoint.handler(
+    fakeReq({
+      user: { id: 1 },
+      data: { kind: 'privacy' },
+      headers: new Headers(),
+      locale: 'en',
+      payload: fakePayload({ count, find, findByID, create, logger })
+    })
+  );
 
 const memberSignIn = () =>
   jest.mocked(renderLegalTemplate).mock.calls[0]?.[2].memberSignIn;

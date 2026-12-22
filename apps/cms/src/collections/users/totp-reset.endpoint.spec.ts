@@ -1,6 +1,10 @@
 /** @jest-environment node */
 import { resetTotp } from '@codeware/app-cms/data-access';
-import type { PayloadRequest } from 'payload';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 
 import { userTotpResetEndpoint } from './totp-reset.endpoint';
 
@@ -13,20 +17,27 @@ jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
 
 const reset = jest.mocked(resetTotp);
 
+type User = FakeReqOverrides['user'];
+
 const SYSTEM = {
   id: 1,
   email: 'system@local.dev',
   collection: 'users',
   role: 'system-user',
   tenants: []
-};
+} satisfies User;
 const ADMIN_OF_7 = {
   id: 2,
   email: 'titan@local.dev',
   collection: 'users',
   role: 'user',
   tenants: [{ tenant: 7, role: 'admin' }]
-};
+} satisfies User;
+const EDITOR_OF_7 = {
+  ...ADMIN_OF_7,
+  tenants: [{ tenant: 7, role: 'user' }]
+} satisfies User;
+const TENANT_KEY = { id: 7, collection: 'tenants' } satisfies User;
 const MEMBER_OF_7 = {
   id: 10,
   email: 'member@local.dev',
@@ -35,20 +46,18 @@ const MEMBER_OF_7 = {
 };
 
 const setup = ({
-  user = SYSTEM as unknown,
-  target = MEMBER_OF_7 as unknown
-}: { user?: unknown; target?: unknown } = {}) => {
+  user = SYSTEM,
+  target = MEMBER_OF_7
+}: { user?: User; target?: unknown } = {}) => {
   reset.mockReset().mockResolvedValue(undefined);
   const findByID = jest.fn().mockResolvedValue(target);
   const info = jest.fn();
   const error = jest.fn();
-  const payload = { findByID, logger: { info, error } };
+  const payload = fakePayload({ findByID, logger: { info, error } });
   const call = (id = '10') =>
-    userTotpResetEndpoint.handler({
-      user,
-      routeParams: { id },
-      payload
-    } as unknown as PayloadRequest);
+    userTotpResetEndpoint.handler(
+      fakeReq({ user, routeParams: { id }, payload })
+    );
   return { call, payload, findByID, info, error };
 };
 
@@ -99,11 +108,8 @@ describe('userTotpResetEndpoint', () => {
 
   it.each([
     { name: 'no user', user: null },
-    {
-      name: 'an editor',
-      user: { ...ADMIN_OF_7, tenants: [{ tenant: 7, role: 'user' }] }
-    },
-    { name: 'a tenant api key', user: { id: 7, collection: 'tenants' } }
+    { name: 'an editor', user: EDITOR_OF_7 },
+    { name: 'a tenant api key', user: TENANT_KEY }
   ])('answers 403 to $name without looking the user up', async ({ user }) => {
     const { call, findByID } = setup({ user });
 

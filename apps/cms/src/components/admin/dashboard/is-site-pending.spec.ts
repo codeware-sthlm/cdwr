@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest, TypedUser } from 'payload';
 
 import { getSingleTenantId } from '../utils/tenant-where';
@@ -22,7 +23,7 @@ jest.mock('../utils/tenant-where', () => ({
 }));
 
 const findByID = jest.fn();
-const req = { payload: { findByID } } as unknown as PayloadRequest;
+const req = fakeReq({ payload: fakePayload({ findByID }) });
 
 const memberOf = (tenant: number) =>
   ({

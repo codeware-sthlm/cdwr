@@ -4,6 +4,11 @@ import {
   applySiteDefinition,
   buildStarterDefinition
 } from '@codeware/app-cms/feature/seed';
+import {
+  type FakeReqOverrides,
+  fakePayload,
+  fakeReq
+} from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
@@ -53,21 +58,24 @@ const findByID = jest.fn();
 const logger = { error: jest.fn(), info: jest.fn() };
 
 const answers = { purpose: 'business', pages: ['about'], theme: 'codeware' };
-const adminOf = (tenant: number, role = 'admin') => ({
-  id: 2,
-  collection: 'users',
-  email: 'owner@example.com',
-  role: 'user',
-  tenants: [{ tenant, role }]
-});
+const adminOf = (tenant: number, role: 'admin' | 'user' = 'admin') =>
+  ({
+    id: 2,
+    collection: 'users',
+    email: 'owner@example.com',
+    role: 'user',
+    tenants: [{ tenant, role }]
+  }) satisfies FakeReqOverrides['user'];
 
-const call = (user: unknown, data: unknown = answers) =>
-  firstSiteEndpoint.handler({
-    user,
-    data,
-    headers: new Headers(),
-    payload: { count, find, findByID, logger }
-  } as unknown as PayloadRequest);
+const call = (user: FakeReqOverrides['user'], data = answers) =>
+  firstSiteEndpoint.handler(
+    fakeReq({
+      user,
+      data,
+      headers: new Headers(),
+      payload: fakePayload({ count, find, findByID, logger })
+    })
+  );
 
 const report = (overrides = {}) => ({
   dryRun: false,
@@ -130,7 +138,7 @@ describe('parseFirstSiteAnswers', () => {
 });
 
 describe('firstSiteEndpoint', () => {
-  it.each([
+  it.each<[string, FakeReqOverrides['user']]>([
     ['nobody', null],
     ['a tenant API key', { id: 5, collection: 'tenants', slug: 'acme' }],
     ['a system user', { ...adminOf(5), role: 'system-user' }],

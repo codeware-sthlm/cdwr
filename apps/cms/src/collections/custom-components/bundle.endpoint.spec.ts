@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import type { PayloadRequest } from 'payload';
+import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 
 import { customComponentBundleEndpoint } from './bundle.endpoint';
 
@@ -8,10 +8,9 @@ const HASH = '0123456789abcdef';
 const find = jest.fn();
 
 const call = (file: unknown) =>
-  customComponentBundleEndpoint.handler({
-    routeParams: { file },
-    payload: { find }
-  } as unknown as PayloadRequest);
+  customComponentBundleEndpoint.handler(
+    fakeReq({ routeParams: { file }, payload: fakePayload({ find }) })
+  );
 
 describe('customComponentBundleEndpoint', () => {
   beforeEach(() => {

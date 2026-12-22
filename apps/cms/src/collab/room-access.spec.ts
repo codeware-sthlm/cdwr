@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { colorFor } from '@codeware/app-cms/util/collab';
-import type { Payload } from 'payload';
+import { fakePayload } from '@codeware/shared/util/testing/payload';
 
 import { ACCESS_CACHE_MS, resetRoomAccess, resolveRoom } from './room-access';
 
@@ -19,13 +19,7 @@ const user = {
 };
 
 const resolve = (collection = 'pages', id = '12', now?: number) =>
-  resolveRoom(
-    payload as unknown as Payload,
-    new Headers(),
-    collection,
-    id,
-    now
-  );
+  resolveRoom(fakePayload(payload), new Headers(), collection, id, now);
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -142,7 +136,7 @@ describe('resolveRoom', () => {
   it('keeps grants apart per session', async () => {
     const as = (cookie: string) =>
       resolveRoom(
-        payload as unknown as Payload,
+        fakePayload(payload),
         new Headers({ cookie }),
         'pages',
         '12',
