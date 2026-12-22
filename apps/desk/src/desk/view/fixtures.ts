@@ -832,7 +832,10 @@ export const refinement = (): RefinementPayload => ({
       action: 'merge',
       target: 'COD-99',
       state: null,
-      note: null
+      note: null,
+      draft: null,
+      drafted_at: null,
+      correction: null
     },
     {
       finding_id: REFINE_APPLIED.id,
@@ -841,7 +844,10 @@ export const refinement = (): RefinementPayload => ({
       action: 'cancel',
       target: null,
       state: 'applied',
-      note: null
+      note: null,
+      draft: null,
+      drafted_at: null,
+      correction: null
     },
     {
       finding_id: REFINE_REFUSED.id,
@@ -850,7 +856,10 @@ export const refinement = (): RefinementPayload => ({
       action: 'cancel',
       target: null,
       state: 'refused',
-      note: 'COD-72 is already canceled'
+      note: 'COD-72 is already canceled',
+      draft: null,
+      drafted_at: null,
+      correction: null
     }
   ]
 });

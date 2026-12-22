@@ -25,7 +25,7 @@ import type { GuardActions } from './components/guard';
 import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
 import type { SettingsOptions } from './components/settings';
-import { CONFIRM_MS, LINEAR_ISSUE, PANE_TITLE } from './constants';
+import { CONFIRM_MS, PANE_TITLE } from './constants';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import { writeLocalSeen } from './seen';
@@ -1335,22 +1335,18 @@ export function dismissFinding(finding: string, note: string): void {
     });
 }
 
-/** Accepts a refinement proposal. A cancel, merge or re-parent reads as pending at once and the NUC's refine_pass applies it in Linear; a rewrite or split reads as accepted and opens its ticket in Linear, where he makes the change. Realtime then confirms */
+/** Accepts a refinement proposal. It reads as pending at once: the NUC's refine_pass applies a cancel, merge or re-parent in Linear, and drafts a rewrite or split on the ticket for his yes there. Realtime then confirms */
 export function acceptProposal(
   proposal: string,
-  ticket: string,
+  _ticket: string,
   action: string
 ): void {
-  const applies =
-    action === 'cancel' || action === 'merge' || action === 're-parent';
   const c = state.controls;
   const host = modelAt(new Date()).controls?.host;
   if (!c.target || !host || c.refineSending.has(proposal)) return;
   c.refineSending.add(proposal);
   c.refineNotes.delete(proposal);
   render();
-  // Opened in the click, since a browser may block a tab opened once the reply is back
-  if (!applies) openExternal(LINEAR_ISSUE + ticket);
   sendCommand(c.target, host, 'refine-accept', { finding: proposal })
     .then((reply) => {
       if (reply.status === 'refused') {
@@ -1368,8 +1364,11 @@ export function acceptProposal(
               actor: 'desk',
               action,
               target: null,
-              state: applies ? 'pending' : null,
-              note: null
+              state: 'pending',
+              note: null,
+              draft: null,
+              drafted_at: null,
+              correction: null
             },
             ...data.accepts.filter((a) => a.finding_id !== proposal)
           ]

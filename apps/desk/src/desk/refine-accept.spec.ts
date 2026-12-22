@@ -42,33 +42,7 @@ beforeEach(() => {
 });
 
 describe('acceptProposal', () => {
-  it.each(['rewrite', 'split'])(
-    'sends refine-accept for a %s, shows it as accepted and opens the ticket in Linear',
-    async (action) => {
-      const sent = withReply(applied);
-      acceptProposal(id, 'COD-1', action);
-      expect(store.state.controls.refineSending.has(id)).toBe(true);
-      expect(openUrl).toHaveBeenCalledOnce();
-      await settle();
-      expect(sent).toEqual([
-        expect.objectContaining({
-          kind: 'refine-accept',
-          args: { finding: id }
-        })
-      ]);
-      expect(store.state.data.refinement?.accepts[0]).toMatchObject({
-        finding_id: id,
-        actor: 'desk',
-        state: null
-      });
-      expect(openUrl).toHaveBeenCalledWith(
-        'https://linear.app/codeware/issue/COD-1'
-      );
-      expect(store.state.controls.refineSending.has(id)).toBe(false);
-    }
-  );
-
-  it.each(['cancel', 'merge', 're-parent'])(
+  it.each(['cancel', 'merge', 're-parent', 'rewrite', 'split'])(
     'sends refine-accept for a %s, shows it as pending and does not open Linear',
     async (action) => {
       const sent = withReply(pending);
@@ -91,7 +65,7 @@ describe('acceptProposal', () => {
   );
 
   it('keeps an accept that was already stored once, as the newest', async () => {
-    withReply(applied);
+    withReply(pending);
     acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
     acceptProposal(id, 'COD-1', 'rewrite');
@@ -101,7 +75,7 @@ describe('acceptProposal', () => {
     ).toHaveLength(1);
   });
 
-  it('says why a refused accept did not go through, with Linear already open for a rewrite', async () => {
+  it('says why a refused accept did not go through, without opening Linear', async () => {
     withReply(() =>
       Promise.resolve(
         Response.json({ id: 8, status: 'refused', note: 'not a proposal' })
@@ -113,7 +87,7 @@ describe('acceptProposal', () => {
     expect(
       store.state.data.refinement?.accepts.some((a) => a.finding_id === id)
     ).toBe(false);
-    expect(openUrl).toHaveBeenCalledOnce();
+    expect(openUrl).not.toHaveBeenCalled();
   });
 
   it('says why a refused cancel did not go through, without opening Linear', async () => {
@@ -141,7 +115,6 @@ describe('acceptProposal', () => {
     acceptProposal(id, 'COD-1', 'rewrite');
     await settle();
     expect(sent).toHaveLength(1);
-    expect(openUrl).toHaveBeenCalledOnce();
 
     store.state.controls = emptyControls(null);
     acceptProposal(id, 'COD-1', 'rewrite');
