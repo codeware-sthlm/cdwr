@@ -151,6 +151,9 @@ DENY=(
   "Bash(gh api graphql*)" "Bash(gh api * -X *)" "Bash(gh api * --method *)"
   "Bash(gh api * -f *)" "Bash(gh api * -F *)" "Bash(gh api * --field *)" "Bash(gh api * --raw-field *)"
   "Bash(gh api * --input*)" "Bash(gh api *@*)"
+  # jq reads the environment, the GitHub token included, and loads modules from files
+  "Bash(gh *--jq*env*)" "Bash(gh *-q*env*)" "Bash(gh *--jq*ENV*)" "Bash(gh *-q*ENV*)"
+  "Bash(gh *--jq*import*)" "Bash(gh *-q*import*)" "Bash(gh *--jq*include*)" "Bash(gh *-q*include*)"
   # The container's keys live on its tmpfs; the Linear key reaches only the MCP's header helper
   "Read(//run/agent/**)" "Bash(*/run/agent/*)" "Bash(*lib.sh*)"
   # Every process's environ and memory, the entrypoint's and tini's included (COD-657). Read rules
@@ -223,7 +226,8 @@ prompt="/work-queue implement-only once"
     "Edit($WTS/.claude/skills/**)" "Write($WTS/.claude/skills/**)" \
     "Edit($WTS/.claude/agents/**)" "Write($WTS/.claude/agents/**)" \
     "Bash(git *)" "Bash(gh pr *)" "Bash(gh run view *)" "Bash(gh api repos/codeware-sthlm/cdwr/*)" \
-    "Bash(tools/cdwr/agent-queue/gh-review.sh *)" "Bash(tools/cdwr/agent-queue/linear-upload.sh *)" \
+    "Bash(tools/cdwr/agent-queue/gh-review.sh *)" "Bash(tools/cdwr/agent-queue/gh-get.sh *)" \
+    "Bash(tools/cdwr/agent-queue/linear-upload.sh *)" \
     "Bash(tools/cdwr/agent-queue/force-push.sh *)" "Bash(tools/cdwr/agent-queue/review-diff.sh *)" \
     "Bash(pnpm nx *)" "Bash(pnpm -C * nx *)" "Bash(pnpm -C * vitest *)" "Bash(pnpm -C * install*)" \
     "Bash(pnpm -C * add *)" "Bash(pnpm -C * remove *)" \
