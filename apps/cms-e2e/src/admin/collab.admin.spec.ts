@@ -217,6 +217,12 @@ test.describe('/admin — live collaborative editing', () => {
     const a = await openEditor(browser, 'tenantAdmin');
     const value = unique('Unsaved header');
 
+    // Alone, the editor autosaves every 3 s; on a slow runner the draft would
+    // hold the edit before the joiner loads it, leaving nothing unsaved to sync
+    await a.page.route(/\/api\/pages\/.*autosave=true/, (route) =>
+      route.abort()
+    );
+
     await header(a.page).fill(value);
     await expect(saveDraft(a.page)).toBeEnabled();
 
