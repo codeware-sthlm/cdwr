@@ -86,7 +86,7 @@ Vi använder inga cookies för spårning eller reklam, så det finns inget att g
 
 {{#themeSwitch}}- vilket tema du väljer, i en cookie som sparas i ett år
 {{/themeSwitch}}- ljust eller mörkt läge när du byter, i webbläsarens lokala lagring eller i en cookie som sparas i ett år
-{{#memberSignIn}}- inloggning: payload-token håller dig inloggad i 2 timmar, och payload-totp, som sätts när du anger en kod för tvåstegsinloggning, gäller lika länge. payload-totp-trust sätts bara om du väljer att lita på din enhet och kommer ihåg den i 30 dagar. Alla tre är nödvändiga för att kunna logga in och kräver därför inget godkännande
+{{#memberSignIn}}- inloggning: payload-token håller dig inloggad i 2 timmar, och payload-totp, som sätts när du anger en kod för tvåstegsinloggning, gäller lika länge. En payload-totp-trust-cookie, namngiven med ditt användarnummer, sätts bara om du väljer att lita på din enhet och kommer ihåg den i 30 dagar. Alla tre är nödvändiga för att kunna logga in och kräver därför inget godkännande
 {{/memberSignIn}}
 Ingenting sparas förrän du gör ett val.
 

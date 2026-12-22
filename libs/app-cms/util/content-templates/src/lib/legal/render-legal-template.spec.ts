@@ -218,13 +218,13 @@ describe('renderLegalTemplate', () => {
       'en',
       'only remembers choices you make yourself:',
       'only remembers that you are signed in and choices you make yourself:',
-      '- signing in: payload-token keeps you signed in for 2 hours, and payload-totp, set when you enter a two-step sign-in code, lasts as long. payload-totp-trust is set only if you choose to trust your device, and remembers it for 30 days. All three are strictly necessary for signing in, so they need no consent'
+      '- signing in: payload-token keeps you signed in for 2 hours, and payload-totp, set when you enter a two-step sign-in code, lasts as long. A payload-totp-trust cookie, named with your user number, is set only if you choose to trust your device, and remembers it for 30 days. All three are strictly necessary for signing in, so they need no consent'
     ],
     [
       'sv',
       'bara ihåg val som du själv gör:',
       'bara ihåg att du är inloggad och val som du själv gör:',
-      '- inloggning: payload-token håller dig inloggad i 2 timmar, och payload-totp, som sätts när du anger en kod för tvåstegsinloggning, gäller lika länge. payload-totp-trust sätts bara om du väljer att lita på din enhet och kommer ihåg den i 30 dagar. Alla tre är nödvändiga för att kunna logga in och kräver därför inget godkännande'
+      '- inloggning: payload-token håller dig inloggad i 2 timmar, och payload-totp, som sätts när du anger en kod för tvåstegsinloggning, gäller lika länge. En payload-totp-trust-cookie, namngiven med ditt användarnummer, sätts bara om du väljer att lita på din enhet och kommer ihåg den i 30 dagar. Alla tre är nödvändiga för att kunna logga in och kräver därför inget godkännande'
     ]
   ] as const)(
     'names the sign-in cookies only when members sign in (%s)',
