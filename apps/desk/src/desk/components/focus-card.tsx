@@ -5,8 +5,12 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import type { Model } from '../model';
 import type { DeskState } from '../state';
-import type { WatchEntry } from '../types';
-import { type MenuItem, type Press, rowButtons } from '../view/needs-buttons';
+import {
+  type MenuItem,
+  type Press,
+  rowButtons,
+  watchedPr
+} from '../view/needs-buttons';
 import type { NeedsRow } from '../view/overview';
 import { prStands } from '../view/pane';
 
@@ -15,14 +19,6 @@ import { Inline } from './links';
 import { KindBadge } from './needs-you';
 import { PressButton, RowMenu } from './row-actions';
 import { textTone } from './status-badge';
-
-/** The watch's entry for the row's open PR; the watch is keyed by ticket and can still hold an older or a merged PR's */
-const entryOf = (m: Model, r: NeedsRow): WatchEntry | null => {
-  const entry = m.watch.get(r.ticket)?.entry;
-  if (!entry || entry.state === 'merged' || entry.state === 'closed')
-    return null;
-  return r.pr === null || String(entry.pr) === String(r.pr) ? entry : null;
-};
 
 /** The menu's first item as a button of its own (Open PR on a review row), unless it is one the menu sets apart, such as Snooze; the rest stay in the menu, never opening on a separator */
 const splitMenu = (
@@ -68,7 +64,8 @@ export const FocusCard = ({
     now.getTime()
   );
   const { secondary, rest } = splitMenu(menu);
-  const entry = entryOf(m, r);
+  // The same PR the merge button targets
+  const entry = watchedPr(m, r)?.entry ?? null;
   return (
     <div className="flex flex-col" data-kind={r.kind}>
       <div className="grid gap-3 p-4">

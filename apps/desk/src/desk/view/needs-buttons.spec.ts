@@ -70,6 +70,15 @@ describe('rowButtons', () => {
     expect(buttons(s, 'COD-6').emphasis).toBe(false);
   });
 
+  it('opens instead of merging when the watch still holds an older PR', () => {
+    const s = desk();
+    const m = model(s, NOW);
+    const row = needsRows(m, new Map(), NOW).find((r) => r.ticket === 'COD-3');
+    if (!row) throw new Error('no row for COD-3');
+    const newer: NeedsRow = { ...row, pr: 8 };
+    expect(rowButtons(m, s, newer, NOW.getTime()).primary.label).toBe('Open');
+  });
+
   it('shows a merge in flight, and why one cannot be pressed', () => {
     const sending = desk();
     sending.controls.prSending.add('COD-3 7 merge');
