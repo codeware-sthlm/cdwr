@@ -1,4 +1,5 @@
 import type { DataFailure } from '../data';
+import type { Payloads } from '../supabase';
 
 import { RETRACT } from './constants';
 
@@ -10,38 +11,66 @@ const PANE_ERROR = 'note:';
 export type Notice =
   { hidden: true } | { hidden: false; severe: boolean; text: string };
 
-const SUPABASE_ERRORS: readonly string[] = [
-  'runs',
-  'usage',
-  'activity',
-  'hostMetrics',
-  'planUsage',
-  'usageHours',
-  'githubEvents',
-  'deployRuns',
-  'sessions',
-  'deskCommands',
-  'snoozes',
-  'reviews',
-  'dismissals',
-  'gapDismissals',
-  'deskMarks',
-  'chatThreads',
-  'tenants',
-  'notices',
-  'guard',
-  'suggestionCards',
-  'refinement'
-];
+/** Every Supabase request, each with how its panel is named in a sentence */
+const SUPABASE_PANELS = {
+  runs: 'runs',
+  usage: 'usage',
+  activity: 'activity',
+  hostMetrics: 'host metrics',
+  planUsage: 'plan usage',
+  usageHours: 'usage hours',
+  githubEvents: 'GitHub events',
+  deployRuns: 'deploy runs',
+  sessions: 'sessions',
+  flow: 'Flow',
+  deskCommands: 'desk commands',
+  snoozes: 'snoozes',
+  reviews: 'reviews',
+  dismissals: 'dismissals',
+  gapDismissals: 'gap dismissals',
+  deskMarks: 'desk marks',
+  chatThreads: 'chat',
+  tenants: 'tenants',
+  notices: 'notices',
+  guard: 'guard',
+  suggestionCards: 'suggestion cards',
+  refinement: 'Refinement'
+} as const satisfies Record<keyof Payloads, string>;
 
-/** The sentence for a failure of the source behind `key` */
-export const errorCopy = (e: DataFailure, key: string): string => {
-  const source = SUPABASE_ERRORS.includes(key) ? 'Supabase' : 'Linear';
+const isSupabaseKey = (key: string): key is keyof typeof SUPABASE_PANELS =>
+  Object.hasOwn(SUPABASE_PANELS, key);
+
+const sourceOf = (key: string): 'Supabase' | 'Linear' =>
+  isSupabaseKey(key) ? 'Supabase' : 'Linear';
+
+/** `Refinement`, `Refinement and chat`, `runs, Refinement and chat` */
+const listPanels = (names: string[]): string =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** One sentence for every denied read of the same source, so a revoke across tables says it once */
+const deniedCopy = (source: string, keys: string[]): string => {
+  const names = keys
+    .filter((key) => sourceOf(key) === source)
+    .map((key) => (isSupabaseKey(key) ? SUPABASE_PANELS[key] : key));
+  return `${source} refused the ${listPanels(names)} ${names.length > 1 ? 'reads' : 'read'} (permission). The desk and the database may be out of step: reload the desk, or check that the latest migration is applied.`;
+};
+
+/** The sentence for a failure of the source behind `key`; `deniedKeys` are all the keys denied alongside it */
+export const errorCopy = (
+  e: DataFailure,
+  key: string,
+  deniedKeys: string[] = [key]
+): string => {
+  const source = sourceOf(key);
   switch (e.code) {
     case 'unauthorized':
       return source === 'Supabase'
         ? 'Supabase rejected the anon key. Check it in Settings.'
         : 'Linear rejected the API key. Check it in Settings.';
+    case 'denied':
+      return deniedCopy(source, deniedKeys);
     case 'network':
       return (
         "Can't reach " +
@@ -88,7 +117,12 @@ export const notice = (
   // A failed note read is the pane's to show, not the page's
   const errors = [...allErrors].filter(([key]) => !key.startsWith(PANE_ERROR));
   if (!errors.length && !refusedHost) return { hidden: true };
-  const sentences = [...new Set(errors.map(([key, e]) => errorCopy(e, key)))];
+  const denied = errors
+    .filter(([, e]) => e.code === 'denied')
+    .map(([key]) => key);
+  const sentences = [
+    ...new Set(errors.map(([key, e]) => errorCopy(e, key, denied)))
+  ];
   if (refusedHost)
     sentences.push(`The desk app can't open links to ${refusedHost}.`);
   return {

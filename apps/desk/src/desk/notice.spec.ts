@@ -92,6 +92,33 @@ describe('notice', () => {
       text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back. Can't reach Supabase. Showing the last data; it refreshes when the connection is back."
     });
   });
+
+  it('keeps the data and the banner calm on a permission denial', () => {
+    expect(
+      notice(new Map([['refinement', fail('denied')]]), true)
+    ).toMatchObject({
+      hidden: false,
+      severe: false
+    });
+  });
+
+  it('folds every permission denial into one sentence naming the panels', () => {
+    const text = (keys: string[]) => {
+      const n = notice(new Map(keys.map((k) => [k, fail('denied')])), true);
+      return n.hidden ? '' : n.text;
+    };
+    const advice =
+      'The desk and the database may be out of step: reload the desk, or check that the latest migration is applied.';
+    expect(text(['refinement'])).toBe(
+      `Supabase refused the Refinement read (permission). ${advice}`
+    );
+    expect(text(['refinement', 'chatThreads'])).toBe(
+      `Supabase refused the Refinement and chat reads (permission). ${advice}`
+    );
+    expect(text(['refinement', 'chatThreads', 'runs'])).toBe(
+      `Supabase refused the Refinement, chat and runs reads (permission). ${advice}`
+    );
+  });
 });
 
 describe('errorCopy', () => {
@@ -101,6 +128,21 @@ describe('errorCopy', () => {
     );
     expect(errorCopy(fail('unauthorized'), 'ideas')).toBe(
       'Linear rejected the API key. Check it in Settings.'
+    );
+  });
+
+  it('words a permission denial by panel, and by key for a non-Supabase source', () => {
+    expect(errorCopy(fail('denied'), 'refinement')).toBe(
+      'Supabase refused the Refinement read (permission). The desk and the database may be out of step: reload the desk, or check that the latest migration is applied.'
+    );
+    expect(errorCopy(fail('denied'), 'list:started')).toBe(
+      'Linear refused the list:started read (permission). The desk and the database may be out of step: reload the desk, or check that the latest migration is applied.'
+    );
+  });
+
+  it("words a Flow failure as Supabase's", () => {
+    expect(errorCopy(fail('unauthorized'), 'flow')).toBe(
+      'Supabase rejected the anon key. Check it in Settings.'
     );
   });
 
