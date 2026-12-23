@@ -40,15 +40,20 @@ const linearFor = ({ linearKey }: Settings) =>
 const supabaseIssue = (error: SupabaseError): SettingsIssue =>
   error.code === 'unauthorized'
     ? { field: 'supabaseAnonKey', message: 'Supabase rejected this key.' }
-    : error.code === 'network'
+    : error.code === 'denied'
       ? {
           field: 'supabaseUrl',
-          message: "Can't reach Supabase at this URL."
+          message: `Supabase answered, but the anon role may not read the queue (permission): ${error.message}`
         }
-      : {
-          field: 'supabaseUrl',
-          message: `Supabase answered, but the queue could not be read: ${error.message}`
-        };
+      : error.code === 'network'
+        ? {
+            field: 'supabaseUrl',
+            message: "Can't reach Supabase at this URL."
+          }
+        : {
+            field: 'supabaseUrl',
+            message: `Supabase answered, but the queue could not be read: ${error.message}`
+          };
 
 /** Tries both connections with the entered values; anything but a known failure propagates. */
 const verify = async (settings: Settings): Promise<SettingsIssue[]> => {
