@@ -1,6 +1,6 @@
 ---
 name: work-queue
-description: Work the cdwr repo's Linear agent queue — pick the next agent:ready ticket (or a named one), plan it into the ticket, implement with Sonnet implementer subagents in a worktree per ticket, ask in Linear and move on instead of stopping, open the PR, and keep going until the limit of what waits on Håkan. Use when the user says "work the queue", "next ticket", "/work-queue", names a COD ticket to work, or hands over work before leaving or sleeping.
+description: Work the cdwr repo's Linear agent queue — pick the next agent:ready ticket (or a named one), plan it into the ticket, implement with Sonnet implementer subagents in a worktree per ticket, ask in Linear and move on instead of stopping, open the PR, and keep going until the limit of what waits on Håkan. Use when the user says "work the queue", "next ticket", "/work-queue", names a COD ticket to work, or hands over work before leaving or sleeping. An attended run needs a session started by `cdwr agent attend [COD-n]`; in a plain session it says how to start one.
 ---
 
 # Work queue
@@ -40,11 +40,11 @@ Unless the run is `plan-only`, the first Bash call registers the session:
 tools/cdwr/agent-queue/session.sh register
 ```
 
-When it prints `not registered: no codeware-agent identity, …` instead, the session has no
-`codeware-agent` identity (it wasn't started by `cdwr agent attend`). Stop there: claim nothing,
-write nothing to Linear, and end with that line and the advice to restart through
-`cdwr agent attend [COD-n]`. Such a session could never open its PR, and unregistered it holds
-nothing back from the scheduler.
+When it prints `not registered: no codeware-agent identity` instead, the session has no
+`codeware-agent` identity (it wasn't started by `cdwr agent attend`). Stop there: claim nothing
+and write nothing to Linear. End with the how-to it printed: how to start a session through
+`cdwr agent attend [COD-n]`, and what the scheduler does meanwhile. Such a session could never
+open its PR, and unregistered it holds nothing back from the scheduler.
 
 The command itself does nothing. The repo's `PostToolUse` hook sees it and writes
 `~/.cdwr/agent-queue/sessions/<session id>.json`, and the hooks keep that file current from then

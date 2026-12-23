@@ -25,7 +25,14 @@ case "${1:-}" in
   # before its PR, so it claims nothing and holds nothing back
   register)
     if [[ "${GIT_AUTHOR_NAME:-}" == *"[bot]" ]]; then print -r -- "registered work-queue session"
-    else print -r -- "not registered: no codeware-agent identity, start with cdwr agent attend"; exit 1; fi ;;
+    else
+      # The first line's prefix is what the skill matches
+      print -r -- "not registered: no codeware-agent identity"
+      print -r -- "  cdwr agent attend          take the next ticket in the queue"
+      print -r -- "  cdwr agent attend COD-n    work the ticket you name"
+      print -r -- "Without a session the scheduler keeps planning and implementing labelled tickets on its own."
+      exit 1
+    fi ;;
   ticket)
     case "${2:-}" in
       COD-<->|-) print -r -- "work-queue ticket $2" ;;

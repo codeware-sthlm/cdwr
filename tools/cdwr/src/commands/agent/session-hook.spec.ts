@@ -156,8 +156,13 @@ describe('session-hook.sh', () => {
     run({
       ...REGISTER,
       tool_response: {
-        stdout:
-          'not registered: no codeware-agent identity, start with cdwr agent attend\n'
+        stdout: [
+          'not registered: no codeware-agent identity',
+          '  cdwr agent attend          take the next ticket in the queue',
+          '  cdwr agent attend COD-n    work the ticket you name',
+          'Without a session the scheduler keeps planning and implementing labelled tickets on its own.',
+          ''
+        ].join('\n')
       }
     });
     expect(readdirSync(dir)).toEqual([]);

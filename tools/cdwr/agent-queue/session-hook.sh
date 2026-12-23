@@ -154,7 +154,7 @@ main() {
     # The line session.sh prints registers, so a `cd … &&` prefix or a chained command still
     # counts; grepping or printing the script never outputs that line on its own.
     # The bare command is the fallback for a payload without the output; a refusal (no app
-    # identity) prints a line of its own, so it never registers.
+    # identity) prints lines of its own, none of them that line, so it never registers.
     out="$(jq -r '.tool_response.stdout // empty' <<<"$payload")"
     cmd="${${cmd##[[:space:]]##}%%[[:space:]]##}"
     if [[ $'\n'"$out"$'\n' == *$'\n'"registered work-queue session"$'\n'* ||
