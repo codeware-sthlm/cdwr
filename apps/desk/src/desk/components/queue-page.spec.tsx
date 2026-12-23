@@ -459,6 +459,37 @@ describe('QueuePage Needs you', () => {
     const { container } = mount(desk('needs'));
     expect(container.querySelectorAll('thead th')).toHaveLength(7);
   });
+
+  it('shows the focus deck instead of the table, and asks for a mode from the toggle', () => {
+    const s = desk('needs');
+    s.ui.needsMode = 'focus';
+    const { container, onNeedsMode } = mount(s);
+    expect(container.querySelector('[data-needs-focus]')).not.toBeNull();
+    expect(screen.getByLabelText('Needs you item')).not.toBeNull();
+    expect(container.querySelector('table')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'List' }));
+    expect(onNeedsMode).toHaveBeenLastCalledWith('list');
+  });
+
+  it('gives way to the table empty state when the filter hides every row in focus', () => {
+    const s = desk('needs');
+    s.ui.needsMode = 'focus';
+    const { container } = mount(s);
+    fireEvent.change(screen.getByLabelText('Filter by title or id'), {
+      target: { value: 'no such ticket anywhere' }
+    });
+    expect(container.querySelector('[data-needs-focus]')).toBeNull();
+    expect(screen.getByText('No ticket matches the filter')).not.toBeNull();
+  });
+
+  it('asks for the focus deck from the list, and keeps the view on the active item', () => {
+    const { container, onNeedsMode } = mount(desk('needs'));
+    expect(container.querySelector('[data-needs-focus]')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'List' }));
+    expect(onNeedsMode).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Focus' }));
+    expect(onNeedsMode).toHaveBeenLastCalledWith('focus');
+  });
 });
 
 describe('QueuePage rows', () => {
