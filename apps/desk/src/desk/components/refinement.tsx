@@ -614,8 +614,9 @@ export const RefinementPane = ({ row, onClose, ...rest }: PaneProps) => (
         <div className="flex flex-col gap-1" data-part="validity">
           <div className="flex items-baseline gap-2 text-sm">
             <span className="font-medium">Validity</span>
+            {/* An unjudged ticket's validity is only the score's default, never a judgement */}
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {validityLine(row.validity)}
+              {row.judged ? validityLine(row.validity) : 'not read'}
             </span>
           </div>
           {row.validity.evidence.length ? (

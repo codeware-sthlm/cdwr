@@ -311,10 +311,22 @@ describe('RefinementPane', () => {
     );
   });
 
+  it('shows no validity judgement in the score card of a ticket no run has read', () => {
+    const validity = (ticket: string) =>
+      mountPane(ticket).container.querySelector('[data-part="validity"]')
+        ?.textContent;
+    expect(validity('COD-5')).toContain('not read');
+    expect(validity('COD-5')).not.toContain('×');
+    expect(validity('COD-1')).toContain('×');
+  });
+
   it('shows a not-read pill, not a validity, in the pane header of a ticket no run has read', () => {
     const pills = (ticket: string) =>
       [...mountPane(ticket).container.querySelectorAll('div, span')].filter(
-        (e) => e.children.length === 0 && e.textContent === 'not read'
+        (e) =>
+          e.children.length === 0 &&
+          e.textContent === 'not read' &&
+          !e.closest('[data-section="score"]')
       );
     expect(pills('COD-5')).toHaveLength(1);
     expect(pills('COD-1')).toHaveLength(0);
