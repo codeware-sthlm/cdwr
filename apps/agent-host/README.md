@@ -27,7 +27,7 @@ code, so a deny list alone cannot keep the secrets from it.
 A session owns `/home/session` with its own claude home (the volume
 `session-claude-home`) and pnpm store (`session-pnpm-store`), the clone `/work/codeware-session`
 and the ticket worktrees beside it. It reads the queue's checkout and the queue home, and writes
-the sessions dir, the notice spool, `devlog-drafts/`, `review-out/` and `refine-out/` there, through the group `queue` both users are in (the
+the sessions dir, the notice spool, `devlog-drafts/`, `review-out/`, `refine-out/` and `draft-out/` there, through the group `queue` both users are in (the
 entrypoint sets those modes at every start, since Docker applies the image's to a new volume
 only).
 
