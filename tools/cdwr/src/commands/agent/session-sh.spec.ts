@@ -10,6 +10,15 @@ const SCRIPT = fileURLToPath(
   new URL('../../../agent-queue/session.sh', import.meta.url)
 );
 
+/** What register prints to a session without the app identity */
+const REFUSAL = [
+  'not registered: no codeware-agent identity',
+  '  cdwr agent attend          take the next ticket in the queue',
+  '  cdwr agent attend COD-n    work the ticket you name',
+  'Without a session the scheduler keeps planning and implementing labelled tickets on its own.',
+  ''
+].join('\n');
+
 // A session without the app's identity stops at gate:identity before its PR, so it never registers
 describe('session.sh register', () => {
   requireTools('zsh');
@@ -32,9 +41,7 @@ describe('session.sh register', () => {
     (name) => {
       const result = run(name);
       expect(result.status).toBe(1);
-      expect(result.stdout).toBe(
-        'not registered: no codeware-agent identity, start with cdwr agent attend\n'
-      );
+      expect(result.stdout).toBe(REFUSAL);
       expect(result.stdout).not.toContain('registered work-queue session');
     }
   );
