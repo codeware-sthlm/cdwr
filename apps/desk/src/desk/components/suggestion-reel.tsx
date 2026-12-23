@@ -55,6 +55,7 @@ import {
   stageCard
 } from '../view/reel';
 
+import { keyForPage } from './key-guard';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
@@ -832,15 +833,6 @@ const Stage = ({
   );
 };
 
-/** Whether a key is the reel's: never one in a field, or on the tab strip, a menu or a sheet, which keep their own keys */
-const forReel = (target: EventTarget | null): boolean =>
-  !(
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
-      target.closest('[role="tablist"], [role="menu"], [role="dialog"]'))
-  );
-
 const CONTROLS =
   'button, a[href], input, select, textarea, summary, [role="radio"], [role="button"], [role="menuitem"], [role="tab"]';
 
@@ -908,7 +900,7 @@ export const SuggestionReel = ({
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       // The viewer keeps the keys while it is open
       if (viewer) return;
-      if (!forReel(e.target)) return;
+      if (!keyForPage(e.target)) return;
       const presses = reelPresses(card, canCommand);
       // A card whose Yes or No is on its way takes no second one
       const deciding =

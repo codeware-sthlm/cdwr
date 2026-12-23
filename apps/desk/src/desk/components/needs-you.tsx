@@ -261,12 +261,14 @@ export const SnoozedFold = ({
     </Collapsible>
   ) : null;
 
-const NeedsItem = ({
+/** One row of what waits, with its button to settle it and a menu for the rest; `full` lets its text wrap instead of cutting it short */
+export const NeedsItem = ({
   m,
   state,
   r,
   now,
-  late,
+  late = false,
+  full = false,
   onPress,
   onCopy,
   onTicket
@@ -275,7 +277,10 @@ const NeedsItem = ({
   state: DeskState;
   r: NeedsRow;
   now: Date;
-  late: boolean;
+  /** Past the phone's rows: only a desktop shows it */
+  late?: boolean;
+  /** Shows the title, the line under it and the note in full */
+  full?: boolean;
   onPress: (press: Press) => void;
   onCopy: OnCopy;
   onTicket: (id: string) => void;
@@ -294,14 +299,22 @@ const NeedsItem = ({
         </Badge>
       </ItemMedia>
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="w-full min-w-0 gap-0 truncate text-sm font-normal">
-          <span className="truncate">
+        <ItemTitle
+          className={cn(
+            'w-full min-w-0 gap-0 text-sm font-normal',
+            // The shadcn title and description clamp their lines of their own
+            full ? 'line-clamp-none break-words' : 'truncate'
+          )}
+        >
+          <span className={cn(full ? 'min-w-0' : 'truncate')}>
             <span className="font-mono font-semibold">{r.ticket}</span>
             {r.title ? ` · ${r.title}` : ''}
           </span>
         </ItemTitle>
         {r.sub ? (
-          <ItemDescription className="truncate text-xs">
+          <ItemDescription
+            className={cn('text-xs', full ? 'line-clamp-none' : 'truncate')}
+          >
             {r.sub}
           </ItemDescription>
         ) : null}
@@ -325,7 +338,10 @@ const NeedsItem = ({
         ) : null}
         {note ? (
           <ItemDescription
-            className="truncate text-xs text-muted-foreground"
+            className={cn(
+              'text-xs text-muted-foreground',
+              full ? 'line-clamp-none' : 'truncate'
+            )}
             role="status"
           >
             {note}
