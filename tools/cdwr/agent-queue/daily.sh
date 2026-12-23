@@ -2,7 +2,8 @@
 # Sourced by run.sh, after lib.sh, waits.sh, deploy-watch.sh, triage.sh and apply.sh: the daily runs
 # (the suggest, devlog and review sessions, their gates, their queue_state lines and what the review
 # reads). It uses run.sh's helpers (note, record, notice, linear, run_outcome, stamp_age, $HOME_DIR,
-# $REPO…), so it never runs on its own.
+# $REPO…) and desk.sh's draft helpers (refine_read, draft_*, DRAFT_READ, DRAFT_COMMENT), so it never
+# runs on its own.
 
 # The Suggested line of queue_state: today's date and what happened
 suggested_line() { print -r -- "$(date +%F) · $*" > "$HOME_DIR/suggested-line"; }
