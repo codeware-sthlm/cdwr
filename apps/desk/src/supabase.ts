@@ -108,7 +108,9 @@ export type MainBuilds = {
   deskWeb: string | null;
 };
 
-export type SupabaseErrorCode = 'unauthorized' | 'network' | 'bad_response';
+/** `denied` is Postgres refusing the role a read, `unauthorized` the key itself being rejected */
+export type SupabaseErrorCode =
+  'unauthorized' | 'denied' | 'network' | 'bad_response';
 
 export class SupabaseError extends Error {
   readonly code: SupabaseErrorCode;
@@ -572,7 +574,13 @@ const FLOW_DAYS = 35;
 /** How far back it reads sessions, for the timeline's lanes */
 const FLOW_SESSION_DAYS = 7;
 
+/** Postgres's "insufficient privilege" */
+const INSUFFICIENT_PRIVILEGE = '42501';
+
 const failure = ({ message, code, status }: Failure): SupabaseError => {
+  // PostgREST answers an anon role's denial with 401, so this comes before the status
+  if (code === INSUFFICIENT_PRIVILEGE)
+    return new SupabaseError('denied', message);
   if (status === 401 || status === 403 || code === 'PGRST301')
     return new SupabaseError('unauthorized', message);
   if (status === 0 || status >= 500)

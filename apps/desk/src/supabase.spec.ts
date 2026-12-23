@@ -148,10 +148,26 @@ describe('createSupabase read of builds', () => {
     });
   });
 
-  it('fails on any other error', async () => {
+  it('reads a 42501 as a permission denial, not a rejected key', async () => {
     await expect(
       readWith(reply({ code: '42501', message: 'permission denied' }, 401))
-    ).rejects.toMatchObject({ code: 'unauthorized' });
+    ).rejects.toMatchObject({ code: 'denied' });
+  });
+
+  it('fails on any other error', async () => {
+    await expect(
+      readWith(reply({ code: '22P02', message: 'invalid input' }, 400))
+    ).rejects.toMatchObject({ code: 'bad_response' });
+  });
+
+  it.each([
+    ['a rejected JWT', { code: 'PGRST301', message: 'JWT invalid' }, 401],
+    ['a plain 401', { message: 'Invalid API key' }, 401],
+    ['a plain 403', { message: 'Forbidden' }, 403]
+  ])('reads %s as the key being rejected', async (_, body, status) => {
+    await expect(readWith(reply(body, status))).rejects.toMatchObject({
+      code: 'unauthorized'
+    });
   });
 });
 
@@ -1047,10 +1063,16 @@ describe('createSupabase readFlow', () => {
     expect(flow).toEqual({ segments: [], waits: [], sessions: [] });
   });
 
-  it('fails on any other error', async () => {
+  it('reads a 42501 as a permission denial, not a rejected key', async () => {
     await expect(
       readWith(() => reply({ code: '42501', message: 'denied' }, 401))
-    ).rejects.toMatchObject({ code: 'unauthorized' });
+    ).rejects.toMatchObject({ code: 'denied' });
+  });
+
+  it('fails on any other error', async () => {
+    await expect(
+      readWith(() => reply({ code: '22P02', message: 'invalid input' }, 400))
+    ).rejects.toMatchObject({ code: 'bad_response' });
   });
 });
 
@@ -1138,10 +1160,17 @@ describe('createSupabase readRefinement', () => {
     expect(await read).toEqual({ latest: null, index: [], accepts: [] });
   });
 
-  it('fails on any other error', async () => {
+  it('reads a 42501 as a permission denial, not a rejected key', async () => {
     const { read } = readWith(() =>
       reply({ code: '42501', message: 'denied' }, 401)
     );
-    await expect(read).rejects.toMatchObject({ code: 'unauthorized' });
+    await expect(read).rejects.toMatchObject({ code: 'denied' });
+  });
+
+  it('fails on any other error', async () => {
+    const { read } = readWith(() =>
+      reply({ code: '22P02', message: 'invalid input' }, 400)
+    );
+    await expect(read).rejects.toMatchObject({ code: 'bad_response' });
   });
 });
