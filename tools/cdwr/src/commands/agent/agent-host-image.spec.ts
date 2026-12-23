@@ -251,7 +251,7 @@ describe('agent-host entrypoint', () => {
       'chgrp queue "${own[@]}" && chmod g+rX "${own[@]}" && chmod 750 "$AGENT_QUEUE_HOME"'
     );
     expect(entrypoint).toContain(
-      'install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \\\n  "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out" \\\n  "$AGENT_QUEUE_HOME/refine-out"'
+      'install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \\\n  "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out" \\\n  "$AGENT_QUEUE_HOME/refine-out" "$AGENT_QUEUE_HOME/draft-out"'
     );
     // Sticky: the queue's user makes each reel there, and no session may swap one
     expect(entrypoint).toContain(
@@ -271,6 +271,25 @@ describe('agent-host entrypoint', () => {
     expect(entrypoint.indexOf('chgrp queue /work')).toBeLessThan(
       entrypoint.indexOf('git clone')
     );
+  });
+
+  // A session writes each run's out dir; one daily.sh makes with its own mkdir -p is the queue
+  // user's, and the session's write is refused (draft-out, COD-1249)
+  it('makes every out dir daily.sh hands a session writable for it', () => {
+    const daily = read('../../../agent-queue/daily.sh');
+    const dirs = [
+      ...daily.matchAll(/local out="\$HOME_DIR\/([a-z-]+)\/[a-z-]+\.json"/g)
+    ].map((m) => m[1]);
+    const shared = entrypoint.slice(
+      entrypoint.indexOf('install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/'),
+      entrypoint.indexOf('install -d -m 3770')
+    );
+    expect(dirs).toEqual(
+      expect.arrayContaining(['review-out', 'refine-out', 'draft-out'])
+    );
+    for (const dir of dirs) {
+      expect(shared).toContain(`"$AGENT_QUEUE_HOME/${dir}"`);
+    }
   });
 
   it('removes the ticket worktrees linked to the checkout from before the session user, once', () => {

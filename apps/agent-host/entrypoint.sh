@@ -31,7 +31,8 @@ cp /opt/agent-queue/* "$AGENT_QUEUE_HOME/"
 
 # Every claude run is another user's, and the queue group is what the two share: /work takes the
 # session's clone and ticket worktrees beside this checkout, the queue home is theirs to read, the
-# sessions dir, the notice spool and the devlog, review and suggest runs' output dirs theirs to write.
+# sessions dir, the notice spool and the devlog, review, refine, suggest and draft runs' output dirs
+# theirs to write.
 # Docker applies the image's modes to a new, empty volume only, so this runs at every start.
 chgrp queue /work && chmod 1775 /work
 # Node looks for a module in /work/node_modules when a checkout lacks it: this user's, empty and
@@ -43,7 +44,7 @@ own=("$AGENT_QUEUE_HOME" "$AGENT_QUEUE_HOME"/**/*(DNU))
 chgrp queue "${own[@]}" && chmod g+rX "${own[@]}" && chmod 750 "$AGENT_QUEUE_HOME"
 install -d -m 2770 -g queue "$AGENT_QUEUE_HOME/sessions" "$AGENT_QUEUE_HOME/notify-spool" \
   "$AGENT_QUEUE_HOME/devlog-drafts" "$AGENT_QUEUE_HOME/review-out" \
-  "$AGENT_QUEUE_HOME/refine-out"
+  "$AGENT_QUEUE_HOME/refine-out" "$AGENT_QUEUE_HOME/draft-out"
 # Sticky too: the queue's user makes each reel in it, and no session may rename or replace one
 install -d -m 3770 -g queue "$AGENT_QUEUE_HOME/reels"
 own=("$AGENT_QUEUE_HOME"/{sessions,notify-spool}/**/*(DNU))
