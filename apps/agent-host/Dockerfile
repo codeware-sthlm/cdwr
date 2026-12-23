@@ -99,6 +99,7 @@ COPY --chmod=755 tools/cdwr/agent-queue/run.sh \
   tools/cdwr/agent-queue/triage.sh \
   tools/cdwr/agent-queue/apply.sh \
   tools/cdwr/agent-queue/daily.sh \
+  tools/cdwr/agent-queue/desk.sh \
   tools/cdwr/agent-queue/platform.sh \
   tools/cdwr/agent-queue/implement.sh \
   tools/cdwr/agent-queue/chat.sh \
