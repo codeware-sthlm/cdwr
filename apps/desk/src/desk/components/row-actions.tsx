@@ -1,4 +1,5 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import type { ReactNode } from 'react';
 
 import type { MenuItem, Press, RowButton } from '../view/needs-buttons';
 
@@ -9,10 +10,17 @@ type ButtonProps = {
   /** The filled button, for the action that settles the row */
   primary: boolean;
   onPress: (press: Press) => void;
+  /** Drawn after the label, such as the key that presses it */
+  hint?: ReactNode;
 };
 
 /** A row's button: what it says and whether it can be pressed come from the row's buttons */
-export const PressButton = ({ button, primary, onPress }: ButtonProps) => (
+export const PressButton = ({
+  button,
+  primary,
+  onPress,
+  hint
+}: ButtonProps) => (
   <Button
     type="button"
     size="sm"
@@ -24,6 +32,7 @@ export const PressButton = ({ button, primary, onPress }: ButtonProps) => (
     onClick={() => onPress(button.press)}
   >
     {button.label}
+    {hint}
   </Button>
 );
 

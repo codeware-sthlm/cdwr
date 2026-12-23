@@ -6,7 +6,7 @@ import type { DismissedGap } from '../gaps';
 import { type Model, prOf } from '../model';
 import type { ApplyItem } from '../parsers';
 import type { DeskState } from '../state';
-import type { PlanStep, PrRef, QueueGap } from '../types';
+import type { PlanStep, PrRef, QueueGap, WatchEntry } from '../types';
 
 import { type NeedsRow, needsRowsOf } from './overview';
 import { type PrTone, livePr, prTone, queuePr } from './pr';
@@ -200,6 +200,20 @@ const ciStand = (ci: string | null): Stand =>
         ? { label: 'Checks', value: ci.toLowerCase(), tone: 'bad' }
         : { label: 'Checks', value: ci.toLowerCase(), tone: 'warn' };
 
+/** What the watch says of a PR's checks, Copilot and threads; the pane and the Focus card's PR line */
+export const prStands = (entry: WatchEntry): Stand[] => {
+  const threads = entry.threads ?? entry.unresolved;
+  return [
+    ciStand(entry.ci),
+    ...(entry.copilot === null ? [] : [COPILOT[entry.copilot]]),
+    {
+      label: 'Threads',
+      value: `${threads} unresolved`,
+      tone: threads > 0 ? 'warn' : 'ok'
+    }
+  ];
+};
+
 /** Who it waits on and for what: the Needs you row, else the queue's, else the agent's own work */
 const waitsOn = (
   t: ReturnType<typeof ticketState>,
@@ -259,13 +273,7 @@ export const paneOf = (
 
   const stands: Stand[] = [waitsOn(t, needs)];
   if (entry) {
-    stands.push(ciStand(entry.ci));
-    if (entry.copilot !== null) stands.push(COPILOT[entry.copilot]);
-    stands.push({
-      label: 'Threads',
-      value: `${entry.threads ?? entry.unresolved} unresolved`,
-      tone: (entry.threads ?? entry.unresolved) > 0 ? 'warn' : 'ok'
-    });
+    stands.push(...prStands(entry));
     const blocker = mergeBlocker(entry);
     stands.push({
       label: 'Merge',
