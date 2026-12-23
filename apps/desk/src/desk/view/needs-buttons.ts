@@ -1,6 +1,6 @@
 import { prCommandKey } from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
-import type { Model } from '../model';
+import type { Model, WatchRef } from '../model';
 import type { DeskState } from '../state';
 
 import { isTicketId } from './ids';
@@ -55,6 +55,19 @@ const link = (label: string, target: string): RowButton => ({
 });
 
 /** The Merge button, asking to confirm first; Open where the watch holds no live PR to merge */
+/** The watch's hold of the row's PR while it is open; the watch is keyed by ticket and can still hold an older or a merged PR. The merge button and the Focus card's PR line read the same one */
+export const watchedPr = (m: Model, row: NeedsRow): WatchRef | null => {
+  const watched = m.watch.get(row.ticket);
+  if (
+    !watched ||
+    watched.entry.state === 'merged' ||
+    watched.entry.state === 'closed' ||
+    (row.pr !== null && String(watched.entry.pr) !== String(row.pr))
+  )
+    return null;
+  return watched;
+};
+
 const mergeButton = (
   m: Model,
   state: DeskState,
@@ -66,14 +79,8 @@ const mergeButton = (
     press: openPress(row, row.action.target),
     disabled: false
   };
-  const watched = m.watch.get(row.ticket);
-  if (
-    m.controls === null ||
-    !watched ||
-    watched.entry.state === 'merged' ||
-    watched.entry.state === 'closed'
-  )
-    return open;
+  const watched = watchedPr(m, row);
+  if (m.controls === null || !watched) return open;
   const { host, entry } = watched;
   const press: Press = {
     kind: 'merge',
