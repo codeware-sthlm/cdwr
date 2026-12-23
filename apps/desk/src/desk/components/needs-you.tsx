@@ -50,6 +50,13 @@ const kindBadge = cva('', {
   }
 });
 
+/** A row's kind, in its colours; the list, the snoozed fold and the Focus deck */
+export const KindBadge = ({ kind }: { kind: NeedsRow['kind'] }) => (
+  <Badge variant="muted" className={kindBadge({ kind })}>
+    {NEEDS_KIND_TEXT[kind]}
+  </Badge>
+);
+
 const rowStyle = cva('rounded-none border-0 border-t px-4 py-2.5', {
   variants: {
     // Past the phone's rows: only a desktop shows it
@@ -210,12 +217,7 @@ export const SnoozedFold = ({
                 data-snoozed={r.ticket}
               >
                 <ItemMedia className="w-20 justify-start max-md:w-auto">
-                  <Badge
-                    variant="muted"
-                    className={kindBadge({ kind: r.kind })}
-                  >
-                    {NEEDS_KIND_TEXT[r.kind]}
-                  </Badge>
+                  <KindBadge kind={r.kind} />
                 </ItemMedia>
                 <ItemContent className="min-w-0 gap-0.5">
                   <ItemTitle className="w-full min-w-0 gap-0 truncate text-sm font-normal">
@@ -261,14 +263,13 @@ export const SnoozedFold = ({
     </Collapsible>
   ) : null;
 
-/** One row of what waits, with its button to settle it and a menu for the rest; `full` lets its text wrap instead of cutting it short */
+/** One row of what waits, with its button to settle it and a menu for the rest */
 export const NeedsItem = ({
   m,
   state,
   r,
   now,
   late = false,
-  full = false,
   onPress,
   onCopy,
   onTicket
@@ -279,8 +280,6 @@ export const NeedsItem = ({
   now: Date;
   /** Past the phone's rows: only a desktop shows it */
   late?: boolean;
-  /** Shows the title, the line under it and the note in full */
-  full?: boolean;
   onPress: (press: Press) => void;
   onCopy: OnCopy;
   onTicket: (id: string) => void;
@@ -294,27 +293,17 @@ export const NeedsItem = ({
   return (
     <Item size="sm" className={rowStyle({ late })} data-kind={r.kind}>
       <ItemMedia className="w-20 justify-start max-md:w-auto">
-        <Badge variant="muted" className={kindBadge({ kind: r.kind })}>
-          {NEEDS_KIND_TEXT[r.kind]}
-        </Badge>
+        <KindBadge kind={r.kind} />
       </ItemMedia>
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle
-          className={cn(
-            'w-full min-w-0 gap-0 text-sm font-normal',
-            // The shadcn title and description clamp their lines of their own
-            full ? 'line-clamp-none break-words' : 'truncate'
-          )}
-        >
-          <span className={cn(full ? 'min-w-0' : 'truncate')}>
+        <ItemTitle className="w-full min-w-0 gap-0 truncate text-sm font-normal">
+          <span className="truncate">
             <span className="font-mono font-semibold">{r.ticket}</span>
             {r.title ? ` · ${r.title}` : ''}
           </span>
         </ItemTitle>
         {r.sub ? (
-          <ItemDescription
-            className={cn('text-xs', full ? 'line-clamp-none' : 'truncate')}
-          >
+          <ItemDescription className="truncate text-xs">
             {r.sub}
           </ItemDescription>
         ) : null}
@@ -338,10 +327,7 @@ export const NeedsItem = ({
         ) : null}
         {note ? (
           <ItemDescription
-            className={cn(
-              'text-xs text-muted-foreground',
-              full ? 'line-clamp-none' : 'truncate'
-            )}
+            className="truncate text-xs text-muted-foreground"
             role="status"
           >
             {note}

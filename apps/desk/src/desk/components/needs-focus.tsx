@@ -1,17 +1,19 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { Kbd } from '@codeware/shared/ui/shadcn/components/kbd';
+import { Progress } from '@codeware/shared/ui/shadcn/components/progress';
 import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Model } from '../model';
 import type { DeskState } from '../state';
-import type { Press } from '../view/needs-buttons';
+import { type Press, rowButtons } from '../view/needs-buttons';
 import type { NeedsRow } from '../view/overview';
 
 import type { OnCopy } from './copy-command';
+import { FocusCard } from './focus-card';
 import { keyForPage } from './key-guard';
-import { NeedsItem } from './needs-you';
+import { KindBadge } from './needs-you';
 import { Nothing } from './states';
 
 const keyOf = (r: NeedsRow): string => r.ticket + r.kind;
@@ -59,7 +61,7 @@ type Props = {
   onList: () => void;
 };
 
-/** What waits on you one item at a time: the item in full, Previous and Next (or k and j) to step; a settled item hands its place to the next, while a press that only asks to confirm or opens a page stays */
+/** What waits on you one item at a time: the item's card, a progress bar, Previous and Next (or k and j) to step, Enter for its filled button and the next three rows under it; a settled item hands its place to the next, while a press that only asks to confirm or opens a page stays */
 export const NeedsFocus = ({
   m,
   state,
@@ -85,15 +87,29 @@ export const NeedsFocus = ({
   const synced = placeOf(rows, index);
   if (!samePlace(synced, place)) setPlace(synced);
 
+  // The next three rows, none at the end
+  const upNext = current ? rows.slice(index + 1, index + 4) : [];
+
   const step = (by: 1 | -1) => {
     const to = index + by;
     if (to < 0 || to > rows.length) return false;
     setPlace(placeOf(rows, to));
     return true;
   };
-  // The listener is bound once and reads the newest step
+  // Enter presses what the card's filled button would; null at the end or when it can't be pressed
+  const primary = current
+    ? rowButtons(m, state, current, now.getTime()).primary
+    : null;
+  const enter = () => {
+    if (!primary || primary.disabled) return false;
+    onPress(primary.press);
+    return true;
+  };
+  // The listener is bound once and reads the newest step and press
   const stepRef = useRef(step);
   stepRef.current = step;
+  const enterRef = useRef(enter);
+  enterRef.current = enter;
   const hiddenRef = useRef(false);
   hiddenRef.current = state.ui.queueTicket !== null;
 
@@ -111,6 +127,18 @@ export const NeedsFocus = ({
       // The pane keeps its keys, and a deck the pane hides takes none
       if (e.target instanceof Element && e.target.closest('aside')) return;
       if (hiddenRef.current && !paneBeside()) return;
+      if (e.key === 'Enter') {
+        // A held Enter presses once: its repeats would confirm a merge the first only armed.
+        // A focused button or link keeps its own Enter, so nothing is pressed twice
+        if (
+          e.repeat ||
+          (e.target instanceof Element &&
+            e.target.closest('button, a, [role=button]'))
+        )
+          return;
+        if (enterRef.current()) e.preventDefault();
+        return;
+      }
       // Caps Lock sends J and K
       const key = e.key.toLowerCase();
       const by = key === 'j' ? 1 : key === 'k' ? -1 : 0;
@@ -122,37 +150,24 @@ export const NeedsFocus = ({
 
   return (
     <div className="flex flex-col gap-3" data-needs-focus>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <span
-          className="text-sm text-muted-foreground"
+          className="shrink-0 text-sm text-muted-foreground"
           aria-live="polite"
           data-focus-progress
         >
           {current ? `${index + 1} of ${rows.length}` : null}
         </span>
-        <span className="ml-auto text-xs text-muted-foreground max-md:hidden">
+        <Progress
+          className="flex-1"
+          value={current ? ((index + 1) / rows.length) * 100 : 100}
+          aria-label={
+            current ? `${index + 1} of ${rows.length}` : 'All stepped through'
+          }
+        />
+        <span className="shrink-0 text-xs text-muted-foreground max-md:hidden">
           <Kbd>K</Kbd> previous · <Kbd>J</Kbd> next
         </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Previous item"
-          disabled={index === 0}
-          onClick={() => step(-1)}
-        >
-          <ChevronLeft />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Next item"
-          disabled={!current}
-          onClick={() => step(1)}
-        >
-          <ChevronRight />
-        </Button>
       </div>
       <Card
         className="gap-0 py-0 ring-border"
@@ -160,29 +175,76 @@ export const NeedsFocus = ({
         data-focus-item={current?.ticket}
       >
         {current ? (
-          <NeedsItem
+          <FocusCard
             m={m}
             state={state}
             r={current}
             now={now}
-            full
             onPress={onPress}
             onCopy={onCopy}
             onTicket={onTicket}
+            onPrevious={index === 0 ? null : () => step(-1)}
+            onNext={() => step(1)}
           />
         ) : (
-          // Stepping past the last row is not settling it: those rows still wait
-          <Nothing
-            title={`That was the last of ${rows.length}`}
-            icon={<Inbox />}
-            action={
-              <Button type="button" variant="link" size="sm" onClick={onList}>
-                Back to the list
+          <>
+            {/* Stepping past the last row is not settling it: those rows still wait */}
+            <Nothing
+              title={`That was the last of ${rows.length}`}
+              icon={<Inbox />}
+              action={
+                <Button type="button" variant="link" size="sm" onClick={onList}>
+                  Back to the list
+                </Button>
+              }
+            />
+            <div className="flex justify-between border-t px-4 py-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Previous item"
+                onClick={() => step(-1)}
+              >
+                <ChevronLeft />
               </Button>
-            }
-          />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Next item"
+                disabled
+              >
+                <ChevronRight />
+              </Button>
+            </div>
+          </>
         )}
       </Card>
+      {upNext.length ? (
+        <section className="grid gap-1" aria-label="Up next" data-up-next>
+          <h3 className="text-xs font-medium text-muted-foreground">Up next</h3>
+          <ul className="grid gap-1">
+            {upNext.map((r, n) => (
+              <li key={keyOf(r)}>
+                <button
+                  type="button"
+                  className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  onClick={() => setPlace(placeOf(rows, index + 1 + n))}
+                >
+                  <KindBadge kind={r.kind} />
+                  <span className="shrink-0 font-mono font-semibold">
+                    {r.ticket}
+                  </span>
+                  <span className="min-w-0 truncate text-muted-foreground">
+                    {r.title}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 };
