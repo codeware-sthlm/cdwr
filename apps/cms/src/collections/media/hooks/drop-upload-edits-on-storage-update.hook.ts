@@ -5,9 +5,9 @@ import type { CollectionBeforeOperationHook } from 'payload';
  *
  * After an upload the plugin's `afterChange` hook updates the same document with the
  * same request, marked by `req.context.skipCloudStorage`. The request still carries
- * `?uploadEdits`, so Payload would apply the edits again: it fetches the stored file
- * back from its own url, which the CSRF check refuses for a private file, and a
- * public file would be cropped twice. The outer operation has already applied them.
+ * `?uploadEdits`, so Payload would apply the edits again to the file the outer
+ * operation has already cropped. Fetching the stored file back is authorised by
+ * `externalFileHeaders`; this hook only stops the second crop.
  */
 export const dropUploadEditsOnStorageUpdate: CollectionBeforeOperationHook = ({
   args,

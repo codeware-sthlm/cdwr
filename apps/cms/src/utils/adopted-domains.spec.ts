@@ -3,7 +3,11 @@
  */
 import type { SanitizedConfig } from 'payload';
 
-import { followAdoptedDomains, recordAdoptedDomains } from './adopted-domains';
+import {
+  adoptedServerURL,
+  followAdoptedDomains,
+  recordAdoptedDomains
+} from './adopted-domains';
 
 type Target = Pick<SanitizedConfig, 'serverURL' | 'cors' | 'csrf'>;
 
@@ -27,6 +31,16 @@ const record = () =>
 describe('adopted domains', () => {
   afterEach(() => {
     delete held[KEY];
+  });
+
+  it('reads the recorded serverURL', () => {
+    expect(adoptedServerURL()).toBeUndefined();
+    recordAdoptedDomains({
+      serverURL: 'https://cms.cdwr.io',
+      cors: [],
+      csrf: []
+    });
+    expect(adoptedServerURL()).toBe('https://cms.cdwr.io');
   });
 
   it('reads as itself before anything is recorded', () => {
