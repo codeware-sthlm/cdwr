@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
 import { NOW, filled } from '../view/fixtures';
+import { rowButtons } from '../view/needs-buttons';
 import { type NeedsRow, needsRows } from '../view/overview';
 
 import { stubDom } from './dom-stubs';
@@ -106,6 +107,7 @@ describe('NeedsFocus', () => {
     expect(screen.getByText('That was the last of 3')).not.toBeNull();
     expect(progress(container)).toBe('');
     expect(next().hasAttribute('disabled')).toBe(true);
+    expect(prev().hasAttribute('disabled')).toBe(false);
     await user.keyboard('k');
     expect(progress(container)).toBe('3 of 3');
     expect(shown(container)).toBe(C.ticket);
@@ -205,28 +207,167 @@ describe('NeedsFocus', () => {
 });
 
 describe('NeedsItem, the title', () => {
-  const title = (full: boolean) => {
+  it('is cut short in a list', () => {
     const { container } = render(
       <NeedsItem
         m={m}
         state={s}
         r={A}
         now={NOW}
-        full={full}
         onPress={vi.fn()}
         onCopy={vi.fn()}
         onTicket={vi.fn()}
       />
     );
-    return within(container).getByText(A.ticket).parentElement?.parentElement;
-  };
+    const title = within(container).getByText(A.ticket).parentElement
+      ?.parentElement;
+    expect(title?.className).toContain('truncate');
+  });
+});
 
-  it('is cut short in a list and kept whole in the card', () => {
-    expect(title(false)?.className).toContain('truncate');
-    cleanup();
-    const whole = title(true)?.className;
-    expect(whole).not.toContain('truncate');
-    // The shadcn title clamps to one line of its own
-    expect(whole).toContain('line-clamp-none');
+describe('NeedsFocus, Enter', () => {
+  const primaryOf = (r: NeedsRow, state = s) =>
+    rowButtons(m, state, r, NOW.getTime()).primary;
+
+  it('presses the primary button of the row on show', async () => {
+    const { p } = mount();
+    const primary = primaryOf(A);
+    expect(primary.disabled).toBe(false);
+    await userEvent.setup().keyboard('{Enter}');
+    expect(p.onPress).toHaveBeenCalledTimes(1);
+    expect(p.onPress).toHaveBeenCalledWith(primary.press);
+  });
+
+  it('presses once for a held Enter', () => {
+    const { p } = mount();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+    expect(p.onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing in a field', async () => {
+    const { p } = mount();
+    render(<input aria-label="Typing" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('Typing'));
+    await user.keyboard('{Enter}');
+    expect(p.onPress).not.toHaveBeenCalled();
+  });
+
+  it('does nothing with a modifier', async () => {
+    const { p } = mount();
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(p.onPress).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter to a focused button', async () => {
+    const { container, p } = mount();
+    const user = userEvent.setup();
+    next().focus();
+    await user.keyboard('{Enter}');
+    expect(p.onPress).not.toHaveBeenCalledWith(primaryOf(A).press);
+    // The button's own press stepped the deck
+    expect(progress(container)).toBe('2 of 3');
+  });
+
+  it('takes no Enter on a disabled primary', async () => {
+    // With a control token a label row's button is disabled while it labels
+    const state = filled();
+    state.controls.target = {
+      supabaseUrl: 'https://x.supabase.co',
+      controlToken: 't'
+    };
+    const live = model(state, NOW);
+    const row = needsRows(live, state.details, NOW).find(
+      (r) => r.action.kind === 'label'
+    );
+    expect(row).toBeDefined();
+    const labelling: NeedsRow = { ...(row as NeedsRow), snoozed: false };
+    state.controls.labelling = new Set([labelling.ticket]);
+    expect(
+      rowButtons(live, state, labelling, NOW.getTime()).primary.disabled
+    ).toBe(true);
+    const { p } = mount({ m: live, state, rows: [labelling, B, C] });
+    await userEvent.setup().keyboard('{Enter}');
+    expect(p.onPress).not.toHaveBeenCalled();
+  });
+
+  it('does nothing at the end', async () => {
+    const { p } = mount();
+    const user = userEvent.setup();
+    await user.keyboard('jjj');
+    await user.keyboard('{Enter}');
+    expect(p.onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('NeedsFocus, the progress bar', () => {
+  const now = () =>
+    Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'));
+
+  it('reads the share stepped through', async () => {
+    mount();
+    expect(now()).toBeCloseTo((1 / 3) * 100, 5);
+    expect(screen.getByRole('progressbar').getAttribute('aria-label')).toBe(
+      '1 of 3'
+    );
+    await userEvent.setup().keyboard('j');
+    expect(now()).toBeCloseTo((2 / 3) * 100, 5);
+  });
+
+  it('is full at the end', async () => {
+    mount();
+    await userEvent.setup().keyboard('jjj');
+    expect(now()).toBe(100);
+    expect(screen.getByRole('progressbar').getAttribute('aria-label')).toBe(
+      'All stepped through'
+    );
+  });
+});
+
+describe('NeedsFocus, up next', () => {
+  const FIVE: NeedsRow[] = Array.from({ length: 5 }, (_, n) => ({
+    ...ROWS[n % 3],
+    ticket: `COD-90${n}`
+  }));
+  const upNext = () => screen.queryByRole('region', { name: 'Up next' });
+
+  it('shows the next two rows from the first of three', () => {
+    mount();
+    const list = within(upNext() as HTMLElement);
+    expect(list.getByText(B.ticket)).not.toBeNull();
+    expect(list.getByText(C.ticket)).not.toBeNull();
+    expect(list.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('shows at most three rows', () => {
+    mount({ rows: FIVE });
+    const list = within(upNext() as HTMLElement);
+    expect(list.getAllByRole('button')).toHaveLength(3);
+    expect(list.getByText('COD-901')).not.toBeNull();
+    expect(list.getByText('COD-903')).not.toBeNull();
+    expect(list.queryByText('COD-904')).toBeNull();
+  });
+
+  it('shows none on the last row and at the end', async () => {
+    mount();
+    const user = userEvent.setup();
+    await user.keyboard('jj');
+    expect(upNext()).toBeNull();
+    await user.keyboard('j');
+    expect(upNext()).toBeNull();
+  });
+
+  it('moves the deck to the row clicked', () => {
+    const { container } = mount();
+    fireEvent.click(
+      within(upNext() as HTMLElement).getByRole('button', {
+        name: new RegExp(C.ticket)
+      })
+    );
+    expect(shown(container)).toBe(C.ticket);
+    expect(progress(container)).toBe('3 of 3');
   });
 });
