@@ -829,8 +829,9 @@ export const refinement = (): RefinementPayload => ({
       finding_id: REFINE_ACCEPTED.id,
       at: '2026-12-21T09:00:00+00:00',
       actor: 'desk',
-      action: 'merge',
-      target: 'COD-99',
+      // An accept from before the apply columns: no action, no state
+      action: null,
+      target: null,
       state: null,
       note: null,
       drafted_at: null,

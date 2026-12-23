@@ -79,10 +79,11 @@ test('the proposals filter keeps the tickets with an open or refused proposal', 
   await page.setViewportSize(DESKTOP);
   await page.goto('/#/refinement');
   await page.locator('[data-filter="proposals"]').click();
-  // COD-3 and COD-4 answered theirs; COD-2 has one refused, which waits for an answer again
+  // COD-4 answered its own; COD-2's refused one and COD-3's accept that applied nothing wait for an answer again
   await expect(page.locator('main#refinement [data-ticket]')).toHaveText([
     /COD-1/,
-    /COD-2/
+    /COD-2/,
+    /COD-3/
   ]);
 });
 
@@ -101,20 +102,25 @@ for (const size of [PHONE, DESKTOP]) {
   });
 }
 
-for (const [ticket, state] of [
-  ['COD-3', 'accepted'],
-  ['COD-4', 'dismissed']
-] as const) {
-  test(`a ${state} proposal shows its state with no buttons`, async ({
-    page
-  }) => {
-    await page.setViewportSize(DESKTOP);
-    await page.goto(`/?controls#/refinement/${ticket}`);
-    const card = page.locator(`[data-proposal][data-state="${state}"]`);
-    await expect(card).toBeVisible();
-    await expect(card.getByRole('button')).toHaveCount(0);
-  });
-}
+test('a dismissed proposal shows its state with no buttons', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/?controls#/refinement/COD-4');
+  const card = page.locator('[data-proposal][data-state="dismissed"]');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button')).toHaveCount(0);
+});
+
+test('an accept that applied nothing shows its state with Accept again', async ({
+  page
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/?controls#/refinement/COD-3');
+  const card = page.locator('[data-proposal][data-state="accepted"]');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Accept/ })).toBeVisible();
+});
 
 test('an applied proposal shows its state with no buttons, a refused one its reason with both', async ({
   page

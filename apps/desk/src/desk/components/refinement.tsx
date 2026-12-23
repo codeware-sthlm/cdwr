@@ -80,7 +80,8 @@ const HIDE = {
 
 const STATE_TONE: Record<ProposalState, StatusTone> = {
   open: 'info',
-  accepted: 'ok',
+  // Accepted but applied nothing: it waits for Accept again
+  accepted: 'warn',
   pending: 'info',
   drafting: 'info',
   drafted: 'info',
@@ -91,7 +92,7 @@ const STATE_TONE: Record<ProposalState, StatusTone> = {
 
 const STATE_LABEL: Record<ProposalState, string> = {
   open: 'open',
-  accepted: 'accepted',
+  accepted: 'not applied',
   pending: 'pending',
   drafting: 'drafting',
   drafted: 'draft posted',

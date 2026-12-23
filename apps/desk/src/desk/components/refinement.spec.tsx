@@ -149,9 +149,9 @@ describe('RefinementPage', () => {
       { filter: { proposalsOnly: true, project: 'all' } }
     );
     expect(container.querySelector('[data-count]')?.textContent).toBe(
-      '2 tickets of 5'
+      '3 tickets of 5'
     );
-    expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
   });
 
   it('says so when a filter leaves nothing', () => {
@@ -397,17 +397,29 @@ describe('RefinementPane', () => {
     ).toBe('The command failed.');
   });
 
-  it('shows an accepted and a dismissed proposal by their state, with no buttons', () => {
-    for (const [ticket, p, state] of [
-      ['COD-3', REFINE_ACCEPTED, 'accepted'],
-      ['COD-4', REFINE_DISMISSED, 'dismissed']
-    ] as const) {
-      const { container } = mountPane(ticket);
-      const card = container.querySelector(`[data-proposal="${p.id}"]`);
-      expect(card?.getAttribute('data-state')).toBe(state);
-      expect(card?.textContent).toContain(state);
-      expect(card?.querySelector('button')).toBeNull();
-    }
+  it('shows a dismissed proposal by its state, with no buttons', () => {
+    const { container } = mountPane('COD-4');
+    const card = container.querySelector(
+      `[data-proposal="${REFINE_DISMISSED.id}"]`
+    );
+    expect(card?.getAttribute('data-state')).toBe('dismissed');
+    expect(card?.textContent).toContain('dismissed');
+    expect(card?.querySelector('button')).toBeNull();
+  });
+
+  it('shows an accept that applied nothing by its state, with Accept again', () => {
+    const { container } = mountPane('COD-3');
+    const card = container.querySelector(
+      `[data-proposal="${REFINE_ACCEPTED.id}"]`
+    );
+    expect(card?.getAttribute('data-state')).toBe('accepted');
+    expect(card?.textContent).toContain('not applied');
+    expect(card?.querySelector('[data-accept-line]')).not.toBeNull();
+    const names = [...(card?.querySelectorAll('button') ?? [])].map(
+      (b) => b.textContent
+    );
+    expect(names.some((n) => n?.startsWith('Accept'))).toBe(true);
+    expect(names.some((n) => n?.startsWith('Dismiss'))).toBe(true);
   });
 
   it('shows an applied proposal by its state, with no buttons and no note', () => {
@@ -586,7 +598,7 @@ describe('RefinementPane', () => {
       'Accept: Marks COD-1 as a duplicate of COD-99'
     );
     expect(line(REFINE_OPEN[1]?.id ?? '')).toBe('Accept: Cancels COD-1');
-    const answered = mountPane('COD-3').container;
+    const answered = mountPane('COD-4').container;
     expect(answered.querySelector('[data-accept-line]')).toBeNull();
   });
 
