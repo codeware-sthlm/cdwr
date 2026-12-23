@@ -147,7 +147,8 @@ describe('refinementView', () => {
     expect(states('COD-4')).toEqual(['dismissed']);
     expect(states('COD-5')).toEqual([]);
     // A refused proposal waits for him again, so it counts
-    expect(rows.map((r) => r.open)).toEqual([2, 1, 0, 0, 0]);
+    // So does an accept that applied nothing
+    expect(rows.map((r) => r.open)).toEqual([2, 1, 1, 0, 0]);
   });
 
   it('carries the note of a refused accept and none for any other state', () => {
@@ -189,7 +190,7 @@ describe('refinementView', () => {
         .flatMap((r) => r.proposals)
         .find((x) => x.id === REFINE_REFUSED.id);
       expect(p).toMatchObject({ state, note: null });
-      expect(view?.all.map((r) => r.open)).toEqual([2, 0, 0, 0, 0]);
+      expect(view?.all.map((r) => r.open)).toEqual([2, 0, 1, 0, 0]);
     }
   );
 
@@ -248,12 +249,12 @@ describe('refinementView', () => {
       expect(acceptable({ ...over, claimed_at: null }, past)).toBe(false);
     });
 
-    it('offers a stateless accept only for a rewrite or split', () => {
+    it('offers every stateless accept', () => {
       const legacy = { state: null, note: null, claimed_at: null };
       expect(acceptable({ ...legacy, action: 'rewrite' }, within)).toBe(true);
       expect(acceptable({ ...legacy, action: 'split' }, within)).toBe(true);
-      expect(acceptable({ ...legacy, action: 'cancel' }, within)).toBe(false);
-      expect(acceptable({ ...legacy, action: null }, within)).toBe(false);
+      expect(acceptable({ ...legacy, action: 'cancel' }, within)).toBe(true);
+      expect(acceptable({ ...legacy, action: null }, within)).toBe(true);
     });
 
     it('offers a refused accept unless a split stopped halfway', () => {
@@ -267,6 +268,8 @@ describe('refinementView', () => {
     it('offers applied and drafted accepts never otherwise', () => {
       expect(acceptable({ state: 'applied', note: null }, past)).toBe(false);
       expect(acceptable({ state: 'drafted', note: null }, past)).toBe(false);
+      // A state the desk does not know reads as accepted, but the SQL never takes it again
+      expect(acceptable({ state: 'applying', note: null }, past)).toBe(false);
     });
   });
 
@@ -375,7 +378,8 @@ describe('refinementView', () => {
     it('keeps the tickets with an open proposal', () => {
       expect(tickets({ ...ALL, proposalsOnly: true })).toEqual([
         'COD-1',
-        'COD-2'
+        'COD-2',
+        'COD-3'
       ]);
     });
 

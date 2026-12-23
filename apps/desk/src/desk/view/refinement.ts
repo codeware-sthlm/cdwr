@@ -177,16 +177,16 @@ const STALE_MS = 2 * 60 * 60 * 1000;
 const staleSince = (iso: string, now: Date): boolean =>
   Date.parse(iso) < now.getTime() - STALE_MS;
 
-/** The re-accept rules of `desk_refine_accept`: a rewrite or split accepted with no state, a refused one unless a split stopped halfway, a pending or drafting one whose claim is stale, and a drafted non-split whose apply claim is stale */
+/** The re-accept rules of `desk_refine_accept`: an accept with no state (it applied nothing), a refused one unless a split stopped halfway, a pending or drafting one whose claim is stale, and a drafted non-split whose apply claim is stale */
 const acceptsAgain = (
   r: RefinementAcceptRow,
   state: ProposalState,
   now: Date
 ): boolean => {
   const note = r.note ?? '';
-  // A rewrite or split accepted before drafts existed applied nothing: Accept drafts it now
-  if (state === 'accepted')
-    return r.action === 'rewrite' || r.action === 'split';
+  // Accepted before the accept could apply or draft, with or without an action: Accept runs it now.
+  // A state this desk does not know reads as accepted too, but the SQL takes only a null one again
+  if (state === 'accepted') return (r.state ?? null) === null;
   if (state === 'refused') return !note.startsWith('Linear stopped after');
   if (state === 'pending' || state === 'drafting')
     return staleSince(r.claimed_at ?? r.at, now);
