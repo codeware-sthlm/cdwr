@@ -57,6 +57,12 @@ const DAILY = readFileSync(
   'utf8'
 );
 
+// The idea, refine, draft and chat passes are sourced from desk.sh
+const DESK = readFileSync(
+  fileURLToPath(new URL('../../../agent-queue/desk.sh', import.meta.url)),
+  'utf8'
+);
+
 // The platform step and the motion watch are sourced from platform.sh
 const PLATFORM = readFileSync(
   fileURLToPath(new URL('../../../agent-queue/platform.sh', import.meta.url)),
@@ -75,6 +81,7 @@ const SOURCES = [
   'triage.sh',
   'apply.sh',
   'daily.sh',
+  'desk.sh',
   'platform.sh'
 ]
   .map((name) =>
@@ -675,6 +682,45 @@ describe('run.sh', () => {
     );
   });
 
+  // The idea, refine, draft and chat passes live in desk.sh, sourced right after daily.sh
+  it('sources the idea, refine, draft and chat passes from desk.sh', () => {
+    expect(SCRIPT).toContain(
+      'source "${0:A:h}/daily.sh"\nsource "${0:A:h}/desk.sh"\n'
+    );
+    // A copy left in run.sh would win at runtime: it is defined after the source line
+    const functions = [
+      'idea_pass',
+      'refine_read',
+      'refine_pass',
+      'draft_why',
+      'draft_settle',
+      'draft_activity',
+      'draft_pass',
+      'chat_pass'
+    ];
+    for (const name of functions) {
+      expect(SCRIPT).not.toMatch(new RegExp(`^${name}\\(\\) \\{`, 'm'));
+      expect(DESK).toMatch(new RegExp(`^${name}\\(\\) \\{`, 'm'));
+    }
+    const queries = [
+      'IDEA_READ',
+      'REFINE_READ',
+      'REFINE_ISSUE',
+      'REFINE_PARENT',
+      'REFINE_DUPLICATE',
+      'DRAFT_READ',
+      'DRAFT_COMMENT',
+      'DRAFT_DESCRIPTION',
+      'DRAFT_PART',
+      'CHAT_READ',
+      'CHAT_CREATE'
+    ];
+    for (const name of queries) {
+      expect(SCRIPT).not.toMatch(new RegExp(`^read -r -d '' ${name} <<`, 'm'));
+      expect(DESK).toMatch(new RegExp(`^read -r -d '' ${name} <<`, 'm'));
+    }
+  });
+
   // The platform step and the motion watch live in platform.sh, sourced where they used to sit:
   // run.sh calls them before it sources lib.sh and the rest
   it('sources the platform step and the motion watch from platform.sh', () => {
@@ -765,6 +811,7 @@ describe('Linear state type filters', () => {
     'triage.sh',
     'apply.sh',
     'daily.sh',
+    'desk.sh',
     'platform.sh'
   ].map((name) => ({
     name,
@@ -1882,7 +1929,7 @@ describe('run.sh without Linear documents', () => {
     .join('\n');
   const exit = SCRIPT.slice(SCRIPT.indexOf('on_exit() {'));
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DESK}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   const fnApply = (name: string) =>
@@ -5742,6 +5789,7 @@ describe('run.sh job.json', () => {
     'triage.sh',
     'apply.sh',
     'daily.sh',
+    'desk.sh',
     'platform.sh',
     'watch.jq',
     'guard.jq',
@@ -6892,9 +6940,9 @@ describe('run.sh drop_pass', () => {
 });
 
 // Yes and No on a suggestion card: the comment first, then agent:ready or the cancel
-describe('run.sh idea_pass', () => {
+describe('desk.sh idea_pass', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DESK}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
@@ -7220,9 +7268,9 @@ describe('run.sh idea_pass', () => {
 });
 
 // Accept on a cancel, merge or re-parent refinement proposal: checked, acked, commented, then written
-describe('run.sh refine_pass', () => {
+describe('desk.sh refine_pass', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DESK}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
@@ -7700,9 +7748,9 @@ describe('run.sh refine_pass', () => {
 });
 
 // Håkan's reply to a refinement draft on the ticket: a yes applies the stored draft, a correction redrafts
-describe('run.sh draft_pass', () => {
+describe('desk.sh draft_pass', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DESK}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
@@ -8247,7 +8295,7 @@ describe('run.sh draft_pass', () => {
 // A refinement draft run: the claude session writes a draft file, the queue checks and posts it
 describe('run.sh draft_run', () => {
   const fn = (name: string) =>
-    `${DAILY}\n${SCRIPT}`.match(
+    `${DAILY}\n${DESK}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
@@ -8617,9 +8665,9 @@ describe('run.sh draft_run', () => {
 });
 
 // File on a ticket draft in the desk chat: the draft is read, the command acked, then the ticket made
-describe('run.sh chat_pass', () => {
+describe('desk.sh chat_pass', () => {
   const fn = (name: string) =>
-    SCRIPT.match(
+    `${DESK}\n${SCRIPT}`.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
