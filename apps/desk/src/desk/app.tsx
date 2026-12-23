@@ -47,6 +47,7 @@ import {
   sendPlatform,
   sendSeen,
   setActFilter,
+  setNeedsMode,
   setNoticeFilter,
   setRefineFilter,
   setReviewOpen,
@@ -629,6 +630,7 @@ export const App = () => {
                 onPress={press}
                 onCopy={copyText}
                 onSnoozedOpen={setSnoozedOpen}
+                onNeedsMode={setNeedsMode}
                 waits={waits}
                 pane={ticketPane(state.ui.queueTicket)}
               />

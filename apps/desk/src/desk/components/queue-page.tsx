@@ -17,6 +17,10 @@ import {
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
 import { Tabs, TabsTrigger } from '@codeware/shared/ui/shadcn/components/tabs';
+import {
+  ToggleGroup,
+  ToggleGroupItem
+} from '@codeware/shared/ui/shadcn/components/toggle-group';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { Inbox } from 'lucide-react';
@@ -26,6 +30,7 @@ import { NONE } from '../format';
 import type { Model } from '../model';
 import {
   type DeskState,
+  type NeedsMode,
   QUEUE_TABS,
   QUEUE_TAB_TITLE,
   type QueueTab,
@@ -50,6 +55,7 @@ import type { WaitRow } from '../view/waiting';
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
 import { PaneList, PaneRow } from './detail-pane';
 import { DismissedGaps } from './gaps';
+import { NeedsFocus } from './needs-focus';
 import { SnoozedFold } from './needs-you';
 import { QueueBoard } from './queue-board';
 import { PressButton, RowMenu } from './row-actions';
@@ -71,6 +77,8 @@ type Props = {
   onCopy: OnCopy;
   /** Opens or closes the fold of snoozed rows under the Needs you tab */
   onSnoozedOpen: (open: boolean) => void;
+  /** Switches the Needs you tab between its table and one item at a time */
+  onNeedsMode: (mode: NeedsMode) => void;
   /** The wait rows, worked out once a render */
   waits: readonly WaitRow[];
   /** The pane of the selected ticket; drawn beside the table, or instead of it on a narrow screen */
@@ -321,7 +329,8 @@ const TabTable = ({
   onPrs,
   onPress,
   onCopy,
-  onSnoozedOpen
+  onSnoozedOpen,
+  onNeedsMode
 }: Pick<
   Props,
   | 'm'
@@ -333,6 +342,7 @@ const TabTable = ({
   | 'onPress'
   | 'onCopy'
   | 'onSnoozedOpen'
+  | 'onNeedsMode'
 > & {
   tab: TableTab;
 }) => {
@@ -343,84 +353,127 @@ const TabTable = ({
   const actions = tab === 'needs';
   const table = tab === 'table';
   const columns = 6 + (table ? 1 : 0) + (actions ? 1 : 0);
+  const focusRows = shown.flatMap((r) => (r.needs ? [r.needs] : []));
+  // With nothing to step through, the deck gives way to the table's own empty states
+  const focus =
+    actions &&
+    !loading &&
+    state.ui.needsMode === 'focus' &&
+    focusRows.length > 0;
+  const filters = <Filters filter={filter} rows={rows} onFilter={setFilter} />;
   return (
     <>
-      <Filters filter={filter} rows={rows} onFilter={setFilter} />
-      <Card className="gap-0 py-0 ring-border">
-        {loading ? (
-          <Loading />
-        ) : shown.length ? (
-          <Table label={QUEUE_TAB_TITLE[tab]}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Ticket</TableHead>
-                <TableHead>Title</TableHead>
-                <TableHead className={HIDE.status}>Status</TableHead>
-                {table ? (
-                  <TableHead className={HIDE.waits}>Waits on</TableHead>
-                ) : null}
-                <TableHead className={HIDE.pr}>PR</TableHead>
-                <TableHead className={HIDE.host}>Host</TableHead>
-                <TableHead className={HIDE.age}>Age</TableHead>
-                {actions ? (
-                  <TableHead className="text-right">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                ) : null}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((r, n) => (
-                <Fragment key={r.ticket + (r.kind ?? '')}>
-                  {table && r.group && shown[n - 1]?.group !== r.group ? (
-                    <TableRow
-                      data-group={r.group}
-                      className="bg-muted/40 hover:bg-muted/40"
-                    >
-                      <TableCell
-                        colSpan={columns}
-                        className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
-                      >
-                        {TABLE_GROUP_TEXT[r.group]}
-                      </TableCell>
-                    </TableRow>
+      {actions ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="w-full md:w-auto">{filters}</div>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={0}
+            aria-label="Needs you view"
+            value={state.ui.needsMode}
+            onValueChange={(v) => {
+              // Pressing the active item again reports an empty value: keep the view
+              if (v === 'list' || v === 'focus') onNeedsMode(v);
+            }}
+          >
+            <ToggleGroupItem value="list">List</ToggleGroupItem>
+            <ToggleGroupItem value="focus">Focus</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      ) : (
+        filters
+      )}
+      {focus ? (
+        <NeedsFocus
+          m={m}
+          state={state}
+          now={now}
+          rows={focusRows}
+          onPress={onPress}
+          onCopy={onCopy}
+          onTicket={onSelect}
+          onList={() => onNeedsMode('list')}
+        />
+      ) : (
+        <Card className="gap-0 py-0 ring-border">
+          {loading ? (
+            <Loading />
+          ) : shown.length ? (
+            <Table label={QUEUE_TAB_TITLE[tab]}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ticket</TableHead>
+                  <TableHead>Title</TableHead>
+                  <TableHead className={HIDE.status}>Status</TableHead>
+                  {table ? (
+                    <TableHead className={HIDE.waits}>Waits on</TableHead>
                   ) : null}
-                  <Row
-                    r={r}
-                    m={m}
-                    state={state}
-                    now={now}
-                    selected={state.ui.queueTicket === r.ticket}
-                    first={shown.findIndex((x) => x.ticket === r.ticket) === n}
-                    table={table}
-                    onSelect={onSelect}
-                    onPrs={onPrs}
-                    onPress={onPress}
-                    onCopy={onCopy}
-                  />
-                </Fragment>
-              ))}
-            </TableBody>
-          </Table>
-        ) : rows.length ? (
-          <Nothing
-            title="No ticket matches the filter"
-            icon={<Inbox />}
-            action={
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                onClick={() => setFilter(NO_ROW_FILTER)}
-              >
-                Clear the filter
-              </Button>
-            }
-          />
-        ) : (
-          <Nothing title={EMPTY_TEXT[tab]} icon={<Inbox />} />
-        )}
-      </Card>
+                  <TableHead className={HIDE.pr}>PR</TableHead>
+                  <TableHead className={HIDE.host}>Host</TableHead>
+                  <TableHead className={HIDE.age}>Age</TableHead>
+                  {actions ? (
+                    <TableHead className="text-right">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  ) : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((r, n) => (
+                  <Fragment key={r.ticket + (r.kind ?? '')}>
+                    {table && r.group && shown[n - 1]?.group !== r.group ? (
+                      <TableRow
+                        data-group={r.group}
+                        className="bg-muted/40 hover:bg-muted/40"
+                      >
+                        <TableCell
+                          colSpan={columns}
+                          className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                        >
+                          {TABLE_GROUP_TEXT[r.group]}
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                    <Row
+                      r={r}
+                      m={m}
+                      state={state}
+                      now={now}
+                      selected={state.ui.queueTicket === r.ticket}
+                      first={
+                        shown.findIndex((x) => x.ticket === r.ticket) === n
+                      }
+                      table={table}
+                      onSelect={onSelect}
+                      onPrs={onPrs}
+                      onPress={onPress}
+                      onCopy={onCopy}
+                    />
+                  </Fragment>
+                ))}
+              </TableBody>
+            </Table>
+          ) : rows.length ? (
+            <Nothing
+              title="No ticket matches the filter"
+              icon={<Inbox />}
+              action={
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={() => setFilter(NO_ROW_FILTER)}
+                >
+                  Clear the filter
+                </Button>
+              }
+            />
+          ) : (
+            <Nothing title={EMPTY_TEXT[tab]} icon={<Inbox />} />
+          )}
+        </Card>
+      )}
       {actions && m.runs ? (
         <DismissedGaps
           rows={m.dismissedGaps}
@@ -455,6 +508,7 @@ export const QueuePage = ({
   onPress,
   onCopy,
   onSnoozedOpen,
+  onNeedsMode,
   waits,
   pane
 }: Props) => {
@@ -510,6 +564,7 @@ export const QueuePage = ({
                 onPress={onPress}
                 onCopy={onCopy}
                 onSnoozedOpen={onSnoozedOpen}
+                onNeedsMode={onNeedsMode}
               />
             )}
           </TabPanel>

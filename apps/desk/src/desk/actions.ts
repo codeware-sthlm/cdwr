@@ -35,6 +35,7 @@ import {
   type AgentTab,
   type AgentTarget,
   type Connection,
+  type NeedsMode,
   type NoticeFilter,
   PAGE_TARGET,
   type QueueTab,
@@ -994,6 +995,12 @@ export function clickPr(
 /** Opens or closes the Needs you tab's fold of snoozed rows */
 export function setSnoozedOpen(open: boolean): void {
   state.ui.snoozedOpen = open;
+  render();
+}
+
+/** Switches the Needs you tab between its table and one item at a time */
+export function setNeedsMode(mode: NeedsMode): void {
+  state.ui.needsMode = mode;
   render();
 }
 

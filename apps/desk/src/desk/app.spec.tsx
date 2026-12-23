@@ -65,6 +65,7 @@ beforeEach(() => {
   store.state.ui.agentId = null;
   store.state.data.tenants = null;
   store.state.ui.snoozedOpen = false;
+  store.state.ui.needsMode = 'list';
   window.history.replaceState(null, '', '/');
   localStorage.removeItem('aq-view');
 });

@@ -59,7 +59,8 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
     onPrs: vi.fn(),
     onPress: vi.fn(),
     onCopy: vi.fn(),
-    onSnoozedOpen: vi.fn()
+    onSnoozedOpen: vi.fn(),
+    onNeedsMode: vi.fn()
   };
   const utils = render(
     <QueuePage
