@@ -29,14 +29,28 @@ const SIZES = {
   phone: { width: 390, height: 844 }
 } as const;
 
-type View = { name: string; hash: string };
+/** What a view does after it loads and before its checks, for a state the hash doesn't hold */
+type Step = (page: Page) => Promise<void>;
+
+type View = { name: string; hash: string; before?: Step };
+
+/** The Needs you page's Focus deck: the mode is UI state, so the toggle is pressed, and the checks wait for the deck */
+const openFocus: Step = async (page) => {
+  await page.getByRole('radio', { name: 'Focus' }).click();
+  await page.locator('[data-needs-focus]').waitFor();
+};
 
 /** Every page and tab the desk's hash names, read from `state.ts` so a new tab is not missed */
 const VIEWS: View[] = PAGES.flatMap((page): View[] => {
   switch (page) {
     case 'needs':
       return [
-        { name: 'needs', hash: hashOfQueue({ tab: 'needs', ticket: null }) }
+        { name: 'needs', hash: hashOfQueue({ tab: 'needs', ticket: null }) },
+        {
+          name: 'needs-focus',
+          hash: hashOfQueue({ tab: 'needs', ticket: null }),
+          before: openFocus
+        }
       ];
     case 'queue':
       return QUEUE_TABS.filter((tab) => tab !== 'needs').map((tab) => ({
@@ -231,10 +245,11 @@ const openPane = async (page: Page) => {
 };
 
 /** A full load of the view, so the pane and focus left by the last step are gone */
-const load = async (page: Page, path: string) => {
+const load = async (page: Page, path: string, before?: Step) => {
   await page.goto('about:blank');
   await page.goto(path);
   await page.locator('main').first().waitFor();
+  await before?.(page);
 };
 
 /** Everything one view shows as it stands: axe, the page checks and the Tab walk */
@@ -245,14 +260,19 @@ const viewProblems = async (page: Page, where: string) => [
 ];
 
 /** The view's first pane, if it has an opener: the same checks with the pane open, then Escape on a fresh open */
-const paneProblems = async (page: Page, path: string, where: string) => {
+const paneProblems = async (
+  page: Page,
+  path: string,
+  where: string,
+  before?: Step
+) => {
   const failed = [`${where}, pane: its opener didn't open it`];
-  await load(page, path);
+  await load(page, path, before);
   const first = await openPane(page);
   if (first === 'none') return [];
   if (first === 'closed') return failed;
   const problems = await viewProblems(page, `${where}, pane`);
-  await load(page, path);
+  await load(page, path, before);
   if ((await openPane(page)) !== 'open') return [...problems, ...failed];
   const pane = page.getByRole('complementary').first();
   return (await escapeCloses(page, pane))
@@ -278,14 +298,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       test(`${view.name}, filled`, async ({ page }) => {
         const where = `${view.name} at ${viewport.width}, filled`;
         const path = `/#${view.hash}`;
-        await load(page, path);
+        await load(page, path, view.before);
         const problems = [
           ...(await viewProblems(page, where)),
-          ...(await paneProblems(page, path, where))
+          ...(await paneProblems(page, path, where, view.before))
         ];
         expect(problems, where).toEqual([]);
       });
 
+      // A view reached by a step shows the hash's own empty state: nothing waits, so there is no deck
+      if (view.before) continue;
       test(`${view.name}, empty`, async ({ page }) => {
         const where = `${view.name} at ${viewport.width}, empty`;
         await load(page, `/?empty#${view.hash}`);
