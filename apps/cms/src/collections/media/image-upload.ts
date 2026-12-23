@@ -1,4 +1,9 @@
+import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import type { GenerateImageName, UploadConfig } from 'payload';
+
+import { adoptedServerURL } from '../../utils/adopted-domains';
+
+import { externalFileHeaders } from './external-file-headers';
 
 /** Custom image name */
 const imageName: GenerateImageName = ({ extension, originalName, sizeName }) =>
@@ -54,5 +59,10 @@ export const imageUploadConfig = {
   ],
   adminThumbnail: 'thumbnail',
   displayPreview: true,
+  // A crop or focal-point edit fetches the stored file back from the cms itself
+  externalFileHeaderFilter: externalFileHeaders(() => [
+    getEnv().APP_MODE.serverURL,
+    adoptedServerURL()
+  ]),
   focalPoint: true
 } satisfies Partial<UploadConfig>;

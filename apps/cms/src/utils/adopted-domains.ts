@@ -39,6 +39,10 @@ export const recordAdoptedDomains = (
   };
 };
 
+/** The `serverURL` adoption recorded, if any */
+export const adoptedServerURL = (): string | undefined =>
+  store()[KEY]?.serverURL;
+
 /**
  * Merge a config's own list with the recorded one. The result keeps its
  * identity until the own list or the record changes.
