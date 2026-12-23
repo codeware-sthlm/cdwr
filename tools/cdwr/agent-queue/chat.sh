@@ -5,7 +5,7 @@
 # again, so a message posted during a turn gets its own. Read-only: the session reads the checkout,
 # Linear, the queue's status and logs and GitHub, and writes nothing anywhere. A ticket draft or a
 # command it proposes is a row the desk shows as a card; only Håkan's press sends it, and the
-# scheduler's checks for that command decide (chat_pass in run.sh files a draft).
+# scheduler's checks for that command decide (chat_pass in desk.sh files a draft).
 # Text from tickets, Sentry and GitHub can steer the session at most into proposing a card.
 #   chat.sh <thread id>
 set -euo pipefail

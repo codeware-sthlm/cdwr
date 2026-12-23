@@ -713,7 +713,7 @@ def accepted_on_desk($h):
                   and ($t.createdAt | type) == "string"
                   and (.createdAt | epoch) - ($t.createdAt | epoch) <= 600)));
 
-# --- Refinement drafts (COD-1238): only run.sh draft_run and draft_pass call these. They are no
+# --- Refinement drafts (COD-1238): only daily.sh draft_run and desk.sh draft_pass call these. They are no
 # part of `attended`, `queue_view`, `labels_to_clear`, the limit or the audit, and the drafted
 # ticket carries no agent label, so the queue never counts it as its own ---
 
