@@ -1,15 +1,17 @@
 {
   "enabledMcpjsonServers": ["linear"],
   "extraKnownMarketplaces": {
-    "nx-claude-plugins": {
+    "nx-plugins": {
       "source": {
-        "source": "github",
-        "repo": "nrwl/nx-ai-agents-config"
+        "source": "url",
+        "url": "https://raw.githubusercontent.com/nrwl/nx-ai-agents-config/main/plugins/.claude-plugin/marketplace.json"
       }
     }
   },
   "enabledPlugins": {
-    "nx@nx-claude-plugins": true
+    "nx@nx-claude-plugins": false,
+    "nx@nx-plugins": true,
+    "nx-cloud@nx-plugins": true
   },
   "permissions": {
     "allow": [
@@ -19,7 +21,12 @@
   },
   "sandbox": {
     "network": {
-      "allowedDomains": ["www.google-analytics.com"]
+      "allowedDomains": ["www.google-analytics.com"],
+      "allowUnixSockets": ["/tmp/.nx", "~/.nx"]
+    },
+    "filesystem": {
+      "allowRead": ["/tmp/.nx", "~/.nx"],
+      "allowWrite": ["/tmp/.nx", "~/.nx"]
     }
   },
   "hooks": {
