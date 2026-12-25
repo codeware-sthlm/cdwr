@@ -5,6 +5,7 @@ import { PAGES, createState } from '../state';
 
 import { NOW, filled, ticketDesk } from './fixtures';
 import { PAGE_TITLE, navCounts } from './nav';
+import { waitRows } from './waiting';
 
 describe('navCounts: Activity', () => {
   const m = model(createState(), NOW);
@@ -78,6 +79,19 @@ describe('navCounts: Tickets', () => {
     expect(
       navCounts(model(filled(), NOW), [], tenants).tickets
     ).toBeUndefined();
+  });
+});
+
+describe('navCounts: Waiting on me', () => {
+  const tenants = { kind: 'loading' } as const;
+
+  it('counts what you must act on, and shows none at zero', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const counts = navCounts(m, waitRows(m, s.details, NOW), tenants);
+    expect(counts.waiting?.tone).toBe('warn');
+    expect(Number(counts.waiting?.text)).toBeGreaterThan(0);
+    expect(navCounts(m, [], tenants).waiting).toBeUndefined();
   });
 });
 

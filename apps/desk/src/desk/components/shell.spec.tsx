@@ -89,6 +89,8 @@ describe('Shell sidebar', () => {
     expect(rows.map((r) => r.dataset.view)).toEqual([...PAGES]);
     expect(rows.map((r) => r.textContent)).toEqual([
       'Overview',
+      'Home',
+      'Waiting on me',
       'Needs you',
       'Queue',
       'Cinema',

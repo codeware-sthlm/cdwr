@@ -1,0 +1,448 @@
+import type { TenantsView } from '../../tenants/status';
+import { GH_PR } from '../constants';
+import { plural } from '../format';
+import { type Model, agentState, isSentry } from '../model';
+import type { Detail } from '../state';
+import type { PrRef, WatchEntry } from '../types';
+
+import type { Page } from './nav';
+import type { StateWidget, Tone } from './overview';
+import type { StatusTone } from './queue';
+import {
+  type WaitRow,
+  fixCommand,
+  heldText,
+  mergeBlocker,
+  reviewPathsText
+} from './waiting';
+
+// The phone desk's data: the Home screen and the full Waiting on me page, read from the same
+// wait rows the desktop cards use. Read-only: no desk command is sent from the phone. Pure.
+
+/** The groups of the Waiting on me page, most urgent first */
+export const PHONE_GROUPS = [
+  { id: 'production', title: 'Blocks production' },
+  { id: 'blocking', title: 'Blocks other tickets' },
+  // What waits on you without holding another ticket back: hand-offs, requests, labels
+  { id: 'other', title: 'Also waiting on you' },
+  { id: 'plan', title: 'Plan questions' },
+  { id: 'stuck', title: 'Stuck' }
+] as const;
+
+export type PhoneGroup = (typeof PHONE_GROUPS)[number]['id'];
+
+/** What the card's one action does: open a link, open a page of the desk, or nothing the phone can do */
+export type PhoneAction =
+  | { kind: 'approve'; label: string; href: string }
+  | { kind: 'open'; label: string; href: string }
+  | { kind: 'page'; label: string; page: Page }
+  | { kind: 'mac' };
+
+export type PhoneItem = {
+  /** Unique within the list: the ticket (or problem) and what it waits on */
+  key: string;
+  /** The ticket, or the platform problem's row */
+  id: string;
+  title: string;
+  /** The ticket's Linear page; empty for a platform problem */
+  url: string;
+  pr: PrRef | null;
+  group: PhoneGroup;
+  /** Approve now, Needs approval, Approval dismissed for a review; the wait's own word for the rest */
+  state: string;
+  tone: StatusTone;
+  /** Your review, Any approver, Question, Gap, … */
+  kind: string;
+  /** One line: why it waits */
+  why: string;
+  /** Minutes waited; null without activity to tell */
+  age: number | null;
+  action: PhoneAction;
+  /** The one-line fix of a stuck item; null for any other */
+  fix: string | null;
+  /** The raw command the fix names, folded under "Command details"; null when none */
+  command: string | null;
+  /** Resolves itself: shown only in the quiet "Agent will handle" line, never counted */
+  selfResolving: boolean;
+};
+
+const ciFailed = (e: WatchEntry | undefined): boolean =>
+  e !== undefined &&
+  (e.state === 'failing' || e.ci === 'FAILURE' || e.ci === 'ERROR');
+
+const prLink = (pr: PrRef): string => GH_PR + pr;
+
+/** A wait row as the phone shows it, or null for one the phone leaves out */
+const itemOf = (
+  r: WaitRow,
+  m: Model,
+  blocks: ReadonlyMap<string, readonly string[]>
+): PhoneItem | null => {
+  const base = {
+    key: `${r.id}:${r.kind}`,
+    id: r.id,
+    title: r.title,
+    url: r.url,
+    pr: r.pr,
+    age: r.age,
+    fix: null,
+    command: null,
+    selfResolving: false
+  } as const;
+  const open = (label: string): PhoneAction => ({
+    kind: 'open',
+    label,
+    href: r.url
+  });
+  switch (r.kind) {
+    case 'review': {
+      const e = m.watch.get(r.id)?.entry;
+      const paths = r.reviewPaths ?? e?.reviewPaths ?? null;
+      const rulesetPath = paths !== null && paths.length > 0;
+      const wanted =
+        r.reviewRequired || e?.reviewNeeded === true || e?.anyApprover === true;
+      const dependents = blocks.get(r.id) ?? [];
+      const kind = rulesetPath
+        ? 'Your review'
+        : e?.anyApprover === true
+          ? 'Any approver'
+          : 'Review';
+      const approve: PhoneAction =
+        r.pr === null
+          ? open('Open in Linear')
+          : { kind: 'approve', label: 'Approve in GitHub', href: prLink(r.pr) };
+      const waits = dependents.length
+        ? `${dependents.join(', ')} ${dependents.length === 1 ? 'waits' : 'wait'} on it`
+        : '';
+      // A merge the queue gave up on, only Håkan can rerun
+      const queueMiss =
+        r.held?.includes('merge queue') === true ||
+        m.next.some(
+          (x) => x.ticket === r.id && x.reason === 'merge queue failed'
+        );
+      // Not modelled yet, so skipped: a `Check outdated` (the CI rollup belongs to an older head
+      // than the PR), `Behind main` (mergeStateStatus is not in the watch entry the desk reads)
+      // and `Holder ended`, which are the self-resolving rows of the Agent will handle line
+      if (queueMiss || ciFailed(e)) {
+        return {
+          ...base,
+          group: 'stuck',
+          state: queueMiss ? 'Merge queue miss' : 'Needs rerun',
+          tone: 'bad',
+          kind,
+          why: queueMiss
+            ? 'The merge queue gave up on the PR'
+            : `Checks failed on the head${r.pr === null ? '' : ` of PR #${r.pr}`}`,
+          fix: queueMiss
+            ? 'Rerun the failed check; the watch queues the merge again once it is green'
+            : 'Rerun the failed check',
+          action: { kind: 'mac' }
+        };
+      }
+      const dismissed = e?.reviewDismissed === true;
+      const green = e?.ci === 'SUCCESS';
+      const state = dismissed
+        ? 'Approval dismissed'
+        : wanted && green
+          ? 'Approve now'
+          : 'Needs approval';
+      const why = dismissed
+        ? 'An approval went stale on a push, or was dismissed'
+        : state === 'Approve now'
+          ? rulesetPath
+            ? `${reviewPathsText(paths)}. Checks are green: an approval merges it`
+            : 'Checks are green: an approval merges it'
+          : r.held !== null
+            ? heldText(r.held, r.approved)
+            : ((e ? mergeBlocker(e) : null) ?? 'Waiting on a review');
+      return {
+        ...base,
+        group: dependents.length ? 'blocking' : 'other',
+        state,
+        tone: state === 'Approve now' ? 'ok' : 'warn',
+        kind,
+        why: [why, waits].filter(Boolean).join(' · '),
+        action: approve
+      };
+    }
+    case 'plan':
+      return {
+        ...base,
+        group: 'plan',
+        state: 'Plan ready',
+        tone: 'info',
+        kind: 'Plan',
+        why: 'The plan waits for your approval',
+        action: open('Open in Linear')
+      };
+    case 'question':
+      return {
+        ...base,
+        group: 'plan',
+        state: 'Open question',
+        tone: 'info',
+        kind: 'Question',
+        why: 'The plan asks you first',
+        action: open('Answer in Linear')
+      };
+    case 'request':
+      return {
+        ...base,
+        group: 'other',
+        state: 'Asks you',
+        tone: 'warn',
+        kind: 'Request',
+        why: r.request?.why || 'The agent asked for something',
+        action: open('Open in Linear')
+      };
+    case 'hand-offs':
+      return {
+        ...base,
+        group: 'other',
+        state: 'Hand-off',
+        tone: 'warn',
+        kind: 'Hand-off',
+        why: `${plural(r.count ?? 0, 'step', 'steps')} for you, no desk command covers them`,
+        action: { kind: 'mac' }
+      };
+    case 'ready to label':
+      return {
+        ...base,
+        group: 'other',
+        state: 'Ready to label',
+        tone: 'muted',
+        kind: 'Label',
+        why: 'Unblocked: label it agent:ready to queue it',
+        action: open('Open in Linear')
+      };
+    case 'gap':
+    case 'cleanup': {
+      const fix = r.gap?.fix ?? null;
+      return {
+        ...base,
+        group: 'stuck',
+        state: r.kind === 'cleanup' ? 'Cleanup' : (r.gap?.kind ?? 'Gap'),
+        tone: 'bad',
+        kind: r.kind === 'cleanup' ? 'Cleanup' : 'Gap',
+        why: r.gap?.what ?? '',
+        fix,
+        command: fix === null ? null : fixCommand(fix),
+        action: { kind: 'mac' }
+      };
+    }
+    // Held by a blocker, so nothing to do yet: it is not in the phone's list either
+    case 'approved':
+      return null;
+  }
+};
+
+/** The kinds of platform problem that mean an app does not serve */
+const PRODUCTION_KINDS: readonly string[] = ['down', 'deploy', 'no-app'];
+
+/** The open problems that mean production fails: the Blocks production group and the App failing tile */
+const productionItems = (tenants: TenantsView): PhoneItem[] =>
+  (tenants.kind === 'ready' && !tenants.stale ? tenants.problems : [])
+    .filter((p) => p.severity === 'down' && PRODUCTION_KINDS.includes(p.kind))
+    .map((p) => ({
+      key: `problem:${p.key}`,
+      id: p.row,
+      title: p.title,
+      url: '',
+      pr: null,
+      group: 'production',
+      state: p.kind === 'deploy' ? 'Deploy failed' : 'Down',
+      tone: 'bad',
+      kind: 'Platform',
+      why: p.evidence[0] ?? p.threshold,
+      age: null,
+      action: { kind: 'page', label: 'Open Sites', page: 'sites' },
+      fix: null,
+      command: null,
+      selfResolving: false
+    }));
+
+/** Oldest first; one without an age last */
+const byAge = (a: PhoneItem, b: PhoneItem): number =>
+  (b.age ?? -1) - (a.age ?? -1) || a.key.localeCompare(b.key);
+
+/**
+ * Everything that waits on you, grouped by urgency and oldest first within a group. Tickets that
+ * block another ticket come first: an approval sits under Blocks other tickets when another ticket
+ * is blocked by its ticket. A snoozed row is left out.
+ */
+export const phoneItems = (
+  m: Model,
+  waits: readonly WaitRow[],
+  tenants: TenantsView
+): PhoneItem[] => {
+  // Ticket -> the tickets it holds back, from every open blocker of a PR, plan or question
+  const blocks = new Map<string, string[]>();
+  for (const [blocked, bs] of m.blockers)
+    for (const b of bs)
+      blocks.set(b.ticket, [...(blocks.get(b.ticket) ?? []), blocked]);
+  const items = [
+    ...productionItems(tenants),
+    ...waits
+      .filter((r) => !r.snoozed)
+      .map((r) => itemOf(r, m, blocks))
+      .filter((x): x is PhoneItem => x !== null)
+  ];
+  const order = PHONE_GROUPS.map((g) => g.id);
+  return items.sort(
+    (a, b) => order.indexOf(a.group) - order.indexOf(b.group) || byAge(a, b)
+  );
+};
+
+export type PhoneGroupView = {
+  id: PhoneGroup;
+  title: string;
+  items: PhoneItem[];
+};
+
+/** The Waiting on me page: the groups with something in them, and the self-resolving rest for its foot */
+export type PhoneWaiting = {
+  groups: PhoneGroupView[];
+  /** The items Håkan must act on; the Waiting badge counts these */
+  count: number;
+  /** What resolves itself, for the "Agent will handle" line */
+  agent: PhoneItem[];
+};
+
+/** The items split into what you must act on and what the agent handles itself */
+export const phoneWaiting = (items: readonly PhoneItem[]): PhoneWaiting => {
+  const mine = items.filter((i) => !i.selfResolving);
+  return {
+    groups: PHONE_GROUPS.map((g) => ({
+      ...g,
+      items: mine.filter((i) => i.group === g.id)
+    })).filter((g) => g.items.length > 0),
+    count: mine.length,
+    agent: items.filter((i) => i.selfResolving)
+  };
+};
+
+/** The "Agent will handle N" line: the count and the kinds it names */
+export const agentLine = (agent: readonly PhoneItem[]): string =>
+  `Agent will handle ${agent.length}: ${[...new Set(agent.map((i) => i.state))].join(', ')}`;
+
+export type PhoneTile = {
+  id: 'waiting' | 'not-ready' | 'failing' | 'progress';
+  label: string;
+  count: number;
+  tone: 'warn' | 'bad' | 'plain';
+};
+
+/** One ticket the agent works on: its steps, the next one and its PR's checks */
+export type PhoneProgress = {
+  ticket: string;
+  title: string;
+  done: number;
+  steps: number;
+  next: string;
+  ci: 'green' | 'running' | 'failing' | null;
+};
+
+export type PhonePlatform = {
+  tone: StatusTone;
+  text: string;
+  detail: string | null;
+};
+
+export type PhoneHome = {
+  tiles: PhoneTile[];
+  /** The top waiting items, one line each */
+  rows: PhoneItem[];
+  /** How many waiting items the page lists beyond `rows` */
+  more: number;
+  agent: PhoneItem[];
+  progress: PhoneProgress[];
+  platform: PhonePlatform;
+};
+
+/** Rows of waiting items the Home screen shows before the Waiting tile */
+export const HOME_ROWS = 5;
+
+const TONE: Record<Tone, StatusTone> = {
+  ok: 'ok',
+  motion: 'info',
+  warn: 'warn',
+  bad: 'bad',
+  unknown: 'muted'
+};
+
+const ciOf = (e: WatchEntry | undefined): PhoneProgress['ci'] =>
+  e === undefined || e.ci === null
+    ? null
+    : e.ci === 'SUCCESS'
+      ? 'green'
+      : e.ci === 'FAILURE' || e.ci === 'ERROR'
+        ? 'failing'
+        : 'running';
+
+/** The tickets the agent works on, with the steps of their plan */
+export const phoneProgress = (
+  m: Model,
+  details: ReadonlyMap<string, Detail>
+): PhoneProgress[] =>
+  m.all
+    .filter((i) => agentState(i) === 'working')
+    .map((i) => {
+      const d = details.get(i.id);
+      return {
+        ticket: i.id,
+        title: i.title,
+        done: d?.done ?? 0,
+        steps: d?.steps ?? 0,
+        next: d?.next ?? '',
+        ci: ciOf(m.watch.get(i.id)?.entry)
+      };
+    });
+
+/** The Home screen: four tiles, the top waiting rows, ticket progress and one platform row */
+export const phoneHome = (
+  m: Model,
+  details: ReadonlyMap<string, Detail>,
+  items: readonly PhoneItem[],
+  sites: StateWidget
+): PhoneHome => {
+  const waiting = phoneWaiting(items);
+  const progress = phoneProgress(m, details);
+  const failing = items.filter((i) => i.group === 'production').length;
+  // The tickets nobody has labelled for the agent yet; the decks of a later part replace this count
+  const notReady = m.all.filter(
+    (i) => agentState(i) === null && !isSentry(i)
+  ).length;
+  const rows = waiting.groups.flatMap((g) => g.items).slice(0, HOME_ROWS);
+  return {
+    tiles: [
+      {
+        id: 'waiting',
+        label: 'Waiting',
+        count: waiting.count,
+        tone: waiting.count ? 'warn' : 'plain'
+      },
+      { id: 'not-ready', label: 'Not ready', count: notReady, tone: 'plain' },
+      {
+        id: 'failing',
+        label: 'App failing',
+        count: failing,
+        tone: failing ? 'bad' : 'plain'
+      },
+      {
+        id: 'progress',
+        label: 'In progress',
+        count: progress.length,
+        tone: 'plain'
+      }
+    ],
+    rows,
+    more: waiting.count - rows.length,
+    agent: waiting.agent,
+    progress,
+    platform: {
+      tone: TONE[sites.tone],
+      text: sites.headline,
+      detail: sites.detail
+    }
+  };
+};
