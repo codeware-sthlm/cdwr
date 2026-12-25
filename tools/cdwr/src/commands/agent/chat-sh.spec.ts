@@ -576,13 +576,16 @@ describe('chat.sh', () => {
         ]);
         // The Linear reads, and only those
         expect(allowed.filter((rule) => rule.startsWith('mcp__'))).toEqual([
-          'mcp__agent_linear__list_issues',
-          'mcp__agent_linear__get_issue',
-          'mcp__agent_linear__list_comments',
-          'mcp__agent_linear__list_issue_labels',
-          'mcp__agent_linear__get_attachment'
+          'mcp__agent_linear__ListIssues',
+          'mcp__agent_linear__SearchEntities',
+          'mcp__agent_linear__RetrieveEntities',
+          'mcp__agent_linear__DescribeEntityTypes',
+          'mcp__agent_linear__ListIssueLabels',
+          'mcp__agent_linear__ReadFile'
         ]);
-        expect(allowed.join(' ')).not.toMatch(/__(save|create|delete|update)_/);
+        expect(allowed.join(' ')).not.toMatch(
+          /__(Update|Create|Post|Edit|Delete|Prepare)/
+        );
         const denied = listAfter('--disallowedTools');
         expect(denied).toContain('Bash(gh api graphql*)');
         expect(denied).toContain('Bash(gh *--jq*env*)');

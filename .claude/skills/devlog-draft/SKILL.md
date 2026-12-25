@@ -70,7 +70,7 @@ Stop early when the table is full (step 1) or nothing is left (step 3).
    security fix always among them.
 
 3. **What each candidate did**: `gh pr view <n> --json body,title,mergedAt` for
-   the candidates only, and Linear `get_issue` for each ticket named in a
+   the candidates only, and Linear `RetrieveEntities` for each ticket named in a
    `Closes COD-n` line, reading its report and decisions. The ticket says why;
    the pull request says what. Group the candidates into topics: several pull
    requests that give one thing to a reader are one entry. Keep at most three

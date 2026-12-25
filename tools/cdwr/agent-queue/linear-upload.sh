@@ -1,6 +1,6 @@
 #!/bin/zsh
 # The only upload an implement-only session may run: PUT a snapshot PNG from a ticket worktree's
-# .showcase-images/ to the signed URL prepare_attachment_upload returned, with its signed headers
+# .showcase-images/ to the signed URL PrepareFileUpload returned, with its signed headers
 # verbatim. implement.sh allows this script and no raw curl, which could send any file anywhere.
 #   linear-upload.sh <png> <signed url> [<header: value>...]
 set -euo pipefail

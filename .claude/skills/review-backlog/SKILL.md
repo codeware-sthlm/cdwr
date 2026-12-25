@@ -56,12 +56,13 @@ Budget your reads. The whole backlog is about 200 tickets, so read most of it in
 only a few dozen in depth.
 
 1. **The view** (`view=`), the **dismissed** file, the **flow** file, then memory.
-2. **The backlog in bulk**: `list_issues` in team Codeware, `limit` 100, with `fields`
-   `["title", "description", "status", "labels", "priority", "createdAt", "updatedAt",
-"completedAt", "parentId"]`. Page with `cursor` until `hasNextPage` is false. First the open
-   tickets (state `backlog`, `unstarted`, `started`, `triage`), then the ones completed within
-   14 days (`completedAt` `-P14D`).
-3. **In depth**, with `get_issue` (`includeRelations`) and `list_comments`, only for:
+2. **The backlog in bulk**: `ListIssues` with `view: {type: "Team", teamId:
+"bd25a87d-4cd2-49ac-9c2d-d6c5eb9b7d8b", facet: "all"}` (team Codeware), `limit` 50, and
+   `select` `{title, identifier, description, status, labels, priority, createdAt, updatedAt,
+completedAt, parentIssue}`. Page with `skip` while `page.hasMore`. First the open tickets
+   (`filter: {statusType: {$is: ["backlog", "unstarted", "started", "triage"]}}`), then the ones
+   completed within 14 days (`filter: {completedAt: {$after: "-P14D"}}`).
+3. **In depth**, with `RetrieveEntities` (the issue's relations, and `selectByType: {Issue: {comments: {select: {body, author, createdAt}}}}`), only for:
    - every audit candidate
    - every open parent and its children
    - every ticket with an agent label

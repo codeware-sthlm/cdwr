@@ -106,12 +106,14 @@ comment ends with the line `Transient: resolve it in Sentry if you agree.`
 
 ### 4. Find a ticket first
 
-`list_issues` in team Codeware with label `sentry`, the short id as the
-query and `includeArchived: true`, Done and Canceled tickets included: Linear
+`ListIssues` with `view: {type: "Team", teamId: "bd25a87d-4cd2-49ac-9c2d-d6c5eb9b7d8b",
+facet: "all"}` (team Codeware), `filter: {labels: {$any: "sentry"}, title: {$contains: <short id>}}`
+and `archiveMode: "all"`, Done and Canceled tickets included: Linear
 archives a closed ticket after a while. Only a ticket that carries the same
 short id in its title counts.
 
-- **An open one:** do not file a new one: post a `save_comment` on it that
+- **An open one:** do not file a new one: post a `PostComment` on it
+  (`target: {type: "Issue", id: <the ticket's uuid, from its `RetrieveEntities`>}`, never `COD-n`) that
   starts with `**Agent: triage**`, gives the verdict and reason, and the event
   count and last-seen time now, and the transient line from step 3 for a
   transient one. That ticket is the result for this issue.
@@ -127,7 +129,7 @@ short id in its title counts.
 
 ### 5. File the ticket
 
-One `save_issue` in team Codeware, status Backlog, no priority, no assignee:
+One `CreateIssue` in team Codeware, status Backlog, no priority, no assignee:
 
 - **Title**: `<shortId>: <what fails, in plain words>`, such as
   `CMS-2Z: page query fails on a renamed column during the 1.74.3 deploy`.

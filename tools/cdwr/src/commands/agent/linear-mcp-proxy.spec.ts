@@ -96,7 +96,7 @@ describe('linear-mcp-proxy', () => {
     writeFileSync(headerLog, '');
     writeFileSync(
       join(dir, 'tools.txt'),
-      '# allowed tools\nget_issue\nsave_comment # trailing\n\nlist_issues\n'
+      '# allowed tools\nRetrieveEntities\nPostComment # trailing\n\nListIssues\n'
     );
     const script = join(dir, 'header.sh');
     writeFileSync(
@@ -162,7 +162,7 @@ fi
     handler = respondJson(200, { 'mcp-session-id': 'sess-2' });
     await startProxy();
     const body = rpc('tools/call', {
-      name: 'get_issue',
+      name: 'RetrieveEntities',
       arguments: { id: 'X' }
     });
     const res = await post(body, {
@@ -200,6 +200,28 @@ fi
       error: { code: -32601, message: 'tool not allowed: delete_comment' }
     });
     expect(received).toHaveLength(0);
+  });
+
+  it.each([
+    ['an issue', { type: 'Issue', id: 'u1' }, true],
+    ['a comment', { type: 'Comment', id: 'u2' }, true],
+    ['a pull request', { type: 'PullRequest', id: 'u3' }, false],
+    ['no target', undefined, false]
+  ])('lets PostComment on %s through: %s', async (_what, target, passes) => {
+    await startProxy();
+    const res = await post(
+      rpc('tools/call', { name: 'PostComment', arguments: { target } }, 7)
+    );
+
+    expect(res.status).toBe(200);
+    expect(received).toHaveLength(passes ? 1 : 0);
+    if (!passes) {
+      expect(await res.json()).toEqual({
+        jsonrpc: '2.0',
+        id: 7,
+        error: { code: -32601, message: 'tool not allowed: PostComment' }
+      });
+    }
   });
 
   it('passes initialize and tools/list through', async () => {
@@ -318,8 +340,8 @@ fi
   it('caches the header across requests', async () => {
     await startProxy();
 
-    await post(rpc('tools/call', { name: 'get_issue' }));
-    await post(rpc('tools/call', { name: 'list_issues' }, 2));
+    await post(rpc('tools/call', { name: 'RetrieveEntities' }));
+    await post(rpc('tools/call', { name: 'ListIssues' }, 2));
 
     expect(received).toHaveLength(2);
     expect(headerCalls()).toEqual(['run']);

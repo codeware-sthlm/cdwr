@@ -525,6 +525,53 @@ describe('run.sh', () => {
     ).not.toContain('notice');
   });
 
+  it('skips a not-planned line only when Linear confirms the race', () => {
+    const tail = SCRIPT.slice(SCRIPT.indexOf("read -r -d '' PLANNED"));
+    const confirm = tail.indexOf('plan_label "$node" >/dev/null || raced=true');
+    expect(confirm).toBeGreaterThan(0);
+    expect(tail).toContain('"$holder" != "$plan_claim_id" ]] && raced=true');
+    expect(confirm).toBeLessThan(
+      tail.indexOf('elif (( rc == 0 && planned == 0 )) && $raced; then')
+    );
+  });
+
+  it('pauses the queue when a planning run was denied an MCP tool', () => {
+    const tail = SCRIPT.slice(SCRIPT.indexOf("read -r -d '' PLANNED"));
+    expect(tail).toContain(
+      `'[.permission_denials[]? | .tool_name | select(startswith("mcp__"))] | unique | join(", ")'`
+    );
+    const denied = tail.indexOf('[[ -n "$denied" ]]; then');
+    expect(denied).toBeGreaterThan(0);
+    expect(tail.slice(denied, tail.indexOf('elif', denied))).toContain(
+      ': > "$HOME_DIR/paused"'
+    );
+    // Checked before the not-planned skip
+    expect(denied).toBeLessThan(
+      tail.indexOf('elif (( rc == 0 && planned == 0 )) && $raced; then')
+    );
+  });
+
+  it('pauses the queue when planning the same ticket failed twice in a row', () => {
+    const strike = SCRIPT.slice(SCRIPT.indexOf('plan_strike() {'));
+    expect(strike).toMatch(
+      /== "\$plan_ticket" \]\]; then\n\s+: > "\$HOME_DIR\/paused"/
+    );
+    expect(strike).toContain(
+      'print -r -- "$plan_ticket" > "$HOME_DIR/plan-failed"'
+    );
+    // A capped or crashed run strikes too, and a clean run that planned nothing
+    expect(strike).toContain(
+      '[[ "$outcome" == (cap|failed) ]] && { plan_strike || true; }'
+    );
+    const tail = SCRIPT.slice(SCRIPT.indexOf("read -r -d '' PLANNED"));
+    expect(tail).toContain(
+      'if plan_strike; then\n      note "fail: planned nothing'
+    );
+    expect(tail).toContain(
+      '(( planned > 0 )) && rm -f "$HOME_DIR/plan-failed"'
+    );
+  });
+
   // wait.sh keeps <id>.seen per session; it goes with the session, and an orphan is swept
   it('removes the .seen file with its session, and orphans', () => {
     expect(SCRIPT).toContain(
@@ -10597,8 +10644,8 @@ describe('run.sh devlog session', () => {
 
     it('is read-only on Linear and Sentry, with no raw gh api', () => {
       expect(run).not.toBe('');
-      expect(allowed).toContain('"$L"__get_issue');
-      expect(allowed).not.toContain('save_');
+      expect(allowed).toContain('"$L"__RetrieveEntities');
+      expect(allowed).not.toMatch(/__(Update|Create|Post|Edit)/);
       expect(allowed).not.toMatch(/Sentry/i);
       expect(allowed).not.toContain('gh api');
       expect(allowed).not.toContain('mcp__claude_ai_Claude_Docs');
@@ -10748,8 +10795,8 @@ describe('run.sh review session', () => {
 
     it('is read-only on Linear, with no raw gh api', () => {
       expect(run).not.toBe('');
-      expect(allowed).toContain('"$L"__get_issue');
-      expect(allowed).not.toContain('save_');
+      expect(allowed).toContain('"$L"__RetrieveEntities');
+      expect(allowed).not.toMatch(/__(Update|Create|Post|Edit)/);
       expect(allowed).not.toContain('gh api');
     });
 
@@ -11464,9 +11511,15 @@ describe('run.sh refine session', () => {
 
     it('is read-only on Linear, with no raw gh api and no review threads', () => {
       expect(run).not.toBe('');
-      expect(allowed).toContain('"$L"__get_issue');
-      expect(allowed).toContain('"$L"__list_comments');
-      expect(allowed).not.toContain('save_');
+      expect(allowed).toContain('"$L"__RetrieveEntities');
+      for (const tool of [
+        'UpdateIssue',
+        'CreateIssue',
+        'PostComment',
+        'EditComment'
+      ]) {
+        expect(allowed).not.toContain(tool);
+      }
       expect(allowed).not.toContain('gh api');
       expect(allowed).not.toContain('gh-review.sh');
       expect(run.slice(run.indexOf('--disallowedTools'))).toContain(

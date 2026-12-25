@@ -9,9 +9,11 @@ import {
   familyBase,
   hourOf,
   hourRows,
+  issueUuidIn,
   localDay,
   marksIn,
   normaliseModel,
+  retrievedTicketsIn,
   roleOf,
   ticketAt,
   ticketOf,
@@ -180,6 +182,89 @@ describe('wroteTicketIn', () => {
     [undefined, undefined]
   ])('%j → %s', (content, expected) => {
     expect(wroteTicketIn(content)).toBe(expected);
+  });
+
+  const UUID = '0a1b2c3d-1111-4222-8333-444455556666';
+  const ids = new Map([[UUID, 'COD-12']]);
+  it.each([
+    [
+      [use('mcp__agent_linear__UpdateIssue', { issue: { id: UUID } })],
+      'COD-12'
+    ],
+    [
+      [
+        use('mcp__agent_linear__PostComment', {
+          target: { type: 'Issue', id: UUID }
+        })
+      ],
+      'COD-12'
+    ],
+    [
+      [
+        use('mcp__agent_linear__PostComment', {
+          target: { type: 'Issue', id: 'COD-4' }
+        })
+      ],
+      'COD-4'
+    ],
+    [
+      [
+        use('mcp__agent_linear__PostComment', {
+          target: { type: 'Comment', id: UUID }
+        })
+      ],
+      undefined
+    ],
+    [
+      [use('mcp__agent_linear__UpdateIssue', { issue: { id: 'other' } })],
+      undefined
+    ],
+    [[use('mcp__agent_linear__CreateIssue', { title: 'New' })], undefined],
+    [
+      [use('mcp__agent_linear__RetrieveEntities', { issue: { id: UUID } })],
+      undefined
+    ]
+  ])('with a uuid map %j → %s', (content, expected) => {
+    expect(wroteTicketIn(content, ids)).toBe(expected);
+  });
+});
+
+describe('retrievedTicketsIn', () => {
+  const read = (
+    entities: unknown,
+    name = 'mcp__agent_linear__RetrieveEntities'
+  ) => [{ type: 'tool_use', id: 'toolu_r', name, input: { entities } }];
+  it.each([
+    [read([{ type: 'Issue', id: 'COD-12' }]), [['toolu_r', 'COD-12']]],
+    [read([{ type: 'Issue', id: 'cod-12' }]), [['toolu_r', 'COD-12']]],
+    [
+      read([
+        { type: 'Issue', id: 'COD-1' },
+        { type: 'Issue', id: 'COD-2' }
+      ]),
+      []
+    ],
+    [read([{ type: 'Project', id: 'COD-1' }]), []],
+    [
+      read([{ type: 'Issue', id: 'COD-1' }], 'mcp__agent_linear__ListIssues'),
+      []
+    ],
+    ['plain text', []]
+  ])('%j → %j', (content, expected) => {
+    expect([...retrievedTicketsIn(content)]).toEqual(expected);
+  });
+});
+
+describe('issueUuidIn', () => {
+  it('takes the first id in the result', () => {
+    expect(
+      issueUuidIn(
+        '{"id":"0a1b2c3d-1111-4222-8333-444455556666","comments":[{"id":"ffffffff-1111-4222-8333-444455556666"}]}'
+      )
+    ).toBe('0a1b2c3d-1111-4222-8333-444455556666');
+  });
+  it('is undefined without a uuid', () => {
+    expect(issueUuidIn('{"id":"COD-1"}')).toBeUndefined();
   });
 });
 

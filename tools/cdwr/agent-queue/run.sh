@@ -3227,12 +3227,24 @@ rc=0
   --output-format json \
   --allowedTools \
     Skill Read Grep Glob \
-    "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__get_attachment \
-    "$L"__save_issue "$L"__save_comment \
+    "$L"__ListIssues "$L"__SearchEntities "$L"__RetrieveEntities "$L"__DescribeEntityTypes "$L"__ListIssueLabels "$L"__ReadFile \
+    "$L"__UpdateIssue "$L"__CreateIssue "$L"__PostComment "$L"__EditComment \
   > "$result" 2> "$log" || rc=$?
 
 spent="" outcome=""
 run_outcome "a planning run" "" "$BUDGET_USD" "$log" "$result" "$rc"
+# plan_strike: the pick takes a failed ticket again next tick, so a second failure in a row pauses
+# the queue; false when it paused
+plan_strike() {
+  if [[ "$(cat "$HOME_DIR/plan-failed" 2>/dev/null)" == "$plan_ticket" ]]; then
+    : > "$HOME_DIR/paused"
+    note "fail: planning $plan_ticket failed twice in a row; queue paused (see $log)"
+    notice action plan "Agent queue paused: planning $plan_ticket failed twice in a row. Log: $log"
+    return 1
+  fi
+  print -r -- "$plan_ticket" > "$HOME_DIR/plan-failed"
+}
+[[ "$outcome" == (cap|failed) ]] && { plan_strike || true; }
 # A run that planned swapped the claim for its plan; any other leaves it, and it holds nothing now
 plan_release "$plan_ticket" "$plan_claim_id" || { note "warn: could not remove the planning claim from $plan_ticket"; record warn "$plan_ticket" "planning claim left"; }
 
@@ -3263,13 +3275,31 @@ if after="$(linear "$PLANNED")" && [[ -n "$after" ]] && ! jq -e '.errors' >/dev/
     else notice info plan "$id: plan approved, an implementing run follows"; fi
     (( ++planned ))
   done
+  (( planned > 0 )) && rm -f "$HOME_DIR/plan-failed"
   # A clean exit that planned nothing is a failure all the same, e.g. no Linear tools.
   # Planned tickets are left out of `ready`, so this fires only for a ticket that really needed a plan.
   # Unless the run found the ticket claimed when it read it again before writing: it ends with
-  # `not planned: COD-n · <why>`, read like the suggestion's verdict
+  # `not planned: COD-n · <why>`, read like the suggestion's verdict. That is a skip only when
+  # Linear confirms the race: another agent label on the ticket, or a claim that is not ours.
   not_planned="$(jq -r '.result // empty' "$result" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' |
     grep -E '^not planned: COD-[0-9]+ · .+$' | tail -n 1 || true)"
+  # A tool the allowlist did not cover: every run would be denied the same way
+  denied="$(jq -r '[.permission_denials[]? | .tool_name | select(startswith("mcp__"))] | unique | join(", ")' "$result" 2>/dev/null || true)"
+  raced=false
   if (( rc == 0 && planned == 0 )) && [[ -n "$not_planned" ]]; then
+    node="$(plan_claim_read "$plan_ticket" 2>/dev/null)" || node=""
+    if [[ -n "$node" ]]; then
+      plan_label "$node" >/dev/null || raced=true
+      holder="$(watch -r 'include "watch"; include "guard"; claim | .id // empty' <<<"$node" 2>/dev/null)"
+      [[ -n "$holder" && "$holder" != "$plan_claim_id" ]] && raced=true
+    fi
+  fi
+  if (( rc == 0 && planned == 0 )) && [[ -n "$denied" ]]; then
+    : > "$HOME_DIR/paused"
+    note "fail: a planning run was denied $denied; queue paused (see $log)"
+    notice action plan "Agent queue paused: a planning run was denied $denied. Fix the allowlist, deploy, then resume."
+    record "planned nothing" "" "a planning run was denied $denied, queue paused, log $log$spent"
+  elif (( rc == 0 && planned == 0 )) && $raced; then
     not_planned="${not_planned#not planned: }"
     note "skip: ${not_planned%% · *} not planned, ${not_planned#* · }"
     record skip "${not_planned%% · *}" "not planned, ${not_planned#* · }$spent"
@@ -3279,9 +3309,12 @@ if after="$(linear "$PLANNED")" && [[ -n "$after" ]] && ! jq -e '.errors' >/dev/
     note "skip: $plan_ticket taken by a session while planning"
     record skip "$plan_ticket" "taken by a session while planning$spent"
   elif (( rc == 0 && planned == 0 )); then
-    note "fail: planned nothing (see $log)"
-    notice action plan "Agent queue: a planning run exited cleanly but planned nothing. Log: $log"
-    record "planned nothing" "" "log $log$spent"
+    why=""; [[ -n "$not_planned" ]] && why=" (the run said: ${not_planned#not planned: })"
+    if plan_strike; then
+      note "fail: planned nothing$why (see $log)"
+      notice action plan "Agent queue: a planning run exited cleanly but planned nothing. Log: $log"
+    fi
+    record "planned nothing" "" "log $log$why$spent"
   fi
 else
   note "warn: could not ask Linear what was planned"

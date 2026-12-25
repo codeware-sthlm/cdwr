@@ -153,7 +153,7 @@ describe('lib.sh', () => {
         writeFileSync(lib, readFileSync(LIB, 'utf8'));
         writeFileSync(
           join(dir, 'linear-tools.txt'),
-          '# a comment\n\nget_issue\n  list_issues  # trailing\n\n   \nsave_comment\n'
+          '# a comment\n\nRetrieveEntities\n  ListIssues  # trailing\n\n   \nPostComment\n'
         );
         const result = spawnSync(
           'zsh',
@@ -164,15 +164,17 @@ describe('lib.sh', () => {
           }
         );
         expect(result.status).toBe(0);
-        expect(result.stdout).toBe('get_issue\nlist_issues\nsave_comment\n');
+        expect(result.stdout).toBe(
+          'RetrieveEntities\nListIssues\nPostComment\n'
+        );
       });
 
       it('lists the shipped file', () => {
         const result = run('linear_allowed');
         expect(result.status).toBe(0);
         const names = result.stdout.trim().split('\n');
-        expect(names).toContain('get_issue');
-        expect(names.every((name) => /^[a-z_]+$/.test(name))).toBe(true);
+        expect(names).toContain('RetrieveEntities');
+        expect(names.every((name) => /^[A-Za-z]+$/.test(name))).toBe(true);
       });
 
       it.each([

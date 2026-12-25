@@ -276,7 +276,8 @@ triage_run() {
     --permission-mode dontAsk --permission-prompts none \
     --max-budget-usd "$TRIAGE_BUDGET_USD" --output-format json \
     --allowedTools Skill Read Grep Glob \
-      "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__save_issue "$L"__save_comment
+      "$L"__ListIssues "$L"__SearchEntities "$L"__RetrieveEntities "$L"__DescribeEntityTypes "$L"__ListIssueLabels \
+      "$L"__UpdateIssue "$L"__CreateIssue "$L"__PostComment "$L"__EditComment
   ) > "$result" 2> "$log" || rc=$?
 
   run_outcome "a triage run" triage "$TRIAGE_BUDGET_USD" "$log" "$result" "$rc"
