@@ -6175,6 +6175,130 @@ describe('run.sh watch.jq errors', () => {
   });
 });
 
+describe('run.sh parked_notices', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  const AQ_DIR = fileURLToPath(
+    new URL('../../../agent-queue', import.meta.url)
+  );
+  const APP = 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841';
+  const PERSON = 'c467d1e2-0000-4000-8000-000000000001';
+  requireTools('zsh', 'jq');
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'parked-notices-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  const comment = (id: string, body: string, at: string, user = APP) => ({
+    id,
+    body,
+    createdAt: at,
+    user: { id: user, app: user === APP }
+  });
+  const ticket = (
+    id: string,
+    comments: unknown[],
+    label = 'agent:needs-input'
+  ) => ({
+    identifier: id,
+    state: { type: 'started' },
+    labels: { nodes: [{ name: label }] },
+    comments: { nodes: comments }
+  });
+  const ASK = (id: string, line = 'Which table holds it?') =>
+    comment(
+      id,
+      `**Agent needs input**\n\n${line}\n\nMore detail.`,
+      '2026-12-01T10:00:00Z'
+    );
+
+  // Runs the function over the nodes, with a notice that records its level, text and push kind
+  const run = (nodes: unknown[], seen?: unknown) => {
+    if (seen !== undefined)
+      writeFileSync(join(home, 'pushed-parked.json'), JSON.stringify(seen));
+    const script = [
+      'set -uo pipefail',
+      `HOME_DIR="${home}"`,
+      `watch() { jq -L "${AQ_DIR}" "$@"; }`,
+      `notice() { print -r -- "$1|$3|$4" >> "${home}/notices"; }`,
+      fn('parked_notices'),
+      `parked_notices '${JSON.stringify({ data: { issues: { nodes } } })}'`
+    ].join('\n');
+    const res = spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+    expect(res.status).toBe(0);
+    const read = (f: string) =>
+      existsSync(join(home, f)) ? readFileSync(join(home, f), 'utf8') : null;
+    return {
+      notices: (read('notices') ?? '').split('\n').filter(Boolean),
+      pushed: JSON.parse(read('pushed-parked.json') ?? 'null') as
+        string[] | null
+    };
+  };
+
+  it('records the current gates on the first run and sends nothing', () => {
+    const r = run([ticket('COD-1', [ASK('c-1')])]);
+    expect(r.notices).toEqual([]);
+    expect(r.pushed).toEqual(['c-1']);
+  });
+
+  it('sends one parked notice for a gate it has not seen, naming its first line', () => {
+    const r = run(
+      [
+        ticket('COD-1', [ASK('c-1')]),
+        ticket('COD-2', [ASK('c-2', 'Merge or split?')])
+      ],
+      ['c-1']
+    );
+    expect(r.notices).toEqual([
+      'action|COD-2 waits on you: Merge or split?|parked'
+    ]);
+    expect(r.pushed).toEqual(['c-1', 'c-2']);
+  });
+
+  it('sends a ready plan as a gate too, and a second gate on the same ticket as a new key', () => {
+    const plan = comment(
+      'c-9',
+      '**Agent: plan ready**\n\nApprove to implement.',
+      '2026-12-02T10:00:00Z'
+    );
+    const r = run([ticket('COD-1', [ASK('c-1'), plan])], ['c-1']);
+    expect(r.notices).toEqual([
+      'action|COD-1 waits on you: Approve to implement.|parked'
+    ]);
+  });
+
+  it('prunes keys no longer listed and tells nothing twice', () => {
+    const again = run([ticket('COD-1', [ASK('c-1')])], ['c-1', 'c-gone']);
+    expect(again.notices).toEqual([]);
+    expect(again.pushed).toEqual(['c-1']);
+  });
+
+  it('skips an answered gate, another label and a closed ticket', () => {
+    const answered = ticket('COD-1', [
+      ASK('c-1'),
+      comment('c-2', 'Use the first.', '2026-12-01T11:00:00Z', PERSON)
+    ]);
+    const review = ticket('COD-2', [ASK('c-3')], 'agent:review');
+    const done = {
+      ...ticket('COD-3', [ASK('c-4')]),
+      state: { type: 'completed' }
+    };
+    const r = run([answered, review, done], []);
+    expect(r.notices).toEqual([]);
+    expect(r.pushed).toEqual([]);
+  });
+
+  it('is wired after the audit notices, which a --check run never reaches', () => {
+    expect(SCRIPT).toContain('parked_notices "$resp"');
+    expect(SCRIPT.indexOf('parked_notices "$resp"')).toBeGreaterThan(
+      SCRIPT.indexOf('audit_notices "$queue_view"')
+    );
+  });
+});
+
 describe('run.sh audit', () => {
   requireTools('zsh');
   const fn = (name: string) =>

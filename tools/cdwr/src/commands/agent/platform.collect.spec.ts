@@ -432,6 +432,22 @@ describe('sendNotice', () => {
     );
   });
 
+  it('passes --push before the text when given one', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'notify-'));
+    const script = join(home, 'notify.sh');
+    writeFileSync(script, `#!/bin/sh\necho "$@" > "${home}/seen.args"\n`);
+    chmodSync(script, 0o755);
+    const sent = await sendNotice(
+      { PATH: process.env['PATH'], AGENT_QUEUE_HOME: home },
+      'Platform: y',
+      'sentry'
+    );
+    expect(sent).toBe(true);
+    expect(readFileSync(join(home, 'seen.args'), 'utf8').trim()).toBe(
+      '--level urgent --source platform --push sentry Platform: y'
+    );
+  });
+
   it('picks only the variables notify.sh reads', () => {
     expect(
       notifyEnv({ PATH: '/bin', FLY_API_TOKEN: 't', AGENT_QUEUE_HOME: '/q' })

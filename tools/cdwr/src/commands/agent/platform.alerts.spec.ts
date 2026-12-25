@@ -101,6 +101,8 @@ describe('alertsToRaise', () => {
       }
     ]);
     expect(next).toEqual({ 'demo:down:cdwr-cms-demo': pending() });
+    // A down notice never pushes
+    expect(notices[0]).not.toHaveProperty('push');
   });
 
   it('does not send a down app that dipped for one tick and came back', () => {
@@ -121,7 +123,8 @@ describe('alertsToRaise', () => {
     expect(notices).toEqual([
       {
         key: 'new-issue:CMS-12',
-        text: 'Platform: new Sentry issue on production in demo · CMS-12 · error https://cdwr.sentry.io/issues/?query=CMS-12'
+        text: 'Platform: new Sentry issue on production in demo · CMS-12 · error https://cdwr.sentry.io/issues/?query=CMS-12',
+        push: 'sentry'
       }
     ]);
     expect(notices[0]?.text).not.toContain('Boom');
@@ -253,7 +256,8 @@ describe('alertsToRaise', () => {
     expect(notices).toEqual([
       {
         key: 'new-issue:CMS-12',
-        text: 'Platform: new Sentry issue on production in a, b and the host apps · CMS-12 · error https://cdwr.sentry.io/issues/?query=CMS-12'
+        text: 'Platform: new Sentry issue on production in a, b and the host apps · CMS-12 · error https://cdwr.sentry.io/issues/?query=CMS-12',
+        push: 'sentry'
       }
     ]);
     expect(next).toEqual({ 'new-issue:CMS-12': pending(AT) });

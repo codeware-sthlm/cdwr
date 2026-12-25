@@ -438,10 +438,29 @@ describe('toNotice', () => {
         level: 'urgent',
         source: 'github-webhook',
         ticket: null,
+        push: 'deploy',
         text: 'Production deploy failed: https://github.com/codeware-sthlm/cdwr/actions/runs/9001'
       },
       jobsOf: null
     });
+  });
+
+  it('pushes only a failed production deploy', () => {
+    expect(
+      notice({ conclusion: 'failure', event: 'workflow_dispatch' })?.row.push
+    ).toBe('deploy');
+    expect(notice({ conclusion: 'success' })?.row.push).toBeNull();
+    expect(
+      notice({ conclusion: 'failure', event: 'pull_request', head_branch: 'x' })
+        ?.row.push
+    ).toBeNull();
+    expect(
+      notice({
+        conclusion: 'failure',
+        event: 'workflow_dispatch',
+        head_branch: 'feat/x'
+      })?.row.push
+    ).toBeNull();
   });
 
   it('makes a failed pull request run an action with its PR number', () => {

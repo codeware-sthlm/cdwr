@@ -1,6 +1,6 @@
 # Notices
 
-How a notice from the queue reaches Håkan's Slack: its level, the spool, the drain and the dial that filters it.
+How a notice from the queue reaches Håkan's Slack: its level, the spool, the drain and the dial that filters it. A few kinds also reach his phone as a push, see [Push](#push).
 
 ## Levels
 
@@ -30,10 +30,30 @@ The `github-webhook` function is a third writer, host `github` and source `githu
 | a success whose `build` job ran | `info`   |
 | cancelled                       | none     |
 
+A failed production deploy row also carries `push: 'deploy'`; no other row this function writes does.
+
 ## Forwarder and dial
 
 - **Forwarder.** The container's relay forwards every host's rows (a Mac backs up its own urgent rows, see [Fallbacks](#fallbacks)). `relay_notices` in `apps/agent-host/entrypoint.sh` reads up to 50 `pending` rows, oldest first, every host's, posts those the dial lets through and marks them `forwarded`, and marks the rest `held`, so turning the dial up later replays nothing. A failed post stays `pending`. An urgent post starts with `:rotating_light:`.
 - **Dial.** `notify-level` in the forwarding host's queue home is `urgent`, `action` or `all`; missing or unknown reads as `urgent`. Until the ISO time in `notify-mute-until` only urgent passes. `notify.sh --passes <level>` is the one copy of the rule, and `notify.sh --dial` prints it as `{level, muteUntil}`, which `queue_state.notify` carries. `cdwr agent notify [urgent|action|all] [--mute-until <time|off>]` sets both.
+
+## Push
+
+Only what needs Håkan now reaches the phone desk as a Web Push. A row pushes when its `push` column is set, so nothing else ever pushes, and each kind has one writer:
+
+| `push`     | Writer                                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy`   | the `github-webhook` function, for a failed production `fly-deployment.yml` run                                                                                       |
+| `sentry`   | the platform alert's new production Sentry issue (`cdwr agent platform-record`); deploy-watch's Sentry notice stays Slack only                                        |
+| `approval` | the PR watch in `watch.jq`, once per head, when only a review holds an agent:review PR: the phone's Approve now                                                       |
+| `parked`   | `run.sh`, once per unanswered `**Agent needs input**` or `**Agent: plan ready**` comment on an agent:needs-input ticket, the sent comment ids in `pushed-parked.json` |
+
+`notify.sh --push <kind>` writes the kind into the spool file and `notices_drain` carries it into the row; a notice posted straight to Slack (no spool) never pushes. The dial doesn't apply: a row held from Slack still pushes. `notify-mute-until` holds `approval` and `parked`; `deploy` and `sentry` always push.
+
+- **Sender.** `push_notices` in `apps/agent-host/entrypoint.sh` calls the `desk-push` function's `/send` after each relay pass, with the service key and the mute. It pushes rows whose `pushed_at` is empty and whose `at` is under an hour old, so an outage replays nothing, to every row of `push_subscriptions`, sets `pushed_at`, and deletes a subscription its push service answers 404 or 410.
+- **Subscriptions.** The desk's settings toggle "Push to this phone" registers `sw.js` and subscribes through `/subscribe` with its device token. `push_subscriptions` is service role only: an endpoint is a capability url, and `notices` is anon-readable. On iOS the desk has to be added to the Home Screen (16.4+).
+- **Payload.** `{title, body, url, tag}`: the title names the kind, the body is the notice text without its `*project* \`branch\`:`prefix, the url opens`#/home?item=COD-n` for approval and parked (`#/home` for the rest), and the tag is per item, so a second push replaces the first.
+- **Keys.** The function reads `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:`) from its secrets and answers 503 without them. The encryption (`_shared/webpush.ts`) is RFC 8291 on Web Crypto, checked against the RFC's worked example.
 
 ## Fallbacks
 

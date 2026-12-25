@@ -914,6 +914,7 @@ describe('telemetry.sh', () => {
           level: 'action',
           source: 'run',
           ticket: 'COD-1',
+          push: null,
           text: 'first'
         });
         expect(second).toEqual({
@@ -923,11 +924,38 @@ describe('telemetry.sh', () => {
           level: 'info',
           source: 'review',
           ticket: null,
+          push: null,
           text: 'second'
         });
         expect(remaining()).toEqual([]);
         expect(slackPosts()).toEqual([]);
         expect(existsSync(join(queueHome, 'notices-drain.lock'))).toBe(false);
+      });
+
+      it('carries one of the four push kinds into the row and reads any other as null', async () => {
+        spoolFile(
+          '1-1.json',
+          notice('a', { push: 'approval' }),
+          Date.now() - 4000
+        );
+        spoolFile(
+          '1-2.json',
+          notice('b', { push: 'deploy' }),
+          Date.now() - 3000
+        );
+        spoolFile(
+          '1-3.json',
+          notice('c', { push: 'email' }),
+          Date.now() - 2000
+        );
+        spoolFile('1-4.json', notice('d', { push: 7 }), Date.now() - 1000);
+        await drain(keyed());
+        expect(rows().map((r) => r['push'])).toEqual([
+          'approval',
+          'deploy',
+          null,
+          null
+        ]);
       });
 
       it('reads an at that is no ISO time as now, and a source or ticket that is no string as null', async () => {

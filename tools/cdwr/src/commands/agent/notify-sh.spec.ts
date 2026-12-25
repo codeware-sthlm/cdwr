@@ -148,6 +148,7 @@ describe('notify.sh', () => {
           level: 'action',
           source: 'session',
           ticket: 'COD-1',
+          push: null,
           at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
         }
       ]);
@@ -197,9 +198,37 @@ describe('notify.sh', () => {
           level: 'info',
           source: 'run',
           ticket: 'COD-7',
+          push: null,
           at: expect.any(String)
         }
       ]);
+    });
+
+    it('writes --push into the spool file', () => {
+      const spool = join(dir, 'spool');
+      const result = exec(['--push', 'approval', 'COD-7 needs you'], {
+        AGENT_QUEUE_NOTIFY_SPOOL: spool
+      });
+      expect(result.status).toBe(0);
+      expect(spooled(spool)[0]?.['push']).toBe('approval');
+    });
+
+    it('exits 2 on an unknown push kind and writes nothing', () => {
+      const spool = join(dir, 'spool');
+      const result = exec(['--push', 'email', 'm'], {
+        ...WEBHOOK,
+        AGENT_QUEUE_NOTIFY_SPOOL: spool
+      });
+      expect(result.status).toBe(2);
+      expect(existsSync(spool)).toBe(false);
+      expect(existsSync(body)).toBe(false);
+    });
+
+    it('ignores --push on the straight-to-Slack path', () => {
+      setHome({ 'notify-level': 'action' });
+      const result = exec(['--push', 'deploy', 'COD-2 done'], WEBHOOK);
+      expect(result.status).toBe(0);
+      expect(posted().text).toMatch(/COD-2 done$/);
     });
 
     it('takes the ticket from the first COD-n in the message', () => {

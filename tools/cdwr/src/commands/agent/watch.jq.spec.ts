@@ -10985,6 +10985,108 @@ describe('audit and tree', () => {
   });
 });
 
+describe('step approval push', () => {
+  const RULESET = "needs Håkan's approval on GitHub (apps/x.ts)";
+  type Over = Record<string, unknown>;
+  const step = (over: Over = {}, now: Over = {}, prev: Over | null = null) =>
+    run('step', {
+      id: 'COD-9',
+      pr: 5,
+      agentLabel: 'agent:review',
+      now: {
+        state: 'open',
+        removedAt: null,
+        removedReason: null,
+        oid: 'h1',
+        ci: 'SUCCESS',
+        threads: 0,
+        draft: false,
+        conflicting: false,
+        mergeable: 'MERGEABLE',
+        review: 'REVIEW_REQUIRED',
+        ...now
+      },
+      prev,
+      handoffs: [],
+      at: '2026-05-01T00:00:00Z',
+      merge: { verdict: RULESET, claimed: true, transient: false },
+      reviewNeeded: true,
+      reviewApproved: false,
+      reviewWhy: RULESET,
+      ...over
+    }) as {
+      notices: Array<Record<string, unknown>>;
+      entry: Record<string, unknown>;
+    };
+  // Only the notices that ask for a push: the others are the watch's own changes and holds
+  const pushes = (...args: Parameters<typeof step>) =>
+    step(...args).notices.filter((n) => 'push' in n);
+  const push = {
+    level: 'action',
+    message: 'COD-9: PR 5 needs your approval',
+    push: 'approval',
+    ticket: 'COD-9'
+  };
+
+  it('pushes once when the ruleset review is all that holds the PR', () => {
+    expect(pushes()).toEqual([push]);
+    expect(step().entry['approvalPushed']).toBe('h1');
+  });
+
+  it('pushes for branch protection waiting on any approver', () => {
+    expect(
+      pushes(
+        { reviewNeeded: false, reviewWhy: null, merge: null },
+        { anyApprover: true }
+      )
+    ).toEqual([push]);
+  });
+
+  it('is silent on the same head and keeps the mark', () => {
+    const prev = { pr: 5, state: 'open', approvalPushed: 'h1' };
+    expect(pushes({}, {}, prev)).toEqual([]);
+    expect(step({}, {}, prev).entry['approvalPushed']).toBe('h1');
+  });
+
+  it('pushes again on a new head', () => {
+    const prev = { pr: 5, state: 'open', approvalPushed: 'h1' };
+    expect(pushes({}, { oid: 'h2' }, prev)).toEqual([push]);
+    expect(step({}, { oid: 'h2' }, prev).entry['approvalPushed']).toBe('h2');
+  });
+
+  it.each([
+    ['a draft', {}, { draft: true }],
+    ['failing checks', {}, { ci: 'FAILURE', state: 'failing' }],
+    ['pending checks', {}, { ci: 'PENDING' }],
+    ['an unresolved thread', {}, { threads: 1 }],
+    ['a conflict', {}, { conflicting: true }],
+    ['a dismissed approval', {}, { reviewDismissed: true }],
+    ['a PR in the merge queue', {}, { state: 'queued' }],
+    ['a before-merge hand-off', { before: ['Run the migration'] }, {}],
+    [
+      'another hold',
+      { merge: { verdict: 'touches the kernel', claimed: true } },
+      {}
+    ],
+    ['a guard refusal', { reviewWhy: "main's branch rules were not read" }, {}],
+    [
+      'an approval already given',
+      { reviewApproved: true, reviewNeeded: false },
+      {}
+    ],
+    ['another label', { agentLabel: 'agent:working' }, {}]
+  ])('is silent for %s', (_name, over, now) => {
+    expect(pushes(over, now)).toEqual([]);
+    expect(step(over, now).entry['approvalPushed']).toBeUndefined();
+  });
+
+  it('is silent when no review is wanted', () => {
+    expect(
+      pushes({ reviewNeeded: false, reviewWhy: null, merge: null })
+    ).toEqual([]);
+  });
+});
+
 describe('step with merge', () => {
   const AT = '2026-05-01T00:00:00Z';
   const OK = { verdict: 'ok PR_node1 h1', claimed: true, transient: false };

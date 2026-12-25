@@ -368,7 +368,7 @@ fragment queued on IssueConnection {
     state { type }
     labels { nodes { name } }
     # The author tells the agent's comments from Håkan's (guard.jq `is_agent`)
-    comments(first: 50, orderBy: createdAt) { nodes { body createdAt user { id app } } }
+    comments(first: 50, orderBy: createdAt) { nodes { id body createdAt user { id app } } }
     # Who added agent:ready or agent:planned (watch.jq `ready_by_app`, `planned_by_app`)
     history(first: 50) { nodes { createdAt actor { id app } addedLabels { name } } }
     inverseRelations { nodes { type issue { identifier completedAt state { type } labels(first: 20) { nodes { name } } } } }
@@ -400,7 +400,7 @@ fragment queued on IssueConnection {
     state { type }
     labels { nodes { name } }
     # The author tells the agent's comments from Håkan's (guard.jq `is_agent`)
-    comments(first: 50, orderBy: createdAt) { nodes { body createdAt user { id app } } }
+    comments(first: 50, orderBy: createdAt) { nodes { id body createdAt user { id app } } }
     # Who added agent:ready or agent:planned (watch.jq `ready_by_app`, `planned_by_app`)
     history(first: 50) { nodes { createdAt actor { id app } addedLabels { name } } }
     inverseRelations { nodes { type issue { identifier completedAt state { type } labels(first: 20) { nodes { name } } } } }
