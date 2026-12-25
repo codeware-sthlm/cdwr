@@ -235,7 +235,8 @@ export const hashOfView = (view: View): string =>
 export const viewOf = (value: unknown): View | null => {
   if (typeof value !== 'string') return null;
   if (value.startsWith('/')) {
-    const id = value.slice(1);
+    // A query (`/home?item=COD-12`) names no other page
+    const id = value.slice(1).split('?')[0];
     return isView(id) ? id : null;
   }
   return value === 'platform' || value === 'tenants'
@@ -243,6 +244,16 @@ export const viewOf = (value: unknown): View | null => {
     : value === 'guard'
       ? 'guard'
       : null;
+};
+
+/** The ticket a Home hash names, `/home?item=COD-12`, as the canonical id; null for none or any other hash */
+export const homeItemOf = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const [path, query] = value.split('?');
+  if (path !== '/home' || query === undefined) return null;
+  const raw = new URLSearchParams(query).get('item');
+  if (!raw) return null;
+  return isTicketId(raw) ? raw : canonicalId(raw);
 };
 
 /** The Queue page's tabs, in order */

@@ -1,7 +1,7 @@
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { cn } from '@codeware/shared/util/ui';
 import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 
 import type { Page } from '../view/nav';
 import type {
@@ -12,6 +12,7 @@ import type {
 } from '../view/phone';
 import type { StatusTone } from '../view/queue';
 
+import { useItemHighlight } from './item-highlight';
 import { toneDot } from './status-badge';
 import { AgentLine, ageOf } from './waiting-page';
 
@@ -38,18 +39,29 @@ const Row = ({
   head,
   title,
   onClick,
-  testid
+  testid,
+  ticket,
+  lit
 }: {
   tone: StatusTone;
   head: string;
   title: string;
   onClick: () => void;
   testid: string;
+  /** The ticket the row is about, so a link can find it */
+  ticket?: string;
+  /** A link asked for this row: it shows a ring and fades */
+  lit?: boolean;
 }) => (
   <button
     type="button"
-    className="flex w-full min-w-0 items-center gap-2 border-t px-3 py-2 text-left first:border-t-0"
+    className={cn(
+      'flex w-full min-w-0 items-center gap-2 border-t px-3 py-2 text-left transition-colors duration-700 first:border-t-0',
+      lit ? 'bg-accent ring-1 ring-ring ring-inset' : 'bg-transparent'
+    )}
     data-testid={testid}
+    data-ticket={ticket}
+    data-lit={lit ? 'true' : undefined}
     onClick={onClick}
   >
     <span className={toneDot({ tone })} aria-hidden="true" />
@@ -107,95 +119,110 @@ const CI_TONE: Record<NonNullable<PhoneProgress['ci']>, StatusTone> = {
 export const HomePage = ({
   home,
   loaded,
+  item = null,
   onPage
 }: {
   home: PhoneHome;
   /** The queue has been read */
   loaded: boolean;
+  /** The ticket a link (`#/home?item=COD-12`) asked for: scrolled to and lit for a moment */
+  item?: { id: string; seq: number } | null;
   onPage: (page: Page) => void;
-}) => (
-  <div className="flex min-w-0 flex-col gap-4" data-testid="home-page">
-    <div className="grid grid-cols-4 gap-2">
-      {home.tiles.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          className="min-w-0 text-left"
-          data-testid={`tile-${t.id}`}
-          onClick={() => onPage(TILE_PAGE[t.id])}
-        >
-          <Card className="gap-0.5 px-2.5 py-2">
-            <span
-              className={cn(
-                'font-mono text-xl font-semibold',
-                TILE_TONE[t.tone]
-              )}
-            >
-              {loaded ? t.count : '–'}
-            </span>
-            <span className="truncate text-xs leading-tight text-muted-foreground">
-              {t.label}
-            </span>
-          </Card>
-        </button>
-      ))}
-    </div>
-    <Section title="Waiting" count={loaded ? home.tiles[0].count : undefined}>
-      <Card className="gap-0 py-0">
-        {home.rows.length === 0 ? (
-          <p className="px-3 py-2 text-xs text-muted-foreground">
-            {loaded ? 'Nothing waits on you' : 'Loading…'}
-          </p>
-        ) : (
-          home.rows.map((i) => (
-            <Row
-              key={i.key}
-              tone={i.tone}
-              head={waitHead(i)}
-              title={`${i.id} ${i.title}`}
-              testid="home-wait"
-              onClick={() => onPage('waiting')}
-            />
-          ))
-        )}
-        {home.more > 0 ? (
+}) => {
+  const root = useRef<HTMLDivElement>(null);
+  const lit = useItemHighlight(root, item, loaded);
+  return (
+    <div
+      ref={root}
+      className="flex min-w-0 flex-col gap-4"
+      data-testid="home-page"
+    >
+      <div className="grid grid-cols-4 gap-2">
+        {home.tiles.map((t) => (
           <button
+            key={t.id}
             type="button"
-            className="flex h-9 w-full items-center justify-center border-t text-xs text-muted-foreground"
-            onClick={() => onPage('waiting')}
+            className="min-w-0 text-left"
+            data-testid={`tile-${t.id}`}
+            onClick={() => onPage(TILE_PAGE[t.id])}
           >
-            + {home.more} more · open all
+            <Card className="gap-0.5 px-2.5 py-2">
+              <span
+                className={cn(
+                  'font-mono text-xl font-semibold',
+                  TILE_TONE[t.tone]
+                )}
+              >
+                {loaded ? t.count : '–'}
+              </span>
+              <span className="truncate text-xs leading-tight text-muted-foreground">
+                {t.label}
+              </span>
+            </Card>
           </button>
-        ) : null}
-      </Card>
-      <AgentLine agent={home.agent} />
-    </Section>
-    {home.progress.length ? (
-      <Section title="Ticket progress" count={home.progress.length}>
+        ))}
+      </div>
+      <Section title="Waiting" count={loaded ? home.tiles[0].count : undefined}>
         <Card className="gap-0 py-0">
-          {home.progress.map((p) => (
-            <Row
-              key={p.ticket}
-              tone={p.ci === null ? 'muted' : CI_TONE[p.ci]}
-              head={progressHead(p)}
-              title={`${p.ticket} ${p.next || p.title}`}
-              testid="home-progress"
-              onClick={() => onPage('tickets')}
-            />
-          ))}
+          {home.rows.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-muted-foreground">
+              {loaded ? 'Nothing waits on you' : 'Loading…'}
+            </p>
+          ) : (
+            home.rows.map((i) => (
+              <Row
+                key={i.key}
+                tone={i.tone}
+                head={waitHead(i)}
+                title={`${i.id} ${i.title}`}
+                testid="home-wait"
+                ticket={i.id}
+                lit={lit === i.id}
+                onClick={() => onPage('waiting')}
+              />
+            ))
+          )}
+          {home.more > 0 ? (
+            <button
+              type="button"
+              className="flex h-9 w-full items-center justify-center border-t text-xs text-muted-foreground"
+              onClick={() => onPage('waiting')}
+            >
+              + {home.more} more · open all
+            </button>
+          ) : null}
+        </Card>
+        <AgentLine agent={home.agent} />
+      </Section>
+      {home.progress.length ? (
+        <Section title="Ticket progress" count={home.progress.length}>
+          <Card className="gap-0 py-0">
+            {home.progress.map((p) => (
+              <Row
+                key={p.ticket}
+                tone={p.ci === null ? 'muted' : CI_TONE[p.ci]}
+                head={progressHead(p)}
+                title={`${p.ticket} ${p.next || p.title}`}
+                testid="home-progress"
+                ticket={p.ticket}
+                lit={lit === p.ticket}
+                onClick={() => onPage('tickets')}
+              />
+            ))}
+          </Card>
+        </Section>
+      ) : null}
+      <Section title="Platform">
+        <Card className="gap-0 py-0">
+          <Row
+            tone={home.platform.tone}
+            head={home.platform.detail ?? 'Sites'}
+            title={home.platform.text}
+            testid="home-platform"
+            onClick={() => onPage('sites')}
+          />
         </Card>
       </Section>
-    ) : null}
-    <Section title="Platform">
-      <Card className="gap-0 py-0">
-        <Row
-          tone={home.platform.tone}
-          head={home.platform.detail ?? 'Sites'}
-          title={home.platform.text}
-          testid="home-platform"
-          onClick={() => onPage('sites')}
-        />
-      </Card>
-    </Section>
-  </div>
-);
+    </div>
+  );
+};

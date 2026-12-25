@@ -23,6 +23,7 @@ import {
   hashOfSites,
   hashOfTickets,
   hashOfView,
+  homeItemOf,
   queueOf,
   redirectOf,
   refinementOf,
@@ -33,6 +34,34 @@ import {
   viewOf,
   viewOfQueue
 } from './state';
+
+describe('homeItemOf', () => {
+  it.each([
+    ['/home?item=COD-123', 'COD-123'],
+    ['/home?item=cod-7', 'COD-7'],
+    ['/home?item=42', 'COD-42'],
+    ['/home?x=1&item=COD-5', 'COD-5']
+  ])('reads the ticket of %s', (hash, id) => {
+    expect(homeItemOf(hash)).toBe(id);
+  });
+
+  it.each([
+    '/home',
+    '/home?item=',
+    '/home?item=nope',
+    '/waiting?item=COD-1',
+    '',
+    undefined
+  ])('reads nothing from %s', (hash) => {
+    expect(homeItemOf(hash)).toBeNull();
+  });
+
+  it('keeps the page the hash names when it has a query', () => {
+    expect(viewOf('/home?item=COD-123')).toBe('home');
+    expect(viewOf('/home')).toBe('home');
+    expect(viewOf('/nope?item=COD-1')).toBeNull();
+  });
+});
 
 describe('viewOf', () => {
   it.each([

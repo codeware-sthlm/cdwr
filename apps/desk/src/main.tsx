@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import { type Adapter, createAdapter } from './data';
 import {
+  openDeskUrl,
   openExternal,
   openSettings as openSettingsSheet,
   openStartHash,
@@ -18,6 +19,7 @@ import { CommandError, checkToken } from './desk/commands';
 import { LinearError, createLinear, linearMessage } from './linear';
 import { openLinks } from './link-opener';
 import { platform } from './platform';
+import { listenForPushClicks, registerPushWorker } from './push';
 import {
   type Settings,
   type SettingsIssue,
@@ -143,3 +145,7 @@ createRoot(root).render(
 // start a second loader
 openStartHash();
 void boot();
+// A notification click on an open desk: the worker navigates the window to the hash, or posts it
+window.addEventListener('hashchange', () => openDeskUrl(window.location.hash));
+registerPushWorker();
+listenForPushClicks(openDeskUrl);

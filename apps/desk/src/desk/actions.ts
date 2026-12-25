@@ -61,6 +61,7 @@ import {
   hashOfSites,
   hashOfTickets,
   hashOfView,
+  homeItemOf,
   queueOf,
   redirectOf,
   refinementOf,
@@ -133,8 +134,11 @@ export const frame = {
   /** A new key per opening, so the form starts from the saved values */
   settingsForm: 0,
   /** Refresh was pressed and nothing has changed since */
-  refreshing: false
+  refreshing: false,
+  /** The ticket a link (`#/home?item=COD-12`) asked the Home screen to show; `seq` counts the asks, so the same ticket twice shows twice */
+  homeItem: null as { id: string; seq: number } | null
 };
+let homeItemSeq = 0;
 /** Redraws the page after a change to the state */
 function render(): void {
   frame.refreshing = false;
@@ -629,6 +633,8 @@ export function openStartHash(): void {
   const refinement = refinementOf(startHash);
   const activity = activityOf(startHash);
   const view = viewOf(startHash);
+  const homeItem = homeItemOf(startHash);
+  if (homeItem) frame.homeItem = { id: homeItem, seq: (homeItemSeq += 1) };
   if (queue) showQueue(queue.tab, queue.ticket, false);
   else if (cinema !== undefined) showCinema(cinema, false);
   else if (tickets !== undefined) showTickets(tickets, false);
@@ -646,6 +652,18 @@ export function openStartHash(): void {
     if (ticket) showQueue('all', ticket, false);
     else if (rememberedView()) showPage('sites', false);
   }
+}
+
+/** Opens a desk url, `#/home?item=COD-12` or the hash alone: a push's click, from the service worker or a hash change */
+export function openDeskUrl(url: string): void {
+  const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+  if (hash.length < 2) return;
+  try {
+    window.history.replaceState(null, '', hash);
+  } catch {
+    // Some webviews refuse to change the URL
+  }
+  openStartHash();
 }
 
 const reducedMotion = (): boolean =>
