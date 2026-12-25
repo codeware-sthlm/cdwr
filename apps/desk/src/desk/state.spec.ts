@@ -91,6 +91,8 @@ describe('hashOfView', () => {
     expect(hashOfView('overview')).toBe('');
     expect(hashOfView('tickets')).toBe('/tickets');
     expect(hashOfView('sites')).toBe('/sites');
+    expect(hashOfView('home')).toBe('/home');
+    expect(hashOfView('waiting')).toBe('/waiting');
   });
 });
 
@@ -259,6 +261,8 @@ describe('PAGE_TARGET', () => {
     expect(PAGE_TARGET.sites.surface).toBe('sites');
     expect(PAGE_TARGET.database.surface).toBe('database');
     expect(PAGE_TARGET.agent.surface).toBe('agent');
+    expect(PAGE_TARGET.home.surface).toBe('home');
+    expect(PAGE_TARGET.waiting.surface).toBe('waiting');
   });
 });
 

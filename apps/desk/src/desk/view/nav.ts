@@ -4,6 +4,7 @@ import type { Model } from '../model';
 import { PAGES } from '../state';
 
 import { health } from './header';
+import { phoneItems, phoneWaiting } from './phone';
 import { unseenAgentRows } from './seen';
 import { filterTree, treeContext } from './tree';
 import { type WaitRow, countedRows } from './waiting';
@@ -14,6 +15,8 @@ export type Page = (typeof PAGES)[number];
 
 export const PAGE_TITLE: Record<Page, string> = {
   overview: 'Overview',
+  home: 'Home',
+  waiting: 'Waiting on me',
   needs: 'Needs you',
   queue: 'Queue',
   cinema: 'Cinema',
@@ -51,6 +54,9 @@ export const navCounts = (
   if (m.runs) {
     const needs = countedRows(waits).length;
     if (needs) counts.needs = { text: String(needs), tone: 'warn' };
+    // Only what you must act on; what the agent handles itself is no count
+    const waiting = phoneWaiting(phoneItems(m, waits, tenants)).count;
+    if (waiting) counts.waiting = { text: String(waiting), tone: 'warn' };
     counts.queue = { text: String(m.all.length), tone: 'muted' };
     counts.sentry = { text: String(m.sentry.length), tone: 'muted' };
     // The roots the tree's Gaps show lists; none at zero

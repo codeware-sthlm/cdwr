@@ -167,6 +167,8 @@ export const redirectOf = (hash: string): string =>
 /** The sidebar's pages, in its order */
 export const PAGES = [
   'overview',
+  'home',
+  'waiting',
   'needs',
   'queue',
   'cinema',
@@ -187,6 +189,8 @@ export type View = (typeof PAGES)[number];
 /** What draws a page */
 export type Surface =
   | 'overview'
+  | 'home'
+  | 'waiting'
   | 'agent'
   | 'database'
   | 'sentry'
@@ -204,6 +208,8 @@ export type PageTarget = { surface: Surface };
 
 export const PAGE_TARGET: Record<View, PageTarget> = {
   overview: { surface: 'overview' },
+  home: { surface: 'home' },
+  waiting: { surface: 'waiting' },
   needs: { surface: 'queue' },
   queue: { surface: 'queue' },
   cinema: { surface: 'cinema' },

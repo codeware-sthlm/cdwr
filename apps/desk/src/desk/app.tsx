@@ -75,6 +75,7 @@ import { CinemaPage } from './components/cinema-page';
 import { DatabasePage } from './components/database-page';
 import { PageColumn, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
+import { HomePage } from './components/home-page';
 import { Overview } from './components/overview';
 import {
   Alert,
@@ -98,6 +99,7 @@ import { SitePane } from './components/site-pane';
 import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
 import { TicketsPage } from './components/tickets-page';
+import { WaitingPage } from './components/waiting-page';
 import { notice } from './notice';
 import { press } from './press';
 import { useActivityMark, useActivitySeen } from './seen';
@@ -105,7 +107,8 @@ import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
 import { guardAreaPane } from './view/guard';
-import { inMotion, needsRowsOf } from './view/overview';
+import { inMotion, needsRowsOf, sitesWidget } from './view/overview';
+import { phoneHome, phoneItems, phoneWaiting } from './view/phone';
 import { refineRow, refinementView } from './view/refinement';
 import { findingsByTicket } from './view/review';
 import { effectiveMark } from './view/seen';
@@ -243,6 +246,7 @@ export const App = () => {
   const tenants = tenantsView(state.data.tenants, now);
   const waits = m.runs ? waitRows(m, state.details, now) : [];
   const needs = needsRowsOf(waits);
+  const phone = phoneItems(m, waits, tenants);
   const surface = PAGE_TARGET[view].surface;
   const motions = inMotion(
     m,
@@ -394,6 +398,37 @@ export const App = () => {
                   onCopy: copyText,
                   onTicket: (id) => openTicket(id)
                 }}
+              />
+            </main>
+          ) : surface === 'home' ? (
+            <main id="home" className="min-w-0" aria-labelledby="home-title">
+              <h1 id="home-title" tabIndex={-1} className="sr-only">
+                Home
+              </h1>
+              <HomePage
+                home={phoneHome(
+                  m,
+                  state.details,
+                  phone,
+                  sitesWidget(tenants, motions, now)
+                )}
+                loaded={m.runs !== null}
+                onPage={(next) => showPage(next)}
+              />
+            </main>
+          ) : surface === 'waiting' ? (
+            <main
+              id="waiting"
+              className="min-w-0"
+              aria-labelledby="waiting-title"
+            >
+              <h1 id="waiting-title" tabIndex={-1} className="sr-only">
+                Waiting on me
+              </h1>
+              <WaitingPage
+                waiting={phoneWaiting(phone)}
+                loaded={m.runs !== null}
+                onPage={(next) => showPage(next)}
               />
             </main>
           ) : surface === 'sentry' ? (
