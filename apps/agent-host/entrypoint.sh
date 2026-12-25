@@ -286,6 +286,29 @@ relay_notices() {
     fi
   done
 }
+# Asks the desk-push function to push the due notices (a `push` kind, not pushed yet) to the phones,
+# with the dial's mute end, which holds the approval and parked kinds only (the function decides). One
+# line in the log per failed pass; a 503 (no VAPID keys set up) is logged on its first pass only.
+push_503=false
+push_notices() {
+  local body code
+  telemetry_on || return 0
+  body="$("$AGENT_QUEUE_HOME/notify.sh" --dial </dev/null 2>/dev/null | jq -c '{mutedUntil: .muteUntil}' 2>/dev/null)" || body=
+  [[ -n "$body" ]] || body='{"mutedUntil":null}'
+  code="$({ printf 'header = "apikey: %s"\n' "$AGENT_SUPABASE_SERVICE_KEY"
+            printf 'header = "Authorization: Bearer %s"\n' "$AGENT_SUPABASE_SERVICE_KEY"; } |
+    curl --max-time 20 -sS -o /dev/null -w '%{http_code}' -K - -X POST -H 'Content-Type: application/json' \
+      -d "$body" "${AGENT_SUPABASE_URL%/}/functions/v1/desk-push/send" 2>/dev/null)" || code=000
+  case "$code" in
+    2??) push_503=false ;;
+    503)
+      $push_503 || print -r -- "agent-host: desk-push answered 503, phone pushes are off until VAPID is configured"
+      push_503=true
+      ;;
+    *) print -r -- "agent-host: desk-push answered $code" ;;
+  esac
+  return 0
+}
 # The desk's credentials check, names only: every credential name this loop's environment holds (as
 # it was given, and as exported now), and every claude process of this user. Both stay empty while
 # each claude run is the session user's. A credential is a name below, a vault.env key, or any name
@@ -345,6 +368,7 @@ LOOP_EXPORTS=(${(k)parameters[(R)*export*]})
     relay_sessions || true
     notices_drain "$AGENT_QUEUE_HOME" || true
     relay_notices || true
+    push_notices || true
     sleep "${HOST_METRICS_INTERVAL_SECONDS:-$RUN_INTERVAL_SECONDS}"
   done
 ) &!

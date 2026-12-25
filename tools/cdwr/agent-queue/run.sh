@@ -65,12 +65,14 @@ note() {
   return 0
 }
 say() { note "$*"; $check && print -r -- "$*"; return 0; }
-# notice <urgent|action|info> <source> <message>: notify.sh applies the dial and spools or posts.
-# No notify.sh, no-op.
+# notice <urgent|action|info> <source> <message> [push kind]: notify.sh applies the dial and spools or
+# posts; a push kind (approval, parked) marks the spooled row for the phone. No notify.sh, no-op.
 notice() {
   local hook="$HOME_DIR/notify.sh"
+  local -a push=()
   [[ -x "$hook" ]] || return 0
-  ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source "$2" "$3" ) || true
+  [[ -n "${4:-}" ]] && push=(--push "$4")
+  ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source "$2" "${push[@]}" "$3" ) || true
 }
 check=false; [[ "${1:-}" == "--check" ]] && check=true
 # Scratch files of this run (jq and token stderr): logs/, or under --check a temp dir, removed on exit
@@ -1887,7 +1889,7 @@ watch_prs() {
       --argjson filesRest "$filesRest" --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --argjson config "$config" --arg at "$(date -u +%FT%TZ)" '
       include "watch"; include "guard";
       {id: $id, agentLabel: $agentLabel, pr: $pr, title: ($now.title // null), now: ($now | pr_state), prev: $state[$id],
-       handoffs: ($node | handoffs), parked: ($node | parked), at: $at,
+       handoffs: ($node | handoffs), before: ($node | before_merge_items), parked: ($node | parked), at: $at,
        files: (($now | pr_files) // $filesRest), copilotOpened: ($now | copilot_opened),
        apply: ($node | apply_input), left: ($node | checklist_handoffs), mergedAt: ($now.mergedAt // null),
        reviewPaths: ($now | review_paths($rules)), reviewNeeded: ($now | review_needed($rules)),
@@ -1896,11 +1898,11 @@ watch_prs() {
       | ($in | step) + {merge: $in.merge}')" ||
       { why="$(watch_err)"; note "warn: watch: watch.jq failed on $id$why"; record warn "$id" "watch: watch.jq failed$why"; continue; }
     guard_held_note "$out" "$id" "$pr" "$(jq -r '.title // ""' <<<"$now")" "$caps"
-    while IFS=$'\t' read -r level msg; do
+    while IFS=$'\t' read -r level msg push; do
       [[ -z "$level" ]] && continue
       note "watch: $level $msg"
-      notice "$level" watch "$msg"
-    done <<<"$(jq -r '.notices[] | "\(.level)\t\(.message)"' <<<"$out")"
+      notice "$level" watch "$msg" "$push"
+    done <<<"$(jq -r '.notices[] | "\(.level)\t\(.message)\t\(.push // "")"' <<<"$out")"
     for ev in ${(f)"$(jq -c '.own[]?' <<<"$out")"}; do own_event "$ev"; done
     # A failed event leaves the entry without its areas, so the next tick sends them all again
     # (the table ignores the ones that landed); the ticket is remembered once its merge event is kept
@@ -2806,6 +2808,25 @@ tree_wide() {
   return 1
 }
 
+# parked_notices <attended response>: one action notice with a phone push (`parked`) for each gate
+# (watch.jq parked_pushes) not told yet. pushed-parked.json holds the comment ids already seen and
+# is rewritten to the ids still listed, before the notices go out, so a crash tells nobody twice.
+# With no file yet (the first run) the current gates are recorded and nothing is sent, so turning
+# the push on does not announce every old gate. A read that fails leaves the file alone.
+parked_notices() {
+  setopt local_options no_err_exit
+  local file="$HOME_DIR/pushed-parked.json" rows seen due row
+  rows="$(watch -c 'include "watch"; include "guard"; .data.issues.nodes | parked_pushes' <<<"$1" 2>/dev/null)" || return 0
+  jq -e 'type == "array"' >/dev/null 2>&1 <<<"$rows" || return 0
+  seen="$(jq -ce 'arrays' "$file" 2>/dev/null)"
+  jq -c '[ .[].key ]' <<<"$rows" > "$file.tmp" && mv "$file.tmp" "$file" || return 0
+  [[ -n "$seen" ]] || return 0
+  due="$(jq -c --argjson seen "$seen" '.[] | select(.key as $k | $seen | index([$k]) | not)' <<<"$rows")"
+  for row in ${(f)due}; do
+    notice action scheduler "$(jq -r '"\(.ticket) waits on you: \(.text)"' <<<"$row")" parked
+  done
+}
+
 attended() {
   setopt local_options no_err_exit
   local resp state verdict waits renovate launch_state=null
@@ -3019,6 +3040,7 @@ attended() {
     return 0
   fi
   [[ -n "$queue_view" ]] && audit_notices "$queue_view"
+  parked_notices "$resp"
   local action; action="$(jq -r '.action' <<<"$decision")"
   # Misses count only while work waits: once the pick is idle, a later launch starts fresh. Not on
   # `running`: a launched session holds a fresh claim, and its death must still count as a miss.

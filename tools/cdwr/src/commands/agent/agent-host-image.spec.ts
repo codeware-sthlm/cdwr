@@ -228,7 +228,7 @@ describe('agent-host entrypoint', () => {
     expect(entrypoint.match(/telemetry_host_metrics/g)).toHaveLength(1);
     expect(entrypoint.match(/telemetry_env/g)).toHaveLength(4); // two comments + two calls
     expect(entrypoint).toMatch(
-      /\n\(\n {2}telemetry_env "\$\{AGENT_QUEUE_VAULT_FILE:-\}"\n {2}telemetry_env "\$ENV_FILE"\n {2}while true; do\n {4}exposed="\$\(exposed_credentials\)" \|\| exposed=\n {4}\[\[ -n "\$exposed" \]\] && \{ exposed_notice "\$exposed" \|\| true \}\n {4}telemetry_host_metrics "\$exposed" \|\| true\n {4}relay_sessions \|\| true\n {4}notices_drain "\$AGENT_QUEUE_HOME" \|\| true\n {4}relay_notices \|\| true\n {4}sleep "\$\{HOST_METRICS_INTERVAL_SECONDS:-\$RUN_INTERVAL_SECONDS\}"\n {2}done\n\) &!\n/
+      /\n\(\n {2}telemetry_env "\$\{AGENT_QUEUE_VAULT_FILE:-\}"\n {2}telemetry_env "\$ENV_FILE"\n {2}while true; do\n {4}exposed="\$\(exposed_credentials\)" \|\| exposed=\n {4}\[\[ -n "\$exposed" \]\] && \{ exposed_notice "\$exposed" \|\| true \}\n {4}telemetry_host_metrics "\$exposed" \|\| true\n {4}relay_sessions \|\| true\n {4}notices_drain "\$AGENT_QUEUE_HOME" \|\| true\n {4}relay_notices \|\| true\n {4}push_notices \|\| true\n {4}sleep "\$\{HOST_METRICS_INTERVAL_SECONDS:-\$RUN_INTERVAL_SECONDS\}"\n {2}done\n\) &!\n/
     );
     // Never in the loop's own shell: it un-exports the key every run.sh needs
     expect(entrypoint).not.toMatch(/^telemetry_env/m);
@@ -541,6 +541,98 @@ describe('agent-host entrypoint', () => {
       entrypoint.indexOf('notices_drain "$AGENT_QUEUE_HOME" || true')
     ).toBeLessThan(entrypoint.indexOf('relay_notices || true'));
     expect(entrypoint).not.toContain('notify-spool/*.json(N)');
+  });
+
+  // Asks the desk-push function for the due phone pushes, with the dial's mute end
+  describe('push_notices', () => {
+    requireTools('zsh', 'jq');
+    const start = entrypoint.indexOf('push_503=false\npush_notices() {');
+    const fn = entrypoint.slice(start, entrypoint.indexOf('\n}\n', start) + 3);
+    let dir: string;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'push-'));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    // A curl that answers `code`; it records its arguments and the key config it was given
+    const push = (codes: string[], mute: string | null = null) => {
+      mkdirSync(join(dir, 'bin'));
+      writeFileSync(
+        join(dir, 'bin', 'curl'),
+        `#!/bin/sh
+n=$(cat "${dir}/n" 2>/dev/null || echo 0)
+n=$((n + 1)); echo $n > "${dir}/n"
+echo "$@" >> "${dir}/args"
+cat >> "${dir}/config"
+sed -n "\${n}p" "${dir}/codes"
+`,
+        { mode: 0o755 }
+      );
+      writeFileSync(join(dir, 'codes'), codes.join('\n') + '\n');
+      writeFileSync(
+        join(dir, 'notify.sh'),
+        `#!/bin/sh
+echo '{"level":"action","muteUntil":${mute === null ? 'null' : `"${mute}"`}}'
+`,
+        { mode: 0o755 }
+      );
+      const script = `
+telemetry_on() { true; }
+AGENT_QUEUE_HOME="${dir}"
+AGENT_SUPABASE_URL="https://sb.example/"
+AGENT_SUPABASE_SERVICE_KEY="sb_secret_key"
+${fn}
+${codes.map(() => 'push_notices').join('\n')}`;
+      const r = spawnSync('zsh', ['-c', script], {
+        encoding: 'utf8',
+        env: { PATH: `${join(dir, 'bin')}:${process.env['PATH'] ?? ''}` }
+      });
+      const read = (name: string) =>
+        existsSync(join(dir, name))
+          ? readFileSync(join(dir, name), 'utf8')
+          : '';
+      return {
+        status: r.status,
+        out: r.stdout.split('\n').filter(Boolean),
+        args: read('args'),
+        config: read('config')
+      };
+    };
+
+    it('posts the dial mute end to the function with the key in both headers', () => {
+      const r = push(['200'], '2026-12-25T22:00:00Z');
+      expect(r.status).toBe(0);
+      expect(r.out).toEqual([]);
+      expect(r.args).toContain(
+        '-d {"mutedUntil":"2026-12-25T22:00:00Z"} https://sb.example/functions/v1/desk-push/send'
+      );
+      expect(r.config).toContain('header = "apikey: sb_secret_key"');
+      expect(r.config).toContain(
+        'header = "Authorization: Bearer sb_secret_key"'
+      );
+      // The key never travels in an argument
+      expect(r.args).not.toContain('sb_secret_key');
+    });
+
+    it('sends a null mute when none is in force', () => {
+      expect(push(['200']).args).toContain('-d {"mutedUntil":null}');
+    });
+
+    it('logs one line for a failed pass and goes on', () => {
+      const r = push(['500', '200']);
+      expect(r.status).toBe(0);
+      expect(r.out).toEqual(['agent-host: desk-push answered 500']);
+    });
+
+    it('logs a 503 on its first pass only', () => {
+      const r = push(['503', '503', '503']);
+      expect(r.out).toHaveLength(1);
+      expect(r.out[0]).toContain('503');
+    });
+
+    it('logs a 503 again after the function answered', () => {
+      expect(push(['503', '200', '503']).out).toHaveLength(2);
+    });
   });
 
   // The one forwarder: pending `notices` rows the dial lets through are posted, the rest held

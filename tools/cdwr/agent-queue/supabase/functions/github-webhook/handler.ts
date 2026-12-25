@@ -41,6 +41,8 @@ export type NoticeRow = {
   level: NoticeLevel;
   source: 'github-webhook';
   ticket: null;
+  /** `deploy` for a failed production deploy, which the desk-push function sends to the phone; null for the rest */
+  push: 'deploy' | null;
   text: string;
 };
 
@@ -307,7 +309,7 @@ const NO_NOTICE = [
  * from the run's jobs: `jobsOf` is the run id to read them for (null when not needed)
  * and `buildRan` reads the answer.
  * On main (a push or a dispatch) a failure is `urgent`; anywhere else it is `action`;
- * a success is `info`. `cancelled`, `skipped`, `neutral`, `action_required` and
+ * a success is `info`. A failed production run also carries `push: 'deploy'`. `cancelled`, `skipped`, `neutral`, `action_required` and
  * `stale` give nothing.
  */
 export const toNotice = (
@@ -358,6 +360,7 @@ export const toNotice = (
       level,
       source: 'github-webhook',
       ticket: null,
+      push: !success && onMain ? 'deploy' : null,
       text: `${label} deploy ${success ? 'succeeded' : 'failed'}${pr === null ? '' : ` · PR ${pr}`}: ${url}`
     },
     jobsOf: success ? id : null

@@ -368,7 +368,9 @@ export default defineCommand({
     if (alerts) {
       const remembered = { ...alerts.next };
       for (const notice of alerts.notices) {
-        const sent = await sendNotice(ctx.env, notice.text);
+        const sent = notice.push
+          ? await sendNotice(ctx.env, notice.text, notice.push)
+          : await sendNotice(ctx.env, notice.text);
         notices.push({ ...notice, sent });
         const entry = remembered[notice.key];
         if (sent && entry) {

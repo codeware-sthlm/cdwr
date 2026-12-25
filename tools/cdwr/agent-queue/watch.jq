@@ -247,6 +247,8 @@ def copilot_opened:
 # so the desk refuses a merge for the same reason before sending it. $now.reviewDismissed and
 # $now.anyApprover (pr_state) are stored as booleans: an approval a push made stale, and branch
 # protection waiting on any approver.
+# $in.before is before_merge_items (the hand-off steps due before the merge; null reads as none). A
+# notice may carry `push` (a phone push kind) and `ticket`; run.sh hands them to notify.sh.
 # $in.files is the PR's changed paths (pr_files, null when not known yet) and $in.copilotOpened the
 # ids of the threads Copilot opened (copilot_opened). The step that first knows a merged PR's areas
 # stores them in entry.areas and sends the merge and copilot area events in `area`; later steps keep
@@ -301,6 +303,21 @@ def step:
      and ($am == null or $am.held == null)
      and ($now.state | IN("merged", "closed") | not)
      and $prev.mergeHeld != ($now.oid // "")) as $heldNow
+  # Approve now, as the phone reads it (apps/desk view/phone.ts): the one thing holding an open agent:review PR is
+  # a review (the ruleset's, or branch protection's any approver), with green checks, no thread, no draft, no
+  # conflict, no before-merge hand-off and no other hold. Once per head (entry.approvalPushed), with a phone push
+  | (if $review and $mv != null and (($mv.verdict // "") | startswith("ok ") | not) then $mv.verdict else null end) as $mwhy
+  | (($now.review == "APPROVED" or $in.reviewApproved == true) and $mwhy != null and $mv.transient != true) as $approvedHeld
+  | ("needs Håkan's approval on GitHub") as $rulesetHeld
+  | ($review and $now.state == "open" and $now.draft != true and $conflicting == false
+     and $now.mergeable != "UNKNOWN" and $now.ci == "SUCCESS" and $now.threads == 0
+     and ($now.reviewDismissed != true) and ($approvedHeld | not)
+     and (($in.reviewWhy // null) | . == null or startswith($rulesetHeld))
+     and ($mwhy == null or ($mwhy | startswith($rulesetHeld)))
+     and (($in.before // []) | length) == 0
+     and ($am == null or $am.held == null)
+     and ((($in.reviewNeeded == true) and ($in.reviewApproved != true)) or ($now.anyApprover == true))
+     and ($now.oid // "") != "" and $prev.approvalPushed != $now.oid) as $approvalNow
   | (if $snap or $now.state == $prev.state then []
      elif $now.state == "failing" then
        (if ($removal | length) > 0 or ($review | not) then [] else [ { level: "action", message: "\($id): PR #\($pr) has failing checks" } ] end)
@@ -325,8 +342,11 @@ def step:
         then [ { event_id: "merge:\($id):\($pr):held:\($now.oid // "")", result: "held", reason: $mv.verdict } ]
         else [] end)
      | map({ kind: "merge", ticket: $id, pr: $pr, title: ($in.title // null), target: null, at: $in.at } + .)) as $own
+  | (if $approvalNow
+     then [ { level: "action", message: "\($id): PR \($pr) needs your approval", push: "approval", ticket: $id } ]
+     else [] end) as $approval
   | {
-      notices: ($removal + $change + $held),
+      notices: ($removal + $change + $held + $approval),
       own: $own,
       relabel: ($now.state == "merged" and ($review | not) and ($prev.relabelled != true)),
       # run.sh enqueues with the node id and head oid of the verdict. On success the entry's
@@ -368,7 +388,9 @@ def step:
               + (if $prev.live != null then { live: $prev.live } else {} end)
               + (if $prev.revert != null then { revert: $prev.revert } else {} end)
               + (if $heldNow then { mergeHeld: ($now.oid // "") }
-                 elif $prev.mergeHeld != null then { mergeHeld: $prev.mergeHeld } else {} end)),
+                 elif $prev.mergeHeld != null then { mergeHeld: $prev.mergeHeld } else {} end)
+              + (if $approvalNow then { approvalPushed: $now.oid }
+                 elif $prev.approvalPushed != null then { approvalPushed: $prev.approvalPushed } else {} end)),
       autoMergeFailed: (if $enqueue then (($am // { tries: 0 }) + { at: $in.at, oid: $now.oid, failed: true }) else null end),
       # Area events (the cloud's area_events), once, on the step that first knows the PR's areas
       area: (if $areas != null and $prev.areas == null
@@ -908,6 +930,27 @@ def promote_list:
 def answered:
   ((.comments.nodes // []) | sort_by(.createdAt) | last) as $c
   | $c != null and ($c | is_agent | not);
+
+# The line a gate comment body says on its own: the text after its `**Agent …**` marker on the same
+# line, else its first line after the marker line, without markdown, at most 140 characters
+def gate_line:
+  (split("\n") | map(trim) | map(select(. != ""))) as $l
+  | ($l[0] // "" | sub("^\\*\\*Agent[^*]*\\*\\*[ :—\\-]*"; "")) as $inline
+  | (if $inline != "" then $inline else ($l[1] // "") end)
+  | gsub("[*`]"; "") | sub("^[#>\\-\\s]+"; "") | trim | .[0:140]
+  | if . == "" then "see the ticket" else . end;
+
+# The gates a phone push is due for, from the queue's issue nodes: [{ ticket, key, text }] for each
+# open agent:needs-input ticket whose newest comment is the agent's own `**Agent needs input**` or
+# `**Agent: plan ready**`, so still unanswered. key is that comment's id (its createdAt without one),
+# so a new gate on the same ticket is a new key; text is the gate_line.
+def parked_pushes:
+  [ .[]
+    | select(agent_label == "agent:needs-input" and is_open)
+    | ((.comments.nodes // []) | sort_by(.createdAt) | last) as $c
+    | select($c != null and ($c | agent_kind("**Agent needs input**") or agent_kind("**Agent: plan ready**")))
+    | { ticket: .identifier, key: ($c.id // $c.createdAt), text: ($c.body | gate_line) } ]
+  | sort_by(.ticket);
 
 # True when a human commented after the newest PR-ready or review-addressed comment, or review
 # threads are unresolved.

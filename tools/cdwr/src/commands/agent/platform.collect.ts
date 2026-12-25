@@ -1120,17 +1120,28 @@ export const notifyEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
     )
   );
 
-/** One urgent notice through the queue home's notify.sh (no shell); false when it did not exit 0 */
+/**
+ * One urgent notice through the queue home's notify.sh (no shell); false when it did not exit 0.
+ * `push` marks it for the phone (`--push`)
+ */
 export async function sendNotice(
   env: NodeJS.ProcessEnv,
-  text: string
+  text: string,
+  push?: 'sentry'
 ): Promise<boolean> {
   const home = env['AGENT_QUEUE_HOME'];
   if (!home) return false;
   try {
     await run(
       join(home, 'notify.sh'),
-      ['--level', 'urgent', '--source', 'platform', text],
+      [
+        '--level',
+        'urgent',
+        '--source',
+        'platform',
+        ...(push ? ['--push', push] : []),
+        text
+      ],
       // Strict through the environment, which a notify.sh older than the flag ignores
       {
         env: { ...notifyEnv(env), AGENT_QUEUE_NOTIFY_STRICT: '1' },

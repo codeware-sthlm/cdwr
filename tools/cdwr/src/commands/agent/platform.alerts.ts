@@ -23,7 +23,8 @@ export const PlatformAlertsSchema = z.record(
 export type PlatformAlerts = z.infer<typeof PlatformAlertsSchema>;
 
 /** One urgent notice to send, for the alert it names */
-export type AlertNotice = { key: string; text: string };
+/** `push` is `sentry` on a new Sentry issue, which the phone gets; a `down` notice has none */
+export type AlertNotice = { key: string; text: string; push?: 'sentry' };
 
 /** The kinds that raise an urgent notice */
 const URGENT_KINDS: readonly Problem['kind'][] = ['down', 'new-issue'];
@@ -179,7 +180,15 @@ export const alertsToRaise = (
     }
     next[key] = before ?? { at, sent: false };
     const due = group[0]?.kind === 'down' ? before !== undefined : true;
-    if (due) notices.push({ key, text: noticeText(group) });
+    if (due) {
+      notices.push({
+        key,
+        text: noticeText(group),
+        ...(group[0]?.kind === 'new-issue' && group[0].ref
+          ? { push: 'sentry' as const }
+          : {})
+      });
+    }
   }
   if (previous !== null) {
     const freshFailed = rows.some(freshUnread);
