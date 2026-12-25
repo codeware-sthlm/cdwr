@@ -18,10 +18,13 @@ const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1';
 const CHROME =
   'Mozilla/5.0 (Linux; Android 14) Chrome/124.0 Mobile Safari/537.36';
+const MAC =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.4 Safari/605.1.15';
 
 const env = (o: Partial<NonNullable<Env>> = {}): NonNullable<Env> => ({
   tauri: false,
   userAgent: CHROME,
+  touchPoints: 0,
   standalone: false,
   serviceWorker: true,
   pushManager: true,
@@ -57,6 +60,12 @@ describe('pushSupport', () => {
       env({ userAgent: IPHONE, standalone: true }),
       'ok'
     ],
+    [
+      'an iPad tab that says Macintosh',
+      env({ userAgent: MAC, touchPoints: 5 }),
+      'ios-home-screen'
+    ],
+    ['Safari on a Mac', env({ userAgent: MAC }), 'ok'],
     [
       'Tauri on an iPhone user agent',
       env({ tauri: true, userAgent: IPHONE }),

@@ -634,7 +634,8 @@ export function openStartHash(): void {
   const activity = activityOf(startHash);
   const view = viewOf(startHash);
   const homeItem = homeItemOf(startHash);
-  if (homeItem) frame.homeItem = { id: homeItem, seq: (homeItemSeq += 1) };
+  // Cleared when the hash names no item, so going back to Home doesn't replay an old highlight
+  frame.homeItem = homeItem ? { id: homeItem, seq: (homeItemSeq += 1) } : null;
   if (queue) showQueue(queue.tab, queue.ticket, false);
   else if (cinema !== undefined) showCinema(cinema, false);
   else if (tickets !== undefined) showTickets(tickets, false);

@@ -12,6 +12,8 @@ export type PushSupport = 'ok' | 'tauri' | 'unsupported' | 'ios-home-screen';
 export type PushEnv = {
   tauri: boolean;
   userAgent: string;
+  /** navigator.maxTouchPoints: an iPad's Safari says Macintosh, and a Mac has no touch points */
+  touchPoints: number;
   /** Opened from the Home Screen, not a browser tab */
   standalone: boolean;
   serviceWorker: boolean;
@@ -21,6 +23,8 @@ export type PushEnv = {
 export const readPushEnv = (): PushEnv => ({
   tauri: isTauri(),
   userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+  touchPoints:
+    typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints || 0,
   standalone:
     typeof navigator !== 'undefined' &&
     ((navigator as { standalone?: boolean }).standalone === true ||
@@ -34,10 +38,14 @@ export const readPushEnv = (): PushEnv => ({
 
 const IOS = /iPhone|iPad|iPod/;
 
+const isIos = (env: PushEnv): boolean =>
+  IOS.test(env.userAgent) ||
+  (/Macintosh/.test(env.userAgent) && env.touchPoints > 1);
+
 /** Whether this device can get pushes: iOS only from the Home Screen, never in Tauri */
 export const pushSupport = (env: PushEnv = readPushEnv()): PushSupport => {
   if (env.tauri) return 'tauri';
-  if (IOS.test(env.userAgent) && !env.standalone) return 'ios-home-screen';
+  if (isIos(env) && !env.standalone) return 'ios-home-screen';
   if (!env.serviceWorker || !env.pushManager) return 'unsupported';
   return 'ok';
 };
