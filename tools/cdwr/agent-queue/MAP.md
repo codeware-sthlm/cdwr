@@ -48,7 +48,7 @@ flowchart LR
 
   subgraph supabase["Supabase · agent-queue"]
     tables["Tables<br>runs, usage, activity, sessions, queue_state,<br>issue_events, github_events, tenant_state,<br>desk_commands, notices"]
-    fns["Edge Functions<br>linear-webhook, github-webhook,<br>desk-command, desk-chat"]
+    fns["Edge Functions<br>linear-webhook, github-webhook,<br>desk-command, desk-chat, desk-push"]
     realtime["Realtime"]
   end
 
