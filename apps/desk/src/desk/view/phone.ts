@@ -167,7 +167,14 @@ const itemOf = (
       const dismissed = e?.reviewDismissed === true;
       // What else holds the merge once approved: checks, threads, a draft, a conflict, a hold other than the review
       const other = e
-        ? mergeBlocker({ ...e, reviewWhy: null, reviewNeeded: false })
+        ? mergeBlocker({
+            ...e,
+            // Only the missing review is the approval's to clear; a guard refusal stays
+            reviewWhy: isRulesetHeld(e.reviewWhy ?? null)
+              ? null
+              : (e.reviewWhy ?? null),
+            reviewNeeded: false
+          })
         : 'no check data yet';
       const ready =
         wanted &&
