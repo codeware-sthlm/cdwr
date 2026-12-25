@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Settings } from '../../settings';
 
+import { stubDom } from './dom-stubs';
 import { SettingsForm } from './settings';
+
+// The push switch sits in the form and Radix measures it
+beforeEach(() => stubDom());
+afterEach(() => vi.unstubAllGlobals());
 
 const GOOD: Settings = {
   linearKey: 'lin_api_abc123',

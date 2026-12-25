@@ -21,6 +21,8 @@ import {
   validateSettings
 } from '../../settings';
 
+import { PushRow } from './push-row';
+
 export type SettingsOptions = {
   /** What the form starts with; null on the first run */
   current: Settings | null;
@@ -193,6 +195,7 @@ export const SettingsForm = ({
           </Field>
         );
       })}
+      <PushRow current={current} />
       <div className="settings-actions flex gap-[10px]">
         <Button type="submit" disabled={busy}>
           Save

@@ -413,6 +413,7 @@ export const App = () => {
                   sitesWidget(tenants, motions, now)
                 )}
                 loaded={m.runs !== null}
+                item={frame.homeItem}
                 onPage={(next) => showPage(next)}
               />
             </main>
