@@ -336,7 +336,7 @@ describe('subscribe', () => {
 });
 
 describe('unsubscribe', () => {
-  it('deletes the row of the endpoint', async () => {
+  it("deletes the endpoint's row only when this device owns it", async () => {
     const { handle, rest } = await setup();
     const res = await handle(
       call('unsubscribe', { body: { endpoint: ENDPOINT } })
@@ -344,7 +344,7 @@ describe('unsubscribe', () => {
     expect(res.status).toBe(200);
     const [[url]] = rest('DELETE');
     expect(url).toBe(
-      `${BASE}/push_subscriptions?endpoint=eq.${encodeURIComponent(ENDPOINT)}`
+      `${BASE}/push_subscriptions?endpoint=eq.${encodeURIComponent(ENDPOINT)}&device=eq.phone`
     );
   });
 

@@ -225,10 +225,11 @@ export const createHandler = ({
       payload['endpoint'].length > ENDPOINT_MAX
     )
       return reply(400, { error: 'unsubscribe takes an endpoint' });
-    await write(byEndpoint(payload['endpoint']), {
-      method: 'DELETE',
-      prefer: 'return=minimal'
-    });
+    // Only this device's own row: another token holder can't drop a phone by its endpoint
+    await write(
+      `${byEndpoint(payload['endpoint'])}&device=eq.${encodeURIComponent(device)}`,
+      { method: 'DELETE', prefer: 'return=minimal' }
+    );
     log({ event: 'unsubscribed', device });
     return reply(200, { ok: true });
   };
