@@ -540,7 +540,9 @@ describe('run.sh', () => {
     expect(tail).toContain(
       `'[.permission_denials[]? | .tool_name | select(startswith("mcp__"))] | unique | join(", ")'`
     );
-    const denied = tail.indexOf('[[ -n "$denied" ]]; then');
+    const denied = tail.indexOf(
+      'if (( planned == 0 )) && [[ "$outcome" != limited && -n "$denied" ]]; then'
+    );
     expect(denied).toBeGreaterThan(0);
     expect(tail.slice(denied, tail.indexOf('elif', denied))).toContain(
       ': > "$HOME_DIR/paused"'
