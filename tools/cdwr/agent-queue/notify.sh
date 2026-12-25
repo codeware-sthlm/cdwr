@@ -4,8 +4,8 @@
 #   notify.sh < {message, cwd}       the hook's JSON form on stdin
 #   notify.sh --passes <level>       exits 0 when the dial lets the level through to Slack, else 1
 #   notify.sh --push <kind> …        marks the notice for a phone push: deploy, sentry, approval or parked.
-#                                    Only the spool carries it (as `push`, null without); the straight-to-
-#                                    Slack path has no row to push and ignores it
+#                                    Only the spool carries it (as `push`, null without), so a push notice
+#                                    always spools: into <queue home>/notify-spool when nothing else names one
 #   notify.sh --send <level> <text>  posts the text as it is, prefixed on urgent; 0 posted, 1 failed,
 #                                    3 no webhook. The drain and the relay post through it
 #   notify.sh --webhook              exits 0 when a webhook is configured, 3 when none
@@ -133,6 +133,9 @@ spool="${AGENT_QUEUE_NOTIFY_SPOOL:-}"
 if [[ -z "$spool" ]]; then
   drained="$(cat "$home/notices-drained-at" 2>/dev/null)"
   [[ "$drained" == <-> ]] && (( $(date +%s) - drained < 1800 )) && spool="$home/notify-spool"
+  # A push needs its row, so it waits in the spool for the scheduler's next drain, which posts it to
+  # Slack itself when there is no key
+  [[ -z "$spool" && -n "$push" ]] && spool="$home/notify-spool"
 fi
 if [[ -n "$spool" ]]; then
   # Written under a temp name and renamed, so a reader never sees half a file
