@@ -17,7 +17,9 @@ const BOARDS = [
   ['5-platform-status', 'platform'],
   ['6-tenant-sheet', 'tenant'],
   ['6b-tenant-confirm', 'confirm'],
-  ['7-ask', 'ask']
+  ['6c-gate-confirm', 'gate'],
+  ['7-ask', 'ask'],
+  ['7b-ask-confirm', 'ask-confirm']
 ] as const;
 
 for (const [name, screen] of BOARDS) {

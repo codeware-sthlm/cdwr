@@ -3,8 +3,6 @@
 import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
-import { Progress } from '@codeware/shared/ui/shadcn/components/progress';
-import { Switch } from '@codeware/shared/ui/shadcn/components/switch';
 import { Textarea } from '@codeware/shared/ui/shadcn/components/textarea';
 import { cn } from '@codeware/shared/util/ui';
 import {
@@ -12,18 +10,20 @@ import {
   ArrowUp,
   ChevronRight,
   CloudCog,
-  Copy,
   ExternalLink,
   FilePen,
   FilePlus,
   History,
   House,
   Inbox,
+  Laptop,
   Layers,
-  Lock,
+  LockOpen,
   MessageCircle,
   RotateCcw,
   Server,
+  ShieldAlert,
+  Trash2,
   Undo2
 } from 'lucide-react';
 import { type ReactNode, StrictMode } from 'react';
@@ -57,13 +57,15 @@ type Screen =
   | 'platform'
   | 'tenant'
   | 'confirm'
-  | 'ask';
+  | 'gate'
+  | 'ask'
+  | 'ask-confirm';
 
 // ---- The parts every board shares -------------------------------------------------------------
 
 const TABS = [
   { id: 'home', label: 'Home', icon: House },
-  { id: 'waiting', label: 'Waiting', icon: Inbox, count: 9 },
+  { id: 'waiting', label: 'Waiting', icon: Inbox, count: 9 }, // MUST.length
   { id: 'deck', label: 'Decks', icon: Layers, count: 23 },
   { id: 'platform', label: 'Platform', icon: Server },
   { id: 'ask', label: 'Ask', icon: MessageCircle }
@@ -72,9 +74,11 @@ const TABS = [
 const tabOf = (screen: Screen): string =>
   screen === 'pile'
     ? 'deck'
-    : screen === 'tenant' || screen === 'confirm'
+    : screen === 'tenant' || screen === 'confirm' || screen === 'gate'
       ? 'platform'
-      : screen;
+      : screen === 'ask-confirm'
+        ? 'ask'
+        : screen;
 
 /** The phone page: a title bar, the board, and the tab bar fixed at the foot */
 const Shell = ({
@@ -164,14 +168,14 @@ const AskButton = () => (
   </Button>
 );
 
-/** A command to copy, one line that wraps */
-const Command = ({ text }: { text: string }) => (
-  <div className="flex items-start gap-2 rounded-md bg-muted/60 px-2.5 py-1.5">
-    <code className="min-w-0 flex-1 font-mono text-[11px] break-all">
+/** The raw desk command, folded away: the button sends it, the details only show it */
+const CommandDetails = ({ text }: { text: string }) => (
+  <details className="text-xs text-muted-foreground">
+    <summary className="cursor-pointer">Command details</summary>
+    <code className="mt-1 block rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-[11px] break-all">
       {text}
     </code>
-    <Copy className="mt-0.5 size-3.5 flex-none text-muted-foreground" />
-  </div>
+  </details>
 );
 
 type Item = {
@@ -187,9 +191,14 @@ type Item = {
   action: string;
   /** The one-line fix, for a stuck item */
   fix?: string;
+  /** The desk command the action button sends, shown only under details */
   command?: string;
   /** Approve opens the GitHub app */
   external?: boolean;
+  /** No desk command can do it: the step runs from the Mac */
+  mac?: boolean;
+  /** Resolves itself: shown only in the quiet "Agent will handle" line, never counted */
+  agent?: boolean;
   urgency?: string;
 };
 
@@ -211,12 +220,19 @@ const ItemCard = ({ item, compact }: { item: Item; compact?: boolean }) => (
         {item.fix}
       </p>
     ) : null}
-    {!compact && item.command ? <Command text={item.command} /> : null}
+    {!compact && item.command ? <CommandDetails text={item.command} /> : null}
     <div className="flex items-center gap-2 pt-1">
-      <Button size="sm">
-        {item.action}
-        {item.external ? <ExternalLink data-icon="inline-end" /> : null}
-      </Button>
+      {item.mac ? (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Laptop className="size-3.5" aria-hidden="true" />
+          Needs your Mac
+        </span>
+      ) : (
+        <Button size="sm">
+          {item.action}
+          {item.external ? <ExternalLink data-icon="inline-end" /> : null}
+        </Button>
+      )}
       <span className="ml-auto" />
       <AskButton />
     </div>
@@ -270,6 +286,27 @@ const WAITING: Item[] = [
     external: true
   },
   {
+    urgency: 'Blocks other tickets',
+    kind: 'Hand-off',
+    tone: 'warn',
+    id: 'COD-1320',
+    title: 'Fonts upload before PR #1040 merges',
+    why: 'Before the merge, you: upload the licensed fonts to the media bucket. No desk command covers it',
+    age: '4h',
+    action: '',
+    mac: true
+  },
+  {
+    urgency: 'Plan questions',
+    kind: 'Plan ready',
+    tone: 'info',
+    id: 'COD-1307',
+    title: 'Which token reruns a workflow?',
+    why: 'The plan asks you first: Actions write on the app, or your token. The whole ticket waits on it',
+    age: '1d',
+    action: 'Answer'
+  },
+  {
     urgency: 'Stuck',
     kind: 'Merge queue miss',
     tone: 'bad',
@@ -306,40 +343,74 @@ const WAITING: Item[] = [
     action: 'Rerun'
   },
   {
-    urgency: 'Stuck',
+    agent: true,
     kind: 'Behind main',
-    tone: 'warn',
+    tone: 'muted',
     id: 'COD-1310',
     title: 'Tenant sheet shows the gate state',
-    why: 'Branch is 14 commits behind main and conflicts in desk/state.ts',
-    fix: 'The next implement run rebases it; start one now from an attended session',
-    command: 'pnpm cdwr agent attend COD-1310',
+    why: 'Conflicts with main in desk/state.ts; the next implement run rebases it',
     age: '9h',
-    action: 'Copy command'
+    action: ''
   },
   {
-    urgency: 'Stuck',
+    agent: true,
     kind: 'Holder ended',
-    tone: 'bad',
+    tone: 'muted',
     id: 'COD-1311',
     title: 'Worktree add tolerates a read-only history file',
-    why: 'The session parked on CI ended mid-wait; CI has been green for 40 minutes',
-    fix: 'The scheduler takes it over on its next tick, or attend it now',
-    command: 'pnpm cdwr agent attend COD-1311',
+    why: 'The session ended mid-wait; the scheduler takes it over on its next tick',
     age: '40m',
-    action: 'Copy command'
-  },
-  {
-    urgency: 'Waiting',
-    kind: 'Plan ready',
-    tone: 'info',
-    id: 'COD-1307',
-    title: 'Which token reruns a workflow?',
-    why: 'The plan asks you first: Actions write on the app, or your token',
-    age: '1d',
-    action: 'Answer'
+    action: ''
   }
 ];
+
+/** Only what Håkan must act on counts, in the list and the badge */
+const MUST = WAITING.filter((i) => !i.agent);
+const AGENT = WAITING.filter((i) => i.agent);
+
+/** The quiet line for what resolves itself */
+const AgentLine = () => (
+  <details className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+    <summary className="flex cursor-pointer items-center gap-1.5">
+      <CloudCog className="size-3.5" aria-hidden="true" />
+      Agent will handle {AGENT.length}: {AGENT.map((i) => i.kind).join(', ')}
+    </summary>
+    <ul className="mt-2 grid gap-1">
+      {AGENT.map((i) => (
+        <li key={i.id}>
+          <span className="font-mono">{i.id}</span> {i.why}
+        </li>
+      ))}
+    </ul>
+  </details>
+);
+
+/** One line of a list on Home: badge, id, title cut to fit, age */
+const Row = ({
+  badge,
+  tone,
+  id,
+  title,
+  end
+}: {
+  badge: string;
+  tone: StatusTone;
+  id: string;
+  title: string;
+  end: string;
+}) => (
+  <div className="flex h-10 items-center gap-2 border-t px-3 text-sm first:border-t-0">
+    <span className={toneDot({ tone })} aria-hidden="true" />
+    <span className="w-16 flex-none font-mono text-xs">{id}</span>
+    <span className="min-w-0 flex-1 truncate">
+      <span className="text-muted-foreground">{badge} · </span>
+      {title}
+    </span>
+    <span className="flex-none font-mono text-xs text-muted-foreground">
+      {end}
+    </span>
+  </div>
+);
 
 type Tenant = {
   name: string;
@@ -488,116 +559,102 @@ const Home = () => (
       </span>
     }
   >
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-4 gap-2">
       {[
-        { n: 9, label: 'Waiting on me', tone: 'text-warn-text' },
+        { n: MUST.length, label: 'Waiting on me', tone: 'text-warn-text' },
         { n: 23, label: 'Not ready', tone: 'text-foreground' },
-        { n: 1, label: 'Tenant failing', tone: 'text-bad-text' }
+        { n: 1, label: 'App failing', tone: 'text-bad-text' },
+        { n: 2, label: 'In progress', tone: 'text-foreground' }
       ].map((s) => (
-        <Card key={s.label} className="gap-0.5 px-3 py-2.5">
-          <span className={cn('font-mono text-2xl font-semibold', s.tone)}>
+        <Card key={s.label} className="gap-0.5 px-2.5 py-2">
+          <span className={cn('font-mono text-xl font-semibold', s.tone)}>
             {s.n}
           </span>
-          <span className="text-xs text-muted-foreground">{s.label}</span>
+          <span className="text-[11px] leading-tight text-muted-foreground">
+            {s.label}
+          </span>
         </Card>
       ))}
     </div>
-    <Section title="Waiting on me" count={9} more="All 9">
-      {WAITING.slice(0, 3).map((i) => (
-        <ItemCard key={i.id + i.kind} item={i} compact />
-      ))}
-    </Section>
-    <Section title="Not ready" count={23} more="Open deck">
-      <Card className="gap-2 px-4 py-3">
-        {[
-          ['Open question or decision', 4],
-          ['A dependency finished', 2],
-          ['Review flags it', 5],
-          ['Untouched 30+ days', 7],
-          ['The rest', 5]
-        ].map(([label, n]) => (
-          <div key={label} className="flex items-center text-sm">
-            <span className="text-muted-foreground">{label}</span>
-            <span className="ml-auto font-mono">{n}</span>
-          </div>
+    <Section
+      title="Waiting on me"
+      count={MUST.length}
+      more={`All ${MUST.length}`}
+    >
+      <Card className="gap-0 py-0">
+        {MUST.slice(0, 5).map((i) => (
+          <Row
+            key={i.id + i.kind}
+            badge={i.kind}
+            tone={i.tone}
+            id={i.id.replace('PR #', '#')}
+            title={i.title}
+            end={i.age}
+          />
         ))}
-        <p className="text-xs text-muted-foreground">
-          4 in the to-dismiss pile, not applied yet
-        </p>
+      </Card>
+      <AgentLine />
+    </Section>
+    <Section title="Ticket progress" count={PROGRESS.length}>
+      <Card className="gap-0 py-0">
+        {PROGRESS.map((p) => (
+          <Row
+            key={p.id}
+            badge={`${p.done}/${p.steps}`}
+            tone={p.pr[0].tone}
+            id={p.id}
+            title={p.next}
+            end={`CI ${p.pr[0].value}`}
+          />
+        ))}
       </Card>
     </Section>
     <Section title="Platform" more="6 apps">
       <Card className="gap-0 py-0">
-        <TenantRow t={TENANTS[0]} />
-        <div className="border-t px-4 py-2.5 text-xs text-muted-foreground">
-          5 more healthy, 1 of them deploying · 4 open Sentry issues in all
+        <Row
+          badge="cms"
+          tone="bad"
+          id="codeware"
+          title="Deploy failed 4f2a1c9 · 500 · 3 Sentry"
+          end="12m"
+        />
+        <div className="border-t px-3 py-2 text-xs text-muted-foreground">
+          5 more healthy, 1 deploying · 23 not ready, 4 to dismiss
         </div>
       </Card>
-    </Section>
-    <Section title="Ticket progress" count={2}>
-      {PROGRESS.map((p) => (
-        <Card key={p.id} className="gap-2 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-semibold">{p.id}</span>
-            <span className="ml-auto font-mono text-xs text-muted-foreground">
-              {p.done}/{p.steps} steps
-            </span>
-          </div>
-          <h3 className="text-sm leading-snug font-semibold">{p.title}</h3>
-          <Progress value={(p.done / p.steps) * 100} />
-          <p className="text-xs text-muted-foreground">Up next: {p.next}</p>
-          <p className="flex flex-wrap gap-x-3 text-xs">
-            {p.pr.map((s) => (
-              <span
-                key={s.label}
-                className={cn(
-                  s.tone === 'ok'
-                    ? 'text-ok-text'
-                    : s.tone === 'info'
-                      ? 'text-info-text'
-                      : 'text-muted-foreground'
-                )}
-              >
-                {s.label} {s.value}
-              </span>
-            ))}
-          </p>
-        </Card>
-      ))}
     </Section>
   </Shell>
 );
 
 const Waiting = () => {
-  const groups = [...new Set(WAITING.map((i) => i.urgency ?? ''))];
+  const groups = [...new Set(MUST.map((i) => i.urgency ?? ''))];
   return (
     <Shell
       screen="waiting"
       title="Waiting on me"
-      aside={<span className="font-mono text-xs text-muted-foreground">9</span>}
+      aside={
+        <span className="font-mono text-xs text-muted-foreground">
+          {MUST.length}
+        </span>
+      }
     >
       {groups.map((g) => (
         <Section
           key={g}
           title={g}
-          count={WAITING.filter((i) => i.urgency === g).length}
+          count={MUST.filter((i) => i.urgency === g).length}
         >
-          {WAITING.filter((i) => i.urgency === g).map((i) => (
+          {MUST.filter((i) => i.urgency === g).map((i) => (
             <ItemCard key={i.id + i.kind} item={i} />
           ))}
         </Section>
       ))}
+      <AgentLine />
     </Shell>
   );
 };
 
-const MOVES = [
-  { label: 'Dismiss', variant: 'outline' },
-  { label: 'Later', variant: 'outline' },
-  { label: 'Sharpen', variant: 'outline' },
-  { label: 'Ask', variant: 'outline' },
-  { label: 'Ready', variant: 'default' }
-] as const;
+const MOVES = ['Later', 'Sharpen', 'Ask'] as const;
 
 const Deck = () => (
   <Shell
@@ -655,23 +712,30 @@ const Deck = () => (
             COD-1315.
           </span>
         </div>
-        <div className="flex justify-between text-[11px] text-muted-foreground">
-          <span>← swipe to dismiss</span>
-          <span>swipe for ready →</span>
-        </div>
       </Card>
     </div>
-    <div className="grid grid-cols-5 gap-1.5">
+    <Button size="lg" className="w-full">
+      Ready
+    </Button>
+    <div className="grid grid-cols-3 gap-2">
       {MOVES.map((m) => (
-        <Button key={m.label} variant={m.variant} size="sm" className="px-0">
-          {m.label}
+        <Button key={m} variant="outline" size="sm">
+          {m}
         </Button>
       ))}
     </div>
+    <div className="flex items-center gap-3 border-t pt-3">
+      <p className="flex-1 text-xs text-muted-foreground">
+        Dismiss sends it to the pile; nothing changes in Linear until Apply.
+      </p>
+      <Button variant="ghost" size="sm" className="text-bad-text">
+        <Trash2 data-icon="inline-start" />
+        Dismiss
+      </Button>
+    </div>
     <p className="text-xs text-muted-foreground">
       Ready adds agent:ready as your label. Later snoozes until a date or until
-      the ticket changes. Dismiss goes to the pile; nothing changes in Linear
-      until you press Apply.
+      the ticket changes. No swipe: the screen edge stays iOS back.
     </p>
   </Shell>
 );
@@ -800,12 +864,13 @@ const TenantSheet = () => (
         Roll back to 9b1e07d
         <span className="ml-auto text-xs text-muted-foreground">2d ago</span>
       </Button>
-      <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-        <Lock className="size-4" aria-hidden="true" />
-        Site gate
-        <span className="text-xs text-muted-foreground">closed</span>
-        <Switch className="ml-auto" checked />
-      </div>
+      <Button variant="outline" className="justify-start">
+        <LockOpen data-icon="inline-start" />
+        Open the site gate
+        <span className="ml-auto text-xs text-muted-foreground">
+          gate closed now
+        </span>
+      </Button>
     </div>
     <div className="grid gap-1 text-xs">
       <span className="font-medium">Open Sentry issues</span>
@@ -825,37 +890,57 @@ const TenantSheet = () => (
   </div>
 );
 
-const TenantBoard = ({ confirm }: { confirm: boolean }) => (
+const TenantBoard = ({ confirm }: { confirm?: 'rollback' | 'gate' }) => (
   <>
     <Platform />
     <Overlay />
     <TenantSheet />
-    {confirm ? (
-      <>
-        <div className="fixed inset-0 z-40 bg-black/50" />
-        <Card className="fixed inset-x-4 top-1/3 z-50 gap-3 px-4 py-4">
-          <h2 className="text-base font-semibold">
-            Roll back cdwr-cms-codeware?
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Production goes back to 9b1e07d, the release before the failed
-            deploy. The desk sends it as a command; the scheduler runs it on its
-            next tick.
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Type <span className="font-mono text-foreground">codeware</span> to
-            confirm
-          </p>
-          <div className="rounded-md border px-3 py-2 font-mono text-sm">
-            codeware
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline">Cancel</Button>
-            <Button variant="destructive">Roll back</Button>
-          </div>
-        </Card>
-      </>
+    {confirm === 'rollback' ? (
+      <ConfirmStep
+        title="Roll back cdwr-cms-codeware?"
+        body="Production goes back to 9b1e07d, the release before the failed deploy."
+        action="Roll back"
+      />
+    ) : confirm === 'gate' ? (
+      <ConfirmStep
+        title="Open the site gate on codeware?"
+        body="The site answers everyone without the gate password, for cms and headless alike."
+        action="Open the gate"
+      />
     ) : null}
+  </>
+);
+
+/** The one confirm step for every production action: type the tenant's name */
+const ConfirmStep = ({
+  title,
+  body,
+  action
+}: {
+  title: string;
+  body: string;
+  action: string;
+}) => (
+  <>
+    <div className="fixed inset-0 z-40 bg-black/50" />
+    <Card className="fixed inset-x-4 top-1/3 z-50 gap-3 px-4 py-4">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">
+        {body} The desk sends it as a command; the scheduler runs it on its next
+        tick.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Type <span className="font-mono text-foreground">codeware</span> to
+        confirm
+      </p>
+      <div className="rounded-md border px-3 py-2 font-mono text-sm">
+        codeware
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline">Cancel</Button>
+        <Button variant="destructive">{action}</Button>
+      </div>
+    </Card>
   </>
 );
 
@@ -889,7 +974,7 @@ const Who = ({
   </div>
 );
 
-const Ask = () => (
+const Ask = ({ confirm }: { confirm?: boolean }) => (
   <Shell
     screen="ask"
     title="Ask"
@@ -927,15 +1012,19 @@ const Ask = () => (
         <ConfirmationTitle className="text-sm font-semibold text-foreground">
           Copy codeware's MAIL_FROM to TENANT_MAIL_FROM, then restart
         </ConfirmationTitle>
-        <ConfirmationRequest>
-          <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">
-            {
+        <ConfirmationRequest className="grid gap-2">
+          <span className="text-warn-text flex items-center gap-1.5 text-xs">
+            <ShieldAlert className="size-3.5" aria-hidden="true" />
+            Production · Send asks you to type codeware first
+          </span>
+          <CommandDetails
+            text={
               'secret-copy {"env":"production","folder":"/tenants/codeware/apps/cms","from":"MAIL_FROM","to":"TENANT_MAIL_FROM"}'
             }
-          </pre>
+          />
         </ConfirmationRequest>
         <ConfirmationActions className="self-start">
-          <ConfirmationAction>Send</ConfirmationAction>
+          <ConfirmationAction>Send…</ConfirmationAction>
           <ConfirmationAction variant="outline">Dismiss</ConfirmationAction>
         </ConfirmationActions>
       </Confirmation>
@@ -994,6 +1083,13 @@ const Ask = () => (
         <ArrowUp />
       </Button>
     </div>
+    {confirm ? (
+      <ConfirmStep
+        title="Copy MAIL_FROM to TENANT_MAIL_FROM and restart cdwr-cms-codeware?"
+        body="Writes a new key in codeware's production cms folder, then restarts the app."
+        action="Send"
+      />
+    ) : null}
   </Shell>
 );
 
@@ -1003,9 +1099,11 @@ const BOARDS: Record<Screen, () => ReactNode> = {
   deck: Deck,
   pile: Pile,
   platform: Platform,
-  tenant: () => <TenantBoard confirm={false} />,
-  confirm: () => <TenantBoard confirm />,
-  ask: Ask
+  tenant: () => <TenantBoard />,
+  confirm: () => <TenantBoard confirm="rollback" />,
+  gate: () => <TenantBoard confirm="gate" />,
+  ask: () => <Ask />,
+  'ask-confirm': () => <Ask confirm />
 };
 
 const screen = (new URLSearchParams(location.search).get('screen') ??
