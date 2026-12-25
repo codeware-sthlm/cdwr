@@ -126,6 +126,10 @@ def before_merge_items:
 # it lazily), which step resolves to the previous value. A conflict beats failing checks: they are
 # stale, and the rebase reruns them. draft and mergeable (the raw value, null when missing) and
 # mergeStateStatus are only recorded: the desk reads draft and UNKNOWN as reasons not to merge.
+# reviewDismissed is true when no person approves the head and some person's latest review is a
+# dismissed one or an approval of an older commit: an approval a push made stale. anyApprover is
+# true while branch protection waits on any approver (REVIEW_REQUIRED); the desk tells the kind
+# apart with reviewPaths.
 def copilot_login: "copilot-pull-request-reviewer";
 
 def pr_state:
@@ -155,6 +159,13 @@ def pr_state:
       mergeable: (.mergeable // null),
       mergeStateStatus: (.mergeStateStatus // null),
       review: (.reviewDecision // null),
+      reviewDismissed: (
+        .headRefOid as $head
+        | [ (.latestReviews.nodes // [])[] | select(.author.__typename == "User") ] as $people
+        | (any($people[]; .state == "APPROVED" and .commit.oid == $head) | not)
+          and any($people[]; .state == "DISMISSED"
+                             or (.state == "APPROVED" and .commit.oid != null and .commit.oid != $head))),
+      anyApprover: (.reviewDecision == "REVIEW_REQUIRED"),
       oid: (.headRefOid // null),
       mergedAt: (.mergedAt // null),
       mergeCommit: (.mergeCommit.oid // null),

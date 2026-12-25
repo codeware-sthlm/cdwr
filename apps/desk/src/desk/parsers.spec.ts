@@ -1815,8 +1815,18 @@ describe('parseWatch', () => {
       reviewNeeded: true,
       reviewPaths: ['apps/agent-host/x.sh'],
       reviewWhy: "needs Håkan's approval on GitHub (apps/agent-host/x.sh)",
+      reviewDismissed: false,
+      anyApprover: false,
       at: '2026-11-08T10:00:00Z'
     });
+  });
+
+  it('keeps reviewDismissed and anyApprover when true', () => {
+    expect(
+      parseWatch({
+        'COD-1': { ...full, reviewDismissed: true, anyApprover: true }
+      }).get('COD-1')
+    ).toMatchObject({ reviewDismissed: true, anyApprover: true });
   });
 
   it('reads the fields an older entry lacks as unknown', () => {
@@ -1835,6 +1845,8 @@ describe('parseWatch', () => {
       reviewNeeded: false,
       reviewPaths: null,
       reviewWhy: null,
+      reviewDismissed: false,
+      anyApprover: false,
       at: null
     });
   });
@@ -1854,6 +1866,8 @@ describe('parseWatch', () => {
           reviewNeeded: 'yes',
           reviewPaths: 'a.ts',
           reviewWhy: 7,
+          reviewDismissed: 'yes',
+          anyApprover: 1,
           at: 7
         }
       }).get('COD-1')
@@ -1870,6 +1884,8 @@ describe('parseWatch', () => {
       reviewNeeded: false,
       reviewPaths: null,
       reviewWhy: null,
+      reviewDismissed: false,
+      anyApprover: false,
       at: null
     });
   });
