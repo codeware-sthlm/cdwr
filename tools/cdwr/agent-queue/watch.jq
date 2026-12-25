@@ -244,7 +244,9 @@ def copilot_opened:
 # $in.reviewPaths is review_paths (the files main's ruleset wants Håkan's review for), stored as is,
 # and $in.reviewNeeded is review_needed: true while those files wait for his approval. $in.reviewApproved
 # is ruleset_gate's approved: a person approved the head on GitHub. $in.reviewWhy is its verdict,
-# so the desk refuses a merge for the same reason before sending it.
+# so the desk refuses a merge for the same reason before sending it. $now.reviewDismissed and
+# $now.anyApprover (pr_state) are stored as booleans: an approval a push made stale, and branch
+# protection waiting on any approver.
 # $in.files is the PR's changed paths (pr_files, null when not known yet) and $in.copilotOpened the
 # ids of the threads Copilot opened (copilot_opened). The step that first knows a merged PR's areas
 # stores them in entry.areas and sends the merge and copilot area events in `area`; later steps keep
@@ -345,7 +347,9 @@ def step:
                 mergeCommit: ($now.mergeCommit // $prev.mergeCommit // null), at: $in.at,
                 mergeWhy: (if $review and $mv != null and (($mv.verdict // "") | startswith("ok ") | not) then $mv.verdict else null end),
                 mergeTransient: (if $review and $mv != null and (($mv.verdict // "") | startswith("ok ") | not) then $mv.transient == true else null end),
-                review: ($now.review // null), reviewPaths: ($in.reviewPaths // null),
+                review: ($now.review // null),
+                reviewDismissed: ($now.reviewDismissed == true), anyApprover: ($now.anyApprover == true),
+                reviewPaths: ($in.reviewPaths // null),
                 reviewNeeded: ($in.reviewNeeded == true), reviewApproved: ($in.reviewApproved == true),
                 reviewWhy: ($in.reviewWhy // null) }
               + (if $prev.relabelled == true then { relabelled: true } else {} end)

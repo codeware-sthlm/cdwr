@@ -309,6 +309,10 @@ export type WatchEntry = {
   reviewPaths?: string[] | null;
   /** Why main's ruleset refuses the merge (guard.jq `ruleset_gate`), including when it could not check; null when it would not */
   reviewWhy?: string | null;
+  /** A person's approval went stale on a push, or was dismissed, and none approves the head; false for an entry without the field */
+  reviewDismissed?: boolean;
+  /** Branch protection waits on any approver (REVIEW_REQUIRED); the desk tells the kind apart with reviewPaths; false for an entry without the field */
+  anyApprover?: boolean;
   /** When the host last wrote the entry, ISO; null without one */
   at: string | null;
   /** Where the merge commit is live, on a merged entry the scheduler has read; missing otherwise */

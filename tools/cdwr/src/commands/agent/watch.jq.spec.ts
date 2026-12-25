@@ -1322,6 +1322,8 @@ describe('pr_state', () => {
       mergeable: null,
       mergeStateStatus: null,
       review: null,
+      reviewDismissed: false,
+      anyApprover: false,
       oid: null,
       mergedAt: null,
       mergeCommit: null,
@@ -1352,11 +1354,64 @@ describe('pr_state', () => {
       mergeable: null,
       mergeStateStatus: null,
       review: null,
+      reviewDismissed: false,
+      anyApprover: false,
       oid: null,
       mergedAt: null,
       mergeCommit: null,
       ci: null,
       copilot: 'none'
+    });
+  });
+
+  describe('reviewDismissed and anyApprover', () => {
+    const rev = (
+      state: string,
+      oid: string | null,
+      type = 'User',
+      login = 'hakan'
+    ) => ({
+      state,
+      commit: oid == null ? null : { oid },
+      author: { __typename: type, login }
+    });
+    const dismissed = (nodes: unknown[]) =>
+      (
+        run(
+          'pr_state',
+          pr({ headRefOid: 'head', latestReviews: { nodes } })
+        ) as { reviewDismissed: boolean }
+      ).reviewDismissed;
+
+    it.each([
+      ['no reviews', [], false],
+      ['approved head', [rev('APPROVED', 'head')], false],
+      ['approved older head', [rev('APPROVED', 'old')], true],
+      ['dismissed', [rev('DISMISSED', 'head')], true],
+      ['approved older by a bot', [rev('APPROVED', 'old', 'Bot', 'x')], false],
+      [
+        'older approval, head approved by another user',
+        [rev('APPROVED', 'old'), rev('APPROVED', 'head', 'User', 'other')],
+        false
+      ],
+      ['approved with no commit', [rev('APPROVED', null)], false],
+      ['commented only', [rev('COMMENTED', 'old')], false]
+    ])('reviewDismissed: %s', (_name, nodes, expected) => {
+      expect(dismissed(nodes)).toBe(expected);
+    });
+
+    it('reads false without latestReviews', () => {
+      expect(
+        (run('pr_state', pr()) as { reviewDismissed: boolean }).reviewDismissed
+      ).toBe(false);
+    });
+
+    it('anyApprover is true only for REVIEW_REQUIRED', () => {
+      const any = (p: unknown) =>
+        (run('pr_state', p) as { anyApprover: boolean }).anyApprover;
+      expect(any(pr({ reviewDecision: 'REVIEW_REQUIRED' }))).toBe(true);
+      expect(any(pr({ reviewDecision: 'APPROVED' }))).toBe(false);
+      expect(any(pr())).toBe(false);
     });
   });
 
@@ -2073,6 +2128,8 @@ describe('step', () => {
         mergeWhy: null,
         mergeTransient: null,
         review: null,
+        reviewDismissed: false,
+        anyApprover: false,
         reviewPaths: null,
         reviewNeeded: false,
         reviewApproved: false,
@@ -2117,6 +2174,8 @@ describe('step', () => {
         mergeWhy: null,
         mergeTransient: null,
         review: null,
+        reviewDismissed: false,
+        anyApprover: false,
         reviewPaths: null,
         reviewNeeded: false,
         reviewApproved: false,
