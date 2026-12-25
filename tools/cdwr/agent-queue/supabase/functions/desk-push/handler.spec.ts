@@ -16,8 +16,8 @@ const BASE = 'https://x.supabase.co/rest/v1';
 const P256DH =
   'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
 const AUTH = 'BTBZMqHH6r4Tts7J_aSIgg';
-const ENDPOINT = 'https://push.example.net/wpush/v2/one';
-const OTHER = 'https://push.example.net/wpush/v2/two';
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/one';
+const OTHER = 'https://fcm.googleapis.com/fcm/send/two';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
@@ -58,6 +58,8 @@ type Options = {
   pushStatus?: Record<string, number>;
   /** a status to fail the REST writes with */
   writeStatus?: number;
+  /** the ids a concurrent send has not already claimed; all by default */
+  claimable?: string[];
 };
 
 const setup = async (options: Options = {}) => {
@@ -80,6 +82,20 @@ const setup = async (options: Options = {}) => {
             { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH }
           ]
         );
+      if (init.method === 'PATCH' && path.startsWith('notices?')) {
+        if (options.writeStatus)
+          return new Response(null, { status: options.writeStatus });
+        const ids = [...decodeURIComponent(path).matchAll(/"([^"]+)"/g)].map(
+          (m) => m[1]
+        );
+        return json(
+          ids
+            .filter(
+              (id) => !options.claimable || options.claimable.includes(id)
+            )
+            .map((id) => ({ id }))
+        );
+      }
       return new Response(null, { status: options.writeStatus ?? 204 });
     }
   );
@@ -183,6 +199,25 @@ describe('parseSubscription', () => {
   });
 
   it.each([
+    'https://updates.push.services.mozilla.com/wpush/v2/a',
+    'https://web.push.apple.com/a',
+    'https://wns2.notify.windows.com/a'
+  ])('takes the push service %s', (endpoint) => {
+    expect(parseSubscription({ ...subscription, endpoint })).toMatchObject({
+      endpoint
+    });
+  });
+
+  it.each([
+    ['an unknown host', { ...subscription, endpoint: 'https://x.net/a' }],
+    [
+      'a lookalike host',
+      { ...subscription, endpoint: 'https://evilfcm.googleapis.com/a' }
+    ],
+    [
+      'a suffix without the dot',
+      { ...subscription, endpoint: 'https://evilpush.apple.com/a' }
+    ],
     ['http endpoint', { ...subscription, endpoint: 'http://x.net/a' }],
     ['no endpoint', { keys: subscription.keys }],
     [
@@ -375,8 +410,11 @@ describe('send', () => {
     const marks = patches.filter(([u]) => u.includes('notices?'));
     expect(marks).toHaveLength(1);
     expect(decodeURIComponent(marks[0][0])).toBe(
-      `${BASE}/notices?id=in.("nuc:1","nuc:2")`
+      `${BASE}/notices?id=in.("nuc:1","nuc:2")&pushed_at=is.null&select=id`
     );
+    expect(marks[0][1].headers).toMatchObject({
+      Prefer: 'return=representation'
+    });
     expect(JSON.parse(marks[0][1].body as string)).toEqual({
       pushed_at: '2026-12-25T10:00:00.000Z'
     });
@@ -436,11 +474,29 @@ describe('send', () => {
     expect(rest('PATCH')).toHaveLength(1);
   });
 
-  it('holds approval and parked while muted, and leaves them unmarked', async () => {
-    const { handle, rest, pushes } = await setup({
+  it('claims the rows before the first push', async () => {
+    const { handle, fetch } = await setup({ due: [notice()] });
+    await handle(call('send', { token: SERVICE }));
+    const urls = fetch.mock.calls.map(([u]) => u);
+    const claim = urls.findIndex((u) => u.includes('/notices?id=in.'));
+    const push = urls.findIndex((u) => u === ENDPOINT);
+    expect(claim).toBeGreaterThan(-1);
+    expect(claim).toBeLessThan(push);
+  });
+
+  it('pushes only the rows this send claimed', async () => {
+    const { handle, pushes } = await setup({
+      due: [notice({ id: 'nuc:1' }), notice({ id: 'nuc:2' })],
+      claimable: ['nuc:2']
+    });
+    const res = await handle(call('send', { token: SERVICE }));
+    expect(await res.json()).toEqual({ pushed: 1, sent: 1, pruned: 0 });
+    expect(pushes()).toHaveLength(1);
+  });
+
+  it('asks only for deploy and sentry rows while muted', async () => {
+    const { handle, fetch, rest, pushes } = await setup({
       due: [
-        notice({ id: 'nuc:1', push: 'approval' }),
-        notice({ id: 'nuc:2', push: 'parked' }),
         notice({ id: 'nuc:3', push: 'deploy' }),
         notice({ id: 'nuc:4', push: 'sentry' })
       ]
@@ -452,10 +508,11 @@ describe('send', () => {
       })
     );
     expect(await res.json()).toEqual({ pushed: 2, sent: 2, pruned: 0 });
+    expect(fetch.mock.calls[0][0]).toContain('&push=in.(deploy,sentry)&');
     expect(pushes()).toHaveLength(2);
     const [mark] = rest('PATCH').filter(([u]) => u.includes('notices?'));
     expect(decodeURIComponent(mark[0])).toBe(
-      `${BASE}/notices?id=in.("nuc:3","nuc:4")`
+      `${BASE}/notices?id=in.("nuc:3","nuc:4")&pushed_at=is.null&select=id`
     );
   });
 
