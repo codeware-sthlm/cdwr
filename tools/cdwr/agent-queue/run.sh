@@ -65,14 +65,18 @@ note() {
   return 0
 }
 say() { note "$*"; $check && print -r -- "$*"; return 0; }
-# notice <urgent|action|info> <source> <message> [push kind]: notify.sh applies the dial and spools or
-# posts; a push kind (approval, parked) marks the spooled row for the phone. No notify.sh, no-op.
+# notice <urgent|action|info> <source> <message> [push kind] [strict]: notify.sh applies the dial and
+# spools or posts; a push kind (approval, parked) marks the spooled row for the phone. Always 0, unless
+# `strict` asks for notify.sh's status. No notify.sh, no-op.
 notice() {
-  local hook="$HOME_DIR/notify.sh"
-  local -a push=()
+  local hook="$HOME_DIR/notify.sh" rc=0
+  local -a opts=()
   [[ -x "$hook" ]] || return 0
-  [[ -n "${4:-}" ]] && push=(--push "$4")
-  ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source "$2" "${push[@]}" "$3" ) || true
+  [[ -n "${4:-}" ]] && opts=(--push "$4")
+  [[ "${5:-}" == strict ]] && opts+=(--strict)
+  ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source "$2" "${opts[@]}" "$3" ) || rc=$?
+  [[ "${5:-}" == strict ]] && return $rc
+  return 0
 }
 check=false; [[ "${1:-}" == "--check" ]] && check=true
 # Scratch files of this run (jq and token stderr): logs/, or under --check a temp dir, removed on exit
@@ -2810,21 +2814,26 @@ tree_wide() {
 
 # parked_notices <attended response>: one action notice with a phone push (`parked`) for each gate
 # (watch.jq parked_pushes) not told yet. pushed-parked.json holds the comment ids already seen and
-# is rewritten to the ids still listed, before the notices go out, so a crash tells nobody twice.
+# is rewritten after the notices go out to the ids still listed, less any whose notice failed to
+# spool, so a failed write is tried again on the next run.
 # With no file yet (the first run) the current gates are recorded and nothing is sent, so turning
 # the push on does not announce every old gate. A read that fails leaves the file alone.
 parked_notices() {
   setopt local_options no_err_exit
   local file="$HOME_DIR/pushed-parked.json" rows seen due row
+  local -a failed=()
   rows="$(watch -c 'include "watch"; include "guard"; .data.issues.nodes | parked_pushes' <<<"$1" 2>/dev/null)" || return 0
   jq -e 'type == "array"' >/dev/null 2>&1 <<<"$rows" || return 0
   seen="$(jq -ce 'arrays' "$file" 2>/dev/null)"
-  jq -c '[ .[].key ]' <<<"$rows" > "$file.tmp" && mv "$file.tmp" "$file" || return 0
-  [[ -n "$seen" ]] || return 0
-  due="$(jq -c --argjson seen "$seen" '.[] | select(.key as $k | $seen | index([$k]) | not)' <<<"$rows")"
-  for row in ${(f)due}; do
-    notice action scheduler "$(jq -r '"\(.ticket) waits on you: \(.text)"' <<<"$row")" parked
-  done
+  if [[ -n "$seen" ]]; then
+    due="$(jq -c --argjson seen "$seen" '.[] | select(.key as $k | $seen | index([$k]) | not)' <<<"$rows")"
+    for row in ${(f)due}; do
+      notice action scheduler "$(jq -r '"\(.ticket) waits on you: \(.text)"' <<<"$row")" parked strict ||
+        failed+=("$(jq -r '.key' <<<"$row")")
+    done
+  fi
+  jq -c '[ .[].key ] - $ARGS.positional' --args "${failed[@]}" <<<"$rows" > "$file.tmp" && mv "$file.tmp" "$file"
+  return 0
 }
 
 attended() {

@@ -224,11 +224,12 @@ describe('notify.sh', () => {
       expect(existsSync(body)).toBe(false);
     });
 
-    it('ignores --push on the straight-to-Slack path', () => {
+    it('spools a --push notice even with no drain alive', () => {
       setHome({ 'notify-level': 'action' });
       const result = exec(['--push', 'deploy', 'COD-2 done'], WEBHOOK);
       expect(result.status).toBe(0);
-      expect(posted().text).toMatch(/COD-2 done$/);
+      expect(existsSync(body)).toBe(false);
+      expect(spooled(join(home, 'notify-spool'))[0]?.['push']).toBe('deploy');
     });
 
     it('takes the ticket from the first COD-n in the message', () => {

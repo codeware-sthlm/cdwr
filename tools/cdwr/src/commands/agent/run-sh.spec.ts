@@ -6223,7 +6223,8 @@ describe('run.sh parked_notices', () => {
       'set -uo pipefail',
       `HOME_DIR="${home}"`,
       `watch() { jq -L "${AQ_DIR}" "$@"; }`,
-      `notice() { print -r -- "$1|$3|$4" >> "${home}/notices"; }`,
+      // A text holding FAIL stands for a notice that failed to spool, under strict only
+      `notice() { print -r -- "$1|$3|$4" >> "${home}/notices"; [[ "$5" != strict || "$3" != *FAIL* ]]; }`,
       fn('parked_notices'),
       `parked_notices '${JSON.stringify({ data: { issues: { nodes } } })}'`
     ].join('\n');
@@ -6268,6 +6269,18 @@ describe('run.sh parked_notices', () => {
     expect(r.notices).toEqual([
       'action|COD-1 waits on you: Approve to implement.|parked'
     ]);
+  });
+
+  it('keeps a gate whose notice failed to spool unseen, to try again', () => {
+    const r = run(
+      [
+        ticket('COD-1', [ASK('c-1', 'FAIL to spool')]),
+        ticket('COD-2', [ASK('c-2')])
+      ],
+      []
+    );
+    expect(r.notices).toHaveLength(2);
+    expect(r.pushed).toEqual(['c-2']);
   });
 
   it('prunes keys no longer listed and tells nothing twice', () => {
