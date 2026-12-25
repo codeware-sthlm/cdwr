@@ -112,10 +112,15 @@ export interface SessionMarks {
 }
 
 /**
- * The ticket one assistant message writes to: the first `save_issue` by `id` or `save_comment`
- * by `issueId` naming a `COD-n`. A create, a reply by `parentId` and any other tool name none.
+ * The ticket one assistant message writes to: the first `UpdateIssue` by `issue.id` or
+ * `PostComment` on an issue by `target.id`, or an older `save_issue` by `id` or `save_comment` by
+ * `issueId`, naming a `COD-n` or a uuid `ids` maps to one. A create, a reply to a comment and any
+ * other tool name none.
  */
-export const wroteTicketIn = (content: unknown): string | undefined => {
+export const wroteTicketIn = (
+  content: unknown,
+  ids: ReadonlyMap<string, string> = new Map()
+): string | undefined => {
   if (!Array.isArray(content)) return undefined;
   for (const block of content) {
     if (block?.type !== 'tool_use' || typeof block.name !== 'string') continue;
@@ -125,12 +130,52 @@ export const wroteTicketIn = (content: unknown): string | undefined => {
         ? block.input?.id
         : tool === 'save_comment'
           ? block.input?.issueId
-          : undefined;
-    const match = typeof id === 'string' ? /^COD-(\d+)$/i.exec(id) : null;
+          : tool === 'UpdateIssue'
+            ? block.input?.issue?.id
+            : tool === 'PostComment' && block.input?.target?.type === 'Issue'
+              ? block.input.target.id
+              : undefined;
+    if (typeof id !== 'string') continue;
+    const match = /^COD-(\d+)$/i.exec(id);
     if (match) return `COD-${match[1]}`;
+    const mapped = ids.get(id);
+    if (mapped) return mapped;
   }
   return undefined;
 };
+
+/**
+ * The `COD-n` an assistant message reads with a `RetrieveEntities` call for exactly one issue,
+ * by the call's `tool_use` id, to match with the result that holds the issue's uuid
+ */
+export const retrievedTicketsIn = (content: unknown): Map<string, string> => {
+  const found = new Map<string, string>();
+  if (!Array.isArray(content)) return found;
+  for (const block of content) {
+    if (
+      block?.type !== 'tool_use' ||
+      typeof block.id !== 'string' ||
+      !String(block.name).endsWith('RetrieveEntities')
+    ) {
+      continue;
+    }
+    const entities = block.input?.entities;
+    if (!Array.isArray(entities) || entities.length !== 1) continue;
+    const { type, id } = entities[0] ?? {};
+    const match =
+      type === 'Issue' && typeof id === 'string'
+        ? /^COD-(\d+)$/i.exec(id)
+        : null;
+    if (match) found.set(block.id, `COD-${match[1]}`);
+  }
+  return found;
+};
+
+/** The uuid a `RetrieveEntities` result names first, as `"id":"<uuid>"` */
+export const issueUuidIn = (text: string): string | undefined =>
+  /"id":\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i.exec(
+    text
+  )?.[1];
 
 /** The `session.sh` markers in one tool result's stdout; the last ticket line wins, as in the hook */
 export const marksIn = (

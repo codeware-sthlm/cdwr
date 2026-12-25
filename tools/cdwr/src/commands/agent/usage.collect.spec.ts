@@ -190,6 +190,63 @@ describe('readReplies', () => {
     ]);
   });
 
+  it('books a plan-only run on the ticket whose uuid it wrote to, read earlier', () => {
+    const uuid = '0a1b2c3d-1111-4222-8333-444455556666';
+    const retrieve = reply('2026-11-12T06:01:00.000Z', 'b');
+    const update = reply('2026-11-12T06:03:00.000Z', 'd');
+    const parent = write(PLANNER, 's3.jsonl', [
+      reply('2026-11-12T06:00:00.000Z', 'a'),
+      {
+        ...retrieve,
+        message: {
+          ...retrieve.message,
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_read',
+              name: 'mcp__agent_linear__RetrieveEntities',
+              input: { entities: [{ type: 'Issue', id: 'COD-77' }] }
+            }
+          ]
+        }
+      },
+      {
+        type: 'user',
+        timestamp: '2026-11-12T06:02:00.000Z',
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'toolu_read',
+              content: [{ type: 'text', text: `{"id":"${uuid}","title":"x"}` }]
+            }
+          ]
+        }
+      },
+      {
+        ...update,
+        message: {
+          ...update.message,
+          content: [
+            {
+              type: 'tool_use',
+              id: 'toolu_update',
+              name: 'mcp__agent_linear__UpdateIssue',
+              input: { issue: { id: uuid } }
+            }
+          ]
+        }
+      }
+    ]);
+    expect(read([{ file: parent, dirName: PLANNER, subagent: false }])).toEqual(
+      [
+        ['a', 'planning', 'COD-77'],
+        ['b', 'planning', 'COD-77'],
+        ['d', 'planning', 'COD-77']
+      ]
+    );
+  });
+
   it('keeps a planning run that writes no ticket unattributed', () => {
     const parent = write(PLANNER, 's6.jsonl', [
       reply('2026-11-12T06:00:00.000Z', 'a')

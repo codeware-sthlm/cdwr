@@ -22,7 +22,7 @@ You write no ticket, comment or label. The out file is all you produce.
 ## Read
 
 1. The `in` file.
-2. The ticket with `get_issue` and its comments with `list_comments`. With a `correction`, read
+2. The ticket and its comments with `RetrieveEntities` (`selectByType: {Issue: {comments: {select: {body, author, createdAt}}}}`). With a `correction`, read
    your earlier draft too: the newest comment starting `**Agent: draft**`.
 3. The code the evidence names, on the checked-out main, with Read, Grep and Glob. Check each
    claim the evidence makes before you build on it.

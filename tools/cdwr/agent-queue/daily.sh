@@ -227,7 +227,7 @@ suggest_run() {
     --permission-mode dontAsk --permission-prompts none \
     --max-budget-usd "$SUGGEST_BUDGET_USD" --output-format json \
     --allowedTools Skill Read Grep Glob \
-      "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__save_issue \
+      "$L"__ListIssues "$L"__SearchEntities "$L"__RetrieveEntities "$L"__DescribeEntityTypes "$L"__ListIssueLabels "$L"__UpdateIssue "$L"__CreateIssue \
       "$S"__find_organizations "$S"__find_projects "$S"__search_issues "$S"__get_sentry_resource \
       "Bash(git log --since=30.days --name-only --format=)" "Bash(git log --since=30.days --grep=fix --name-only --format=)" "Bash(gh pr list *)" "Bash(gh pr view *)" "Bash(tools/cdwr/agent-queue/gh-review.sh threads *)" "Bash(node tools/cdwr/bin/cdwr.mjs agent usage*)" \
       "Bash(node tools/cdwr/bin/cdwr.mjs agent shots --reel $reel --render --yes --json)" \
@@ -343,7 +343,7 @@ devlog_run() {
     --tools "Read,Grep,Glob,Skill,Bash,Write,Edit" \
     --permission-mode dontAsk --permission-prompts none \
     --max-budget-usd "$DEVLOG_BUDGET_USD" --output-format json \
-    --allowedTools Skill Read Grep Glob "$L"__get_issue "$L"__list_comments \
+    --allowedTools Skill Read Grep Glob "$L"__RetrieveEntities "$L"__DescribeEntityTypes \
       "Bash(gh pr list *)" "Bash(gh pr view *)" "Bash(tools/cdwr/agent-queue/devlog.sh covered*)" "Bash(tools/cdwr/agent-queue/devlog.sh draft *)" \
       "Write(/$HOME_DIR/devlog-drafts/**)" "Edit(/$HOME_DIR/devlog-drafts/**)"
   ) > "$result" 2> "$log" || rc=$?
@@ -548,7 +548,7 @@ review_run() {
     --permission-mode dontAsk --permission-prompts none \
     --max-budget-usd "$REVIEW_BUDGET_USD" --output-format json \
     --allowedTools Skill Read Grep Glob \
-      "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels \
+      "$L"__ListIssues "$L"__SearchEntities "$L"__RetrieveEntities "$L"__DescribeEntityTypes "$L"__ListIssueLabels \
       "Bash(git log --since=60.days --oneline)" "Bash(gh pr list *)" "Bash(gh pr view *)" "Bash(tools/cdwr/agent-queue/gh-review.sh threads *)" \
       "Write(/$out)" "Edit(/$out)" \
       ${MEMORY_DIR:+"Write(/$MEMORY_DIR/feedback_review_taste.md)"} ${MEMORY_DIR:+"Edit(/$MEMORY_DIR/feedback_review_taste.md)"}
@@ -728,7 +728,7 @@ refine_run() {
     --permission-mode dontAsk --permission-prompts none \
     --max-budget-usd "$REFINE_BUDGET_USD" --output-format json \
     --allowedTools Skill Read Grep Glob \
-      "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels \
+      "$L"__ListIssues "$L"__SearchEntities "$L"__RetrieveEntities "$L"__DescribeEntityTypes "$L"__ListIssueLabels \
       "Bash(git log --since=60.days --oneline)" "Bash(gh pr list *)" "Bash(gh pr view *)" \
       "Write(/$out)" "Edit(/$out)" \
       ${MEMORY_DIR:+"Write(/$MEMORY_DIR/feedback_refine_taste.md)"} ${MEMORY_DIR:+"Edit(/$MEMORY_DIR/feedback_refine_taste.md)"}
@@ -903,7 +903,7 @@ draft_run() {
     --permission-mode dontAsk --permission-prompts none \
     --max-budget-usd "$REFINE_DRAFT_BUDGET_USD" --output-format json \
     --allowedTools Skill Read Grep Glob \
-      "$L"__get_issue "$L"__list_comments \
+      "$L"__RetrieveEntities "$L"__DescribeEntityTypes \
       "Write(/$out)" "Edit(/$out)"
   ) > "$result" 2> "$log" || rc=$?
 

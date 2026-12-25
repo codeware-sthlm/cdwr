@@ -10,7 +10,7 @@ def bn: split("/") | last;
 
 # --- A shell-ish tokenizer ---
 # Splits on whitespace outside quotes and `${…}`/`$(…)`, and drops the quotes that wrap a whole word,
-# so `"Bash(git *)"` is `Bash(git *)` and `"$L"__get_issue` is `$L__get_issue`. In "shell" mode a bare
+# so `"Bash(git *)"` is `Bash(git *)` and `"$L"__RetrieveEntities` is `$L__RetrieveEntities`. In "shell" mode a bare
 # redirection, pipe, `;`, `&` or `)` ends the command; "scan" mode splits on them and goes on. In "list" mode `,` also splits and a bare
 # `(…)` holds together, for the tool lists of a skill or an agent.
 def tokx($mode):

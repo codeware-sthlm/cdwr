@@ -137,7 +137,7 @@ turn() {
     --allowedTools Read Grep Glob \
       "Bash(pnpm cdwr agent status)" "Bash(pnpm cdwr agent status *)" "Bash(pnpm cdwr agent logs)" "Bash(pnpm cdwr agent logs *)" \
       "Bash(gh api repos/codeware-sthlm/cdwr/*)" "Bash(tools/cdwr/agent-queue/gh-get.sh *)" \
-      "$L"__list_issues "$L"__get_issue "$L"__list_comments "$L"__list_issue_labels "$L"__get_attachment \
+      "$L"__ListIssues "$L"__SearchEntities "$L"__RetrieveEntities "$L"__DescribeEntityTypes "$L"__ListIssueLabels "$L"__ReadFile \
     > "$fifo" 2>> "$tlog" &
   claude_pid=$!
   result='{}'

@@ -98,7 +98,7 @@ run_suggest() {
     --tools "Read,Grep,Bash" \\
     --permission-mode dontAsk --permission-prompts none \\
     --max-budget-usd "$SUGGEST_BUDGET_USD" --output-format json \\
-    --allowedTools Skill Read "$L"__get_issue \\
+    --allowedTools Skill Read "$L"__RetrieveEntities \\
       \${MEMORY_DIR:+"Write(/$MEMORY_DIR/m.md)"}
   ) > "$result" 2> "$log" || rc=$?
 }
@@ -159,7 +159,7 @@ else
   claude_launch=(claude)
 fi
 `,
-  [LINEAR]: '# comment\nlist_issues\n\nget_issue\n',
+  [LINEAR]: '# comment\nListIssues\n\nRetrieveEntities\n',
   [CI]: `name: ci
 on:
   pull_request:
@@ -853,13 +853,13 @@ describe('capabilities.sh', () => {
     check([
       {
         name: 'a tool added widens',
-        changes: { [LINEAR]: BASE[LINEAR] + 'save_issue\n' },
-        widened: ['linear-tools +save_issue']
+        changes: { [LINEAR]: BASE[LINEAR] + 'UpdateIssue\n' },
+        widened: ['linear-tools +UpdateIssue']
       },
       {
         name: 'a tool removed narrows',
-        changes: { [LINEAR]: '# comment\nlist_issues\n' },
-        narrowed: ['linear-tools -get_issue']
+        changes: { [LINEAR]: '# comment\nListIssues\n' },
+        narrowed: ['linear-tools -RetrieveEntities']
       },
       {
         name: 'a comment changed is unchanged',

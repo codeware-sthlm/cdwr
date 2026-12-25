@@ -61,9 +61,11 @@ Every card is seen through one of them.
 1. **Memory** (`memory=<dir>`): `MEMORY.md`, `feedback_suggestion_taste.md`,
    `feedback_suggestions_volume_over_precision.md`, and the lens files above.
    They say what Håkan likes and what he already decided.
-2. **Cancelled ideas**: `list_issues` in team Codeware, label `agent-idea`,
-   state canceled, newest first, up to 30. The last comment of each
-   (`list_comments`) is the discard word. Drop a candidate that repeats a
+2. **Cancelled ideas**: `ListIssues` with `view: {type: "Team", teamId:
+"bd25a87d-4cd2-49ac-9c2d-d6c5eb9b7d8b", facet: "all"}` (team Codeware), `filter:
+{labels: {$any: "agent-idea"}, statusType: {$is: "canceled"}}`, `orderBy: "updatedAt"`,
+   `limit` 30. The last comment of each
+   (`RetrieveEntities` with `selectByType: {Issue: {comments: {select: {body, createdAt}}}}`) is the discard word. Drop a candidate that repeats a
    cancelled card. "not worth it" on one card never forbids its whole area;
    "wrong direction" or "already decided" does, for that direction. "later"
    means not before a month has passed.
@@ -88,14 +90,14 @@ Every card is seen through one of them.
 Keep a few more candidates than you need, then pick the cards that give the
 most for their cost. Drop a candidate when the memory or a cancelled idea
 settles it, when it needs a product decision rather than an improvement, or
-when it is already an open ticket (`list_issues` by a few words of its title).
+when it is already an open ticket (`SearchEntities` by a few words of its title).
 Fewer good cards beat five forced ones. No card left: end with `nothing today`.
 
 ## Write each card
 
 ### The ticket
 
-One `save_issue` per card, in team Codeware, status Backlog, no priority, no
+One `CreateIssue` per card, in team Codeware, status Backlog, no priority, no
 assignee. The title is the improvement as one sentence: what changes. Labels:
 `agent-idea`, `codeware` when it is about this repo, and one obvious Type label
 (`improvement`, `chore`, `refactor`, `docs`, `test`, `bug`, `devops`). Never an

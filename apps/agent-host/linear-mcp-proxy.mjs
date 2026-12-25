@@ -203,7 +203,11 @@ const handle = async (req, res, port) => {
     }
     if (message.method === 'tools/call') {
       const name = message.params?.name;
-      if (typeof name !== 'string' || !allowed.has(name)) {
+      // PostComment also reaches GitHub pull requests, which sync to GitHub: only issues and comments
+      const target = message.params?.arguments?.target?.type;
+      const foreignComment =
+        name === 'PostComment' && target !== 'Issue' && target !== 'Comment';
+      if (typeof name !== 'string' || !allowed.has(name) || foreignComment) {
         log(`refused tools/call ${String(name)}`);
         return answer(
           res,

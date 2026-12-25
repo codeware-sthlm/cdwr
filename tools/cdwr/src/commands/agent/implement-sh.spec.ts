@@ -1053,7 +1053,7 @@ describe('implement.sh', () => {
         fakeArgvClaude();
         expect(start({ AGENT_QUEUE_LINEAR_MCP: 'connector' }).status).toBe(0);
         const argv = readFileSync(argvFile(), 'utf8');
-        expect(argv).toContain('mcp__claude_ai_Linear__get_issue');
+        expect(argv).toContain('mcp__claude_ai_Linear__RetrieveEntities');
         expect(argv).not.toContain('--mcp-config');
       });
 
@@ -1132,7 +1132,7 @@ describe('implement.sh', () => {
         expect(argv).toContain(
           `--strict-mcp-config\n--mcp-config\n${config}\n`
         );
-        expect(argv).toContain('mcp__agent_linear__get_issue');
+        expect(argv).toContain('mcp__agent_linear__RetrieveEntities');
         expect(argv).not.toContain('mcp__claude_ai_Linear');
         expect(argv).not.toContain('sekret');
         const json = readFileSync(config, 'utf8');

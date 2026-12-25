@@ -1553,10 +1553,17 @@ describe('triage.sh triage session', () => {
     });
 
     it('files and comments on Linear, with no label tool', () => {
-      for (const tool of ['list_issues', 'save_issue', 'save_comment']) {
+      for (const tool of [
+        'ListIssues',
+        'RetrieveEntities',
+        'UpdateIssue',
+        'CreateIssue',
+        'PostComment',
+        'EditComment'
+      ]) {
         expect(allowed).toContain(`"$L"__${tool}`);
       }
-      expect(allowed).not.toContain('save_issue_label');
+      expect(allowed).not.toMatch(/IssueLabel(?!s)/);
     });
 
     it('has no Sentry tool, the connector denied, and no credentials', () => {

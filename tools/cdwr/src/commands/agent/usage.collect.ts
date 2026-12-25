@@ -7,8 +7,10 @@ import {
   type SessionMarks,
   countsDir,
   familyBase,
+  issueUuidIn,
   marksIn,
   normaliseModel,
+  retrievedTicketsIn,
   roleOf,
   ticketAt,
   ticketOf,
@@ -135,9 +137,28 @@ const parseLines = (file: string): { lines: any[]; skipped: number } => {
 /** The `session.sh` markers a session printed, from its tool results in order, and the first ticket it wrote to */
 export const marksOf = (lines: any[]): SessionMarks => {
   const marks: SessionMarks = { registered: false, tickets: [] };
+  // Issue uuids the session read, by ticket, since a write names the uuid
+  const asked = new Map<string, string>();
+  const ids = new Map<string, string>();
   for (const parsed of lines) {
-    if (parsed?.type === 'assistant' && marks.wrote === undefined) {
-      marks.wrote = wroteTicketIn(parsed.message?.content);
+    if (parsed?.type === 'assistant') {
+      for (const [id, ticket] of retrievedTicketsIn(parsed.message?.content)) {
+        asked.set(id, ticket);
+      }
+      if (marks.wrote === undefined) {
+        marks.wrote = wroteTicketIn(parsed.message?.content, ids);
+      }
+    }
+    if (parsed?.type === 'user' && Array.isArray(parsed.message?.content)) {
+      for (const block of parsed.message.content) {
+        const ticket = asked.get(block?.tool_use_id);
+        if (block?.type !== 'tool_result' || !ticket) continue;
+        const text = Array.isArray(block.content)
+          ? block.content.map((part: any) => part?.text ?? '').join('')
+          : String(block.content ?? '');
+        const uuid = issueUuidIn(text);
+        if (uuid) ids.set(uuid, ticket);
+      }
     }
     const stdout = parsed?.toolUseResult?.stdout;
     if (typeof stdout !== 'string' || typeof parsed.timestamp !== 'string') {

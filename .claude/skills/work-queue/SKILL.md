@@ -86,13 +86,28 @@ The scheduler computes the same order as `queue_view` in `tools/cdwr/agent-queue
 1. Team **Codeware**, label **agent:ready**, status not Done, Canceled or Duplicate. Skip tickets whose
    **Repo** label names another repo (`nx-plugins`, `enjinex`). No Repo label, or `codeware`,
    means this repo.
-2. Drop tickets that are `blockedBy` an issue that is not Done, Canceled or Duplicate (`get_issue` with
-   `includeRelations`).
+2. Drop tickets that are `blockedBy` an issue that is not Done, Canceled or Duplicate (`RetrieveEntities` with
+   the issue's relations).
 3. Sort by status, In Progress → Todo → Backlog → Triage, then priority, Urgent → High →
    Medium → Low with _No priority_ last, then oldest `createdAt` first.
 
 Every comment the agent writes starts with `**Agent`. The agent comments through Håkan's own
 Linear account, so the author can't tell an answer from a question. The marker can.
+
+The Linear tools take ids, never `COD-n`, when they write:
+
+- Read a ticket with `RetrieveEntities` (entity `{type: "Issue", id: "COD-n"}`) and use the `id` it
+  returns. `UpdateIssue` takes `issue: {id: <uuid>}`; `PostComment` takes
+  `target: {type: "Issue", id: <uuid>}`. A reply to a comment is `PostComment` with
+  `target: {type: "Comment", id}`. A new ticket is `CreateIssue`.
+- Comments come from the same read: `selectByType: {Issue: {comments: {select: {body, author, createdAt}}}}`.
+- A description write that must not clobber a concurrent edit (the claim line, the Status table)
+  is `description: [{type: "patch", value: <v4a diff>}]`, never the string form or `replace`.
+- Labels change by delta, never as the full list, so a label set since the read survives:
+  `labels: [{type: "remove", labels: [{name: "agent:ready"}]}, {type: "add", labels: [{name: "agent:planned"}]}]`.
+- `ListIssues` takes `view: {type: "Team", teamId: "bd25a87d-4cd2-49ac-9c2d-d6c5eb9b7d8b", facet: "all"}`
+  (team Codeware) and a `filter` such as `{labels: {$any: "agent:ready"}, statusType: {$is: ["completed", "canceled"]}}`.
+  It returns at most 50 per call: page with `skip` while `page.hasMore`. Fields are chosen with `select`.
 
 ## What to take next
 
@@ -113,7 +128,7 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    taken over once the pick reads `take over … (no claim line, <n> min)`, 30 minutes after the
    ticket's last update. A newer claim with another id means another session holds it, even in
    the same worktree: leave it alone. On a take-over, write the new claim line in the same
-   `save_issue` call that updates the ticket and post `**Agent: took over**` with the old claim
+   `UpdateIssue` call (a `patch` swapping the old claim line) that updates the ticket and post `**Agent: took over**` with the old claim
    line, then continue from the Status table and **Next:** line, checking the branch for commits
    beyond them. When its PR is open and `gh pr view <n> --json mergeable` reads `CONFLICTING`,
    rebase first (**A PR that conflicts with main**).
@@ -155,8 +170,7 @@ the scheduler run), so start with it; it is what notices a parked wait that reso
    (`clear_labels` in `run.sh`, deciding by `labels_to_clear` in `watch.jq`), and closes finished
    parents the same way (`close_parents`). A session clears a label or closes a parent itself only
    while the scheduler is paused, by the rules below. Clear `agent:planned`, `agent:working` or `agent:needs-input` from a Done,
-   Canceled or Duplicate ticket (`list_issues` with that label in those states; pass the full label list
-   without it) and post `**Agent: label cleared**` naming the label: that comment keeps a
+   Canceled or Duplicate ticket (`ListIssues` with that label in those states; remove it with a `labels` delta) and post `**Agent: label cleared**` naming the label: that comment keeps a
    cleared blocker counting as the agent's for `split_ready`. Clear `agent:review` the same
    way from a Done ticket whose PR merged, that has a `**Agent: PR ready**` comment, and whose
    hand-offs are all ticked or dropped (none unticked and not struck through, see **Per ticket**
@@ -302,14 +316,14 @@ scheduler's own host, its scheduler launches the take-over even while a session 
 Two hosts may now act at once: the NUC launches implement runs for tickets a polling Mac
 session doesn't hold, past the pick that session wakes on. The claim arbitrates, and Linear
 has no compare-and-set, so the last writer wins: write the claim, do the next slow thing
-(the worktree), then read the claim back (`get_issue`) before any other write. A line with
+(the worktree), then read the claim back (`RetrieveEntities`) before any other write. A line with
 another id means the other side won, and this session leaves the ticket alone and goes back
 to **What to take next**.
 
 ## Per ticket
 
 1. **Claim.** Set `agent:working`, status In Progress and the **Claim:** line in one
-   `save_issue` call: the worktree path is known before the worktree exists
+   `UpdateIssue` call (the claim line as a `patch`): the worktree path is known before the worktree exists
    (`codeware-cod-123` beside this checkout), and a label without a claim reads as nobody's.
    Read the claim back, then create or reuse the ticket's worktree and run
    `session.sh ticket COD-123`. Keep the branch independent of open PRs. Notify `info`: claimed.
@@ -630,7 +644,7 @@ here needs the worktree; the answer comes from reading the code on `origin/main`
    A "nothing to do" reply needs no yes: the ticket rests until the next comment.
 
    Nothing claims a merged ticket, and the NUC may answer one beside a live Mac session, so
-   read the thread again right before posting (`list_comments`): an `**Agent` reply that landed
+   read the thread again right before posting (`RetrieveEntities` comments): an `**Agent` reply that landed
    meanwhile means the other side answered, and this session posts nothing and moves on. The
    same re-read goes before the `Created` comment in step 3.
 
@@ -659,7 +673,7 @@ needs no worktree, and it never adds a commit.
 1. Make each check with what the item names: `pnpm cdwr agent status` or
    `pnpm cdwr agent logs` run bare (never `--host`, no pipe), a fetch of a `cdwr.io` or
    `codeware.se` page, or the code on `origin/main`. Note what you saw.
-2. Read the thread again (`list_comments`): an `**Agent: checks**` that landed meanwhile means
+2. Read the thread again (`RetrieveEntities` comments): an `**Agent: checks**` that landed meanwhile means
    the other host ran them, and this run posts nothing.
 3. Edit the PR-ready comment in place: tick each passing check (`- [x]`), and strike a failing
    one, `- [ ] ~~check~~ failed: <what you saw>`. A check you could not make is struck too,
@@ -682,7 +696,7 @@ carries a commit not by Renovate; Renovate rebases its own unmodified branches. 
 ticket that carries the PR as an attachment tends it, and the queue never offers that PR again.
 `cdwr agent status` and the Desk list each broken or tended PR.
 
-1. Look for a `renovate` ticket that already carries the PR (`list_issues` with the `renovate`
+1. Look for a `renovate` ticket that already carries the PR (`ListIssues` with the `renovate`
    label, then its attachments). The pick comes from `renovate.json`, which only the
    scheduler's next watch rewrites, so a PR filed minutes ago still reads as untended. Found,
    the PR is tended: skip it, as you skip one you filed in this session, and go on.
@@ -953,9 +967,9 @@ listed.
    goes through `tools/cdwr/agent-queue/force-push.sh`. The session acts as the
    `codeware-agent` GitHub App: `gh` and `git push` carry its token, commits are the bot's,
    and main's rulesets apply to it with no bypass.
-5. Snapshot images reach a ticket through `prepare_attachment_upload` (size from `wc -c`),
+5. Snapshot images reach a ticket through `PrepareFileUpload` (size from `wc -c`),
    `tools/cdwr/agent-queue/linear-upload.sh <png> <signed url> <header>...` with every signed
-   header verbatim, then `create_attachment_from_upload`; one file at a time, since a signed URL
+   header verbatim, then `CreateAttachmentFromUpload`; one file at a time, since a signed URL
    lasts 60 seconds. Raw `curl` is denied.
 6. Notify through Slack only; there is no PushNotification in `-p`.
 7. A turn that ends, ends the run. Run every wait in the foreground, as repeated Bash calls of
@@ -1030,7 +1044,7 @@ push, and it shouldn't try.
    `/Users/<user>/.cdwr/agent-queue` under launchd (the user from the checkout's path; see
    **A denied tool**), and says whether a deploy (container) or an install (launchd) has to come
    before implementing.
-3. Read the ticket again (`get_issue`) right before writing. A **Claim:** line with an id other
+3. Read the ticket again (`RetrieveEntities`) right before writing. A **Claim:** line with an id other
    than `claim=` names (any claim line, without the argument), or an `agent:` label other than
    `agent:ready`, means an attended session took it meanwhile: write nothing, post nothing, and end
    the run with this result line, last:
@@ -1039,7 +1053,9 @@ push, and it shouldn't try.
    not planned: COD-n · <why, one line>
    ```
 
-   The scheduler notes it as a skip, not a failure.
+   The scheduler notes it as a skip, not a failure, after it confirms the claim or label in
+   Linear. The line is only for that race. With no working Linear tools (a call denied or the
+   tools missing), end the run without it: the scheduler pauses the queue on a denied tool.
 
 4. Write the plan into the description exactly as in **Plan**, with every Status row
    `Planned` and no **Claim:** line. With `claim=`, write it with `patch` replacing your own
@@ -1052,7 +1068,7 @@ push, and it shouldn't try.
 5. Approve it as in **Per ticket** step 3. Approved: record it under **Decisions**, set
    `**Next:** plan approved, waiting for an implementing run`, post `**Agent: plan approved**`
    with the decisions most worth checking and "Reply to stop it.", then swap `agent:ready` for
-   `agent:planned` (`save_issue` with `removeLabels` and `addLabels`, never the full list, so a
+   `agent:planned` (`UpdateIssue` with a `labels` delta, never the full list, so a
    label set since the read survives). The comment goes first: the queue takes its own
    `agent:planned` only with an approval posted after the newest `agent:ready`. The scheduler then
    launches an implement-only run for the ticket. When the report asks first or a question only

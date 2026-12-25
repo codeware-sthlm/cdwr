@@ -45,7 +45,7 @@ into a proposal.
 ## Read, in this order
 
 1. The **tickets**, **pick** and **dismissed** files, then memory.
-2. **Each picked ticket in depth**: `get_issue` with `includeRelations`, then `list_comments`.
+2. **Each picked ticket in depth**: `RetrieveEntities` with the issue's relations and `selectByType: {Issue: {comments: {select: {body, author, createdAt}}}}`.
    Note its parent, its children and its relations; read a related ticket in bulk from the
    tickets file, and in depth only when a proposal depends on it.
 3. **What happened in the repo**: `git log --since=60.days --oneline`, run exactly like that in
