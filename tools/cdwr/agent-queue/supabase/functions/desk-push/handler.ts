@@ -25,9 +25,6 @@ const TITLES: Record<PushKind, string> = {
   parked: 'Waiting on you'
 };
 
-/** The kinds a mute holds back; a failed deploy or a new Sentry issue still gets through */
-const MUTABLE: PushKind[] = ['approval', 'parked'];
-
 export type DueNotice = {
   id: string;
   at: string;
@@ -97,6 +94,14 @@ const keyOf = (value: unknown, length: number, first?: number): boolean => {
   }
 };
 
+/** The push services a subscription may name: an exact host, or a suffix starting with a dot */
+const PUSH_HOSTS = [
+  'fcm.googleapis.com',
+  '.push.apple.com',
+  '.push.services.mozilla.com',
+  '.notify.windows.com'
+];
+
 type Subscription = { endpoint: string; p256dh: string; auth: string };
 
 /** The subscription a browser sends, or why it is malformed */
@@ -118,6 +123,12 @@ export const parseSubscription = (payload: unknown): Subscription | string => {
     return message;
   }
   if (url.protocol !== 'https:' || !endpoint.startsWith('https://'))
+    return message;
+  if (
+    !PUSH_HOSTS.some((h) =>
+      h.startsWith('.') ? url.hostname.endsWith(h) : url.hostname === h
+    )
+  )
     return message;
   // An uncompressed P-256 point and a 16 byte auth secret, as a browser makes them
   if (!keyOf(keys['p256dh'], 65, 4) || !keyOf(keys['auth'], 16)) return message;
@@ -254,12 +265,36 @@ export const createHandler = ({
 
     const at = now();
     const since = new Date(at - PUSH_WINDOW_MS).toISOString();
-    const due = await read<DueNotice>(
-      `notices?select=id,at,push,ticket,text&push=not.is.null&pushed_at=is.null&at=gte.${since}&order=at.asc&limit=${SEND_MAX}`
-    );
     const muted = mutedUntil !== null && mutedUntil > at;
-    // A muted row keeps pushed_at null, so it goes out after the mute while it is still fresh
-    const rows = due.filter((n) => !(muted && MUTABLE.includes(n.push)));
+    // A mute holds back approval and parked; a failed deploy or a new Sentry issue still gets through.
+    // A muted row keeps pushed_at null, so it goes out after the mute while it is still fresh;
+    // filtering in the query keeps muted rows from filling the page
+    const kinds = muted ? 'push=in.(deploy,sentry)' : 'push=not.is.null';
+    const due = await read<DueNotice>(
+      `notices?select=id,at,push,ticket,text&${kinds}&pushed_at=is.null&at=gte.${since}&order=at.asc&limit=${SEND_MAX}`
+    );
+
+    // Claim before sending, so overlapping or timed-out sends never push a row twice
+    let rows: DueNotice[] = [];
+    if (due.length > 0) {
+      const ids = due.map((n) => `"${n.id.replace(/"/g, '')}"`).join(',');
+      const res = await rest(
+        `notices?id=in.(${encodeURIComponent(ids)})&pushed_at=is.null&select=id`,
+        {
+          method: 'PATCH',
+          prefer: 'return=representation',
+          body: { pushed_at: new Date(at).toISOString() }
+        }
+      );
+      if (!res.ok) throw new Error(`PATCH notices ${res.status}`);
+      const claimed: unknown = await res.json();
+      const won = new Set(
+        Array.isArray(claimed)
+          ? claimed.map((r) => (isRecord(r) ? String(r['id']) : ''))
+          : []
+      );
+      rows = due.filter((n) => won.has(n.id));
+    }
 
     const subscriptions =
       rows.length > 0
@@ -281,7 +316,13 @@ export const createHandler = ({
       for (const subscription of subscriptions) {
         if (gone.has(subscription.endpoint)) continue;
         try {
-          const res = await sendPush({ subscription, payload, vapid, fetch });
+          const res = await sendPush({
+            subscription,
+            payload,
+            vapid,
+            fetch: (url, init) =>
+              fetch(url, { ...init, signal: AbortSignal.timeout(5000) })
+          });
           if (res.status === 404 || res.status === 410)
             gone.add(subscription.endpoint);
           else if (res.ok) {
@@ -306,15 +347,6 @@ export const createHandler = ({
           prefer: 'return=minimal',
           body: { last_ok_at: new Date(at).toISOString() }
         });
-    // Every row attempted, even with no subscription, so nothing replays later
-    if (rows.length > 0) {
-      const ids = rows.map((n) => `"${n.id.replace(/"/g, '')}"`).join(',');
-      await write(`notices?id=in.(${encodeURIComponent(ids)})`, {
-        method: 'PATCH',
-        prefer: 'return=minimal',
-        body: { pushed_at: new Date(at).toISOString() }
-      });
-    }
 
     log({
       event: 'sent',

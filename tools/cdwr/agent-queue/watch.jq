@@ -307,7 +307,7 @@ def step:
   # a review (the ruleset's, or branch protection's any approver), with green checks, no thread, no draft, no
   # conflict, no before-merge hand-off and no other hold. Once per head (entry.approvalPushed), with a phone push
   | (if $review and $mv != null and (($mv.verdict // "") | startswith("ok ") | not) then $mv.verdict else null end) as $mwhy
-  | (($now.review == "APPROVED" or $in.reviewApproved == true) and $mwhy != null and $mv.transient != true) as $approvedHeld
+  | ($now.review == "APPROVED" or $in.reviewApproved == true) as $approvedHeld
   | ("needs Håkan's approval on GitHub") as $rulesetHeld
   | ($review and $now.state == "open" and $now.draft != true and $conflicting == false
      and $now.mergeable != "UNKNOWN" and $now.ci == "SUCCESS" and $now.threads == 0

@@ -11080,6 +11080,15 @@ describe('step approval push', () => {
     expect(step(over, now).entry['approvalPushed']).toBeUndefined();
   });
 
+  it('is silent for an approved PR on any approver with no merge hold', () => {
+    expect(
+      pushes(
+        { reviewNeeded: false, reviewWhy: null, merge: null },
+        { anyApprover: true, review: 'APPROVED' }
+      )
+    ).toEqual([]);
+  });
+
   it('is silent when no review is wanted', () => {
     expect(
       pushes({ reviewNeeded: false, reviewWhy: null, merge: null })
