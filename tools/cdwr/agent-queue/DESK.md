@@ -32,6 +32,8 @@ The URL hash names what is open, `#/<page>/<tab>/<id>` (`#/queue/prs/COD-12`, `#
 
 The same desk runs on the phone as a web app the NUC serves to the tailnet (`apps/desk/Dockerfile`, the `desk` service in `apps/agent-host/compose.yaml`, `tailscale serve`). The runbook is [The desk on the phone](../../../apps/agent-host/PHONE.md).
 
+The settings form has a "Push to this phone" switch in the web app (never in Tauri). It registers `sw.js`, which only shows pushes and opens them, and subscribes the phone through the `desk-push` function with the device token. On iOS the desk has to be on the Home Screen first. A push opens `#/home?item=COD-n`, which scrolls to that ticket's row on Home and lights it. What pushes, and why nothing else does: [Push](NOTICES.md#push).
+
 ### Layout direction
 
 The desk is a shadcn sidebar admin in stock zinc dark. A new feature lands as a tab on a page or a row in the sidebar, never as a new tile or sheet: the old desk grew tiles and sheets until it was cluttered.

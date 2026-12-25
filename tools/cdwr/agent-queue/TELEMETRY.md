@@ -87,7 +87,7 @@ supabase functions deploy github-webhook --use-api --no-verify-jwt --project-ref
 supabase secrets set GITHUB_WEBHOOK_SECRET=… --project-ref xwmrptothspulojaxrvf
 ```
 
-The device-token check, `functions/_shared/device.ts`, is shared by `desk-command` and `desk-chat` only, so a change to it means deploying those two ([Tokens](DESK.md#tokens) has both commands).
+The device-token check, `functions/_shared/device.ts`, is shared by `desk-command`, `desk-chat` and `desk-push` only, so a change to it means deploying those three (`desk-push` with the same flags, see [Push](NOTICES.md#push)) ([Tokens](DESK.md#tokens) has both commands).
 
 ### Deploy notices
 
