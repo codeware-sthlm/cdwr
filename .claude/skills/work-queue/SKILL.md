@@ -340,6 +340,14 @@ to **What to take next**.
    as a ticket. The parent holds the overview and opens no PR; the agent closes it once all its
    sub-issues are done (**What to take next**, step 9).
 
+   Mockups come before layout. A ticket that adds a screen or changes a page's layout in the
+   desk or the cms admin plans a mockup step first: a board per screen on the mockup canvas
+   (https://claude.ai/artifact/Jy15k5Lae9SBAbTpyoZzoq), at 390px too when the ticket is for the
+   phone, following the desk's layout direction ([DESK.md](../../../tools/cdwr/agent-queue/DESK.md#layout-direction)).
+   Every layout step waits on Håkan's approval of the boards: in a split, the mockup part comes
+   first, its report says `**Ask me before implementing**`, and it blocks the rest. A new
+   button or field on an existing screen needs no mockup.
+
 3. **Plan approval.** The plan approves itself, attended, unattended or plan-only, with two
    exceptions:
    - **The report asks first** (`**Ask me before implementing**`, or a heading or bold line

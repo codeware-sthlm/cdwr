@@ -32,6 +32,18 @@ The URL hash names what is open, `#/<page>/<tab>/<id>` (`#/queue/prs/COD-12`, `#
 
 The same desk runs on the phone as a web app the NUC serves to the tailnet (`apps/desk/Dockerfile`, the `desk` service in `apps/agent-host/compose.yaml`, `tailscale serve`). The runbook is [The desk on the phone](../../../apps/agent-host/PHONE.md).
 
+### Layout direction
+
+The desk is a shadcn sidebar admin in stock zinc dark. A new feature lands as a tab on a page or a row in the sidebar, never as a new tile or sheet: the old desk grew tiles and sheets until it was cluttered.
+
+- A landing page opens with a row of state widgets (sites, agent, database, Sentry) that are expected to be green: a quiet check when all is well, a warning and an action only when not. Numbers Håkan rarely reads (runs, shipped, effort) stay off it.
+- Many tenants are coming: one Sites widget, never a card per site.
+- Detail is a table with a pane on the right at 1280px and wider, and a page of its own on the phone. Sheets are for forms only.
+- A status overview is an icon and a count that opens the detail, not a table on the landing page.
+- shadcn components before hand-rolled ones.
+
+A new screen or a layout change starts as a board on the [mockup canvas](https://claude.ai/artifact/Jy15k5Lae9SBAbTpyoZzoq), which Håkan approves before it is built.
+
 ### Cinema
 
 The Cinema page is the reel of daily suggestions. It has its own sidebar row after Queue, with a grey count of the ideas still to decide. Ideas are not in Needs you. It shows one card per `agent-idea` ticket, with the `suggestion_cards` row `cdwr agent shots` wrote for it ([Telemetry](TELEMETRY.md)). A ui card shows its before and after images from the `suggestion-shots` bucket, and a code card shows its diff. An idea still to decide without a row shows as a text card. The ticket says where a card stands: to decide, yes with the agent state it reached, or no with its discard word.
