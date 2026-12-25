@@ -162,7 +162,8 @@ def pr_state:
       reviewDismissed: (
         .headRefOid as $head
         | [ (.latestReviews.nodes // [])[] | select(.author.__typename == "User") ] as $people
-        | (any($people[]; .state == "APPROVED" and .commit.oid == $head) | not)
+        | $head != null
+          and (any($people[]; .state == "APPROVED" and .commit.oid == $head) | not)
           and any($people[]; .state == "DISMISSED"
                              or (.state == "APPROVED" and .commit.oid != null and .commit.oid != $head))),
       anyApprover: (.reviewDecision == "REVIEW_REQUIRED"),

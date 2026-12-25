@@ -12,6 +12,7 @@ import {
   type WaitRow,
   fixCommand,
   heldText,
+  isRulesetHeld,
   mergeBlocker,
   reviewPathsText
 } from './waiting';
@@ -68,6 +69,9 @@ export type PhoneItem = {
 
 const ciFailed = (e: WatchEntry | undefined): boolean =>
   e !== undefined &&
+  // A conflict beats failing checks, as in the watch: they are stale and the rebase reruns them
+  e.conflicting !== true &&
+  e.state !== 'conflicting' &&
   (e.state === 'failing' || e.ci === 'FAILURE' || e.ci === 'ERROR');
 
 const prLink = (pr: PrRef): string => GH_PR + pr;
@@ -130,20 +134,49 @@ const itemOf = (
           state: queueMiss ? 'Merge queue miss' : 'Needs rerun',
           tone: 'bad',
           kind,
-          why: queueMiss
-            ? 'The merge queue gave up on the PR'
-            : `Checks failed on the head${r.pr === null ? '' : ` of PR #${r.pr}`}`,
+          why: [
+            queueMiss
+              ? 'The merge queue gave up on the PR'
+              : `Checks failed on the head${r.pr === null ? '' : ` of PR #${r.pr}`}`,
+            waits
+          ]
+            .filter(Boolean)
+            .join(' · '),
           fix: queueMiss
             ? 'Rerun the failed check; the watch queues the merge again once it is green'
             : 'Rerun the failed check',
           action: { kind: 'mac' }
         };
       }
+      // Approved on GitHub while the watch's own hold lasts: nothing left to approve
+      if (r.approved)
+        return {
+          ...base,
+          group: dependents.length ? 'blocking' : 'other',
+          state: 'Approved',
+          tone: 'ok',
+          kind,
+          why: [
+            r.held === null ? 'Approved on GitHub' : heldText(r.held, true),
+            waits
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          action: r.pr === null ? open('Open in Linear') : open('Open PR')
+        };
       const dismissed = e?.reviewDismissed === true;
-      const green = e?.ci === 'SUCCESS';
+      // What else holds the merge once approved: checks, threads, a draft, a conflict, a hold other than the review
+      const other = e
+        ? mergeBlocker({ ...e, reviewWhy: null, reviewNeeded: false })
+        : 'no check data yet';
+      const ready =
+        wanted &&
+        other === null &&
+        r.before.length === 0 &&
+        (r.held === null || isRulesetHeld(r.held));
       const state = dismissed
         ? 'Approval dismissed'
-        : wanted && green
+        : ready
           ? 'Approve now'
           : 'Needs approval';
       const why = dismissed
@@ -242,7 +275,12 @@ const PRODUCTION_KINDS: readonly string[] = ['down', 'deploy', 'no-app'];
 /** The open problems that mean production fails: the Blocks production group and the App failing tile */
 const productionItems = (tenants: TenantsView): PhoneItem[] =>
   (tenants.kind === 'ready' && !tenants.stale ? tenants.problems : [])
-    .filter((p) => p.severity === 'down' && PRODUCTION_KINDS.includes(p.kind))
+    // A deploy or missing app is raised as warn, yet the app does not serve the new code or at all
+    .filter(
+      (p) =>
+        PRODUCTION_KINDS.includes(p.kind) &&
+        (p.kind !== 'down' || p.severity === 'down')
+    )
     .map((p) => ({
       key: `problem:${p.key}`,
       id: p.row,
