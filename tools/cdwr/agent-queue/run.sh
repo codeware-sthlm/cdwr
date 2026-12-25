@@ -3294,7 +3294,8 @@ if after="$(linear "$PLANNED")" && [[ -n "$after" ]] && ! jq -e '.errors' >/dev/
       [[ -n "$holder" && "$holder" != "$plan_claim_id" ]] && raced=true
     fi
   fi
-  if (( rc == 0 && planned == 0 )) && [[ -n "$denied" ]]; then
+  # A crashed or capped run counts too; a run that still planned only probed a tool it did not need
+  if (( planned == 0 )) && [[ "$outcome" != limited && -n "$denied" ]]; then
     : > "$HOME_DIR/paused"
     note "fail: a planning run was denied $denied; queue paused (see $log)"
     notice action plan "Agent queue paused: a planning run was denied $denied. Fix the allowlist, deploy, then resume."
