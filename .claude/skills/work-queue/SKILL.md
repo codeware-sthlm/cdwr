@@ -344,9 +344,10 @@ to **What to take next**.
    desk or the cms admin plans a mockup step first: a board per screen on the mockup canvas
    (https://claude.ai/artifact/Jy15k5Lae9SBAbTpyoZzoq), at 390px too when the ticket is for the
    phone, following the desk's layout direction ([DESK.md](../../../tools/cdwr/agent-queue/DESK.md#layout-direction)).
-   Every layout step waits on Håkan's approval of the boards: in a split, the mockup part comes
-   first, its report says `**Ask me before implementing**`, and it blocks the rest. A new
-   button or field on an existing screen needs no mockup.
+   Every layout step waits on Håkan's approval of the boards, so the mockup step ends in a
+   `gate:question` gate (**How a gate asks**) that links the boards, and no layout step starts
+   before his yes. In a split, the mockup part comes first, blocks the rest, and is done only on
+   that yes. A new button or field on an existing screen needs no mockup.
 
 3. **Plan approval.** The plan approves itself, attended, unattended or plan-only, with two
    exceptions:
