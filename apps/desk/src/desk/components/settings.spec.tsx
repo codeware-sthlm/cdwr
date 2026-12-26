@@ -55,6 +55,19 @@ describe('SettingsForm', () => {
     expect(document.activeElement?.id).toBe('settings-linearKey');
   });
 
+  // iOS zooms in on a focused field under 16px, and the first one autofocuses
+  it('keeps its fields at 16px below md', () => {
+    const { container } = form();
+    const fields = [...container.querySelectorAll('input[id^="settings-"]')];
+    expect(fields.length).toBeGreaterThan(0);
+    for (const field of fields) {
+      const cls = field.className.split(/\s+/);
+      expect(cls).toContain('text-base');
+      expect(cls).not.toContain('text-sm');
+      expect(cls).not.toContain('text-xs');
+    }
+  });
+
   it('shows an invalid field its error and focuses it', async () => {
     form({ current: { ...GOOD, supabaseUrl: 'not a url' } });
     save();
