@@ -343,7 +343,7 @@ const Finding = ({ finding, can, busy, note, onDismiss }: FindingProps) => {
         <div className="flex flex-wrap items-center gap-2">
           <Input
             type="text"
-            className="h-7 min-w-0 flex-1 text-xs"
+            className="h-8 min-w-0 flex-1 text-base md:h-7 md:text-xs"
             aria-label={`Note for dismissing ${finding.id}`}
             placeholder="Why (optional)"
             maxLength={NOTE_MAX}

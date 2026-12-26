@@ -300,7 +300,7 @@ export const LabelEditor = ({
           aria-label="Add a label"
           placeholder="Add a label"
           list={list}
-          className="h-6 w-32 text-xs"
+          className="h-7 w-32 text-base md:h-6 md:text-xs"
           value={text}
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
