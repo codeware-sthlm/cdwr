@@ -57,6 +57,7 @@ import {
   oneLine,
   probeTargets,
   releaseShas,
+  runResults,
   splitDatabase,
   vanishedFilter,
   withHealth
@@ -98,6 +99,55 @@ async function readStoredResults(
     return ok(new Set(parsed.data.map((r) => `${r.run_id}:${r.run_attempt}`)));
   } catch (error) {
     return failed(error);
+  }
+}
+
+const RunResultsSchema = z.array(
+  z.object({
+    run_id: z.number(),
+    run_attempt: z.number(),
+    name: z.string(),
+    app: z.string().nullable(),
+    tenant: z.string().nullable(),
+    project: z.string(),
+    outcome: z.enum(['deployed', 'failed', 'skipped']),
+    failure_class: z.enum(['transient', 'needs-fix']).nullable(),
+    error_line: z.string().nullable(),
+    still_serving: z.boolean().nullable(),
+    checked_at: z.string()
+  })
+);
+
+/**
+ * The per-app results of the deploy run the shared row reports, newest attempt: from this
+ * tick's read when it has the run, else from `deploy_app_results`. Any failure is none,
+ * which the problems read as a run without per-app rows (on `_shared`, as before).
+ */
+async function readRunResults(
+  base: string,
+  key: string,
+  runId: number,
+  fresh: DeployAppResultRow[]
+): Promise<DeployAppResultRow[]> {
+  const own = runResults(fresh, runId);
+  if (own.length > 0) return own;
+  try {
+    const response = await fetch(
+      `${base}/rest/v1/${RESULTS_TABLE}?run_id=eq.${runId}&select=*`,
+      {
+        method: 'GET',
+        headers: keyHeaders(key),
+        signal: AbortSignal.timeout(15_000)
+      }
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      return [];
+    }
+    const parsed = RunResultsSchema.safeParse(await response.json());
+    return parsed.success ? runResults(parsed.data, runId) : [];
+  } catch {
+    return [];
   }
 }
 
@@ -260,6 +310,11 @@ export default defineCommand({
     } else if (lasting && !lasting.ok && lasting.reason !== 'not configured') {
       ctx.ui.warn(`sentry-lasting.json not written: ${lasting.reason}`);
     }
+    // Only a failed run's are placed on rows; a dry run reads nothing from Supabase
+    const deployApps =
+      deploy.ok && deploy.value.conclusion === 'failure' && !ctx.flags.dryRun
+        ? await readRunResults(endpoint, key, deploy.value.runId, deployRows)
+        : [];
     // Behind the release needs the machines' commits
     const releases = await readReleases(
       ctx.root,
@@ -279,7 +334,8 @@ export default defineCommand({
       releases,
       backup: readBackup(ctx.env),
       sweep: readSweep(ctx.env),
-      dbPeak
+      dbPeak,
+      deployApps
     });
     clearTimeout(guard);
 

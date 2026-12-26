@@ -161,6 +161,24 @@ export type TenantDeploy = {
   conclusion: string;
   url: string;
   at: string;
+  /** What each app of the run did, its newest attempt; empty for a run from before the per-app results */
+  apps: TenantDeployApp[];
+};
+
+/** One app's result in a deploy run, placed on the row it belongs to */
+export type TenantDeployApp = {
+  /** `project`, or `project (tenant)` */
+  name: string;
+  app: string | null;
+  tenant: string | null;
+  project: string;
+  /** The row's key: a tenant's slug or `_shared`; null when the collector could not place it */
+  row: string | null;
+  outcome: 'deployed' | 'failed' | 'skipped';
+  failureClass: 'transient' | 'needs-fix' | null;
+  errorLine: string | null;
+  /** Whether a failed app still serves its old release; null when not checked */
+  stillServing: boolean | null;
 };
 
 /** The NUC's database backup, on the shared row; null when none is configured or none ran yet */
@@ -443,8 +461,35 @@ const deployRun = (value: unknown): TenantDeploy | null => {
     sha: str(value['sha']) ?? '',
     conclusion,
     url: str(value['url']) ?? '',
-    at: str(value['at']) ?? ''
+    at: str(value['at']) ?? '',
+    apps: records(value['apps']).flatMap(deployApp)
   };
+};
+
+const OUTCOMES = ['deployed', 'failed', 'skipped'] as const;
+const FAILURE_CLASSES = ['transient', 'needs-fix'] as const;
+
+/** An entry without a name, project or known outcome is left out */
+const deployApp = (value: Rec): TenantDeployApp[] => {
+  const name = str(value['name']);
+  const project = str(value['project']);
+  const outcome = OUTCOMES.find((o) => o === value['outcome']);
+  if (!name || !project || !outcome) return [];
+  const serving = value['stillServing'];
+  return [
+    {
+      name,
+      app: str(value['app']),
+      tenant: str(value['tenant']),
+      project,
+      row: str(value['row']),
+      outcome,
+      failureClass:
+        FAILURE_CLASSES.find((c) => c === value['failureClass']) ?? null,
+      errorLine: str(value['errorLine']),
+      stillServing: typeof serving === 'boolean' ? serving : null
+    }
+  ];
 };
 
 const backupOf = (value: unknown): TenantBackup | null => {

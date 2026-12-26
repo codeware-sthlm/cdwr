@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   type BackupRead,
+  type DeployAppResultRow,
   type FlyAppReading,
   type MachineInput,
   type MailAppRecord,
@@ -38,6 +39,7 @@ import {
   projectOf,
   releaseShas,
   releaseTag,
+  runResults,
   sentrySignal,
   splitDatabase,
   stockholmDay,
@@ -1451,11 +1453,125 @@ describe('withHealth', () => {
   });
 });
 
+describe('runResults', () => {
+  const r = (
+    run_id: number,
+    run_attempt: number,
+    name: string
+  ): DeployAppResultRow => ({
+    run_id,
+    run_attempt,
+    name,
+    app: null,
+    tenant: null,
+    project: 'cms',
+    outcome: 'deployed',
+    failure_class: null,
+    error_line: null,
+    still_serving: null,
+    checked_at: AT
+  });
+
+  it("keeps the rows of the run's newest attempt only", () => {
+    const rows = [r(1, 1, 'a'), r(1, 2, 'b'), r(1, 2, 'c'), r(2, 5, 'other')];
+    expect(runResults(rows, 1).map((x) => x.name)).toEqual(['b', 'c']);
+  });
+
+  it('is empty for a run with no rows', () => {
+    expect(runResults([r(1, 1, 'a')], 9)).toEqual([]);
+    expect(runResults([], 9)).toEqual([]);
+  });
+});
+
 describe('the deploy column', () => {
   it('goes to the shared row only', () => {
     const { rows } = buildRows(readings());
-    expect(row(rows, SHARED_KEY).deploy).toEqual(deploy);
+    expect(row(rows, SHARED_KEY).deploy).toEqual({ ...deploy, apps: [] });
     expect(row(rows, 'acme').deploy).toEqual({});
+  });
+
+  describe('apps', () => {
+    const result = (over: Partial<DeployAppResultRow>): DeployAppResultRow => ({
+      run_id: 42,
+      run_attempt: 1,
+      name: 'cms',
+      app: 'cdwr-cms',
+      tenant: null,
+      project: 'cms',
+      outcome: 'deployed',
+      failure_class: null,
+      error_line: null,
+      still_serving: null,
+      checked_at: AT,
+      ...over
+    });
+    const failedAcme = result({
+      name: 'cms (acme-dep)',
+      app: 'cdwr-cms-acme-dep',
+      tenant: 'acme-dep',
+      outcome: 'failed',
+      failure_class: 'transient',
+      error_line: 'Error: timeout',
+      still_serving: true
+    });
+
+    it('places each result on its row: tenant app by deployment name, host app on _shared', () => {
+      const { rows } = buildRows(
+        readings({ deployApps: [result({}), failedAcme] })
+      );
+      expect(row(rows, SHARED_KEY).deploy).toMatchObject({
+        apps: [
+          {
+            name: 'cms',
+            app: 'cdwr-cms',
+            row: SHARED_KEY,
+            outcome: 'deployed'
+          },
+          {
+            name: 'cms (acme-dep)',
+            app: 'cdwr-cms-acme-dep',
+            tenant: 'acme-dep',
+            project: 'cms',
+            row: 'acme',
+            outcome: 'failed',
+            failureClass: 'transient',
+            errorLine: 'Error: timeout',
+            stillServing: true
+          }
+        ]
+      });
+    });
+
+    it('places a result with no app by its tenant, and one with no known tenant nowhere', () => {
+      const { rows } = buildRows(
+        readings({
+          deployApps: [
+            result({ app: null, name: 'cms (beta)', tenant: 'beta' }),
+            result({ app: null, name: 'cms (gone)', tenant: 'gone' })
+          ]
+        })
+      );
+      const apps = (
+        row(rows, SHARED_KEY).deploy as { apps: { row: unknown }[] }
+      ).apps;
+      expect(apps.map((a) => a.row)).toEqual(['beta', null]);
+    });
+
+    it('places no tenant result when the tenants were not read', () => {
+      const { rows } = buildRows(
+        readings({
+          tenants: failed('no supabase'),
+          deployApps: [
+            result({ app: null, name: 'cms (beta)', tenant: 'beta' }),
+            failedAcme
+          ]
+        })
+      );
+      const apps = (
+        row(rows, SHARED_KEY).deploy as { apps: { row: unknown }[] }
+      ).apps;
+      expect(apps[0]?.row).toBeNull();
+    });
   });
 
   it('names a failed read on the shared row, leaving the column empty', () => {
