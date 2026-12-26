@@ -118,7 +118,7 @@ const down = (row: TenantRow): Problem[] =>
           key,
           title: `${a.app} is down`,
           evidence: downEvidence(h),
-          threshold: `A started machine fails its Fly health check, a machine failed, or one is still replacing a tick later; or the nightly request to the app's health check answered anything but 200, or nothing within ${HEALTH_TIMEOUT_S} s. A suspended or stopped machine is not down: apps scale to zero.`,
+          threshold: `A machine failed; or, a tick later, a started machine still fails its Fly health check or a machine is still replacing; or the nightly request to the app's health check answered anything but 200, or nothing within ${HEALTH_TIMEOUT_S} s. A suspended or stopped machine is not down: apps scale to zero.`,
           actions: [
             "Restart the app's machines (fly machine restart)",
             "Read the app's logs (fly logs)"
