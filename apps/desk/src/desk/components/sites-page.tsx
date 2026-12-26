@@ -48,6 +48,7 @@ import {
   type SiteRow,
   type SiteState,
   deployRows,
+  deployRunOf,
   driftRows,
   previewRows,
   previewsUnread,
@@ -599,6 +600,10 @@ const Deploys = ({
   const rows = deployRows(state.data.deployRuns, now);
   if (!rows.length)
     return <Nothing title="No deploy run yet" icon={<Globe />} />;
+  // A key of an older attempt opens the rerun's row, so that row reads as selected
+  const selectedKey = state.ui.sitesKey
+    ? (deployRunOf(rows, state.ui.sitesKey)?.key ?? null)
+    : null;
   return (
     <Table label="Deploy runs">
       <TableHeader>
@@ -617,7 +622,7 @@ const Deploys = ({
             key={r.key}
             r={r}
             now={now}
-            selected={state.ui.sitesKey === r.key}
+            selected={selectedKey === r.key}
             onSelect={onSelect}
           />
         ))}
