@@ -292,6 +292,185 @@ describe('parseCommand', () => {
     );
   });
 
+  it.each(['ready', 'later-clear'])('accepts %s with a ticket', (kind) => {
+    expect(
+      parseCommand({ host: 'nuc', kind, args: { ticket: 'COD-9' } })
+    ).toEqual({ host: 'nuc', kind, args: { ticket: 'COD-9' } });
+  });
+
+  it.each(['ready', 'later-clear'])('refuses %s with bad args', (kind) => {
+    for (const args of [
+      undefined,
+      {},
+      { ticket: 'cod-9' },
+      { ticket: 'COD-9', until: '2027-01-05' }
+    ])
+      expect(parseCommand({ host: 'nuc', kind, args })).toBe(
+        `${kind} takes only a ticket`
+      );
+  });
+
+  it('accepts later with a date, with a null date and with none', () => {
+    const updatedAt = '2026-12-20T10:00:00Z';
+    const stored = '2026-12-20T10:00:00.000Z';
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'later',
+        args: { ticket: 'COD-9', until: '2027-02-28', updatedAt }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'later',
+      args: { ticket: 'COD-9', until: '2027-02-28', updatedAt: stored }
+    });
+    for (const args of [
+      { ticket: 'COD-9', until: null, updatedAt },
+      { ticket: 'COD-9', updatedAt }
+    ])
+      expect(parseCommand({ host: 'nuc', kind: 'later', args })).toEqual({
+        host: 'nuc',
+        kind: 'later',
+        args: { ticket: 'COD-9', until: null, updatedAt: stored }
+      });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no updatedAt', { ticket: 'COD-9', until: '2027-01-05' }],
+    ['a bad ticket', { ticket: 'x', updatedAt: '2026-12-20T10:00:00Z' }],
+    [
+      'a date that is not a day',
+      {
+        ticket: 'COD-9',
+        until: '2027-02-30',
+        updatedAt: '2026-12-20T10:00:00Z'
+      }
+    ],
+    [
+      'a date with a time',
+      {
+        ticket: 'COD-9',
+        until: '2027-01-05T00:00:00Z',
+        updatedAt: '2026-12-20T10:00:00Z'
+      }
+    ],
+    ['a bad updatedAt', { ticket: 'COD-9', updatedAt: 'yesterday' }],
+    [
+      'an extra key',
+      { ticket: 'COD-9', updatedAt: '2026-12-20T10:00:00Z', note: 'x' }
+    ]
+  ])('refuses later with %s', (_name, args) => {
+    expect(String(parseCommand({ host: 'nuc', kind: 'later', args }))).toMatch(
+      /^later takes a ticket/
+    );
+  });
+
+  it('accepts pile add with a trimmed reason and pile remove', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'pile',
+        args: { op: 'add', ticket: 'COD-9', reason: ' stale ' }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'pile',
+      args: { op: 'add', ticket: 'COD-9', reason: 'stale' }
+    });
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'pile',
+        args: { op: 'remove', ticket: 'COD-9' }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'pile',
+      args: { op: 'remove', ticket: 'COD-9' }
+    });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['an unknown op', { op: 'clear', ticket: 'COD-9' }],
+    ['a bad ticket', { op: 'add', ticket: 'x', reason: 'r' }],
+    ['no reason', { op: 'add', ticket: 'COD-9' }],
+    ['a blank reason', { op: 'add', ticket: 'COD-9', reason: '   ' }],
+    ['a newline in the reason', { op: 'add', ticket: 'COD-9', reason: 'a\nb' }],
+    [
+      'a reason of 201 characters',
+      { op: 'add', ticket: 'COD-9', reason: 'a'.repeat(201) }
+    ],
+    ['a reason on remove', { op: 'remove', ticket: 'COD-9', reason: 'r' }]
+  ])('refuses pile with %s', (_name, args) => {
+    expect(String(parseCommand({ host: 'nuc', kind: 'pile', args }))).toMatch(
+      /^pile takes add/
+    );
+  });
+
+  it('accepts a pile reason of 200 characters', () => {
+    const reason = 'a'.repeat(200);
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'pile',
+        args: { op: 'add', ticket: 'COD-9', reason }
+      })
+    ).toMatchObject({ args: { reason } });
+  });
+
+  it('accepts dismiss-batch with 1 to 25 unique tickets', () => {
+    const items = Array.from({ length: 25 }, (_, i) => ({
+      ticket: `COD-${i + 1}`,
+      reason: ' r '
+    }));
+    expect(
+      parseCommand({ host: 'nuc', kind: 'dismiss-batch', args: { items } })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'dismiss-batch',
+      args: { items: items.map((item) => ({ ...item, reason: 'r' })) }
+    });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no items', { items: [] }],
+    ['items that are not a list', { items: 'COD-9' }],
+    [
+      '26 items',
+      {
+        items: Array.from({ length: 26 }, (_, i) => ({
+          ticket: `COD-${i + 1}`,
+          reason: 'r'
+        }))
+      }
+    ],
+    [
+      'a repeated ticket',
+      {
+        items: [
+          { ticket: 'COD-9', reason: 'a' },
+          { ticket: 'COD-9', reason: 'b' }
+        ]
+      }
+    ],
+    ['a bad ticket', { items: [{ ticket: 'x', reason: 'r' }] }],
+    ['a blank reason', { items: [{ ticket: 'COD-9', reason: ' ' }] }],
+    ['a newline in a reason', { items: [{ ticket: 'COD-9', reason: 'a\nb' }] }],
+    [
+      'a reason of 201 characters',
+      { items: [{ ticket: 'COD-9', reason: 'a'.repeat(201) }] }
+    ],
+    ['an extra item key', { items: [{ ticket: 'COD-9', reason: 'r', x: 1 }] }],
+    ['an extra key', { items: [{ ticket: 'COD-9', reason: 'r' }], note: 'x' }]
+  ])('refuses dismiss-batch with %s', (_name, args) => {
+    expect(
+      String(parseCommand({ host: 'nuc', kind: 'dismiss-batch', args }))
+    ).toMatch(/^dismiss-batch takes 1 to 25 items/);
+  });
+
   it('accepts chat-file with a thread and an event', () => {
     expect(
       parseCommand({
@@ -1422,6 +1601,137 @@ describe('createHandler', () => {
       ticket: 'COD-9',
       change: 'wake refused from the desk (mac): not snoozed'
     });
+  });
+
+  it('sets a card aside through desk_later without reading the host, and logs activity', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'later',
+        args: {
+          ticket: 'COD-9',
+          until: '2027-01-05',
+          updatedAt: '2026-12-20T10:00:00Z'
+        }
+      })
+    );
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+    expect(callsTo(fetch, 'queue_state')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_later')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_ticket: 'COD-9',
+      p_until: '2027-01-05',
+      p_updated_at: '2026-12-20T10:00:00.000Z'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      ticket: 'COD-9',
+      change: 'set COD-9 aside until 2027-01-05 from the desk (mac)'
+    });
+  });
+
+  it('passes a null until to desk_later', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    await handle(
+      post({
+        host: 'nuc',
+        kind: 'later',
+        args: { ticket: 'COD-9', updatedAt: '2026-12-20T10:00:00Z' }
+      })
+    );
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_later')[0])).toMatchObject({
+      p_until: null
+    });
+  });
+
+  it('brings a card back through desk_later_clear', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(
+      post({ host: 'nuc', kind: 'later-clear', args: { ticket: 'COD-9' } })
+    );
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_later_clear')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_ticket: 'COD-9'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      change: 'brought COD-9 back from the desk (mac)'
+    });
+  });
+
+  it('adds to and removes from the dismiss pile through the pile RPCs', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    await handle(
+      post({
+        host: 'nuc',
+        kind: 'pile',
+        args: { op: 'add', ticket: 'COD-9', reason: ' superseded ' }
+      })
+    );
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_pile_add')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_ticket: 'COD-9',
+      p_reason: 'superseded'
+    });
+    await handle(
+      post({
+        host: 'nuc',
+        kind: 'pile',
+        args: { op: 'remove', ticket: 'COD-9' }
+      })
+    );
+    expect(bodyOf(callsTo(fetch, 'rpc/desk_pile_remove')[0])).toEqual({
+      p_host: 'nuc',
+      p_actor: 'mac',
+      p_at: AT,
+      p_ticket: 'COD-9'
+    });
+    expect(
+      callsTo(fetch, 'activity').map((call) => bodyOf(call)['change'])
+    ).toEqual([
+      'put COD-9 on the dismiss pile from the desk (mac)',
+      'took COD-9 off the dismiss pile from the desk (mac)'
+    ]);
+  });
+
+  it('stores a ready pending for a known host, with no RPC and no activity', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(
+      post({ host: 'nuc', kind: 'ready', args: { ticket: 'COD-9' } })
+    );
+    expect(res.status).toBe(202);
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
+      kind: 'ready',
+      args: { ticket: 'COD-9' },
+      status: 'pending'
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('stores a dismiss-batch pending for a known host, with no RPC and no activity', async () => {
+    const { handle, fetch } = await setup();
+    const items = [
+      { ticket: 'COD-9', reason: 'superseded' },
+      { ticket: 'COD-10', reason: 'done on main' }
+    ];
+    const res = await handle(
+      post({ host: 'nuc', kind: 'dismiss-batch', args: { items } })
+    );
+    expect(res.status).toBe(202);
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
+      kind: 'dismiss-batch',
+      args: { items },
+      status: 'pending'
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
   });
 
   const MERGE = {
