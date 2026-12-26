@@ -329,8 +329,7 @@ const deploy = (row: TenantRow, run: TenantDeploy | null): Problem[] => {
   const sharedJob =
     row.key === SHARED_KEY && !run.apps.some((a) => a.outcome === 'failed');
   if (own.length === 0 && !sharedJob) return [];
-  const behind =
-    own.length > 0 && !sharedJob && own.every((a) => a.stillServing === true);
+  const behind = own.length > 0 && own.every((a) => a.stillServing === true);
   const transient =
     own.length > 0 && own.every((a) => a.failureClass === 'transient');
   const names = own.map((a) => a.app ?? a.name).join(', ');

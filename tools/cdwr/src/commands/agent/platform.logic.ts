@@ -925,8 +925,9 @@ type Errors = Record<string, string>;
 
 /**
  * The `apps` of the shared row's `deploy` column: each per-app result of the run, with the
- * row it belongs to (by its Fly app, else its tenant; a host app is `_shared`). `row` is null
- * when the tenants weren't read or the tenant is unknown, which the problems put on `_shared`.
+ * row it belongs to (by its Fly app as `appOwner` places it, else its tenant; a host app and an
+ * app of no known tenant are `_shared`). `row` is null when the tenants weren't read, or an app-less
+ * result names an unknown tenant; the problems put those on `_shared` too.
  */
 const deployAppsSignal = (
   results: DeployAppResultRow[],
