@@ -43,7 +43,22 @@ const ActionFailedSchema = z.object({
   error: z
     .string()
     .min(1, 'An error message is required')
-    .describe('Error message')
+    .describe('Error message'),
+  failureClass: z
+    .enum(['transient', 'needs-fix'])
+    .optional()
+    .describe('Whether a rerun can get past the failure or it needs a fix'),
+  errorLine: z
+    .string()
+    .optional()
+    .describe('The error reduced to one line, for a table cell or a notice'),
+  app: z.string().min(1).optional().describe('Fly app name, when it was known'),
+  projectName: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Nx project name, without any tenant suffix'),
+  tenant: z.string().min(1).optional().describe('Tenant id, when scoped')
 });
 
 // 'skipped' action requires an app or project name and the reason, e.g. an

@@ -590,7 +590,8 @@ jobs:
         with:
           name: fly-deployed-projects-${{ github.run_id }}
           path: ${{ steps.deployment.outputs.projects-path }}
-          retention-days: 1
+          # The NUC collector reads it for the per-app deploy results, so it lasts the week a paused collector may need
+          retention-days: 7
           if-no-files-found: warn
 
   pr-comment:

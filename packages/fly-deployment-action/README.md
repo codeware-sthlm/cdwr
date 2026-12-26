@@ -202,3 +202,5 @@ Give the secrets as multiline key/value strings:
 | `deployed`          | JSON object of the deployed project labels and their URLs. Keys are `project (tenant)` for tenant-scoped deployments, so they are display labels, not project names.                 |
 | `projects`          | JSON array of all deployment results (deployed, failed, skipped). Each item has an `action` field (`deploy`, `destroy`, `failed` or `skipped`) and the relevant properties.          |
 | `projects-path`     | Path to a JSON file with the projects array. Use it instead of `projects` to avoid secret scanning suppressing the output. Upload it as an artifact and pass the downloaded path on. |
+
+A `failed` item has `appOrProject` and `error`, and when known `failureClass` (`transient` when a rerun can get past it, else `needs-fix`), `errorLine` (the error on one line), `app` (the Fly app name), `projectName` (the Nx project, without tenant suffix) and `tenant`.
