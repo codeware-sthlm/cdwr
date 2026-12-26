@@ -2956,13 +2956,13 @@ attended() {
   # large for an argument.
   [[ -f "$HOME_DIR/launch.json" ]] && launch_state="$(jq -ce 'objects' "$HOME_DIR/launch.json" 2>/dev/null || print null)"
   if [[ -n "$queue_view" ]]; then
-    local ax="$SCRATCH/audit-view.tmp.$$" wide order guard keep_dismissals=$check
+    local ax="$SCRATCH/audit-view.tmp.$$" wide order guard keep_dismissals=$check wide_read=false
     # The wider ticket read, kept for a while; without it the audit and the tree keep to the agent
     # tickets. The nodes go through a file: they outgrow an argument. Without all of it, no gap
     # dismissal ends.
     echo '[]' > "$ax.wide"
     if wide="$(tree_wide)"; then
-      jq -c '.nodes' <<<"$wide" > "$ax.wide"
+      jq -c '.nodes' <<<"$wide" > "$ax.wide" && jq -e 'type == "array"' "$ax.wide" >/dev/null 2>&1 && wide_read=true
       jq -e '.truncated == true' >/dev/null 2>&1 <<<"$wide" && keep_dismissals=true
     else
       keep_dismissals=true
@@ -3007,9 +3007,10 @@ attended() {
       note "warn: requests: watch.jq failed$(watch_err)"
     fi
     # The Not ready deck is its own step: a failure keeps the previous view's rows. Without the
-    # wider read it would list no unlabelled ticket at all, so it keeps them then too.
+    # wider read it would list no unlabelled ticket at all, so it keeps them then too. A read that
+    # found no ticket is fresh: it empties the deck.
     local fresh_rows=false
-    if jq -e 'length > 0' "$ax.wide" >/dev/null 2>&1; then
+    if [[ $wide_read == true ]]; then
       if watch -c --argjson now "$(date +%s)" --slurpfile wide "$ax.wide" \
            'include "watch"; include "guard"; .data.issues.nodes | not_ready($now; $wide[0])' <<<"$resp" > "$ax.notready" &&
          jq -c --slurpfile n "$ax.notready" '. + { notReady: $n[0] }' <<<"$queue_view" > "$ax.view"; then
