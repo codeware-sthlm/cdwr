@@ -105,7 +105,7 @@ export const DropControl = ({
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       <Input
         type="text"
-        className="h-7 min-w-0 flex-1 text-xs"
+        className="h-8 min-w-0 flex-1 text-base md:h-7 md:text-xs"
         aria-label={`Reason for dropping ${item}`}
         placeholder="Why (optional)"
         maxLength={NOTE_MAX}
