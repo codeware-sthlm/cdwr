@@ -144,6 +144,7 @@ const setup = () => {
     readRefinement: vi.fn(() =>
       Promise.resolve({ latest: null, index: [], accepts: [] })
     ),
+    readDeck: vi.fn(() => Promise.resolve({ later: [], pile: [] })),
     subscribe: vi.fn(
       (
         onChange: () => void,

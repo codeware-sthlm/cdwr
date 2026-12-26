@@ -91,6 +91,8 @@ describe('Shell sidebar', () => {
       'Overview',
       'Home',
       'Waiting on me',
+      'Not ready',
+      'Dismiss pile',
       'Needs you',
       'Queue',
       'Cinema',

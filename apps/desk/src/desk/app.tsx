@@ -6,7 +6,9 @@ import { tenantsView } from '../tenants/status';
 
 import {
   acceptProposal,
+  askAbout,
   chatNow,
+  clearLater,
   clickSettings,
   closeChatThread,
   closePane,
@@ -26,6 +28,8 @@ import {
   modelAt,
   openTicket,
   pauseQueue,
+  pileAdd,
+  pileRemove,
   pressChatProposal,
   problemActions,
   refresh,
@@ -44,7 +48,10 @@ import {
   selectTicket,
   selectTreeTicket,
   sendChatMessage,
+  sendDismissBatch,
+  sendLater,
   sendPlatform,
+  sendReady,
   sendSeen,
   setActFilter,
   setNeedsMode,
@@ -67,6 +74,7 @@ import {
   showSites,
   store
 } from './actions';
+import { dismissBatchState, readyCommandStates } from './commands';
 import { ActivityPage } from './components/activity-page';
 import { AgentPage } from './components/agent-page';
 import { HostPane, RunPane } from './components/agent-panes';
@@ -76,7 +84,9 @@ import { DatabasePage } from './components/database-page';
 import { PageColumn, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
 import { HomePage } from './components/home-page';
+import { NotReadyPage } from './components/not-ready-page';
 import { Overview } from './components/overview';
+import { PilePage } from './components/pile-page';
 import {
   Alert,
   FrozenLabel,
@@ -106,6 +116,7 @@ import { useActivityMark, useActivitySeen } from './seen';
 import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
+import { deckFromData } from './view/deck';
 import { guardAreaPane } from './view/guard';
 import { inMotion, needsRowsOf, sitesWidget } from './view/overview';
 import { phoneHome, phoneItems, phoneWaiting } from './view/phone';
@@ -248,6 +259,8 @@ export const App = () => {
   const needs = needsRowsOf(waits);
   const phone = phoneItems(m, waits, tenants);
   const surface = PAGE_TARGET[view].surface;
+  // The Not ready deck, for its page and the Home tile's count
+  const deck = deckFromData(m, state.data, state.ui.refineFilter, now);
   const motions = inMotion(
     m,
     state.data.githubEvents,
@@ -410,7 +423,8 @@ export const App = () => {
                   m,
                   state.details,
                   phone,
-                  sitesWidget(tenants, motions, now)
+                  sitesWidget(tenants, motions, now),
+                  deck.cards.length
                 )}
                 loaded={m.runs !== null}
                 item={frame.homeItem}
@@ -430,6 +444,53 @@ export const App = () => {
                 waiting={phoneWaiting(phone)}
                 loaded={m.runs !== null}
                 onPage={(next) => showPage(next)}
+              />
+            </main>
+          ) : surface === 'not-ready' ? (
+            <main
+              id="not-ready"
+              className="min-w-0"
+              aria-labelledby="not-ready-title"
+            >
+              <h1 id="not-ready-title" tabIndex={-1} className="sr-only">
+                Not ready
+              </h1>
+              <NotReadyPage
+                deck={deck}
+                loaded={m.runs !== null}
+                can={m.controls !== null}
+                now={now}
+                readyStates={readyCommandStates(
+                  state.data.deskCommands ?? [],
+                  now.getTime()
+                )}
+                sending={state.controls.deckSending}
+                notes={state.controls.deckNotes}
+                actions={{
+                  ready: sendReady,
+                  later: sendLater,
+                  clearLater,
+                  pile: pileAdd,
+                  ask: askAbout
+                }}
+              />
+            </main>
+          ) : surface === 'pile' ? (
+            <main id="pile" className="min-w-0" aria-labelledby="pile-title">
+              <h1 id="pile-title" tabIndex={-1} className="sr-only">
+                Dismiss pile
+              </h1>
+              <PilePage
+                pile={state.data.deck?.pile ?? []}
+                loaded={state.data.deck !== null}
+                can={m.controls !== null}
+                batch={dismissBatchState(
+                  state.data.deskCommands ?? [],
+                  now.getTime()
+                )}
+                sending={state.controls.deckSending}
+                notes={state.controls.deckNotes}
+                actions={{ remove: pileRemove, apply: sendDismissBatch }}
               />
             </main>
           ) : surface === 'sentry' ? (
@@ -603,6 +664,7 @@ export const App = () => {
                 onReopen={() => void reopenChatThread()}
                 onLabel={labelChatThread}
                 onSearch={searchChatMessages}
+                prefill={frame.chatPrefill}
               />
             </PageColumn>
           ) : surface === 'tickets' ? (

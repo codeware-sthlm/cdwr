@@ -462,6 +462,17 @@ export const createLoader = ({
       }
       render();
     });
+    adapter.watchTool('Supabase', 'deck', {}, (ev) => {
+      if (stopped) return;
+      if (ev.type === 'data') {
+        state.data.deck = ev.result.payload;
+        state.errors.delete('deck');
+      } else {
+        state.errors.set('deck', ev.error);
+        if (RETRACT.includes(ev.error.code)) state.data.deck = null;
+      }
+      render();
+    });
     adapter.watchTool(SERVER, 'list_issues', { label: IDEA_LABEL }, (ev) => {
       if (stopped) return;
       if (ev.type === 'data') {

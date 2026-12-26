@@ -922,6 +922,7 @@ describe('validateQueueView', () => {
       renovate: [],
       audit: [],
       requests: [],
+      notReady: [],
       tree: [],
       table: { before: [], label: [], after: [] }
     });
@@ -1264,6 +1265,7 @@ describe('validateQueueView', () => {
       ],
       audit: [],
       requests: [],
+      notReady: [],
       tree: [],
       table: {
         before: [{ ticket: 'COD-5', kind: 'plan' }],

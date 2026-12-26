@@ -473,6 +473,7 @@ describe('toRuns', () => {
       renovate: [],
       audit: [],
       requests: [],
+      notReady: [],
       tree: [],
       table: { before: [], label: [], after: [] }
     });

@@ -1,0 +1,283 @@
+import type { DeckLaterRow, DismissPileRow } from '../../supabase';
+import type { Model, SentryRow } from '../model';
+import type { DeskData, RefineFilter } from '../state';
+import type { NotReadyRow } from '../types';
+
+import { type RefineRow, refinementView } from './refinement';
+
+// The phone's decks: one card at a time, the current one, what is left, and the Not ready deck's order. Pure.
+
+/** A deck on show: the card in front, and how many wait behind it */
+export type Deck<T> = { current: T | null; left: number; total: number };
+
+/** The cards not yet moved this visit; the first is on show, the rest are left */
+export const deckOf = <T extends { ticket: string }>(
+  cards: readonly T[],
+  moved: ReadonlySet<string>
+): Deck<T> => {
+  const rest = cards.filter((c) => !moved.has(c.ticket));
+  return {
+    current: rest[0] ?? null,
+    left: Math.max(0, rest.length - 1),
+    total: cards.length
+  };
+};
+
+/** The ticket that comes on show once `ticket` is moved; null when it was the last */
+export const deckNext = <T extends { ticket: string }>(
+  cards: readonly T[],
+  moved: ReadonlySet<string>,
+  ticket: string
+): string | null =>
+  cards.find((c) => c.ticket !== ticket && !moved.has(c.ticket))?.ticket ??
+  null;
+
+/** Days a ticket stays untouched before the deck puts it ahead of the rest */
+export const STALE_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The buckets of the Not ready deck, first to show first */
+export type Bucket = 1 | 2 | 3 | 4 | 5;
+
+export type NotReadyCard = {
+  ticket: string;
+  title: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+  parent: NotReadyRow['parent'];
+  blockers: string[];
+  asks: string | null;
+  bucket: Bucket;
+  /** The line at the top of the card: why it comes first */
+  whyFirst: string;
+  /** The daily review's one line on the ticket; null without one */
+  reviewLine: string | null;
+  sentry: boolean;
+  /** The Sentry verdict of a Sentry card; `unread` counts as a bug */
+  verdict: SentryRow['verdict'];
+  /** The main move: Dismiss for a Sentry noise or transient card, else Ready */
+  primary: 'ready' | 'dismiss';
+  /** The reason Dismiss starts with; empty for a card with no verdict to quote */
+  reason: string;
+};
+
+/** A ticket put off, with when it comes back */
+export type LaterCard = {
+  ticket: string;
+  title: string;
+  /** `YYYY-MM-DD`, or null for until it changes */
+  until: string | null;
+  label: string;
+};
+
+export type NotReadyOrder = { cards: NotReadyCard[]; later: LaterCard[] };
+
+/** The part of a refinement row the order reads */
+type RefineLike = Pick<RefineRow, 'ticket'> & {
+  validity: Pick<RefineRow['validity'], 'value'>;
+  proposals: readonly Pick<RefineRow['proposals'][number], 'kind' | 'state'>[];
+};
+
+export type OrderInput = {
+  /** The daily review; only its stale tickets are read */
+  review: { stale: readonly { ticket: string; why: string }[] } | null;
+  refinements: readonly RefineLike[];
+  sentry: readonly Pick<SentryRow, 'id' | 'verdict'>[];
+  later: readonly DeckLaterRow[];
+  pile: readonly Pick<DismissPileRow, 'ticket'>[];
+  now: Date;
+};
+
+/** What an open refinement finding of these kinds says */
+const REFINE_WORD: Record<string, string> = {
+  duplicate: 'a duplicate',
+  superseded: 'superseded',
+  'no-done': 'no definition of done'
+};
+
+const refineWord = (r: RefineLike | undefined): string | null => {
+  if (!r) return null;
+  if (r.validity.value === 'obsolete') return 'obsolete';
+  const open = r.proposals.find(
+    (p) => p.state === 'open' && REFINE_WORD[p.kind] !== undefined
+  );
+  return open ? (REFINE_WORD[open.kind] ?? null) : null;
+};
+
+const ticketNumber = (ticket: string): number => Number(ticket.slice(4));
+
+const time = (iso: string | null): number | null => {
+  if (iso === null) return null;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : t;
+};
+
+/** Oldest created first; one without a date last, then by number */
+const byCreated = (a: NotReadyCard, b: NotReadyCard): number => {
+  const x = time(a.createdAt);
+  const y = time(b.createdAt);
+  if (x !== y) return x === null ? 1 : y === null ? -1 : x - y;
+  return ticketNumber(a.ticket) - ticketNumber(b.ticket);
+};
+
+const dayLabel = (until: string): string => {
+  const d = new Date(`${until}T00:00:00`);
+  return Number.isNaN(d.getTime())
+    ? until
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};
+
+/** Whether a later row still hides its ticket: a day in the future, or no change since the desk saw it */
+const snoozed = (
+  row: DeckLaterRow,
+  updatedAt: string | null,
+  now: Date
+): boolean => {
+  if (row.until !== null) {
+    const day = new Date(`${row.until}T00:00:00`).getTime();
+    return !Number.isNaN(day) && day > now.getTime();
+  }
+  const seen = time(row.seen_updated_at);
+  const at = time(updatedAt);
+  return seen !== null && (at === null || at <= seen);
+};
+
+/**
+ * The cards of the Not ready deck in the order they come: an open question, an unblocked ticket, one
+ * the daily review or a refinement finding flags, one untouched for STALE_DAYS, then the rest, oldest
+ * created first within each. Tickets in the pile are left out; tickets put off are returned apart, so
+ * nothing open is hidden.
+ */
+export const notReadyOrder = (
+  rows: readonly NotReadyRow[],
+  { review, refinements, sentry, later, pile, now }: OrderInput
+): NotReadyOrder => {
+  const piled = new Set(pile.map((p) => p.ticket));
+  const laterOf = new Map(later.map((l) => [l.ticket, l]));
+  const stale = new Map((review?.stale ?? []).map((s) => [s.ticket, s.why]));
+  const refined = new Map(refinements.map((r) => [r.ticket, r]));
+  const verdicts = new Map(sentry.map((s) => [s.id, s.verdict]));
+  const cards: NotReadyCard[] = [];
+  const hidden: LaterCard[] = [];
+  for (const row of rows) {
+    if (piled.has(row.ticket)) continue;
+    const title = row.title ?? row.ticket;
+    const put = laterOf.get(row.ticket);
+    if (put && snoozed(put, row.updatedAt, now)) {
+      hidden.push({
+        ticket: row.ticket,
+        title,
+        until: put.until,
+        label:
+          put.until === null
+            ? 'until it changes'
+            : `until ${dayLabel(put.until)}`
+      });
+      continue;
+    }
+    const reviewLine = stale.get(row.ticket) ?? null;
+    const word = refineWord(refined.get(row.ticket));
+    const updated = time(row.updatedAt);
+    const days =
+      updated === null ? 0 : Math.floor((now.getTime() - updated) / DAY_MS);
+    const [bucket, whyFirst]: [Bucket, string] =
+      row.why === 'question'
+        ? [1, 'Open question']
+        : row.why === 'unblocked'
+          ? [2, 'Unblocked']
+          : reviewLine !== null
+            ? [3, `Review: ${reviewLine}`]
+            : word !== null
+              ? [3, `Refinement: ${word}`]
+              : days >= STALE_DAYS
+                ? [4, `Untouched ${days} days`]
+                : [5, 'Oldest'];
+    const verdict = row.sentry ? (verdicts.get(row.ticket) ?? null) : null;
+    const quiet = verdict === 'noise' || verdict === 'transient';
+    cards.push({
+      ticket: row.ticket,
+      title,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      parent: row.parent,
+      blockers: row.blockers,
+      asks: row.asks,
+      bucket,
+      whyFirst,
+      reviewLine,
+      sentry: row.sentry,
+      verdict,
+      primary: quiet ? 'dismiss' : 'ready',
+      reason: quiet ? `Sentry verdict: ${verdict}` : ''
+    });
+  }
+  cards.sort((a, b) => a.bucket - b.bucket || byCreated(a, b));
+  hidden.sort((a, b) => ticketNumber(a.ticket) - ticketNumber(b.ticket));
+  return { cards, later: hidden };
+};
+
+/** The reason most pile items share, case and edge spaces aside, and how many do; null when none repeats */
+export const pileNote = (
+  pile: readonly Pick<DismissPileRow, 'reason'>[]
+): { reason: string; count: number } | null => {
+  const counts = new Map<string, { reason: string; count: number }>();
+  for (const { reason } of pile) {
+    const text = reason.trim();
+    const key = text.toLowerCase();
+    const seen = counts.get(key);
+    if (seen) seen.count += 1;
+    else counts.set(key, { reason: text, count: 1 });
+  }
+  let best: { reason: string; count: number } | null = null;
+  for (const entry of counts.values())
+    if (entry.count > 1 && (best === null || entry.count > best.count))
+      best = entry;
+  return best;
+};
+
+/** The most a Dismiss batch takes */
+export const BATCH_MAX = 25;
+
+let lastRefined: {
+  refinement: DeskData['refinement'];
+  dismissals: DeskData['dismissals'];
+  rows: readonly RefineRow[];
+} | null = null;
+
+/** The refinement's rows; the index is parsed once for as long as the data is the same */
+const refinedRows = (
+  data: DeskData,
+  filter: RefineFilter,
+  now: Date
+): readonly RefineRow[] => {
+  if (
+    lastRefined?.refinement === data.refinement &&
+    lastRefined.dismissals === data.dismissals
+  )
+    return lastRefined.rows;
+  const rows =
+    refinementView(data.refinement, data.dismissals, filter, now)?.all ?? [];
+  lastRefined = {
+    refinement: data.refinement,
+    dismissals: data.dismissals,
+    rows
+  };
+  return rows;
+};
+
+/** The Not ready deck as the desk's data gives it */
+export const deckFromData = (
+  m: Model,
+  data: DeskData,
+  filter: RefineFilter,
+  now: Date
+): NotReadyOrder =>
+  notReadyOrder(m.notReady, {
+    review: data.reviews,
+    refinements: m.notReady.length ? refinedRows(data, filter, now) : [],
+    sentry: m.sentry,
+    later: data.deck?.later ?? [],
+    pile: data.deck?.pile ?? [],
+    now
+  });

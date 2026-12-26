@@ -105,6 +105,7 @@ export type AdapterOptions = {
     | 'readGuard'
     | 'readSuggestionCards'
     | 'readRefinement'
+    | 'readDeck'
     | 'subscribe'
   >;
   now?: () => number;
@@ -336,6 +337,7 @@ export const createAdapter = ({
   const guard = track(SUPABASE, () => supabase.readGuard());
   const suggestionCards = track(SUPABASE, () => supabase.readSuggestionCards());
   const refinement = track(SUPABASE, () => supabase.readRefinement());
+  const deck = track(SUPABASE, () => supabase.readDeck());
   const done = new Map<number, Source<Issue[]>>();
   const details = new Map<string, Source<IssueDetail>>();
   const comments = new Map<string, Source<{ comments: Comment[] }>>();
@@ -421,6 +423,7 @@ export const createAdapter = ({
       if (tool === 'suggestionCards')
         return bind(suggestionCards, (payload) => payload);
       if (tool === 'refinement') return bind(refinement, (payload) => payload);
+      if (tool === 'deck') return bind(deck, (payload) => payload);
     }
     return undefined;
   };
@@ -478,6 +481,9 @@ export const createAdapter = ({
   };
   const refreshRefinement = () => {
     if (!stopped && refinement.watching()) void refinement.refresh();
+  };
+  const refreshDeck = () => {
+    if (!stopped && deck.watching()) void deck.refresh();
   };
   const refreshTenants = () => {
     if (!stopped && tenants.watching()) void tenants.refresh();
@@ -722,7 +728,8 @@ export const createAdapter = ({
       refreshGapDismissals,
       refreshDeskMarks,
       refreshChatThreads,
-      refreshRefinement
+      refreshRefinement,
+      refreshDeck
     );
   };
   let leave = join();

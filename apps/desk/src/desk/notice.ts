@@ -34,7 +34,8 @@ const SUPABASE_PANELS = {
   notices: 'notices',
   guard: 'guard',
   suggestionCards: 'suggestion cards',
-  refinement: 'Refinement'
+  refinement: 'Refinement',
+  deck: 'Not ready deck'
 } as const satisfies Record<keyof Payloads, string>;
 
 const isSupabaseKey = (key: string): key is keyof typeof SUPABASE_PANELS =>

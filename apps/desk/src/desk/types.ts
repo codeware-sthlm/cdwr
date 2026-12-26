@@ -392,7 +392,25 @@ export type QueueGuard = {
 };
 
 /** The queue view (watch.jq `queue_view`) after the page's defaults are applied */
+/** An open ticket nobody has labelled for the agent, as the queue view lists it for the Not ready deck */
+export type NotReadyRow = {
+  ticket: string;
+  title: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  parent: { ticket: string; title: string | null } | null;
+  /** The open blockers */
+  blockers: string[];
+  /** `question`: the agent's plan asked first; `unblocked`: its last blocker closed */
+  why: 'question' | 'unblocked' | null;
+  /** The first line of the open question */
+  asks: string | null;
+  sentry: boolean;
+};
+
 export type QueueView = {
+  /** The tickets the Not ready deck lists; older views have none */
+  notReady?: NotReadyRow[];
   /** The merge guard; older views have none */
   guard?: QueueGuard;
   at: string | undefined;

@@ -1,7 +1,7 @@
 import type { TenantsView } from '../../tenants/status';
 import { GH_PR } from '../constants';
 import { plural } from '../format';
-import { type Model, agentState, isSentry } from '../model';
+import { type Model, agentState } from '../model';
 import type { Detail } from '../state';
 import type { PrRef, WatchEntry } from '../types';
 
@@ -448,15 +448,14 @@ export const phoneHome = (
   m: Model,
   details: ReadonlyMap<string, Detail>,
   items: readonly PhoneItem[],
-  sites: StateWidget
+  sites: StateWidget,
+  deckCount?: number
 ): PhoneHome => {
   const waiting = phoneWaiting(items);
   const progress = phoneProgress(m, details);
   const failing = items.filter((i) => i.group === 'production').length;
-  // The tickets nobody has labelled for the agent yet; the decks of a later part replace this count
-  const notReady = m.all.filter(
-    (i) => agentState(i) === null && !isSentry(i)
-  ).length;
+  // What the Not ready deck shows; without the deck's own count, every ticket the queue view lists
+  const notReady = deckCount ?? m.notReady.length;
   const rows = waiting.groups.flatMap((g) => g.items).slice(0, HOME_ROWS);
   return {
     tiles: [

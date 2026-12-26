@@ -95,6 +95,7 @@ import type {
   DevlogLast,
   DevlogNext,
   Job,
+  NotReadyRow,
   NotifyDial,
   NotifyLevel,
   PrRef,
@@ -283,6 +284,8 @@ export type Model = {
   handoffs: QueueAfter[];
   /** What the agent asked you to do, as the queue view holds it */
   requests: QueueRequest[];
+  /** The open tickets nobody has labelled for the agent, for the Not ready deck; none on an older view */
+  notReady: NotReadyRow[];
   /** The apply list of each ticket in `handoffs`, every item in its state */
   apply: Map<string, ApplyItem[]>;
   /** Open hand-off items plus open apply items */
@@ -1617,6 +1620,7 @@ export const model = (
     prWaits,
     handoffs,
     requests: v ? v.requests : [],
+    notReady: v?.notReady ?? [],
     apply,
     handoffItems: handoffs.reduce(
       (n, x) =>

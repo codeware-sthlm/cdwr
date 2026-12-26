@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
 import type { AgentTab, DeskState, QueueTab, SitesTab, View } from '../state';
+import { deckFromData } from '../view/deck';
 import { type Page, navCounts } from '../view/nav';
 import type { WaitRow } from '../view/waiting';
 
@@ -74,10 +75,17 @@ export const Shell = ({
   children
 }: Props) => {
   const [searching, setSearching] = useState(false);
-  const counts = navCounts(m, waits, tenants, {
-    activity: state.data.activity,
-    mark: activityMark
-  });
+  const counts = navCounts(
+    m,
+    waits,
+    tenants,
+    { activity: state.data.activity, mark: activityMark },
+    {
+      notReady: deckFromData(m, state.data, state.ui.refineFilter, new Date())
+        .cards.length,
+      pile: state.data.deck?.pile.length ?? 0
+    }
+  );
   const bounded = panePage(state.ui.view);
   const sites =
     tenants.kind === 'ready' ? tenants.tenants.map((t) => t.row.key) : [];

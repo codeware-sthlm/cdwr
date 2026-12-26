@@ -93,6 +93,8 @@ describe('CommandSearch', () => {
       'Overview',
       'Home',
       'Waiting on me',
+      'Not ready',
+      'Dismiss pile',
       'Needs you',
       'Queue',
       'Cinema',

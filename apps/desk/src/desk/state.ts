@@ -4,6 +4,7 @@ import type {
   ActivityPayload,
   ChannelStatus,
   ChatThreadRow,
+  DeckPayload,
   DeployRunRow,
   DeskCommandRow,
   DeskMarkRow,
@@ -169,6 +170,8 @@ export const PAGES = [
   'overview',
   'home',
   'waiting',
+  'not-ready',
+  'pile',
   'needs',
   'queue',
   'cinema',
@@ -191,6 +194,8 @@ export type Surface =
   | 'overview'
   | 'home'
   | 'waiting'
+  | 'not-ready'
+  | 'pile'
   | 'agent'
   | 'database'
   | 'sentry'
@@ -210,6 +215,8 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   overview: { surface: 'overview' },
   home: { surface: 'home' },
   waiting: { surface: 'waiting' },
+  'not-ready': { surface: 'not-ready' },
+  pile: { surface: 'pile' },
   needs: { surface: 'queue' },
   queue: { surface: 'queue' },
   cinema: { surface: 'cinema' },
@@ -601,6 +608,8 @@ export type DeskData = {
   suggestionCards: SuggestionCardsPayload | null;
   /** The weekly refinement: its newest run, the score index and the accepted proposals; null before they load */
   refinement: RefinementPayload | null;
+  /** The Not ready deck's later and pile rows; null before they load */
+  deck: DeckPayload | null;
   /** The Realtime channel as the adapter reports it */
   connection: Connection;
   /** When the open tickets were last stored, in ms */
@@ -738,6 +747,10 @@ export type ControlsUi = {
   ideaSending: Set<string>;
   /** Idea ticket -> why its last Yes or No failed or was refused, shown until it is used again */
   ideaNotes: Map<string, string>;
+  /** Keys (`ready COD-n`, `later COD-n`, `pile COD-n`, `batch`) whose Not ready deck request is in flight */
+  deckSending: Set<string>;
+  /** Deck key -> why its last request failed or was refused, shown until it is used again */
+  deckNotes: Map<string, string>;
   /** `guardKey`s whose guard request is in flight */
   guardSending: Set<string>;
   /** `guardKey` -> why its last guard request failed or was refused, shown until it is used again */
@@ -845,6 +858,7 @@ export const createState = (): DeskState => ({
     flow: null,
     suggestionCards: null,
     refinement: null,
+    deck: null,
     connection: {
       live: false,
       retries: 0,
@@ -938,6 +952,8 @@ export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   triageNotes: new Map(),
   ideaSending: new Set(),
   ideaNotes: new Map(),
+  deckSending: new Set(),
+  deckNotes: new Map(),
   guardSending: new Set(),
   guardNotes: new Map(),
   refineSending: new Set(),
