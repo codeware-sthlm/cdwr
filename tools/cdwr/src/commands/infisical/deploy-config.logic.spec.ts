@@ -199,6 +199,26 @@ describe('an empty secret', () => {
       expect.stringContaining('PAYLOAD_API_KEY from app folder is empty')
     ]);
   });
+
+  it('names the import an empty secret came from', () => {
+    const result = deployConfig(
+      [
+        folder([
+          secret('DEPLOY_ENABLED', 'true', PATH),
+          secret('CORS_URLS', '', '/apps/cms'),
+          secret('API_KEY', 'k', PATH)
+        ])
+      ],
+      'moon',
+      'cms'
+    );
+    expect(result.deployed && result.rows.map((r) => r.key)).toEqual([
+      'API_KEY'
+    ]);
+    expect(result.deployed && result.warnings).toEqual([
+      expect.stringContaining('CORS_URLS from /apps/cms is empty')
+    ]);
+  });
 });
 
 describe('turnstileWarnings', () => {

@@ -3,6 +3,7 @@ import {
   planDeployments,
   skipReasons
 } from '@codeware/shared/feature/tenancy';
+import { DEPLOY_ENABLED_KEY } from '@codeware/shared/util/pure';
 
 /** Where a key comes from when the app folder holds it itself */
 export const APP_FOLDER = 'app folder';
@@ -86,22 +87,29 @@ export const deployConfig = (
     )
     .sort((a, b) => a.key.localeCompare(b.key) || a.kind.localeCompare(b.kind));
 
-  // Fly's deploy refuses to blank a secret, so an empty one is never pushed
-  const unpushed = (row: DeployConfigRow) =>
-    row.kind === 'secret' && row.value === '';
-  const rows = all.filter((row) => !unpushed(row));
+  // `planDeployments` leaves out a secret whose last value is empty, so it is
+  // never pushed: find those keys in the folder to warn about them
+  const lastSecrets = new Map(
+    folder.secrets
+      .filter(
+        (s) => s.secretKey !== DEPLOY_ENABLED_KEY && kindOf(s) === 'secret'
+      )
+      .map((s) => [s.secretKey, s.secretValue])
+  );
+  const emptyKeys = [...lastSecrets]
+    .filter(([, value]) => value === '')
+    .map(([key]) => key)
+    .sort();
 
   const warnings = [
-    ...all
-      .filter(unpushed)
-      .map(
-        ({ key, source }) =>
-          `${key} from ${source} is empty: the deploy skips it, and a value already on Fly stays`
-      ),
+    ...emptyKeys.map(
+      (key) =>
+        `${key} from ${sourceOf(key, 'secret')} is empty: the deploy skips it, and a value already on Fly stays`
+    ),
     // Only the cms has Turnstile forms
-    ...(app === 'cms' ? turnstileWarnings(rows) : [])
+    ...(app === 'cms' ? turnstileWarnings(all) : [])
   ];
-  return { deployed: true, rows, warnings };
+  return { deployed: true, rows: all, warnings };
 };
 
 /**
