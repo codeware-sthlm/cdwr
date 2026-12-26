@@ -1161,26 +1161,55 @@ describe('flyHealth', () => {
     region: 'arn'
   });
 
-  it('is down, naming the machine and the check, when a started machine has a critical check', () => {
-    const health = flyHealth(
-      ok([
-        started([{ name: 'servicecheck-00-http-3000', status: 'critical' }])
-      ]),
-      {},
-      AT_TICK
-    );
-    expect(health.reason).toContain('m1');
-    expect(health.reason).toContain('servicecheck-00-http-3000');
+  const none = { replacing: {}, critical: {} };
+  const critical = () =>
+    started([{ name: 'servicecheck-00-http-3000', status: 'critical' }]);
+
+  it('does not call a critical check down on its first tick, but remembers it', () => {
+    const health = flyHealth(ok([critical()]), none, AT_TICK);
+    expect(health.reason).toBeNull();
+    expect(health.critical).toEqual({ m1: AT_TICK });
     expect(health.asleep).toBe(false);
   });
+
+  it('is down, naming the machine, the check and the first time, when a started machine is critical on the second tick', () => {
+    const since = '2026-12-01T02:50:00.000Z';
+    const health = flyHealth(
+      ok([critical()]),
+      { replacing: {}, critical: { m1: since } },
+      AT_TICK
+    );
+    expect(health.reason).toBe(
+      `Machine m1 fails its check servicecheck-00-http-3000 since ${since}`
+    );
+    expect(health.critical).toEqual({ m1: since });
+  });
+
+  it.each([
+    ['passing', ok([started([{ name: 'c', status: 'passing' }])])],
+    ['gone', ok([])],
+    ['no longer started', ok([stateOnly('m1', 'stopped')])]
+  ])(
+    'clears a machine critical on the tick before once it is %s',
+    (_, machines) => {
+      const health = flyHealth(
+        machines,
+        { replacing: {}, critical: { m1: '2026-12-01T02:50:00.000Z' } },
+        AT_TICK
+      );
+      expect(health.reason).toBeNull();
+      expect(health.critical).toEqual({});
+    }
+  );
 
   it.each(['warning', 'passing'])('is not down for a %s check', (status) => {
     const health = flyHealth(
       ok([started([{ name: 'servicecheck-00-http-3000', status }])]),
-      {},
+      { replacing: {}, critical: { m1: '2026-12-01T02:50:00.000Z' } },
       AT_TICK
     );
     expect(health.reason).toBeNull();
+    expect(health.critical).toEqual({});
   });
 
   it('ignores the stale critical check of a suspended machine', () => {
@@ -1193,7 +1222,7 @@ describe('flyHealth', () => {
           checks: [{ name: 'servicecheck-00-http-3000', status: 'critical' }]
         }
       ]),
-      {},
+      { replacing: {}, critical: { m1: '2026-12-01T02:50:00.000Z' } },
       AT_TICK
     );
     expect(health.reason).toBeNull();
@@ -1201,13 +1230,13 @@ describe('flyHealth', () => {
   });
 
   it('is down when a machine failed', () => {
-    const health = flyHealth(ok([stateOnly('m1', 'failed')]), {}, AT_TICK);
+    const health = flyHealth(ok([stateOnly('m1', 'failed')]), none, AT_TICK);
     expect(health.reason).toContain('m1');
     expect(health.reason).toContain('failed');
   });
 
   it('does not call a machine replacing on its first tick down, but remembers it', () => {
-    const health = flyHealth(ok([stateOnly('m1', 'replacing')]), {}, AT_TICK);
+    const health = flyHealth(ok([stateOnly('m1', 'replacing')]), none, AT_TICK);
     expect(health.reason).toBeNull();
     expect(health.replacing).toEqual({ m1: AT_TICK });
   });
@@ -1216,7 +1245,7 @@ describe('flyHealth', () => {
     const since = '2026-12-01T02:50:00.000Z';
     const health = flyHealth(
       ok([stateOnly('m1', 'replacing')]),
-      { m1: since },
+      { replacing: { m1: since }, critical: {} },
       AT_TICK
     );
     expect(health.reason).toContain('m1');
@@ -1227,29 +1256,55 @@ describe('flyHealth', () => {
   it('is asleep, with no reason, when every machine is suspended or stopped', () => {
     const health = flyHealth(
       ok([stateOnly('m1', 'suspended'), stateOnly('m2', 'stopped')]),
-      {},
+      none,
       AT_TICK
     );
-    expect(health).toEqual({ reason: null, asleep: true, replacing: {} });
+    expect(health).toEqual({
+      reason: null,
+      asleep: true,
+      replacing: {},
+      critical: {}
+    });
   });
 
   it('is not asleep when one machine runs, or when there are none', () => {
     expect(
       flyHealth(
         ok([stateOnly('m1', 'suspended'), stateOnly('m2', 'started')]),
-        {},
+        none,
         AT_TICK
       ).asleep
     ).toBe(false);
-    expect(flyHealth(ok([]), {}, AT_TICK).asleep).toBe(false);
+    expect(flyHealth(ok([]), none, AT_TICK).asleep).toBe(false);
   });
 
-  it('gives no reason for machines that were not read', () => {
-    expect(flyHealth(failed('fly down'), { m1: AT_TICK }, AT_TICK)).toEqual({
+  it('gives no reason for machines that were not read, keeping what the tick before saw', () => {
+    const since = {
+      replacing: { m1: '2026-12-01T02:50:00.000Z' },
+      critical: { m2: '2026-12-01T02:50:00.000Z' }
+    };
+    expect(flyHealth(failed('fly down'), since, AT_TICK)).toEqual({
       reason: null,
       asleep: false,
-      replacing: {}
+      ...since
     });
+  });
+
+  it('names every failing check of a machine in one reason', () => {
+    const since = '2026-12-01T02:50:00.000Z';
+    const health = flyHealth(
+      ok([
+        started([
+          { name: 'http', status: 'critical' },
+          { name: 'tcp', status: 'critical' }
+        ])
+      ]),
+      { replacing: {}, critical: { m1: since } },
+      AT_TICK
+    );
+    expect(health.reason).toBe(
+      `Machine m1 fails its checks http, tcp since ${since}`
+    );
   });
 });
 
@@ -1432,6 +1487,38 @@ describe('withHealth', () => {
       'cdwr-cms': { m1: '2026-12-01T02:35:00.000Z' },
       'cdwr-headless-acme': { m8: AT_NOW }
     });
+  });
+
+  it('carries only the machines still critical, and is down only for one seen before', () => {
+    const first = '2026-12-01T02:35:00.000Z';
+    const failing = [{ name: 'servicecheck-00-http-3000', status: 'critical' }];
+    const state = {
+      ...emptyHealth(),
+      critical: {
+        'cdwr-cms': { m1: first },
+        'cdwr-headless-acme': { m9: first }
+      }
+    };
+    const { apps, next } = withHealth(
+      [
+        app('cdwr-cms', [
+          { id: 'm1', state: 'started', region: 'arn', checks: failing }
+        ]),
+        app('cdwr-headless-acme', [
+          { id: 'm9', state: 'started', region: 'arn' },
+          { id: 'm8', state: 'started', region: 'arn', checks: failing }
+        ])
+      ],
+      state,
+      {},
+      false,
+      NOW
+    );
+    expect(next.critical).toEqual({
+      'cdwr-cms': { m1: first },
+      'cdwr-headless-acme': { m8: AT_NOW }
+    });
+    expect(apps.map((a) => a.health.ok)).toEqual([false, true]);
   });
 
   it('is ok and asleep for an app with every machine suspended and no request', () => {

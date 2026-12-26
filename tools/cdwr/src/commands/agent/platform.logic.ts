@@ -566,7 +566,12 @@ export const PlatformHealthSchema = z.object({
   /** The last request per app */
   probes: z.record(z.string(), ProbeRecordSchema),
   /** Per app, the machines seen `replacing` and when each was first seen so */
-  replacing: z.record(z.string(), z.record(z.string(), z.string()))
+  replacing: z.record(z.string(), z.record(z.string(), z.string())),
+  /**
+   * Per app, the started machines seen failing a check and when each was first
+   * seen so. Defaults empty, so a file from before it parses and keeps its day
+   */
+  critical: z.record(z.string(), z.record(z.string(), z.string())).default({})
 });
 
 export type PlatformHealth = z.infer<typeof PlatformHealthSchema>;
@@ -574,46 +579,60 @@ export type PlatformHealth = z.infer<typeof PlatformHealthSchema>;
 export const emptyHealth = (): PlatformHealth => ({
   day: null,
   probes: {},
-  replacing: {}
+  replacing: {},
+  critical: {}
 });
+
+/** One app's machines seen replacing or critical, each with its first time */
+export type MachinesSince = {
+  replacing: Record<string, string>;
+  critical: Record<string, string>;
+};
 
 /** Machine states that hold no running app: one that scaled to zero */
 const ASLEEP = new Set(['suspended', 'stopped']);
 
 /**
  * An app's health as Fly reports it, without a request to the app: down when a
- * started machine fails a check (`critical`; Fly's grace period covers a boot),
- * when a machine `failed`, or when one reads `replacing` on two ticks in a row.
- * `since` holds the machines seen replacing before, and `replacing` what the
- * next tick gets. Unread machines tell nothing, so they are no reason.
+ * machine `failed`, or when one reads `replacing`, or is started and fails a
+ * check (`critical`), on two ticks in a row. A machine coming up in a rolling
+ * deploy can read critical for a tick, so one tick is no reason. `since` holds
+ * the machines seen replacing or critical before, and the returned maps what
+ * the next tick gets. Unread machines tell nothing, so they are no reason, and
+ * `since` carries over unchanged.
  */
 export const flyHealth = (
   machines: Reading<MachineInput[]>,
-  since: Record<string, string>,
+  since: MachinesSince,
   at: string
-): {
+): MachinesSince & {
   reason: string | null;
   asleep: boolean;
-  replacing: Record<string, string>;
 } => {
-  if (!machines.ok) return { reason: null, asleep: false, replacing: {} };
+  // Keep what the tick before saw, so a failed read doesn't restart the count
+  if (!machines.ok) return { reason: null, asleep: false, ...since };
   const replacing: Record<string, string> = {};
+  const critical: Record<string, string> = {};
   const reasons: string[] = [];
   for (const m of machines.value) {
     if (m.state === 'failed') reasons.push(`Machine ${m.id} failed`);
     if (m.state === 'replacing') {
-      const first = since[m.id] ?? at;
+      const first = since.replacing[m.id] ?? at;
       replacing[m.id] = first;
       if (first !== at) {
         reasons.push(`Machine ${m.id} has been replacing since ${first}`);
       }
     }
     if (m.state === 'started') {
-      for (const check of m.checks ?? []) {
-        if (check.status === 'critical') {
-          reasons.push(`Machine ${m.id} fails its check ${check.name}`);
-        }
-      }
+      const failing = (m.checks ?? []).filter((c) => c.status === 'critical');
+      if (failing.length === 0) continue;
+      const first = since.critical[m.id] ?? at;
+      critical[m.id] = first;
+      if (first === at) continue;
+      const names = failing.map((c) => c.name).join(', ');
+      reasons.push(
+        `Machine ${m.id} fails its ${failing.length > 1 ? 'checks' : 'check'} ${names} since ${first}`
+      );
     }
   }
   return {
@@ -621,7 +640,8 @@ export const flyHealth = (
     asleep:
       machines.value.length > 0 &&
       machines.value.every((m) => ASLEEP.has(m.state)),
-    replacing
+    replacing,
+    critical
   };
 };
 
@@ -666,14 +686,25 @@ export const withHealth = (
   const next: PlatformHealth = {
     day: round ? stockholmDay(nowMs) : state.day,
     probes: {},
-    replacing: {}
+    replacing: {},
+    critical: {}
   };
   const read = apps.map((app): FlyAppReading => {
-    const fly = flyHealth(app.machines, state.replacing[app.name] ?? {}, at);
+    const fly = flyHealth(
+      app.machines,
+      {
+        replacing: state.replacing[app.name] ?? {},
+        critical: state.critical[app.name] ?? {}
+      },
+      at
+    );
     const probe = probes[app.name] ?? state.probes[app.name] ?? null;
     if (probe) next.probes[app.name] = probe;
     if (Object.keys(fly.replacing).length > 0) {
       next.replacing[app.name] = fly.replacing;
+    }
+    if (Object.keys(fly.critical).length > 0) {
+      next.critical[app.name] = fly.critical;
     }
     return {
       ...app,

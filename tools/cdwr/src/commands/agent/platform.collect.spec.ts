@@ -677,7 +677,8 @@ describe('the platform health file', () => {
         at: '2026-12-01T02:45:00.000Z'
       }
     },
-    replacing: { 'cdwr-cms': { m1: '2026-12-01T02:45:00.000Z' } }
+    replacing: { 'cdwr-cms': { m1: '2026-12-01T02:45:00.000Z' } },
+    critical: { 'cdwr-cms': { m2: '2026-12-01T02:45:00.000Z' } }
   };
 
   it('is null without a queue home', () => {
@@ -700,6 +701,16 @@ describe('the platform health file', () => {
     expect(readPlatformHealth({ AGENT_QUEUE_HOME: dir })).toEqual(
       emptyHealth()
     );
+  });
+
+  it('reads a file from before the critical machines, keeping its day', () => {
+    const dir = home();
+    const { critical: _, ...before } = state;
+    writeFileSync(join(dir, 'platform-health.json'), JSON.stringify(before));
+    expect(readPlatformHealth({ AGENT_QUEUE_HOME: dir })).toEqual({
+      ...before,
+      critical: {}
+    });
   });
 
   it('reads back what it wrote, leaving no partial file', () => {
