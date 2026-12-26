@@ -247,29 +247,39 @@ describe('parseCommand', () => {
     );
   });
 
-  it.each(['copilot', 'merge'])('accepts %s with a ticket and a PR', (kind) => {
-    expect(
-      parseCommand({ host: 'nuc', kind, args: { ticket: 'COD-742', pr: 812 } })
-    ).toEqual({ host: 'nuc', kind, args: { ticket: 'COD-742', pr: 812 } });
-  });
+  it.each(['copilot', 'merge', 'rerun'])(
+    'accepts %s with a ticket and a PR',
+    (kind) => {
+      expect(
+        parseCommand({
+          host: 'nuc',
+          kind,
+          args: { ticket: 'COD-742', pr: 812 }
+        })
+      ).toEqual({ host: 'nuc', kind, args: { ticket: 'COD-742', pr: 812 } });
+    }
+  );
 
-  it.each(['copilot', 'merge'])('refuses %s with a bad payload', (kind) => {
-    const message = `${kind} takes a ticket and a PR number`;
-    for (const args of [
-      undefined,
-      { ticket: 'COD-1' },
-      { pr: 5 },
-      { ticket: 'COD-1', pr: 1.5 },
-      { ticket: 'COD-1', pr: '5' },
-      { ticket: 'COD-1', pr: 0 },
-      { ticket: 'COD-1', pr: -3 },
-      { ticket: 'COD-1', pr: 1_000_000 },
-      { ticket: 'cod-1', pr: 5 },
-      { ticket: 'ENG-1', pr: 5 },
-      { ticket: 'COD-1', pr: 5, value: 1 }
-    ])
-      expect(parseCommand({ host: 'nuc', kind, args })).toBe(message);
-  });
+  it.each(['copilot', 'merge', 'rerun'])(
+    'refuses %s with a bad payload',
+    (kind) => {
+      const message = `${kind} takes a ticket and a PR number`;
+      for (const args of [
+        undefined,
+        { ticket: 'COD-1' },
+        { pr: 5 },
+        { ticket: 'COD-1', pr: 1.5 },
+        { ticket: 'COD-1', pr: '5' },
+        { ticket: 'COD-1', pr: 0 },
+        { ticket: 'COD-1', pr: -3 },
+        { ticket: 'COD-1', pr: 1_000_000 },
+        { ticket: 'cod-1', pr: 5 },
+        { ticket: 'ENG-1', pr: 5 },
+        { ticket: 'COD-1', pr: 5, value: 1 }
+      ])
+        expect(parseCommand({ host: 'nuc', kind, args })).toBe(message);
+    }
+  );
 
   it('accepts idea-accept with a ticket', () => {
     expect(
@@ -1757,6 +1767,31 @@ describe('createHandler', () => {
       note: null
     });
     expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('stores a rerun pending with its ticket and PR, with no RPC and no activity', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(post({ ...MERGE, kind: 'rerun' }));
+    expect(res.status).toBe(202);
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
+      kind: 'rerun',
+      args: { ticket: 'COD-9', pr: 812 },
+      status: 'pending'
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('refuses a rerun with a bad ticket or PR', async () => {
+    const { handle, fetch } = await setup();
+    for (const args of [
+      { ticket: 'cod-9', pr: 812 },
+      { ticket: 'COD-9', pr: 0 }
+    ]) {
+      const res = await handle(post({ host: 'nuc', kind: 'rerun', args }));
+      expect(res.status).toBe(400);
+    }
+    expect(callsTo(fetch, 'desk_commands', 'POST')).toHaveLength(0);
   });
 
   it('stores an idea-decline pending for a known host, with no RPC and no activity', async () => {
