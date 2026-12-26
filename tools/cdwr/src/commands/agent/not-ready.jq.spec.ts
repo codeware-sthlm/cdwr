@@ -61,7 +61,7 @@ describe('not_ready', () => {
         node('COD-7', { labels: labels('agent:ready') })
       ]
     );
-    expect(rows.map((r) => r.ticket)).toEqual(['COD-2', 'COD-3']);
+    expect(rows.map((r) => r['ticket'])).toEqual(['COD-2', 'COD-3']);
     expect(rows[1]).toMatchObject({ sentry: true, why: null, asks: null });
     expect(rows[0]).toMatchObject({
       title: 'Ticket COD-2',
