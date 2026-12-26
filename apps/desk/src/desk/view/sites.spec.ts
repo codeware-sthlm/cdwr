@@ -12,6 +12,7 @@ import {
   flag,
   flyApp,
   freshIssue,
+  ksVininfoRows,
   machine,
   minutesAgo,
   payload,
@@ -56,6 +57,33 @@ describe('problemLink', () => {
       href: 'https://cdwr.sentry.io/issues/?query=CMS-13',
       text: 'Open CMS-13 in Sentry'
     });
+  });
+
+  it("opens the run of a tenant row's deploy-behind problem", () => {
+    const v = tenantsView(payload(ksVininfoRows()), NOW);
+    if (v.kind !== 'ready') throw new Error('not ready');
+    const entry = v.tenants.find((t) => t.row.key === 'ks-vininfo');
+    const problem = v.problems.find((p) => p.row === 'ks-vininfo');
+    expect(problem?.kind).toBe('deploy-behind');
+    expect(entry && problem && problemLink(problem, entry.row)).toEqual({
+      href: 'https://github.com/codeware/cdwr/actions/runs/51864122801',
+      text: 'Open run 51864122801'
+    });
+  });
+
+  it('gives a problem with no run no run link', () => {
+    const row = parseTenantRow(tenant('acme'));
+    const problem = {
+      key: 'acme:deploy',
+      row: 'acme',
+      kind: 'deploy' as const,
+      severity: 'warn' as const,
+      title: 't',
+      evidence: [],
+      threshold: 't',
+      actions: []
+    };
+    expect(problemLink(problem, row)).toBeNull();
   });
 });
 

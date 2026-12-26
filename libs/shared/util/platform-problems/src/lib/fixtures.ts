@@ -140,6 +140,54 @@ export const deployRun = (over: Record<string, Json> = {}): Json => ({
   ...over
 });
 
+/** One app's result in a deploy run's `apps`: a tenant's cms, deployed unless told otherwise */
+export const deployApp = (over: Record<string, Json> = {}): Json => ({
+  name: 'cms (acme)',
+  app: 'cdwr-cms-acme',
+  tenant: 'acme',
+  project: 'cms',
+  row: 'acme',
+  outcome: 'deployed',
+  failureClass: null,
+  errorLine: null,
+  stillServing: null,
+  ...over
+});
+
+/** Run 51864122801: cms failed for ks-vininfo on a transient error and still serves its old release */
+export const KS_VININFO_RUN = 51864122801;
+
+export const ksVininfoRows = (): TenantStateInput[] => [
+  shared({
+    deploy: deployRun({
+      runId: KS_VININFO_RUN,
+      conclusion: 'failure',
+      url: `https://github.com/codeware/cdwr/actions/runs/${KS_VININFO_RUN}`,
+      apps: [
+        deployApp({
+          name: 'cms',
+          app: 'cdwr-cms',
+          tenant: null,
+          row: '_shared'
+        }),
+        deployApp(),
+        deployApp({
+          name: 'cms (ks-vininfo)',
+          app: 'cdwr-cms-ks-vininfo',
+          tenant: 'ks-vininfo',
+          row: 'ks-vininfo',
+          outcome: 'failed',
+          failureClass: 'transient',
+          errorLine: 'Error: timeout waiting for machine to become healthy',
+          stillServing: true
+        })
+      ]
+    })
+  }),
+  tenant('ks-vininfo'),
+  tenant('acme')
+];
+
 /** A showcase tenant's `showcase` column: reset `ageH` hours before NOW, and how it went */
 export const showcaseState = (
   ageH = 3,

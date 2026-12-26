@@ -1,6 +1,12 @@
 import type { Problem } from '@codeware/shared/util/platform-problems';
 import { describe, expect, it } from 'vitest';
 
+import {
+  NOW as TENANTS_NOW,
+  ksVininfoRows,
+  payload
+} from '../../tenants/fixtures';
+import { tenantsView } from '../../tenants/status';
 import { GH_PR } from '../constants';
 import { model } from '../model';
 import type { DeskState } from '../state';
@@ -128,6 +134,28 @@ describe('phoneItems: a review', () => {
     const item = review(state);
     expect(item.group).toBe('blocking');
     expect(item.why).toContain('COD-4 waits on it');
+  });
+});
+
+describe('phoneItems: a failed deploy of one tenant app', () => {
+  const production = (app: Record<string, unknown>) => {
+    const state = desk();
+    const m = model(state, NOW);
+    return phoneItems(
+      m,
+      waitRows(m, state.details, NOW),
+      tenantsView(payload(ksVininfoRows(app as never)), TENANTS_NOW)
+    ).filter((i) => i.group === 'production');
+  };
+
+  it('puts nothing under Blocks production while the app still serves its old release', () => {
+    expect(production({ stillServing: true })).toEqual([]);
+  });
+
+  it('puts a failed app that does not serve there', () => {
+    expect(production({ stillServing: false })).toMatchObject([
+      { id: 'ks-vininfo', state: 'Deploy failed', group: 'production' }
+    ]);
   });
 });
 

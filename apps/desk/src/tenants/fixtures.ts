@@ -177,6 +177,48 @@ export const deployRun = (over: Record<string, Json> = {}): Json => ({
   ...over
 });
 
+/** One app's result in a deploy run's `apps`: ks-vininfo's cms, failed on a transient error but still serving */
+export const deployApp = (over: Record<string, Json> = {}): Json => ({
+  name: 'cms (ks-vininfo)',
+  app: 'cdwr-cms-ks-vininfo',
+  tenant: 'ks-vininfo',
+  project: 'cms',
+  row: 'ks-vininfo',
+  outcome: 'failed',
+  failureClass: 'transient',
+  errorLine: 'Error: timeout waiting for machine to become healthy',
+  stillServing: true,
+  ...over
+});
+
+/** Run 51864122801: the host and acme deployed, ks-vininfo's cms failed, nothing else is wrong */
+export const ksVininfoRows = (
+  app: Record<string, Json> = {}
+): TenantStateRow[] => [
+  shared({
+    deploy: deployRun({
+      runId: 51864122801,
+      conclusion: 'failure',
+      url: 'https://github.com/codeware/cdwr/actions/runs/51864122801',
+      apps: [
+        deployApp({
+          name: 'cms',
+          app: 'cdwr-cms',
+          tenant: null,
+          row: '_shared',
+          outcome: 'deployed',
+          failureClass: null,
+          errorLine: null,
+          stillServing: null
+        }),
+        deployApp(app)
+      ]
+    })
+  }),
+  tenant('acme'),
+  tenant('ks-vininfo')
+];
+
 /** The shared row's `backup` column: a dump made `ageH` hours before NOW */
 export const backupState = (
   ageH = 10,

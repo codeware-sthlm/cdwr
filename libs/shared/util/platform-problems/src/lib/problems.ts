@@ -1,6 +1,8 @@
 import { shortAge } from './age';
 import {
   SHARED_KEY,
+  type TenantDeploy,
+  type TenantDeployApp,
   type TenantHealth,
   type TenantRow,
   utcClock
@@ -28,6 +30,7 @@ export type ProblemKind =
   | 'cert'
   | 'connections'
   | 'deploy'
+  | 'deploy-behind'
   | 'down'
   | 'drift'
   | 'errors'
@@ -54,6 +57,8 @@ export type Problem = {
   actions: string[];
   /** The Sentry issue a `new-issue` problem is about */
   ref?: { shortId: string; level: string; url: string };
+  /** The deploy run a `deploy` or `deploy-behind` problem is about */
+  run?: { runId: number; url: string };
 };
 
 /** Open (unresolved) error events in the last 24 hours from which an error spike counts; a row from before the open count uses its total */
@@ -302,24 +307,87 @@ const newIssue = (row: TenantRow): Problem[] => {
   }));
 };
 
-const deploy = (row: TenantRow): Problem[] =>
-  row.key === SHARED_KEY && row.deploy?.conclusion === 'failure'
-    ? [
-        {
-          key: `${row.key}:deploy`,
-          row: row.key,
-          kind: 'deploy',
-          severity: 'warn',
-          title: "The newest deploy of main's deploy job failed",
-          evidence: [
-            `Run ${row.deploy.runId} on ${short(row.deploy.sha)}${row.deploy.at ? `, ${row.deploy.at}` : ''}`
-          ],
-          threshold:
-            "The deploy job of the newest deploy run of main concluded failure. It clears when a newer run's deploy job does not fail; a skipped job is not a failure.",
-          actions: ['Open the run', 'Fix the failing job and rerun it']
-        }
-      ]
-    : [];
+const runLine = (run: TenantDeploy): string =>
+  `Run ${run.runId} on ${short(run.sha)}${run.at ? `, ${run.at}` : ''}`;
+
+/** The failed apps of a failed run that belong on `key`; one the collector could not place goes to `_shared` */
+const failedAppsOn = (run: TenantDeploy, key: string): TenantDeployApp[] =>
+  run.apps.filter(
+    (a) => a.outcome === 'failed' && (a.row ?? SHARED_KEY) === key
+  );
+
+/**
+ * The newest deploy run of main, from the shared row, attributed per row: a failed tenant app
+ * on that tenant's row, the host app, an unplaced app and a failure no app row explains (a
+ * shared job, or a run from before the per-app results) on `_shared`. An app that still serves
+ * its old release is `deploy-behind`; otherwise `deploy`, which means not serving.
+ */
+const deploy = (row: TenantRow, run: TenantDeploy | null): Problem[] => {
+  if (run?.conclusion !== 'failure') return [];
+  const own = failedAppsOn(run, row.key);
+  // On `_shared` also when no app failed: the run failed in a job of its own
+  const sharedJob =
+    row.key === SHARED_KEY && !run.apps.some((a) => a.outcome === 'failed');
+  if (own.length === 0 && !sharedJob) return [];
+  const behind =
+    own.length > 0 && !sharedJob && own.every((a) => a.stillServing === true);
+  const transient =
+    own.length > 0 && own.every((a) => a.failureClass === 'transient');
+  const names = own.map((a) => a.app ?? a.name).join(', ');
+  const errorLines = own.flatMap((a) =>
+    a.failureClass !== 'transient' && a.errorLine
+      ? [`${a.app ?? a.name}: ${a.errorLine}`]
+      : []
+  );
+  const evidence = [
+    runLine(run),
+    ...(own.length > 0
+      ? [
+          `Failed: ${names}${transient ? ', a transient failure' : ''}`,
+          ...(behind ? ['Still serving the previous release'] : [])
+        ]
+      : []),
+    ...errorLines
+  ];
+  const actions = transient
+    ? ['Rerun failed jobs', 'Open the run']
+    : ['Open the run', 'Fix the failing job and rerun it'];
+  const ref = { run: { runId: run.runId, url: run.url } };
+  if (behind)
+    return [
+      {
+        key: `${row.key}:deploy-behind`,
+        row: row.key,
+        kind: 'deploy-behind',
+        severity: 'warn',
+        title: `The newest deploy of main failed for ${names}, which still serves its previous release`,
+        evidence,
+        threshold:
+          'An app failed in the newest deploy run of main and its machines still serve the previous release. It clears when a newer run deploys it; it does not block production.',
+        actions,
+        ...ref
+      }
+    ];
+  return [
+    {
+      key: `${row.key}:deploy`,
+      row: row.key,
+      kind: 'deploy',
+      severity: 'warn',
+      title:
+        own.length > 0
+          ? `The newest deploy of main failed for ${names}`
+          : "The newest deploy of main's deploy job failed",
+      evidence,
+      threshold:
+        own.length > 0
+          ? 'An app failed in the newest deploy run of main and was not seen serving its previous release (not serving, or not checked). It clears when a newer run deploys it.'
+          : "The deploy job of the newest deploy run of main concluded failure. It clears when a newer run's deploy job does not fail; a skipped job is not a failure.",
+      actions,
+      ...ref
+    }
+  ];
+};
 
 // A failed last run with a fresh newest dump is not a problem: the sheet shows it, nothing more
 const backup = (row: TenantRow, now: number): Problem[] => {
@@ -554,20 +622,26 @@ const KIND_ORDER: Record<ProblemKind, number> = {
   cert: 2,
   connections: 3,
   deploy: 4,
-  down: 5,
-  drift: 6,
-  errors: 7,
-  mail: 8,
-  'new-issue': 9,
-  'no-app': 10,
-  'probe-stale': 11,
-  showcase: 12
+  'deploy-behind': 5,
+  down: 6,
+  drift: 7,
+  errors: 8,
+  mail: 9,
+  'new-issue': 10,
+  'no-app': 11,
+  'probe-stale': 12,
+  showcase: 13
 };
-/** The problems of one row; `deploySha` is the commit the newest deploy run of main carries, for the behind evidence; `now` is ms */
+/**
+ * The problems of one row; `deploySha` is the commit the newest deploy run of main carries, for
+ * the behind evidence; `now` is ms; `run` is that run from the shared row, which a tenant row's
+ * deploy problem comes from (the shared row's own by default)
+ */
 export const problemsOf = (
   row: TenantRow,
   deploySha: string | null = null,
-  now: number = Date.now()
+  now: number = Date.now(),
+  run: TenantDeploy | null = row.key === SHARED_KEY ? row.deploy : null
 ): Problem[] => [
   ...down(row),
   ...noApp(row),
@@ -576,7 +650,7 @@ export const problemsOf = (
   ...connections(row),
   ...errors(row),
   ...newIssue(row),
-  ...deploy(row),
+  ...deploy(row, run),
   ...backup(row, now),
   ...drift(row, now),
   ...showcase(row, now),
@@ -589,10 +663,10 @@ export const allProblems = (
   entries: readonly { row: TenantRow }[],
   now: number = Date.now()
 ): Problem[] => {
-  const deploySha =
-    entries.find((e) => e.row.key === SHARED_KEY)?.row.deploy?.sha ?? null;
+  const run = entries.find((e) => e.row.key === SHARED_KEY)?.row.deploy ?? null;
+  const deploySha = run?.sha ?? null;
   return entries
-    .flatMap((e) => problemsOf(e.row, deploySha, now))
+    .flatMap((e) => problemsOf(e.row, deploySha, now, run))
     .sort(
       (a, b) =>
         Number(b.severity === 'down') - Number(a.severity === 'down') ||

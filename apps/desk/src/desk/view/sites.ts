@@ -87,8 +87,8 @@ export const problemLink = (
     };
   if (p.kind === 'new-issue' && p.ref)
     return { href: p.ref.url, text: `Open ${p.ref.shortId} in Sentry` };
-  if (p.kind === 'deploy' && row.deploy?.url.startsWith('https://'))
-    return { href: row.deploy.url, text: `Open run ${row.deploy.runId}` };
+  if (p.run?.url.startsWith('https://'))
+    return { href: p.run.url, text: `Open run ${p.run.runId}` };
   return null;
 };
 
@@ -360,7 +360,12 @@ export type ProblemRow = {
 };
 
 /** The problem kinds a deploy in flight may explain */
-const DEPLOY_KINDS: readonly ProblemKind[] = ['down', 'deploy', 'cert'];
+const DEPLOY_KINDS: readonly ProblemKind[] = [
+  'down',
+  'deploy',
+  'deploy-behind',
+  'cert'
+];
 
 /** The motion that may explain a problem: a deploy for a down, deploy or cert problem; a restart or revert only for its own app being down */
 const problemMotion = (

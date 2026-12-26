@@ -200,6 +200,7 @@ const OWNER: Record<ProblemKind, 'sites' | 'sentry' | 'database'> = {
   cert: 'sites',
   connections: 'database',
   deploy: 'sites',
+  'deploy-behind': 'sites',
   down: 'sites',
   drift: 'sites',
   errors: 'sentry',

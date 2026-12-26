@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   BEHIND,
   type Json,
+  KS_VININFO_RUN,
   LATEST,
   MAIN,
   NOW,
   OLDER,
   backupState,
+  deployApp,
   deployRun,
   domain,
   driftFinding,
@@ -16,6 +18,7 @@ import {
   flyApp,
   freshIssue,
   health,
+  ksVininfoRows,
   machine,
   mailApp,
   minutesAgo,
@@ -543,6 +546,101 @@ describe('deploy', () => {
   it('reads a malformed column as no deploy', () => {
     expect(sharedProblems({ deploy: { conclusion: 'failure' } })).toEqual([]);
     expect(sharedProblems({ deploy: 'failure' })).toEqual([]);
+  });
+});
+
+describe('deploy per app', () => {
+  const run = (apps: Json[], extra: Record<string, Json> = {}) =>
+    allProblems(
+      [
+        shared({
+          deploy: deployRun({ conclusion: 'failure', apps, ...extra })
+        }),
+        tenant('acme'),
+        tenant('ks-vininfo')
+      ].map((r) => ({ row: parseTenantRow(r) })),
+      NOW.getTime()
+    );
+  const failed = (over: Record<string, Json> = {}) =>
+    deployApp({
+      name: 'cms (ks-vininfo)',
+      app: 'cdwr-cms-ks-vininfo',
+      tenant: 'ks-vininfo',
+      row: 'ks-vininfo',
+      outcome: 'failed',
+      failureClass: 'transient',
+      stillServing: true,
+      ...over
+    });
+
+  it('run 51864122801: one deploy-behind on the tenant, nothing on _shared', () => {
+    const found = allProblems(
+      ksVininfoRows().map((r) => ({ row: parseTenantRow(r) })),
+      NOW.getTime()
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      row: 'ks-vininfo',
+      kind: 'deploy-behind',
+      key: 'ks-vininfo:deploy-behind',
+      severity: 'warn',
+      run: { runId: KS_VININFO_RUN }
+    });
+    expect(found[0].actions[0]).toBe('Rerun failed jobs');
+    expect(found[0].evidence.join(' ')).toContain('Still serving');
+    expect(found.some((p) => p.row === '_shared')).toBe(false);
+  });
+
+  it('keeps a run with no apps as one _shared deploy, now with its run', () => {
+    const found = run([]);
+    expect(found.map((p) => p.key)).toEqual(['_shared:deploy']);
+    expect(found[0].run).toEqual({
+      runId: 4242,
+      url: 'https://github.com/codeware/cdwr/actions/runs/4242'
+    });
+  });
+
+  it('puts a failure with apps but none failed on _shared', () => {
+    expect(run([deployApp()]).map((p) => p.key)).toEqual(['_shared:deploy']);
+  });
+
+  it('puts a failed host app on _shared', () => {
+    const found = run([
+      failed({ name: 'cms', app: 'cdwr-cms', tenant: null, row: '_shared' })
+    ]);
+    expect(found.map((p) => p.key)).toEqual(['_shared:deploy-behind']);
+  });
+
+  it('puts a failed app that could not be placed on _shared', () => {
+    const found = run([failed({ row: null, stillServing: null })]);
+    expect(found.map((p) => p.key)).toEqual(['_shared:deploy']);
+  });
+
+  it.each([false, null])(
+    'raises deploy on the tenant for an app that is not serving (%s)',
+    (stillServing) => {
+      const found = run([failed({ stillServing })]);
+      expect(found.map((p) => p.key)).toEqual(['ks-vininfo:deploy']);
+      expect(found[0].kind).toBe('deploy');
+      expect(found[0].run?.runId).toBe(4242);
+    }
+  );
+
+  it('names the error and the fix for a needs-fix failure', () => {
+    const found = run([
+      failed({
+        failureClass: 'needs-fix',
+        errorLine: 'Error: migration 2026 failed',
+        stillServing: false
+      })
+    ]);
+    expect(found[0].evidence.join('\n')).toContain(
+      'cdwr-cms-ks-vininfo: Error: migration 2026 failed'
+    );
+    expect(found[0].actions).toEqual([
+      'Open the run',
+      'Fix the failing job and rerun it'
+    ]);
   });
 });
 
