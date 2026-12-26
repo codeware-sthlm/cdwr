@@ -20,6 +20,13 @@ describe('the desk styles', () => {
     expect(desk).not.toMatch(/prefers-color-scheme:\s*light/);
   });
 
+  // The desk layer sits below the utilities, so only an important rule beats a field's text-sm
+  it('keep phone fields at 16px over any text utility', () => {
+    const rule =
+      /input,\s*select,\s*textarea\s*\{[^}]*\}/.exec(desk)?.[0] ?? '';
+    expect(rule).toMatch(/font-size:\s*16px\s*!important\s*;/);
+  });
+
   it('keep desk.css to the rules no utility can be', () => {
     const rules = desk.replace(/\/\*[\s\S]*?\*\//g, '');
     const selectors = [...rules.matchAll(/^\s*([^{}\s@][^{}]*)\{/gm)].map((m) =>
