@@ -117,6 +117,187 @@ idea_pass() {
   return 0
 }
 
+# desk_open_why: why a ticket read (IDEA_READ's answer on stdin) may not be made ready or dismissed
+# from the desk, or `ok`: unknown, outside team COD, closed, another repo's (nx-plugins, enjinex) or
+# already held by the queue (any agent: label)
+desk_open_why() {
+  jq -r '.data.issue as $i
+    | if $i == null then "does not exist"
+      elif ($i.team.key // "") != "COD" then "is not a Codeware ticket"
+      elif ($i.state.type // "") | IN("completed", "canceled", "duplicate") then "is closed"
+      elif ([ $i.labels.nodes[].name ] | any(. == "nx-plugins" or . == "enjinex")) then "is another repo'"'"'s ticket"
+      else ([ $i.labels.nodes[].name | select(startswith("agent:")) ] | first) as $l
+        | if $l != null then "has \($l)" else "ok" end
+      end' 2>/dev/null
+}
+
+# ready_pass: this host's pending ready commands (apply_commands leaves them here, where Linear is
+# reachable), Ready on a ticket of the desk's Tickets page: any open Codeware ticket of this repo
+# with no agent: label. Checked against a fresh read, acked, then written as idea_pass does: the
+# `**Agent: made ready on the desk** <actor>` comment first, then agent:ready, which watch.jq counts
+# as Håkan's label only after that comment (`accepted_on_desk`). A comment Linear did not take leaves
+# the command pending for the next tick; a label it did not take refuses it.
+ready_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line id actor at ticket now resp issue verdict why body stamp acked change label vars ans
+  host="$(telemetry_host)"
+  now="$(date +%s)"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.ready&order=id.asc&select=id,at,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), ticket: (.args.ticket // ""),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")" ticket="$(jq -r '.ticket' <<<"$line")"
+    verdict=refused why="" issue="" label=""
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
+    else
+      resp="$(refine_read "$IDEA_READ" "$ticket")" ||
+        { note "desk command $id (ready): $ticket was not read, tried again next tick"; continue; }
+      why="$(desk_open_why <<<"$resp")"
+      issue="$(jq -r '.data.issue.id // empty' <<<"$resp")"
+      label="$(jq -r '[.data.issueLabels.nodes[] | select((.team.key // "COD") == "COD")][0].id // empty' <<<"$resp")"
+      if [[ "$why" == ok && -z "$label" ]]; then why="no agent:ready label in team COD"
+      elif [[ "$why" == ok && -n "$issue" ]]; then verdict=applied why=""
+      elif [[ -z "$why" || "$why" == ok ]]; then why="no answer"
+      else why="$ticket $why"; fi
+    fi
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (ready): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    if [[ "$verdict" == applied ]]; then
+      body="**Agent: made ready on the desk** $actor"
+      ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+      if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        if [[ "$(supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}' | jq 'length' 2>/dev/null)" == 1 ]]; then
+          note "desk command $id (ready): the comment on $ticket failed, tried again next tick"
+        else
+          note "warn: desk command $id (ready): the comment on $ticket failed and the command reads applied"
+          record warn "$ticket" "ready: command $id reads applied, nothing written"
+        fi
+        continue
+      fi
+      vars="$(jq -nc --arg id "$issue" --arg l "$label" '{id: $id, label: $l}')"
+      ans="$(linear "$LABEL_PART" "$vars")"
+      if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        verdict=refused why="Linear did not take the label"
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+        record warn "$ticket" "ready: $why after its comment"
+      fi
+    fi
+    if [[ "$verdict" == applied ]]; then change="made $ticket ready from the desk ($actor), agent:ready"
+    else change="ready refused from the desk ($actor): $why"; fi
+    note "desk command $id (ready): $verdict${why:+ ($why)}"
+    [[ "$ticket" == COD-<-> ]] || ticket=""
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      --arg ticket "$ticket" \
+      '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
+# dismiss_pass: this host's pending dismiss-batch commands, Dismiss on the desk's pile of tickets
+# (1-25 items of ticket and reason). Each item is checked as ready_pass checks a ticket; one refused
+# item does not stop the others. The command is acked once for the whole batch (applied when at least
+# one item can be, else refused), then each applied item gets the `**Agent: dismissed on the desk**
+# <reason> (<actor>)` comment and the team's canceled state. An item whose comment or cancel Linear
+# did not take is refused with the rest, never retried, so a comment is never posted twice. The
+# command's note lists the refused items. Applied tickets leave the desk's dismiss_pile.
+dismiss_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line id actor at now stamp acked verdict why change count tk reason item resp issue state body vars ans note_text applied_list bad
+  local -a items refused wrote
+  host="$(telemetry_host)"
+  now="$(date +%s)"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.dismiss-batch&order=id.asc&select=id,at,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), items: (.args.items // []),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")"
+    count="$(jq -r '.items | if type == "array" then length else 0 end' <<<"$line")"
+    items=() refused=() wrote=()
+    verdict=refused why=""
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ "$count" != <-> ]] || (( count < 1 || count > 25 )); then why="bad items"
+    else
+      # Every item is read before the ack, so an unread one leaves the command pending untouched
+      bad=false
+      for item in ${(f)"$(jq -c '.items[] | {ticket: (.ticket // ""), reason: (.reason // "")}' <<<"$line")"}; do
+        tk="$(jq -r '.ticket' <<<"$item")" reason="$(jq -r '.reason' <<<"$item")"
+        if [[ "$tk" != COD-<-> ]]; then refused+=("$tk is not a ticket"); continue; fi
+        resp="$(refine_read "$IDEA_READ" "$tk")" || { bad=true; break; }
+        why="$(desk_open_why <<<"$resp")"
+        issue="$(jq -r '.data.issue.id // empty' <<<"$resp")"
+        state="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "canceled")] | sort_by(.name != "Canceled", .position) | first.id // empty' <<<"$resp")"
+        if [[ "$why" == ok && -z "$state" ]]; then refused+=("$tk has no canceled state in team COD")
+        elif [[ "$why" == ok && -n "$issue" ]]; then items+=("$(jq -nc --arg t "$tk" --arg i "$issue" --arg s "$state" --arg r "$reason" '{ticket: $t, issue: $i, state: $s, reason: $r}')")
+        elif [[ -z "$why" || "$why" == ok ]]; then refused+=("$tk was not answered")
+        else refused+=("$tk $why"); fi
+      done
+      if $bad; then note "desk command $id (dismiss-batch): $tk was not read, tried again next tick"; continue; fi
+      why=""
+      (( ${#items} > 0 )) && verdict=applied
+    fi
+    [[ -n "$why" ]] || why="${(j:; :)refused}"
+    [[ "$verdict" == applied || -n "$why" ]] || why="no ticket to dismiss"
+    note_text="${why:+refused: $why}"
+    [[ "$why" == (expired|"bad items") ]] && note_text="$why"
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$note_text" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (dismiss-batch): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    if [[ "$verdict" == applied ]]; then
+      for item in $items; do
+        tk="$(jq -r '.ticket' <<<"$item")" issue="$(jq -r '.issue' <<<"$item")"
+        state="$(jq -r '.state' <<<"$item")" reason="$(jq -r '.reason' <<<"$item")"
+        body="**Agent: dismissed on the desk** $reason ($actor)"
+        ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+        if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+          refused+=("$tk: Linear did not take the comment")
+          record warn "$tk" "dismiss: Linear did not take the comment (command $id)"
+          continue
+        fi
+        vars="$(jq -nc --arg id "$issue" --arg s "$state" '{id: $id, state: $s}')"
+        ans="$(linear "$CLOSE_PARENT" "$vars")"
+        if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+          refused+=("$tk: Linear did not take the cancel")
+          record warn "$tk" "dismiss: Linear did not take the cancel after its comment (command $id)"
+          continue
+        fi
+        wrote+=("$tk")
+      done
+      if (( ${#wrote} > 0 )); then
+        applied_list="${(j:,:)wrote}"
+        supabase_delete dismiss_pile "ticket=in.($applied_list)" >/dev/null
+      else
+        verdict=refused
+      fi
+      note_text=""
+      (( ${#refused} > 0 )) && note_text="refused: ${(j:; :)refused}"
+      if [[ "$verdict" == refused || -n "$note_text" ]]; then
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg s "$verdict" --arg n "$note_text" \
+          '{status: $s, note: (if $n == "" then null else $n end)}')" >/dev/null
+      fi
+    fi
+    if [[ "$verdict" == applied ]]; then change="dismissed ${(j:, :)wrote} from the desk ($actor)"
+    else change="dismiss-batch refused from the desk ($actor): ${note_text:-$why}"; fi
+    note "desk command $id (dismiss-batch): $verdict${note_text:+ ($note_text)}"
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      '{event_id: $id, at: $at, ticket: null, actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
 # Refinement accepts: Accept on a cancel, merge or re-parent proposal on the desk's Refinement page
 # (DESK.md). The ticket as refine_pass checks it, with its parent and the team's states it may write
 read -r -d '' REFINE_READ <<'GQL' || true
