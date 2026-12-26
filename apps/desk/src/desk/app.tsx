@@ -120,6 +120,7 @@ import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
 import { deckFromData } from './view/deck';
 import { guardAreaPane } from './view/guard';
+import { phonePrButton } from './view/needs-buttons';
 import { inMotion, needsRowsOf, sitesWidget } from './view/overview';
 import { phoneHome, phoneItems, phoneWaiting } from './view/phone';
 import { refineRow, refinementView } from './view/refinement';
@@ -468,6 +469,8 @@ export const App = () => {
                 loaded={m.runs !== null}
                 onPage={(next) => showPage(next)}
                 onReady={clickReady}
+                prButton={(a) => phonePrButton(m, state, a, now.getTime())}
+                onPress={press}
               />
             </main>
           ) : surface === 'not-ready' ? (

@@ -21,8 +21,9 @@ import {
 } from './waiting';
 
 // The phone desk's data: the Home screen and the full Waiting on me page, read from the same
-// wait rows the desktop cards use. The one desk command sent from these pages is Ready on a
-// Ready to label item, the deck's `ready` command; the rest are links. Pure.
+// wait rows the desktop cards use. The desk commands sent from these pages are Ready on a Ready
+// to label item, the deck's `ready` command, and a stuck PR's Rerun or Merge; the rest are
+// links. Pure.
 
 /** The groups of the Waiting on me page, most urgent first */
 export const PHONE_GROUPS = [
@@ -36,7 +37,7 @@ export const PHONE_GROUPS = [
 
 export type PhoneGroup = (typeof PHONE_GROUPS)[number]['id'];
 
-/** What the card's one action does: open a link, open a page of the desk, label it ready, or nothing the phone can do */
+/** What the card's one action does: open a link, open a page of the desk, label it ready, send the PR's rerun or merge command, or nothing the phone can do */
 export type PhoneAction =
   | { kind: 'approve'; label: string; href: string }
   | { kind: 'open'; label: string; href: string }
@@ -49,6 +50,8 @@ export type PhoneAction =
       /** Under the button: waiting for the queue, or why the command was refused */
       note: string | null;
     }
+  | { kind: 'rerun'; ticket: string; host: string; pr: number }
+  | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'mac' };
 
 /** What a Ready button reads: its confirm window, the deck's sending set and notes, and the ready commands' states */
@@ -191,7 +194,7 @@ const itemOf = (
       const waits = dependents.length
         ? `${dependents.join(', ')} ${dependents.length === 1 ? 'waits' : 'wait'} on it`
         : '';
-      // A merge the queue gave up on, only Håkan can rerun
+      // A merge the queue gave up on, only Håkan can merge again
       const queueMiss =
         r.held?.includes('merge queue') === true ||
         m.next.some(
@@ -201,6 +204,25 @@ const itemOf = (
       // than the PR), `Behind main` (mergeStateStatus is not in the watch entry the desk reads)
       // and `Holder ended`, which are the self-resolving rows of the Agent will handle line
       if (queueMiss || ciFailed(e)) {
+        const failed = ciFailed(e);
+        const watched = m.watch.get(r.id);
+        const live =
+          watched &&
+          watched.entry.state !== 'merged' &&
+          watched.entry.state !== 'closed' &&
+          (r.pr === null || String(watched.entry.pr) === String(r.pr))
+            ? watched
+            : null;
+        // Failed checks are rerun from the desk; a miss with green checks is merged again, as the
+        // watch does not queue a second drop again
+        const action: PhoneAction = live
+          ? {
+              kind: failed ? 'rerun' : 'merge',
+              ticket: r.id,
+              host: live.host,
+              pr: live.entry.pr
+            }
+          : { kind: 'mac' };
         return {
           ...base,
           group: 'stuck',
@@ -215,10 +237,16 @@ const itemOf = (
           ]
             .filter(Boolean)
             .join(' · '),
-          fix: queueMiss
-            ? 'Rerun the failed check; the watch queues the merge again once it is green'
-            : 'Rerun the failed check',
-          action: { kind: 'mac' }
+          fix: !failed
+            ? 'Merge again to put it back in the queue'
+            : queueMiss
+              ? 'Rerun the failed checks, then merge again once they are green'
+              : 'Rerun the failed checks',
+          command:
+            failed && live
+              ? `gh pr checks ${live.entry.pr} && gh run rerun <run id> --failed`
+              : null,
+          action
         };
       }
       // Approved on GitHub while the watch's own hold lasts: nothing left to approve

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import type { Page } from '../view/nav';
+import type { Press, RowButton } from '../view/needs-buttons';
 import {
   type PhoneAction,
   type PhoneItem,
@@ -21,14 +22,20 @@ import { Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
 // The Waiting on me page: what only you can settle, in groups by urgency, each as a card. Approve is
-// a link to GitHub, Ready sends the deck's `ready` command, Ask opens the chat, and a step no desk
-// command covers says so.
+// a link to GitHub, Ready sends the deck's `ready` command, Ask opens the chat, Rerun and Merge on a
+// stuck PR send a desk command, and a step no desk command covers says so.
 
 type Actions = {
   /** Opens a page of the desk: the chat, or Sites */
   onPage: (page: Page) => void;
   /** A press on Ready: the first asks to confirm, the second sends */
   onReady?: (ticket: string) => void;
+  /** The Rerun or Merge button's label, state and press for a stuck PR's action */
+  prButton: (
+    action: Extract<PhoneAction, { kind: 'rerun' | 'merge' }>
+  ) => RowButton;
+  /** Sends what a button's press asks for */
+  onPress: (press: Press) => void;
 };
 
 /** The age of a wait as a short word; empty without one */
@@ -39,7 +46,9 @@ export const ageOf = (item: Pick<PhoneItem, 'age'>): string =>
 const ActionButton = ({
   action,
   onPage,
-  onReady
+  onReady,
+  prButton,
+  onPress
 }: {
   action: PhoneAction;
 } & Actions) => {
@@ -74,6 +83,19 @@ const ActionButton = ({
         )}
       </span>
     );
+  if (action.kind === 'rerun' || action.kind === 'merge') {
+    const b = prButton(action);
+    return (
+      <Button
+        size="sm"
+        disabled={b.disabled}
+        title={b.title}
+        onClick={() => onPress(b.press)}
+      >
+        {b.label}
+      </Button>
+    );
+  }
   if (action.kind === 'mac')
     return (
       <span
@@ -109,7 +131,9 @@ const ActionButton = ({
 export const PhoneCard = ({
   item,
   onPage,
-  onReady
+  onReady,
+  prButton,
+  onPress
 }: { item: PhoneItem } & Actions) => (
   <Card
     className="min-w-0 gap-2 px-4 py-3"
@@ -148,7 +172,13 @@ export const PhoneCard = ({
       </details>
     ) : null}
     <div className="flex min-w-0 items-center gap-2 pt-1">
-      <ActionButton action={item.action} onPage={onPage} onReady={onReady} />
+      <ActionButton
+        action={item.action}
+        onPage={onPage}
+        onReady={onReady}
+        prButton={prButton}
+        onPress={onPress}
+      />
       <Button
         className="ml-auto"
         variant="outline"
@@ -188,7 +218,9 @@ export const WaitingPage = ({
   waiting,
   loaded,
   onPage,
-  onReady
+  onReady,
+  prButton,
+  onPress
 }: {
   waiting: PhoneWaiting;
   /** The queue has been read */
@@ -221,6 +253,8 @@ export const WaitingPage = ({
               item={item}
               onPage={onPage}
               onReady={onReady}
+              prButton={prButton}
+              onPress={onPress}
             />
           ))}
         </section>

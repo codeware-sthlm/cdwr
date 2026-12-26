@@ -2,6 +2,7 @@ import { prCommandKey } from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
 import type { Model, WatchRef } from '../model';
 import type { DeskState } from '../state';
+import type { WatchEntry } from '../types';
 
 import { isTicketId } from './ids';
 import type { NeedsAction, NeedsRow } from './overview';
@@ -16,10 +17,11 @@ import {
 
 // What a Needs you row's button and menu say and do, from the wait rows. Pure.
 
-/** What a press does: send the PR's merge or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, or open the ticket's pane */
+/** What a press does: send the PR's merge, rerun or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, or open the ticket's pane */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'copilot'; ticket: string; host: string; pr: number }
+  | { kind: 'rerun'; ticket: string; host: string; pr: number }
   | {
       kind: 'snooze';
       ticket: string;
@@ -82,13 +84,24 @@ const mergeButton = (
   const watched = watchedPr(m, row);
   if (m.controls === null || !watched) return open;
   const { host, entry } = watched;
-  const press: Press = {
-    kind: 'merge',
-    ticket: row.ticket,
-    host,
-    pr: entry.pr
-  };
-  const key = prCommandKey(row.ticket, entry.pr, 'merge');
+  return mergeState(
+    m,
+    state,
+    { kind: 'merge', ticket: row.ticket, host, pr: entry.pr },
+    entry,
+    now
+  );
+};
+
+/** The Merge button's states, shared by a Needs you row and a phone card: sending, in the queue, blocked, confirming, ready */
+const mergeState = (
+  m: Model,
+  state: DeskState,
+  press: Extract<Press, { kind: 'merge' }>,
+  entry: WatchEntry,
+  now: number
+): RowButton => {
+  const key = prCommandKey(press.ticket, press.pr, 'merge');
   const sent = m.prCommands.get(key);
   if (state.controls.prSending.has(key) || sent?.state === 'pending')
     return { label: 'merging…', press, disabled: true };
@@ -97,10 +110,64 @@ const mergeButton = (
   const blocker = mergeBlocker(entry);
   if (blocker !== null)
     return { label: 'Merge', press, disabled: true, title: blocker };
-  const asked = state.controls.mergeConfirm.get(row.ticket);
+  const asked = state.controls.mergeConfirm.get(press.ticket);
   return asked !== undefined && now - asked < CONFIRM_MS
     ? { label: 'Confirm merge', press, disabled: false }
     : { label: 'Merge', press, disabled: false };
+};
+
+/** The Rerun button of a phone card: sending, asked and waiting for the checks, or ready with the last refusal as its title */
+const rerunState = (
+  m: Model,
+  state: DeskState,
+  press: Extract<Press, { kind: 'rerun' }>,
+  entry: WatchEntry | undefined
+): RowButton => {
+  const key = prCommandKey(press.ticket, press.pr, 'rerun');
+  const sent = m.prCommands.get(key);
+  if (state.controls.prSending.has(key) || sent?.state === 'pending')
+    return { label: 'rerunning…', press, disabled: true };
+  if (sent?.state === 'applied' && (!entry || awaitsWatch(sent, entry)))
+    return {
+      label: 'rerun asked',
+      press,
+      disabled: true,
+      title: 'waiting for the checks'
+    };
+  return {
+    label: 'Rerun',
+    press,
+    disabled: false,
+    title: sent?.state === 'refused' ? sent.note : undefined
+  };
+};
+
+/**
+ * The button of a phone card's Rerun or Merge action, in the states of the Needs you row's Merge
+ * button; disabled without desk controls
+ */
+export const phonePrButton = (
+  m: Model,
+  state: DeskState,
+  action: { kind: 'rerun' | 'merge'; ticket: string; host: string; pr: number },
+  now: number
+): RowButton => {
+  const { ticket, host, pr } = action;
+  const entry = m.watch.get(ticket)?.entry;
+  const rerun = action.kind === 'rerun';
+  const press: Press = rerun
+    ? { kind: 'rerun', ticket, host, pr }
+    : { kind: 'merge', ticket, host, pr };
+  const off = (title: string): RowButton => ({
+    label: rerun ? 'Rerun' : 'Merge',
+    press,
+    disabled: true,
+    title
+  });
+  if (m.controls === null) return off('no desk controls');
+  if (press.kind === 'rerun') return rerunState(m, state, press, entry);
+  if (!entry) return off('the watch holds no PR for this ticket');
+  return mergeState(m, state, press, entry, now);
 };
 
 /** The button that sets `agent:ready` on the ticket, asking to confirm first; Open without controls */

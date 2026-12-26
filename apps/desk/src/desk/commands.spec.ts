@@ -12,6 +12,7 @@ import {
   ideaCommandStates,
   platformCommandKey,
   platformCommandStates,
+  prCommandKey,
   prCommandStates,
   sendCommand,
   triageCommandStates
@@ -467,6 +468,22 @@ describe('prCommandStates', () => {
         'COD-1 7 copilot'
       )
     ).toBe(false);
+  });
+
+  it('keeps a rerun row under its own key, apart from the same PR merge', () => {
+    const rows = [
+      row(1, 'rerun', 'pending'),
+      row(2, 'merge', 'refused', { applied_at: AT, note: 'checks failed' })
+    ];
+    const states = prCommandStates(rows, NOW);
+    expect(prCommandKey('COD-1', 7, 'rerun')).toBe('COD-1 7 rerun');
+    expect(states.get(prCommandKey('COD-1', 7, 'rerun'))).toEqual({
+      state: 'pending'
+    });
+    expect(states.get('COD-1 7 merge')).toEqual({
+      state: 'refused',
+      note: 'checks failed'
+    });
   });
 
   it('says refused when the refusal has no note', () => {
