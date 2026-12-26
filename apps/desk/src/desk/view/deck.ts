@@ -140,7 +140,8 @@ const snoozed = (
   }
   const seen = time(row.seen_updated_at);
   const at = time(updatedAt);
-  return seen !== null && (at === null || at <= seen);
+  // A ticket read without updatedAt can never be seen to change, so it is not held
+  return seen !== null && at !== null && at <= seen;
 };
 
 /**
