@@ -52,7 +52,7 @@ It reads three variables from `tools/cdwr/.env`, the copy `install` keeps in the
 
 One of them missing or wrong, or a refused exchange, means no session and a notice saying why; it never falls back to your `gh` login. `doctor` runs the same exchange and shows what the token reaches.
 
-The app's permissions: Contents, Pull requests and Workflows read and write, Metadata, Checks and Actions read. It is installed on `cdwr` only, in no ruleset bypass list, so a workflow change still reaches main only through a reviewed PR.
+The app's permissions: Contents, Pull requests, Workflows and Actions read and write, Metadata and Checks read. Actions write is for the desk's Rerun ([Rerun](DESK.md#rerun)) and the apply list's `deploy-workflow`. It is installed on `cdwr` only, in no ruleset bypass list, so a workflow change still reaches main only through a reviewed PR.
 
 ## The container's secrets
 

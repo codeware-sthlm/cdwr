@@ -283,8 +283,21 @@ def ruleset_gate($rules):
 def review_needed($rules):
   ruleset_gate($rules) | (((.paths // []) | length) > 0 and (.approved | not));
 
-# The scheduler's verdict on a desk copilot or merge command, from the pullRequest node it just read
-# (run.sh desk_pr_check) and main's branch rules (null for copilot): `ok <node id> <head oid>`, else
+# The runs a desk rerun asks GitHub to rerun the failed jobs of, from the Actions API's run list
+# for the PR's head ($head, its full sha): the newest run of each workflow on that head, when it
+# finished as a failure, timed out or was cancelled, and has been attempted fewer than 3 times, so a
+# stuck button can't loop. `ok <run id>...`, else why not.
+def rerun_pick($head):
+  [ (.workflow_runs // [])[] | select(.head_sha == $head) ]
+  | group_by(.workflow_id)
+  | map(max_by(.created_at, .id))
+  | map(select(.status == "completed" and (.conclusion | IN("failure", "timed_out", "cancelled"))))
+  | if length == 0 then "no failed check on the head"
+    elif all(.[]; (.run_attempt // 1) >= 3) then "rerun 3 times already"
+    else "ok " + ([ .[] | select((.run_attempt // 1) < 3) | .id | tostring ] | join(" ")) end;
+
+# The scheduler's verdict on a desk copilot, merge or rerun command, from the pullRequest node it just read
+# (run.sh desk_pr_check) and main's branch rules (null but for merge): `ok <node id> <head oid>`, else
 # why not. The desk's buttons use the same rules on the watch entry (apps/desk), so a refusal here
 # means the PR changed since the desk read it.
 def desk_verdict($kind; $rules):
@@ -295,6 +308,8 @@ def desk_verdict($kind; $rules):
       if $s.copilot == "reviewed" then "Copilot has reviewed it"
       elif $s.copilot == "requested" then "Copilot review already requested"
       else "ok \(.id) \(.headRefOid)" end
+    # Which runs failed is read next, from the Actions API (rerun_pick)
+    elif $kind == "rerun" then "ok \(.id) \(.headRefOid)"
     elif $kind != "merge" then "unknown kind"
     elif .isDraft == true then "PR is a draft"
     elif .mergeQueueEntry != null then "already in the merge queue"
