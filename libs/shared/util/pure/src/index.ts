@@ -4,6 +4,7 @@ export * from './lib/create-zip';
 export * from './lib/csv';
 export * from './lib/deep-merge';
 export * from './lib/deploy-enabled';
+export * from './lib/deploy-failure';
 export * from './lib/deployment-name';
 export * from './lib/showcase-slugs';
 export * from './lib/extract-version';
