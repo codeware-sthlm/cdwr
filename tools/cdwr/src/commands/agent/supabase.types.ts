@@ -394,6 +394,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      deploy_app_results: {
+        Row: {
+          run_id: number;
+          run_attempt: number;
+          name: string;
+          app: string | null;
+          tenant: string | null;
+          project: string;
+          outcome: string;
+          failure_class: string | null;
+          error_line: string | null;
+          still_serving: boolean | null;
+          checked_at: string;
+          created_at: string;
+        };
+        Insert: {
+          run_id: number;
+          run_attempt?: number;
+          name: string;
+          app?: string | null;
+          tenant?: string | null;
+          project: string;
+          outcome: string;
+          failure_class?: string | null;
+          error_line?: string | null;
+          still_serving?: boolean | null;
+          checked_at: string;
+          created_at?: string;
+        };
+        Update: {
+          run_id?: number;
+          run_attempt?: number;
+          name?: string;
+          app?: string | null;
+          tenant?: string | null;
+          project?: string;
+          outcome?: string;
+          failure_class?: string | null;
+          error_line?: string | null;
+          still_serving?: boolean | null;
+          checked_at?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       deploy_runs: {
         Row: {
           run_id: number;
