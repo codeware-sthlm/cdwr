@@ -22,7 +22,7 @@ import { AgentLine, ageOf } from './waiting-page';
 /** The page a tile opens */
 const TILE_PAGE: Record<PhoneTile['id'], Page> = {
   waiting: 'waiting',
-  'not-ready': 'queue',
+  'not-ready': 'not-ready',
   failing: 'sites',
   progress: 'tickets'
 };

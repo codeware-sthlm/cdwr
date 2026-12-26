@@ -5,7 +5,7 @@ import { deskSha } from '../build-info';
 import type { Adapter } from '../data';
 import { LinearError, linearMessage } from '../linear';
 import { platform } from '../platform';
-import type { IssueEventRow } from '../supabase';
+import type { DeckPayload, IssueEventRow } from '../supabase';
 
 import { type ChatModel, chatModel, createChatActions } from './chat-store';
 import {
@@ -80,6 +80,7 @@ import {
   type StepControl,
   muteUntil
 } from './view/controls';
+import { BATCH_MAX } from './view/deck';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
 import type { DiscardWord } from './view/reel';
@@ -136,9 +137,12 @@ export const frame = {
   /** Refresh was pressed and nothing has changed since */
   refreshing: false,
   /** The ticket a link (`#/home?item=COD-12`) asked the Home screen to show; `seq` counts the asks, so the same ticket twice shows twice */
-  homeItem: null as { id: string; seq: number } | null
+  homeItem: null as { id: string; seq: number } | null,
+  /** The text a card's Ask or Sharpen asked the chat's message box to start with */
+  chatPrefill: null as { text: string; seq: number } | null
 };
 let homeItemSeq = 0;
+let chatPrefillSeq = 0;
 /** Redraws the page after a change to the state */
 function render(): void {
   frame.refreshing = false;
@@ -218,6 +222,8 @@ export function showPage(
   panes: Panes = {}
 ): void {
   const page = PAGE_TARGET[view].surface;
+  // An asked-for chat text is for the visit it was asked in
+  if (page !== 'chat') frame.chatPrefill = null;
   if (page === 'sentry') {
     state.ui.sentryTicket = panes.sentry ?? null;
     if (panes.sentry) loadNote(panes.sentry);
@@ -1656,6 +1662,128 @@ export function sendIdea(
       c.ideaSending.delete(ticket);
       render();
     });
+}
+
+/**
+ * Sends one Not ready deck command, `key` naming it for its in-flight mark and note. The reply stands in
+ * for a stored command row until Realtime delivers it; `applied` updates the deck's rows at once for
+ * a command the function applies itself. Resolves true when the function took it.
+ */
+async function sendDeck(
+  key: string,
+  kind: 'ready' | 'later' | 'later-clear' | 'pile' | 'dismiss-batch',
+  args: CommandArgs,
+  applied?: (deck: DeckPayload, at: string) => DeckPayload
+): Promise<boolean> {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || c.deckSending.has(key)) return false;
+  c.deckSending.add(key);
+  c.deckNotes.delete(key);
+  render();
+  try {
+    const reply = await sendCommand(c.target, host, kind, args);
+    if (reply.status === 'refused') {
+      c.deckNotes.set(key, reply.note ?? 'refused');
+      return false;
+    }
+    const at = new Date().toISOString();
+    if (applied)
+      state.data.deck = applied(state.data.deck ?? { later: [], pile: [] }, at);
+    const stored = state.data.deskCommands ?? [];
+    if (!stored.some((row) => row.id === reply.id))
+      state.data.deskCommands = [
+        ...stored,
+        {
+          id: reply.id,
+          at,
+          host,
+          kind,
+          args,
+          actor: 'desk',
+          status: reply.status,
+          applied_at: reply.status === 'pending' ? null : at,
+          note: reply.note
+        }
+      ];
+    return true;
+  } catch (error) {
+    c.deckNotes.set(
+      key,
+      error instanceof CommandError ? error.message : 'The command failed.'
+    );
+    return false;
+  } finally {
+    c.deckSending.delete(key);
+    render();
+  }
+}
+
+/** Asks the NUC to label a Not ready ticket agent:ready */
+export const sendReady = (ticket: string): Promise<boolean> =>
+  sendDeck(`ready ${ticket}`, 'ready', { ticket });
+
+/** Puts a Not ready ticket off: to a day, or `until` null until the ticket changes */
+export const sendLater = (
+  ticket: string,
+  until: string | null,
+  updatedAt: string
+): Promise<boolean> =>
+  sendDeck(
+    `later ${ticket}`,
+    'later',
+    { ticket, until, updatedAt },
+    (deck, at) => ({
+      ...deck,
+      later: [
+        ...deck.later.filter((l) => l.ticket !== ticket),
+        { ticket, until, seen_updated_at: updatedAt, at, actor: 'desk' }
+      ]
+    })
+  );
+
+/** Brings a put-off ticket back to the deck */
+export const clearLater = (ticket: string): Promise<boolean> =>
+  sendDeck(`later ${ticket}`, 'later-clear', { ticket }, (deck) => ({
+    ...deck,
+    later: deck.later.filter((l) => l.ticket !== ticket)
+  }));
+
+/** Puts a ticket on the Dismiss pile with its reason */
+export const pileAdd = (ticket: string, reason: string): Promise<boolean> => {
+  const text = reason.trim();
+  return sendDeck(
+    `pile ${ticket}`,
+    'pile',
+    { op: 'add', ticket, reason: text },
+    (deck, at) => ({
+      ...deck,
+      pile: [
+        ...deck.pile.filter((p) => p.ticket !== ticket),
+        { ticket, reason: text, at, actor: 'desk' }
+      ]
+    })
+  );
+};
+
+/** Takes a ticket off the Dismiss pile */
+export const pileRemove = (ticket: string): Promise<boolean> =>
+  sendDeck(`pile ${ticket}`, 'pile', { op: 'remove', ticket }, (deck) => ({
+    ...deck,
+    pile: deck.pile.filter((p) => p.ticket !== ticket)
+  }));
+
+/** Asks the NUC to cancel the pile's tickets, each with its reason as a comment; the pile keeps what it refuses */
+export const sendDismissBatch = (
+  items: { ticket: string; reason: string }[]
+): Promise<boolean> =>
+  sendDeck('batch', 'dismiss-batch', { items: items.slice(0, BATCH_MAX) });
+
+/** Opens a new chat thread with `text` waiting in the message box, for the viewer to send */
+export function askAbout(text: string): void {
+  chatActions.select(null);
+  frame.chatPrefill = { text, seq: (chatPrefillSeq += 1) };
+  showPage('chat');
 }
 
 /** Sends one command for a control; the row's own state then arrives over Realtime */

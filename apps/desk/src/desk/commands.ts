@@ -29,6 +29,11 @@ export type CommandKind =
   | 'guard'
   | 'guard-decline'
   | 'refine-accept'
+  | 'ready'
+  | 'later'
+  | 'later-clear'
+  | 'pile'
+  | 'dismiss-batch'
   | 'seen'
   | 'chat-file'
   | 'chat-cap';
@@ -59,6 +64,11 @@ export type ControlKind = Exclude<
   | 'idea-accept'
   | 'idea-decline'
   | 'refine-accept'
+  | 'ready'
+  | 'later'
+  | 'later-clear'
+  | 'pile'
+  | 'dismiss-batch'
   | 'restart'
   | 'rollback'
   | 'gate'
@@ -77,7 +87,9 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`;
  * `id` (the suggestion's) for guard-decline; `key` (`activity`) with `at` (a UTC ISO time) for seen;
  * `finding` (the proposal's id) for refine-accept;
- * `shortId` (the Sentry issue's) for triage; `ticket` for idea-accept, and `ticket` with `word` (a discard word) for idea-decline
+ * `shortId` (the Sentry issue's) for triage; `ticket` for idea-accept, and `ticket` with `word` (a discard word) for idea-decline;
+ * `ticket` for ready and later-clear; `ticket` with `until` (a `YYYY-MM-DD` day, or null for until it changes) and `updatedAt` (the ticket's, ISO) for later;
+ * `op` (`add` with `ticket` and `reason`, or `remove` with `ticket`) for pile; `items` (1 to 25 tickets, each with its reason) for dismiss-batch
  */
 export type CommandArgs = {
   finding?: string;
@@ -96,7 +108,10 @@ export type CommandArgs = {
   action?: 'open' | 'close';
   level?: NotifyLevel | 'self-merge' | 'hold';
   muteUntil?: string | null;
-  op?: 'hold-add' | 'hold-remove' | 'area';
+  op?: 'hold-add' | 'hold-remove' | 'area' | 'add' | 'remove';
+  until?: string | null;
+  updatedAt?: string;
+  items?: { ticket: string; reason: string }[];
   glob?: string;
   reason?: string;
   area?: string;
@@ -530,6 +545,44 @@ export const ideaCommandStates = (
     if (!seen || row.id > seen.id) newest.set(ticket, row);
   }
   return settled(newest, now);
+};
+
+/** The Ready commands on a Not ready card from its newest row, keyed by ticket; the windows are `prCommandStates`'s */
+export const readyCommandStates = (
+  rows: readonly CommandRowLike[],
+  now: number
+): Map<string, PrCommandState> => {
+  const newest = new Map<string, CommandRowLike>();
+  for (const row of rows) {
+    if (row.kind !== 'ready') continue;
+    const ticket = ticketOf(row.args);
+    if (ticket === null) continue;
+    const seen = newest.get(ticket);
+    if (!seen || row.id > seen.id) newest.set(ticket, row);
+  }
+  return settled(newest, now);
+};
+
+/** A Dismiss batch: an applied one carries the scheduler's note, which names the tickets it refused */
+export type BatchState =
+  | Exclude<PrCommandState, { state: 'applied' }>
+  | { state: 'applied'; at: string | null; note: string | null };
+
+/** The newest Dismiss batch, the one the Dismiss pile page shows; null when none is within its window */
+export const dismissBatchState = (
+  rows: readonly CommandRowLike[],
+  now: number
+): BatchState | null => {
+  let newest: CommandRowLike | null = null;
+  for (const row of rows)
+    if (row.kind === 'dismiss-batch' && (newest === null || row.id > newest.id))
+      newest = row;
+  if (newest === null) return null;
+  const state = settled(new Map([['batch', newest]]), now).get('batch');
+  if (!state) return null;
+  return state.state === 'applied'
+    ? { state: 'applied', at: state.at, note: newest.note }
+    : state;
 };
 
 const eventOf = (args: unknown): number | null =>

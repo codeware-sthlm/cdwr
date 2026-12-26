@@ -1,5 +1,6 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Lock } from 'lucide-react';
+import { useEffect } from 'react';
 
 import { CHAT_TEXT_MAX } from '../chat-limits';
 
@@ -32,14 +33,33 @@ const Starters = () => {
   );
 };
 
+/** A text asked for from another page (a card's Ask or Sharpen); `seq` counts the asks, so the same text twice fills twice */
+export type Prefill = { text: string; seq: number };
+
+/** Puts the asked-for text in the box, once per ask */
+const Prefilled = ({ prefill }: { prefill: Prefill | null }) => {
+  const { textInput } = usePromptInputController();
+  const seq = prefill?.seq ?? null;
+  const text = prefill?.text ?? '';
+  useEffect(() => {
+    if (seq !== null) textInput.setInput(text);
+    // The box is filled once per ask, not on each keystroke it makes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seq]);
+  return null;
+};
+
 /** The message box; the starters show while the thread is empty. The text stays when the send fails */
 export const Composer = ({
   empty,
   canPost,
   sending,
   note,
+  prefill = null,
   onSend
 }: {
+  /** Text another page asked the box to start with */
+  prefill?: Prefill | null;
   empty: boolean;
   /** A message can be posted now */
   canPost: boolean;
@@ -49,6 +69,7 @@ export const Composer = ({
   onSend: (text: string) => Promise<boolean>;
 }) => (
   <PromptInputProvider>
+    <Prefilled prefill={prefill} />
     <div className="flex shrink-0 flex-col gap-3 border-t p-3">
       {empty ? <Starters /> : null}
       <PromptInput

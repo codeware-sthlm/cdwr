@@ -569,6 +569,38 @@ const gapEntry = z.object({
     .transform((v) => (v?.length ? v : undefined))
 });
 
+const nullable = <T extends z.ZodType>(schema: T) =>
+  schema.nullish().transform((v) => v ?? null);
+
+const notReadyEntry = z.object({
+  ticket: z.string(),
+  title: nullable(z.string()),
+  createdAt: nullable(z.string()),
+  updatedAt: nullable(z.string()),
+  parent: z
+    .object({ ticket: z.string(), title: nullable(z.string()) })
+    .nullish()
+    .catch(null)
+    .transform((v) => v ?? null),
+  blockers: z
+    .array(z.unknown())
+    .nullish()
+    .transform((v) =>
+      (v ?? []).filter((x): x is string => typeof x === 'string')
+    ),
+  why: z
+    .enum(['question', 'unblocked'])
+    .nullish()
+    .catch(null)
+    .transform((v) => v ?? null),
+  asks: nullable(z.string()),
+  sentry: z
+    .boolean()
+    .nullish()
+    .catch(false)
+    .transform((v) => v === true)
+});
+
 // A node's children are parsed one by one too: a malformed child is dropped without its parent
 const treeNode: z.ZodType<QueueTreeNode, unknown> = z.lazy(() =>
   z.object({
@@ -912,6 +944,16 @@ const queueViewSchema = z
           return p.success ? [p.data] : [];
         })
       ),
+    // Older views have no notReady; a malformed row is dropped alone
+    notReady: z
+      .array(z.unknown())
+      .nullish()
+      .transform((v) =>
+        (v ?? []).flatMap((x) => {
+          const p = notReadyEntry.safeParse(x);
+          return p.success ? [p.data] : [];
+        })
+      ),
     // Older views have no tree; a malformed node is dropped alone
     tree: z
       .array(z.unknown())
@@ -990,6 +1032,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     renovate,
     audit,
     requests,
+    notReady,
     tree,
     table
   } = parsed.data;
@@ -1007,6 +1050,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     renovate,
     audit,
     requests,
+    notReady,
     tree,
     table
   };

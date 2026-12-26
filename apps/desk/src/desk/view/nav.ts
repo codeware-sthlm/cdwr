@@ -17,6 +17,8 @@ export const PAGE_TITLE: Record<Page, string> = {
   overview: 'Overview',
   home: 'Home',
   waiting: 'Waiting on me',
+  'not-ready': 'Not ready',
+  pile: 'Dismiss pile',
   needs: 'Needs you',
   queue: 'Queue',
   cinema: 'Cinema',
@@ -48,9 +50,14 @@ export const navCounts = (
   m: Model,
   waits: readonly WaitRow[],
   tenants: TenantsView,
-  seen: ActivitySeen = { activity: null, mark: null }
+  seen: ActivitySeen = { activity: null, mark: null },
+  deck: { notReady: number; pile: number } = { notReady: 0, pile: 0 }
 ): Partial<Record<Page, NavCount>> => {
   const counts: Partial<Record<Page, NavCount>> = {};
+  // The cards of the Not ready deck, and the tickets in the Dismiss pile
+  if (deck.notReady)
+    counts['not-ready'] = { text: String(deck.notReady), tone: 'muted' };
+  if (deck.pile) counts.pile = { text: String(deck.pile), tone: 'muted' };
   if (m.runs) {
     const needs = countedRows(waits).length;
     if (needs) counts.needs = { text: String(needs), tone: 'warn' };

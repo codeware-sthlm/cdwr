@@ -746,6 +746,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      deck_later: {
+        Row: {
+          ticket: string;
+          until: string | null;
+          seen_updated_at: string;
+          at: string;
+          actor: string;
+        };
+        Insert: {
+          ticket: string;
+          until?: string | null;
+          seen_updated_at: string;
+          at?: string;
+          actor: string;
+        };
+        Update: {
+          ticket?: string;
+          until?: string | null;
+          seen_updated_at?: string;
+          at?: string;
+          actor?: string;
+        };
+        Relationships: [];
+      };
+      dismiss_pile: {
+        Row: {
+          ticket: string;
+          reason: string;
+          at: string;
+          actor: string;
+        };
+        Insert: {
+          ticket: string;
+          reason: string;
+          at?: string;
+          actor: string;
+        };
+        Update: {
+          ticket?: string;
+          reason?: string;
+          at?: string;
+          actor?: string;
+        };
+        Relationships: [];
+      };
       reviews: {
         Row: {
           id: number;

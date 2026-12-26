@@ -15,7 +15,7 @@ import {
   ConversationEmptyState,
   ConversationScrollButton
 } from './ai-elements/conversation';
-import { ClosedNote, Composer } from './chat-composer';
+import { ClosedNote, Composer, type Prefill } from './chat-composer';
 import {
   LabelEditor,
   SearchHits,
@@ -194,8 +194,10 @@ const ChatPanel = ({
   onClose,
   onReopen,
   onLabel,
-  actions
+  actions,
+  prefill
 }: {
+  prefill: Prefill | null;
   chat: ChatModel;
   now: Date;
   listOpen: boolean;
@@ -283,6 +285,7 @@ const ChatPanel = ({
             canPost={chat.canPost}
             sending={chat.sending}
             note={chat.sendNote}
+            prefill={prefill}
             onSend={onSend}
           />
         )}
@@ -303,8 +306,11 @@ export const ChatPage = ({
   onClose,
   onReopen,
   onLabel,
-  onSearch
+  onSearch,
+  prefill = null
 }: {
+  /** Text another page asked the message box to start with */
+  prefill?: Prefill | null;
   chat: ChatModel;
   now: Date;
   /** Shows a thread; null opens a new one */
@@ -348,6 +354,7 @@ export const ChatPage = ({
           onReopen={onReopen}
           onLabel={onLabel}
           actions={actions}
+          prefill={prefill}
         />
       ) : (
         <Card className="min-w-0 flex-1 gap-0 overflow-hidden py-0 ring-border">

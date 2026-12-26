@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest';
+
+import type { DeckLaterRow } from '../../supabase';
+import type { NotReadyRow } from '../types';
+
+import {
+  type OrderInput,
+  STALE_DAYS,
+  deckNext,
+  deckOf,
+  notReadyOrder,
+  pileNote
+} from './deck';
+
+const now = new Date('2026-12-26T10:00:00Z');
+
+const row = (ticket: string, over: Partial<NotReadyRow> = {}): NotReadyRow => ({
+  ticket,
+  title: `Title ${ticket}`,
+  createdAt: '2026-12-01T00:00:00Z',
+  updatedAt: '2026-12-20T00:00:00Z',
+  parent: null,
+  blockers: [],
+  why: null,
+  asks: null,
+  sentry: false,
+  ...over
+});
+
+const input = (over: Partial<OrderInput> = {}): OrderInput => ({
+  review: null,
+  refinements: [],
+  sentry: [],
+  later: [],
+  pile: [],
+  now,
+  ...over
+});
+
+const order = (rows: NotReadyRow[], over: Partial<OrderInput> = {}) =>
+  notReadyOrder(rows, input(over));
+
+describe('deck', () => {
+  it('shows the first card not moved, and counts what is left', () => {
+    const cards = [
+      { ticket: 'COD-1' },
+      { ticket: 'COD-2' },
+      { ticket: 'COD-3' }
+    ];
+    expect(deckOf(cards, new Set())).toEqual({
+      current: cards[0],
+      left: 2,
+      total: 3
+    });
+    expect(deckOf(cards, new Set(['COD-1'])).current).toBe(cards[1]);
+    expect(deckOf(cards, new Set(['COD-1', 'COD-2', 'COD-3']))).toEqual({
+      current: null,
+      left: 0,
+      total: 3
+    });
+    expect(deckNext(cards, new Set(), 'COD-1')).toBe('COD-2');
+    expect(deckNext(cards, new Set(['COD-2']), 'COD-1')).toBe('COD-3');
+    expect(deckNext(cards.slice(0, 1), new Set(), 'COD-1')).toBeNull();
+  });
+});
+
+describe('notReadyOrder', () => {
+  it('orders the buckets, oldest created first within one', () => {
+    const { cards } = order(
+      [
+        row('COD-10'),
+        row('COD-11', { updatedAt: '2026-10-01T00:00:00Z' }),
+        row('COD-12', { why: 'unblocked' }),
+        row('COD-13', { why: 'question', createdAt: '2026-12-10T00:00:00Z' }),
+        row('COD-14', { why: 'question', createdAt: '2026-11-10T00:00:00Z' }),
+        row('COD-15')
+      ],
+      { review: { stale: [{ ticket: 'COD-15', why: 'Done on main' }] } }
+    );
+    expect(cards.map((c) => [c.ticket, c.bucket])).toEqual([
+      ['COD-14', 1],
+      ['COD-13', 1],
+      ['COD-12', 2],
+      ['COD-15', 3],
+      ['COD-11', 4],
+      ['COD-10', 5]
+    ]);
+    expect(cards.map((c) => c.whyFirst)).toEqual([
+      'Open question',
+      'Open question',
+      'Unblocked',
+      'Review: Done on main',
+      expect.stringMatching(/^Untouched \d+ days$/),
+      'Oldest'
+    ]);
+    expect(cards[3].reviewLine).toBe('Done on main');
+    expect(STALE_DAYS).toBe(30);
+  });
+
+  it('puts a ticket a refinement flags in the review bucket', () => {
+    const { cards } = order([row('COD-1'), row('COD-2'), row('COD-3')], {
+      refinements: [
+        {
+          ticket: 'COD-1',
+          validity: { value: 'valid' },
+          proposals: [{ kind: 'no-done', state: 'open' }]
+        },
+        {
+          ticket: 'COD-2',
+          validity: { value: 'valid' },
+          proposals: [{ kind: 'duplicate', state: 'dismissed' }]
+        },
+        { ticket: 'COD-3', validity: { value: 'obsolete' }, proposals: [] }
+      ]
+    });
+    expect(cards.map((c) => [c.ticket, c.bucket, c.whyFirst])).toEqual([
+      ['COD-1', 3, 'Refinement: no definition of done'],
+      ['COD-3', 3, 'Refinement: obsolete'],
+      ['COD-2', 5, 'Oldest']
+    ]);
+  });
+
+  it('drops the pile and sets snoozed tickets apart', () => {
+    const later = (over: Partial<DeckLaterRow>): DeckLaterRow => ({
+      ticket: 'COD-2',
+      until: null,
+      seen_updated_at: '2026-12-20T00:00:00Z',
+      at: '2026-12-21T00:00:00Z',
+      actor: 'desk',
+      ...over
+    });
+    const rows = [row('COD-1'), row('COD-2'), row('COD-3'), row('COD-4')];
+    const kept = order(rows, {
+      pile: [{ ticket: 'COD-1' }],
+      later: [later({}), later({ ticket: 'COD-3', until: '2027-01-05' })]
+    });
+    expect(kept.cards.map((c) => c.ticket)).toEqual(['COD-4']);
+    expect(kept.later).toEqual([
+      {
+        ticket: 'COD-2',
+        title: 'Title COD-2',
+        until: null,
+        label: 'until it changes'
+      },
+      {
+        ticket: 'COD-3',
+        title: 'Title COD-3',
+        until: '2027-01-05',
+        label: expect.stringMatching(/^until /)
+      }
+    ]);
+  });
+
+  it('brings a ticket back when its day passed or it changed', () => {
+    const rows = [row('COD-2'), row('COD-3')];
+    const { cards, later } = order(rows, {
+      later: [
+        {
+          ticket: 'COD-2',
+          until: null,
+          seen_updated_at: '2026-12-10T00:00:00Z',
+          at: '2026-12-11T00:00:00Z',
+          actor: 'desk'
+        },
+        {
+          ticket: 'COD-3',
+          until: '2026-12-25',
+          seen_updated_at: '2026-12-10T00:00:00Z',
+          at: '2026-12-11T00:00:00Z',
+          actor: 'desk'
+        }
+      ]
+    });
+    expect(cards.map((c) => c.ticket)).toEqual(['COD-2', 'COD-3']);
+    expect(later).toEqual([]);
+  });
+
+  it('makes Dismiss the main move of a noise or transient Sentry card', () => {
+    const { cards } = order(
+      [
+        row('COD-1', { sentry: true }),
+        row('COD-2', { sentry: true }),
+        row('COD-3', { sentry: true }),
+        row('COD-4', { sentry: true }),
+        row('COD-5')
+      ],
+      {
+        sentry: [
+          { id: 'COD-1', verdict: 'noise' },
+          { id: 'COD-2', verdict: 'transient' },
+          { id: 'COD-3', verdict: 'bug' },
+          { id: 'COD-4', verdict: 'unread' }
+        ]
+      }
+    );
+    expect(
+      cards.map((c) => [c.ticket, c.verdict, c.primary, c.reason])
+    ).toEqual([
+      ['COD-1', 'noise', 'dismiss', 'Sentry verdict: noise'],
+      ['COD-2', 'transient', 'dismiss', 'Sentry verdict: transient'],
+      ['COD-3', 'bug', 'ready', ''],
+      ['COD-4', 'unread', 'ready', ''],
+      ['COD-5', null, 'ready', '']
+    ]);
+  });
+});
+
+describe('pileNote', () => {
+  it('names the reason most items share, ignoring case and edge spaces', () => {
+    expect(
+      pileNote([
+        { reason: 'Done on main' },
+        { reason: ' done on main ' },
+        { reason: 'Duplicate' },
+        { reason: 'Done on main' }
+      ])
+    ).toEqual({ reason: 'Done on main', count: 3 });
+  });
+
+  it('is null when no reason repeats', () => {
+    expect(pileNote([{ reason: 'a' }, { reason: 'b' }])).toBeNull();
+    expect(pileNote([])).toBeNull();
+  });
+});

@@ -7,6 +7,7 @@ import {
   Hourglass,
   House,
   Inbox,
+  Layers,
   ListOrdered,
   ListTodo,
   ListTree,
@@ -14,6 +15,7 @@ import {
   MessagesSquare,
   Shield,
   Smartphone,
+  Trash2,
   TriangleAlert
 } from 'lucide-react';
 
@@ -24,6 +26,8 @@ export const PAGE_ICON: Record<Page, LucideIcon> = {
   overview: House,
   home: Smartphone,
   waiting: Hourglass,
+  'not-ready': Layers,
+  pile: Trash2,
   needs: Inbox,
   queue: ListTodo,
   cinema: Clapperboard,

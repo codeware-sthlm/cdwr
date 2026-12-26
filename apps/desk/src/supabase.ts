@@ -48,6 +48,14 @@ export type SessionRow = Tables['sessions']['Row'];
 export type DeskCommandRow = Tables['desk_commands']['Row'];
 export type SnoozeRow = Tables['snoozes']['Row'];
 export type DismissalRow = Tables['review_dismissals']['Row'];
+export type DeckLaterRow = Tables['deck_later']['Row'];
+export type DismissPileRow = Tables['dismiss_pile']['Row'];
+
+/** The Not ready deck's own rows: the tickets put off, and the pile waiting for a dismiss batch */
+export type DeckPayload = {
+  later: DeckLaterRow[];
+  pile: DismissPileRow[];
+};
 export type GapDismissalRow = Tables['gap_dismissals']['Row'];
 export type DeskMarkRow = Tables['desk_marks']['Row'];
 export type ChatThreadRow = Tables['chat_threads']['Row'];
@@ -257,6 +265,8 @@ export type Payloads = QueuePayloads & {
   suggestionCards: SuggestionCardsPayload;
   /** The weekly refinement; empty before the migration is applied */
   refinement: RefinementPayload;
+  /** The Not ready deck's later and pile rows; empty before the migration is applied */
+  deck: DeckPayload;
 };
 
 /** The Flow tab's reads; every list is empty before the flow views are applied */
@@ -1132,6 +1142,32 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       return { latest, index: orEmpty(index), accepts };
     });
 
+  // The tables are applied by hand after merge, so a missing one reads as none; both are short lists
+  const readDeck = (): Promise<DeckPayload> =>
+    attempt(async () => {
+      const orEmpty = <T>(result: {
+        data: T[] | null;
+        error: { message: string; code?: string } | null;
+        status: number;
+      }): T[] =>
+        result.error && MISSING_TABLE.includes(result.error.code ?? '')
+          ? []
+          : settle(result);
+      const [later, pile] = await Promise.all([
+        client
+          .from('deck_later')
+          .select('*')
+          .order('ticket', { ascending: true })
+          .limit(1000),
+        client
+          .from('dismiss_pile')
+          .select('*')
+          .order('at', { ascending: true })
+          .limit(1000)
+      ]);
+      return { later: orEmpty(later), pile: orEmpty(pile) };
+    });
+
   // The tenant_state table is applied by hand after merge, so a missing one reads as no rows; the newest fly-deployment build is the commit a tenant's machines should run
   const readTenants = (): Promise<TenantsPayload> =>
     attempt(async () => {
@@ -1197,7 +1233,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     onGapDismissals?: () => void,
     onDeskMarks?: () => void,
     onChatThreads?: () => void,
-    onRefinement?: () => void
+    onRefinement?: () => void,
+    onDeck?: () => void
   ): (() => Promise<void>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hostTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1215,6 +1252,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     let deskMarksTimer: ReturnType<typeof setTimeout> | undefined;
     let chatThreadsTimer: ReturnType<typeof setTimeout> | undefined;
     let refinementTimer: ReturnType<typeof setTimeout> | undefined;
+    let deckTimer: ReturnType<typeof setTimeout> | undefined;
     const changed = (): void => {
       clearTimeout(timer);
       timer = setTimeout(onChange, DEBOUNCE_MS);
@@ -1266,6 +1304,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     const refinementChanged = (): void => {
       clearTimeout(refinementTimer);
       refinementTimer = setTimeout(() => onRefinement?.(), DEBOUNCE_MS);
+    };
+    const deckChanged = (): void => {
+      clearTimeout(deckTimer);
+      deckTimer = setTimeout(() => onDeck?.(), DEBOUNCE_MS);
     };
     const tenantsChanged = (): void => {
       clearTimeout(tenantsTimer);
@@ -1479,6 +1521,21 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     refinement.subscribe((status) => {
       if (status === 'SUBSCRIBED') refinementChanged();
     });
+    // Its own channel too, so before the deck migration is applied a refused subscription costs the Not ready deck only
+    let deck = client.channel('desk-deck');
+    for (const table of ['deck_later', 'dismiss_pile'] as const) {
+      for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
+        deck = deck.on(
+          'postgres_changes',
+          { event, schema: 'public', table },
+          deckChanged
+        );
+      }
+    }
+    // A (re)join catches up on a row that changed while it was away
+    deck.subscribe((status) => {
+      if (status === 'SUBSCRIBED') deckChanged();
+    });
     // Its own channel too, so before the tenant_state migration is applied a refused subscription costs the tenant view only
     let tenants = client.channel('desk-tenants');
     for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
@@ -1582,6 +1639,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       clearTimeout(deskMarksTimer);
       clearTimeout(chatThreadsTimer);
       clearTimeout(refinementTimer);
+      clearTimeout(deckTimer);
       clearTimeout(tenantsTimer);
       clearTimeout(noticesTimer);
       clearTimeout(guardTimer);
@@ -1601,6 +1659,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           deskMarks,
           chatThreads,
           refinement,
+          deck,
           tenants,
           notices,
           guard,
@@ -1638,6 +1697,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readGuard,
     readSuggestionCards,
     readRefinement,
+    readDeck,
     subscribe,
     check
   };
