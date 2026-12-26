@@ -1590,6 +1590,17 @@ export const failedApps = (entries: DeployEntry[]): string[] => {
   return [...apps];
 };
 
+/**
+ * Whether a run deployed preview apps (`<app>-pr-<n>`, with `-<tenant>` after):
+ * the runs API doesn't tell a manual dispatch's environment, its app names do.
+ */
+export const isPreviewRun = (entries: DeployEntry[]): boolean =>
+  entries.some(
+    (entry) =>
+      (entry.action === 'deploy' || entry.action === 'failed') &&
+      /-pr-\d+(?:-|$)/.test(entry.app ?? '')
+  );
+
 /** Machine states that serve a request, or wake for one */
 const WAKEABLE = ['started', 'suspended', 'stopped'];
 

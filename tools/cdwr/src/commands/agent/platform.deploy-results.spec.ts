@@ -4,6 +4,7 @@ import {
   type DeployEntry,
   deployResultRows,
   failedApps,
+  isPreviewRun,
   parseDeployEntries,
   stillServingVerdict
 } from './platform.logic';
@@ -222,6 +223,25 @@ describe('deployResultRows', () => {
 describe('failedApps', () => {
   it('lists the apps of failed entries, derived ones included', () => {
     expect(failedApps(fixtureEntries())).toEqual(['cdwr-cms-ks-vininfo']);
+  });
+});
+
+describe('isPreviewRun', () => {
+  const deploy = (app: string): DeployEntry => ({
+    action: 'deploy',
+    app,
+    name: 'cms',
+    projectName: 'cms'
+  });
+
+  it('tells a preview run by its pr apps, a tenant suffix included', () => {
+    expect(isPreviewRun([deploy('cdwr-cms-pr-12')])).toBe(true);
+    expect(isPreviewRun([deploy('cdwr-cms-pr-12-moon')])).toBe(true);
+  });
+
+  it('reads the production fixture, and a tenant named like pr, as production', () => {
+    expect(isPreviewRun(fixtureEntries())).toBe(false);
+    expect(isPreviewRun([deploy('cdwr-cms-pricing')])).toBe(false);
   });
 });
 
