@@ -97,6 +97,18 @@ const TRANSIENT_FLY_ERRORS: ReadonlyArray<{ cause: string; pattern: RegExp }> =
     { cause: 'Fly API 503', pattern: /503 Service Unavailable/i }
   ];
 
+/**
+ * Fly's own words for an app that does not exist. Only these let a deploy
+ * create the app: any other failed lookup may hide an app that exists.
+ */
+const APP_NOT_FOUND_ERRORS: ReadonlyArray<RegExp> = [
+  /app not found/i,
+  // Older flyctl
+  /Could not find App/i,
+  // The status text, not a bare 404, for the same reason as the 503 above
+  /404 Not Found/i
+];
+
 /** Waits before each retry of a transient failure, so 3 attempts in all */
 const TRANSIENT_RETRY_DELAYS_MS: ReadonlyArray<number> = [10_000, 30_000];
 
@@ -927,9 +939,10 @@ export class Fly {
       lookupApp = appConfig.app;
     }
 
-    // Lookup an existing app by name (appName indicates existence)
+    // Lookup an existing app by name (appName indicates existence).
+    // Only Fly's explicit not-found lets the app be created below.
     if (lookupApp) {
-      const status = await this.fetchAppLookup('nullOnError', {
+      const status = await this.fetchAppLookup('nullOnNotFound', {
         app: lookupApp
       });
       if (status) {
@@ -1626,19 +1639,26 @@ ${JSON.stringify(response, null, 2)}`);
    * hostname and each machine's id and state), so a machine Fly reports
    * mid-update does not fail it.
    *
-   * @returns The app lookup or `null` if the app cannot be found and `nullOnError` is used
-   * @throws An error if the app cannot be found and `throwOnError` is used
+   * `nullOnNotFound` returns `null` only for Fly's explicit not-found. Any
+   * other failure (a 5xx, a stream or network error, a timeout flyctl
+   * reports, a response that does not parse, such as a truncated one) is
+   * tried again, 3 attempts in all, and then thrown.
+   * `fly status` is a read, so repeating it is always safe.
+   *
+   * @returns The app lookup or `null` if the app cannot be found and `nullOnError` or `nullOnNotFound` is used
+   * @throws An error if the app cannot be found and `throwOnError` is used,
+   * or the lookup keeps failing for another reason and `nullOnNotFound` is used
    */
   private async fetchAppLookup(
     onError: 'throwOnError',
     options?: AppOrConfig
   ): Promise<StatusLookup>;
   private async fetchAppLookup(
-    onError: 'nullOnError',
+    onError: 'nullOnError' | 'nullOnNotFound',
     options?: AppOrConfig
   ): Promise<StatusLookup | null>;
   private async fetchAppLookup(
-    onError: 'throwOnError' | 'nullOnError',
+    onError: 'throwOnError' | 'nullOnError' | 'nullOnNotFound',
     options?: AppOrConfig
   ): Promise<StatusLookup | null> {
     const args = ['status'];
@@ -1646,21 +1666,41 @@ ${JSON.stringify(response, null, 2)}`);
     args.push(...this.getAppOrConfigArgs(options));
     args.push('--json');
 
-    let response: unknown = null;
-    try {
-      response = await this.execFly<unknown>(args);
-      return statusLookupSchema.parse(response);
-    } catch (error) {
-      if (onError === 'throwOnError') {
-        throw error;
-      }
-      if (error instanceof ZodError) {
-        this.logger.info(`Failed to parse response:
+    for (let attempt = 1; ; attempt++) {
+      let response: unknown = null;
+      try {
+        // A copy, since `execFly` appends its log flags to the array
+        response = await this.execFly<unknown>([...args]);
+        return statusLookupSchema.parse(response);
+      } catch (error) {
+        if (onError === 'throwOnError') {
+          throw error;
+        }
+        if (error instanceof ZodError) {
+          this.logger.info(`Failed to parse response:
 ${error.message}`);
-        this.logger.info(`Raw response:
+          this.logger.info(`Raw response:
 ${JSON.stringify(response, null, 2)}`);
+        }
+        if (onError === 'nullOnError' || this.isAppNotFound(error)) {
+          return null;
+        }
+
+        const delay = TRANSIENT_RETRY_DELAYS_MS[attempt - 1];
+        if (delay === undefined) {
+          throw error;
+        }
+        // One line, and never empty: stderr may be, and a ZodError is long
+        const reason =
+          error instanceof ZodError
+            ? 'the response did not parse'
+            : this.finalFlyError(this.spawnCause(error)).split('\n')[0] ||
+              String((error as Error)?.message ?? error).split('\n')[0];
+        this.logger.info(
+          `App lookup failed, retrying in ${delay / 1000}s (attempt ${attempt + 1} of ${TRANSIENT_RETRY_DELAYS_MS.length + 1}): ${reason}`
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
       }
-      return null;
     }
   }
 
@@ -2008,19 +2048,46 @@ ${JSON.stringify(response, null, 2)}`);
    * @returns The cause, or `null` when the failure is not a known transient one
    */
   private transientCause(error: unknown): string | null {
-    let text: string;
-    if (error instanceof SpawnError) {
-      const lines = error.stderr.split(/\r?\n/).filter((line) => line.trim());
-      const errorLines = lines.map((line) => /^\s*Error\b/.test(line));
-      const last = errorLines.lastIndexOf(true);
-      text = lines.slice(last >= 0 ? last : -3).join('\n');
-    } else {
-      text = String((error as Error)?.message ?? error);
-    }
+    const text = this.finalFlyError(error);
     return (
       TRANSIENT_FLY_ERRORS.find(({ pattern }) => pattern.test(text))?.cause ??
       null
     );
+  }
+
+  /**
+   * @private
+   * Whether a failed `fly status` says the app does not exist, judged by
+   * the error flyctl ended with, as in `transientCause`.
+   */
+  private isAppNotFound(error: unknown): boolean {
+    const text = this.finalFlyError(this.spawnCause(error));
+    return APP_NOT_FOUND_ERRORS.some((pattern) => pattern.test(text));
+  }
+
+  /**
+   * @private
+   * The error a failed `execFly` wraps, or the error itself.
+   */
+  private spawnCause(error: unknown): unknown {
+    return error instanceof Error && error.cause !== undefined
+      ? error.cause
+      : error;
+  }
+
+  /**
+   * @private
+   * The error flyctl ended with: from the last `Error` line of stderr to its
+   * end, or the last few lines when there is none, else the error message.
+   */
+  private finalFlyError(error: unknown): string {
+    if (error instanceof SpawnError) {
+      const lines = error.stderr.split(/\r?\n/).filter((line) => line.trim());
+      const errorLines = lines.map((line) => /^\s*Error\b/.test(line));
+      const last = errorLines.lastIndexOf(true);
+      return lines.slice(last >= 0 ? last : -3).join('\n');
+    }
+    return String((error as Error)?.message ?? error);
   }
 
   /**
