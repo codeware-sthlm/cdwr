@@ -51,7 +51,8 @@ const tenantPattern = /^\/tenants\/([^/]+)\/apps\/([^/]+)$/;
  * A host deployment is the folder `/apps/<app>`, a tenant deployment is
  * `/tenants/<tenant>/apps/<app>`. Each deploys only when its own
  * `DEPLOY_ENABLED` secret is on. A host entry carries no env or secrets, since
- * the app reads its own folder at boot.
+ * the app reads its own folder at boot. A tenant entry leaves out a secret
+ * with an empty value; an env var keeps it, since empty is valid in fly.toml.
  *
  * An empty folder without the flag is inert and not reported: Infisical's UI
  * creates such folders on the way to a nested one.
@@ -117,7 +118,15 @@ export const planDeployments = (
       const isEnvVar = secret.secretMetadata.some(
         ({ key, value }) => key === 'env' && value === 'true'
       );
-      (isEnvVar ? env : secrets)[secret.secretKey] = secret.secretValue;
+      if (isEnvVar) {
+        env[secret.secretKey] = secret.secretValue;
+      } else if (secret.secretValue === '') {
+        // An empty value means unset (e.g. `/apps/cms` imported by a tenant
+        // folder): no deploy ever stages one, so it's no secret of the tenant
+        delete secrets[secret.secretKey];
+      } else {
+        secrets[secret.secretKey] = secret.secretValue;
+      }
     }
 
     tenants.get(app)?.push({

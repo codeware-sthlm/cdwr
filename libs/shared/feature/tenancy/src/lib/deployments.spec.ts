@@ -102,6 +102,73 @@ describe('planDeployments', () => {
       expect(result.deployments).toEqual({ cms: [{ tenant: 'moon' }] });
     });
 
+    it('leaves out secrets with an empty value, as imported from /apps/cms', () => {
+      const result = planDeployments(
+        [
+          folder('/tenants/moon/apps/cms', [
+            secret('DEPLOY_ENABLED', 'true'),
+            secret('CORS_URLS', '', false, '/apps/cms'),
+            secret('CSRF_URLS', '', false, '/apps/cms'),
+            secret('API_KEY', 'k')
+          ])
+        ],
+        ['cms']
+      );
+      expect(result.deployments).toEqual({
+        cms: [{ tenant: 'moon', secrets: { API_KEY: 'k' } }]
+      });
+    });
+
+    it('omits secrets when every secret value is empty', () => {
+      const result = planDeployments(
+        [
+          folder('/tenants/moon/apps/cms', [
+            secret('DEPLOY_ENABLED', 'true'),
+            secret('CORS_URLS', ''),
+            secret('CSRF_URLS', '')
+          ])
+        ],
+        ['cms']
+      );
+      expect(result.deployments).toEqual({ cms: [{ tenant: 'moon' }] });
+    });
+
+    it.each([
+      [['k', ''], {}],
+      [['', 'k'], { secrets: { API_KEY: 'k' } }]
+    ])(
+      'keeps the last value of a key, an empty one unset: %j',
+      (values, rest) => {
+        const result = planDeployments(
+          [
+            folder('/tenants/moon/apps/cms', [
+              secret('DEPLOY_ENABLED', 'true'),
+              ...values.map((value) => secret('API_KEY', value))
+            ])
+          ],
+          ['cms']
+        );
+        expect(result.deployments).toEqual({
+          cms: [{ tenant: 'moon', ...rest }]
+        });
+      }
+    );
+
+    it('keeps an env var with an empty value', () => {
+      const result = planDeployments(
+        [
+          folder('/tenants/moon/apps/cms', [
+            secret('DEPLOY_ENABLED', 'true'),
+            secret('LOG_LEVEL', '', true)
+          ])
+        ],
+        ['cms']
+      );
+      expect(result.deployments).toEqual({
+        cms: [{ tenant: 'moon', env: { LOG_LEVEL: '' } }]
+      });
+    });
+
     it.each([
       [true, 'with'],
       [false, 'without']
