@@ -4410,6 +4410,24 @@ describe('attended picks', () => {
         expect(attended([n]).verdict).toBe('idle');
       });
 
+      it('counts the queue’s label after the Not ready deck’s made-ready comment on any ticket', () => {
+        const madeReady = (user: unknown = app) => ({
+          body: '**Agent: made ready on the desk** mac',
+          createdAt: '2026-10-01T23:59:59Z',
+          user
+        });
+        const n = idea([madeReady()], app, ['agent:ready']);
+        expect(byApp(n)).toBe(false);
+        expect(byHakan(n)).toBe(true);
+        expect(attended([n])).toMatchObject({
+          verdict: 'run',
+          ticket: 'COD-9'
+        });
+        expect(byHakan(idea([madeReady(person)], app, ['agent:ready']))).toBe(
+          false
+        );
+      });
+
       it('counts a comment made in the same second as the label', () => {
         const n = idea([accepted(LABELLED)]);
         expect(byApp(n)).toBe(false);
