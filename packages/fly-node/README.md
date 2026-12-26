@@ -308,6 +308,8 @@ Before the deploy itself, an app whose config has an `http_service` or `services
 
 The deploy, listing addresses and staging secrets are retried when flyctl ends on a transient Fly error: `no capacity available`, a builder `deadline_exceeded` or `timed out connecting to machine`, and `503 Service Unavailable`. Each is tried 3 times in all, 10 and then 30 seconds apart, and every retry is logged with its cause. Creating an app, allocating an address and attaching Postgres are not retried, since a failure there may already have taken effect.
 
+The deploy creates the app only when looking it up ends on Fly's own not-found (`app not found`, `Could not find App` or `404 Not Found`). Any other failed lookup is tried 3 times in all, with the same waits, and then the deploy throws the lookup's error, so an app that exists is never created again.
+
 > [!TIP]
 > When the application is attached to a Postgres cluster, Fly provides the secret `DATABASE_URL` to the application. Read more about [attach or detach a Fly app](https://fly.io/docs/postgres/managing/attach-detach/#attach-a-fly-app).
 

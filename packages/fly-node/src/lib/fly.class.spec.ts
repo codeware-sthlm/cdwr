@@ -1989,6 +1989,90 @@ describe('Fly', () => {
       expect(spawnCount('apps', 'create')).toBe(1);
     });
 
+    describe('app lookup before a deploy', () => {
+      const newAppOptions = {
+        app: mockDefs.newApp,
+        config: mockDefs.testConfig
+      };
+      const streamError = spawnError(
+        'Error: stream error: stream ID 3; INTERNAL_ERROR; received from peer'
+      );
+
+      it('should retry a failing lookup, then throw the real error without creating the app', async () => {
+        failCommand(['status'], streamError, 10);
+        const fly = new Fly(mockFlyConfig);
+
+        const assertion = expect(fly.deploy(newAppOptions)).rejects.toThrow(
+          'INTERNAL_ERROR'
+        );
+        await vi.advanceTimersByTimeAsync(40_000);
+        await assertion;
+
+        expect(spawnCount('status')).toBe(3);
+        expect(spawnCount('apps', 'create')).toBe(0);
+        expect(spawnCount('deploy')).toBe(0);
+        expect(mockConsoleInfo).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'App lookup failed, retrying in 30s (attempt 3 of 3)'
+          )
+        );
+      });
+
+      it('should update the existing app when a retried lookup succeeds', async () => {
+        failCommand(['status'], streamError, 1);
+        const fly = new Fly(mockFlyConfig);
+
+        const result = fly.deploy({
+          app: mockDefs.testApp,
+          config: mockDefs.testConfig
+        });
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        await expect(result).resolves.toMatchObject({ app: mockDefs.testApp });
+        expect(spawnCount('apps', 'create')).toBe(0);
+        expect(spawnCount('deploy')).toBe(1);
+      });
+
+      it.each([
+        'Error: app not found',
+        'Error: Could not find App "new-app"',
+        'Error: failed to get app: 404 Not Found'
+      ])('should create the app at once on "%s"', async (stderr) => {
+        // Found once created, so only the failure below says not found
+        setupFlyMocks([
+          {
+            cmdMatch: /status --app new-app --json/,
+            resolveOrReject: 'resolve',
+            output: JSON.stringify(mockStatusResponse(mockDefs.newApp))
+          }
+        ]);
+        failCommand(['status'], spawnError(stderr), 1);
+        const fly = new Fly(mockFlyConfig);
+
+        await expect(fly.deploy(newAppOptions)).resolves.toMatchObject({
+          app: mockDefs.newApp
+        });
+
+        expect(spawnCount('apps', 'create')).toBe(1);
+      });
+
+      it('should not read a bare 404 as not found', async () => {
+        failCommand(['status'], spawnError('Error: upstream answered 404'), 10);
+        const fly = new Fly(mockFlyConfig);
+
+        const assertion = expect(fly.deploy(newAppOptions)).rejects.toThrow(
+          'upstream answered 404'
+        );
+        await vi.advanceTimersByTimeAsync(40_000);
+        await assertion;
+
+        expect(spawnCount('apps', 'create')).toBe(0);
+      });
+
+      // The machine-state poll keeps reading a failed lookup as null:
+      // 'keeps polling when a status call fails' under machines.restart
+    });
+
     it('should retry staged secrets', async () => {
       failCommand(
         ['secrets', 'set'],
