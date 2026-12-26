@@ -312,6 +312,17 @@ describe('SitesPage other tabs', () => {
     expect(row.getAttribute('aria-current')).toBe('true');
   });
 
+  it('marks a rerun as selected when the key names its older attempt', () => {
+    const s = desk('deploys', '12-1');
+    s.data.deployRuns = (s.data.deployRuns ?? []).map((r) => ({
+      ...r,
+      run_attempt: 2
+    }));
+    const { container } = mount(s);
+    const row = container.querySelector('tr[data-run="12"]') as HTMLElement;
+    expect(row.getAttribute('aria-current')).toBe('true');
+  });
+
   it('waits for the deploy runs', () => {
     const s = desk('deploys');
     s.data.deployRuns = null;
