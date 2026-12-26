@@ -3,6 +3,7 @@ import {
   type TenantRow,
   type TenantStatus,
   parseTenantRow,
+  statusFromProblems,
   statusOf
 } from '@codeware/shared/util/platform-problems';
 import {
@@ -75,10 +76,19 @@ export const tenantsView = (
 ): TenantsView => {
   if (!payload) return { kind: 'loading' };
   if (!payload.rows.length) return { kind: 'empty' };
-  const entries = payload.rows.map((r) => {
-    const row = parseTenantRow(r);
-    return { row, status: statusOf(row, now.getTime()) };
-  });
+  const rows = payload.rows.map(parseTenantRow);
+  // From all rows at once: a tenant's deploy problem comes from the shared row's run
+  const problems = allProblems(
+    rows.map((row) => ({ row })),
+    now.getTime()
+  );
+  const entries = rows.map((row) => ({
+    row,
+    status: statusFromProblems(
+      row,
+      problems.filter((p) => p.row === row.key)
+    )
+  }));
   const times = entries.map((e) => e.row.at).filter(Number.isFinite);
   const ageMin = times.length
     ? (now.getTime() - Math.max(...times)) / 6e4
@@ -90,7 +100,7 @@ export const tenantsView = (
       .sort((a, b) => a.row.key.localeCompare(b.row.key)),
     shared: entries.find((e) => e.row.key === SHARED_KEY) ?? null,
     worst: entries.map((e) => e.status).reduce(worse),
-    problems: allProblems(entries, now.getTime()),
+    problems,
     main: payload.main,
     ageMin,
     stale: ageMin === null || ageMin > TENANTS_STALE_MIN

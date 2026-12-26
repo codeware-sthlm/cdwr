@@ -353,7 +353,7 @@ export type ProblemRow = {
     url: string;
     closed: SentryClosed['outcome'] | null;
   } | null;
-  /** The deploy or restart in flight on the row, for a down, deploy or cert problem; null for any other kind */
+  /** The deploy or restart in flight on the row, for a down, deploy, deploy-behind or cert problem; null for any other kind */
   motion: Motion | null;
   /** The Sentry short id to triage by hand: the issue it is about when no ticket holds it; else null */
   triage: string | null;
@@ -367,7 +367,7 @@ const DEPLOY_KINDS: readonly ProblemKind[] = [
   'cert'
 ];
 
-/** The motion that may explain a problem: a deploy for a down, deploy or cert problem; a restart or revert only for its own app being down */
+/** The motion that may explain a problem: a deploy for a down, deploy, deploy-behind or cert problem; a restart or revert only for its own app being down */
 const problemMotion = (
   p: Problem,
   row: TenantRow,
