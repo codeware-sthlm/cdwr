@@ -127,6 +127,7 @@ const setup = () => {
     readUsageHours: supabaseReadHours,
     readGithubEvents: supabaseReadGithub,
     readDeployRuns: vi.fn(() => Promise.resolve(null)),
+    readDeployAppResults: vi.fn(() => Promise.resolve(null)),
     readSessions: supabaseReadSessions,
     readDeskCommands: supabaseReadDeskCommands,
     readSnoozes: supabaseReadSnoozes,

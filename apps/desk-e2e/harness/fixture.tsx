@@ -242,6 +242,7 @@ const emptyDesk = (): DeskState => {
     usageHours: [],
     githubEvents: [],
     deployRuns: [],
+    deployAppResults: [],
     sessions: [],
     deskCommands: [],
     snoozes: [],

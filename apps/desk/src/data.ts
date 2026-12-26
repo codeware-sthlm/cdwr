@@ -91,6 +91,7 @@ export type AdapterOptions = {
     | 'readUsageHours'
     | 'readGithubEvents'
     | 'readDeployRuns'
+    | 'readDeployAppResults'
     | 'readSessions'
     | 'readFlow'
     | 'readDeskCommands'
@@ -323,6 +324,9 @@ export const createAdapter = ({
   const usageHours = track(SUPABASE, () => supabase.readUsageHours());
   const githubEvents = track(SUPABASE, () => supabase.readGithubEvents());
   const deployRuns = track(SUPABASE, () => supabase.readDeployRuns());
+  const deployAppResults = track(SUPABASE, () =>
+    supabase.readDeployAppResults()
+  );
   const sessions = track(SUPABASE, () => supabase.readSessions());
   const flow = track(SUPABASE, () => supabase.readFlow());
   const deskCommands = track(SUPABASE, () => supabase.readDeskCommands());
@@ -408,6 +412,8 @@ export const createAdapter = ({
       if (tool === 'usageHours') return bind(usageHours, (rows) => rows);
       if (tool === 'githubEvents') return bind(githubEvents, (rows) => rows);
       if (tool === 'deployRuns') return bind(deployRuns, (rows) => rows);
+      if (tool === 'deployAppResults')
+        return bind(deployAppResults, (rows) => rows);
       if (tool === 'sessions') return bind(sessions, (rows) => rows);
       if (tool === 'flow') return bind(flow, (payload) => payload);
       if (tool === 'deskCommands') return bind(deskCommands, (rows) => rows);

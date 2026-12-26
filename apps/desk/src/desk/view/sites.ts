@@ -9,7 +9,7 @@ import {
   sentryIssueUrl
 } from '@codeware/shared/util/platform-problems';
 
-import type { DeployRunRow } from '../../supabase';
+import type { DeployAppResultRow, DeployRunRow } from '../../supabase';
 import { type Item, appDown, items } from '../../tenants/actions';
 import { mailFacts } from '../../tenants/cells';
 import {
@@ -440,6 +440,7 @@ export const driftRows = (view: TenantsView): DriftRow[] => {
 export type DeployRow = {
   key: string;
   runId: number;
+  attempt: number;
   sha: string | null;
   /** The conclusion, else the status in words */
   label: string;
@@ -488,6 +489,7 @@ export const deployRows = (
       return {
         key: `${r.run_id}-${r.run_attempt}`,
         runId: r.run_id,
+        attempt: r.run_attempt,
         sha: r.sha ? short(r.sha) : null,
         label,
         tone: runTone(label),
@@ -504,6 +506,66 @@ export const deployRows = (
     .sort(
       (a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || b.runId - a.runId
     );
+
+/**
+ * The listed run of a row key (`<runId>-<attempt>`); a rerun moves the row to its newest attempt,
+ * so a key of an older attempt finds the run by its id. Null when the run is not listed.
+ */
+export const deployRunOf = (
+  runs: readonly DeployRow[],
+  key: string
+): DeployRow | null =>
+  runs.find((r) => r.key === key) ??
+  runs.find((r) => `${r.runId}` === key.split('-')[0]) ??
+  null;
+
+/** One app of a deploy run, as the run's pane lists it */
+export type DeployAppRow = {
+  key: string;
+  /** The app, else the name the row was written under */
+  name: string;
+  app: string | null;
+  tenant: string | null;
+  outcome: string;
+  failed: boolean;
+  failureClass: string | null;
+  errorLine: string | null;
+  /** Whether the app still serves its previous release after a failure; null when it was not read */
+  stillServing: boolean | null;
+};
+
+/**
+ * The per-app results of one run, failed apps first, then by name. A run's rows of an earlier
+ * attempt are left out; when none is of the asked attempt, the highest one present is shown.
+ * Null while the table is missing
+ */
+export const deployAppRows = (
+  results: readonly DeployAppResultRow[] | null,
+  run: { runId: number; attempt: number }
+): DeployAppRow[] | null => {
+  if (results === null) return null;
+  const ofRun = results.filter((r) => r.run_id === run.runId);
+  const attempt = ofRun.some((r) => r.run_attempt === run.attempt)
+    ? run.attempt
+    : Math.max(0, ...ofRun.map((r) => r.run_attempt));
+  return ofRun
+    .filter((r) => r.run_attempt === attempt)
+    .map((r): DeployAppRow => ({
+      key: `${r.run_id}-${r.run_attempt}-${r.name}`,
+      name: r.app ?? r.name,
+      app: r.app,
+      tenant: r.tenant,
+      outcome: r.outcome,
+      failed: r.outcome === 'failed',
+      failureClass: r.failure_class,
+      errorLine: r.error_line,
+      stillServing: r.still_serving
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.failed) - Number(a.failed) || a.name.localeCompare(b.name)
+    );
+};
 
 export type PreviewRow = {
   app: string;

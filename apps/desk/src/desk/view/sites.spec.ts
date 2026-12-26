@@ -24,11 +24,13 @@ import {
 import { tenantsView } from '../../tenants/status';
 import type { SentryClosed, SentryRow } from '../model';
 
-import { deployRun } from './fixtures';
+import { RUN_51864122801, deployAppResult, deployRun } from './fixtures';
 import type { Motion } from './overview';
 import {
   degradedWhy,
+  deployAppRows,
   deployRows,
+  deployRunOf,
   driftRows,
   previewRows,
   previewsUnread,
@@ -687,6 +689,91 @@ describe('deployRows', () => {
       branch: 'main',
       event: 'push'
     });
+  });
+
+  it('carries the attempt and finds a run by its key', () => {
+    const rows = deployRows(
+      [deployRun(5, { run_id: 7, run_attempt: 2 }, NOW)],
+      NOW
+    );
+    expect(rows[0]).toMatchObject({ key: '7-2', attempt: 2 });
+    expect(deployRunOf(rows, '7-2')).toBe(rows[0]);
+    // A rerun moved the row to attempt 2: a link to attempt 1 still finds the run
+    expect(deployRunOf(rows, '7-1')).toBe(rows[0]);
+    expect(deployRunOf(rows, '8-2')).toBeNull();
+  });
+});
+
+describe('deployAppRows', () => {
+  const run = { runId: 51864122801, attempt: 1 };
+
+  it('is null while the table is missing', () => {
+    expect(deployAppRows(null, run)).toBeNull();
+  });
+
+  it('is empty when the run has no rows', () => {
+    expect(deployAppRows(RUN_51864122801, { runId: 1, attempt: 1 })).toEqual(
+      []
+    );
+    expect(deployAppRows([], run)).toEqual([]);
+  });
+
+  it('lists the failed app first, then the rest by name', () => {
+    const rows = deployAppRows([...RUN_51864122801].reverse(), run) ?? [];
+    expect(rows.map((r) => r.name)).toEqual([
+      'cdwr-cms-ks-vininfo',
+      'cdwr-cms',
+      'cdwr-cms-cdwr-io',
+      'cdwr-headless-showcase-blog',
+      'cdwr-headless-showcase-salon',
+      'cdwr-headless-showcase-samfalligheten',
+      'cdwr-headless-showcase-tours'
+    ]);
+    expect(rows[0]).toMatchObject({
+      failed: true,
+      failureClass: 'transient',
+      errorLine:
+        'stream error: stream ID 3; INTERNAL_ERROR; received from peer',
+      stillServing: true
+    });
+    expect(rows[1]).toMatchObject({ failed: false, outcome: 'deployed' });
+  });
+
+  it('keeps the rows of other runs out', () => {
+    const rows =
+      deployAppRows(
+        [...RUN_51864122801, deployAppResult({ run_id: 1, name: 'other' })],
+        run
+      ) ?? [];
+    expect(rows).toHaveLength(7);
+  });
+
+  it('keeps the run attempt only, else the highest one present', () => {
+    const results = [
+      deployAppResult({
+        name: 'a',
+        app: 'a',
+        run_attempt: 1,
+        outcome: 'failed'
+      }),
+      deployAppResult({ name: 'a', app: 'a', run_attempt: 2 }),
+      deployAppResult({ name: 'b', app: 'b', run_attempt: 2 })
+    ];
+    expect(
+      deployAppRows(results, { runId: 9001, attempt: 1 })?.map((r) => r.failed)
+    ).toEqual([true]);
+    expect(
+      deployAppRows(results, { runId: 9001, attempt: 3 })?.map((r) => r.name)
+    ).toEqual(['a', 'b']);
+  });
+
+  it('shows the name when the app is not known', () => {
+    const [row] =
+      deployAppRows([deployAppResult({ name: 'tenant-x', app: null })], {
+        runId: 9001,
+        attempt: 1
+      }) ?? [];
+    expect(row).toMatchObject({ name: 'tenant-x', app: null });
   });
 });
 

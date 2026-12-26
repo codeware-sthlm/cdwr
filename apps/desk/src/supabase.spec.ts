@@ -213,6 +213,51 @@ describe('createSupabase readDeployRuns', () => {
   });
 });
 
+describe('createSupabase readDeployAppResults', () => {
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' }
+    });
+
+  const readWith = (results: Response) => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        urls.push(url);
+        return url.includes('/rest/v1/deploy_app_results')
+          ? results.clone()
+          : reply([]);
+      })
+    );
+    const read = createSupabase({
+      url: 'https://x.supabase.co',
+      anonKey: 'anon'
+    })
+      .readDeployAppResults()
+      .finally(() => vi.unstubAllGlobals());
+    return { read, urls };
+  };
+
+  it('reads the newest runs first, within the limit', async () => {
+    const { read, urls } = readWith(reply([]));
+    expect(await read).toEqual([]);
+    const url =
+      urls.find((u) => u.includes('/rest/v1/deploy_app_results')) ?? '';
+    expect(url).toContain('order=run_id.desc');
+    expect(url).toContain('limit=800');
+  });
+
+  it('reads a missing table as null', async () => {
+    const { read } = readWith(
+      reply({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    );
+    expect(await read).toBeNull();
+  });
+});
+
 describe('isPausedRow', () => {
   it.each([
     ['2026-10-28 09:50 · paused', null, true],
