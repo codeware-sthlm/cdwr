@@ -5,7 +5,7 @@ import { model } from '../model';
 import type { DeskState } from '../state';
 
 import { NOW, filled } from './fixtures';
-import { rowButtons } from './needs-buttons';
+import { phonePrButton, rowButtons } from './needs-buttons';
 import { type NeedsRow, needsRows } from './overview';
 
 const WATCH = {
@@ -42,6 +42,125 @@ const buttons = (s: DeskState, ticket: string) => {
   if (!row) throw new Error(`no row for ${ticket}`);
   return rowButtons(m, s, row, NOW.getTime());
 };
+
+describe('phonePrButton', () => {
+  const RERUN = { kind: 'rerun', ticket: 'COD-3', host: 'nuc', pr: 7 } as const;
+  const MERGE = { ...RERUN, kind: 'merge' } as const;
+  const command = (
+    kind: string,
+    status: string,
+    note: string | null = null
+  ) => ({
+    id: 1,
+    at: NOW.toISOString(),
+    host: 'nuc',
+    kind,
+    args: { ticket: 'COD-3', pr: 7 },
+    actor: 'desk',
+    status,
+    applied_at: status === 'pending' ? null : NOW.toISOString(),
+    note
+  });
+  const button = (
+    s: DeskState,
+    action: typeof RERUN | typeof MERGE
+  ): ReturnType<typeof phonePrButton> =>
+    phonePrButton(model(s, NOW), s, action, NOW.getTime());
+
+  it('is disabled without desk controls', () => {
+    const s = desk(true, false);
+    expect(button(s, RERUN)).toMatchObject({
+      label: 'Rerun',
+      disabled: true,
+      title: 'no desk controls'
+    });
+    expect(button(s, MERGE)).toMatchObject({
+      label: 'Merge',
+      disabled: true,
+      title: 'no desk controls'
+    });
+  });
+
+  it('offers Rerun, then rerunning… while it is sent or pending', () => {
+    const s = desk();
+    expect(button(s, RERUN)).toMatchObject({
+      label: 'Rerun',
+      disabled: false,
+      press: RERUN
+    });
+    s.controls.prSending.add('COD-3 7 rerun');
+    expect(button(s, RERUN)).toMatchObject({
+      label: 'rerunning…',
+      disabled: true
+    });
+    const pending = desk();
+    pending.data.deskCommands = [command('rerun', 'pending')];
+    expect(button(pending, RERUN).label).toBe('rerunning…');
+  });
+
+  it('says rerun asked once applied, until the watch reports again', () => {
+    const s = desk();
+    s.data.deskCommands = [command('rerun', 'applied')];
+    expect(button(s, RERUN)).toMatchObject({
+      label: 'rerun asked',
+      disabled: true,
+      title: 'waiting for the checks'
+    });
+  });
+
+  it('puts the refusal note on a Rerun that can be pressed again', () => {
+    const s = desk();
+    s.data.deskCommands = [command('rerun', 'refused', 'no failed run')];
+    expect(button(s, RERUN)).toMatchObject({
+      label: 'Rerun',
+      disabled: false,
+      title: 'no failed run'
+    });
+  });
+
+  it('shares the Merge states of a Needs you row', () => {
+    const s = desk();
+    expect(button(s, MERGE)).toMatchObject({
+      label: 'Merge',
+      disabled: false,
+      press: MERGE
+    });
+    s.controls.mergeConfirm.set('COD-3', NOW.getTime() - 100);
+    expect(button(s, MERGE).label).toBe('Confirm merge');
+    s.controls.prSending.add('COD-3 7 merge');
+    expect(button(s, MERGE)).toMatchObject({
+      label: 'merging…',
+      disabled: true
+    });
+    const queued = desk();
+    queued.data.deskCommands = [command('merge', 'applied')];
+    expect(button(queued, MERGE).label).toBe('in the merge queue');
+  });
+
+  it('disables Merge with the blocker, and when the watch holds no PR', () => {
+    const failing = desk();
+    if (failing.data.runs)
+      failing.data.runs = {
+        ...failing.data.runs,
+        watches: [
+          {
+            host: 'nuc',
+            at: NOW.toISOString(),
+            watch: { 'COD-3': { ...WATCH['COD-3'], ci: 'FAILURE' } }
+          }
+        ]
+      };
+    expect(button(failing, MERGE)).toMatchObject({
+      label: 'Merge',
+      disabled: true,
+      title: 'checks failure'
+    });
+    expect(button(desk(false), MERGE)).toMatchObject({
+      disabled: true,
+      title: 'the watch holds no PR for this ticket'
+    });
+  });
+});
 
 describe('rowButtons', () => {
   it('merges a watched review, asking to confirm first', () => {

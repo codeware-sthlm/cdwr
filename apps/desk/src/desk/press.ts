@@ -19,6 +19,9 @@ export const press = (p: Press): void => {
     case 'copilot':
       clickPr(p.ticket, 'copilot', p.host, p.pr);
       return;
+    case 'rerun':
+      clickPr(p.ticket, 'rerun', p.host, p.pr);
+      return;
     case 'snooze':
       clickSnooze(p.ticket, p.snooze);
       return;

@@ -14,6 +14,7 @@ export type CommandKind =
   | 'wake'
   | 'copilot'
   | 'merge'
+  | 'rerun'
   | 'review'
   | 'dismiss'
   | 'gap-dismiss'
@@ -39,12 +40,12 @@ export type CommandKind =
   | 'chat-cap';
 
 /** The kinds a PR's buttons send; they belong to a ticket's review row, like snooze and wake */
-export type PrCommandKind = 'copilot' | 'merge';
+export type PrCommandKind = 'copilot' | 'merge' | 'rerun';
 
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file files a chat thread's draft, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file files a chat thread's draft, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'seen'
@@ -55,6 +56,7 @@ export type ControlKind = Exclude<
   | 'wake'
   | 'copilot'
   | 'merge'
+  | 'rerun'
   | 'review'
   | 'dismiss'
   | 'gap-dismiss'
@@ -78,8 +80,8 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
 
 /**
  * `value` for limit, cap and chat-cap; `thread` (its id) with `event` (the ticket-draft's id) for chat-file; `session` for abandon, the session the desk showed; `ticket` for
- * snooze, wake, copilot and merge, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
- * null) for snooze; `pr` (the number) for copilot and merge; `finding` (its id) with an
+ * snooze, wake, copilot, merge and rerun, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
+ * null) for snooze; `pr` (the number) for copilot, merge and rerun; `finding` (its id) with an
  * optional `note` for dismiss; `gap` (its id, `COD-n:kind`) with an optional `note` for gap-dismiss, and `gap` alone for gap-restore; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
  * and `note` (a reason, or null) for drop; `tenant` (its slug) for restart, rollback and gate, with `app` (the Fly
  * app) and `sha` (the commit its machines run, or null) for restart and rollback and `action` for gate;
@@ -420,14 +422,14 @@ export const appliedChatCap = (
   return newest === null ? null : valueOf(newest.args);
 };
 
-/** Where a ticket's Copilot or Merge command stands; `at` is when the scheduler applied it, ISO */
+/** Where a ticket's Copilot, Merge or Rerun command stands; `at` is when the scheduler applied it, ISO */
 export type PrCommandState =
   | { state: 'pending' }
   | { state: 'refused'; note: string }
   | { state: 'applied'; at: string | null };
 
 const isPrKind = (value: string): value is PrCommandKind =>
-  value === 'copilot' || value === 'merge';
+  value === 'copilot' || value === 'merge' || value === 'rerun';
 
 const ticketOf = (args: unknown): string | null =>
   typeof args === 'object' &&
@@ -451,7 +453,7 @@ export const prCommandKey = (
 ): string => `${ticket} ${Number(pr)} ${kind}`;
 
 /**
- * Each ticket PR's Copilot and Merge command from its newest row, keyed by `prCommandKey`. A pending
+ * Each ticket PR's Copilot, Merge and Rerun command from its newest row, keyed by `prCommandKey`. A pending
  * row shows for PENDING_MAX_MS, a refusal or an applied row for REFUSED_SHOW_MS; older ones are
  * absent, and the watch says what became of the PR.
  */

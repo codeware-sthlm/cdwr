@@ -6,6 +6,7 @@ import {
   screen,
   within
 } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GH_PR } from '../constants';
@@ -21,7 +22,7 @@ import {
 import { waitRows } from '../view/waiting';
 
 import { HomePage } from './home-page';
-import { WaitingPage } from './waiting-page';
+import { WaitingPage as Page } from './waiting-page';
 
 afterEach(cleanup);
 
@@ -56,7 +57,45 @@ const items = (over: Record<string, unknown> = {}): PhoneItem[] => {
   return phoneItems(m, waitRows(m, s.details, NOW), LOADING);
 };
 
+const prButton = (a: { kind: 'rerun' | 'merge'; ticket: string }) => ({
+  label: a.kind === 'rerun' ? 'Rerun' : 'Merge',
+  press: { kind: a.kind, ticket: a.ticket, host: 'nuc', pr: 7 } as const,
+  disabled: false
+});
+
+const WaitingPage = (
+  props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress'> &
+    Partial<Pick<ComponentProps<typeof Page>, 'prButton' | 'onPress'>>
+) => <Page prButton={prButton} onPress={vi.fn()} {...props} />;
+
 describe('WaitingPage', () => {
+  it('sends the press of a stuck PR as a Rerun button', () => {
+    const onPress = vi.fn();
+    render(
+      <WaitingPage
+        waiting={phoneWaiting(items({ ci: 'FAILURE', state: 'failing' }))}
+        loaded
+        onPage={vi.fn()}
+        onPress={onPress}
+      />
+    );
+    const stuck = screen
+      .getAllByTestId('phone-item')
+      .find((c) => c.dataset.group === 'stuck');
+    fireEvent.click(
+      within(stuck as HTMLElement).getByRole('button', { name: 'Rerun' })
+    );
+    expect(onPress).toHaveBeenCalledWith({
+      kind: 'rerun',
+      ticket: 'COD-3',
+      host: 'nuc',
+      pr: 7
+    });
+    expect(
+      within(stuck as HTMLElement).queryByText('Needs your Mac')
+    ).toBeNull();
+  });
+
   it('draws the groups of cards with Approve as a link and Ask opening the chat', () => {
     const onPage = vi.fn();
     render(
@@ -73,22 +112,21 @@ describe('WaitingPage', () => {
     expect(onPage).toHaveBeenCalledWith('chat');
   });
 
-  it('says Needs your Mac in place of a button for a stuck item, with a folded fix', () => {
-    render(
-      <WaitingPage
-        waiting={phoneWaiting(items({ ci: 'FAILURE', state: 'failing' }))}
-        loaded
-        onPage={vi.fn()}
-      />
+  it('says Needs your Mac in place of a button for a stuck item the phone cannot act on, with a folded fix', () => {
+    const stuck = items({ ci: 'FAILURE', state: 'failing' }).map((i) =>
+      i.group === 'stuck' ? { ...i, action: { kind: 'mac' } as const } : i
     );
-    const stuck = screen
+    render(
+      <WaitingPage waiting={phoneWaiting(stuck)} loaded onPage={vi.fn()} />
+    );
+    const card = screen
       .getAllByTestId('phone-item')
       .find((c) => c.dataset.group === 'stuck');
-    expect(stuck).toBeTruthy();
+    expect(card).toBeTruthy();
     expect(
-      within(stuck as HTMLElement).getByText('Needs your Mac')
+      within(card as HTMLElement).getByText('Needs your Mac')
     ).toBeTruthy();
-    expect(within(stuck as HTMLElement).getByText(/Fix:/)).toBeTruthy();
+    expect(within(card as HTMLElement).getByText(/Fix:/)).toBeTruthy();
   });
 
   it('draws the Agent will handle line only with something in it', () => {

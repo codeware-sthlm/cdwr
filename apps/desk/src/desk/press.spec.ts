@@ -47,6 +47,11 @@ describe('press', () => {
     expect(clickPr).toHaveBeenNthCalledWith(2, 'COD-2', 'copilot', 'mac', 10);
   });
 
+  it('sends a rerun through the PR command', () => {
+    press({ kind: 'rerun', ticket: 'COD-4', host: 'nuc', pr: 11 });
+    expect(clickPr).toHaveBeenCalledWith('COD-4', 'rerun', 'nuc', 11);
+  });
+
   it('snoozes with the chosen snooze and wakes with none', () => {
     const snooze = { kind: 'until', eventAt: '2026-12-08T08:00Z' };
     press({ kind: 'snooze', ticket: 'COD-1', snooze });

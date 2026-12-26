@@ -97,26 +97,66 @@ describe('phoneItems: a review', () => {
     ).toBe('Approval dismissed');
   });
 
-  it('is stuck as Needs rerun when the checks failed, with the fix and the Mac note', () => {
+  it('is stuck as Needs rerun when the checks failed, with the fix', () => {
     const item = review(desk({ ci: 'FAILURE', state: 'failing' }));
     expect(item).toMatchObject({
       group: 'stuck',
       state: 'Needs rerun',
-      tone: 'bad',
-      action: { kind: 'mac' }
+      tone: 'bad'
     });
     expect(item.fix).toMatch(/^Rerun/);
   });
 
-  it('is stuck as a Merge queue miss when the queue gave up on the ticket', () => {
-    const state = desk();
+  it('offers Rerun on the watched PR and host when the checks failed', () => {
+    const item = review(desk({ ci: 'FAILURE', state: 'failing' }));
+    expect(item).toMatchObject({
+      state: 'Needs rerun',
+      fix: 'Rerun the failed checks',
+      command: 'gh pr checks 7 && gh run rerun <run id> --failed',
+      action: { kind: 'rerun', ticket: 'COD-3', host: 'nuc', pr: 7 }
+    });
+  });
+
+  const missed = (watch: Record<string, unknown> = {}): DeskState => {
+    const state = desk(watch);
     state.data.runs = {
       ...(state.data.runs ?? runs(view())),
       qv: view({ next: [{ ticket: 'COD-3', reason: 'merge queue failed' }] })
     };
-    expect(review(state)).toMatchObject({
+    return state;
+  };
+
+  it('is stuck as a Merge queue miss when the queue gave up on the ticket', () => {
+    expect(review(missed())).toMatchObject({
       group: 'stuck',
       state: 'Merge queue miss'
+    });
+  });
+
+  it('offers Merge again for a queue miss with green checks', () => {
+    expect(review(missed())).toMatchObject({
+      fix: 'Merge again to put it back in the queue',
+      command: null,
+      action: { kind: 'merge', ticket: 'COD-3', host: 'nuc', pr: 7 }
+    });
+  });
+
+  it('offers Rerun for a queue miss with failed checks', () => {
+    expect(review(missed({ ci: 'FAILURE', state: 'failing' }))).toMatchObject({
+      fix: 'Rerun the failed checks, then merge again once they are green',
+      action: { kind: 'rerun', pr: 7 }
+    });
+  });
+
+  it('needs the Mac when the watch holds no live PR for the ticket', () => {
+    const state = missed();
+    const m = model(state, NOW);
+    const rows = waitRows(m, state.details, NOW);
+    m.watch.delete('COD-3');
+    const item = phoneItems(m, rows, LOADING).find((i) => i.id === 'COD-3');
+    expect(item).toMatchObject({
+      state: 'Merge queue miss',
+      action: { kind: 'mac' }
     });
   });
 
