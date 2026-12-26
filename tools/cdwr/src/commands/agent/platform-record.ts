@@ -82,7 +82,7 @@ async function readStoredResults(
 ): Promise<Reading<Set<string>>> {
   try {
     const response = await fetch(
-      `${base}/rest/v1/${RESULTS_TABLE}?select=run_id,run_attempt&order=run_id.desc&limit=200`,
+      `${base}/rest/v1/${RESULTS_TABLE}?select=run_id,run_attempt&order=run_id.desc&limit=2000`,
       {
         method: 'GET',
         headers: keyHeaders(key),

@@ -1564,7 +1564,11 @@ export const deployResultRows = (
         project,
         outcome: 'failed',
         failure_class: entry.failureClass ?? deployFailureClass(entry.error),
-        error_line: entry.errorLine ?? deployErrorLine(entry.error),
+        // The artifact is not masked like the run log, and anon reads the table
+        error_line: plainText(
+          entry.errorLine ?? deployErrorLine(entry.error),
+          200
+        ),
         still_serving: app ? (stillServing[app] ?? null) : null
       });
     }
