@@ -167,7 +167,7 @@ describe('run.sh', () => {
     ]);
     expect(ghCalls(DESK_PR_ACT).filter(notRead)).toEqual([
       'gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;',
-      'gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)" ||'
+      'gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)"; then'
     ]);
     // open_revert: one PR create, a plain push of its own branch, all after the app's session
     expect(ghCalls(OPEN_REVERT).filter(notRead)).toHaveLength(1);
@@ -10737,7 +10737,15 @@ describe('desk_pr_act and desk_pr_check', () => {
     );
   });
 
-  it("stops at the first rerun GitHub refuses, with GitHub's words", () => {
+  it('counts a rerun when one run of several is rerun', () => {
+    const r = rerunAct(
+      '11 12',
+      `gh() { [[ "$*" == *runs/11/* ]] && { print -r -- 'gh: HTTP 422'; return 1; }; return 0; }`
+    );
+    expect(r.stdout).toBe('rc=0\n');
+  });
+
+  it("tries every run and refuses with GitHub's first words when none is rerun", () => {
     const r = rerunAct(
       '11 12',
       `gh() { print -r -- "$*" >> "${root}/asked"; print -r -- 'gh: HTTP 403'; return 1; }`
@@ -10745,7 +10753,7 @@ describe('desk_pr_act and desk_pr_check', () => {
     expect(r.stdout).toBe('gh: HTTP 403\nrc=1\n');
     expect(
       readFileSync(join(root, 'asked'), 'utf8').trim().split('\n')
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 
   it('refuses a rerun with no run or a bad run id', () => {

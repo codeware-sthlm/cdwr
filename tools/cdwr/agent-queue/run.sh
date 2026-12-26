@@ -434,8 +434,9 @@ desk_pr_check() {
   [[ "$kind" == rerun && "$verdict" == ok\ * ]] || { print -r -- "$verdict"; return 0; }
   # A rerun goes on to the head's runs: `ok <run id>...` names the failed ones (rerun_pick)
   oid=${verdict##* }
-  runs="$(gh api "repos/codeware-sthlm/cdwr/actions/runs?head_sha=$oid&per_page=100" 2>/dev/null)"
-  [[ -n "$runs" ]] || { print -r -- "could not read the runs of PR $pr"; return 0; }
+  runs="$(gh api "repos/codeware-sthlm/cdwr/actions/runs?head_sha=$oid&per_page=100" 2>/dev/null)" &&
+    jq -e '.workflow_runs | type == "array"' >/dev/null 2>&1 <<<"$runs" ||
+    { print -r -- "could not read the runs of PR $pr"; return 0; }
   watch -r --arg head "$oid" 'include "watch"; include "guard"; rerun_pick($head)' <<<"$runs" ||
     print -r -- "watch.jq failed$(watch_err)"
 }
@@ -487,14 +488,18 @@ desk_pr_act() {
     merge)
       out="$(gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;
     rerun)
+      # Every run is tried; one rerun is enough to count, else the first refusal is the reason
+      local reran=false err
       (( $# >= 3 )) || out="no run to rerun"
       for run in "${@:3}"; do
-        [[ "$run" == <-> ]] || { out="bad run id"; break; }
-        out="$(gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)" ||
-          { [[ -n "$out" ]] || out="GitHub refused run $run"; break; }
-        out=""
+        [[ "$run" == <-> ]] || { [[ -n "$out" ]] || out="bad run id"; continue; }
+        if err="$(gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)"; then
+          reran=true
+        else
+          [[ -n "$out" ]] || out="${err:-GitHub refused run $run}"
+        fi
       done
-      [[ -z "$out" ]] && return 0 ;;
+      $reran && return 0 ;;
     *) out="unknown kind" ;;
   esac
   # GitHub's own words when a line of the output is its JSON error body, else the first line
