@@ -159,6 +159,103 @@ describe('phoneItems: a failed deploy of one tenant app', () => {
   });
 });
 
+describe('phoneItems: a deploy problem with a run', () => {
+  const RUN = { runId: 7, url: 'https://github.com/o/r/actions/runs/7' };
+  const problem = (over: Partial<Problem>): Problem => ({
+    key: 'ks-vininfo:deploy',
+    row: 'ks-vininfo',
+    kind: 'deploy',
+    severity: 'warn',
+    title: 'ks-vininfo deploy failed',
+    evidence: ['deploy failed'],
+    threshold: 'x',
+    actions: [],
+    ...over
+  });
+  const ready = (problems: Problem[]) => ({
+    kind: 'ready' as const,
+    tenants: [],
+    shared: null,
+    worst: 'warn' as const,
+    problems,
+    main: null,
+    ageMin: 0,
+    stale: false
+  });
+  const itemsFor = (problems: Problem[]) => {
+    const state = desk();
+    const m = model(state, NOW);
+    const items = phoneItems(
+      m,
+      waitRows(m, state.details, NOW),
+      ready(problems)
+    );
+    return {
+      items: items.filter((i) => i.key.startsWith('problem:')),
+      home: phoneHome(m, state.details, items, sitesWidget(LOADING, [], NOW)),
+      waiting: phoneWaiting(items).count
+    };
+  };
+  const behind = problem({
+    key: 'ks-vininfo:deploy-behind',
+    kind: 'deploy-behind',
+    run: RUN
+  });
+
+  it('puts a behind deploy under Also waiting on you with a rerun link', () => {
+    expect(itemsFor([behind]).items).toMatchObject([
+      {
+        group: 'other',
+        state: 'Behind · rerun',
+        tone: 'warn',
+        kind: 'Platform',
+        why: 'deploy failed',
+        action: { kind: 'open', label: 'Rerun on GitHub', href: RUN.url }
+      }
+    ]);
+  });
+
+  it('sends a behind deploy without a run to the Sites page', () => {
+    const { items } = itemsFor([{ ...behind, run: undefined }]);
+    expect(items[0]?.action).toEqual({
+      kind: 'page',
+      label: 'Open Sites',
+      page: 'sites'
+    });
+  });
+
+  it('counts a behind deploy as waiting, not as App failing', () => {
+    const none = itemsFor([]);
+    const { home, waiting } = itemsFor([behind]);
+    const count = (h: typeof home, id: string) =>
+      h.tiles.find((t) => t.id === id)?.count;
+    expect(count(home, 'failing')).toBe(0);
+    expect(count(home, 'waiting')).toBe((count(none.home, 'waiting') ?? 0) + 1);
+    expect(waiting).toBe(none.waiting + 1);
+  });
+
+  it('links a failed deploy that does not serve to its run', () => {
+    const { items, home } = itemsFor([problem({ run: RUN })]);
+    expect(items).toMatchObject([
+      {
+        group: 'production',
+        state: 'Deploy failed',
+        tone: 'bad',
+        action: { kind: 'open', label: 'Open run', href: RUN.url }
+      }
+    ]);
+    expect(home.tiles.find((t) => t.id === 'failing')?.count).toBe(1);
+  });
+
+  it('sends a failed deploy without a run to the Sites page', () => {
+    expect(itemsFor([problem({})]).items[0]?.action).toEqual({
+      kind: 'page',
+      label: 'Open Sites',
+      page: 'sites'
+    });
+  });
+});
+
 describe('phoneItems: order and groups', () => {
   it('lists production, blocking, other, plan questions, then stuck', () => {
     const state = desk({ anyApprover: true });

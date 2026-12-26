@@ -1,3 +1,5 @@
+import type { Problem } from '@codeware/shared/util/platform-problems';
+
 import type { TenantsView } from '../../tenants/status';
 import { GH_PR } from '../constants';
 import { plural } from '../format';
@@ -281,30 +283,68 @@ const PRODUCTION_KINDS: readonly string[] = ['down', 'deploy', 'no-app'];
 
 /** The open problems that mean production fails: the Blocks production group and the App failing tile */
 const productionItems = (tenants: TenantsView): PhoneItem[] =>
-  (tenants.kind === 'ready' && !tenants.stale ? tenants.problems : [])
+  problemItems(
+    tenants,
     // A deploy or missing app is raised as warn, yet the app does not serve the new code or at all
-    .filter(
-      (p) =>
-        PRODUCTION_KINDS.includes(p.kind) &&
-        (p.kind !== 'down' || p.severity === 'down')
-    )
+    (p) =>
+      PRODUCTION_KINDS.includes(p.kind) &&
+      (p.kind !== 'down' || p.severity === 'down'),
+    (p) => ({
+      group: 'production',
+      state: p.kind === 'deploy' ? 'Deploy failed' : 'Down',
+      tone: 'bad',
+      // A failed deploy goes straight to its run; the rest to the Sites page
+      action:
+        p.kind === 'deploy' && p.run
+          ? { kind: 'open', label: 'Open run', href: p.run.url }
+          : SITES_ACTION
+    })
+  );
+
+/** A failed deploy whose app still serves its old release: it waits on a rerun, but production holds */
+const behindItems = (tenants: TenantsView): PhoneItem[] =>
+  problemItems(
+    tenants,
+    (p) => p.kind === 'deploy-behind',
+    (p) => ({
+      group: 'other',
+      state: 'Behind · rerun',
+      tone: 'warn',
+      action: p.run
+        ? { kind: 'open', label: 'Rerun on GitHub', href: p.run.url }
+        : SITES_ACTION
+    })
+  );
+
+const SITES_ACTION: PhoneAction = {
+  kind: 'page',
+  label: 'Open Sites',
+  page: 'sites'
+};
+
+/** The open problems that pass `pick` as phone items, from fresh tenants only; `fields` sets how each shows */
+function problemItems(
+  tenants: TenantsView,
+  pick: (p: Problem) => boolean,
+  fields: (p: Problem) => Pick<PhoneItem, 'group' | 'state' | 'tone' | 'action'>
+): PhoneItem[] {
+  return (tenants.kind === 'ready' && !tenants.stale ? tenants.problems : [])
+    .filter(pick)
     .map((p) => ({
       key: `problem:${p.key}`,
       id: p.row,
       title: p.title,
       url: '',
       pr: null,
-      group: 'production',
-      state: p.kind === 'deploy' ? 'Deploy failed' : 'Down',
-      tone: 'bad',
       kind: 'Platform',
       why: p.evidence[0] ?? p.threshold,
       age: null,
-      action: { kind: 'page', label: 'Open Sites', page: 'sites' },
       fix: null,
       command: null,
-      selfResolving: false
+      selfResolving: false,
+      ...fields(p)
     }));
+}
 
 /** Oldest first; one without an age last */
 const byAge = (a: PhoneItem, b: PhoneItem): number =>
@@ -327,6 +367,7 @@ export const phoneItems = (
       blocks.set(b.ticket, [...(blocks.get(b.ticket) ?? []), blocked]);
   const items = [
     ...productionItems(tenants),
+    ...behindItems(tenants),
     ...waits
       .filter((r) => !r.snoozed)
       .map((r) => itemOf(r, m, blocks))
