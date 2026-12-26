@@ -222,6 +222,43 @@ describe('readDeployResults', () => {
     expect(asked).toEqual(['2', '3', '4', '5', '6']);
   });
 
+  it('reaches past the newest five once they are stored', async () => {
+    runs = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id }));
+    artifacts = {};
+    await readDeployResults(env, '/none', (id) => id <= 5);
+    const asked = urls()
+      .map((u) => /\/actions\/runs\/(\d+)\/artifacts/.exec(u)?.[1])
+      .filter(Boolean);
+    expect(asked).toEqual(['6', '7']);
+  });
+
+  it('records nothing for a manual dispatch to preview', async () => {
+    zips = {
+      900: zipOf(
+        JSON.stringify([
+          {
+            action: 'deploy',
+            app: 'cdwr-cms-pr-12',
+            name: 'cms',
+            projectName: 'cms'
+          },
+          {
+            action: 'failed',
+            appOrProject: 'cms (moon)',
+            error: 'boom',
+            app: 'cdwr-cms-pr-12-moon'
+          }
+        ])
+      )
+    };
+    runs = [{ id: RUN_ID, event: 'workflow_dispatch' }];
+    expect(await readDeployResults(env, '/none', none)).toEqual({
+      ok: true,
+      value: []
+    });
+    expect(flyMock.status).not.toHaveBeenCalled();
+  });
+
   it('skips a run that uploaded no artifact, without failing the read', async () => {
     artifacts = {};
     expect(await readDeployResults(env, '/none', none)).toEqual({

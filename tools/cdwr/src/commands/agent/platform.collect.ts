@@ -63,6 +63,7 @@ import {
   failedApps,
   healthChecksOf,
   healthPath,
+  isPreviewRun,
   libpqEnv,
   machineState,
   ok,
@@ -879,7 +880,8 @@ async function stillServing(
 /**
  * The per-app results of the newest completed production deploy runs of main
  * (push or manual) that `stored` does not hold yet, read from each run's
- * `fly-deployed-projects-<id>` artifact. A failed entry with an app is checked
+ * `fly-deployed-projects-<id>` artifact; a run that deployed preview apps (a
+ * manual dispatch to preview) records nothing. A failed entry with an app is checked
  * for still serving the old release (a request to the app, so none in a dry
  * run: `probe` false). A run whose artifact or download fails is left out whole,
  * so the next tick asks again; the read fails only when every run did.
@@ -895,14 +897,15 @@ export async function readDeployResults(
   let runs: z.infer<typeof DeployRunsSchema>['workflow_runs'];
   try {
     const list = await githubGet(
-      '/actions/workflows/fly-deployment.yml/runs?branch=main&status=completed&per_page=10',
+      '/actions/workflows/fly-deployment.yml/runs?branch=main&status=completed&per_page=30',
       DeployRunsSchema,
       token
     );
+    // Stored runs first, so they never use up the newest five
     runs = list.workflow_runs
       .filter((r) => r.event === 'push' || r.event === 'workflow_dispatch')
-      .slice(0, DEPLOY_RUNS_KEPT)
-      .filter((r) => !stored(r.id, r.run_attempt));
+      .filter((r) => !stored(r.id, r.run_attempt))
+      .slice(0, DEPLOY_RUNS_KEPT);
   } catch (error) {
     return failed(error);
   }
@@ -935,6 +938,11 @@ export async function readDeployResults(
       );
       if (!file) throw new Error(`the artifact has no ${DEPLOY_ARTIFACT_FILE}`);
       const entries = parseDeployEntries(JSON.parse(file.toString('utf8')));
+      // A manual dispatch on main may target preview: no production result
+      if (isPreviewRun(entries)) {
+        read++;
+        continue;
+      }
       const serving: Record<string, boolean | null> = Object.fromEntries(
         await Promise.all(
           failedApps(entries).map(
