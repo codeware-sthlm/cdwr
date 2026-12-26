@@ -220,7 +220,10 @@ describe('createSupabase readDeployAppResults', () => {
       headers: { 'content-type': 'application/json' }
     });
 
-  const readWith = (results: Response) => {
+  const readWith = (
+    results: Response,
+    runs: Response = reply([{ run_id: 7 }, { run_id: 7 }, { run_id: 8 }])
+  ) => {
     const urls: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -229,7 +232,9 @@ describe('createSupabase readDeployAppResults', () => {
         urls.push(url);
         return url.includes('/rest/v1/deploy_app_results')
           ? results.clone()
-          : reply([]);
+          : url.includes('/rest/v1/deploy_runs')
+            ? runs.clone()
+            : reply([]);
       })
     );
     const read = createSupabase({
@@ -241,17 +246,36 @@ describe('createSupabase readDeployAppResults', () => {
     return { read, urls };
   };
 
-  it('reads the newest runs first, within the limit', async () => {
+  it('reads every attempt of the listed runs, paged on a total order', async () => {
     const { read, urls } = readWith(reply([]));
     expect(await read).toEqual([]);
-    const url =
-      urls.find((u) => u.includes('/rest/v1/deploy_app_results')) ?? '';
-    expect(url).toContain('order=run_id.desc');
-    expect(url).toContain('limit=800');
+    const url = decodeURIComponent(
+      urls.find((u) => u.includes('/rest/v1/deploy_app_results')) ?? ''
+    );
+    expect(url).toContain('run_id=in.(7,8)');
+    expect(url).toContain('order=run_id.desc,run_attempt.desc,name.asc');
+    expect(url).toContain('offset=0');
+    expect(url).not.toContain('limit=800');
+  });
+
+  it('reads no rows when no run is listed', async () => {
+    const { read, urls } = readWith(reply([]), reply([]));
+    expect(await read).toEqual([]);
+    expect(urls.some((u) => u.includes('/rest/v1/deploy_app_results'))).toBe(
+      false
+    );
   });
 
   it('reads a missing table as null', async () => {
     const { read } = readWith(
+      reply({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    );
+    expect(await read).toBeNull();
+  });
+
+  it('reads a missing deploy_runs table as null', async () => {
+    const { read } = readWith(
+      reply([]),
       reply({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     );
     expect(await read).toBeNull();

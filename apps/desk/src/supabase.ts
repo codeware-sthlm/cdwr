@@ -144,8 +144,6 @@ const RUNS_LIMIT = 500;
 const ACTIVITY_LIMIT = 300;
 export const GITHUB_EVENTS_LIMIT = 200;
 export const DEPLOY_RUNS_LIMIT = 20;
-/** Enough per-app rows for the listed runs: a run deploys a few dozen apps at most */
-export const DEPLOY_APP_RESULTS_LIMIT = DEPLOY_RUNS_LIMIT * 40;
 const DEBOUNCE_MS = 500;
 const PAGE_SIZE = 1000;
 /** The newest applied abandons read past the 24 h window */
@@ -823,17 +821,38 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         : settle(result);
     });
 
-  // Applied by hand after merge like deploy_runs: a missing table reads as null
+  // Applied by hand after merge like deploy_runs: a missing table reads as null. Every row of the
+  // runs readDeployRuns lists, all attempts, paged on a total order so no attempt is cut short
   const readDeployAppResults = (): Promise<DeployAppResultRow[] | null> =>
     attempt(async () => {
-      const result = await client
-        .from('deploy_app_results')
-        .select('*')
-        .order('run_id', { ascending: false })
-        .limit(DEPLOY_APP_RESULTS_LIMIT);
-      return result.error && MISSING_TABLE.includes(result.error.code ?? '')
-        ? null
-        : settle(result);
+      const runs = await client
+        .from('deploy_runs')
+        .select('run_id')
+        .eq('branch', 'main')
+        .eq('event', 'push')
+        .order('updated_at', { ascending: false })
+        .limit(DEPLOY_RUNS_LIMIT);
+      if (runs.error && MISSING_TABLE.includes(runs.error.code ?? ''))
+        return null;
+      const ids = [...new Set(settle(runs).map((r) => r.run_id))];
+      if (!ids.length) return [];
+      let missing = false;
+      const rows = await readAllPages(async (from, to) => {
+        const result = await client
+          .from('deploy_app_results')
+          .select('*')
+          .in('run_id', ids)
+          .order('run_id', { ascending: false })
+          .order('run_attempt', { ascending: false })
+          .order('name', { ascending: true })
+          .range(from, to);
+        if (result.error && MISSING_TABLE.includes(result.error.code ?? '')) {
+          missing = true;
+          return [];
+        }
+        return settle(result);
+      }, 'deploy_app_results');
+      return missing ? null : rows;
     });
 
   // The table is never pruned, so only the last `days` are read; paged by id, since heartbeats move last_seen between pages
