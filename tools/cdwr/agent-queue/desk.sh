@@ -14,6 +14,8 @@ query($id: String!) {
     team { key }
     state { type }
     labels(first: 20) { nodes { name } }
+    # dismiss_pass: a dismissal comment an earlier batch posted, so it is not posted twice
+    deskDismissed: comments(first: 1, filter: { body: { startsWith: "**Agent: dismissed on the desk**" } }) { nodes { id } }
   }
   issueLabels(filter: { name: { eq: "agent:ready" } }) { nodes { id team { key } } }
   teams(filter: { key: { eq: "COD" } }) { nodes { states { nodes { id name type position } } } }
@@ -202,16 +204,18 @@ ready_pass() {
 }
 
 # dismiss_pass: this host's pending dismiss-batch commands, Dismiss on the desk's pile of tickets
-# (1-25 items of ticket and reason). Each item is checked as ready_pass checks a ticket; one refused
-# item does not stop the others. The command is acked once for the whole batch (applied when at least
-# one item can be, else refused), then each applied item gets the `**Agent: dismissed on the desk**
-# <reason> (<actor>)` comment and the team's canceled state. An item whose comment or cancel Linear
-# did not take is refused with the rest, never retried, so a comment is never posted twice. The
-# command's note lists the refused items. Applied tickets leave the desk's dismiss_pile.
+# (1-25 items of ticket and reason). Each item is checked as ready_pass checks a ticket, and must
+# still be on the pile (one removed after Apply is refused); one refused item does not stop the
+# others. The command is acked once for the whole batch (applied when at least one item can be, else
+# refused), then each applied item gets the `**Agent: dismissed on the desk** <reason> (<actor>)`
+# comment and the team's canceled state. An item whose comment or cancel Linear did not take is
+# refused with the rest and stays on the pile; a later Apply skips the comment when the ticket
+# already has one, so it is never posted twice. The command's note lists the refused items. Applied
+# tickets leave the desk's dismiss_pile.
 dismiss_pass() {
   setopt local_options no_err_exit
   telemetry_on || return 0
-  local host rows line id actor at now stamp acked verdict why change count tk reason item resp issue state body vars ans note_text applied_list bad
+  local host rows line id actor at now stamp acked verdict why change count tk reason item resp issue state body vars ans note_text applied_list bad pile posted
   local -a items refused wrote
   host="$(telemetry_host)"
   now="$(date +%s)"
@@ -227,17 +231,25 @@ dismiss_pass() {
     if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
     elif [[ "$count" != <-> ]] || (( count < 1 || count > 25 )); then why="bad items"
     else
-      # Every item is read before the ack, so an unread one leaves the command pending untouched
+      # The pile and every item are read before the ack, so an unread one leaves the command pending
+      # untouched
+      pile="$(supabase_select dismiss_pile "select=ticket")"
+      if ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$pile"; then
+        note "desk command $id (dismiss-batch): the pile was not read, tried again next tick"
+        continue
+      fi
       bad=false
       for item in ${(f)"$(jq -c '.items[] | {ticket: (.ticket // ""), reason: (.reason // "")}' <<<"$line")"}; do
         tk="$(jq -r '.ticket' <<<"$item")" reason="$(jq -r '.reason' <<<"$item")"
         if [[ "$tk" != COD-<-> ]]; then refused+=("$tk is not a ticket"); continue; fi
+        if ! jq -e --arg t "$tk" 'any(.[]; .ticket == $t)' >/dev/null 2>&1 <<<"$pile"; then refused+=("$tk is no longer on the pile"); continue; fi
         resp="$(refine_read "$IDEA_READ" "$tk")" || { bad=true; break; }
         why="$(desk_open_why <<<"$resp")"
         issue="$(jq -r '.data.issue.id // empty' <<<"$resp")"
         state="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "canceled")] | sort_by(.name != "Canceled", .position) | first.id // empty' <<<"$resp")"
+        posted="$(jq -r '(.data.issue.deskDismissed.nodes // []) | length > 0' <<<"$resp")"
         if [[ "$why" == ok && -z "$state" ]]; then refused+=("$tk has no canceled state in team COD")
-        elif [[ "$why" == ok && -n "$issue" ]]; then items+=("$(jq -nc --arg t "$tk" --arg i "$issue" --arg s "$state" --arg r "$reason" '{ticket: $t, issue: $i, state: $s, reason: $r}')")
+        elif [[ "$why" == ok && -n "$issue" ]]; then items+=("$(jq -nc --arg t "$tk" --arg i "$issue" --arg s "$state" --arg r "$reason" --arg p "$posted" '{ticket: $t, issue: $i, state: $s, reason: $r, posted: ($p == "true")}')")
         elif [[ -z "$why" || "$why" == ok ]]; then refused+=("$tk was not answered")
         else refused+=("$tk $why"); fi
       done
@@ -261,8 +273,9 @@ dismiss_pass() {
         tk="$(jq -r '.ticket' <<<"$item")" issue="$(jq -r '.issue' <<<"$item")"
         state="$(jq -r '.state' <<<"$item")" reason="$(jq -r '.reason' <<<"$item")"
         body="**Agent: dismissed on the desk** $reason ($actor)"
-        ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
-        if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        if [[ "$(jq -r '.posted' <<<"$item")" == true ]]; then
+          note "desk command $id (dismiss-batch): $tk already has its dismissal comment, cancel only"
+        elif ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"; then
           refused+=("$tk: Linear did not take the comment")
           record warn "$tk" "dismiss: Linear did not take the comment (command $id)"
           continue

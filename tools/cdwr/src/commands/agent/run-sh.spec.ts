@@ -7486,6 +7486,7 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
     state?: string;
     team?: string;
     missing?: boolean;
+    dismissed?: boolean;
   };
   const tickets: Record<string, Tk> = {
     'COD-5': { id: 'uuid-5', labels: ['agent:review'] },
@@ -7503,7 +7504,8 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
               id: t.id,
               team: { key: t.team ?? 'COD' },
               state: { type: t.state ?? 'backlog' },
-              labels: { nodes: (t.labels ?? []).map((name) => ({ name })) }
+              labels: { nodes: (t.labels ?? []).map((name) => ({ name })) },
+              deskDismissed: { nodes: t.dismissed ? [{ id: 'c-1' }] : [] }
             },
       issueLabels: { nodes: [{ id: 'l-ready', team: { key: 'COD' } }] },
       teams: {
@@ -7534,8 +7536,20 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
   const run = (
     pass: 'ready_pass' | 'dismiss_pass',
     args: Record<string, unknown>,
-    opts: { failComment?: string } = {}
+    opts: {
+      failComment?: string;
+      pile?: string[] | 'unread';
+      tickets?: Record<string, Tk>;
+    } = {}
   ) => {
+    writeFileSync(
+      join(home, 'pile.json'),
+      opts.pile === 'unread'
+        ? ''
+        : JSON.stringify(
+            (opts.pile ?? Object.keys(tickets)).map((ticket) => ({ ticket }))
+          )
+    );
     writeFileSync(
       join(home, 'rows.json'),
       JSON.stringify([
@@ -7550,7 +7564,7 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
         }
       ])
     );
-    for (const [key, t] of Object.entries(tickets)) {
+    for (const [key, t] of Object.entries({ ...tickets, ...opts.tickets })) {
       writeFileSync(join(home, `read-${key}`), JSON.stringify(read(t)));
     }
     writeFileSync(join(home, 'fail-comment'), opts.failComment ?? '');
@@ -7562,7 +7576,7 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
       'IDEA_READ=IDEAREAD; CLOSE_COMMENT=COMMENT; LABEL_PART=LABEL; CLOSE_PARENT=CANCEL',
       'telemetry_on() { return 0; }',
       'telemetry_host() { print nuc; }',
-      `supabase_select() { cat "${home}/rows.json"; }`,
+      `supabase_select() { if [[ "$1" == dismiss_pile ]]; then cat "${home}/pile.json"; else cat "${home}/rows.json"; fi; }`,
       `supabase_patch() { print -r -- "$1|$2|$3" >> "${home}/patches"; print -r -- '[{"id":5}]'; }`,
       `supabase_upsert() { print -r -- "$1|$2|$3|$4" >> "${home}/upserts"; }`,
       `supabase_delete() { print -r -- "$1|$2" >> "${home}/deletes"; }`,
@@ -7754,6 +7768,52 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
       status: 'applied',
       note: 'refused: COD-6: Linear did not take the comment'
     });
+  });
+
+  it('dismiss-batch: an item taken off the pile after Apply is refused and never written', () => {
+    const r = run(
+      'dismiss_pass',
+      {
+        items: [
+          { ticket: 'COD-6', reason: 'stale' },
+          { ticket: 'COD-9', reason: 'stale' }
+        ]
+      },
+      { pile: ['COD-9'] }
+    );
+    expect(r.writes.map((c) => c.vars['id'])).toEqual(['uuid-9', 'uuid-9']);
+    expect(r.reads).toBe(1);
+    expect(r.patches[0].body).toMatchObject({
+      status: 'applied',
+      note: 'refused: COD-6 is no longer on the pile'
+    });
+    expect(r.deletes).toEqual(['dismiss_pile|ticket=in.(COD-9)']);
+  });
+
+  it('dismiss-batch: an unread pile leaves the command pending untouched', () => {
+    const r = run(
+      'dismiss_pass',
+      { items: [{ ticket: 'COD-9', reason: 'stale' }] },
+      { pile: 'unread' }
+    );
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toEqual([]);
+    expect(r.notes[0]).toContain('the pile was not read');
+  });
+
+  it('dismiss-batch: a ticket that already has its dismissal comment is only cancelled', () => {
+    const r = run(
+      'dismiss_pass',
+      { items: [{ ticket: 'COD-10', reason: 'stale' }] },
+      {
+        pile: ['COD-10'],
+        tickets: { 'COD-10': { id: 'uuid-10', dismissed: true } }
+      }
+    );
+    expect(r.writes).toEqual([
+      { kind: 'cancel', vars: { id: 'uuid-10', state: 's-canc' } }
+    ]);
+    expect(r.deletes).toEqual(['dismiss_pile|ticket=in.(COD-10)']);
   });
 });
 
