@@ -917,9 +917,38 @@ export interface PlatformReadings {
   sweep: Reading<SweepRead> | null;
   /** `mergePeak` of this tick; null when the database wasn't read */
   dbPeak: { peak: DbPeak; opened: number | null } | null;
+  /** The per-app results of the deploy run `deploy` names (its newest attempt); empty when none were read */
+  deployApps?: DeployAppResultRow[];
 }
 
 type Errors = Record<string, string>;
+
+/**
+ * The `apps` of the shared row's `deploy` column: each per-app result of the run, with the
+ * row it belongs to (by its Fly app, else its tenant; a host app is `_shared`). `row` is null
+ * when the tenants weren't read or the tenant is unknown, which the problems put on `_shared`.
+ */
+const deployAppsSignal = (
+  results: DeployAppResultRow[],
+  tenants: TenantRecord[] | null
+) =>
+  results.map((r) => ({
+    name: r.name,
+    app: r.app,
+    tenant: r.tenant,
+    project: r.project,
+    row: r.app
+      ? (appOwner(r.app, tenants)?.key ?? null)
+      : r.tenant
+        ? tenants
+          ? (tenantOf(r.tenant, tenants)?.slug ?? null)
+          : null
+        : SHARED_KEY,
+    outcome: r.outcome,
+    failureClass: r.failure_class,
+    errorLine: r.error_line,
+    stillServing: r.still_serving
+  }));
 
 /** The `backup` column of the shared row; the desk parses exactly these fields */
 const backupSignal = (read: BackupRead) => {
@@ -1146,7 +1175,8 @@ export const buildRows = (
     releases,
     backup,
     sweep,
-    dbPeak
+    dbPeak,
+    deployApps = []
   } = readings;
   const known = tenants.ok ? tenants.value : null;
   const mailOf = mail.ok ? mailSignals(mail.value, known, at) : null;
@@ -1394,7 +1424,8 @@ export const buildRows = (
           sha: deploy.value.sha,
           conclusion: deploy.value.conclusion,
           url: deploy.value.url,
-          at: deploy.value.at
+          at: deploy.value.at,
+          apps: deployAppsSignal(deployApps, known)
         }
       : {},
     backup: backup ? backupSignal(backup) : {},
@@ -1574,6 +1605,16 @@ export const deployResultRows = (
     }
   }
   return [...rows.values()];
+};
+
+/** The rows of one run's newest attempt among `rows`; none when the run has none */
+export const runResults = (
+  rows: DeployAppResultRow[],
+  runId: number
+): DeployAppResultRow[] => {
+  const own = rows.filter((r) => r.run_id === runId);
+  const newest = Math.max(...own.map((r) => r.run_attempt));
+  return own.filter((r) => r.run_attempt === newest);
 };
 
 /** The apps a run's failed entries name, which the collector checks for still serving */

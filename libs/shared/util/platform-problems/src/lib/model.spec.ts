@@ -294,6 +294,61 @@ describe('parseTenantRow', () => {
     ).toMatchObject({ runId: 4242, conclusion: 'success' });
   });
 
+  it('parses the apps of a deploy run, leaving out an invalid entry', () => {
+    const apps = (value: unknown) =>
+      parseTenantRow(shared({ deploy: deployRun({ apps: value }) })).deploy
+        ?.apps;
+    expect(
+      apps([
+        {
+          name: 'cms (acme)',
+          app: 'cdwr-cms-acme',
+          tenant: 'acme',
+          project: 'cms',
+          row: 'acme',
+          outcome: 'failed',
+          failureClass: 'transient',
+          errorLine: 'boom',
+          stillServing: true
+        },
+        { name: 'cms', project: 'cms', outcome: 'deployed' },
+        { name: 'x', project: 'cms', outcome: 'weird' },
+        { project: 'cms', outcome: 'deployed' },
+        { name: 'y', outcome: 'deployed' }
+      ])
+    ).toEqual([
+      {
+        name: 'cms (acme)',
+        app: 'cdwr-cms-acme',
+        tenant: 'acme',
+        project: 'cms',
+        row: 'acme',
+        outcome: 'failed',
+        failureClass: 'transient',
+        errorLine: 'boom',
+        stillServing: true
+      },
+      {
+        name: 'cms',
+        app: null,
+        tenant: null,
+        project: 'cms',
+        row: null,
+        outcome: 'deployed',
+        failureClass: null,
+        errorLine: null,
+        stillServing: null
+      }
+    ]);
+    expect(apps('x')).toEqual([]);
+  });
+
+  it('reads a deploy column without apps as having none', () => {
+    expect(
+      parseTenantRow(shared({ deploy: deployRun() })).deploy?.apps
+    ).toEqual([]);
+  });
+
   it('parses the latest release of an app and the version of its machines', () => {
     const row = parseTenantRow(
       tenant('acme', {
