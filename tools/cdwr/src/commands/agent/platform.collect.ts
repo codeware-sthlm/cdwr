@@ -29,6 +29,7 @@ import {
   type DbPeak,
   DbPeakSchema,
   type DbRecord,
+  type DeployAppResultRow,
   type DeployRead,
   type FlyAppRead,
   type MachineInput,
@@ -56,21 +57,27 @@ import {
   dayStart,
   daysBefore,
   deployConclusion,
+  deployResultRows,
   emptyHealth,
   failed,
+  failedApps,
   healthChecksOf,
   healthPath,
   libpqEnv,
+  machineState,
   ok,
   oneLine,
+  parseDeployEntries,
   parseMailSql,
   parseShowcaseSql,
   parseSql,
   releaseTag,
+  stillServingVerdict,
   stockholmDay,
   switchRecords
 } from './platform.logic';
 import { SWEEP_FILE } from './sweep';
+import { readZipEntry } from './unzip';
 
 export const DATABASE_URL_ENV = 'PLATFORM_DATABASE_URL';
 export const INFISICAL_ENVS = [
@@ -786,6 +793,173 @@ export async function readDeploy(
   } catch (error) {
     return failed(error);
   }
+}
+
+// --- the per-app results of the deploy runs ---
+
+const DEPLOY_RUNS_KEPT = 5;
+/** No new run is read after this, like the releases' budget; the rest wait for the next tick */
+const DEPLOY_RESULTS_BUDGET_MS = 60_000;
+const DEPLOY_ARTIFACT_FILE = 'fly-projects.json';
+
+const DeployRunsSchema = z.object({
+  workflow_runs: z.array(
+    z.object({
+      id: z.number(),
+      run_attempt: z.number().default(1),
+      head_sha: z.string(),
+      event: z.string()
+    })
+  )
+});
+const ArtifactsSchema = z.object({
+  artifacts: z.array(
+    z.object({
+      id: z.number(),
+      name: z.string(),
+      expired: z.boolean(),
+      created_at: z.string()
+    })
+  )
+});
+
+/**
+ * The artifact's zip bytes. GitHub answers the signed request with a redirect to
+ * blob storage, which must not get the token, so the redirect is followed by hand.
+ */
+async function downloadArtifact(id: number, token: string): Promise<Buffer> {
+  const first = await fetch(
+    `https://api.github.com/repos/${REPO}/actions/artifacts/${id}/zip`,
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        Authorization: `Bearer ${token}`
+      },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS)
+    }
+  );
+  let response = first;
+  if (first.status >= 300 && first.status < 400) {
+    await first.body?.cancel();
+    const location = first.headers.get('location');
+    if (!location) throw new Error('GitHub redirected with no location');
+    response = await fetch(location, {
+      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS)
+    });
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`the artifact download answered ${response.status}`);
+  }
+  return Buffer.from(await response.arrayBuffer());
+}
+
+/** Whether a failed deploy's app still serves the old release; null when it could not be told */
+async function stillServing(
+  app: string,
+  runSha: string,
+  checks: Map<string, string>
+): Promise<boolean | null> {
+  try {
+    const status = await fly().status({ app });
+    if (!status) return null;
+    const machines = status.machines.map((m) => {
+      const { state, sha } = machineState(m);
+      return { state, sha };
+    });
+    const probe = await readHealth(app, healthPath(app, checks));
+    return stillServingVerdict({ runSha, machines, probe });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The per-app results of the newest completed production deploy runs of main
+ * (push or manual) that `stored` does not hold yet, read from each run's
+ * `fly-deployed-projects-<id>` artifact. A failed entry with an app is checked
+ * for still serving the old release (a request to the app, so none in a dry
+ * run: `probe` false). A run whose artifact or download fails is left out whole,
+ * so the next tick asks again; the read fails only when every run did.
+ */
+export async function readDeployResults(
+  env: NodeJS.ProcessEnv,
+  root: string,
+  stored: (runId: number, attempt: number) => boolean,
+  { budgetMs = DEPLOY_RESULTS_BUDGET_MS, probe = true } = {}
+): Promise<Reading<DeployAppResultRow[]>> {
+  const token = env[GITHUB_TOKEN_ENV] || undefined;
+  if (!token) return failed('no GitHub token for the deploy artifacts');
+  let runs: z.infer<typeof DeployRunsSchema>['workflow_runs'];
+  try {
+    const list = await githubGet(
+      '/actions/workflows/fly-deployment.yml/runs?branch=main&status=completed&per_page=10',
+      DeployRunsSchema,
+      token
+    );
+    runs = list.workflow_runs
+      .filter((r) => r.event === 'push' || r.event === 'workflow_dispatch')
+      .slice(0, DEPLOY_RUNS_KEPT)
+      .filter((r) => !stored(r.id, r.run_attempt));
+  } catch (error) {
+    return failed(error);
+  }
+
+  const checks = healthChecksOf(readTomls(root));
+  const started = Date.now();
+  const rows: DeployAppResultRow[] = [];
+  let read = 0;
+  let lastError: unknown = null;
+  for (const run of runs) {
+    if (Date.now() - started > budgetMs) break;
+    try {
+      const name = `fly-deployed-projects-${run.id}`;
+      const { artifacts } = await githubGet(
+        `/actions/runs/${run.id}/artifacts?name=${name}&per_page=10`,
+        ArtifactsSchema,
+        token
+      );
+      const artifact = artifacts
+        .filter((a) => a.name === name && !a.expired)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      // A preview-only or a build-failed run uploads none: nothing to record
+      if (!artifact) {
+        read++;
+        continue;
+      }
+      const file = readZipEntry(
+        await downloadArtifact(artifact.id, token),
+        DEPLOY_ARTIFACT_FILE
+      );
+      if (!file) throw new Error(`the artifact has no ${DEPLOY_ARTIFACT_FILE}`);
+      const entries = parseDeployEntries(JSON.parse(file.toString('utf8')));
+      const serving: Record<string, boolean | null> = Object.fromEntries(
+        await Promise.all(
+          failedApps(entries).map(
+            async (app): Promise<[string, boolean | null]> => [
+              app,
+              probe ? await stillServing(app, run.head_sha, checks) : null
+            ]
+          )
+        )
+      );
+      rows.push(
+        ...deployResultRows(
+          { runId: run.id, runAttempt: run.run_attempt },
+          entries,
+          new Date().toISOString(),
+          serving
+        )
+      );
+      read++;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (read === 0 && lastError !== null) return failed(lastError);
+  return ok(rows);
 }
 
 // --- behind the release ---

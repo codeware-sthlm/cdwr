@@ -1,0 +1,49 @@
+[
+  {
+    "action": "deploy",
+    "app": "cdwr-cms",
+    "name": "cms",
+    "projectName": "cms",
+    "url": "https://cdwr-cms.fly.dev"
+  },
+  {
+    "action": "deploy",
+    "app": "cdwr-cms-cdwr-io",
+    "name": "cms (cdwr-io)",
+    "projectName": "cms",
+    "url": "https://cdwr-cms-cdwr-io.fly.dev"
+  },
+  {
+    "action": "deploy",
+    "app": "cdwr-cms-showcase-blog",
+    "name": "cms (showcase-blog)",
+    "projectName": "cms",
+    "url": "https://cdwr-cms-showcase-blog.fly.dev"
+  },
+  {
+    "action": "deploy",
+    "app": "cdwr-cms-showcase-salon",
+    "name": "cms (showcase-salon)",
+    "projectName": "cms",
+    "url": "https://cdwr-cms-showcase-salon.fly.dev"
+  },
+  {
+    "action": "deploy",
+    "app": "cdwr-cms-showcase-samfalligheten",
+    "name": "cms (showcase-samfalligheten)",
+    "projectName": "cms",
+    "url": "https://cdwr-cms-showcase-samfalligheten.fly.dev"
+  },
+  {
+    "action": "deploy",
+    "app": "cdwr-cms-showcase-tours",
+    "name": "cms (showcase-tours)",
+    "projectName": "cms",
+    "url": "https://cdwr-cms-showcase-tours.fly.dev"
+  },
+  {
+    "action": "failed",
+    "appOrProject": "cms (ks-vininfo)",
+    "error": "stream error: stream ID 7; INTERNAL_ERROR; received from peer on GET /v1/apps/cdwr-cms-ks-vininfo/machines\nApplication 'cdwr-cms-ks-vininfo' not found, try to create a new one\nError: Name has already been taken"
+  }
+]

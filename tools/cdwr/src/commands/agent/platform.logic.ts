@@ -1,3 +1,8 @@
+import {
+  deployErrorLine,
+  deployFailureClass,
+  getAppName
+} from '@codeware/shared/util/pure';
 import * as TOML from 'smol-toml';
 import { z } from 'zod';
 
@@ -1408,6 +1413,204 @@ export const vanishedFilter = (keep: string[]): string =>
   `not.in.(${keep
     .map((k) => `"${k.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
     .join(',')})`;
+
+// --- the per-app results of a production deploy run ---
+
+/**
+ * One entry of a run's `fly-projects.json`. Lenient: the optional fields of a
+ * failed entry are new, an old artifact lacks them, and extra fields pass.
+ */
+const DeployEntrySchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('deploy'),
+    app: z.string(),
+    name: z.string(),
+    projectName: z.string()
+  }),
+  z.object({
+    action: z.literal('failed'),
+    appOrProject: z.string(),
+    error: z.string(),
+    failureClass: z.enum(['transient', 'needs-fix']).nullish(),
+    errorLine: z.string().nullish(),
+    app: z.string().nullish(),
+    projectName: z.string().nullish(),
+    tenant: z.string().nullish()
+  }),
+  z.object({
+    action: z.literal('skipped'),
+    appOrProject: z.string(),
+    reason: z.string()
+  }),
+  z.object({ action: z.literal('destroy') })
+]);
+
+export type DeployEntry = z.infer<typeof DeployEntrySchema>;
+
+/** The entries of a run's artifact; one of an unknown shape is left out, a non-array throws */
+export const parseDeployEntries = (json: unknown): DeployEntry[] => {
+  if (!Array.isArray(json)) throw new Error('the deploy artifact is no array');
+  return json.flatMap((raw: unknown) => {
+    const parsed = DeployEntrySchema.safeParse(raw);
+    return parsed.success ? [parsed.data] : [];
+  });
+};
+
+export type DeployAppResultRow = {
+  run_id: number;
+  run_attempt: number;
+  /** The display label: `project`, or `project (tenant)` when scoped */
+  name: string;
+  app: string | null;
+  tenant: string | null;
+  project: string;
+  outcome: 'deployed' | 'failed' | 'skipped';
+  failure_class: 'transient' | 'needs-fix' | null;
+  error_line: string | null;
+  still_serving: boolean | null;
+  checked_at: string;
+};
+
+/** `project (tenant)` as the deploy writes a scoped project; a plain name has no tenant */
+const splitLabel = (
+  label: string
+): { project: string; tenant: string | null } => {
+  const match = /^(.+) \((.+)\)$/.exec(label);
+  return match
+    ? { project: match[1] as string, tenant: match[2] as string }
+    : { project: label, tenant: null };
+};
+
+/**
+ * The Fly app of a failed entry an old artifact gave no app for: production
+ * names are the config's app name, with `-<tenant>` for a tenant, and a deployed
+ * entry of the same project tells the config's name. Null without such a sibling.
+ */
+const siblingApp = (
+  entries: DeployEntry[],
+  project: string,
+  tenant: string | null
+): string | null => {
+  for (const entry of entries) {
+    if (entry.action !== 'deploy' || entry.projectName !== project) continue;
+    const siblingTenant = splitLabel(entry.name).tenant;
+    const configAppName =
+      siblingTenant && entry.app.endsWith(`-${siblingTenant}`)
+        ? entry.app.slice(0, -(siblingTenant.length + 1))
+        : entry.app;
+    return getAppName({
+      environment: 'production',
+      configAppName,
+      ...(tenant ? { tenantId: tenant } : {})
+    });
+  }
+  return null;
+};
+
+/**
+ * The rows of one run's artifact for `deploy_app_results`: what each project
+ * (and tenant) of the run did. `stillServing` is the check of each failed
+ * entry's app, by app name. Two entries of one name keep the last, since one
+ * upsert may not hold a key twice; destroy entries are no result.
+ */
+export const deployResultRows = (
+  run: { runId: number; runAttempt: number },
+  entries: DeployEntry[],
+  checkedAt: string,
+  stillServing: Record<string, boolean | null>
+): DeployAppResultRow[] => {
+  const base = {
+    run_id: run.runId,
+    run_attempt: run.runAttempt,
+    checked_at: checkedAt
+  };
+  const rows = new Map<string, DeployAppResultRow>();
+  for (const entry of entries) {
+    if (entry.action === 'deploy') {
+      rows.set(entry.name, {
+        ...base,
+        name: entry.name,
+        app: entry.app,
+        tenant: splitLabel(entry.name).tenant,
+        project: entry.projectName,
+        outcome: 'deployed',
+        failure_class: null,
+        error_line: null,
+        still_serving: null
+      });
+    } else if (entry.action === 'skipped') {
+      const { project, tenant } = splitLabel(entry.appOrProject);
+      rows.set(entry.appOrProject, {
+        ...base,
+        name: entry.appOrProject,
+        app: null,
+        tenant,
+        project,
+        outcome: 'skipped',
+        failure_class: null,
+        error_line: entry.reason,
+        still_serving: null
+      });
+    } else if (entry.action === 'failed') {
+      const label = splitLabel(entry.appOrProject);
+      const project = entry.projectName ?? label.project;
+      const tenant = entry.tenant ?? label.tenant;
+      const app = entry.app ?? siblingApp(entries, project, tenant);
+      rows.set(entry.appOrProject, {
+        ...base,
+        name: entry.appOrProject,
+        app,
+        tenant,
+        project,
+        outcome: 'failed',
+        failure_class: entry.failureClass ?? deployFailureClass(entry.error),
+        error_line: entry.errorLine ?? deployErrorLine(entry.error),
+        still_serving: app ? (stillServing[app] ?? null) : null
+      });
+    }
+  }
+  return [...rows.values()];
+};
+
+/** The apps a run's failed entries name, which the collector checks for still serving */
+export const failedApps = (entries: DeployEntry[]): string[] => {
+  const apps = new Set<string>();
+  for (const row of deployResultRows(
+    { runId: 0, runAttempt: 0 },
+    entries,
+    '',
+    {}
+  )) {
+    if (row.outcome === 'failed' && row.app) apps.add(row.app);
+  }
+  return [...apps];
+};
+
+/** Machine states that serve a request, or wake for one */
+const WAKEABLE = ['started', 'suspended', 'stopped'];
+
+/**
+ * Whether a failed deploy left its app serving the old release: the health
+ * request answered 200, a machine is started or can wake (suspended, stopped),
+ * and none runs the run's commit.
+ */
+export const stillServingVerdict = (input: {
+  runSha: string;
+  machines: { state: string; sha: string | null }[];
+  probe: ProbeInput;
+}): boolean => {
+  const { runSha, machines, probe } = input;
+  const wanted = runSha.toLowerCase();
+  const runs = (sha: string | null) => {
+    const have = sha?.toLowerCase();
+    return !!have && (have.startsWith(wanted) || wanted.startsWith(have));
+  };
+  return (
+    probe.status === 200 &&
+    machines.some((m) => WAKEABLE.includes(m.state)) &&
+    !machines.some((m) => runs(m.sha))
+  );
+};
 
 /** The one query's reading as the two readings `buildRows` takes */
 export const splitDatabase = (
