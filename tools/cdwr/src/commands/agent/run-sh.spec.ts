@@ -739,6 +739,9 @@ describe('run.sh', () => {
     // A copy left in run.sh would win at runtime: it is defined after the source line
     const functions = [
       'idea_pass',
+      'desk_open_why',
+      'ready_pass',
+      'dismiss_pass',
       'refine_read',
       'refine_pass',
       'draft_why',
@@ -2054,8 +2057,8 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(22);
-    expect(code.match(/commentCreate\b/g)).toHaveLength(18);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(24);
+    expect(code.match(/commentCreate\b/g)).toHaveLength(20);
   });
 
   it.each([
@@ -2069,8 +2072,12 @@ describe('run.sh without Linear documents', () => {
   });
 
   it.each([
-    ['CLOSE_PARENT', ['close_parents', 'idea_pass', 'refine_pass'], 2],
-    ['LABEL_PART', ['label_parts', 'idea_pass', 'chat_pass'], 0]
+    [
+      'CLOSE_PARENT',
+      ['close_parents', 'idea_pass', 'dismiss_pass', 'refine_pass'],
+      2
+    ],
+    ['LABEL_PART', ['label_parts', 'idea_pass', 'ready_pass', 'chat_pass'], 0]
   ] as const)('uses "$%s" only inside %j', (name, owners, extra) => {
     for (const owner of owners) {
       // refine_pass builds its variables inline, in two writes
@@ -2095,10 +2102,12 @@ describe('run.sh without Linear documents', () => {
 
   it('runs idea_pass, refine_pass, draft_pass and chat_pass once, after label_parts and before promote_plans', () => {
     expect(code.match(/^ {2}idea_pass$/gm)).toHaveLength(1);
+    expect(code.match(/^ {2}ready_pass$/gm)).toHaveLength(1);
+    expect(code.match(/^ {2}dismiss_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}refine_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}draft_pass$/gm)).toHaveLength(1);
     expect(code).toMatch(
-      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
+      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
     );
   });
 
@@ -2135,12 +2144,21 @@ describe('run.sh without Linear documents', () => {
     for (const owner of owners) {
       expect(fn(owner)).toContain('linear "$CLOSE_COMMENT" "$vars"');
     }
-    owners.push('idea_pass', 'refine_pass', 'draft_pass', 'chat_pass');
+    owners.push(
+      'idea_pass',
+      'ready_pass',
+      'dismiss_pass',
+      'refine_pass',
+      'draft_pass',
+      'chat_pass'
+    );
     expect(fn('chat_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('idea_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
+    expect(fn('ready_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
+    expect(fn('dismiss_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('refine_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('draft_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
-    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(13);
+    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(15);
     // `code` has no comment lines, so the owners are compared without theirs
     const bare = (text: string) =>
       text
@@ -2154,7 +2172,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -7453,6 +7471,292 @@ describe('desk.sh idea_pass', () => {
   );
 });
 
+// Ready and Dismiss on the desk's tickets: checked, acked, commented, then agent:ready or the cancel
+describe('desk.sh ready_pass and dismiss_pass', () => {
+  const fn = (name: string) =>
+    `${DESK}\n${SCRIPT}`.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  type Tk = {
+    id: string;
+    labels?: string[];
+    state?: string;
+    team?: string;
+    missing?: boolean;
+  };
+  const tickets: Record<string, Tk> = {
+    'COD-5': { id: 'uuid-5', labels: ['agent:review'] },
+    'COD-6': { id: 'uuid-6', labels: ['bug'] },
+    'COD-7': { id: 'uuid-7', state: 'completed' },
+    'COD-8': { id: 'uuid-8', labels: ['enjinex'] },
+    'COD-9': { id: 'uuid-9' }
+  };
+  const read = (t: Tk | undefined) => ({
+    data: {
+      issue:
+        t === undefined || t.missing
+          ? null
+          : {
+              id: t.id,
+              team: { key: t.team ?? 'COD' },
+              state: { type: t.state ?? 'backlog' },
+              labels: { nodes: (t.labels ?? []).map((name) => ({ name })) }
+            },
+      issueLabels: { nodes: [{ id: 'l-ready', team: { key: 'COD' } }] },
+      teams: {
+        nodes: [
+          {
+            states: {
+              nodes: [
+                {
+                  id: 's-dup',
+                  name: 'Duplicate',
+                  type: 'canceled',
+                  position: 1
+                },
+                {
+                  id: 's-canc',
+                  name: 'Canceled',
+                  type: 'canceled',
+                  position: 2
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  });
+
+  const run = (
+    pass: 'ready_pass' | 'dismiss_pass',
+    args: Record<string, unknown>,
+    opts: { failComment?: string } = {}
+  ) => {
+    writeFileSync(
+      join(home, 'rows.json'),
+      JSON.stringify([
+        {
+          id: 5,
+          at: new Date(Date.now() - 60 * 1000)
+            .toISOString()
+            .replace('Z', '+00:00'),
+          kind: pass === 'ready_pass' ? 'ready' : 'dismiss-batch',
+          args,
+          actor: 'mac'
+        }
+      ])
+    );
+    for (const [key, t] of Object.entries(tickets)) {
+      writeFileSync(join(home, `read-${key}`), JSON.stringify(read(t)));
+    }
+    writeFileSync(join(home, 'fail-comment'), opts.failComment ?? '');
+    for (const f of ['calls', 'patches', 'upserts', 'deletes', 'notes']) {
+      rmSync(join(home, f), { force: true });
+    }
+    const script = [
+      `HOME_DIR="${home}"; DESK_STALE_SECS=7200`,
+      'IDEA_READ=IDEAREAD; CLOSE_COMMENT=COMMENT; LABEL_PART=LABEL; CLOSE_PARENT=CANCEL',
+      'telemetry_on() { return 0; }',
+      'telemetry_host() { print nuc; }',
+      `supabase_select() { cat "${home}/rows.json"; }`,
+      `supabase_patch() { print -r -- "$1|$2|$3" >> "${home}/patches"; print -r -- '[{"id":5}]'; }`,
+      `supabase_upsert() { print -r -- "$1|$2|$3|$4" >> "${home}/upserts"; }`,
+      `supabase_delete() { print -r -- "$1|$2" >> "${home}/deletes"; }`,
+      `note() { print -r -- "$*" >> "${home}/notes"; }`,
+      'record() { :; }',
+      'linear() {',
+      '  case "$1" in',
+      `    IDEAREAD) print -r -- "read $2" >> "${home}/calls"; f="${home}/read-$(jq -r .id <<<"$2")"; if [[ -e "$f" ]]; then cat "$f"; else print -r -- '{"data":{"issue":null}}'; fi ;;`,
+      `    COMMENT) print -r -- "comment $2" >> "${home}/calls"; if [[ -s "${home}/fail-comment" && "$2" == *"$(<"${home}/fail-comment")"* ]]; then print '{}'; else print -r -- '{"data":{"commentCreate":{"success":true}}}'; fi ;;`,
+      `    LABEL) print -r -- "label $2" >> "${home}/calls"; print -r -- '{"data":{"issueUpdate":{"success":true}}}' ;;`,
+      `    CANCEL) print -r -- "cancel $2" >> "${home}/calls"; print -r -- '{"data":{"issueUpdate":{"success":true}}}' ;;`,
+      '  esac',
+      '}',
+      fn('refine_read'),
+      fn('desk_open_why'),
+      fn(pass),
+      pass
+    ].join('\n');
+    const result = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', HOME: home }
+    });
+    const lines = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8').trim().split('\n')
+        : [];
+    const writes = lines('calls')
+      .filter((l) => !l.startsWith('read '))
+      .map((l) => {
+        const at = l.indexOf(' ');
+        return {
+          kind: l.slice(0, at),
+          vars: JSON.parse(l.slice(at + 1)) as Record<string, string>
+        };
+      });
+    return {
+      stderr: result.stderr,
+      reads: lines('calls').filter((l) => l.startsWith('read ')).length,
+      writes,
+      patches: lines('patches').map((l) => {
+        const [table, query, ...b] = l.split('|');
+        return {
+          table,
+          query,
+          body: JSON.parse(b.join('|')) as Record<string, unknown>
+        };
+      }),
+      deletes: lines('deletes'),
+      upserts: lines('upserts').map(
+        (l) =>
+          JSON.parse(l.split('|').slice(2, -1).join('|')) as Record<
+            string,
+            unknown
+          >
+      ),
+      notes: lines('notes')
+    };
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'ready-pass-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it('ready: comments first, then adds agent:ready, with an activity row', () => {
+    const r = run('ready_pass', { ticket: 'COD-9' });
+    expect(r.patches[0].query).toBe('id=eq.5&status=eq.pending');
+    expect(r.patches[0].body).toMatchObject({ status: 'applied', note: null });
+    expect(r.writes).toEqual([
+      {
+        kind: 'comment',
+        vars: { id: 'uuid-9', body: '**Agent: made ready on the desk** mac' }
+      },
+      { kind: 'label', vars: { id: 'uuid-9', label: 'l-ready' } }
+    ]);
+    expect(r.upserts[0]).toMatchObject({
+      event_id: 'desk:5',
+      ticket: 'COD-9',
+      change: 'made COD-9 ready from the desk (mac), agent:ready'
+    });
+  });
+
+  it.each([
+    ['carries an agent: label', 'COD-5', 'COD-5 has agent:review'],
+    ['is closed', 'COD-7', 'COD-7 is closed'],
+    ['belongs to another repo', 'COD-8', "COD-8 is another repo's ticket"],
+    ['does not exist', 'COD-99', 'COD-99 does not exist']
+  ])('ready is refused when the ticket %s', (_name, ticket, why) => {
+    const r = run('ready_pass', { ticket });
+    expect(r.writes).toEqual([]);
+    expect(r.patches).toHaveLength(1);
+    expect(r.patches[0].body).toMatchObject({ status: 'refused', note: why });
+    expect(r.upserts[0]['change']).toBe(
+      `ready refused from the desk (mac): ${why}`
+    );
+  });
+
+  it('ready: a comment Linear did not take puts the command back to pending', () => {
+    const r = run('ready_pass', { ticket: 'COD-9' }, { failComment: 'ready' });
+    expect(r.writes.map((c) => c.kind)).toEqual(['comment']);
+    expect(r.patches[1].body).toMatchObject({ status: 'pending' });
+    expect(r.upserts).toEqual([]);
+  });
+
+  it('dismiss-batch: comments and cancels two items, then clears them from the pile', () => {
+    const r = run('dismiss_pass', {
+      items: [
+        { ticket: 'COD-6', reason: 'stale' },
+        { ticket: 'COD-9', reason: 'superseded' }
+      ]
+    });
+    expect(r.patches).toHaveLength(1);
+    expect(r.patches[0].body).toMatchObject({ status: 'applied', note: null });
+    expect(r.writes).toEqual([
+      {
+        kind: 'comment',
+        vars: {
+          id: 'uuid-6',
+          body: '**Agent: dismissed on the desk** stale (mac)'
+        }
+      },
+      { kind: 'cancel', vars: { id: 'uuid-6', state: 's-canc' } },
+      {
+        kind: 'comment',
+        vars: {
+          id: 'uuid-9',
+          body: '**Agent: dismissed on the desk** superseded (mac)'
+        }
+      },
+      { kind: 'cancel', vars: { id: 'uuid-9', state: 's-canc' } }
+    ]);
+    expect(r.deletes).toEqual(['dismiss_pile|ticket=in.(COD-6,COD-9)']);
+    expect(r.upserts[0]).toMatchObject({
+      change: 'dismissed COD-6, COD-9 from the desk (mac)'
+    });
+  });
+
+  it('dismiss-batch: a refused item does not stop the others and is listed in the note', () => {
+    const r = run('dismiss_pass', {
+      items: [
+        { ticket: 'COD-5', reason: 'stale' },
+        { ticket: 'COD-9', reason: 'stale' },
+        { ticket: 'COD-7', reason: 'stale' }
+      ]
+    });
+    expect(r.patches[0].body).toMatchObject({
+      status: 'applied',
+      note: 'refused: COD-5 has agent:review; COD-7 is closed'
+    });
+    expect(r.writes.map((c) => c.kind)).toEqual(['comment', 'cancel']);
+    expect(r.writes[0].vars['id']).toBe('uuid-9');
+    expect(r.deletes).toEqual(['dismiss_pile|ticket=in.(COD-9)']);
+  });
+
+  it('dismiss-batch: refused when no item can be dismissed, with nothing written or deleted', () => {
+    const r = run('dismiss_pass', {
+      items: [
+        { ticket: 'COD-5', reason: 'stale' },
+        { ticket: 'COD-7', reason: 'stale' }
+      ]
+    });
+    expect(r.writes).toEqual([]);
+    expect(r.deletes).toEqual([]);
+    expect(r.patches).toHaveLength(1);
+    expect(r.patches[0].body).toMatchObject({
+      status: 'refused',
+      note: 'refused: COD-5 has agent:review; COD-7 is closed'
+    });
+  });
+
+  it('dismiss-batch: an item whose comment Linear did not take is refused after the ack, the rest go on', () => {
+    const r = run(
+      'dismiss_pass',
+      {
+        items: [
+          { ticket: 'COD-6', reason: 'first' },
+          { ticket: 'COD-9', reason: 'second' }
+        ]
+      },
+      { failComment: 'first' }
+    );
+    expect(r.writes.map((c) => c.vars['id'])).toEqual([
+      'uuid-6',
+      'uuid-9',
+      'uuid-9'
+    ]);
+    expect(r.deletes).toEqual(['dismiss_pile|ticket=in.(COD-9)']);
+    expect(r.patches[1].body).toMatchObject({
+      status: 'applied',
+      note: 'refused: COD-6: Linear did not take the comment'
+    });
+  });
+});
+
 // Accept on a cancel, merge or re-parent refinement proposal: checked, acked, commented, then written
 describe('desk.sh refine_pass', () => {
   const fn = (name: string) =>
@@ -9373,7 +9677,7 @@ describe('run.sh apply_commands', () => {
   it('reads this host pending commands in id order', () => {
     const r = apply([]);
     expect(r.selects).toEqual([
-      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,refine-accept,chat-file)&order=id.asc&select=id,at,kind,args,actor'
+      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file)&order=id.asc&select=id,at,kind,args,actor'
     ]);
     expect(r.patches).toEqual([]);
   });

@@ -635,9 +635,10 @@ apply_commands() {
   setopt local_options no_err_exit
   local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute
   host="$(telemetry_host)"
-  # A drop waits for drop_pass, an idea decision for idea_pass, a refinement accept for refine_pass
-  # and a chat-file for chat_pass, after the watch: Linear is not reachable yet here
-  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,refine-accept,chat-file)&order=id.asc&select=id,at,kind,args,actor")"
+  # A drop waits for drop_pass, an idea decision for idea_pass, ready for ready_pass, dismiss-batch
+  # for dismiss_pass, a refinement accept for refine_pass and a chat-file for chat_pass, after the
+  # watch: Linear is not reachable yet here
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file)&order=id.asc&select=id,at,kind,args,actor")"
   if $check; then say "commands: $(jq 'length' <<<"$rows" 2>/dev/null || print 0) pending"; return 0; fi
   now="$(date +%s)"
   # One line per row: id, kind, actor, at in epoch seconds (0 when unreadable, so expired), ticket
@@ -2647,6 +2648,8 @@ if ! $check; then
   err="$(clear_labels "$watched")" || { note "warn: label clear failed (${err:-unknown})"; record warn "" "label clear failed: ${err:-unknown}"; }
   err="$(label_parts)" || { note "warn: part label failed (${err:-unknown})"; record warn "" "part label failed: ${err:-unknown}"; }
   idea_pass
+  ready_pass
+  dismiss_pass
   refine_pass
   draft_pass
   chat_pass
