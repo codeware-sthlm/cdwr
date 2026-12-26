@@ -83,8 +83,8 @@ const lastPeak = {
 
 const withHome = { ...env, AGENT_QUEUE_HOME: '/queue' };
 const DOWN_KEY = '_shared:down:cdwr-cms';
-const DOWN_TEXT =
-  'Platform: cdwr-cms is down · Machine m fails its check servicecheck-00-http-3000';
+const CRITICAL_SINCE = '2026-01-01T02:40:00.000Z';
+const DOWN_TEXT = `Platform: cdwr-cms is down · Machine m fails its check servicecheck-00-http-3000 since ${CRITICAL_SINCE}`;
 
 // What Fly reports of an app: a started machine whose check is critical
 const downApp = (...names: string[]) =>
@@ -946,10 +946,34 @@ describe('agent platform-record', () => {
   describe('urgent notices', () => {
     beforeEach(() => {
       collect.readFly.mockResolvedValue(downApp());
+      // The machine was critical on the tick before too, so it reads down
+      collect.readPlatformHealth.mockReturnValue({
+        ...doneToday(),
+        critical: {
+          'cdwr-cms': { m: CRITICAL_SINCE },
+          'cdwr-cms-two': { m: CRITICAL_SINCE }
+        }
+      });
     });
 
     const pendingDown = { [DOWN_KEY]: { at: '2026-01-01', sent: false } };
     const toldDown = { [DOWN_KEY]: { at: '2026-01-01', sent: true } };
+
+    it('reads a machine critical for the first time as up, remembering it', async () => {
+      collect.readPlatformHealth.mockReturnValue(doneToday());
+      const { exit } = await record(['--yes', '--json'], withHome);
+      expect(exit).toBe(EXIT.ok);
+      expect(collect.writePlatformAlerts).not.toHaveBeenCalledWith(
+        withHome,
+        expect.objectContaining({ [DOWN_KEY]: expect.anything() })
+      );
+      expect(collect.writePlatformHealth).toHaveBeenCalledWith(
+        withHome,
+        expect.objectContaining({
+          critical: { 'cdwr-cms': { m: expect.any(String) } }
+        })
+      );
+    });
 
     it('waits a tick before a down notice, remembering the key as unsent', async () => {
       const { exit } = await record(['--yes', '--json'], withHome);
