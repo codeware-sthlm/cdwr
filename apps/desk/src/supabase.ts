@@ -39,6 +39,7 @@ export type ActivityRow = Tables['activity']['Row'];
 export type IssueEventRow = Tables['issue_events']['Row'];
 export type HostMetricRow = Tables['host_metrics']['Row'];
 export type BuildRow = Tables['builds']['Row'];
+export type DeployAppResultRow = Tables['deploy_app_results']['Row'];
 export type DeployRunRow = Tables['deploy_runs']['Row'];
 export type PlanUsageRow = Tables['plan_usage']['Row'];
 export type UsageHourRow = Tables['usage_hours']['Row'];
