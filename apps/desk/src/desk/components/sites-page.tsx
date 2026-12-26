@@ -41,6 +41,7 @@ import {
 import type { Press } from '../view/needs-buttons';
 import type { Motion } from '../view/overview';
 import {
+  type DeployRow,
   type DriftRow,
   type PreviewRow,
   type ProblemRow,
@@ -543,7 +544,57 @@ const Drift = ({
   );
 };
 
-const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
+const DeployLine = ({
+  r,
+  now,
+  selected,
+  onSelect
+}: {
+  r: DeployRow;
+  now: Date;
+  selected: boolean;
+  onSelect: (key: string) => void;
+}) => {
+  const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onSelect(r.key);
+    }
+  };
+  return (
+    <TableRow
+      id={`sites-row-${r.key}`}
+      tabIndex={0}
+      className="cursor-pointer"
+      data-run={r.runId}
+      data-state={selected ? 'selected' : undefined}
+      aria-current={selected ? 'true' : undefined}
+      onClick={() => onSelect(r.key)}
+      onKeyDown={key}
+    >
+      <TableCell className="font-mono text-xs">#{r.runId}</TableCell>
+      <TableCell className="font-mono text-xs">{r.sha ?? NONE}</TableCell>
+      <TableCell>
+        <StatusBadge tone={r.tone}>{r.label}</StatusBadge>
+      </TableCell>
+      <TableCell className="text-xs text-muted-foreground">
+        {r.startedAt === null ? NONE : dayTime(r.startedAt, now.getTime())}
+      </TableCell>
+      <TableCell className="font-mono text-xs text-muted-foreground max-lg:hidden">
+        {r.durationMs === null ? NONE : elapsed(r.durationMs)}
+      </TableCell>
+      <TableCell className="text-xs text-muted-foreground max-lg:hidden">
+        {[r.event, r.branch].filter(Boolean).join(' · ') || NONE}
+      </TableCell>
+    </TableRow>
+  );
+};
+
+const Deploys = ({
+  state,
+  now,
+  onSelect
+}: Pick<Props, 'state' | 'now' | 'onSelect'>) => {
   if (state.data.deployRuns === null) return <Loading />;
   const rows = deployRows(state.data.deployRuns, now);
   if (!rows.length)
@@ -562,24 +613,13 @@ const Deploys = ({ state, now }: Pick<Props, 'state' | 'now'>) => {
       </TableHeader>
       <TableBody>
         {rows.map((r) => (
-          <TableRow key={r.key} data-run={r.runId}>
-            <TableCell className="font-mono text-xs">#{r.runId}</TableCell>
-            <TableCell className="font-mono text-xs">{r.sha ?? NONE}</TableCell>
-            <TableCell>
-              <StatusBadge tone={r.tone}>{r.label}</StatusBadge>
-            </TableCell>
-            <TableCell className="text-xs text-muted-foreground">
-              {r.startedAt === null
-                ? NONE
-                : dayTime(r.startedAt, now.getTime())}
-            </TableCell>
-            <TableCell className="font-mono text-xs text-muted-foreground max-lg:hidden">
-              {r.durationMs === null ? NONE : elapsed(r.durationMs)}
-            </TableCell>
-            <TableCell className="text-xs text-muted-foreground max-lg:hidden">
-              {[r.event, r.branch].filter(Boolean).join(' · ') || NONE}
-            </TableCell>
-          </TableRow>
+          <DeployLine
+            key={r.key}
+            r={r}
+            now={now}
+            selected={state.ui.sitesKey === r.key}
+            onSelect={onSelect}
+          />
         ))}
       </TableBody>
     </Table>
@@ -783,7 +823,7 @@ export const SitesPage = ({
                 ) : tab === 'drift' ? (
                   <Drift rows={drift} now={now} />
                 ) : tab === 'deploys' ? (
-                  <Deploys state={state} now={now} />
+                  <Deploys state={state} now={now} onSelect={onSelect} />
                 ) : (
                   <Previews
                     rows={previews}

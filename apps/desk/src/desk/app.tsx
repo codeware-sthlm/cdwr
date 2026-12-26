@@ -81,6 +81,7 @@ import { HostPane, RunPane } from './components/agent-panes';
 import { ChatPage } from './components/chat';
 import { CinemaPage } from './components/cinema-page';
 import { DatabasePage } from './components/database-page';
+import { DeployRunPane } from './components/deploy-run-pane';
 import { PageColumn, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
 import { HomePage } from './components/home-page';
@@ -123,7 +124,7 @@ import { phoneHome, phoneItems, phoneWaiting } from './view/phone';
 import { refineRow, refinementView } from './view/refinement';
 import { findingsByTicket } from './view/review';
 import { effectiveMark } from './view/seen';
-import { sitePane } from './view/sites';
+import { deployAppRows, deployRows, deployRunOf, sitePane } from './view/sites';
 import { forgetLabelled, waitRows } from './view/waiting';
 
 // The timers and the connection's grace move without an event. A healthy page redraws every 15th second: a host can go silent without one.
@@ -267,8 +268,14 @@ export const App = () => {
     state.data.deployRuns,
     now
   );
+  const deploysTab = surface === 'sites' && state.ui.sitesTab === 'deploys';
+  // A run that is not among the listed ones (a hand-typed link, one aged out) is no pane
+  const deployRunView =
+    deploysTab && state.ui.sitesKey !== null
+      ? deployRunOf(deployRows(state.data.deployRuns, now), state.ui.sitesKey)
+      : null;
   const sitePaneView =
-    surface === 'sites' && state.ui.sitesKey !== null
+    surface === 'sites' && !deploysTab && state.ui.sitesKey !== null
       ? sitePane(
           tenants,
           state.ui.sitesKey,
@@ -279,7 +286,7 @@ export const App = () => {
           m.sentryClosed
         )
       : null;
-  siteShown.current = sitePaneView !== null;
+  siteShown.current = sitePaneView !== null || deployRunView !== null;
   const { agentTab, agentId } = state.ui;
   const agentPane = surface === 'agent' && agentId !== null;
   const runPaneView =
@@ -347,7 +354,11 @@ export const App = () => {
         state={state}
         activityMark={activityMark}
         tenants={tenants}
-        siteKey={sitePaneView === null ? null : state.ui.sitesKey}
+        siteKey={
+          sitePaneView === null && deployRunView === null
+            ? null
+            : state.ui.sitesKey
+        }
         agentItem={
           runPaneView
             ? { id: runPaneView.run.id, label: runPaneView.run.when }
@@ -621,7 +632,17 @@ export const App = () => {
                 onTriage={requestTriage}
                 onCopy={copyText}
                 pane={
-                  sitePaneView === null ? null : (
+                  deployRunView !== null ? (
+                    <DeployRunPane
+                      run={deployRunView}
+                      apps={deployAppRows(state.data.deployAppResults, {
+                        runId: deployRunView.runId,
+                        attempt: deployRunView.attempt
+                      })}
+                      now={now}
+                      onClose={closePane}
+                    />
+                  ) : sitePaneView === null ? null : (
                     <SitePane
                       pane={sitePaneView}
                       now={now}

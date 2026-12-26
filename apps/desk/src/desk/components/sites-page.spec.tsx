@@ -296,6 +296,22 @@ describe('SitesPage other tabs', () => {
     expect(within(row).getByText('0123456')).toBeTruthy();
   });
 
+  it('selects a deploy run by its key on a click and on Enter', () => {
+    const { container, onSelect } = mount(desk('deploys'));
+    const row = container.querySelector('tr[data-run="12"]') as HTMLElement;
+    expect(row.id).toBe('sites-row-12-1');
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith('12-1');
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks the selected deploy run', () => {
+    const { container } = mount(desk('deploys', '12-1'));
+    const row = container.querySelector('tr[data-run="12"]') as HTMLElement;
+    expect(row.getAttribute('aria-current')).toBe('true');
+  });
+
   it('waits for the deploy runs', () => {
     const s = desk('deploys');
     s.data.deployRuns = null;
