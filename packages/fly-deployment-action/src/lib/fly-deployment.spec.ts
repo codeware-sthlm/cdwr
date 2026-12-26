@@ -1138,6 +1138,37 @@ describe('flyDeployment', () => {
       );
     });
 
+    it('should class a failed deploy and name its app, project and tenant', async () => {
+      setContext('push-main-branch');
+      setupMocks();
+      const deploy = vi
+        .fn()
+        .mockRejectedValue(new Error('Command failed\nError: 502 Bad Gateway'));
+      const base = mockFly.getMockImplementation() as () => Fly;
+      mockFly.mockImplementation(function () {
+        return { ...base(), deploy } as unknown as Fly;
+      });
+
+      const config = setupTest({
+        apps: [getDefaultApps()[0]],
+        appDetails: { 'app-one': [{ tenant: 'demo' }] }
+      });
+      const result = await flyDeployment(config, true).catch(() => undefined);
+
+      expect(result?.projects).toEqual([
+        {
+          action: 'failed',
+          appOrProject: 'app-one (demo)',
+          error: 'Command failed\nError: 502 Bad Gateway',
+          failureClass: 'transient',
+          errorLine: 'Error: 502 Bad Gateway',
+          app: 'app-one-config-demo',
+          projectName: 'app-one',
+          tenant: 'demo'
+        }
+      ]);
+    });
+
     it('should deploy a host-only app once under the base name without TENANT_ID', async () => {
       setContext('push-main-branch');
       setupMocks();
@@ -1328,7 +1359,12 @@ describe('flyDeployment', () => {
         {
           action: 'failed',
           appOrProject: 'app-one (demo)',
-          error: expect.stringContaining('API_KEY')
+          error: expect.stringContaining('API_KEY'),
+          failureClass: 'needs-fix',
+          errorLine: expect.stringContaining('API_KEY'),
+          app: 'app-one-config-demo',
+          projectName: 'app-one',
+          tenant: 'demo'
         }
       ]);
     });
@@ -1355,7 +1391,14 @@ describe('flyDeployment', () => {
         {
           action: 'failed',
           appOrProject: 'app-one (demo)',
-          error: expect.stringContaining('Infisical credentials are required')
+          error: expect.stringContaining('Infisical credentials are required'),
+          failureClass: 'needs-fix',
+          errorLine: expect.stringContaining(
+            'Infisical credentials are required'
+          ),
+          app: 'app-one-config-demo',
+          projectName: 'app-one',
+          tenant: 'demo'
         }
       ]);
     });
@@ -1416,7 +1459,11 @@ describe('flyDeployment', () => {
         {
           action: 'failed',
           appOrProject: 'app-one',
-          error: expect.stringContaining('answered 503')
+          error: expect.stringContaining('answered 503'),
+          failureClass: 'needs-fix',
+          errorLine: expect.stringContaining('answered 503'),
+          app: 'app-one-config',
+          projectName: 'app-one'
         }
       ]);
     });
@@ -1458,12 +1505,21 @@ describe('flyDeployment', () => {
         {
           action: 'failed',
           appOrProject: 'app-one',
-          error: expect.stringContaining('answered 503')
+          error: expect.stringContaining('answered 503'),
+          failureClass: 'needs-fix',
+          errorLine: expect.stringContaining('answered 503'),
+          app: 'app-one-config',
+          projectName: 'app-one'
         },
         {
           action: 'failed',
           appOrProject: 'app-one (demo)',
-          error: 'Skipped: host deployment failed'
+          error: 'Skipped: host deployment failed',
+          failureClass: 'needs-fix',
+          errorLine: 'Skipped: host deployment failed',
+          app: 'app-one-config-demo',
+          projectName: 'app-one',
+          tenant: 'demo'
         }
       ]);
     });

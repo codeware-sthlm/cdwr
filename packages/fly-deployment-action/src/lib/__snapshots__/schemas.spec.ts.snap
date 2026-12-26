@@ -63,6 +63,17 @@ exports[`Fly Deployment Action schema validation > validates all schemas against
       "error": "No fly.toml file found",
     },
     {
+      "action": "failed",
+      "app": "web-app-demo",
+      "appOrProject": "web (demo)",
+      "error": "Command failed: flyctl deploy
+Error: 502 Bad Gateway",
+      "errorLine": "Error: 502 Bad Gateway",
+      "failureClass": "transient",
+      "projectName": "web",
+      "tenant": "demo",
+    },
+    {
       "action": "skipped",
       "appOrProject": "stale-project",
       "reason": "641a9e3 is older than stale-project-1.2.3",

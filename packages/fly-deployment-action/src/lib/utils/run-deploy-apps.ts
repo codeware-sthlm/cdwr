@@ -2,6 +2,10 @@ import * as core from '@actions/core';
 import { Fly } from '@cdwr/fly-node';
 import { reportFailure } from '@codeware/shared/util/github';
 import { type Environment, getAppName } from '@codeware/shared/util/nx-deploy';
+import {
+  deployErrorLine,
+  deployFailureClass
+} from '@codeware/shared/util/pure';
 
 import type { ActionOutputs } from '../schemas/action-outputs.schema';
 import type { DeploymentConfig } from '../schemas/deployment-config.schema';
@@ -14,6 +18,31 @@ import {
 } from './probe-health';
 import { checkReleaseOrder } from './release-order';
 import type { ResolvedAppDetails } from './resolve-tenant-secrets';
+
+type FailedProject = Extract<
+  ActionOutputs['projects'][number],
+  { action: 'failed' }
+>;
+
+/** A failed entry with the failure class, a one-line error and what failed */
+const buildFailedEntry = (details: {
+  app: string;
+  error: string;
+  projectName: string;
+  tenant: string | undefined;
+}): FailedProject => {
+  const { app, error, projectName, tenant } = details;
+  return {
+    action: 'failed',
+    appOrProject: tenant ? `${projectName} (${tenant})` : projectName,
+    error,
+    failureClass: deployFailureClass(error),
+    errorLine: deployErrorLine(error),
+    app,
+    projectName,
+    ...(tenant && { tenant })
+  };
+};
 
 /**
  * Deploy provided apps or apps that are affected by code changes
@@ -144,37 +173,37 @@ export const runDeployApps = async (options: {
       const isHostDeployment = !tenantId;
       const tenantLabel = tenantId ? ` for tenant '${tenantId}'` : '';
 
-      if (!isHostDeployment && failedHostApps.has(configAppName)) {
-        core.warning(
-          `Skipping${tenantLabel}: host deployment for '${configAppName}' failed — tenant would run against an incompatible schema`
-        );
-        projects.push({
-          appOrProject: `${projectName} (${tenantId})`,
-          action: 'failed',
-          error: `Skipped: host deployment failed`
-        });
-        continue;
-      }
-
-      // The secrets this deployment needs could not be read
-      if (deploymentDetails.error) {
-        core.warning(`Skipping${tenantLabel}: ${deploymentDetails.error}`);
-        projects.push({
-          appOrProject: tenantId ? `${projectName} (${tenantId})` : projectName,
-          action: 'failed',
-          error: deploymentDetails.error
-        });
-        continue;
-      }
-
-      core.info(`Deploying${tenantLabel}...`);
-
       const appName = getAppName({
         configAppName,
         environment,
         pullRequest,
         tenantId
       });
+
+      const failedEntry = (error: string) =>
+        buildFailedEntry({
+          app: appName,
+          error,
+          projectName,
+          tenant: tenantId
+        });
+
+      if (!isHostDeployment && failedHostApps.has(configAppName)) {
+        core.warning(
+          `Skipping${tenantLabel}: host deployment for '${configAppName}' failed — tenant would run against an incompatible schema`
+        );
+        projects.push(failedEntry(`Skipped: host deployment failed`));
+        continue;
+      }
+
+      // The secrets this deployment needs could not be read
+      if (deploymentDetails.error) {
+        core.warning(`Skipping${tenantLabel}: ${deploymentDetails.error}`);
+        projects.push(failedEntry(deploymentDetails.error));
+        continue;
+      }
+
+      core.info(`Deploying${tenantLabel}...`);
 
       const preBuiltImage = imageMap?.[projectName];
       if (preBuiltImage) {
@@ -281,11 +310,7 @@ export const runDeployApps = async (options: {
           annotate: core.error
         });
 
-        projects.push({
-          appOrProject: tenantId ? `${projectName} (${tenantId})` : projectName,
-          action: 'failed',
-          error: msg
-        });
+        projects.push(failedEntry(msg));
 
         if (isHostDeployment) {
           failedHostApps.add(configAppName);
