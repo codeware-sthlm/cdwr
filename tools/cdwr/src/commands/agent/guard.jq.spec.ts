@@ -1681,6 +1681,77 @@ describe('guard.jq desk_verdict', () => {
     expect(verdict('copilot', ready())).toBe('ok PR_node abc123');
   });
 
+  it('lets a rerun through on any open PR, failing checks too, and refuses a closed one', () => {
+    const failing = ready({
+      commits: {
+        nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }]
+      }
+    });
+    expect(verdict('rerun', failing)).toBe('ok PR_node abc123');
+    expect(verdict('rerun', ready({ state: 'MERGED' }))).toBe('PR is merged');
+  });
+
+  describe('rerun_pick', () => {
+    const pick = (runs: Record<string, unknown>[], head = 'abc') =>
+      execFileSync(
+        'jq',
+        [
+          '-L',
+          DIR,
+          '-r',
+          '--arg',
+          'head',
+          head,
+          'include "guard"; rerun_pick($head)'
+        ],
+        { input: JSON.stringify({ workflow_runs: runs }), encoding: 'utf8' }
+      ).trim();
+    const run = (over: Record<string, unknown> = {}) => ({
+      id: 1,
+      workflow_id: 10,
+      head_sha: 'abc',
+      status: 'completed',
+      conclusion: 'failure',
+      run_attempt: 1,
+      created_at: '2026-12-26T10:00:00Z',
+      ...over
+    });
+
+    it('names the newest failed run of each workflow on the head', () => {
+      expect(
+        pick([
+          run({
+            id: 1,
+            conclusion: 'success',
+            created_at: '2026-12-26T11:00:00Z'
+          }),
+          run({ id: 2 }),
+          run({ id: 3, workflow_id: 20, conclusion: 'timed_out' }),
+          run({ id: 4, workflow_id: 30, conclusion: 'cancelled' }),
+          run({ id: 5, workflow_id: 40, head_sha: 'old' })
+        ])
+      ).toBe('ok 3 4');
+    });
+
+    it('leaves out a run still going and one rerun 3 times', () => {
+      expect(
+        pick([
+          run({ id: 1, status: 'in_progress', conclusion: null }),
+          run({ id: 2, workflow_id: 20, run_attempt: 3 }),
+          run({ id: 3, workflow_id: 30 })
+        ])
+      ).toBe('ok 3');
+    });
+
+    it('refuses with no failed run, or only runs rerun 3 times', () => {
+      expect(pick([run({ conclusion: 'success' })])).toBe(
+        'no failed check on the head'
+      );
+      expect(pick([])).toBe('no failed check on the head');
+      expect(pick([run({ run_attempt: 3 })])).toBe('rerun 3 times already');
+    });
+  });
+
   it.each([
     [{ state: 'MERGED' }, 'PR is merged'],
     [{ isDraft: true }, 'PR is a draft'],

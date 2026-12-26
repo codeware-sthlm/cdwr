@@ -410,14 +410,14 @@ gh_identity_or_note() {
 # unexported_env like the platform's, from the vault file or tools/cdwr/.env. Empty when there is none.
 copilot_token() { print -r -- "${AGENT_COPILOT_TOKEN:-}"; }
 
-# desk_pr_check <copilot|merge> <ticket> <pr>: prints `ok <node id> <head oid>` when the command
-# may go ahead, else the reason to refuse it. Only a PR the watch already holds for that ticket is
+# desk_pr_check <copilot|merge|rerun> <ticket> <pr>: prints `ok <node id> <head oid>` when the command
+# may go ahead (a rerun: `ok <run id>...`, the failed runs on the head), else the reason to refuse it. Only a PR the watch already holds for that ticket is
 # touched, so a desk token reaches no other PR, and the PR is read again here, as the app, so a desk
 # showing old data can't merge a PR that changed since. A merge reads main's branch rules too, and
 # refuses when they can't be read (desk_verdict). Run it in a command substitution.
 desk_pr_check() {
   setopt local_options no_err_exit
-  local kind=$1 ticket=$2 pr=$3 node rules=null
+  local kind=$1 ticket=$2 pr=$3 node rules=null verdict oid runs
   [[ "$ticket" == COD-<-> && "$pr" == <-> ]] || { print -r -- "bad ticket or PR"; return 0; }
   jq -e --arg t "$ticket" --argjson pr "$pr" '.[$t].pr == $pr' "$HOME_DIR/watch.json" >/dev/null 2>&1 ||
     { print -r -- "PR $pr is not watched for $ticket"; return 0; }
@@ -429,7 +429,14 @@ desk_pr_check() {
     rules="$(gh api 'repos/codeware-sthlm/cdwr/rules/branches/main?per_page=100' 2>/dev/null)"
     jq -e 'type == "array"' >/dev/null 2>&1 <<<"$rules" || rules=null
   fi
-  watch -r --arg kind "$kind" --argjson rules "$rules" 'include "watch"; include "guard"; desk_verdict($kind; $rules)' <<<"$node" ||
+  verdict="$(watch -r --arg kind "$kind" --argjson rules "$rules" 'include "watch"; include "guard"; desk_verdict($kind; $rules)' <<<"$node")" ||
+    { print -r -- "watch.jq failed$(watch_err)"; return 0; }
+  [[ "$kind" == rerun && "$verdict" == ok\ * ]] || { print -r -- "$verdict"; return 0; }
+  # A rerun goes on to the head's runs: `ok <run id>...` names the failed ones (rerun_pick)
+  oid=${verdict##* }
+  runs="$(gh api "repos/codeware-sthlm/cdwr/actions/runs?head_sha=$oid&per_page=100" 2>/dev/null)"
+  [[ -n "$runs" ]] || { print -r -- "could not read the runs of PR $pr"; return 0; }
+  watch -r --arg head "$oid" 'include "watch"; include "guard"; rerun_pick($head)' <<<"$runs" ||
     print -r -- "watch.jq failed$(watch_err)"
 }
 
@@ -468,16 +475,26 @@ copilot_request() {
 }
 
 # desk_pr_act <copilot|merge> <pr> <node id> <head oid>: the GitHub write, always as the app (the
-# Copilot request as copilot_request makes it). Prints the reason and returns 1 on failure. Run it
+# Copilot request as copilot_request makes it); `rerun <pr> <run id>...` reruns each run's failed
+# jobs, stopping at the first GitHub refuses. Prints the reason and returns 1 on failure. Run it
 # in a command substitution.
 desk_pr_act() {
   setopt local_options no_err_exit
-  local kind=$1 pr=$2 id=$3 oid=$4 out="" msg
+  local kind=$1 pr=$2 id=$3 oid=$4 out="" msg run
   [[ "$kind" == copilot ]] && { copilot_request "$pr"; return; }
   gh_identity || { print -r -- "no GitHub app"; return 1; }
   case "$kind" in
     merge)
       out="$(gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;
+    rerun)
+      (( $# >= 3 )) || out="no run to rerun"
+      for run in "${@:3}"; do
+        [[ "$run" == <-> ]] || { out="bad run id"; break; }
+        out="$(gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)" ||
+          { [[ -n "$out" ]] || out="GitHub refused run $run"; break; }
+        out=""
+      done
+      [[ -z "$out" ]] && return 0 ;;
     *) out="unknown kind" ;;
   esac
   # GitHub's own words when a line of the output is its JSON error body, else the first line
@@ -697,12 +714,13 @@ apply_commands() {
             [[ -z "$mute" ]] || change="$change, muted until $mute"
             change="$change from the desk ($actor)"
           else verdict=refused why="bad value"; fi ;;
-        copilot|merge)
+        copilot|merge|rerun)
           # Checked against a fresh read before the ack; the write itself follows it
           why="$(desk_pr_check "$kind" "$ticket" "$pr")"
           if [[ "$why" == ok\ * ]]; then
             target="${why#ok }" why="" effect="$kind"
             if [[ "$kind" == merge ]]; then change="PR $pr added to the merge queue from the desk ($actor)"
+            elif [[ "$kind" == rerun ]]; then change="rerun of the failed checks on PR $pr asked from the desk ($actor)"
             else change="Copilot review requested on PR $pr from the desk ($actor)"; fi
           else verdict=refused; [[ -n "$why" ]] || why="no answer"; fi ;;
         restart|rollback|gate)
@@ -745,7 +763,7 @@ apply_commands() {
           else rm -f "$HOME_DIR/notify-mute-until"; fi ;;
     esac || { note "warn: desk command $id ($kind): acked, but $effect could not be written"; record warn "" "desk command $id: $effect not written"; }
     # A GitHub write that fails after the ack turns the row refused, with GitHub's reason
-    if [[ "$effect" == (copilot|merge) ]] && ! why="$(desk_pr_act "$kind" "$pr" ${=target})"; then
+    if [[ "$effect" == (copilot|merge|rerun) ]] && ! why="$(desk_pr_act "$kind" "$pr" ${=target})"; then
       [[ -n "$why" ]] || why="GitHub refused"
       verdict=refused change="$kind refused from the desk ($actor): $why"
       supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null

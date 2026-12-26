@@ -166,7 +166,8 @@ describe('run.sh', () => {
       'gh api -X POST "repos/codeware-sthlm/cdwr/pulls/$pr/requested_reviewers"'
     ]);
     expect(ghCalls(DESK_PR_ACT).filter(notRead)).toEqual([
-      'gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;'
+      'gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;',
+      'gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)" ||'
     ]);
     // open_revert: one PR create, a plain push of its own branch, all after the app's session
     expect(ghCalls(OPEN_REVERT).filter(notRead)).toHaveLength(1);
@@ -10667,6 +10668,93 @@ describe('desk_pr_act and desk_pr_check', () => {
       `gh() { if [[ "$1 $2" == "api graphql" ]]; then print -r -- '${node}'; else print -r -- '[]'; fi; }`
     );
     expect(r.stdout.trim()).toBe('ok PR_node abc123');
+  });
+
+  const rerunCheck = (ghStub: string) => {
+    writeFileSync(
+      join(root, 'watch.json'),
+      JSON.stringify({ 'COD-5': { pr: 7 } })
+    );
+    return sh([
+      `HOME_DIR="${root}"; PR_QUERY=q; WATCH_DIR="${dir}"`,
+      'gh_identity() { return 0; }',
+      `watch() { jq -L "${dir}" "$@"; }`,
+      'watch_err() { :; }',
+      ghStub,
+      DESK_PR_CHECK,
+      'desk_pr_check rerun COD-5 7'
+    ]);
+  };
+  const runs = JSON.stringify({
+    workflow_runs: [
+      {
+        id: 11,
+        workflow_id: 1,
+        head_sha: 'abc123',
+        status: 'completed',
+        conclusion: 'failure',
+        run_attempt: 1,
+        created_at: '2026-12-26T10:00:00Z'
+      }
+    ]
+  });
+
+  it('names the failed runs on the head for a rerun, reading them for that head', () => {
+    const r = rerunCheck(
+      `gh() { if [[ "$1 $2" == "api graphql" ]]; then print -r -- '${node}'; else print -r -- "$2" >> "${root}/asked"; print -r -- '${runs}'; fi; }`
+    );
+    expect(r.stdout.trim()).toBe('ok 11');
+    expect(readFileSync(join(root, 'asked'), 'utf8').trim()).toBe(
+      'repos/codeware-sthlm/cdwr/actions/runs?head_sha=abc123&per_page=100'
+    );
+  });
+
+  it('refuses a rerun when the runs cannot be read', () => {
+    const r = rerunCheck(
+      `gh() { [[ "$1 $2" == "api graphql" ]] && { print -r -- '${node}'; return 0; }; return 1; }`
+    );
+    expect(r.stdout.trim()).toBe('could not read the runs of PR 7');
+  });
+
+  const rerunAct = (args: string, ghStub: string) =>
+    sh([
+      'gh_identity() { return 0; }',
+      ghStub,
+      DESK_PR_ACT,
+      `desk_pr_act rerun 5 ${args}`,
+      'print -r -- "rc=$?"'
+    ]);
+
+  it('reruns the failed jobs of each run', () => {
+    const r = rerunAct(
+      '11 12',
+      `gh() { print -r -- "$*" >> "${root}/asked"; }`
+    );
+    expect(r.stdout).toBe('rc=0\n');
+    expect(readFileSync(join(root, 'asked'), 'utf8')).toBe(
+      'api -X POST repos/codeware-sthlm/cdwr/actions/runs/11/rerun-failed-jobs --silent\n' +
+        'api -X POST repos/codeware-sthlm/cdwr/actions/runs/12/rerun-failed-jobs --silent\n'
+    );
+  });
+
+  it("stops at the first rerun GitHub refuses, with GitHub's words", () => {
+    const r = rerunAct(
+      '11 12',
+      `gh() { print -r -- "$*" >> "${root}/asked"; print -r -- 'gh: HTTP 403'; return 1; }`
+    );
+    expect(r.stdout).toBe('gh: HTTP 403\nrc=1\n');
+    expect(
+      readFileSync(join(root, 'asked'), 'utf8').trim().split('\n')
+    ).toHaveLength(1);
+  });
+
+  it('refuses a rerun with no run or a bad run id', () => {
+    expect(rerunAct('', 'gh() { return 0; }').stdout).toBe(
+      'no run to rerun\nrc=1\n'
+    );
+    expect(rerunAct('x1', 'gh() { return 0; }').stdout).toBe(
+      'bad run id\nrc=1\n'
+    );
   });
 });
 
