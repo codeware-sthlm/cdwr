@@ -724,7 +724,8 @@ def label_added($name):
 # posted within 10 minutes of the ticket. A ticket filed not ready gets another marker, and a marker
 # added to a ticket later is not its filing, so neither counts. `refine_pass` posts the same marker
 # with the refinement's action (`cancel (`, `merge (`, `re-parent (`) and adds no label, so that one
-# never counts either.
+# never counts either. `ready_pass` (the desk's Ready on the Not ready deck) posts
+# `**Agent: made ready on the desk**` right before the label, on any ticket: no `agent-idea` needed.
 def accepted_on_desk($h):
   . as $t
   | $h != null and ($h.actor | type) == "object" and $h.actor.id == agent_user_id
@@ -734,6 +735,7 @@ def accepted_on_desk($h):
          and ((agent_kind("**Agent: accepted on the desk**")
                and ((.body // "") | trim | test("^\\*\\*Agent: accepted on the desk\\*\\* (cancel|merge|re-parent) \\(") | not)
                and any(($t.labels.nodes // [])[]; .name == "agent-idea"))
+              or agent_kind("**Agent: made ready on the desk**")
               or (agent_kind("**Agent: filed ready from the desk chat**")
                   and ($t.creator.id // null) == agent_user_id
                   and ($t.createdAt | type) == "string"
@@ -863,11 +865,13 @@ def parent_approved: parent_approved_at != null;
 # True for a blocker that was ever agent work: an agent label now, any sub-issue (a split parent,
 # whose split removed its label), or a comment starting `**Agent` (`agentComments`, filtered on the
 # server; a cleared label leaves `**Agent: label cleared**`). The prefix alone, not the author:
-# older agent comments were posted through Håkan's account.
+# older agent comments were posted through Håkan's account. A draft and a dismissal on the desk
+# (`dismiss_pass`) are no agent work: the ticket was never worked.
 def agent_work:
   agent_label != null
   or ((.children.nodes // []) | length) > 0
-  or any((.agentComments.nodes // [])[]; agent_prefixed and ((.body // "") | trim | startswith("**Agent: draft") | not));
+  or any((.agentComments.nodes // [])[]; agent_prefixed
+         and ((.body // "") | trim | (startswith("**Agent: draft") or startswith("**Agent: dismissed on the desk**")) | not));
 
 # True for an open sub-issue whose split is ready for it: not started, this repo, and every blocker
 # done. With blockers, at least one of them is agent work. Without, the parent's split is approved
@@ -2219,6 +2223,36 @@ def tree($now; $watch; $gaps; $order; $wide):
   | sort_by([ .low, .key, (.ticket | id_num) ])
   | map(del(.key, .low));
 def tree($now; $watch; $gaps): tree($now; $watch; $gaps; []; []);
+
+# --- Not ready deck (COD-1258): the desk's cards for every open ticket nobody has made ready ---
+# Input is the issue nodes; $wide the tree query's wider read, as for `tree`. A row is an open COD
+# ticket of this repo with no agent label and no `later` label (Linear Backlog included, `sentry`
+# tickets too). `why` is "question" when the report asks first or the newest comment is the agent's
+# open question, "unblocked" when it had blockers and none is open now, else null; `asks` is that
+# question's first line. The desk does the order (deck.ts `notReadyOrder`): it holds the review.
+def not_ready($now; $wide):
+  def cut: if length > 200 then .[:199] + "…" else . end;
+  . as $input
+  | ($input + (($wide // []) | map(select(.identifier as $i | any($input[]; .identifier == $i) | not)))) as $issues
+  | [ $issues[]
+      | select(((.identifier // "") | startswith("COD-")) and is_open and (other_repo | not)
+               and agent_label == null and (any((.labels.nodes // [])[]; .name == "later") | not))
+      | ([ (.comments.nodes // [])[] | select((.createdAt | type) == "string") ] | sort_by(.createdAt) | last) as $last
+      | ($last != null and ($last | agent_kind("**Agent needs input**") or agent_kind("**Agent: plan ready**")
+                                     or agent_kind("**Agent: suggestion**"))) as $asked
+      | ([ report[] | trim | select(test("^\\*\\*ask me before implementing\\b"; "i")
+                                    or test("^(#+\\s*|\\*\\*)open questions?\\b"; "i")) ] | first) as $ask
+      | blockers as $b
+      | { ticket: .identifier, title: (.title // null),
+          createdAt: (.createdAt // null), updatedAt: (.updatedAt // null),
+          parent: (if .parent == null then null else { ticket: .parent.identifier, title: (.parent.title // null) } end),
+          blockers: [ open_blockers[] | .identifier // "unknown" ],
+          why: (if $asked or $ask != null then "question"
+                elif ($b | length) > 0 and all($b[]; is_closed) then "unblocked" else null end),
+          asks: (if $asked then ($last.body | trim | split("\n")[0] | cut)
+                 elif $ask != null then ($ask | cut) else null end),
+          sentry: any((.labels.nodes // [])[]; .name == "sentry") } ]
+  | sort_by(.ticket | id_num);
 
 # --- Flow numbers for the backlog review (flow_segments, flow_waits) ---
 # The group a phase starts a stay in; done, closed and left start none (null)

@@ -3003,6 +3003,23 @@ attended() {
       fi
       note "warn: requests: watch.jq failed$(watch_err)"
     fi
+    # The Not ready deck is its own step: a failure keeps the previous view's rows. Without the
+    # wider read it would list no unlabelled ticket at all, so it keeps them then too.
+    local fresh_rows=false
+    if jq -e 'length > 0' "$ax.wide" >/dev/null 2>&1; then
+      if watch -c --argjson now "$(date +%s)" --slurpfile wide "$ax.wide" \
+           'include "watch"; include "guard"; .data.issues.nodes | not_ready($now; $wide[0])' <<<"$resp" > "$ax.notready" &&
+         jq -c --slurpfile n "$ax.notready" '. + { notReady: $n[0] }' <<<"$queue_view" > "$ax.view"; then
+        queue_view="$(<"$ax.view")"
+        fresh_rows=true
+      else
+        note "warn: not ready: watch.jq failed, kept the previous rows$(watch_err)"
+      fi
+    fi
+    if [[ $fresh_rows == false && -f "$HOME_DIR/queue-view.json" ]] &&
+       jq -ce --slurpfile p "$HOME_DIR/queue-view.json" '. + ($p[0] | { notReady } | with_entries(select(.value != null)))' <<<"$queue_view" > "$ax.view" 2>/dev/null; then
+      queue_view="$(<"$ax.view")"
+    fi
     # The guard is its own step too: a failure leaves the view without it, never breaks it
     if guard="$(guard_view)" && [[ -n "$guard" ]] &&
        jq -c --argjson g "$guard" '. + { guard: $g }' <<<"$queue_view" > "$ax.view" 2>/dev/null; then
@@ -3010,7 +3027,7 @@ attended() {
     else
       note "warn: guard: the view's guard was not built$(watch_err)"
     fi
-    rm -f "$ax.audit" "$ax.tree" "$ax.requests" "$ax.view" "$ax.wide"
+    rm -f "$ax.audit" "$ax.tree" "$ax.requests" "$ax.notready" "$ax.view" "$ax.wide"
   fi
   # Should an implement-only session start? watch.jq `launch` decides from the pick and the
   # guards; implement.sh holds implement.lock while its session runs and writes the spend ledger.
