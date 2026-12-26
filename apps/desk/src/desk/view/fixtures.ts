@@ -7,6 +7,7 @@ import {
 import type { Issue } from '../../linear';
 import type {
   ActivityPayload,
+  DeployAppResultRow,
   DeployRunRow,
   DismissalRow,
   GithubEventRow,
@@ -690,6 +691,51 @@ export const deployRun = (
   updated_at: new Date(now.getTime() - ago * 6e4).toISOString(),
   ...over
 });
+
+/** A per-app deploy result of run 9001, attempt 1, deployed; override what a case changes */
+export const deployAppResult = (
+  over: Partial<DeployAppResultRow> = {}
+): DeployAppResultRow => ({
+  run_id: 9001,
+  run_attempt: 1,
+  name: 'cdwr-cms',
+  app: 'cdwr-cms',
+  tenant: null,
+  project: 'cms',
+  outcome: 'deployed',
+  failure_class: null,
+  error_line: null,
+  still_serving: null,
+  checked_at: '2026-12-26T09:47:00.000Z',
+  created_at: '2026-12-26T09:47:00.000Z',
+  ...over
+});
+
+/** Run 51864122801: cdwr-cms-ks-vininfo failed on a transient stream error and still serves; six apps deployed */
+export const RUN_51864122801: DeployAppResultRow[] = [
+  'cdwr-cms',
+  'cdwr-cms-cdwr-io',
+  'cdwr-cms-ks-vininfo',
+  'cdwr-headless-showcase-blog',
+  'cdwr-headless-showcase-salon',
+  'cdwr-headless-showcase-samfalligheten',
+  'cdwr-headless-showcase-tours'
+].map((app) =>
+  deployAppResult(
+    app === 'cdwr-cms-ks-vininfo'
+      ? {
+          run_id: 51864122801,
+          name: app,
+          app,
+          outcome: 'failed',
+          failure_class: 'transient',
+          error_line:
+            'stream error: stream ID 3; INTERNAL_ERROR; received from peer',
+          still_serving: true
+        }
+      : { run_id: 51864122801, name: app, app }
+  )
+);
 
 /** The wait rows of a state, as the app works them out once a render */
 export const waitsOf = (s: DeskState, now: Date = NOW): WaitRow[] => {

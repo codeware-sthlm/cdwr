@@ -144,6 +144,8 @@ const RUNS_LIMIT = 500;
 const ACTIVITY_LIMIT = 300;
 export const GITHUB_EVENTS_LIMIT = 200;
 export const DEPLOY_RUNS_LIMIT = 20;
+/** Enough per-app rows for the listed runs: a run deploys a few dozen apps at most */
+export const DEPLOY_APP_RESULTS_LIMIT = DEPLOY_RUNS_LIMIT * 40;
 const DEBOUNCE_MS = 500;
 const PAGE_SIZE = 1000;
 /** The newest applied abandons read past the 24 h window */
@@ -237,6 +239,8 @@ export type Payloads = QueuePayloads & {
   githubEvents: GithubEventRow[];
   /** Null when the table does not exist (yet) */
   deployRuns: DeployRunRow[] | null;
+  /** The newest per-app deploy results, newest run first; null when the table does not exist (yet) */
+  deployAppResults: DeployAppResultRow[] | null;
   /** The sessions seen in the last 24 hours, newest first */
   sessions: SessionRow[];
   /** The desk commands of the last 24 hours, oldest first */
@@ -819,6 +823,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
         : settle(result);
     });
 
+  // Applied by hand after merge like deploy_runs: a missing table reads as null
+  const readDeployAppResults = (): Promise<DeployAppResultRow[] | null> =>
+    attempt(async () => {
+      const result = await client
+        .from('deploy_app_results')
+        .select('*')
+        .order('run_id', { ascending: false })
+        .limit(DEPLOY_APP_RESULTS_LIMIT);
+      return result.error && MISSING_TABLE.includes(result.error.code ?? '')
+        ? null
+        : settle(result);
+    });
+
   // The table is never pruned, so only the last `days` are read; paged by id, since heartbeats move last_seen between pages
   const readSessionsSince = (days: number): Promise<SessionRow[]> =>
     attempt(async () => {
@@ -1377,6 +1394,18 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     deployRuns.subscribe((status) => {
       if (status === 'SUBSCRIBED') changed();
     });
+    // Its own channel too, so a deploy_app_results table not yet applied costs the per-app results only
+    let deployApps = client.channel('desk-deploy-app-results');
+    for (const event of ['INSERT', 'UPDATE'] as const) {
+      deployApps = deployApps.on(
+        'postgres_changes',
+        { event, schema: 'public', table: 'deploy_app_results' },
+        changed
+      );
+    }
+    deployApps.subscribe((status) => {
+      if (status === 'SUBSCRIBED') changed();
+    });
     // Its own channel too, so a github_events table missing from the publication costs the PR states only
     let github = client.channel('desk-github');
     for (const event of ['INSERT', 'UPDATE'] as const) {
@@ -1651,6 +1680,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           hostChannel,
           builds,
           deployRuns,
+          deployApps,
           commands,
           snoozes,
           reviews,
@@ -1683,6 +1713,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     readUsageHours,
     readGithubEvents,
     readDeployRuns,
+    readDeployAppResults,
     readSessions,
     readFlow,
     readDeskCommands,

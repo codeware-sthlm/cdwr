@@ -71,6 +71,7 @@ const setup = (
     readUsageHours: vi.fn(() => Promise.resolve([])),
     readGithubEvents: vi.fn(() => Promise.resolve([])),
     readDeployRuns: vi.fn(() => Promise.resolve(null)),
+    readDeployAppResults: vi.fn(() => Promise.resolve(null)),
     readSessions: vi.fn(() => Promise.resolve([])),
     readFlow: vi.fn(() =>
       Promise.resolve({ segments: [], waits: [], sessions: [] })

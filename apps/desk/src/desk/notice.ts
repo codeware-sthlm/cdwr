@@ -21,6 +21,7 @@ const SUPABASE_PANELS = {
   usageHours: 'usage hours',
   githubEvents: 'GitHub events',
   deployRuns: 'deploy runs',
+  deployAppResults: 'deploy results',
   sessions: 'sessions',
   flow: 'Flow',
   deskCommands: 'desk commands',
