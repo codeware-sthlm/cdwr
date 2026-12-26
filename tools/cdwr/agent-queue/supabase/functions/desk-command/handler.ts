@@ -38,7 +38,12 @@ export const KINDS = [
   'idea-decline',
   'chat-file',
   'chat-cap',
-  'refine-accept'
+  'refine-accept',
+  'ready',
+  'later',
+  'later-clear',
+  'pile',
+  'dismiss-batch'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -101,6 +106,28 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 
+/** The most items one dismiss-batch takes */
+const BATCH_MAX = 25;
+
+/** A valid calendar date written YYYY-MM-DD */
+const isDate = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value)
+  );
+};
+
+/** A pile or batch reason trimmed, or null when empty, over REASON_MAX or holding a control character */
+const cleanReason = (value: unknown): string | null => {
+  // eslint-disable-next-line no-control-regex
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value))
+    return null;
+  const text = value.trim();
+  return text === '' || text.length > REASON_MAX ? null : text;
+};
+
 /** The marks a `seen` command may move */
 export const MARK_KEYS = ['activity'] as const;
 export type MarkKey = (typeof MARK_KEYS)[number];
@@ -141,14 +168,19 @@ export type Command = {
    * for gap-dismiss, `gap` alone for gap-restore; `key` and `at`, the time seen up to, for seen;
    * `shortId`, a Sentry issue's, for triage; `ticket` for idea-accept, with a discard `word` for
    * idea-decline; `thread` and its ticket-draft `event` for chat-file, never the draft itself,
-   * since anon reads this table
+   * since anon reads this table; `ticket` for ready and later-clear, with `until` (a date or
+   * null) and the ticket's `updatedAt` for later; `op` add with `ticket` and `reason`, or remove
+   * with `ticket`, for pile; `items`, each a `ticket` and `reason`, for dismiss-batch
    */
   args: {
     thread?: string;
     event?: number;
     key?: MarkKey;
     at?: string;
-    op?: 'hold-add' | 'hold-remove' | 'area';
+    op?: 'hold-add' | 'hold-remove' | 'area' | 'add' | 'remove';
+    until?: string | null;
+    updatedAt?: string;
+    items?: { ticket: string; reason: string }[];
     glob?: string;
     reason?: string;
     area?: GuardArea;
@@ -305,6 +337,82 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return message;
     return { host, kind, args: { finding } };
+  }
+  if (kind === 'ready' || kind === 'later-clear') {
+    const ticket = isRecord(args) ? args['ticket'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 1 ||
+      typeof ticket !== 'string' ||
+      !TICKET.test(ticket)
+    )
+      return `${kind} takes only a ticket`;
+    return { host, kind, args: { ticket } };
+  }
+  if (kind === 'later') {
+    const message =
+      'later takes a ticket, a date as YYYY-MM-DD or null, and the ticket’s updatedAt as a UTC time';
+    if (!isRecord(args)) return message;
+    const { ticket, until = null, updatedAt } = args;
+    if (
+      Object.keys(args).some(
+        (k) => !['ticket', 'until', 'updatedAt'].includes(k)
+      ) ||
+      typeof ticket !== 'string' ||
+      !TICKET.test(ticket) ||
+      (until !== null && !isDate(until)) ||
+      typeof updatedAt !== 'string' ||
+      !ISO_TIME.test(updatedAt) ||
+      Number.isNaN(Date.parse(updatedAt))
+    )
+      return message;
+    return {
+      host,
+      kind,
+      args: {
+        ticket,
+        until: until as string | null,
+        updatedAt: new Date(updatedAt).toISOString()
+      }
+    };
+  }
+  if (kind === 'pile') {
+    const message =
+      'pile takes add with a ticket and a reason, or remove with a ticket';
+    if (!isRecord(args)) return message;
+    const { op, ticket } = args;
+    const keys = Object.keys(args);
+    if (typeof ticket !== 'string' || !TICKET.test(ticket)) return message;
+    if (op === 'add') {
+      const reason = cleanReason(args['reason']);
+      if (keys.length !== 3 || reason === null) return message;
+      return { host, kind, args: { op, ticket, reason } };
+    }
+    if (op === 'remove' && keys.length === 2)
+      return { host, kind, args: { op, ticket } };
+    return message;
+  }
+  if (kind === 'dismiss-batch') {
+    const message = `dismiss-batch takes 1 to ${BATCH_MAX} items, each a ticket once and a reason`;
+    if (!isRecord(args) || Object.keys(args).length !== 1) return message;
+    const raw = args['items'];
+    if (!Array.isArray(raw) || raw.length < 1 || raw.length > BATCH_MAX)
+      return message;
+    const items: { ticket: string; reason: string }[] = [];
+    for (const entry of raw) {
+      if (!isRecord(entry) || Object.keys(entry).length !== 2) return message;
+      const { ticket } = entry;
+      const reason = cleanReason(entry['reason']);
+      if (
+        typeof ticket !== 'string' ||
+        !TICKET.test(ticket) ||
+        reason === null ||
+        items.some((item) => item.ticket === ticket)
+      )
+        return message;
+      items.push({ ticket, reason });
+    }
+    return { host, kind, args: { items } };
   }
   if (kind === 'gap-dismiss') {
     const message = `gap-dismiss takes a gap id and a note of at most ${NOTE_MAX} characters`;
@@ -540,9 +648,20 @@ export const changeText = (
                                       ? `no to ${ticket} (${command.args.word}) asked from the desk (${device})`
                                       : command.kind === 'refine-accept'
                                         ? `accepted ${command.args.finding} from the desk (${device})`
-                                        : command.kind === 'chat-file'
-                                          ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
-                                          : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                        : command.kind === 'ready'
+                                          ? `ready for ${ticket} asked from the desk (${device})`
+                                          : command.kind === 'later'
+                                            ? `set ${ticket} aside${command.args.until ? ` until ${command.args.until}` : ''} from the desk (${device})`
+                                            : command.kind === 'later-clear'
+                                              ? `brought ${ticket} back from the desk (${device})`
+                                              : command.kind === 'pile'
+                                                ? `${command.args.op === 'add' ? 'put' : 'took'} ${ticket} ${command.args.op === 'add' ? 'on' : 'off'} the dismiss pile from the desk (${device})`
+                                                : command.kind ===
+                                                    'dismiss-batch'
+                                                  ? `dismiss of ${command.args.items?.length ?? 0} tickets asked from the desk (${device})`
+                                                  : command.kind === 'chat-file'
+                                                    ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
+                                                    : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -621,7 +740,8 @@ export const createHandler = ({
    * dismissed finding, `desk_guard` writes the guard config, `desk_guard_decline` declines a
    * guard suggestion, `desk_gap_dismiss` and `desk_gap_restore` set and remove a gap's dismissal,
    * `desk_seen` moves a desk mark forward, `desk_refine_accept` records an accepted refinement
-   * proposal
+   * proposal, `desk_later` and `desk_later_clear` set a Not ready card aside and bring it back,
+   * `desk_pile_add` and `desk_pile_remove` fill and empty the dismiss pile
    */
   const rpc = async (
     name:
@@ -634,7 +754,11 @@ export const createHandler = ({
       | 'desk_gap_dismiss'
       | 'desk_gap_restore'
       | 'desk_seen'
-      | 'desk_refine_accept',
+      | 'desk_refine_accept'
+      | 'desk_later'
+      | 'desk_later_clear'
+      | 'desk_pile_add'
+      | 'desk_pile_remove',
     body: Record<string, unknown>
   ): Promise<{ id: number; status: Status; note: string | null }> => {
     const res = await rest(`rpc/${name}`, { method: 'POST', body });
@@ -728,6 +852,35 @@ export const createHandler = ({
           p_finding: finding
         }));
       } else if (
+        command.kind === 'later' ||
+        command.kind === 'later-clear' ||
+        command.kind === 'pile'
+      ) {
+        // A set-aside card and a pile entry belong to a ticket, not a host, so a silent host
+        // doesn't refuse them
+        ticket = command.args.ticket ?? null;
+        const params = {
+          p_host: command.host,
+          p_actor: device,
+          p_at: at,
+          p_ticket: ticket
+        };
+        ({ id, status, note } =
+          command.kind === 'later'
+            ? await rpc('desk_later', {
+                ...params,
+                p_until: command.args.until ?? null,
+                p_updated_at: command.args.updatedAt
+              })
+            : command.kind === 'later-clear'
+              ? await rpc('desk_later_clear', params)
+              : command.args.op === 'add'
+                ? await rpc('desk_pile_add', {
+                    ...params,
+                    p_reason: command.args.reason
+                  })
+                : await rpc('desk_pile_remove', params));
+      } else if (
         command.kind === 'gap-dismiss' ||
         command.kind === 'gap-restore'
       ) {
@@ -817,7 +970,8 @@ export const createHandler = ({
           command.kind === 'merge' ||
           command.kind === 'drop' ||
           command.kind === 'idea-accept' ||
-          command.kind === 'idea-decline'
+          command.kind === 'idea-decline' ||
+          command.kind === 'ready'
         )
           ticket = command.args.ticket ?? null;
         if (!known) {
