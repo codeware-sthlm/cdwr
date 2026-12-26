@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { defineCommand } from '../../cli/command';
 import { keyHeaders } from '../../services/supabase-rest';
 
@@ -22,6 +24,7 @@ import {
   readDatabase,
   readDbPeak,
   readDeploy,
+  readDeployResults,
   readFly,
   readFlyNames,
   readLastingIssues,
@@ -42,13 +45,16 @@ import {
 } from './platform.collect';
 import {
   type DbPeak,
+  type DeployAppResultRow,
   type FlyAppReading,
   type Reading,
   type TenantStateRow,
   buildRows,
   emptyHealth,
+  failed,
   mergePeak,
   ok,
+  oneLine,
   probeTargets,
   releaseShas,
   splitDatabase,
@@ -59,7 +65,41 @@ import {
 const URL_ENV = 'AGENT_SUPABASE_URL';
 const KEY_ENV = 'AGENT_SUPABASE_SERVICE_KEY';
 const TABLE = 'tenant_state';
+const RESULTS_TABLE = 'deploy_app_results';
 const DEADLINE_MS = 240_000;
+
+const StoredResultsSchema = z.array(
+  z.object({ run_id: z.number(), run_attempt: z.number() })
+);
+
+/**
+ * The runs `deploy_app_results` already holds, as `<run id>:<attempt>`: its newest rows,
+ * which cover the few runs asked about. A failed read, a table not there included, is a reason.
+ */
+async function readStoredResults(
+  base: string,
+  key: string
+): Promise<Reading<Set<string>>> {
+  try {
+    const response = await fetch(
+      `${base}/rest/v1/${RESULTS_TABLE}?select=run_id,run_attempt&order=run_id.desc&limit=200`,
+      {
+        method: 'GET',
+        headers: keyHeaders(key),
+        signal: AbortSignal.timeout(15_000)
+      }
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      return failed(`Supabase answered ${response.status}`);
+    }
+    const parsed = StoredResultsSchema.safeParse(await response.json());
+    if (!parsed.success) return failed('Supabase answered an unexpected shape');
+    return ok(new Set(parsed.data.map((r) => `${r.run_id}:${r.run_attempt}`)));
+  } catch (error) {
+    return failed(error);
+  }
+}
 
 interface Data {
   rows: TenantStateRow[];
@@ -82,6 +122,8 @@ interface Data {
   showcaseRead: boolean;
   /** Whether `platform-mail.sql` was read; without it the `mail` column is not sent */
   mailRead: boolean;
+  /** The per-app results of deploy runs not yet stored; sent after the tenant rows */
+  deployResults: DeployAppResultRow[];
 }
 
 const none = (): Data => ({
@@ -94,12 +136,13 @@ const none = (): Data => ({
   at: '',
   alerts: null,
   showcaseRead: false,
-  mailRead: false
+  mailRead: false,
+  deployResults: []
 });
 
 export default defineCommand({
   summary: 'Send the platform state to the telemetry database',
-  description: `Reads the tenants and database figures (psql, read-only), the Fly apps with their machines and certificates (a preview app, \`-pr-<n>\`, with its machines only, marked \`preview\` and never counted as a production problem), each app's health from Fly's own checks on its machines (no request to the app, so a suspended one stays asleep: an app whose machines are all suspended or stopped is up and asleep, and it is down when a started machine fails a check, a machine failed, or one reads replacing on two runs in a row), and the deploy switches (Infisical), and upserts one row per tenant plus a shared row into the tenant_state table of the agent-queue Supabase project, through PostgREST with the service key. A source that fails is named in that row's errors and never recorded as empty; rows of tenants that no longer exist are deleted only when the tenants were read. Needs ${URL_ENV}, ${KEY_ENV} and ${DATABASE_URL_ENV}; without them it does nothing. The Fly CLI reads FLY_API_TOKEN, the switches PLATFORM_INFISICAL_CLIENT_ID, PLATFORM_INFISICAL_CLIENT_SECRET and PLATFORM_INFISICAL_PROJECT_ID. A tenant going down, and a new Sentry issue on production, each send one urgent notice (notify.sh in the queue home, source platform) the first time the problem is seen (a down app on the second tick in a row) and again only after it has cleared; the keys already told are kept in platform-alerts.json there, and the first run seeds it without sending. Without AGENT_QUEUE_HOME no notice is sent. It also lists the lasting production issues (unresolved error or fatal seen in the last 24 hours that regressed, escalate, or were first seen over a day ago with at least 50 events) in sentry-lasting.json there, for the triage gate; a failed read leaves the file as it was. It also reads the errors per tenant from Sentry (PLATFORM_SENTRY_AUTH_TOKEN, PLATFORM_SENTRY_ORG), the visitors per tenant from Umami (PLATFORM_UMAMI_URL, PLATFORM_UMAMI_API_KEY), the last deploy of main from GitHub (public, signed with PLATFORM_GITHUB_TOKEN when run.sh minted one), and the release each app's machines run: the newest \`<project>-<version>\` tag their commit holds in this checkout (tags fetched first). An app is behind when some machine's commit doesn't hold the project's newest release tag on main, the rule that decides a deploy. The backups \`cdwr agent backup\` left there (the newest, how many, its size and how the last run went) go on the shared row, and so do the findings of the last \`cdwr agent sweep\` (sweep.json there, with the rules it could not check), the client connections against the usable limit, the day's peak and the sessions opened since the last run, kept in db-peak.json there. Once a night, on the first run from 03:40 Stockholm time, it sends a GET to the health path (its fly.toml check) of every app, and on each run after that to an app whose last one failed; a failed request makes the app down, and a request more than 26 hours old is stale. Those requests and the machines seen replacing are kept in platform-health.json there; without AGENT_QUEUE_HOME no request goes out. Each row's changed_at says when its status last changed and when each open problem was first seen, carried over from the row as the database holds it (a failed read starts at the run's time, with a warning; a row whose source failed keeps its times; a database without the column gets rows without it, with a warning). A showcase tenant's row says how its nightly reset went (its showcase column, read from the cms database by a query of its own, platform-showcase.sql, so a role not yet granted those columns fails only that read: the shared row's errors then name showcase and the column is not sent, so the rows keep what the last read stored; a database without the column gets rows without it, with a warning). Each row's mail column holds its cms app's mail as the app recorded it (enabled, relay, last delivery and failure, the day's counts) and the tenant's sender, and the shared row the host cms and the day's sends over every app against Brevo's limit, read the same way by platform-mail.sql. Only states, names and counts leave the machine, never a secret value.`,
+  description: `Reads the tenants and database figures (psql, read-only), the Fly apps with their machines and certificates (a preview app, \`-pr-<n>\`, with its machines only, marked \`preview\` and never counted as a production problem), each app's health from Fly's own checks on its machines (no request to the app, so a suspended one stays asleep: an app whose machines are all suspended or stopped is up and asleep, and it is down when a started machine fails a check, a machine failed, or one reads replacing on two runs in a row), and the deploy switches (Infisical), and upserts one row per tenant plus a shared row into the tenant_state table of the agent-queue Supabase project, through PostgREST with the service key. A source that fails is named in that row's errors and never recorded as empty; rows of tenants that no longer exist are deleted only when the tenants were read. Needs ${URL_ENV}, ${KEY_ENV} and ${DATABASE_URL_ENV}; without them it does nothing. The Fly CLI reads FLY_API_TOKEN, the switches PLATFORM_INFISICAL_CLIENT_ID, PLATFORM_INFISICAL_CLIENT_SECRET and PLATFORM_INFISICAL_PROJECT_ID. A tenant going down, and a new Sentry issue on production, each send one urgent notice (notify.sh in the queue home, source platform) the first time the problem is seen (a down app on the second tick in a row) and again only after it has cleared; the keys already told are kept in platform-alerts.json there, and the first run seeds it without sending. Without AGENT_QUEUE_HOME no notice is sent. It also lists the lasting production issues (unresolved error or fatal seen in the last 24 hours that regressed, escalate, or were first seen over a day ago with at least 50 events) in sentry-lasting.json there, for the triage gate; a failed read leaves the file as it was. It also reads the errors per tenant from Sentry (PLATFORM_SENTRY_AUTH_TOKEN, PLATFORM_SENTRY_ORG), the visitors per tenant from Umami (PLATFORM_UMAMI_URL, PLATFORM_UMAMI_API_KEY), the last deploy of main from GitHub (public, signed with PLATFORM_GITHUB_TOKEN when run.sh minted one), and the release each app's machines run: the newest \`<project>-<version>\` tag their commit holds in this checkout (tags fetched first). An app is behind when some machine's commit doesn't hold the project's newest release tag on main, the rule that decides a deploy. The backups \`cdwr agent backup\` left there (the newest, how many, its size and how the last run went) go on the shared row, and so do the findings of the last \`cdwr agent sweep\` (sweep.json there, with the rules it could not check), the client connections against the usable limit, the day's peak and the sessions opened since the last run, kept in db-peak.json there. Once a night, on the first run from 03:40 Stockholm time, it sends a GET to the health path (its fly.toml check) of every app, and on each run after that to an app whose last one failed; a failed request makes the app down, and a request more than 26 hours old is stale. Those requests and the machines seen replacing are kept in platform-health.json there; without AGENT_QUEUE_HOME no request goes out. Each row's changed_at says when its status last changed and when each open problem was first seen, carried over from the row as the database holds it (a failed read starts at the run's time, with a warning; a row whose source failed keeps its times; a database without the column gets rows without it, with a warning). A showcase tenant's row says how its nightly reset went (its showcase column, read from the cms database by a query of its own, platform-showcase.sql, so a role not yet granted those columns fails only that read: the shared row's errors then name showcase and the column is not sent, so the rows keep what the last read stored; a database without the column gets rows without it, with a warning). Each row's mail column holds its cms app's mail as the app recorded it (enabled, relay, last delivery and failure, the day's counts) and the tenant's sender, and the shared row the host cms and the day's sends over every app against Brevo's limit, read the same way by platform-mail.sql. The newest completed production deploy runs of main it has not stored yet go into the deploy_app_results table, one row per project and tenant of the run (deployed, failed with its error line and whether a rerun or a fix is needed, or skipped), read from the run's fly-deployed-projects artifact (needs PLATFORM_GITHUB_TOKEN); a failed app also gets whether it still serves its old release, from its machines and one request to its health path; a dry run reads none of this. A table or run that cannot be read or written is a warning, and the run is read again next time. Only states, names and counts leave the machine, never a secret value.`,
   danger: 'mutate',
   // The scheduler runs it every run
   history: false,
@@ -146,6 +189,29 @@ export default defineCommand({
         ? probeTargets(productionApps(n.value), healthState, now.getTime())
         : { all: false, apps: [] }
     );
+    const endpoint = url.replace(/\/$/, '');
+    // A dry run reads nothing from Supabase, so it has no stored runs to compare with and reads none.
+    // Nothing is downloaded against a table that is not there: a failed read of it skips the reading
+    const deployResults = async (): Promise<DeployAppResultRow[]> => {
+      if (ctx.flags.dryRun) return [];
+      const known = await readStoredResults(endpoint, key);
+      if (!known.ok) {
+        ctx.ui.warn(
+          `${RESULTS_TABLE} not read, deploy results skipped: ${known.reason}`
+        );
+        return [];
+      }
+      const read = await readDeployResults(
+        ctx.env,
+        ctx.root,
+        (runId, attempt) => known.value.has(`${runId}:${attempt}`)
+      );
+      if (!read.ok) {
+        ctx.ui.warn(`deploy results not read: ${read.reason}`);
+        return [];
+      }
+      return read.value;
+    };
     const [
       flyNames,
       showcase,
@@ -156,7 +222,8 @@ export default defineCommand({
       sentry,
       visitors,
       deploy,
-      lasting
+      lasting,
+      deployRows
     ] = await Promise.all([
       names,
       readShowcase(ctx.env),
@@ -167,7 +234,8 @@ export default defineCommand({
       readSentry(ctx.env),
       readVisitors(ctx.env, split.tenants.ok ? split.tenants.value : null, now),
       readDeploy(ctx.env),
-      ctx.env['AGENT_QUEUE_HOME'] ? readLastingIssues(ctx.env, now) : null
+      ctx.env['AGENT_QUEUE_HOME'] ? readLastingIssues(ctx.env, now) : null,
+      deployResults()
     ]);
     const read = flyRead.ok
       ? withHealth(
@@ -241,13 +309,18 @@ export default defineCommand({
           prune !== null
         )
       : null;
-    const endpoint = url.replace(/\/$/, '');
     const steps = [
       {
         label: `Upsert ${rows.length} ${TABLE} rows`,
         detail: `${endpoint}/rest/v1/${TABLE}`
       }
     ];
+    if (deployRows.length > 0) {
+      steps.push({
+        label: `Upsert ${deployRows.length} ${RESULTS_TABLE} rows`,
+        detail: `${endpoint}/rest/v1/${RESULTS_TABLE}`
+      });
+    }
     if (prune) {
       steps.push({
         label: `Delete ${TABLE} rows of tenants that are gone`,
@@ -269,14 +342,27 @@ export default defineCommand({
         at: now.toISOString(),
         alerts,
         showcaseRead: showcase.ok,
-        mailRead: mail.ok
+        mailRead: mail.ok,
+        deployResults: deployRows
       }
     };
   },
 
   async apply(
     ctx,
-    { rows, prune, url, key, peak, current, at, alerts, showcaseRead, mailRead }
+    {
+      rows,
+      prune,
+      url,
+      key,
+      peak,
+      current,
+      at,
+      alerts,
+      showcaseRead,
+      mailRead,
+      deployResults
+    }
   ) {
     const deadline = AbortSignal.timeout(60_000);
     const base = url.replace(/\/$/, '');
@@ -362,6 +448,36 @@ export default defineCommand({
           remove instanceof Error ? remove : new Error(String(remove));
       }
     }
+    // A refusal, a table not there included, only waits: the rows are asked about again next run
+    let deployWritten = 0;
+    if (deployResults.length > 0) {
+      try {
+        const written = await fetch(
+          `${base}/rest/v1/${RESULTS_TABLE}?on_conflict=run_id,run_attempt,name`,
+          {
+            method: 'POST',
+            headers: {
+              ...headers,
+              'Content-Type': 'application/json',
+              Prefer: 'resolution=merge-duplicates,return=minimal'
+            },
+            body: JSON.stringify(deployResults),
+            signal: deadline
+          }
+        );
+        if (written.ok) {
+          deployWritten = deployResults.length;
+        } else {
+          ctx.ui.warn(
+            `${RESULTS_TABLE} not written, sent again next run: Supabase answered ${written.status}: ${(await written.text()).slice(0, 200)}`
+          );
+        }
+      } catch (error) {
+        ctx.ui.warn(
+          `${RESULTS_TABLE} not written, sent again next run: ${oneLine(error)}`
+        );
+      }
+    }
     // After the upsert. The state is kept after each notice that went out, so a loop that dies
     // keeps those keys; one that did not go stays unsent and is tried again next tick
     const notices: { key: string; text: string; sent: boolean }[] = [];
@@ -386,6 +502,7 @@ export default defineCommand({
       json: {
         notices,
         rows: rows.length,
+        deployResults: deployWritten,
         errors: Object.fromEntries(
           rows
             .filter((r) => Object.keys(r.errors ?? {}).length > 0)

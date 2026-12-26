@@ -24,6 +24,7 @@ const collect = vi.hoisted(() => ({
   writeSentryLasting: vi.fn(),
   readVisitors: vi.fn(),
   readDeploy: vi.fn(),
+  readDeployResults: vi.fn(),
   readReleases: vi.fn(),
   readBackup: vi.fn(),
   readSweep: vi.fn(),
@@ -130,9 +131,15 @@ describe('agent platform-record', () => {
   const fetchMock = vi.fn<typeof fetch>();
   // The read of the stored rows answers `stored`; every write goes to `write`
   let stored: unknown[] = [];
+  // The runs deploy_app_results holds, which another read of its own answers
+  let storedResults: unknown[] = [];
   const answer = (write: (init?: RequestInit) => Response) =>
-    fetchMock.mockImplementation(async (_url, init) =>
-      init?.method === 'GET' ? Response.json(stored) : write(init)
+    fetchMock.mockImplementation(async (url, init) =>
+      init?.method === 'GET'
+        ? Response.json(
+            String(url).includes('/deploy_app_results') ? storedResults : stored
+          )
+        : write(init)
     );
   // The calls that write, in order; the read of the stored rows is not one
   const sent = () => fetchMock.mock.calls.filter((c) => c[1]?.method !== 'GET');
@@ -141,6 +148,7 @@ describe('agent platform-record', () => {
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
     stored = [];
+    storedResults = [];
     answer(() => new Response(null, { status: 201 }));
     collect.readDatabase.mockReset().mockResolvedValue(database);
     collect.readShowcase.mockReset().mockResolvedValue(ok([]));
@@ -159,6 +167,7 @@ describe('agent platform-record', () => {
     collect.writeSentryLasting.mockReset();
     collect.readVisitors.mockReset().mockResolvedValue({});
     collect.readDeploy.mockReset().mockResolvedValue(deployed);
+    collect.readDeployResults.mockReset().mockResolvedValue(ok([]));
     collect.readReleases
       .mockReset()
       .mockResolvedValue({ fetchError: null, projects: {} });
@@ -375,6 +384,141 @@ describe('agent platform-record', () => {
     });
   });
 
+  describe('deploy_app_results', () => {
+    const RESULTS = `${URL}/rest/v1/deploy_app_results`;
+    const row = {
+      run_id: 7,
+      run_attempt: 1,
+      name: 'cms (acme)',
+      app: 'cdwr-cms-acme',
+      tenant: 'acme',
+      project: 'cms',
+      outcome: 'deployed',
+      failure_class: null,
+      error_line: null,
+      still_serving: null,
+      checked_at: '2026-12-26T10:00:00.000Z'
+    };
+    const resultsWrites = () =>
+      sent().filter((c) => String(c[0]).startsWith(RESULTS));
+
+    it('asks the reading about the runs already stored', async () => {
+      storedResults = [{ run_id: 7, run_attempt: 1 }];
+      await record(['--yes', '--json'], env);
+      const get = fetchMock.mock.calls.find(
+        (c) => c[1]?.method === 'GET' && String(c[0]).startsWith(RESULTS)
+      );
+      expect(String(get?.[0])).toContain('select=run_id,run_attempt');
+      const isStored = collect.readDeployResults.mock.calls[0]?.[2] as (
+        runId: number,
+        attempt: number
+      ) => boolean;
+      expect(isStored(7, 1)).toBe(true);
+      expect(isStored(7, 2)).toBe(false);
+      expect(isStored(8, 1)).toBe(false);
+    });
+
+    it('reads no deploy results on a dry run, which reads nothing from Supabase', async () => {
+      collect.readDeployResults.mockResolvedValue(ok([row]));
+      await record(['--dry-run'], env);
+      expect(collect.readDeployResults).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('upserts the rows after the tenant rows, merging on the primary key', async () => {
+      collect.readDeployResults.mockResolvedValue(ok([row]));
+      const { exit } = await record(['--yes', '--json'], env);
+      expect(exit).toBe(EXIT.ok);
+      expect(sent().map((c) => c[1]?.method)).toEqual([
+        'POST',
+        'DELETE',
+        'POST'
+      ]);
+      expect(String(sent()[2]?.[0])).toBe(
+        `${RESULTS}?on_conflict=run_id,run_attempt,name`
+      );
+      const [url, init] = resultsWrites()[0] ?? [];
+      expect(String(url)).toBe(
+        `${RESULTS}?on_conflict=run_id,run_attempt,name`
+      );
+      expect(init?.headers).toMatchObject({
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      });
+      expect(JSON.parse(String(init?.body))).toEqual([row]);
+    });
+
+    it('sends nothing for it when there are no rows', async () => {
+      await record(['--yes', '--json'], env);
+      expect(resultsWrites()).toEqual([]);
+    });
+
+    it('warns and goes on when the table is not there, the notices still sent', async () => {
+      collect.readDeployResults.mockResolvedValue(ok([row]));
+      answer((init) =>
+        init?.method === 'POST' &&
+        init.body &&
+        String(init.body).includes('"run_id"')
+          ? Response.json({ code: 'PGRST205' }, { status: 404 })
+          : new Response(null, { status: 201 })
+      );
+      const { exit } = await record(['--yes', '--json'], env);
+      expect(exit).toBe(EXIT.ok);
+      expect(
+        ui.printed.warn.some(
+          (w) =>
+            w.includes('deploy_app_results not written') && w.includes('404')
+        )
+      ).toBe(true);
+      expect(sent().map((c) => c[1]?.method)).toEqual([
+        'POST',
+        'DELETE',
+        'POST'
+      ]);
+    });
+
+    it('warns and goes on when the write cannot be made at all', async () => {
+      collect.readDeployResults.mockResolvedValue(ok([row]));
+      fetchMock.mockImplementation(async (url, init) => {
+        if (init?.method === 'GET') return Response.json([]);
+        if (String(url).startsWith(RESULTS)) throw new Error('socket hang up');
+        return new Response(null, { status: 201 });
+      });
+      const { exit } = await record(['--yes', '--json'], env);
+      expect(exit).toBe(EXIT.ok);
+      expect(
+        ui.printed.warn.some((w) =>
+          w.includes('deploy_app_results not written')
+        )
+      ).toBe(true);
+    });
+
+    it('reads no deploy results when the table cannot be read', async () => {
+      fetchMock.mockImplementation(async (url, init) =>
+        init?.method === 'GET' && String(url).startsWith(RESULTS)
+          ? Response.json({ code: 'PGRST205' }, { status: 404 })
+          : init?.method === 'GET'
+            ? Response.json([])
+            : new Response(null, { status: 201 })
+      );
+      const { exit } = await record(['--yes', '--json'], env);
+      expect(exit).toBe(EXIT.ok);
+      expect(collect.readDeployResults).not.toHaveBeenCalled();
+      expect(
+        ui.printed.warn.some((w) => w.includes('deploy results skipped'))
+      ).toBe(true);
+    });
+
+    it('warns when the reading fails and sends the rest', async () => {
+      collect.readDeployResults.mockResolvedValue(failed('no GitHub token'));
+      const { exit } = await record(['--yes', '--json'], env);
+      expect(exit).toBe(EXIT.ok);
+      expect(
+        ui.printed.warn.some((w) => w.includes('deploy results not read'))
+      ).toBe(true);
+      expect(resultsWrites()).toEqual([]);
+    });
+  });
+
   it('records the connections against the usable limit, and keeps the peak once sent', async () => {
     const { exit } = await record(['--yes', '--json'], env);
     expect(exit).toBe(EXIT.ok);
@@ -414,10 +558,11 @@ describe('agent platform-record', () => {
     for (const r of rows) {
       expect(Date.parse(r.changed_at?.status ?? '')).not.toBeNaN();
     }
-    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('GET');
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
-      'tenant_state?select=key,changed_at'
+    const read = fetchMock.mock.calls.find((c) =>
+      String(c[0]).includes('/tenant_state?')
     );
+    expect(read?.[1]?.method).toBe('GET');
+    expect(String(read?.[0])).toContain('tenant_state?select=key,changed_at');
   });
 
   it('carries a time forward from the stored row', async () => {
