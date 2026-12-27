@@ -9,6 +9,7 @@ import type { Detail } from '../state';
 import type { PrRef, WatchEntry } from '../types';
 
 import type { Page } from './nav';
+import { watchedPr } from './needs-buttons';
 import type { StateWidget, Tone } from './overview';
 import type { StatusTone } from './queue';
 import {
@@ -205,14 +206,7 @@ const itemOf = (
       // and `Holder ended`, which are the self-resolving rows of the Agent will handle line
       if (queueMiss || ciFailed(e)) {
         const failed = ciFailed(e);
-        const watched = m.watch.get(r.id);
-        const live =
-          watched &&
-          watched.entry.state !== 'merged' &&
-          watched.entry.state !== 'closed' &&
-          (r.pr === null || String(watched.entry.pr) === String(r.pr))
-            ? watched
-            : null;
+        const live = watchedPr(m, { ticket: r.id, pr: r.pr });
         // Failed checks are rerun from the desk; a miss with green checks is merged again, as the
         // watch does not queue a second drop again
         const action: PhoneAction = live

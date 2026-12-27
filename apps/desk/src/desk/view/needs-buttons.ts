@@ -42,6 +42,8 @@ export type RowButton = {
   disabled: boolean;
   /** Why it is disabled, or what it will do */
   title?: string;
+  /** Why the last press failed to send or was refused, shown beside a phone card's button */
+  note?: string;
 };
 
 /** The ticket's pane where the row is one ticket; its Linear page for a row that covers several */
@@ -56,9 +58,11 @@ const link = (label: string, target: string): RowButton => ({
   disabled: false
 });
 
-/** The Merge button, asking to confirm first; Open where the watch holds no live PR to merge */
-/** The watch's hold of the row's PR while it is open; the watch is keyed by ticket and can still hold an older or a merged PR. The merge button and the Focus card's PR line read the same one */
-export const watchedPr = (m: Model, row: NeedsRow): WatchRef | null => {
+/** The watch's hold of the row's PR while it is open; the watch is keyed by ticket and can still hold an older or a merged PR. The merge button, the Focus card's PR line and a phone card's action read the same one */
+export const watchedPr = (
+  m: Model,
+  row: Pick<NeedsRow, 'ticket' | 'pr'>
+): WatchRef | null => {
   const watched = m.watch.get(row.ticket);
   if (
     !watched ||
@@ -70,6 +74,7 @@ export const watchedPr = (m: Model, row: NeedsRow): WatchRef | null => {
   return watched;
 };
 
+/** The Merge button, asking to confirm first; Open where the watch holds no live PR to merge */
 const mergeButton = (
   m: Model,
   state: DeskState,
@@ -116,35 +121,48 @@ const mergeState = (
     : { label: 'Merge', press, disabled: false };
 };
 
-/** The Rerun button of a phone card: sending, asked and waiting for the checks, or ready with the last refusal as its title */
+/**
+ * How long an applied rerun keeps the button off while the checks still read failed: the watch
+ * can report again in the tick that applied it, before GitHub has queued the rerun. The host
+ * refuses a rerun while the run is in progress, so this only covers that gap
+ */
+const RERUN_SETTLE_MS = 10 * 60_000;
+
+/** The Rerun button of a phone card: sending, asked and waiting for the checks, or ready */
 const rerunState = (
   m: Model,
   state: DeskState,
   press: Extract<Press, { kind: 'rerun' }>,
-  entry: WatchEntry | undefined
+  entry: WatchEntry | undefined,
+  now: number
 ): RowButton => {
   const key = prCommandKey(press.ticket, press.pr, 'rerun');
   const sent = m.prCommands.get(key);
   if (state.controls.prSending.has(key) || sent?.state === 'pending')
     return { label: 'rerunning…', press, disabled: true };
-  if (sent?.state === 'applied' && (!entry || awaitsWatch(sent, entry)))
+  const settling =
+    sent?.state === 'applied' &&
+    (sent.at === null || now - Date.parse(sent.at) < RERUN_SETTLE_MS) &&
+    (entry?.state === 'failing' ||
+      entry?.ci === 'FAILURE' ||
+      entry?.ci === 'ERROR');
+  if (
+    sent?.state === 'applied' &&
+    (!entry || awaitsWatch(sent, entry) || settling)
+  )
     return {
       label: 'rerun asked',
       press,
       disabled: true,
       title: 'waiting for the checks'
     };
-  return {
-    label: 'Rerun',
-    press,
-    disabled: false,
-    title: sent?.state === 'refused' ? sent.note : undefined
-  };
+  return { label: 'Rerun', press, disabled: false };
 };
 
 /**
  * The button of a phone card's Rerun or Merge action, in the states of the Needs you row's Merge
- * button; disabled without desk controls
+ * button; disabled without desk controls. A ready button carries why the last press failed to
+ * send or was refused as its `note`, which the phone shows beside it
  */
 export const phonePrButton = (
   m: Model,
@@ -165,9 +183,21 @@ export const phonePrButton = (
     title
   });
   if (m.controls === null) return off('no desk controls');
-  if (press.kind === 'rerun') return rerunState(m, state, press, entry);
-  if (!entry) return off('the watch holds no PR for this ticket');
-  return mergeState(m, state, press, entry, now);
+  const b =
+    press.kind === 'rerun'
+      ? rerunState(m, state, press, entry, now)
+      : entry
+        ? mergeState(m, state, press, entry, now)
+        : off('the watch holds no PR for this ticket');
+  if (b.label !== 'Rerun' && b.label !== 'Merge') return b;
+  const key = prCommandKey(ticket, pr, action.kind);
+  const ui = {
+    watch: m.watch,
+    commands: m.prCommands,
+    controls: state.controls
+  };
+  const note = whyNot(key, ui, m.prCommands.get(key));
+  return note ? { ...b, note } : b;
 };
 
 /** The button that sets `agent:ready` on the ticket, asking to confirm first; Open without controls */

@@ -86,14 +86,21 @@ const ActionButton = ({
   if (action.kind === 'rerun' || action.kind === 'merge') {
     const b = prButton(action);
     return (
-      <Button
-        size="sm"
-        disabled={b.disabled}
-        title={b.title}
-        onClick={() => onPress(b.press)}
-      >
-        {b.label}
-      </Button>
+      <>
+        <Button
+          size="sm"
+          disabled={b.disabled}
+          title={b.title}
+          onClick={() => onPress(b.press)}
+        >
+          {b.label}
+        </Button>
+        {b.note ? (
+          <span className="min-w-0 truncate text-xs text-destructive" data-note>
+            {b.note}
+          </span>
+        ) : null}
+      </>
     );
   }
   if (action.kind === 'mac')
