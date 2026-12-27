@@ -4,7 +4,8 @@ import {
   cleanup,
   fireEvent,
   render,
-  screen
+  screen,
+  waitFor
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +16,7 @@ import {
   closePane,
   deviceChanged,
   frame,
+  openSettings,
   openStartHash,
   openTicket,
   selectSite,
@@ -213,6 +215,44 @@ describe('App', () => {
     const { container } = render(<App />);
     fireEvent.click(container.querySelector('#settings') as HTMLElement);
     expect(opener).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Settings on a touch device', () => {
+    const OPTIONS = {
+      current: null,
+      verify: async () => [],
+      onSaved: async () => undefined
+    };
+
+    beforeEach(() => {
+      // A tablet: wider than the phone breakpoint, but a soft keyboard
+      stubDom(false, true);
+      setSettingsOpener(() => openSettings(OPTIONS));
+    });
+
+    // An open form blocks the other actions of the files that follow
+    afterEach(() => {
+      cleanup();
+      frame.settings = null;
+      frame.settingsShown = false;
+      frame.settingsByUser = false;
+    });
+
+    it('focuses Close when the user opened it, and no field', async () => {
+      const { container } = render(<App />);
+      fireEvent.click(container.querySelector('#settings') as HTMLElement);
+      await waitFor(() =>
+        expect(document.activeElement?.id).toBe('sheet-close')
+      );
+    });
+
+    it('focuses nothing when the boot opened it', async () => {
+      render(<App />);
+      act(() => openSettings(OPTIONS));
+      await screen.findByRole('dialog');
+      expect(document.activeElement?.id).not.toBe('sheet-close');
+      expect(document.activeElement?.id).not.toBe('settings-linearKey');
+    });
   });
 
   it('opens the Sites page named by the start hash, and from an old #tenants link', () => {

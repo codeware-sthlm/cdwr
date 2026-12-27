@@ -142,6 +142,8 @@ export const frame = {
   settingsShown: false,
   /** A new key per opening, so the form starts from the saved values */
   settingsForm: 0,
+  /** The form was opened by the Settings button, not by the boot with no saved settings */
+  settingsByUser: false,
   /** Refresh was pressed and nothing has changed since */
   refreshing: false,
   /** The ticket a link (`#/home?item=COD-12`) asked the Home screen to show; `seq` counts the asks, so the same ticket twice shows twice */
@@ -630,6 +632,7 @@ export function closeSettings(): void {
 /** Once the settings form has animated out: focus goes back to the Settings button */
 export function settingsClosed(): void {
   frame.settingsShown = false;
+  frame.settingsByUser = false;
   document.getElementById('settings')?.focus();
 }
 
@@ -647,6 +650,7 @@ export function setSettingsOpener(fn: () => void): void {
 }
 
 export function clickSettings(): void {
+  frame.settingsByUser = true;
   settingsOpener?.();
 }
 
