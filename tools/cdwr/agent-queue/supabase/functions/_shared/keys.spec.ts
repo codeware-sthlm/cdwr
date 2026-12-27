@@ -50,14 +50,14 @@ describe('hostKeys', () => {
       SUPABASE_SECRET_KEYS: JSON.stringify({
         default: 'sb_secret_default',
         agent_host_20261121_2240: 'sb_secret_nuc',
-        mac_20261201_0900: 'sb_secret_mac'
+        agent_host_20261227_2200: 'sb_secret_nuc2'
       }),
       SUPABASE_SERVICE_ROLE_KEY: 'eyJlegacy'
     });
     expect(hostKeys(env)).toEqual([
       'sb_secret_default',
       'sb_secret_nuc',
-      'sb_secret_mac',
+      'sb_secret_nuc2',
       'eyJlegacy'
     ]);
   });
@@ -67,7 +67,7 @@ describe('hostKeys', () => {
     const env = envOf({
       SUPABASE_SECRET_KEYS: JSON.stringify({
         default: 'sb_secret_default',
-        backup: 'sb_secret_backup',
+        backup_20261227_2200: 'sb_secret_backup',
         'agent-host': 'sb_secret_dashed',
         agent_host_2026: 'sb_secret_short'
       })
@@ -79,9 +79,9 @@ describe('hostKeys', () => {
     const env = envOf({
       SUPABASE_SECRET_KEYS: JSON.stringify({
         default: '',
-        a_20261121_2240: 7,
-        b_20261121_2240: null,
-        c_20261121_2240: 'sb_secret_c'
+        agent_host_20261121_2240: 7,
+        agent_host_20261122_2240: null,
+        agent_host_20261123_2240: 'sb_secret_c'
       })
     });
     expect(hostKeys(env)).toEqual(['sb_secret_c']);
