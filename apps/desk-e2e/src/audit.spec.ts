@@ -4,7 +4,6 @@ import { type Locator, type Page, expect, test } from '@playwright/test';
 import {
   ACTIVITY_TABS,
   AGENT_TABS,
-  PAGES,
   QUEUE_TABS,
   SITES_TABS,
   hashOfActivity,
@@ -13,7 +12,8 @@ import {
   hashOfQueue,
   hashOfSentry,
   hashOfSites,
-  hashOfView
+  hashOfView,
+  pagesOn
 } from '../../desk/src/desk/state';
 
 // An accessibility gate over every desk page and tab (COD-1009, COD-1021). Each view, its first
@@ -41,7 +41,7 @@ const openFocus: Step = async (page) => {
 };
 
 /** Every page and tab the desk's hash names, read from `state.ts` so a new tab is not missed */
-const VIEWS: View[] = PAGES.flatMap((page): View[] => {
+const viewsOfPage = (page: ReturnType<typeof pagesOn>[number]): View[] => {
   switch (page) {
     case 'needs':
       return [
@@ -79,7 +79,16 @@ const VIEWS: View[] = PAGES.flatMap((page): View[] => {
     default:
       return [{ name: page, hash: hashOfView(page) }];
   }
-});
+};
+
+const viewsOf = (pages: ReturnType<typeof pagesOn>): View[] =>
+  pages.flatMap(viewsOfPage);
+
+/** A device shows only its own pages, so each size audits the pages its device shows (the phone is 600px and below) */
+const VIEWS_OF_SIZE = {
+  desktop: viewsOf(pagesOn('desktop')),
+  phone: viewsOf(pagesOn('phone'))
+};
 
 /** Axe over wcag2a and wcag2aa: critical and serious findings come back as problems, the rest are printed */
 const axeProblems = async (page: Page, where: string) => {
@@ -294,7 +303,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     // A view is loaded up to three times, each with axe and a walk of every Tab stop
     test.describe.configure({ timeout: 120_000 });
 
-    for (const view of VIEWS) {
+    for (const view of VIEWS_OF_SIZE[size as keyof typeof SIZES]) {
       test(`${view.name}, filled`, async ({ page }) => {
         const where = `${view.name} at ${viewport.width}, filled`;
         const path = `/#${view.hash}`;

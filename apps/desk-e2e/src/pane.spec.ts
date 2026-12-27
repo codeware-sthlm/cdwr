@@ -55,10 +55,36 @@ const activity = {
   pane: 'Ticket COD-3'
 };
 
-// The ticket pane of COD-3 holds more than the screen; a site's pane is short
-const LONG = [queue, activity];
+// Tickets carries the ticket pane on both devices
+const tickets = {
+  page: 'Tickets',
+  hash: '#/tickets/COD-3',
+  pane: 'Ticket COD-3'
+};
 
-for (const c of [queue, sites, activity]) {
+// The ticket pane of COD-3 holds more than the screen; a site's pane is short
+const LONG = [queue, activity, tickets];
+
+// Queue and Activity are desktop pages: the phone opens the ticket's pane on Tickets instead
+const DESKTOP_ONLY = [queue, activity];
+
+/** The case a phone opens: Tickets for a desktop-only page's ticket pane, else the case itself */
+const onPhone = (c: Case) => (DESKTOP_ONLY.includes(c) ? tickets : c);
+
+for (const c of DESKTOP_ONLY) {
+  test(`on a phone the ${c.page} pane hash opens the ticket on Tickets`, async ({
+    page
+  }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto(`/${c.hash}`);
+    await expect(page).toHaveURL(/#\/tickets\/COD-3$/);
+    await expect(
+      page.getByRole('complementary', { name: c.pane })
+    ).toBeVisible();
+  });
+}
+
+for (const c of [queue, sites, activity, tickets]) {
   test.describe(`${c.page} pane`, () => {
     test('on a desktop it keeps its height and the list scrolls on its own', async ({
       page
@@ -87,8 +113,9 @@ for (const c of [queue, sites, activity]) {
       expect((await measure(pane)).top).toBeCloseTo(before.top, 0);
     });
 
+    // Queue and Activity redirect on a phone; the Tickets case covers their pane there
     test('on a phone it has no scroll of its own', async ({ page }) => {
-      const pane = await open(page, c, PHONE);
+      const pane = await open(page, onPhone(c), PHONE);
       const own = await measure(pane);
       expect(own.scrollHeight).toBeLessThanOrEqual(own.clientHeight);
       expect(await pane.evaluate((el) => getComputedStyle(el).overflowY)).toBe(
@@ -160,7 +187,7 @@ for (const c of LONG) {
     });
 
     test('on a phone the page scrolls as one', async ({ page }) => {
-      await open(page, c, PHONE);
+      await open(page, onPhone(c), PHONE);
       const doc = await page.evaluate(() => ({
         height: document.scrollingElement?.scrollHeight ?? 0,
         viewport: window.innerHeight

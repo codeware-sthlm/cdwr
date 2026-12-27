@@ -99,54 +99,25 @@ test.describe('Cinema reel', () => {
     await expect(page).toHaveURL(/#\/cinema\/COD-53$/);
   });
 
-  test('on a phone it shows one card, one side and two big buttons', async ({
+  // Cinema is a desktop page: the phone has no reel and lands on Home
+  for (const size of [PHONE, SMALL_PHONE]) {
+    test(`at ${size.width}px the Cinema hash redirects to Home`, async ({
+      page
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto('/#/cinema');
+      await expect(page.locator('main#home')).toBeVisible();
+      await expect(page.locator('[data-stage]')).toHaveCount(0);
+    });
+  }
+
+  test('on a phone a Cinema hash for a card opens its ticket on Tickets', async ({
     page
   }) => {
-    const stage = await open(page, PHONE);
-    await expect(
-      page.getByRole('navigation', { name: "Today's reel" })
-    ).toBeHidden();
-    await expect(stage.locator('[data-side="after"]')).toBeVisible();
-    await expect(stage.locator('[data-side="before"]')).toBeHidden();
-    await stage.getByRole('radio', { name: 'Before' }).click();
-    await expect(stage.locator('[data-side="before"]')).toBeVisible();
-    await expect(stage.locator('[data-side="after"]')).toBeHidden();
-    await expect(
-      stage.getByRole('button', { name: 'wrong direction' })
-    ).toBeHidden();
-    await expect(
-      stage.getByRole('button', { name: 'Yes, build it' })
-    ).toBeVisible();
-
-    const doc = await page.evaluate(() => ({
-      scrollWidth: document.scrollingElement?.scrollWidth ?? 0,
-      clientWidth: document.scrollingElement?.clientWidth ?? 0
-    }));
-    expect(doc.scrollWidth).toBeLessThanOrEqual(doc.clientWidth);
-  });
-
-  test('on a small phone the pips move between cards and the hash follows', async ({
-    page
-  }) => {
-    const stage = await open(page, SMALL_PHONE);
-    const pips = stage.locator('[data-reel-pips]');
-    await expect(pips).toBeVisible();
-    await expect(
-      pips.getByRole('button', { name: 'Previous card' })
-    ).toHaveAttribute('aria-disabled', 'true');
-
-    await pips.getByRole('button', { name: 'Next card' }).click();
-    await expect(page).toHaveURL(/#\/cinema\/COD-53$/);
-    await expect(page.locator('[data-stage="COD-53"]')).toBeVisible();
-
-    await pips.getByRole('button', { name: 'Previous card' }).click();
-    await expect(page).toHaveURL(/#\/cinema\/COD-50$/);
-
-    await pips.getByRole('button', { name: 'Show COD-53' }).click();
-    await expect(page).toHaveURL(/#\/cinema\/COD-53$/);
-    await expect(
-      pips.getByRole('button', { name: 'Show COD-53' })
-    ).toHaveAttribute('aria-current', 'true');
+    await page.setViewportSize(PHONE);
+    await page.goto('/#/cinema/COD-53');
+    await expect(page).toHaveURL(/#\/tickets\/COD-53$/);
+    await expect(page.locator('[data-stage]')).toHaveCount(0);
   });
 
   test('one pixel below the desktop width it keeps the phone layout', async ({
