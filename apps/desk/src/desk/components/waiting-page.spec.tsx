@@ -112,6 +112,21 @@ describe('WaitingPage', () => {
     expect(onPage).toHaveBeenCalledWith('chat');
   });
 
+  it('shows the ticket id on every card, and the PR beside it when there is one', () => {
+    render(
+      <WaitingPage waiting={phoneWaiting(items())} loaded onPage={vi.fn()} />
+    );
+    const cards = screen.getAllByTestId('phone-item');
+    for (const card of cards)
+      expect(card.querySelector('[data-id]')?.textContent).toMatch(/^COD-\d+$/);
+    const withPr = cards.find((c) => c.dataset.state === 'Approve now');
+    expect(withPr?.querySelector('[data-id]')?.textContent).toBe('COD-3');
+    expect(withPr?.querySelector('[data-pr]')?.textContent).toBe('#7');
+    const withoutPr = cards.find((c) => c.dataset.state === 'Ready to label');
+    expect(withoutPr?.querySelector('[data-id]')?.textContent).toBe('COD-6');
+    expect(withoutPr?.querySelector('[data-pr]')).toBeNull();
+  });
+
   it('says Needs your Mac in place of a button for a stuck item the phone cannot act on, with a folded fix', () => {
     const stuck = items({ ci: 'FAILURE', state: 'failing' }).map((i) =>
       i.group === 'stuck' ? { ...i, action: { kind: 'mac' } as const } : i

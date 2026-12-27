@@ -150,9 +150,20 @@ export const PhoneCard = ({
   >
     <div className="flex min-w-0 items-center gap-2">
       <StatusBadge tone={item.tone}>{item.state}</StatusBadge>
-      <span className="min-w-0 truncate font-mono text-xs font-semibold">
-        {item.pr !== null ? `#${item.pr}` : item.id}
+      <span
+        className="min-w-0 truncate font-mono text-xs font-semibold"
+        data-id
+      >
+        {item.id}
       </span>
+      {item.pr !== null ? (
+        <span
+          className="flex-none font-mono text-xs text-muted-foreground"
+          data-pr
+        >
+          #{item.pr}
+        </span>
+      ) : null}
       <span className="ml-auto flex-none font-mono text-xs text-muted-foreground">
         {ageOf(item)}
       </span>
