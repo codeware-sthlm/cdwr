@@ -1,10 +1,11 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { cn } from '@codeware/shared/util/ui';
-import { PanelRightClose, PanelRightOpen, Plus } from 'lucide-react';
+import { PanelRightClose, PanelRightOpen, Pin, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { type ChatThread, isClosed, threadLabels } from '../chat';
+import type { AskItem } from '../chat-pins';
 import type { ChatModel } from '../chat-store';
 import { dayTime, seenAgo } from '../format';
 import { filterThreads } from '../view/chat';
@@ -145,6 +146,31 @@ const ThreadList = ({
   );
 };
 
+/** The item the thread was asked about, kept at its top */
+const PinnedItem = ({ item }: { item: AskItem }) => (
+  <div
+    className="flex min-w-0 shrink-0 flex-col gap-0.5 border-b bg-muted/40 px-4 py-2"
+    data-testid="chat-pin"
+  >
+    <div className="flex min-w-0 items-center gap-2">
+      <Pin
+        className="size-3.5 flex-none text-muted-foreground"
+        aria-hidden="true"
+      />
+      <span className="flex-none font-mono text-xs font-semibold">
+        {item.id}
+      </span>
+      <span className="min-w-0 truncate text-xs font-semibold">
+        {item.title}
+      </span>
+    </div>
+    <p className="text-xs wrap-anywhere text-muted-foreground">
+      <span className="font-medium text-foreground">{item.kind}</span>
+      {item.why ? ` · ${item.why}` : ''}
+    </p>
+  </div>
+);
+
 const Thread = ({
   chat,
   now,
@@ -271,6 +297,7 @@ const ChatPanel = ({
         </Button>
       </div>
       <Card className="min-w-0 gap-0 overflow-hidden py-0 ring-border xl:min-h-0 xl:flex-1">
+        {chat.pin === null ? null : <PinnedItem item={chat.pin} />}
         <Thread chat={chat} now={now} actions={actions} />
         {chat.closed ? (
           <ClosedNote

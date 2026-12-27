@@ -482,6 +482,7 @@ export const App = () => {
                 waiting={phoneWaiting(phone)}
                 loaded={m.runs !== null}
                 item={frame.waitingItem}
+                onAsk={(item) => askAbout(item)}
                 onPage={(next) => showPage(next)}
                 onReady={clickReady}
                 prButton={(a) => phonePrButton(m, state, a, now.getTime())}

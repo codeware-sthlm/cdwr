@@ -26,6 +26,7 @@ import {
   CHAT_TEXT_MAX,
   normalizeChatLabels
 } from './chat-limits';
+import { type AskItem, readPins, writePins } from './chat-pins';
 import { checkProposal } from './command-args';
 import {
   type ChatFileState,
@@ -46,6 +47,8 @@ export type ChatModel = {
   /** The thread on show; null for a new one, or while the list has not delivered it */
   selected: ChatThread | null;
   selectedId: string | null;
+  /** The item the thread on show (or the new one) was asked about, pinned at its top */
+  pin: AskItem | null;
   /** The events of the thread on show, oldest first */
   items: readonly ChatItem[];
   /** The thread on show is being read */
@@ -114,6 +117,8 @@ export const chatModel = (
     threads,
     selected,
     selectedId,
+    pin:
+      selectedId === null ? chat.pending : (chat.pins.get(selectedId) ?? null),
     items,
     loading: selectedId !== null && chat.loading.has(selectedId),
     readError:
@@ -148,6 +153,8 @@ export type ChatDeps = {
 export type ChatActions = {
   /** Shows a thread and reads what is new in it; null opens a new one */
   select: (thread: string | null) => void;
+  /** Opens a new thread about an item, pinned at its top once its first message is posted */
+  ask: (item: AskItem) => void;
   /** Reads the thread on show again, after the last event it has; call it when the thread list changes */
   sync: () => void;
   /** Posts a message to the thread on show, to a new thread when none is; the new thread then shows. True when the function took it */
@@ -175,6 +182,9 @@ export const createChatActions = ({
 }: ChatDeps): ChatActions => {
   /** Threads being read; `again` asks the read to go round once more for a row that moved meanwhile */
   const reading = new Map<string, { again: boolean }>();
+  // The pins kept on this device; one set this visit wins
+  for (const [id, item] of readPins())
+    if (!state.chat.pins.has(id)) state.chat.pins.set(id, item);
 
   const thread = (id: string): ChatThread | undefined => {
     const { chat } = state;
@@ -229,10 +239,18 @@ export const createChatActions = ({
 
   const select = (id: string | null): void => {
     state.chat.selected = id;
+    // A new thread asked about an item is opened by `ask`, which sets it after this
+    state.chat.pending = null;
     // A refused change on one thread says nothing about the next
     state.chat.actionNote = null;
     render();
     if (id !== null && state.controls.target) void load(id);
+  };
+
+  const ask = (item: AskItem): void => {
+    select(null);
+    state.chat.pending = item;
+    render();
   };
 
   // Not told by the row's `updated_at`, which a read and the list may truncate differently: a read
@@ -262,8 +280,14 @@ export const createChatActions = ({
     chat.sendNote = null;
     render();
     const to = chat.selected;
+    const pin = to === null ? chat.pending : null;
     try {
       const posted = await postChat(target, to, body);
+      if (pin) {
+        chat.pins.set(posted.thread, pin);
+        writePins(chat.pins);
+        if (chat.pending === pin) chat.pending = null;
+      }
       // A new thread comes on show; one the viewer left meanwhile stays as it is
       if (chat.selected === null || chat.selected === posted.thread)
         chat.selected = posted.thread;
@@ -484,6 +508,7 @@ export const createChatActions = ({
 
   return {
     select,
+    ask,
     sync,
     send,
     file,
