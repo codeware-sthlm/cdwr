@@ -59,7 +59,8 @@ export const toneDot = cva('inline-block size-2 flex-none rounded-full', {
   }
 });
 
-const dot = cva('inline-block size-2 flex-none rounded-full', {
+/** A dot in the colour of a PR's tone */
+export const prDot = cva('inline-block size-2 flex-none rounded-full', {
   variants: {
     tone: {
       ok: 'bg-ok',
@@ -79,6 +80,6 @@ export const PrMark = ({
   tone: PrTone;
 }) => (
   <span className="inline-flex items-center gap-1.5 font-mono text-xs">
-    <span className={dot({ tone })} aria-hidden="true" />#{number}
+    <span className={prDot({ tone })} aria-hidden="true" />#{number}
   </span>
 );

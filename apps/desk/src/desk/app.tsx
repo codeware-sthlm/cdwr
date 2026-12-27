@@ -91,6 +91,7 @@ import { GuardAreaPane, GuardPage } from './components/guard';
 import { HomePage } from './components/home-page';
 import { NotReadyPage } from './components/not-ready-page';
 import { Overview } from './components/overview';
+import { PhoneTickets } from './components/phone-tickets';
 import { PilePage } from './components/pile-page';
 import { PlatformPage } from './components/platform-page';
 import {
@@ -761,7 +762,20 @@ export const App = () => {
               </h1>
               <TicketsPage
                 pane={ticketPane(state.ui.ticketsTicket)}
-                tree={
+                phoneList={() => (
+                  <PhoneTickets
+                    m={m}
+                    details={state.details}
+                    filter={state.ui.tree}
+                    onFilter={setTreeFilter}
+                    onSelect={selectTreeTicket}
+                    done={state.data.done}
+                    doneError={state.errors.get('list:done')}
+                    onOlder={showOlderDone}
+                    onRetryDone={() => loadDone(state.data.done?.windows ?? 1)}
+                  />
+                )}
+                tree={() => (
                   <QueueTree
                     m={m}
                     details={state.details}
@@ -797,7 +811,7 @@ export const App = () => {
                       />
                     }
                   />
-                }
+                )}
               />
             </PageColumn>
           ) : surface === 'queue' ? (

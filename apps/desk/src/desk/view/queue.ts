@@ -1,5 +1,5 @@
 import type { Issue } from '../../linear';
-import { waitName } from '../constants';
+import { type AgentLabel, waitName } from '../constants';
 import { NONE } from '../format';
 import { type Model, agentState, parentChain } from '../model';
 import type { Detail, QueueTab, TableTab } from '../state';
@@ -14,6 +14,17 @@ import { type WaitRow, countedRows } from './waiting';
 // The Queue page's tables: one row per ticket for each tab, from the model the sheets read, in the agent's order. Pure.
 
 export type StatusTone = 'ok' | 'warn' | 'bad' | 'info' | 'review' | 'muted';
+
+/** Each Agent label as a word and a tone, for the ticket pane's labels and the phone's rows */
+export const AGENT_BADGE: Readonly<
+  Record<AgentLabel, { word: string; tone: StatusTone }>
+> = {
+  'agent:needs-input': { word: 'needs input', tone: 'warn' },
+  'agent:review': { word: 'review', tone: 'review' },
+  'agent:working': { word: 'working', tone: 'info' },
+  'agent:planned': { word: 'planned', tone: 'muted' },
+  'agent:ready': { word: 'ready', tone: 'ok' }
+};
 
 export type QueueRow = {
   ticket: string;

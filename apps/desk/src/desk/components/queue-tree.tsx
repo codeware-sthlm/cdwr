@@ -32,6 +32,7 @@ import type { QueueTreeNode } from '../types';
 import { findingChip } from '../view/review';
 import { whereText } from '../view/session';
 import {
+  type DoneRow,
   type TreeContext,
   childProgress,
   closedBranch,
@@ -54,6 +55,7 @@ import {
 } from '../view/tree';
 import { mergeBlocker } from '../view/waiting';
 
+import { Loading, Nothing } from './states';
 import { PrMark, StatusBadge } from './status-badge';
 
 type Props = {
@@ -100,7 +102,7 @@ const SHOW_LABEL: Record<TreeShow, string> = {
 };
 
 /** The day a ticket finished, as the Done rows show it */
-const finishedDate = (at: string | null): string =>
+export const finishedDate = (at: string | null): string =>
   at === null
     ? ''
     : new Date(at).toLocaleDateString([], {
@@ -494,33 +496,44 @@ const Legend = () => (
   </div>
 );
 
-/** The Done show: a flat list of finished tickets, newest first, and a button for the window before */
-const DoneView = ({
+/**
+ * What the Done show has in common on the tree and on the phone: the failed read with Retry, the
+ * wait, the empty text and the button for the window before. The list itself is the caller's, drawn
+ * from the rows, newest finished first.
+ */
+export const DoneShell = ({
   done,
   error,
-  selected,
-  onSelect,
+  phone = false,
   onOlder,
-  onRetry
-}: Pick<Props, 'selected' | 'onSelect' | 'onOlder'> & {
+  onRetry,
+  children
+}: Pick<Props, 'onOlder'> & {
   done: DoneList | null;
   error: DataFailure | undefined;
+  /** Laid out for the phone: roomier controls, no padding of the card's own */
+  phone?: boolean;
   onRetry: () => void;
+  children: (rows: DoneRow[]) => ReactNode;
 }) => {
   const rows = done?.issues ? doneRows(done.issues) : null;
   const days = (done?.windows ?? 1) * DONE_WINDOW_DAYS;
+  const size = phone ? 'sm' : 'xs';
   return (
     <>
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-destructive"
+          className={cn(
+            'flex flex-wrap items-center gap-3 text-sm text-destructive',
+            !phone && 'px-4 py-3'
+          )}
         >
           <span data-done-error="">{error.message}</span>
           <Button
             type="button"
             variant="outline"
-            size="xs"
+            size={size}
             data-done-retry
             disabled={done?.loading === true}
             onClick={onRetry}
@@ -530,60 +543,28 @@ const DoneView = ({
         </div>
       ) : null}
       {rows === null ? (
-        error ? null : (
+        error ? null : phone ? (
+          <Loading label="Loading finished tickets…" />
+        ) : (
           <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
             Loading finished tickets…
           </p>
         )
       ) : rows.length ? (
-        <ul className="grid grid-cols-1 gap-1.5">
-          {rows.map((r) => (
-            <li key={r.ticket}>
-              <div
-                id={`tree-row-${r.ticket}`}
-                tabIndex={0}
-                data-ticket={r.ticket}
-                aria-current={selected === r.ticket ? 'true' : undefined}
-                className={cn(
-                  'flex cursor-pointer items-center gap-x-3 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring',
-                  selected === r.ticket && 'bg-muted'
-                )}
-                onClick={() => onSelect(r.ticket)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelect(r.ticket);
-                  }
-                }}
-              >
-                <span className="w-20 flex-none font-mono text-xs font-semibold">
-                  {r.ticket}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  {r.title}
-                </span>
-                <span
-                  data-finished=""
-                  className="flex-none text-right font-mono text-xs text-muted-foreground"
-                >
-                  {finishedDate(r.completedAt)}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
+        children(rows)
+      ) : phone ? (
+        <Nothing title={`No ticket finished in the last ${days} days`} />
       ) : (
         <p className="px-4 py-6 text-sm text-muted-foreground">
           {`No ticket finished in the last ${days} days`}
         </p>
       )}
       {done ? (
-        <div className="px-2 pt-2">
+        <div className={phone ? 'self-start' : 'px-2 pt-2'}>
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size={size}
             className="text-muted-foreground"
             data-show-older
             // Not disabled while it reads: the button keeps the focus that pressed it
@@ -599,6 +580,60 @@ const DoneView = ({
     </>
   );
 };
+
+/** The Done show: a flat list of finished tickets, newest first, and a button for the window before */
+const DoneView = ({
+  done,
+  error,
+  selected,
+  onSelect,
+  onOlder,
+  onRetry
+}: Pick<Props, 'selected' | 'onSelect' | 'onOlder'> & {
+  done: DoneList | null;
+  error: DataFailure | undefined;
+  onRetry: () => void;
+}) => (
+  <DoneShell done={done} error={error} onOlder={onOlder} onRetry={onRetry}>
+    {(rows) => (
+      <ul className="grid grid-cols-1 gap-1.5">
+        {rows.map((r) => (
+          <li key={r.ticket}>
+            <div
+              id={`tree-row-${r.ticket}`}
+              tabIndex={0}
+              data-ticket={r.ticket}
+              aria-current={selected === r.ticket ? 'true' : undefined}
+              className={cn(
+                'flex cursor-pointer items-center gap-x-3 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring',
+                selected === r.ticket && 'bg-muted'
+              )}
+              onClick={() => onSelect(r.ticket)}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelect(r.ticket);
+                }
+              }}
+            >
+              <span className="w-20 flex-none font-mono text-xs font-semibold">
+                {r.ticket}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm">{r.title}</span>
+              <span
+                data-finished=""
+                className="flex-none text-right font-mono text-xs text-muted-foreground"
+              >
+                {finishedDate(r.completedAt)}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+  </DoneShell>
+);
 
 /** The Tickets page's tree: the Review panel, the filters and each root with its sub-issues, a badge column that lines up */
 export const QueueTree = ({

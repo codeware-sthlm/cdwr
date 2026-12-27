@@ -16,6 +16,7 @@ import { cva } from 'class-variance-authority';
 import { Check, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 
+import { isAgentLabel } from '../constants';
 import { dayTime, seenAgo } from '../format';
 import type { Model } from '../model';
 import type { DeskState } from '../state';
@@ -31,7 +32,7 @@ import {
   type Stand,
   paneOf
 } from '../view/pane';
-import type { StatusTone } from '../view/queue';
+import { AGENT_BADGE, type StatusTone } from '../view/queue';
 import type { WaitRow } from '../view/waiting';
 
 import type { OnCopy } from './copy-command';
@@ -65,19 +66,16 @@ type Props = {
   onCopy: OnCopy;
 };
 
-/** A Linear label's tone, by its name without the `agent:` prefix */
-const LABEL_TONE: Readonly<Record<string, StatusTone>> = {
-  ready: 'ok',
-  working: 'info',
-  review: 'review',
-  'needs-input': 'warn',
-  blocked: 'bad'
+/** A Linear label's tone, by its name without the `agent:` prefix; muted unless it is an Agent label */
+const labelTone = (label: string): StatusTone => {
+  const agent = `agent:${label}`;
+  return isAgentLabel(agent) ? AGENT_BADGE[agent].tone : 'muted';
 };
 
 const Labels = ({ labels }: { labels: readonly string[] }) => (
   <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Labels">
     {labels.map((l) => (
-      <StatusBadge key={l} tone={LABEL_TONE[l] ?? 'muted'}>
+      <StatusBadge key={l} tone={labelTone(l)}>
         {l}
       </StatusBadge>
     ))}
