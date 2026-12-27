@@ -681,6 +681,13 @@ describe('settled waiting rows', () => {
       expect(
         reviewRow('pull_request_review:approved', 1, { held: 'checks pending' })
       ).toBeNull();
+      // The ruleset still wants the review, but the hold is another one
+      expect(
+        reviewRow('pull_request_review:approved', 1, {
+          held: 'checks pending',
+          reviewRequired: true
+        })
+      ).toBeNull();
       expect(reviewRow('pull_request_review:approved', 1)).toBeNull();
       expect(
         reviewRow('pull_request_review:approved', 10, { reviewRequired: true })

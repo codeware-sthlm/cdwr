@@ -425,10 +425,11 @@ export const waitRows = (
     if (!live || live.at <= m.viewAt) return null;
     if (live.state === 'merged') return 'merged · agent picks it up';
     if (live.state === 'in merge queue') return 'in merge queue';
-    // An approval settles only a row the ruleset holds; any other hold still wants Merge pressed
+    // An approval settles only a row the ruleset alone holds; any other hold still wants Merge pressed
+    const held = x.held ?? null;
     if (
       live.state === 'approved' &&
-      (x.reviewRequired === true || isRulesetHeld(x.held ?? null))
+      (isRulesetHeld(held) || (held === null && x.reviewRequired === true))
     )
       return 'approved · watch merges it';
     return null;
