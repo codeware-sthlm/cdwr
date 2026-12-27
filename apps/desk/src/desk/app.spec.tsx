@@ -13,6 +13,7 @@ import type { Adapter } from '../data';
 import { payload, shared, tenant } from '../tenants/fixtures';
 
 import {
+  clickSettings,
   closePane,
   deviceChanged,
   frame,
@@ -252,6 +253,16 @@ describe('App', () => {
       await screen.findByRole('dialog');
       expect(document.activeElement?.id).not.toBe('sheet-close');
       expect(document.activeElement?.id).not.toBe('settings-linearKey');
+    });
+
+    it('does not count a tap before boot sets the opener as user-opened', async () => {
+      setSettingsOpener(null);
+      clickSettings();
+      expect(frame.settingsByUser).toBe(false);
+      render(<App />);
+      act(() => openSettings(OPTIONS));
+      await screen.findByRole('dialog');
+      expect(document.activeElement?.id).not.toBe('sheet-close');
     });
   });
 

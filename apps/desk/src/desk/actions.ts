@@ -645,13 +645,15 @@ export function openSettings(options: SettingsOptions): void {
 }
 
 /** Sets what the header's Settings button opens */
-export function setSettingsOpener(fn: () => void): void {
+export function setSettingsOpener(fn: (() => void) | null): void {
   settingsOpener = fn;
 }
 
 export function clickSettings(): void {
+  // A tap before boot sets the opener opens nothing, so it marks nothing either
+  if (!settingsOpener) return;
   frame.settingsByUser = true;
-  settingsOpener?.();
+  settingsOpener();
 }
 
 /** Opens the ticket's pane on the Tickets page when it is on show, else on the Queue page, on the tab on show there, else All open */
