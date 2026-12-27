@@ -524,6 +524,45 @@ describe('filing a draft', () => {
   });
 });
 
+describe('applying a ticket edit', () => {
+  const edit = stored(7, 'ticket-edit', {
+    ticket: 'COD-12',
+    field: 'title',
+    before: 'Old',
+    after: 'New',
+    why: null
+  });
+
+  const shown = async () => {
+    const s = setup();
+    s.server.threads.set(A, thread(A, '2026-12-22T10:00:00.000Z'));
+    s.server.events.push(
+      stored(8, 'agent-text', { text: 'not an edit' }),
+      edit
+    );
+    s.state.data.deskCommands = [];
+    s.deliver();
+    s.actions.select(A);
+    await s.idle();
+    return s;
+  };
+
+  it('sends chat-edit with the thread and the edit’s event id', async () => {
+    const s = await shown();
+    await s.actions.applyEdit(7);
+    expect(s.server.commands).toEqual([
+      { host: 'nuc', kind: 'chat-edit', args: { thread: A, event: 7 } }
+    ]);
+  });
+
+  it('applies only a ticket edit of the thread on show', async () => {
+    const s = await shown();
+    await s.actions.applyEdit(8);
+    await s.actions.applyEdit(999);
+    expect(s.server.commands).toEqual([]);
+  });
+});
+
 describe('pressing a command proposal', () => {
   const proposal = (id: number, kind: string, args: unknown) =>
     stored(id, 'command-proposal', { kind, args, why: 'stuck' });

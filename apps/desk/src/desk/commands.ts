@@ -37,6 +37,7 @@ export type CommandKind =
   | 'dismiss-batch'
   | 'seen'
   | 'chat-file'
+  | 'chat-edit'
   | 'chat-cap';
 
 /** The kinds a PR's buttons send; they belong to a ticket's review row, like snooze and wake */
@@ -45,11 +46,12 @@ export type PrCommandKind = 'copilot' | 'merge' | 'rerun';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file files a chat thread's draft, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file and chat-edit file a chat thread's draft and apply its ticket edit, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'seen'
   | 'chat-file'
+  | 'chat-edit'
   | 'guard'
   | 'guard-decline'
   | 'snooze'
@@ -79,7 +81,7 @@ export type ControlKind = Exclude<
 export type CommandStatus = 'pending' | 'applied' | 'refused';
 
 /**
- * `value` for limit, cap and chat-cap; `thread` (its id) with `event` (the ticket-draft's id) for chat-file; `session` for abandon, the session the desk showed; `ticket` for
+ * `value` for limit, cap and chat-cap; `thread` (its id) with `event` (the ticket-draft's id) for chat-file, and `thread` with `event` (the ticket-edit's id) for chat-edit; `session` for abandon, the session the desk showed; `ticket` for
  * snooze, wake, copilot, merge and rerun, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
  * null) for snooze; `pr` (the number) for copilot, merge and rerun; `finding` (its id) with an
  * optional `note` for dismiss; `gap` (its id, `COD-n:kind`) with an optional `note` for gap-dismiss, and `gap` alone for gap-restore; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
@@ -602,7 +604,8 @@ export const chatFileKey = (event: number): string => String(event);
 export type ChatFileState = PrCommandState | { state: 'expired' };
 
 /**
- * The File commands of a chat's ticket drafts from each draft's newest row, keyed by `chatFileKey`.
+ * The File commands of a chat's ticket drafts, and the Apply commands of its ticket edits (event ids
+ * never repeat across kinds), from each event's newest row, keyed by `chatFileKey`.
  * A pending row shows for PENDING_MAX_MS and a refusal for REFUSED_SHOW_MS, then read `expired`; an
  * applied one for as long as the rows read hold it, and the desk reads those whatever their age,
  * since a draft is filed once and the button must not return.
@@ -613,7 +616,7 @@ export const chatFileCommandStates = (
 ): Map<string, ChatFileState> => {
   const newest = new Map<string, CommandRowLike>();
   for (const row of rows) {
-    if (row.kind !== 'chat-file') continue;
+    if (row.kind !== 'chat-file' && row.kind !== 'chat-edit') continue;
     const event = eventOf(row.args);
     if (event === null) continue;
     const key = chatFileKey(event);

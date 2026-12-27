@@ -2012,9 +2012,13 @@ describe('run.sh without Linear documents', () => {
   // a ready ticket and removes the claim line (CLAIM_WRITE, the description only). refine_pass
   // re-parents a ticket (REFINE_PARENT) and relates a duplicate (REFINE_DUPLICATE). draft_pass posts a
   // comment (DRAFT_COMMENT), replaces a description (DRAFT_DESCRIPTION) and creates a split's parts
-  // (DRAFT_PART).
-  it('holds exactly sixteen Linear mutations, each in its named query', () => {
-    expect(code.match(/mutation\b/gi)).toHaveLength(16);
+  // (DRAFT_PART). chat_edit_pass changes one field of a ticket (CHAT_EDIT_WRITE).
+  it('holds exactly seventeen Linear mutations, each in its named query', () => {
+    expect(code.match(/mutation\b/gi)).toHaveLength(17);
+    expect(gql('CHAT_EDIT_WRITE')).toMatch(/^mutation\(/);
+    expect(gql('CHAT_EDIT_WRITE')).toContain(
+      'issueUpdate(id: $id, input: $input)'
+    );
     expect(gql('DRAFT_COMMENT')).toMatch(/^mutation\(/);
     expect(gql('DRAFT_COMMENT')).toContain('commentCreate(');
     expect(gql('DRAFT_DESCRIPTION')).toMatch(/^mutation\(/);
@@ -2058,7 +2062,7 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(24);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(26);
     expect(code.match(/commentCreate\b/g)).toHaveLength(20);
   });
 
@@ -9326,7 +9330,8 @@ describe('desk.sh chat_pass', () => {
       'CHAT_READ=CHATREAD; CHAT_CREATE=CHATCREATE; CLOSE_COMMENT=COMMENT; LABEL_PART=LABEL',
       'telemetry_on() { return 0; }',
       'telemetry_host() { print nuc; }',
-      `supabase_select() { print -r -- "$2" >> "${home}/queries"; cat "${home}/rows.json"; }`,
+      // The chat-edit pass, which chat_pass ends with, finds nothing here
+      `supabase_select() { [[ "$2" == *kind=eq.chat-edit* ]] && { print -r -- '[]'; return 0; }; print -r -- "$2" >> "${home}/queries"; cat "${home}/rows.json"; }`,
       `supabase_select_checked() { print -r -- "$1 $2" >> "${home}/queries"; [[ -e "${home}/draft-fails" ]] && return 1; cat "${home}/draft.json"; }`,
       'supabase_patch() {',
       `  print -r -- "$1|$2|$3" >> "${home}/patches"`,
@@ -9346,6 +9351,7 @@ describe('desk.sh chat_pass', () => {
       `    LABEL) print -r -- "label $2" >> "${home}/calls"; [[ -e "${home}/fail-label" ]] && print '{}' || print -r -- '{"data":{"issueUpdate":{"success":true}}}' ;;`,
       '  esac',
       '}',
+      fn('chat_edit_pass'),
       fn('chat_pass'),
       'chat_pass'
     ].join('\n');
@@ -9630,6 +9636,619 @@ describe('desk.sh chat_pass', () => {
   });
 });
 
+// Apply on a ticket-edit card in the desk chat: the edit is read, the ticket checked, the command
+// acked, then one field of the ticket written
+describe('desk.sh chat_edit_pass', () => {
+  const fn = (name: string) =>
+    `${DESK}\n${SCRIPT}`.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const THREAD = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b';
+  const issue = (over: Record<string, unknown> = {}) => ({
+    id: 'uuid-12',
+    title: 'Old',
+    description: 'Body',
+    priority: 3,
+    state: { type: 'started' },
+    labels: {
+      nodes: [
+        { id: 'l-bug', name: 'bug' },
+        { id: 'l-ar', name: 'agent:ready' }
+      ]
+    },
+    ...over
+  });
+  const edit = (over: Record<string, unknown> = {}) => ({
+    ticket: 'COD-12',
+    field: 'title',
+    before: 'Old',
+    after: 'New',
+    why: null,
+    ...over
+  });
+  const teamLabels = [
+    { id: 'l-feat', name: 'feature', team: { key: 'COD' } },
+    { id: 'l-other', name: 'foreign', team: { key: 'ABC' } }
+  ];
+
+  type Opts = {
+    body?: unknown;
+    rows?: unknown;
+    ageSecs?: number;
+    args?: Record<string, unknown>;
+    issue?: Record<string, unknown> | null;
+    labels?: unknown[];
+    editFails?: boolean;
+    readError?: boolean;
+    writeFails?: boolean;
+    ackLost?: boolean;
+    pending?: boolean;
+  };
+  const run = (opts: Opts = {}) => {
+    writeFileSync(
+      join(home, 'rows.json'),
+      JSON.stringify(
+        opts.pending === false
+          ? []
+          : [
+              {
+                id: 5,
+                at: new Date(Date.now() - (opts.ageSecs ?? 60) * 1000)
+                  .toISOString()
+                  .replace('Z', '+00:00'),
+                args: opts.args ?? { thread: THREAD, event: 11 },
+                actor: 'mac'
+              }
+            ]
+      )
+    );
+    writeFileSync(
+      join(home, 'event.json'),
+      JSON.stringify(
+        opts.rows ?? [{ id: 11, thread: THREAD, body: opts.body ?? edit() }]
+      )
+    );
+    writeFileSync(
+      join(home, 'read.json'),
+      JSON.stringify(
+        opts.readError
+          ? { errors: [{ message: 'down' }] }
+          : {
+              data: {
+                issue: opts.issue === undefined ? issue() : opts.issue,
+                issueLabels: { nodes: opts.labels ?? teamLabels }
+              }
+            }
+      )
+    );
+    for (const f of ['fail-write', 'lost', 'edit-fails']) {
+      rmSync(join(home, f), { force: true });
+    }
+    if (opts.writeFails) writeFileSync(join(home, 'fail-write'), '');
+    if (opts.ackLost) writeFileSync(join(home, 'lost'), '');
+    if (opts.editFails) writeFileSync(join(home, 'edit-fails'), '');
+    for (const f of [
+      'calls',
+      'patches',
+      'upserts',
+      'notes',
+      'records',
+      'inserts',
+      'queries'
+    ]) {
+      rmSync(join(home, f), { force: true });
+    }
+    const script = [
+      `HOME_DIR="${home}"; DESK_STALE_SECS=7200`,
+      'CHAT_EDIT_READ=EDITREAD; CHAT_EDIT_WRITE=EDITWRITE',
+      'telemetry_on() { return 0; }',
+      'telemetry_host() { print nuc; }',
+      `supabase_select() { print -r -- "$2" >> "${home}/queries"; cat "${home}/rows.json"; }`,
+      `supabase_select_checked() { print -r -- "$1 $2" >> "${home}/queries"; [[ -e "${home}/edit-fails" ]] && return 1; cat "${home}/event.json"; }`,
+      'supabase_patch() {',
+      `  print -r -- "$1|$2|$3" >> "${home}/patches"`,
+      `  if [[ -e "${home}/lost" && "$2" == *status=eq.pending* ]]; then print -r -- '[]'; return 0; fi`,
+      '  print -r -- "[{\\"id\\":5}]"',
+      '}',
+      `supabase_insert() { print -r -- "$1|$2" >> "${home}/inserts"; }`,
+      `supabase_upsert() { print -r -- "$1|$2|$3|$4" >> "${home}/upserts"; }`,
+      `note() { print -r -- "$*" >> "${home}/notes"; }`,
+      `record() { print -r -- "$*" >> "${home}/records"; }`,
+      'linear() {',
+      '  case "$1" in',
+      `    EDITREAD) print -r -- "read $2" >> "${home}/calls"; cat "${home}/read.json" ;;`,
+      `    EDITWRITE) print -r -- "write $2" >> "${home}/calls"; [[ -e "${home}/fail-write" ]] && print -r -- '{"errors":[{"message":"boom"}]}' || print -r -- '{"data":{"issueUpdate":{"success":true}}}' ;;`,
+      '  esac',
+      '}',
+      fn('chat_edit_pass'),
+      'chat_edit_pass'
+    ].join('\n');
+    const result = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', HOME: home }
+    });
+    const lines = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8').trim().split('\n')
+        : [];
+    const calls = lines('calls').map((l) => {
+      const at = l.indexOf(' ');
+      return {
+        kind: l.slice(0, at),
+        vars: JSON.parse(l.slice(at + 1)) as Record<string, unknown>
+      };
+    });
+    return {
+      stderr: result.stderr,
+      calls,
+      reads: calls.filter((c) => c.kind === 'read'),
+      writes: calls.filter((c) => c.kind === 'write'),
+      queries: lines('queries'),
+      patches: lines('patches').map((l) => {
+        const [table, query, ...b] = l.split('|');
+        return {
+          table,
+          query,
+          body: JSON.parse(b.join('|')) as Record<string, unknown>
+        };
+      }),
+      inserts: lines('inserts').map((l) => {
+        const [table, ...b] = l.split('|');
+        return { table, rows: JSON.parse(b.join('|')) as unknown[] };
+      }),
+      upserts: lines('upserts').map(
+        (l) =>
+          JSON.parse(l.split('|').slice(2, -1).join('|')) as Record<
+            string,
+            unknown
+          >
+      ),
+      notes: lines('notes'),
+      records: lines('records')
+    };
+  };
+  const desk = (r: ReturnType<typeof run>) =>
+    r.patches.filter((p) => p.table === 'desk_commands');
+  // A refusal: acked refused with the note, nothing written, the activity row says why
+  const refused = (r: ReturnType<typeof run>, why: string) => {
+    expect(r.writes).toEqual([]);
+    expect(r.inserts).toEqual([]);
+    expect(desk(r)).toHaveLength(1);
+    expect(desk(r)[0].query).toBe('id=eq.5&status=eq.pending');
+    expect(desk(r)[0].body).toMatchObject({ status: 'refused', note: why });
+    expect(r.upserts[0]).toMatchObject({
+      event_id: 'desk:5',
+      ticket: 'COD-12',
+      actor: 'human',
+      change: `chat-edit refused from the desk (mac): ${why}`
+    });
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'chat-edit-pass-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it("reads this host's pending chat-edit commands and the ticket-edit row", () => {
+    const r = run();
+    expect(r.queries[0]).toContain(
+      'host=eq.nuc&status=eq.pending&kind=eq.chat-edit'
+    );
+    expect(r.queries[1]).toBe(
+      `chat_events select=id,thread,body&id=eq.11&thread=eq.${THREAD}&kind=eq.ticket-edit`
+    );
+  });
+
+  it('edits a title: ack first, then one issueUpdate for that field, a note, the agent-text row and the activity row', () => {
+    const r = run();
+    expect(desk(r)[0].query).toBe('id=eq.5&status=eq.pending');
+    expect(desk(r)[0].body).toMatchObject({ status: 'applied', note: null });
+    expect(r.reads[0].vars).toEqual({
+      id: 'COD-12',
+      names: [],
+      withLabels: false
+    });
+    expect(r.writes).toEqual([
+      { kind: 'write', vars: { id: 'uuid-12', input: { title: 'New' } } }
+    ]);
+    expect(desk(r)[1]).toMatchObject({
+      query: 'id=eq.5',
+      body: { note: 'edited COD-12 title' }
+    });
+    expect(r.inserts).toEqual([
+      {
+        table: 'chat_events',
+        rows: [
+          {
+            thread: THREAD,
+            kind: 'agent-text',
+            body: { text: "Edited COD-12's title." }
+          }
+        ]
+      }
+    ]);
+    expect(r.upserts).toEqual([
+      expect.objectContaining({
+        event_id: 'desk:5',
+        ticket: 'COD-12',
+        actor: 'human',
+        change: 'edited COD-12 title from the desk chat (mac)'
+      })
+    ]);
+  });
+
+  it('writes a description exactly, treating a null description as empty', () => {
+    const a = run({
+      body: edit({ field: 'description', before: '', after: 'Line\n\n' }),
+      issue: issue({ description: null })
+    });
+    expect(a.writes[0].vars).toEqual({
+      id: 'uuid-12',
+      input: { description: 'Line\n\n' }
+    });
+    const b = run({
+      body: edit({ field: 'description', before: 'Body', after: 'Body more ' })
+    });
+    expect(b.writes[0].vars['input']).toEqual({ description: 'Body more ' });
+  });
+
+  it('writes a priority as Linear’s number', () => {
+    const r = run({
+      body: edit({ field: 'priority', before: 'Medium', after: 'Urgent' })
+    });
+    expect(r.writes[0].vars).toEqual({ id: 'uuid-12', input: { priority: 1 } });
+    const none = run({
+      body: edit({ field: 'priority', before: 'Medium', after: 'None' })
+    });
+    expect(none.writes[0].vars['input']).toEqual({ priority: 0 });
+  });
+
+  it('edits labels with only the added and removed ids, never the full list', () => {
+    const r = run({
+      body: edit({
+        field: 'labels',
+        before: 'bug, agent:ready',
+        after: 'agent:ready, feature'
+      })
+    });
+    expect(r.reads[0].vars).toEqual({
+      id: 'COD-12',
+      names: ['feature'],
+      withLabels: true
+    });
+    expect(r.writes).toEqual([
+      {
+        kind: 'write',
+        vars: {
+          id: 'uuid-12',
+          input: { addedLabelIds: ['l-feat'], removedLabelIds: ['l-bug'] }
+        }
+      }
+    ]);
+    const input = r.writes[0].vars['input'] as Record<string, unknown>;
+    expect(input).not.toHaveProperty('labelIds');
+    expect(JSON.stringify(input)).not.toContain('l-ar');
+    expect(r.upserts[0]['change']).toBe(
+      'edited COD-12 labels from the desk chat (mac)'
+    );
+  });
+
+  it('omits an empty added or removed list', () => {
+    const add = run({
+      body: edit({
+        field: 'labels',
+        before: 'bug, agent:ready',
+        after: 'bug, agent:ready, feature'
+      })
+    });
+    expect(add.writes[0].vars['input']).toEqual({ addedLabelIds: ['l-feat'] });
+    const remove = run({
+      body: edit({
+        field: 'labels',
+        before: 'bug, agent:ready',
+        after: 'agent:ready'
+      })
+    });
+    expect(remove.reads[0].vars).toEqual({
+      id: 'COD-12',
+      names: [],
+      withLabels: false
+    });
+    expect(remove.writes[0].vars['input']).toEqual({
+      removedLabelIds: ['l-bug']
+    });
+  });
+
+  it('clears every removable label when the card says none', () => {
+    const r = run({
+      issue: issue({ labels: { nodes: [{ id: 'l-bug', name: 'bug' }] } }),
+      body: edit({ field: 'labels', before: 'bug', after: '' })
+    });
+    expect(r.writes[0].vars['input']).toEqual({ removedLabelIds: ['l-bug'] });
+  });
+
+  it('reads a title edit without the label lookup', () => {
+    const r = run();
+    expect(r.reads[0].vars['withLabels']).toBe(false);
+  });
+
+  it.each([
+    ['bug,agent:ready', 'bug,agent:ready,feature'],
+    ['bug, agent:ready', 'bug, agent:ready, feature'],
+    ['bug,  agent:ready ', 'bug ,agent:ready,feature']
+  ])('splits label lists on commas and trims names (%s)', (before, after) => {
+    const r = run({ body: edit({ field: 'labels', before, after }) });
+    expect(r.reads[0].vars['names']).toEqual(['feature']);
+    expect(r.writes[0].vars['input']).toEqual({ addedLabelIds: ['l-feat'] });
+  });
+
+  it('reads `bug,ui` and `bug, ui` as the same labels', () => {
+    refused(
+      run({
+        issue: issue({
+          labels: {
+            nodes: [
+              { id: 'l-bug', name: 'bug' },
+              { id: 'l-ui', name: 'ui' }
+            ]
+          }
+        }),
+        body: edit({ field: 'labels', before: 'bug,ui', after: 'bug, ui' })
+      }),
+      'no change'
+    );
+  });
+
+  it.each(['completed', 'canceled', 'duplicate'])(
+    'refuses a ticket in a %s state (closed)',
+    (type) => {
+      const r = run({ issue: issue({ state: { type } }) });
+      expect(r.reads).toHaveLength(1);
+      refused(r, 'closed');
+    }
+  );
+
+  it.each([
+    ['title', edit(), { title: 'Edited meanwhile' }],
+    [
+      'description',
+      edit({ field: 'description', before: 'Body', after: 'X' }),
+      { description: null }
+    ],
+    [
+      'priority',
+      edit({ field: 'priority', before: 'Medium', after: 'High' }),
+      { priority: 4 }
+    ],
+    [
+      'labels',
+      edit({ field: 'labels', before: 'bug', after: 'bug, feature' }),
+      undefined
+    ]
+  ])('refuses a changed %s (changed since)', (_name, body, over) => {
+    const r = run({ body, issue: issue(over) });
+    refused(r, 'changed since');
+  });
+
+  it('compares labels as sets, so order and spacing are no change', () => {
+    const r = run({
+      body: edit({
+        field: 'labels',
+        before: 'agent:ready,  bug',
+        after: 'bug, agent:ready'
+      })
+    });
+    refused(r, 'no change');
+  });
+
+  it.each([
+    ['adds', 'bug, agent:ready', 'bug, agent:ready, agent:planned'],
+    ['adds in any case', 'bug, agent:ready', 'bug, agent:ready, Agent:Foo'],
+    ['removes', 'bug, agent:ready', 'bug'],
+    ['adds agent-idea', 'bug, agent:ready', 'bug, agent:ready, agent-idea'],
+    ['adds sentry', 'bug, agent:ready', 'bug, agent:ready, Sentry'],
+    ['adds renovate', 'bug, agent:ready', 'bug, agent:ready, renovate'],
+    ['adds later', 'bug, agent:ready', 'bug, agent:ready, later']
+  ])('refuses a label edit that %s (queue label)', (_name, before, after) => {
+    const r = run({ body: edit({ field: 'labels', before, after }) });
+    refused(r, 'queue label');
+  });
+
+  it.each(['agent-idea', 'sentry', 'renovate', 'later', 'Later'])(
+    'refuses a label edit that removes %s (queue label)',
+    (name) => {
+      const r = run({
+        issue: issue({
+          labels: {
+            nodes: [
+              { id: 'l-bug', name: 'bug' },
+              { id: 'l-q', name }
+            ]
+          }
+        }),
+        body: edit({ field: 'labels', before: `bug, ${name}`, after: 'bug' })
+      });
+      refused(r, 'queue label');
+    }
+  );
+
+  it('leaves existing queue labels untouched when other labels change', () => {
+    const r = run({
+      issue: issue({
+        labels: {
+          nodes: [
+            { id: 'l-bug', name: 'bug' },
+            { id: 'l-ar', name: 'agent:ready' },
+            { id: 'l-s', name: 'sentry' },
+            { id: 'l-r', name: 'renovate' },
+            { id: 'l-l', name: 'later' }
+          ]
+        }
+      }),
+      body: edit({
+        field: 'labels',
+        before: 'bug, agent:ready, sentry, renovate, later',
+        after: 'agent:ready, sentry, renovate, later, feature'
+      })
+    });
+    expect(r.writes[0].vars['input']).toEqual({
+      addedLabelIds: ['l-feat'],
+      removedLabelIds: ['l-bug']
+    });
+  });
+
+  it('trims trailing whitespace before comparing a description', () => {
+    const r = run({
+      body: edit({ field: 'description', before: 'Body\n', after: 'New' })
+    });
+    expect(r.writes[0].vars['input']).toEqual({ description: 'New' });
+    refused(
+      run({
+        body: edit({ field: 'description', before: 'Body\n', after: 'Body  ' })
+      }),
+      'no change'
+    );
+  });
+
+  it('takes No priority as None in before and after', () => {
+    const a = run({
+      issue: issue({ priority: 0 }),
+      body: edit({ field: 'priority', before: 'No priority', after: 'High' })
+    });
+    expect(a.writes[0].vars['input']).toEqual({ priority: 2 });
+    const b = run({
+      body: edit({ field: 'priority', before: 'Medium', after: 'No priority' })
+    });
+    expect(b.writes[0].vars['input']).toEqual({ priority: 0 });
+  });
+
+  it('refuses a label the team does not have, naming it', () => {
+    const r = run({
+      body: edit({
+        field: 'labels',
+        before: 'bug, agent:ready',
+        after: 'bug, agent:ready, nope, foreign'
+      })
+    });
+    expect(r.reads[0].vars['names']).toEqual(['foreign', 'nope']);
+    refused(r, 'unknown label foreign');
+  });
+
+  it('refuses a priority that is not one of the five names', () => {
+    const r = run({
+      body: edit({ field: 'priority', before: 'Medium', after: 'Critical' })
+    });
+    refused(r, 'bad priority');
+  });
+
+  it.each([
+    ['title', edit({ before: 'Old', after: 'Old' })],
+    ['priority', edit({ field: 'priority', before: 'Medium', after: 'Medium' })]
+  ])('refuses an edit of the %s that changes nothing', (_name, body) => {
+    refused(run({ body }), 'no change');
+  });
+
+  it('refuses a ticket Linear does not have', () => {
+    refused(run({ issue: null }), 'no such ticket');
+  });
+
+  it.each([
+    ['is missing', [], 'no ticket edit in that thread'],
+    [
+      'has a ticket that is not a COD key',
+      [{ id: 11, thread: THREAD, body: edit({ ticket: 'COD-1; x' }) }],
+      'bad edit ticket'
+    ],
+    [
+      'has a field outside the four',
+      [{ id: 11, thread: THREAD, body: edit({ field: 'state' }) }],
+      'bad edit field'
+    ],
+    [
+      'has a before over 20000',
+      [{ id: 11, thread: THREAD, body: edit({ before: 'x'.repeat(20001) }) }],
+      'bad edit before'
+    ],
+    [
+      'has a numeric after',
+      [{ id: 11, thread: THREAD, body: edit({ after: 5 }) }],
+      'bad edit after'
+    ]
+  ])('refuses an edit that %s, without touching Linear', (_name, rows, why) => {
+    const r = run({ rows });
+    expect(r.calls).toEqual([]);
+    expect(r.inserts).toEqual([]);
+    expect(desk(r)).toHaveLength(1);
+    expect(desk(r)[0].body).toMatchObject({ status: 'refused', note: why });
+    expect(r.upserts[0]['change']).toBe(
+      `chat-edit refused from the desk (mac): ${why}`
+    );
+  });
+
+  it('refuses a bad thread id and an expired row without reading anything', () => {
+    const bad = run({ args: { thread: 'x; rm', event: 11 } });
+    expect(bad.calls).toEqual([]);
+    expect(bad.queries).toHaveLength(1);
+    expect(desk(bad)[0].body).toMatchObject({
+      status: 'refused',
+      note: 'bad edit'
+    });
+    const old = run({ ageSecs: 3 * 3600 });
+    expect(old.calls).toEqual([]);
+    expect(desk(old)[0].body).toMatchObject({
+      status: 'refused',
+      note: 'expired'
+    });
+  });
+
+  it('leaves the command pending when the edit or Linear was not read', () => {
+    const a = run({ editFails: true });
+    expect(a.calls).toEqual([]);
+    expect(desk(a)).toEqual([]);
+    expect(a.notes.join('\n')).toContain('tried again next tick');
+    const b = run({ readError: true });
+    expect(b.writes).toEqual([]);
+    expect(desk(b)).toEqual([]);
+    expect(b.notes.join('\n')).toContain('tried again next tick');
+  });
+
+  it('never applies twice: a lost ack writes nothing', () => {
+    const r = run({ ackLost: true });
+    expect(r.writes).toEqual([]);
+    expect(r.inserts).toEqual([]);
+    expect(r.upserts).toEqual([]);
+    expect(r.notes.join('\n')).toContain('not acked here');
+  });
+
+  it('refuses the command with the error when Linear did not take the edit, and does not retry', () => {
+    const r = run({ writeFails: true });
+    expect(r.writes).toHaveLength(1);
+    expect(desk(r)).toHaveLength(2);
+    expect(desk(r)[1].body).toEqual({
+      status: 'refused',
+      note: 'Linear did not take the edit: boom'
+    });
+    expect(r.records.join('\n')).toContain(
+      'COD-12 chat: Linear did not take the edit: boom'
+    );
+    expect(r.inserts).toEqual([]);
+    expect(r.upserts[0]).toMatchObject({
+      ticket: 'COD-12',
+      change:
+        'chat-edit refused from the desk (mac): Linear did not take the edit: boom'
+    });
+  });
+
+  it('does nothing when no chat-edit is pending', () => {
+    const r = run({ pending: false });
+    expect(r.calls).toEqual([]);
+    expect(r.patches).toEqual([]);
+  });
+});
+
 // Desk commands are read and applied before the pause is, so a resume lifts it in the same tick
 describe('run.sh apply_commands', () => {
   const fn = (name: string) =>
@@ -9761,7 +10380,7 @@ describe('run.sh apply_commands', () => {
   it('reads this host pending commands in id order', () => {
     const r = apply([]);
     expect(r.selects).toEqual([
-      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file)&order=id.asc&select=id,at,kind,args,actor'
+      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor'
     ]);
     expect(r.patches).toEqual([]);
   });

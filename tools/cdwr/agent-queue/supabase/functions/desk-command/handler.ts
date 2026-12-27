@@ -38,6 +38,7 @@ export const KINDS = [
   'idea-accept',
   'idea-decline',
   'chat-file',
+  'chat-edit',
   'chat-cap',
   'refine-accept',
   'ready',
@@ -168,8 +169,8 @@ export type Command = {
    * `level` for guard; `id`, the suggestion's, for guard-decline; `gap` and an optional `note`
    * for gap-dismiss, `gap` alone for gap-restore; `key` and `at`, the time seen up to, for seen;
    * `shortId`, a Sentry issue's, for triage; `ticket` for idea-accept, with a discard `word` for
-   * idea-decline; `thread` and its ticket-draft `event` for chat-file, never the draft itself,
-   * since anon reads this table; `ticket` for ready and later-clear, with `until` (a date or
+   * idea-decline; `thread` and its ticket-draft `event` for chat-file, and its ticket-edit `event` for
+   * chat-edit, never the draft or the edit itself, since anon reads this table; `ticket` for ready and later-clear, with `until` (a date or
    * null) and the ticket's `updatedAt` for later; `op` add with `ticket` and `reason`, or remove
    * with `ticket`, for pile; `items`, each a `ticket` and `reason`, for dismiss-batch
    */
@@ -290,6 +291,21 @@ export const parseCommand = (payload: unknown): Command | string => {
       event < 1
     )
       return 'chat-file takes a thread id and a ticket-draft event id';
+    return { host, kind, args: { thread, event } };
+  }
+  if (kind === 'chat-edit') {
+    const thread = isRecord(args) ? args['thread'] : undefined;
+    const event = isRecord(args) ? args['event'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 2 ||
+      typeof thread !== 'string' ||
+      !UUID.test(thread) ||
+      typeof event !== 'number' ||
+      !Number.isSafeInteger(event) ||
+      event < 1
+    )
+      return 'chat-edit takes a thread id and a ticket-edit event id';
     return { host, kind, args: { thread, event } };
   }
   if (kind === 'wake') {
@@ -673,7 +689,10 @@ export const changeText = (
                                                   ? `dismiss of ${command.args.items?.length ?? 0} tickets asked from the desk (${device})`
                                                   : command.kind === 'chat-file'
                                                     ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
-                                                    : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                                    : command.kind ===
+                                                        'chat-edit'
+                                                      ? `applying of chat edit ${command.args.event} asked on ${command.host} from the desk (${device})`
+                                                      : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -1020,7 +1039,27 @@ export const createHandler = ({
             );
             if (filed.length > 0) {
               status = 'refused';
-              note = `ticket draft ${command.args.event} is already filed`;
+              note = `ticket draft ${command.args.event} is already sent`;
+            }
+          }
+        }
+
+        // A chat-edit points at a ticket-edit card in its thread; the host reads the edit from there
+        if (known && command.kind === 'chat-edit') {
+          const edits = await read<{ id: unknown }>(
+            `chat_events?select=id&id=eq.${command.args.event}&thread=eq.${command.args.thread}&kind=eq.ticket-edit`
+          );
+          if (edits.length === 0) {
+            status = 'refused';
+            note = `no ticket edit ${command.args.event} in that thread`;
+          } else {
+            // A second press, or a second device, never applies the same edit twice
+            const applied = await read<{ id: unknown }>(
+              `desk_commands?select=id&kind=eq.chat-edit&status=in.(pending,applied)&args->>event=eq.${command.args.event}&limit=1`
+            );
+            if (applied.length > 0) {
+              status = 'refused';
+              note = `ticket edit ${command.args.event} is already sent`;
             }
           }
         }
@@ -1055,10 +1094,16 @@ export const createHandler = ({
             note
           };
           const stored = await tryInsert(row);
-          // Only chat-file has a unique index: another press filed the draft since the check
-          if (stored === null && command.kind === 'chat-file') {
+          // Only chat-file and chat-edit have a unique index: another press took the draft or the edit since the check
+          if (
+            stored === null &&
+            (command.kind === 'chat-file' || command.kind === 'chat-edit')
+          ) {
             status = 'refused';
-            note = `ticket draft ${command.args.event} is already filed`;
+            note =
+              command.kind === 'chat-file'
+                ? `ticket draft ${command.args.event} is already sent`
+                : `ticket edit ${command.args.event} is already sent`;
             id = await insert({ ...row, status, note });
           } else if (stored === null) throw new Error('desk_commands 409');
           else id = stored;

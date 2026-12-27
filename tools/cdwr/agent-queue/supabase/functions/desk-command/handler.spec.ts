@@ -512,6 +512,35 @@ describe('parseCommand', () => {
     );
   });
 
+  it('accepts chat-edit with a thread and an event', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'chat-edit',
+        args: { thread: THREAD, event: 41 }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'chat-edit',
+      args: { thread: THREAD, event: 41 }
+    });
+  });
+
+  it.each([
+    undefined,
+    {},
+    { thread: THREAD },
+    { event: 41 },
+    { thread: 'not-a-uuid', event: 41 },
+    { thread: THREAD, event: 0 },
+    { thread: THREAD, event: '41' },
+    { thread: THREAD, event: 41, after: 'x' }
+  ])('refuses chat-edit with %j', (args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'chat-edit', args })).toBe(
+      'chat-edit takes a thread id and a ticket-edit event id'
+    );
+  });
+
   it.each(['not worth it', 'wrong direction', 'later', 'already decided'])(
     'accepts idea-decline with the word %s',
     (word) => {
@@ -1856,13 +1885,13 @@ describe('createHandler', () => {
     });
   });
 
-  it('refuses a chat-file whose draft is already filed or pending', async () => {
+  it('refuses a chat-file whose draft is already sent or pending', async () => {
     const { handle, fetch } = await setup({ filed: [{ id: 6 }] });
     const res = await handle(post(CHAT_FILE));
     expect(await res.json()).toEqual({
       id: 7,
       status: 'refused',
-      note: 'ticket draft 41 is already filed'
+      note: 'ticket draft 41 is already sent'
     });
     const [check] = callsTo(fetch, 'desk_commands?', 'GET');
     expect(check[0]).toBe(
@@ -1877,13 +1906,97 @@ describe('createHandler', () => {
     expect(await res.json()).toEqual({
       id: 7,
       status: 'refused',
-      note: 'ticket draft 41 is already filed'
+      note: 'ticket draft 41 is already sent'
     });
     const inserts = callsTo(fetch, 'desk_commands?select=id', 'POST');
     expect(inserts.map((call) => bodyOf(call)['status'])).toEqual([
       'pending',
       'refused'
     ]);
+  });
+
+  const CHAT_EDIT = {
+    host: 'nuc',
+    kind: 'chat-edit',
+    args: { thread: THREAD, event: 41 }
+  };
+
+  it('stores a chat-edit pending when its event is a ticket edit in the thread', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(post(CHAT_EDIT));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ id: 7, status: 'pending', note: null });
+    const [check] = callsTo(fetch, 'chat_events', 'GET');
+    expect(check[0]).toBe(
+      `${BASE}/chat_events?select=id&id=eq.41&thread=eq.${THREAD}&kind=eq.ticket-edit`
+    );
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toEqual({
+      ...CHAT_EDIT,
+      at: AT,
+      actor: 'mac',
+      status: 'pending',
+      applied_at: null,
+      note: null
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('refuses a chat-edit whose event is no ticket edit in the thread', async () => {
+    const { handle, fetch } = await setup({ drafts: [] });
+    const res = await handle(post(CHAT_EDIT));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'no ticket edit 41 in that thread'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity', 'POST')[0])).toMatchObject({
+      event_id: 'desk:7',
+      ticket: null,
+      change:
+        'chat-edit refused from the desk (mac): no ticket edit 41 in that thread'
+    });
+  });
+
+  it('refuses a chat-edit whose edit is already sent or pending', async () => {
+    const { handle, fetch } = await setup({ filed: [{ id: 6 }] });
+    const res = await handle(post(CHAT_EDIT));
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'ticket edit 41 is already sent'
+    });
+    const [check] = callsTo(fetch, 'desk_commands?', 'GET');
+    expect(check[0]).toBe(
+      `${BASE}/desk_commands?select=id&kind=eq.chat-edit&status=in.(pending,applied)&args->>event=eq.41&limit=1`
+    );
+  });
+
+  it('stores a chat-edit refused when a concurrent press wins the unique index', async () => {
+    const { handle, fetch } = await setup({ conflictOnce: true });
+    const res = await handle(post(CHAT_EDIT));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'ticket edit 41 is already sent'
+    });
+    const inserts = callsTo(fetch, 'desk_commands?select=id', 'POST');
+    expect(inserts.map((call) => bodyOf(call)['status'])).toEqual([
+      'pending',
+      'refused'
+    ]);
+  });
+
+  it('refuses a chat-edit for a host nothing reports from, without reading the edit', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(post(CHAT_EDIT));
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'no scheduler reports from nuc'
+    });
+    expect(callsTo(fetch, 'chat_events')).toHaveLength(0);
   });
 
   it('fails a write that meets a unique index for any other kind', async () => {

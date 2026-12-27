@@ -961,7 +961,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
               await client
                 .from('desk_commands')
                 .select('*')
-                .eq('kind', 'chat-file')
+                .in('kind', ['chat-file', 'chat-edit'])
                 .eq('status', 'applied')
                 .order('id', { ascending: true })
                 .range(from, to)
