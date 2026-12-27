@@ -1,7 +1,8 @@
 import type { Problem } from '@codeware/shared/util/platform-problems';
 
 import type { TenantsView } from '../../tenants/status';
-import { GH_PR } from '../constants';
+import type { PrCommandState } from '../commands';
+import { CONFIRM_MS, GH_PR } from '../constants';
 import { plural } from '../format';
 import { type Model, agentState } from '../model';
 import type { Detail } from '../state';
@@ -20,7 +21,8 @@ import {
 } from './waiting';
 
 // The phone desk's data: the Home screen and the full Waiting on me page, read from the same
-// wait rows the desktop cards use. Read-only: no desk command is sent from the phone. Pure.
+// wait rows the desktop cards use. The one desk command sent from these pages is Ready on a
+// Ready to label item, the deck's `ready` command; the rest are links. Pure.
 
 /** The groups of the Waiting on me page, most urgent first */
 export const PHONE_GROUPS = [
@@ -34,12 +36,80 @@ export const PHONE_GROUPS = [
 
 export type PhoneGroup = (typeof PHONE_GROUPS)[number]['id'];
 
-/** What the card's one action does: open a link, open a page of the desk, or nothing the phone can do */
+/** What the card's one action does: open a link, open a page of the desk, label it ready, or nothing the phone can do */
 export type PhoneAction =
   | { kind: 'approve'; label: string; href: string }
   | { kind: 'open'; label: string; href: string }
   | { kind: 'page'; label: string; page: Page }
+  | {
+      kind: 'ready';
+      ticket: string;
+      label: string;
+      disabled: boolean;
+      /** Under the button: waiting for the queue, or why the command was refused */
+      note: string | null;
+    }
   | { kind: 'mac' };
+
+/** What a Ready button reads: its confirm window, the deck's sending set and notes, and the ready commands' states */
+export type PhoneReady = {
+  /** Ticket -> when the first press asked to confirm */
+  confirm: ReadonlyMap<string, number>;
+  /** The deck commands on their way, keyed `ready COD-n` */
+  sending: ReadonlySet<string>;
+  /** Why a deck command failed to send, keyed as `sending` */
+  notes: ReadonlyMap<string, string>;
+  /** The newest `ready` command per ticket */
+  states: ReadonlyMap<string, PrCommandState>;
+  now: number;
+};
+
+const NO_READY: PhoneReady = {
+  confirm: new Map(),
+  sending: new Set(),
+  notes: new Map(),
+  states: new Map(),
+  now: 0
+};
+
+/** The Ready button and the state word of a Ready to label item: sending, labelled, confirming or idle */
+const readyOf = (
+  ticket: string,
+  ready: PhoneReady
+): { state: string; tone: StatusTone; action: PhoneAction } => {
+  const key = `ready ${ticket}`;
+  const row = ready.states.get(ticket);
+  const button = (label: string, disabled: boolean, note: string | null) =>
+    ({ kind: 'ready', ticket, label, disabled, note }) as const;
+  if (ready.sending.has(key) || row?.state === 'pending')
+    return {
+      state: 'Labelling',
+      tone: 'info',
+      action: button('Sending…', true, null)
+    };
+  // A refusal from the send itself is newer than any stored row
+  const local = ready.notes.get(key) ?? null;
+  if (local === null && row?.state === 'applied')
+    return {
+      state: 'Labelled',
+      tone: 'ok',
+      action: button('Labelled', true, 'waiting for the queue')
+    };
+  const asked = ready.confirm.get(ticket);
+  const confirming = asked !== undefined && ready.now - asked < CONFIRM_MS;
+  // A new attempt hides the old refusal, so it never reads as the answer to this one
+  return {
+    state: 'Ready to label',
+    tone: 'muted',
+    action: confirming
+      ? button('Confirm Ready', false, null)
+      : button(
+          'Ready',
+          false,
+          local ?? (row?.state === 'refused' ? row.note : null)
+        )
+  };
+};
 
 export type PhoneItem = {
   /** Unique within the list: the ticket (or problem) and what it waits on */
@@ -82,7 +152,8 @@ const prLink = (pr: PrRef): string => GH_PR + pr;
 const itemOf = (
   r: WaitRow,
   m: Model,
-  blocks: ReadonlyMap<string, readonly string[]>
+  blocks: ReadonlyMap<string, readonly string[]>,
+  ready: PhoneReady
 ): PhoneItem | null => {
   const base = {
     key: `${r.id}:${r.kind}`,
@@ -251,11 +322,16 @@ const itemOf = (
       return {
         ...base,
         group: 'other',
-        state: 'Ready to label',
-        tone: 'muted',
         kind: 'Label',
         why: 'Unblocked: label it agent:ready to queue it',
-        action: open('Open in Linear')
+        // Without controls nothing can be sent: the label is set in Linear
+        ...(m.controls === null
+          ? {
+              state: 'Ready to label',
+              tone: 'muted',
+              action: open('Open in Linear')
+            }
+          : readyOf(r.id, ready))
       };
     case 'gap':
     case 'cleanup': {
@@ -353,12 +429,14 @@ const byAge = (a: PhoneItem, b: PhoneItem): number =>
 /**
  * Everything that waits on you, grouped by urgency and oldest first within a group. Tickets that
  * block another ticket come first: an approval sits under Blocks other tickets when another ticket
- * is blocked by its ticket. A snoozed row is left out.
+ * is blocked by its ticket. A snoozed row is left out. `ready` sets where each Ready button stands;
+ * without it every one is idle.
  */
 export const phoneItems = (
   m: Model,
   waits: readonly WaitRow[],
-  tenants: TenantsView
+  tenants: TenantsView,
+  ready: PhoneReady = NO_READY
 ): PhoneItem[] => {
   // Ticket -> the tickets it holds back, from every open blocker of a PR, plan or question
   const blocks = new Map<string, string[]>();
@@ -370,7 +448,7 @@ export const phoneItems = (
     ...behindItems(tenants),
     ...waits
       .filter((r) => !r.snoozed)
-      .map((r) => itemOf(r, m, blocks))
+      .map((r) => itemOf(r, m, blocks, ready))
       .filter((x): x is PhoneItem => x !== null)
   ];
   const order = PHONE_GROUPS.map((g) => g.id);
