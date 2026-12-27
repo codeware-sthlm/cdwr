@@ -28,6 +28,7 @@ import {
   sidebarPages
 } from '../view/nav';
 
+import { BrandMark } from './brand-mark';
 import { PAGE_ICON } from './nav-icons';
 import { PHONE, useMedia } from './sheet';
 import { ConnectionLine } from './status';
@@ -47,7 +48,7 @@ type Props = {
   view: View;
   counts: Partial<Record<Page, NavCount>>;
   connection: Connection;
-  /** What the sidebar says under the connection line: Refreshing…, Updated 14:02 while not live; empty when there is nothing to add */
+  /** What the sidebar says under the connection line: Updated 14:02 while not live; empty when there is nothing to add */
   fresh: string;
   onPage: (page: Page) => void;
   onSettings: () => void;
@@ -71,9 +72,7 @@ export const AppSidebar = ({
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex h-10 items-center gap-2.5 px-1">
-          <div className="flex size-7 flex-none items-center justify-center rounded-lg bg-primary font-mono text-xs font-bold text-primary-foreground">
-            C
-          </div>
+          <BrandMark className="size-7 rounded-lg" />
           <div className="flex min-w-0 flex-col leading-tight sidebar-icon:hidden">
             <span className="truncate text-sm font-semibold">CDWR Desk</span>
             <span className="truncate text-xs text-muted-foreground">

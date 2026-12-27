@@ -1,3 +1,4 @@
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { cn } from '@codeware/shared/util/ui';
 import { useEffect, useMemo, useReducer, useRef } from 'react';
 
@@ -203,7 +204,6 @@ const SettingsFrame = () => {
 const shell: ShellActions = {
   onPage: (view, focus) => showPage(view, focus ?? true),
   onSettings: clickSettings,
-  onRefresh: refresh,
   onPause: pauseQueue,
   onTicket: (id) => openTicket(id),
   onIdea: (id) => showCinema(id),
@@ -417,11 +417,22 @@ export const App = () => {
               id="notice"
               className={
                 note.severe
-                  ? 'rounded-lg bg-bad-soft px-4 py-3 text-sm text-bad-text'
-                  : 'rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn-text'
+                  ? 'flex items-center justify-between gap-3 rounded-lg bg-bad-soft px-4 py-3 text-sm text-bad-text'
+                  : 'flex items-center justify-between gap-3 rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn-text'
               }
             >
-              {note.text}
+              <span>{note.text}</span>
+              {note.retry ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={refresh}
+                >
+                  Try again
+                </Button>
+              ) : null}
             </div>
           )}
 

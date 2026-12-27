@@ -55,7 +55,7 @@ test('the bar stays put on the pile after Apply, and after More opens and closes
   await expect(
     page.locator('[data-sidebar="sidebar"][data-mobile="true"]')
   ).toBeVisible();
-  // The page's own row closes the sheet; Escape first closes the tooltip of the focused row
+  // The page's own row closes the sheet
   await page
     .locator('[data-sidebar="sidebar"][data-mobile="true"] [data-view="pile"]')
     .click();
@@ -77,7 +77,10 @@ test('the pile lights Not ready on the bar, and a page behind More lights More',
   );
   await page.goto('/#/platform');
   await expect(page.locator('[data-tab="more"]')).toHaveAttribute(
-    'aria-current',
-    'page'
+    'data-active',
+    ''
   );
+  await expect(
+    page.locator('nav[aria-label="Sections"] [aria-current="page"]')
+  ).toHaveCount(0);
 });

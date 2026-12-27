@@ -30,7 +30,6 @@ afterEach(() => {
 const actions = (): ShellActions => ({
   onPage: vi.fn(),
   onSettings: vi.fn(),
-  onRefresh: vi.fn(),
   onPause: vi.fn(),
   onTicket: vi.fn(),
   onIdea: vi.fn(),
@@ -103,7 +102,8 @@ describe('Shell sidebar', () => {
       'Guard',
       'Activity'
     ]);
-    expect(screen.getByText('CDWR Desk')).toBeTruthy();
+    // The sidebar's name and the phone header's
+    expect(screen.getAllByText('CDWR Desk')).toHaveLength(2);
     expect(screen.getByText('cdwr · production')).toBeTruthy();
     expect(screen.getByText('content')).toBeTruthy();
   });
@@ -243,10 +243,22 @@ describe('Shell header', () => {
     ).toBe('nuc');
   });
 
-  it('refreshes', () => {
-    const { container, a } = mount();
-    fireEvent.click(container.querySelector('#refresh') as HTMLElement);
-    expect(a.onRefresh).toHaveBeenCalledTimes(1);
+  it('has no Refresh button', () => {
+    const { container } = mount();
+    expect(container.querySelector('#refresh')).toBeNull();
+  });
+
+  it('brands the header for the phone, where the sidebar trigger is hidden', () => {
+    const { container } = mount();
+    const header = container.querySelector('header') as HTMLElement;
+    expect(header.querySelector('[data-sidebar="trigger"]')?.className).toMatch(
+      /\bhidden\b.*\bmd:flex\b/
+    );
+    const brand = header.querySelector('.md\\:hidden');
+    expect(brand?.textContent).toBe('CDWR Desk');
+    expect(brand?.querySelector('img')?.getAttribute('src')).toBe(
+      '/icons/icon-192.png'
+    );
   });
 
   it('disables Pause queue without a control token', () => {

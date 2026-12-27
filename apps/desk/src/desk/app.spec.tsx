@@ -42,14 +42,14 @@ import {
   ticketDesk
 } from './view/fixtures';
 
-const note = vi.hoisted(() => ({ loadNote: vi.fn() }));
+const note = vi.hoisted(() => ({ loadNote: vi.fn(), refresh: vi.fn() }));
 
 // The loader's reads are not this file's to make; its calls are
 vi.mock('./load', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./load')>()),
   createLoader: () => ({
     watchAll: vi.fn(),
-    refresh: vi.fn(),
+    refresh: note.refresh,
     stop: vi.fn(),
     loadNote: note.loadNote
   })
@@ -57,6 +57,7 @@ vi.mock('./load', async (importOriginal) => ({
 
 beforeEach(() => {
   note.loadNote.mockClear();
+  note.refresh.mockClear();
   // jsdom has no matchMedia, ResizeObserver or scrollIntoView: the sheet, the sidebar and the search read them
   stubDom();
   // A test that loads the filled desk leaves it behind
@@ -94,25 +95,20 @@ describe('App', () => {
     expect(container.querySelector('#fresh')?.textContent).toBe(
       'Waiting for settings'
     );
-    expect(container.querySelector('#refresh')).not.toBeNull();
+    expect(container.querySelector('#refresh')).toBeNull();
     expect(container.querySelector('#settings')).not.toBeNull();
   });
 
   it('draws the shell: the sidebar with the brand, the breadcrumb and the header tools', () => {
     const { container } = render(<App />);
-    expect(screen.getByText('CDWR Desk')).toBeTruthy();
+    // The sidebar's and the phone header's
+    expect(screen.getAllByText('CDWR Desk')).toHaveLength(2);
     expect(
       container.querySelector('header [data-slot="breadcrumb-page"]')
         ?.textContent
     ).toBe('Overview');
     expect(container.querySelector('#search')).not.toBeNull();
-    for (const id of ['refresh', 'settings']) {
-      const b = container.querySelector(`#${id}`);
-      expect(b?.querySelector('svg')).not.toBeNull();
-    }
-    expect(
-      container.querySelector('#refresh')?.getAttribute('aria-label')
-    ).toBe('Refresh');
+    expect(container.querySelector('#settings svg')).not.toBeNull();
     expect(
       container.querySelector('a[href$="/apps/codeware-agent"]')
     ).not.toBeNull();
@@ -1226,6 +1222,29 @@ describe('App Queue page', () => {
     act(() => start({} as Adapter));
     expect(note.loadNote).toHaveBeenCalledTimes(2);
     act(() => start(null));
+  });
+
+  it('offers Try again on a failure a read again can clear, and refreshes on it', () => {
+    const { container } = render(<App />);
+    act(() => start({} as Adapter));
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    act(() => {
+      store.state.errors.set('list:started', {
+        code: 'rate_limited',
+        message: ''
+      });
+      store.notify();
+    });
+    expect(container.querySelector('#notice')?.textContent).toContain(
+      "Linear didn't answer. Showing the last data."
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(note.refresh).toHaveBeenCalledTimes(1);
+    expect(frame.refreshing).toBe(true);
+    act(() => {
+      store.state.errors.clear();
+      start(null);
+    });
   });
 
   it('opens a ticket in the pane from a #ticket/ start hash', () => {

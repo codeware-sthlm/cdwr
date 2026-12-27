@@ -4,7 +4,14 @@ import { cva } from 'class-variance-authority';
 import { Ellipsis } from 'lucide-react';
 
 import type { View } from '../state';
-import { BARS, type NavCount, PAGE_TITLE, type Page, barOf } from '../view/nav';
+import {
+  BARS,
+  type NavCount,
+  PAGE_TITLE,
+  type Page,
+  barOf,
+  tabOf
+} from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
 import { PHONE, useMedia } from './sheet';
@@ -14,7 +21,7 @@ const tab = cva(
   {
     variants: {
       active: {
-        true: 'text-foreground',
+        true: 'text-primary after:absolute after:inset-x-4 after:top-0 after:h-0.5 after:rounded-full after:bg-primary',
         false: 'text-muted-foreground'
       }
     }
@@ -47,7 +54,7 @@ export const BottomBar = ({ view, counts, onPage }: Props) => {
   const bar = barOf(phone, isMobile);
   if (!bar) return null;
   const { tabs, needs } = BARS[bar];
-  const current = view;
+  const current = tabOf(bar, view);
   return (
     <nav
       aria-label="Sections"
@@ -85,7 +92,9 @@ export const BottomBar = ({ view, counts, onPage }: Props) => {
       <Button
         type="button"
         variant="ghost"
-        className={tab({ active: false })}
+        className={tab({ active: current === 'more' })}
+        // More opens the sheet, so it is no page: a marker, not aria-current
+        data-active={current === 'more' ? '' : undefined}
         data-tab="more"
         onClick={() => setOpenMobile(true)}
       >

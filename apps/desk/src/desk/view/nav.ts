@@ -2,7 +2,7 @@ import type { ActivityPayload } from '../../supabase';
 import type { TenantsView } from '../../tenants/status';
 import type { Device } from '../device';
 import { type Model, agentState } from '../model';
-import { PAGES, PAGE_DEVICE, pagesOn } from '../state';
+import { PAGES, PAGE_DEVICE, type View, pagesOn } from '../state';
 
 import { health } from './header';
 import { phoneItems, phonePlatform, phoneWaiting } from './phone';
@@ -62,6 +62,23 @@ export const BARS = {
 /** The bar for the phone width and the sidebar's mobile break, or null where the sidebar shows everything */
 export const barOf = (phone: boolean, mobile: boolean): Bar | null =>
   phone ? 'phone' : mobile ? 'tablet' : null;
+
+/** The tab a view lights: one of its bar's tabs, or More for a view the sidebar holds */
+export type TabOf = Page | 'more';
+
+type BarTab<B extends Bar> = (typeof BARS)[B]['tabs'][number] | 'more';
+
+/** A view a bar has no tab of, but whose page belongs to one of its tabs; every other view the bar leaves out lights More */
+const PARENT_TAB: { [B in Bar]: Partial<Record<View, BarTab<B>>> } = {
+  phone: { pile: 'not-ready' },
+  tablet: {}
+};
+
+/** The tab of a bar that a view lights */
+export const tabOf = (bar: Bar, view: View): TabOf => {
+  const tabs: readonly View[] = BARS[bar].tabs;
+  return tabs.includes(view) ? view : (PARENT_TAB[bar][view] ?? 'more');
+};
 
 /** The sidebar's pages: the device's own, less the tabs its bar already shows */
 export const sidebarPages = (device: Device, bar: Bar | null): Page[] => {

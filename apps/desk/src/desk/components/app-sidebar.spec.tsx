@@ -46,6 +46,15 @@ describe('AppSidebar pages', () => {
       (r) => r.dataset.view
     );
 
+  it('brands the top with the desk icon', () => {
+    const { container } = mount(SHA);
+    expect(
+      container
+        .querySelector('[data-sidebar="header"] img')
+        ?.getAttribute('src')
+    ).toBe('/icons/icon-192.png');
+  });
+
   it('lists the desktop pages at desktop width', () => {
     const { container } = mount(SHA);
     expect(views(container)).toEqual(pagesOn('desktop'));

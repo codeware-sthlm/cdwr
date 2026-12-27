@@ -11,7 +11,8 @@ describe('notice', () => {
     expect(notice(new Map([['runs', fail('network')]]), false)).toEqual({
       hidden: false,
       severe: false,
-      text: 'Waiting for settings.'
+      text: 'Waiting for settings.',
+      retry: false
     });
   });
 
@@ -38,7 +39,23 @@ describe('notice', () => {
     expect(notice(new Map([['list:started', fail('network')]]), true)).toEqual({
       hidden: false,
       severe: false,
-      text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back."
+      text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back.",
+      retry: false
+    });
+  });
+
+  it('offers Try again only for a failure a read again can clear', () => {
+    expect(
+      notice(new Map([['list:started', fail('rate_limited')]]), true)
+    ).toMatchObject({ retry: true });
+    expect(
+      notice(new Map([['list:started', fail('needs_reauth')]]), true)
+    ).toMatchObject({ retry: true });
+    expect(
+      notice(new Map([['list:started', fail('network')]]), true)
+    ).toMatchObject({ retry: false });
+    expect(notice(new Map(), true, 'example.com')).toMatchObject({
+      retry: false
     });
   });
 
@@ -57,7 +74,8 @@ describe('notice', () => {
     expect(notice(new Map(), true, 'example.com')).toEqual({
       hidden: false,
       severe: false,
-      text: "The desk app can't open links to example.com."
+      text: "The desk app can't open links to example.com.",
+      retry: false
     });
   });
 
@@ -67,7 +85,8 @@ describe('notice', () => {
     ).toEqual({
       hidden: false,
       severe: false,
-      text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back. The desk app can't open links to example.com."
+      text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back. The desk app can't open links to example.com.",
+      retry: false
     });
   });
 
@@ -75,7 +94,8 @@ describe('notice', () => {
     expect(notice(new Map(), false, 'example.com')).toEqual({
       hidden: false,
       severe: false,
-      text: 'Waiting for settings.'
+      text: 'Waiting for settings.',
+      retry: false
     });
   });
 
@@ -152,6 +172,18 @@ describe('errorCopy', () => {
     );
     expect(errorCopy(fail('tool_error'), 'ideas')).toBe(
       'Linear refused the request: no reason given'
+    );
+  });
+
+  it('does not tell to reload the page', () => {
+    expect(errorCopy(fail('needs_reauth'), 'ideas')).toBe(
+      'Linear needs reconnecting. Check the key in Settings.'
+    );
+    expect(errorCopy(fail('server_not_connected'), 'ideas')).toBe(
+      "Linear isn't connected for you. Add the key in Settings."
+    );
+    expect(errorCopy(fail('rate_limited'), 'ideas')).toBe(
+      "Linear didn't answer. Showing the last data."
     );
   });
 

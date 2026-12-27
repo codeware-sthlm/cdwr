@@ -516,7 +516,7 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
         [
           'Linear refresh',
           `every ${REFRESH_MS / MINUTE_MS} min`,
-          'ticket lists, the runs, usage and activity tables; Refresh forces it'
+          'ticket lists, the runs, usage and activity tables'
         ],
         [
           'Activity called stale',
