@@ -51,6 +51,8 @@ const notice = (over: Partial<DueNotice> = {}): DueNotice => ({
 type Options = {
   tokens?: string | undefined;
   serviceKey?: string | undefined;
+  /** the keys `/send` accepts; the service key alone by default */
+  acceptedKeys?: string[];
   vapid?: boolean;
   due?: unknown[];
   subscriptions?: unknown[];
@@ -105,6 +107,7 @@ const setup = async (options: Options = {}) => {
     tokens,
     supabaseUrl: 'https://x.supabase.co/',
     serviceKey: 'serviceKey' in options ? options.serviceKey : SERVICE,
+    acceptedKeys: options.acceptedKeys ?? [SERVICE],
     vapidPublicKey: withVapid ? vapid.publicKey : undefined,
     vapidPrivateKey: withVapid ? vapid.privateKey : undefined,
     vapidSubject: withVapid ? 'mailto:ops@example.com' : undefined,
@@ -362,11 +365,34 @@ describe('unsubscribe', () => {
 });
 
 describe('send', () => {
-  it('refuses anything but the service key', async () => {
+  it('refuses anything but an accepted key', async () => {
     const { handle, fetch } = await setup();
     expect((await handle(call('send', { token: 'wrong' }))).status).toBe(401);
     expect((await handle(call('send', { token: TOKEN }))).status).toBe(401);
     expect((await handle(call('send', { token: null }))).status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // The NUC sends with its own named secret key, never the `default` the function calls REST with
+  it('takes any accepted key, a named non-default one included', async () => {
+    const { handle, fetch } = await setup({
+      acceptedKeys: [SERVICE, 'sb_secret_nuc']
+    });
+    expect(
+      (await handle(call('send', { token: 'sb_secret_other' }))).status
+    ).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+    const res = await handle(call('send', { token: 'sb_secret_nuc' }));
+    expect(res.status).toBe(200);
+    // It reads the due notices with the function's own key, not the caller's
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toContain(`${BASE}/notices?`);
+    expect(new Headers(init.headers).get('apikey')).toBe(SERVICE);
+  });
+
+  it('refuses every key when none is accepted', async () => {
+    const { handle, fetch } = await setup({ acceptedKeys: [] });
+    expect((await handle(call('send', { token: SERVICE }))).status).toBe(401);
     expect(fetch).not.toHaveBeenCalled();
   });
 
