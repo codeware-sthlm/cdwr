@@ -254,6 +254,7 @@ export function showPage(
   if (page !== 'chat') frame.chatPrefill = null;
   // Leaving Home ends its asked highlight, so coming back doesn't replay it
   if (page !== 'home') frame.homeItem = null;
+  if (page !== 'progress') frame.progressItem = null;
   // Only a visit that names an item opens at it, so a tile or the bottom bar opens the page's top
   frame.waitingItem =
     page === 'waiting' && panes.waiting
