@@ -6,7 +6,7 @@ import {
   screen,
   waitFor
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotReadyOrder } from '../view/deck';
 
@@ -46,23 +46,31 @@ const actions = (): NotReadyActions => ({
   ask: vi.fn()
 });
 
+const page = (
+  deck: NotReadyOrder,
+  a: NotReadyActions,
+  can = true,
+  sending: ReadonlySet<string> = new Set()
+) => (
+  <NotReadyPage
+    deck={deck}
+    loaded
+    can={can}
+    now={NOW}
+    readyStates={new Map()}
+    sending={sending}
+    notes={new Map()}
+    actions={a}
+  />
+);
+
 const mount = (
   deck: NotReadyOrder,
   a: NotReadyActions = actions(),
-  can = true
+  can = true,
+  sending: ReadonlySet<string> = new Set()
 ) => {
-  render(
-    <NotReadyPage
-      deck={deck}
-      loaded
-      can={can}
-      now={NOW}
-      readyStates={new Map()}
-      sending={new Set()}
-      notes={new Map()}
-      actions={a}
-    />
-  );
+  render(page(deck, a, can, sending));
   return a;
 };
 
@@ -92,7 +100,171 @@ describe('NotReadyPage', () => {
     expect(c.textContent).toContain('Done on main');
     expect(c.textContent).toContain('COD-9');
     expect(c.textContent).toContain('COD-2');
-    expect(screen.getByTestId('deck-left').textContent).toBe('1 left');
+    expect(screen.getByTestId('deck-position').textContent).toBe('1 of 2');
+  });
+
+  const three = (): NotReadyOrder => ({
+    cards: [card('COD-1'), card('COD-2'), card('COD-3')],
+    later: []
+  });
+  const shownTicket = () =>
+    screen.getByTestId('deck-card').getAttribute('data-ticket');
+  const position = () => screen.getByTestId('deck-position').textContent;
+  const noActionCalled = (a: NotReadyActions) => {
+    for (const fn of [a.ready, a.later, a.clearLater, a.pile, a.ask])
+      expect(fn).not.toHaveBeenCalled();
+  };
+  // jsdom has no PointerEvent, and its Event drops clientX and pointerType
+  beforeEach(() =>
+    vi.stubGlobal(
+      'PointerEvent',
+      class extends MouseEvent {
+        pointerType: string;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerType = init.pointerType ?? '';
+        }
+      }
+    )
+  );
+  afterEach(() => vi.unstubAllGlobals());
+  const drag = (
+    el: Element,
+    [x1, y1]: [number, number],
+    [x2, y2]: [number, number],
+    pointerType = 'touch'
+  ) => {
+    fireEvent.pointerDown(el, { clientX: x1, clientY: y1, pointerType });
+    fireEvent.pointerMove(el, { clientX: x2, clientY: y2, pointerType });
+    fireEvent.pointerUp(el, { clientX: x2, clientY: y2, pointerType });
+  };
+
+  it('steps with Previous and Next, stopping at both ends, and calls no action', () => {
+    const a = mount(three());
+    expect(position()).toBe('1 of 3');
+    expect(button('Previous').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button('Next'));
+    expect(shownTicket()).toBe('COD-2');
+    expect(position()).toBe('2 of 3');
+    fireEvent.click(button('Next'));
+    expect(shownTicket()).toBe('COD-3');
+    expect(position()).toBe('3 of 3');
+    expect(button('Next').hasAttribute('disabled')).toBe(true);
+    expect(button('Previous').hasAttribute('disabled')).toBe(false);
+    fireEvent.click(button('Previous'));
+    expect(shownTicket()).toBe('COD-2');
+    noActionCalled(a);
+  });
+
+  it('moves the card with a horizontal swipe, left for next and right for previous', () => {
+    const a = mount(three());
+    const c = screen.getByTestId('deck-card');
+    drag(c, [200, 100], [100, 110]);
+    expect(shownTicket()).toBe('COD-2');
+    drag(screen.getByTestId('deck-card'), [100, 100], [200, 90]);
+    expect(shownTicket()).toBe('COD-1');
+    // no wrap at the first card
+    drag(screen.getByTestId('deck-card'), [100, 100], [200, 100]);
+    expect(shownTicket()).toBe('COD-1');
+    noActionCalled(a);
+  });
+
+  it('ignores a short, a vertical-ish or a button-started drag', () => {
+    const a = mount(three());
+    const c = screen.getByTestId('deck-card');
+    drag(c, [200, 100], [170, 100]);
+    drag(c, [200, 100], [120, 300]);
+    drag(button('Later'), [200, 100], [50, 100]);
+    expect(shownTicket()).toBe('COD-1');
+    noActionCalled(a);
+  });
+
+  it('ignores a mouse drag, so a text selection never steps', () => {
+    mount(three());
+    drag(screen.getByTestId('deck-card'), [200, 100], [50, 100], 'mouse');
+    expect(shownTicket()).toBe('COD-1');
+  });
+
+  it('forgets a drag that left the card before it ended', () => {
+    mount(three());
+    const c = screen.getByTestId('deck-card');
+    fireEvent.pointerDown(c, {
+      clientX: 200,
+      clientY: 100,
+      pointerType: 'touch'
+    });
+    fireEvent.pointerLeave(c);
+    fireEvent.pointerUp(c, { clientX: 50, clientY: 100, pointerType: 'touch' });
+    expect(shownTicket()).toBe('COD-1');
+  });
+
+  it('does not start a swipe on the Later or Dismiss panel', () => {
+    mount(three());
+    fireEvent.click(button('Later'));
+    drag(screen.getByTestId('later-choice'), [200, 100], [50, 100]);
+    expect(shownTicket()).toBe('COD-1');
+    fireEvent.click(button('Dismiss'));
+    drag(
+      screen.getByText(/The reason becomes a comment/),
+      [200, 100],
+      [50, 100]
+    );
+    expect(shownTicket()).toBe('COD-1');
+  });
+
+  it('keeps the card on show while its move is in flight', () => {
+    mount(three(), actions(), true, new Set(['ready COD-1']));
+    expect(button('Next').hasAttribute('disabled')).toBe(true);
+    drag(screen.getByTestId('deck-card'), [200, 100], [50, 100]);
+    expect(shownTicket()).toBe('COD-1');
+  });
+
+  it('stays at the place when a refresh drops the shown ticket', () => {
+    const a = actions();
+    const { rerender } = render(page(three(), a));
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Next'));
+    expect(shownTicket()).toBe('COD-3');
+    rerender(
+      page(
+        {
+          cards: [card('COD-1'), card('COD-2'), card('COD-4'), card('COD-5')],
+          later: []
+        },
+        a
+      )
+    );
+    expect(shownTicket()).toBe('COD-4');
+    expect(position()).toBe('3 of 4');
+  });
+
+  it('shows the legend with both groups, always', () => {
+    mount(three());
+    const l = screen.getByTestId('deck-legend');
+    expect(l.textContent).toContain('Changes the ticket');
+    expect(l.textContent).toContain('Only opens the chat');
+    expect(l.textContent).toContain('Previous, Next and a swipe');
+  });
+
+  it('shows the right card after a move that follows browsing', async () => {
+    const a = mount(three());
+    fireEvent.click(button('Next'));
+    fireEvent.click(button('Ready'));
+    expect(a.ready).toHaveBeenCalledWith('COD-2');
+    await waitFor(() => expect(shownTicket()).toBe('COD-3'));
+    expect(position()).toBe('2 of 2');
+    expect(button('Previous').hasAttribute('disabled')).toBe(false);
+    expect(button('Next').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('stays on the next card when a refresh drops the moved one', async () => {
+    const a = actions();
+    const { rerender } = render(page(three(), a));
+    fireEvent.click(button('Ready'));
+    await waitFor(() => expect(shownTicket()).toBe('COD-2'));
+    rerender(page({ cards: [card('COD-2'), card('COD-3')], later: [] }, a));
+    expect(shownTicket()).toBe('COD-2');
+    expect(position()).toBe('1 of 2');
   });
 
   it('presses ready, then shows the next card', async () => {
