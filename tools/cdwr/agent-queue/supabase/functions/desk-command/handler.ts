@@ -161,7 +161,7 @@ export type Command = {
   /**
    * `value` for limit and cap; `session` for abandon, the session the desk showed; `ticket` for
    * snooze and wake, with the row's `kind` and newest gate event `eventAt` for snooze; `ticket`
-   * and `pr` for copilot, merge and rerun;`finding` and an optional `note` for dismiss, `finding` alone for refine-accept; `ticket`, `item`
+   * and `pr` for copilot, merge and rerun; `finding` and an optional `note` for dismiss, `finding` alone for refine-accept; `ticket`, `item`
    * and an optional `note` for drop; `tenant`, `app`
    * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
