@@ -220,8 +220,10 @@ describe('toRow', () => {
   it.each([
     ['approved', 'hakan', 'approved'],
     ['changes_requested', 'hakan', 'changes_requested'],
+    ['APPROVED', 'hakan', 'approved'],
     ['commented', 'hakan', 'submitted'],
-    ['approved', 'Copilot', 'copilot']
+    ['approved', 'Copilot', 'copilot'],
+    ['approved', 'dependabot[bot]', 'submitted']
   ])('names a %s review by %s as %s', (state, login, outcome) => {
     expect(
       toRow(
@@ -234,6 +236,23 @@ describe('toRow', () => {
         AT
       )?.action
     ).toBe(`pull_request_review:${outcome}`);
+  });
+
+  it('keeps a bot user’s approval as submitted', () => {
+    expect(
+      toRow(
+        'pull_request_review',
+        {
+          action: 'submitted',
+          pull_request: { number: 712 },
+          review: {
+            state: 'approved',
+            user: { login: 'some-app', type: 'Bot' }
+          }
+        },
+        AT
+      )?.action
+    ).toBe('pull_request_review:submitted');
   });
 
   it.each(['success', 'failure', 'cancelled'])(
