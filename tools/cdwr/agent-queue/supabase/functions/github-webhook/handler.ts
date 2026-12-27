@@ -167,9 +167,16 @@ const outcomeOf = (
   if (event === 'pull_request_review') {
     const review = isRecord(payload['review']) ? payload['review'] : {};
     const user = isRecord(review['user']) ? review['user'] : {};
-    if (COPILOT.test(text(user['login']) ?? '')) return 'copilot';
-    if (verb !== 'submitted') return verb;
-    const state = text(review['state']);
+    const login = text(user['login']) ?? '';
+    if (COPILOT.test(login)) return 'copilot';
+    // Only a person's review carries its state, as guard.jq counts no bot's approval
+    if (
+      verb !== 'submitted' ||
+      user['type'] === 'Bot' ||
+      login.endsWith('[bot]')
+    )
+      return verb;
+    const state = text(review['state'])?.toLowerCase();
     return state === 'approved' || state === 'changes_requested' ? state : verb;
   }
   return verb;
