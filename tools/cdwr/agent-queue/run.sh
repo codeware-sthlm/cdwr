@@ -1113,7 +1113,13 @@ record_queue_state() {
   review="$(cat "$HOME_DIR/review-line" 2>/dev/null)"
   deploy="$(cat "$HOME_DIR/deploy.json" 2>/dev/null)"
   devlog_next="$(devlog_next 2>/dev/null)"
-  ( telemetry_queue_state "$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next" ) &!
+  local -a row=("$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next")
+  # `sync` waits for the row, so a later publish in the same run can't land before it
+  if [[ "${1:-}" == sync ]]; then
+    telemetry_queue_state "${row[@]}"
+  else
+    ( telemetry_queue_state "${row[@]}" ) &!
+  fi
 }
 
 # A paused tick publishes the last run's Attended line and queue view with a paused job line, so
@@ -1529,6 +1535,8 @@ on_exit() {
   guard_propose
   keep_state
   job_state
+  # The early publish's `running` ends with the run: one that recorded nothing was idle
+  [[ "$last_outcome" == running ]] && last_outcome=idle
   record_queue_state
   record_run "$st"
   drop_run_lock $$
@@ -3138,6 +3146,12 @@ if $check; then
   if [[ -n "$why" ]]; then print -r -- "linear: missing ($why)"; else print -r -- "linear: ok ($LINEAR_MCP$via)"; fi
 fi
 attended
+# Publish the fresh queue view now: the plan and idle runs below can hold the run for minutes
+if [[ -n "$queue_view" ]]; then
+  [[ "$last_outcome" == idle ]] && last_outcome=running
+  keep_state
+  record_queue_state sync
+fi
 
 read -r -d '' QUERY <<'GQL' || true
 query {

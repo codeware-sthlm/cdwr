@@ -466,6 +466,7 @@ describe('agentState and ideaVerdict', () => {
 describe('isProblem', () => {
   it.each([
     ['idle', false],
+    ['running', false],
     ['paused', false],
     ['planned', false],
     ['planned COD-12', false],
