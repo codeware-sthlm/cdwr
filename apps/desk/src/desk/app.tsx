@@ -91,12 +91,14 @@ import { HomePage } from './components/home-page';
 import { NotReadyPage } from './components/not-ready-page';
 import { Overview } from './components/overview';
 import { PilePage } from './components/pile-page';
+import { PlatformPage } from './components/platform-page';
 import {
   Alert,
   FrozenLabel,
   Problems,
   frozenLabel
 } from './components/problems';
+import { ProgressPage } from './components/progress-page';
 import { QueuePage } from './components/queue-page';
 import { QueueTree } from './components/queue-tree';
 import { RefinementPage, RefinementPane } from './components/refinement';
@@ -124,7 +126,12 @@ import { deckFromData } from './view/deck';
 import { guardAreaPane } from './view/guard';
 import { phonePrButton } from './view/needs-buttons';
 import { inMotion, needsRowsOf, sitesWidget } from './view/overview';
-import { phoneHome, phoneItems, phoneWaiting } from './view/phone';
+import {
+  phoneHome,
+  phoneItems,
+  phoneProgress,
+  phoneWaiting
+} from './view/phone';
 import { refineRow, refinementView } from './view/refinement';
 import { findingsByTicket } from './view/review';
 import { effectiveMark } from './view/seen';
@@ -525,8 +532,38 @@ export const App = () => {
                 actions={{ remove: pileRemove, apply: sendDismissBatch }}
               />
             </main>
-          ) : surface === 'platform' ||
-            surface === 'progress' ? null : surface === 'sentry' ? (
+          ) : surface === 'platform' ? (
+            <main
+              id="platform"
+              className="min-w-0"
+              aria-labelledby="platform-title"
+            >
+              <h1 id="platform-title" tabIndex={-1} className="sr-only">
+                Platform
+              </h1>
+              <PlatformPage
+                tenants={tenants}
+                motions={motions}
+                sentry={m.sentry}
+                api={platform}
+              />
+            </main>
+          ) : surface === 'progress' ? (
+            <main
+              id="progress"
+              className="min-w-0"
+              aria-labelledby="progress-title"
+            >
+              <h1 id="progress-title" tabIndex={-1} className="sr-only">
+                In progress
+              </h1>
+              <ProgressPage
+                progress={phoneProgress(m, state.details)}
+                loaded={m.runs !== null}
+                item={frame.progressItem}
+              />
+            </main>
+          ) : surface === 'sentry' ? (
             <PageColumn as="main" id="sentry" aria-labelledby="sentry-title">
               <h1 id="sentry-title" tabIndex={-1} className="sr-only">
                 Sentry
