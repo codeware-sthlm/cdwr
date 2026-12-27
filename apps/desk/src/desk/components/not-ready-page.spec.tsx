@@ -6,6 +6,7 @@ import {
   screen,
   waitFor
 } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotReadyOrder } from '../view/deck';
@@ -28,7 +29,7 @@ const card = (
   parent: null,
   blockers: [],
   asks: null,
-  bucket: 5,
+  bucket: 6,
   whyFirst: 'Oldest',
   reviewLine: null,
   sentry: false,
@@ -46,21 +47,58 @@ const actions = (): NotReadyActions => ({
   ask: vi.fn()
 });
 
+/** A deck of the cards, with nothing put off and nothing on the pile unless given */
+const orderOf = (
+  cards: NotReadyOrder['cards'],
+  later: NotReadyOrder['later'] = [],
+  piled: readonly string[] = []
+): NotReadyOrder => ({ cards, later, piled: new Set(piled) });
+
+type Extra = Partial<
+  Pick<
+    Parameters<typeof NotReadyPage>[0],
+    'ticket' | 'onShow' | 'loaded' | 'deckLoaded'
+  >
+>;
+
+/** Holds the cursor as the app does: `ticket` starts it, and `onShow` writes it back */
+const Host = ({
+  extra,
+  ...rest
+}: Omit<Parameters<typeof NotReadyPage>[0], 'ticket' | 'onShow'> & {
+  extra: Extra;
+}) => {
+  const [ticket, setTicket] = useState<string | null>(extra.ticket ?? null);
+  return (
+    <NotReadyPage
+      {...rest}
+      ticket={ticket}
+      onShow={(next) => {
+        extra.onShow?.(next);
+        setTicket(next);
+      }}
+    />
+  );
+};
+
 const page = (
   deck: NotReadyOrder,
   a: NotReadyActions,
   can = true,
-  sending: ReadonlySet<string> = new Set()
+  sending: ReadonlySet<string> = new Set(),
+  extra: Extra = {}
 ) => (
-  <NotReadyPage
+  <Host
     deck={deck}
-    loaded
+    loaded={extra.loaded ?? true}
+    deckLoaded={extra.deckLoaded ?? true}
     can={can}
     now={NOW}
     readyStates={new Map()}
     sending={sending}
     notes={new Map()}
     actions={a}
+    extra={extra}
   />
 );
 
@@ -68,9 +106,10 @@ const mount = (
   deck: NotReadyOrder,
   a: NotReadyActions = actions(),
   can = true,
-  sending: ReadonlySet<string> = new Set()
+  sending: ReadonlySet<string> = new Set(),
+  extra: Extra = {}
 ) => {
-  render(page(deck, a, can, sending));
+  render(page(deck, a, can, sending, extra));
   return a;
 };
 
@@ -78,8 +117,8 @@ const button = (name: string) => screen.getByRole('button', { name });
 
 describe('NotReadyPage', () => {
   it('draws the first card with why it comes first, and how many are left', () => {
-    mount({
-      cards: [
+    mount(
+      orderOf([
         card('COD-1', {
           whyFirst: 'Open question',
           asks: 'Which tenant?',
@@ -88,9 +127,8 @@ describe('NotReadyPage', () => {
           parent: { ticket: 'COD-2', title: 'Parent' }
         }),
         card('COD-3')
-      ],
-      later: []
-    });
+      ])
+    );
     const c = screen.getByTestId('deck-card');
     expect(c.getAttribute('data-ticket')).toBe('COD-1');
     expect(c.querySelector('[data-why-first]')?.textContent).toBe(
@@ -103,10 +141,8 @@ describe('NotReadyPage', () => {
     expect(screen.getByTestId('deck-position').textContent).toBe('1 of 2');
   });
 
-  const three = (): NotReadyOrder => ({
-    cards: [card('COD-1'), card('COD-2'), card('COD-3')],
-    later: []
-  });
+  const three = (): NotReadyOrder =>
+    orderOf([card('COD-1'), card('COD-2'), card('COD-3')]);
   const shownTicket = () =>
     screen.getByTestId('deck-card').getAttribute('data-ticket');
   const position = () => screen.getByTestId('deck-position').textContent;
@@ -227,10 +263,7 @@ describe('NotReadyPage', () => {
     expect(shownTicket()).toBe('COD-3');
     rerender(
       page(
-        {
-          cards: [card('COD-1'), card('COD-2'), card('COD-4'), card('COD-5')],
-          later: []
-        },
+        orderOf([card('COD-1'), card('COD-2'), card('COD-4'), card('COD-5')]),
         a
       )
     );
@@ -262,13 +295,247 @@ describe('NotReadyPage', () => {
     const { rerender } = render(page(three(), a));
     fireEvent.click(button('Ready'));
     await waitFor(() => expect(shownTicket()).toBe('COD-2'));
-    rerender(page({ cards: [card('COD-2'), card('COD-3')], later: [] }, a));
+    rerender(page(orderOf([card('COD-2'), card('COD-3')]), a));
     expect(shownTicket()).toBe('COD-2');
     expect(position()).toBe('1 of 2');
   });
 
+  describe('deep link', () => {
+    const notOnDeck = () => screen.queryByTestId('not-on-deck')?.textContent;
+
+    it('opens on the card the link names, once the queue has loaded', () => {
+      const a = actions();
+      const { rerender } = render(
+        page(three(), a, true, new Set(), { ticket: 'COD-3', loaded: false })
+      );
+      expect(screen.queryByTestId('deck-card')).toBeNull();
+      rerender(
+        page(three(), a, true, new Set(), { ticket: 'COD-3', loaded: true })
+      );
+      expect(shownTicket()).toBe('COD-3');
+      expect(position()).toBe('3 of 3');
+      expect(notOnDeck()).toBeUndefined();
+    });
+
+    const later = [
+      {
+        ticket: 'COD-9',
+        title: 'Nine',
+        until: '2027-01-03',
+        label: 'until 3 Jan'
+      }
+    ];
+
+    it.each([
+      [
+        'a ticket put off until a date',
+        later,
+        [],
+        'COD-9 is not on the deck: put off until 3 Jan'
+      ],
+      [
+        'a ticket put off until it changes',
+        [{ ...later[0], until: null, label: 'until it changes' }],
+        [],
+        'COD-9 is not on the deck: put off until it changes'
+      ],
+      [
+        'a ticket on the pile',
+        [],
+        ['COD-9'],
+        'COD-9 is not on the deck: on the pile'
+      ],
+      [
+        'a ticket that waits for no label',
+        [],
+        [],
+        'COD-9 is not on the deck: not waiting for a label'
+      ]
+    ])('opens on the first card with a line for %s', (_, put, piled, line) => {
+      mount(orderOf(three().cards, put, piled), actions(), true, new Set(), {
+        ticket: 'COD-9'
+      });
+      expect(shownTicket()).toBe('COD-1');
+      expect(position()).toBe('1 of 3');
+      expect(notOnDeck()).toBe(line);
+    });
+
+    it('waits for the deck rows before it says a ticket is not on the deck', () => {
+      const a = actions();
+      const { rerender } = render(
+        page(three(), a, true, new Set(), {
+          ticket: 'COD-9',
+          deckLoaded: false
+        })
+      );
+      expect(screen.queryByTestId('deck-card')).toBeNull();
+      expect(notOnDeck()).toBeUndefined();
+      expect(screen.getByRole('status').textContent).toBe('Loading…');
+      rerender(
+        page(orderOf(three().cards, [], ['COD-9']), a, true, new Set(), {
+          ticket: 'COD-9',
+          deckLoaded: true
+        })
+      );
+      expect(shownTicket()).toBe('COD-1');
+      expect(notOnDeck()).toBe('COD-9 is not on the deck: on the pile');
+    });
+
+    it('shows the card of a link that is on the deck before the deck rows are read', () => {
+      mount(three(), actions(), true, new Set(), {
+        ticket: 'COD-2',
+        deckLoaded: false
+      });
+      expect(shownTicket()).toBe('COD-2');
+      expect(notOnDeck()).toBeUndefined();
+    });
+
+    it('keeps the asked ticket in the hash until a move, then writes the card', () => {
+      const onShow = vi.fn();
+      mount(three(), actions(), true, new Set(), { ticket: 'COD-9', onShow });
+      expect(onShow).not.toHaveBeenCalled();
+      fireEvent.click(button('Next'));
+      expect(onShow).toHaveBeenLastCalledWith('COD-2');
+    });
+
+    it.each(['Next', 'swipe', 'Ready'])(
+      'clears the line on %s',
+      async (move) => {
+        mount(three(), actions(), true, new Set(), { ticket: 'COD-9' });
+        expect(notOnDeck()).toBeDefined();
+        if (move === 'swipe')
+          drag(screen.getByTestId('deck-card'), [200, 100], [50, 100]);
+        else fireEvent.click(button(move));
+        await waitFor(() => expect(notOnDeck()).toBeUndefined());
+      }
+    );
+
+    it('shows the line for a ticket just acted on, which the deck still lists', async () => {
+      const a = actions();
+      // The cursor is held here, so a link to another ticket is a new `ticket`
+      const bare = (ticket: string | null) => (
+        <NotReadyPage
+          deck={three()}
+          loaded
+          deckLoaded
+          ticket={ticket}
+          onShow={vi.fn()}
+          can
+          now={NOW}
+          readyStates={new Map()}
+          sending={new Set()}
+          notes={new Map()}
+          actions={a}
+        />
+      );
+      const { rerender } = render(bare('COD-1'));
+      fireEvent.click(button('Ready'));
+      await waitFor(() => expect(shownTicket()).toBe('COD-2'));
+      expect(notOnDeck()).toBeUndefined();
+      rerender(bare('COD-2'));
+      rerender(bare('COD-1'));
+      expect(shownTicket()).toBe('COD-2');
+      expect(position()).toBe('1 of 2');
+      expect(notOnDeck()).toBe(
+        'COD-1 is not on the deck: not waiting for a label'
+      );
+    });
+
+    it('writes the card on show into the hash as it moves', async () => {
+      const onShow = vi.fn();
+      mount(three(), actions(), true, new Set(), { onShow });
+      expect(onShow).toHaveBeenLastCalledWith('COD-1');
+      fireEvent.click(button('Next'));
+      expect(onShow).toHaveBeenLastCalledWith('COD-2');
+      fireEvent.click(button('Previous'));
+      expect(onShow).toHaveBeenLastCalledWith('COD-1');
+      fireEvent.click(button('Next'));
+      fireEvent.click(button('Ready'));
+      await waitFor(() => expect(onShow).toHaveBeenLastCalledWith('COD-3'));
+    });
+
+    it('leaves the hash alone when it already names the card, as a re-visit does', () => {
+      const onShow = vi.fn();
+      mount(three(), actions(), true, new Set(), { ticket: 'COD-2', onShow });
+      expect(shownTicket()).toBe('COD-2');
+      expect(onShow).not.toHaveBeenCalled();
+    });
+
+    it('writes none once the last card is moved, so the hash goes back to the page', async () => {
+      const onShow = vi.fn();
+      mount(orderOf([card('COD-1')]), actions(), true, new Set(), { onShow });
+      expect(onShow).toHaveBeenLastCalledWith('COD-1');
+      fireEvent.click(button('Ready'));
+      await waitFor(() => expect(onShow).toHaveBeenLastCalledWith(null));
+      expect(screen.getByText('No ticket waits for a decision')).toBeTruthy();
+    });
+
+    it('writes none when a refresh empties the deck under the card on show', () => {
+      const onShow = vi.fn();
+      const a = actions();
+      const { rerender } = render(
+        page(orderOf([card('COD-1')]), a, true, new Set(), { onShow })
+      );
+      rerender(page(orderOf([]), a, true, new Set(), { onShow }));
+      expect(onShow).toHaveBeenLastCalledWith(null);
+    });
+
+    it('keeps the place after a deep link when a refresh drops the card', () => {
+      const a = actions();
+      const { rerender } = render(
+        page(
+          orderOf([card('COD-1'), card('COD-2'), card('COD-3'), card('COD-4')]),
+          a,
+          true,
+          new Set(),
+          { ticket: 'COD-3' }
+        )
+      );
+      expect(shownTicket()).toBe('COD-3');
+      rerender(
+        page(
+          orderOf([card('COD-1'), card('COD-2'), card('COD-4'), card('COD-5')]),
+          a,
+          true,
+          new Set(),
+          { ticket: 'COD-3' }
+        )
+      );
+      expect(shownTicket()).toBe('COD-4');
+      expect(position()).toBe('3 of 4');
+      expect(notOnDeck()).toBeUndefined();
+    });
+
+    it('keeps the same card when a refresh adds and reorders rows', () => {
+      const a = actions();
+      const { rerender } = render(page(three(), a));
+      fireEvent.click(button('Next'));
+      expect(shownTicket()).toBe('COD-2');
+      rerender(
+        page(
+          orderOf([card('COD-7'), card('COD-3'), card('COD-1'), card('COD-2')]),
+          a
+        )
+      );
+      expect(shownTicket()).toBe('COD-2');
+      expect(position()).toBe('4 of 4');
+    });
+
+    it('keeps the first card on show when a refresh puts a new one ahead of it', () => {
+      const a = actions();
+      const { rerender } = render(page(three(), a));
+      rerender(
+        page(
+          orderOf([card('COD-7'), card('COD-1'), card('COD-2'), card('COD-3')]),
+          a
+        )
+      );
+      expect(shownTicket()).toBe('COD-1');
+    });
+  });
+
   it('presses ready, then shows the next card', async () => {
-    const a = mount({ cards: [card('COD-1'), card('COD-3')], later: [] });
+    const a = mount(orderOf([card('COD-1'), card('COD-3')]));
     fireEvent.click(button('Ready'));
     expect(a.ready).toHaveBeenCalledWith('COD-1');
     await waitFor(() =>
@@ -279,17 +546,16 @@ describe('NotReadyPage', () => {
   });
 
   it('makes Dismiss the main move of a noise Sentry card, prefilled', () => {
-    const a = mount({
-      cards: [
+    const a = mount(
+      orderOf([
         card('COD-1', {
           sentry: true,
           verdict: 'noise',
           primary: 'dismiss',
           reason: 'Sentry verdict: noise'
         })
-      ],
-      later: []
-    });
+      ])
+    );
     expect(screen.getByText('Sentry: noise')).toBeTruthy();
     expect(button('Ready').className).not.toContain('bg-primary');
     fireEvent.click(button('Dismiss'));
@@ -304,7 +570,7 @@ describe('NotReadyPage', () => {
   });
 
   it('adds a dismissed ticket to the pile with the reason typed', () => {
-    const a = mount({ cards: [card('COD-1')], later: [] });
+    const a = mount(orderOf([card('COD-1')]));
     fireEvent.click(button('Dismiss'));
     expect((screen.getByLabelText('Reason') as HTMLInputElement).value).toBe(
       ''
@@ -318,14 +584,14 @@ describe('NotReadyPage', () => {
   });
 
   it('puts a ticket off until it changes, with the ticket updated time', () => {
-    const a = mount({ cards: [card('COD-1')], later: [] });
+    const a = mount(orderOf([card('COD-1')]));
     fireEvent.click(button('Later'));
     fireEvent.click(button('Until it changes'));
     expect(a.later).toHaveBeenCalledWith('COD-1', null, '2026-12-20T00:00:00Z');
   });
 
   it('opens the chat with a question or a rewrite request', () => {
-    const a = mount({ cards: [card('COD-1')], later: [] });
+    const a = mount(orderOf([card('COD-1')]));
     fireEvent.click(button('Ask'));
     fireEvent.click(button('Sharpen'));
     const [question, rewrite] = vi.mocked(a.ask).mock.calls;
@@ -337,17 +603,19 @@ describe('NotReadyPage', () => {
   });
 
   it('lists the put-off tickets, each with a Clear', () => {
-    const a = mount({
-      cards: [],
-      later: [
-        {
-          ticket: 'COD-4',
-          title: 'Four',
-          until: null,
-          label: 'until it changes'
-        }
-      ]
-    });
+    const a = mount(
+      orderOf(
+        [],
+        [
+          {
+            ticket: 'COD-4',
+            title: 'Four',
+            until: null,
+            label: 'until it changes'
+          }
+        ]
+      )
+    );
     expect(screen.getByTestId('later-list').textContent).toContain(
       'until it changes'
     );
@@ -356,7 +624,7 @@ describe('NotReadyPage', () => {
   });
 
   it('sends nothing without the control token', () => {
-    mount({ cards: [card('COD-1')], later: [] }, actions(), false);
+    mount(orderOf([card('COD-1')]), actions(), false);
     expect(button('Ready').hasAttribute('disabled')).toBe(true);
   });
 });

@@ -46,6 +46,7 @@ import {
   selectChatThread,
   selectCinemaCard,
   selectGuardArea,
+  selectNotReadyCard,
   selectRefineTicket,
   selectSentryTicket,
   selectSite,
@@ -518,6 +519,9 @@ export const App = () => {
               <NotReadyPage
                 deck={deck}
                 loaded={m.runs !== null}
+                deckLoaded={state.data.deck !== null}
+                ticket={state.ui.notReadyTicket}
+                onShow={selectNotReadyCard}
                 can={m.controls !== null}
                 now={now}
                 readyStates={readyStates}
