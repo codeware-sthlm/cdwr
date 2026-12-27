@@ -71,7 +71,7 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
   return connection.live ? (
     <Conn
       className="conn on"
-      title="Linear and the queue push changes as they happen. Focus and Refresh still reload everything."
+      title="Linear and the queue push changes as they happen. Focus still reloads everything."
     >
       <Dot className="bg-ok motion-safe:animate-pulse" />
       <span>
@@ -82,7 +82,7 @@ export const ConnectionLine = ({ m, connection }: ConnectionProps) => {
   ) : (
     <Conn
       className="conn off"
-      title="Live updates are not connected. The desk reloads every 5 minutes, on focus and on Refresh."
+      title="Live updates are not connected. The desk reloads every 5 minutes and on focus."
     >
       {/* Not connected: the unknown state, a dashed ring */}
       <Dot className="border border-dashed border-muted-foreground bg-transparent" />

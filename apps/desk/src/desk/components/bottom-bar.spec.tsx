@@ -3,6 +3,7 @@ import { SidebarProvider } from '@codeware/shared/ui/shadcn/components/sidebar';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { View } from '../state';
 import { BARS, type NavCount, type Page } from '../view/nav';
 
 import { BottomBar } from './bottom-bar';
@@ -18,11 +19,22 @@ const COUNTS: Partial<Record<Page, NavCount>> = {
   agent: { text: '1', tone: 'bad' }
 };
 
-const mount = () =>
+const mount = (view: View = 'home') =>
   render(
     <SidebarProvider>
-      <BottomBar view="home" counts={COUNTS} onPage={vi.fn()} />
+      <BottomBar view={view} counts={COUNTS} onPage={vi.fn()} />
     </SidebarProvider>
+  );
+
+const current = () =>
+  [...document.querySelectorAll('[aria-current="page"]')].map(
+    (t) => (t as HTMLElement).dataset.tab
+  );
+
+/** The tabs carrying the More marker: it opens the sheet, so it is never aria-current */
+const marked = () =>
+  [...document.querySelectorAll('[data-active]')].map(
+    (t) => (t as HTMLElement).dataset.tab
   );
 
 const countOf = (page: string) =>
@@ -66,6 +78,42 @@ describe('BottomBar', () => {
         .querySelector('[data-count="not-ready"]')
         ?.className.includes('bg-muted')
     ).toBe(true);
+  });
+
+  it('marks the tab of the page, with the active look', () => {
+    stubDom(true);
+    mount('waiting');
+    expect(current()).toEqual(['waiting']);
+    expect(marked()).toEqual([]);
+    const active = document.querySelector('[data-tab="waiting"]');
+    expect(active?.className).toContain('text-primary');
+    expect(active?.className).toContain('after:bg-primary');
+    expect(
+      document.querySelector('[data-tab="home"]')?.className
+    ).not.toContain('text-primary');
+  });
+
+  it('marks More for a page only the sidebar holds', () => {
+    stubDom(true);
+    mount('platform');
+    expect(marked()).toEqual(['more']);
+    expect(current()).toEqual([]);
+    expect(document.querySelector('[data-tab="more"]')?.className).toContain(
+      'text-primary'
+    );
+  });
+
+  it('marks Not ready on the Dismiss pile page', () => {
+    stubDom(true);
+    mount('pile');
+    expect(current()).toEqual(['not-ready']);
+  });
+
+  it('marks More on a tablet for a page its bar leaves out', () => {
+    stubDom(false, { width: 700 });
+    mount('chat');
+    expect(marked()).toEqual(['more']);
+    expect(current()).toEqual([]);
   });
 
   it('renders nothing where the sidebar shows every page', () => {

@@ -10,7 +10,7 @@ import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Kbd } from '@codeware/shared/ui/shadcn/components/kbd';
 import { Separator } from '@codeware/shared/ui/shadcn/components/separator';
 import { SidebarTrigger } from '@codeware/shared/ui/shadcn/components/sidebar';
-import { Pause, Play, RefreshCw, Search } from 'lucide-react';
+import { Pause, Play, Search } from 'lucide-react';
 
 import { SEARCH_ID } from '../constants';
 import type { Model } from '../model';
@@ -33,6 +33,8 @@ import {
 import { busy } from '../view/controls';
 import { PAGE_TITLE } from '../view/nav';
 
+import { BrandMark } from './brand-mark';
+
 type Props = {
   m: Model;
   view: View;
@@ -46,7 +48,6 @@ type Props = {
   onSites: (tab: SitesTab) => void;
   onAgent: (tab: AgentTab) => void;
   onSearch: () => void;
-  onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
 };
 
@@ -59,7 +60,7 @@ const LastCrumb = ({ label }: { label: string }) => (
   </BreadcrumbItem>
 );
 
-/** The header: the sidebar trigger, where you are, the search, Refresh and Pause queue */
+/** The header: the sidebar trigger, where you are, the search and Pause queue */
 export const ShellHeader = ({
   m,
   view,
@@ -70,7 +71,6 @@ export const ShellHeader = ({
   onSites,
   onAgent,
   onSearch,
-  onRefresh,
   onPause
 }: Props) => {
   const paused = m.limits.paused;
@@ -80,8 +80,15 @@ export const ShellHeader = ({
   return (
     <header className="sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b bg-background px-3 pt-safe md:px-6">
       <div className="flex h-14 min-w-0 flex-1 items-center gap-2">
-        <SidebarTrigger />
-        <Separator orientation="vertical" className="h-4" />
+        <SidebarTrigger className="hidden md:flex" />
+        <Separator orientation="vertical" className="hidden h-4 md:block" />
+        <div className="flex shrink-0 items-center gap-2 md:hidden">
+          <BrandMark className="size-6 rounded-md" />
+          <span className="shrink-0 text-sm font-semibold whitespace-nowrap">
+            CDWR Desk
+          </span>
+          <Separator orientation="vertical" className="h-4" />
+        </div>
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap">
             {PAGE_TARGET[view].surface === 'agent' ? (
@@ -227,17 +234,6 @@ export const ShellHeader = ({
             onClick={onSearch}
           >
             <Search />
-          </Button>
-          <Button
-            id="refresh"
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Refresh"
-            title="Refresh"
-            onClick={onRefresh}
-          >
-            <RefreshCw />
           </Button>
           <Button
             type="button"

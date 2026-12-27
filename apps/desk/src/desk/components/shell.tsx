@@ -23,7 +23,6 @@ export type ShellActions = {
   /** `keep` leaves focus on the sidebar row or the bottom tab that was clicked */
   onPage: (view: View, focus?: 'keep') => void;
   onSettings: () => void;
-  onRefresh: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
   onTicket: (id: string) => void;
   /** Shows the Cinema page with the idea's card on the stage */
@@ -48,7 +47,7 @@ type Props = {
   /** The run or host whose pane is drawn, with its crumb; a null id when none is */
   agentItem: { id: string | null; label?: string };
   waits: readonly WaitRow[];
-  /** The connection line's text: Refreshing…, Updated 14:02 */
+  /** The connection line's text: Updated 14:02 */
   fresh: string;
   actions: ShellActions;
   children: ReactNode;
@@ -137,7 +136,6 @@ export const Shell = ({
           onSites={actions.onSites}
           onAgent={actions.onAgent}
           onSearch={() => setSearching(true)}
-          onRefresh={actions.onRefresh}
           onPause={actions.onPause}
         />
         <div

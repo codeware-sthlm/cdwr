@@ -10,6 +10,8 @@ export default defineConfig(() => ({
   root: `${import.meta.dirname}/harness`,
   cacheDir: '../../../node_modules/.vite/apps/desk-e2e',
   clearScreen: false,
+  // The desk's icons, which the header and the sidebar show
+  publicDir: `${import.meta.dirname}/../desk/public`,
   envPrefix: ['VITE_'],
   server: { port: PORT, strictPort: true, host: 'localhost' },
   plugins: [react(), tailwindcss()],

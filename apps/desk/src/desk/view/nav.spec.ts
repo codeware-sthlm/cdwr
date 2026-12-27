@@ -12,8 +12,33 @@ import { model } from '../model';
 import { PAGES, createState, pagesOn } from '../state';
 
 import { NOW, filled, ticketDesk } from './fixtures';
-import { PAGE_TITLE, barOf, navCounts, sidebarPages } from './nav';
+import { BARS, PAGE_TITLE, barOf, navCounts, sidebarPages, tabOf } from './nav';
 import { waitRows } from './waiting';
+
+describe('tabOf', () => {
+  it.each(['phone', 'tablet'] as const)(
+    'names exactly one tab of the %s bar for every view',
+    (bar) => {
+      const tabs: readonly string[] = [...BARS[bar].tabs, 'more'];
+      for (const view of PAGES) {
+        expect(tabs.filter((t) => t === tabOf(bar, view))).toHaveLength(1);
+      }
+    }
+  );
+
+  it('lights a tab for the view of the same name, and Not ready for the pile', () => {
+    for (const bar of ['phone', 'tablet'] as const)
+      for (const tab of BARS[bar].tabs) expect(tabOf(bar, tab)).toBe(tab);
+    expect(tabOf('phone', 'pile')).toBe('not-ready');
+  });
+
+  it('lights More for the views a bar leaves out', () => {
+    expect(tabOf('phone', 'platform')).toBe('more');
+    expect(tabOf('phone', 'overview')).toBe('more');
+    expect(tabOf('tablet', 'tickets')).toBe('more');
+    expect(tabOf('tablet', 'pile')).toBe('more');
+  });
+});
 
 describe('navCounts: Activity', () => {
   const m = model(createState(), NOW);
