@@ -4,7 +4,7 @@ import { cva } from 'class-variance-authority';
 import { Ellipsis } from 'lucide-react';
 
 import type { View } from '../state';
-import { type NavCount, PAGE_TITLE, type Page } from '../view/nav';
+import { BARS, type NavCount, PAGE_TITLE, type Page, barOf } from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
 import { PHONE, useMedia } from './sheet';
@@ -21,21 +21,18 @@ const tab = cva(
   }
 );
 
-/** The tabs under the content between the phone and the desktop widths */
-const TABLET_TABS = [
-  'overview',
-  'needs',
-  'queue',
-  'sites'
-] as const satisfies Page[];
-
-/** The tabs under the content on a phone */
-const PHONE_TABS = [
-  'home',
-  'waiting',
-  'not-ready',
-  'tickets'
-] as const satisfies Page[];
+const badge = cva(
+  'absolute top-1.5 left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-xs font-semibold',
+  {
+    variants: {
+      tone: {
+        warn: 'bg-warn text-background',
+        bad: 'bg-bad text-background',
+        muted: 'bg-muted text-muted-foreground'
+      }
+    }
+  }
+);
 
 type Props = {
   view: View;
@@ -43,15 +40,14 @@ type Props = {
   onPage: (page: Page) => void;
 };
 
-/** The phone's bottom bar: four pages and More, which opens the sidebar */
+/** The bottom bar: a phone's four pages or a tablet's, each with its count, and More, which opens the sidebar */
 export const BottomBar = ({ view, counts, onPage }: Props) => {
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, isMobile } = useSidebar();
   const phone = useMedia(PHONE);
-  const tabs: readonly Page[] = phone ? PHONE_TABS : TABLET_TABS;
+  const bar = barOf(phone, isMobile);
+  if (!bar) return null;
+  const { tabs, needs } = BARS[bar];
   const current = view;
-  // The count of what waits on you sits on the tab that lists it
-  const needsPage = phone ? 'waiting' : 'needs';
-  const needs = counts[needsPage];
   return (
     <nav
       aria-label="Sections"
@@ -59,6 +55,7 @@ export const BottomBar = ({ view, counts, onPage }: Props) => {
     >
       {tabs.map((page) => {
         const Icon = PAGE_ICON[page];
+        const count = counts[page];
         return (
           <Button
             key={page}
@@ -71,12 +68,15 @@ export const BottomBar = ({ view, counts, onPage }: Props) => {
           >
             <Icon className="size-4.5" />
             {PAGE_TITLE[page]}
-            {page === needsPage && needs ? (
+            {count ? (
               <span
-                className="absolute top-1.5 left-1/2 ml-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-warn px-1 font-mono text-xs font-semibold text-background"
-                data-count={needsPage}
+                className={badge({
+                  // What waits on you keeps its warn look whatever the count says
+                  tone: page === needs ? 'warn' : count.tone
+                })}
+                data-count={page}
               >
-                {needs.text}
+                {count.text}
               </span>
             ) : null}
           </Button>

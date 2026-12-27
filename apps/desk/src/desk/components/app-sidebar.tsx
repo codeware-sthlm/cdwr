@@ -19,8 +19,14 @@ import { flushSync } from 'react-dom';
 import { deskSha } from '../../build-info';
 import { AGENT_AVATAR, GH_COMMIT } from '../constants';
 import type { Model } from '../model';
-import { type Connection, type View, pagesOn } from '../state';
-import { type NavCount, PAGE_TITLE, type Page } from '../view/nav';
+import type { Connection, View } from '../state';
+import {
+  type NavCount,
+  PAGE_TITLE,
+  type Page,
+  barOf,
+  sidebarPages
+} from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
 import { PHONE, useMedia } from './sheet';
@@ -57,7 +63,7 @@ export const AppSidebar = ({
   onPage,
   onSettings
 }: Props) => {
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, isMobile } = useSidebar();
   const phone = useMedia(PHONE);
   const current = view;
   const desk = deskSha();
@@ -80,7 +86,10 @@ export const AppSidebar = ({
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {pagesOn(phone ? 'phone' : 'desktop').map((page) => {
+              {sidebarPages(
+                phone ? 'phone' : 'desktop',
+                barOf(phone, isMobile)
+              ).map((page) => {
                 const Icon = PAGE_ICON[page];
                 const count = counts[page];
                 return (

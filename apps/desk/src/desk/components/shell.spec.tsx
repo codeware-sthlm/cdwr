@@ -14,6 +14,7 @@ import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
 import { type DeskState, type View, pagesOn } from '../state';
 import { NOW, filled } from '../view/fixtures';
+import { sidebarPages } from '../view/nav';
 import { waitRows } from '../view/waiting';
 
 import { stubDom } from './dom-stubs';
@@ -343,7 +344,7 @@ describe('Shell on a phone', () => {
     expect(container.querySelector('[data-mobile="true"]')).toBeNull();
   });
 
-  it('opens the sidebar from More, which lists only the phone pages', () => {
+  it('opens the sidebar from More, which lists the phone pages the bar leaves out', () => {
     const { a } = mount(filled(), 'home');
     const more = screen.getByRole('button', { name: 'More' });
     fireEvent.click(more);
@@ -351,11 +352,19 @@ describe('Shell on a phone', () => {
       '[data-sidebar="sidebar"][data-mobile="true"]'
     );
     expect(side).not.toBeNull();
-    expect(
-      [...(side?.querySelectorAll<HTMLElement>('[data-view]') ?? [])].map(
-        (r) => r.dataset.view
-      )
-    ).toEqual(pagesOn('phone'));
+    const views = [
+      ...(side?.querySelectorAll<HTMLElement>('[data-view]') ?? [])
+    ];
+    expect(views.map((r) => r.dataset.view)).toEqual(
+      sidebarPages('phone', 'phone')
+    );
+    expect(views.map((r) => r.textContent)).toEqual([
+      'Dismiss pile',
+      'Platform',
+      'In progress',
+      'Chat'
+    ]);
+    expect(side?.querySelector('[data-view="home"]')).toBeNull();
     expect(side?.querySelector('[data-view="database"]')).toBeNull();
     fireEvent.click(side?.querySelector('[data-view="pile"]') as HTMLElement);
     expect(a.onPage).toHaveBeenCalledWith('pile', 'keep');
@@ -399,6 +408,34 @@ describe('Shell on a phone', () => {
 });
 
 describe('Shell bottom bar between the phone and the desktop widths', () => {
+  beforeEach(() => stubDom(false, { width: 700 }));
+
+  it('opens the sidebar from More, which lists the desktop pages the bar leaves out', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const side = document.querySelector(
+      '[data-sidebar="sidebar"][data-mobile="true"]'
+    );
+    expect(side).not.toBeNull();
+    const views = [
+      ...(side?.querySelectorAll<HTMLElement>('[data-view]') ?? [])
+    ].map((r) => r.dataset.view);
+    expect(views).toEqual(sidebarPages('desktop', 'tablet'));
+    expect(views).toEqual([
+      'cinema',
+      'chat',
+      'tickets',
+      'refinement',
+      'agent',
+      'database',
+      'sentry',
+      'guard',
+      'activity'
+    ]);
+    expect(views).not.toContain('overview');
+    expect(views).toContain('database');
+  });
+
   it('keeps the four desktop pages, and Needs you carries its count', () => {
     mount();
     const bar = screen.getByRole('navigation', { name: 'Sections' });

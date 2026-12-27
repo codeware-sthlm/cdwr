@@ -1,7 +1,8 @@
 import type { ActivityPayload } from '../../supabase';
 import type { TenantsView } from '../../tenants/status';
+import type { Device } from '../device';
 import { type Model, agentState } from '../model';
-import { PAGES } from '../state';
+import { PAGES, PAGE_DEVICE, pagesOn } from '../state';
 
 import { health } from './header';
 import { phoneItems, phonePlatform, phoneWaiting } from './phone';
@@ -33,6 +34,39 @@ export const PAGE_TITLE: Record<Page, string> = {
   sentry: 'Sentry',
   guard: 'Guard',
   activity: 'Activity'
+};
+
+/** The bottom bar a width shows: a phone's, a tablet's (under the sidebar's mobile break), or none */
+export type Bar = 'phone' | 'tablet';
+
+/** The pages a device shows, from `PAGE_DEVICE` */
+type PageOn<D extends Device> = {
+  [P in Page]: (typeof PAGE_DEVICE)[P] extends D | 'both' ? P : never;
+}[Page];
+
+/** A bar's tabs, and the one that lists what waits on you and so carries that count in the needs look */
+type BarDef<P extends Page> = { tabs: readonly P[]; needs: P };
+
+/** The bottom bars: their tabs, each a page its device shows; More opens the sidebar with the rest */
+export const BARS = {
+  phone: {
+    tabs: ['home', 'waiting', 'not-ready', 'tickets'],
+    needs: 'waiting'
+  },
+  tablet: { tabs: ['overview', 'needs', 'queue', 'sites'], needs: 'needs' }
+} as const satisfies {
+  phone: BarDef<PageOn<'phone'>>;
+  tablet: BarDef<PageOn<'desktop'>>;
+};
+
+/** The bar for the phone width and the sidebar's mobile break, or null where the sidebar shows everything */
+export const barOf = (phone: boolean, mobile: boolean): Bar | null =>
+  phone ? 'phone' : mobile ? 'tablet' : null;
+
+/** The sidebar's pages: the device's own, less the tabs its bar already shows */
+export const sidebarPages = (device: Device, bar: Bar | null): Page[] => {
+  const tabs: readonly Page[] = bar ? BARS[bar].tabs : [];
+  return pagesOn(device).filter((page) => !tabs.includes(page));
 };
 
 /** A row's badge: `warn` for what waits on you, `bad` for a failure, `muted` for a plain count */

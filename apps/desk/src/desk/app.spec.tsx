@@ -227,7 +227,7 @@ describe('App', () => {
 
     beforeEach(() => {
       // A tablet: wider than the phone breakpoint, but a soft keyboard
-      stubDom(false, true);
+      stubDom(false, { touch: true });
       setSettingsOpener(() => openSettings(OPTIONS));
     });
 

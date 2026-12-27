@@ -1,5 +1,8 @@
+/** The widest window, in px, that is a phone */
+export const PHONE_MAX_WIDTH = 600;
+
 /** The desk's phone breakpoint, the same as desk.css; shadcn's `useIsMobile` breaks at 768 px */
-export const PHONE = '(max-width: 600px)';
+export const PHONE = `(max-width: ${PHONE_MAX_WIDTH}px)`;
 
 /** A touch screen as the main pointer, which means a soft keyboard that covers the sheet when a field is focused */
 export const TOUCH = '(pointer: coarse)';

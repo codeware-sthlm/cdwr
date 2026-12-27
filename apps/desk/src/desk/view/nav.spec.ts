@@ -9,10 +9,10 @@ import {
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
-import { PAGES, createState } from '../state';
+import { PAGES, createState, pagesOn } from '../state';
 
 import { NOW, filled, ticketDesk } from './fixtures';
-import { PAGE_TITLE, navCounts } from './nav';
+import { PAGE_TITLE, barOf, navCounts, sidebarPages } from './nav';
 import { waitRows } from './waiting';
 
 describe('navCounts: Activity', () => {
@@ -159,5 +159,41 @@ describe('navCounts: Platform and In progress', () => {
 describe('PAGE_TITLE', () => {
   it('titles every page', () => {
     expect(Object.keys(PAGE_TITLE)).toEqual([...PAGES]);
+  });
+});
+
+describe('sidebarPages', () => {
+  it('on a phone leaves out the phone tabs, in page order', () => {
+    expect(sidebarPages('phone', 'phone')).toEqual([
+      'pile',
+      'platform',
+      'progress',
+      'chat'
+    ]);
+  });
+
+  it('on a tablet leaves out the tablet tabs of the desktop pages', () => {
+    expect(sidebarPages('desktop', 'tablet')).toEqual([
+      'cinema',
+      'chat',
+      'tickets',
+      'refinement',
+      'agent',
+      'database',
+      'sentry',
+      'guard',
+      'activity'
+    ]);
+  });
+
+  it('with no bar lists every page of the device', () => {
+    expect(sidebarPages('desktop', null)).toEqual(pagesOn('desktop'));
+    expect(sidebarPages('phone', null)).toEqual(pagesOn('phone'));
+  });
+
+  it('picks the bar from the phone width and the mobile break', () => {
+    expect(barOf(true, true)).toBe('phone');
+    expect(barOf(false, true)).toBe('tablet');
+    expect(barOf(false, false)).toBeNull();
   });
 });
