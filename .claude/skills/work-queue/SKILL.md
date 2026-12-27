@@ -466,9 +466,11 @@ check` refuses a comment that says it merges on its own beside one. Then what th
    **A step due before the merge** (an upload the deploy reads, a migration test, a secret the
    new code needs) goes in its own block, a line `Before the merge, Håkan:` followed by one
    `- [ ] <item>` per line, placed before `Hand-off checklist:`. Each item says what to do and
-   why it can't wait. Håkan can't tick the app's comment, so an open item holds the self-merge
-   until he merges by hand: his merge says the steps are done, and after it they are no
-   hand-offs. The queue line and the desk show the steps on the PR's row
+   why it can't wait. An open item holds the self-merge. Håkan clears one with Done on the desk
+   (a tick in the comment, written by the app), and the last one releases the hold: the Merge
+   line `Merge: held: N hand-offs before the merge` then counts as consent, with every other
+   check of the watch still applying. Or he merges by hand, which says the steps are done, and
+   after it they are no hand-offs. The queue line and the desk show the steps on the PR's row
    (`COD-123 PR (2 before merge)`).
 
    Write the checklist as a line `Hand-off checklist:` followed by one `- [ ] <item>` per

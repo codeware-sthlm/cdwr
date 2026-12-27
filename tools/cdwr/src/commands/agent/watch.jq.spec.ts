@@ -2577,6 +2577,170 @@ describe('dropping an item', () => {
     });
   });
 
+  describe('tick_lines and tick_at', () => {
+    const TICK_BODY = [
+      `**Agent: PR ready**: ${PR}/1`,
+      '',
+      'Hand-off checklist:',
+      '- [ ] set the DNS',
+      '- [x] ticked one',
+      '- [ ] ~~struck one~~ dropped',
+      '  * [ ] rotate key',
+      '- [ ] `pnpm cdwr tenant sync`  ',
+      '- [ ] twice',
+      '- [ ] twice',
+      '',
+      'Before the merge, Håkan:',
+      '- [ ] enable the flag',
+      '',
+      'Apply list:',
+      '- [ ] restart cdwr-cms',
+      '- [ ] scale cdwr-cms 2 · refused: no machines',
+      '',
+      'Notes',
+      '- [ ] not in a block'
+    ].join('\n');
+    type Line = {
+      index: number;
+      section: 'handoff' | 'before' | 'apply';
+      text: string;
+      spec: string;
+    };
+    const lines = (body = TICK_BODY) => run('tick_lines', body) as Line[];
+    /** The body as the scheduler edits it: the first open line of the section that reads the text */
+    const tick = (
+      text: string,
+      section: 'handoff' | 'before' = 'handoff',
+      body = TICK_BODY
+    ) => {
+      const l = lines(body).find(
+        (x) => x.section === section && x.text === text
+      );
+      return l ? (run(`tick_at(${l.index})`, body) as string) : body;
+    };
+    const replaceLine = (from: string, to: string, body = TICK_BODY) => {
+      const all = body.split('\n');
+      all[all.indexOf(from)] = to;
+      return all.join('\n');
+    };
+
+    it('tags each open line with its block, in document order', () => {
+      expect(
+        lines().map(({ index, section, text }) => [index, section, text])
+      ).toEqual([
+        [3, 'handoff', 'set the DNS'],
+        [6, 'handoff', 'rotate key'],
+        [7, 'handoff', '`pnpm cdwr tenant sync`'],
+        [8, 'handoff', 'twice'],
+        [9, 'handoff', 'twice'],
+        [12, 'before', 'enable the flag'],
+        [15, 'apply', 'restart cdwr-cms'],
+        [16, 'apply', 'scale cdwr-cms 2 · refused: no machines']
+      ]);
+      expect(lines().find((l) => l.section === 'apply')?.spec).toBe(
+        'restart cdwr-cms'
+      );
+    });
+
+    it('tick_at flips only the box of that line', () => {
+      expect(run('tick_at(3)', TICK_BODY)).toBe(
+        replaceLine('- [ ] set the DNS', '- [x] set the DNS')
+      );
+    });
+
+    it('ticks a hand-off and keeps every other byte', () => {
+      expect(tick('set the DNS')).toBe(
+        replaceLine('- [ ] set the DNS', '- [x] set the DNS')
+      );
+    });
+
+    it('keeps indent and bullet', () => {
+      expect(tick('rotate key')).toBe(
+        replaceLine('  * [ ] rotate key', '  * [x] rotate key')
+      );
+    });
+
+    it('ticks a code-span item, trailing space and all', () => {
+      expect(tick('`pnpm cdwr tenant sync`')).toBe(
+        replaceLine(
+          '- [ ] `pnpm cdwr tenant sync`  ',
+          '- [x] `pnpm cdwr tenant sync`  '
+        )
+      );
+    });
+
+    it('ticks only the first of two identical lines', () => {
+      const all = tick('twice').split('\n');
+      expect(all[8]).toBe('- [x] twice');
+      expect(all[9]).toBe('- [ ] twice');
+    });
+
+    it('ticks an item of the before-merge block', () => {
+      expect(tick('enable the flag', 'before')).toBe(
+        replaceLine('- [ ] enable the flag', '- [x] enable the flag')
+      );
+    });
+
+    it('takes a ticked before-merge item out of before_merge_items', () => {
+      const before = (body: string) =>
+        run('before_merge_items', {
+          ...issue(),
+          comments: {
+            nodes: [
+              {
+                id: 'c-ready',
+                body,
+                createdAt: '2026-11-20T10:00:00Z',
+                user: { id: APP_ID }
+              }
+            ]
+          }
+        });
+      expect(before(TICK_BODY)).toEqual(['enable the flag']);
+      expect(before(tick('enable the flag', 'before'))).toEqual([]);
+    });
+
+    it.each([
+      ['handoff', 'handoff', 3],
+      ['handoff', 'before', 6],
+      ['before', 'handoff', 6],
+      ['before', 'before', 3]
+    ] as const)(
+      'ticks the line of the named block when both read the same: %s first, %s asked',
+      (first, asked, index) => {
+        const block = (section: 'handoff' | 'before') => [
+          section === 'handoff'
+            ? 'Hand-off checklist:'
+            : 'Before the merge, Håkan:',
+          '- [ ] check it'
+        ];
+        const second = first === 'handoff' ? 'before' : 'handoff';
+        const body = [
+          `**Agent: PR ready**: ${PR}/1`,
+          '',
+          ...block(first),
+          '',
+          ...block(second)
+        ].join('\n');
+        const all = body.split('\n');
+        all[index] = '- [x] check it';
+        expect(tick('check it', asked, body)).toBe(all.join('\n'));
+      }
+    );
+
+    it.each([
+      ['an Apply list line', 'scale cdwr-cms 2 · refused: no machines'],
+      ['a pending Apply list line', 'restart cdwr-cms'],
+      ['a struck line', 'struck one'],
+      ['a ticked line', 'ticked one'],
+      ['a line outside the blocks', 'not in a block'],
+      ['text no line reads', 'unknown item'],
+      ['a before-merge line asked as a hand-off', 'enable the flag']
+    ])('is unchanged for %s', (_name, text) => {
+      expect(tick(text)).toBe(TICK_BODY);
+    });
+  });
+
   describe('drop_replies', () => {
     const reply = (
       id: string,

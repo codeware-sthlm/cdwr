@@ -6919,7 +6919,12 @@ describe('run.sh drop_pass', () => {
   const drop = (
     nodes: unknown[],
     opts: {
-      rows?: Array<{ id: number; args: Record<string, unknown> }>;
+      rows?: Array<{
+        id: number;
+        kind?: 'drop' | 'done';
+        args: Record<string, unknown>;
+      }>;
+      watchState?: Record<string, unknown>;
       live?: string;
       handled?: string[];
       unread?: boolean;
@@ -6934,6 +6939,7 @@ describe('run.sh drop_pass', () => {
           at: new Date(Date.now() - 60_000)
             .toISOString()
             .replace('Z', '+00:00'),
+          kind: r.kind ?? 'drop',
           args: r.args,
           actor: 'mac'
         }))
@@ -6950,6 +6956,10 @@ describe('run.sh drop_pass', () => {
       if (opts.fail?.includes(f)) writeFileSync(join(home, f), '');
     }
     rmSync(join(home, 'calls'), { force: true });
+    rmSync(join(home, 'watch.json'), { force: true });
+    if (opts.watchState) {
+      writeFileSync(join(home, 'watch.json'), JSON.stringify(opts.watchState));
+    }
     if (opts.handled) {
       writeFileSync(join(home, 'drop-replies'), opts.handled.join('\n') + '\n');
     }
@@ -6980,6 +6990,7 @@ describe('run.sh drop_pass', () => {
       'area_drop() { print -r -- "$*" >> "${HOME_DIR}/area-drops"; }',
       fn('drop_answer'),
       fn('drop_edit'),
+      fn('tick_edit'),
       fn('drop_write'),
       fn('drop_pass'),
       `drop_pass '${JSON.stringify(nodes).replace(/'/g, "'\\''")}'`
@@ -7020,7 +7031,8 @@ describe('run.sh drop_pass', () => {
       ),
       notes: lines('notes'),
       handled: lines('drop-replies'),
-      answers: lines('drop-answers')
+      answers: lines('drop-answers'),
+      areaDrops: lines('area-drops')
     };
   };
   const struck = (text: string, item: string, reason: string) =>
@@ -7039,7 +7051,7 @@ describe('run.sh drop_pass', () => {
   afterEach(() => rmSync(home, { recursive: true, force: true }));
 
   it('is found in run.sh', () => {
-    for (const name of ['drop_edit', 'drop_write', 'drop_pass']) {
+    for (const name of ['drop_edit', 'tick_edit', 'drop_write', 'drop_pass']) {
       expect(fn(name)).toContain(`${name}()`);
     }
   });
@@ -7134,6 +7146,315 @@ describe('run.sh drop_pass', () => {
 
     it('keeps agent:review while an item is left', () => {
       const r = drop([node(TWO)], { rows: [row('set the DNS')] });
+      expect(r.calls.map((c) => c.kind)).toEqual(['update']);
+    });
+  });
+
+  describe('a desk done', () => {
+    const DONE = [
+      '**Agent: PR ready**: https://github.com/codeware-sthlm/cdwr/pull/1',
+      '',
+      'Hand-off checklist:',
+      '- [ ] set the DNS',
+      '- [ ] rotate key',
+      '',
+      'Before the merge, Håkan:',
+      '- [ ] enable the flag',
+      '',
+      'Apply list:',
+      '- [ ] scale cdwr-cms 2 · refused: no machines',
+      '- [ ] restart cdwr-cms'
+    ].join('\n');
+    const ticked = (text: string, item: string) =>
+      text.replace(`- [ ] ${item}`, `- [x] ${item}`);
+    const done = (
+      item: string,
+      section: 'handoff' | 'before' = 'handoff',
+      ticket = 'COD-7'
+    ) => ({
+      id: 5,
+      kind: 'done' as const,
+      args: { ticket, item, section }
+    });
+    // The same text in the hand-off checklist and before the merge, in either order
+    const TWICE = (first: 'handoff' | 'before') => {
+      const handoff = ['Hand-off checklist:', '- [ ] check it'];
+      const before = ['Before the merge, Håkan:', '- [ ] check it'];
+      return [
+        '**Agent: PR ready**: https://github.com/codeware-sthlm/cdwr/pull/1',
+        '',
+        ...(first === 'handoff' ? handoff : before),
+        '',
+        ...(first === 'handoff' ? before : handoff)
+      ].join('\n');
+    };
+    /** The body with the box of line $n (0-based) ticked */
+    const tickedLine = (text: string, n: number) =>
+      text
+        .split('\n')
+        .map((l, i) => (i === n ? l.replace('[ ]', '[x]') : l))
+        .join('\n');
+    const OPEN = { 'COD-7': { pr: 1, state: 'open' } };
+    const started = (text = DONE) => node(text, { state: { type: 'started' } });
+
+    it('ticks the line, acks it applied and writes an activity row', () => {
+      const r = drop([node(DONE)], {
+        rows: [done('set the DNS')],
+        live: DONE
+      });
+      expect(r.updates).toEqual([
+        { id: READY, body: ticked(DONE, 'set the DNS') }
+      ]);
+      expect(r.patches).toHaveLength(1);
+      expect(r.patches[0]).toMatchObject({
+        table: 'desk_commands',
+        query: 'id=eq.5&status=eq.pending',
+        body: { status: 'applied', note: null }
+      });
+      expect(r.upserts).toHaveLength(1);
+      expect(r.upserts[0]).toMatchObject({
+        event_id: 'desk:5',
+        ticket: 'COD-7',
+        actor: 'human',
+        host: 'nuc',
+        change: 'ticked "set the DNS" on COD-7 from the desk (mac)'
+      });
+      expect(r.areaDrops).toEqual([]);
+      expect(r.notes).toContain('desk command 5 (done): applied');
+    });
+
+    it.each([
+      [
+        'the ticket is not Done and no PR is open',
+        started(),
+        'set the DNS',
+        'handoff' as const,
+        undefined,
+        'the ticket is not Done'
+      ],
+      [
+        'the ticket is not Done, its PR is open and the item is not due before the merge',
+        started(),
+        'set the DNS',
+        'handoff' as const,
+        OPEN,
+        'the ticket is not Done'
+      ],
+      [
+        'the ticket is not Done and its PR is merged',
+        started(),
+        'enable the flag',
+        'before' as const,
+        { 'COD-7': { pr: 1, state: 'merged' } },
+        'the ticket is not Done'
+      ],
+      [
+        'the ticket is not Done and its PR is closed',
+        started(),
+        'enable the flag',
+        'before' as const,
+        { 'COD-7': { pr: 1, state: 'closed' } },
+        'the ticket is not Done'
+      ],
+      [
+        'the ticket is not watched',
+        node(DONE, { identifier: 'COD-8' }),
+        'set the DNS',
+        'handoff' as const,
+        undefined,
+        'COD-7 is not watched'
+      ],
+      [
+        'it has no PR-ready comment',
+        node(DONE, { comments: { nodes: [] } }),
+        'set the DNS',
+        'handoff' as const,
+        undefined,
+        'no PR-ready comment'
+      ],
+      [
+        'no open line reads the text any more',
+        node(DONE),
+        'unknown item',
+        'handoff' as const,
+        undefined,
+        'no open item reads that any more'
+      ],
+      [
+        'no open line reads the text, and the ticket is not Done',
+        started(),
+        'unknown item',
+        'handoff' as const,
+        undefined,
+        'no open item reads that any more'
+      ],
+      [
+        'the text is in the other block',
+        node(DONE),
+        'enable the flag',
+        'handoff' as const,
+        undefined,
+        'no open item reads that any more'
+      ],
+      [
+        'the item is an Apply list item',
+        node(DONE),
+        'scale cdwr-cms 2',
+        'handoff' as const,
+        undefined,
+        'not a hand-off: the scheduler applies Apply list items'
+      ],
+      [
+        'the item is a pending Apply list item',
+        node(DONE),
+        'restart cdwr-cms',
+        'before' as const,
+        undefined,
+        'not a hand-off: the scheduler applies Apply list items'
+      ],
+      [
+        'the item is an Apply list item, and the ticket is not Done',
+        started(),
+        'restart cdwr-cms',
+        'handoff' as const,
+        OPEN,
+        'not a hand-off: the scheduler applies Apply list items'
+      ]
+    ])('is refused when %s', (_name, n, item, section, watchState, why) => {
+      const r = drop([n], {
+        rows: [done(item, section)],
+        live: DONE,
+        ...(watchState ? { watchState } : {})
+      });
+      expect(r.updates).toEqual([]);
+      expect(r.patches[0]?.body).toMatchObject({
+        status: 'refused',
+        note: why
+      });
+      expect(r.upserts[0]?.['change']).toBe(
+        `done refused from the desk (mac): ${why}`
+      );
+    });
+
+    it.each([
+      ['handoff' as const, 'handoff' as const, 3],
+      ['before' as const, 'handoff' as const, 6],
+      ['handoff' as const, 'before' as const, 6],
+      ['before' as const, 'before' as const, 3]
+    ])(
+      'ticks the line of the block named when both read the same (first %s, asked %s)',
+      (first, section, line) => {
+        const text = TWICE(first);
+        const r = drop([node(text)], {
+          rows: [done('check it', section)],
+          live: text
+        });
+        expect(r.updates).toEqual([
+          { id: READY, body: tickedLine(text, line) }
+        ]);
+      }
+    );
+
+    it('ticks a before-merge twin on an open PR and leaves the hand-off one', () => {
+      const text = TWICE('handoff');
+      const r = drop([node(text, { state: { type: 'started' } })], {
+        rows: [done('check it', 'before')],
+        live: text,
+        watchState: OPEN
+      });
+      expect(r.updates).toEqual([{ id: READY, body: tickedLine(text, 6) }]);
+    });
+
+    it('refuses the hand-off twin of a ticket that is not Done, though its PR is open', () => {
+      const text = TWICE('before');
+      const r = drop([node(text, { state: { type: 'started' } })], {
+        rows: [done('check it', 'handoff')],
+        live: text,
+        watchState: OPEN
+      });
+      expect(r.updates).toEqual([]);
+      expect(r.patches[0]?.body).toMatchObject({
+        status: 'refused',
+        note: 'the ticket is not Done'
+      });
+    });
+
+    it('counts a PR whose state is missing or null as open', () => {
+      for (const entry of [{ pr: 1 }, { pr: 1, state: null }]) {
+        const r = drop([started()], {
+          rows: [done('enable the flag', 'before')],
+          live: DONE,
+          watchState: { 'COD-7': entry }
+        });
+        expect(r.updates).toEqual([
+          { id: READY, body: ticked(DONE, 'enable the flag') }
+        ]);
+      }
+    });
+
+    it('ticks an item due before the merge on an open PR of a ticket that is not Done', () => {
+      const r = drop([started()], {
+        rows: [done('enable the flag', 'before')],
+        live: DONE,
+        watchState: OPEN
+      });
+      expect(r.updates).toEqual([
+        { id: READY, body: ticked(DONE, 'enable the flag') }
+      ]);
+      expect(r.patches[0]?.body).toMatchObject({ status: 'applied' });
+      // The ticket is still in review: its label stays
+      expect(r.calls.map((c) => c.kind)).toEqual(['update']);
+    });
+
+    it('goes back to pending when Linear does not take the edit', () => {
+      const r = drop([node(DONE)], {
+        rows: [done('set the DNS')],
+        live: DONE,
+        fail: ['fail-update']
+      });
+      expect(r.patches.map((p) => p.body)).toEqual([
+        expect.objectContaining({ status: 'applied' }),
+        { status: 'pending', applied_at: null, note: null }
+      ]);
+      expect(r.upserts).toEqual([]);
+    });
+
+    it('stays pending, unacked, when the comment was not read', () => {
+      const r = drop([node(DONE)], {
+        rows: [done('set the DNS')],
+        unread: true
+      });
+      expect(r.patches).toEqual([]);
+      expect(r.upserts).toEqual([]);
+    });
+
+    it('takes agent:review out when nothing is left', () => {
+      const r = drop([node(ONE)], { rows: [done('set the DNS')], live: ONE });
+      expect(r.calls.map((c) => c.kind)).toEqual(['update', 'unlabel']);
+      expect(r.calls[1]?.vars).toEqual({ id: 'uuid-7', remove: ['l-review'] });
+    });
+
+    it('keeps agent:review while a hand-off is left', () => {
+      const r = drop([node(DONE)], {
+        rows: [done('set the DNS')],
+        live: DONE
+      });
+      expect(r.calls.map((c) => c.kind)).toEqual(['update']);
+    });
+
+    it('keeps agent:review while the deploy hold keeps it', () => {
+      const r = drop([node(ONE)], {
+        rows: [done('set the DNS')],
+        live: ONE,
+        watchState: {
+          'COD-7': {
+            pr: 1,
+            state: 'merged',
+            autoMerge: { tries: 1 },
+            deploy: { state: 'failure' }
+          }
+        }
+      });
       expect(r.calls.map((c) => c.kind)).toEqual(['update']);
     });
   });
@@ -10405,7 +10726,7 @@ describe('run.sh apply_commands', () => {
   it('reads this host pending commands in id order', () => {
     const r = apply([]);
     expect(r.selects).toEqual([
-      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor'
+      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,done,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor'
     ]);
     expect(r.patches).toEqual([]);
   });

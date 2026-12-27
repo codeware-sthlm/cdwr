@@ -138,6 +138,32 @@ def drop_mark($text; $reason):
       | join("\n")
     end;
 
+# --- Ticking an item done from the desk (DROP.md) ---
+# The open lines of a PR-ready comment body, tagged with the block they are in: the unchecked,
+# unstruck items of the hand-off checklist (`handoff`), of the `Before the merge, Håkan:` block
+# (`before`) and of the Apply list (`apply`, any outcome), in document order. Each is { index, section,
+# text, spec }, text being what follows the box, trimmed, and spec an Apply item's spec, else the text.
+# Only handoff and before lines are ticked by hand: the scheduler applies an Apply item.
+def tick_lines:
+  split("\n") as $lines
+  | [ (block_indexes($lines; "hand-off checklist:") | map({ n: ., s: "handoff" }))
+      + (before_merge_indexes($lines) | map({ n: ., s: "before" }))
+      + (apply_block_indexes($lines) | map({ n: ., s: "apply" }))
+      | .[]
+      | . as $b
+      | $lines[$b.n]
+      | select(test("^\\s*[-*] \\[ \\] ") and (dropped_line | not))
+      | (capture("^\\s*[-*] \\[ \\] (?<t>.*)$").t | trim) as $t
+      | { index: $b.n, section: $b.s, text: $t,
+          spec: (if $b.s == "apply" then apply_parse($lines[$b.n]).spec else $t end) } ]
+  | sort_by(.index);
+
+# A PR-ready comment body with the box of line $index ticked, `[ ]` to `[x]`. Every other byte stays.
+def tick_at($index):
+  split("\n")
+  | .[$index] |= sub("^(?<p>\\s*[-*]) \\[ \\] "; "\(.p) [x] ")
+  | join("\n");
+
 # The `drop:` replies to act on in the thread of the node's newest PR-ready comment: by a person
 # (not the agent, not starting `**Agent`), first line `drop: <number or text>`, the rest the reason.
 # Each gets one answer, oldest first, so as many replies as the thread has agent answers

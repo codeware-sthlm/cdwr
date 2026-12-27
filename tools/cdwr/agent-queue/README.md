@@ -82,7 +82,7 @@ The CDWR Desk shows the queue and the platform, and steers both through its butt
 
 ## Merging and the guard
 
-The watch merges an agent PR itself when the guard agrees, then follows its deploy and applies its production steps: see [Merging and the guard](GUARD.md), with [Merging on its own](GUARD.md#merging-on-its-own), [The guard](GUARD.md#the-guard), the [Apply list](GUARD.md#apply-list) and [Requests](GUARD.md#requests). An open hand-off or Apply list item that nobody will do is dropped: see [Drop an item](DROP.md).
+The watch merges an agent PR itself when the guard agrees, then follows its deploy and applies its production steps: see [Merging and the guard](GUARD.md), with [Merging on its own](GUARD.md#merging-on-its-own), [The guard](GUARD.md#the-guard), the [Apply list](GUARD.md#apply-list) and [Requests](GUARD.md#requests). An open hand-off or Apply list item that nobody will do is dropped: see [Drop an item](DROP.md). A hand-off can be ticked done from the desk too: see [Tick an item done](DROP.md#tick-an-item-done).
 
 ## Desk credentials
 

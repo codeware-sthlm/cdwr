@@ -1041,6 +1041,68 @@ describe('parseCommand', () => {
     );
   });
 
+  it('accepts done with a ticket and an item, trimming the item', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'done',
+        args: {
+          ticket: 'COD-9',
+          item: '  Rotate the key  ',
+          section: 'handoff'
+        }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'done',
+      args: { ticket: 'COD-9', item: 'Rotate the key', section: 'handoff' }
+    });
+  });
+
+  it('accepts a done item of 500 characters', () => {
+    const item = 'a'.repeat(500);
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'done',
+        args: { ticket: 'COD-9', item, section: 'before' }
+      })
+    ).toMatchObject({ args: { item, section: 'before' } });
+  });
+
+  it.each([
+    ['no args', undefined],
+    ['no ticket', { item: 'x', section: 'handoff' }],
+    ['a bad ticket', { ticket: 'cod-9', item: 'x', section: 'handoff' }],
+    ['no item', { ticket: 'COD-9', section: 'handoff' }],
+    [
+      'an item that is not text',
+      { ticket: 'COD-9', item: 5, section: 'handoff' }
+    ],
+    ['an empty item', { ticket: 'COD-9', item: '   ', section: 'handoff' }],
+    [
+      'an item with a newline',
+      { ticket: 'COD-9', item: 'a\nb', section: 'handoff' }
+    ],
+    [
+      'an item with a carriage return',
+      { ticket: 'COD-9', item: 'a\rb', section: 'handoff' }
+    ],
+    [
+      'an item too long',
+      { ticket: 'COD-9', item: 'a'.repeat(501), section: 'handoff' }
+    ],
+    ['no section', { ticket: 'COD-9', item: 'x' }],
+    ['an unknown section', { ticket: 'COD-9', item: 'x', section: 'apply' }],
+    ['a section that is not text', { ticket: 'COD-9', item: 'x', section: 1 }],
+    ['a note', { ticket: 'COD-9', item: 'x', section: 'handoff', note: 'why' }],
+    ['another key', { ticket: 'COD-9', item: 'x', section: 'handoff', pr: 1 }]
+  ])('refuses done with %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'done', args })).toBe(
+      "done takes a ticket, an item's text and its section"
+    );
+  });
+
   it.each([
     [
       { op: 'hold-add', glob: 'libs/**', reason: '  keep it  ' },
@@ -2032,6 +2094,31 @@ describe('createHandler', () => {
       host: 'nuc',
       kind: 'drop',
       args: { ticket: 'COD-9', item: 'Rotate the key', note: null },
+      at: AT,
+      actor: 'mac',
+      status: 'pending',
+      applied_at: null,
+      note: null
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('stores a done pending for a known host, with no RPC and no activity', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'done',
+        args: { ticket: 'COD-9', item: 'Rotate the key', section: 'before' }
+      })
+    );
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ id: 7, status: 'pending', note: null });
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toEqual({
+      host: 'nuc',
+      kind: 'done',
+      args: { ticket: 'COD-9', item: 'Rotate the key', section: 'before' },
       at: AT,
       actor: 'mac',
       status: 'pending',

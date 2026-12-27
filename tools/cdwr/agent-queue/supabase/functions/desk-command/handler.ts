@@ -3,6 +3,7 @@ import {
   NOTE_MAX,
   TICKET,
   isProposalKind,
+  parseDoneArgs,
   parseProposalArgs
 } from '../_shared/command-args.ts';
 import { deviceFor, parseTokens } from '../_shared/device.ts';
@@ -28,6 +29,7 @@ export const KINDS = [
   'gate',
   'notify',
   'drop',
+  'done',
   'guard',
   'rollback',
   'guard-decline',
@@ -163,7 +165,7 @@ export type Command = {
    * `value` for limit and cap; `session` for abandon, the session the desk showed; `ticket` for
    * snooze and wake, with the row's `kind` and newest gate event `eventAt` for snooze; `ticket`
    * and `pr` for copilot, merge and rerun; `finding` and an optional `note` for dismiss, `finding` alone for refine-accept; `ticket`, `item`
-   * and an optional `note` for drop; `tenant`, `app`
+   * and an optional `note` for drop, `ticket` and `item` for done; `tenant`, `app`
    * and a `sha` or null for restart and rollback; `tenant` and `action` for gate; `level` and a future
    * `muteUntil` or null for notify; `op` with a `glob` and `reason`, a `glob`, or an `area` and
    * `level` for guard; `id`, the suggestion's, for guard-decline; `gap` and an optional `note`
@@ -325,6 +327,11 @@ export const parseCommand = (payload: unknown): Command | string => {
     return typeof parsed === 'string'
       ? 'rerun takes a ticket and a PR number'
       : { host, kind, ...parsed };
+  }
+  // done takes drop's ticket and item without a note, and is not a kind a chat may propose
+  if (kind === 'done') {
+    const parsed = parseDoneArgs(args);
+    return typeof parsed === 'string' ? parsed : { host, kind, ...parsed };
   }
   // The kinds a chat may propose have their rules in one file the desk reads too
   if (isProposalKind(kind)) {
@@ -660,39 +667,42 @@ export const changeText = (
                       ? `dismissed ${command.args.finding} from the desk (${device})`
                       : command.kind === 'drop'
                         ? `drop of an item on ${ticket} asked from the desk (${device})`
-                        : command.kind === 'guard'
-                          ? `${guardText(command)} from the desk (${device})`
-                          : command.kind === 'guard-decline'
-                            ? `guard suggestion ${command.args.id} declined from the desk (${device})`
-                            : command.kind === 'gap-dismiss'
-                              ? `dismissed gap ${command.args.gap} from the desk (${device})`
-                              : command.kind === 'gap-restore'
-                                ? `restored gap ${command.args.gap} from the desk (${device})`
-                                : command.kind === 'triage'
-                                  ? `triage of ${command.args.shortId} asked on ${command.host} from the desk (${device})`
-                                  : command.kind === 'idea-accept'
-                                    ? `yes to ${ticket} asked from the desk (${device})`
-                                    : command.kind === 'idea-decline'
-                                      ? `no to ${ticket} (${command.args.word}) asked from the desk (${device})`
-                                      : command.kind === 'refine-accept'
-                                        ? `accepted ${command.args.finding} from the desk (${device})`
-                                        : command.kind === 'ready'
-                                          ? `ready for ${ticket} asked from the desk (${device})`
-                                          : command.kind === 'later'
-                                            ? `set ${ticket} aside${command.args.until ? ` until ${command.args.until}` : ''} from the desk (${device})`
-                                            : command.kind === 'later-clear'
-                                              ? `brought ${ticket} back from the desk (${device})`
-                                              : command.kind === 'pile'
-                                                ? `${command.args.op === 'add' ? 'put' : 'took'} ${ticket} ${command.args.op === 'add' ? 'on' : 'off'} the dismiss pile from the desk (${device})`
-                                                : command.kind ===
-                                                    'dismiss-batch'
-                                                  ? `dismiss of ${command.args.items?.length ?? 0} tickets asked from the desk (${device})`
-                                                  : command.kind === 'chat-file'
-                                                    ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
+                        : command.kind === 'done'
+                          ? `done of an item on ${ticket} asked from the desk (${device})`
+                          : command.kind === 'guard'
+                            ? `${guardText(command)} from the desk (${device})`
+                            : command.kind === 'guard-decline'
+                              ? `guard suggestion ${command.args.id} declined from the desk (${device})`
+                              : command.kind === 'gap-dismiss'
+                                ? `dismissed gap ${command.args.gap} from the desk (${device})`
+                                : command.kind === 'gap-restore'
+                                  ? `restored gap ${command.args.gap} from the desk (${device})`
+                                  : command.kind === 'triage'
+                                    ? `triage of ${command.args.shortId} asked on ${command.host} from the desk (${device})`
+                                    : command.kind === 'idea-accept'
+                                      ? `yes to ${ticket} asked from the desk (${device})`
+                                      : command.kind === 'idea-decline'
+                                        ? `no to ${ticket} (${command.args.word}) asked from the desk (${device})`
+                                        : command.kind === 'refine-accept'
+                                          ? `accepted ${command.args.finding} from the desk (${device})`
+                                          : command.kind === 'ready'
+                                            ? `ready for ${ticket} asked from the desk (${device})`
+                                            : command.kind === 'later'
+                                              ? `set ${ticket} aside${command.args.until ? ` until ${command.args.until}` : ''} from the desk (${device})`
+                                              : command.kind === 'later-clear'
+                                                ? `brought ${ticket} back from the desk (${device})`
+                                                : command.kind === 'pile'
+                                                  ? `${command.args.op === 'add' ? 'put' : 'took'} ${ticket} ${command.args.op === 'add' ? 'on' : 'off'} the dismiss pile from the desk (${device})`
+                                                  : command.kind ===
+                                                      'dismiss-batch'
+                                                    ? `dismiss of ${command.args.items?.length ?? 0} tickets asked from the desk (${device})`
                                                     : command.kind ===
-                                                        'chat-edit'
-                                                      ? `applying of chat edit ${command.args.event} asked on ${command.host} from the desk (${device})`
-                                                      : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                                        'chat-file'
+                                                      ? `filing of chat draft ${command.args.event} asked on ${command.host} from the desk (${device})`
+                                                      : command.kind ===
+                                                          'chat-edit'
+                                                        ? `applying of chat edit ${command.args.event} asked on ${command.host} from the desk (${device})`
+                                                        : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -1001,6 +1011,7 @@ export const createHandler = ({
           command.kind === 'merge' ||
           command.kind === 'rerun' ||
           command.kind === 'drop' ||
+          command.kind === 'done' ||
           command.kind === 'idea-accept' ||
           command.kind === 'idea-decline' ||
           command.kind === 'ready'

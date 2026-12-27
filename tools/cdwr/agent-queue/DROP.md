@@ -35,6 +35,19 @@ A desk drop is applied after the watch in the same tick, not in `apply_commands`
 - Linear failing is no refusal: when the comment can't be read or the edit isn't taken, the row stays (or goes back to) `pending` and the next tick tries again, until it expires.
 - The drop: replies this host acted on are kept in `drop-replies` in the queue home (the newest 500), so an answer Linear refuses never drops an item twice. Such an answer waits in `drop-answers` and is posted again each tick until Linear takes it.
 
+## Tick an item done
+
+Tick an open hand-off from the desk, so nobody has to open the app's comment, which only the app may edit.
+
+1. Press Done on the open hand-off, in the ticket's pane under Hand-offs, or under Before the merge.
+2. The desk sends a `done` command with the ticket, the item's text and its section (`handoff` or `before`, the block the button is in), no note.
+
+The scheduler does the same edit as a drop with `tick_edit`, `tick_lines` and `tick_at` (`watch.jq`), in `drop_pass`: it finds the first open line of that section that reads the text, and rewrites only that line's box, `- [ ] item` to `- [x] item`, leaving every other byte alone. The same text in both blocks ticks the line of the section named. It clears `agent:review` the same way, once the ticket is Done and no hand-off or Apply list item is left, unless the deploy hold keeps it. It records the activity line `ticked "<item>" on COD-n from the desk (<actor>)` and no area record, since a tick is no judgement about the work.
+
+- A step due before the merge (the `Before the merge, Håkan:` block) can be ticked while its PR is open, even though the ticket is not Done. The PR counts as open when this host's `watch.json` has an entry for the ticket whose `state` is not `merged` or `closed` (no state counts as open) and the ticket is not Done. The desk offers Done on a step only then, and asks first, since the last tick lets the PR merge on its own: the guard holds a merge only for an unticked step (`before_merge_items`), the Merge line's before-merge hold then counts as consent, and a `[x]` written here releases it exactly as a tick in Linear does.
+- It is refused (and the row acked `refused` with the reason) for an Apply list item, `not a hand-off: the scheduler applies Apply list items`, and the desk shows no Done there. Otherwise it is refused as a drop is, in this order: not watched, no PR-ready comment, `no open item reads that any more` (no open line of that section reads the text, Done or not), then `the ticket is not Done` (the line exists, but the ticket is not Done and the line is not a step due before the merge on an open PR).
+- Linear failing is no refusal, as for a drop: the row stays (or goes back to) `pending` and the next tick tries again, until it expires.
+
 ## What a drop doesn't change
 
 Dropping changes nothing that is applied: the Apply list is snapshotted at the merge, so a struck item that was still pending in that snapshot is applied as before. A refused Apply list item is never retried. Drop it, or do it by hand.
