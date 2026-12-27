@@ -503,12 +503,12 @@ export const TicketPane = ({
   const view = paneOf(m, state, ticket, now, waits);
   const drop = dropCtx(m, state, now, onDrop, onDone);
   const watched = m.watch.get(ticket)?.entry;
-  // Done on a step due before the merge lets the PR merge on its own, so only while the PR is open
+  // Done on a step due before the merge lets the PR merge on its own, so only while the PR is open,
+  // whatever the ticket's own state (the scheduler takes it on a Done ticket too)
   const prOpen =
     watched !== undefined &&
     watched.state !== 'merged' &&
-    watched.state !== 'closed' &&
-    !view.done;
+    watched.state !== 'closed';
   const { controls } = state;
   const { actions, menu } = paneActions({ m, state, now, view, onPress });
   return (
