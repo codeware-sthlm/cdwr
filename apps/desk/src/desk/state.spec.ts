@@ -26,6 +26,7 @@ import {
   hashOfSites,
   hashOfTickets,
   hashOfView,
+  hashOfWaiting,
   homeItemOf,
   landingOf,
   pagesOn,
@@ -38,7 +39,8 @@ import {
   ticketsOf,
   treeFilterOf,
   viewOf,
-  viewOfQueue
+  viewOfQueue,
+  waitingItemOf
 } from './state';
 
 describe('homeItemOf', () => {
@@ -60,6 +62,27 @@ describe('homeItemOf', () => {
     undefined
   ])('reads nothing from %s', (hash) => {
     expect(homeItemOf(hash)).toBeNull();
+  });
+
+  it.each([
+    ['/waiting?item=COD-9', 'COD-9'],
+    ['/waiting?item=cod-9', 'COD-9'],
+    ['/waiting?item=9', 'COD-9']
+  ])('reads the Waiting on me ticket of %s', (hash, id) => {
+    expect(waitingItemOf(hash)).toBe(id);
+  });
+
+  it.each(['/waiting', '/waiting?item=nope', '/home?item=COD-1', undefined])(
+    'reads no Waiting on me ticket from %s',
+    (hash) => {
+      expect(waitingItemOf(hash)).toBeNull();
+    }
+  );
+
+  it('round-trips the Waiting on me hash', () => {
+    expect(hashOfWaiting(null)).toBe('/waiting');
+    expect(waitingItemOf(hashOfWaiting('COD-12'))).toBe('COD-12');
+    expect(viewOf(hashOfWaiting('COD-12'))).toBe('waiting');
   });
 
   it('keeps the page the hash names when it has a query', () => {

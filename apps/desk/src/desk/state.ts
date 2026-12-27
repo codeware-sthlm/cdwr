@@ -255,15 +255,30 @@ export const viewOf = (value: unknown): View | null => {
       : null;
 };
 
-/** The ticket a Home hash names, `/home?item=COD-12`, as the canonical id; null for none or any other hash */
-export const homeItemOf = (value: unknown): string | null => {
+/** The ticket a hash of `page` names, `/<page>?item=COD-12`, as the canonical id; null for none or any other hash */
+const pageItemOf = (
+  value: unknown,
+  page: 'home' | 'waiting'
+): string | null => {
   if (typeof value !== 'string') return null;
   const [path, query] = value.split('?');
-  if (path !== '/home' || query === undefined) return null;
+  if (path !== `/${page}` || query === undefined) return null;
   const raw = new URLSearchParams(query).get('item');
   if (!raw) return null;
   return isTicketId(raw) ? raw : canonicalId(raw);
 };
+
+/** The ticket a Home hash names, `/home?item=COD-12`, as the canonical id; null for none or any other hash */
+export const homeItemOf = (value: unknown): string | null =>
+  pageItemOf(value, 'home');
+
+/** The ticket a Waiting on me hash names, `/waiting?item=COD-12`, as the canonical id; null for none or any other hash */
+export const waitingItemOf = (value: unknown): string | null =>
+  pageItemOf(value, 'waiting');
+
+/** The URL hash of Waiting on me, without the `#`, naming the item it opens at when given */
+export const hashOfWaiting = (item: string | null): string =>
+  item ? `/waiting?item=${item}` : '/waiting';
 
 /** The Queue page's tabs, in order */
 export const QUEUE_TABS = [

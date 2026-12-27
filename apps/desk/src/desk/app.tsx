@@ -73,6 +73,7 @@ import {
   showPage,
   showQueue,
   showSites,
+  showWaitingItem,
   store
 } from './actions';
 import { dismissBatchState, readyCommandStates } from './commands';
@@ -453,6 +454,10 @@ export const App = () => {
                 loaded={m.runs !== null}
                 item={frame.homeItem}
                 onPage={(next) => showPage(next)}
+                onReady={clickReady}
+                prButton={(a) => phonePrButton(m, state, a, now.getTime())}
+                onPress={press}
+                onWaitingItem={showWaitingItem}
               />
             </main>
           ) : surface === 'waiting' ? (
@@ -467,6 +472,7 @@ export const App = () => {
               <WaitingPage
                 waiting={phoneWaiting(phone)}
                 loaded={m.runs !== null}
+                item={frame.waitingItem}
                 onPage={(next) => showPage(next)}
                 onReady={clickReady}
                 prButton={(a) => phonePrButton(m, state, a, now.getTime())}

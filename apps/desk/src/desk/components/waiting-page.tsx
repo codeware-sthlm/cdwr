@@ -1,23 +1,14 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { shortAge } from '@codeware/shared/util/platform-problems';
-import {
-  CloudCog,
-  ExternalLink,
-  Inbox,
-  Laptop,
-  MessageCircle
-} from 'lucide-react';
+import { cn } from '@codeware/shared/util/ui';
+import { CloudCog, Inbox, MessageCircle } from 'lucide-react';
+import { useRef } from 'react';
 
-import type { Page } from '../view/nav';
-import type { Press, RowButton } from '../view/needs-buttons';
-import {
-  type PhoneAction,
-  type PhoneItem,
-  type PhoneWaiting,
-  agentLine
-} from '../view/phone';
+import { type PhoneItem, type PhoneWaiting, agentLine } from '../view/phone';
 
+import { useItemHighlight } from './item-highlight';
+import { PhoneActionButton, type PhoneActions } from './phone-action';
 import { Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
@@ -25,128 +16,30 @@ import { StatusBadge } from './status-badge';
 // a link to GitHub, Ready sends the deck's `ready` command, Ask opens the chat, Rerun and Merge on a
 // stuck PR send a desk command, and a step no desk command covers says so.
 
-type Actions = {
-  /** Opens a page of the desk: the chat, or Sites */
-  onPage: (page: Page) => void;
-  /** A press on Ready: the first asks to confirm, the second sends */
-  onReady?: (ticket: string) => void;
-  /** The Rerun or Merge button's label, state and press for a stuck PR's action */
-  prButton: (
-    action: Extract<PhoneAction, { kind: 'rerun' | 'merge' }>
-  ) => RowButton;
-  /** Sends what a button's press asks for */
-  onPress: (press: Press) => void;
-};
-
 /** The age of a wait as a short word; empty without one */
 export const ageOf = (item: Pick<PhoneItem, 'age'>): string =>
   item.age === null ? '' : shortAge(item.age);
 
-/** The card's one action: a link out, a page of the desk, or the note that the step needs the Mac */
-const ActionButton = ({
-  action,
-  onPage,
-  onReady,
-  prButton,
-  onPress
-}: {
-  action: PhoneAction;
-} & Actions) => {
-  if (action.kind === 'ready')
-    return (
-      <span className="flex min-w-0 flex-col items-start gap-1">
-        <Button
-          size="sm"
-          disabled={action.disabled || !onReady}
-          onClick={() => onReady?.(action.ticket)}
-          data-action="ready"
-        >
-          {action.label}
-        </Button>
-        {action.note === null ? null : action.disabled ? (
-          <span
-            className="text-xs wrap-anywhere text-muted-foreground"
-            role="status"
-            data-note
-          >
-            {action.note}
-          </span>
-        ) : (
-          // On an enabled button the note is a refusal, as the Not ready deck shows one
-          <span
-            className="text-xs wrap-anywhere text-bad-text"
-            role="alert"
-            data-note
-          >
-            {action.note}
-          </span>
-        )}
-      </span>
-    );
-  if (action.kind === 'rerun' || action.kind === 'merge') {
-    const b = prButton(action);
-    return (
-      <>
-        <Button
-          size="sm"
-          disabled={b.disabled}
-          title={b.title}
-          onClick={() => onPress(b.press)}
-        >
-          {b.label}
-        </Button>
-        {b.note ? (
-          <span className="min-w-0 truncate text-xs text-destructive" data-note>
-            {b.note}
-          </span>
-        ) : null}
-      </>
-    );
-  }
-  if (action.kind === 'mac')
-    return (
-      <span
-        className="flex items-center gap-1.5 text-xs text-muted-foreground"
-        data-mac
-      >
-        <Laptop className="size-3.5" aria-hidden="true" />
-        Needs your Mac
-      </span>
-    );
-  if (action.kind === 'page')
-    return (
-      <Button size="sm" onClick={() => onPage(action.page)}>
-        {action.label}
-      </Button>
-    );
-  return (
-    <Button size="sm" asChild>
-      <a
-        href={action.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-action={action.kind}
-      >
-        {action.label}
-        <ExternalLink data-icon="inline-end" />
-      </a>
-    </Button>
-  );
-};
-
 /** One waiting item: what it is, why it waits, how long, the next action and Ask */
 export const PhoneCard = ({
   item,
-  onPage,
-  onReady,
-  prButton,
-  onPress
-}: { item: PhoneItem } & Actions) => (
+  lit,
+  ...actions
+}: {
+  item: PhoneItem;
+  /** A link asked for this card: it shows a ring and fades */
+  lit?: boolean;
+} & PhoneActions) => (
   <Card
-    className="min-w-0 gap-2 px-4 py-3"
+    className={cn(
+      'min-w-0 gap-2 px-4 py-3 transition-colors duration-700',
+      lit && 'bg-accent ring-1 ring-ring ring-inset'
+    )}
     data-testid="phone-item"
     data-group={item.group}
     data-state={item.state}
+    data-ticket={item.id}
+    data-lit={lit ? 'true' : undefined}
   >
     <div className="flex min-w-0 items-center gap-2">
       <StatusBadge tone={item.tone}>{item.state}</StatusBadge>
@@ -190,18 +83,12 @@ export const PhoneCard = ({
       </details>
     ) : null}
     <div className="flex min-w-0 items-center gap-2 pt-1">
-      <ActionButton
-        action={item.action}
-        onPage={onPage}
-        onReady={onReady}
-        prButton={prButton}
-        onPress={onPress}
-      />
+      <PhoneActionButton action={item.action} {...actions} />
       <Button
         className="ml-auto"
         variant="outline"
         size="sm"
-        onClick={() => onPage('chat')}
+        onClick={() => actions.onPage('chat')}
       >
         <MessageCircle data-icon="inline-start" />
         Ask
@@ -235,49 +122,50 @@ export const AgentLine = ({ agent }: { agent: readonly PhoneItem[] }) =>
 export const WaitingPage = ({
   waiting,
   loaded,
-  onPage,
-  onReady,
-  prButton,
-  onPress
+  item = null,
+  ...actions
 }: {
   waiting: PhoneWaiting;
   /** The queue has been read */
   loaded: boolean;
-} & Actions) => (
-  <div className="flex min-w-0 flex-col gap-4" data-testid="waiting-page">
-    {!loaded ? (
-      <p className="text-sm text-muted-foreground" role="status">
-        Loading…
-      </p>
-    ) : waiting.groups.length === 0 ? (
-      <Nothing title="Nothing waits on you" icon={<Inbox />} />
-    ) : (
-      waiting.groups.map((g) => (
-        <section
-          key={g.id}
-          className="grid min-w-0 gap-2"
-          aria-label={g.title}
-          data-group={g.id}
-        >
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-sm font-semibold">{g.title}</h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {g.items.length}
-            </span>
-          </div>
-          {g.items.map((item) => (
-            <PhoneCard
-              key={item.key}
-              item={item}
-              onPage={onPage}
-              onReady={onReady}
-              prButton={prButton}
-              onPress={onPress}
-            />
-          ))}
-        </section>
-      ))
-    )}
-    <AgentLine agent={waiting.agent} />
-  </div>
-);
+  /** The ticket a Home row or a link (`#/waiting?item=COD-12`) asked for: scrolled to and lit for a moment */
+  item?: { id: string; seq: number } | null;
+} & PhoneActions) => {
+  const root = useRef<HTMLDivElement>(null);
+  const lit = useItemHighlight(root, item, loaded);
+  return (
+    <div
+      ref={root}
+      className="flex min-w-0 flex-col gap-4"
+      data-testid="waiting-page"
+    >
+      {!loaded ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          Loading…
+        </p>
+      ) : waiting.groups.length === 0 ? (
+        <Nothing title="Nothing waits on you" icon={<Inbox />} />
+      ) : (
+        waiting.groups.map((g) => (
+          <section
+            key={g.id}
+            className="grid min-w-0 gap-2"
+            aria-label={g.title}
+            data-group={g.id}
+          >
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-sm font-semibold">{g.title}</h2>
+              <span className="font-mono text-xs text-muted-foreground">
+                {g.items.length}
+              </span>
+            </div>
+            {g.items.map((i) => (
+              <PhoneCard key={i.key} item={i} lit={lit === i.id} {...actions} />
+            ))}
+          </section>
+        ))
+      )}
+      <AgentLine agent={waiting.agent} />
+    </div>
+  );
+};
