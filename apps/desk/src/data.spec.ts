@@ -905,6 +905,18 @@ describe('createAdapter', () => {
       expect(h.linear.listOpen).toHaveBeenCalledTimes(1);
     });
 
+    it('notifies the open lists even when the issue did not move', async () => {
+      const h = setup();
+      const { lists, state } = await watchAll(h);
+      const before = state.emits;
+      h.linear.getIssueSummary.mockResolvedValue(summaryOf('COD-4', 'started'));
+      h.fireIssue('uuid-4');
+      await settle();
+
+      expect(lists.started).toContain('COD-4');
+      expect(state.emits).toBeGreaterThan(before);
+    });
+
     it('adds a new open issue to its bucket', async () => {
       const h = setup();
       const { lists } = await watchAll(h);

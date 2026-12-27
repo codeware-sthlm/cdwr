@@ -4,6 +4,7 @@ import { IDEA_LABEL, type OpenStatusType, SENTRY_LABEL } from '../linear';
 import { RETRACT, STATES } from './constants';
 import { agentState, ideaVerdict, isSentry, openIssues } from './model';
 import {
+  answeredAt,
   byCreated,
   parseApplyList,
   parseHandoffs,
@@ -115,10 +116,14 @@ export const createLoader = ({
     const handoffIds = v
       ? v.table.after.filter((x) => x.kind === 'handoffs').map((x) => x.ticket)
       : [];
+    // The question and plan rows are read for the answer a person gave since
+    const beforeIds = v ? v.table.before.map((x) => x.ticket) : [];
+    const commentIds = [...new Set([...handoffIds, ...beforeIds])];
     // The discard word of a cancelled idea is its last comment, as the suggest-improvement skill reads it
     const cancelled = (ideas || []).filter((i) => i.statusType === 'canceled');
     dropErrors('detail:', ids);
     dropErrors('handoffs:', new Set(handoffIds));
+    dropErrors('answered:', new Set(beforeIds));
     dropErrors('reason:', new Set(cancelled.map((i) => i.id)));
     await Promise.all(
       [...ids].map(async (id) => {
@@ -152,7 +157,9 @@ export const createLoader = ({
     );
     if (stale()) return;
     await Promise.all(
-      handoffIds.map(async (id) => {
+      commentIds.map(async (id) => {
+        const handoff = handoffIds.includes(id);
+        const before = beforeIds.includes(id);
         try {
           const r = await adapter.callTool(
             SERVER,
@@ -161,12 +168,22 @@ export const createLoader = ({
             { cache: { staleTime: HANDOFF_STALE_MS } }
           );
           if (stale()) return;
-          state.liveHandoffs.set(id, parseHandoffs(r.payload.comments));
-          state.liveApply.set(id, parseApplyList(r.payload.comments));
-          state.errors.delete('handoffs:' + id);
+          if (handoff) {
+            state.liveHandoffs.set(id, parseHandoffs(r.payload.comments));
+            state.liveApply.set(id, parseApplyList(r.payload.comments));
+            state.errors.delete('handoffs:' + id);
+          }
+          if (before) {
+            state.answeredAt.set(id, answeredAt(r.payload.comments));
+            state.errors.delete('answered:' + id);
+          }
         } catch (e) {
           if (stale()) return;
-          state.errors.set('handoffs:' + id, failure(e));
+          if (handoff) state.errors.set('handoffs:' + id, failure(e));
+          if (before) {
+            state.answeredAt.delete(id);
+            state.errors.set('answered:' + id, failure(e));
+          }
         }
       })
     );
@@ -552,9 +569,11 @@ export const createLoader = ({
     state.details.clear();
     state.liveHandoffs.clear();
     state.liveApply.clear();
+    state.answeredAt.clear();
     state.ideaReasons.clear();
     dropErrors('detail:');
     dropErrors('handoffs:');
+    dropErrors('answered:');
     dropErrors('reason:');
     // The pane of the open ticket reads its note again; the Cinema stage draws no pane
     dropErrors('note:');

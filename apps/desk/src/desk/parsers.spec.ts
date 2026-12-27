@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  answeredAt,
   byCreated,
   openApply,
   parseApplyList,
@@ -500,6 +501,43 @@ describe('parseHandoffs', () => {
     ]
   ])('gives nothing for %s', (_name, comments) => {
     expect(parseHandoffs(comments)).toEqual([]);
+  });
+});
+
+describe('answeredAt', () => {
+  it("is the time of a newest comment that is not the agent's", () => {
+    expect(
+      answeredAt([
+        { body: '**Agent needs input** which one?', createdAt: '1' },
+        { body: 'the second', createdAt: '2' }
+      ])
+    ).toBe('2');
+  });
+
+  it('is null while the agent has the last word, a reply included', () => {
+    expect(
+      answeredAt([
+        { body: 'the second', createdAt: '1' },
+        { body: '**Agent: plan ready** v2', createdAt: '2' }
+      ])
+    ).toBeNull();
+  });
+
+  it('is null for an agent comment with leading whitespace', () => {
+    expect(
+      answeredAt([
+        { body: 'the second', createdAt: '1' },
+        { body: '\n  **Agent needs input** which one?', createdAt: '2' }
+      ])
+    ).toBeNull();
+  });
+
+  it.each([
+    ['no comments', []],
+    ['null', null],
+    ['undefined', undefined]
+  ])('is null for %s', (_name, comments) => {
+    expect(answeredAt(comments)).toBeNull();
   });
 });
 

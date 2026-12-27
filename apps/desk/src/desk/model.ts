@@ -379,6 +379,10 @@ export type Model = {
   ideaCommands: Map<string, PrCommandState>;
   /** The agent's PRs as GitHub last told, newest first */
   agentPrs: AgentPr[];
+  /** Ticket -> when a person answered its question or plan; the queue view still lists it until the host's next snapshot */
+  answered: ReadonlyMap<string, string>;
+  /** When the queue view was written, in ms; null without one */
+  viewAt: number | null;
   /** Live sessions per host, newest first */
   hostSessions: HostSessions[];
   /** Every known host with its live sessions, live hosts first; an idle host has none */
@@ -1362,6 +1366,12 @@ const controlsOf = (
   };
 };
 
+/** When the queue view was written, in ms: its own time, else the row's; null without either */
+const viewTime = (runs: RunsPayload | null): number | null => {
+  const at = Date.parse(runs?.qv?.at ?? runs?.at ?? '');
+  return Number.isNaN(at) ? null : at;
+};
+
 export const model = (
   state: DeskState,
   now: Date,
@@ -1714,6 +1724,12 @@ export const model = (
         state: withWatch(p.state, watch.get(p.ticket)?.entry, p.pr)
       })
     ),
+    answered: new Map(
+      [...state.answeredAt].flatMap(([ticket, at]): [string, string][] =>
+        at === null ? [] : [[ticket, at]]
+      )
+    ),
+    viewAt: viewTime(runs),
     hostSessions: sessions,
     hosts: hostList(sessions, data.sessions, host?.host ?? null),
     handBack: hand,

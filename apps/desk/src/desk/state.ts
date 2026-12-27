@@ -906,6 +906,8 @@ export type DeskState = {
   liveHandoffs: Map<string, string[]>;
   /** Ticket id -> the apply list items read from the same comment */
   liveApply: Map<string, ApplyItem[]>;
+  /** Ticket id -> when a person answered its question or plan (the newest comment is theirs); null while it waits */
+  answeredAt: Map<string, string | null>;
   /** Ticket id -> the newest comment the agent wrote on it, read when its pane opens; null when it wrote none */
   agentNotes: Map<string, AgentNote | null>;
   /** Idea id -> the discard word: the cancelled ticket's last comment */
@@ -968,6 +970,7 @@ export const createState = (): DeskState => ({
   details: new Map(),
   liveHandoffs: new Map(),
   liveApply: new Map(),
+  answeredAt: new Map(),
   agentNotes: new Map(),
   ideaReasons: new Map(),
   errors: new Map(),

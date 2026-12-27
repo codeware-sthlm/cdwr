@@ -405,6 +405,21 @@ export function parseHandoffs(
   return items;
 }
 
+/** When a person answered the agent: the newest comment's time when it is not the agent's (as watch.jq `answered`), else null */
+export function answeredAt(
+  comments: readonly (Dated & { body?: string | null })[] | null | undefined
+): string | null {
+  const newest = (comments || []).slice().sort(byCreated).pop();
+  if (
+    !newest ||
+    String(newest.body || '')
+      .trimStart()
+      .startsWith('**Agent')
+  )
+    return null;
+  return newest.createdAt ?? null;
+}
+
 /** One line of the "Apply list:" block of the agent's PR-ready comment */
 export type ApplyItem = {
   /** The item text before its outcome */

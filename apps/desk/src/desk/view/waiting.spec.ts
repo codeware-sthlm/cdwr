@@ -25,6 +25,7 @@ import {
   mergeBlocker,
   reviewPathsText,
   rowLabel,
+  settledLast,
   waitRows
 } from './waiting';
 
@@ -547,6 +548,175 @@ describe('pull requests on the waiting rows', () => {
     expect(rows.find((r) => r.id === 'COD-3')?.wait).toBe(
       'Review fixes: waits on CI'
     );
+  });
+});
+
+describe('settled waiting rows', () => {
+  const ago = (min: number): string =>
+    new Date(NOW.getTime() - min * 6e4).toISOString();
+
+  it('settles an answered question and plan, and counts an unanswered one', () => {
+    const state = filled();
+    state.data.runs = runs(
+      view({
+        table: {
+          before: [
+            { ticket: 'COD-4', kind: 'plan' },
+            { ticket: 'COD-8', kind: 'question' },
+            { ticket: 'COD-9', kind: 'question' }
+          ],
+          label: [],
+          after: []
+        }
+      })
+    );
+    state.answeredAt.set('COD-4', ago(1));
+    state.answeredAt.set('COD-8', ago(2));
+    state.answeredAt.set('COD-9', null);
+    const rows = waitRows(model(state, NOW), state.details, NOW);
+    expect(rows.map((r) => [r.id, r.settled])).toEqual([
+      ['COD-8', 'answered · agent picks it up'],
+      ['COD-9', null],
+      ['COD-4', 'answered · agent picks it up']
+    ]);
+    expect(countedRows(rows).map((r) => r.id)).toEqual(['COD-9']);
+  });
+
+  describe('an answer to a question', () => {
+    const settledAfter = (
+      answeredMinutesAgo: number,
+      viewAt: 'view' | 'none' = 'view'
+    ) => {
+      const state = filled();
+      const qv = view({
+        table: {
+          before: [{ ticket: 'COD-8', kind: 'question' }],
+          label: [],
+          after: []
+        }
+      });
+      state.data.runs =
+        viewAt === 'view'
+          ? runs(qv)
+          : { ...runs({ ...qv, at: undefined }), at: '' };
+      state.answeredAt.set('COD-8', ago(answeredMinutesAgo));
+      return waitRows(model(state, NOW), state.details, NOW).find(
+        (r) => r.id === 'COD-8'
+      )?.settled;
+    };
+
+    it('settles the row when it came after the queue view', () => {
+      expect(settledAfter(1)).toBe('answered · agent picks it up');
+    });
+
+    it('leaves the row waiting when it came before the queue view', () => {
+      expect(settledAfter(10)).toBeNull();
+    });
+
+    it('leaves the row waiting without a queue view time', () => {
+      expect(settledAfter(1, 'none')).toBeNull();
+    });
+  });
+
+  it('puts settled rows after the others, each group in its order', () => {
+    const rows = [
+      { id: 'a', settled: 'x' },
+      { id: 'b', settled: null },
+      { id: 'c', settled: 'y' },
+      { id: 'd', settled: null }
+    ];
+    expect(settledLast(rows).map((r) => r.id)).toEqual(['b', 'd', 'a', 'c']);
+  });
+
+  describe('a review row', () => {
+    const ruleset = "needs Håkan's approval on GitHub (a.ts)";
+    const reviewRow = (
+      action: string,
+      minutes: number,
+      after: { held?: string | null; reviewRequired?: boolean } = {},
+      viewAt: 'view' | 'none' = 'view'
+    ) => {
+      const state = filled();
+      const qv = view({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7, ...after }]
+        }
+      });
+      state.data.runs =
+        viewAt === 'view'
+          ? runs(qv)
+          : { ...runs({ ...qv, at: undefined }), at: '' };
+      state.data.githubEvents = [
+        { subject: 'pr/7', pr: 7, action, updated_at: ago(minutes) }
+      ];
+      const rows = waitRows(model(state, NOW), state.details, NOW);
+      return rows.find((r) => r.id === 'COD-3')?.settled;
+    };
+
+    it.each([
+      ['pull_request:merged', 'merged · agent picks it up'],
+      ['pull_request:enqueued', 'in merge queue']
+    ])('settles on %s newer than the queue view', (action, text) => {
+      expect(reviewRow(action, 1)).toBe(text);
+    });
+
+    it('does not settle on the same event older than the queue view', () => {
+      expect(reviewRow('pull_request:merged', 10)).toBeNull();
+      expect(reviewRow('pull_request:enqueued', 10)).toBeNull();
+    });
+
+    it('settles an approval on a row the ruleset holds', () => {
+      const text = 'approved · watch merges it';
+      expect(
+        reviewRow('pull_request_review:approved', 1, { reviewRequired: true })
+      ).toBe(text);
+      expect(
+        reviewRow('pull_request_review:approved', 1, { held: ruleset })
+      ).toBe(text);
+    });
+
+    it('leaves an approval on a row held for another reason, or an older one', () => {
+      expect(
+        reviewRow('pull_request_review:approved', 1, { held: 'checks pending' })
+      ).toBeNull();
+      expect(reviewRow('pull_request_review:approved', 1)).toBeNull();
+      expect(
+        reviewRow('pull_request_review:approved', 10, { reviewRequired: true })
+      ).toBeNull();
+    });
+
+    it('never settles without a queue view time', () => {
+      expect(reviewRow('pull_request:merged', 1, {}, 'none')).toBeNull();
+    });
+
+    it('never settles a row without a PR number', () => {
+      const state = filled();
+      state.data.runs = runs(
+        view({
+          table: {
+            before: [],
+            label: [],
+            after: [{ ticket: 'COD-77', kind: 'pr' }]
+          }
+        })
+      );
+      state.data.githubEvents = [
+        {
+          subject: 'pr/7',
+          pr: 7,
+          action: 'pull_request:merged',
+          updated_at: ago(1)
+        }
+      ];
+      const rows = waitRows(model(state, NOW), state.details, NOW);
+      expect(rows.find((r) => r.id === 'COD-77')?.settled).toBeNull();
+    });
+
+    it('leaves other newer events alone', () => {
+      expect(reviewRow('check_suite:success', 1)).toBeNull();
+    });
   });
 });
 
