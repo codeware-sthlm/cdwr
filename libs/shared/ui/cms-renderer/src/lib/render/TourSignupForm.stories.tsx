@@ -1,6 +1,7 @@
-import type { Tour } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
+import { fixtureTour } from '../fixtures';
 
 import { TourSignupForm } from './TourSignupForm';
 
@@ -13,7 +14,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Only the fields the form actually reads */
-const tour = {
+const tour = fixtureTour({
   id: 1,
   title: 'Barolo & Barbaresco Harvest',
   intent: 'booking',
@@ -22,7 +23,7 @@ const tour = {
   seatsLeft: 8,
   signupsFull: false,
   signupsClosed: false
-} as unknown as Tour;
+});
 
 export const Open: Story = {
   name: 'Open (places left)',
@@ -32,19 +33,19 @@ export const Open: Story = {
 export const NearlyFull: Story = {
   name: 'Nearly full',
   args: {
-    tour: { ...tour, seatsTaken: 18, seatsLeft: 2 } as unknown as Tour
+    tour: fixtureTour({ ...tour, seatsTaken: 18, seatsLeft: 2 })
   }
 };
 
 export const Full: Story = {
   name: 'Full (waiting list)',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       seatsTaken: 20,
       seatsLeft: 0,
       signupsFull: true
-    } as unknown as Tour
+    })
   }
 };
 
@@ -55,24 +56,24 @@ export const Full: Story = {
 export const QueueOnly: Story = {
   name: 'Seats left, queue served first',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       seatsTaken: 16,
       seatsLeft: 4,
       signupsFull: false,
       signupsQueueOnly: true
-    } as unknown as Tour
+    })
   }
 };
 
 export const NoMaximum: Story = {
   name: 'No maximum set',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       maxCustomers: null,
       seatsLeft: null
-    } as unknown as Tour
+    })
   }
 };
 
@@ -100,7 +101,7 @@ export const WithoutPolicy: Story = {
 
 export const Closed: Story = {
   name: 'Closed for signups',
-  args: { tour: { ...tour, signupsClosed: true } as unknown as Tour }
+  args: { tour: fixtureTour({ ...tour, signupsClosed: true }) }
 };
 
 const a11yArgs = { tour };

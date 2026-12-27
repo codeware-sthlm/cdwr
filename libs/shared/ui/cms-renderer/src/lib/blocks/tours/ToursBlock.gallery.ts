@@ -3,6 +3,7 @@ import type {
   ToursBlock as ToursBlockProps
 } from '@codeware/shared/util/payload-types';
 
+import { fixtureTour } from '../../fixtures';
 import type { BlockGalleryDoc } from '../gallery-doc';
 import { showcaseMedia } from '../gallery-media';
 
@@ -21,7 +22,7 @@ const tour = (
   image: string,
   alt: string
 ): Tour =>
-  ({
+  fixtureTour({
     id,
     slug,
     destination,
@@ -35,7 +36,7 @@ const tour = (
       relationTo: 'media',
       value: showcaseMedia(image, alt, 1264, 848)
     }
-  }) as unknown as Tour;
+  });
 
 export const toursGallery: BlockGalleryDoc<ToursBlockProps> = {
   summary: {
