@@ -450,6 +450,42 @@ describe('TicketPane', () => {
       expect(onDone).toHaveBeenCalledWith('COD-3', 'set the secret', 'before');
     });
 
+    it('offers Done on a Done ticket whose PR is still open', () => {
+      const s = desk();
+      s.data.closed = [
+        ...(s.data.closed ?? []),
+        issue('COD-3', {
+          status: 'Done',
+          statusType: 'completed',
+          completedAt: '2026-10-28T10:00:00'
+        })
+      ];
+      const m = model(s, NOW);
+      const withSteps = {
+        ...m,
+        prs: m.prs.map((p) => ({ ...p, before: ['set the secret'] }))
+      };
+      render(
+        <TicketPane
+          m={withSteps}
+          state={s}
+          now={NOW}
+          ticket="COD-3"
+          waits={waitRows(withSteps, s.details, NOW)}
+          onClose={vi.fn()}
+          onPress={vi.fn()}
+          onNote={vi.fn()}
+          onActivity={vi.fn()}
+          onDismiss={vi.fn()}
+          onDrop={vi.fn()}
+          onDone={vi.fn()}
+        />
+      );
+      expect(
+        screen.getByRole('button', { name: 'Done set the secret' })
+      ).toBeTruthy();
+    });
+
     it.each(['merged', 'closed'])(
       'offers no Done once the PR is %s',
       (prState) => {
