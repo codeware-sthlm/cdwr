@@ -11,12 +11,13 @@ import {
 import { useRef, useState } from 'react';
 
 import type { Model } from '../model';
-import { type DeskState, PAGES } from '../state';
+import { type DeskState, pagesOn } from '../state';
 import { canonicalId } from '../view/ids';
 import { PAGE_TITLE, type Page } from '../view/nav';
 import { type SearchPlace, searchTickets } from '../view/search';
 
 import { PAGE_ICON } from './nav-icons';
+import { PHONE, useMedia } from './sheet';
 
 // The search: finds a ticket among everything the desk holds, or goes to a page or a site
 
@@ -69,7 +70,10 @@ export const CommandSearch = ({
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const options = q ? optionsOf(m, state, query) : [];
-  const pages = PAGES.filter((p) => PAGE_TITLE[p].toLowerCase().includes(q));
+  const phone = useMedia(PHONE);
+  const pages = pagesOn(phone ? 'phone' : 'desktop').filter((p) =>
+    PAGE_TITLE[p].toLowerCase().includes(q)
+  );
   const found = sites.filter((s) => q && s.toLowerCase().includes(q));
 
   // A page change waits for the dialog to be gone: Radix then hands focus back to what opened

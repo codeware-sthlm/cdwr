@@ -4,6 +4,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Model, model } from '../model';
+import { pagesOn } from '../state';
 import { NOW, filled } from '../view/fixtures';
 
 import { AppSidebar } from './app-sidebar';
@@ -37,6 +38,19 @@ beforeEach(() => stubDom());
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('AppSidebar pages', () => {
+  const views = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>('[data-view]')].map(
+      (r) => r.dataset.view
+    );
+
+  it('lists the desktop pages at desktop width', () => {
+    const { container } = mount(SHA);
+    expect(views(container)).toEqual(pagesOn('desktop'));
+    expect(views(container)).not.toContain('home');
+  });
 });
 
 describe('AppSidebar footer', () => {

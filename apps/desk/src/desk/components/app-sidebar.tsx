@@ -19,10 +19,11 @@ import { flushSync } from 'react-dom';
 import { deskSha } from '../../build-info';
 import { AGENT_AVATAR, GH_COMMIT } from '../constants';
 import type { Model } from '../model';
-import { type Connection, PAGES, type View } from '../state';
+import { type Connection, type View, pagesOn } from '../state';
 import { type NavCount, PAGE_TITLE, type Page } from '../view/nav';
 
 import { PAGE_ICON } from './nav-icons';
+import { PHONE, useMedia } from './sheet';
 import { ConnectionLine } from './status';
 
 const badge = cva('', {
@@ -57,6 +58,7 @@ export const AppSidebar = ({
   onSettings
 }: Props) => {
   const { setOpenMobile } = useSidebar();
+  const phone = useMedia(PHONE);
   const current = view;
   const desk = deskSha();
   return (
@@ -78,7 +80,7 @@ export const AppSidebar = ({
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {PAGES.map((page) => {
+              {pagesOn(phone ? 'phone' : 'desktop').map((page) => {
                 const Icon = PAGE_ICON[page];
                 const count = counts[page];
                 return (
