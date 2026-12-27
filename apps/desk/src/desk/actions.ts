@@ -59,6 +59,7 @@ import {
   hashOfAgent,
   hashOfCinema,
   hashOfGuard,
+  hashOfNotReady,
   hashOfQueue,
   hashOfRefinement,
   hashOfSentry,
@@ -68,6 +69,7 @@ import {
   hashOfWaiting,
   homeItemOf,
   landingOf,
+  notReadyOf,
   progressItemOf,
   queueOf,
   redirectOf,
@@ -197,7 +199,9 @@ function setHash(): void {
                         })
                       : surface === 'waiting'
                         ? hashOfWaiting(frame.waitingItem?.id ?? null)
-                        : hashOfView(view);
+                        : surface === 'not-ready'
+                          ? hashOfNotReady(state.ui.notReadyTicket)
+                          : hashOfView(view);
   try {
     window.history.replaceState(
       null,
@@ -248,6 +252,7 @@ export function showPage(
       panes.sentry ??
       panes.refinement ??
       panes.cinema ??
+      panes.notReady ??
       null;
     if (ticket && showsPage('tickets', device)) showTickets(ticket, focus);
     else showPage(counterpartOf(view, device), focus);
@@ -274,6 +279,9 @@ export function showPage(
   if (page === 'guard') state.ui.guardArea = panes.guard ?? null;
   if (page === 'refinement') state.ui.refineTicket = panes.refinement ?? null;
   if (page === 'cinema') state.ui.cinemaTicket = panes.cinema ?? null;
+  // A visit without a ticket keeps the card on show, so the hash names it
+  if (page === 'not-ready' && panes.notReady)
+    state.ui.notReadyTicket = panes.notReady;
   if (page === 'tickets') {
     state.ui.ticketsTicket = panes.tickets ?? null;
     if (panes.tickets) loadNote(panes.tickets);
@@ -364,7 +372,26 @@ type Panes = {
   activity?: ActivityTarget;
   cinema?: string;
   waiting?: string;
+  notReady?: string;
 };
+
+/** Shows the Not ready page, opening on the card of `ticket` when given, else on the card last shown */
+export function showNotReady(
+  ticket: string | null = null,
+  focus: boolean | 'keep' = true
+): void {
+  showPage('not-ready', focus, undefined, undefined, undefined, {
+    notReady: ticket ?? undefined
+  });
+}
+
+/** Puts a card on show on the Not ready page, or none for an empty deck, and replaces the hash so a reload stays on it */
+export function selectNotReadyCard(ticket: string | null): void {
+  if (state.ui.view !== 'not-ready') return;
+  state.ui.notReadyTicket = ticket;
+  setHash();
+  render();
+}
 
 /** Opens Waiting on me scrolled to the item of `ticket`, lit for a moment: a tap on a Home row */
 export function showWaitingItem(ticket: string): void {
@@ -697,6 +724,7 @@ export function openStartHash(): void {
   const sentry = sentryOf(startHash);
   const guard = guardOf(startHash);
   const refinement = refinementOf(startHash);
+  const notReady = notReadyOf(startHash);
   const activity = activityOf(startHash);
   const view = viewOf(startHash);
   const homeItem = homeItemOf(startHash);
@@ -715,6 +743,7 @@ export function openStartHash(): void {
   else if (sentry !== undefined) showSentry(sentry, false);
   else if (guard !== undefined) showGuard(guard, false);
   else if (refinement !== undefined) showRefinement(refinement, false);
+  else if (notReady !== undefined) showNotReady(notReady, false);
   else if (activity) showActivity(activity.tab, activity.ticket, false);
   else if (view)
     showPage(
@@ -751,6 +780,8 @@ export function deviceChanged(): void {
   else if (surface === 'refinement')
     showRefinement(state.ui.refineTicket, false);
   else if (surface === 'cinema') showCinema(state.ui.cinemaTicket, false);
+  else if (surface === 'not-ready')
+    showNotReady(state.ui.notReadyTicket, false);
   else showPage(view, false);
 }
 

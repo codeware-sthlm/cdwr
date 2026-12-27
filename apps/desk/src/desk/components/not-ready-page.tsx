@@ -7,7 +7,12 @@ import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { localDay } from '../../supabase';
 import type { AskItem } from '../chat-pins';
 import type { PrCommandState } from '../commands';
-import { type NotReadyCard, type NotReadyOrder, deckOf } from '../view/deck';
+import {
+  type NotReadyCard,
+  type NotReadyOrder,
+  deckOf,
+  whyMissing
+} from '../view/deck';
 
 import { DeckCard } from './deck-card';
 import { Nothing } from './states';
@@ -332,6 +337,9 @@ const Moves = ({
 export const NotReadyPage = ({
   deck,
   loaded,
+  deckLoaded,
+  ticket,
+  onShow,
   can,
   now,
   readyStates,
@@ -342,6 +350,12 @@ export const NotReadyPage = ({
   deck: NotReadyOrder;
   /** The queue has been read */
   loaded: boolean;
+  /** The deck's own rows (put off, pile) have been read; a ticket is not called off the deck before */
+  deckLoaded: boolean;
+  /** The cursor: the card a link or the last visit named, null for none */
+  ticket: string | null;
+  /** Puts a card on show, or none for an empty deck; writes the cursor and the hash */
+  onShow: (ticket: string | null) => void;
   /** The control token is set, so a move can be sent */
   can: boolean;
   now: Date;
@@ -352,26 +366,49 @@ export const NotReadyPage = ({
   actions: NotReadyActions;
 }) => {
   const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
-  const [cursor, setCursor] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   // The 0-based place on show, kept for when the cursor card leaves the deck
   const lastAt = useRef(0);
-  const shown = deckOf(deck.cards, moved, cursor, lastAt.current);
+  // The card last put on show: a cursor that names it and left the deck was dropped by a refresh, not asked for
+  const lastShown = useRef<string | null>(null);
+  const onDeck =
+    ticket !== null &&
+    deck.cards.some((c) => c.ticket === ticket && !moved.has(c.ticket));
+  const asked = ticket !== null && !onDeck && ticket !== lastShown.current;
+  // The deck opens on its first card for a ticket that is not on it, and says why once the deck's rows are read
+  const waiting = asked && !deckLoaded;
+  const missing =
+    asked && deckLoaded && deck.cards.some((c) => !moved.has(c.ticket));
+  const shown = deckOf(
+    deck.cards,
+    moved,
+    asked ? null : ticket,
+    lastAt.current
+  );
   const card = shown.current;
   useEffect(() => {
     lastAt.current = Math.max(0, shown.position - 1);
   }, [shown.position]);
+  // The card on show becomes the cursor and goes into the hash; the line keeps the asked ticket there until a move
+  const shownTicket = card?.ticket ?? null;
+  const settled = loaded && !waiting && !missing;
+  useEffect(() => {
+    if (!settled) return;
+    lastShown.current = shownTicket;
+    if (shownTicket !== ticket) onShow(shownTicket);
+  }, [settled, shownTicket, ticket, onShow]);
   // A move in flight keeps its card on show, so a refused move's note stays where it was sent
   const locked = card !== null && isSending(sending, card.ticket);
   // Browsing only moves the cursor; no action is called
   const step = (to: string | null) => {
-    if (!locked && to !== null) setCursor(to);
+    if (locked || to === null) return;
+    onShow(to);
   };
-  const onMoved = (ticket: string) => {
-    const after = new Set(moved).add(ticket);
+  const onMoved = (done: string) => {
+    const after = new Set(moved).add(done);
     setMoved(after);
-    setCursor(
-      deckOf(deck.cards, after, ticket, lastAt.current).current?.ticket ?? null
+    onShow(
+      deckOf(deck.cards, after, done, lastAt.current).current?.ticket ?? null
     );
   };
   const swipe = {
@@ -400,7 +437,16 @@ export const NotReadyPage = ({
   };
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="not-ready-page">
-      {!loaded ? (
+      {missing && ticket !== null ? (
+        <p
+          className="text-xs text-muted-foreground"
+          role="status"
+          data-testid="not-on-deck"
+        >
+          {ticket} is not on the deck: {whyMissing(deck, ticket)}
+        </p>
+      ) : null}
+      {!loaded || waiting ? (
         <p className="text-sm text-muted-foreground" role="status">
           Loading…
         </p>

@@ -20,6 +20,7 @@ import {
   openSettings,
   openStartHash,
   openTicket,
+  selectNotReadyCard,
   selectSite,
   setSettingsOpener,
   showAgent,
@@ -65,6 +66,7 @@ beforeEach(() => {
   store.state.ui.queueTab = 'all';
   store.state.ui.queueTicket = null;
   store.state.ui.ticketsTicket = null;
+  store.state.ui.notReadyTicket = null;
   store.state.ui.sitesTab = 'sites';
   store.state.ui.sitesKey = null;
   store.state.ui.agentTab = 'session';
@@ -827,6 +829,72 @@ describe('App pages per device', () => {
     expect(frame.progressItem).toBeNull();
     act(() => showPage('progress', false));
     expect(frame.progressItem).toBeNull();
+  });
+
+  it.each([
+    ['#/not-ready/COD-5', 'COD-5'],
+    ['#/not-ready/cod-5', 'COD-5']
+  ])('opens Not ready on the card %s names on a phone', (hash, ticket) => {
+    stubDom(true);
+    const { container } = open(hash);
+    expect(store.state.ui.view).toBe('not-ready');
+    expect(store.state.ui.notReadyTicket).toBe(ticket);
+    expect(window.location.hash).toBe(`#/not-ready/${ticket}`);
+    expect(container.querySelector('main#not-ready')).not.toBeNull();
+  });
+
+  it('opens the bare Not ready page from #/not-ready on a phone', () => {
+    stubDom(true);
+    open('#/not-ready');
+    expect(store.state.ui.view).toBe('not-ready');
+    expect(store.state.ui.notReadyTicket).toBeNull();
+    expect(window.location.hash).toBe('#/not-ready');
+  });
+
+  it('keeps the card on show when the page is visited again without a ticket', () => {
+    stubDom(true);
+    open('#/not-ready/COD-5');
+    act(() => showPage('home', false));
+    act(() => showPage('not-ready', 'keep'));
+    expect(store.state.ui.notReadyTicket).toBe('COD-5');
+    expect(window.location.hash).toBe('#/not-ready/COD-5');
+  });
+
+  it('writes the card on show, or none for an emptied deck, into the hash', () => {
+    stubDom(true);
+    open('#/not-ready/COD-5');
+    act(() => selectNotReadyCard('COD-6'));
+    expect(store.state.ui.notReadyTicket).toBe('COD-6');
+    expect(window.location.hash).toBe('#/not-ready/COD-6');
+    act(() => selectNotReadyCard(null));
+    expect(store.state.ui.notReadyTicket).toBeNull();
+    expect(window.location.hash).toBe('#/not-ready');
+  });
+
+  it('leaves another page alone when a late card write arrives', () => {
+    stubDom(true);
+    open('#/not-ready/COD-5');
+    act(() => showPage('home', false));
+    act(() => selectNotReadyCard('COD-6'));
+    expect(store.state.ui.notReadyTicket).toBe('COD-5');
+  });
+
+  it.each(['#/not-ready/x', '#/not-ready/COD-5/more'])(
+    'lands on Home for the junk hash %s on a phone',
+    (hash) => {
+      stubDom(true);
+      open(hash);
+      expect(store.state.ui.view).toBe('home');
+    }
+  );
+
+  it('follows a hash change to another card on the Not ready page', () => {
+    stubDom(true);
+    open('#/not-ready/COD-5');
+    window.history.replaceState(null, '', '/#/not-ready/COD-6');
+    act(() => openStartHash());
+    expect(store.state.ui.notReadyTicket).toBe('COD-6');
+    expect(window.location.hash).toBe('#/not-ready/COD-6');
   });
 
   it('opens the Needs you page from a #/waiting start hash on the desktop', () => {

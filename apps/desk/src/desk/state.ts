@@ -459,6 +459,27 @@ export const agentOf = (value: unknown): AgentTarget | null => {
 const ticketOf = (raw: string): string | null =>
   isTicketId(raw) ? raw : canonicalId(raw);
 
+/** The URL hash of a page of cards, without the `#`: `/<root>`, and `/<root>/<COD-n>` with a card on show */
+export const hashOfCard = (root: string, ticket: string | null): string =>
+  ticket ? `/${root}/${ticket}` : `/${root}`;
+
+/** The reader of a page of cards' hash: the card it names, null for none; undefined when the hash is no hash of `root` */
+export const cardHashOf =
+  (root: string) =>
+  (value: unknown): string | null | undefined => {
+    if (typeof value !== 'string') return undefined;
+    const [, page, raw, ...rest] = value.split('/');
+    if (value[0] !== '/' || page !== root || rest.length) return undefined;
+    return raw === undefined ? null : (ticketOf(raw) ?? undefined);
+  };
+
+/** The URL hash of the Not ready page, without the `#`: `/not-ready`, and `/not-ready/<COD-n>` with a card on show */
+export const hashOfNotReady = (ticket: string | null): string =>
+  hashOfCard('not-ready', ticket);
+
+/** The card a Not ready hash names, null for none; undefined when the hash is no Not ready hash */
+export const notReadyOf = cardHashOf('not-ready');
+
 /** The URL hash of the Sentry page, without the `#`: `/sentry`, and `/sentry/<COD-n>` with a pane */
 export const hashOfSentry = (ticket: string | null): string =>
   ticket ? `/sentry/${ticket}` : '/sentry';
@@ -473,15 +494,10 @@ export const sentryOf = (value: unknown): string | null | undefined => {
 
 /** The URL hash of the Cinema page, without the `#`: `/cinema`, and `/cinema/<COD-n>` with a card open */
 export const hashOfCinema = (ticket: string | null): string =>
-  ticket ? `/cinema/${ticket}` : '/cinema';
+  hashOfCard('cinema', ticket);
 
 /** The card a Cinema hash names, null for none; undefined when the hash is no Cinema hash */
-export const cinemaOf = (value: unknown): string | null | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const [, root, tab, ...rest] = value.split('/');
-  if (value[0] !== '/' || root !== 'cinema' || rest.length) return undefined;
-  return tab === undefined ? null : (ticketOf(tab) ?? undefined);
-};
+export const cinemaOf = cardHashOf('cinema');
 
 /** The URL hash of the Tickets page, without the `#`: `/tickets`, and `/tickets/<COD-n>` with a pane */
 export const hashOfTickets = (ticket: string | null): string =>
@@ -641,6 +657,7 @@ const targetOfHash = (
   if (activity) return { page: 'activity', ticket: activity.ticket };
   const panes: [View, (value: unknown) => string | null | undefined][] = [
     ['cinema', cinemaOf],
+    ['not-ready', notReadyOf],
     ['tickets', ticketsOf],
     ['sentry', sentryOf],
     ['refinement', refinementOf]
@@ -776,6 +793,8 @@ export type DeskUi = {
   queueTicket: string | null;
   /** The card the Cinema page has on the stage; null for the first to decide */
   cinemaTicket: string | null;
+  /** The card the Not ready hash names: the one asked for, then the one on show; null for none */
+  notReadyTicket: string | null;
   /** The ticket whose pane the Tickets page shows; null with none open */
   ticketsTicket: string | null;
   /** The ticket whose pane the Refinement page shows; null with none open */
@@ -1020,6 +1039,7 @@ export const createState = (): DeskState => ({
     queueTab: 'all',
     queueTicket: null,
     cinemaTicket: null,
+    notReadyTicket: null,
     ticketsTicket: null,
     refineTicket: null,
     refineFilter: { proposalsOnly: false, project: 'all' },

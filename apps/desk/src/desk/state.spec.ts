@@ -12,14 +12,17 @@ import {
   SITES_TABS,
   activityOf,
   agentOf,
+  cardHashOf,
   cinemaOf,
   counterpartOf,
   guardOf,
   hashForDevice,
   hashOfActivity,
   hashOfAgent,
+  hashOfCard,
   hashOfCinema,
   hashOfGuard,
+  hashOfNotReady,
   hashOfQueue,
   hashOfRefinement,
   hashOfSentry,
@@ -29,6 +32,7 @@ import {
   hashOfWaiting,
   homeItemOf,
   landingOf,
+  notReadyOf,
   pagesOn,
   progressItemOf,
   queueOf,
@@ -724,6 +728,58 @@ describe('hashForDevice', () => {
       expect(hashForDevice(hash, 'desktop')).toBe(hash);
     }
   );
+});
+
+describe('notReadyOf and hashOfNotReady', () => {
+  it('round-trips the page and a ticket', () => {
+    expect(hashOfNotReady(null)).toBe('/not-ready');
+    expect(hashOfNotReady('COD-5')).toBe('/not-ready/COD-5');
+    expect(notReadyOf('/not-ready/COD-5')).toBe('COD-5');
+    expect(notReadyOf('/not-ready/cod-5')).toBe('COD-5');
+    expect(notReadyOf('/not-ready')).toBeNull();
+  });
+
+  it.each([
+    '/not-ready/',
+    '/not-ready/x',
+    '/not-ready/COD-5/more',
+    '/not-readys',
+    'not-ready',
+    null
+  ])('is no Not ready hash for %j', (value) => {
+    expect(notReadyOf(value)).toBeUndefined();
+  });
+
+  it('opens the ticket on Tickets on the desktop, and stays on the phone', () => {
+    expect(hashForDevice('/not-ready/COD-5', 'phone')).toBe('/not-ready/COD-5');
+    expect(hashForDevice('/not-ready/COD-5', 'desktop')).toBe('/tickets/COD-5');
+  });
+});
+
+describe('cardHashOf and hashOfCard', () => {
+  it.each([
+    ['cinema', cinemaOf, hashOfCinema],
+    ['not-ready', notReadyOf, hashOfNotReady]
+  ])(
+    'parses and writes the %s hash through one factory',
+    (root, read, hash) => {
+      expect(hashOfCard(root, null)).toBe(`/${root}`);
+      expect(hashOfCard(root, 'COD-5')).toBe(`/${root}/COD-5`);
+      expect(hash('COD-5')).toBe(hashOfCard(root, 'COD-5'));
+      expect(read(`/${root}`)).toBeNull();
+      expect(read(`/${root}/COD-5`)).toBe('COD-5');
+      expect(read(`/${root}/cod-5`)).toBe('COD-5');
+      expect(read(`/${root}/x`)).toBeUndefined();
+      expect(read(`/${root}/COD-5/more`)).toBeUndefined();
+      expect(read(`/${root}s`)).toBeUndefined();
+    }
+  );
+
+  it('reads no hash of another root', () => {
+    expect(cardHashOf('cinema')('/not-ready/COD-5')).toBeUndefined();
+    expect(cardHashOf('not-ready')('/cinema/COD-5')).toBeUndefined();
+    expect(cardHashOf('cinema')(null)).toBeUndefined();
+  });
 });
 
 describe('refinementOf and hashOfRefinement', () => {
