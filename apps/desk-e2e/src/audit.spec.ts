@@ -76,6 +76,17 @@ const viewsOfPage = (page: ReturnType<typeof pagesOn>[number]): View[] => {
       return [{ name: 'sentry', hash: hashOfSentry(null) }];
     case 'guard':
       return [{ name: 'guard', hash: hashOfGuard(null) }];
+    case 'platform':
+      return [{ name: 'platform', hash: hashOfView('platform') }];
+    case 'progress':
+      return [
+        { name: 'progress', hash: hashOfView('progress') },
+        // A link from Home lights one card
+        {
+          name: 'progress-item',
+          hash: `${hashOfView('progress')}?item=COD-300`
+        }
+      ];
     default:
       return [{ name: page, hash: hashOfView(page) }];
   }

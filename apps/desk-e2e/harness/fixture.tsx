@@ -135,6 +135,42 @@ const filledDesk = (): DeskState => {
     pr: null,
     prAt: null
   });
+  // A ticket the agent works on, with its plan steps and a watched PR, for the In progress page
+  state.data.buckets.set('started', [
+    ...(state.data.buckets.get('started') ?? []),
+    issue('COD-300', { labels: ['agent:working'] })
+  ]);
+  state.details.set('COD-300', {
+    steps: 4,
+    done: 1,
+    next: 'View model',
+    stepList: [
+      { text: 'Plan', mark: 'done' },
+      { text: 'View model', mark: 'now' },
+      { text: 'Pages', mark: 'next' },
+      { text: 'Routing', mark: 'next' }
+    ],
+    idea: null,
+    sentry: null,
+    blockedBy: [],
+    pr: null,
+    prAt: null
+  });
+  const watched = state.data.runs?.watches?.[0]?.watch as
+    Record<string, unknown> | undefined;
+  if (watched)
+    watched['COD-300'] = {
+      pr: 31,
+      state: 'open',
+      unresolved: 2,
+      threads: 3,
+      conflicting: false,
+      mergeable: 'MERGEABLE',
+      ci: 'PENDING',
+      copilot: 'requested',
+      draft: false,
+      at: null
+    };
   state.data.notices = [
     {
       id: 'n1',
@@ -210,6 +246,13 @@ const filledDesk = (): DeskState => {
   if (new URLSearchParams(location.search).has('controls')) {
     const sent: unknown[] = [];
     Object.assign(window, { sentCommands: sent });
+    // Platform commands go to the queue's host while its job runs in the container
+    const { runs } = state.data;
+    if (runs?.job)
+      state.data.runs = {
+        ...runs,
+        job: { ...runs.job, host: 'container', rev: 'sha-abc1234' }
+      };
     state.controls = emptyControls({
       supabaseUrl: 'https://fixture.supabase.co',
       controlToken: 'fixture',

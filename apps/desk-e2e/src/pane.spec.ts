@@ -114,7 +114,9 @@ for (const c of [queue, sites, activity, tickets]) {
     });
 
     // Queue and Activity redirect on a phone; the Tickets case covers their pane there
+    // Sites has no phone counterpart with a pane: a phone's Sites hash lands on Platform
     test('on a phone it has no scroll of its own', async ({ page }) => {
+      test.skip(c === sites, 'a phone has no site pane');
       const pane = await open(page, onPhone(c), PHONE);
       const own = await measure(pane);
       expect(own.scrollHeight).toBeLessThanOrEqual(own.clientHeight);
