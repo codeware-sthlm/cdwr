@@ -29,8 +29,12 @@ export const serviceKey = (
   namedKeys(env).find(([name]) => name === 'default')?.[1] ??
   (env('SUPABASE_SERVICE_ROLE_KEY') || undefined);
 
-/** A host's own secret key, as `cdwr agent rotate supabase` names it: the host and the minute (`agent_host_20261121_2240`) */
-const HOST_KEY = /^[a-z0-9_]+_\d{8}_\d{4}$/;
+/**
+ * The agent host's own secret key, as `cdwr agent rotate supabase --host agent-host` names it: the
+ * host and the minute (`agent_host_20261121_2240`). Only that host holds a named key; another host
+ * that gets one is added here by name
+ */
+const HOST_KEY = /^agent_host_\d{8}_\d{4}$/;
 
 /**
  * The secret keys a host may prove itself with: the `default` entry and every host key of
