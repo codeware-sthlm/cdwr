@@ -264,7 +264,7 @@ export const viewOf = (value: unknown): View | null => {
 /** The ticket a hash of `page` names, `/<page>?item=COD-12`, as the canonical id; null for none or any other hash */
 const pageItemOf = (
   value: unknown,
-  page: 'home' | 'waiting'
+  page: 'home' | 'waiting' | 'progress'
 ): string | null => {
   if (typeof value !== 'string') return null;
   const [path, query] = value.split('?');
@@ -281,6 +281,10 @@ export const homeItemOf = (value: unknown): string | null =>
 /** The ticket a Waiting on me hash names, `/waiting?item=COD-12`, as the canonical id; null for none or any other hash */
 export const waitingItemOf = (value: unknown): string | null =>
   pageItemOf(value, 'waiting');
+
+/** The ticket an In progress hash names, `/progress?item=COD-12`, as the canonical id; null for none or any other hash */
+export const progressItemOf = (value: unknown): string | null =>
+  pageItemOf(value, 'progress');
 
 /** The URL hash of Waiting on me, without the `#`, naming the item it opens at when given */
 export const hashOfWaiting = (item: string | null): string =>

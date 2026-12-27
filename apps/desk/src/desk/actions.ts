@@ -67,6 +67,7 @@ import {
   hashOfWaiting,
   homeItemOf,
   landingOf,
+  progressItemOf,
   queueOf,
   redirectOf,
   refinementOf,
@@ -147,6 +148,8 @@ export const frame = {
   homeItem: null as { id: string; seq: number } | null,
   /** The ticket Waiting on me opened at (`#/waiting?item=COD-12`), from a Home row or a link; the same `seq` count */
   waitingItem: null as { id: string; seq: number } | null,
+  /** The ticket a link (`#/progress?item=COD-12`) asked the In progress page to show; the same `seq` count */
+  progressItem: null as { id: string; seq: number } | null,
   /** The text a card's Ask or Sharpen asked the chat's message box to start with */
   chatPrefill: null as { text: string; seq: number } | null
 };
@@ -688,6 +691,10 @@ export function openStartHash(): void {
   const waitingItem = waitingItemOf(startHash);
   // Cleared when the hash names no item, so going back to Home doesn't replay an old highlight
   frame.homeItem = homeItem ? { id: homeItem, seq: (itemSeq += 1) } : null;
+  const progressItem = progressItemOf(startHash);
+  frame.progressItem = progressItem
+    ? { id: progressItem, seq: (itemSeq += 1) }
+    : null;
   if (queue) showQueue(queue.tab, queue.ticket, false);
   else if (cinema !== undefined) showCinema(cinema, false);
   else if (tickets !== undefined) showTickets(tickets, false);

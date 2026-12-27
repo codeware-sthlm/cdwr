@@ -30,6 +30,7 @@ import {
   homeItemOf,
   landingOf,
   pagesOn,
+  progressItemOf,
   queueOf,
   redirectOf,
   refinementOf,
@@ -42,6 +43,21 @@ import {
   viewOfQueue,
   waitingItemOf
 } from './state';
+
+describe('progressItemOf', () => {
+  it('reads the ticket of an In progress hash', () => {
+    expect(progressItemOf('/progress?item=COD-9')).toBe('COD-9');
+    expect(progressItemOf('/progress?item=9')).toBe('COD-9');
+    expect(viewOf('/progress?item=COD-9')).toBe('progress');
+  });
+
+  it.each(['/progress', '/progress?item=nope', '/home?item=COD-1', undefined])(
+    'reads nothing from %s',
+    (hash) => {
+      expect(progressItemOf(hash)).toBeNull();
+    }
+  );
+});
 
 describe('homeItemOf', () => {
   it.each([
