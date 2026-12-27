@@ -3,6 +3,7 @@ import type {
   Media
 } from '@codeware/shared/util/payload-types';
 
+import { fixtureMedia } from '../../fixtures';
 import type { BlockGalleryDoc } from '../gallery-doc';
 import { showcaseFile } from '../gallery-media';
 
@@ -13,7 +14,7 @@ const makeMedia = (
   filesize: number,
   url: string
 ): Media =>
-  ({
+  fixtureMedia({
     id,
     alt: name,
     filenameWithoutPrefix: name,
@@ -23,7 +24,7 @@ const makeMedia = (
     url,
     updatedAt: '2024-06-01T00:00:00.000Z',
     createdAt: '2024-06-01T00:00:00.000Z'
-  }) as unknown as Media;
+  });
 
 // Real files in the showcase bucket: the rows offer a preview and a download,
 // and a relative `/uploads/…` url resolved against a site that has no such

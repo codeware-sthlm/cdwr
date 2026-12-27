@@ -2,6 +2,8 @@ import type { Media } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import { fixtureMedia } from '../../fixtures';
+
 import { ImageBlock } from './ImageBlock';
 import { imageGallery } from './ImageBlock.gallery';
 
@@ -45,13 +47,13 @@ const media = imageGallery.example.media as Media;
 
 export const WithCaption: Story = {
   name: 'With caption',
-  args: { media: { ...media, caption } as unknown as Media }
+  args: { media: fixtureMedia({ ...media, caption }) }
 };
 
 export const HiddenCaption: Story = {
   name: 'Caption hidden',
   args: {
-    media: { ...media, caption } as unknown as Media,
+    media: fixtureMedia({ ...media, caption }),
     hideCaption: true
   }
 };

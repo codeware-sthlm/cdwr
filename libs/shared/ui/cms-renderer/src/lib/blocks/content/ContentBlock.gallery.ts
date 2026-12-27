@@ -28,9 +28,7 @@ const prose = (text: string) =>
         }
       ]
     }
-    // The editor state is typed by the configured Lexical features, which a
-    // fixture cannot satisfy without importing the editor itself
-  }) as unknown as NonNullable<
+  }) satisfies NonNullable<
     NonNullable<ContentBlockProps['columns']>[number]['richText']
   >;
 

@@ -24,9 +24,7 @@ const paragraph = (text: string) =>
         }
       ]
     }
-    // The editor state is typed by the configured Lexical features, which a
-    // fixture cannot satisfy without importing the editor itself
-  }) as unknown as never;
+  }) satisfies NonNullable<FormBlockProps['introContent']>;
 
 const field = (
   blockType: 'text' | 'email' | 'textarea',
@@ -51,8 +49,10 @@ const form = {
     field('text', 'name', 'Name', 50),
     field('email', 'email', 'Email', 50),
     field('textarea', 'message', 'What are you working on?')
-  ]
-} as unknown as FormType;
+  ],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z'
+} satisfies FormType;
 
 export const formGallery: BlockGalleryDoc<FormBlockProps> = {
   summary: {

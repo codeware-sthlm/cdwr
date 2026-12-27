@@ -2,6 +2,7 @@ import type { Post } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
+import { fixturePost } from '../../fixtures';
 import { showcaseMedia } from '../gallery-media';
 
 import { PostsBlock } from './PostsBlock';
@@ -33,7 +34,7 @@ const makePost = (
   date: string,
   excerpt: string
 ): Post =>
-  ({
+  fixturePost({
     id,
     title,
     slug,
@@ -58,7 +59,7 @@ const makePost = (
         indent: 0
       }
     }
-  }) as unknown as Post;
+  });
 
 const posts: Array<Post> = [
   makePost(

@@ -70,8 +70,10 @@ const shared = {
         { id: '3', platform: 'email', email: 'hello@codeware.se' }
       ]
     }
-  ]
-} as unknown as ReusableContentType;
+  ],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z'
+} satisfies ReusableContentType;
 
 export const reusableContentGallery: BlockGalleryDoc<ReusableContentBlockProps> =
   {

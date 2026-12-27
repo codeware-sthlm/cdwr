@@ -3,6 +3,7 @@ import type {
   PostsBlock as PostsBlockProps
 } from '@codeware/shared/util/payload-types';
 
+import { fixturePost } from '../../fixtures';
 import type { BlockGalleryDoc } from '../gallery-doc';
 import { showcaseMedia } from '../gallery-media';
 
@@ -28,9 +29,7 @@ const paragraph = (text: string) =>
         }
       ]
     }
-    // The editor state is typed by the configured Lexical features, which a
-    // fixture cannot satisfy without importing the editor itself
-  }) as unknown as never;
+  }) satisfies Post['content'];
 
 const post = (
   id: number,
@@ -43,7 +42,7 @@ const post = (
   width: number,
   height: number
 ): Post =>
-  ({
+  fixturePost({
     id,
     slug,
     title,
@@ -51,7 +50,7 @@ const post = (
     updatedAt: createdAt,
     content: paragraph(excerpt),
     heroImage: showcaseMedia(image, alt, width, height)
-  }) as unknown as Post;
+  });
 
 export const postsGallery: BlockGalleryDoc<PostsBlockProps> = {
   summary: {

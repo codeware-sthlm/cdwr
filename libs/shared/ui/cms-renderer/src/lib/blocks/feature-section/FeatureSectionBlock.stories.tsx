@@ -1,6 +1,7 @@
-import type { Media } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
+import { fixtureMedia } from '../../fixtures';
 
 import { FeatureSectionBlock } from './FeatureSectionBlock';
 import { featureSectionGallery } from './FeatureSectionBlock.gallery';
@@ -40,7 +41,7 @@ export const FourPoints: Story = {
   }
 };
 
-const media = {
+const media = fixtureMedia({
   id: 1,
   alt: 'Placeholder image',
   url: 'https://placehold.co/1376x768/png',
@@ -49,7 +50,7 @@ const media = {
   sizes: {},
   updatedAt: '2024-01-01T00:00:00.000Z',
   createdAt: '2024-01-01T00:00:00.000Z'
-} as unknown as Media;
+});
 
 /** The visual sits between the claim and the points that back it. */
 export const WithMedia: Story = {
