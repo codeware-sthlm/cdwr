@@ -188,6 +188,8 @@ describe('prState', () => {
     ['merge_queue_suite:failure', 'merge checks failed'],
     ['pull_request_review:copilot', 'Copilot reviewed'],
     ['pull_request_review:submitted', 'reviewed'],
+    ['pull_request_review:approved', 'approved'],
+    ['pull_request_review:changes_requested', 'reviewed'],
     ['pull_request_review_comment:created', 'reviewed']
   ])('%s -> %s', (action, state) => {
     expect(prState(action)).toBe(state);

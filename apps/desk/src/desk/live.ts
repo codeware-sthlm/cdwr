@@ -32,6 +32,7 @@ export type PrStateName =
   | 'checks finished'
   | 'Copilot reviewed'
   | 'reviewed'
+  | 'approved'
   | 'review requested'
   | 'in merge queue'
   | 'merge checks failed'
@@ -71,8 +72,10 @@ export const prState = (action: string): PrStateName | null => {
     if (PASSED.includes(outcome)) return 'in merge queue';
     return FAILED.includes(outcome) ? 'merge checks failed' : 'checks finished';
   }
-  if (event === 'pull_request_review')
-    return outcome === 'copilot' ? 'Copilot reviewed' : 'reviewed';
+  if (event === 'pull_request_review') {
+    if (outcome === 'copilot') return 'Copilot reviewed';
+    return outcome === 'approved' ? 'approved' : 'reviewed';
+  }
   if (event === 'pull_request_review_comment') return 'reviewed';
   return null;
 };
