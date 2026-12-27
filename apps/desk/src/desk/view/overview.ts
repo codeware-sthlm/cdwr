@@ -636,6 +636,8 @@ export type NeedsRow = {
   /** What Snooze sends: the row's wait kind and the event it counts from; null for a row that cannot snooze */
   snooze: { kind: string; eventAt: string | null } | null;
   snoozed: boolean;
+  /** What you did since the queue view was written; the row stays, muted, with this for its line and no buttons, and leaves every count. Null while it waits */
+  settled: string | null;
   /** The gap or cleanup row's fix command and the tickets it covers; null for any other kind */
   gap: {
     command: string | null;
@@ -728,6 +730,7 @@ export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
           ? null
           : { kind: r.kind, eventAt: r.gateAt },
       snoozed: r.snoozed,
+      settled: r.settled,
       gap: r.gap
         ? { command: fixCommand(r.gap.fix), tickets: r.gap.tickets }
         : null

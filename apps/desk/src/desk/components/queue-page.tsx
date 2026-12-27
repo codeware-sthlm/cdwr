@@ -196,6 +196,7 @@ const Row = ({
   onCopy: OnCopy;
 }) => {
   const buttons = r.needs ? rowButtons(m, state, r.needs, now.getTime()) : null;
+  const settled = r.needs?.settled ?? null;
   const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
     // A key on a button inside the row is the button's
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
@@ -207,8 +208,12 @@ const Row = ({
     <TableRow
       id={first ? `queue-row-${r.ticket}` : undefined}
       tabIndex={0}
-      className="cursor-pointer"
+      className={cn(
+        'cursor-pointer',
+        settled !== null && 'text-muted-foreground'
+      )}
       data-ticket={r.ticket}
+      data-settled={settled !== null ? '' : undefined}
       data-state={selected ? 'selected' : undefined}
       aria-current={selected ? 'true' : undefined}
       onClick={() => onSelect(r.ticket)}
@@ -240,9 +245,9 @@ const Row = ({
             ))}
           </div>
         ) : null}
-        {r.needs?.sub ? (
+        {settled !== null || r.needs?.sub ? (
           <div className="truncate text-xs text-muted-foreground">
-            {r.needs.sub}
+            {settled ?? r.needs?.sub}
           </div>
         ) : null}
         {r.needs?.gap?.command || r.needs?.kind === 'cleanup' ? (
@@ -301,7 +306,9 @@ const Row = ({
       >
         {r.ageMs === null ? NONE : shortAge(r.ageMs / 6e4)}
       </TableCell>
-      {buttons && r.needs ? (
+      {settled !== null ? (
+        <TableCell className="w-px" />
+      ) : buttons && r.needs ? (
         // The row's own buttons do not select it; the cell is as narrow as its buttons, never narrower
         <TableCell className="w-px" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-end gap-2">
@@ -353,7 +360,10 @@ const TabTable = ({
   const actions = tab === 'needs';
   const table = tab === 'table';
   const columns = 6 + (table ? 1 : 0) + (actions ? 1 : 0);
-  const focusRows = shown.flatMap((r) => (r.needs ? [r.needs] : []));
+  // A settled row waits on the agent, so the deck has nothing to ask on it
+  const focusRows = shown.flatMap((r) =>
+    r.needs && r.needs.settled === null ? [r.needs] : []
+  );
   // With nothing to step through, the deck gives way to the table's own empty states
   const focus =
     actions &&

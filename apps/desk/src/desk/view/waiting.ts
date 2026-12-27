@@ -13,6 +13,7 @@ import { openApply } from '../parsers';
 import type { ControlsUi, Detail } from '../state';
 import type {
   PrRef,
+  QueueAfter,
   QueueGap,
   QueueParked,
   QueueRequest,
@@ -20,7 +21,7 @@ import type {
 } from '../types';
 
 import { copilotStall, prWaitPlain } from './parked';
-import { queuePr } from './pr';
+import { livePr, queuePr } from './pr';
 
 // The Waiting on you card: everything that waits on you, furthest along first, each with how long it has waited
 
@@ -71,6 +72,8 @@ export type WaitRow = {
   gap: WaitGap | null;
   /** What the agent asked of you, for a request row; null for any other kind */
   request: QueueRequest | null;
+  /** What you did since the queue view was written, so the row waits on nothing; such a row stays, muted, and leaves every count. Null while it waits */
+  settled: string | null;
 };
 
 /** A gap as the Waiting on you rows carry it: its audit kind, what is wrong, the one fix, and the tickets it covers (several for cleanup) */
@@ -83,6 +86,9 @@ export type WaitGap = {
 
 /** The audit kind folded into one cleanup row: a closed ticket still carrying an agent label, a one-label fix each */
 export const CLEANUP_GAP = 'label-on-closed';
+
+/** What a settled question or plan row says once a person has answered it */
+const ANSWERED = 'answered · agent picks it up';
 
 /** The id of the one cleanup row */
 export const CLEANUP_ID = 'cleanup';
@@ -321,6 +327,7 @@ export const waitRows = (
       reviewPaths?: readonly string[] | null;
       before?: readonly string[];
       gateAt?: string;
+      settled?: string | null;
     } = {}
   ): WaitRow => {
     const { title, url } = m.get(id);
@@ -343,7 +350,8 @@ export const waitRows = (
       gateAt,
       snoozed: isSnoozed({ id, kind }, gateAt, m.snoozes),
       gap: null,
-      request: null
+      request: null,
+      settled: opts.settled ?? null
     };
   };
   const open = (id: string): readonly Blocker[] => m.blockers.get(id) ?? [];
@@ -386,6 +394,7 @@ export const waitRows = (
           gateAt: null,
           snoozed: false,
           request: null,
+          settled: null,
           gap: {
             kind: CLEANUP_GAP,
             what: `${closed.length} closed ${closed.length === 1 ? 'ticket still carries' : 'tickets still carry'} an agent label`,
@@ -395,10 +404,35 @@ export const waitRows = (
         }
       ]
     : [];
+  // An answer settles a row only when it came after the queue view that lists the question
+  const answeredSince = (id: string): boolean => {
+    const at = m.answered.get(id);
+    return m.viewAt !== null && at !== undefined && Date.parse(at) > m.viewAt;
+  };
   const before = (kind: 'plan' | 'question') =>
     m.before
       .filter((x) => (x.kind === 'plan' ? 'plan' : 'question') === kind)
-      .map((x) => row(x.ticket, kind, { blockers: open(x.ticket) }));
+      .map((x) =>
+        row(x.ticket, kind, {
+          blockers: open(x.ticket),
+          settled: answeredSince(x.ticket) ? ANSWERED : null
+        })
+      );
+  // What you did on a review row since the queue view was written, from the PR's newest GitHub event
+  const settledReview = (x: QueueAfter): string | null => {
+    if (m.viewAt === null) return null;
+    const { live } = livePr(m, details, x);
+    if (!live || live.at <= m.viewAt) return null;
+    if (live.state === 'merged') return 'merged · agent picks it up';
+    if (live.state === 'in merge queue') return 'in merge queue';
+    // An approval settles only a row the ruleset holds; any other hold still wants Merge pressed
+    if (
+      live.state === 'approved' &&
+      (x.reviewRequired === true || isRulesetHeld(x.held ?? null))
+    )
+      return 'approved · watch merges it';
+    return null;
+  };
   const stall = (p: QueueParked | undefined) =>
     p ? copilotStall(p, now) : null;
   const rest: WaitRow[] = [
@@ -410,7 +444,8 @@ export const waitRows = (
         approved: x.approved ?? false,
         reviewRequired: x.reviewRequired ?? false,
         reviewPaths: x.reviewPaths ?? null,
-        before: x.before ?? []
+        before: x.before ?? [],
+        settled: settledReview(x)
       })
     ),
     // A stalled wait on Copilot whose PR is not among the open ones still wants the Copilot button
@@ -453,6 +488,18 @@ export const waitRows = (
   return [...gaps, ...rest];
 };
 
-/** The rows that count toward the card's badge; approved rows only wait on a blocker, snoozed ones on a change */
-export const countedRows = (rows: readonly WaitRow[]): WaitRow[] =>
-  rows.filter((r) => r.kind !== 'approved' && !r.snoozed);
+/** The rows with the settled ones after all the others, each group in its order, so a settled row never takes a visible slot */
+export const settledLast = <T extends { settled: string | null }>(
+  rows: readonly T[]
+): T[] => [
+  ...rows.filter((r) => r.settled === null),
+  ...rows.filter((r) => r.settled !== null)
+];
+
+/** The rows that count toward the card's badge; approved rows only wait on a blocker, snoozed ones on a change, settled ones on the agent */
+export const countedRows = <
+  T extends { kind: string; snoozed: boolean; settled: string | null }
+>(
+  rows: readonly T[]
+): T[] =>
+  rows.filter((r) => r.kind !== 'approved' && !r.snoozed && r.settled === null);

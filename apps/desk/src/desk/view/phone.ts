@@ -183,6 +183,18 @@ const itemOf = (
     label,
     href: r.url
   });
+  // Done by you since the queue view: the agent takes it from here, so it only joins the quiet line
+  if (r.settled !== null)
+    return {
+      ...base,
+      group: 'other',
+      state: r.settled,
+      tone: 'muted',
+      kind: r.kind,
+      why: r.settled,
+      action: open('Open in Linear'),
+      selfResolving: true
+    };
   switch (r.kind) {
     case 'review': {
       const e = m.watch.get(r.id)?.entry;

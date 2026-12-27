@@ -24,6 +24,7 @@ import type { DeskState } from '../state';
 import { type Press, rowButtons } from '../view/needs-buttons';
 import type { NeedsRow } from '../view/overview';
 import { NEEDS_KIND_TEXT } from '../view/queue';
+import { countedRows, settledLast } from '../view/waiting';
 
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
 import { Inline } from './links';
@@ -60,7 +61,9 @@ export const KindBadge = ({ kind }: { kind: NeedsRow['kind'] }) => (
 const rowStyle = cva('rounded-none border-0 border-t px-4 py-2.5', {
   variants: {
     // Past the phone's rows: only a desktop shows it
-    late: { true: 'max-md:hidden', false: '' }
+    late: { true: 'max-md:hidden', false: '' },
+    // Done by you since the queue view: it waits on the agent now
+    settled: { true: 'text-muted-foreground', false: '' }
   }
 });
 
@@ -93,9 +96,10 @@ export const NeedsYou = ({
   onTicket
 }: Props) => {
   const all = m.runs ? rows : [];
-  const awake = all.filter((r) => !r.snoozed);
+  // A settled row waits on the agent, so it takes a visible slot only after every row still waiting
+  const awake = settledLast(all.filter((r) => !r.snoozed));
   const snoozed = all.length - awake.length;
-  const count = awake.filter((r) => r.kind !== 'approved').length;
+  const count = countedRows(awake).length;
   const shown = awake.slice(0, DESKTOP_ROWS);
   const phoneMore = awake.length - PHONE_ROWS;
   const deskMore = awake.length - DESKTOP_ROWS;
@@ -291,7 +295,12 @@ export const NeedsItem = ({
     now.getTime()
   );
   return (
-    <Item size="sm" className={rowStyle({ late })} data-kind={r.kind}>
+    <Item
+      size="sm"
+      className={rowStyle({ late, settled: r.settled !== null })}
+      data-kind={r.kind}
+      data-settled={r.settled !== null ? '' : undefined}
+    >
       <ItemMedia className="w-20 justify-start max-md:w-auto">
         <KindBadge kind={r.kind} />
       </ItemMedia>
@@ -302,7 +311,11 @@ export const NeedsItem = ({
             {r.title ? ` · ${r.title}` : ''}
           </span>
         </ItemTitle>
-        {r.sub ? (
+        {r.settled !== null ? (
+          <ItemDescription className="truncate text-xs" data-settled-line>
+            {r.settled}
+          </ItemDescription>
+        ) : r.sub ? (
           <ItemDescription className="truncate text-xs">
             {r.sub}
           </ItemDescription>
@@ -343,10 +356,12 @@ export const NeedsItem = ({
           {shortAge(r.ageMs / 6e4)}
         </span>
       )}
-      <ItemActions className="shrink-0 gap-2">
-        <PressButton button={primary} primary={emphasis} onPress={onPress} />
-        <RowMenu ticket={r.ticket} menu={menu} onPress={onPress} />
-      </ItemActions>
+      {r.settled !== null ? null : (
+        <ItemActions className="shrink-0 gap-2">
+          <PressButton button={primary} primary={emphasis} onPress={onPress} />
+          <RowMenu ticket={r.ticket} menu={menu} onPress={onPress} />
+        </ItemActions>
+      )}
     </Item>
   );
 };

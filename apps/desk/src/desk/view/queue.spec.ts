@@ -100,6 +100,24 @@ describe('queueRows', () => {
     });
   });
 
+  it('reads a settled review row On the table as the agent’s, not Håkan’s', () => {
+    const s = desk();
+    s.data.githubEvents = [
+      {
+        subject: 'pr/7',
+        pr: 7,
+        action: 'pull_request:merged',
+        updated_at: new Date(NOW.getTime() - 6e4).toISOString()
+      }
+    ];
+    const rows = queueRows('table', model(s, NOW), s.details, NOW, waitsOf(s));
+    expect(rows.find((r) => r.ticket === 'COD-3')).toMatchObject({
+      status: { label: 'merged · agent picks it up' },
+      group: 'next',
+      waits: NONE
+    });
+  });
+
   describe('On the table with parents in the tree', () => {
     const node = (
       ticket: string,

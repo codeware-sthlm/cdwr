@@ -9,7 +9,7 @@ import { type NeedsKind, type NeedsRow, needsRowsOf } from './overview';
 import { parkedPlain } from './parked';
 import { type PrTone, livePr, prPillData, prTone } from './pr';
 import { isLiveState } from './tree';
-import type { WaitRow } from './waiting';
+import { type WaitRow, countedRows } from './waiting';
 
 // The Queue page's tables: one row per ticket for each tab, from the model the sheets read, in the agent's order. Pure.
 
@@ -99,13 +99,24 @@ const tableItems = (m: Model, waits: readonly WaitRow[]): TableItem[] => {
     }));
   const reviews = (m.runs ? needsRowsOf(waits) : [])
     .filter((r) => r.kind === 'review' && !r.snoozed)
-    .map((r): TableItem => ({
-      ticket: r.ticket,
-      group: 'waiting',
-      status: { label: 'in review', tone: 'review' },
-      waits: 'Håkan’s review',
-      pr: r.pr
-    }));
+    .map((r): TableItem =>
+      // What you did since the queue view leaves it with the agent, as the card says
+      r.settled !== null
+        ? {
+            ticket: r.ticket,
+            group: 'next',
+            status: { label: r.settled, tone: 'info' },
+            waits: NONE,
+            pr: r.pr
+          }
+        : {
+            ticket: r.ticket,
+            group: 'waiting',
+            status: { label: 'in review', tone: 'review' },
+            waits: 'Håkan’s review',
+            pr: r.pr
+          }
+    );
   const next = m.next.map((x): TableItem => ({
     ticket: x.ticket,
     group: 'next',
@@ -447,10 +458,7 @@ export const queueCounts = (
   m: Model,
   waits: readonly WaitRow[]
 ): Record<QueueTab, number | null> => ({
-  needs: m.runs
-    ? needsRowsOf(waits).filter((r) => !r.snoozed && r.kind !== 'approved')
-        .length
-    : 0,
+  needs: m.runs ? countedRows(needsRowsOf(waits)).length : 0,
   table: tableItems(m, waits).length,
   board: m.all.filter((i) => boardColumnOf(m, i) !== null).length,
   prs: prItems(m).length,
