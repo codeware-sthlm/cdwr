@@ -26,13 +26,15 @@ import {
   heldText,
   isRulesetHeld,
   mergeBlocker,
+  offersMerge,
   reviewPathsText
 } from './waiting';
 
 // The phone desk's data: the Home screen and the full Waiting on me page, read from the same
 // wait rows the desktop cards use. The desk commands sent from these pages are Ready on a Ready
-// to label item, the deck's `ready` command, and a stuck PR's Rerun or Merge; the rest are
-// links. Pure.
+// to label item, the deck's `ready` command, a stuck PR's Rerun or Merge, and Merge on a review
+// the desk offers Merge for (`offersMerge`) unless a review is still wanted; the rest are links.
+// Pure.
 
 /** The groups of the Waiting on me page, most urgent first */
 export const PHONE_GROUPS = [
@@ -46,7 +48,7 @@ export const PHONE_GROUPS = [
 
 export type PhoneGroup = (typeof PHONE_GROUPS)[number]['id'];
 
-/** What the card's one action does: open a link, open a page of the desk, label it ready, send the PR's rerun or merge command, or nothing the phone can do */
+/** What the card's one action does: open a link, open a page of the desk, label it ready, send the PR's rerun or merge command (a stuck PR's, or a review's Merge where `offersMerge` holds), or nothing the phone can do */
 export type PhoneAction =
   | { kind: 'approve'; label: string; href: string }
   | { kind: 'open'; label: string; href: string }
@@ -133,7 +135,7 @@ export type PhoneItem = {
   url: string;
   pr: PrRef | null;
   group: PhoneGroup;
-  /** Approve now, Needs approval, Approval dismissed for a review; the wait's own word for the rest */
+  /** Approve now, Needs approval, Approval dismissed, Approved, Ready to merge, Merge blocked for a review; the wait's own word for the rest */
   state: string;
   tone: StatusTone;
   /** Your review, Any approver, Question, Gap, … */
@@ -178,10 +180,10 @@ const itemOf = (
     command: null,
     selfResolving: false
   } as const;
-  const open = (label: string): PhoneAction => ({
+  const open = (label: string, href: string = r.url): PhoneAction => ({
     kind: 'open',
     label,
-    href: r.url
+    href
   });
   // Done by you since the queue view: the agent takes it from here, so it only joins the quiet line
   if (r.settled !== null)
@@ -263,23 +265,90 @@ const itemOf = (
           action
         };
       }
-      // Approved on GitHub while the watch's own hold lasts: nothing left to approve
-      if (r.approved)
+      // A row with a wait or stall (a PR parked on review fixes) is not Håkan's to merge yet
+      const merges = offersMerge(r) && r.wait === '';
+      const watched = watchedPr(m, { ticket: r.id, pr: r.pr });
+      // Merge where the watch holds a live PR and the desk has controls; otherwise the PR's page
+      const canMerge = m.controls !== null && watched !== null;
+      const mergeOrOpen = (): PhoneAction => {
+        if (!merges || r.pr === null) return open('Open in Linear');
+        return m.controls !== null && watched !== null
+          ? {
+              kind: 'merge',
+              ticket: r.id,
+              host: watched.host,
+              pr: watched.entry.pr
+            }
+          : open('Open PR', prLink(r.pr));
+      };
+      const approvedHeld = r.approved && !isRulesetHeld(r.held);
+      const dismissed = e?.reviewDismissed === true;
+      const readyToMerge = merges && !wanted && !dismissed;
+      const group = dependents.length ? 'blocking' : 'other';
+      // Steps due before the merge and open blockers come first: Merge is not offered over them
+      if (merges && (approvedHeld || readyToMerge)) {
+        const steps = r.before.length > 0;
+        if (steps || r.blockers !== '')
+          return {
+            ...base,
+            group,
+            state: steps ? 'Steps before merge' : 'Blocked',
+            tone: 'warn',
+            kind,
+            why: [
+              steps
+                ? `${plural(r.before.length, 'step', 'steps')} before the merge: ${r.before[0]}`
+                : `Waits on ${r.blockers}`,
+              waits
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            action: open('Open in Linear')
+          };
+      }
+      // Approved on GitHub while the watch's own hold lasts: nothing left to approve, so Merge is
+      // next. A hold that is the missing review itself is not approved yet and falls through
+      if (approvedHeld) {
+        const blocker = merges && watched ? mergeBlocker(watched.entry) : null;
         return {
           ...base,
-          group: dependents.length ? 'blocking' : 'other',
-          state: 'Approved',
-          tone: 'ok',
+          group,
+          state: blocker === null ? 'Approved' : 'Merge blocked',
+          tone: blocker === null ? 'ok' : 'warn',
           kind,
           why: [
-            r.held === null ? 'Approved on GitHub' : heldText(r.held, true),
+            blocker ??
+              (r.held === null ? 'Approved on GitHub' : heldText(r.held, true)),
             waits
           ]
             .filter(Boolean)
             .join(' · '),
-          action: r.pr === null ? open('Open in Linear') : open('Open PR')
+          action: mergeOrOpen()
         };
-      const dismissed = e?.reviewDismissed === true;
+      }
+      // Nothing holds the merge and no review is wanted: it is Håkan's to merge
+      if (readyToMerge) {
+        const blocker = watched
+          ? mergeBlocker(watched.entry)
+          : 'no check data yet';
+        return {
+          ...base,
+          group,
+          state: blocker === null ? 'Ready to merge' : 'Merge blocked',
+          tone: blocker === null ? 'ok' : 'warn',
+          kind,
+          why: [
+            blocker ??
+              (canMerge
+                ? 'Checks are green: press Merge'
+                : 'Checks are green: merge on GitHub'),
+            waits
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          action: mergeOrOpen()
+        };
+      }
       // What else holds the merge once approved: checks, threads, a draft, a conflict, a hold other than the review
       const other = e
         ? mergeBlocker({

@@ -280,6 +280,16 @@ export const rowLabel = (r: WaitRow): string =>
 export const isRulesetHeld = (held: string | null): boolean =>
   held !== null && held.startsWith(RULESET_HELD);
 
+/**
+ * Whether a review row is Håkan's to merge: it has a PR and the watch holds nothing, or he approved
+ * it on GitHub while another hold lasts. The hold that is the missing review itself never offers it;
+ * a failing check or a conflict still disables the button (mergeBlocker)
+ */
+export const offersMerge = (r: WaitRow): boolean =>
+  r.kind === 'review' &&
+  r.pr !== null &&
+  (r.held === null || (r.approved && !isRulesetHeld(r.held)));
+
 /** What a row needing Håkan's review on GitHub says */
 export const REVIEW_NEEDED =
   "Needs your approval on GitHub: main's ruleset requires your review";
