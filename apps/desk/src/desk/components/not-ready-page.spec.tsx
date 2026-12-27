@@ -381,6 +381,19 @@ describe('NotReadyPage', () => {
       expect(notOnDeck()).toBe('COD-9 is not on the deck: on the pile');
     });
 
+    // The deck rows can land before the queue view, whose cards are still empty then
+    it('concludes nothing about a link before the queue view is read', () => {
+      const onShow = vi.fn();
+      mount(orderOf([], [], []), actions(), true, new Set(), {
+        ticket: 'COD-9',
+        loaded: false,
+        deckLoaded: true,
+        onShow
+      });
+      expect(notOnDeck()).toBeUndefined();
+      expect(onShow).not.toHaveBeenCalled();
+    });
+
     it('shows the card of a link that is on the deck before the deck rows are read', () => {
       mount(three(), actions(), true, new Set(), {
         ticket: 'COD-2',
