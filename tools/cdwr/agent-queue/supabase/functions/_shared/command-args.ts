@@ -134,6 +134,32 @@ export const parseProposalArgs = (
   return { args: { shortId } };
 };
 
+/**
+ * The args of a desk `done`: a ticket, an item's text and the block the line is in (`handoff` or
+ * `before`), so the same text in both ticks the line the button was in. Not a kind a chat may
+ * propose, so it has no place in PROPOSAL_KINDS.
+ */
+export const parseDoneArgs = (
+  args: unknown
+):
+  | { args: { ticket: string; item: string; section: 'handoff' | 'before' } }
+  | string => {
+  const message = "done takes a ticket, an item's text and its section";
+  if (!isRecord(args) || Object.keys(args).length !== 3) return message;
+  const { ticket, item, section } = args;
+  if (
+    typeof ticket !== 'string' ||
+    !TICKET.test(ticket) ||
+    typeof item !== 'string' ||
+    (section !== 'handoff' && section !== 'before')
+  )
+    return message;
+  const itemText = item.trim();
+  if (itemText === '' || itemText.length > ITEM_MAX || /[\r\n]/.test(itemText))
+    return message;
+  return { args: { ticket, item: itemText, section } };
+};
+
 /** What a proposal card checks before it can be pressed: the same rules the function applies */
 export const checkProposal = (kind: string, args: unknown): ProposalCheck => {
   if (!isProposalKind(kind)) return { ok: false, reason: 'Bad kind' };

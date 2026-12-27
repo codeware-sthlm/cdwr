@@ -657,10 +657,10 @@ apply_commands() {
   setopt local_options no_err_exit
   local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute
   host="$(telemetry_host)"
-  # A drop waits for drop_pass, an idea decision for idea_pass, ready for ready_pass, dismiss-batch
+  # A drop or done waits for drop_pass, an idea decision for idea_pass, ready for ready_pass, dismiss-batch
   # for dismiss_pass, a refinement accept for refine_pass and a chat-file or chat-edit for chat_pass,
   # after the watch: Linear is not reachable yet here
-  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor")"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,done,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor")"
   if $check; then say "commands: $(jq 'length' <<<"$rows" 2>/dev/null || print 0) pending"; return 0; fi
   now="$(date +%s)"
   # One line per row: id, kind, actor, at in epoch seconds (0 when unreadable, so expired), ticket
@@ -2095,12 +2095,45 @@ drop_edit() {
   print -r -- "$out"
 }
 
-# drop_write <node> <edit>: the edit drop_edit made, then agent:review out when nothing waits on the
-# ticket any more and deploy_hold doesn't keep it. Prints why and returns 1 when Linear did not
-# take the edit; a relabel that fails is a warn only, since clean-up clears the label too.
+# tick_edit <node> <text> <section>: as drop_edit, with the open line of <section> (handoff or before)
+# whose text is <text> ticked `[x]`. A step due before the merge may also be ticked on a ticket that
+# is not Done while its PR is open (the watch's file has an entry for the ticket whose state is
+# neither merged nor closed, a missing state counting as open), which lets the PR merge on its own.
+# An Apply list item is refused, since the scheduler applies it.
+tick_edit() {
+  setopt local_options no_err_exit
+  local node=$1 text=$2 section=$3 id completed open cid out
+  id="$(jq -r '.identifier' <<<"$node")"
+  completed=false open=false
+  [[ "$(jq -r '.state.type // ""' <<<"$node")" == completed ]] && completed=true
+  if [[ $completed == false && -r "$HOME_DIR/watch.json" ]]; then
+    jq -e --arg id "$id" '(.[$id] | type == "object") and ((.[$id].state // "") | IN("merged", "closed") | not)' "$HOME_DIR/watch.json" >/dev/null 2>&1 && open=true
+  fi
+  cid="$(watch -r 'include "watch"; include "guard"; pr_ready_comment.id // empty' <<<"$node")"
+  [[ -n "$cid" ]] || { print -r -- "no PR-ready comment"; return 1; }
+  out="$(linear "$COMMENT_READ" "$(jq -nc --arg id "$cid" '{id: $id}')" |
+    watch -c --arg id "$cid" --arg t "$text" --arg s "$section" --argjson done "$completed" --argjson open "$open" 'include "watch"; include "guard";
+      (.data.comment.body // error("no comment")) as $b
+      | ($b | tick_lines) as $ls
+      | ([ $ls[] | select(.section == $s and .text == $t) ][0]) as $l
+      | if $l == null then
+          if any($ls[]; .section == "apply" and (.text == $t or .spec == $t))
+          then "not a hand-off: the scheduler applies Apply list items"
+          else "no open item reads that any more" end
+        elif $done or ($l.section == "before" and $open) then {id: $id, body: ($b | tick_at($l.index))}
+        else "the ticket is not Done" end')"
+  [[ -n "$out" ]] || { print -r -- "the comment was not read"; return 1; }
+  [[ "$out" == \{* ]] || { jq -r '.' <<<"$out"; return 1; }
+  print -r -- "$out"
+}
+
+# drop_write <node> <edit> [verb]: the edit drop_edit or tick_edit made, then agent:review out when
+# the ticket is Done, nothing waits on it any more and deploy_hold doesn't keep it. Prints why and
+# returns 1 when Linear did not take the edit; a relabel that fails is a warn only, since clean-up
+# clears the label too. verb (default drop) only words the notes.
 drop_write() {
   setopt local_options no_err_exit
-  local node=$1 edit=$2 id resp w vars
+  local node=$1 edit=$2 verb=${3:-drop} id resp w vars
   id="$(jq -r '.identifier' <<<"$node")"
   resp="$(linear "$COMMENT_UPDATE" "$edit")"
   jq -e '.data.commentUpdate.success == true' >/dev/null 2>&1 <<<"$resp" ||
@@ -2111,70 +2144,74 @@ drop_write() {
   [[ -n "$w" ]] || w='{}'
   vars="$(watch -c --argjson e "$edit" --argjson w "$w" --argjson now "$(date +%s)" 'include "watch"; include "guard";
     .comments.nodes |= map(if .id == $e.id then .body = $e.body else . end)
-    | if agent_label == "agent:review" and (handoffs | length) == 0 and (deploy_hold($now; $w) | not)
+    | if agent_label == "agent:review" and .state.type == "completed" and (handoffs | length) == 0 and (deploy_hold($now; $w) | not)
       then {id, remove: [ .labels.nodes[] | select(.name == "agent:review") | .id ]} else empty end' <<<"$node")" ||
-    { note "warn: drop: $id: watch.jq failed after the edit$(watch_err)"; return 0; }
+    { note "warn: $verb: $id: watch.jq failed after the edit$(watch_err)"; return 0; }
   [[ -n "$vars" ]] || return 0
   resp="$(linear "$UNLABEL" "$vars")"
   if jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$resp"; then
-    note "drop: $id has nothing left, agent:review cleared"
+    note "$verb: $id has nothing left, agent:review cleared"
   else
-    note "warn: drop: $id: agent:review not cleared ($(jq -c '.errors[0].message // "no answer"' <<<"$resp" 2>/dev/null))"
-    record warn "$id" "drop: agent:review not cleared"
+    note "warn: $verb: $id: agent:review not cleared ($(jq -c '.errors[0].message // "no answer"' <<<"$resp" 2>/dev/null))"
+    record warn "$id" "$verb: agent:review not cleared"
   fi
   return 0
 }
 
 # drop_pass <nodes json>: this tick's drops, against the nodes the watch read. First this host's
-# pending desk drop commands (apply_commands leaves them here, where Linear is reachable), each
+# pending desk drop and done commands (apply_commands leaves them here, where Linear is reachable;
+# a done ticks the line instead of striking it, tick_edit, and writes no area record), each
 # checked before its ack and written after it, as apply_commands does. Then the drop: replies
 # (watch.jq drop_replies), numbered as the comment read when Håkan wrote them, each answered in its
 # thread so the merged-ticket pick doesn't take it.
 drop_pass() {
   setopt local_options no_err_exit
-  local nodes=$1 now host rows line id actor at ticket item reason node edit why verdict change stamp acked handled parent issue sel text body resp
+  local nodes=$1 now host rows line id kind verb actor at ticket item section reason node edit why verdict change stamp acked handled parent issue sel text body resp
   now="$(date +%s)"
   if telemetry_on; then
     host="$(telemetry_host)"
-    rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.drop&order=id.asc&select=id,at,args,actor")"
-    for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), ticket: (.args.ticket // ""),
-        item: (.args.item // ""), note: (.args.note // ""),
+    rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=in.(drop,done)&order=id.asc&select=id,at,kind,args,actor")"
+    for line in ${(f)"$(jq -c '.[] | {id, kind, actor: (.actor // "unknown"), ticket: (.args.ticket // ""),
+        item: (.args.item // ""), note: (.args.note // ""), section: (.args.section // ""),
         at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
       id="$(jq -r '.id' <<<"$line")"
       [[ "$id" == <-> ]] || continue
-      actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")"
-      ticket="$(jq -r '.ticket' <<<"$line")" item="$(jq -r '.item' <<<"$line")" reason="$(jq -r '.note' <<<"$line")"
+      actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")" kind="$(jq -r '.kind' <<<"$line")"
+      ticket="$(jq -r '.ticket' <<<"$line")" item="$(jq -r '.item' <<<"$line")" reason="$(jq -r '.note' <<<"$line")" section="$(jq -r '.section' <<<"$line")"
       verdict=refused why="" edit=""
+      [[ "$kind" == done ]] && verb=tick || verb=drop
       if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
       elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
       else
         node="$(jq -c --arg t "$ticket" '.[] | select(.identifier == $t)' <<<"$nodes")"
         if [[ -z "$node" ]]; then why="$ticket is not watched"
-        elif edit="$(drop_edit "$node" "$item" "$reason")"; then verdict=applied
+        elif edit="$(if [[ $kind == done ]]; then tick_edit "$node" "$item" "$section"; else drop_edit "$node" "$item" "$reason"; fi)"; then verdict=applied
         else why="$edit"; fi
       fi
       # Linear failing is no verdict: the command stays pending for the next tick
       if [[ "$why" == "the comment was not read" ]]; then
-        note "desk command $id (drop): $why, tried again next tick"; continue
+        note "desk command $id ($kind): $why, tried again next tick"; continue
       fi
       stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
         '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
       if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
-        note "desk command $id (drop): not acked here, left to the tick that did or the next one"
+        note "desk command $id ($kind): not acked here, left to the tick that did or the next one"
         continue
       fi
       # An edit Linear did not take goes back to pending, so the next tick tries it again
-      if [[ "$verdict" == applied ]] && ! why="$(drop_write "$node" "$edit")"; then
+      if [[ "$verdict" == applied ]] && ! why="$(drop_write "$node" "$edit" "$verb")"; then
         supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}' >/dev/null
-        note "desk command $id (drop): $why, tried again next tick"
+        note "desk command $id ($kind): $why, tried again next tick"
         continue
       fi
-      if [[ "$verdict" == applied ]]; then
+      if [[ "$verdict" == applied && "$kind" == done ]]; then
+        change="ticked \"${item[1,120]}\" on $ticket from the desk ($actor)"
+      elif [[ "$verdict" == applied ]]; then
         change="dropped \"${item[1,120]}\" on $ticket from the desk ($actor)"
         area_drop "$ticket" "drop:$ticket:desk-$id" "$(jq -nc --argjson c "$id" '{command: $c}')"
-      else change="drop refused from the desk ($actor): $why"; fi
-      note "desk command $id (drop): $verdict${why:+ ($why)}"
+      else change="$kind refused from the desk ($actor): $why"; fi
+      note "desk command $id ($kind): $verdict${why:+ ($why)}"
       [[ "$ticket" == COD-<-> ]] || ticket=""
       supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
         --arg ticket "$ticket" \

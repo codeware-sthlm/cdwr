@@ -93,18 +93,23 @@ def apply_items:
       | [ apply_block_indexes($lines)[] | apply_parse($lines[.]) ]
     end;
 
+# The indexes of the item lines, ticked or not, of the before-merge block in $lines
+def before_merge_indexes($lines):
+  block_after($lines; [ range(0; $lines | length)
+                        | select($lines[.] | heading_text | startswith("before the merge") and endswith(":")) ]
+                      | first);
+
 # The open items of the before-merge block in the newest PR-ready comment, as their text: unticked
 # and not struck through. Its header is any line that reads `before the merge` … `:` (heading_text), so
-# `Before the merge, Håkan:` and a looser spelling both hold. Håkan can't tick the app's comment, so
-# only his own merge clears them. [] without a comment or a block.
+# `Before the merge, Håkan:` and a looser spelling both hold. A tick in Linear or Done on the desk
+# clears a step, and the last one releases the hold: the Merge line's before-merge hold then counts as
+# the session's consent to merge. [] without a comment or a block.
 def before_merge_items:
   pr_ready_comment as $c
   | if $c == null then []
     else
       (($c.body // "") | split("\n")) as $lines
-      | [ block_after($lines; [ range(0; $lines | length)
-                                | select($lines[.] | heading_text | startswith("before the merge") and endswith(":")) ]
-                              | first)[]
+      | [ before_merge_indexes($lines)[]
           | $lines[.]
           | select(test("^\\s*[-*] \\[ \\] ") and (dropped_line | not))
           | sub("^\\s*[-*] \\[ \\] "; "") | trim ]
@@ -356,6 +361,13 @@ def body_line($prefix):
   (.body // "") | split("\n")
   | any(.[]; trim | sub("^[-*]\\s+"; "") | gsub("\\*\\*"; "") | trim | ascii_downcase | startswith($prefix));
 
+# True for a Merge line of the comment that is exactly the before-merge hold, as the skill writes it
+# and `mergeClaimProblem` (apply-list.logic.ts) asks for: `Merge: held: 2 hand-offs before the merge`
+def before_hold_line:
+  (.body // "") | split("\n")
+  | any(.[]; trim | sub("^[-*]\\s+"; "") | gsub("\\*\\*"; "") | trim | ascii_downcase
+             | test("^merge: held: [0-9]+ hand-offs? before the merge$"));
+
 # The watch's own verdict on merging a PR by itself, from the pullRequest node it just read, the
 # ticket, the parsed hold list and the capability diff ($caps, null when not read): { verdict, claimed, transient }. verdict is `ok <node id> <head
 # oid>` or why not. claimed is true when the PR-ready comment says it merges on its own: that is
@@ -368,8 +380,11 @@ def merge_verdict($node; $holds; $rules; $caps):
   | ruleset_gate($rules).verdict as $g
   | ($node | pr_ready_comment) as $c
   | ([ (.files.nodes // [])[] | .path | select(type == "string") ]) as $files
-  | (($c != null) and ($c | body_line("merge: merging on its own"))) as $claimed
   | ($node | before_merge_items) as $before
+  # The Merge line written while steps were due before the merge (`Merge: held: 2 hand-offs before the
+  # merge`) counts as consent once none is left open; any other held line stays held
+  | (($c != null) and ($c | body_line("merge: merging on its own")
+                          or (($before | length) == 0 and before_hold_line))) as $claimed
   | (if ($d | startswith("ok ") | not) then $d
      elif ($node | agent_label) != "agent:review" then "the ticket is not agent:review"
      elif $c == null then "no PR-ready comment"

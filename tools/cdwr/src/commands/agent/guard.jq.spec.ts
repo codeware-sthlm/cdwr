@@ -1222,6 +1222,82 @@ describe('merge_verdict', () => {
       });
     });
 
+    describe('the Merge line that holds for the steps', () => {
+      const heldBody = (mergeLine: string, ...items: string[]): string =>
+        READY_BODY(
+          'Code review: no findings',
+          mergeLine,
+          '',
+          'Before the merge, Håkan:',
+          ...items
+        );
+      const held = (mergeLine: string, ...items: string[]) =>
+        withComments(heldBody(mergeLine, ...items));
+      const HELD = 'Merge: held: 2 hand-offs before the merge';
+
+      it('holds while a step is open', () => {
+        expect(
+          verdict(prNode(), held(HELD, '- [ ] a', '- [x] b')).verdict
+        ).toBe('1 hand-off before the merge');
+      });
+
+      it('merges once every step is ticked', () => {
+        for (const line of [
+          HELD,
+          'Merge: held: 1 hand-off before the merge',
+          '**Merge:** held: 2 hand-offs before the merge'
+        ]) {
+          expect(
+            verdict(prNode(), held(line, '- [x] a', '- [ ] ~~b~~ dropped'))
+          ).toEqual({
+            verdict: 'ok PR_node1 h1',
+            claimed: true,
+            transient: false
+          });
+        }
+      });
+
+      it('still holds on a hold path', () => {
+        const migration = prNode({
+          files: {
+            pageInfo: { hasNextPage: false },
+            nodes: [{ path: 'apps/cms/src/migrations/x.ts' }]
+          }
+        });
+        expect(
+          verdict(migration, held(HELD, '- [x] a', '- [x] b')).verdict
+        ).toMatch(/^apps\/cms\/src\/migrations\/x\.ts matches /);
+      });
+
+      it('keeps every other check', () => {
+        expect(
+          verdict(
+            prNode(),
+            ticket({
+              description: 'Report\n\n**Ask me before merging**\n\n## Plan\nx',
+              comments: {
+                nodes: [agentComment(heldBody(HELD, '- [x] a'))]
+              }
+            })
+          ).verdict
+        ).toBe('the report says Ask me before merging');
+      });
+
+      it('does not take another held line for consent', () => {
+        for (const line of [
+          'Merge: held: apps/cms/src/migrations/x.ts matches apps/cms/src/migrations/**',
+          'Merge: held: 2 hand-offs before the merge, and more',
+          'Merge: held: no changed file in the diff'
+        ]) {
+          expect(verdict(prNode(), held(line, '- [x] a'))).toEqual({
+            verdict: 'the PR-ready comment does not say it merges on its own',
+            claimed: false,
+            transient: false
+          });
+        }
+      });
+    });
+
     it('reads a looser heading too', () => {
       for (const heading of [
         'Before the merge, Hakan:',
