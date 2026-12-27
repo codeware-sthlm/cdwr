@@ -814,5 +814,150 @@ chat_pass() {
       --arg ticket "$ticket" \
       '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
   done
+  chat_edit_pass
+  return 0
+}
+
+# Chat edits: Apply on a ticket-edit card in the desk chat (chat-edit). The ticket as chat_edit_pass
+# checks it, with the labels of the names the edit adds (the team's own, or the workspace's)
+read -r -d '' CHAT_EDIT_READ <<'GQL' || true
+query($id: String!, $names: [String!]!, $withLabels: Boolean!) {
+  issue(id: $id) {
+    id
+    title
+    description
+    priority
+    state { type }
+    labels(first: 100) { nodes { id name } }
+  }
+  issueLabels(first: 250, filter: { name: { in: $names } }) @include(if: $withLabels) { nodes { id name team { key } } }
+}
+GQL
+read -r -d '' CHAT_EDIT_WRITE <<'GQL' || true
+mutation($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) { success }
+}
+GQL
+
+# chat_edit_pass: applies this host's pending chat-edit commands (apply_commands leaves them here,
+# where Linear is reachable), one field of one ticket each. Each reads its ticket-edit row with the
+# service key and checks it, reads the ticket from Linear and refuses (with a short note) a closed
+# ticket, a field that is no longer what the card was written against, a label edit that adds or
+# removes a queue label (agent*, sentry, renovate, later) or names a label the team doesn't have, a priority that is not one of the
+# five names and an edit that changes nothing. The ack comes before the one issueUpdate, so a second
+# tick never applies twice. Nothing is posted on the ticket: a comment would change whether a
+# needs-input ticket reads as answered. Nothing is retried.
+chat_edit_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line id actor at thread event now resp verdict why stamp acked change ticket field issue edit names input ans
+  host="$(telemetry_host)"
+  now="$(date +%s)"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.chat-edit&order=id.asc&select=id,at,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), thread: (.args.thread // ""), event: (.args.event // "" | tostring),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")"
+    thread="$(jq -r '.thread' <<<"$line")" event="$(jq -r '.event' <<<"$line")"
+    verdict=refused why="" ticket="" field="" issue="" edit="" input=""
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ ! "$thread" =~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || "$event" != <-> ]]; then why="bad edit"
+    else
+      rows="$(supabase_select_checked chat_events "select=id,thread,body&id=eq.$event&thread=eq.$thread&kind=eq.ticket-edit")" ||
+        { note "desk command $id (chat-edit): the edit was not read, tried again next tick"; continue; }
+      why="$(jq -r '.[0].body as $b
+        | if $b == null then "no ticket edit in that thread"
+          elif ($b | type) != "object" then "bad edit"
+          elif (($b.ticket | type) != "string") or (($b.ticket | test("^COD-[0-9]{1,9}$")) | not) then "bad edit ticket"
+          elif (["title", "description", "priority", "labels"] | any(. == $b.field)) | not then "bad edit field"
+          elif (($b.before | type) != "string") or ($b.before | length) > 20000 then "bad edit before"
+          elif (($b.after | type) != "string") or ($b.after | length) > 20000 then "bad edit after"
+          else "ok" end' <<<"$rows" 2>/dev/null)"
+      if [[ "$why" == ok ]]; then
+        edit="$(jq -c '.[0].body | {ticket, field, before, after}' <<<"$rows")"
+        ticket="$(jq -r '.ticket' <<<"$edit")" field="$(jq -r '.field' <<<"$edit")"
+        # The label names the edit adds, for Linear to look up
+        names="$(jq -c --argjson e "$edit" 'def names: [split(",")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)] | unique;
+          if $e.field == "labels" then (($e.after | names) - ($e.before | names)) else [] end' <<<null)"
+        resp="$(linear "$CHAT_EDIT_READ" "$(jq -nc --arg id "$ticket" --argjson names "$names" '{id: $id, names: $names, withLabels: ($names | length > 0)}')")"
+        if ! jq -e '(.data != null) and ((.errors // []) | length == 0)' >/dev/null 2>&1 <<<"$resp"; then
+          note "desk command $id (chat-edit): Linear was not read, tried again next tick"; continue
+        fi
+        if jq -e '.data.issue == null' >/dev/null 2>&1 <<<"$resp"; then why="no such ticket"
+        else
+          # One verdict, the refusal rules in order; an empty why is an edit to make, with the
+          # issueUpdate input for that one field (labels: only the ids added and the ids removed, so the labels the edit doesn't name stay)
+          ans="$(jq -c --argjson e "$edit" 'def names: [split(",")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)] | unique;
+            def queue: ascii_downcase | startswith("agent") or . == "sentry" or . == "renovate" or . == "later";
+            def prio: if . == "No priority" then "None" else . end;
+            def rtrim: sub("\\s+$"; "");
+            .data.issue as $i
+            | ["None", "Urgent", "High", "Medium", "Low"] as $P
+            | ($i.labels.nodes // []) as $have
+            | ($have | map(.name) | unique) as $haveNames
+            | ($e.before | names) as $b | ($e.after | names) as $a
+            | ($a - $b) as $added | ($b - $a) as $removed
+            | [.data.issueLabels.nodes[]? | select((.team.key // "COD") == "COD")] as $lab
+            | [$added[] | select(. as $n | ($lab | any(.name == $n)) | not)] as $unknown
+            | ($i.state.type) as $st
+            | (if $st == "completed" or $st == "canceled" or $st == "duplicate" then "closed"
+               elif (if $e.field == "labels" then $haveNames != $b
+                     elif $e.field == "title" then $i.title != $e.before
+                     elif $e.field == "description" then (($i.description // "") | rtrim) != ($e.before | rtrim)
+                     else ($P[$i.priority] // "") != ($e.before | prio) end) then "changed since"
+               elif $e.field == "labels" and (($added + $removed) | any(queue)) then "queue label"
+               elif $e.field == "labels" and ($unknown | length) > 0 then "unknown label \($unknown[0])"
+               elif $e.field == "priority" and (($P | any(. == ($e.after | prio))) | not) then "bad priority"
+               elif (if $e.field == "labels" then $a == $b
+                     elif $e.field == "description" then ($e.after | rtrim) == ($e.before | rtrim)
+                     elif $e.field == "priority" then ($e.after | prio) == ($e.before | prio)
+                     else $e.after == $e.before end) then "no change"
+               else "" end) as $why
+            | {why: $why, issue: $i.id,
+               input: (if $why != "" then null
+                 elif $e.field == "title" then {title: $e.after}
+                 elif $e.field == "description" then {description: $e.after}
+                 elif $e.field == "priority" then {priority: ($P | index($e.after | prio))}
+                 else (
+                   ([$added[] | . as $n | (([$lab[] | select(.name == $n and .team != null)][0] // [$lab[] | select(.name == $n)][0]).id)] | unique) as $addIds
+                   | ([$have[] | select(.name as $n | $removed | any(. == $n)) | .id] | unique) as $remIds
+                   | (if ($addIds | length) > 0 then {addedLabelIds: $addIds} else {} end)
+                     + (if ($remIds | length) > 0 then {removedLabelIds: $remIds} else {} end))
+                 end)}' <<<"$resp" 2>/dev/null)"
+          why="$(jq -r '.why // "no answer"' <<<"$ans" 2>/dev/null)"
+          if [[ -z "$why" ]]; then
+            issue="$(jq -r '.issue // empty' <<<"$ans")" input="$(jq -c '.input' <<<"$ans")"
+            if [[ -n "$issue" && "$input" != null ]]; then verdict=applied; else why="no answer"; fi
+          fi
+        fi
+      elif [[ -z "$why" ]]; then why="no answer"; fi
+    fi
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (chat-edit): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    if [[ "$verdict" == applied ]]; then
+      ans="$(linear "$CHAT_EDIT_WRITE" "$(jq -nc --arg id "$issue" --argjson input "$input" '{id: $id, input: $input}')")"
+      if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        verdict=refused why="Linear did not take the edit: $(jq -r '.errors[0].message // "no answer"' <<<"$ans" 2>/dev/null)"
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+        record warn "$ticket" "chat: $why"
+      else
+        why="edited $ticket $field"
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{note: $n}')" >/dev/null
+        supabase_insert chat_events "$(jq -nc --arg t "$thread" --arg x "Edited $ticket's $field." '[{thread: $t, kind: "agent-text", body: {text: $x}}]')"
+      fi
+    fi
+    if [[ "$verdict" == applied ]]; then change="edited $ticket $field from the desk chat ($actor)"
+    else change="chat-edit refused from the desk ($actor): $why"; fi
+    note "desk command $id (chat-edit): $verdict${why:+ ($why)}"
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      --arg ticket "$ticket" \
+      '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+  done
   return 0
 }

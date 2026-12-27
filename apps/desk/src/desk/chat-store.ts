@@ -161,6 +161,8 @@ export type ChatActions = {
   send: (text: string) => Promise<boolean>;
   /** Files a ticket draft of the thread on show */
   file: (event: number) => Promise<void>;
+  /** Applies a ticket edit of the thread on show */
+  applyEdit: (event: number) => Promise<void>;
   /** Presses a command proposal of the thread on show, after checking it against the rules the function applies */
   press: (event: number) => Promise<void>;
   /** Hides a proposal on this device */
@@ -393,6 +395,19 @@ export const createChatActions = ({
     );
   };
 
+  const applyEdit = async (event: number): Promise<void> => {
+    const edit = eventOnShow(event);
+    const id = state.chat.selected;
+    if (edit?.kind !== 'ticket-edit' || id === null) return;
+    const args = { thread: id, event };
+    await act(
+      event,
+      (target, where) => sendCommand(target, where, 'chat-edit', args),
+      'chat-edit',
+      args
+    );
+  };
+
   const press = async (event: number): Promise<void> => {
     const proposal = eventOnShow(event);
     if (proposal?.kind !== 'command-proposal') return;
@@ -512,6 +527,7 @@ export const createChatActions = ({
     sync,
     send,
     file,
+    applyEdit,
     press,
     dismiss,
     close,

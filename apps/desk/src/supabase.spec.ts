@@ -1043,7 +1043,7 @@ describe('createSupabase readDeskCommands', () => {
         const { searchParams } = new URL(String(input));
         queries.push(searchParams);
         const body =
-          searchParams.get('kind') === 'eq.chat-file'
+          searchParams.get('kind') === 'in.(chat-file,chat-edit)'
             ? [recent, old]
             : searchParams.get('kind') === 'eq.abandon'
               ? []
@@ -1061,7 +1061,9 @@ describe('createSupabase readDeskCommands', () => {
       .readDeskCommands()
       .finally(() => vi.unstubAllGlobals());
     expect(rows.map((r) => r.id)).toEqual([1, 3]);
-    const filed = queries.find((q) => q.get('kind') === 'eq.chat-file');
+    const filed = queries.find(
+      (q) => q.get('kind') === 'in.(chat-file,chat-edit)'
+    );
     expect(filed?.get('status')).toBe('eq.applied');
     expect(filed?.get('offset')).toBe('0');
     expect(filed?.get('limit')).toBe('1000');
