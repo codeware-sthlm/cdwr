@@ -108,13 +108,42 @@ describe('phonePrButton', () => {
     });
   });
 
+  it('stays rerun asked while a newer report still reads the checks failed, for a while', () => {
+    const s = desk();
+    const later = new Date(NOW.getTime() + 60_000).toISOString();
+    if (s.data.runs)
+      s.data.runs.watches = [
+        {
+          host: 'nuc',
+          at: later,
+          watch: { 'COD-3': { ...WATCH['COD-3'], ci: 'FAILURE', at: later } }
+        }
+      ];
+    s.data.deskCommands = [command('rerun', 'applied')];
+    const at = (ms: number) =>
+      phonePrButton(model(s, NOW), s, RERUN, NOW.getTime() + ms).label;
+    expect(at(60_000)).toBe('rerun asked');
+    expect(at(11 * 60_000)).toBe('Rerun');
+  });
+
   it('puts the refusal note on a Rerun that can be pressed again', () => {
     const s = desk();
     s.data.deskCommands = [command('rerun', 'refused', 'no failed run')];
     expect(button(s, RERUN)).toMatchObject({
       label: 'Rerun',
       disabled: false,
-      title: 'no failed run'
+      note: 'no failed run'
+    });
+  });
+
+  it('puts a send failure or a refused merge on the phone button as a note', () => {
+    const s = desk();
+    s.controls.prNotes.set('COD-3 7 rerun', 'network error');
+    expect(button(s, RERUN).note).toBe('network error');
+    s.data.deskCommands = [command('merge', 'refused', 'checks failing')];
+    expect(button(s, MERGE)).toMatchObject({
+      label: 'Merge',
+      note: 'checks failing'
     });
   });
 
