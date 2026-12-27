@@ -35,11 +35,11 @@ export type ReelCommand = {
   note: string;
 };
 
-/** A chat thread about a card's idea: the most recently changed whose title names its ticket first */
+/** A chat thread about a card's idea: the one with the newest message whose title names its ticket first */
 export type ReelThread = {
   id: string;
   title: string;
-  /** When it last changed: a message, or a close, reopen or label */
+  /** Its newest message: `updated_at` moves on every chat event, never on a close, reopen or label */
   at: string;
 };
 
@@ -119,7 +119,7 @@ const firstTicket = (title: string): string | null =>
   /\b[a-z]+-\d+\b/i.exec(title)?.[0].toUpperCase() ?? null;
 
 /**
- * The most recently changed thread whose title names `ticket` first, so COD-12 never matches
+ * The thread with the newest message whose title names `ticket` first, so COD-12 never matches
  * COD-123, nor a thread about another idea that only mentions it. A thread is titled with its
  * first message's first line, which Ask starts with `Question about COD-n`.
  */

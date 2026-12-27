@@ -321,7 +321,7 @@ describe('reelPresses', () => {
 });
 
 describe('threadOf', () => {
-  it('takes the most recently changed thread naming the ticket first, whatever the list order', () => {
+  it('takes the thread with the newest message naming the ticket first, whatever the list order', () => {
     const threads = [
       thread('a', 'Question about COD-500 "Other"', '2026-10-29T09:30:00Z'),
       thread('c', 'Read cod-50 and propose a rewrite'),
