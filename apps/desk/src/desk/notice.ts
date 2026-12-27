@@ -24,7 +24,8 @@ const RETRYABLE = [
   'server_not_connected',
   'selection_required',
   'server_unavailable',
-  'rate_limited'
+  'rate_limited',
+  'network'
 ];
 
 /** Every Supabase request, each with how its panel is named in a sentence */
