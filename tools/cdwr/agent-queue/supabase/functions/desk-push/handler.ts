@@ -56,6 +56,8 @@ export type HandlerOptions = {
   tokens: string | undefined;
   supabaseUrl: string | undefined;
   serviceKey: string | undefined;
+  /** The secret keys `/send` accepts (`hostKeys`): the host sends with its own named key, not `default` */
+  acceptedKeys: readonly string[];
   vapidPublicKey: string | undefined;
   vapidPrivateKey: string | undefined;
   vapidSubject: string | undefined;
@@ -143,6 +145,7 @@ export const createHandler = ({
   tokens,
   supabaseUrl,
   serviceKey,
+  acceptedKeys,
   vapidPublicKey,
   vapidPrivateKey,
   vapidSubject,
@@ -238,7 +241,13 @@ export const createHandler = ({
     const match = /^Bearer (.+)$/.exec(
       request.headers.get('authorization')?.trim() ?? ''
     );
-    if (!match || !sameText(match[1], serviceKey ?? '')) {
+    // Every key is compared, with no early exit, so the timing never says which one matched (only whether a length did)
+    const token = match?.[1] ?? '';
+    const known = acceptedKeys.reduce(
+      (hit, key) => sameText(token, key) || hit,
+      false
+    );
+    if (!token || !known) {
       log({ event: 'refused', reason: 'key' });
       return reply(401, { error: 'Bad key' });
     }

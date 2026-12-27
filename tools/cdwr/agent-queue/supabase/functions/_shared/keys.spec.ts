@@ -1,4 +1,4 @@
-import { keyHeaders, serviceKey } from './keys';
+import { hostKeys, keyHeaders, serviceKey } from './keys';
 
 const envOf =
   (vars: Record<string, string>) =>
@@ -41,6 +41,68 @@ describe('serviceKey', () => {
 
   it('is undefined when neither is set', () => {
     expect(serviceKey(envOf({}))).toBeUndefined();
+  });
+});
+
+describe('hostKeys', () => {
+  it('takes default, every host key and the legacy key', () => {
+    const env = envOf({
+      SUPABASE_SECRET_KEYS: JSON.stringify({
+        default: 'sb_secret_default',
+        agent_host_20261121_2240: 'sb_secret_nuc',
+        mac_20261201_0900: 'sb_secret_mac'
+      }),
+      SUPABASE_SERVICE_ROLE_KEY: 'eyJlegacy'
+    });
+    expect(hostKeys(env)).toEqual([
+      'sb_secret_default',
+      'sb_secret_nuc',
+      'sb_secret_mac',
+      'eyJlegacy'
+    ]);
+  });
+
+  // A key made for any other integration never proves a host
+  it('leaves out a key not named default or as a host key', () => {
+    const env = envOf({
+      SUPABASE_SECRET_KEYS: JSON.stringify({
+        default: 'sb_secret_default',
+        backup: 'sb_secret_backup',
+        'agent-host': 'sb_secret_dashed',
+        agent_host_2026: 'sb_secret_short'
+      })
+    });
+    expect(hostKeys(env)).toEqual(['sb_secret_default']);
+  });
+
+  it('skips empty and non-string entries', () => {
+    const env = envOf({
+      SUPABASE_SECRET_KEYS: JSON.stringify({
+        default: '',
+        a_20261121_2240: 7,
+        b_20261121_2240: null,
+        c_20261121_2240: 'sb_secret_c'
+      })
+    });
+    expect(hostKeys(env)).toEqual(['sb_secret_c']);
+  });
+
+  it('falls back to the legacy key on bad JSON or a non-object', () => {
+    expect(
+      hostKeys(
+        envOf({
+          SUPABASE_SECRET_KEYS: 'not json',
+          SUPABASE_SERVICE_ROLE_KEY: 'eyJx'
+        })
+      )
+    ).toEqual(['eyJx']);
+    expect(
+      hostKeys(envOf({ SUPABASE_SECRET_KEYS: '["sb_secret_a"]' }))
+    ).toEqual([]);
+  });
+
+  it('is empty without any key', () => {
+    expect(hostKeys(envOf({}))).toEqual([]);
   });
 });
 
