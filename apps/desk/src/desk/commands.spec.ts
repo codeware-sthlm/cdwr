@@ -5,6 +5,8 @@ import {
   PENDING_MAX_MS,
   REFUSED_SHOW_MS,
   type Reported,
+  chatFileCommandStates,
+  chatFileKey,
   checkToken,
   controlStates,
   dropCommandKey,
@@ -837,4 +839,44 @@ describe('triageCommandStates', () => {
     ];
     expect(triageCommandStates(rows, NOW).size).toBe(0);
   });
+});
+
+describe('chatFileCommandStates', () => {
+  const AT = '2026-12-22T10:00:00Z';
+  const NOW = Date.parse('2026-12-22T10:01:00Z');
+  const row = (id: number, kind: string, status: string) => ({
+    id,
+    at: AT,
+    args: { thread: 't', event: 7 },
+    host: 'nuc',
+    kind,
+    status,
+    applied_at: status === 'pending' ? null : AT,
+    note: status === 'refused' ? 'already done' : null
+  });
+
+  it.each(['chat-file', 'chat-edit'])(
+    'keeps %s applied under a newer refused duplicate',
+    (kind) => {
+      const rows = [row(1, kind, 'applied'), row(2, kind, 'refused')];
+      expect(chatFileCommandStates(rows, NOW).get(chatFileKey(7))).toEqual({
+        state: 'applied',
+        at: AT
+      });
+    }
+  );
+
+  it.each(['chat-file', 'chat-edit'])(
+    'reads %s applied when a refusal comes first in id order',
+    (kind) => {
+      const rows = [row(1, kind, 'refused'), row(2, kind, 'applied')];
+      expect(chatFileCommandStates(rows, NOW).get(chatFileKey(7))).toEqual({
+        state: 'applied',
+        at: AT
+      });
+      expect(
+        chatFileCommandStates([...rows].reverse(), NOW).get(chatFileKey(7))
+      ).toEqual({ state: 'applied', at: AT });
+    }
+  );
 });
