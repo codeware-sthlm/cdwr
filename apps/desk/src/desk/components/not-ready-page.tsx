@@ -375,10 +375,11 @@ export const NotReadyPage = ({
     ticket !== null &&
     deck.cards.some((c) => c.ticket === ticket && !moved.has(c.ticket));
   const asked = ticket !== null && !onDeck && ticket !== lastShown.current;
-  // The deck opens on its first card for a ticket that is not on it, and says why once the deck's rows are read
-  const waiting = asked && !deckLoaded;
-  const missing =
-    asked && deckLoaded && deck.cards.some((c) => !moved.has(c.ticket));
+  // The deck opens on its first card for a ticket that is not on it, and says why once both the queue
+  // view (the cards) and the deck's own rows (put off, pile) are read; until then nothing is concluded
+  const read = loaded && deckLoaded;
+  const waiting = asked && !read;
+  const missing = asked && read && deck.cards.some((c) => !moved.has(c.ticket));
   const shown = deckOf(
     deck.cards,
     moved,
