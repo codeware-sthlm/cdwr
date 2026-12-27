@@ -7,7 +7,7 @@ import {
   payload
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
-import { GH_PR } from '../constants';
+import { CONFIRM_MS, GH_PR } from '../constants';
 import { model } from '../model';
 import type { DeskState } from '../state';
 
@@ -15,6 +15,7 @@ import { NOW, filled, runs, view } from './fixtures';
 import { sitesWidget } from './overview';
 import {
   type PhoneItem,
+  type PhoneReady,
   agentLine,
   phoneHome,
   phoneItems,
@@ -329,6 +330,115 @@ describe('phoneItems: order and groups', () => {
       }
     ];
     expect(itemsOf(state).some((i) => i.id === 'COD-3')).toBe(false);
+  });
+});
+
+describe('phoneItems: a ready to label item', () => {
+  /** The filled desk, where COD-6 is ready to label, with or without a control token */
+  const label = (
+    controls: boolean,
+    ready: Partial<PhoneReady> = {}
+  ): PhoneItem => {
+    const state = filled();
+    if (controls)
+      state.controls.target = {
+        supabaseUrl: 'https://x.supabase.co',
+        controlToken: 't'
+      };
+    const m = model(state, NOW);
+    const item = phoneItems(m, waitRows(m, state.details, NOW), LOADING, {
+      confirm: new Map(),
+      sending: new Set(),
+      notes: new Map(),
+      states: new Map(),
+      now: NOW.getTime(),
+      ...ready
+    }).find((i) => i.id === 'COD-6');
+    if (!item) throw new Error('no label item');
+    return item;
+  };
+
+  it('opens Linear without controls', () => {
+    expect(label(false)).toMatchObject({
+      state: 'Ready to label',
+      action: { kind: 'open', label: 'Open in Linear' }
+    });
+  });
+
+  it('offers Ready with controls', () => {
+    expect(label(true)).toMatchObject({
+      state: 'Ready to label',
+      tone: 'muted',
+      action: {
+        kind: 'ready',
+        ticket: 'COD-6',
+        label: 'Ready',
+        disabled: false,
+        note: null
+      }
+    });
+  });
+
+  it('asks to confirm within the confirm window only', () => {
+    const at = (ms: number) =>
+      label(true, { confirm: new Map([['COD-6', NOW.getTime() - ms]]) }).action;
+    expect(at(100)).toMatchObject({ label: 'Confirm Ready' });
+    expect(at(CONFIRM_MS + 1)).toMatchObject({ label: 'Ready' });
+  });
+
+  it('is Labelling while the command is on its way or pending', () => {
+    const sending = { label: 'Sending…', disabled: true };
+    expect(label(true, { sending: new Set(['ready COD-6']) })).toMatchObject({
+      state: 'Labelling',
+      action: sending
+    });
+    expect(
+      label(true, { states: new Map([['COD-6', { state: 'pending' }]]) })
+    ).toMatchObject({ state: 'Labelling', action: sending });
+  });
+
+  it('is Labelled once applied, waiting for the queue', () => {
+    expect(
+      label(true, {
+        states: new Map([['COD-6', { state: 'applied', at: null }]])
+      })
+    ).toMatchObject({
+      state: 'Labelled',
+      tone: 'ok',
+      action: {
+        label: 'Labelled',
+        disabled: true,
+        note: 'waiting for the queue'
+      }
+    });
+  });
+
+  it('notes a refusal, from the send or the stored row, and offers Ready again', () => {
+    expect(
+      label(true, { notes: new Map([['ready COD-6', 'not unblocked']]) })
+    ).toMatchObject({
+      state: 'Ready to label',
+      action: { label: 'Ready', disabled: false, note: 'not unblocked' }
+    });
+    expect(
+      label(true, {
+        states: new Map([['COD-6', { state: 'refused', note: 'no host' }]])
+      }).action
+    ).toMatchObject({ label: 'Ready', note: 'no host' });
+    // A new attempt hides the old refusal
+    expect(
+      label(true, {
+        confirm: new Map([['COD-6', NOW.getTime() - 100]]),
+        states: new Map([['COD-6', { state: 'refused', note: 'no host' }]])
+      }).action
+    ).toMatchObject({ label: 'Confirm Ready', note: null });
+    // A refused send is newer than an applied row
+    expect(
+      label(true, {
+        notes: new Map([['ready COD-6', 'refused']]),
+        states: new Map([['COD-6', { state: 'applied', at: null }]])
+      }).action
+    ).toMatchObject({ label: 'Ready', note: 'refused' });
   });
 });
 
