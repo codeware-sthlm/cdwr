@@ -1,8 +1,10 @@
 import {
+  askAbout,
   clickLabel,
   clickPr,
   clickSnooze,
   dismissGap,
+  openChatThread,
   openExternal,
   openTicket,
   restoreGap,
@@ -10,7 +12,7 @@ import {
 } from './actions';
 import type { Press } from './view/needs-buttons';
 
-/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze, the label and an idea's Yes or No go through the desk's commands */
+/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze, the label and an idea's Yes or No go through the desk's commands; Ask and a thread link open the chat */
 export const press = (p: Press): void => {
   switch (p.kind) {
     case 'merge':
@@ -48,6 +50,12 @@ export const press = (p: Press): void => {
       return;
     case 'ticket':
       openTicket(p.ticket);
+      return;
+    case 'ask':
+      askAbout(p.text);
+      return;
+    case 'chat-thread':
+      openChatThread(p.thread);
       return;
   }
 };

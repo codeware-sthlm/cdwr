@@ -1898,6 +1898,12 @@ export function askAbout(text: string): void {
   showPage('chat');
 }
 
+/** Shows the chat page with the thread `id` open */
+export function openChatThread(id: string): void {
+  chatActions.select(id);
+  showPage('chat');
+}
+
 /** Sends one command for a control; the row's own state then arrives over Realtime */
 export function sendControl(
   control: Control,

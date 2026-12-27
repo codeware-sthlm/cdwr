@@ -17,7 +17,7 @@ import {
 
 // What a Needs you row's button and menu say and do, from the wait rows. Pure.
 
-/** What a press does: send the PR's merge, rerun or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, or open the ticket's pane */
+/** What a press does: send the PR's merge, rerun or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, open the ticket's pane, start a chat thread with `text` waiting in the box, or open a chat thread */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'copilot'; ticket: string; host: string; pr: number }
@@ -34,7 +34,9 @@ export type Press =
   | { kind: 'idea-accept'; ticket: string }
   | { kind: 'idea-decline'; ticket: string; word: DiscardWord }
   | { kind: 'url'; url: string }
-  | { kind: 'ticket'; ticket: string };
+  | { kind: 'ticket'; ticket: string }
+  | { kind: 'ask'; text: string }
+  | { kind: 'chat-thread'; thread: string };
 
 export type RowButton = {
   label: string;
