@@ -32,12 +32,14 @@ import {
   ChevronRight,
   ImageOff,
   Lightbulb,
+  MessageCircle,
   PanelRight,
   PanelRightClose
 } from 'lucide-react';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 import { localDay } from '../../supabase';
+import { dayTime } from '../format';
 import type { Press } from '../view/needs-buttons';
 import {
   DISCARD_WORDS,
@@ -492,18 +494,72 @@ const busyText = (card: ReelCard): string | null => {
   }
 };
 
+/** The idea's chat thread, one line above the buttons, with a link that opens it */
+const ThreadLine = ({
+  card,
+  now,
+  onOpen
+}: {
+  card: ReelCard;
+  now: Date;
+  onOpen: () => void;
+}) =>
+  card.thread ? (
+    <div
+      className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
+      data-reel-thread={card.thread.id}
+    >
+      <MessageCircle className="size-4 flex-none" aria-hidden="true" />
+      <span className="truncate">{card.thread.title}</span>
+      <span className="flex-none">
+        · {dayTime(Date.parse(card.thread.at), now.getTime())}
+      </span>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto flex-none p-0"
+        onClick={onOpen}
+      >
+        Open thread
+      </Button>
+    </div>
+  ) : null;
+
 const Actions = ({
   card,
   canCommand,
+  now,
   onPress
 }: {
   card: ReelCard;
   canCommand: boolean;
+  now: Date;
   onPress: (press: Press) => void;
 }) => {
   const presses = reelPresses(card, canCommand);
   const busy = reelBusy(card, canCommand);
   const busyLabel = busy ? busyText(card) : null;
+  const thread = presses.thread;
+  const threadLine = (
+    <ThreadLine
+      card={card}
+      now={now}
+      onOpen={() => thread && onPress(thread)}
+    />
+  );
+  // The chat needs no commands, so Ask stays while a Yes or No is on its way
+  const ask = (size: 'default' | 'lg') => (
+    <Button
+      type="button"
+      variant={size === 'lg' ? 'ghost' : 'outline'}
+      size={size}
+      onClick={() => onPress(presses.ask)}
+    >
+      <MessageCircle />
+      Ask
+    </Button>
+  );
   const note =
     canCommand && card.command.note ? (
       <span
@@ -515,23 +571,27 @@ const Actions = ({
     ) : null;
   if (card.state.kind !== 'deciding')
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={STATE_TONE[card.state.kind]}>
-          {stateText(card.state)}
-        </StatusBadge>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => onPress(presses.comment)}
-        >
-          Open in Linear
-        </Button>
-      </div>
+      <>
+        {threadLine}
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={STATE_TONE[card.state.kind]}>
+            {stateText(card.state)}
+          </StatusBadge>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onPress(presses.linear)}
+          >
+            Open in Linear
+          </Button>
+        </div>
+      </>
     );
   return (
     <>
-      {/* At 1280 and up: No with its reasons as one group, then Comment and Yes apart */}
+      {threadLine}
+      {/* At 1280 and up: No with its reasons as one group, then Ask and Yes apart */}
       <div className="flex flex-wrap items-start gap-3 max-xl:hidden">
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-muted/30 p-1">
@@ -569,13 +629,7 @@ const Actions = ({
         </div>
         <span className="flex-1" />
         {note}
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => onPress(presses.comment)}
-        >
-          Comment
-        </Button>
+        {ask('default')}
         <Button
           type="button"
           disabled={busy}
@@ -584,7 +638,7 @@ const Actions = ({
           {busyLabel ?? 'Yes, build it'}
         </Button>
       </div>
-      {/* Below 1280: two big buttons, as a swipe does */}
+      {/* Below 1280: two big buttons, as a swipe does, and Ask quietly under them */}
       <div className="flex flex-col gap-2 xl:hidden">
         {note}
         <div className="grid grid-cols-2 gap-3">
@@ -606,6 +660,7 @@ const Actions = ({
             {busyLabel ?? 'Yes, build it'}
           </Button>
         </div>
+        {ask('lg')}
       </div>
     </>
   );
@@ -708,6 +763,7 @@ const Stage = ({
   side,
   viewer,
   canCommand,
+  now,
   onSide,
   onViewer,
   onSelect,
@@ -719,6 +775,7 @@ const Stage = ({
   /** The side open in the viewer, if any */
   viewer: Side | null;
   canCommand: boolean;
+  now: Date;
   onSide: (side: Side) => void;
   onViewer: (side: Side | null) => void;
   onSelect: (ticket: string) => void;
@@ -828,7 +885,12 @@ const Stage = ({
           No card for this one: the ticket says what it suggests.
         </p>
       )}
-      <Actions card={card} canCommand={canCommand} onPress={onPress} />
+      <Actions
+        card={card}
+        canCommand={canCommand}
+        now={now}
+        onPress={onPress}
+      />
     </Card>
   );
 };
@@ -984,6 +1046,7 @@ export const SuggestionReel = ({
           side={side}
           viewer={viewer}
           canCommand={canCommand}
+          now={now}
           onSide={choose}
           onViewer={view}
           onSelect={onSelect}
