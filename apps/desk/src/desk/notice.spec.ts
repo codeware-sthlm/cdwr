@@ -40,7 +40,7 @@ describe('notice', () => {
       hidden: false,
       severe: false,
       text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back.",
-      retry: false
+      retry: true
     });
   });
 
@@ -51,9 +51,10 @@ describe('notice', () => {
     expect(
       notice(new Map([['list:started', fail('needs_reauth')]]), true)
     ).toMatchObject({ retry: true });
+    // A dropped connection is the plainest case: the last data stays and a read may answer now
     expect(
       notice(new Map([['list:started', fail('network')]]), true)
-    ).toMatchObject({ retry: false });
+    ).toMatchObject({ retry: true });
     expect(notice(new Map(), true, 'example.com')).toMatchObject({
       retry: false
     });
@@ -86,7 +87,7 @@ describe('notice', () => {
       hidden: false,
       severe: false,
       text: "Can't reach Linear. Showing the last data; it refreshes when the connection is back. The desk app can't open links to example.com.",
-      retry: false
+      retry: true
     });
   });
 
