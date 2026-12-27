@@ -67,7 +67,9 @@ type Props = {
 };
 
 /** A Linear label's tone, by its name without the `agent:` prefix; muted unless it is an Agent label */
-const labelTone = (label: string): StatusTone => {
+export const labelTone = (label: string): StatusTone => {
+  // A blocked ticket stands out, though `blocked` is no agent label
+  if (label === 'blocked') return 'bad';
   const agent = `agent:${label}`;
   return isAgentLabel(agent) ? AGENT_BADGE[agent].tone : 'muted';
 };

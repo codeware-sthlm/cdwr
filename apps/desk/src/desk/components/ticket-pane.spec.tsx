@@ -24,7 +24,7 @@ import {
 import { waitRows } from '../view/waiting';
 
 import { stubDom } from './dom-stubs';
-import { TicketPane } from './ticket-pane';
+import { TicketPane, labelTone } from './ticket-pane';
 
 beforeEach(() => stubDom());
 
@@ -207,6 +207,13 @@ describe('TicketPane', () => {
     expect(items).not.toContain('All details');
     // Snooze comes last, below a rule
     expect(items.at(-1)).toBe('Snooze');
+  });
+
+  it('tones a label by its Agent word, blocked as bad and any other muted', () => {
+    expect(labelTone('review')).toBe('review');
+    expect(labelTone('needs-input')).toBe('warn');
+    expect(labelTone('blocked')).toBe('bad');
+    expect(labelTone('bug')).toBe('muted');
   });
 
   it('shows the Linear labels, the gaps and the spend of the ticket', () => {
