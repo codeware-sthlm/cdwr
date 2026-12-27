@@ -2,6 +2,7 @@ import {
   type Problem,
   SHARED_KEY,
   type TenantApp,
+  type TenantDeploy,
   type TenantRow
 } from '@codeware/shared/util/platform-problems';
 
@@ -692,32 +693,37 @@ const STATE_RANK: Record<PlatformState, number> = {
 
 const MOTION_WORD = { restart: 'Restarting', revert: 'Reverting' } as const;
 
-/** Whether an open deploy problem of the row names the app, or names none and so every app of the row */
+/**
+ * Whether the row's open deploy problem covers the app: the run's failed apps on the row name
+ * it, or the run names none there (a shared job, or a run from before the per-app results) and
+ * so the problem covers every app of the row
+ */
 const deployFailed = (
   problems: readonly Problem[],
+  run: TenantDeploy | null,
   row: TenantRow,
   app: TenantApp
-): boolean =>
-  problems.some((p) => {
-    if (p.kind !== 'deploy' || p.row !== row.key) return false;
-    const prefix = `${row.key}:deploy`;
-    const suffix = p.key.startsWith(`${prefix}:`)
-      ? p.key.slice(prefix.length + 1)
-      : null;
-    return suffix === null || suffix === app.app;
-  });
+): boolean => {
+  if (!problems.some((p) => p.kind === 'deploy' && p.row === row.key))
+    return false;
+  const failed = (run?.apps ?? []).filter(
+    (a) => a.outcome === 'failed' && (a.row ?? SHARED_KEY) === row.key
+  );
+  return failed.length === 0 || failed.some((a) => a.app === app.app);
+};
 
 const lineOf = (
   entry: TenantEntry,
   app: TenantApp,
   problems: readonly Problem[],
+  run: TenantDeploy | null,
   motions: readonly Motion[],
   sentry: readonly SentryRow[]
 ): PlatformLine => {
   const { row } = entry;
   const sha = sharedSha(app);
   const sha7 = sha === null ? null : sha.slice(0, 7);
-  const failed = deployFailed(problems, row, app);
+  const failed = deployFailed(problems, run, row, app);
   const motion = motionsOn(row, motions).find((m) => moves(row, app, [m]));
   const deploy: PlatformText = failed
     ? { text: `Deploy failed ${sha7 ?? NONE}`, tone: 'bad' }
@@ -785,7 +791,16 @@ const linesOf = (
     .flatMap((entry) =>
       entry.row.apps
         .filter((a) => listed(entry.row, a))
-        .map((a) => lineOf(entry, a, v.problems, motions, sentry))
+        .map((a) =>
+          lineOf(
+            entry,
+            a,
+            v.problems,
+            v.shared?.row.deploy ?? null,
+            motions,
+            sentry
+          )
+        )
     )
     .sort(
       (a, b) =>

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   NOW as TENANTS_NOW,
+  deployRun,
   flyApp,
   ksVininfoRows,
   machine,
@@ -778,6 +779,29 @@ describe('phonePlatform: the platform page', () => {
       state: 'down'
     });
     expect(line(out, 'acme:cdwr-cms-acme').deploy.text).toBe('aaaaaaa');
+    // Only the cms failed in the run, so the tenant's headless line stays as it is
+    expect(line(out, 'ks-vininfo:cdwr-headless-ks-vininfo')).toMatchObject({
+      deploy: { text: 'aaaaaaa' },
+      state: 'ok'
+    });
+  });
+
+  it('reads a failed shared deploy job with no failed app as down on every shared line', () => {
+    const p = tenantsView(
+      payload([
+        shared({
+          apps: [flyApp('cdwr-cms', 'cms'), flyApp('cdwr-builder', 'builder')],
+          deploy: deployRun({ conclusion: 'failure', apps: [] })
+        }),
+        tenant('acme')
+      ]),
+      TENANTS_NOW
+    );
+    const out = phonePlatform(p, [], []);
+    if (out.kind !== 'ready') throw new Error('not ready');
+    expect(line(out, '_shared:cdwr-cms').deploy.tone).toBe('bad');
+    expect(line(out, '_shared:cdwr-builder').deploy.tone).toBe('bad');
+    expect(line(out, 'acme:cdwr-cms-acme').deploy.tone).toBe('muted');
   });
 
   it('says Deploying for a deploy motion on an app whose switch is on, Restarting for its own app', () => {
