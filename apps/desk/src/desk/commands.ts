@@ -621,7 +621,14 @@ export const chatFileCommandStates = (
     if (event === null) continue;
     const key = chatFileKey(event);
     const seen = newest.get(key);
-    if (!seen || row.id > seen.id) newest.set(key, row);
+    // An applied row is terminal: a later refused duplicate must not hide it
+    if (seen?.status === 'applied' && row.status !== 'applied') continue;
+    if (
+      !seen ||
+      row.id > seen.id ||
+      (row.status === 'applied' && seen.status !== 'applied')
+    )
+      newest.set(key, row);
   }
   const states = new Map<string, ChatFileState>();
   for (const [key, row] of newest) {
