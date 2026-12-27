@@ -896,6 +896,18 @@ describe('a thread asked from an item', () => {
     });
   });
 
+  it('keeps a second Ask pending while the first message is posting', async () => {
+    const s = setup();
+    const SECOND: AskItem = { ...ITEM, id: 'COD-456', title: 'Another' };
+    s.actions.ask(ITEM);
+    const sending = s.actions.send(askText(ITEM));
+    s.actions.ask(SECOND);
+    expect(await sending).toBe(true);
+    expect(s.state.chat.pins.get(B)).toEqual(ITEM);
+    expect(s.state.chat.pending).toEqual(SECOND);
+    expect(s.state.chat.selected).toBeNull();
+  });
+
   it('keeps each pin to its own thread', async () => {
     const s = setup();
     s.server.threads.set(A, thread(A, '2026-12-22T10:00:00.000Z'));

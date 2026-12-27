@@ -288,10 +288,15 @@ export const createChatActions = ({
       if (pin) {
         chat.pins.set(posted.thread, pin);
         writePins(chat.pins);
-        if (chat.pending === pin) chat.pending = null;
       }
+      // A newer Ask started meanwhile keeps the pending item and the selection
+      const superseded = pin !== null && chat.pending !== pin;
+      if (pin && !superseded) chat.pending = null;
       // A new thread comes on show; one the viewer left meanwhile stays as it is
-      if (chat.selected === null || chat.selected === posted.thread)
+      if (
+        !superseded &&
+        (chat.selected === null || chat.selected === posted.thread)
+      )
         chat.selected = posted.thread;
       void load(posted.thread);
       return true;
