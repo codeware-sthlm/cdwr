@@ -9,6 +9,7 @@ import {
   askAbout,
   chatNow,
   clearLater,
+  clickReady,
   clickSettings,
   closeChatThread,
   closePane,
@@ -258,7 +259,18 @@ export const App = () => {
   const tenants = tenantsView(state.data.tenants, now);
   const waits = m.runs ? waitRows(m, state.details, now) : [];
   const needs = needsRowsOf(waits);
-  const phone = phoneItems(m, waits, tenants);
+  // The Ready commands, for the phone's Ready to label items and the Not ready deck
+  const readyStates = readyCommandStates(
+    state.data.deskCommands ?? [],
+    now.getTime()
+  );
+  const phone = phoneItems(m, waits, tenants, {
+    confirm: state.controls.labelConfirm,
+    sending: state.controls.deckSending,
+    notes: state.controls.deckNotes,
+    states: readyStates,
+    now: now.getTime()
+  });
   const surface = PAGE_TARGET[view].surface;
   // The Not ready deck, for its page and the Home tile's count
   const deck = deckFromData(m, state.data, state.ui.refineFilter, now);
@@ -455,6 +467,7 @@ export const App = () => {
                 waiting={phoneWaiting(phone)}
                 loaded={m.runs !== null}
                 onPage={(next) => showPage(next)}
+                onReady={clickReady}
               />
             </main>
           ) : surface === 'not-ready' ? (
@@ -471,10 +484,7 @@ export const App = () => {
                 loaded={m.runs !== null}
                 can={m.controls !== null}
                 now={now}
-                readyStates={readyCommandStates(
-                  state.data.deskCommands ?? [],
-                  now.getTime()
-                )}
+                readyStates={readyStates}
                 sending={state.controls.deckSending}
                 notes={state.controls.deckNotes}
                 actions={{

@@ -1723,6 +1723,32 @@ async function sendDeck(
 export const sendReady = (ticket: string): Promise<boolean> =>
   sendDeck(`ready ${ticket}`, 'ready', { ticket });
 
+/** A Ready press on the phone: the first asks to confirm, as a Label click does, a deliberate second one sends `ready` */
+export function clickReady(ticket: string): void {
+  const c = state.controls;
+  const key = `ready ${ticket}`;
+  if (c.deckSending.has(key)) return;
+  const asked = c.labelConfirm.get(ticket);
+  // A double-click is not a confirmation: the second press has to be deliberate
+  if (asked !== undefined && Date.now() - asked < DOUBLE_CLICK_MS) return;
+  if (asked === undefined || Date.now() - asked >= CONFIRM_MS) {
+    const askedAt = Date.now();
+    c.labelConfirm.set(ticket, askedAt);
+    c.deckNotes.delete(key);
+    render();
+    // Nothing else redraws the card when this confirmation lapses
+    setTimeout(() => {
+      if (c.labelConfirm.get(ticket) !== askedAt) return;
+      c.labelConfirm.delete(ticket);
+      render();
+    }, CONFIRM_MS + 50);
+    return;
+  }
+  c.labelConfirm.delete(ticket);
+  render();
+  void sendReady(ticket);
+}
+
 /** Puts a Not ready ticket off: to a day, or `until` null until the ticket changes */
 export const sendLater = (
   ticket: string,
