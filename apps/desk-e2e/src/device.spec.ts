@@ -27,7 +27,9 @@ test('resizing across the phone width switches Overview and Home without a reloa
   await expect(page.locator('main#home')).toBeVisible();
   await expect(page.locator('main#overview')).toHaveCount(0);
   await openSidebar(page);
-  await expect(page.locator('[data-view="home"]').first()).toBeVisible();
+  // Home is a tab of the bottom bar, so the sidebar behind More lists the other phone pages
+  await expect(page.locator('[data-view="pile"]').first()).toBeVisible();
+  await expect(page.locator('[data-view="home"]')).toHaveCount(0);
   await expect(page.locator('[data-view="overview"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
 

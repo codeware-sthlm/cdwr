@@ -576,7 +576,7 @@ export const activityOf = (value: unknown): ActivityTarget | null => {
 };
 
 /** Which device shows a page: the phone, the desktop or both; a new page fails to compile until it is assigned */
-export const PAGE_DEVICE: Record<View, Device | 'both'> = {
+export const PAGE_DEVICE = {
   overview: 'desktop',
   home: 'phone',
   waiting: 'phone',
@@ -599,7 +599,7 @@ export const PAGE_DEVICE: Record<View, Device | 'both'> = {
   sentry: 'desktop',
   guard: 'desktop',
   activity: 'desktop'
-};
+} as const satisfies Record<View, Device | 'both'>;
 
 /** Whether the device shows the page */
 export const showsPage = (view: View, device: Device): boolean =>
