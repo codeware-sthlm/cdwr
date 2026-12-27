@@ -1,4 +1,7 @@
-import type { ImageBlock as ImageBlockProps } from '@codeware/shared/util/payload-types';
+import type {
+  ImageBlock as ImageBlockProps,
+  Media
+} from '@codeware/shared/util/payload-types';
 
 import type { BlockGalleryDoc } from '../gallery-doc';
 import { showcaseMedia } from '../gallery-media';
@@ -28,9 +31,7 @@ const caption = {
       }
     ]
   }
-  // The editor state is typed by the configured Lexical features, which a
-  // fixture cannot satisfy without importing the editor itself
-} as unknown as never;
+} satisfies NonNullable<Media['caption']>;
 
 export const imageGallery: BlockGalleryDoc<ImageBlockProps> = {
   summary: {

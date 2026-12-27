@@ -1,6 +1,7 @@
-import type { Media } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
+import { fixtureMedia } from '../../fixtures';
 
 import { CalloutBlock } from './CalloutBlock';
 import { calloutGallery } from './CalloutBlock.gallery';
@@ -17,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 // The same instance the gallery renders, so the two cannot drift
 const args: Story['args'] = calloutGallery.example;
 
-const image = {
+const image = fixtureMedia({
   id: 1,
   alt: 'Placeholder image',
   url: 'https://placehold.co/1200x800/png',
@@ -26,7 +27,7 @@ const image = {
   sizes: {},
   updatedAt: '2024-01-01T00:00:00.000Z',
   createdAt: '2024-01-01T00:00:00.000Z'
-} as unknown as Media;
+});
 
 export const Default: Story = {
   globals: { theme: 'codeware' },

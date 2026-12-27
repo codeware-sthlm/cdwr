@@ -26,9 +26,7 @@ const paragraphs = (...texts: Array<string>) =>
         children: [{ type: 'text', version: 1, text }]
       }))
     }
-    // The editor state is typed by the configured Lexical features, which a
-    // fixture cannot satisfy without importing the editor itself
-  }) as unknown as NonNullable<LetterBlockProps['text']>;
+  }) satisfies NonNullable<LetterBlockProps['text']>;
 
 export const letterGallery: BlockGalleryDoc<LetterBlockProps> = {
   summary: {
