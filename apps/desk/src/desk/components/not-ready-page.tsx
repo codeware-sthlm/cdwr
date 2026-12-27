@@ -320,7 +320,7 @@ export const NotReadyPage = ({
             className="font-mono text-xs text-muted-foreground"
             data-testid="deck-left"
           >
-            {shown.left} left
+            {shown.count - shown.position} left
           </p>
           <DeckCard
             key={card.ticket}
