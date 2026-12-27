@@ -8,7 +8,8 @@ import {
   STALE_DAYS,
   deckOf,
   notReadyOrder,
-  pileNote
+  pileNote,
+  whyMissing
 } from './deck';
 
 const now = new Date('2026-12-26T10:00:00Z');
@@ -160,10 +161,10 @@ describe('notReadyOrder', () => {
     expect(cards.map((c) => [c.ticket, c.bucket])).toEqual([
       ['COD-14', 1],
       ['COD-13', 1],
-      ['COD-12', 2],
-      ['COD-15', 3],
-      ['COD-11', 4],
-      ['COD-10', 5]
+      ['COD-12', 3],
+      ['COD-15', 4],
+      ['COD-11', 5],
+      ['COD-10', 6]
     ]);
     expect(cards.map((c) => c.whyFirst)).toEqual([
       'Open question',
@@ -194,10 +195,39 @@ describe('notReadyOrder', () => {
       ]
     });
     expect(cards.map((c) => [c.ticket, c.bucket, c.whyFirst])).toEqual([
-      ['COD-1', 3, 'Refinement: no definition of done'],
-      ['COD-3', 3, 'Refinement: obsolete'],
-      ['COD-2', 5, 'Oldest']
+      ['COD-1', 4, 'Refinement: no definition of done'],
+      ['COD-3', 4, 'Refinement: obsolete'],
+      ['COD-2', 6, 'Oldest']
     ]);
+  });
+
+  it('puts a ticket filed in the last 24 hours after an open question, oldest first', () => {
+    const at = (ms: number) => new Date(now.getTime() - ms).toISOString();
+    const H = 60 * 60 * 1000;
+    const { cards } = order(
+      [
+        row('COD-1', { createdAt: at(24 * H + 60_000) }),
+        row('COD-2', { createdAt: at(23 * H + 59 * 60_000) }),
+        row('COD-3', { createdAt: at(1 * H), why: 'unblocked' }),
+        row('COD-4', { createdAt: at(2 * H), why: 'question' }),
+        row('COD-5', { createdAt: at(5 * H) }),
+        row('COD-6', { createdAt: at(30 * H), why: 'unblocked' })
+      ],
+      { review: { stale: [{ ticket: 'COD-1', why: 'Done on main' }] } }
+    );
+    expect(cards.map((c) => [c.ticket, c.bucket, c.whyFirst])).toEqual([
+      ['COD-4', 1, 'Open question'],
+      ['COD-2', 2, 'Filed in the last day'],
+      ['COD-5', 2, 'Filed in the last day'],
+      ['COD-3', 2, 'Filed in the last day'],
+      ['COD-6', 3, 'Unblocked'],
+      ['COD-1', 4, 'Review: Done on main']
+    ]);
+  });
+
+  it('does not file a ticket without a creation date as fresh', () => {
+    const { cards } = order([row('COD-1', { createdAt: null })]);
+    expect(cards[0].bucket).toBe(6);
   });
 
   it('drops the pile and sets snoozed tickets apart', () => {
@@ -215,6 +245,7 @@ describe('notReadyOrder', () => {
       later: [later({}), later({ ticket: 'COD-3', until: '2027-01-05' })]
     });
     expect(kept.cards.map((c) => c.ticket)).toEqual(['COD-4']);
+    expect([...kept.piled]).toEqual(['COD-1']);
     expect(kept.later).toEqual([
       {
         ticket: 'COD-2',
@@ -229,6 +260,25 @@ describe('notReadyOrder', () => {
         label: expect.stringMatching(/^until /)
       }
     ]);
+  });
+
+  it('says why a ticket is not among the cards', () => {
+    const rows = [row('COD-1'), row('COD-2'), row('COD-3')];
+    const deck = order(rows, {
+      pile: [{ ticket: 'COD-1' }],
+      later: [
+        {
+          ticket: 'COD-2',
+          until: null,
+          seen_updated_at: '2026-12-20T00:00:00Z',
+          at: '2026-12-21T00:00:00Z',
+          actor: 'desk'
+        }
+      ]
+    });
+    expect(whyMissing(deck, 'COD-1')).toBe('on the pile');
+    expect(whyMissing(deck, 'COD-2')).toBe('put off until it changes');
+    expect(whyMissing(deck, 'COD-9')).toBe('not waiting for a label');
   });
 
   it('brings a ticket back when its day passed or it changed', () => {

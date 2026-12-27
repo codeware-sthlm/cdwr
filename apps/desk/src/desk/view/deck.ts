@@ -66,7 +66,7 @@ export const STALE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The buckets of the Not ready deck, first to show first */
-export type Bucket = 1 | 2 | 3 | 4 | 5;
+export type Bucket = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type NotReadyCard = {
   ticket: string;
@@ -99,7 +99,22 @@ export type LaterCard = {
   label: string;
 };
 
-export type NotReadyOrder = { cards: NotReadyCard[]; later: LaterCard[] };
+export type NotReadyOrder = {
+  cards: NotReadyCard[];
+  later: LaterCard[];
+  /** The tickets on the dismiss pile, which the cards leave out */
+  piled: ReadonlySet<string>;
+};
+
+/** Why a ticket is not among the cards: put off, on the pile, or just not waiting for a label */
+export const whyMissing = (
+  { later, piled }: Pick<NotReadyOrder, 'later' | 'piled'>,
+  ticket: string
+): string => {
+  const put = later.find((l) => l.ticket === ticket);
+  if (put) return `put off ${put.label}`;
+  return piled.has(ticket) ? 'on the pile' : 'not waiting for a label';
+};
 
 /** The part of a refinement row the order reads */
 type RefineLike = Pick<RefineRow, 'ticket'> & {
@@ -173,9 +188,9 @@ const snoozed = (
 };
 
 /**
- * The cards of the Not ready deck in the order they come: an open question, an unblocked ticket, one
- * the daily review or a refinement finding flags, one untouched for STALE_DAYS, then the rest, oldest
- * created first within each. Tickets in the pile are left out; tickets put off are returned apart, so
+ * The cards of the Not ready deck in the order they come: an open question, one filed in the last
+ * 24 hours, an unblocked ticket, one the daily review or a refinement finding flags, one untouched
+ * for STALE_DAYS, then the rest, oldest created first within each. Tickets in the pile are left out; tickets put off are returned apart, so
  * nothing open is hidden.
  */
 export const notReadyOrder = (
@@ -210,18 +225,22 @@ export const notReadyOrder = (
     const updated = time(row.updatedAt);
     const days =
       updated === null ? 0 : Math.floor((now.getTime() - updated) / DAY_MS);
+    const created = time(row.createdAt);
+    const fresh = created !== null && now.getTime() - created < DAY_MS;
     const [bucket, whyFirst]: [Bucket, string] =
       row.why === 'question'
         ? [1, 'Open question']
-        : row.why === 'unblocked'
-          ? [2, 'Unblocked']
-          : reviewLine !== null
-            ? [3, `Review: ${reviewLine}`]
-            : word !== null
-              ? [3, `Refinement: ${word}`]
-              : days >= STALE_DAYS
-                ? [4, `Untouched ${days} days`]
-                : [5, 'Oldest'];
+        : fresh
+          ? [2, 'Filed in the last day']
+          : row.why === 'unblocked'
+            ? [3, 'Unblocked']
+            : reviewLine !== null
+              ? [4, `Review: ${reviewLine}`]
+              : word !== null
+                ? [4, `Refinement: ${word}`]
+                : days >= STALE_DAYS
+                  ? [5, `Untouched ${days} days`]
+                  : [6, 'Oldest'];
     const verdict = row.sentry ? (verdicts.get(row.ticket) ?? null) : null;
     const quiet = verdict === 'noise' || verdict === 'transient';
     cards.push({
@@ -243,7 +262,7 @@ export const notReadyOrder = (
   }
   cards.sort((a, b) => a.bucket - b.bucket || byCreated(a, b));
   hidden.sort((a, b) => ticketNumber(a.ticket) - ticketNumber(b.ticket));
-  return { cards, later: hidden };
+  return { cards, later: hidden, piled };
 };
 
 /** The reason most pile items share, case and edge spaces aside, and how many do; null when none repeats */
