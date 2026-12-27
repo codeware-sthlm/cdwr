@@ -36,6 +36,7 @@ const card = (ticket: string, over: Partial<ReelCard> = {}): ReelCard => ({
   day: '2026-10-29',
   state: { kind: 'deciding' },
   command: { phase: 'idle', note: '' },
+  thread: null,
   ...over
 });
 
@@ -234,6 +235,67 @@ describe('SuggestionReel', () => {
       [{ kind: 'idea-decline', ticket: 'COD-50', word: 'wrong direction' }],
       [{ kind: 'idea-accept', ticket: 'COD-50' }]
     ]);
+  });
+
+  it('asks about the card in a new chat thread from both layouts, in Comment’s place', () => {
+    const on = mount();
+    expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
+    const asks = screen.getAllByRole('button', { name: 'Ask' });
+    // Beside Yes at 1280 and up, under No and Yes below
+    expect(asks).toHaveLength(2);
+    for (const b of asks) fireEvent.click(b);
+    const ask = {
+      kind: 'ask',
+      text: 'Question about COD-50 "Title of COD-50": '
+    };
+    expect(on.onPress.mock.calls).toEqual([[ask], [ask]]);
+  });
+
+  it('keeps Ask while a Yes or No is on its way', () => {
+    mount(
+      'COD-50',
+      {
+        today: [card('COD-50', { command: { phase: 'pending', note: '' } })],
+        earlier: []
+      },
+      true
+    );
+    const asks = screen.getAllByRole('button', { name: 'Ask' });
+    expect(asks.every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  it('links a card with a thread to it, decided or not, and shows no line without one', () => {
+    const thread = {
+      id: 't-1',
+      title: 'Question about COD-50 "Title of COD-50": why?',
+      at: '2026-10-29T09:20:00'
+    };
+    const on = mount('COD-50', {
+      today: [card('COD-50', { thread })],
+      earlier: [card('COD-51', { state: { kind: 'yes', label: 'ready' } })]
+    });
+    const line = document.querySelector('[data-reel-thread="t-1"]');
+    expect(line?.textContent).toContain(thread.title);
+    fireEvent.click(screen.getByRole('button', { name: 'Open thread' }));
+    expect(on.onPress).toHaveBeenCalledWith({
+      kind: 'chat-thread',
+      thread: 't-1'
+    });
+    cleanup();
+    mount('COD-51', {
+      today: [],
+      earlier: [
+        card('COD-51', {
+          state: { kind: 'yes', label: 'ready' },
+          thread: { ...thread, id: 't-2' }
+        })
+      ]
+    });
+    expect(document.querySelector('[data-reel-thread="t-2"]')).toBeTruthy();
+    cleanup();
+    mount('COD-50');
+    expect(document.querySelector('[data-reel-thread]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open thread' })).toBeNull();
   });
 
   it('disables Yes and No while the command is sending, pending or applied, keys and swipes included', () => {
