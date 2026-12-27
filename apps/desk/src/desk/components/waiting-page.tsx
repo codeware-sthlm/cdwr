@@ -20,12 +20,15 @@ import {
 import { Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
-// The Waiting on me page: what only you can settle, in groups by urgency, each as a card. Read-only:
-// Approve is a link to GitHub, Ask opens the chat, and a step no desk command covers says so.
+// The Waiting on me page: what only you can settle, in groups by urgency, each as a card. Approve is
+// a link to GitHub, Ready sends the deck's `ready` command, Ask opens the chat, and a step no desk
+// command covers says so.
 
 type Actions = {
   /** Opens a page of the desk: the chat, or Sites */
   onPage: (page: Page) => void;
+  /** A press on Ready: the first asks to confirm, the second sends */
+  onReady?: (ticket: string) => void;
 };
 
 /** The age of a wait as a short word; empty without one */
@@ -35,11 +38,42 @@ export const ageOf = (item: Pick<PhoneItem, 'age'>): string =>
 /** The card's one action: a link out, a page of the desk, or the note that the step needs the Mac */
 const ActionButton = ({
   action,
-  onPage
+  onPage,
+  onReady
 }: {
   action: PhoneAction;
-  onPage: Actions['onPage'];
-}) => {
+} & Actions) => {
+  if (action.kind === 'ready')
+    return (
+      <span className="flex min-w-0 flex-col items-start gap-1">
+        <Button
+          size="sm"
+          disabled={action.disabled || !onReady}
+          onClick={() => onReady?.(action.ticket)}
+          data-action="ready"
+        >
+          {action.label}
+        </Button>
+        {action.note === null ? null : action.disabled ? (
+          <span
+            className="text-xs wrap-anywhere text-muted-foreground"
+            role="status"
+            data-note
+          >
+            {action.note}
+          </span>
+        ) : (
+          // On an enabled button the note is a refusal, as the Not ready deck shows one
+          <span
+            className="text-xs wrap-anywhere text-bad-text"
+            role="alert"
+            data-note
+          >
+            {action.note}
+          </span>
+        )}
+      </span>
+    );
   if (action.kind === 'mac')
     return (
       <span
@@ -72,7 +106,11 @@ const ActionButton = ({
 };
 
 /** One waiting item: what it is, why it waits, how long, the next action and Ask */
-export const PhoneCard = ({ item, onPage }: { item: PhoneItem } & Actions) => (
+export const PhoneCard = ({
+  item,
+  onPage,
+  onReady
+}: { item: PhoneItem } & Actions) => (
   <Card
     className="min-w-0 gap-2 px-4 py-3"
     data-testid="phone-item"
@@ -110,7 +148,7 @@ export const PhoneCard = ({ item, onPage }: { item: PhoneItem } & Actions) => (
       </details>
     ) : null}
     <div className="flex min-w-0 items-center gap-2 pt-1">
-      <ActionButton action={item.action} onPage={onPage} />
+      <ActionButton action={item.action} onPage={onPage} onReady={onReady} />
       <Button
         className="ml-auto"
         variant="outline"
@@ -149,7 +187,8 @@ export const AgentLine = ({ agent }: { agent: readonly PhoneItem[] }) =>
 export const WaitingPage = ({
   waiting,
   loaded,
-  onPage
+  onPage,
+  onReady
 }: {
   waiting: PhoneWaiting;
   /** The queue has been read */
@@ -177,7 +216,12 @@ export const WaitingPage = ({
             </span>
           </div>
           {g.items.map((item) => (
-            <PhoneCard key={item.key} item={item} onPage={onPage} />
+            <PhoneCard
+              key={item.key}
+              item={item}
+              onPage={onPage}
+              onReady={onReady}
+            />
           ))}
         </section>
       ))

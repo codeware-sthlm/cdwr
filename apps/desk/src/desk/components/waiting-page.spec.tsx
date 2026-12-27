@@ -113,6 +113,47 @@ describe('WaitingPage', () => {
     render(<WaitingPage waiting={phoneWaiting([])} loaded onPage={vi.fn()} />);
     expect(screen.getByText('Nothing waits on you')).toBeTruthy();
   });
+
+  /** COD-6, ready to label in the filled desk, with or without a control token */
+  const labelCard = (controls: boolean, onReady = vi.fn()) => {
+    const s = filled();
+    if (controls)
+      s.controls.target = {
+        supabaseUrl: 'https://x.supabase.co',
+        controlToken: 't'
+      };
+    const m = model(s, NOW);
+    render(
+      <WaitingPage
+        waiting={phoneWaiting(
+          phoneItems(m, waitRows(m, s.details, NOW), LOADING)
+        )}
+        loaded
+        onPage={vi.fn()}
+        onReady={onReady}
+      />
+    );
+    const card = screen
+      .getAllByTestId('phone-item')
+      .find((c) => c.dataset.state === 'Ready to label');
+    if (!card) throw new Error('no ready to label card');
+    return within(card);
+  };
+
+  it('sends Ready on a ready to label card with controls', () => {
+    const onReady = vi.fn();
+    const card = labelCard(true, onReady);
+    fireEvent.click(card.getByRole('button', { name: 'Ready' }));
+    expect(onReady).toHaveBeenCalledWith('COD-6');
+  });
+
+  it('links a ready to label card to Linear without controls', () => {
+    const card = labelCard(false);
+    expect(card.queryByRole('button', { name: 'Ready' })).toBeNull();
+    expect(
+      card.getByRole('link', { name: /Open in Linear/ }).getAttribute('href')
+    ).toContain('COD-6');
+  });
 });
 
 describe('HomePage', () => {
