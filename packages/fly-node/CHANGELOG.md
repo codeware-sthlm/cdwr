@@ -1,3 +1,13 @@
+## 0.3.9 (2026-12-27)
+
+### 🐞 Bug Fixes
+
+- **fly-node:** retry transient app lookups, create only on not-found ([7bf6d70e9](https://github.com/codeware-sthlm/cdwr/commit/7bf6d70e9))
+
+### 📄 Documentation
+
+- **fly-node:** readme methods in the reference shape ([119bb4f71](https://github.com/codeware-sthlm/cdwr/commit/119bb4f71))
+
 ## 0.3.8 (2026-12-03)
 
 This was a version bump only for fly-node to align it with other projects, there were no code changes.

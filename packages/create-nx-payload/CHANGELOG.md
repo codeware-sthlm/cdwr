@@ -1,3 +1,9 @@
+## 5.0.2 (2026-12-27)
+
+### 📄 Documentation
+
+- **create-nx-payload:** readme gets a lead and real node versions ([3cb7f78b1](https://github.com/codeware-sthlm/cdwr/commit/3cb7f78b1))
+
 ## 5.0.1 (2026-12-06)
 
 This was a version bump only for create-nx-payload to align it with other projects, there were no code changes.

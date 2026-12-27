@@ -1,3 +1,14 @@
+## 5.0.2 (2026-12-27)
+
+### 🐞 Bug Fixes
+
+- **nx-payload:** the generated app waits only for its own database ([f6edb97d8](https://github.com/codeware-sthlm/cdwr/commit/f6edb97d8))
+
+### 📄 Documentation
+
+- **nx-payload:** upgrade warning names the pinned image option ([e392fc19f](https://github.com/codeware-sthlm/cdwr/commit/e392fc19f))
+- **nx-payload:** readme rewritten, troubleshooting split out ([f78db3039](https://github.com/codeware-sthlm/cdwr/commit/f78db3039))
+
 ## 5.0.1 (2026-12-06)
 
 ### 📄 Documentation
