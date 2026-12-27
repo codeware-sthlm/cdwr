@@ -1,6 +1,9 @@
 /** The desk's phone breakpoint, the same as desk.css; shadcn's `useIsMobile` breaks at 768 px */
 export const PHONE = '(max-width: 600px)';
 
+/** A touch screen as the main pointer, which means a soft keyboard that covers the sheet when a field is focused */
+export const TOUCH = '(pointer: coarse)';
+
 /** What the desk is shown on: a phone up to the breakpoint, else the desktop */
 export type Device = 'phone' | 'desktop';
 

@@ -87,8 +87,11 @@ export const SettingsForm = ({
   verify,
   onSaved,
   onDone,
-  onNotices
+  onNotices,
+  autoFocus
 }: SettingsOptions & {
+  /** Focus the first field on mount; false where a soft keyboard would cover the sheet */
+  autoFocus: boolean;
   onDone: () => void;
   /** Opens Activity › Notices, where the Slack level and mute are */
   onNotices: () => void;
@@ -99,18 +102,24 @@ export const SettingsForm = ({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const inputs = useRef(new Map<SettingsField, HTMLInputElement>());
-  // Focus moves to the first field with an issue once it shows
-  const [focusOn, setFocusOn] = useState<SettingsField | null>('linearKey');
+  // Starts on the first field when `autoFocus`; a soft keyboard would cover the sheet.
+  // After that, focus moves to the first field with an issue once it shows, and scrolls into view
+  const [focusOn, setFocusOn] = useState<{
+    field: SettingsField;
+    scroll: boolean;
+  } | null>(() => (autoFocus ? { field: 'linearKey', scroll: false } : null));
 
   useEffect(() => {
     if (!focusOn) return;
-    inputs.current.get(focusOn)?.focus();
+    const el = inputs.current.get(focusOn.field);
+    el?.focus();
+    if (focusOn.scroll) el?.scrollIntoView({ block: 'nearest' });
     setFocusOn(null);
   }, [focusOn]);
 
   const showIssues = (next: SettingsIssue[]) => {
     setIssues(next);
-    if (next.length > 0) setFocusOn(next[0].field);
+    if (next.length > 0) setFocusOn({ field: next[0].field, scroll: true });
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {

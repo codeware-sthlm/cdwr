@@ -109,13 +109,14 @@ import {
   SETTINGS_TITLE,
   SettingsForm
 } from './components/settings';
-import { Sheet } from './components/sheet';
+import { Sheet, useMedia } from './components/sheet';
 import { Shell, type ShellActions } from './components/shell';
 import { SitePane } from './components/site-pane';
 import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
 import { TicketsPage } from './components/tickets-page';
 import { WaitingPage } from './components/waiting-page';
+import { TOUCH } from './device';
 import { notice } from './notice';
 import { press } from './press';
 import { useActivityMark, useActivitySeen } from './seen';
@@ -172,14 +173,15 @@ const fresh = (state: DeskState): string =>
         : 'Waiting for settings';
 
 /** The settings form, in a sheet of its own while it is shown */
-const SettingsFrame = () =>
-  frame.settingsShown ? (
+const SettingsFrame = () => {
+  const touch = useMedia(TOUCH);
+  return frame.settingsShown ? (
     <Sheet
       open={frame.settings !== null}
       title={SETTINGS_TITLE}
       sub={SETTINGS_SUB}
-      // The form focuses its first field
-      focus={false}
+      // Without a soft keyboard the form focuses its first field; with one the sheet focuses Close, when the user opened it
+      focus={touch && frame.settingsByUser}
       onClose={closeSettings}
       onClosed={settingsClosed}
     >
@@ -187,12 +189,14 @@ const SettingsFrame = () =>
         <SettingsForm
           key={frame.settingsForm}
           {...frame.settings}
+          autoFocus={!touch}
           onDone={closeSettings}
           onNotices={() => showActivity('notices')}
         />
       ) : null}
     </Sheet>
   ) : null;
+};
 
 const shell: ShellActions = {
   onPage: (view, focus) => showPage(view, focus ?? true),

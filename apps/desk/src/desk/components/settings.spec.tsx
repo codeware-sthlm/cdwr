@@ -9,7 +9,10 @@ import { SettingsForm } from './settings';
 
 // The push switch sits in the form and Radix measures it
 beforeEach(() => stubDom());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const GOOD: Settings = {
   linearKey: 'lin_api_abc123',
@@ -21,6 +24,7 @@ const GOOD: Settings = {
 const form = (
   o: {
     current?: Settings | null;
+    autoFocus?: boolean;
     verify?: () => Promise<{ field: keyof Settings; message: string }[]>;
     onSaved?: () => Promise<void>;
     onDone?: () => void;
@@ -30,6 +34,7 @@ const form = (
   render(
     <SettingsForm
       current={o.current ?? null}
+      autoFocus={o.autoFocus ?? true}
       verify={o.verify ?? (async () => [])}
       onSaved={o.onSaved ?? (async () => undefined)}
       onDone={o.onDone ?? (() => undefined)}
@@ -50,12 +55,32 @@ describe('SettingsForm', () => {
     expect(onNotices).toHaveBeenCalledTimes(1);
   });
 
-  it('starts on the first field', () => {
+  it('starts on the first field without scrolling to it', () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
     form();
     expect(document.activeElement?.id).toBe('settings-linearKey');
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
-  // iOS zooms in on a focused field under 16px, and the first one autofocuses
+  it('starts on no field without autoFocus, so a soft keyboard stays down', () => {
+    form({ autoFocus: false });
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('focuses the invalid field after a failed save and scrolls it into view', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    form({
+      autoFocus: false,
+      current: { ...GOOD, supabaseUrl: 'not a url' }
+    });
+    save();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(document.activeElement?.id).toBe('settings-supabaseUrl');
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  // iOS zooms in on a focused field under 16px, and a failed save focuses one
   it('keeps its fields at 16px below md', () => {
     const { container } = form();
     const fields = [...container.querySelectorAll('input[id^="settings-"]')];

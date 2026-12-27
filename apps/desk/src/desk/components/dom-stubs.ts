@@ -1,17 +1,17 @@
 import { vi } from 'vitest';
 
-import { PHONE } from '../device';
+import { PHONE, TOUCH } from '../device';
 
 /**
- * What jsdom lacks and the shell reads: matchMedia (the desk's phone width, which matches only with `phone`),
+ * What jsdom lacks and the shell reads: matchMedia (the desk's phone width, which matches only with `phone`, and a touch screen, with `touch`, which follows `phone`),
  * ResizeObserver, scrollIntoView and pointer capture (the command list and the ⋯ menus)
  */
-export const stubDom = (phone = false): void => {
+export const stubDom = (phone = false, touch = phone): void => {
   vi.stubGlobal(
     'matchMedia',
     (query: string) =>
       ({
-        matches: phone && query === PHONE,
+        matches: (phone && query === PHONE) || (touch && query === TOUCH),
         media: query,
         addEventListener: () => undefined,
         removeEventListener: () => undefined
