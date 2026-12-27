@@ -5,9 +5,9 @@ import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 import { localDay } from '../../supabase';
+import type { AskItem } from '../chat-pins';
 import type { PrCommandState } from '../commands';
 import { type NotReadyCard, type NotReadyOrder, deckOf } from '../view/deck';
-import { askText } from '../view/reel';
 
 import { DeckCard } from './deck-card';
 import { Nothing } from './states';
@@ -30,8 +30,8 @@ export type NotReadyActions = {
   ) => Promise<boolean>;
   clearLater: (ticket: string) => Promise<boolean>;
   pile: (ticket: string, reason: string) => Promise<boolean>;
-  /** Opens a new chat thread with the text waiting in the message box */
-  ask: (text: string) => void;
+  /** Opens a new chat thread about the item, with the text (by default naming the item) waiting in the message box */
+  ask: (item: AskItem, text?: string) => void;
 };
 
 const quiet = 'h-11 w-full';
@@ -213,6 +213,12 @@ const Moves = ({
 }) => {
   const [open, setOpen] = useState<'later' | 'dismiss' | null>(null);
   const { ticket } = card;
+  const item: AskItem = {
+    id: ticket,
+    title: card.title,
+    kind: 'Not ready',
+    why: card.whyFirst || null
+  };
   const busy = !can || isSending(sending, ticket);
   const note =
     notes.get(`ready ${ticket}`) ??
@@ -268,6 +274,7 @@ const Moves = ({
           variant="outline"
           onClick={() =>
             actions.ask(
+              item,
               `Read ${ticket} "${card.title}" and propose a rewrite of the description`
             )
           }
@@ -277,7 +284,7 @@ const Moves = ({
         <Button
           type="button"
           variant="outline"
-          onClick={() => actions.ask(askText(ticket, card.title))}
+          onClick={() => actions.ask(item)}
         >
           Ask
         </Button>

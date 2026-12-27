@@ -72,9 +72,9 @@ const prButton = (a: { kind: 'rerun' | 'merge'; ticket: string }) => ({
 });
 
 const WaitingPage = (
-  props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress'> &
-    Partial<Pick<ComponentProps<typeof Page>, 'prButton' | 'onPress'>>
-) => <Page prButton={prButton} onPress={vi.fn()} {...props} />;
+  props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress' | 'onAsk'> &
+    Partial<Pick<ComponentProps<typeof Page>, 'prButton' | 'onPress' | 'onAsk'>>
+) => <Page prButton={prButton} onPress={vi.fn()} onAsk={vi.fn()} {...props} />;
 
 const HomePage = (
   props: Omit<ComponentProps<typeof Home>, 'prButton' | 'onPress'>
@@ -161,10 +161,16 @@ describe('WaitingPage', () => {
     expect(within(card).queryByRole('status')).toBeNull();
   });
 
-  it('draws the groups of cards with Approve as a link and Ask opening the chat', () => {
+  it('draws the groups of cards with Approve as a link and Ask opening the chat on the item', () => {
     const onPage = vi.fn();
+    const onAsk = vi.fn();
     render(
-      <WaitingPage waiting={phoneWaiting(items())} loaded onPage={onPage} />
+      <WaitingPage
+        waiting={phoneWaiting(items())}
+        loaded
+        onPage={onPage}
+        onAsk={onAsk}
+      />
     );
     const cards = screen.getAllByTestId('phone-item');
     const approve = cards.find((c) => c.dataset.state === 'Approve now');
@@ -174,7 +180,16 @@ describe('WaitingPage', () => {
     });
     expect(link.getAttribute('href')).toBe(`${GH_PR}7`);
     fireEvent.click(within(approve as HTMLElement).getByText('Ask'));
-    expect(onPage).toHaveBeenCalledWith('chat');
+    const asked = phoneWaiting(items())
+      .groups.flatMap((g) => g.items)
+      .find((i) => i.state === 'Approve now');
+    expect(onAsk).toHaveBeenCalledWith({
+      id: 'COD-3',
+      title: asked?.title,
+      kind: asked?.kind,
+      why: asked?.why || null
+    });
+    expect(onPage).not.toHaveBeenCalled();
   });
 
   it('shows the ticket id on every card, and the PR beside it when there is one', () => {

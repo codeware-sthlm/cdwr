@@ -58,6 +58,7 @@ const chatModel = (over: Partial<ChatModel> = {}): ChatModel => ({
   threads: [thread()],
   selected: thread(),
   selectedId: 't1',
+  pin: null,
   items: [],
   loading: false,
   readError: null,
@@ -95,6 +96,28 @@ const mount = (chat: ChatModel, h = handlers()) => {
 const MERGE = { ticket: 'COD-12', pr: 5 };
 
 describe('the conversation', () => {
+  it('pins the item the thread was asked from at the top, with its kind and why', () => {
+    mount(
+      chatModel({
+        pin: {
+          id: 'COD-12',
+          title: 'Fix search',
+          kind: 'Your review',
+          why: 'Waiting on you'
+        }
+      })
+    );
+    const pin = screen.getByTestId('chat-pin');
+    expect(pin.textContent).toContain('COD-12');
+    expect(pin.textContent).toContain('Fix search');
+    expect(pin.textContent).toContain('Your review · Waiting on you');
+  });
+
+  it('shows no pin on a thread asked from nothing', () => {
+    mount(chatModel());
+    expect(screen.queryByTestId('chat-pin')).toBeNull();
+  });
+
   it('shows who wrote each message, the time and an avatar in the header row', () => {
     mount(
       chatModel({

@@ -9,8 +9,8 @@ import { HIGHLIGHT_MS } from './item-highlight';
 import { WaitingPage as Page } from './waiting-page';
 
 const WaitingPage = (
-  props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress'>
-) => <Page prButton={vi.fn()} onPress={vi.fn()} {...props} />;
+  props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress' | 'onAsk'>
+) => <Page prButton={vi.fn()} onPress={vi.fn()} onAsk={vi.fn()} {...props} />;
 
 const item = (id: string): PhoneItem => ({
   key: `${id}:review`,

@@ -328,9 +328,12 @@ describe('NotReadyPage', () => {
     const a = mount({ cards: [card('COD-1')], later: [] });
     fireEvent.click(button('Ask'));
     fireEvent.click(button('Sharpen'));
-    const asks = vi.mocked(a.ask).mock.calls.map(([text]) => text);
-    expect(asks[0]).toContain('COD-1');
-    expect(asks[1]).toMatch(/propose a rewrite of the description$/);
+    const [question, rewrite] = vi.mocked(a.ask).mock.calls;
+    const item = expect.objectContaining({ id: 'COD-1', kind: 'Not ready' });
+    expect(question[0]).toEqual(item);
+    expect(question[1]).toBeUndefined();
+    expect(rewrite[0]).toEqual(item);
+    expect(rewrite[1]).toMatch(/propose a rewrite of the description$/);
   });
 
   it('lists the put-off tickets, each with a Clear', () => {

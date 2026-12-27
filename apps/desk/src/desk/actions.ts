@@ -7,6 +7,7 @@ import { LinearError, linearMessage } from '../linear';
 import { platform } from '../platform';
 import type { DeckPayload, IssueEventRow } from '../supabase';
 
+import { type AskItem, askText } from './chat-pins';
 import { type ChatModel, chatModel, createChatActions } from './chat-store';
 import {
   type CommandArgs,
@@ -253,7 +254,10 @@ export function showPage(
   }
   const page = PAGE_TARGET[view].surface;
   // An asked-for chat text is for the visit it was asked in
-  if (page !== 'chat') frame.chatPrefill = null;
+  if (page !== 'chat') {
+    frame.chatPrefill = null;
+    state.chat.pending = null;
+  }
   // Leaving Home ends its asked highlight, so coming back doesn't replay it
   if (page !== 'home') frame.homeItem = null;
   if (page !== 'progress') frame.progressItem = null;
@@ -1897,10 +1901,21 @@ export const sendDismissBatch = (
 ): Promise<boolean> =>
   sendDeck('batch', 'dismiss-batch', { items: items.slice(0, BATCH_MAX) });
 
-/** Opens a new chat thread with `text` waiting in the message box, for the viewer to send */
-export function askAbout(text: string): void {
-  chatActions.select(null);
-  frame.chatPrefill = { text, seq: (chatPrefillSeq += 1) };
+/**
+ * Opens a new chat thread with text waiting in the message box for the viewer to send: about `item`,
+ * pinned at its top (by default the text names it), or with only the given text and no pin
+ */
+export function askAbout(item: AskItem | string, text?: string): void {
+  if (typeof item === 'string') {
+    chatActions.select(null);
+    frame.chatPrefill = { text: item, seq: (chatPrefillSeq += 1) };
+  } else {
+    chatActions.ask(item);
+    frame.chatPrefill = {
+      text: text ?? askText(item),
+      seq: (chatPrefillSeq += 1)
+    };
+  }
   showPage('chat');
 }
 

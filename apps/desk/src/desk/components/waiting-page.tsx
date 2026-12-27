@@ -5,6 +5,7 @@ import { cn } from '@codeware/shared/util/ui';
 import { CloudCog, Inbox, MessageCircle } from 'lucide-react';
 import { useRef } from 'react';
 
+import type { AskItem } from '../chat-pins';
 import { type PhoneItem, type PhoneWaiting, agentLine } from '../view/phone';
 
 import { useItemHighlight } from './item-highlight';
@@ -24,11 +25,14 @@ export const ageOf = (item: Pick<PhoneItem, 'age'>): string =>
 export const PhoneCard = ({
   item,
   lit,
+  onAsk,
   ...actions
 }: {
   item: PhoneItem;
   /** A link asked for this card: it shows a ring and fades */
   lit?: boolean;
+  /** Opens a new chat thread about the item */
+  onAsk: (item: AskItem) => void;
 } & PhoneActions) => (
   <Card
     className={cn(
@@ -88,7 +92,14 @@ export const PhoneCard = ({
         className="ml-auto"
         variant="outline"
         size="sm"
-        onClick={() => actions.onPage('chat')}
+        onClick={() =>
+          onAsk({
+            id: item.id,
+            title: item.title,
+            kind: item.kind,
+            why: item.why || null
+          })
+        }
       >
         <MessageCircle data-icon="inline-start" />
         Ask
@@ -130,6 +141,8 @@ export const WaitingPage = ({
   loaded: boolean;
   /** The ticket a Home row or a link (`#/waiting?item=COD-12`) asked for: scrolled to and lit for a moment */
   item?: { id: string; seq: number } | null;
+  /** Opens a new chat thread about a card's item */
+  onAsk: (item: AskItem) => void;
 } & PhoneActions) => {
   const root = useRef<HTMLDivElement>(null);
   const lit = useItemHighlight(root, item, loaded);

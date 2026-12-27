@@ -30,6 +30,7 @@ import type {
 
 import type { ChatItem, ChatThread } from './chat';
 import type { ChatHit } from './chat-client';
+import type { AskItem } from './chat-pins';
 import type {
   CommandArgs,
   CommandReply,
@@ -894,6 +895,10 @@ export type ChatAct =
 export type ChatUi = {
   /** The thread on show; null for a new one */
   selected: string | null;
+  /** The item a new thread is being asked about, pinned to it once its first message is posted */
+  pending: AskItem | null;
+  /** Thread id -> the item it was asked about; kept on this device */
+  pins: Map<string, AskItem>;
   /** Thread id -> its events read so far, oldest first, one per id */
   events: Map<string, ChatItem[]>;
   /** Thread id -> the row the last read of it answered with; shows a thread the list has not delivered yet */
@@ -1036,6 +1041,8 @@ export const createState = (): DeskState => ({
 /** The chat with nothing read and no thread on show */
 export const emptyChat = (): ChatUi => ({
   selected: null,
+  pending: null,
+  pins: new Map(),
   events: new Map(),
   heads: new Map(),
   closed: new Set(),

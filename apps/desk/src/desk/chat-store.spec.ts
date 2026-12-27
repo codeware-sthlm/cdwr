@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ChatThread } from './chat';
+import { type AskItem, askText } from './chat-pins';
 import { chatModel, createChatActions } from './chat-store';
 import type { CommandRowLike } from './commands';
 import { DAY_MS } from './format';
@@ -824,5 +826,79 @@ describe('searching messages', () => {
     await s.actions.search('moon');
     expect(s.fetch).not.toHaveBeenCalled();
     expect(s.model().search.hits).toEqual([]);
+  });
+});
+
+describe('a thread asked from an item', () => {
+  const ITEM: AskItem = {
+    id: 'COD-123',
+    title: 'Fix the thing',
+    kind: 'Your review',
+    why: 'Waiting on you'
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('pins the item on the new thread before and after its first message', async () => {
+    const s = setup();
+    s.actions.ask(ITEM);
+    expect(s.model().selectedId).toBeNull();
+    expect(s.model().pin).toEqual(ITEM);
+    expect(await s.actions.send(askText(ITEM))).toBe(true);
+    expect(s.model().selectedId).toBe(B);
+    expect(s.model().pin).toEqual(ITEM);
+    // The post is as before: no field for the item
+    expect(s.server.chatCalls[0]).toEqual({
+      action: 'post',
+      thread: null,
+      text: 'About COD-123 · Fix the thing (Your review): Waiting on you'
+    });
+  });
+
+  it('keeps each pin to its own thread', async () => {
+    const s = setup();
+    s.server.threads.set(A, thread(A, '2026-12-22T10:00:00.000Z'));
+    s.actions.ask(ITEM);
+    await s.actions.send('hello');
+    s.actions.select(A);
+    expect(s.model().pin).toBeNull();
+    s.actions.select(B);
+    expect(s.model().pin).toEqual(ITEM);
+  });
+
+  it('drops the item when the viewer opens a plain new thread instead', async () => {
+    const s = setup();
+    s.actions.ask(ITEM);
+    s.actions.select(null);
+    expect(s.model().pin).toBeNull();
+    await s.actions.send('hello');
+    expect(s.model().pin).toBeNull();
+  });
+
+  it('keeps the pin after a reload', async () => {
+    const s = setup();
+    s.actions.ask(ITEM);
+    await s.actions.send('hello');
+    const reloaded = setup();
+    reloaded.actions.select(B);
+    expect(reloaded.model().pin).toEqual(ITEM);
+  });
+
+  it('starts without pins when storage holds junk', () => {
+    localStorage.setItem('aq-chat-pins', '[["x",{"id":1}]');
+    const s = setup();
+    s.actions.select(B);
+    expect(s.model().pin).toBeNull();
+  });
+
+  it('pins nothing for a refused first message', async () => {
+    const s = setup();
+    s.server.postStatus = 400;
+    s.actions.ask(ITEM);
+    expect(await s.actions.send('hello')).toBe(false);
+    expect(s.model().pin).toEqual(ITEM);
+    expect(localStorage.getItem('aq-chat-pins')).toBeNull();
   });
 });
