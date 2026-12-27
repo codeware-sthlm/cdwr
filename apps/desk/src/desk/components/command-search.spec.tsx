@@ -87,14 +87,24 @@ const options = (): string[] =>
   screen.queryAllByRole('option').map((o) => o.textContent ?? '');
 
 describe('CommandSearch', () => {
-  it('lists the pages before anything is typed', () => {
+  it('lists the phone pages before anything is typed, at phone width', () => {
+    stubDom(true);
     mount();
     expect(options()).toEqual([
-      'Overview',
       'Home',
       'Waiting on me',
       'Not ready',
       'Dismiss pile',
+      'Chat',
+      'Tickets',
+      'Sites'
+    ]);
+  });
+
+  it('lists the desktop pages before anything is typed', () => {
+    mount();
+    expect(options()).toEqual([
+      'Overview',
       'Needs you',
       'Queue',
       'Cinema',
