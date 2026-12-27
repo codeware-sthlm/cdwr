@@ -14,6 +14,7 @@ import { payload, shared, tenant } from '../tenants/fixtures';
 import {
   closePane,
   deviceChanged,
+  frame,
   openStartHash,
   openTicket,
   selectSite,
@@ -22,6 +23,7 @@ import {
   showPage,
   showQueue,
   showSites,
+  showWaitingItem,
   start,
   store
 } from './actions';
@@ -743,6 +745,27 @@ describe('App pages per device', () => {
     const { container } = open('#/needs');
     expect(store.state.ui.view).toBe('waiting');
     expect(container.querySelector('main#waiting')).not.toBeNull();
+  });
+
+  it('writes the item a Home row opens into the hash, and reopens Waiting on me at it', () => {
+    stubDom(true);
+    open('#/home?item=COD-12');
+    expect(frame.homeItem?.id).toBe('COD-12');
+    act(() => showWaitingItem('COD-6'));
+    expect(store.state.ui.view).toBe('waiting');
+    expect(window.location.hash).toBe('#/waiting?item=COD-6');
+    expect(frame.waitingItem?.id).toBe('COD-6');
+    // Leaving Home ended its highlight, so going back doesn't replay it
+    expect(frame.homeItem).toBeNull();
+    cleanup();
+    // A reload reads the same hash
+    open(window.location.hash);
+    expect(store.state.ui.view).toBe('waiting');
+    expect(frame.waitingItem?.id).toBe('COD-6');
+    // A visit that names no item opens the page's top
+    act(() => showPage('waiting', false));
+    expect(window.location.hash).toBe('#/waiting');
+    expect(frame.waitingItem).toBeNull();
   });
 
   it('opens the Needs you page from a #/waiting start hash on the desktop', () => {
