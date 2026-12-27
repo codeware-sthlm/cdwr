@@ -242,6 +242,20 @@ const filledDesk = (): DeskState => {
   ]);
   state.data.refinement = refinement();
   state.data.dismissals = refineDismissals();
+  // `?pile`: a Dismiss pile long enough to scroll, with reasons and ids that run past a phone's width
+  if (new URLSearchParams(location.search).has('pile'))
+    state.data.deck = {
+      later: [],
+      pile: Array.from({ length: 14 }, (_, i) => ({
+        ticket: `COD-${9000 + i}-with-a-long-tail-id-that-keeps-going`,
+        reason:
+          i < 3
+            ? `Superseded by ${'0123456789abcdef'.repeat(8)}`
+            : `Superseded by the rewrite of the tenants-and-sites-and-gates-and-deploys-pipeline-${i}-https://example.com/a/very/long/path/that/never/breaks/on/its/own ${'and more words '.repeat(6)}`,
+        at: '2026-10-29T10:00:00Z',
+        actor: 'hakan'
+      }))
+    };
   // `?controls`: commands go to a stub that keeps what it was sent, for a spec to read
   if (new URLSearchParams(location.search).has('controls')) {
     const sent: unknown[] = [];

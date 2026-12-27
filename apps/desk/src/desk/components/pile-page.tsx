@@ -59,7 +59,7 @@ export const PilePage = ({
         <>
           {note === null ? null : (
             <p
-              className="text-xs text-muted-foreground"
+              className="text-xs wrap-anywhere text-muted-foreground"
               data-testid="pile-note"
             >
               {note.count} of {pile.length} share the reason “{note.reason}”.
@@ -88,7 +88,7 @@ export const PilePage = ({
                 data-pile={p.ticket}
               >
                 <span className="grid min-w-0 flex-1">
-                  <span className="font-mono text-xs font-semibold">
+                  <span className="font-mono text-xs font-semibold wrap-anywhere">
                     {p.ticket}
                   </span>
                   <span className="text-sm wrap-anywhere">{p.reason}</span>
@@ -112,17 +112,29 @@ export const PilePage = ({
           The dismiss is waiting for the scheduler.
         </p>
       ) : batch?.state === 'refused' ? (
-        <p role="alert" className="text-xs text-bad-text" data-batch>
+        <p
+          role="alert"
+          className="text-xs wrap-anywhere text-bad-text"
+          data-batch
+        >
           {batch.note}
         </p>
       ) : batch?.state === 'applied' ? (
-        <p className="text-xs text-muted-foreground" role="status" data-batch>
+        <p
+          className="text-xs wrap-anywhere text-muted-foreground"
+          role="status"
+          data-batch
+        >
           Dismissed. A ticket the scheduler refused stays on the pile
           {batch.note ? `: ${batch.note}` : '.'}
         </p>
       ) : null}
       {failed === null ? null : (
-        <p role="alert" className="text-xs text-bad-text" data-note>
+        <p
+          role="alert"
+          className="text-xs wrap-anywhere text-bad-text"
+          data-note
+        >
           {failed}
         </p>
       )}
