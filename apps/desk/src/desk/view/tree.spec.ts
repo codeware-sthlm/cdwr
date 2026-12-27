@@ -8,6 +8,7 @@ import {
   type TreeContext,
   childProgress,
   closedBranch,
+  descendantProgress,
   doneRows,
   filterTree,
   finished,
@@ -24,6 +25,7 @@ import {
   stateTone,
   visibleChildren,
   worstChild,
+  worstOwn,
   worstTone
 } from './tree';
 
@@ -510,6 +512,37 @@ describe('childProgress', () => {
   });
 });
 
+describe('descendantProgress', () => {
+  it('counts the finished tickets among all descendants, at any depth', () => {
+    const n = node('P', 'started', {
+      children: [
+        node('P1', 'completed', {
+          children: [node('P11', 'started'), node('P12', 'canceled')]
+        }),
+        node('P2', 'started')
+      ]
+    });
+    expect(descendantProgress(n)).toEqual({ done: 2, total: 4, more: false });
+    expect(descendantProgress(node('X', 'started'))).toEqual({
+      done: 0,
+      total: 0,
+      more: false
+    });
+  });
+
+  it('says when a list below was cut short', () => {
+    const n = node('P', 'started', {
+      children: [
+        node('P1', 'started', {
+          truncated: true,
+          children: [node('P11', 'completed')]
+        })
+      ]
+    });
+    expect(descendantProgress(n)).toEqual({ done: 1, total: 2, more: true });
+  });
+});
+
 describe('pathTo', () => {
   const tree = [
     node('A', 'started'),
@@ -562,6 +595,21 @@ describe('worstChild', () => {
     expect(
       worstChild(node('R', 'started', { gaps: [real('stale')] }))
     ).toBeNull();
+  });
+});
+
+describe('worstOwn', () => {
+  it('ranks the ticket’s own gaps and blockers, and ignores its children', () => {
+    const child = node('C', 'started', { gaps: [real('stale')] });
+    expect(
+      worstOwn(node('R', 'started', { blockers: ['COD-9'], children: [child] }))
+    ).toEqual({ kind: 'blocked', text: 'blocked by COD-9' });
+    expect(
+      worstOwn(
+        node('R', 'started', { blockers: ['COD-9'], gaps: [cand('untouched')] })
+      )
+    ).toEqual({ kind: 'held', text: 'untouched' });
+    expect(worstOwn(node('R', 'started', { children: [child] }))).toBeNull();
   });
 });
 

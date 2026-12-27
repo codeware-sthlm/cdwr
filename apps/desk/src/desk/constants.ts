@@ -7,18 +7,30 @@ export { isClosed } from '../linear';
 export const STATES = OPEN_STATES;
 
 /** The Agent labels a ticket can carry; the state is the part after `agent:` */
-export const AGENT: readonly string[] = [
+const AGENT_LABELS = [
   'agent:needs-input',
   'agent:working',
   'agent:planned',
   'agent:ready',
   'agent:review'
-];
+] as const;
+
+/** An Agent label the desk names */
+export type AgentLabel = (typeof AGENT_LABELS)[number];
+
+export const AGENT: readonly string[] = AGENT_LABELS;
+
+/** Whether a Linear label is one of the Agent labels */
+export const isAgentLabel = (label: string): label is AgentLabel =>
+  AGENT.includes(label);
 
 /** Labels of tickets that belong to other repos and stay off the page */
 export const OTHER_REPOS: readonly string[] = ['nx-plugins', 'enjinex'];
 
 export const LINEAR_ISSUE = 'https://linear.app/codeware/issue/';
+
+/** The workspace's issues, for a link to Linear itself */
+export const LINEAR_WORKSPACE = 'https://linear.app/codeware';
 
 /** How long a dismissal holds; daily.sh keeps its own copy of the window (`-v-90d`) */
 export const DISMISS_DAYS = 90;

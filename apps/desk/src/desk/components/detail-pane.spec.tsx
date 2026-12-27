@@ -3,10 +3,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DetailPane } from './detail-pane';
+import { stubDom } from './dom-stubs';
 
 afterEach(cleanup);
 
-const mount = () => {
+const mount = (phone = false) => {
+  stubDom(phone);
   const onClose = vi.fn();
   const utils = render(
     <DetailPane
@@ -37,6 +39,18 @@ describe('DetailPane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close pane' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('says where the back button goes on a phone, and leaves the arrow alone on a wider screen', () => {
+    mount(true);
+    expect(
+      screen.getByRole('button', { name: 'Back to the list' }).textContent
+    ).toBe('Back to the list');
+    cleanup();
+    mount(false);
+    expect(
+      screen.getByRole('button', { name: 'Back to the list' }).textContent
+    ).toBe('');
   });
 
   // Its layout, a column of its own from xl that scrolls inside itself and the whole page

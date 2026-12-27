@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { fireEvent, render, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { model } from '../model';
 import type { DeskState } from '../state';
 import { NOW, filled, guardView, runs, view } from '../view/fixtures';
 
+import { stubDom } from './dom-stubs';
 import { GuardAreaPane, GuardPage } from './guard';
+
+beforeEach(() => stubDom());
 
 const target = { supabaseUrl: 'https://x.supabase.co', controlToken: 't' };
 

@@ -905,6 +905,67 @@ describe('App pages per device', () => {
   });
 });
 
+describe('App, Tickets on a phone', () => {
+  const tickets = (phone: boolean) => {
+    stubDom(phone);
+    Object.assign(store.state, createState(), ticketDesk());
+    store.state.ui.view = 'overview';
+    const utils = render(<App />);
+    act(() => showPage('tickets', false));
+    return utils;
+  };
+
+  it('draws the phone list in place of the tree', () => {
+    const { container } = tickets(true);
+    expect(container.querySelector('main#tickets [data-rows]')).not.toBeNull();
+    expect(container.querySelector('#tree-row-COD-3')).not.toBeNull();
+    expect(container.querySelector('[data-badges]')).toBeNull();
+    expect(container.querySelector('[data-filter="finished"]')).toBeNull();
+  });
+
+  it('still draws the tree at desktop width', () => {
+    const { container } = tickets(false);
+    expect(container.querySelector('[data-rows]')).toBeNull();
+    expect(container.querySelector('[data-badges]')).not.toBeNull();
+    expect(container.querySelector('[data-filter="finished"]')).not.toBeNull();
+  });
+
+  it('opens the ticket full page from a tap on its row, and goes back to the list', () => {
+    const { container } = tickets(true);
+    act(() => {
+      fireEvent.click(
+        container.querySelector('#tree-row-COD-3') as HTMLElement
+      );
+    });
+    expect(store.state.ui.ticketsTicket).toBe('COD-3');
+    expect(window.location.hash).toBe('#/tickets/COD-3');
+    expect(container.querySelector(`#${PANE_TITLE}`)).not.toBeNull();
+    expect(container.querySelector('[data-rows]')).toBeNull();
+    const back = container.querySelector('[data-pane="back"]');
+    expect(back?.textContent).toBe('Back to the list');
+    act(() => {
+      fireEvent.click(back as HTMLElement);
+    });
+    expect(store.state.ui.ticketsTicket).toBeNull();
+    expect(window.location.hash).toBe('#/tickets');
+    expect(container.querySelector(`#${PANE_TITLE}`)).toBeNull();
+    expect(container.querySelector('[data-rows]')).not.toBeNull();
+    expect(document.activeElement?.id).toBe('tree-row-COD-3');
+  });
+
+  it('opens a ticket straight from #/tickets/COD-n', () => {
+    stubDom(true);
+    Object.assign(store.state, createState(), ticketDesk());
+    window.history.replaceState(null, '', '/#/tickets/COD-3');
+    const { container } = render(<App />);
+    act(() => openStartHash());
+    expect(store.state.ui.view).toBe('tickets');
+    expect(store.state.ui.ticketsTicket).toBe('COD-3');
+    expect(container.querySelector(`#${PANE_TITLE}`)).not.toBeNull();
+    expect(container.querySelector('[data-rows]')).toBeNull();
+  });
+});
+
 describe('App problems', () => {
   const load = (view: 'overview' | 'sentry' | 'sites' | 'agent'): void => {
     Object.assign(store.state, createState(), down(filled()));

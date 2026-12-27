@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DISMISS_DAYS } from '../constants';
 import type { RefineFilter } from '../state';
@@ -17,12 +17,14 @@ import {
 } from '../view/fixtures';
 import { CAP_TOTAL, refineRow, refinementView } from '../view/refinement';
 
+import { stubDom } from './dom-stubs';
 import {
   type RefinementActions,
   RefinementPage,
   RefinementPane
 } from './refinement';
 
+beforeEach(() => stubDom());
 afterEach(cleanup);
 
 const ALL: RefineFilter = { proposalsOnly: false, project: 'all' };

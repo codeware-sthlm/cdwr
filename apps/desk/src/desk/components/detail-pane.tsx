@@ -6,6 +6,8 @@ import type { ComponentProps, ReactNode } from 'react';
 import { PANE_TITLE } from '../constants';
 import { PAGE_TARGET, type View } from '../state';
 
+import { PHONE, useMedia } from './sheet';
+
 type Props = {
   /** What the pane is, for assistive tech: `Ticket COD-3` */
   label: string;
@@ -102,51 +104,56 @@ export const DetailPane = ({
   actions,
   onClose,
   children
-}: Props) => (
-  <aside
-    aria-label={label}
-    className="flex w-full min-w-0 flex-col gap-4 xl:-m-1 xl:w-96 xl:flex-none xl:overflow-y-auto xl:p-1 xl:*:shrink-0"
-  >
-    <div className="flex flex-col gap-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="xl:hidden"
-          aria-label="Back to the list"
-          data-pane="back"
-          onClick={onClose}
-        >
-          <ArrowLeft />
-        </Button>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {header}
+}: Props) => {
+  // On a phone the pane is a page of its own: the back button says where it goes
+  const phone = useMedia(PHONE);
+  return (
+    <aside
+      aria-label={label}
+      className="flex w-full min-w-0 flex-col gap-4 xl:-m-1 xl:w-96 xl:flex-none xl:overflow-y-auto xl:p-1 xl:*:shrink-0"
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size={phone ? 'default' : 'icon-sm'}
+            className="xl:hidden"
+            aria-label="Back to the list"
+            data-pane="back"
+            onClick={onClose}
+          >
+            <ArrowLeft />
+            {phone ? 'Back to the list' : null}
+          </Button>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {header}
+          </div>
+          {menu}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="max-xl:hidden"
+            aria-label="Close pane"
+            data-pane="close"
+            onClick={onClose}
+          >
+            <X />
+          </Button>
         </div>
-        {menu}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="max-xl:hidden"
-          aria-label="Close pane"
-          data-pane="close"
-          onClick={onClose}
+        <h2
+          id={PANE_TITLE}
+          tabIndex={-1}
+          className="text-base leading-snug font-semibold outline-none"
         >
-          <X />
-        </Button>
+          {title}
+        </h2>
+        {actions ? (
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        ) : null}
       </div>
-      <h2
-        id={PANE_TITLE}
-        tabIndex={-1}
-        className="text-base leading-snug font-semibold outline-none"
-      >
-        {title}
-      </h2>
-      {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
-      ) : null}
-    </div>
-    {children}
-  </aside>
-);
+      {children}
+    </aside>
+  );
+};

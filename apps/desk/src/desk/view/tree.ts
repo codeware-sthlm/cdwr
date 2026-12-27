@@ -58,16 +58,17 @@ export const treeContext = (m: {
   liveTicket: liveTicketOf(m.session)
 });
 
+/** An open ticket in progress, with a pull request, the live session's, queued or waiting */
+export const activeNode = (n: QueueTreeNode, ctx: TreeContext): boolean =>
+  !finished(n) &&
+  (n.state === 'started' ||
+    n.pr !== null ||
+    n.ticket === ctx.liveTicket ||
+    queued(n));
+
 /** An open ticket in progress, with a pull request, the live session's, queued or waiting: on the root or a descendant */
 export const isActive = (root: QueueTreeNode, ctx: TreeContext): boolean =>
-  nodes(root).some(
-    (n) =>
-      !finished(n) &&
-      (n.state === 'started' ||
-        n.pr !== null ||
-        n.ticket === ctx.liveTicket ||
-        queued(n))
-  );
+  nodes(root).some((n) => activeNode(n, ctx));
 
 /** Whether a root belongs to a show */
 const SHOWS: Record<
@@ -175,6 +176,18 @@ export const childProgress = (
   more: node.truncated === true
 });
 
+/** How many of all a node's descendants, at any depth, are finished, and whether any list was cut short */
+export const descendantProgress = (
+  node: QueueTreeNode
+): { done: number; total: number; more: boolean } => {
+  const below = node.children.flatMap(nodes);
+  return {
+    done: below.filter(finished).length,
+    total: below.length,
+    more: nodes(node).some((n) => n.truncated === true)
+  };
+};
+
 /** The tickets from the root down to the ticket's parent; empty for a root or an unknown ticket */
 export const pathTo = (
   tree: readonly QueueTreeNode[],
@@ -198,9 +211,8 @@ export const pathTo = (
 /** What a closed root shows of its children: the worst thing on any of them, as a chip kind and text */
 export type Worst = { kind: 'conflict' | 'held' | 'blocked'; text: string };
 
-/** The most severe chip among the descendants: a real gap, then a candidate, then a blocker; null with none */
-export const worstChild = (root: QueueTreeNode): Worst | null => {
-  const kids = root.children.flatMap(nodes);
+/** The most severe chip among the given tickets: a real gap, then a candidate, then a blocker; null with none */
+const worstOf = (kids: readonly QueueTreeNode[]): Worst | null => {
   const gaps = kids.flatMap((c) => c.gaps);
   const real = gaps.find((g) => !g.candidate);
   if (real) return { kind: 'conflict', text: real.kind };
@@ -209,6 +221,13 @@ export const worstChild = (root: QueueTreeNode): Worst | null => {
   const blocker = kids.flatMap((c) => c.blockers)[0];
   return blocker ? { kind: 'blocked', text: `blocked by ${blocker}` } : null;
 };
+
+/** The most severe chip among the descendants */
+export const worstChild = (root: QueueTreeNode): Worst | null =>
+  worstOf(root.children.flatMap(nodes));
+
+/** The most severe chip on the ticket itself */
+export const worstOwn = (node: QueueTreeNode): Worst | null => worstOf([node]);
 
 /** A Linear state type and the name a row shows for it */
 const STATE_NAME: ReadonlyMap<string, string> = new Map([

@@ -6,9 +6,10 @@ import { expect, test } from '@playwright/test';
 
 const DESKTOP = { width: 1440, height: 900 };
 
-// A phone, a tablet, and a desktop whose list is narrowed by the open pane
+// The narrowest window that is no phone (a phone has its own list, in tickets.spec), a tablet,
+// and a desktop whose list is narrowed by the open pane
 const SIZES = [
-  { name: '375px', size: { width: 375, height: 667 }, hash: '#/tickets' },
+  { name: '601px', size: { width: 601, height: 667 }, hash: '#/tickets' },
   { name: '768px', size: { width: 768, height: 900 }, hash: '#/tickets' },
   {
     name: '1440px with the pane open',
