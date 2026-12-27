@@ -1,17 +1,24 @@
-import type { Problem } from '@codeware/shared/util/platform-problems';
+import {
+  type Problem,
+  SHARED_KEY,
+  type TenantApp,
+  type TenantRow
+} from '@codeware/shared/util/platform-problems';
 
-import type { TenantsView } from '../../tenants/status';
+import { type Item, appDown, items, sharedSha } from '../../tenants/actions';
+import type { TenantEntry, TenantsView } from '../../tenants/status';
 import type { PrCommandState } from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
-import { plural } from '../format';
-import { type Model, agentState } from '../model';
+import { NONE, plural } from '../format';
+import { type Model, type SentryRow, agentState } from '../model';
 import type { Detail } from '../state';
 import type { PrRef, WatchEntry } from '../types';
 
 import type { Page } from './nav';
 import { watchedPr } from './needs-buttons';
-import type { StateWidget, Tone } from './overview';
+import type { Motion, StateWidget, Tone } from './overview';
 import type { StatusTone } from './queue';
+import { motionsOn, moves, siteName } from './sites';
 import {
   type WaitRow,
   fixCommand,
@@ -391,11 +398,11 @@ const productionItems = (tenants: TenantsView): PhoneItem[] =>
       group: 'production',
       state: p.kind === 'deploy' ? 'Deploy failed' : 'Down',
       tone: 'bad',
-      // A failed deploy goes straight to its run; the rest to the Sites page
+      // A failed deploy goes straight to its run; the rest to the Platform page
       action:
         p.kind === 'deploy' && p.run
           ? { kind: 'open', label: 'Open run', href: p.run.url }
-          : SITES_ACTION
+          : PLATFORM_ACTION
     })
   );
 
@@ -410,14 +417,14 @@ const behindItems = (tenants: TenantsView): PhoneItem[] =>
       tone: 'warn',
       action: p.run
         ? { kind: 'open', label: 'Rerun on GitHub', href: p.run.url }
-        : SITES_ACTION
+        : PLATFORM_ACTION
     })
   );
 
-const SITES_ACTION: PhoneAction = {
+const PLATFORM_ACTION: PhoneAction = {
   kind: 'page',
-  label: 'Open Sites',
-  page: 'sites'
+  label: 'Open Platform',
+  page: 'platform'
 };
 
 /** The open problems that pass `pick` as phone items, from fresh tenants only; `fields` sets how each shows */
@@ -526,7 +533,25 @@ export type PhoneProgress = {
   steps: number;
   next: string;
   ci: 'green' | 'running' | 'failing' | null;
+  /** The ticket's Linear page */
+  url: string;
+  /** The first three steps not done, `Step n: <text>` */
+  upNext: string[];
+  /** The ticket's PR as the watch reads it; null without one */
+  pr: PhoneProgressPr | null;
 };
+
+/** A working ticket's PR: its checks, Copilot, mergeability and unresolved review threads; null for what the watch does not carry */
+export type PhoneProgressPr = {
+  number: number;
+  ci: 'green' | 'running' | 'failing' | null;
+  copilot: 'requested' | 'reviewed' | 'none' | null;
+  mergeable: 'mergeable' | 'conflicting' | 'checking' | null;
+  threads: number | null;
+};
+
+/** Steps shown under "Up next" */
+const UP_NEXT = 3;
 
 export type PhonePlatform = {
   tone: StatusTone;
@@ -565,6 +590,35 @@ const ciOf = (e: WatchEntry | undefined): PhoneProgress['ci'] =>
         ? 'failing'
         : 'running';
 
+const prOf = (e: WatchEntry | undefined): PhoneProgressPr | null => {
+  if (e === undefined) return null;
+  const conflicting =
+    e.conflicting === true ||
+    e.state === 'conflicting' ||
+    e.mergeable === 'CONFLICTING';
+  return {
+    number: e.pr,
+    ci: ciOf(e),
+    copilot: e.copilot,
+    mergeable: conflicting
+      ? 'conflicting'
+      : e.mergeable === 'MERGEABLE'
+        ? 'mergeable'
+        : e.mergeable === 'UNKNOWN' || e.conflicting === null
+          ? 'checking'
+          : null,
+    threads: e.unresolved
+  };
+};
+
+/** The first steps of the plan not done, as `Step n: <text>` */
+const upNextOf = (d: Detail | undefined): string[] =>
+  (d?.stepList ?? [])
+    .map((s, n) => ({ ...s, n: n + 1 }))
+    .filter((s) => s.mark !== 'done')
+    .slice(0, UP_NEXT)
+    .map((s) => (/^step\b/i.test(s.text) ? s.text : `Step ${s.n}: ${s.text}`));
+
 /** The tickets the agent works on, with the steps of their plan */
 export const phoneProgress = (
   m: Model,
@@ -574,15 +628,255 @@ export const phoneProgress = (
     .filter((i) => agentState(i) === 'working')
     .map((i) => {
       const d = details.get(i.id);
+      const entry = m.watch.get(i.id)?.entry;
       return {
         ticket: i.id,
         title: i.title,
         done: d?.done ?? 0,
         steps: d?.steps ?? 0,
         next: d?.next ?? '',
-        ci: ciOf(m.watch.get(i.id)?.entry)
+        ci: ciOf(entry),
+        url: i.url,
+        upNext: upNextOf(d),
+        pr: prOf(entry)
       };
     });
+
+// ---------- The Platform page ----------
+
+export type PlatformState = 'down' | 'degraded' | 'ok';
+
+export type PlatformText = { text: string; tone: StatusTone };
+
+/** One app of a site: its deploy, its health and the Sentry tickets of its tenant */
+export type PlatformLine = {
+  /** `<row key>:<app name>` */
+  key: string;
+  /** The tenant's slug, or `_shared` */
+  row: string;
+  name: string;
+  /** The Fly app */
+  app: string;
+  kind: string;
+  deploy: PlatformText;
+  health: PlatformText;
+  /** The open `sentry` tickets of the row */
+  sentry: number;
+  state: PlatformState;
+  tone: StatusTone;
+};
+
+export type PhonePlatformPage =
+  | { kind: 'loading' | 'empty' }
+  | {
+      kind: 'ready';
+      lines: PlatformLine[];
+      /** The lines whose state is ok */
+      healthy: number;
+      total: number;
+      stale: boolean;
+      ageMin: number | null;
+    };
+
+const STATE_TONE: Record<PlatformState, StatusTone> = {
+  down: 'bad',
+  degraded: 'warn',
+  ok: 'ok'
+};
+
+const STATE_RANK: Record<PlatformState, number> = {
+  down: 0,
+  degraded: 1,
+  ok: 2
+};
+
+const MOTION_WORD = { restart: 'Restarting', revert: 'Reverting' } as const;
+
+/** Whether an open deploy problem of the row names the app, or names none and so every app of the row */
+const deployFailed = (
+  problems: readonly Problem[],
+  row: TenantRow,
+  app: TenantApp
+): boolean =>
+  problems.some((p) => {
+    if (p.kind !== 'deploy' || p.row !== row.key) return false;
+    const prefix = `${row.key}:deploy`;
+    const suffix = p.key.startsWith(`${prefix}:`)
+      ? p.key.slice(prefix.length + 1)
+      : null;
+    return suffix === null || suffix === app.app;
+  });
+
+const lineOf = (
+  entry: TenantEntry,
+  app: TenantApp,
+  problems: readonly Problem[],
+  motions: readonly Motion[],
+  sentry: readonly SentryRow[]
+): PlatformLine => {
+  const { row } = entry;
+  const sha = sharedSha(app);
+  const sha7 = sha === null ? null : sha.slice(0, 7);
+  const failed = deployFailed(problems, row, app);
+  const motion = motionsOn(row, motions).find((m) => moves(row, app, [m]));
+  const deploy: PlatformText = failed
+    ? { text: `Deploy failed ${sha7 ?? NONE}`, tone: 'bad' }
+    : motion
+      ? {
+          text:
+            motion.kind === 'deploy'
+              ? `Deploying ${sha7 ?? NONE} → ${motion.sha ?? NONE}`
+              : MOTION_WORD[motion.kind],
+          tone: 'info'
+        }
+      : app.behind === true
+        ? { text: `Behind ${sha7 ?? NONE}`, tone: 'warn' }
+        : app.behind === false
+          ? { text: `Current ${sha7 ?? NONE}`, tone: 'muted' }
+          : { text: sha7 ?? NONE, tone: 'muted' };
+  const h = app.health;
+  const health: PlatformText =
+    h === null
+      ? { text: 'not read', tone: 'muted' }
+      : !h.ok
+        ? {
+            text: `failing${h.status === null ? '' : ` · ${h.status}`}`,
+            tone: 'bad'
+          }
+        : h.asleep
+          ? { text: 'asleep', tone: 'muted' }
+          : { text: h.ms === null ? 'ok' : `ok · ${h.ms} ms`, tone: 'ok' };
+  const issues = sentry.filter((s) => s.tenant === row.key).length;
+  const state: PlatformState =
+    (appDown(app) && h?.asleep !== true) || failed
+      ? 'down'
+      : app.behind === true || h === null || issues > 0 || motion !== undefined
+        ? 'degraded'
+        : 'ok';
+  return {
+    key: `${row.key}:${app.app}`,
+    row: row.key,
+    name: siteName(row),
+    app: app.app,
+    kind: app.kind,
+    deploy,
+    health,
+    sentry: issues,
+    state,
+    tone: STATE_TONE[state]
+  };
+};
+
+/** Whether the tenant rows' app is listed: a tenant's cms and headless apps, every app of the shared row */
+const listed = (row: TenantRow, app: TenantApp): boolean =>
+  row.key === SHARED_KEY || app.kind === 'cms' || app.kind === 'headless';
+
+type Ready = Extract<TenantsView, { kind: 'ready' }>;
+
+const entriesOf = (v: Ready): TenantEntry[] =>
+  v.shared ? [...v.tenants, v.shared] : v.tenants;
+
+const linesOf = (
+  v: Ready,
+  motions: readonly Motion[],
+  sentry: readonly SentryRow[]
+): PlatformLine[] =>
+  entriesOf(v)
+    .flatMap((entry) =>
+      entry.row.apps
+        .filter((a) => listed(entry.row, a))
+        .map((a) => lineOf(entry, a, v.problems, motions, sentry))
+    )
+    .sort(
+      (a, b) =>
+        STATE_RANK[a.state] - STATE_RANK[b.state] ||
+        Number(a.row === SHARED_KEY) - Number(b.row === SHARED_KEY) ||
+        a.name.localeCompare(b.name) ||
+        a.app.localeCompare(b.app)
+    );
+
+/** The Platform page: one line per app of a tenant (cms, headless) and of the shared row, down first */
+export const phonePlatform = (
+  tenants: TenantsView,
+  motions: readonly Motion[],
+  sentry: readonly SentryRow[]
+): PhonePlatformPage => {
+  if (tenants.kind !== 'ready') return { kind: tenants.kind };
+  const lines = linesOf(tenants, motions, sentry);
+  return {
+    kind: 'ready',
+    lines,
+    healthy: lines.filter((l) => l.state === 'ok').length,
+    total: lines.length,
+    stale: tenants.stale,
+    ageMin: tenants.ageMin
+  };
+};
+
+/** A command of the sheet: the same item the Platform page's actions send */
+export type PhoneTenantAction = Item;
+
+/** What the sheet of one app line shows */
+export type PhoneTenantSheet = {
+  key: string;
+  /** `<name> · <kind>` */
+  title: string;
+  app: string;
+  /** Deploy, health and Sentry count, one line each */
+  status: string[];
+  tone: StatusTone;
+  /** The row's open `sentry` tickets */
+  issues: { id: string; shortId: string | null; title: string; url: string }[];
+  /** Restart and Revert of this app, and the site gate; none for the shared row */
+  actions: PhoneTenantAction[];
+};
+
+const GATE_TEXT: Record<string, string> = {
+  'gate close': 'Close the site gate',
+  'gate open': 'Open the site gate'
+};
+
+/** The sheet of the app line `lineKey`; null when the line is gone */
+export const phoneTenantSheet = (
+  tenants: TenantsView,
+  lineKey: string,
+  sentry: readonly SentryRow[],
+  motions: readonly Motion[]
+): PhoneTenantSheet | null => {
+  if (tenants.kind !== 'ready') return null;
+  const line = linesOf(tenants, motions, sentry).find((l) => l.key === lineKey);
+  const row = entriesOf(tenants).find((e) => e.row.key === line?.row)?.row;
+  if (!line || !row) return null;
+  const { restarts, rollbacks, gates } = items(row);
+  const mine = (i: Item) => i.id.endsWith(` ${line.app}`);
+  return {
+    key: line.key,
+    title: `${line.name} · ${line.kind}`,
+    app: line.app,
+    status: [
+      line.deploy.text,
+      line.health.text,
+      `${line.sentry} Sentry ${line.sentry === 1 ? 'issue' : 'issues'}`
+    ],
+    tone: line.tone,
+    issues: sentry
+      .filter((s) => s.tenant === row.key)
+      .map((s) => ({
+        id: s.id,
+        shortId: s.shortId,
+        title: s.title,
+        url: s.url
+      })),
+    actions:
+      row.key === SHARED_KEY
+        ? []
+        : [
+            ...restarts.filter(mine),
+            ...rollbacks.filter(mine),
+            ...gates.map((g) => ({ ...g, text: GATE_TEXT[g.id] ?? g.text }))
+          ]
+  };
+};
 
 /** The Home screen: four tiles, the top waiting rows, ticket progress and one platform row */
 export const phoneHome = (

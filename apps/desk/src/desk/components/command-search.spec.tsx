@@ -95,9 +95,10 @@ describe('CommandSearch', () => {
       'Waiting on me',
       'Not ready',
       'Dismiss pile',
+      'Platform',
+      'In progress',
       'Chat',
-      'Tickets',
-      'Sites'
+      'Tickets'
     ]);
   });
 

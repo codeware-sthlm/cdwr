@@ -27,6 +27,7 @@ import {
   loadDone,
   loadNote,
   modelAt,
+  openDeskUrl,
   openTicket,
   pauseQueue,
   pileAdd,
@@ -458,6 +459,7 @@ export const App = () => {
                 prButton={(a) => phonePrButton(m, state, a, now.getTime())}
                 onPress={press}
                 onWaitingItem={showWaitingItem}
+                onProgress={(id) => openDeskUrl(`#/progress?item=${id}`)}
               />
             </main>
           ) : surface === 'waiting' ? (
@@ -523,7 +525,8 @@ export const App = () => {
                 actions={{ remove: pileRemove, apply: sendDismissBatch }}
               />
             </main>
-          ) : surface === 'sentry' ? (
+          ) : surface === 'platform' ||
+            surface === 'progress' ? null : surface === 'sentry' ? (
             <PageColumn as="main" id="sentry" aria-labelledby="sentry-title">
               <h1 id="sentry-title" tabIndex={-1} className="sr-only">
                 Sentry

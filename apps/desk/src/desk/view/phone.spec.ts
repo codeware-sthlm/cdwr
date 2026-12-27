@@ -3,22 +3,29 @@ import { describe, expect, it } from 'vitest';
 
 import {
   NOW as TENANTS_NOW,
+  flyApp,
   ksVininfoRows,
-  payload
+  machine,
+  payload,
+  shared,
+  tenant
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
 import { CONFIRM_MS, GH_PR } from '../constants';
-import { model } from '../model';
+import { type SentryRow, model } from '../model';
 import type { DeskState } from '../state';
 
 import { NOW, filled, runs, view } from './fixtures';
-import { sitesWidget } from './overview';
+import { type Motion, sitesWidget } from './overview';
 import {
   type PhoneItem,
   type PhoneReady,
   agentLine,
   phoneHome,
   phoneItems,
+  phonePlatform,
+  phoneProgress,
+  phoneTenantSheet,
   phoneWaiting
 } from './phone';
 import { waitRows } from './waiting';
@@ -256,12 +263,12 @@ describe('phoneItems: a deploy problem with a run', () => {
     ]);
   });
 
-  it('sends a behind deploy without a run to the Sites page', () => {
+  it('sends a behind deploy without a run to the Platform page', () => {
     const { items } = itemsFor([{ ...behind, run: undefined }]);
     expect(items[0]?.action).toEqual({
       kind: 'page',
-      label: 'Open Sites',
-      page: 'sites'
+      label: 'Open Platform',
+      page: 'platform'
     });
   });
 
@@ -288,11 +295,11 @@ describe('phoneItems: a deploy problem with a run', () => {
     expect(home.tiles.find((t) => t.id === 'failing')?.count).toBe(1);
   });
 
-  it('sends a failed deploy without a run to the Sites page', () => {
+  it('sends a failed deploy without a run to the Platform page', () => {
     expect(itemsFor([problem({})]).items[0]?.action).toEqual({
       kind: 'page',
-      label: 'Open Sites',
-      page: 'sites'
+      label: 'Open Platform',
+      page: 'platform'
     });
   });
 });
@@ -326,7 +333,7 @@ describe('phoneItems: order and groups', () => {
     expect(items[0]).toMatchObject({
       state: 'Down',
       why: 'health 500',
-      action: { kind: 'page', page: 'sites' }
+      action: { kind: 'page', page: 'platform' }
     });
     expect(groups).toEqual(
       [...groups].sort(
@@ -572,5 +579,369 @@ describe('phoneHome', () => {
       next: 'Step 3'
     });
     expect(home.platform.tone).toBe('muted');
+  });
+});
+
+describe('phoneProgress: the progress page', () => {
+  const WATCHED = {
+    pr: 21,
+    state: 'open',
+    unresolved: 2,
+    threads: 3,
+    conflicting: false,
+    mergeable: 'MERGEABLE',
+    ci: 'PENDING',
+    copilot: 'requested',
+    draft: false,
+    at: null
+  };
+  const working = (watch: unknown | null) => {
+    const state = desk();
+    const unstarted = state.data.buckets.get('unstarted')?.[0];
+    state.data.buckets.set('started', [
+      {
+        ...unstarted,
+        id: 'COD-20',
+        title: 'Working one',
+        url: 'https://linear.app/x/issue/COD-20',
+        labels: ['agent:working']
+      } as never
+    ]);
+    state.details.set('COD-20', {
+      steps: 5,
+      done: 1,
+      next: 'View model',
+      stepList: [
+        { text: 'Plan', mark: 'done' },
+        { text: 'View model', mark: 'now' },
+        { text: 'Pages', mark: 'next' },
+        { text: 'Routing', mark: 'next' },
+        { text: 'Docs', mark: 'next' }
+      ],
+      idea: null,
+      sentry: null,
+      blockedBy: [],
+      pr: null,
+      prAt: null
+    });
+    const first = state.data.runs?.watches?.[0];
+    if (first && watch)
+      (first.watch as Record<string, unknown>)['COD-20'] = watch;
+    const m = model(state, NOW);
+    return phoneProgress(m, state.details).find((p) => p.ticket === 'COD-20');
+  };
+
+  it('carries the ticket url and the first three steps not done', () => {
+    expect(working(null)).toMatchObject({
+      url: 'https://linear.app/x/issue/COD-20',
+      upNext: ['Step 2: View model', 'Step 3: Pages', 'Step 4: Routing']
+    });
+  });
+
+  it('has no PR without a watch entry', () => {
+    expect(working(null)?.pr).toBeNull();
+  });
+
+  it('maps the watched PR', () => {
+    expect(working(WATCHED)?.pr).toEqual({
+      number: 21,
+      ci: 'running',
+      copilot: 'requested',
+      mergeable: 'mergeable',
+      threads: 2
+    });
+  });
+
+  it('reads a conflict, and a PR GitHub has not checked yet', () => {
+    expect(
+      working({ ...WATCHED, conflicting: true, mergeable: 'CONFLICTING' })?.pr
+    ).toMatchObject({ mergeable: 'conflicting' });
+    expect(
+      working({ ...WATCHED, conflicting: null, mergeable: 'UNKNOWN' })?.pr
+    ).toMatchObject({ mergeable: 'checking' });
+  });
+});
+
+describe('phonePlatform: the platform page', () => {
+  const FAILING = {
+    ok: false,
+    status: 500,
+    ms: null,
+    reason: null,
+    asleep: false,
+    probe: null
+  };
+  const read = (rows: ReturnType<typeof tenant>[]) =>
+    tenantsView(payload(rows), TENANTS_NOW);
+  const page = (
+    rows: ReturnType<typeof tenant>[],
+    motions: Motion[] = [],
+    sentry: SentryRow[] = []
+  ) => {
+    const p = phonePlatform(read(rows), motions, sentry);
+    if (p.kind !== 'ready') throw new Error('not ready');
+    return p;
+  };
+  const line = (p: ReturnType<typeof page>, key: string) => {
+    const l = p.lines.find((x) => x.key === key);
+    if (!l) throw new Error(`no line ${key}`);
+    return l;
+  };
+  const issue = (id: string, tenantKey: string): SentryRow => ({
+    id,
+    title: `${id} fails`,
+    url: `https://linear.app/x/issue/${id}`,
+    shortId: 'CMS-1',
+    verdict: 'bug',
+    release: null,
+    tenant: tenantKey,
+    sentryUrl: null,
+    agent: null,
+    todo: ''
+  });
+
+  it('is loading or empty before there are rows', () => {
+    expect(phonePlatform({ kind: 'loading' }, [], [])).toEqual({
+      kind: 'loading'
+    });
+    expect(phonePlatform({ kind: 'empty' }, [], [])).toEqual({ kind: 'empty' });
+  });
+
+  it('has one line per cms and headless app, and every app of the shared row', () => {
+    const p = page([
+      tenant('acme'),
+      tenant('beta'),
+      shared({
+        apps: [flyApp('cdwr-cms', 'cms'), flyApp('cdwr-builder', 'builder')]
+      })
+    ]);
+    expect(p.lines.map((l) => l.key).sort()).toEqual([
+      '_shared:cdwr-builder',
+      '_shared:cdwr-cms',
+      'acme:cdwr-cms-acme',
+      'acme:cdwr-headless-acme',
+      'beta:cdwr-cms-beta',
+      'beta:cdwr-headless-beta'
+    ]);
+    expect(line(p, 'acme:cdwr-headless-acme')).toMatchObject({
+      row: 'acme',
+      name: 'ACME',
+      app: 'cdwr-headless-acme',
+      kind: 'headless'
+    });
+    expect(line(p, '_shared:cdwr-cms').name).toBe('Shared');
+    expect(p).toMatchObject({ total: 6, healthy: 6, stale: false });
+  });
+
+  it('puts a down app first, then a degraded one, the shared row last in its group', () => {
+    const p = page([
+      tenant('acme'),
+      tenant('beta', {
+        apps: [
+          flyApp('cdwr-cms-beta', 'cms', { health: FAILING }),
+          flyApp('cdwr-headless-beta', 'headless')
+        ]
+      }),
+      tenant('gamma', {
+        apps: [
+          flyApp('cdwr-cms-gamma', 'cms', { behind: true }),
+          flyApp('cdwr-headless-gamma', 'headless')
+        ]
+      }),
+      shared({ apps: [flyApp('cdwr-cms', 'cms', { behind: true })] })
+    ]);
+    expect(p.lines.map((l) => [l.key, l.state])).toEqual([
+      ['beta:cdwr-cms-beta', 'down'],
+      ['gamma:cdwr-cms-gamma', 'degraded'],
+      ['_shared:cdwr-cms', 'degraded'],
+      ['acme:cdwr-cms-acme', 'ok'],
+      ['acme:cdwr-headless-acme', 'ok'],
+      ['beta:cdwr-headless-beta', 'ok'],
+      ['gamma:cdwr-headless-gamma', 'ok']
+    ]);
+    expect(p.healthy).toBe(4);
+    expect(line(p, 'beta:cdwr-cms-beta')).toMatchObject({
+      tone: 'bad',
+      health: { text: 'failing · 500', tone: 'bad' }
+    });
+  });
+
+  it('reads a failed deploy of the row as down, with the short sha', () => {
+    const p = tenantsView(
+      payload(ksVininfoRows({ stillServing: false }) as never),
+      TENANTS_NOW
+    );
+    const out = phonePlatform(p, [], []);
+    if (out.kind !== 'ready') throw new Error('not ready');
+    expect(line(out, 'ks-vininfo:cdwr-cms-ks-vininfo')).toMatchObject({
+      deploy: { text: 'Deploy failed aaaaaaa', tone: 'bad' },
+      state: 'down'
+    });
+    expect(line(out, 'acme:cdwr-cms-acme').deploy.text).toBe('aaaaaaa');
+  });
+
+  it('says Deploying for a deploy motion on an app whose switch is on, Restarting for its own app', () => {
+    const deploy: Motion = {
+      kind: 'deploy',
+      label: 'Deploying',
+      since: 0,
+      sha: 'def5678'
+    };
+    const restart: Motion = {
+      kind: 'restart',
+      label: 'Restarting',
+      since: 0,
+      app: 'cdwr-cms-beta'
+    };
+    const p = page([tenant('acme'), tenant('beta')], [deploy, restart]);
+    expect(line(p, 'acme:cdwr-cms-acme')).toMatchObject({
+      deploy: { text: 'Deploying aaaaaaa → def5678', tone: 'info' },
+      state: 'degraded'
+    });
+    // The switch of the headless app is off, so a deploy does not reach it
+    expect(line(p, 'acme:cdwr-headless-acme').deploy.text).toBe('aaaaaaa');
+    expect(line(p, 'beta:cdwr-cms-beta').deploy.text).toBe(
+      'Deploying aaaaaaa → def5678'
+    );
+    const only = page([tenant('beta')], [restart]);
+    expect(line(only, 'beta:cdwr-cms-beta').deploy).toEqual({
+      text: 'Restarting',
+      tone: 'info'
+    });
+    expect(line(only, 'beta:cdwr-headless-beta').deploy.text).toBe('aaaaaaa');
+  });
+
+  it('says Behind or Current when the NUC knows, and the sha alone when it does not', () => {
+    const p = page([
+      tenant('acme', {
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms', { behind: true }),
+          flyApp('cdwr-headless-acme', 'headless', { behind: false })
+        ]
+      }),
+      tenant('beta', {
+        apps: [flyApp('cdwr-cms-beta', 'cms', { machines: [] })]
+      })
+    ]);
+    expect(line(p, 'acme:cdwr-cms-acme').deploy).toEqual({
+      text: 'Behind aaaaaaa',
+      tone: 'warn'
+    });
+    expect(line(p, 'acme:cdwr-headless-acme').deploy).toEqual({
+      text: 'Current aaaaaaa',
+      tone: 'muted'
+    });
+    expect(line(p, 'beta:cdwr-cms-beta').deploy.text).toBe('–');
+  });
+
+  it('reads the health of an app: ok with its time, asleep, not read', () => {
+    const p = page([
+      tenant('acme', {
+        apps: [
+          flyApp('cdwr-cms-acme', 'cms'),
+          flyApp('cdwr-headless-acme', 'headless', {
+            machines: [machine({ state: 'suspended' })],
+            health: { ...FAILING, ok: true, status: 200, asleep: true }
+          })
+        ]
+      }),
+      tenant('beta', {
+        apps: [flyApp('cdwr-cms-beta', 'cms', { health: null })]
+      })
+    ]);
+    expect(line(p, 'acme:cdwr-cms-acme').health).toEqual({
+      text: 'ok · 120 ms',
+      tone: 'ok'
+    });
+    expect(line(p, 'acme:cdwr-headless-acme')).toMatchObject({
+      health: { text: 'asleep', tone: 'muted' },
+      state: 'ok'
+    });
+    expect(line(p, 'beta:cdwr-cms-beta')).toMatchObject({
+      health: { text: 'not read', tone: 'muted' },
+      state: 'degraded'
+    });
+  });
+
+  it('counts the open Sentry tickets of each tenant on its lines', () => {
+    const p = page(
+      [tenant('acme'), tenant('beta')],
+      [],
+      [issue('COD-1', 'acme'), issue('COD-2', 'acme'), issue('COD-3', 'beta')]
+    );
+    expect(line(p, 'acme:cdwr-cms-acme')).toMatchObject({
+      sentry: 2,
+      state: 'degraded'
+    });
+    expect(line(p, 'acme:cdwr-headless-acme').sentry).toBe(2);
+    expect(line(p, 'beta:cdwr-cms-beta').sentry).toBe(1);
+  });
+});
+
+describe('phoneTenantSheet', () => {
+  const rows = [tenant('acme'), shared()];
+  const tenants = tenantsView(payload(rows), TENANTS_NOW);
+  const issue = (id: string): SentryRow => ({
+    id,
+    title: `${id} fails`,
+    url: `https://linear.app/x/issue/${id}`,
+    shortId: 'CMS-9',
+    verdict: 'bug',
+    release: null,
+    tenant: 'acme',
+    sentryUrl: null,
+    agent: null,
+    todo: ''
+  });
+
+  it('is null when the line is gone', () => {
+    expect(phoneTenantSheet(tenants, 'acme:cdwr-cms-gone', [], [])).toBeNull();
+    expect(
+      phoneTenantSheet({ kind: 'loading' }, 'acme:cdwr-cms-acme', [], [])
+    ).toBeNull();
+  });
+
+  it('titles the sheet and lists status, issues and the commands of this app', () => {
+    const sheet = phoneTenantSheet(
+      tenants,
+      'acme:cdwr-cms-acme',
+      [issue('COD-5')],
+      []
+    );
+    expect(sheet).toMatchObject({
+      title: 'ACME · cms',
+      app: 'cdwr-cms-acme',
+      status: ['aaaaaaa', 'ok · 120 ms', '1 Sentry issue'],
+      tone: 'warn',
+      issues: [
+        {
+          id: 'COD-5',
+          shortId: 'CMS-9',
+          title: 'COD-5 fails',
+          url: 'https://linear.app/x/issue/COD-5'
+        }
+      ]
+    });
+    expect(sheet?.actions.map((a) => [a.id, a.text])).toEqual([
+      ['restart cdwr-cms-acme', 'Restart cdwr-cms-acme'],
+      ['rollback cdwr-cms-acme', 'Revert cdwr-cms-acme'],
+      ['gate close', 'Close the site gate'],
+      ['gate open', 'Open the site gate']
+    ]);
+  });
+
+  it('keeps the restart off a headless app and its own rollback on it', () => {
+    const sheet = phoneTenantSheet(tenants, 'acme:cdwr-headless-acme', [], []);
+    expect(sheet?.actions.map((a) => a.id)).toEqual([
+      'rollback cdwr-headless-acme',
+      'gate close',
+      'gate open'
+    ]);
+    expect(sheet?.status[2]).toBe('0 Sentry issues');
+  });
+
+  it('has no commands on the shared row', () => {
+    const sheet = phoneTenantSheet(tenants, '_shared:cdwr-cms', [], []);
+    expect(sheet).toMatchObject({ title: 'Shared · cms', actions: [] });
   });
 });

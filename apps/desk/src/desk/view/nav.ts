@@ -1,10 +1,10 @@
 import type { ActivityPayload } from '../../supabase';
 import type { TenantsView } from '../../tenants/status';
-import type { Model } from '../model';
+import { type Model, agentState } from '../model';
 import { PAGES } from '../state';
 
 import { health } from './header';
-import { phoneItems, phoneWaiting } from './phone';
+import { phoneItems, phonePlatform, phoneWaiting } from './phone';
 import { unseenAgentRows } from './seen';
 import { filterTree, treeContext } from './tree';
 import { type WaitRow, countedRows } from './waiting';
@@ -19,6 +19,8 @@ export const PAGE_TITLE: Record<Page, string> = {
   waiting: 'Waiting on me',
   'not-ready': 'Not ready',
   pile: 'Dismiss pile',
+  platform: 'Platform',
+  progress: 'In progress',
   needs: 'Needs you',
   queue: 'Queue',
   cinema: 'Cinema',
@@ -81,6 +83,16 @@ export const navCounts = (
     counts.cinema = { text: String(m.ideasPending.length), tone: 'muted' };
   if (tenants.kind === 'ready')
     counts.sites = { text: String(tenants.tenants.length), tone: 'muted' };
+  // The app lines that are down or degraded; a motion is not known here, so it never counts
+  const platform = phonePlatform(tenants, [], m.sentry);
+  if (platform.kind === 'ready' && platform.healthy < platform.total)
+    counts.platform = {
+      text: String(platform.total - platform.healthy),
+      tone: platform.lines.some((l) => l.state === 'down') ? 'bad' : 'warn'
+    };
+  // The tickets the agent works on
+  const working = m.all.filter((i) => agentState(i) === 'working').length;
+  if (working) counts.progress = { text: String(working), tone: 'muted' };
   // What the agent did since the Activity page was last shown; a fresh device, with no mark, shows none
   const unseen = unseenAgentRows(seen.activity, seen.mark);
   if (unseen)
