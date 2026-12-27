@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Json } from '../../supabase.types';
+import {
+  NOW as TENANTS_NOW,
+  flyApp,
+  payload,
+  tenant
+} from '../../tenants/fixtures';
+import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
 import { PAGES, createState } from '../state';
 
@@ -92,6 +100,59 @@ describe('navCounts: Waiting on me', () => {
     expect(counts.waiting?.tone).toBe('warn');
     expect(Number(counts.waiting?.text)).toBeGreaterThan(0);
     expect(navCounts(m, [], tenants).waiting).toBeUndefined();
+  });
+});
+
+describe('navCounts: Platform and In progress', () => {
+  const FAILING = {
+    ok: false,
+    status: 500,
+    ms: null,
+    reason: null,
+    asleep: false,
+    probe: null
+  };
+  const read = (apps: Json[]) =>
+    tenantsView(payload([tenant('acme', { apps })]), TENANTS_NOW);
+
+  it('counts the app lines that are not ok: bad for a down one, warn for a degraded one', () => {
+    const m = model(filled(), NOW);
+    const ok = [flyApp('cdwr-cms-acme', 'cms')];
+    expect(navCounts(m, [], read(ok)).platform).toBeUndefined();
+    expect(
+      navCounts(m, [], read([flyApp('cdwr-cms-acme', 'cms', { behind: true })]))
+        .platform
+    ).toEqual({ text: '1', tone: 'warn' });
+    expect(
+      navCounts(
+        m,
+        [],
+        read([
+          flyApp('cdwr-cms-acme', 'cms', { health: FAILING }),
+          flyApp('cdwr-headless-acme', 'headless', { behind: true })
+        ])
+      ).platform
+    ).toEqual({ text: '2', tone: 'bad' });
+  });
+
+  it('shows no Platform count while the rows load', () => {
+    const m = model(filled(), NOW);
+    expect(navCounts(m, [], { kind: 'loading' }).platform).toBeUndefined();
+  });
+
+  it('counts the tickets the agent works on, and shows none at zero', () => {
+    const s = filled();
+    const unstarted = s.data.buckets.get('unstarted')?.[0];
+    expect(
+      navCounts(model(s, NOW), [], { kind: 'loading' }).progress
+    ).toBeUndefined();
+    s.data.buckets.set('started', [
+      { ...unstarted, id: 'COD-20', labels: ['agent:working'] } as never
+    ]);
+    expect(navCounts(model(s, NOW), [], { kind: 'loading' }).progress).toEqual({
+      text: '1',
+      tone: 'muted'
+    });
   });
 });
 

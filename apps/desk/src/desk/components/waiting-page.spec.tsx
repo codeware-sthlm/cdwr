@@ -227,7 +227,16 @@ describe('HomePage', () => {
     fireEvent.click(screen.getByTestId('tile-waiting'));
     expect(onPage).toHaveBeenLastCalledWith('waiting');
     fireEvent.click(screen.getByTestId('home-platform'));
-    expect(onPage).toHaveBeenLastCalledWith('sites');
+    expect(onPage).toHaveBeenLastCalledWith('platform');
+  });
+
+  it('opens Platform from the App failing tile and In progress from its tile', () => {
+    const onPage = vi.fn();
+    render(<HomePage home={home()} loaded onPage={onPage} />);
+    fireEvent.click(screen.getByTestId('tile-failing'));
+    expect(onPage).toHaveBeenLastCalledWith('platform');
+    fireEvent.click(screen.getByTestId('tile-progress'));
+    expect(onPage).toHaveBeenLastCalledWith('progress');
   });
 
   it('opens Waiting on me at the item a row names, and not from its action', () => {

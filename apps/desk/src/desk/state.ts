@@ -174,6 +174,8 @@ export const PAGES = [
   'waiting',
   'not-ready',
   'pile',
+  'platform',
+  'progress',
   'needs',
   'queue',
   'cinema',
@@ -198,6 +200,8 @@ export type Surface =
   | 'waiting'
   | 'not-ready'
   | 'pile'
+  | 'platform'
+  | 'progress'
   | 'agent'
   | 'database'
   | 'sentry'
@@ -219,6 +223,8 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   waiting: { surface: 'waiting' },
   'not-ready': { surface: 'not-ready' },
   pile: { surface: 'pile' },
+  platform: { surface: 'platform' },
+  progress: { surface: 'progress' },
   needs: { surface: 'queue' },
   queue: { surface: 'queue' },
   cinema: { surface: 'cinema' },
@@ -572,6 +578,8 @@ export const PAGE_DEVICE: Record<View, Device | 'both'> = {
   waiting: 'phone',
   'not-ready': 'phone',
   pile: 'phone',
+  platform: 'phone',
+  progress: 'phone',
   needs: 'desktop',
   queue: 'desktop',
   cinema: 'desktop',
@@ -580,8 +588,8 @@ export const PAGE_DEVICE: Record<View, Device | 'both'> = {
   // Home's progress rows open it, and it carries the ticket pane
   tickets: 'both',
   refinement: 'desktop',
-  // Home's Platform row and Waiting's Open Sites card open it
-  sites: 'both',
+  // The phone has the Platform page instead
+  sites: 'desktop',
   agent: 'desktop',
   database: 'desktop',
   sentry: 'desktop',
@@ -606,7 +614,9 @@ const COUNTERPART: Partial<Record<View, View>> = {
   home: 'overview',
   overview: 'home',
   waiting: 'needs',
-  needs: 'waiting'
+  needs: 'waiting',
+  sites: 'platform',
+  platform: 'sites'
 };
 
 /** The page the device shows in place of `view`: itself when shown, else its counterpart, else the device's landing page */

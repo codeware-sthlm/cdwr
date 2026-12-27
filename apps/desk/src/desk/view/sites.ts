@@ -140,7 +140,7 @@ const deploysOn = (row: TenantRow): boolean =>
   row.apps.some((a) => switchOn(row, a));
 
 /** Whether one of the motions touches the app: a deploy the apps whose switch is on, a restart or revert its own app */
-const moves = (
+export const moves = (
   row: TenantRow,
   app: TenantApp,
   motions: readonly Motion[]

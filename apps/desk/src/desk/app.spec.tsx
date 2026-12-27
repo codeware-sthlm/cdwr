@@ -810,8 +810,19 @@ describe('App pages per device', () => {
 
   it('keeps a page both devices show when the window crosses the phone width', () => {
     render(<App />);
+    act(() => showPage('chat', false));
+    stubDom(true);
+    act(() => deviceChanged());
+    expect(store.state.ui.view).toBe('chat');
+  });
+
+  it('moves Sites to Platform when the window narrows, and back', () => {
+    render(<App />);
     act(() => showPage('sites', false));
     stubDom(true);
+    act(() => deviceChanged());
+    expect(store.state.ui.view).toBe('platform');
+    stubDom();
     act(() => deviceChanged());
     expect(store.state.ui.view).toBe('sites');
   });

@@ -582,9 +582,10 @@ describe('pages per device', () => {
       'waiting',
       'not-ready',
       'pile',
+      'platform',
+      'progress',
       'chat',
-      'tickets',
-      'sites'
+      'tickets'
     ]);
   });
 
@@ -630,7 +631,10 @@ describe('pages per device', () => {
     ['guard', 'phone', 'home'],
     ['chat', 'phone', 'chat'],
     ['tickets', 'desktop', 'tickets'],
-    ['sites', 'phone', 'sites'],
+    ['sites', 'phone', 'platform'],
+    ['platform', 'desktop', 'sites'],
+    ['progress', 'desktop', 'overview'],
+    ['platform', 'phone', 'platform'],
     ['home', 'phone', 'home'],
     ['queue', 'desktop', 'queue']
   ] as const)('stands %s in for the %s as %s', (view, device, expected) => {
@@ -661,13 +665,21 @@ describe('hashForDevice', () => {
     expect(hashForDevice('/waiting', 'phone')).toBe('/waiting');
   });
 
-  it.each(['/not-ready', '/pile'])(
+  it.each(['/not-ready', '/pile', '/progress', '/progress?item=COD-1'])(
     'sends %s to the landing page on the desktop',
     (hash) => {
       expect(hashForDevice(hash, 'desktop')).toBe('');
       expect(hashForDevice(hash, 'phone')).toBe(hash);
     }
   );
+
+  it('swaps Platform and Sites between the devices', () => {
+    expect(hashForDevice('/sites', 'phone')).toBe('/platform');
+    expect(hashForDevice('/sites/problems', 'phone')).toBe('/platform');
+    expect(hashForDevice('/platform', 'desktop')).toBe('/sites');
+    expect(hashForDevice('/platform', 'phone')).toBe('/platform');
+    expect(hashForDevice('/sites/problems', 'desktop')).toBe('/sites/problems');
+  });
 
   it.each(['/queue', '/agent/runs', '/guard'])(
     'sends the desktop page %s to Home on the phone',
@@ -689,7 +701,7 @@ describe('hashForDevice', () => {
     expect(hashForDevice(hash, 'desktop')).toBe(hash);
   });
 
-  it.each(['/sites/problems', '/tickets/COD-12', '/chat'])(
+  it.each(['/tickets/COD-12', '/chat'])(
     'leaves the shared page %s alone on both devices',
     (hash) => {
       expect(hashForDevice(hash, 'phone')).toBe(hash);

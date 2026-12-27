@@ -24,8 +24,8 @@ import { AgentLine, ageOf } from './waiting-page';
 const TILE_PAGE: Record<PhoneTile['id'], Page> = {
   waiting: 'waiting',
   'not-ready': 'not-ready',
-  failing: 'sites',
-  progress: 'tickets'
+  failing: 'platform',
+  progress: 'progress'
 };
 
 const TILE_TONE: Record<PhoneTile['tone'], string> = {
@@ -184,6 +184,7 @@ export const HomePage = ({
   loaded,
   item = null,
   onWaitingItem,
+  onProgress,
   ...actions
 }: {
   home: PhoneHome;
@@ -193,6 +194,8 @@ export const HomePage = ({
   item?: { id: string; seq: number } | null;
   /** A tap on a waiting row: Waiting on me opens at that item; without it, at its top */
   onWaitingItem?: (ticket: string) => void;
+  /** Opens the In progress page on a ticket, `#/progress?item=COD-12`; without it a progress row opens the page alone */
+  onProgress?: (ticket: string) => void;
 } & PhoneActions) => {
   const { onPage } = actions;
   const root = useRef<HTMLDivElement>(null);
@@ -271,7 +274,9 @@ export const HomePage = ({
                 testid="home-progress"
                 ticket={p.ticket}
                 lit={lit === p.ticket}
-                onClick={() => onPage('tickets')}
+                onClick={() =>
+                  onProgress ? onProgress(p.ticket) : onPage('progress')
+                }
               />
             ))}
           </Card>
@@ -284,7 +289,7 @@ export const HomePage = ({
             head={home.platform.detail ?? 'Sites'}
             title={home.platform.text}
             testid="home-platform"
-            onClick={() => onPage('sites')}
+            onClick={() => onPage('platform')}
           />
         </Card>
       </Section>
