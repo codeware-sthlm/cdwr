@@ -642,7 +642,7 @@ export const activityMissing = (activity: ActivityPayload): boolean =>
 export const isLimited = (outcome: string): boolean => outcome === 'limited';
 
 export const isProblem = (outcome: string): boolean =>
-  !/^(idle|paused|planned( [A-Z]+-\d+)?|launched|answered|implemented|untried|interrupted|stopped|limited|auto-merge|suggested( [A-Z]+-\d+)?|drafted( \S+)?|triaged|nothing|skip)$/.test(
+  !/^(idle|running|paused|planned( [A-Z]+-\d+)?|launched|answered|implemented|untried|interrupted|stopped|limited|auto-merge|suggested( [A-Z]+-\d+)?|drafted( \S+)?|triaged|nothing|skip)$/.test(
     outcome
   );
 

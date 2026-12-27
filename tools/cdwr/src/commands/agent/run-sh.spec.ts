@@ -2364,14 +2364,37 @@ describe('run.sh telemetry', () => {
     expect(SCRIPT).toMatch(/\( telemetry_run "\$RUN_STARTED" [^)]*\) &!/s);
   });
 
+  // The plan and idle runs can hold the run for minutes, so the fresh view goes out before them
+  it('publishes the queue state right after attended, before the plan query', () => {
+    const early =
+      '\nattended\n' +
+      '# Publish the fresh queue view now: the plan and idle runs below can hold the run for minutes\n' +
+      'if [[ -n "$queue_view" ]]; then\n' +
+      '  [[ "$last_outcome" == idle ]] && last_outcome=running\n' +
+      '  keep_state\n' +
+      // In the foreground, so the exit's publish can't land before it
+      '  record_queue_state sync\n' +
+      'fi\n';
+    expect(SCRIPT).toContain(early);
+    expect(SCRIPT.indexOf(early)).toBeLessThan(
+      SCRIPT.indexOf("read -r -d '' QUERY <<'GQL'")
+    );
+    // An idle run's exit publishes idle, not the early running
+    expect(exit).toContain(
+      '  [[ "$last_outcome" == running ]] && last_outcome=idle\n  record_queue_state\n'
+    );
+  });
+
   it('sends the queue state on exit, detached, never on --check', () => {
     expect(exit).toContain('  record_queue_state\n');
     expect(SCRIPT).toMatch(
       /^record_queue_state\(\) \{\n {2}\$check && return 0\n {2}telemetry_on \|\| return 0/m
     );
-    expect(SCRIPT).toMatch(/\( telemetry_queue_state "\$last" [^)]*\) &!/s);
-    expect(SCRIPT).toMatch(
-      /telemetry_queue_state [^)]*"\$watch" "\$renovate" "\$devlog" "\$review" "\$deploy" "\$notify" "\$devlog_next" \) &!/s
+    expect(SCRIPT).toContain(
+      'local -a row=("$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next")'
+    );
+    expect(SCRIPT).toContain(
+      '  if [[ "${1:-}" == sync ]]; then\n    telemetry_queue_state "${row[@]}"\n  else\n    ( telemetry_queue_state "${row[@]}" ) &!\n  fi\n'
     );
     expect(SCRIPT).toContain(
       'notify="$("$HOME_DIR/notify.sh" --dial 2>/dev/null)"'
