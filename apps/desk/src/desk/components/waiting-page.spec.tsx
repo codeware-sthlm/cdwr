@@ -28,8 +28,16 @@ afterEach(cleanup);
 
 const LOADING = { kind: 'loading' } as const;
 
-const items = (over: Record<string, unknown> = {}): PhoneItem[] => {
+const items = (
+  over: Record<string, unknown> = {},
+  controls = false
+): PhoneItem[] => {
   const s = filled();
+  if (controls)
+    s.controls.target = {
+      supabaseUrl: 'https://x.supabase.co',
+      controlToken: 't'
+    };
   s.data.runs = {
     ...runs(view()),
     watches: [
@@ -98,6 +106,59 @@ describe('WaitingPage', () => {
     expect(
       within(stuck as HTMLElement).queryByText('Needs your Mac')
     ).toBeNull();
+  });
+
+  const stuck = (note?: string) => {
+    render(
+      <WaitingPage
+        waiting={phoneWaiting(items({ ci: 'FAILURE', state: 'failing' }, true))}
+        loaded
+        onPage={vi.fn()}
+        prButton={(a) => ({
+          ...prButton(a),
+          disabled: true,
+          title: 'already rerunning',
+          note
+        })}
+      />
+    );
+    return screen
+      .getAllByTestId('phone-item')
+      .find((c) => c.dataset.group === 'stuck') as HTMLElement;
+  };
+
+  it('shows why a disabled Rerun is off as a muted note under it', () => {
+    const card = stuck();
+    const rerun = within(card).getByRole('button', { name: 'Rerun' });
+    expect((rerun as HTMLButtonElement).disabled).toBe(true);
+    expect(within(card).getByRole('status').textContent).toBe(
+      'already rerunning'
+    );
+  });
+
+  it('shows the red refusal note instead of the muted one', () => {
+    const card = stuck('refused');
+    expect(within(card).queryByRole('status')).toBeNull();
+    expect(card.querySelector('[data-note]')?.textContent).toBe('refused');
+  });
+
+  it('leaves a disabled Merge to the card why, which already says it', () => {
+    render(
+      <WaitingPage
+        waiting={phoneWaiting(items({ anyApprover: false }, true))}
+        loaded
+        onPage={vi.fn()}
+        prButton={(a) => ({
+          ...prButton(a),
+          disabled: true,
+          title: 'checks pending'
+        })}
+      />
+    );
+    const card = screen
+      .getAllByTestId('phone-item')
+      .find((c) => c.dataset.state === 'Ready to merge') as HTMLElement;
+    expect(within(card).queryByRole('status')).toBeNull();
   });
 
   it('draws the groups of cards with Approve as a link and Ask opening the chat', () => {

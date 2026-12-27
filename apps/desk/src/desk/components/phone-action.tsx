@@ -65,7 +65,7 @@ export const PhoneActionButton = ({
   if (action.kind === 'rerun' || action.kind === 'merge') {
     const b = prButton(action);
     return (
-      <>
+      <span className="flex min-w-0 flex-col items-start gap-1">
         <Button
           size="sm"
           disabled={b.disabled}
@@ -74,12 +74,22 @@ export const PhoneActionButton = ({
         >
           {b.label}
         </Button>
+        {/* A Merge's reason is in its card's why; only a Rerun says it here, and the refusal note replaces it */}
+        {action.kind === 'rerun' && b.disabled && b.title && !b.note ? (
+          <span
+            className="text-xs wrap-anywhere text-muted-foreground"
+            role="status"
+            data-hint
+          >
+            {b.title}
+          </span>
+        ) : null}
         {b.note ? (
           <span className="min-w-0 truncate text-xs text-destructive" data-note>
             {b.note}
           </span>
         ) : null}
-      </>
+      </span>
     );
   }
   if (action.kind === 'mac')

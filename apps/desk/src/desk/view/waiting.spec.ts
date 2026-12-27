@@ -23,6 +23,7 @@ import {
   isSnoozed,
   labelState,
   mergeBlocker,
+  offersMerge,
   reviewPathsText,
   rowLabel,
   settledLast,
@@ -313,6 +314,50 @@ describe('a review row held by the merge', () => {
     expect(rows('a hold')).toMatchObject([
       { approved: false, reviewPaths: null }
     ]);
+  });
+});
+
+describe('offersMerge', () => {
+  const review = (
+    held: string | null,
+    approved: boolean,
+    pr: number | null
+  ) => {
+    const state = filled();
+    state.data.runs = runs(
+      view({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7, held, approved }]
+        }
+      })
+    );
+    const m = model(state, NOW);
+    const row = waitRows(m, state.details, NOW).find(
+      (r) => r.kind === 'review'
+    );
+    if (!row) throw new Error('no review row');
+    return { ...row, pr };
+  };
+
+  it('offers Merge when the watch holds nothing', () => {
+    expect(offersMerge(review(null, false, 7))).toBe(true);
+  });
+
+  it('offers Merge when approved and another hold lasts', () => {
+    expect(offersMerge(review('checks pending', true, 7))).toBe(true);
+    expect(offersMerge(review('checks pending', false, 7))).toBe(false);
+  });
+
+  it('does not offer Merge when approved but the ruleset review is the hold', () => {
+    expect(
+      offersMerge(review("needs Håkan's approval on GitHub (a.ts)", true, 7))
+    ).toBe(false);
+  });
+
+  it('does not offer Merge without a PR', () => {
+    expect(offersMerge(review(null, false, null))).toBe(false);
   });
 });
 

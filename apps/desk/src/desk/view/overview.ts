@@ -27,7 +27,7 @@ import {
   type WaitGap,
   type WaitRow,
   fixCommand,
-  isRulesetHeld,
+  offersMerge,
   waitRows
 } from './waiting';
 
@@ -661,10 +661,7 @@ const needsAction = (r: WaitRow): NeedsAction => {
   const open = { kind: 'open', label: 'Open', target: r.url } as const;
   switch (r.kind) {
     case 'review':
-      // A held PR is Håkan's to merge once he approved it on GitHub, unless the hold is that missing
-      // review itself; a failing check or a conflict still disables the button (mergeBlocker)
-      return r.pr !== null &&
-        (r.held === null || (r.approved && !isRulesetHeld(r.held)))
+      return offersMerge(r)
         ? { kind: 'merge', label: 'Merge', target: r.id }
         : open;
     case 'plan':

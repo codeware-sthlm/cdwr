@@ -15,9 +15,11 @@ import { tenantsView } from '../../tenants/status';
 import { CONFIRM_MS, GH_PR } from '../constants';
 import { type SentryRow, model } from '../model';
 import type { DeskState } from '../state';
+import type { QueueParked } from '../types';
 
 import { NOW, filled, runs, view } from './fixtures';
-import { type Motion, sitesWidget } from './overview';
+import { phonePrButton } from './needs-buttons';
+import { type Motion, needsRowsOf, sitesWidget } from './overview';
 import {
   type PhoneItem,
   type PhoneReady,
@@ -167,6 +169,216 @@ describe('phoneItems: a review', () => {
       action: { kind: 'mac' }
     });
   });
+
+  /** The watched PR as `watch` says, the queue view's hold and approval for COD-3, and desk controls on or off */
+  const offered = (
+    held: string | null,
+    approved: boolean,
+    watch: Record<string, unknown> = {},
+    controls = true,
+    extra: { before?: string[]; parked?: QueueParked[] } = {}
+  ): DeskState => {
+    const state = desk(watch);
+    if (controls)
+      state.controls.target = {
+        supabaseUrl: 'https://x.supabase.co',
+        controlToken: 't'
+      };
+    state.data.runs = {
+      ...(state.data.runs ?? runs(view())),
+      qv: view({
+        parked: extra.parked ?? [],
+        table: {
+          before: [],
+          label: [],
+          after: [
+            {
+              ticket: 'COD-3',
+              kind: 'pr',
+              pr: 7,
+              held,
+              approved,
+              before: extra.before
+            }
+          ]
+        }
+      })
+    };
+    return state;
+  };
+
+  it('offers Merge on an approved PR while another hold lasts', () => {
+    expect(review(offered('checks pending', true))).toMatchObject({
+      state: 'Approved',
+      tone: 'ok',
+      action: { kind: 'merge', ticket: 'COD-3', host: 'nuc', pr: 7 }
+    });
+  });
+
+  it('keeps Approve in GitHub where the approved PR is still held by the ruleset review', () => {
+    const item = review(
+      offered("needs Håkan's approval on GitHub (a.ts)", true, {
+        reviewNeeded: true
+      })
+    );
+    expect(item.action).toMatchObject({ kind: 'approve', href: `${GH_PR}7` });
+  });
+
+  it('offers Merge, disabled for pending checks, with the reason as the why', () => {
+    const state = offered('checks pending', true, { ci: 'PENDING' });
+    const item = review(state);
+    expect(item.action).toMatchObject({ kind: 'merge', pr: 7 });
+    if (item.action.kind !== 'merge') throw new Error('no merge action');
+    expect(
+      phonePrButton(model(state, NOW), state, item.action, NOW.getTime())
+    ).toMatchObject({
+      label: 'Merge',
+      disabled: true,
+      title: 'checks pending'
+    });
+  });
+
+  it('reads Ready to merge with nothing held and no review wanted', () => {
+    expect(review(offered(null, false))).toMatchObject({
+      state: 'Ready to merge',
+      tone: 'ok',
+      action: { kind: 'merge', ticket: 'COD-3', host: 'nuc', pr: 7 }
+    });
+  });
+
+  it('reads Merge blocked with the reason when nothing is held but checks run', () => {
+    const item = review(offered(null, false, { ci: 'PENDING' }));
+    expect(item).toMatchObject({
+      state: 'Merge blocked',
+      tone: 'warn',
+      action: { kind: 'merge' }
+    });
+    expect(item.why).toContain('checks pending');
+  });
+
+  it('opens the PR where the desk has no controls', () => {
+    expect(
+      review(offered('checks pending', true, {}, false)).action
+    ).toMatchObject({ kind: 'open', label: 'Open PR', href: `${GH_PR}7` });
+  });
+
+  it('says to merge on GitHub, not press Merge, where the desk has no controls', () => {
+    const item = review(offered(null, false, {}, false));
+    expect(item).toMatchObject({
+      state: 'Ready to merge',
+      action: { kind: 'open', label: 'Open PR' }
+    });
+    expect(item.why).toBe('Checks are green: merge on GitHub');
+  });
+
+  it('is Merge blocked on Approved too when the watch names a blocker', () => {
+    const item = review(offered('checks pending', true, { ci: 'PENDING' }));
+    expect(item).toMatchObject({
+      state: 'Merge blocked',
+      tone: 'warn',
+      action: { kind: 'merge' }
+    });
+    expect(item.why).toContain('checks pending');
+  });
+
+  it('offers no Merge over the steps due before it, on Ready to merge and Approved', () => {
+    for (const [held, approved] of [
+      [null, false],
+      ['checks pending', true]
+    ] as const) {
+      const item = review(
+        offered(held, approved, {}, true, { before: ['set the secret', 'b'] })
+      );
+      expect(item).toMatchObject({
+        state: 'Steps before merge',
+        tone: 'warn',
+        action: { kind: 'open', label: 'Open in Linear' }
+      });
+      expect(item.why).toContain('2 steps before the merge: set the secret');
+    }
+  });
+
+  it('offers no Merge over an open blocker, on Ready to merge and Approved', () => {
+    for (const [held, approved] of [
+      [null, false],
+      ['checks pending', true]
+    ] as const) {
+      const state = offered(held, approved);
+      state.details.set('COD-3', {
+        steps: 0,
+        done: 0,
+        next: '',
+        idea: null,
+        sentry: null,
+        blockedBy: ['COD-2'],
+        pr: 7,
+        prAt: null
+      });
+      const item = review(state);
+      expect(item).toMatchObject({
+        state: 'Blocked',
+        tone: 'warn',
+        action: { kind: 'open', label: 'Open in Linear' }
+      });
+      expect(item.why).toContain('Waits on COD-2');
+    }
+  });
+
+  it("does not let another PR's watch entry decide Ready to merge", () => {
+    const state = offered(null, false, { pr: 9, ci: 'PENDING' });
+    expect(review(state)).toMatchObject({
+      state: 'Merge blocked',
+      why: 'no check data yet',
+      action: { kind: 'open', label: 'Open PR', href: `${GH_PR}7` }
+    });
+  });
+
+  it('keeps the previous handling for a row with a Copilot stall', () => {
+    const stalled = offered(null, false, {}, true, {
+      parked: [
+        {
+          ticket: 'COD-3',
+          wait: 'copilot',
+          pr: 7,
+          since: '2026-10-29T11:50:00',
+          resolved: false,
+          copilot: 'none',
+          copilotAsked: null
+        }
+      ]
+    });
+    const item = review(stalled);
+    expect(item.state).not.toBe('Ready to merge');
+    expect(item.action.kind).not.toBe('merge');
+  });
+
+  it('keeps Approve in GitHub where a review is wanted and not given', () => {
+    expect(
+      review(offered(null, false, { anyApprover: true })).action
+    ).toMatchObject({ kind: 'approve' });
+  });
+
+  it.each([
+    ['nothing held', null, false, {}],
+    ['approved, another hold', 'checks pending', true, {}],
+    ['approved, ruleset hold', "needs Håkan's approval on GitHub", true, {}],
+    ['held, not approved', 'checks pending', false, {}],
+    ['review wanted', null, false, { anyApprover: true }],
+    ['review wanted and approved', null, true, { anyApprover: true }]
+  ])(
+    'offers Merge exactly where the desktop does, outside a review wanted: %s',
+    (_, held, approved, watch) => {
+      const state = offered(held, approved, watch);
+      const m = model(state, NOW);
+      const rows = waitRows(m, state.details, NOW);
+      const desktop = needsRowsOf(rows).find((x) => x.ticket === 'COD-3');
+      const phone = phoneItems(m, rows, LOADING).find((i) => i.id === 'COD-3');
+      const wanted = 'anyApprover' in watch;
+      expect(phone?.action.kind === 'merge').toBe(
+        desktop?.action.kind === 'merge' && !(wanted && !approved)
+      );
+    }
+  );
 
   it('sits under Blocks other tickets when another ticket is blocked by its ticket', () => {
     const state = desk();
