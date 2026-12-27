@@ -5,6 +5,7 @@ import { type Page, expect, test } from '@playwright/test';
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
+const NARROW = { width: 640, height: 900 };
 
 /** The command bodies the stub received, oldest first */
 const sentCommands = (page: Page) =>
@@ -12,10 +13,18 @@ const sentCommands = (page: Page) =>
     () => (window as unknown as { sentCommands: unknown[] }).sentCommands
   );
 
-// The harness lists five tickets, each with a title of 100+ characters: the list's width decides a
-// row's, never the title's, and the page never scrolls sideways
-test('at 390px no row is wider than its list', async ({ page }) => {
+// Refinement is a desktop page: the phone has no such page and lands on Home
+test('at 390px the page redirects to Home', async ({ page }) => {
   await page.setViewportSize(PHONE);
+  await page.goto('/#/refinement');
+  await expect(page.locator('main#home')).toBeVisible();
+  await expect(page.locator('main#refinement')).toHaveCount(0);
+});
+
+// The harness lists five tickets, each with a title of 100+ characters: the list's width decides a
+// row's, never the title's, and the page never scrolls sideways; the narrowest desktop is where it would
+test('at 640px no row is wider than its list', async ({ page }) => {
+  await page.setViewportSize(NARROW);
   await page.goto('/#/refinement');
   const rows = page.locator('main#refinement [data-ticket]');
   await expect(rows).toHaveCount(5);
@@ -87,20 +96,31 @@ test('the proposals filter keeps the tickets with an open or refused proposal', 
   ]);
 });
 
-for (const size of [PHONE, DESKTOP]) {
-  test(`at ${size.width}px a row opens its pane`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await page.goto('/#/refinement');
-    await page.locator('#refine-row-COD-1').click({ position: { x: 4, y: 4 } });
-    const pane = page.getByRole('complementary', {
-      name: 'Refinement of COD-1'
-    });
-    await expect(pane).toBeVisible();
-    await expect(pane.locator('[data-part]')).toHaveCount(6);
-    await expect(pane.locator('[data-proposal]')).toHaveCount(2);
-    expect(page.url()).toContain('#/refinement/COD-1');
+test('at 1440px a row opens its pane', async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/#/refinement');
+  await page.locator('#refine-row-COD-1').click({ position: { x: 4, y: 4 } });
+  const pane = page.getByRole('complementary', {
+    name: 'Refinement of COD-1'
   });
-}
+  await expect(pane).toBeVisible();
+  await expect(pane.locator('[data-part]')).toHaveCount(6);
+  await expect(pane.locator('[data-proposal]')).toHaveCount(2);
+  expect(page.url()).toContain('#/refinement/COD-1');
+});
+
+// A ticket named on a desktop-only page opens that ticket's pane on Tickets on the phone
+test('at 390px a refinement hash for a ticket opens the ticket on Tickets', async ({
+  page
+}) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/#/refinement/COD-1');
+  await expect(page).toHaveURL(/#\/tickets\/COD-1$/);
+  await expect(
+    page.getByRole('complementary', { name: 'Ticket COD-1' })
+  ).toBeVisible();
+  await expect(page.locator('main#refinement')).toHaveCount(0);
+});
 
 test('a dismissed proposal shows its state with no buttons', async ({
   page

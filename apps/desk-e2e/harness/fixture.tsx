@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import {
+  deviceChanged,
   openSettings,
   openStartHash,
   setControls,
@@ -10,6 +11,7 @@ import {
 } from '../../desk/src/desk/actions';
 import { App } from '../../desk/src/desk/app';
 import { STATES } from '../../desk/src/desk/constants';
+import { PHONE } from '../../desk/src/desk/device';
 import {
   type DeskState,
   createState,
@@ -290,3 +292,5 @@ createRoot(root).render(
   </StrictMode>
 );
 openStartHash();
+// A resize across the phone breakpoint switches the pages on show without a reload, as in main.tsx
+window.matchMedia(PHONE).addEventListener('change', deviceChanged);
