@@ -13,6 +13,7 @@ import { payload, shared, tenant } from '../tenants/fixtures';
 
 import {
   closePane,
+  deviceChanged,
   openStartHash,
   openTicket,
   selectSite,
@@ -712,6 +713,100 @@ describe('App', () => {
     expect(container.querySelector('#cards')).toBeNull();
     expect(container.querySelector('article[data-w]')).toBeNull();
     expect(container.querySelectorAll('main#agent [data-tab]')).toHaveLength(9);
+  });
+});
+
+describe('App pages per device', () => {
+  const open = (hash: string) => {
+    window.history.replaceState(null, '', '/' + hash);
+    const utils = render(<App />);
+    act(() => openStartHash());
+    return utils;
+  };
+
+  it('lands on Home on a phone with no start hash', () => {
+    stubDom(true);
+    const { container } = open('');
+    expect(store.state.ui.view).toBe('home');
+    expect(container.querySelector('main#home')).not.toBeNull();
+    expect(container.querySelector('main#overview')).toBeNull();
+  });
+
+  it('lands on the Overview on the desktop with no start hash', () => {
+    const { container } = open('');
+    expect(store.state.ui.view).toBe('overview');
+    expect(container.querySelector('main#overview')).not.toBeNull();
+  });
+
+  it('opens Waiting on me from a #/needs start hash on a phone', () => {
+    stubDom(true);
+    const { container } = open('#/needs');
+    expect(store.state.ui.view).toBe('waiting');
+    expect(container.querySelector('main#waiting')).not.toBeNull();
+  });
+
+  it('opens the Needs you page from a #/waiting start hash on the desktop', () => {
+    open('#/waiting');
+    expect(store.state.ui.view).toBe('needs');
+  });
+
+  it('opens a ticket from a Queue hash in the Tickets pane on a phone', () => {
+    stubDom(true);
+    open('#/queue/prs/COD-12');
+    expect(store.state.ui.view).toBe('tickets');
+    expect(store.state.ui.ticketsTicket).toBe('COD-12');
+    expect(window.location.hash).toBe('#/tickets/COD-12');
+  });
+
+  it('lands on Home when a phone is asked for a desktop page', () => {
+    stubDom(true);
+    render(<App />);
+    act(() => showPage('agent', false));
+    expect(store.state.ui.view).toBe('home');
+  });
+
+  it('lands on the Overview when the desktop is asked for a phone page', () => {
+    render(<App />);
+    act(() => showPage('home', false));
+    expect(store.state.ui.view).toBe('overview');
+  });
+
+  it('moves the page to its counterpart when the window crosses the phone width', () => {
+    const { container } = render(<App />);
+    act(() => openStartHash());
+    expect(container.querySelector('main#overview')).not.toBeNull();
+    stubDom(true);
+    act(() => deviceChanged());
+    expect(store.state.ui.view).toBe('home');
+    expect(container.querySelector('main#home')).not.toBeNull();
+    stubDom();
+    act(() => deviceChanged());
+    expect(store.state.ui.view).toBe('overview');
+    expect(container.querySelector('main#overview')).not.toBeNull();
+  });
+
+  it('keeps a page both devices show when the window crosses the phone width', () => {
+    render(<App />);
+    act(() => showPage('sites', false));
+    stubDom(true);
+    act(() => deviceChanged());
+    expect(store.state.ui.view).toBe('sites');
+  });
+
+  it('opens the Overview, not the remembered Sites, for a phone page on the desktop', () => {
+    localStorage.setItem('aq-view', 'sites');
+    open('#/home?item=COD-12');
+    expect(store.state.ui.view).toBe('overview');
+  });
+
+  it('keeps a ticket pane through Tickets when the window narrows, whatever the URL says', () => {
+    render(<App />);
+    act(() => showQueue('prs', 'COD-5', false));
+    window.history.replaceState(null, '', '/#/agent');
+    stubDom(true);
+    act(() => deviceChanged());
+    expect(store.state.ui.view).toBe('tickets');
+    expect(store.state.ui.ticketsTicket).toBe('COD-5');
   });
 });
 
