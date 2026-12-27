@@ -1,8 +1,8 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import { cn } from '@codeware/shared/util/ui';
-import { CircleCheck } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react';
+import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 import { localDay } from '../../supabase';
 import type { PrCommandState } from '../commands';
@@ -12,7 +12,9 @@ import { DeckCard } from './deck-card';
 import { Nothing } from './states';
 
 // The phone's Not ready page: the tickets nobody has labelled for the agent, one card at a time. Ready
-// labels it, Later puts it off, Sharpen and Ask open the chat on it, and Dismiss sets it on the pile.
+// labels it, Later puts it off, Sharpen and Ask open the chat on it, and Dismiss sets it on the pile; a
+// legend under the moves says which change the ticket. Previous, Next and a sideways swipe only browse
+// the deck and call no action.
 
 /** The longest reason the pile takes, as the function checks it */
 const REASON_MAX = 200;
@@ -56,6 +58,7 @@ const Later = ({
     <div
       className="grid gap-2 rounded-md border p-3"
       data-testid="later-choice"
+      data-no-swipe
     >
       <div className="grid grid-cols-2 gap-2">
         <Button
@@ -119,6 +122,7 @@ const Dismiss = ({
     <div
       className="grid gap-2 rounded-md border p-3"
       data-testid="dismiss-form"
+      data-no-swipe
     >
       <Input
         aria-label="Reason"
@@ -142,6 +146,50 @@ const Dismiss = ({
   );
 };
 
+/** What each move does, always shown under the moves */
+const Legend = () => (
+  <div
+    className="grid gap-1 rounded-md bg-muted p-3 text-xs"
+    data-testid="deck-legend"
+  >
+    <p className="font-semibold">Changes the ticket</p>
+    <p>
+      <span className="font-semibold">Ready</span> labels it for the agent to
+      plan.
+    </p>
+    <p>
+      <span className="font-semibold">Later</span> hides it until a date, or
+      until it changes.
+    </p>
+    <p>
+      <span className="font-semibold">Dismiss</span> puts it on the pile with a
+      reason; the pile page closes it.
+    </p>
+    <p className="mt-1 font-semibold">Only opens the chat</p>
+    <p>
+      <span className="font-semibold">Sharpen</span> asks for a rewrite of the
+      description; <span className="font-semibold">Ask</span> starts a question
+      about it.
+    </p>
+    <p className="mt-1 text-muted-foreground">
+      Previous, Next and a swipe only change the card on show.
+    </p>
+  </div>
+);
+
+/** The drag, in pixels, that counts as a swipe */
+const SWIPE_MIN = 60;
+
+/** Where a drag may not start: the controls of the card and the panels marked `data-no-swipe` */
+const NO_SWIPE = 'button,input,textarea,select,a,[data-no-swipe]';
+
+/** The moves that send a command for a ticket */
+const MOVE_KINDS = ['ready', 'later', 'pile'] as const;
+
+/** Whether a move on the ticket is in flight */
+const isSending = (sending: ReadonlySet<string>, ticket: string): boolean =>
+  MOVE_KINDS.some((kind) => sending.has(`${kind} ${ticket}`));
+
 /** The moves of a card; its own state, so a new card starts closed */
 const Moves = ({
   card,
@@ -164,11 +212,7 @@ const Moves = ({
 }) => {
   const [open, setOpen] = useState<'later' | 'dismiss' | null>(null);
   const { ticket } = card;
-  const busy =
-    !can ||
-    sending.has(`ready ${ticket}`) ||
-    sending.has(`later ${ticket}`) ||
-    sending.has(`pile ${ticket}`);
+  const busy = !can || isSending(sending, ticket);
   const note =
     notes.get(`ready ${ticket}`) ??
     notes.get(`later ${ticket}`) ??
@@ -273,6 +317,7 @@ const Moves = ({
           {note}
         </p>
       )}
+      <Legend />
     </>
   );
 };
@@ -301,8 +346,52 @@ export const NotReadyPage = ({
   actions: NotReadyActions;
 }) => {
   const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
-  const shown = deckOf(deck.cards, moved);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  // The 0-based place on show, kept for when the cursor card leaves the deck
+  const lastAt = useRef(0);
+  const shown = deckOf(deck.cards, moved, cursor, lastAt.current);
   const card = shown.current;
+  useEffect(() => {
+    lastAt.current = Math.max(0, shown.position - 1);
+  }, [shown.position]);
+  // A move in flight keeps its card on show, so a refused move's note stays where it was sent
+  const locked = card !== null && isSending(sending, card.ticket);
+  // Browsing only moves the cursor; no action is called
+  const step = (to: string | null) => {
+    if (!locked && to !== null) setCursor(to);
+  };
+  const onMoved = (ticket: string) => {
+    const after = new Set(moved).add(ticket);
+    setMoved(after);
+    setCursor(
+      deckOf(deck.cards, after, ticket, lastAt.current).current?.ticket ?? null
+    );
+  };
+  const swipe = {
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      const from = e.target instanceof Element && e.target.closest(NO_SWIPE);
+      drag.current =
+        locked || e.pointerType === 'mouse' || from
+          ? null
+          : { x: e.clientX, y: e.clientY };
+    },
+    onPointerUp: (e: PointerEvent<HTMLDivElement>) => {
+      const start = drag.current;
+      drag.current = null;
+      if (start === null) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy))
+        step(dx < 0 ? shown.next : shown.prev);
+    },
+    onPointerCancel: () => {
+      drag.current = null;
+    },
+    onPointerLeave: () => {
+      drag.current = null;
+    }
+  };
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="not-ready-page">
       {!loaded ? (
@@ -316,29 +405,53 @@ export const NotReadyPage = ({
         />
       ) : (
         <>
-          <p
-            className="font-mono text-xs text-muted-foreground"
-            data-testid="deck-left"
-          >
-            {shown.count - shown.position} left
-          </p>
-          <DeckCard
-            key={card.ticket}
-            card={card}
-            now={now}
-            moves={
-              <Moves
-                card={card}
-                now={now}
-                can={can}
-                sending={sending}
-                readyState={readyStates.get(card.ticket)}
-                notes={notes}
-                actions={actions}
-                onMoved={(ticket) => setMoved((s) => new Set(s).add(ticket))}
-              />
-            }
-          />
+          <div className="grid grid-cols-3 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 justify-self-start"
+              disabled={locked || !shown.hasPrev}
+              onClick={() => step(shown.prev)}
+            >
+              <ChevronLeft />
+              Previous
+            </Button>
+            <p
+              className="text-center font-mono text-xs text-muted-foreground"
+              data-testid="deck-position"
+            >
+              {shown.position} of {shown.count}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 justify-self-end"
+              disabled={locked || !shown.hasNext}
+              onClick={() => step(shown.next)}
+            >
+              Next
+              <ChevronRight />
+            </Button>
+          </div>
+          <div className="min-w-0 touch-pan-y touch-pinch-zoom" {...swipe}>
+            <DeckCard
+              key={card.ticket}
+              card={card}
+              now={now}
+              moves={
+                <Moves
+                  card={card}
+                  now={now}
+                  can={can}
+                  sending={sending}
+                  readyState={readyStates.get(card.ticket)}
+                  notes={notes}
+                  actions={actions}
+                  onMoved={onMoved}
+                />
+              }
+            />
+          </div>
         </>
       )}
       {deck.later.length === 0 ? null : (

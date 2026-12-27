@@ -6,9 +6,7 @@ import type { NotReadyRow } from '../types';
 import {
   type OrderInput,
   STALE_DAYS,
-  deckNext,
   deckOf,
-  deckStep,
   notReadyOrder,
   pileNote
 } from './deck';
@@ -49,6 +47,8 @@ describe('deck', () => {
       current: cards[0],
       position: 1,
       count: 3,
+      prev: null,
+      next: 'COD-2',
       hasPrev: false,
       hasNext: true
     });
@@ -56,6 +56,8 @@ describe('deck', () => {
       current: cards[1],
       position: 1,
       count: 2,
+      prev: null,
+      next: 'COD-3',
       hasPrev: false,
       hasNext: true
     });
@@ -74,11 +76,37 @@ describe('deck', () => {
       hasPrev: true,
       hasNext: false
     });
-    expect(deckStep(cards, new Set(), 'COD-1', -1)).toBeNull();
-    expect(deckStep(cards, new Set(), 'COD-1', 1)).toBe('COD-2');
-    expect(deckStep(cards, new Set(), 'COD-3', 1)).toBeNull();
-    expect(deckStep(cards, new Set(), 'COD-3', -1)).toBe('COD-2');
-    expect(deckStep(cards, new Set(['COD-2']), 'COD-1', 1)).toBe('COD-3');
+    expect(deckOf(cards, new Set(), 'COD-1')).toMatchObject({
+      prev: null,
+      next: 'COD-2',
+      hasPrev: false
+    });
+    expect(deckOf(cards, new Set(), 'COD-3')).toMatchObject({
+      prev: 'COD-2',
+      next: null
+    });
+    expect(deckOf(cards, new Set(['COD-2']), 'COD-1').next).toBe('COD-3');
+  });
+
+  it('keeps the place when the cursor card is gone from the cards', () => {
+    const two = cards.filter((c) => c.ticket !== 'COD-3');
+    expect(deckOf(cards, new Set(), 'COD-9', 1).current).toBe(cards[1]);
+    // The card at that place is now another one
+    expect(
+      deckOf(
+        cards.filter((c) => c.ticket !== 'COD-2'),
+        new Set(),
+        'COD-2',
+        1
+      ).current
+    ).toBe(cards[2]);
+    // Clamped to the last card
+    expect(deckOf(two, new Set(), 'COD-3', 2)).toMatchObject({
+      current: cards[1],
+      position: 2,
+      hasNext: false
+    });
+    expect(deckOf(cards, new Set(), null, 2).current).toBe(cards[0]);
   });
 
   it('gives a moved cursor place to the next card, or the previous at the end', () => {
@@ -92,7 +120,6 @@ describe('deck', () => {
       position: 2,
       hasNext: false
     });
-    expect(deckOf(cards, new Set(), 'COD-9').current).toBe(cards[0]);
   });
 
   it('shows nothing once every card moved', () => {
@@ -102,17 +129,18 @@ describe('deck', () => {
       current: null,
       position: 0,
       count: 0,
+      prev: null,
+      next: null,
       hasPrev: false,
       hasNext: false
     });
     expect(deckOf([], new Set())).toMatchObject({ current: null, count: 0 });
-    expect(deckStep([], new Set(), null, 1)).toBeNull();
   });
 
   it('names the card that comes on show after a move', () => {
-    expect(deckNext(cards, new Set(), 'COD-1')).toBe('COD-2');
-    expect(deckNext(cards, new Set(['COD-2']), 'COD-1')).toBe('COD-3');
-    expect(deckNext(cards.slice(0, 1), new Set(), 'COD-1')).toBeNull();
+    expect(deckOf(cards, new Set(['COD-1']), 'COD-1').current).toBe(cards[1]);
+    expect(deckOf(cards, new Set(['COD-2']), 'COD-2').current).toBe(cards[2]);
+    expect(deckOf(cards, new Set(['COD-3']), 'COD-3').current).toBe(cards[1]);
   });
 });
 

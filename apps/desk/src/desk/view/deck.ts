@@ -14,6 +14,10 @@ export type Deck<T> = {
   position: number;
   /** The cards not moved this visit */
   count: number;
+  /** The ticket one step back, or null at the first card */
+  prev: string | null;
+  /** The ticket one step on, or null at the last card */
+  next: string | null;
   hasPrev: boolean;
   hasNext: boolean;
 };
@@ -21,16 +25,18 @@ export type Deck<T> = {
 /**
  * The cards not yet moved this visit, with the cursor's card on show. Without a cursor the first is on
  * show. A cursor that was moved gives its place to the next card not moved, or the previous one when it
- * was the last; a cursor the cards no longer hold falls back to the first.
+ * was the last; a cursor the cards no longer hold keeps the place it had, `lastAt` (0-based), clamped to
+ * the last card.
  */
 export const deckOf = <T extends { ticket: string }>(
   cards: readonly T[],
   moved: ReadonlySet<string>,
-  cursor: string | null = null
+  cursor: string | null = null,
+  lastAt = 0
 ): Deck<T> => {
   const rest = cards.filter((c) => !moved.has(c.ticket));
-  let at = cursor === null ? -1 : rest.findIndex((c) => c.ticket === cursor);
-  if (at < 0 && cursor !== null) {
+  let at = cursor === null ? 0 : rest.findIndex((c) => c.ticket === cursor);
+  if (at < 0) {
     const i = cards.findIndex((c) => c.ticket === cursor);
     if (i >= 0) {
       const open = (c: T) => !moved.has(c.ticket);
@@ -39,38 +45,20 @@ export const deckOf = <T extends { ticket: string }>(
       if (pick) at = rest.indexOf(pick);
     }
   }
-  if (at < 0) at = 0;
+  if (at < 0) at = Math.max(0, Math.min(lastAt, rest.length - 1));
   const current = rest[at] ?? null;
+  const prev = current === null ? null : (rest[at - 1]?.ticket ?? null);
+  const next = current === null ? null : (rest[at + 1]?.ticket ?? null);
   return {
     current,
     position: current === null ? 0 : at + 1,
     count: rest.length,
-    hasPrev: current !== null && at > 0,
-    hasNext: at < rest.length - 1
+    prev,
+    next,
+    hasPrev: prev !== null,
+    hasNext: next !== null
   };
 };
-
-/** The ticket one step from the one on show, or null at that end */
-export const deckStep = <T extends { ticket: string }>(
-  cards: readonly T[],
-  moved: ReadonlySet<string>,
-  cursor: string | null,
-  step: -1 | 1
-): string | null => {
-  const rest = cards.filter((c) => !moved.has(c.ticket));
-  const { current } = deckOf(cards, moved, cursor);
-  if (current === null) return null;
-  return rest[rest.indexOf(current) + step]?.ticket ?? null;
-};
-
-/** The ticket that comes on show once `ticket` is moved; null when it was the last */
-export const deckNext = <T extends { ticket: string }>(
-  cards: readonly T[],
-  moved: ReadonlySet<string>,
-  ticket: string
-): string | null =>
-  cards.find((c) => c.ticket !== ticket && !moved.has(c.ticket))?.ticket ??
-  null;
 
 /** Days a ticket stays untouched before the deck puts it ahead of the rest */
 export const STALE_DAYS = 30;
