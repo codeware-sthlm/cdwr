@@ -2128,7 +2128,8 @@ tick_edit() {
 }
 
 # drop_write <node> <edit> [verb]: the edit drop_edit or tick_edit made, then agent:review out when
-# the ticket is Done, nothing waits on it any more and deploy_hold doesn't keep it. Prints why and
+# the ticket is Done, no hand-off or step before the merge waits on it any more and deploy_hold
+# doesn't keep it (a ticket closed by hand while its PR is open still has to self-merge). Prints why and
 # returns 1 when Linear did not take the edit; a relabel that fails is a warn only, since clean-up
 # clears the label too. verb (default drop) only words the notes.
 drop_write() {
@@ -2144,7 +2145,8 @@ drop_write() {
   [[ -n "$w" ]] || w='{}'
   vars="$(watch -c --argjson e "$edit" --argjson w "$w" --argjson now "$(date +%s)" 'include "watch"; include "guard";
     .comments.nodes |= map(if .id == $e.id then .body = $e.body else . end)
-    | if agent_label == "agent:review" and .state.type == "completed" and (handoffs | length) == 0 and (deploy_hold($now; $w) | not)
+    | if agent_label == "agent:review" and .state.type == "completed" and (handoffs | length) == 0
+        and (before_merge_items | length) == 0 and (deploy_hold($now; $w) | not)
       then {id, remove: [ .labels.nodes[] | select(.name == "agent:review") | .id ]} else empty end' <<<"$node")" ||
     { note "warn: $verb: $id: watch.jq failed after the edit$(watch_err)"; return 0; }
   [[ -n "$vars" ]] || return 0

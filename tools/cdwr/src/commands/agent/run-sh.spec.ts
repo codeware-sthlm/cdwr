@@ -7422,6 +7422,26 @@ describe('run.sh drop_pass', () => {
       expect(r.calls.map((c) => c.kind)).toEqual(['update']);
     });
 
+    it('keeps agent:review while a step due before the merge is left', () => {
+      const text = [
+        '**Agent: PR ready**: https://github.com/codeware-sthlm/cdwr/pull/1',
+        '',
+        'Hand-off checklist:',
+        '- [ ] set the DNS',
+        '',
+        'Before the merge, Håkan:',
+        '- [ ] enable the flag'
+      ].join('\n');
+      const r = drop([node(text)], {
+        rows: [done('set the DNS')],
+        live: text
+      });
+      expect(r.updates).toEqual([
+        { id: READY, body: ticked(text, 'set the DNS') }
+      ]);
+      expect(r.calls.map((c) => c.kind)).toEqual(['update']);
+    });
+
     it('keeps agent:review while the deploy hold keeps it', () => {
       const r = drop([node(ONE)], {
         rows: [done('set the DNS')],
