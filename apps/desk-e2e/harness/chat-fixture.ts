@@ -145,6 +145,20 @@ const events: Row[] = [
     },
     26
   ),
+  row(
+    THREAD.long,
+    21,
+    'ticket-edit',
+    {
+      ticket: 'COD-12',
+      field: 'description',
+      before: 'The pane shows only the latest probe.',
+      after:
+        'The pane shows the last ten probes, newest first, so a flapping check is visible. Each probe carries its status, its time and how long it took to answer, and a failed one names the error the check saw.',
+      why: 'The ticket asks for a history, not one probe'
+    },
+    26
+  ),
   row(THREAD.long, 8, 'turn-end', { upto: 1, cost: 0.42, turns: 3 }, 25),
   // `moon` is on the thread already, so only `ops` is offered
   row(THREAD.long, 19, 'label-suggestion', { labels: ['ops', 'moon'] }, 24),
@@ -226,7 +240,7 @@ export const calls: DeskCall[] = [];
 
 let nextCommand = 900;
 
-/** desk-chat reads and posts, and desk-command's reply: applied for a ticket draft, pending for the rest */
+/** desk-chat reads and posts, and desk-command's reply: applied for a ticket draft and edit, pending for the rest */
 export const chatFetch: typeof fetch = (input, init) => {
   const url = String(input);
   const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -235,7 +249,10 @@ export const chatFetch: typeof fetch = (input, init) => {
     return Promise.resolve(
       json(200, {
         id: ++nextCommand,
-        status: body.kind === 'chat-file' ? 'applied' : 'pending',
+        status:
+          body.kind === 'chat-file' || body.kind === 'chat-edit'
+            ? 'applied'
+            : 'pending',
         note: null
       })
     );

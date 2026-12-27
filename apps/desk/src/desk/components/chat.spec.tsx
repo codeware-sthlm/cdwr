@@ -80,6 +80,7 @@ const handlers = () => ({
   onSelect: vi.fn(),
   onSend: vi.fn(() => Promise.resolve(true)),
   onFile: vi.fn(),
+  onApply: vi.fn(),
   onPress: vi.fn(),
   onDismiss: vi.fn(),
   onClose: vi.fn(),
@@ -444,6 +445,163 @@ describe('the ticket draft', () => {
         .getByRole('button', { name: 'File ticket' })
         .hasAttribute('disabled')
     ).toBe(false);
+  });
+});
+
+describe('the ticket edit', () => {
+  const edit = event(6, 'ticket-edit', {
+    ticket: 'COD-12',
+    field: 'title',
+    before: 'Search finds nothing',
+    after: 'Search finds Swedish docs',
+    why: 'The old title names the symptom'
+  });
+
+  it('shows the ticket, the field, the old value struck and the new below it, and why', () => {
+    mount(chatModel({ items: [edit] }));
+    const card = document.querySelector('[data-ticket-edit]');
+    expect(card?.textContent).toContain('COD-12');
+    expect(card?.textContent).toContain('title');
+    const before = screen.getByText('Search finds nothing');
+    expect(before.tagName).toBe('DEL');
+    expect(before.className).toContain('line-through');
+    const after = screen.getByText('Search finds Swedish docs');
+    expect(after.tagName).toBe('INS');
+    expect(
+      before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(screen.getByText('The old title names the symptom')).not.toBeNull();
+    expect(
+      screen.getByText('Nothing changes until you press Apply.')
+    ).not.toBeNull();
+  });
+
+  it('applies only when Apply is pressed', () => {
+    const h = mount(chatModel({ items: [edit] }));
+    expect(h.onApply).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(h.onApply).toHaveBeenCalledWith(6);
+  });
+
+  it('folds a long description and opens it on Show more', () => {
+    const long = 'A long line of the description. '.repeat(20);
+    mount(
+      chatModel({
+        items: [
+          event(6, 'ticket-edit', {
+            ticket: 'COD-12',
+            field: 'description',
+            before: 'Short',
+            after: long,
+            why: null
+          })
+        ]
+      })
+    );
+    const after = document.querySelector('ins');
+    expect(after?.className).toContain('line-clamp-3');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(after?.className).not.toContain('line-clamp-3');
+    expect(screen.getByRole('button', { name: 'Show less' })).not.toBeNull();
+  });
+
+  it('waits while the command is pending', () => {
+    mount(
+      chatModel({
+        items: [edit],
+        filed: new Map([['6', { state: 'pending' }]])
+      })
+    );
+    expect(
+      screen.getByRole('button', { name: 'Applying…' }).hasAttribute('disabled')
+    ).toBe(true);
+  });
+
+  it('says it is applied, from any device, and offers no button', () => {
+    mount(
+      chatModel({
+        items: [edit],
+        filed: new Map([['6', { state: 'applied', at: null }]])
+      })
+    );
+    expect(screen.getByText('Applied')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+  });
+
+  it('shows why it was refused and lets it be pressed again', () => {
+    mount(
+      chatModel({
+        items: [edit],
+        filed: new Map([['6', { state: 'refused', note: 'Linear said no' }]])
+      })
+    );
+    expect(screen.getByText('Linear said no')).not.toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Apply' }).hasAttribute('disabled')
+    ).toBe(false);
+  });
+});
+
+describe('the production command card', () => {
+  const RESTART = { tenant: 'moon', app: 'cdwr-cms-moon', sha: null };
+  const restart = event(5, 'command-proposal', {
+    kind: 'restart',
+    args: RESTART,
+    why: 'The moon cms is down'
+  });
+
+  it('is marked Production and its button reads Send…', () => {
+    mount(chatModel({ items: [restart] }));
+    expect(screen.getByText('Production')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Send…' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+
+  it('sends only after the tenant is typed in the confirm', () => {
+    const h = mount(chatModel({ items: [restart] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send…' }));
+    expect(h.onPress).not.toHaveBeenCalled();
+    const confirm = screen.getByRole('button', {
+      name: 'Confirm: Restart cdwr-cms-moon'
+    });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText('Type moon to confirm'), {
+      target: { value: 'moo' }
+    });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText('Type moon to confirm'), {
+      target: { value: 'moon' }
+    });
+    fireEvent.click(confirm);
+    expect(h.onPress).toHaveBeenCalledTimes(1);
+    expect(h.onPress).toHaveBeenCalledWith(5);
+    expect(screen.queryByLabelText('Type moon to confirm')).toBeNull();
+  });
+
+  it('sends nothing when the confirm is cancelled', () => {
+    const h = mount(chatModel({ items: [restart] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText('Type moon to confirm')).toBeNull();
+    expect(h.onPress).not.toHaveBeenCalled();
+  });
+
+  it('keeps today’s Send, with no badge, on a command that touches no production app', () => {
+    const h = mount(
+      chatModel({
+        items: [
+          event(5, 'command-proposal', {
+            kind: 'merge',
+            args: MERGE,
+            why: 'CI is green'
+          })
+        ]
+      })
+    );
+    expect(screen.queryByText('Production')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(h.onPress).toHaveBeenCalledWith(5);
+    expect(screen.queryByLabelText(/to confirm/)).toBeNull();
   });
 });
 

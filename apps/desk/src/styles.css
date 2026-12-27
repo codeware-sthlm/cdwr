@@ -162,6 +162,10 @@
 @utility pb-above-bar {
   padding-bottom: calc(var(--spacing) * 20 + env(safe-area-inset-bottom));
 }
+/* Where a sticky box sits flush on the bottom bar */
+@utility bottom-above-tabs {
+  bottom: calc(var(--spacing) * 16 + env(safe-area-inset-bottom));
+}
 
 /* A scrollbar's room on its own side only; use-stick-to-bottom sets both edges inline, which
    indents a conversation by the scrollbar's width where scrollbars take space */

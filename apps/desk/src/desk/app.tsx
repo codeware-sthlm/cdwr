@@ -6,6 +6,7 @@ import { tenantsView } from '../tenants/status';
 
 import {
   acceptProposal,
+  applyChatEdit,
   askAbout,
   chatNow,
   clearLater,
@@ -739,6 +740,7 @@ export const App = () => {
                 onSelect={selectChatThread}
                 onSend={sendChatMessage}
                 onFile={(id) => void fileChatDraft(id)}
+                onApply={(id) => void applyChatEdit(id)}
                 onPress={(id) => void pressChatProposal(id)}
                 onDismiss={dismissChatProposal}
                 onClose={() => void closeChatThread()}

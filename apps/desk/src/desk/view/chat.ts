@@ -8,7 +8,7 @@ import {
   isClosed,
   threadLabels
 } from '../chat';
-import { checkProposal } from '../command-args';
+import { type ProposalCheck, checkProposal } from '../command-args';
 import {
   type ChatFileState,
   type CommandRowLike,
@@ -45,6 +45,7 @@ export type ChatPart =
   | { kind: 'draft'; event: ChatEventOf<'ticket-draft'> }
   | { kind: 'command'; event: ChatEventOf<'command-proposal'> }
   | { kind: 'suggestion'; event: ChatEventOf<'label-suggestion'> }
+  | { kind: 'edit'; event: ChatEventOf<'ticket-edit'> }
   | { kind: 'end'; event: ChatEventOf<'turn-end'> }
   | { kind: 'unreadable'; event: UnreadableEvent };
 
@@ -139,7 +140,7 @@ export const chatMessages = (items: readonly ChatItem[]): ChatMessage[] => {
         part(item, { kind: 'suggestion', event: item });
         break;
       case 'ticket-edit':
-        // Rendered as a card in a later step; until then it is not shown
+        part(item, { kind: 'edit', event: item });
         break;
       case 'turn-end':
         part(item, { kind: 'end', event: item });
@@ -259,6 +260,27 @@ export const proposalState = (
     if (act?.state === 'refused') return { state: 'refused', note: act.note };
   }
   return now - since > DAY_MS ? { state: 'stale' } : { state: 'open' };
+};
+
+/**
+ * What a production command asks before it goes: the tenant's slug to type and the confirm button's
+ * text, as the tenant sheet words them. Restart, rollback and gate act on a tenant's production
+ * apps; null for the other proposals and for args the function would refuse.
+ */
+export const proposalConfirm = (
+  check: ProposalCheck
+): { slug: string; text: string } | null => {
+  if (!check.ok) return null;
+  const { kind, args } = check;
+  if (kind !== 'restart' && kind !== 'rollback' && kind !== 'gate') return null;
+  if (!('tenant' in args)) return null;
+  const text =
+    'app' in args
+      ? `${kind === 'restart' ? 'Restart' : 'Revert'} ${args.app}`
+      : 'action' in args && args.action === 'close'
+        ? 'Close site'
+        : 'Open site';
+  return { slug: args.tenant, text };
 };
 
 /** A tool's name as shown: `mcp__<server>__<name>` is just `<name>` */

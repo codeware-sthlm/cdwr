@@ -238,9 +238,14 @@ test.describe('Chat cards', () => {
     await expect(cards).toHaveCount(2);
 
     const valid = cards.nth(0);
-    const send = valid.getByRole('button', { name: 'Send' });
+    // A restart is a production command: Send… asks for the tenant before it sends
+    const send = valid.getByRole('button', { name: 'Send…' });
     await expect(send).toBeEnabled();
     await send.click();
+    await valid.getByLabel('Type moon to confirm').fill('moon');
+    await valid
+      .getByRole('button', { name: 'Confirm: Restart cdwr-cms-moon' })
+      .click();
     await expect(
       valid.getByText('Sent, the scheduler applies it next')
     ).toBeVisible();
@@ -257,12 +262,67 @@ test.describe('Chat cards', () => {
 
     const invalid = cards.nth(1);
     await expect(invalid.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await expect(invalid.locator('[data-production]')).toHaveCount(0);
     await expect(
       invalid.getByText('restart takes a tenant, a cms app and a sha or null')
     ).toBeVisible();
     await invalid.getByRole('button', { name: 'Dismiss' }).click();
     await expect(cards).toHaveCount(1);
     await expect(page.getByText(/^Dismissed: restart/)).toBeVisible();
+  });
+
+  test('Apply sends the chat-edit command and the edit reads as applied', async ({
+    page
+  }) => {
+    await open(page, DESKTOP);
+    await show(page, DESKTOP, LONG_THREAD);
+    const edit = page.locator('[data-ticket-edit]');
+    await expect(edit).toBeVisible();
+    await expect(edit.locator('del')).toHaveText(
+      'The pane shows only the latest probe.'
+    );
+    await expect(edit.getByText('COD-12')).toBeVisible();
+    await edit.getByRole('button', { name: 'Apply' }).click();
+    await expect(edit.getByText('Applied', { exact: true })).toBeVisible();
+
+    const sent = (await calls(page)).filter((c) =>
+      c.url.endsWith('/desk-command')
+    );
+    expect(sent.map((c) => c.body)).toEqual([
+      {
+        host: 'nuc',
+        kind: 'chat-edit',
+        args: { thread: '3f2a9c1e-7b4d-4e8a-9c3b-1a2b3c4d5e01', event: 21 }
+      }
+    ]);
+  });
+
+  test('at 390px the cards sit inside the screen, the long edit folds, and a wrong tenant sends nothing', async ({
+    page
+  }) => {
+    await open(page, PHONE);
+    await show(page, PHONE, LONG_THREAD);
+    const log = page.getByRole('log');
+    const edit = log.locator('[data-ticket-edit]');
+    await edit.scrollIntoViewIfNeeded();
+    await expect(edit.locator('ins')).toHaveClass(/line-clamp-3/);
+    await edit.getByRole('button', { name: 'Show more' }).click();
+    await expect(edit.locator('ins')).not.toHaveClass(/line-clamp-3/);
+
+    const production = log.locator('[data-command-card]').first();
+    await production.scrollIntoViewIfNeeded();
+    await expect(production.locator('[data-production]')).toBeVisible();
+    await production.getByRole('button', { name: 'Send…' }).click();
+    await production.getByLabel('Type moon to confirm').fill('mon');
+    await expect(
+      production.getByRole('button', { name: 'Confirm: Restart cdwr-cms-moon' })
+    ).toBeDisabled();
+
+    const width = await noOverflow(page);
+    expect(width.scroll).toBeLessThanOrEqual(width.client);
+    expect(
+      (await calls(page)).filter((c) => c.url.endsWith('/desk-command'))
+    ).toEqual([]);
   });
 
   test('a closed thread has a badge and a note, no composer, and starts a new thread', async ({
@@ -428,6 +488,50 @@ test.describe('Chat threads: close, labels and search', () => {
     await expect(threads(page).locator('[data-thread-filters]')).toBeVisible();
     const width = await noOverflow(page);
     expect(width.scroll).toBeLessThanOrEqual(width.client);
+  });
+});
+
+test.describe('Chat on a phone', () => {
+  test('Ask from a waiting item opens a new thread with the item on top', async ({
+    page
+  }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto('/?chat#/waiting');
+    const card = page.getByTestId('phone-item').first();
+    await expect(card).toBeVisible();
+    const ticket = (await card.getAttribute('data-ticket')) ?? '';
+    expect(ticket).toMatch(/^COD-/);
+    await card.getByRole('button', { name: 'Ask' }).click();
+
+    await expect(page.locator('#chat')).toBeVisible();
+    await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
+      'New thread'
+    );
+    const pin = page.getByTestId('chat-pin');
+    await expect(pin).toBeVisible();
+    await expect(pin).toContainText(ticket);
+    const width = await noOverflow(page);
+    expect(width.scroll).toBeLessThanOrEqual(width.client);
+  });
+
+  test('the message box sits flush on the tab bar while the thread scrolls behind it', async ({
+    page
+  }) => {
+    await open(page, PHONE);
+    await show(page, PHONE, LONG_THREAD);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const composer = page
+      .getByPlaceholder('Message the agent…')
+      .locator('xpath=ancestor::div[contains(@class, "sticky")]');
+    const bar = page.getByRole('navigation', { name: 'Sections' });
+    await expect(composer).toBeVisible();
+    const box = await composer.boundingBox();
+    const tabs = await bar.boundingBox();
+    expect(box).not.toBeNull();
+    expect(tabs).not.toBeNull();
+    expect(
+      Math.abs((box?.y ?? 0) + (box?.height ?? 0) - (tabs?.y ?? 0))
+    ).toBeLessThanOrEqual(1);
   });
 });
 

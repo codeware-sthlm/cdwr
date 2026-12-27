@@ -16,10 +16,12 @@ import {
   CloudCog,
   FilePlus,
   LoaderCircle,
+  Pencil,
   X
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
+import { SlugConfirm } from '../../tenants/confirm';
 import { type ChatEventOf, type ChatItem, threadLabels } from '../chat';
 import { CHAT_LABELS_MAX } from '../chat-limits';
 import type { ChatModel } from '../chat-store';
@@ -34,6 +36,7 @@ import {
   type TurnState,
   chatMessages,
   draftState,
+  proposalConfirm,
   stopText,
   suggestedLabels,
   toolsSummary,
@@ -55,10 +58,12 @@ import {
 } from './ai-elements/message';
 import { Tool, ToolContent, ToolHeader, ToolOutput } from './ai-elements/tool';
 import { Sheet } from './sheet';
+import { StatusBadge } from './status-badge';
 
 /** What the cards can do; the page wires them to the chat's actions */
 export type ChatCardActions = {
   onFile: (event: number) => void;
+  onApply: (event: number) => void;
   onPress: (event: number) => void;
   onDismiss: (event: number) => void;
   /** Adds the labels to the thread on show */
@@ -282,6 +287,112 @@ const DraftCard = ({
   );
 };
 
+const EDIT_FIELD: Record<ChatEventOf<'ticket-edit'>['body']['field'], string> =
+  {
+    title: 'title',
+    description: 'description',
+    priority: 'priority',
+    labels: 'labels'
+  };
+
+/** A value longer than this folds to a few lines, with a way to read it all */
+const CLAMP_CHARS = 200;
+
+/** One side of an edit, folded to three lines when long */
+const EditValue = ({
+  text,
+  old
+}: {
+  text: string;
+  /** The value before the edit, struck through and muted */
+  old: boolean;
+}) => {
+  const [open, setOpen] = useState(false);
+  const long = text.length > CLAMP_CHARS || text.split('\n').length > 4;
+  const Tag = old ? 'del' : 'ins';
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-0.5">
+      <Tag
+        className={cn(
+          'text-sm wrap-anywhere whitespace-pre-wrap no-underline',
+          old ? 'text-muted-foreground line-through' : 'text-foreground',
+          long && !open && 'line-clamp-3'
+        )}
+      >
+        {text === '' ? '(empty)' : text}
+      </Tag>
+      {long ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? 'Show less' : 'Show more'}
+        </Button>
+      ) : null}
+    </div>
+  );
+};
+
+/** A change to a ticket the agent proposes, as a before and after line; nothing changes until Apply */
+const EditCard = ({
+  event,
+  chat,
+  actions
+}: {
+  event: ChatEventOf<'ticket-edit'>;
+  chat: ChatModel;
+  actions: ChatCardActions;
+}) => {
+  // The apply command is kept under the same key as a draft's File, so its state reads the same
+  const edit = draftState(event.id, chat.filed, chat.acts);
+  const { ticket, field, before, after, why } = event.body;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Card className="gap-3 px-4 py-3 ring-border" data-ticket-edit>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Pencil className="size-3.5" aria-hidden="true" />
+          <span className="font-mono">{ticket}</span>
+          <span>· {EDIT_FIELD[field]}</span>
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          <EditValue text={before} old />
+          <EditValue text={after} old={false} />
+        </div>
+        {why === null ? null : (
+          <p className="text-xs wrap-anywhere text-muted-foreground">{why}</p>
+        )}
+        {edit.state === 'filed' ? (
+          <p className="text-xs font-medium text-ok-text">Applied</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={edit.state === 'pending'}
+              onClick={() => actions.onApply(event.id)}
+            >
+              {edit.state === 'pending' ? 'Applying…' : 'Apply'}
+            </Button>
+            {edit.state === 'refused' ? (
+              <p role="alert" className="text-xs text-bad-text">
+                {edit.note}
+              </p>
+            ) : null}
+          </div>
+        )}
+      </Card>
+      {edit.state === 'filed' ? null : (
+        <p className="text-xs text-muted-foreground">
+          Nothing changes until you press Apply.
+        </p>
+      )}
+    </div>
+  );
+};
+
 const CommandCard = ({
   event,
   chat,
@@ -291,6 +402,7 @@ const CommandCard = ({
   chat: ChatModel;
   actions: ChatCardActions;
 }) => {
+  const [asking, setAsking] = useState(false);
   const { kind, args, why } = event.body;
   const command = `${kind} ${JSON.stringify(args) ?? ''}`.trim();
   if (chat.dismissed.has(event.id))
@@ -306,6 +418,7 @@ const CommandCard = ({
   const check = checkProposal(kind, args);
   const sending = proposal.state === 'sending';
   const sent = proposal.state === 'pending' || proposal.state === 'applied';
+  const production = proposalConfirm(check);
   return (
     <Confirmation
       state={sent ? 'output-available' : 'approval-requested'}
@@ -317,6 +430,11 @@ const CommandCard = ({
       className="bg-card ring-1 ring-border"
       data-command-card
     >
+      {production === null ? null : (
+        <span className="self-start" data-production>
+          <StatusBadge tone="warn">Production</StatusBadge>
+        </span>
+      )}
       <ConfirmationTitle className="text-sm font-semibold text-foreground">
         {why ?? 'The agent proposes a command'}
       </ConfirmationTitle>
@@ -324,6 +442,19 @@ const CommandCard = ({
         <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">
           {command}
         </pre>
+        {production !== null && asking && !sending ? (
+          <SlugConfirm
+            className="flex flex-wrap items-center gap-2"
+            id={`confirm-${event.id}`}
+            slug={production.slug}
+            text={production.text}
+            onConfirm={() => {
+              setAsking(false);
+              actions.onPress(event.id);
+            }}
+            onCancel={() => setAsking(false)}
+          />
+        ) : null}
         {check.ok ? null : (
           <p role="alert" className="text-xs text-bad-text">
             {check.reason}
@@ -352,9 +483,11 @@ const CommandCard = ({
       <ConfirmationActions className="self-start">
         <ConfirmationAction
           disabled={!check.ok || sending || proposal.state === 'stale'}
-          onClick={() => actions.onPress(event.id)}
+          onClick={() =>
+            production === null ? actions.onPress(event.id) : setAsking(true)
+          }
         >
-          {sending ? 'Sending…' : 'Send'}
+          {sending ? 'Sending…' : production === null ? 'Send' : 'Send…'}
         </ConfirmationAction>
         <ConfirmationAction
           variant="outline"
@@ -461,6 +594,8 @@ const Part = ({
       return <ToolsLine part={part} onOpen={onOpenTools} />;
     case 'draft':
       return <DraftCard event={part.event} chat={chat} actions={actions} />;
+    case 'edit':
+      return <EditCard event={part.event} chat={chat} actions={actions} />;
     case 'command':
       return <CommandCard event={part.event} chat={chat} actions={actions} />;
     case 'suggestion':
@@ -480,6 +615,7 @@ const Part = ({
 
 const partKey = (part: ChatPart): string =>
   part.kind === 'draft' ||
+  part.kind === 'edit' ||
   part.kind === 'command' ||
   part.kind === 'suggestion' ||
   part.kind === 'end'

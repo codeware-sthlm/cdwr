@@ -6,6 +6,7 @@ import {
   type ChatThread,
   parseChatEvent
 } from '../chat';
+import { checkProposal } from '../command-args';
 import {
   type CommandRowLike,
   PENDING_MAX_MS,
@@ -21,6 +22,7 @@ import {
   chatMessages,
   draftState,
   filterThreads,
+  proposalConfirm,
   proposalState,
   stopText,
   suggestedLabels,
@@ -531,6 +533,71 @@ describe('a label suggestion', () => {
   it('offers the labels the thread does not carry', () => {
     expect(suggestedLabels(['docs', 'bug'], ['bug'])).toEqual(['docs']);
     expect(suggestedLabels(['bug'], ['bug'])).toEqual([]);
+  });
+});
+
+describe('a ticket edit', () => {
+  it('is its own part in the agent’s run', () => {
+    const [message] = chatMessages([
+      event(1, 'agent-text', { text: 'hi' }),
+      event(2, 'ticket-edit', {
+        ticket: 'COD-12',
+        field: 'title',
+        before: 'Old',
+        after: 'New',
+        why: null
+      })
+    ]);
+    expect(message).toMatchObject({
+      from: 'agent',
+      parts: [{ kind: 'text' }, { kind: 'edit' }]
+    });
+  });
+});
+
+describe('proposalConfirm', () => {
+  const confirm = (kind: string, args: unknown) =>
+    proposalConfirm(checkProposal(kind, args));
+
+  it('asks for the tenant to be typed on a restart, with the app in the button', () => {
+    expect(
+      confirm('restart', { tenant: 'moon', app: 'cdwr-cms-moon', sha: null })
+    ).toEqual({ slug: 'moon', text: 'Restart cdwr-cms-moon' });
+  });
+
+  it('asks the same on a rollback, worded as the tenant sheet words it', () => {
+    expect(
+      confirm('rollback', {
+        tenant: 'moon',
+        app: 'cdwr-headless-moon',
+        sha: null
+      })
+    ).toEqual({ slug: 'moon', text: 'Revert cdwr-headless-moon' });
+  });
+
+  it('asks on closing and on opening the site gate', () => {
+    expect(confirm('gate', { tenant: 'moon', action: 'close' })).toEqual({
+      slug: 'moon',
+      text: 'Close site'
+    });
+    expect(confirm('gate', { tenant: 'moon', action: 'open' })).toEqual({
+      slug: 'moon',
+      text: 'Open site'
+    });
+  });
+
+  it('asks nothing on the commands that touch no production app', () => {
+    expect(confirm('merge', { ticket: 'COD-12', pr: 5 })).toBeNull();
+    expect(confirm('copilot', { ticket: 'COD-12', pr: 5 })).toBeNull();
+    expect(
+      confirm('drop', { ticket: 'COD-12', item: 'a step', note: null })
+    ).toBeNull();
+    expect(confirm('triage', { shortId: 'CMS-2Z' })).toBeNull();
+  });
+
+  it('asks nothing of args the function would refuse, or an unknown kind', () => {
+    expect(confirm('restart', { tenant: 'Moon!' })).toBeNull();
+    expect(confirm('secret-copy', { tenant: 'moon' })).toBeNull();
   });
 });
 

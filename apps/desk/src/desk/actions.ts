@@ -117,10 +117,11 @@ const chatActions = createChatActions({
 export const chatNow = (now: Date): ChatModel =>
   chatModel(state, now.getTime());
 
-/** The chat's buttons: show a thread (null opens a new one), post a message, file a ticket draft, press or dismiss a command proposal */
+/** The chat's buttons: show a thread (null opens a new one), post a message, file a ticket draft, apply a ticket edit, press or dismiss a command proposal */
 export const selectChatThread = chatActions.select;
 export const sendChatMessage = chatActions.send;
 export const fileChatDraft = chatActions.file;
+export const applyChatEdit = chatActions.applyEdit;
 export const pressChatProposal = chatActions.press;
 export const dismissChatProposal = chatActions.dismiss;
 export const closeChatThread = chatActions.close;
