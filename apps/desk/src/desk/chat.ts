@@ -30,6 +30,68 @@ const event = <K extends string, B extends z.ZodType>(kind: K, body: B) =>
     body
   });
 
+const EDIT_PRIORITIES: readonly string[] = [
+  'None',
+  'No priority',
+  'Urgent',
+  'High',
+  'Medium',
+  'Low'
+];
+
+/** The label names of a labels edit's text: split on commas, trimmed, empty ones dropped (chat.jq label_names) */
+const labelNames = (text: string): string[] =>
+  Array.from(
+    new Set(
+      text
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0)
+    )
+  );
+
+/** A queue label is never edited from the chat (chat.jq queue_label) */
+const isQueueLabel = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  return (
+    lower.startsWith('agent') ||
+    lower === 'sentry' ||
+    lower === 'renovate' ||
+    lower === 'later'
+  );
+};
+
+/** A ticket edit the host would always refuse is no card (chat.jq edit keeps the same rules) */
+const ticketEditBody = z
+  .object({
+    ticket: z.string().regex(/^COD-\d{1,9}$/),
+    field: z.enum(['title', 'description', 'priority', 'labels']),
+    /** The field's value when the agent read it; priority as Linear's name, labels joined by ", " */
+    before: z.string(),
+    after: z.string(),
+    why: z.string().nullable()
+  })
+  .refine(
+    (body) =>
+      body.field !== 'priority' ||
+      (EDIT_PRIORITIES.includes(body.before) &&
+        EDIT_PRIORITIES.includes(body.after))
+  )
+  .refine(
+    (body) =>
+      body.field !== 'title' ||
+      (body.after.length >= 1 && body.after.length <= 200)
+  )
+  .refine((body) => {
+    if (body.field !== 'labels') return true;
+    const before = labelNames(body.before);
+    const after = labelNames(body.after);
+    return ![
+      ...after.filter((name) => !before.includes(name)),
+      ...before.filter((name) => !after.includes(name))
+    ].some(isQueueLabel);
+  });
+
 export const chatEventSchema = z.discriminatedUnion('kind', [
   event('user-text', z.object({ text: z.string() })),
   event(
@@ -70,6 +132,7 @@ export const chatEventSchema = z.discriminatedUnion('kind', [
     'label-suggestion',
     z.object({ labels: z.array(z.string().regex(CHAT_LABEL)).min(1).max(3) })
   ),
+  event('ticket-edit', ticketEditBody),
   event(
     'turn-end',
     z.object({

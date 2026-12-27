@@ -40,6 +40,16 @@ describe('parseChatEvent', () => {
     ],
     ['label-suggestion', { labels: ['docs'] }],
     ['label-suggestion', { labels: ['docs', 'bug-fix', 'a1'] }],
+    [
+      'ticket-edit',
+      {
+        ticket: 'COD-12',
+        field: 'priority',
+        before: 'Low',
+        after: 'High',
+        why: null
+      }
+    ],
     ['turn-end', { upto: 4, cost: 0.4, turns: 3, session: true }],
     ['turn-end', { upto: 4, error: 'cap' }]
   ];
@@ -71,6 +81,92 @@ describe('parseChatEvent', () => {
     ],
     ['command-proposal', 'no why', { kind: 'merge', args: {} }],
     ['turn-end', 'no upto', { cost: 1 }],
+    [
+      'ticket-edit',
+      'a field outside the set',
+      { ticket: 'COD-1', field: 'estimate', before: '', after: '3', why: null }
+    ],
+    [
+      'ticket-edit',
+      'a ticket that is no COD id',
+      { ticket: 'ABC-1', field: 'title', before: 'a', after: 'b', why: null }
+    ],
+    [
+      'ticket-edit',
+      'no before',
+      { ticket: 'COD-1', field: 'title', after: 'b', why: null }
+    ],
+    [
+      'ticket-edit',
+      'a priority outside the six names',
+      {
+        ticket: 'COD-1',
+        field: 'priority',
+        before: 'None',
+        after: 'Normal',
+        why: null
+      }
+    ],
+    [
+      'ticket-edit',
+      'a priority before outside the six names',
+      {
+        ticket: 'COD-1',
+        field: 'priority',
+        before: 'Normal',
+        after: 'High',
+        why: null
+      }
+    ],
+    [
+      'ticket-edit',
+      'an empty title',
+      { ticket: 'COD-1', field: 'title', before: 'a', after: '', why: null }
+    ],
+    [
+      'ticket-edit',
+      'a title over 200 characters',
+      {
+        ticket: 'COD-1',
+        field: 'title',
+        before: 'a',
+        after: 'x'.repeat(201),
+        why: null
+      }
+    ],
+    [
+      'ticket-edit',
+      'an added agent label',
+      {
+        ticket: 'COD-1',
+        field: 'labels',
+        before: 'bug',
+        after: 'bug, agent:ready',
+        why: null
+      }
+    ],
+    [
+      'ticket-edit',
+      'a removed sentry label',
+      {
+        ticket: 'COD-1',
+        field: 'labels',
+        before: 'bug, Sentry',
+        after: 'bug',
+        why: null
+      }
+    ],
+    [
+      'ticket-edit',
+      'an added later label without a space',
+      {
+        ticket: 'COD-1',
+        field: 'labels',
+        before: 'bug',
+        after: 'bug,later',
+        why: null
+      }
+    ],
     ['label-suggestion', 'no labels', {}],
     ['label-suggestion', 'an empty list', { labels: [] }],
     ['label-suggestion', 'four labels', { labels: ['a', 'b', 'c', 'd'] }],
