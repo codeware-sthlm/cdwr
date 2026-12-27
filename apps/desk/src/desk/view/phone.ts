@@ -53,7 +53,7 @@ export type PhoneAction =
 
 /** What a Ready button reads: its confirm window, the deck's sending set and notes, and the ready commands' states */
 export type PhoneReady = {
-  /** Ticket -> when the first press asked to confirm */
+  /** `ready COD-n` -> when the first press asked to confirm; a Label's own `COD-n` entry never counts */
   confirm: ReadonlyMap<string, number>;
   /** The deck commands on their way, keyed `ready COD-n` */
   sending: ReadonlySet<string>;
@@ -95,7 +95,7 @@ const readyOf = (
       tone: 'ok',
       action: button('Labelled', true, 'waiting for the queue')
     };
-  const asked = ready.confirm.get(ticket);
+  const asked = ready.confirm.get(key);
   const confirming = asked !== undefined && ready.now - asked < CONFIRM_MS;
   // A new attempt hides the old refusal, so it never reads as the answer to this one
   return {
