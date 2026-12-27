@@ -1,5 +1,9 @@
 import type { Issue } from '../../linear';
-import { type SuggestionCardRow, localDay } from '../../supabase';
+import {
+  type ChatThreadRow,
+  type SuggestionCardRow,
+  localDay
+} from '../../supabase';
 import { DAY_MS, dayKey, dayLabel } from '../format';
 import { type Model, agentState, ideaVerdict } from '../model';
 import type { DeskState } from '../state';
@@ -31,6 +35,14 @@ export type ReelCommand = {
   note: string;
 };
 
+/** A chat thread about a card's idea: the most recently changed whose title names its ticket first */
+export type ReelThread = {
+  id: string;
+  title: string;
+  /** When it last changed: a message, or a close, reopen or label */
+  at: string;
+};
+
 export type ReelCard = {
   ticket: string;
   title: string;
@@ -51,6 +63,8 @@ export type ReelCard = {
   day: string;
   state: ReelState;
   command: ReelCommand;
+  /** The chat thread about the idea; null when there is none, or the threads have not loaded */
+  thread: ReelThread | null;
 };
 
 export type Reel = {
@@ -100,12 +114,36 @@ const commandOf = (m: Model, state: DeskState, ticket: string): ReelCommand => {
   return { phase: 'idle', note };
 };
 
+/** The first ticket id a thread title names, upper case; null when it names none */
+const firstTicket = (title: string): string | null =>
+  /\b[a-z]+-\d+\b/i.exec(title)?.[0].toUpperCase() ?? null;
+
+/**
+ * The most recently changed thread whose title names `ticket` first, so COD-12 never matches
+ * COD-123, nor a thread about another idea that only mentions it. A thread is titled with its
+ * first message's first line, which Ask starts with `Question about COD-n`.
+ */
+export const threadOf = (
+  threads: readonly ChatThreadRow[],
+  ticket: string
+): ReelThread | null => {
+  const t = threads
+    .filter((t) => firstTicket(t.title) === ticket)
+    // The list is not kept in order when a thread changes in place
+    .reduce<ChatThreadRow | null>(
+      (best, t) => (best && best.updated_at >= t.updated_at ? best : t),
+      null
+    );
+  return t ? { id: t.id, title: t.title, at: t.updated_at } : null;
+};
+
 const cardOf = (
   i: Issue,
   row: SuggestionCardRow | undefined,
   bucket: string,
   reelState: ReelState,
-  command: ReelCommand
+  command: ReelCommand,
+  thread: ReelThread | null
 ): ReelCard => {
   const base = {
     ticket: i.id,
@@ -113,7 +151,8 @@ const cardOf = (
     title: i.title,
     url: i.url,
     state: reelState,
-    command
+    command,
+    thread
   };
   if (!row)
     return {
@@ -168,8 +207,16 @@ export const reelOf = (m: Model, state: DeskState, now: Date): Reel => {
   const payload = state.data.suggestionCards;
   const rows = new Map((payload?.rows ?? []).map((r) => [r.ticket, r]));
   const bucket = payload?.bucket ?? '';
+  const threads = state.data.chatThreads ?? [];
   const cards = reelIdeas(m, state).map(({ i, reelState }) =>
-    cardOf(i, rows.get(i.id), bucket, reelState, commandOf(m, state, i.id))
+    cardOf(
+      i,
+      rows.get(i.id),
+      bucket,
+      reelState,
+      commandOf(m, state, i.id),
+      threadOf(threads, i.id)
+    )
   );
   const deciding = (c: ReelCard): number =>
     c.state.kind === 'deciding' ? 0 : 1;
@@ -345,8 +392,17 @@ export const screenings = (
 export type ReelPresses = {
   yes: Press;
   no: (word: DiscardWord | null) => Press;
-  comment: Press;
+  /** A new chat thread about the idea */
+  ask: Press;
+  /** The idea's thread, when it has one */
+  thread: Press | null;
+  /** A decided card's Open in Linear */
+  linear: Press;
 };
+
+/** What an Ask button leaves in the chat box: the ticket and its title, for the question to follow */
+export const askText = (ticket: string, title: string): string =>
+  `Question about ${ticket} "${title}": `;
 
 /** Whether a card's Yes and No wait: a command is in flight, pending or applied, so a press would only repeat it */
 export const reelBusy = (card: ReelCard, canCommand: boolean): boolean =>
@@ -354,21 +410,28 @@ export const reelBusy = (card: ReelCard, canCommand: boolean): boolean =>
 
 /**
  * With commands available Yes accepts the idea and No declines it with its word, as desk commands the
- * host's scheduler applies. A No without a word, and every button without commands, opens the ticket
- * in Linear, as does Comment.
+ * host's scheduler applies. A No without a word, and Yes and No without commands, open the ticket in
+ * Linear. Ask and the thread open the chat, which needs no commands.
  */
 export const reelPresses = (
   card: ReelCard,
   canCommand: boolean
 ): ReelPresses => {
   const open: Press = { kind: 'url', url: card.url };
-  if (!canCommand) return { yes: open, no: () => open, comment: open };
+  const chat = {
+    ask: { kind: 'ask', text: askText(card.ticket, card.title) },
+    thread: card.thread
+      ? { kind: 'chat-thread', thread: card.thread.id }
+      : null,
+    linear: open
+  } as const satisfies Omit<ReelPresses, 'yes' | 'no'>;
+  if (!canCommand) return { yes: open, no: () => open, ...chat };
   return {
     yes: { kind: 'idea-accept', ticket: card.ticket },
     no: (word) =>
       word === null
         ? open
         : { kind: 'idea-decline', ticket: card.ticket, word },
-    comment: open
+    ...chat
   };
 };

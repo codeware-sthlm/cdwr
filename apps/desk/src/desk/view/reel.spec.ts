@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { SuggestionCardRow } from '../../supabase';
+import type { ChatThreadRow, SuggestionCardRow } from '../../supabase';
 import { dayLabel } from '../format';
 import { model } from '../model';
 
@@ -14,7 +14,8 @@ import {
   screeningDay,
   screenings,
   shotUrl,
-  stageCard
+  stageCard,
+  threadOf
 } from './reel';
 
 const BUCKET =
@@ -49,6 +50,20 @@ const desk = (rows: SuggestionCardRow[]) => {
   s.data.suggestionCards = { rows, bucket: BUCKET };
   return s;
 };
+
+const thread = (
+  id: string,
+  title: string,
+  at = '2026-10-29T08:00:00Z'
+): ChatThreadRow => ({
+  id,
+  title,
+  status: 'open',
+  labels: [],
+  created_at: at,
+  updated_at: at,
+  reopened_at: null
+});
 
 const reel = (rows: SuggestionCardRow[]) => {
   const s = desk(rows);
@@ -265,15 +280,22 @@ describe('reelPresses', () => {
     url: 'https://linear.app/codeware/issue/COD-50'
   };
 
-  it('opens the ticket in Linear for every button without commands', () => {
+  const ask = {
+    kind: 'ask',
+    text: 'Question about COD-50 "Title of COD-50": '
+  };
+
+  it('opens the ticket in Linear for Yes and No without commands, and asks in the chat', () => {
     const card = reel([row('COD-50')]).today[0];
     const p = reelPresses(card, false);
     expect(p.yes).toEqual(open);
     expect(p.no('later')).toEqual(open);
-    expect(p.comment).toEqual(open);
+    expect(p.linear).toEqual(open);
+    expect(p.ask).toEqual(ask);
+    expect(p.thread).toBeNull();
   });
 
-  it('sends Yes and a No word as commands, and opens the ticket for a bare No and Comment', () => {
+  it('sends Yes and a No word as commands, and opens the ticket for a bare No', () => {
     const card = reel([row('COD-50')]).today[0];
     const p = reelPresses(card, true);
     expect(p.yes).toEqual({ kind: 'idea-accept', ticket: 'COD-50' });
@@ -283,7 +305,47 @@ describe('reelPresses', () => {
       word: 'later'
     });
     expect(p.no(null)).toEqual(open);
-    expect(p.comment).toEqual(open);
+    expect(p.linear).toEqual(open);
+    expect(p.ask).toEqual(ask);
+  });
+
+  it('opens the card’s thread when it has one', () => {
+    const s = desk([row('COD-50')]);
+    s.data.chatThreads = [thread('t-1', 'Question about COD-50 "x": why')];
+    const card = reelOf(model(s, NOW), s, NOW).today[0];
+    expect(reelPresses(card, false).thread).toEqual({
+      kind: 'chat-thread',
+      thread: 't-1'
+    });
+  });
+});
+
+describe('threadOf', () => {
+  it('takes the most recently changed thread naming the ticket first, whatever the list order', () => {
+    const threads = [
+      thread('a', 'Question about COD-500 "Other"', '2026-10-29T09:30:00Z'),
+      thread('c', 'Read cod-50 and propose a rewrite'),
+      thread('b', 'Question about COD-50 "Mine": why', '2026-10-29T09:00:00Z'),
+      thread(
+        'e',
+        'Question about COD-60 "Follow up on COD-50"',
+        '2026-10-29T09:45:00Z'
+      )
+    ];
+    expect(threadOf(threads, 'COD-50')).toEqual({
+      id: 'b',
+      title: 'Question about COD-50 "Mine": why',
+      at: '2026-10-29T09:00:00Z'
+    });
+    expect(threadOf(threads.slice(0, 2), 'COD-50')?.id).toBe('c');
+    expect(threadOf(threads, 'COD-5')).toBeNull();
+    expect(threadOf([thread('d', 'XCOD-50 is not it')], 'COD-50')).toBeNull();
+  });
+
+  it('gives every card no thread before the threads load', () => {
+    const s = desk([row('COD-50')]);
+    s.data.chatThreads = null;
+    expect(reelOf(model(s, NOW), s, NOW).today[0].thread).toBeNull();
   });
 });
 

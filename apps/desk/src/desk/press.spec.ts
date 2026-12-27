@@ -1,18 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { openExternal, openTicket, clickPr, clickLabel, clickSnooze } =
-  vi.hoisted(() => ({
-    openExternal: vi.fn(),
-    openTicket: vi.fn(),
-    clickPr: vi.fn(),
-    clickLabel: vi.fn(),
-    clickSnooze: vi.fn()
-  }));
+const {
+  openExternal,
+  openTicket,
+  clickPr,
+  clickLabel,
+  clickSnooze,
+  askAbout,
+  openChatThread
+} = vi.hoisted(() => ({
+  openExternal: vi.fn(),
+  openTicket: vi.fn(),
+  clickPr: vi.fn(),
+  clickLabel: vi.fn(),
+  clickSnooze: vi.fn(),
+  askAbout: vi.fn(),
+  openChatThread: vi.fn()
+}));
 
 vi.mock('./actions', () => ({
+  askAbout,
   clickLabel,
   clickPr,
   clickSnooze,
+  openChatThread,
   openExternal,
   openTicket
 }));
@@ -63,5 +74,13 @@ describe('press', () => {
   it('sends a label through the label command', () => {
     press({ kind: 'label', ticket: 'COD-3' });
     expect(clickLabel).toHaveBeenCalledWith('COD-3');
+  });
+
+  it('asks in a new chat thread, and opens a thread in the chat', () => {
+    press({ kind: 'ask', text: 'Question about COD-5 "T": ' });
+    press({ kind: 'chat-thread', thread: 't-1' });
+    expect(askAbout).toHaveBeenCalledWith('Question about COD-5 "T": ');
+    expect(openChatThread).toHaveBeenCalledWith('t-1');
+    expect(openExternal).not.toHaveBeenCalled();
   });
 });

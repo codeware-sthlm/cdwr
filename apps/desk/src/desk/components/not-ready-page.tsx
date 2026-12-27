@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { localDay } from '../../supabase';
 import type { PrCommandState } from '../commands';
 import { type NotReadyCard, type NotReadyOrder, deckOf } from '../view/deck';
+import { askText } from '../view/reel';
 
 import { DeckCard } from './deck-card';
 import { Nothing } from './states';
@@ -232,9 +233,7 @@ const Moves = ({
         <Button
           type="button"
           variant="outline"
-          onClick={() =>
-            actions.ask(`Question about ${ticket} "${card.title}": `)
-          }
+          onClick={() => actions.ask(askText(ticket, card.title))}
         >
           Ask
         </Button>
