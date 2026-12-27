@@ -217,6 +217,25 @@ describe('toRow', () => {
     }
   );
 
+  it.each([
+    ['approved', 'hakan', 'approved'],
+    ['changes_requested', 'hakan', 'changes_requested'],
+    ['commented', 'hakan', 'submitted'],
+    ['approved', 'Copilot', 'copilot']
+  ])('names a %s review by %s as %s', (state, login, outcome) => {
+    expect(
+      toRow(
+        'pull_request_review',
+        {
+          action: 'submitted',
+          pull_request: { number: 712 },
+          review: { state, user: { login } }
+        },
+        AT
+      )?.action
+    ).toBe(`pull_request_review:${outcome}`);
+  });
+
   it.each(['success', 'failure', 'cancelled'])(
     'names a completed suite by its conclusion (%s)',
     (conclusion) => {

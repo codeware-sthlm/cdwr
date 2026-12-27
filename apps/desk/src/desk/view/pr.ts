@@ -16,6 +16,7 @@ export const prTone = (state: PrStateName | null): PrTone =>
   state === 'review requested'
     ? 'wait'
     : state === 'checks passed' ||
+        state === 'approved' ||
         state === 'in merge queue' ||
         state === 'merged'
       ? 'ok'

@@ -149,7 +149,8 @@ const COPILOT = /^(copilot|copilot-pull-request-reviewer(\[bot\])?)$/i;
 
 /**
  * The action's last part: a merge for a merged close, the conclusion of a completed
- * suite (`success`, `failure`, …), `copilot` for Copilot's review, else the verb
+ * suite (`success`, `failure`, …), `copilot` for Copilot's review, `approved` or
+ * `changes_requested` for a submitted review of that state, else the verb
  */
 const outcomeOf = (
   event: string,
@@ -166,7 +167,10 @@ const outcomeOf = (
   if (event === 'pull_request_review') {
     const review = isRecord(payload['review']) ? payload['review'] : {};
     const user = isRecord(review['user']) ? review['user'] : {};
-    return COPILOT.test(text(user['login']) ?? '') ? 'copilot' : verb;
+    if (COPILOT.test(text(user['login']) ?? '')) return 'copilot';
+    if (verb !== 'submitted') return verb;
+    const state = text(review['state']);
+    return state === 'approved' || state === 'changes_requested' ? state : verb;
   }
   return verb;
 };

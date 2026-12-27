@@ -79,7 +79,7 @@ supabase functions deploy linear-webhook --use-api --no-verify-jwt --project-ref
 
 GitHub changes on `codeware-sthlm/cdwr` land beside them, in `github_events`, for the NUC's scheduler to wake on. A repo webhook (JSON) sends `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite` and `workflow_run` events to the Edge Function `github-webhook`, which checks `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET`. GitHub sends no timestamp, so a replayed delivery is accepted; it can only cause an extra wake, which re-reads Linear and GitHub anyway.
 
-The function keeps one row per subject: `pr/<n>` when the event names a pull request, else `ref/<branch>`. The row holds the action and never the payload: `pull_request:merged`, `check_suite:success` or another conclusion, `merge_queue_suite:<conclusion>` for a merge queue's suite, `pull_request_review:copilot` for Copilot's review, and so on. The desk reads the action as the PR's state. A `ping` is answered without a row, and every other event or action with `Ignored`.
+The function keeps one row per subject: `pr/<n>` when the event names a pull request, else `ref/<branch>`. The row holds the action and never the payload: `pull_request:merged`, `check_suite:success` or another conclusion, `merge_queue_suite:<conclusion>` for a merge queue's suite, `pull_request_review:copilot` for Copilot's review, `pull_request_review:approved` or `changes_requested` for a person's submitted review of that state, and so on. The desk reads the action as the PR's state. A `ping` is answered without a row, and every other event or action with `Ignored`.
 
 Commit statuses aren't subscribed: the required checks and Chromatic run as Actions jobs, which `check_suite` covers.
 
