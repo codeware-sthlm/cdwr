@@ -13,11 +13,12 @@ import type {
 import type { StatusTone } from '../view/queue';
 
 import { useItemHighlight } from './item-highlight';
+import { PhoneActionButton, type PhoneActions } from './phone-action';
 import { toneDot } from './status-badge';
 import { AgentLine, ageOf } from './waiting-page';
 
-// The phone's Home screen: four tiles, then one-line rows of what waits, what the agent works on
-// and the platform, all on one screen. Each row takes two lines; the full cards are on Waiting.
+// The phone's Home screen: four tiles, then rows of what waits, what the agent works on and the
+// platform. A waiting row carries enough to act on, its action included; the others take two lines.
 
 /** The page a tile opens */
 const TILE_PAGE: Record<PhoneTile['id'], Page> = {
@@ -96,8 +97,70 @@ const Section = ({
   </section>
 );
 
-const waitHead = (i: PhoneItem): string =>
-  [i.state, ageOf(i)].filter(Boolean).join(' · ');
+/**
+ * A waiting item, enough to decide from: the id (and PR), state and age, the title, what it waits
+ * on, then the card's own action. A tap on the text opens the item on Waiting on me; the action
+ * sits outside that button, so pressing it never navigates.
+ */
+const WaitRow = ({
+  item,
+  lit,
+  onOpen,
+  ...actions
+}: {
+  item: PhoneItem;
+  /** A link asked for this row: it shows a ring and fades */
+  lit: boolean;
+  onOpen: () => void;
+} & PhoneActions) => (
+  <div
+    className={cn(
+      'grid min-w-0 gap-1 border-t px-3 py-2.5 transition-colors duration-700 first:border-t-0',
+      lit ? 'bg-accent ring-1 ring-ring ring-inset' : 'bg-transparent'
+    )}
+    data-testid="home-wait"
+    data-ticket={item.id}
+    data-lit={lit ? 'true' : undefined}
+  >
+    <button
+      type="button"
+      className="flex w-full min-w-0 items-start gap-2 text-left"
+      data-open
+      onClick={onOpen}
+    >
+      <span
+        className={cn(toneDot({ tone: item.tone }), 'mt-1.5')}
+        aria-hidden="true"
+      />
+      <span className="grid min-w-0 flex-1 gap-1">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="font-mono font-semibold text-foreground" data-id>
+            {item.id}
+          </span>
+          {item.pr !== null ? (
+            <span className="font-mono" data-pr>
+              #{item.pr}
+            </span>
+          ) : null}
+          <span className="truncate">· {item.state}</span>
+          <span className="ml-auto flex-none font-mono">{ageOf(item)}</span>
+        </span>
+        <span className="truncate text-sm">{item.title}</span>
+        <span className="truncate text-xs text-muted-foreground" data-why>
+          <span className="font-medium text-foreground">{item.kind}</span>
+          {item.why ? ` · ${item.why}` : ''}
+        </span>
+      </span>
+      <ChevronRight
+        className="mt-1 size-4 flex-none text-muted-foreground"
+        aria-hidden="true"
+      />
+    </button>
+    <div className="min-w-0 pt-1 pl-4">
+      <PhoneActionButton action={item.action} {...actions} />
+    </div>
+  </div>
+);
 
 const progressHead = (p: PhoneProgress): string =>
   [
@@ -120,15 +183,18 @@ export const HomePage = ({
   home,
   loaded,
   item = null,
-  onPage
+  onWaitingItem,
+  ...actions
 }: {
   home: PhoneHome;
   /** The queue has been read */
   loaded: boolean;
   /** The ticket a link (`#/home?item=COD-12`) asked for: scrolled to and lit for a moment */
   item?: { id: string; seq: number } | null;
-  onPage: (page: Page) => void;
-}) => {
+  /** A tap on a waiting row: Waiting on me opens at that item; without it, at its top */
+  onWaitingItem?: (ticket: string) => void;
+} & PhoneActions) => {
+  const { onPage } = actions;
   const root = useRef<HTMLDivElement>(null);
   const lit = useItemHighlight(root, item, loaded);
   return (
@@ -170,15 +236,14 @@ export const HomePage = ({
             </p>
           ) : (
             home.rows.map((i) => (
-              <Row
+              <WaitRow
                 key={i.key}
-                tone={i.tone}
-                head={waitHead(i)}
-                title={`${i.id} ${i.title}`}
-                testid="home-wait"
-                ticket={i.id}
+                item={i}
                 lit={lit === i.id}
-                onClick={() => onPage('waiting')}
+                onOpen={() =>
+                  onWaitingItem ? onWaitingItem(i.id) : onPage('waiting')
+                }
+                {...actions}
               />
             ))
           )}

@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PhoneHome, PhoneItem } from '../view/phone';
 
-import { HomePage } from './home-page';
+import { HomePage as Page } from './home-page';
 import { HIGHLIGHT_MS } from './item-highlight';
+
+const HomePage = (
+  props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress'>
+) => <Page prButton={vi.fn()} onPress={vi.fn()} {...props} />;
 
 const item = (id: string): PhoneItem => ({
   key: `${id}:review`,

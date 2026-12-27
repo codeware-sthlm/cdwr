@@ -64,6 +64,7 @@ import {
   hashOfSites,
   hashOfTickets,
   hashOfView,
+  hashOfWaiting,
   homeItemOf,
   landingOf,
   queueOf,
@@ -75,7 +76,8 @@ import {
   ticketsOf,
   treeFilterOf,
   viewOf,
-  viewOfQueue
+  viewOfQueue,
+  waitingItemOf
 } from './state';
 import { createStore } from './store';
 import type { NotifyLevel } from './types';
@@ -143,10 +145,12 @@ export const frame = {
   refreshing: false,
   /** The ticket a link (`#/home?item=COD-12`) asked the Home screen to show; `seq` counts the asks, so the same ticket twice shows twice */
   homeItem: null as { id: string; seq: number } | null,
+  /** The ticket Waiting on me opened at (`#/waiting?item=COD-12`), from a Home row or a link; the same `seq` count */
+  waitingItem: null as { id: string; seq: number } | null,
   /** The text a card's Ask or Sharpen asked the chat's message box to start with */
   chatPrefill: null as { text: string; seq: number } | null
 };
-let homeItemSeq = 0;
+let itemSeq = 0;
 let chatPrefillSeq = 0;
 /** Redraws the page after a change to the state */
 function render(): void {
@@ -184,7 +188,9 @@ function setHash(): void {
                           tab: activityTab,
                           ticket: activityTicket
                         })
-                      : hashOfView(view);
+                      : surface === 'waiting'
+                        ? hashOfWaiting(frame.waitingItem?.id ?? null)
+                        : hashOfView(view);
   try {
     window.history.replaceState(
       null,
@@ -243,6 +249,13 @@ export function showPage(
   const page = PAGE_TARGET[view].surface;
   // An asked-for chat text is for the visit it was asked in
   if (page !== 'chat') frame.chatPrefill = null;
+  // Leaving Home ends its asked highlight, so coming back doesn't replay it
+  if (page !== 'home') frame.homeItem = null;
+  // Only a visit that names an item opens at it, so a tile or the bottom bar opens the page's top
+  frame.waitingItem =
+    page === 'waiting' && panes.waiting
+      ? { id: panes.waiting, seq: (itemSeq += 1) }
+      : null;
   if (page === 'sentry') {
     state.ui.sentryTicket = panes.sentry ?? null;
     if (panes.sentry) loadNote(panes.sentry);
@@ -339,7 +352,16 @@ type Panes = {
   refinement?: string;
   activity?: ActivityTarget;
   cinema?: string;
+  waiting?: string;
 };
+
+/** Opens Waiting on me scrolled to the item of `ticket`, lit for a moment: a tap on a Home row */
+export function showWaitingItem(ticket: string): void {
+  // No focus on the title: focusing it would scroll back to the top, away from the item
+  showPage('waiting', false, undefined, undefined, undefined, {
+    waiting: ticket
+  });
+}
 
 /** Shows the Tickets page, with the pane of `ticket` beside the tree when given */
 export function showTickets(
@@ -663,8 +685,9 @@ export function openStartHash(): void {
   const activity = activityOf(startHash);
   const view = viewOf(startHash);
   const homeItem = homeItemOf(startHash);
+  const waitingItem = waitingItemOf(startHash);
   // Cleared when the hash names no item, so going back to Home doesn't replay an old highlight
-  frame.homeItem = homeItem ? { id: homeItem, seq: (homeItemSeq += 1) } : null;
+  frame.homeItem = homeItem ? { id: homeItem, seq: (itemSeq += 1) } : null;
   if (queue) showQueue(queue.tab, queue.ticket, false);
   else if (cinema !== undefined) showCinema(cinema, false);
   else if (tickets !== undefined) showTickets(tickets, false);
@@ -674,7 +697,15 @@ export function openStartHash(): void {
   else if (guard !== undefined) showGuard(guard, false);
   else if (refinement !== undefined) showRefinement(refinement, false);
   else if (activity) showActivity(activity.tab, activity.ticket, false);
-  else if (view) showPage(view, false);
+  else if (view)
+    showPage(
+      view,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      waitingItem ? { waiting: waitingItem } : {}
+    );
   else {
     // The old Ticket sheet's `ticket/<COD-n>` opens the ticket's pane
     const id = startHash.startsWith('ticket/') ? startHash.slice(7) : '';

@@ -21,7 +21,7 @@ import {
 } from '../view/phone';
 import { waitRows } from '../view/waiting';
 
-import { HomePage } from './home-page';
+import { HomePage as Home } from './home-page';
 import { WaitingPage as Page } from './waiting-page';
 
 afterEach(cleanup);
@@ -67,6 +67,10 @@ const WaitingPage = (
   props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress'> &
     Partial<Pick<ComponentProps<typeof Page>, 'prButton' | 'onPress'>>
 ) => <Page prButton={prButton} onPress={vi.fn()} {...props} />;
+
+const HomePage = (
+  props: Omit<ComponentProps<typeof Home>, 'prButton' | 'onPress'>
+) => <Home prButton={prButton} onPress={vi.fn()} {...props} />;
 
 describe('WaitingPage', () => {
   it('sends the press of a stuck PR as a Rerun button', () => {
@@ -216,16 +220,77 @@ describe('HomePage', () => {
     return phoneHome(m, s.details, items(), sitesWidget(LOADING, [], NOW));
   };
 
-  it('has four tiles and opens the Waiting page from its tile and its rows', () => {
+  it('has four tiles and opens the Waiting page from its tile', () => {
     const onPage = vi.fn();
     render(<HomePage home={home()} loaded onPage={onPage} />);
     expect(screen.getAllByTestId(/^tile-/)).toHaveLength(4);
     fireEvent.click(screen.getByTestId('tile-waiting'));
     expect(onPage).toHaveBeenLastCalledWith('waiting');
-    fireEvent.click(screen.getAllByTestId('home-wait')[0]);
-    expect(onPage).toHaveBeenLastCalledWith('waiting');
     fireEvent.click(screen.getByTestId('home-platform'));
     expect(onPage).toHaveBeenLastCalledWith('sites');
+  });
+
+  it('opens Waiting on me at the item a row names, and not from its action', () => {
+    const onWaitingItem = vi.fn();
+    render(
+      <HomePage
+        home={home()}
+        loaded
+        onPage={vi.fn()}
+        onWaitingItem={onWaitingItem}
+      />
+    );
+    const row = screen
+      .getAllByTestId('home-wait')
+      .find((r) => r.dataset.ticket === 'COD-3') as HTMLElement;
+    fireEvent.click(row.querySelector('[data-open]') as HTMLElement);
+    expect(onWaitingItem).toHaveBeenCalledWith('COD-3');
+    onWaitingItem.mockClear();
+    fireEvent.click(
+      within(row).getByRole('link', { name: /Approve in GitHub/ })
+    );
+    expect(onWaitingItem).not.toHaveBeenCalled();
+  });
+
+  it('shows the id, PR, what it waits on and its age on a row', () => {
+    render(<HomePage home={home()} loaded onPage={vi.fn()} />);
+    const row = screen
+      .getAllByTestId('home-wait')
+      .find((r) => r.dataset.ticket === 'COD-3') as HTMLElement;
+    expect(row.querySelector('[data-id]')?.textContent).toBe('COD-3');
+    expect(row.querySelector('[data-pr]')?.textContent).toBe('#7');
+    expect(row.querySelector('[data-why]')?.textContent).toMatch(/\S/);
+  });
+
+  it('sends Ready from a ready to label row as the card does', () => {
+    const s = filled();
+    s.controls.target = {
+      supabaseUrl: 'https://x.supabase.co',
+      controlToken: 't'
+    };
+    const m = model(s, NOW);
+    const onReady = vi.fn();
+    const onWaitingItem = vi.fn();
+    render(
+      <HomePage
+        home={phoneHome(
+          m,
+          s.details,
+          phoneItems(m, waitRows(m, s.details, NOW), LOADING),
+          sitesWidget(LOADING, [], NOW)
+        )}
+        loaded
+        onPage={vi.fn()}
+        onReady={onReady}
+        onWaitingItem={onWaitingItem}
+      />
+    );
+    const row = screen
+      .getAllByTestId('home-wait')
+      .find((r) => r.dataset.ticket === 'COD-6') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Ready' }));
+    expect(onReady).toHaveBeenCalledWith('COD-6');
+    expect(onWaitingItem).not.toHaveBeenCalled();
   });
 
   it('shows no counts before the queue is read', () => {
