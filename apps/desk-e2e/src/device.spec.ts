@@ -64,6 +64,36 @@ test('a desktop page open when the window shrinks to a phone goes to its counter
   ).toBe(true);
 });
 
+test('a phone opening Sites lands on Platform and a desktop opening Platform on Sites', async ({
+  page
+}) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/#/sites');
+  await expect(page).toHaveURL(/#\/platform$/);
+  await expect(page.locator('main#platform')).toBeVisible();
+
+  await page.setViewportSize(DESKTOP);
+  await page.goto('about:blank');
+  await page.goto('/#/platform');
+  await expect(page).toHaveURL(/#\/sites/);
+  await expect(page.locator('main#sites')).toBeVisible();
+});
+
+test('a phone taps a platform line, opens its sheet and reaches the gate confirm step', async ({
+  page
+}) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/?controls#/platform');
+  await page.locator('[data-platform-line="acme:cdwr-cms-acme"]').click();
+  const gate = page.locator('[data-platform="gate close"]');
+  await expect(gate).toBeVisible();
+  await gate.click();
+  await expect(
+    page.getByText('The scheduler runs it on its next tick.')
+  ).toBeVisible();
+  await expect(page.getByLabel('Type acme to confirm')).toBeVisible();
+});
+
 test('a phone opens on Home and a desktop on the Overview', async ({
   page
 }) => {
