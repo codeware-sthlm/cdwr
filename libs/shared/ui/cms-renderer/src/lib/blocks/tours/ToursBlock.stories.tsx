@@ -1,6 +1,8 @@
-import type { StockMedia, Tour } from '@codeware/shared/util/payload-types';
+import type { Tour } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
+import { fixtureStockMedia, fixtureTour } from '../../fixtures';
 
 import { ToursBlock } from './ToursBlock';
 import { toursGallery } from './ToursBlock.gallery';
@@ -27,7 +29,7 @@ export const GalleryExample: Story = {
 /** Shared library image, as `heroImage` resolves it at depth 2 */
 const hero = (alt: string): Tour['heroImage'] => ({
   relationTo: 'stock-media',
-  value: {
+  value: fixtureStockMedia({
     id: 1,
     alt,
     url: 'https://placehold.co/1600x900/png',
@@ -38,7 +40,7 @@ const hero = (alt: string): Tour['heroImage'] => ({
     filesize: 1024,
     createdAt: '2026-01-10T10:00:00.000Z',
     updatedAt: '2026-01-10T10:00:00.000Z'
-  } as unknown as StockMedia
+  })
 });
 
 const makeTour = (
@@ -52,7 +54,7 @@ const makeTour = (
   summary: string,
   heroImage?: Tour['heroImage']
 ): Tour =>
-  ({
+  fixtureTour({
     id,
     title,
     slug,
@@ -64,10 +66,10 @@ const makeTour = (
     departureDate,
     bookingDeadline: '2027-01-15',
     summary,
-    heroImage,
+    ...(heroImage && { heroImage }),
     createdAt: '2026-01-10T10:00:00.000Z',
     updatedAt: '2026-01-10T10:00:00.000Z'
-  }) as unknown as Tour;
+  });
 
 const tours: Array<Tour> = [
   makeTour(
@@ -157,8 +159,8 @@ export const CapacityStates: Story = {
     limit: 3,
     tours: [
       tours[0],
-      { ...tours[1], signupsQueueOnly: true } as unknown as Tour,
-      { ...tours[2], signupsFull: true } as unknown as Tour
+      fixtureTour({ ...tours[1], signupsQueueOnly: true }),
+      fixtureTour({ ...tours[2], signupsFull: true })
     ]
   }
 };

@@ -1,11 +1,17 @@
 import type {
   Place,
   PlatformLabel,
-  StockMedia,
   Tour
 } from '@codeware/shared/util/payload-types';
 import { a11yStory } from '@codeware/shared/util/storybook';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
+import {
+  fixtureLabel,
+  fixturePlace,
+  fixtureStockMedia,
+  fixtureTour
+} from '../fixtures';
 
 import { RenderTour } from './RenderTour';
 
@@ -28,8 +34,7 @@ const label = (
   type: PlatformLabel['type'],
   name: string,
   icon: string
-): PlatformLabel =>
-  ({ id, type, name, icon, ...timestamps }) as unknown as PlatformLabel;
+): PlatformLabel => fixtureLabel({ id, type, name, icon, ...timestamps });
 
 // Icons match what the seed assigns, so the chips look like production
 const kinds = {
@@ -42,7 +47,7 @@ const kinds = {
 // Shared platform library image — the atmosphere default
 const heroImage: Tour['heroImage'] = {
   relationTo: 'stock-media',
-  value: {
+  value: fixtureStockMedia({
     id: 1,
     alt: 'Vineyard terraces above a river valley at sunrise',
     subject: label(5, 'stock-subject', 'vineyard', 'PhotoIcon'),
@@ -53,7 +58,7 @@ const heroImage: Tour['heroImage'] = {
     filename: 'stock-vineyard.png',
     filesize: 1024,
     ...timestamps
-  } as unknown as StockMedia
+  })
 };
 
 const richText = (paragraphs: Array<string>) => ({
@@ -80,14 +85,14 @@ const place = (
   kind: Place['kind'],
   note: string
 ): Place =>
-  ({
+  fixturePlace({
     id,
     name,
     kind,
     note,
     url: `https://example.com/${id}`,
     ...timestamps
-  }) as unknown as Place;
+  });
 
 const places = {
   estate: place(
@@ -146,7 +151,7 @@ const itinerary = [
   }
 ];
 
-const tour: Tour = {
+const tour: Tour = fixtureTour({
   id: 1,
   title: 'Barolo & Barbaresco Harvest',
   slug: 'barolo-barbaresco-harvest',
@@ -183,7 +188,7 @@ const tour: Tour = {
     'We will walk the vineyards, taste straight from the barrel and eat our way through the hills with a small group and a local guide.'
   ]),
   ...timestamps
-} as unknown as Tour;
+});
 
 export const Default: Story = {
   name: 'Full tour',
@@ -193,78 +198,78 @@ export const Default: Story = {
 export const WithoutPlaces: Story = {
   name: 'Itinerary without places',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       itinerary: itinerary.map((day) => ({ ...day, places: undefined }))
-    } as unknown as Tour
+    })
   }
 };
 
 export const InterestOnly: Story = {
   name: 'Interest only (departure unconfirmed)',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       intent: 'interest',
       departureDate: null,
       bookingDeadline: null,
       departureNote: 'Autumn 2027 — dates to be confirmed'
-    } as unknown as Tour
+    })
   }
 };
 
 export const Full: Story = {
   name: 'Full (waiting list)',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       seatsTaken: 20,
       seatsLeft: 0,
       signupsFull: true
-    } as unknown as Tour
+    })
   }
 };
 
 export const QueueOnly: Story = {
   name: 'Seats left, queue served first',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       seatsTaken: 16,
       seatsLeft: 4,
       signupsQueueOnly: true
-    } as unknown as Tour
+    })
   }
 };
 
 export const SignupsClosed: Story = {
   name: 'Closed for signups (no CTA)',
-  args: { tour: { ...tour, signupsClosed: true } as unknown as Tour }
+  args: { tour: fixtureTour({ ...tour, signupsClosed: true }) }
 };
 
 export const NoMaximum: Story = {
   name: 'No maximum set',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       maxCustomers: null,
       seatsLeft: null,
       signupsFull: false
-    } as unknown as Tour
+    })
   }
 };
 
 export const Minimal: Story = {
   name: 'Minimal (no content, lists or itinerary)',
   args: {
-    tour: {
+    tour: fixtureTour({
       ...tour,
       content: null,
       itinerary: null,
       included: null,
       notIncluded: null,
       duration: null
-    } as unknown as Tour
+    })
   }
 };
 
