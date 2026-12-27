@@ -70,7 +70,7 @@ export const Composer = ({
 }) => (
   <PromptInputProvider>
     <Prefilled prefill={prefill} />
-    <div className="flex shrink-0 flex-col gap-3 border-t p-3">
+    <div className="sticky bottom-above-tabs z-10 flex shrink-0 flex-col gap-3 border-t bg-card p-3 md:bottom-0 xl:static">
       {empty ? <Starters /> : null}
       <PromptInput
         onSubmit={async ({ text }) => {

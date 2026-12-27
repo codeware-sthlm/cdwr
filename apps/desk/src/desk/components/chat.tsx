@@ -296,7 +296,9 @@ const ChatPanel = ({
           {listOpen ? <PanelRightClose /> : <PanelRightOpen />}
         </Button>
       </div>
-      <Card className="min-w-0 gap-0 overflow-hidden py-0 ring-border xl:min-h-0 xl:flex-1">
+      {/* Below xl the page scrolls and the message box sticks above the tab bar; a clip, not hidden,
+          keeps it sticking. The bar's room under the page is 16px more than the bar, taken back here */}
+      <Card className="min-w-0 gap-0 overflow-clip py-0 ring-border max-md:-mb-4 xl:min-h-0 xl:flex-1 xl:overflow-hidden">
         {chat.pin === null ? null : <PinnedItem item={chat.pin} />}
         <Thread chat={chat} now={now} actions={actions} />
         {chat.closed ? (
@@ -328,6 +330,7 @@ export const ChatPage = ({
   onSelect,
   onSend,
   onFile,
+  onApply,
   onPress,
   onDismiss,
   onClose,
@@ -358,6 +361,7 @@ export const ChatPage = ({
   );
   const actions: ChatCardActions = {
     onFile,
+    onApply,
     onPress,
     onDismiss,
     // Nothing is applied until pressed; a label the thread carries is not sent twice
