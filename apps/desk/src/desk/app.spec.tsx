@@ -768,6 +768,16 @@ describe('App pages per device', () => {
     expect(frame.waitingItem).toBeNull();
   });
 
+  it('ends the In progress highlight on leaving the page, so a later visit does not replay it', () => {
+    stubDom(true);
+    open('#/progress?item=COD-12');
+    expect(frame.progressItem?.id).toBe('COD-12');
+    act(() => showPage('home', false));
+    expect(frame.progressItem).toBeNull();
+    act(() => showPage('progress', false));
+    expect(frame.progressItem).toBeNull();
+  });
+
   it('opens the Needs you page from a #/waiting start hash on the desktop', () => {
     open('#/waiting');
     expect(store.state.ui.view).toBe('needs');
