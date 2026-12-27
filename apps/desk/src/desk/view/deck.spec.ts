@@ -8,6 +8,7 @@ import {
   STALE_DAYS,
   deckNext,
   deckOf,
+  deckStep,
   notReadyOrder,
   pileNote
 } from './deck';
@@ -41,23 +42,74 @@ const order = (rows: NotReadyRow[], over: Partial<OrderInput> = {}) =>
   notReadyOrder(rows, input(over));
 
 describe('deck', () => {
-  it('shows the first card not moved, and counts what is left', () => {
-    const cards = [
-      { ticket: 'COD-1' },
-      { ticket: 'COD-2' },
-      { ticket: 'COD-3' }
-    ];
+  const cards = [{ ticket: 'COD-1' }, { ticket: 'COD-2' }, { ticket: 'COD-3' }];
+
+  it('shows the first card not moved, and where it is', () => {
     expect(deckOf(cards, new Set())).toEqual({
       current: cards[0],
-      left: 2,
-      total: 3
+      position: 1,
+      count: 3,
+      hasPrev: false,
+      hasNext: true
     });
-    expect(deckOf(cards, new Set(['COD-1'])).current).toBe(cards[1]);
-    expect(deckOf(cards, new Set(['COD-1', 'COD-2', 'COD-3']))).toEqual({
+    expect(deckOf(cards, new Set(['COD-1']))).toEqual({
+      current: cards[1],
+      position: 1,
+      count: 2,
+      hasPrev: false,
+      hasNext: true
+    });
+  });
+
+  it('shows the cursor card, and stops at both ends', () => {
+    expect(deckOf(cards, new Set(), 'COD-2')).toMatchObject({
+      current: cards[1],
+      position: 2,
+      hasPrev: true,
+      hasNext: true
+    });
+    expect(deckOf(cards, new Set(), 'COD-3')).toMatchObject({
+      current: cards[2],
+      position: 3,
+      hasPrev: true,
+      hasNext: false
+    });
+    expect(deckStep(cards, new Set(), 'COD-1', -1)).toBeNull();
+    expect(deckStep(cards, new Set(), 'COD-1', 1)).toBe('COD-2');
+    expect(deckStep(cards, new Set(), 'COD-3', 1)).toBeNull();
+    expect(deckStep(cards, new Set(), 'COD-3', -1)).toBe('COD-2');
+    expect(deckStep(cards, new Set(['COD-2']), 'COD-1', 1)).toBe('COD-3');
+  });
+
+  it('gives a moved cursor place to the next card, or the previous at the end', () => {
+    expect(deckOf(cards, new Set(['COD-2']), 'COD-2')).toMatchObject({
+      current: cards[2],
+      position: 2,
+      count: 2
+    });
+    expect(deckOf(cards, new Set(['COD-3']), 'COD-3')).toMatchObject({
+      current: cards[1],
+      position: 2,
+      hasNext: false
+    });
+    expect(deckOf(cards, new Set(), 'COD-9').current).toBe(cards[0]);
+  });
+
+  it('shows nothing once every card moved', () => {
+    expect(
+      deckOf(cards, new Set(['COD-1', 'COD-2', 'COD-3']), 'COD-3')
+    ).toEqual({
       current: null,
-      left: 0,
-      total: 3
+      position: 0,
+      count: 0,
+      hasPrev: false,
+      hasNext: false
     });
+    expect(deckOf([], new Set())).toMatchObject({ current: null, count: 0 });
+    expect(deckStep([], new Set(), null, 1)).toBeNull();
+  });
+
+  it('names the card that comes on show after a move', () => {
     expect(deckNext(cards, new Set(), 'COD-1')).toBe('COD-2');
     expect(deckNext(cards, new Set(['COD-2']), 'COD-1')).toBe('COD-3');
     expect(deckNext(cards.slice(0, 1), new Set(), 'COD-1')).toBeNull();
