@@ -752,11 +752,12 @@ const lineOf = (
         : h.asleep
           ? { text: 'asleep', tone: 'muted' }
           : { text: h.ms === null ? 'ok' : `ok · ${h.ms} ms`, tone: 'ok' };
+  // The tenant's, shown on each of its lines; it says nothing about this app, so it leaves the state alone
   const issues = sentry.filter((s) => s.tenant === row.key).length;
   const state: PlatformState =
     (appDown(app) && h?.asleep !== true) || failed
       ? 'down'
-      : app.behind === true || h === null || issues > 0 || motion !== undefined
+      : app.behind === true || h === null || motion !== undefined
         ? 'degraded'
         : 'ok';
   return {

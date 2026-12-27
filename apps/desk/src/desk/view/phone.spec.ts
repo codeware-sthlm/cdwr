@@ -887,7 +887,7 @@ describe('phonePlatform: the platform page', () => {
     });
   });
 
-  it('counts the open Sentry tickets of each tenant on its lines', () => {
+  it('counts the open Sentry tickets of each tenant on its lines, leaving a healthy app ok', () => {
     const p = page(
       [tenant('acme'), tenant('beta')],
       [],
@@ -895,7 +895,7 @@ describe('phonePlatform: the platform page', () => {
     );
     expect(line(p, 'acme:cdwr-cms-acme')).toMatchObject({
       sentry: 2,
-      state: 'degraded'
+      state: 'ok'
     });
     expect(line(p, 'acme:cdwr-headless-acme').sentry).toBe(2);
     expect(line(p, 'beta:cdwr-cms-beta').sentry).toBe(1);
@@ -936,7 +936,7 @@ describe('phoneTenantSheet', () => {
       title: 'ACME · cms',
       app: 'cdwr-cms-acme',
       status: ['aaaaaaa', 'ok · 120 ms', '1 Sentry issue'],
-      tone: 'warn',
+      tone: 'ok',
       issues: [
         {
           id: 'COD-5',
