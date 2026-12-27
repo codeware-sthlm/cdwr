@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { parseCommand } from '../../../agent-queue/supabase/functions/desk-command/handler';
@@ -304,6 +305,150 @@ describe('chat.jq', () => {
           body: {
             text: block,
             note: 'not a valid label-suggestion, shown as text'
+          }
+        }
+      ]);
+    });
+  });
+
+  describe('ticket-edit', () => {
+    const edit = {
+      ticket: 'COD-12',
+      field: 'priority',
+      before: 'Low',
+      after: 'High',
+      why: 'It blocks the release'
+    };
+
+    it('a valid block becomes a card between its text', () => {
+      expect(
+        rowsOf(
+          assistant(text(`Raise it.\n\n${fence('cdwr-ticket-edit', edit)}`))
+        )
+      ).toEqual([
+        { kind: 'agent-text', thread: THREAD, body: { text: 'Raise it.' } },
+        { kind: 'ticket-edit', thread: THREAD, body: edit }
+      ]);
+    });
+
+    it('takes every field of the closed set, and a missing why as null', () => {
+      for (const field of ['title', 'description', 'priority', 'labels']) {
+        const { why: _why, ...rest } = edit;
+        expect(
+          rowsOf(assistant(text(fence('cdwr-ticket-edit', { ...rest, field }))))
+        ).toEqual([
+          {
+            kind: 'ticket-edit',
+            thread: THREAD,
+            body: { ...rest, field, why: null }
+          }
+        ]);
+      }
+    });
+
+    it.each([
+      { field: 'labels', before: 'bug,agent:ready', after: 'agent:ready,ui' },
+      { field: 'labels', before: 'bug, ui', after: 'bug,ui,docs' },
+      { field: 'priority', before: 'No priority', after: 'None' },
+      { field: 'title', before: 'a', after: 'x'.repeat(200) }
+    ])(
+      'keeps a card an unrelated queue label or odd spacing does not refuse',
+      (over) => {
+        const card = { ...edit, ...over };
+        expect(
+          rowsOf(assistant(text(fence('cdwr-ticket-edit', card))))
+        ).toEqual([{ kind: 'ticket-edit', thread: THREAD, body: card }]);
+      }
+    );
+
+    it.each([
+      ['a field outside the set', { ...edit, field: 'estimate' }],
+      ['a ticket that is no COD id', { ...edit, ticket: 'ABC-1' }],
+      ['a ticket with a suffix', { ...edit, ticket: 'COD-1x' }],
+      ['no before', { ...edit, before: undefined }],
+      ['no after', { ...edit, after: undefined }],
+      ['a before that is not text', { ...edit, before: 2 }],
+      ['an after over 20000 characters', { ...edit, after: 'x'.repeat(20001) }],
+      ['a why over 500 characters', { ...edit, why: 'x'.repeat(501) }],
+      ['an extra key', { ...edit, note: 'x' }],
+      ['a priority after outside the six names', { ...edit, after: 'Normal' }],
+      [
+        'a priority before outside the six names',
+        { ...edit, before: 'Normal' }
+      ],
+      ['an empty title', { ...edit, field: 'title', after: '' }],
+      [
+        'a title over 200 characters',
+        { ...edit, field: 'title', after: 'x'.repeat(201) }
+      ],
+      [
+        'an added agent label',
+        { ...edit, field: 'labels', before: 'bug', after: 'bug, agent:ready' }
+      ],
+      [
+        'an added agent-idea label',
+        { ...edit, field: 'labels', before: 'bug', after: 'bug,agent-idea' }
+      ],
+      [
+        'a removed sentry label',
+        { ...edit, field: 'labels', before: 'bug, Sentry', after: 'bug' }
+      ],
+      [
+        'an added renovate label',
+        { ...edit, field: 'labels', before: '', after: 'renovate' }
+      ],
+      [
+        'a removed later label',
+        { ...edit, field: 'labels', before: 'bug, later', after: 'bug' }
+      ]
+    ])('shows a block with %s as text with a note', (_name, bad) => {
+      const block = fence('cdwr-ticket-edit', bad);
+      expect(rowsOf(assistant(text(block)))).toEqual([
+        {
+          kind: 'agent-text',
+          thread: THREAD,
+          body: {
+            text: block,
+            note: 'not a valid ticket-edit, shown as text'
+          }
+        }
+      ]);
+    });
+
+    it('is a kind the newest chat_events check allows, and the check can be re-run', () => {
+      const sql = readFileSync(
+        fileURLToPath(
+          new URL(
+            '../../../agent-queue/supabase/migrations/20261227120000_chat_ticket_edit.sql',
+            import.meta.url
+          )
+        ),
+        'utf8'
+      );
+      expect(sql).toContain('drop constraint if exists chat_events_kind_check');
+      for (const kind of [
+        'user-text',
+        'agent-text',
+        'tool-use',
+        'tool-result',
+        'ticket-draft',
+        'command-proposal',
+        'label-suggestion',
+        'ticket-edit',
+        'turn-end'
+      ])
+        expect(sql).toContain(`'${kind}'`);
+    });
+
+    it('shows a block that is not JSON as text with a note', () => {
+      const block = fence('cdwr-ticket-edit', '{nope');
+      expect(rowsOf(assistant(text(block)))).toEqual([
+        {
+          kind: 'agent-text',
+          thread: THREAD,
+          body: {
+            text: block,
+            note: 'not a valid ticket-edit, shown as text'
           }
         }
       ]);

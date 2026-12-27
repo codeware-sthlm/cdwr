@@ -138,6 +138,9 @@ export const chatMessages = (items: readonly ChatItem[]): ChatMessage[] => {
       case 'label-suggestion':
         part(item, { kind: 'suggestion', event: item });
         break;
+      case 'ticket-edit':
+        // Rendered as a card in a later step; until then it is not shown
+        break;
       case 'turn-end':
         part(item, { kind: 'end', event: item });
         break;
