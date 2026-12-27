@@ -1723,28 +1723,32 @@ async function sendDeck(
 export const sendReady = (ticket: string): Promise<boolean> =>
   sendDeck(`ready ${ticket}`, 'ready', { ticket });
 
-/** A Ready press on the phone: the first asks to confirm, as a Label click does, a deliberate second one sends `ready` */
+/**
+ * A Ready press on the phone: the first asks to confirm, as a Label click does, a deliberate second
+ * one sends `ready`. Its confirmation is keyed `ready COD-n`, apart from the Label's own `COD-n`, so
+ * a press on one never confirms the other.
+ */
 export function clickReady(ticket: string): void {
   const c = state.controls;
   const key = `ready ${ticket}`;
   if (c.deckSending.has(key)) return;
-  const asked = c.labelConfirm.get(ticket);
+  const asked = c.labelConfirm.get(key);
   // A double-click is not a confirmation: the second press has to be deliberate
   if (asked !== undefined && Date.now() - asked < DOUBLE_CLICK_MS) return;
   if (asked === undefined || Date.now() - asked >= CONFIRM_MS) {
     const askedAt = Date.now();
-    c.labelConfirm.set(ticket, askedAt);
+    c.labelConfirm.set(key, askedAt);
     c.deckNotes.delete(key);
     render();
     // Nothing else redraws the card when this confirmation lapses
     setTimeout(() => {
-      if (c.labelConfirm.get(ticket) !== askedAt) return;
-      c.labelConfirm.delete(ticket);
+      if (c.labelConfirm.get(key) !== askedAt) return;
+      c.labelConfirm.delete(key);
       render();
     }, CONFIRM_MS + 50);
     return;
   }
-  c.labelConfirm.delete(ticket);
+  c.labelConfirm.delete(key);
   render();
   void sendReady(ticket);
 }

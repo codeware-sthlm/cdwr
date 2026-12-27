@@ -380,10 +380,12 @@ describe('phoneItems: a ready to label item', () => {
   });
 
   it('asks to confirm within the confirm window only', () => {
-    const at = (ms: number) =>
-      label(true, { confirm: new Map([['COD-6', NOW.getTime() - ms]]) }).action;
+    const at = (ms: number, key = 'ready COD-6') =>
+      label(true, { confirm: new Map([[key, NOW.getTime() - ms]]) }).action;
     expect(at(100)).toMatchObject({ label: 'Confirm Ready' });
     expect(at(CONFIRM_MS + 1)).toMatchObject({ label: 'Ready' });
+    // The desktop Label's own confirmation is not Ready's
+    expect(at(100, 'COD-6')).toMatchObject({ label: 'Ready' });
   });
 
   it('is Labelling while the command is on its way or pending', () => {
@@ -428,7 +430,7 @@ describe('phoneItems: a ready to label item', () => {
     // A new attempt hides the old refusal
     expect(
       label(true, {
-        confirm: new Map([['COD-6', NOW.getTime() - 100]]),
+        confirm: new Map([['ready COD-6', NOW.getTime() - 100]]),
         states: new Map([['COD-6', { state: 'refused', note: 'no host' }]])
       }).action
     ).toMatchObject({ label: 'Confirm Ready', note: null });
