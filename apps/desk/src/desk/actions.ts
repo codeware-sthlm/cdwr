@@ -26,6 +26,7 @@ import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
 import type { SettingsOptions } from './components/settings';
 import { CONFIRM_MS, PANE_TITLE } from './constants';
+import { deviceNow } from './device';
 import { type Loader, createLoader } from './load';
 import { type ControlsModel, type Model, model } from './model';
 import { writeLocalSeen } from './seen';
@@ -48,9 +49,11 @@ import {
   activityOf,
   agentOf,
   cinemaOf,
+  counterpartOf,
   createState,
   emptyControls,
   guardOf,
+  hashForDevice,
   hashOfActivity,
   hashOfAgent,
   hashOfCinema,
@@ -62,10 +65,12 @@ import {
   hashOfTickets,
   hashOfView,
   homeItemOf,
+  landingOf,
   queueOf,
   redirectOf,
   refinementOf,
   sentryOf,
+  showsPage,
   sitesOf,
   ticketsOf,
   treeFilterOf,
@@ -221,6 +226,20 @@ export function showPage(
   agent?: AgentTarget,
   panes: Panes = {}
 ): void {
+  const device = deviceNow();
+  if (!showsPage(view, device)) {
+    // A page this device doesn't show: a ticket's pane opens on Tickets, else its counterpart
+    const ticket =
+      queue?.ticket ??
+      panes.activity?.ticket ??
+      panes.sentry ??
+      panes.refinement ??
+      panes.cinema ??
+      null;
+    if (ticket && showsPage('tickets', device)) showTickets(ticket, focus);
+    else showPage(counterpartOf(view, device), focus);
+    return;
+  }
   const page = PAGE_TARGET[view].surface;
   // An asked-for chat text is for the visit it was asked in
   if (page !== 'chat') frame.chatPrefill = null;
@@ -625,10 +644,14 @@ function rememberedView(): 'sites' | null {
   }
 }
 
-/** Opens what the URL hash names at start, an old sheet hash through the route that took its place, without taking focus; with none, the view kept last */
+/** Opens what the URL hash names at start, an old sheet hash through the route that took its place and a page this device doesn't show through its counterpart, without taking focus; with none, the view kept last, else the device's landing page */
 export function openStartHash(): void {
   const raw = (window.location.hash || '').slice(1);
-  const startHash = redirectOf(raw);
+  const device = deviceNow();
+  const asked = redirectOf(raw);
+  const startHash = hashForDevice(asked, device);
+  // Sent to a counterpart: the Overview's empty hash names it, not the remembered view
+  const moved = startHash !== asked;
   const queue = queueOf(startHash);
   const cinema = cinemaOf(startHash);
   const tickets = ticketsOf(startHash);
@@ -657,8 +680,28 @@ export function openStartHash(): void {
     const id = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
     const ticket = isTicketId(id) ? id : canonicalId(id);
     if (ticket) showQueue('all', ticket, false);
-    else if (rememberedView()) showPage('sites', false);
+    else if (!moved && rememberedView()) showPage('sites', false);
+    else showPage(landingOf(device), false);
   }
+}
+
+/** Once the window crosses the phone breakpoint: the page on show, through its counterpart (a ticket's pane through Tickets) when the device no longer shows it, without taking focus */
+export function deviceChanged(): void {
+  const { view, queueTab, queueTicket, activityTab, activityTicket } = state.ui;
+  if (showsPage(view, deviceNow())) {
+    render();
+    return;
+  }
+  const { surface } = PAGE_TARGET[view];
+  // Read from the state, not the URL, which a webview may have refused to change
+  if (surface === 'queue') showQueue(queueTab, queueTicket, false);
+  else if (surface === 'activity')
+    showActivity(activityTab, activityTicket, false);
+  else if (surface === 'sentry') showSentry(state.ui.sentryTicket, false);
+  else if (surface === 'refinement')
+    showRefinement(state.ui.refineTicket, false);
+  else if (surface === 'cinema') showCinema(state.ui.cinemaTicket, false);
+  else showPage(view, false);
 }
 
 /** Opens a desk url, `#/home?item=COD-12` or the hash alone: a push's click, from the service worker or a hash change */

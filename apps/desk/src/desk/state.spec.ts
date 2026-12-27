@@ -6,13 +6,16 @@ import {
   NO_TREE_FILTER,
   OLD_SHEET_IDS,
   PAGES,
+  PAGE_DEVICE,
   PAGE_TARGET,
   QUEUE_TABS,
   SITES_TABS,
   activityOf,
   agentOf,
   cinemaOf,
+  counterpartOf,
   guardOf,
+  hashForDevice,
   hashOfActivity,
   hashOfAgent,
   hashOfCinema,
@@ -24,10 +27,13 @@ import {
   hashOfTickets,
   hashOfView,
   homeItemOf,
+  landingOf,
+  pagesOn,
   queueOf,
   redirectOf,
   refinementOf,
   sentryOf,
+  showsPage,
   sitesOf,
   ticketsOf,
   treeFilterOf,
@@ -544,6 +550,129 @@ describe('treeFilterOf', () => {
   ])('rejects %j', (value) => {
     expect(treeFilterOf(value)).toBeNull();
   });
+});
+
+describe('pages per device', () => {
+  it('shows the phone pages and the shared ones on the phone', () => {
+    expect(pagesOn('phone')).toEqual([
+      'home',
+      'waiting',
+      'not-ready',
+      'pile',
+      'chat',
+      'tickets',
+      'sites'
+    ]);
+  });
+
+  it('shows the desktop pages and the shared ones on the desktop', () => {
+    expect(pagesOn('desktop')).toEqual([
+      'overview',
+      'needs',
+      'queue',
+      'cinema',
+      'chat',
+      'tickets',
+      'refinement',
+      'sites',
+      'agent',
+      'database',
+      'sentry',
+      'guard',
+      'activity'
+    ]);
+  });
+
+  it('assigns every page to a device and lists each page on one or both', () => {
+    expect(Object.keys(PAGE_DEVICE)).toEqual([...PAGES]);
+    for (const page of PAGES) {
+      expect(showsPage(page, 'phone') || showsPage(page, 'desktop')).toBe(true);
+    }
+  });
+
+  it('lands on Home on the phone and the Overview on the desktop', () => {
+    expect(landingOf('phone')).toBe('home');
+    expect(landingOf('desktop')).toBe('overview');
+  });
+
+  it.each([
+    ['home', 'desktop', 'overview'],
+    ['overview', 'phone', 'home'],
+    ['waiting', 'desktop', 'needs'],
+    ['needs', 'phone', 'waiting'],
+    ['not-ready', 'desktop', 'overview'],
+    ['pile', 'desktop', 'overview'],
+    ['queue', 'phone', 'home'],
+    ['agent', 'phone', 'home'],
+    ['guard', 'phone', 'home'],
+    ['chat', 'phone', 'chat'],
+    ['tickets', 'desktop', 'tickets'],
+    ['sites', 'phone', 'sites'],
+    ['home', 'phone', 'home'],
+    ['queue', 'desktop', 'queue']
+  ] as const)('stands %s in for the %s as %s', (view, device, expected) => {
+    expect(counterpartOf(view, device)).toBe(expected);
+  });
+});
+
+describe('hashForDevice', () => {
+  it.each(['phone', 'desktop'] as const)(
+    'leaves the empty hash alone on the %s',
+    (device) => {
+      expect(hashForDevice('', device)).toBe('');
+    }
+  );
+
+  it.each(['/home', '/home?item=COD-1'])(
+    'sends %s to the landing page on the desktop, and keeps it on the phone',
+    (hash) => {
+      expect(hashForDevice(hash, 'desktop')).toBe('');
+      expect(hashForDevice(hash, 'phone')).toBe(hash);
+    }
+  );
+
+  it('swaps Waiting and Needs you between the devices', () => {
+    expect(hashForDevice('/needs', 'phone')).toBe('/waiting');
+    expect(hashForDevice('/waiting', 'desktop')).toBe('/needs');
+    expect(hashForDevice('/needs', 'desktop')).toBe('/needs');
+    expect(hashForDevice('/waiting', 'phone')).toBe('/waiting');
+  });
+
+  it.each(['/not-ready', '/pile'])(
+    'sends %s to the landing page on the desktop',
+    (hash) => {
+      expect(hashForDevice(hash, 'desktop')).toBe('');
+      expect(hashForDevice(hash, 'phone')).toBe(hash);
+    }
+  );
+
+  it.each(['/queue', '/agent/runs', '/guard'])(
+    'sends the desktop page %s to Home on the phone',
+    (hash) => {
+      expect(hashForDevice(hash, 'phone')).toBe('/home');
+      expect(hashForDevice(hash, 'desktop')).toBe(hash);
+    }
+  );
+
+  it.each([
+    '/queue/prs/COD-12',
+    '/activity/notices/COD-12',
+    '/sentry/COD-12',
+    '/refinement/COD-12',
+    '/cinema/COD-12',
+    'ticket/COD-12'
+  ])('opens the ticket of %s on Tickets on the phone', (hash) => {
+    expect(hashForDevice(hash, 'phone')).toBe('/tickets/COD-12');
+    expect(hashForDevice(hash, 'desktop')).toBe(hash);
+  });
+
+  it.each(['/sites/problems', '/tickets/COD-12', '/chat'])(
+    'leaves the shared page %s alone on both devices',
+    (hash) => {
+      expect(hashForDevice(hash, 'phone')).toBe(hash);
+      expect(hashForDevice(hash, 'desktop')).toBe(hash);
+    }
+  );
 });
 
 describe('refinementOf and hashOfRefinement', () => {

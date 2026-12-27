@@ -13,8 +13,9 @@ import {
 } from '@codeware/shared/ui/shadcn/components/sheet';
 import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 
-/** The desk's phone breakpoint, the same as desk.css; shadcn's `useIsMobile` breaks at 768 px */
-export const PHONE = '(max-width: 600px)';
+import { PHONE } from '../device';
+
+export { PHONE };
 
 /** Whether a media query matches, kept current as it changes */
 export const useMedia = (query: string): boolean =>

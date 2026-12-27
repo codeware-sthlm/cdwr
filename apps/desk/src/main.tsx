@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import { type Adapter, createAdapter } from './data';
 import {
+  deviceChanged,
   openDeskUrl,
   openExternal,
   openSettings as openSettingsSheet,
@@ -16,6 +17,7 @@ import {
 } from './desk/actions';
 import { App } from './desk/app';
 import { CommandError, checkToken } from './desk/commands';
+import { PHONE } from './desk/device';
 import { LinearError, createLinear, linearMessage } from './linear';
 import { openLinks } from './link-opener';
 import { platform } from './platform';
@@ -147,5 +149,7 @@ openStartHash();
 void boot();
 // A notification click on an open desk: the worker navigates the window to the hash, or posts it
 window.addEventListener('hashchange', () => openDeskUrl(window.location.hash));
+// A resize across the phone breakpoint switches the pages on show without a reload
+window.matchMedia(PHONE).addEventListener('change', deviceChanged);
 registerPushWorker();
 listenForPushClicks(openDeskUrl);

@@ -1,7 +1,9 @@
 import { vi } from 'vitest';
 
+import { PHONE } from '../device';
+
 /**
- * What jsdom lacks and the shell reads: matchMedia (the sidebar's phone width, `phone` for a phone),
+ * What jsdom lacks and the shell reads: matchMedia (the desk's phone width, which matches only with `phone`),
  * ResizeObserver, scrollIntoView and pointer capture (the command list and the ⋯ menus)
  */
 export const stubDom = (phone = false): void => {
@@ -9,7 +11,7 @@ export const stubDom = (phone = false): void => {
     'matchMedia',
     (query: string) =>
       ({
-        matches: false,
+        matches: phone && query === PHONE,
         media: query,
         addEventListener: () => undefined,
         removeEventListener: () => undefined

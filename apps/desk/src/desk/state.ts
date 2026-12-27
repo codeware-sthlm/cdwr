@@ -38,6 +38,7 @@ import type {
   ControlKind
 } from './commands';
 import { STATES } from './constants';
+import type { Device } from './device';
 import type { ApplyItem } from './parsers';
 import type {
   AgentNote,
@@ -547,6 +548,97 @@ export const activityOf = (value: unknown): ActivityTarget | null => {
   if (raw === undefined) return { tab, ticket: null };
   const ticket = ticketOf(raw);
   return ticket ? { tab, ticket } : null;
+};
+
+/** Which device shows a page: the phone, the desktop or both; a new page fails to compile until it is assigned */
+export const PAGE_DEVICE: Record<View, Device | 'both'> = {
+  overview: 'desktop',
+  home: 'phone',
+  waiting: 'phone',
+  'not-ready': 'phone',
+  pile: 'phone',
+  needs: 'desktop',
+  queue: 'desktop',
+  cinema: 'desktop',
+  // Waiting's Ask button opens it
+  chat: 'both',
+  // Home's progress rows open it, and it carries the ticket pane
+  tickets: 'both',
+  refinement: 'desktop',
+  // Home's Platform row and Waiting's Open Sites card open it
+  sites: 'both',
+  agent: 'desktop',
+  database: 'desktop',
+  sentry: 'desktop',
+  guard: 'desktop',
+  activity: 'desktop'
+};
+
+/** Whether the device shows the page */
+export const showsPage = (view: View, device: Device): boolean =>
+  PAGE_DEVICE[view] === 'both' || PAGE_DEVICE[view] === device;
+
+/** The pages the device shows, in the sidebar's order */
+export const pagesOn = (device: Device): View[] =>
+  PAGES.filter((page) => showsPage(page, device));
+
+/** The page the device opens on: Home on the phone, the Overview on the desktop */
+export const landingOf = (device: Device): View =>
+  device === 'phone' ? 'home' : 'overview';
+
+/** The pages that stand in for each other across the devices */
+const COUNTERPART: Partial<Record<View, View>> = {
+  home: 'overview',
+  overview: 'home',
+  waiting: 'needs',
+  needs: 'waiting'
+};
+
+/** The page the device shows in place of `view`: itself when shown, else its counterpart, else the device's landing page */
+export const counterpartOf = (view: View, device: Device): View => {
+  if (showsPage(view, device)) return view;
+  const other = COUNTERPART[view];
+  return other && showsPage(other, device) ? other : landingOf(device);
+};
+
+/** The page a hash shows and the ticket whose pane it opens; the page is null for a hash that names none, the empty one included */
+const targetOfHash = (
+  hash: string
+): { page: View | null; ticket: string | null } => {
+  const queue = queueOf(hash);
+  if (queue) return { page: viewOfQueue(queue.tab), ticket: queue.ticket };
+  const activity = activityOf(hash);
+  if (activity) return { page: 'activity', ticket: activity.ticket };
+  const panes: [View, (value: unknown) => string | null | undefined][] = [
+    ['cinema', cinemaOf],
+    ['tickets', ticketsOf],
+    ['sentry', sentryOf],
+    ['refinement', refinementOf]
+  ];
+  for (const [page, read] of panes) {
+    const ticket = read(hash);
+    if (ticket !== undefined) return { page, ticket };
+  }
+  if (sitesOf(hash)) return { page: 'sites', ticket: null };
+  if (agentOf(hash)) return { page: 'agent', ticket: null };
+  if (guardOf(hash) !== undefined) return { page: 'guard', ticket: null };
+  const view = viewOf(hash);
+  if (view) return { page: view, ticket: null };
+  // The old Ticket sheet's `ticket/<COD-n>` opens the ticket's pane on the Queue page
+  const ticket = hash.startsWith('ticket/') ? ticketOf(hash.slice(7)) : null;
+  return { page: ticket ? 'queue' : null, ticket };
+};
+
+/**
+ * A start hash for the device: unchanged when the device shows its page, or when it names no
+ * page. A hash for a page the device doesn't show goes to that ticket's pane on Tickets when it
+ * names a ticket, else to the page's counterpart, else to the device's landing page.
+ */
+export const hashForDevice = (hash: string, device: Device): string => {
+  const { page, ticket } = targetOfHash(hash);
+  if (page === null || showsPage(page, device)) return hash;
+  if (ticket && showsPage('tickets', device)) return hashOfTickets(ticket);
+  return hashOfView(counterpartOf(page, device));
 };
 
 /** The Done list of the Tickets page: `windows` Done windows read so far; `issues` is null until the first read arrives */
