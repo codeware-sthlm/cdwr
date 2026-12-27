@@ -1,6 +1,8 @@
 import { SHOWCASE_STORAGE_ORIGIN } from '@codeware/shared/util/csp';
 import type { Media } from '@codeware/shared/util/payload-types';
 
+import { fixtureMedia } from '../fixtures';
+
 /**
  * Where the example images live.
  *
@@ -23,28 +25,18 @@ const STORAGE = `${SHOWCASE_STORAGE_ORIGIN}/storage/v1/object/public`;
 const SHOWCASE_BUCKET = `${STORAGE}/showcase`;
 
 /**
- * A media document as the renderer receives one.
+ * A stable numeric id from a file name, since `Media.id` is a number.
  *
- * Cast because a real `Media` carries the upload fields Payload fills in — id,
- * sizes, timestamps — and an example needs none of them to draw.
+ * The same file always gets the same id, so Chromatic sees no change between
+ * runs, and different files stay apart.
  */
-const asMedia = (
-  base: string,
-  file: string,
-  alt: string,
-  width: number,
-  height: number
-): Media =>
-  ({
-    id: file,
-    alt,
-    url: `${base}/${file}`,
-    width,
-    height,
-    mimeType: 'image/jpeg',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    createdAt: '2026-01-01T00:00:00.000Z'
-  }) as unknown as Media;
+const mediaId = (file: string): number => {
+  let hash = 0;
+  for (const char of file) {
+    hash = (Math.imul(hash, 31) + (char.codePointAt(0) ?? 0)) | 0;
+  }
+  return Math.abs(hash);
+};
 
 /** A downloadable file made for these examples, beside the images. */
 export const showcaseFile = (file: string): string =>
@@ -56,4 +48,12 @@ export const showcaseMedia = (
   alt: string,
   width: number,
   height: number
-): Media => asMedia(SHOWCASE_BUCKET, file, alt, width, height);
+): Media =>
+  fixtureMedia({
+    id: mediaId(file),
+    alt,
+    url: `${SHOWCASE_BUCKET}/${file}`,
+    width,
+    height,
+    mimeType: 'image/jpeg'
+  });
