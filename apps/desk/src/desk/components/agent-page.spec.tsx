@@ -53,9 +53,7 @@ const mount = (s: DeskState, pane = false, frozen = false) => {
     run: vi.fn(),
     step: vi.fn(),
     apply: vi.fn(),
-    notifyLevel: vi.fn(),
-    notifyMute: vi.fn(),
-    notify: vi.fn()
+    notifications: vi.fn()
   } satisfies HealthActions;
   const on = { onTab: vi.fn(), onSelect: vi.fn(), onFlight: vi.fn() };
   const flow = { onNeeds: vi.fn(), onTicket: vi.fn(), onDismiss: vi.fn() };

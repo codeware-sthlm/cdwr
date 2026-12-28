@@ -7,9 +7,11 @@ const {
   PushError,
   base64UrlToBytes,
   isSubscribed,
+  loadNotifySettings,
+  parseNotifySettings,
   pushSupport,
-  subscribe,
-  unsubscribe
+  saveNotifySetting,
+  subscribe
 } = await import('./push');
 
 type Env = Parameters<typeof pushSupport>[0];
@@ -203,50 +205,6 @@ describe('subscribe', () => {
   });
 });
 
-describe('unsubscribe', () => {
-  it('tells the function, then ends the browser subscription', async () => {
-    const held = fakeSub();
-    const reg = fakeReg(held);
-    const send = vi.fn(() => reply({ ok: true }));
-    await unsubscribe({
-      ...target,
-      fetch: send as unknown as typeof fetch,
-      registration: reg.registration
-    });
-    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe(
-      'https://p.supabase.co/functions/v1/desk-push/unsubscribe'
-    );
-    expect(JSON.parse(init.body as string)).toEqual({
-      endpoint: 'https://push.example/abc'
-    });
-    expect(held.unsubscribe).toHaveBeenCalled();
-  });
-
-  it('ends the browser subscription even when the function fails, and says so', async () => {
-    const held = fakeSub();
-    const reg = fakeReg(held);
-    await expect(
-      unsubscribe({
-        ...target,
-        fetch: (() => reply({ error: 'down' }, 500)) as unknown as typeof fetch,
-        registration: reg.registration
-      })
-    ).rejects.toThrow('down');
-    expect(held.unsubscribe).toHaveBeenCalled();
-  });
-
-  it('does nothing without a subscription', async () => {
-    const send = vi.fn();
-    await unsubscribe({
-      ...target,
-      fetch: send as unknown as typeof fetch,
-      registration: fakeReg(null).registration
-    });
-    expect(send).not.toHaveBeenCalled();
-  });
-});
-
 describe('isSubscribed', () => {
   const regOf = (sub: unknown) =>
     Promise.resolve({
@@ -281,5 +239,121 @@ describe('isSubscribed', () => {
         () => 'granted'
       )
     ).toBe(false);
+  });
+});
+
+const WIRE = {
+  device: 'iphone',
+  devices: { mac: ['mac-studio'], phone: ['iphone'] },
+  matrix: {
+    deploy: { mac: false, phone: true, slack: true },
+    sentry: { mac: false, phone: true, slack: true },
+    run_failed: { mac: false, phone: false, slack: true },
+    approval: { mac: false, phone: true, slack: false },
+    parked: { mac: false, phone: true, slack: false },
+    waiting: { mac: false, phone: false, slack: false }
+  }
+};
+
+describe('parseNotifySettings', () => {
+  it('reads the matrix and the devices', () => {
+    expect(parseNotifySettings(WIRE)).toEqual({
+      devices: WIRE.devices,
+      matrix: WIRE.matrix
+    });
+  });
+
+  it.each([
+    ['not an object', null],
+    ['no matrix', { devices: WIRE.devices }],
+    ['no devices', { matrix: WIRE.matrix }],
+    [
+      'a missing kind',
+      { ...WIRE, matrix: { ...WIRE.matrix, waiting: undefined } }
+    ],
+    [
+      'a switch that is no boolean',
+      {
+        ...WIRE,
+        matrix: { ...WIRE.matrix, deploy: { mac: 1, phone: true, slack: true } }
+      }
+    ],
+    ['a device that is no name', { ...WIRE, devices: { mac: [1], phone: [] } }]
+  ])('refuses %s', (_name, body) => {
+    expect(() => parseNotifySettings(body)).toThrow(PushError);
+  });
+});
+
+describe('loadNotifySettings', () => {
+  it('gets the settings as this desk with its token', async () => {
+    const send = vi.fn(() => reply(WIRE));
+    const got = await loadNotifySettings(
+      { ...target, fetch: send as unknown as typeof fetch },
+      'mac'
+    );
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      'https://p.supabase.co/functions/v1/desk-push/settings?as=mac'
+    );
+    expect(init.method).toBe('GET');
+    expect(init.headers).toEqual({ Authorization: 'Bearer tok' });
+    expect(got.matrix.deploy.slack).toBe(true);
+  });
+
+  it('asks without as when the desk is neither', async () => {
+    const send = vi.fn(() => reply(WIRE));
+    await loadNotifySettings({
+      ...target,
+      fetch: send as unknown as typeof fetch
+    });
+    const [url] = send.mock.calls[0] as unknown as [string];
+    expect(url).toBe('https://p.supabase.co/functions/v1/desk-push/settings');
+  });
+
+  it('says what the function refused with', async () => {
+    await expect(
+      loadNotifySettings(
+        {
+          ...target,
+          fetch: (() =>
+            reply({ error: 'Bad token' }, 500)) as unknown as typeof fetch
+        },
+        'phone'
+      )
+    ).rejects.toThrow('Bad token');
+  });
+});
+
+describe('saveNotifySetting', () => {
+  it('posts the switch', async () => {
+    const send = vi.fn(() => reply({ ok: true }));
+    await saveNotifySetting(
+      { ...target, fetch: send as unknown as typeof fetch },
+      { event: 'approval', channel: 'phone', enabled: true }
+    );
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://p.supabase.co/functions/v1/desk-push/settings');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({
+      event: 'approval',
+      channel: 'phone',
+      enabled: true
+    });
+  });
+
+  it('says a channel without a desk has none yet', async () => {
+    await expect(
+      saveNotifySetting(
+        {
+          ...target,
+          fetch: (() =>
+            reply(
+              { error: 'No phone desk has opened the settings yet' },
+              409
+            )) as unknown as typeof fetch
+        },
+        { event: 'approval', channel: 'phone', enabled: true }
+      )
+    ).rejects.toThrow('No phone desk has opened');
   });
 });

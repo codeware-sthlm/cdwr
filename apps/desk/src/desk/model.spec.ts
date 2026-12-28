@@ -2772,49 +2772,20 @@ describe('controls', () => {
     expect(c?.states.cap).toEqual({ state: 'idle' });
   });
 
-  it('reads the notify dial, and takes the draft over it', () => {
-    const withDial = (
-      draft?: NonNullable<DeskState['controls']['drafts']['notify']>
-    ) =>
+  it('reads the notify dial, and a mute still ahead with it', () => {
+    const dial = (notify: NonNullable<RunsPayload['notify']>) =>
       model(
         on((s) => {
-          if (s.data.runs)
-            s.data.runs = { ...s.data.runs, notify: { level: 'action' } };
-          if (draft) s.controls.drafts = { notify: draft };
+          if (s.data.runs) s.data.runs = { ...s.data.runs, notify };
         }),
         NOW
-      ).controls?.notify;
-    expect(withDial()).toEqual({
-      current: { level: 'action' },
-      level: 'action',
-      mute: 'none',
-      changed: false
+      ).controls?.notify.current;
+    expect(dial({ level: 'action' })).toEqual({ level: 'action' });
+    const until = '2026-10-29T14:00:00Z';
+    expect(dial({ level: 'urgent', muteUntil: until })).toEqual({
+      level: 'urgent',
+      muteUntil: until
     });
-    expect(withDial({ level: 'all' })).toMatchObject({
-      level: 'all',
-      mute: 'none',
-      changed: true
-    });
-    expect(withDial({ mute: '1h' })).toMatchObject({
-      level: 'action',
-      mute: '1h',
-      changed: true
-    });
-    expect(withDial({ mute: 'none' })?.changed).toBe(false);
-  });
-
-  it('shows no mute choice while the host mute stands and none is picked', () => {
-    const c = model(
-      on((s) => {
-        if (s.data.runs)
-          s.data.runs = {
-            ...s.data.runs,
-            notify: { level: 'urgent', muteUntil: '2026-10-29T14:00:00Z' }
-          };
-      }),
-      NOW
-    ).controls;
-    expect(c?.notify.mute).toBeNull();
   });
 
   it('reads a mute that has passed as none', () => {
@@ -2829,8 +2800,6 @@ describe('controls', () => {
       NOW
     ).controls;
     expect(c?.notify.current).toEqual({ level: 'urgent' });
-    expect(c?.notify.mute).toBe('none');
-    expect(c?.notify.changed).toBe(false);
   });
 
   it('keeps no dial when the host reports none', () => {

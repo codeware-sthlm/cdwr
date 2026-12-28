@@ -45,13 +45,12 @@ import type {
   AgentNote,
   Idea,
   NoticeLevel,
-  NotifyLevel,
   PlanProgress,
   PlanStep,
   ReviewRecord,
   SentryReport
 } from './types';
-import type { MuteChoice, StepControl } from './view/controls';
+import type { StepControl } from './view/controls';
 import { canonicalId, isTicketId } from './view/ids';
 
 /** What the page keeps of a ticket's description and relations */
@@ -828,10 +827,7 @@ export type ControlsUi = {
   /** Where commands go; null without a control token, which hides the controls */
   target: CommandTarget | null;
   /** Stepper values not yet applied */
-  drafts: Partial<Record<StepControl, number>> & {
-    /** The notify choices not yet applied; a missing part keeps the host's */
-    notify?: { level?: NotifyLevel; mute?: MuteChoice };
-  };
+  drafts: Partial<Record<StepControl, number>>;
   /** Controls whose request is in flight */
   sending: Set<Control>;
   /** A failure that stored no row (network, token), shown until the control is used again */

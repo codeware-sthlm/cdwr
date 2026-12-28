@@ -1,7 +1,13 @@
 import { isTauri } from '@tauri-apps/api/core';
 
+import type {
+  DeviceChannel,
+  NotifyChannel,
+  NotifyEvent
+} from './desk/notify-events';
+
 // Web push for the phone: the service worker (public/sw.js) shows what the desk-push Edge
-// Function sends, and this module subscribes and unsubscribes the device with the same device
+// Function sends, and this module subscribes the device with the same device
 // token the other desk functions take. Never in the Tauri app, which has no service worker.
 
 export const SW_URL = '/sw.js';
@@ -213,19 +219,93 @@ export const subscribe = async (deps: PushDeps): Promise<void> => {
   }
 };
 
-/** Unsubscribes this device: the function is told, and the browser's subscription ends either way */
-export const unsubscribe = async (deps: PushDeps): Promise<void> => {
-  const reg = await (deps.registration ?? defaultRegistration)();
-  const sub = await reg.pushManager.getSubscription();
-  if (!sub) return;
-  let failed: unknown = null;
-  try {
-    await ensureOk(await call(deps, 'unsubscribe', { endpoint: sub.endpoint }));
-  } catch (error) {
-    failed = error;
-  }
-  await sub.unsubscribe().catch(() => false);
-  if (failed) throw failed;
+/** The desk this is: the Tauri app is the Mac, a touch-screen browser the phone; a desktop browser is neither */
+export type NotifyAs = Extract<NotifyChannel, 'mac' | 'phone'>;
+
+/** Each kind's switch per channel, as the function answers */
+export type NotifyMatrix = Record<NotifyEvent, Record<NotifyChannel, boolean>>;
+
+/** The desks of each channel that have opened the settings, and every switch */
+export type NotifySettings = {
+  devices: Record<DeviceChannel, string[]>;
+  matrix: NotifyMatrix;
+};
+
+/** One switch to set: for every device of the channel */
+export type NotifyChange = {
+  event: NotifyEvent;
+  channel: NotifyChannel;
+  enabled: boolean;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const unreadable = (): PushError =>
+  new PushError('request', 'The push function sent unreadable settings.');
+
+const cellOf = (
+  matrix: Record<string, unknown>,
+  event: NotifyEvent,
+  channel: NotifyChannel
+): boolean => {
+  const row = matrix[event];
+  const on = isRecord(row) ? row[channel] : undefined;
+  if (typeof on !== 'boolean') throw unreadable();
+  return on;
+};
+
+const namesOf = (value: unknown): string[] => {
+  if (!Array.isArray(value)) throw unreadable();
+  return value.map((name) => {
+    if (typeof name !== 'string') throw unreadable();
+    return name;
+  });
+};
+
+/** The function's settings reply, or a thrown error for one that isn't what it promises */
+export const parseNotifySettings = (body: unknown): NotifySettings => {
+  if (
+    !isRecord(body) ||
+    !isRecord(body['matrix']) ||
+    !isRecord(body['devices'])
+  )
+    throw unreadable();
+  const { matrix, devices } = body;
+  const row = (event: NotifyEvent) => ({
+    mac: cellOf(matrix, event, 'mac'),
+    phone: cellOf(matrix, event, 'phone'),
+    slack: cellOf(matrix, event, 'slack')
+  });
+  return {
+    devices: { mac: namesOf(devices['mac']), phone: namesOf(devices['phone']) },
+    matrix: {
+      deploy: row('deploy'),
+      sentry: row('sentry'),
+      run_failed: row('run_failed'),
+      approval: row('approval'),
+      parked: row('parked'),
+      waiting: row('waiting')
+    }
+  };
+};
+
+/** Reads the matrix, which also records this desk under `as`; without it the read records nothing */
+export const loadNotifySettings = async (
+  target: PushTarget,
+  as?: NotifyAs
+): Promise<NotifySettings> => {
+  const res = await call(target, as ? `settings?as=${as}` : 'settings');
+  await ensureOk(res);
+  return parseNotifySettings(await res.json().catch(() => null));
+};
+
+/** Sets one switch for every device of its channel */
+export const saveNotifySetting = async (
+  target: PushTarget,
+  change: NotifyChange
+): Promise<void> => {
+  await ensureOk(await call(target, 'settings', change));
 };
 
 /** Whether this browser holds a push subscription now, with the permission still granted */

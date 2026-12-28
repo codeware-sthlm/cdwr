@@ -3,10 +3,6 @@ import {
   ButtonGroup,
   ButtonGroupText
 } from '@codeware/shared/ui/shadcn/components/button-group';
-import {
-  ToggleGroup,
-  ToggleGroupItem
-} from '@codeware/shared/ui/shadcn/components/toggle-group';
 
 import { NONE } from '../format';
 import type { ControlView } from '../model';
@@ -122,39 +118,3 @@ export const Stepper = ({
     </>
   );
 };
-
-type ChoiceGroupProps<K extends string> = {
-  label: string;
-  choices: readonly { key: K; label: string; pressed: boolean }[];
-  disabled: boolean;
-  onPick: (key: K) => void;
-};
-
-/** A row of toggle buttons where one choice is pressed */
-export const ChoiceGroup = <K extends string>({
-  label,
-  choices,
-  disabled,
-  onPick
-}: ChoiceGroupProps<K>) => (
-  <ToggleGroup
-    type="single"
-    variant="segmented"
-    size="sm"
-    aria-label={label}
-    className="flex-wrap"
-    disabled={disabled}
-    value={choices.find((choice) => choice.pressed)?.key ?? ''}
-    onValueChange={(next) => {
-      // Ignore deselection: one choice stays pressed
-      const hit = choices.find((choice) => choice.key === next);
-      if (hit) onPick(hit.key);
-    }}
-  >
-    {choices.map((choice) => (
-      <ToggleGroupItem key={choice.key} value={choice.key}>
-        {choice.label}
-      </ToggleGroupItem>
-    ))}
-  </ToggleGroup>
-);

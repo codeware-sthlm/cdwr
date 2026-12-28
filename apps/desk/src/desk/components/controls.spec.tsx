@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ControlView } from '../model';
 
-import { ChoiceGroup, CmdButton, ControlStatus, Stepper } from './controls';
+import { CmdButton, ControlStatus, Stepper } from './controls';
 
 const idle: ControlView = { state: 'idle' };
 const pending: ControlView = { state: 'pending', kind: 'run' };
@@ -150,60 +150,5 @@ describe('Stepper', () => {
     expect(setup({ view: pending }).container.textContent).toContain(
       'pending…'
     );
-  });
-});
-
-describe('ChoiceGroup', () => {
-  const choices = [
-    { key: 'a', label: 'Alpha', pressed: false },
-    { key: 'b', label: 'Beta', pressed: true }
-  ] as const;
-  const setup = (disabled = false, onPick = vi.fn()) => {
-    const { container } = render(
-      <ChoiceGroup
-        label="Pick"
-        choices={choices}
-        disabled={disabled}
-        onPick={onPick}
-      />
-    );
-    const items = [
-      ...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-    ];
-    const item = (label: string) =>
-      items.find((i) => i.textContent === label) as HTMLButtonElement;
-    return { container, items, item, onPick };
-  };
-
-  it('names the group and checks the pressed choice', () => {
-    const s = setup();
-    expect(
-      s.container
-        .querySelector('[role="radiogroup"]')
-        ?.getAttribute('aria-label')
-    ).toBe('Pick');
-    expect(s.item('Alpha').getAttribute('aria-checked')).toBe('false');
-    expect(s.item('Beta').getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('does not pick the pressed choice again', () => {
-    const s = setup();
-    fireEvent.click(s.item('Beta'));
-    expect(s.onPick).not.toHaveBeenCalled();
-  });
-
-  it('picks another choice by its key', () => {
-    const s = setup();
-    fireEvent.click(s.item('Alpha'));
-    expect(s.onPick).toHaveBeenCalledTimes(1);
-    expect(s.onPick).toHaveBeenCalledWith('a');
-  });
-
-  it('disables every choice', () => {
-    const s = setup(true);
-    expect(s.items).toHaveLength(2);
-    expect(s.items.every((i) => i.disabled)).toBe(true);
-    fireEvent.click(s.item('Alpha'));
-    expect(s.onPick).not.toHaveBeenCalled();
   });
 });

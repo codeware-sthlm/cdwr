@@ -26,7 +26,7 @@ import type { Prefill } from './components/chat-composer';
 import type { GuardActions } from './components/guard';
 import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
-import type { SettingsOptions } from './components/settings';
+import type { SettingsOptions, SettingsTab } from './components/settings';
 import { CONFIRM_MS, PANE_TITLE } from './constants';
 import { deviceNow } from './device';
 import { type Loader, createLoader } from './load';
@@ -85,13 +85,7 @@ import {
   waitingItemOf
 } from './state';
 import { createStore } from './store';
-import type { NotifyLevel } from './types';
-import {
-  type MuteChoice,
-  STEP_RANGE,
-  type StepControl,
-  muteUntil
-} from './view/controls';
+import { STEP_RANGE, type StepControl, muteUntil } from './view/controls';
 import { BATCH_MAX } from './view/deck';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
@@ -149,6 +143,8 @@ export const frame = {
   settingsForm: 0,
   /** The form was opened by the Settings button, not by the boot with no saved settings */
   settingsByUser: false,
+  /** The tab the form opens on */
+  settingsTab: 'connection' as SettingsTab,
   /** Refresh was pressed and nothing has changed since */
   refreshing: false,
   /** The ticket a link (`#/home?item=COD-12`) asked the Home screen to show; `seq` counts the asks, so the same ticket twice shows twice */
@@ -666,6 +662,7 @@ export function closeSettings(): void {
 export function settingsClosed(): void {
   frame.settingsShown = false;
   frame.settingsByUser = false;
+  frame.settingsTab = 'connection';
   document.getElementById('settings')?.focus();
 }
 
@@ -686,6 +683,15 @@ export function clickSettings(): void {
   // A tap before boot sets the opener opens nothing, so it marks nothing either
   if (!settingsOpener) return;
   frame.settingsByUser = true;
+  frame.settingsTab = 'connection';
+  settingsOpener();
+}
+
+/** Opens the settings form on its Notifications tab */
+export function openNotificationSettings(): void {
+  if (!settingsOpener) return;
+  frame.settingsByUser = true;
+  frame.settingsTab = 'notifications';
   settingsOpener();
 }
 
@@ -867,35 +873,14 @@ function applyDraft(control: StepControl): void {
     sendControl(control, m.host, STEP_KIND[control], { value: draft });
 }
 
-/** Picks the level a notify applies; the mute stays as it is */
-function pickNotifyLevel(level: NotifyLevel): void {
-  const d = state.controls.drafts;
-  d.notify = { ...d.notify, level };
-  render();
-}
-
-/** Picks how long a notify mutes for; the level stays as it is */
-function pickNotifyMute(mute: MuteChoice): void {
-  const d = state.controls.drafts;
-  d.notify = { ...d.notify, mute };
-  render();
-}
-
-/** Sends the dial: the chosen level (else the host's) and a mute counted from now (else the host's own) */
-function applyNotify(): void {
+/** Mutes Slack until the next 08:00, or lifts the mute; the host's level stays as it is */
+export function muteSlack(on: boolean): void {
   const m = controlsNow();
-  const level = m?.notify.level ?? null;
-  if (!m || level === null) return;
-  const now = new Date();
-  const kept = m.notify.current?.muteUntil;
+  const level = m?.notify.current?.level;
+  if (!m || level === undefined) return;
   sendControl('notify', m.host, 'notify', {
     level,
-    muteUntil:
-      m.notify.mute !== null
-        ? muteUntil(m.notify.mute, now)
-        : kept !== undefined && Date.parse(kept) > now.getTime()
-          ? kept
-          : null
+    muteUntil: on ? muteUntil(new Date()) : null
   });
 }
 
@@ -915,9 +900,7 @@ export const healthActions: HealthActions = {
   run: runNow,
   step: stepDraft,
   apply: applyDraft,
-  notifyLevel: pickNotifyLevel,
-  notifyMute: pickNotifyMute,
-  notify: applyNotify
+  notifications: openNotificationSettings
 };
 
 /**
@@ -1999,7 +1982,7 @@ export function sendControl(
       // A refused value stays in the stepper to adjust; an accepted one shows once the host reports it
       if (
         reply.status !== 'refused' &&
-        (control === 'limit' || control === 'cap' || control === 'notify')
+        (control === 'limit' || control === 'cap')
       )
         delete c.drafts[control];
     })
