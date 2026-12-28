@@ -6510,6 +6510,26 @@ describe('run.sh audit', () => {
     );
   });
 
+  describe('push kinds of the scheduler and daily notices', () => {
+    it('marks a failed launch and a budget cap run_failed', () => {
+      expect(SCRIPT).toMatch(
+        /notice urgent scheduler "Agent queue: \$label hit the [^\n]*Log: \$log" run_failed\n/
+      );
+      expect(SCRIPT).toMatch(
+        /notice urgent scheduler "Agent queue: \$label failed \(exit \$rc\)\. Log: \$log" run_failed\n/
+      );
+    });
+
+    it('marks the reel and devlog draft notices waiting', () => {
+      expect(DAILY).toMatch(
+        /notice action suggest "Agent reel: [^\n]*" waiting\n/
+      );
+      expect(DAILY).toMatch(
+        /notice action devlog "Devlog draft: [^\n]*" waiting\n/
+      );
+    });
+  });
+
   describe('audit_notices', () => {
     let home: string;
     beforeEach(() => {
@@ -6532,7 +6552,7 @@ describe('run.sh audit', () => {
       const script = [
         'set -uo pipefail',
         `HOME_DIR="${home}"`,
-        `notice() { print -r -- "$1|$3" >> "${home}/notices"; }`,
+        `notice() { print -r -- "$1|$3|$4" >> "${home}/notices"; }`,
         fn('audit_notices'),
         `audit_notices '${JSON.stringify(audit === undefined ? {} : { audit })}'`
       ].join('\n');
@@ -6577,7 +6597,7 @@ describe('run.sh audit', () => {
     it('notifies a gap that has stood for 15 minutes, once', () => {
       const first = run([gap(1), gap(2)], { [A]: stood(901), [B]: stood(300) });
       expect(first.notices).toEqual([
-        'action|Gap: COD-1 is Done but still agent:ready. Remove the label'
+        'action|Gap: COD-1 is Done but still agent:ready. Remove the label|waiting'
       ]);
       expect(first.seen?.[A]?.told).toBe(true);
       expect(first.seen?.[B]?.told).toBe(false);
@@ -6593,7 +6613,7 @@ describe('run.sh audit', () => {
         [A]: stood(901)
       });
       expect(r.notices).toEqual([
-        'action|Gap: COD-1 is Done but still agent:ready. Remove the label'
+        'action|Gap: COD-1 is Done but still agent:ready. Remove the label|waiting'
       ]);
       expect(Object.keys(r.seen ?? {})).toEqual([A]);
     });
@@ -6622,7 +6642,7 @@ describe('run.sh audit', () => {
       );
       const r = run([1, 2, 3, 4, 5].map(gap), seen);
       expect(r.notices).toEqual([
-        'action|Agent queue: 5 new gaps, e.g. COD-1 is Done but still agent:ready. See cdwr agent status or the desk.'
+        'action|Agent queue: 5 new gaps, e.g. COD-1 is Done but still agent:ready. See cdwr agent status or the desk.|waiting'
       ]);
       expect(Object.values(r.seen ?? {}).every((v) => v.told)).toBe(true);
     });
@@ -6652,7 +6672,7 @@ describe('run.sh audit', () => {
         [B]: stood(901)
       });
       expect(r.notices).toEqual([
-        'action|Gap: COD-2 is Done but still agent:ready. Remove the label'
+        'action|Gap: COD-2 is Done but still agent:ready. Remove the label|waiting'
       ]);
       expect(r.seen?.[A]?.told).toBe(false);
     });
@@ -13544,7 +13564,7 @@ describe('run.sh suggest session', () => {
         'suggested COD-3 Third idea'
       ]);
       expect(read('notices')).toBe(
-        'action suggest Agent reel: 3 ideas. Accept with agent:ready, or cancel with one word.\n'
+        'action suggest Agent reel: 3 ideas. Accept with agent:ready, or cancel with one word. waiting\n'
       );
       expect(read('line')).toBe('3 ideas\n');
     });

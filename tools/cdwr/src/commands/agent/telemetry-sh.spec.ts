@@ -932,27 +932,39 @@ describe('telemetry.sh', () => {
         expect(existsSync(join(queueHome, 'notices-drain.lock'))).toBe(false);
       });
 
-      it('carries one of the four push kinds into the row and reads any other as null', async () => {
+      it('carries one of the six push kinds into the row and reads any other as null', async () => {
         spoolFile(
           '1-1.json',
           notice('a', { push: 'approval' }),
-          Date.now() - 4000
+          Date.now() - 6000
         );
         spoolFile(
           '1-2.json',
           notice('b', { push: 'deploy' }),
-          Date.now() - 3000
+          Date.now() - 5000
         );
         spoolFile(
           '1-3.json',
-          notice('c', { push: 'email' }),
+          notice('c', { push: 'run_failed' }),
+          Date.now() - 4000
+        );
+        spoolFile(
+          '1-4.json',
+          notice('d', { push: 'waiting' }),
+          Date.now() - 3000
+        );
+        spoolFile(
+          '1-5.json',
+          notice('e', { push: 'email' }),
           Date.now() - 2000
         );
-        spoolFile('1-4.json', notice('d', { push: 7 }), Date.now() - 1000);
+        spoolFile('1-6.json', notice('f', { push: 7 }), Date.now() - 1000);
         await drain(keyed());
         expect(rows().map((r) => r['push'])).toEqual([
           'approval',
           'deploy',
+          'run_failed',
+          'waiting',
           null,
           null
         ]);

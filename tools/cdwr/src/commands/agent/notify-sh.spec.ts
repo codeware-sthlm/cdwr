@@ -213,6 +213,15 @@ describe('notify.sh', () => {
       expect(spooled(spool)[0]?.['push']).toBe('approval');
     });
 
+    it.each(['run_failed', 'waiting'])('accepts the push kind %s', (kind) => {
+      const spool = join(dir, 'spool');
+      const result = exec(['--push', kind, 'm'], {
+        AGENT_QUEUE_NOTIFY_SPOOL: spool
+      });
+      expect(result.status).toBe(0);
+      expect(spooled(spool)[0]?.['push']).toBe(kind);
+    });
+
     it('exits 2 on an unknown push kind and writes nothing', () => {
       const spool = join(dir, 'spool');
       const result = exec(['--push', 'email', 'm'], {

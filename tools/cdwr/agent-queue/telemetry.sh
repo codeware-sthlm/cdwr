@@ -258,7 +258,7 @@ notices_drain() {
         | [$level, (now - ($t // now) | floor | tostring),
            ({id: ($host + ":" + $name), at: (if $t == null then now | todate else .at end), host: $host,
              level: $level, source: ((.source | strings) // null), ticket: ((.ticket | strings) // null),
-             push: (if (.push | IN("deploy", "sentry", "approval", "parked")) then .push else null end),
+             push: (if (.push | IN("deploy", "sentry", "run_failed", "approval", "parked", "waiting")) then .push else null end),
              text: .text} | tojson)]
         | join("\u001f")' "$file" 2>/dev/null)" && [[ -n "$row" ]] }; then
       rm -f "$file"

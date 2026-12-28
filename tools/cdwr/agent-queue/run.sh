@@ -66,7 +66,7 @@ note() {
 }
 say() { note "$*"; $check && print -r -- "$*"; return 0; }
 # notice <urgent|action|info> <source> <message> [push kind] [strict]: notify.sh applies the dial and
-# spools or posts; a push kind (approval, parked) marks the spooled row for the phone. Always 0, unless
+# spools or posts; a push kind (run_failed, approval, parked, waiting) marks the spooled row for the phone. Always 0, unless
 # `strict` asks for notify.sh's status. No notify.sh, no-op.
 notice() {
   local hook="$HOME_DIR/notify.sh" rc=0
@@ -2795,10 +2795,10 @@ audit_notices() {
   jq -c '.state' <<<"$out" > "$file.tmp" && mv "$file.tmp" "$file" || return 0
   n="$(jq '.due | length' <<<"$out")"
   if (( n > 3 )); then
-    notice action scheduler "Agent queue: $n new gaps, e.g. $(jq -r '.due[0].what' <<<"$out"). See cdwr agent status or the desk."
+    notice action scheduler "Agent queue: $n new gaps, e.g. $(jq -r '.due[0].what' <<<"$out"). See cdwr agent status or the desk." waiting
   elif (( n > 0 )); then
     local line
-    jq -r '.due[] | "Gap: \(.what). \(.fix)"' <<<"$out" | while IFS= read -r line; do notice action scheduler "$line"; done
+    jq -r '.due[] | "Gap: \(.what). \(.fix)"' <<<"$out" | while IFS= read -r line; do notice action scheduler "$line" waiting; done
   fi
 }
 
@@ -3222,12 +3222,12 @@ run_outcome() {
   elif [[ "$(jq -r '.subtype // empty' "$result" 2>/dev/null)" == error_max_budget_usd ]]; then
     outcome=cap
     note "cap: ${tag:+$tag }stopped at the \$$budget budget (see $log)"
-    notice urgent scheduler "Agent queue: $label hit the \$$budget cap and stopped. Log: $log"
+    notice urgent scheduler "Agent queue: $label hit the \$$budget cap and stopped. Log: $log" run_failed
     record cap "" "${tag:+$tag: }stopped at the \$$budget budget, log $log"
   else
     outcome=failed
     note "fail: ${tag:+$tag }claude exited $rc (see $log)"
-    notice urgent scheduler "Agent queue: $label failed (exit $rc). Log: $log"
+    notice urgent scheduler "Agent queue: $label failed (exit $rc). Log: $log" run_failed
     record failed "" "${tag:+$tag: }claude exited $rc, log $log$spent"
   fi
 }
