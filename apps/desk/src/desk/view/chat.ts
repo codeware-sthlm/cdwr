@@ -16,8 +16,12 @@ import {
   REFUSED_SHOW_MS,
   chatFileKey
 } from '../commands';
+import { LINEAR_ISSUE } from '../constants';
 import { DAY_MS, plural } from '../format';
-import type { ChatAct } from '../state';
+import { type ChatAct, hashOfCinema } from '../state';
+
+import type { NotReadyCard } from './deck';
+import { type ReelCard, firstTicket } from './reel';
 
 /** What the agent looked up: a tool-use paired with its tool-result, when that has arrived */
 export type ToolPart = {
@@ -401,6 +405,28 @@ export const suggestedLabels = (
 
 /** The avatar letters of the desk's one user, whichever device sent the message */
 export const OWNER_INITIALS = 'HS';
+
+/** A link from a thread to the item it is about */
+export type ChatSource = { label: string; href: string };
+
+/**
+ * Where the first ticket in a thread's title lives on the desk: its Cinema card, its card in the Not
+ * ready deck, else Linear; null when the title names no ticket. The reel and the deck are read only
+ * once a ticket is named.
+ */
+export const chatSource = (
+  title: string,
+  reel: () => readonly Pick<ReelCard, 'ticket'>[],
+  deck: () => readonly Pick<NotReadyCard, 'ticket'>[]
+): ChatSource | null => {
+  const ticket = firstTicket(title);
+  if (ticket === null) return null;
+  if (reel().some((c) => c.ticket === ticket))
+    return { label: 'Open card', href: `#${hashOfCinema(ticket)}` };
+  if (deck().some((c) => c.ticket === ticket))
+    return { label: 'Open in Not ready', href: '#/not-ready' };
+  return { label: 'Open in Linear', href: `${LINEAR_ISSUE}${ticket}` };
+};
 
 /** Why a turn stopped, in words; null for none */
 export const stopText = (error: string | undefined): string | null =>

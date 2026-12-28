@@ -257,6 +257,18 @@ const ChatPanel = ({
                 started{' '}
                 {dayTime(Date.parse(selected.created_at), now.getTime())}
               </span>
+              {chat.source === null ? null : (
+                <a
+                  href={chat.source.href}
+                  data-chat-source
+                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  {...(chat.source.href.startsWith('#')
+                    ? {}
+                    : { target: '_blank', rel: 'noreferrer' })}
+                >
+                  {chat.source.label}
+                </a>
+              )}
               {chat.closed ? null : (
                 <Button
                   type="button"

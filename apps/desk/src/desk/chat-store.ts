@@ -36,7 +36,20 @@ import {
   sendCommand
 } from './commands';
 import type { ChatAct, ChatSearchUi, DeskState } from './state';
-import { type ProposalState, proposalState } from './view/chat';
+import {
+  type ChatSource,
+  type ProposalState,
+  chatSource,
+  proposalState
+} from './view/chat';
+import type { NotReadyCard } from './view/deck';
+import type { ReelCard } from './view/reel';
+
+/** The reel's cards and the Not ready deck's, read only for a thread that names a ticket */
+export type SourceLookup = {
+  reel: () => readonly Pick<ReelCard, 'ticket'>[];
+  deck: () => readonly Pick<NotReadyCard, 'ticket'>[];
+};
 
 /** What the page needs to know to draw the chat */
 export type ChatModel = {
@@ -47,6 +60,8 @@ export type ChatModel = {
   /** The thread on show; null for a new one, or while the list has not delivered it */
   selected: ChatThread | null;
   selectedId: string | null;
+  /** Where the ticket the thread on show is titled with lives on the desk; null for none, or without the lookup */
+  source: ChatSource | null;
   /** The item the thread on show (or the new one) was asked about, pinned at its top */
   pin: AskItem | null;
   /** The events of the thread on show, oldest first */
@@ -89,7 +104,8 @@ const shownThread = (
 export const chatModel = (
   state: DeskState,
   now: number,
-  commands: readonly CommandRowLike[] = state.data.deskCommands ?? []
+  commands: readonly CommandRowLike[] = state.data.deskCommands ?? [],
+  lookup: SourceLookup | null = null
 ): ChatModel => {
   const { chat, controls, data } = state;
   const available = controls.target !== null;
@@ -117,6 +133,10 @@ export const chatModel = (
     threads,
     selected,
     selectedId,
+    source:
+      selected === null || lookup === null
+        ? null
+        : chatSource(selected.title, lookup.reel, lookup.deck),
     pin:
       selectedId === null ? chat.pending : (chat.pins.get(selectedId) ?? null),
     items,

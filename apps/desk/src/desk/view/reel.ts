@@ -116,7 +116,7 @@ const commandOf = (m: Model, state: DeskState, ticket: string): ReelCommand => {
 };
 
 /** The first ticket id a thread title names, upper case; null when it names none */
-const firstTicket = (title: string): string | null =>
+export const firstTicket = (title: string): string | null =>
   /\b[a-z]+-\d+\b/i.exec(title)?.[0].toUpperCase() ?? null;
 
 /**

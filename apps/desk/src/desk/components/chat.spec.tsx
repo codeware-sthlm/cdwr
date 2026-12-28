@@ -59,6 +59,7 @@ const chatModel = (over: Partial<ChatModel> = {}): ChatModel => ({
   threads: [thread()],
   selected: thread(),
   selectedId: 't1',
+  source: null,
   pin: null,
   items: [],
   loading: false,
@@ -113,6 +114,20 @@ describe('the conversation', () => {
     expect(pin.textContent).toContain('COD-12');
     expect(pin.textContent).toContain('Fix search');
     expect(pin.textContent).toContain('Your review · Waiting on you');
+  });
+
+  it('links the thread header to its source, and shows none without one', () => {
+    mount(
+      chatModel({
+        source: { label: 'Open card', href: '#/cinema/COD-9' }
+      })
+    );
+    const link = document.querySelector('[data-chat-source]');
+    expect(link?.textContent).toBe('Open card');
+    expect(link?.getAttribute('href')).toBe('#/cinema/COD-9');
+    cleanup();
+    mount(chatModel());
+    expect(document.querySelector('[data-chat-source]')).toBeNull();
   });
 
   it('shows no pin on a thread asked from nothing', () => {

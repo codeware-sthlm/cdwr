@@ -765,7 +765,7 @@ export const App = () => {
                 Chat
               </h1>
               <ChatPage
-                chat={chatNow(now)}
+                chat={chatNow(now, m)}
                 now={now}
                 onSelect={selectChatThread}
                 onSend={sendChatMessage}
