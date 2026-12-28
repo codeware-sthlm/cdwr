@@ -88,9 +88,12 @@ Every card is seen through one of them.
 ## Decide
 
 Keep a few more candidates than you need, then pick the cards that give the
-most for their cost. Drop a candidate when the memory or a cancelled idea
-settles it, when it needs a product decision rather than an improvement, or
-when it is already an open ticket (`SearchEntities` by a few words of its title).
+most for their cost. First drop a candidate when the memory or a cancelled idea
+settles it, or when it is already an open ticket (`SearchEntities` by a few
+words of its title). Then write each survivor's Use case (the card's section of
+that name, below) and drop the ones whose Use case can't be written without
+guessing what Håkan wants: that is a product decision, not an improvement, and
+a card can't ask it, since Yes on the desk means "build it".
 Fewer good cards beat five forced ones. No card left: end with `nothing today`.
 
 ## Write each card
@@ -101,12 +104,16 @@ One `CreateIssue` per card, in team Codeware, status Backlog, no priority, no
 assignee. The title is the improvement as one sentence: what changes. Labels:
 `agent-idea`, `codeware` when it is about this repo, and one obvious Type label
 (`improvement`, `chore`, `refactor`, `docs`, `test`, `bug`, `devops`). Never an
-`Agent` label: accepting is Håkan's move. The description, under 250 words:
+`Agent` label: accepting is Håkan's move. The description, under 300 words:
 
 ```md
 ## Evidence
 
 - <fact with its source>, or for a wild card: Wild: <the one-line reason>
+
+## Use case
+
+<who does what, before → after, in one or two lines; for a code card, what gets easier or safer>
 
 ## What changes
 
@@ -149,12 +156,16 @@ the file's **default export**, showing the screen after the change.
 
 A code card has no mockup. Its `diff` is a short sketch in unified diff form, a
 few hunks with real paths that show the shape of the change, not a patch to
-apply.
+apply. Its Use case says what the diff makes easier or safer: a mistake that
+now fails to compile, a module with one job, one place to change instead of
+three.
 
 ### The reel file
 
 After the tickets exist, write `<reel>/reel.json`, one entry per card, in the
-shape `tools/cdwr/src/commands/agent/reel.schema.ts` defines (read it):
+shape `tools/cdwr/src/commands/agent/reel.schema.ts` defines (read it). `why` is
+the card's Use case, one or two lines (at most 400 characters), so the Cinema
+card shows what the change lets Håkan do:
 
 ```json
 {
@@ -166,7 +177,7 @@ shape `tools/cdwr/src/commands/agent/reel.schema.ts` defines (read it):
       "area": "desk",
       "wild": false,
       "title": "<the ticket title>",
-      "why": "<one or two lines>",
+      "why": "<Use case: who does what, before → after>",
       "before": { "desk": "#/queue", "query": "" },
       "after": "COD-1234.tsx",
       "phone": false
@@ -177,7 +188,7 @@ shape `tools/cdwr/src/commands/agent/reel.schema.ts` defines (read it):
       "area": "shared",
       "wild": true,
       "title": "<the ticket title>",
-      "why": "<one or two lines>",
+      "why": "<Use case: what the diff makes easier or safer>",
       "diff": "--- a/libs/...\n+++ b/libs/...\n@@ ...\n-...\n+..."
     }
   ]
