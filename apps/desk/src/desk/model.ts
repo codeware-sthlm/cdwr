@@ -357,6 +357,8 @@ export type Model = {
   waitAge: Map<string, number>;
   /** Ticket id -> ISO time of the event waitAge counts from; the time a snooze compares against */
   gateAt: Map<string, string>;
+  /** Ticket id -> the kind of its newest gate comment (`rerun`, `question`, …), when the comment is tagged */
+  gateKinds: Map<string, string>;
   /** Every snoozed ticket, by ticket */
   snoozes: readonly SnoozeRow[];
   /** What the queue view says of the merge guard; null on a view without it */
@@ -1192,6 +1194,30 @@ export const gateTimes = (
   return out;
 };
 
+// A gate comment's kind tag, the pattern `flow_waits` matches
+const GATE_KIND = /`gate:([a-z]+)`/;
+
+// The agent comments that ask something of Håkan, either header form of a question included; the newest of them carries the ticket's gate kind
+const ASK_COMMENT =
+  /^comment: \*\*Agent(: plan ready| needs input|: needs input|: PR ready|: review addressed|: request)/;
+
+/** The kind of each ticket's newest asking comment (`gate:rerun` -> `rerun`); a newer untagged one (a plan ready, a PR ready, a request) clears it, and tickets without one are left out */
+export const gateKinds = (
+  tickets: readonly string[],
+  activity: ActivityPayload | null
+): Map<string, string> => {
+  const out = new Map<string, string>();
+  for (const id of tickets) {
+    // The rows are newest first; a label row carries no kind, so only the comment counts
+    const row = (activity?.rows ?? []).find(
+      (r) => r.ticket === id && ASK_COMMENT.test(r.change)
+    );
+    const kind = row?.change.match(GATE_KIND)?.[1];
+    if (kind) out.set(id, kind);
+  }
+  return out;
+};
+
 /** How many trees the queue holds: the root tickets */
 export const treeRoots = (tree: readonly QueueTreeNode[]): number =>
   tree.length;
@@ -1697,6 +1723,7 @@ export const model = (
     activityBy: activityBy(activity, now),
     waitAge: waitAges(waiting, activity, now),
     gateAt: gateTimes(waiting, activity),
+    gateKinds: gateKinds(waiting, activity),
     snoozes: data.snoozes ?? [],
     guard: v?.guard ?? null,
     guardRows: data.guard,

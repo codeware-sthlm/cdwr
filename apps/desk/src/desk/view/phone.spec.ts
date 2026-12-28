@@ -17,7 +17,7 @@ import { type SentryRow, model } from '../model';
 import type { DeskState } from '../state';
 import type { QueueParked } from '../types';
 
-import { NOW, filled, runs, view } from './fixtures';
+import { NOW, activity, filled, runs, view } from './fixtures';
 import { phonePrButton } from './needs-buttons';
 import { type Motion, needsRowsOf, sitesWidget } from './overview';
 import {
@@ -701,6 +701,141 @@ describe('phoneItems: a ready to label item', () => {
         states: new Map([['COD-6', { state: 'applied', at: null }]])
       }).action
     ).toMatchObject({ label: 'Ready', note: 'refused' });
+  });
+});
+
+describe('phoneItems: a question or request with a gate:rerun', () => {
+  const FAILING = {
+    pr: 9,
+    state: 'failing',
+    unresolved: 0,
+    threads: 0,
+    conflicting: false,
+    mergeable: 'MERGEABLE',
+    ci: 'FAILURE',
+    copilot: 'reviewed'
+  };
+
+  /** COD-4 asks a question (or COD-5 a request), its gate tagged `tag`, with the watch entry as `watch` says (none when null) */
+  const asked = (
+    tag: string,
+    watch: Record<string, unknown> | null,
+    ask: 'question' | 'request' = 'question',
+    controls = true
+  ): PhoneItem => {
+    const ticket = ask === 'question' ? 'COD-4' : 'COD-5';
+    const s = filled();
+    if (controls)
+      s.controls.target = {
+        supabaseUrl: 'https://x.supabase.co',
+        controlToken: 't'
+      };
+    s.data.runs = {
+      ...runs(
+        view(
+          ask === 'question'
+            ? {
+                table: {
+                  before: [{ ticket, kind: 'question' }],
+                  label: [],
+                  after: []
+                }
+              }
+            : {
+                table: { before: [], label: [], after: [] },
+                requests: [
+                  {
+                    ticket,
+                    title: null,
+                    at: '2026-10-29T10:00:00',
+                    why: 'CI flaked',
+                    items: [
+                      {
+                        n: 1,
+                        kind: 'do',
+                        target: null,
+                        label: null,
+                        action: 'rerun the checks',
+                        reason: null,
+                        at: '2026-10-29T10:00:00'
+                      }
+                    ]
+                  }
+                ]
+              }
+        )
+      ),
+      watches: watch
+        ? [
+            {
+              host: 'nuc',
+              at: '2026-10-29T11:55:00Z',
+              watch: { [ticket]: { ...FAILING, ...watch } }
+            }
+          ]
+        : []
+    };
+    s.data.activity = {
+      ...activity,
+      rows: [
+        {
+          when: '2026-10-29 10:00',
+          ticket,
+          actor: 'agent',
+          change: `comment: **Agent needs input** \`gate:${tag}\`: CI flaked`
+        }
+      ]
+    };
+    const item = itemsOf(s).find((i) => i.id === ticket);
+    if (!item) throw new Error(`no item for ${ticket}`);
+    return item;
+  };
+
+  it('is Needs rerun with the rerun action when the checks failed', () => {
+    expect(asked('rerun', {})).toMatchObject({
+      state: 'Needs rerun',
+      tone: 'bad',
+      group: 'plan',
+      kind: 'Question',
+      why: 'Checks failed on the head of PR #9',
+      fix: 'Rerun the failed checks, or answer in Linear',
+      command: 'gh pr checks 9 && gh run rerun <run id> --failed',
+      action: { kind: 'rerun', ticket: 'COD-4', host: 'nuc', pr: 9 }
+    });
+  });
+
+  it('stays an open question without a watch entry', () => {
+    expect(asked('rerun', null)).toMatchObject({
+      state: 'Open question',
+      action: { label: 'Answer in Linear' }
+    });
+  });
+
+  it('stays an open question while the checks are green', () => {
+    expect(asked('rerun', { state: 'open', ci: 'SUCCESS' }).state).toBe(
+      'Open question'
+    );
+  });
+
+  it('stays an open question for another gate kind', () => {
+    expect(asked('question', {}).state).toBe('Open question');
+  });
+
+  it('stays an open question without desk controls', () => {
+    expect(asked('rerun', {}, 'question', false)).toMatchObject({
+      state: 'Open question',
+      action: { label: 'Answer in Linear' }
+    });
+  });
+
+  it('is a rerun in the other group for a request, keeping its ask', () => {
+    expect(asked('rerun', {}, 'request')).toMatchObject({
+      state: 'Needs rerun',
+      kind: 'Request',
+      group: 'other',
+      why: 'CI flaked · Checks failed on the head of PR #9',
+      action: { kind: 'rerun', ticket: 'COD-5', host: 'nuc', pr: 9 }
+    });
   });
 });
 

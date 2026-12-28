@@ -22,6 +22,7 @@ import type { StatusTone } from './queue';
 import { motionsOn, moves, siteName } from './sites';
 import {
   type WaitRow,
+  ciFailed,
   fixCommand,
   heldText,
   isRulesetHeld,
@@ -153,13 +154,6 @@ export type PhoneItem = {
   selfResolving: boolean;
 };
 
-const ciFailed = (e: WatchEntry | undefined): boolean =>
-  e !== undefined &&
-  // A conflict beats failing checks, as in the watch: they are stale and the rebase reruns them
-  e.conflicting !== true &&
-  e.state !== 'conflicting' &&
-  (e.state === 'failing' || e.ci === 'FAILURE' || e.ci === 'ERROR');
-
 const prLink = (pr: PrRef): string => GH_PR + pr;
 
 /** A wait row as the phone shows it, or null for one the phone leaves out */
@@ -196,6 +190,26 @@ const itemOf = (
       why: r.settled,
       action: open('Open in Linear'),
       selfResolving: true
+    };
+  // A question or request that asks for a rerun of failed checks: Rerun from here, as on a stuck
+  // review card; answering in Linear stays the second way
+  if (r.rerun !== null)
+    return {
+      ...base,
+      group: r.kind === 'question' ? 'plan' : 'other',
+      state: 'Needs rerun',
+      tone: 'bad',
+      kind: r.kind === 'question' ? 'Question' : 'Request',
+      // A request keeps its own ask in view: it may ask for more than the rerun
+      why: [
+        r.kind === 'request' ? r.request?.why || '' : '',
+        `Checks failed on the head of PR #${r.rerun.pr}`
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      fix: 'Rerun the failed checks, or answer in Linear',
+      command: `gh pr checks ${r.rerun.pr} && gh run rerun <run id> --failed`,
+      action: { kind: 'rerun', ticket: r.id, ...r.rerun }
     };
   switch (r.kind) {
     case 'review': {

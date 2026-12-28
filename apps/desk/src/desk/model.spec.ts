@@ -17,6 +17,7 @@ import {
   agentState,
   byQueue,
   cpuDay,
+  gateKinds,
   gateTimes,
   hostHealth,
   ideaVerdict,
@@ -1672,6 +1673,70 @@ describe('waitAges', () => {
       expect(waitAges(['COD-1'], a, NOW).get('COD-1')).toBe(
         (NOW.getTime() - at) / 6e4
       );
+    });
+  });
+
+  describe('gateKinds', () => {
+    const rerun = 'comment: **Agent needs input** `gate:rerun`: CI flaked';
+
+    it('reads the kind tag of the gate comment', () => {
+      const a = activity(['2026-10-29 10:00', 'COD-1', rerun]);
+      expect(gateKinds(['COD-1'], a).get('COD-1')).toBe('rerun');
+    });
+
+    it('lets the newest gate comment win', () => {
+      const a = activity(
+        [
+          '2026-10-29 11:00',
+          'COD-1',
+          'comment: **Agent needs input** `gate:question`: which one?'
+        ],
+        ['2026-10-29 09:00', 'COD-1', rerun]
+      );
+      expect(gateKinds(['COD-1'], a).get('COD-1')).toBe('question');
+    });
+
+    it('clears the kind on a newer untagged gate comment', () => {
+      const a = activity(
+        ['2026-10-29 11:00', 'COD-1', 'comment: **Agent: PR ready**'],
+        ['2026-10-29 09:00', 'COD-1', rerun]
+      );
+      expect(gateKinds(['COD-1'], a).has('COD-1')).toBe(false);
+    });
+
+    it.each([
+      ['a request', 'comment: **Agent: request** label COD-2 agent:ready'],
+      [
+        'a question in the colon form',
+        'comment: **Agent: needs input** `gate:question`: which one?'
+      ]
+    ])('is replaced by a newer %s', (_name, change) => {
+      const a = activity(
+        ['2026-10-29 11:00', 'COD-1', change],
+        ['2026-10-29 09:00', 'COD-1', rerun]
+      );
+      expect(gateKinds(['COD-1'], a).get('COD-1')).not.toBe('rerun');
+    });
+
+    it('is not cleared by a newer label row', () => {
+      const a = activity(
+        ['2026-10-29 11:00', 'COD-1', '+agent:needs-input'],
+        ['2026-10-29 09:00', 'COD-1', rerun]
+      );
+      expect(gateKinds(['COD-1'], a).get('COD-1')).toBe('rerun');
+    });
+
+    it('leaves out a gate comment without a tag', () => {
+      const a = activity([
+        '2026-10-29 10:00',
+        'COD-1',
+        'comment: **Agent needs input**: which one?'
+      ]);
+      expect(gateKinds(['COD-1'], a).size).toBe(0);
+    });
+
+    it('is empty without activity', () => {
+      expect(gateKinds(['COD-1'], null).size).toBe(0);
     });
   });
 });
