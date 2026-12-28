@@ -1554,7 +1554,8 @@ $check || CHECKIN_ID="$(checkin in_progress)"
 
 # PR watch: only reads (gh pr list, gh api graphql with a query), as the app or else Håkan.
 # The decisions live in watch.jq, installed next to this file. It watches every ticket an agent
-# label still claims, since Håkan may merge from a gate; RELABEL is its one Linear write, besides
+# label still claims, since Håkan may merge from a gate; MARK_MERGED is its one Linear write (the Next
+# line, agent:review for a ticket merged outside review, and Done for a ticket still open), besides
 # the drops after it (drop_pass: the PR-ready comment edit, its thread answer, agent:review out). The
 # scheduler's other write is the parent close after it (CLOSE_PARENT, CLOSE_COMMENT). Its only
 # GitHub writes are the desk's copilot and merge commands (desk_pr_act), the watch's own Copilot
@@ -1584,43 +1585,65 @@ query($after: String) {
   }
 }
 GQL
-# Read once, not on every page of WATCHED
+# Read once, not on every page of WATCHED: the agent:review label and the COD team's states (for Done)
 read -r -d '' WATCH_LABELS <<'GQL' || true
 query {
   issueLabels(filter: { name: { eq: "agent:review" } }) { nodes { id team { key } } }
+  teams(filter: { key: { eq: "COD" } }) { nodes { states { nodes { id name type position } } } }
 }
 GQL
-# A ticket merged outside review ends as agent:review with a Next line saying so. The labels
-# change by id, so labels added since the read stay.
-read -r -d '' RELABEL <<'GQL' || true
-mutation($id: String!, $add: [String!], $remove: [String!], $d: String) {
-  issueUpdate(id: $id, input: { addedLabelIds: $add, removedLabelIds: $remove, description: $d }) { success }
+# A merged PR's ticket gets the Next line saying so, agent:review when it merged outside review, and
+# Done when it is still open. The input is built in jq, so a field not wanted is left out, never
+# null; the labels change by id, so labels added since the read stay.
+read -r -d '' MARK_MERGED <<'GQL' || true
+mutation($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) { success }
 }
 GQL
 # PR_QUERY, watch, watch_err and gh_identity sit above apply_commands, which uses them too.
 
-# relabel_merged <node> <merged at> <agent:review label id>: the watch's one Linear write, for a
-# ticket whose PR merged outside review: agent:review in, its other agent label out, and the Next
-# line saying it merged and what is handed off. True only when Linear took it, so a failed write
-# is tried again on the next run.
-relabel_merged() {
-  local node="$1" when="${2:-$(date -u +%FT%TZ)}" review="$3" id vars resp
+# mark_merged <node> <merged at> <agent:review label id> <relabel true|false> <Done state id> <close true|false>:
+# the watch's one Linear write, once per merged PR. The Next line saying it merged and what is handed
+# off; for a ticket merged outside review (relabel) also agent:review in and its other agent labels
+# out; for one not yet completed (close) also the Done state. True only when Linear took it, so a
+# failed write is tried again on the next run.
+mark_merged() {
+  local node="$1" when="${2:-$(date -u +%FT%TZ)}" review="$3" relabel="$4" done_id="$5" close="$6" id vars resp msg why
   id="$(jq -r '.identifier' <<<"$node")"
-  [[ -n "$review" ]] || { note "warn: watch: no agent:review label for $id"; record warn "$id" "watch: no agent:review label"; return 1; }
-  vars="$(watch -c --arg when "$when" --arg review "$review" '
+  if [[ "$relabel" == true && -z "$review" ]]; then
+    note "warn: watch: no agent:review label for $id"; record warn "$id" "watch: no agent:review label"; return 1
+  fi
+  if [[ "$close" == true && -z "$done_id" ]]; then
+    note "warn: watch: no Done state for $id"; record warn "$id" "watch: no Done state for $id"; return 1
+  fi
+  vars="$(watch -c --arg when "$when" --arg review "$review" --arg done "$done_id" --argjson relabel "$relabel" --argjson close "$close" '
     include "watch"; include "guard";
     handoffs as $h
-    | { id, add: [$review],
-        remove: [ .labels.nodes[] | select((.name | startswith("agent:")) and .name != "agent:review") | .id ],
-        d: (.description | merged_next($when; $h)) }' <<<"$node")" ||
-    { local why="$(watch_err)"; note "warn: watch: watch.jq failed relabelling $id$why"; record warn "$id" "watch: relabel failed$why"; return 1; }
-  resp="$(linear "$RELABEL" "$vars")"
+    | { id, input: ({description: (.description | merged_next($when; $h))}
+        + (if $relabel then {addedLabelIds: [$review],
+            removedLabelIds: [ .labels.nodes[] | select((.name | startswith("agent:")) and .name != "agent:review") | .id ]} else {} end)
+        + (if $close then {stateId: $done} else {} end)) }' <<<"$node")" ||
+    { why="$(watch_err)"; note "warn: watch: watch.jq failed marking $id merged$why"; record warn "$id" "watch: merged write failed$why"; return 1; }
+  resp="$(linear "$MARK_MERGED" "$vars")"
   if ! jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$resp"; then
-    note "warn: watch: relabel of $id failed ($(jq -c '.errors[0].message // "no answer"' <<<"$resp" 2>/dev/null))"
-    record warn "$id" "watch: relabel failed"
+    note "warn: watch: merged write of $id failed ($(jq -c '.errors[0].message // "no answer"' <<<"$resp" 2>/dev/null))"
+    record warn "$id" "watch: merged write failed"
     return 1
   fi
-  note "watch: $id merged outside review, relabelled agent:review"
+  if [[ "$relabel" == true ]]; then
+    msg="watch: $id merged outside review, relabelled agent:review"
+    [[ "$close" == true ]] && msg+=", set Done"
+  elif [[ "$close" == true ]]; then
+    msg="watch: $id merged, set Done"
+  else
+    msg="watch: $id merged, Next line set"
+  fi
+  note "$msg"
+  if [[ "$close" == true ]]; then
+    record merged-done "$id" "PR merged, set Done"
+  else
+    record merged-next "$id" "merged Next line set"
+  fi
 }
 
 # The hold list fails every tick while it fails: noted each time, one warn row an hour, as
@@ -1831,7 +1854,7 @@ watch_prs() {
   # One PR failing to read skips that PR, not the rest.
   setopt local_options no_err_exit
   local file="$HOME_DIR/watch.json" pages="$HOME_DIR/watch-pages.jsonl" after=null page
-  local resp nodes state node id label pr now out caps level msg review why asked ok holds nodeid oid deploy ev drift config entry filesRest list kept live
+  local resp nodes state node id label pr now out caps level msg review done_id why asked ok holds nodeid oid deploy ev drift config entry filesRest list kept live
   # Main's branch rules, read once a run on the first PR, whatever its reviewDecision says: GitHub
   # reads null for a required_reviewers rule (ruleset_gate)
   local rules=null rules_read=false
@@ -1870,13 +1893,14 @@ watch_prs() {
   state="$(jq -c 'if type == "object" then . else {} end' "$file" 2>/dev/null || print '{}')"
   state="$(watch -c --argjson ids "$(jq -c 'map(.identifier)' <<<"$nodes")" \
     'include "watch"; include "guard"; prune($ids)' <<<"$state")" || { print -r -- "watch.jq failed$(watch_err)"; return 1; }
-  # The team's own agent:review label before a workspace one. Unread, it stays empty and
-  # relabel_merged warns for each ticket it would relabel.
+  # The team's own agent:review label before a workspace one, and the COD team's Done state. Unread,
+  # either stays empty and mark_merged warns for each ticket that would need it.
   resp="$(linear "$WATCH_LABELS")"
   jq -e '.data.issueLabels.nodes' >/dev/null <<<"$resp" 2>/dev/null ||
     note "warn: watch: the agent:review label was not read ($(jq -c '.errors[0].message // "no answer"' <<<"$resp" 2>/dev/null))"
   review="$(jq -r '[.data.issueLabels.nodes[]? | select(.team == null or .team.key == "COD")]
     | sort_by(.team == null) | first | .id // empty' <<<"$resp" 2>/dev/null)"
+  done_id="$(watch -r 'include "watch"; include "guard"; (.data.teams.nodes[0].states.nodes // []) | done_state // empty' <<<"$resp" 2>/dev/null)"
 
   for node in ${(f)"$(jq -c '.[]' <<<"$nodes")"}; do
     id="$(jq -r '.identifier' <<<"$node")"
@@ -1926,6 +1950,7 @@ watch_prs() {
       --argjson filesRest "$filesRest" --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --argjson config "$config" --arg at "$(date -u +%FT%TZ)" '
       include "watch"; include "guard";
       {id: $id, agentLabel: $agentLabel, pr: $pr, title: ($now.title // null), now: ($now | pr_state), prev: $state[$id],
+       stateType: ($node.state.type // null),
        handoffs: ($node | handoffs), before: ($node | before_merge_items), parked: ($node | parked), at: $at,
        files: (($now | pr_files) // $filesRest), copilotOpened: ($now | copilot_opened),
        apply: ($node | apply_input), left: ($node | checklist_handoffs), mergedAt: ($now.mergedAt // null),
@@ -1989,9 +2014,10 @@ watch_prs() {
             ticket: $id, pr: $pr, title: (if $title == "" then null else $title end), result: "refused", reason: $why}')"
       fi
     fi
-    if [[ "$(jq -r '.relabel' <<<"$out")" == true ]]; then
-      relabel_merged "$node" "$(jq -r '.mergedAt // empty' <<<"$now")" "$review" &&
-        out="$(jq -c '.entry.relabelled = true' <<<"$out")"
+    if [[ "$(jq -r '.markMerged != null' <<<"$out")" == true ]]; then
+      mark_merged "$node" "$(jq -r '.mergedAt // empty' <<<"$now")" "$review" \
+        "$(jq -r '.markMerged.relabel' <<<"$out")" "$done_id" "$(jq -r '.markMerged.close' <<<"$out")" &&
+        out="$(jq -c '.entry.mergedMarked = true | if .markMerged.relabel then .entry.relabelled = true else . end' <<<"$out")"
     fi
     # After a self-merge, the production deploy of the merge commit
     deploy="$(read_deploy "$(jq -c '.entry' <<<"$out")" "$id")"

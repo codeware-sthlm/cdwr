@@ -2004,7 +2004,7 @@ describe('run.sh without Linear documents', () => {
       )
     )?.[1];
 
-  // The scheduler's Linear writes: the watch relabels a ticket whose PR merged outside review,
+  // The scheduler's Linear writes: the watch marks a ticket whose PR merged (Next line, agent:review when merged outside review, Done),
   // a parent whose agent split finished is closed with a comment, a split's next part is labelled
   // agent:ready with a comment, the apply list ticks its items in the PR-ready comment, and a drop
   // strikes an item there, answers a reply and clears agent:review. Nothing else. The last mutation
@@ -2051,8 +2051,8 @@ describe('run.sh without Linear documents', () => {
     expect(gql('DROP_REPLY')).toContain('parentId: $parent');
     expect(gql('ENQUEUE')).toMatch(/^mutation\([\s\S]*enqueuePullRequest\(/);
     expect(code.match(/"\$ENQUEUE"/g)).toHaveLength(1);
-    expect(gql('RELABEL')).toMatch(/^mutation\(/);
-    expect(gql('RELABEL')).toContain('issueUpdate(');
+    expect(gql('MARK_MERGED')).toMatch(/^mutation\(/);
+    expect(gql('MARK_MERGED')).toContain('issueUpdate(id: $id, input: $input)');
     expect(gql('CLOSE_PARENT')).toMatch(/^mutation\(/);
     expect(gql('CLOSE_PARENT')).toContain(
       'issueUpdate(id: $id, input: { stateId: $state })'
@@ -2067,7 +2067,7 @@ describe('run.sh without Linear documents', () => {
   });
 
   it.each([
-    ['RELABEL', 'relabel_merged'],
+    ['MARK_MERGED', 'mark_merged'],
     ['PROMOTE_SWAP', 'promote_plans']
   ])('uses "$%s" only inside %s', (name, owner) => {
     const body = fn(owner);
@@ -2218,10 +2218,10 @@ describe('run.sh without Linear documents', () => {
     expect(lib).not.toMatch(/mutation/i);
   });
 
-  it('stores relabelled only after the relabel write succeeded', () => {
-    expect(code.match(/\.entry\.relabelled = true/g)).toHaveLength(1);
+  it('stores mergedMarked only after the merged write succeeded', () => {
+    expect(code.match(/\.entry\.mergedMarked = true/g)).toHaveLength(1);
     expect(code).toMatch(
-      /relabel_merged "\$node" [^\n]*"\$review" &&\n\s*out="\$\(jq -c '\.entry\.relabelled = true' <<<"\$out"\)"/
+      /mark_merged "\$node" [^\n]*"\$review" \\\n[^\n]*&&\n\s*out="\$\(jq -c '\.entry\.mergedMarked = true [^\n]*\.entry\.relabelled = true[^\n]*<<<"\$out"\)"/
     );
   });
 
@@ -4422,6 +4422,139 @@ describe('run.sh promote_plans', () => {
   });
 });
 
+describe('run.sh mark_merged', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const source = SCRIPT.slice(
+    SCRIPT.indexOf("read -r -d '' MARK_MERGED <<"),
+    SCRIPT.indexOf('\n}\n', SCRIPT.indexOf('mark_merged() {')) + 3
+  );
+  requireTools('zsh', 'jq');
+  let root: string;
+
+  const node = {
+    id: 'uuid-9',
+    identifier: 'COD-9',
+    description: 'Do the thing.',
+    labels: {
+      nodes: [
+        { id: 'l-working', name: 'agent:working' },
+        { id: 'l-bug', name: 'bug' }
+      ]
+    }
+  };
+  const WHEN = '2026-12-01T10:30:00Z';
+
+  // Runs mark_merged with a fake Linear answering `answer`; the variables of each call go to `calls`
+  const run = (
+    args: { relabel: boolean; review: string; done: string; close: boolean },
+    answer: unknown = { data: { issueUpdate: { success: true } } }
+  ) => {
+    writeFileSync(join(root, 'answer.json'), JSON.stringify(answer));
+    const script = [
+      `ROOT="${root}"; HOME_DIR="${root}"; check=false`,
+      `note() { print -r -- "$*" >> "$ROOT/notes"; }`,
+      `record() { print -r -- "$*" >> "$ROOT/records"; }`,
+      `watch() { jq -L "${DIR}" "$@"; }`,
+      'watch_err() { :; }',
+      'linear() { print -r -- "$2" >> "$ROOT/calls"; cat "$ROOT/answer.json"; }',
+      source,
+      `mark_merged '${JSON.stringify(node)}' ${WHEN} '${args.review}' ${args.relabel} '${args.done}' ${args.close}; print -r -- "rc=$?"`
+    ].join('\n');
+    return spawnSync('zsh', ['-c', script], { encoding: 'utf8' });
+  };
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const calls = () =>
+    read('calls')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'mark-merged-'));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('sets the ticket Done and the Next line in one write, no labels', () => {
+    const result = run({
+      relabel: false,
+      review: 'l-review',
+      done: 'done-id',
+      close: true
+    });
+    expect(result.stdout).toContain('rc=0');
+    const sent = calls();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].id).toBe('uuid-9');
+    expect(sent[0].input.stateId).toBe('done-id');
+    expect(sent[0].input.description).toContain(
+      '**Next:** merged 2026-12-01 10:30Z'
+    );
+    expect(sent[0].input).not.toHaveProperty('addedLabelIds');
+    expect(sent[0].input).not.toHaveProperty('removedLabelIds');
+    expect(read('records')).toBe('merged-done COD-9 PR merged, set Done\n');
+    expect(read('notes')).toContain('watch: COD-9 merged, set Done');
+  });
+
+  it('adds agent:review and removes the other agent labels when relabelling', () => {
+    const result = run({
+      relabel: true,
+      review: 'l-review',
+      done: 'done-id',
+      close: false
+    });
+    expect(result.stdout).toContain('rc=0');
+    const [sent] = calls();
+    expect(sent.input.addedLabelIds).toEqual(['l-review']);
+    expect(sent.input.removedLabelIds).toEqual(['l-working']);
+    expect(sent.input).not.toHaveProperty('stateId');
+    expect(read('records')).toBe('merged-next COD-9 merged Next line set\n');
+    expect(read('notes')).toContain(
+      'watch: COD-9 merged outside review, relabelled agent:review'
+    );
+  });
+
+  it('writes only the Next line when there is nothing else to do', () => {
+    const result = run({ relabel: false, review: '', done: '', close: false });
+    expect(result.stdout).toContain('rc=0');
+    const [sent] = calls();
+    expect(Object.keys(sent.input)).toEqual(['description']);
+    expect(read('notes')).toContain('watch: COD-9 merged, Next line set');
+  });
+
+  it('warns and fails when Linear does not take the write', () => {
+    const result = run(
+      { relabel: false, review: 'l-review', done: 'done-id', close: true },
+      { data: { issueUpdate: { success: false } } }
+    );
+    expect(result.stdout).toContain('rc=1');
+    expect(read('records')).toBe('warn COD-9 watch: merged write failed\n');
+  });
+
+  it('refuses to close without a Done state, and sends nothing', () => {
+    const result = run({
+      relabel: false,
+      review: 'l-review',
+      done: '',
+      close: true
+    });
+    expect(result.stdout).toContain('rc=1');
+    expect(read('calls')).toBe('');
+    expect(read('records')).toContain('watch: no Done state for COD-9');
+  });
+
+  it('refuses to relabel without an agent:review label, and sends nothing', () => {
+    const result = run({
+      relabel: true,
+      review: '',
+      done: 'done-id',
+      close: false
+    });
+    expect(result.stdout).toContain('rc=1');
+    expect(read('calls')).toBe('');
+  });
+});
+
 describe('run.sh watch_prs', () => {
   const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
   const cutFn = (name: string) =>
@@ -4516,7 +4649,7 @@ describe('run.sh watch_prs', () => {
       'gh_identity_or_note() { :; }',
       // Main's branch rules from rules.json, one line per read; every other read is the PR
       'gh_read() { if [[ "$*" == *rules/branches/main* ]]; then print read >> "$ROOT/rules-reads"; cat "$ROOT/rules.json"; elif [[ "$*" == *pulls/*/files* ]]; then cat "$ROOT/files-out"; [[ ! -f "$ROOT/files-fail" ]]; else cat "$ROOT/pr.json"; fi; }',
-      'relabel_merged() { print -r -- "$*" >> "$ROOT/relabels"; }',
+      'mark_merged() { print -r -- "$*" >> "$ROOT/relabels"; }',
       // The drops have their own spec
       'drop_pass() { :; }',
       // The area events: one JSON line per call
@@ -4526,7 +4659,7 @@ describe('run.sh watch_prs', () => {
       'ruleset_drift_note() { print -r -- "$1" >> "$ROOT/drift"; }',
       // The request: one line per call; it fails with a reason while copilot-fail exists
       'copilot_request() { print -r -- "$1" >> "$ROOT/copilot"; [[ -f "$ROOT/copilot-fail" ]] || return 0; print -r -- "no Copilot seat"; return 1; }',
-      `linear() { [[ "$1" == l ]] && { print -r -- '{"data":{"issueLabels":{"nodes":[]}}}'; return 0; }; cat "$ROOT/page-$(jq -r '.after // "1"' <<<"$2").json"; }`,
+      `linear() { [[ "$1" == l ]] && { print -r -- '{"data":{"issueLabels":{"nodes":[{"id":"rev","team":null}]},"teams":{"nodes":[{"states":{"nodes":[{"id":"done-id","name":"Done","type":"completed","position":1}]}}]}}}'; return 0; }; cat "$ROOT/page-$(jq -r '.after // "1"' <<<"$2").json"; }`,
       source,
       // The capability diff has its own describe below; here it reads unchanged, one line per call
       'pr_capabilities() { print -r -- "$*" >> "$ROOT/caps-calls"; [[ -f "$ROOT/caps-fail" ]] && return 1; if [[ -f "$ROOT/caps-out" ]]; then cat "$ROOT/caps-out"; else print -r -- \'{"widened":[],"narrowed":[],"unchanged":true}\'; fi; }',
@@ -4864,6 +4997,21 @@ describe('run.sh watch_prs', () => {
         expect(read('area-events')).not.toBe('');
         expect(read('area-remembered')).toBe('');
       });
+    });
+
+    it('marks a merged PR’s open ticket Done once, and stores mergedMarked', () => {
+      const open = { ...readyTicket, state: { type: 'started' } };
+      // Ten minutes ago: the write waits 5 minutes and stops after a day
+      const mergedAt = new Date(Date.now() - 10 * 60_000)
+        .toISOString()
+        .replace(/\.\d+Z$/, 'Z');
+      run('feature/cod-5', [[open]], false, {
+        pr: { ...greenPr(), state: 'MERGED', mergedAt }
+      });
+      const call = read('relabels').split('\n')[0];
+      expect(call).toContain('COD-5');
+      expect(call).toContain(`${mergedAt} rev false done-id true`);
+      expect(entry().mergedMarked).toBe(true);
     });
 
     it('enqueues with the node id and head oid it read, and records it', () => {
