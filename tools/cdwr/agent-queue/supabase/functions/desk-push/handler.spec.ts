@@ -1,4 +1,5 @@
 import { sha256 } from '../_shared/device';
+import { NOTIFY_DEFAULTS } from '../_shared/notify';
 import { base64urlEncode } from '../_shared/webpush';
 
 import {
@@ -56,10 +57,21 @@ type Options = {
   vapid?: boolean;
   due?: unknown[];
   subscriptions?: unknown[];
+  /** the stored `notify_settings` rows, any channel */
+  settings?: {
+    event: string;
+    channel: string;
+    device: string;
+    enabled: boolean;
+  }[];
+  /** the `notify_devices` rows */
+  devices?: { device: string; kind: 'mac' | 'phone' }[];
   /** the status each push service answers with, by endpoint; 201 by default */
   pushStatus?: Record<string, number>;
   /** a status to fail the REST writes with */
   writeStatus?: number;
+  /** a status to fail the `notify_settings` reads with */
+  settingsStatus?: number;
   /** the ids a concurrent send has not already claimed; all by default */
   claimable?: string[];
 };
@@ -81,9 +93,20 @@ const setup = async (options: Options = {}) => {
       if (init.method === 'GET' && path.startsWith('push_subscriptions?'))
         return json(
           options.subscriptions ?? [
-            { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH }
+            { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH, device: 'phone' }
           ]
         );
+      if (init.method === 'GET' && path.startsWith('notify_settings?')) {
+        if (options.settingsStatus)
+          return new Response(null, { status: options.settingsStatus });
+        return json(
+          (options.settings ?? []).filter(
+            (r) => !path.includes('channel=eq.phone') || r.channel === 'phone'
+          )
+        );
+      }
+      if (init.method === 'GET' && path.startsWith('notify_devices?'))
+        return json(options.devices ?? []);
       if (init.method === 'PATCH' && path.startsWith('notices?')) {
         if (options.writeStatus)
           return new Response(null, { status: options.writeStatus });
@@ -175,6 +198,17 @@ describe('buildPayload', () => {
       'New Sentry issue'
     );
     expect(buildPayload(notice({ push: 'sentry' })).url).toBe('#/home');
+  });
+
+  it('titles run_failed and waiting, both to the home page', () => {
+    expect(buildPayload(notice({ push: 'run_failed' }))).toMatchObject({
+      title: 'Run failed',
+      url: '#/home'
+    });
+    expect(buildPayload(notice({ push: 'waiting' }))).toMatchObject({
+      title: 'New on the desk',
+      url: '#/home'
+    });
   });
 
   it('keeps a ticket that is not a COD id out of the url', () => {
@@ -270,6 +304,15 @@ describe('routes', () => {
     );
     expect((await handle(call('key'))).status).toBe(405);
   });
+
+  it('answers GET on settings only', async () => {
+    const { handle } = await setup();
+    for (const route of ['subscribe', 'unsubscribe', 'send'])
+      expect((await handle(call(route, { method: 'GET' }))).status).toBe(405);
+    expect(
+      (await handle(call('settings', { method: 'GET', token: null }))).status
+    ).not.toBe(405);
+  });
 });
 
 describe('subscribe', () => {
@@ -288,6 +331,18 @@ describe('subscribe', () => {
       p256dh: P256DH,
       auth: AUTH,
       device: 'phone'
+    });
+  });
+
+  it('registers the device as a phone', async () => {
+    const { handle, rest } = await setup();
+    await handle(call('subscribe', { body: subscription }));
+    const [, [url, init]] = rest('POST');
+    expect(url).toBe(`${BASE}/notify_devices?on_conflict=device`);
+    expect(JSON.parse(init.body as string)).toEqual({
+      device: 'phone',
+      kind: 'phone',
+      seen_at: '2026-12-25T10:00:00.000Z'
     });
   });
 
@@ -520,50 +575,84 @@ describe('send', () => {
     expect(pushes()).toHaveLength(1);
   });
 
-  it('asks only for deploy and sentry rows while muted', async () => {
-    const { handle, fetch, rest, pushes } = await setup({
-      due: [
-        notice({ id: 'nuc:3', push: 'deploy' }),
-        notice({ id: 'nuc:4', push: 'sentry' })
-      ]
-    });
-    const res = await handle(
-      call('send', {
-        token: SERVICE,
-        body: { mutedUntil: '2026-12-25T11:00:00Z' }
-      })
-    );
-    expect(await res.json()).toEqual({ pushed: 2, sent: 2, pruned: 0 });
-    expect(fetch.mock.calls[0][0]).toContain('&push=in.(deploy,sentry)&');
-    expect(pushes()).toHaveLength(2);
-    const [mark] = rest('PATCH').filter(([u]) => u.includes('notices?'));
-    expect(decodeURIComponent(mark[0])).toBe(
-      `${BASE}/notices?id=in.("nuc:3","nuc:4")&pushed_at=is.null&select=id`
-    );
-  });
-
-  it('ignores a mute that has passed and takes null', async () => {
-    for (const mutedUntil of ['2026-12-25T09:00:00Z', null]) {
-      const { handle } = await setup({ due: [notice()] });
+  it('accepts a mutedUntil body and ignores it', async () => {
+    for (const mutedUntil of [
+      '2026-12-25T11:00:00Z',
+      '2026-12-25T09:00:00Z',
+      null
+    ]) {
+      const { handle, fetch } = await setup({ due: [notice()] });
       const res = await handle(
         call('send', { token: SERVICE, body: { mutedUntil } })
       );
       expect(await res.json()).toEqual({ pushed: 1, sent: 1, pruned: 0 });
+      expect(fetch.mock.calls[0][0]).not.toContain('push=in.');
     }
   });
 
-  it('refuses a malformed mutedUntil', async () => {
+  it('takes an empty body and refuses one that is not JSON', async () => {
     const { handle } = await setup();
     expect(
-      (
-        await handle(
-          call('send', { token: SERVICE, body: { mutedUntil: 'soon' } })
-        )
-      ).status
-    ).toBe(400);
+      (await handle(call('send', { token: SERVICE, body: '' }))).status
+    ).toBe(200);
     expect(
       (await handle(call('send', { token: SERVICE, body: 'x' }))).status
     ).toBe(400);
+  });
+
+  it('skips a subscription whose device has the kind off for the phone', async () => {
+    const { handle, fetch, pushes } = await setup({
+      due: [notice()],
+      subscriptions: [
+        { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH, device: 'phone' },
+        { endpoint: OTHER, p256dh: P256DH, auth: AUTH, device: 'other' }
+      ],
+      settings: [
+        {
+          event: 'approval',
+          channel: 'phone',
+          device: 'phone',
+          enabled: false
+        },
+        // another channel's row for the same device does not count
+        { event: 'approval', channel: 'mac', device: 'other', enabled: false }
+      ]
+    });
+    const res = await handle(call('send', { token: SERVICE }));
+    expect(await res.json()).toEqual({ pushed: 1, sent: 1, pruned: 0 });
+    expect(pushes().map(([u]) => u)).toEqual([OTHER]);
+    expect(
+      fetch.mock.calls.some(
+        ([u]) =>
+          u.includes('notify_settings?') && u.includes('channel=eq.phone')
+      )
+    ).toBe(true);
+  });
+
+  it('takes the defaults without a stored row: deploy pushes, run_failed and waiting do not', async () => {
+    const { handle, pushes } = await setup({
+      due: [
+        notice({ id: 'nuc:1', push: 'waiting' }),
+        notice({ id: 'nuc:2', push: 'run_failed' }),
+        notice({ id: 'nuc:3', push: 'deploy', ticket: null })
+      ]
+    });
+    const res = await handle(call('send', { token: SERVICE }));
+    // All three are claimed, only deploy reaches the phone
+    expect(await res.json()).toEqual({ pushed: 3, sent: 1, pruned: 0 });
+    expect(pushes()).toHaveLength(1);
+  });
+
+  it('pushes a kind that is off by default once its row says on', async () => {
+    const { handle, pushes } = await setup({
+      due: [notice({ push: 'waiting' })],
+      settings: [
+        { event: 'waiting', channel: 'phone', device: 'phone', enabled: true }
+      ]
+    });
+    const res = await handle(call('send', { token: SERVICE }));
+    expect(await res.json()).toEqual({ pushed: 1, sent: 1, pruned: 0 });
+    expect(pushes()).toHaveLength(1);
   });
 
   it('logs one line without endpoints or keys', async () => {
@@ -583,5 +672,265 @@ describe('send', () => {
   it('answers 500 when marking the rows fails', async () => {
     const { handle } = await setup({ due: [notice()], writeStatus: 500 });
     expect((await handle(call('send', { token: SERVICE }))).status).toBe(500);
+  });
+
+  it('claims nothing when the settings read fails', async () => {
+    const { handle, rest, pushes } = await setup({
+      due: [notice()],
+      settingsStatus: 500
+    });
+    expect((await handle(call('send', { token: SERVICE }))).status).toBe(500);
+    expect(rest('PATCH')).toHaveLength(0);
+    expect(pushes()).toHaveLength(0);
+  });
+});
+
+describe('settings', () => {
+  const devices = [
+    { device: 'phone', kind: 'phone' as const },
+    { device: 'tab', kind: 'phone' as const },
+    { device: 'mac', kind: 'mac' as const }
+  ];
+
+  describe('GET', () => {
+    it('needs a token', async () => {
+      const { handle, fetch } = await setup();
+      const res = await handle(
+        call('settings?as=phone', { method: 'GET', token: 'wrong' })
+      );
+      expect(res.status).toBe(401);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('takes only as=mac or as=phone when it gives one', async () => {
+      const { handle, fetch } = await setup();
+      expect(
+        (await handle(call('settings?as=tablet', { method: 'GET' }))).status
+      ).toBe(400);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('reads without as and records nothing', async () => {
+      const { handle, rest } = await setup({
+        devices: [{ device: 'mac', kind: 'mac' }]
+      });
+      const res = await handle(call('settings', { method: 'GET' }));
+      expect(res.status).toBe(200);
+      expect(rest('POST')).toHaveLength(0);
+    });
+
+    it('counts a subscribed device that is not registered as a phone', async () => {
+      const { handle, rest } = await setup({
+        devices: [{ device: 'mac', kind: 'mac' }],
+        subscriptions: [
+          { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH, device: 'tab' },
+          { endpoint: OTHER, p256dh: P256DH, auth: AUTH, device: 'tab' }
+        ]
+      });
+      const res = await handle(call('settings', { method: 'GET' }));
+      expect(((await res.json()) as { devices: unknown }).devices).toEqual({
+        mac: ['mac'],
+        phone: ['tab']
+      });
+      await handle(
+        call('settings', {
+          body: { event: 'deploy', channel: 'phone', enabled: false }
+        })
+      );
+      const [[, init]] = rest('POST');
+      expect(
+        (JSON.parse(init.body as string) as { device: string }[]).map(
+          (r) => r.device
+        )
+      ).toEqual(['tab']);
+    });
+
+    it('records the device and returns the matrix with the defaults', async () => {
+      const { handle, rest } = await setup({
+        devices: [{ device: 'phone', kind: 'phone' }]
+      });
+      const res = await handle(call('settings?as=phone', { method: 'GET' }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        device: 'phone',
+        devices: { mac: [], phone: ['phone'] },
+        matrix: NOTIFY_DEFAULTS
+      });
+      const [[url, init]] = rest('POST');
+      expect(url).toBe(`${BASE}/notify_devices?on_conflict=device`);
+      expect(JSON.parse(init.body as string)).toEqual({
+        device: 'phone',
+        kind: 'phone',
+        seen_at: '2026-12-25T10:00:00.000Z'
+      });
+    });
+
+    it('shows a column on only when every device of it has the kind on', async () => {
+      const { handle } = await setup({
+        devices,
+        settings: [
+          // approval is on by default for the phone: one device off turns the column off
+          {
+            event: 'approval',
+            channel: 'phone',
+            device: 'tab',
+            enabled: false
+          },
+          {
+            event: 'waiting',
+            channel: 'phone',
+            device: 'phone',
+            enabled: true
+          },
+          { event: 'waiting', channel: 'phone', device: 'tab', enabled: true },
+          { event: 'parked', channel: 'slack', device: '', enabled: true }
+        ]
+      });
+      const res = await handle(call('settings?as=mac', { method: 'GET' }));
+      const { matrix } = (await res.json()) as {
+        matrix: typeof NOTIFY_DEFAULTS;
+      };
+      expect(matrix.approval.phone).toBe(false);
+      expect(matrix.waiting.phone).toBe(true);
+      expect(matrix.parked.slack).toBe(true);
+      expect(matrix.deploy).toEqual(NOTIFY_DEFAULTS.deploy);
+    });
+
+    it('answers 500 when the device cannot be recorded', async () => {
+      const { handle } = await setup({ writeStatus: 500 });
+      expect(
+        (await handle(call('settings?as=phone', { method: 'GET' }))).status
+      ).toBe(500);
+    });
+  });
+
+  describe('POST', () => {
+    const post = (body: unknown) => call('settings', { body });
+
+    it('needs a token', async () => {
+      const { handle, fetch } = await setup();
+      const res = await handle(
+        call('settings', {
+          token: 'wrong',
+          body: { event: 'deploy', channel: 'phone', enabled: true }
+        })
+      );
+      expect(res.status).toBe(401);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an unknown event', { event: 'nope', channel: 'phone', enabled: true }],
+      [
+        'an unknown channel',
+        { event: 'deploy', channel: 'fax', enabled: true }
+      ],
+      [
+        'a non-boolean enabled',
+        { event: 'deploy', channel: 'phone', enabled: 'yes' }
+      ],
+      ['no enabled', { event: 'deploy', channel: 'phone' }],
+      ['not an object', 'x'],
+      ['null', null]
+    ])('refuses %s with 400 and writes nothing', async (_name, body) => {
+      const { handle, fetch } = await setup({ devices });
+      expect((await handle(post(body))).status).toBe(400);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('refuses a body that is not JSON', async () => {
+      const { handle } = await setup({ devices });
+      expect((await handle(call('settings', { body: '{' }))).status).toBe(400);
+    });
+
+    it('writes one row per device of the channel, the other kind included', async () => {
+      const { handle, rest } = await setup({ devices });
+      const res = await handle(
+        post({ event: 'approval', channel: 'phone', enabled: false })
+      );
+      expect(res.status).toBe(200);
+      const [[url, init]] = rest('POST');
+      expect(url).toBe(
+        `${BASE}/notify_settings?on_conflict=event,channel,device`
+      );
+      expect((init.headers as Record<string, string>)['Prefer']).toContain(
+        'resolution=merge-duplicates'
+      );
+      const at = '2026-12-25T10:00:00.000Z';
+      expect(JSON.parse(init.body as string)).toEqual([
+        {
+          event: 'approval',
+          channel: 'phone',
+          device: 'phone',
+          enabled: false,
+          updated_at: at
+        },
+        {
+          event: 'approval',
+          channel: 'phone',
+          device: 'tab',
+          enabled: false,
+          updated_at: at
+        }
+      ]);
+
+      // The phone token switches the Mac's column too
+      const mac = await setup({ devices });
+      await mac.handle(
+        post({ event: 'deploy', channel: 'mac', enabled: true })
+      );
+      expect(JSON.parse(mac.rest('POST')[0][1].body as string)).toEqual([
+        {
+          event: 'deploy',
+          channel: 'mac',
+          device: 'mac',
+          enabled: true,
+          updated_at: at
+        }
+      ]);
+    });
+
+    it("writes Slack's one row with the device ''", async () => {
+      const { handle, rest, fetch } = await setup();
+      const res = await handle(
+        post({ event: 'parked', channel: 'slack', enabled: true })
+      );
+      expect(res.status).toBe(200);
+      expect(JSON.parse(rest('POST')[0][1].body as string)).toEqual([
+        {
+          event: 'parked',
+          channel: 'slack',
+          device: '',
+          enabled: true,
+          updated_at: '2026-12-25T10:00:00.000Z'
+        }
+      ]);
+      // No device lookup for Slack
+      expect(fetch.mock.calls.some(([u]) => u.includes('notify_devices'))).toBe(
+        false
+      );
+    });
+
+    it('answers 409 when the channel has no device', async () => {
+      const { handle, rest } = await setup({
+        devices: [{ device: 'phone', kind: 'phone' }]
+      });
+      const res = await handle(
+        post({ event: 'deploy', channel: 'mac', enabled: true })
+      );
+      expect(res.status).toBe(409);
+      expect(rest('POST')).toHaveLength(0);
+    });
+
+    it('answers 500 when the write fails', async () => {
+      const { handle } = await setup({ writeStatus: 500, devices });
+      expect(
+        (
+          await handle(
+            post({ event: 'deploy', channel: 'phone', enabled: true })
+          )
+        ).status
+      ).toBe(500);
+    });
   });
 });
