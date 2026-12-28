@@ -251,11 +251,15 @@ def copilot_opened:
   [ (.reviewThreads.nodes // [])[]
     | select((.opener.nodes // [])[0].author.login == copilot_login) | .id ];
 
-# One watch step: notices to send, whether to relabel, and the entry to store for the ticket.
+# One watch step: notices to send, the merged-ticket write (markMerged), and the entry to store for the ticket.
 # Leaving the queue by merging is also a removal event (reason "merged"); that is no notice.
 # $in.agentLabel is the ticket's agent label (agent:review when absent or empty). Outside review
-# a session still holds the ticket, so only a merge or a close notifies; a merge there asks for
-# the relabel to agent:review until run.sh has stored `relabelled` for that PR.
+# a session still holds the ticket, so only a merge or a close notifies.
+# markMerged is null or { close, relabel }: the write for a merged PR's ticket, once per PR, from 5
+# minutes to a day after the merge. close: true sets the ticket Done, because Linear didn't close it
+# ($in.stateType is the ticket's state.type; absent reads as open), and relabel: true sets
+# agent:review, because it merged outside review. run.sh stores `mergedMarked` (and `relabelled` when it relabelled) in the entry
+# after a successful write; an old entry with `relabelled` counts as marked.
 # A conflict that reads UNKNOWN keeps the previous value, so the state stays conflicting and
 # nothing is sent; a merged or closed PR conflicts with nothing.
 # $in.parked is the ticket's parked wait (parked, or null). askCopilot asks run.sh to request
@@ -344,6 +348,16 @@ def step:
      and ($am == null or $am.held == null)
      and ((($in.reviewNeeded == true) and ($in.reviewApproved != true)) or ($now.anyApprover == true))
      and ($now.oid // "") != "" and $prev.approvalPushed != $now.oid) as $approvalNow
+  # The merged-ticket write, once per PR: 5 minutes to a day after the merge, so a deploy doesn't
+  # rewrite every old merged ticket
+  | (($now.mergedAt // $prev.mergedAt // null)) as $mergeTime
+  | (if $now.state == "merged" and $mergeTime != null
+        and (($in.at | epoch) - ($mergeTime | epoch)) >= 300
+        and (($in.at | epoch) - ($mergeTime | epoch)) <= 86400
+        and $prev.mergedMarked != true and $prev.relabelled != true
+     then { close: (($in.stateType // "") | IN("completed", "canceled", "duplicate") | not),
+            relabel: ($review | not) }
+     else null end) as $markMerged
   | (if $snap or $now.state == $prev.state then []
      elif $now.state == "failing" then
        (if ($removal | length) > 0 or ($review | not) then [] else [ { level: "action", message: "\($id): PR #\($pr) has failing checks" } ] end)
@@ -374,7 +388,7 @@ def step:
   | {
       notices: ($removal + $change + $held + $approval),
       own: $own,
-      relabel: ($now.state == "merged" and ($review | not) and ($prev.relabelled != true)),
+      markMerged: $markMerged,
       # run.sh enqueues with the node id and head oid of the verdict. On success the entry's
       # autoMerge stands; on failure run.sh stores autoMergeFailed instead, so that head is not tried again.
       enqueue: $enqueue,
@@ -399,6 +413,7 @@ def step:
                 reviewNeeded: ($in.reviewNeeded == true), reviewApproved: ($in.reviewApproved == true),
                 reviewWhy: ($in.reviewWhy // null) }
               + (if $prev.relabelled == true then { relabelled: true } else {} end)
+              + (if $prev.mergedMarked == true or $prev.relabelled == true then { mergedMarked: true } else {} end)
               + (if $prev.copilotAsked != null then { copilotAsked: $prev.copilotAsked } else {} end)
               + (if $snap then
                    { apply: { commentId: $in.apply.commentId, mergedAt: ($in.mergedAt // null),
@@ -1282,19 +1297,44 @@ def housekeeping:
   any(agent_kind("**Agent: label cleared**", "**Agent: closed**", "**Agent: took over**",
                  "**Agent: checks**"); .);
 
+# The oldest unanswered reply to the hand-offs: in the thread of the node's PR-ready comment, by a
+# person, no `drop:` reply (drop_replies answers those) and no `done` reply, with no agent answer
+# after it anywhere on the ticket (housekeeping and drop answers aside; the session answers with a
+# top-level `**Agent: suggestion**`, so a top-level agent comment counts). { id, at, text } or null.
+def handoff_reply:
+  pr_ready_comment as $c
+  | if $c == null then null
+    else
+      ((.comments.nodes // []) | sort_by(.createdAt)) as $cs
+      | [ $cs[]
+          | select((.parent // {}).id != null and (.parent // {}).id == $c.id)
+          | select((is_agent or agent_prefixed) | not)
+          | select((first_line | test("^drop:"; "i")) | not)
+          | select(done_reply | not)
+          | . as $r
+          | select(any($cs[]; is_agent and (housekeeping | not)
+                              and (agent_kind("**Agent: dropped**") or agent_kind("**Agent: not dropped**") | not)
+                              and (.createdAt | epoch) > ($r.createdAt | epoch)) | not)
+          | { id, at: .createdAt, text: first_line } ]
+      | first
+    end;
+
 # True for a merged ticket with a comment the agent hasn't answered: Done, the agent's work (a
 # PR-ready comment or agent:review), and the newest comment, housekeeping aside, not the agent's
 # and newer than the merge, so a "merging" note or a gate answer before it is no pick. A first
 # comment, a yes and a correction read alike; the session tells them apart from its own last reply.
+# A reply in the PR-ready thread that nothing answered (handoff_reply) counts too, whatever its age
+# against the merge: a person may write it before closing the ticket.
 # An open ticket is never one, so nothing here is listed twice.
 def merged_comment:
   .state.type == "completed" and .completedAt != null
   and (agent_label == "agent:review"
        or any((.comments.nodes // [])[]; agent_kind("**Agent: PR ready**")))
-  and (((.comments.nodes // []) | sort_by(.createdAt)) as $cs
-       | ([ $cs[] | select(housekeeping | not) ] | last) as $c
-       | $c != null and ($c | is_agent | not)
-         and ($c.createdAt | epoch) > (.completedAt | epoch) and ($c | done_answer($cs) | not));
+  and ((((.comments.nodes // []) | sort_by(.createdAt)) as $cs
+        | ([ $cs[] | select(housekeeping | not) ] | last) as $c
+        | $c != null and ($c | is_agent | not)
+          and ($c.createdAt | epoch) > (.completedAt | epoch) and ($c | done_answer($cs) | not))
+       or handoff_reply != null);
 
 # True for a merged ticket with checks left for the agent: Done within 14 days, unchecked items under
 # its PR-ready comment's "After the merge, the agent checks:", every hand-off ticked or dropped (a
@@ -1613,7 +1653,8 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   # Not open review feedback: the PR merged, so the comment gets a suggestion, never a new commit
   | ([ $all[] | select(merged_comment and (.identifier | IN($parkIds[]) | not)) ]
      | sort_by(queue_order)
-     | map({ ticket: .identifier, reason: "merged comment", detail: null })) as $mc
+     | map({ ticket: .identifier, reason: "merged comment",
+             detail: (if handoff_reply != null then "hand-off reply" else null end) })) as $mc
   # A comment on the merged ticket is answered first
   | ($mc | map(.ticket)) as $mcIds
   | ([ $all[] | select(merge_checks_due($now) and (.identifier | IN($mcIds[]) | not)) ]
@@ -1942,7 +1983,12 @@ def ticket_gaps($now; $watch):
       # The watch entry has no merge time, so the ticket's last update stands in for it
       if $w.state == "merged" and $open and .updatedAt != null and ($now - (.updatedAt | epoch)) > 3600
       then gap($t; "merged-not-done"; "\($t) is still open though its PR merged";
-               "Set \($t) Done (the PR body lacked Closes)") else empty end,
+               "The watch could not set \($t) Done: set it Done") else empty end,
+      (handoff_reply as $hr
+       | if $hr != null and ($now - ($hr.at | epoch)) > 3600
+            and ((.state.type // "") | IN("canceled", "duplicate") | not)
+         then gap($t; "handoff-reply"; "\($t) has a reply to its hand-offs nobody answered";
+                  "Answer it on the ticket, or start an attended session") else empty end),
       if ($w | self_merged) and $w.state == "merged" and (($w.deploy.state // "") | IN("failure", "skipped", "unknown"))
       then gap($t; "self-merge-deploy";
                (($w.deploy.failed // []) | map(.name)) as $f
