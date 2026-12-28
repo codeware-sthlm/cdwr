@@ -145,21 +145,29 @@ const ComposerBox = ({
   // Dictation appends to the box text
   const value = useRef(textInput.value);
   value.current = textInput.value;
-  const { available, listening, interim, error, toggle, stop, clear } =
-    useDictation({
-      onFinal: (said) => {
-        const joined =
-          value.current === '' || /\s$/.test(value.current)
-            ? value.current + said
-            : `${value.current} ${said}`;
-        value.current = joined.slice(0, CHAT_TEXT_MAX);
-        textInput.setInput(value.current);
-      }
-    });
+  const {
+    available,
+    listening,
+    settling,
+    interim,
+    error,
+    toggle,
+    cancel,
+    clear
+  } = useDictation({
+    onFinal: (said) => {
+      const joined =
+        value.current === '' || /\s$/.test(value.current)
+          ? value.current + said
+          : `${value.current} ${said}`;
+      value.current = joined.slice(0, CHAT_TEXT_MAX);
+      textInput.setInput(value.current);
+    }
+  });
   // A thread that can't be posted to is not dictated into
   useEffect(() => {
-    if (!canPost) stop();
-  }, [canPost, stop]);
+    if (!canPost) cancel();
+  }, [canPost, cancel]);
   // A mic refusal is the newer news; a send note clears on the next send
   const shownNote = error ?? note;
   return (
@@ -195,7 +203,7 @@ const ComposerBox = ({
             {/* Sending mid-dictation would drop the words still being recognised */}
             <PromptInputSubmit
               status={sending ? 'submitted' : undefined}
-              disabled={!canPost || listening}
+              disabled={!canPost || listening || settling}
               {...(listening
                 ? { 'aria-label': 'Listening…', title: 'Listening…' }
                 : {})}

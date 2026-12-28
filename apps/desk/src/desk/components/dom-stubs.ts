@@ -6,6 +6,8 @@ import { PHONE, PHONE_MAX_WIDTH, TOUCH } from '../device';
 export class FakeRecognition {
   /** Every one the page made, in order; reset by each `stubDom` */
   static instances: FakeRecognition[] = [];
+  /** Whether `stop` fires `onend`; false models iOS WebKit, which may never end after a stop. Reset by each `stubDom` */
+  static endsOnStop = true;
   lang = '';
   interimResults = false;
   continuous = true;
@@ -13,7 +15,9 @@ export class FakeRecognition {
   onerror: ((event: { error: string }) => void) | null = null;
   onend: (() => void) | null = null;
   start = vi.fn();
-  stop = vi.fn(() => this.onend?.());
+  stop = vi.fn(() => {
+    if (FakeRecognition.endsOnStop) this.onend?.();
+  });
   abort = vi.fn();
 
   constructor() {
@@ -54,6 +58,7 @@ export const stubDom = (
   }: { width?: number; touch?: boolean; speech?: boolean } = {}
 ): void => {
   FakeRecognition.instances = [];
+  FakeRecognition.endsOnStop = true;
   if (speech) vi.stubGlobal('SpeechRecognition', FakeRecognition);
   vi.stubGlobal(
     'matchMedia',
