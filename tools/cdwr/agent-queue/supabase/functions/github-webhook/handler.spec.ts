@@ -4,6 +4,7 @@ import {
   sign,
   toBuild,
   toDeployRow,
+  toImageNotice,
   toNotice,
   toRow,
   verifySignature
@@ -582,6 +583,82 @@ describe('toNotice', () => {
   });
 });
 
+describe('toImageNotice', () => {
+  const imageNotice = (
+    workflow: string,
+    run: Record<string, unknown>,
+    event = 'workflow_run'
+  ) =>
+    toImageNotice(
+      event,
+      deployEvent({
+        path: `.github/workflows/${workflow}`,
+        conclusion: 'failure',
+        ...run
+      }),
+      AT
+    );
+
+  it.each([
+    ['desk-image.yml', 'desk-image', 'Desk image build failed'],
+    [
+      'agent-host-image.yml',
+      'agent-host-image',
+      'Agent host image build failed'
+    ]
+  ])('makes a failure of %s on main urgent and kindless', (file, id, label) => {
+    expect(imageNotice(file, {})).toEqual({
+      id: `github:${id}:9001:1`,
+      at: '2026-10-29T15:59:00.000Z',
+      host: 'github',
+      level: 'urgent',
+      source: 'github-webhook',
+      ticket: null,
+      push: null,
+      text: `${label}: https://github.com/codeware-sthlm/cdwr/actions/runs/9001`
+    });
+  });
+
+  it('notifies a failed dispatch on main and a timed out run', () => {
+    expect(
+      imageNotice('desk-image.yml', { event: 'workflow_dispatch' })?.level
+    ).toBe('urgent');
+    expect(
+      imageNotice('desk-image.yml', { conclusion: 'timed_out' })?.level
+    ).toBe('urgent');
+  });
+
+  it('gives a re-run its own id', () => {
+    expect(imageNotice('desk-image.yml', { run_attempt: 2 })?.id).toBe(
+      'github:desk-image:9001:2'
+    );
+  });
+
+  it.each([
+    ['a pull request branch', { head_branch: 'feat/x', event: 'pull_request' }],
+    ['a branch push', { head_branch: 'feat/x' }],
+    ['a cancelled run', { conclusion: 'cancelled' }],
+    ['a success on main', { conclusion: 'success' }],
+    ['no conclusion', { conclusion: null }]
+  ])('ignores %s', (_name, run) => {
+    expect(imageNotice('desk-image.yml', run)).toBeNull();
+    expect(imageNotice('agent-host-image.yml', run)).toBeNull();
+  });
+
+  it('ignores other workflows, other events and runs not completed', () => {
+    expect(imageNotice('desk.yml', {})).toBeNull();
+    expect(imageNotice('fly-deployment.yml', {})).toBeNull();
+    expect(imageNotice('desk-image.yml', {}, 'pull_request')).toBeNull();
+    expect(
+      toImageNotice(
+        'workflow_run',
+        { ...deployEvent({ conclusion: 'failure' }), action: 'requested' },
+        AT
+      )
+    ).toBeNull();
+  });
+});
+
 describe('buildRan', () => {
   it('needs a build job that succeeded', () => {
     expect(buildRan([{ name: 'build', conclusion: 'success' }])).toBe(true);
@@ -615,12 +692,35 @@ describe('createHandler', () => {
   it('answers 200 without writing for a run it does not store', async () => {
     const { handle, fetch } = setup();
     const res = await handle(
-      await post(runEvent({ conclusion: 'failure' }), {
+      await post(runEvent({ conclusion: 'cancelled' }), {
         event: 'workflow_run'
       })
     );
     expect(await res.text()).toBe('Ignored');
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('writes a failed image build on main as an urgent kindless notice, ignoring duplicates', async () => {
+    const { handle, fetch } = setup();
+    const res = await handle(
+      await post(
+        {
+          ...runEvent({ conclusion: 'failure', id: 77, run_attempt: 1 }),
+          action: 'completed'
+        },
+        { event: 'workflow_run' }
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('https://x.supabase.co/rest/v1/notices?on_conflict=id');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      id: 'github:agent-host-image:77:1',
+      level: 'urgent',
+      push: null,
+      text: 'Agent host image build failed: https://github.com/codeware-sthlm/cdwr/actions/runs/77'
+    });
   });
 
   it('upserts the row on subject with the service key, and nothing of the payload', async () => {

@@ -19,7 +19,7 @@ A call without `--level` is `action`. `run.sh` calls it as `notice <level> <sour
 - **Spool.** `notify.sh` writes `{text, level, source, ticket, at}` as `<epoch>-<pid>.json` into the spool when `AGENT_QUEUE_NOTIFY_SPOOL` names one (the container's sessions, which hold no webhook), or into the queue home's `notify-spool` when `notices-drained-at` says a drain reached Supabase under 30 minutes ago. It never holds the key, so that stamp is how it learns a drain is alive.
 - **Drain.** `notices_drain` in `telemetry.sh` upserts each spool file into the `notices` table (id `<host>:<file name>`, so a resend is ignored) and removes it. `run.sh` drains on every tick, a paused or platform one too; the container's sampler drains as well. A pass with no failed insert stamps `notices-drained-at`.
 
-## Deploy notices
+## Deploy and image notices
 
 The `github-webhook` function is a third writer, host `github` and source `github-webhook`. A completed `fly-deployment.yml` run becomes one row, id `github:fly-deployment:<run id>:<run_attempt>`, written with `ignore-duplicates` so a redelivery never resets a forwarded row. It replaces the workflow's own Slack job.
 
@@ -30,7 +30,9 @@ The `github-webhook` function is a third writer, host `github` and source `githu
 | a success whose `build` job ran | `info`   |
 | cancelled                       | none     |
 
-A failed production deploy row also carries `push: 'deploy'`; no other row this function writes does.
+A failed `desk-image.yml` or `agent-host-image.yml` run on `main` (a push or a dispatch) becomes an `urgent` row too, id `github:<workflow>:<run id>:<run_attempt>` with the workflow name without `.yml`, and the text `Desk image build failed: <run url>` or `Agent host image build failed: <run url>`. It has no kind: it is not a production deploy, and the NUC keeps serving the last green image. Successes, runs on other branches and cancelled, skipped, neutral, `action_required` or `stale` runs give none.
+
+A failed production deploy row also carries `push: 'deploy'`; no other row this function writes does, the image build rows included.
 
 ## The matrix
 
