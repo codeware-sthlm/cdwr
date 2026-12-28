@@ -21,6 +21,7 @@ import type { ChatModel } from '../chat-store';
 
 import { ChatPage } from './chat';
 import { FakeRecognition, stubDom } from './dom-stubs';
+import { DICTATION_GRACE_MS } from './use-dictation';
 
 beforeEach(() => {
   stubDom();
@@ -1342,19 +1343,128 @@ describe('dictation', () => {
     expect(box().value).toBe('Hello world');
   });
 
-  it('stays usable while listening when the thread can no longer be posted to, and stops by itself', () => {
+  it('stops by itself when the thread can no longer be posted to, with no grace for late words', () => {
     stubDom(false, { speech: true });
+    FakeRecognition.endsOnStop = false;
     const chat = chatModel();
     const h = handlers();
     const { rerender } = render(<ChatPage chat={chat} now={NOW} {...h} />);
     fireEvent.click(mic());
     const r = recognition();
-    // A recognition that takes its time to end
-    r.stop.mockImplementation(() => undefined);
+    const onresult = r.onresult;
     rerender(<ChatPage chat={{ ...chat, canPost: false }} now={NOW} {...h} />);
     expect(r.stop).toHaveBeenCalledTimes(1);
-    expect(mic().hasAttribute('disabled')).toBe(false);
-    act(() => r.onend?.());
+    expect(r.abort).toHaveBeenCalledTimes(1);
     expect(mic().hasAttribute('disabled')).toBe(true);
+    act(() =>
+      onresult?.({
+        resultIndex: 0,
+        results: [{ isFinal: true, 0: { transcript: 'late' } }]
+      })
+    );
+    expect(box().value).toBe('');
+  });
+
+  describe('with a recognition that never ends after a stop, as iOS WebKit', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      stubDom(false, { speech: true });
+      FakeRecognition.endsOnStop = false;
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('stops on the second tap at once, and the next tap starts a fresh recording that fills the box', () => {
+      mount(chatModel());
+      fireEvent.click(mic());
+      fireEvent.click(mic());
+      expect(recognition().stop).toHaveBeenCalledTimes(1);
+      expect(mic().getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(mic());
+      const second = FakeRecognition.instances[1];
+      expect(second?.start).toHaveBeenCalledTimes(1);
+      expect(mic().getAttribute('aria-pressed')).toBe('true');
+      act(() => second?.hear({ said: 'hello', final: true }));
+      expect(box().value).toBe('hello');
+    });
+
+    it('keeps the last final words that arrive within the grace, but not interim ones', () => {
+      mount(chatModel());
+      fireEvent.click(mic());
+      act(() => recognition().hear({ said: 'fix the', final: false }));
+      fireEvent.click(mic());
+      expect(screen.queryByText('fix the')).toBeNull();
+      act(() => vi.advanceTimersByTime(DICTATION_GRACE_MS - 100));
+      act(() =>
+        recognition().hear(
+          { said: 'fix the search', final: true },
+          { said: 'and', final: false }
+        )
+      );
+      expect(box().value).toBe('fix the search');
+      expect(screen.queryByText('and')).toBeNull();
+    });
+
+    it('aborts the silent recognition after the grace, and its later events change nothing', () => {
+      mount(chatModel());
+      fireEvent.click(mic());
+      const r = recognition();
+      // Held as the browser holds them, past the hook dropping them
+      const { onresult, onerror } = r;
+      fireEvent.click(mic());
+      // An error within the grace is the stopped recording's, not news
+      act(() => onerror?.({ error: 'network' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(r.abort).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(DICTATION_GRACE_MS));
+      expect(r.abort).toHaveBeenCalledTimes(1);
+      act(() =>
+        onresult?.({
+          resultIndex: 0,
+          results: [{ isFinal: true, 0: { transcript: 'late' } }]
+        })
+      );
+      expect(box().value).toBe('');
+    });
+
+    it('cannot send within the grace, and can once it ends', () => {
+      mount(chatModel());
+      fireEvent.change(box(), { target: { value: 'Hello' } });
+      fireEvent.click(mic());
+      fireEvent.click(mic());
+      const send = () => screen.getByRole('button', { name: 'Submit' });
+      expect(send().hasAttribute('disabled')).toBe(true);
+      act(() => vi.advanceTimersByTime(DICTATION_GRACE_MS));
+      expect(send().hasAttribute('disabled')).toBe(false);
+    });
+
+    it('lets no late end of an old recording clear a newer one', () => {
+      mount(chatModel());
+      fireEvent.click(mic());
+      const first = recognition();
+      const onend = first.onend;
+      fireEvent.click(mic());
+      fireEvent.click(mic());
+      // A newer recording ends the last one's grace
+      expect(first.abort).toHaveBeenCalledTimes(1);
+      act(() => onend?.());
+      expect(mic().getAttribute('aria-pressed')).toBe('true');
+      act(() =>
+        FakeRecognition.instances[1]?.hear({ said: 'hi', final: true })
+      );
+      expect(box().value).toBe('hi');
+    });
+
+    it('ends a recording still waiting on the permission prompt on the next tap', () => {
+      mount(chatModel());
+      fireEvent.click(mic());
+      // No result and no end while the prompt is open
+      fireEvent.click(mic());
+      expect(mic().getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(mic());
+      expect(FakeRecognition.instances).toHaveLength(2);
+    });
   });
 });
