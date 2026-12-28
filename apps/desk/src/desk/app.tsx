@@ -9,7 +9,9 @@ import {
   acceptProposal,
   applyChatEdit,
   askAbout,
+  captureNote,
   chatNow,
+  clearChatPrefill,
   clearLater,
   clickReady,
   clickSettings,
@@ -204,6 +206,7 @@ const SettingsFrame = () => {
 const shell: ShellActions = {
   onPage: (view, focus) => showPage(view, focus ?? true),
   onSettings: clickSettings,
+  onCapture: captureNote,
   onPause: pauseQueue,
   onTicket: (id) => openTicket(id),
   onIdea: (id) => showCinema(id),
@@ -528,7 +531,7 @@ export const App = () => {
                   later: sendLater,
                   clearLater,
                   pile: pileAdd,
-                  ask: askAbout
+                  ask: (item, text) => askAbout(item, text)
                 }}
               />
             </main>
@@ -764,6 +767,7 @@ export const App = () => {
                 onLabel={labelChatThread}
                 onSearch={searchChatMessages}
                 prefill={frame.chatPrefill}
+                onPrefilled={clearChatPrefill}
               />
             </PageColumn>
           ) : surface === 'tickets' ? (

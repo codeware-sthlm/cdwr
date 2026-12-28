@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -19,7 +20,7 @@ import {
 import type { ChatModel } from '../chat-store';
 
 import { ChatPage } from './chat';
-import { stubDom } from './dom-stubs';
+import { FakeRecognition, stubDom } from './dom-stubs';
 
 beforeEach(() => {
   stubDom();
@@ -1100,5 +1101,245 @@ describe('without a control token', () => {
     expect(row.closest('button')?.hasAttribute('disabled')).toBe(true);
     fireEvent.click(row);
     expect(h.onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('the prefilled box', () => {
+  const field = () =>
+    screen.getByPlaceholderText<HTMLTextAreaElement>('Message the agent…');
+
+  it('puts the text in the box and, when asked to, takes focus with the caret at its end, within the render', () => {
+    render(
+      <ChatPage
+        chat={chatModel()}
+        now={NOW}
+        {...handlers()}
+        prefill={{ text: 'Draft a ticket: ', seq: 1, focus: true }}
+      />
+    );
+    const box = field();
+    expect(box.value).toBe('Draft a ticket: ');
+    expect(document.activeElement).toBe(box);
+    expect(box.selectionStart).toBe('Draft a ticket: '.length);
+  });
+
+  it('is applied once: a box that mounts after it was taken stays empty and unfocused', () => {
+    const onPrefilled = vi.fn();
+    const h = handlers();
+    const { rerender } = render(
+      <ChatPage
+        chat={chatModel({ selected: null, selectedId: null })}
+        now={NOW}
+        {...h}
+        prefill={{ text: 'Draft a ticket: ', seq: 1, focus: true }}
+        onPrefilled={onPrefilled}
+      />
+    );
+    expect(onPrefilled).toHaveBeenCalledTimes(1);
+    // The first send moves the box to the new thread, and the page, which cleared the prefill, renders again
+    rerender(
+      <ChatPage
+        chat={chatModel()}
+        now={NOW}
+        {...h}
+        prefill={null}
+        onPrefilled={onPrefilled}
+      />
+    );
+    expect(field().value).toBe('');
+    expect(document.activeElement).not.toBe(field());
+    expect(onPrefilled).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the text a box already holds when the ask takes focus, and puts the caret after it', () => {
+    const h = handlers();
+    const chat = chatModel({ selected: null, selectedId: null });
+    const { rerender } = render(<ChatPage chat={chat} now={NOW} {...h} />);
+    fireEvent.change(field(), { target: { value: 'Fix the search' } });
+    rerender(
+      <ChatPage
+        chat={chat}
+        now={NOW}
+        {...h}
+        prefill={{ text: 'Draft a ticket: ', seq: 1, focus: true }}
+      />
+    );
+    expect(field().value).toBe('Fix the search');
+    expect(document.activeElement).toBe(field());
+    expect(field().selectionStart).toBe('Fix the search'.length);
+  });
+
+  it('leaves focus alone without the ask', () => {
+    render(
+      <ChatPage
+        chat={chatModel()}
+        now={NOW}
+        {...handlers()}
+        prefill={{ text: 'Question: ', seq: 1 }}
+      />
+    );
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('dictation', () => {
+  const box = () =>
+    screen.getByPlaceholderText<HTMLTextAreaElement>('Message the agent…');
+  const mic = () => screen.getByRole('button', { name: 'Dictate' });
+  const recognition = () => {
+    const [first] = FakeRecognition.instances;
+    if (!first) throw new Error('no recognition started');
+    return first;
+  };
+
+  it('draws no mic where the browser has no speech recognition', () => {
+    mount(chatModel());
+    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
+  });
+
+  it('starts one utterance on a tap, in the browser language, and stops on a second', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    expect(mic().getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(mic());
+    const r = recognition();
+    expect(r.start).toHaveBeenCalledTimes(1);
+    expect(r.lang).toBe(navigator.language);
+    expect(r.interimResults).toBe(true);
+    expect(r.continuous).toBe(false);
+    expect(mic().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(mic());
+    expect(r.stop).toHaveBeenCalledTimes(1);
+    expect(mic().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the interim words, then appends the final ones to what was typed with a space', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    fireEvent.change(box(), { target: { value: 'Draft a ticket:' } });
+    fireEvent.click(mic());
+    act(() => recognition().hear({ said: 'fix the', final: false }));
+    expect(screen.getByText('fix the')).not.toBeNull();
+    expect(box().value).toBe('Draft a ticket:');
+    act(() => recognition().hear({ said: 'fix the search', final: true }));
+    expect(box().value).toBe('Draft a ticket: fix the search');
+    expect(screen.queryByText('fix the')).toBeNull();
+  });
+
+  it('fills an empty box without a leading space', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    fireEvent.click(mic());
+    act(() => recognition().hear({ said: 'hello', final: true }));
+    expect(box().value).toBe('hello');
+  });
+
+  it('says the microphone is off when the browser refuses it, and a short note for other errors', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    fireEvent.click(mic());
+    act(() => recognition().fail('not-allowed'));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Microphone access is off for the desk'
+    );
+    fireEvent.click(mic());
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => FakeRecognition.instances[1]?.fail('network'));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Dictation stopped, try again'
+    );
+  });
+
+  it('is disabled when the thread cannot be posted to', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel({ canPost: false }));
+    expect(mic().hasAttribute('disabled')).toBe(true);
+  });
+
+  it('ignores silence and a stop by the page', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    fireEvent.click(mic());
+    act(() => recognition().fail('no-speech'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(mic());
+    act(() => FakeRecognition.instances[1]?.fail('aborted'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says dictation is unavailable, not that the microphone is off, when the service is refused', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    fireEvent.click(mic());
+    act(() => recognition().fail('service-not-allowed'));
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Dictation isn't available here; use the keyboard's dictation"
+    );
+  });
+
+  it('clears its error on the next result', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    fireEvent.click(mic());
+    act(() => recognition().fail('network'));
+    expect(screen.getByRole('alert')).not.toBeNull();
+    fireEvent.click(mic());
+    act(() => FakeRecognition.instances[1]?.hear({ said: 'hi', final: false }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('clears its error when a message is sent', async () => {
+    stubDom(false, { speech: true });
+    const h = mount(chatModel());
+    fireEvent.click(mic());
+    act(() => recognition().fail('network'));
+    fireEvent.change(box(), { target: { value: 'Hello' } });
+    fireEvent.submit(box().closest('form') as HTMLFormElement);
+    await waitFor(() => expect(h.onSend).toHaveBeenCalledWith('Hello'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a mic refusal ahead of the note of a failed send', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel({ sendNote: 'The message was not sent.' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The message was not sent.'
+    );
+    fireEvent.click(mic());
+    act(() => recognition().fail('not-allowed'));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Microphone access is off for the desk'
+    );
+  });
+
+  it('cannot send while listening, and can again once the words have landed', () => {
+    stubDom(false, { speech: true });
+    mount(chatModel());
+    fireEvent.change(box(), { target: { value: 'Hello' } });
+    fireEvent.click(mic());
+    const send = screen.getByRole('button', { name: 'Listening…' });
+    expect(send.hasAttribute('disabled')).toBe(true);
+    act(() => recognition().hear({ said: 'world', final: true }));
+    act(() => recognition().onend?.());
+    expect(
+      screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled')
+    ).toBe(false);
+    expect(box().value).toBe('Hello world');
+  });
+
+  it('stays usable while listening when the thread can no longer be posted to, and stops by itself', () => {
+    stubDom(false, { speech: true });
+    const chat = chatModel();
+    const h = handlers();
+    const { rerender } = render(<ChatPage chat={chat} now={NOW} {...h} />);
+    fireEvent.click(mic());
+    const r = recognition();
+    // A recognition that takes its time to end
+    r.stop.mockImplementation(() => undefined);
+    rerender(<ChatPage chat={{ ...chat, canPost: false }} now={NOW} {...h} />);
+    expect(r.stop).toHaveBeenCalledTimes(1);
+    expect(mic().hasAttribute('disabled')).toBe(false);
+    act(() => r.onend?.());
+    expect(mic().hasAttribute('disabled')).toBe(true);
   });
 });

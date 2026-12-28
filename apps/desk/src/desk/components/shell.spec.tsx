@@ -30,6 +30,7 @@ afterEach(() => {
 const actions = (): ShellActions => ({
   onPage: vi.fn(),
   onSettings: vi.fn(),
+  onCapture: vi.fn(),
   onPause: vi.fn(),
   onTicket: vi.fn(),
   onIdea: vi.fn(),
