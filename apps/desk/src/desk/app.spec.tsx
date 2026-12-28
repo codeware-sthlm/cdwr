@@ -1140,8 +1140,7 @@ describe('App Sentry', () => {
     load(true);
     const { container } = render(<App />);
     const section = container.querySelector('main#sentry');
-    const row = section?.querySelector('#sentry-row-COD-9');
-    expect(row?.textContent).toContain('bug');
+    const row = section?.querySelector('[data-column="bug"] #sentry-row-COD-9');
     expect(row?.textContent).toContain('CMS-2Z');
     expect(row?.textContent).toContain('acme');
     expect(row?.textContent).toContain('cdwr-cms@1.2.3');
@@ -1161,7 +1160,9 @@ describe('App Sentry', () => {
     load(false);
     const { container } = render(<App />);
     expect(container.querySelector('#cards')).toBeNull();
-    expect(container.querySelector('main#sentry tbody tr')).toBeNull();
+    expect(
+      container.querySelector('main#sentry [id^="sentry-row-"]')
+    ).toBeNull();
     expect(screen.getByText('No Sentry tickets')).not.toBeNull();
   });
 

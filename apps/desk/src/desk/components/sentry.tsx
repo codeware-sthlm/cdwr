@@ -1,18 +1,10 @@
-import { Card } from '@codeware/shared/ui/shadcn/components/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@codeware/shared/ui/shadcn/components/table';
+import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
+import { Card, CardContent } from '@codeware/shared/ui/shadcn/components/card';
 import { cn } from '@codeware/shared/util/ui';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode, useState } from 'react';
 
 import { NONE } from '../format';
 import type { Model, SentryRow } from '../model';
-import type { StatusTone } from '../view/queue';
 
 import { PaneList, PaneRow } from './detail-pane';
 import { Loading, Nothing } from './states';
@@ -20,8 +12,26 @@ import { StatusBadge } from './status-badge';
 
 // The open `sentry` tickets with the triage run's verdict, each with what is left to do. None of it counts as waiting on you
 
-/** An external link in a row: small, muted and underlined, opening in a new tab */
-const RowLink = ({ href, children }: { href: string; children: ReactNode }) => (
+type Column = 'bug' | 'transient' | 'noise';
+
+const COLUMNS: readonly { column: Column; title: string; empty: string }[] = [
+  { column: 'bug', title: 'Bug', empty: 'No bugs' },
+  { column: 'transient', title: 'Transient', empty: 'Nothing transient' },
+  { column: 'noise', title: 'Noise', empty: 'No noise' }
+];
+
+/** The column a ticket goes in: Bug also holds what is not decided yet, so nothing undecided is folded away */
+const columnOf = (v: SentryRow['verdict']): Column =>
+  v === 'transient' || v === 'noise' ? v : 'bug';
+
+/** An external link on a card: small, muted and underlined, opening in a new tab */
+const CardLink = ({
+  href,
+  children
+}: {
+  href: string;
+  children: ReactNode;
+}) => (
   <a
     className="text-xs text-muted-foreground underline hover:text-foreground"
     href={href}
@@ -32,21 +42,8 @@ const RowLink = ({ href, children }: { href: string; children: ReactNode }) => (
   </a>
 );
 
-const verdictTone = (v: SentryRow['verdict']): StatusTone =>
-  v === 'bug' ? 'bad' : v === 'transient' ? 'warn' : 'muted';
-
-/**
- * The columns that give way when the list is narrow, by the list's own width: a phone, or a
- * pane open beside it. Verdict, Issue, Fails and the links always stay
- */
-export const HIDE = {
-  release: '@max-5xl:hidden',
-  tenant: '@max-4xl:hidden',
-  todo: '@max-3xl:hidden'
-} as const;
-
-/** One line per ticket: the verdict, where it fails, and the links to the ticket and to Sentry; a click on the line opens its pane, a click on a link does not */
-const Line = ({
+/** One card per ticket: where it fails, what to do, and the links to the ticket and to Sentry; a click on the card opens its pane, a click on a link does not */
+const TicketCard = ({
   r,
   selected,
   onSelect
@@ -55,67 +52,68 @@ const Line = ({
   selected: boolean;
   onSelect: (ticket: string) => void;
 }) => {
-  const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
+  const key = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       onSelect(r.id);
     }
   };
+  // Not read: still being read, or the read failed; the to-do line says which
+  const badge =
+    r.verdict === 'unread' ? 'unread' : r.verdict === null ? 'not read' : null;
   return (
-    <TableRow
+    <Card
       id={`sentry-row-${r.id}`}
+      // A group, not a button: the card holds links, and a button may not
+      role="group"
+      aria-label={r.shortId ? `${r.id} ${r.shortId}` : r.id}
       tabIndex={0}
-      className="cursor-pointer"
+      className={cn(
+        'cursor-pointer gap-0 py-3 ring-border',
+        selected ? 'bg-muted' : 'hover:bg-muted/50'
+      )}
       data-ticket={r.id}
       data-state={selected ? 'selected' : undefined}
       aria-current={selected ? 'true' : undefined}
       onClick={(e) => {
-        // A link in the row goes where it points
+        // A link on the card goes where it points
         if (e.target instanceof Element && e.target.closest('a')) return;
         onSelect(r.id);
       }}
       onKeyDown={key}
     >
-      <TableCell className="verdict">
-        {r.verdict === null ? (
-          NONE
-        ) : (
-          <StatusBadge tone={verdictTone(r.verdict)}>{r.verdict}</StatusBadge>
-        )}
-      </TableCell>
-      <TableCell className="short-id font-mono text-xs font-semibold text-muted-foreground">
-        {r.shortId ?? NONE}
-      </TableCell>
-      <TableCell className={`tenant text-muted-foreground ${HIDE.tenant}`}>
-        {r.tenant ?? NONE}
-      </TableCell>
-      <TableCell
-        className={`release font-mono text-xs text-muted-foreground ${HIDE.release}`}
-      >
-        {r.release ?? NONE}
-      </TableCell>
-      {/* What fails, from the title without its short id; never narrower than a few words, held by the cell since max-w-0 drops a child's minimum */}
-      <TableCell className="what w-full max-w-0 min-w-40">
-        <div className="truncate">
+      <CardContent className="flex flex-col gap-2 px-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="short-id font-mono text-xs font-semibold">
+            {r.shortId ?? NONE}
+          </span>
+          {badge ? (
+            <StatusBadge tone={badge === 'unread' ? 'warn' : 'muted'}>
+              <span className="badge">{badge}</span>
+            </StatusBadge>
+          ) : null}
+        </div>
+        {/* What fails, from the title without its short id */}
+        <div className="what line-clamp-3 text-sm wrap-anywhere">
           {r.shortId ? r.title.slice(r.shortId.length + 1).trim() : r.title}
         </div>
-      </TableCell>
-      <TableCell
-        className={`todo text-xs whitespace-normal text-muted-foreground ${HIDE.todo}`}
-      >
-        {r.todo}
-      </TableCell>
-      <TableCell>
-        <span className="flex items-center gap-2">
-          <RowLink href={r.url}>{r.id}</RowLink>
-          {r.sentryUrl ? <RowLink href={r.sentryUrl}>Sentry</RowLink> : null}
-        </span>
-      </TableCell>
-    </TableRow>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <span className="tenant">{r.tenant ?? NONE}</span>
+          <span className="release font-mono wrap-anywhere">
+            {r.release ?? NONE}
+          </span>
+        </div>
+        <div className="todo text-xs text-muted-foreground">{r.todo}</div>
+        <div className="flex items-center gap-2">
+          <CardLink href={r.url}>{r.id}</CardLink>
+          {r.sentryUrl ? <CardLink href={r.sentryUrl}>Sentry</CardLink> : null}
+        </div>
+      </CardContent>
+    </Card>
   );
 };
 
-/** The Sentry page: a table of the `sentry` tickets and the pane of the selected one beside it, or an empty state while none is open */
+/** The Sentry page: a board with a column per verdict and the pane of the selected ticket beside it, or an empty state while none is open */
 export const SentryPage = ({
   m,
   selected,
@@ -125,9 +123,22 @@ export const SentryPage = ({
   m: Model;
   selected: string | null;
   onSelect: (ticket: string) => void;
-  /** The pane of the selected ticket; drawn beside the table, or instead of it on a narrow screen */
+  /** The pane of the selected ticket; drawn beside the board, or instead of it on a narrow screen */
   pane: ReactNode | null;
 }) => {
+  // Noise is folded until it is toggled or a noise ticket is selected, also one whose verdict reads later. It stays open when
+  // that pane closes, so the card the pane hands focus back to is there
+  const [noiseOpen, setNoiseOpen] = useState(false);
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  const noiseSelected = m.sentry.some(
+    (r) => r.id === selected && r.verdict === 'noise'
+  )
+    ? selected
+    : null;
+  if (noiseSelected !== openedFor) {
+    setOpenedFor(noiseSelected);
+    if (noiseSelected) setNoiseOpen(true);
+  }
   if (!m.sentry.length)
     return (
       <Card className="gap-0 py-0 ring-border">
@@ -144,31 +155,60 @@ export const SentryPage = ({
   return (
     <PaneRow>
       <PaneList className={cn('gap-3', open && 'max-xl:hidden')}>
-        <Card className="gap-0 py-0 ring-border">
-          <Table label="Sentry tickets">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Verdict</TableHead>
-                <TableHead>Issue</TableHead>
-                <TableHead className={HIDE.tenant}>Tenant</TableHead>
-                <TableHead className={HIDE.release}>Release</TableHead>
-                <TableHead>Fails</TableHead>
-                <TableHead className={HIDE.todo}>To do</TableHead>
-                <TableHead>Links</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {m.sentry.map((r) => (
-                <Line
-                  key={r.id}
-                  r={r}
-                  selected={selected === r.id}
-                  onSelect={onSelect}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
+        {/* Stacked on a narrow list, side by side once it is wide enough for three cards */}
+        <div
+          role="region"
+          aria-label="Sentry tickets"
+          className="grid items-start gap-3 @3xl:grid-cols-3"
+          data-board
+        >
+          {COLUMNS.map(({ column, title, empty }) => {
+            const rows = m.sentry.filter((r) => columnOf(r.verdict) === column);
+            const folded = column === 'noise' && !noiseOpen && rows.length > 0;
+            return (
+              <section
+                key={column}
+                aria-label={title}
+                data-column={column}
+                className="flex min-w-0 flex-col gap-2 rounded-lg bg-muted/40 p-2"
+              >
+                <h3 className="flex items-center gap-2 px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {title}
+                  <Badge variant="muted" className="font-mono">
+                    {rows.length}
+                  </Badge>
+                </h3>
+                {column === 'noise' && rows.length > 0 ? (
+                  <button
+                    type="button"
+                    aria-expanded={!folded}
+                    className="rounded-md px-1 py-1 text-left text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                    onClick={() => setNoiseOpen(folded)}
+                  >
+                    {rows.length} to resolve in Sentry
+                  </button>
+                ) : null}
+                {!rows.length ? (
+                  <p className="px-1 py-4 text-sm text-muted-foreground">
+                    {empty}
+                  </p>
+                ) : folded ? null : (
+                  <ul className="flex flex-col gap-2">
+                    {rows.map((r) => (
+                      <li key={r.id}>
+                        <TicketCard
+                          r={r}
+                          selected={selected === r.id}
+                          onSelect={onSelect}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
       </PaneList>
       {open ? pane : null}
     </PaneRow>
