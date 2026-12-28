@@ -97,7 +97,6 @@ import type {
   Job,
   NotReadyRow,
   NotifyDial,
-  NotifyLevel,
   PrRef,
   QueueAfter,
   QueueBefore,
@@ -117,7 +116,7 @@ import type {
   Suggested,
   WatchEntry
 } from './types';
-import { CHAT_CAP_DEFAULT, type MuteChoice, liveMute } from './view/controls';
+import { CHAT_CAP_DEFAULT, liveMute } from './view/controls';
 
 // The model: everything the renderers read, computed from the state. Nothing here touches the DOM.
 
@@ -175,15 +174,8 @@ export type ControlsModel = {
     source: 'host' | 'desk' | null;
     draft: number;
   };
-  /** The host's dial and the choices on show: the draft where set, else what the host reports */
-  notify: {
-    current: NotifyDial | undefined;
-    level: NotifyLevel | null;
-    /** The mute choice on show; null while the host's own mute stands and none is picked */
-    mute: MuteChoice | null;
-    /** The draft differs from what the host reports */
-    changed: boolean;
-  };
+  /** The host's dial, with a mute that has passed read as none */
+  notify: { current: NotifyDial | undefined };
   paused: boolean;
   /** The session the queue view names, which an abandon is sent for; null without one */
   session: string | null;
@@ -1347,16 +1339,7 @@ const controlsOf = (
         reported.chatCap !== null ? 'host' : applied !== null ? 'desk' : null,
       draft: ui.drafts.chatCap ?? chatCap ?? CHAT_CAP_DEFAULT
     },
-    notify: {
-      current: liveDial,
-      level: ui.drafts.notify?.level ?? runs.notify?.level ?? null,
-      mute: ui.drafts.notify?.mute ?? (liveDial?.muteUntil ? null : 'none'),
-      changed:
-        (ui.drafts.notify?.level ?? runs.notify?.level) !==
-          runs.notify?.level ||
-        (ui.drafts.notify?.mute !== undefined &&
-          (ui.drafts.notify.mute !== 'none' || !!liveDial?.muteUntil))
-    },
+    notify: { current: liveDial },
     paused: reported.paused,
     // A confirmation holds only for the session it was asked about
     confirming:

@@ -67,9 +67,7 @@ const actions = () =>
     run: vi.fn(),
     step: vi.fn(),
     apply: vi.fn(),
-    notifyLevel: vi.fn(),
-    notifyMute: vi.fn(),
-    notify: vi.fn()
+    notifications: vi.fn()
   }) satisfies HealthActions;
 
 const jobWith = (
@@ -661,11 +659,6 @@ describe('the health parts with controls', () => {
         })
       );
       expect(p.text).not.toContain('muted until');
-      expect(
-        p
-          .q('[role="radiogroup"][aria-label="Mute"]')
-          ?.querySelector('[aria-checked="true"]')?.textContent
-      ).toBe('Unmuted');
     });
 
     it('puts the day in front when the mute ends on another day', () => {
@@ -681,92 +674,27 @@ describe('the health parts with controls', () => {
       expect(p.text).not.toContain(`muted until ${time}`);
     });
 
-    it('offers no apply while the host reports no dial', () => {
-      const p = mount(withDial(undefined));
-      expect(p.text).toContain('the host reports no dial yet');
-      expect(p.q<HTMLButtonElement>('[data-apply="notify"]')?.disabled).toBe(
-        true
+    it('says when the host reports no dial', () => {
+      expect(mount(withDial(undefined)).text).toContain(
+        'the host reports no dial yet'
       );
-      for (const name of ['Level', 'Mute']) {
-        const buttons =
-          p
-            .q(`[role="radiogroup"][aria-label="${name}"]`)
-            ?.querySelectorAll('button') ?? [];
-        expect(buttons.length).toBeGreaterThan(0);
-        expect([...buttons].every((b) => b.disabled)).toBe(true);
-      }
     });
 
-    it('presses the reported level and the unmuted choice', () => {
+    it('opens Settings › Notifications, and holds no level or mute buttons', () => {
       const p = mount(withDial({ level: 'action' }));
-      const pressed = (name: string, label: string) =>
-        p
-          .q(`[role="radiogroup"][aria-label="${name}"]`)
-          ?.querySelector(`[aria-checked="true"]`)?.textContent === label;
-      expect(pressed('Level', 'Action')).toBe(true);
-      expect(pressed('Mute', 'Unmuted')).toBe(true);
-      expect(p.q<HTMLButtonElement>('[data-apply="notify"]')?.disabled).toBe(
-        true
-      );
+      expect(p.q('[role="radiogroup"][aria-label="Level"]')).toBeNull();
+      expect(p.q('[role="radiogroup"][aria-label="Mute"]')).toBeNull();
+      expect(p.q('[data-apply="notify"]')).toBeNull();
+      fireEvent.click(p.q('[data-open="notifications"]') as HTMLElement);
+      expect(p.a.notifications).toHaveBeenCalledTimes(1);
     });
 
-    it('shows the draft and enables Apply when it differs', () => {
-      const p = mount(
-        on((s) => {
-          if (s.data.runs)
-            s.data.runs = { ...s.data.runs, notify: { level: 'action' } };
-          s.controls.drafts = { notify: { level: 'all', mute: '4h' } };
-        })
-      );
-      const group = (name: string) =>
-        p.q(`[role="radiogroup"][aria-label="${name}"]`);
-      expect(
-        group('Level')?.querySelector('[aria-checked="true"]')?.textContent
-      ).toBe('All');
-      expect(
-        group('Mute')?.querySelector('[aria-checked="true"]')?.textContent
-      ).toBe('4 hours');
-      expect(p.q<HTMLButtonElement>('[data-apply="notify"]')?.disabled).toBe(
-        false
-      );
-    });
-
-    it('sends the picks and the apply to the actions', () => {
-      const p = mount(withDial({ level: 'action' }));
-      const click = (name: string, label: string) => {
-        const button = [
-          ...(p
-            .q(`[role="radiogroup"][aria-label="${name}"]`)
-            ?.querySelectorAll('button') ?? [])
-        ].find((b) => b.textContent === label);
-        fireEvent.click(button as HTMLElement);
-      };
-      click('Level', 'Urgent');
-      expect(p.a.notifyLevel).toHaveBeenCalledWith('urgent');
-      click('Mute', 'Until 08:00');
-      expect(p.a.notifyMute).toHaveBeenCalledWith('morning');
-    });
-
-    it('disables the row while a notify is pending', () => {
-      const p = mount(
-        on((s) => {
-          if (s.data.runs)
-            s.data.runs = { ...s.data.runs, notify: { level: 'action' } };
-          s.data.deskCommands = [row(1, 'notify')];
-        })
-      );
-      expect(p.q<HTMLButtonElement>('[data-apply="notify"]')?.disabled).toBe(
-        true
-      );
-      expect(p.text).toContain('pending…');
-    });
-
-    it('draws no buttons without a control token', () => {
+    it('opens it without a control token too', () => {
       const s = filled();
       if (s.data.runs)
         s.data.runs = { ...s.data.runs, notify: { level: 'all' } };
       const p = mount(s);
-      expect(p.q('[data-apply="notify"]')).toBeNull();
+      expect(p.q('[data-open="notifications"]')).not.toBeNull();
       expect(p.text).toContain('Slack notices');
     });
   });

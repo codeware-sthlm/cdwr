@@ -327,14 +327,16 @@ declare global {
 window.__deskCalls = calls;
 if (new URLSearchParams(location.search).has('chat')) setControls(chatTarget);
 
-// Settings opens the sheet on placeholder values; nothing is verified or saved
+// Settings opens the sheet on placeholder values; nothing is verified or saved. `?notify` gives it a
+// control token, so the Notifications tab reads and sets its matrix through the network (a spec stubs it)
+const notifyToken = new URLSearchParams(location.search).has('notify');
 setSettingsOpener(() =>
   openSettings({
     current: {
       linearKey: 'lin_api_fixture',
       supabaseUrl: 'https://fixture.supabase.co',
       supabaseAnonKey: 'fixture',
-      controlToken: ''
+      controlToken: notifyToken ? 'fixture' : ''
     },
     verify: async () => [],
     onSaved: async () => undefined

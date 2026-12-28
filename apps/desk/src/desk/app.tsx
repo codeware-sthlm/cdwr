@@ -31,6 +31,7 @@ import {
   loadDone,
   loadNote,
   modelAt,
+  muteSlack,
   openDeskUrl,
   openTicket,
   pauseQueue,
@@ -129,6 +130,7 @@ import { useActivityMark, useActivitySeen } from './seen';
 import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
+import { muteControl } from './view/controls';
 import { deckFromData } from './view/deck';
 import { guardAreaPane } from './view/guard';
 import { phonePrButton } from './view/needs-buttons';
@@ -197,7 +199,12 @@ const SettingsFrame = () => {
           {...frame.settings}
           autoFocus={!touch}
           onDone={closeSettings}
-          onNotices={() => showActivity('notices')}
+          tab={frame.settingsTab}
+          mute={muteControl(
+            modelAt(new Date()).controls,
+            new Date(),
+            muteSlack
+          )}
         />
       ) : null}
     </Sheet>

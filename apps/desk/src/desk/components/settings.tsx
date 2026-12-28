@@ -5,6 +5,11 @@ import {
   FieldLabel
 } from '@codeware/shared/ui/shadcn/components/field';
 import { Input } from '@codeware/shared/ui/shadcn/components/input';
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger
+} from '@codeware/shared/ui/shadcn/components/tabs';
 import { cn } from '@codeware/shared/util/ui';
 import {
   type ComponentProps,
@@ -20,8 +25,10 @@ import {
   type SettingsIssue,
   validateSettings
 } from '../../settings';
+import type { MuteControl } from '../view/controls';
 
-import { PushRow } from './push-row';
+import { NotificationsTab, type NotifyApi } from './notifications';
+import { TabPanel } from './tab-panel';
 
 export type SettingsOptions = {
   /** What the form starts with; null on the first run */
@@ -31,6 +38,18 @@ export type SettingsOptions = {
   /** Stores the settings and starts the data layer on them */
   onSaved: (settings: Settings) => Promise<void>;
 };
+
+/** The tabs of the settings form */
+export const SETTINGS_TABS = ['connection', 'notifications'] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+const TAB_LABEL: Record<SettingsTab, string> = {
+  connection: 'Connection',
+  notifications: 'Notifications'
+};
+
+const isTab = (value: string): value is SettingsTab =>
+  SETTINGS_TABS.some((tab) => tab === value);
 
 export const SETTINGS_TITLE = 'Settings';
 export const SETTINGS_SUB =
@@ -81,20 +100,17 @@ const blank = (current: Settings | null): Record<SettingsField, string> => ({
   controlToken: current?.controlToken ?? ''
 });
 
-/** The settings form: validated here, checked against the live services, then saved and closed */
-export const SettingsForm = ({
+/** The Connection tab: validated here, checked against the live services, then saved and closed */
+const ConnectionForm = ({
   current,
   verify,
   onSaved,
   onDone,
-  onNotices,
   autoFocus
 }: SettingsOptions & {
   /** Focus the first field on mount; false where a soft keyboard would cover the sheet */
   autoFocus: boolean;
   onDone: () => void;
-  /** Opens Activity › Notices, where the Slack level and mute are */
-  onNotices: () => void;
 }) => {
   const [values, setValues] = useState(() => blank(current));
   const [issues, setIssues] = useState<SettingsIssue[]>([]);
@@ -204,7 +220,6 @@ export const SettingsForm = ({
           </Field>
         );
       })}
-      <PushRow current={current} />
       <div className="settings-actions flex gap-[10px]">
         <Button type="submit" disabled={busy}>
           Save
@@ -217,20 +232,59 @@ export const SettingsForm = ({
         >
           {shown ? 'Hide keys' : 'Show keys'}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            onDone();
-            onNotices();
-          }}
-        >
-          Slack notices
-        </Button>
       </div>
       <Note className="settings-status" role="status">
         {status}
       </Note>
     </form>
+  );
+};
+
+/** The settings form in two tabs: the connection's keys, and which notices reach which desk and Slack */
+export const SettingsForm = ({
+  tab: initial = 'connection',
+  mute,
+  notifyApi,
+  ...connection
+}: SettingsOptions & {
+  /** Focus the first field on mount; false where a soft keyboard would cover the sheet */
+  autoFocus: boolean;
+  onDone: () => void;
+  /** The tab to start on */
+  tab?: SettingsTab;
+  /** The Mute Slack switch; null without a control token */
+  mute: MuteControl | null;
+  notifyApi?: NotifyApi;
+}) => {
+  const [tab, setTab] = useState<SettingsTab>(initial);
+  return (
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        if (isTab(next)) setTab(next);
+      }}
+    >
+      <TabsList>
+        {SETTINGS_TABS.map((t) => (
+          <TabsTrigger key={t} value={t} data-tab={t} className="px-3">
+            {TAB_LABEL[t]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {/* Both stay mounted, so what is typed on one tab survives a look at the other */}
+      <TabPanel tab="connection" keep>
+        <ConnectionForm
+          {...connection}
+          autoFocus={connection.autoFocus && initial === 'connection'}
+        />
+      </TabPanel>
+      <TabPanel tab="notifications" keep>
+        <NotificationsTab
+          current={connection.current}
+          mute={mute}
+          api={notifyApi}
+        />
+      </TabPanel>
+    </Tabs>
   );
 };

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Settings } from '../../settings';
 
 import { stubDom } from './dom-stubs';
-import { SettingsForm } from './settings';
+import { SettingsForm, type SettingsTab } from './settings';
 
 // The push switch sits in the form and Radix measures it
 beforeEach(() => stubDom());
@@ -28,7 +28,7 @@ const form = (
     verify?: () => Promise<{ field: keyof Settings; message: string }[]>;
     onSaved?: () => Promise<void>;
     onDone?: () => void;
-    onNotices?: () => void;
+    tab?: SettingsTab;
   } = {}
 ) =>
   render(
@@ -38,7 +38,8 @@ const form = (
       verify={o.verify ?? (async () => [])}
       onSaved={o.onSaved ?? (async () => undefined)}
       onDone={o.onDone ?? (() => undefined)}
-      onNotices={o.onNotices ?? (() => undefined)}
+      tab={o.tab}
+      mute={null}
     />
   );
 
@@ -46,13 +47,49 @@ const save = () =>
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 describe('SettingsForm', () => {
-  it('closes the sheet and opens the Slack notices', () => {
-    const onDone = vi.fn();
-    const onNotices = vi.fn();
-    form({ onDone, onNotices });
-    fireEvent.click(screen.getByRole('button', { name: 'Slack notices' }));
-    expect(onDone).toHaveBeenCalledTimes(1);
-    expect(onNotices).toHaveBeenCalledTimes(1);
+  it('has a Connection and a Notifications tab, on Connection first', () => {
+    form();
+    const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
+    expect(tabs).toEqual(['Connection', 'Notifications']);
+    expect(
+      screen
+        .getByRole('tab', { name: 'Connection' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+  });
+
+  it('shows the matrix on the Notifications tab, and keeps what is typed on the other', () => {
+    form();
+    fireEvent.change(screen.getByLabelText('Linear API key'), {
+      target: { value: 'lin_api_typed' }
+    });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Notifications' }));
+    expect(
+      screen
+        .getByRole('tab', { name: 'Notifications' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+    expect(screen.getByTestId('notifications').closest('[hidden]')).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Connection' }), {});
+    expect(
+      (screen.getByLabelText('Linear API key') as HTMLInputElement).value
+    ).toBe('lin_api_typed');
+  });
+
+  it('opens on the tab it is asked to', () => {
+    form({ tab: 'notifications' });
+    expect(
+      screen
+        .getByRole('tab', { name: 'Notifications' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('has no Slack notices button and no push row any more', () => {
+    form();
+    expect(screen.queryByRole('button', { name: 'Slack notices' })).toBeNull();
+    expect(screen.queryByTestId('push-row')).toBeNull();
   });
 
   it('starts on the first field without scrolling to it', () => {

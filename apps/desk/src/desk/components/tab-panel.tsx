@@ -10,15 +10,19 @@ import { type ReactNode, useEffect, useRef } from 'react';
 export const TabPanel = ({
   tab,
   className,
+  keep,
   children
 }: {
   tab: string;
   className?: string;
+  /** Stays mounted, hidden, while another tab shows */
+  keep?: true;
   children: ReactNode;
 }) => (
   <TabsPrimitive.Content
     data-slot="tabs-content"
     value={tab}
+    forceMount={keep}
     className={cn(
       'rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring',
       className

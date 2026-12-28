@@ -254,6 +254,13 @@ describe('App', () => {
       expect(document.activeElement?.id).not.toBe('settings-linearKey');
     });
 
+    it('opens on Connection after the Notifications tab was asked for', () => {
+      setSettingsOpener(() => undefined);
+      frame.settingsTab = 'notifications';
+      clickSettings();
+      expect(frame.settingsTab).toBe('connection');
+    });
+
     it('does not count a tap before boot sets the opener as user-opened', async () => {
       setSettingsOpener(null);
       clickSettings();

@@ -12,24 +12,19 @@ import {
   problemOf
 } from '../live';
 import type { Model, VersionState } from '../model';
-import type { NotifyLevel } from '../types';
 import {
   CAP_RANGE,
   CHAT_CAP_DEFAULT,
   CHAT_CAP_RANGE,
   LIMIT_RANGE,
-  MUTE_CHOICES,
-  type MuteChoice,
-  NOTIFY_CHOICES,
   type StepControl,
-  busy,
   muteEndText
 } from '../view/controls';
 import { health } from '../view/header';
 import type { StatusTone } from '../view/queue';
 
 import { percent } from './capacity';
-import { ChoiceGroup, CmdButton, ControlStatus, Stepper } from './controls';
+import { CmdButton, ControlStatus, Stepper } from './controls';
 import {
   SectionLabel,
   SettingLine,
@@ -52,9 +47,8 @@ export type HealthActions = {
   run: () => void;
   step: (control: StepControl, delta: number) => void;
   apply: (control: StepControl) => void;
-  notifyLevel: (level: NotifyLevel) => void;
-  notifyMute: (mute: MuteChoice) => void;
-  notify: () => void;
+  /** The Slack row's Open: Settings › Notifications */
+  notifications: () => void;
 };
 
 /** A quiet mono value: a code or a span */
@@ -216,7 +210,7 @@ const SchedulerRow = ({ m, a }: { m: Model; a: HealthActions }) => {
   );
 };
 
-/** The Slack row: what the host reports, and with a control token the level and mute to send */
+/** The Slack row: what the host reports; the level and mute are set in Settings › Notifications */
 const NotifyRow = ({
   m,
   a,
@@ -246,46 +240,15 @@ const NotifyRow = ({
       value={value}
       warn={Boolean(muted)}
       actions={
-        c ? (
-          <>
-            <ChoiceGroup
-              label="Level"
-              choices={NOTIFY_CHOICES.map(({ level, label }) => ({
-                key: level,
-                label,
-                pressed: c.notify.level === level
-              }))}
-              disabled={busy(c.states.notify) || silent}
-              onPick={(level) => a.notifyLevel(level)}
-            />
-            <ChoiceGroup
-              label="Mute"
-              choices={MUTE_CHOICES.map(({ mute, label }) => ({
-                key: mute,
-                label,
-                pressed: c.notify.mute === mute
-              }))}
-              disabled={busy(c.states.notify) || silent}
-              onPick={(mute) => a.notifyMute(mute)}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              className="ctl-apply"
-              data-apply="notify"
-              disabled={
-                busy(c.states.notify) ||
-                silent ||
-                c.notify.level === null ||
-                !c.notify.changed
-              }
-              onClick={a.notify}
-            >
-              Apply
-            </Button>
-            <ControlStatus view={c.states.notify} />
-          </>
-        ) : null
+        <Button
+          variant="outline"
+          size="sm"
+          data-open="notifications"
+          aria-label="Open notification settings"
+          onClick={a.notifications}
+        >
+          Open
+        </Button>
       }
     />
   );
