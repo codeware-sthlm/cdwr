@@ -265,9 +265,10 @@ export function parseSuggested(
 // The checks the scheduler's `*_next` columns share
 const isDay = (v: unknown): v is string =>
   typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
-// The gate's hour, when it starts: a whole hour of the day
+// The gate's hour, when it starts: a whole hour of the day, or 24 for "not today", which the
+// scheduler accepts as a setting
 const isHour = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23;
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 24;
 // A count, or null for none
 const isCountOrNull = (v: unknown): v is number | null =>
   v === null || (typeof v === 'number' && Number.isInteger(v) && v >= 0);
