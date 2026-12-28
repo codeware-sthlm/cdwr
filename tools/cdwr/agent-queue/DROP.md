@@ -48,6 +48,14 @@ The scheduler does the same edit as a drop with `tick_edit`, `tick_lines` and `t
 - It is refused (and the row acked `refused` with the reason) for an Apply list item, `not a hand-off: the scheduler applies Apply list items`, and the desk shows no Done there. Otherwise it is refused as a drop is, in this order: not watched, no PR-ready comment, `no open item reads that any more` (no open line of that section reads the text, Done or not), then `the ticket is not Done` (the line exists, but the ticket is not Done and the line is not a step due before the merge on an open PR).
 - Linear failing is no refusal, as for a drop: the row stays (or goes back to) `pending` and the next tick tries again, until it expires.
 
+## Any other reply
+
+A person's reply in the PR-ready comment's thread that is neither `drop:` nor `done`, such as a test report on a failed hand-off, is read too (`handoff_reply` in `watch.jq`). Until the agent comments after it, it waits on the agent:
+
+- While the PR is open, review feedback picks it, as for any comment.
+- Once the ticket is Done, it is a `merged comment` pick with the detail `hand-off reply`, however old the reply is, and the desk shows it under the ticket. A session answers it as any merged-ticket comment, for a failed hand-off with an `**Agent: suggestion**` for a follow-up ticket.
+- Unanswered for an hour, it is a `handoff-reply` gap in the audit.
+
 ## What a drop doesn't change
 
 Dropping changes nothing that is applied: the Apply list is snapshotted at the merge, so a struck item that was still pending in that snapshot is applied as before. A refused Apply list item is never retried. Drop it, or do it by hand.

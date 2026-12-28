@@ -23,9 +23,9 @@ stateDiagram-v2
     needsInput --> working : Håkan answers
     working --> needsInput : gate
     working --> review : PR ready
-    working --> review : merged outside review (relabel_merged)
-    needsInput --> review : merged outside review (relabel_merged)
-    review --> review : review feedback addressed
+    working --> review : merged outside review (mark_merged)
+    needsInput --> review : merged outside review (mark_merged)
+    review --> review : review feedback addressed, or merged: Next line, Done (mark_merged)
     review --> [*] : merged with a PR-ready comment, hand-offs ticked or dropped, no deploy hold (clear_labels)
 
     note right of working

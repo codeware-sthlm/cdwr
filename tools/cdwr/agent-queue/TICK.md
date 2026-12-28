@@ -57,13 +57,13 @@ Between runs, the container's loop calls `run.sh --platform`: steps 1, 3 and 5 o
 
 ## The PR watch
 
-Before planning, the same job watches the PRs of `agent:working`, `agent:needs-input` and `agent:review` tickets and sends a notice when a review PR leaves the merge queue, fails or conflicts with main, or any of them merges with hand-offs left. A ticket merged outside review is relabelled `agent:review` with a **Next:** line naming its hand-offs.
+Before planning, the same job watches the PRs of `agent:working`, `agent:needs-input` and `agent:review` tickets and sends a notice when a review PR leaves the merge queue, fails or conflicts with main, or any of them merges with hand-offs left. A merged ticket gets a **Next:** line naming its hand-offs, and is set Done when Linear didn't close it; one merged outside review is relabelled `agent:review` too.
 
 Before it plans, the scheduler watches the PRs of every ticket an agent label still claims (`agent:working`, `agent:needs-input`, `agent:review`; open, or done within 14 days) without starting Claude. It sends one notice per change: a PR that left the merge queue, has failing checks or conflicts with main (`action`, `agent:review` only, since a working ticket has a session on it), a merge with hand-offs still unticked (`action`), and a plain merge or a close (`info`, which follows the level).
 
 The hand-offs come from the agent's `**Agent: PR ready**` comment, or from the Status table's `Hand-off` rows when none was posted. A hand-off you won't do is dropped, not ticked: use Drop on the open item on the desk, or reply to the PR-ready comment with `drop: <number or text>` on the first line and the reason after it (the scheduler strikes it through, `- [ ] ~~item~~ dropped: <reason>`; see [Drop an item](DROP.md)), or set its Status row to `Dropped`. A dropped item no longer waits, in the merge notice, on the Desk or in "Queue waiting on you".
 
-Outside review only the PR attached in Linear counts. A ticket whose PR merged outside review, as when you merge from a gate, gets the watch's one Linear write: `agent:review` replaces its agent label and its **Next:** line says when it merged and what is handed off. `~/.cdwr/agent-queue/watch.json` remembers what was last sent and whether the relabel went through, so a failed write is tried again on the next run.
+Outside review only the PR attached in Linear counts. Five minutes after a watched PR merged, its ticket gets the watch's one Linear write (`mark_merged` in `run.sh`), once per PR: its **Next:** line says when it merged and what is handed off, a ticket Linear didn't close (the `Closes` line was missing or the integration lagged) is set Done, and one merged outside review, as when you merge from a gate, gets `agent:review` in place of its agent label. The write records an activity line, `merged-done` or `merged-next`. `~/.cdwr/agent-queue/watch.json` remembers what was last sent and whether the write went through (`mergedMarked`), so a failed write is tried again on the next run, for a day; a ticket still open an hour after its merge is a `merged-not-done` gap.
 
 On a Mac without the scheduler nothing refreshes the local `watch.json`, so `run.sh --check` (and so `status`) and the attended session's `wait.sh` read the freshest other host's `watch` from `queue_state` instead: one GET per check or pick, with the service key from `tools/cdwr/.env`, found as the status line finds it (`AGENT_QUEUE_ENV_FILE`, the checkout's, else the main checkout's). `status` shows a `watch` row with the host and the age of that row, and a warn when it is older than 2 h or when the remote row is unreadable and the local file is used instead.
 
@@ -436,7 +436,7 @@ Every run also audits the tickets (`audit` in `watch.jq`), report-only: it chang
 
 ### Gap kinds
 
-The kinds are `held`, `plan-unapproved` (an `agent:ready` ticket with a Status table the queue won't promote: label it `agent:planned` to approve), `review-no-pr`, `merged-not-done`, `closed-pr`, `label-on-closed`, `two-labels`, `needs-input-no-question`, `unlabelled`, `launch-guard` and `untaken`.
+The kinds are `held`, `plan-unapproved` (an `agent:ready` ticket with a Status table the queue won't promote: label it `agent:planned` to approve), `review-no-pr`, `merged-not-done` (the watch's own Done write keeps failing), `handoff-reply` (a person's reply in the PR-ready comment's thread that is neither `drop:` nor `done`, unanswered for an hour), `closed-pr`, `label-on-closed`, `two-labels`, `needs-input-no-question`, `unlabelled`, `launch-guard` and `untaken`.
 
 Five more are candidates for a later AI review, worded "check" and marked `candidate: true`: they stay in the view's audit and the tree's `gaps`, but send no notice and are not in the `Gaps (n)` count:
 
