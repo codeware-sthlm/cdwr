@@ -142,7 +142,7 @@ A suggestion closes when the desk no longer shows it, the area at its level or g
 
 ## Notices
 
-Every notice leaves through `notify.sh` with a level, and the forwarding host's dial decides what reaches Slack: see [Notices](NOTICES.md).
+Every notice leaves through `notify.sh` with a level, and the notification matrix (a switch per notice kind and channel, set on the desk) decides what reaches Slack and the phone: see [Notices](NOTICES.md).
 
 ## Self-deploy
 

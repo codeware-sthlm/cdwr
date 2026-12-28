@@ -1,6 +1,6 @@
 # Notices
 
-How a notice from the queue reaches Håkan's Slack: its level, the spool, the drain and the dial that filters it. A few kinds also reach his phone as a push, see [Push](#push).
+How a notice from the queue reaches Håkan's Slack and phone: its level, the spool, the drain and the matrix that filters it. The matrix is set on the desk, in Settings › Notifications.
 
 ## Levels
 
@@ -32,32 +32,52 @@ The `github-webhook` function is a third writer, host `github` and source `githu
 
 A failed production deploy row also carries `push: 'deploy'`; no other row this function writes does.
 
-## Forwarder and dial
+## The matrix
 
-- **Forwarder.** The container's relay forwards every host's rows (a Mac backs up its own urgent rows, see [Fallbacks](#fallbacks)). `relay_notices` in `apps/agent-host/entrypoint.sh` reads up to 50 `pending` rows, oldest first, every host's, posts those the dial lets through and marks them `forwarded`, and marks the rest `held`, so turning the dial up later replays nothing. A failed post stays `pending`. An urgent post starts with `:rotating_light:`.
-- **Dial.** `notify-level` in the forwarding host's queue home is `urgent`, `action` or `all`; missing or unknown reads as `urgent`. Until the ISO time in `notify-mute-until` only urgent passes. `notify.sh --passes <level>` is the one copy of the rule, and `notify.sh --dial` prints it as `{level, muteUntil}`, which `queue_state.notify` carries. `cdwr agent notify [urgent|action|all] [--mute-until <time|off>]` sets both.
+A notice that has a kind (its `push` column) is one of six, and the desk's Settings › Notifications holds one switch for each kind and channel:
+
+| Kind         | Row on the desk             | Urgent |
+| ------------ | --------------------------- | ------ |
+| `deploy`     | Failed production deploy    | yes    |
+| `sentry`     | New production Sentry issue | yes    |
+| `run_failed` | Failed run or session       | yes    |
+| `approval`   | PR needs your approval      | no     |
+| `parked`     | Ticket parked on you        | no     |
+| `waiting`    | Gap, idea or devlog draft   | no     |
+
+The channels are Mac, Phone and Slack. A switch is stored in `notify_settings` (`event`, `channel`, `device`, `enabled`; Slack has no device), and the desks that have opened Settings are in `notify_devices`. A switch with no row has its default, `NOTIFY_DEFAULTS` in `_shared/notify.ts`. The desk reads and sets it through the `desk-push` function's `/settings` with its device token: any desk may change any column, and a switch is set for every device of its channel. A channel with no device yet answers 409, and the desk disables that column with a hint to open the desk on that device once.
+
+Each kind has one writer, and `notify.sh --push <kind>` writes it into the spool file, from which `notices_drain` carries it into the row:
+
+| `push`       | Writer                                                                                                                                                                |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy`     | the `github-webhook` function, for a failed production `fly-deployment.yml` run                                                                                       |
+| `sentry`     | the platform alert's new production Sentry issue (`cdwr agent platform-record`); deploy-watch's Sentry notice stays Slack only                                        |
+| `run_failed` | `run.sh` and `implement.sh`, for a run or implementing session that failed or hit its cap                                                                             |
+| `approval`   | the PR watch in `watch.jq`, once per head, when only a review holds an agent:review PR: the phone's Approve now                                                       |
+| `parked`     | `run.sh`, once per unanswered `**Agent needs input**` or `**Agent: plan ready**` comment on an agent:needs-input ticket, the sent comment ids in `pushed-parked.json` |
+| `waiting`    | `daily.sh` (a suggestion reel, a devlog draft) and `run.sh` (new gaps)                                                                                                |
+
+## Forwarder, mute and urgent kinds
+
+- **Forwarder.** The container's relay forwards every host's rows (a Mac backs up its own urgent rows, see [Fallbacks](#fallbacks)). `relay_notices` in `apps/agent-host/entrypoint.sh` reads up to 50 `pending` rows, oldest first, every host's, and the Slack column of `notify_settings`. A row goes to Slack when its kind's Slack switch is on; a row that goes is posted and marked `forwarded`, the rest are marked `held`, so turning a switch on later replays nothing. A failed post stays `pending`, and so does every row when the switches can't be read. A row with no kind goes only when its level is `urgent`. An urgent post starts with `:rotating_light:`.
+- **Mute.** Until the ISO time in `notify-mute-until` only the urgent kinds (`deploy`, `sentry`, `run_failed`) and a kindless urgent row pass. The desk's Mute Slack switch sends the `notify` command with the host's level and the next 08:00 local as `muteUntil`, and off sends null ([Desk commands](DESK.md#host-commands)). `notify.sh --dial` prints `{level, muteUntil}`, which `queue_state.notify` carries, and `cdwr agent notify [urgent|action|all] [--mute-until <time|off>]` sets both from a shell.
+- **Level.** `notify-level` no longer decides what the relay forwards; see [Fallbacks](#fallbacks).
 
 ## Push
 
-Only what needs Håkan now reaches the phone desk as a Web Push. A row pushes when its `push` column is set, so nothing else ever pushes, and each kind has one writer:
+Only a notice with a kind reaches the phone desk as a Web Push, so nothing else ever pushes, and each kind has one writer ([The matrix](#the-matrix)). The Phone column decides, per device: a subscription pushes a kind only when its own device's switch for it is on. `notify-mute-until` doesn't apply, since the mute is Slack's alone, and neither does the level: a row held from Slack still pushes.
 
-| `push`     | Writer                                                                                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deploy`   | the `github-webhook` function, for a failed production `fly-deployment.yml` run                                                                                       |
-| `sentry`   | the platform alert's new production Sentry issue (`cdwr agent platform-record`); deploy-watch's Sentry notice stays Slack only                                        |
-| `approval` | the PR watch in `watch.jq`, once per head, when only a review holds an agent:review PR: the phone's Approve now                                                       |
-| `parked`   | `run.sh`, once per unanswered `**Agent needs input**` or `**Agent: plan ready**` comment on an agent:needs-input ticket, the sent comment ids in `pushed-parked.json` |
-
-`notify.sh --push <kind>` writes the kind into the spool file and `notices_drain` carries it into the row. A push notice always spools, into the queue home's `notify-spool` when no drain is known alive, so the scheduler's next drain still makes its row (or posts it to Slack when there is no key). A `parked` comment id is kept in `pushed-parked.json` only once its notice spooled, so a failed write is retried on the next run. The dial doesn't apply: a row held from Slack still pushes. `notify-mute-until` holds `approval` and `parked`; `deploy` and `sentry` always push.
-
-- **Sender.** `push_notices` in `apps/agent-host/entrypoint.sh` calls the `desk-push` function's `/send` after each relay pass, with the host's own secret key (`AGENT_SUPABASE_SERVICE_KEY`) and the mute. `/send` accepts the `default` secret key, a host key as `cdwr agent rotate supabase` names it (`agent_host_20261121_2240`), or the legacy `SUPABASE_SERVICE_ROLE_KEY` (`hostKeys` in `_shared/keys.ts`); a key made for any other integration, or anything else, is a 401. Every accepted key is compared, with no early exit. It pushes rows whose `pushed_at` is empty and whose `at` is under an hour old, so an outage replays nothing, to every row of `push_subscriptions`, sets `pushed_at`, and deletes a subscription its push service answers 404 or 410.
-- **Subscriptions.** The desk's settings toggle "Push to this phone" registers `sw.js` and subscribes through `/subscribe` with its device token. `push_subscriptions` is service role only: an endpoint is a capability url, and `notices` is anon-readable. On iOS the desk has to be added to the Home Screen (16.4+).
+- **Sender.** `push_notices` in `apps/agent-host/entrypoint.sh` calls the `desk-push` function's `/send` after each relay pass, with the host's own secret key (`AGENT_SUPABASE_SERVICE_KEY`) and no body; an older host image that still sends `{mutedUntil}` is read and ignored. `/send` accepts the `default` secret key, a host key as `cdwr agent rotate supabase` names it (`agent_host_20261121_2240`), or the legacy `SUPABASE_SERVICE_ROLE_KEY` (`hostKeys` in `_shared/keys.ts`); a key made for any other integration, or anything else, is a 401. Every accepted key is compared, with no early exit. It pushes rows whose `pushed_at` is empty and whose `at` is under an hour old, so an outage replays nothing, to every row of `push_subscriptions`, sets `pushed_at`, and deletes a subscription its push service answers 404 or 410.
+- **Subscriptions.** Turning one of this phone's own switches on in Settings › Notifications, with no subscription yet, registers `sw.js` and subscribes through `/subscribe` with its device token first (the permission asks from that tap); the other desk's column never subscribes. `push_subscriptions` is service role only: an endpoint is a capability url, and `notices` is anon-readable. On iOS the desk has to be added to the Home Screen (16.4+).
 - **Payload.** `{title, body, url, tag}`: the title names the kind, the body is the notice text without its `*project* \`branch\`:`prefix, the url opens`#/home?item=COD-n` for approval and parked (`#/home` for the rest), and the tag is per item, so a second push replaces the first.
 - **Keys.** The function reads `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:`) from its secrets and answers 503 without them. The encryption (`_shared/webpush.ts`) is RFC 8291 on Web Crypto, checked against the RFC's worked example.
 - **Deploy.** `supabase functions deploy desk-push --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue`, the same flags as the other desk functions.
 
 ## Fallbacks
 
-- A host without the key posts straight to Slack, filtered by its own dial: `notify.sh` when no drain stamped, and the drain for anything already spooled.
+`notify-level` in the queue home (`urgent`, `action` or `all`; missing or unknown reads as `urgent`) is read only where there is no matrix to ask: `notify.sh`'s own direct post, and the Mac's urgent backup.
+
+- A host without the key posts straight to Slack, filtered by its own level and mute: `notify.sh` when no drain stamped, and the drain for anything already spooled. `notify.sh --passes <level>` is the one copy of the rule.
 - An urgent notice still in a spool 10 minutes after its `at`, its insert failing, is posted straight to Slack by the host that holds it.
 - The Mac's scheduler run also posts its own `urgent` rows still `pending` 10 minutes after they reached the table. It claims each row first (state `forwarded`), which keeps a later relay pass off it; a relay pass that read the row just before can still post it once more. It sets the row back to `pending` when the post fails.
