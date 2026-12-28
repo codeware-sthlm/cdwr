@@ -70,7 +70,14 @@ describe('SettingsForm', () => {
         .getAttribute('aria-selected')
     ).toBe('true');
     expect(screen.getByTestId('notifications').closest('[hidden]')).toBeNull();
+    // Kept mounted, the other panel is hidden
+    expect(
+      screen.getByLabelText('Linear API key').closest('[hidden]')
+    ).not.toBeNull();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Connection' }), {});
+    expect(
+      screen.getByTestId('notifications').closest('[hidden]')
+    ).not.toBeNull();
     expect(
       (screen.getByLabelText('Linear API key') as HTMLInputElement).value
     ).toBe('lin_api_typed');

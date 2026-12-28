@@ -11,18 +11,23 @@ export const TabPanel = ({
   tab,
   className,
   keep,
+  shown,
   children
 }: {
   tab: string;
   className?: string;
   /** Stays mounted, hidden, while another tab shows */
   keep?: true;
+  /** Whether a kept panel's tab is the selected one */
+  shown?: boolean;
   children: ReactNode;
 }) => (
   <TabsPrimitive.Content
     data-slot="tabs-content"
     value={tab}
     forceMount={keep}
+    // Radix never hides a force-mounted panel itself
+    hidden={keep ? !shown : undefined}
     className={cn(
       'rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring',
       className

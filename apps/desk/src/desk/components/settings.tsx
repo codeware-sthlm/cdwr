@@ -272,13 +272,13 @@ export const SettingsForm = ({
         ))}
       </TabsList>
       {/* Both stay mounted, so what is typed on one tab survives a look at the other */}
-      <TabPanel tab="connection" keep>
+      <TabPanel tab="connection" keep shown={tab === 'connection'}>
         <ConnectionForm
           {...connection}
           autoFocus={connection.autoFocus && initial === 'connection'}
         />
       </TabPanel>
-      <TabPanel tab="notifications" keep>
+      <TabPanel tab="notifications" keep shown={tab === 'notifications'}>
         <NotificationsTab
           current={connection.current}
           mute={mute}
