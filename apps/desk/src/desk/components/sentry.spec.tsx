@@ -6,7 +6,7 @@ import { model } from '../model';
 import { type DeskState, createState } from '../state';
 import { NOW, filled, sentryIssue, sentryReport } from '../view/fixtures';
 
-import { HIDE, SentryPage } from './sentry';
+import { SentryPage } from './sentry';
 
 afterEach(cleanup);
 
@@ -45,10 +45,19 @@ const desk = (...read: [string, ReturnType<typeof sentryReport>][]) => {
   return s;
 };
 
+const column = (container: HTMLElement, name: string) =>
+  container.querySelector(`[data-column="${name}"]`) as HTMLElement;
+
+const cards = (el: Element | null) =>
+  [...(el?.querySelectorAll('[id^="sentry-row-"]') ?? [])].map((c) => c.id);
+
+const count = (el: Element | null) =>
+  el?.querySelector('h3 [data-slot="badge"]')?.textContent;
+
 describe('SentryPage', () => {
   it('shows an empty state without a sentry ticket', () => {
     const { container } = mount(filled());
-    expect(container.querySelector('table')).toBeNull();
+    expect(container.querySelector('[data-board]')).toBeNull();
     expect(container.textContent).toContain('No Sentry tickets');
     expect(container.querySelector('[role="status"]')).toBeNull();
   });
@@ -61,50 +70,130 @@ describe('SentryPage', () => {
     expect(container.textContent).not.toContain('No Sentry tickets');
   });
 
-  it('draws a row per ticket', () => {
+  it('draws a column per verdict, with its count', () => {
     const { container } = mount(
       desk(
         ['COD-1', sentryReport()],
-        ['COD-2', sentryReport({ verdict: 'noise' })]
+        ['COD-2', sentryReport({ verdict: 'transient' })],
+        ['COD-3', sentryReport({ verdict: 'transient' })]
       )
     );
     expect(
-      [...container.querySelectorAll('tbody tr')].map((r) => r.id)
-    ).toEqual(['sentry-row-COD-1', 'sentry-row-COD-2']);
+      [...container.querySelectorAll('[data-column]')].map((c) =>
+        c.getAttribute('aria-label')
+      )
+    ).toEqual(['Bug', 'Transient', 'Noise']);
+    expect(cards(column(container, 'bug'))).toEqual(['sentry-row-COD-1']);
+    expect(cards(column(container, 'transient'))).toEqual([
+      'sentry-row-COD-2',
+      'sentry-row-COD-3'
+    ]);
+    expect(count(column(container, 'bug'))).toBe('1');
+    expect(count(column(container, 'transient'))).toBe('2');
+    expect(count(column(container, 'noise'))).toBe('0');
+    expect(column(container, 'noise').textContent).toContain('No noise');
   });
 
-  it('shows the verdict, short id, tenant, release and todo of a row', () => {
-    const tr = mount(desk(['COD-1', sentryReport()])).container.querySelector(
-      'tbody tr'
+  it('puts an unread ticket and one not read yet in Bug, each with a badge', () => {
+    const s = desk(['COD-1', sentryReport({ verdict: null })]);
+    s.data.buckets.set('unstarted', [
+      sentryIssue('COD-1', 'CMS-1'),
+      sentryIssue('COD-2', 'CMS-2')
+    ]);
+    const { container } = mount(s);
+    const bug = column(container, 'bug');
+    expect(cards(bug)).toEqual(['sentry-row-COD-1', 'sentry-row-COD-2']);
+    expect(bug.querySelector('#sentry-row-COD-1 .badge')?.textContent).toBe(
+      'unread'
     );
-    expect(tr?.querySelector('.verdict')?.textContent).toBe('bug');
-    expect(tr?.querySelector('.short-id')?.textContent).toBe('CMS-1');
-    expect(tr?.querySelector('.tenant')?.textContent).toBe('acme');
-    expect(tr?.querySelector('.release')?.textContent).toBe('cdwr-cms@1.2.3');
-    expect(tr?.querySelector('.what')?.textContent).toBe('page query fails');
-    expect(tr?.querySelector('.todo')?.textContent).toBe(
+    expect(bug.querySelector('#sentry-row-COD-2 .badge')?.textContent).toBe(
+      'not read'
+    );
+    expect(bug.querySelector('#sentry-row-COD-2 .todo')?.textContent).toBe(
+      'Reading the ticket…'
+    );
+  });
+
+  it('shows no badge on a bug', () => {
+    const { container } = mount(desk(['COD-1', sentryReport()]));
+    expect(container.querySelector('#sentry-row-COD-1 .badge')).toBeNull();
+  });
+
+  it('shows the short id, what fails, tenant, release and todo of a card', () => {
+    const card = mount(desk(['COD-1', sentryReport()])).container.querySelector(
+      '#sentry-row-COD-1'
+    );
+    expect(card?.querySelector('.short-id')?.textContent).toBe('CMS-1');
+    expect(card?.querySelector('.tenant')?.textContent).toBe('acme');
+    expect(card?.querySelector('.release')?.textContent).toBe('cdwr-cms@1.2.3');
+    expect(card?.querySelector('.what')?.textContent).toBe('page query fails');
+    expect(card?.querySelector('.todo')?.textContent).toBe(
       'Ready it (agent:ready) or cancel it'
     );
   });
 
-  it('hides the wide columns by the width of the list, and keeps Fails', () => {
-    const { container } = mount(desk(['COD-1', sentryReport()]));
-    const head = (name: string) =>
-      [...container.querySelectorAll('thead th')].find(
-        (h) => h.textContent === name
-      );
-    expect(head('Tenant')?.className).toContain(HIDE.tenant);
-    expect(head('Release')?.className).toContain(HIDE.release);
-    expect(head('To do')?.className).toContain(HIDE.todo);
-    expect(head('Fails')?.className ?? '').not.toContain('@max-');
-    expect(container.querySelector('tbody .what')?.className).toContain(
-      'min-w-40'
+  it('folds Noise behind its summary, and opens it on a click', () => {
+    const { container } = mount(
+      desk(
+        ['COD-1', sentryReport({ verdict: 'noise' })],
+        ['COD-2', sentryReport({ verdict: 'noise' })]
+      )
     );
+    const noise = column(container, 'noise');
+    const toggle = noise.querySelector('button') as HTMLElement;
+    expect(toggle.textContent).toBe('2 to resolve in Sentry');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(count(noise)).toBe('2');
+    expect(cards(noise)).toEqual([]);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(cards(noise)).toEqual(['sentry-row-COD-1', 'sentry-row-COD-2']);
+    fireEvent.click(toggle);
+    expect(cards(noise)).toEqual([]);
+  });
+
+  it('opens Noise when the selected ticket is noise', () => {
+    const { container } = mount(
+      desk(['COD-1', sentryReport({ verdict: 'noise' })]),
+      'COD-1',
+      true
+    );
+    const noise = column(container, 'noise');
+    expect(noise.querySelector('button')?.getAttribute('aria-expanded')).toBe(
+      'true'
+    );
+    expect(cards(noise)).toEqual(['sentry-row-COD-1']);
+  });
+
+  it('keeps Noise open when the pane of its selected ticket closes', () => {
+    const m = model(desk(['COD-1', sentryReport({ verdict: 'noise' })]), NOW);
+    const page = (selected: string | null) => (
+      <SentryPage
+        m={m}
+        selected={selected}
+        onSelect={vi.fn()}
+        pane={selected ? <aside aria-label="Pane">pane</aside> : null}
+      />
+    );
+    const { container, rerender } = render(page(null));
+    expect(cards(column(container, 'noise'))).toEqual([]);
+    rerender(page('COD-1'));
+    expect(cards(column(container, 'noise'))).toEqual(['sentry-row-COD-1']);
+    rerender(page(null));
+    expect(cards(column(container, 'noise'))).toEqual(['sentry-row-COD-1']);
+  });
+
+  it('names a card by its ticket and short id', () => {
+    const card = mount(desk(['COD-1', sentryReport()])).container.querySelector(
+      '#sentry-row-COD-1'
+    );
+    expect(card?.getAttribute('role')).toBe('group');
+    expect(card?.getAttribute('aria-label')).toBe('COD-1 CMS-1');
   });
 
   it('links to the ticket and to Sentry in new tabs, without opening the pane', () => {
     const { container, onSelect } = mount(desk(['COD-1', sentryReport()]));
-    const links = Array.from(container.querySelectorAll('tbody a'));
+    const links = Array.from(container.querySelectorAll('#sentry-row-COD-1 a'));
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['COD-1', 'https://linear.app/codeware/issue/COD-1'],
       ['Sentry', 'https://codeware.sentry.io/issues/123/']
@@ -122,7 +211,7 @@ describe('SentryPage', () => {
     const seen = vi.fn();
     document.addEventListener('click', seen);
     try {
-      for (const a of container.querySelectorAll('tbody a')) {
+      for (const a of container.querySelectorAll('#sentry-row-COD-1 a')) {
         fireEvent.click(a);
       }
     } finally {
@@ -131,41 +220,33 @@ describe('SentryPage', () => {
     expect(seen).toHaveBeenCalledTimes(2);
   });
 
-  it('shows a dash for what a row lacks, and no Sentry link', () => {
-    const tr = mount(
+  it('shows a dash for what a card lacks, and no Sentry link', () => {
+    const card = mount(
       desk([
         'COD-1',
         sentryReport({ verdict: null, release: null, tenant: null, url: null })
       ])
-    ).container.querySelector('tbody tr');
-    expect(tr?.querySelector('.verdict')?.textContent).toBe('unread');
-    expect(tr?.querySelector('.tenant')?.textContent).toBe('–');
-    expect(tr?.querySelector('.release')?.textContent).toBe('–');
-    expect(tr?.querySelectorAll('a')).toHaveLength(1);
+    ).container.querySelector('#sentry-row-COD-1');
+    expect(card?.querySelector('.tenant')?.textContent).toBe('–');
+    expect(card?.querySelector('.release')?.textContent).toBe('–');
+    expect(card?.querySelectorAll('a')).toHaveLength(1);
   });
 
-  it('shows a dash as the verdict of a ticket not read yet', () => {
-    const s = desk();
-    s.data.buckets.set('unstarted', [sentryIssue('COD-1', 'CMS-1')]);
-    const tr = mount(s).container.querySelector('tbody tr');
-    expect(tr?.querySelector('.verdict')?.textContent).toBe('–');
-    expect(tr?.querySelector('.todo')?.textContent).toBe('Reading the ticket…');
-  });
-
-  it('opens the pane of a row on click, Enter and Space', () => {
+  it('opens the pane of a card on click, Enter and Space', () => {
     const { container, onSelect } = mount(desk(['COD-1', sentryReport()]));
-    const tr = container.querySelector('tbody tr') as HTMLElement;
-    fireEvent.click(tr);
-    fireEvent.keyDown(tr, { key: 'Enter' });
-    fireEvent.keyDown(tr, { key: ' ' });
+    const card = container.querySelector('#sentry-row-COD-1') as HTMLElement;
+    expect(card.tabIndex).toBe(0);
+    fireEvent.click(card);
+    fireEvent.keyDown(card, { key: 'Enter' });
+    fireEvent.keyDown(card, { key: ' ' });
     expect(onSelect.mock.calls).toEqual([['COD-1'], ['COD-1'], ['COD-1']]);
   });
 
-  it('marks the selected row and draws the pane beside the list', () => {
+  it('marks the selected card and draws the pane beside the board', () => {
     const { container } = mount(desk(['COD-1', sentryReport()]), 'COD-1', true);
-    const tr = container.querySelector('tbody tr');
-    expect(tr?.getAttribute('data-state')).toBe('selected');
-    expect(tr?.getAttribute('aria-current')).toBe('true');
+    const card = container.querySelector('#sentry-row-COD-1');
+    expect(card?.getAttribute('data-state')).toBe('selected');
+    expect(card?.getAttribute('aria-current')).toBe('true');
     expect(container.querySelector('aside')).not.toBeNull();
   });
 });
