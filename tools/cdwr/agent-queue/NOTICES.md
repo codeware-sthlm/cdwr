@@ -1,6 +1,6 @@
 # Notices
 
-How a notice from the queue reaches Håkan's Slack and phone: its level, the spool, the drain and the matrix that filters it. The matrix is set on the desk, in Settings › Notifications.
+How a notice from the queue reaches Håkan's Slack, phone and Mac: its level, the spool, the drain and the matrix that filters it. The matrix is set on the desk, in Settings › Notifications.
 
 ## Levels
 
@@ -73,6 +73,15 @@ Only a notice with a kind reaches the phone desk as a Web Push, so nothing else 
 - **Payload.** `{title, body, url, tag}`: the title names the kind, the body is the notice text without its `*project* \`branch\`:`prefix, the url opens`#/home?item=COD-n` for approval and parked (`#/home` for the rest), and the tag is per item, so a second push replaces the first.
 - **Keys.** The function reads `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:`) from its secrets and answers 503 without them. The encryption (`_shared/webpush.ts`) is RFC 8291 on Web Crypto, checked against the RFC's worked example.
 - **Deploy.** `supabase functions deploy desk-push --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue`, the same flags as the other desk functions.
+
+## Mac
+
+The Tauri desk shows a macOS notification for a notice whose kind is on in the Mac column, titled `CDWR Desk` with the notice's first line as its body. It fires from the desk's live `notices` subscription, so only while the desk runs, and never polls; the phone covers the rest.
+
+- **Seen.** The first `notices` payload after the desk starts only marks what is there, so opening the desk replays nothing. After that a row shows once, the first time its id arrives. A row with no kind never shows on the Mac.
+- **Switches.** The desk reads the Mac column through `desk-push`'s `/settings?as=mac` with its device token: when it starts, after a save on the Notifications tab, and when its window gets focus, so a change made from the phone reaches the Mac at its next focus. Every Mac default is off. Without a control token the desk reads no switches and shows nothing.
+- **Permission.** Asked once, from the tap that turns a Mac switch on in the Tauri desk, never at launch. Refused, the switch flips back with a hint to allow the desk in System Settings › Notifications, and nothing is saved. Revoked later, the desk skips the notification quietly.
+- **Plugin.** `tauri-plugin-notification`, with only the `notification:default` capability, behind `platform.notifier`; a browser or phone desk never loads it.
 
 ## Fallbacks
 
