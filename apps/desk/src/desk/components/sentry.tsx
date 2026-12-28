@@ -164,7 +164,11 @@ export const SentryPage = ({
         >
           {COLUMNS.map(({ column, title, empty }) => {
             const rows = m.sentry.filter((r) => columnOf(r.verdict) === column);
-            const folded = column === 'noise' && !noiseOpen && rows.length > 0;
+            const folded =
+              column === 'noise' &&
+              !noiseOpen &&
+              noiseSelected === null &&
+              rows.length > 0;
             return (
               <section
                 key={column}
@@ -182,6 +186,8 @@ export const SentryPage = ({
                   <button
                     type="button"
                     aria-expanded={!folded}
+                    // The selected card stays in view, for its pane to hand focus back to
+                    disabled={noiseSelected !== null}
                     className="rounded-md px-1 py-1 text-left text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                     onClick={() => setNoiseOpen(folded)}
                   >
