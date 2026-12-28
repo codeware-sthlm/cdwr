@@ -1718,6 +1718,12 @@ describe('waitAges', () => {
       expect(gateKinds(['COD-1'], a).get('COD-1')).not.toBe('rerun');
     });
 
+    it('reads only the agent’s own comments', () => {
+      const a = activity(['2026-10-29 10:00', 'COD-1', rerun]);
+      a.rows[0] = { ...a.rows[0], actor: 'you' };
+      expect(gateKinds(['COD-1'], a).has('COD-1')).toBe(false);
+    });
+
     it('is not cleared by a newer label row', () => {
       const a = activity(
         ['2026-10-29 11:00', 'COD-1', '+agent:needs-input'],

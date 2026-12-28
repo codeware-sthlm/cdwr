@@ -1210,7 +1210,8 @@ export const gateKinds = (
   for (const id of tickets) {
     // The rows are newest first; a label row carries no kind, so only the comment counts
     const row = (activity?.rows ?? []).find(
-      (r) => r.ticket === id && ASK_COMMENT.test(r.change)
+      (r) =>
+        r.ticket === id && r.actor === 'agent' && ASK_COMMENT.test(r.change)
     );
     const kind = row?.change.match(GATE_KIND)?.[1];
     if (kind) out.set(id, kind);
