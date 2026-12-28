@@ -477,10 +477,7 @@ const tours: CollectionConfig<'tours'> = {
             }
           ]
         },
-        // Auto-generate is off: it serializes form state, which still holds
-        // the itinerary's rendered RowLabel and throws on the circular
-        // reference. See `seoTab` for the detail.
-        seoTab({ hasGenerateFn: false }),
+        seoTab(),
         {
           label: { en: 'Tour signups', sv: 'Anmälningar' },
           description: {
