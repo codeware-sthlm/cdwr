@@ -250,7 +250,7 @@ describe('run.sh', () => {
     const daily = SCRIPT.indexOf('\nsource "${0:A:h}/daily.sh"\n');
     expect(daily).toBeGreaterThan(0);
     expect(daily).toBeLessThan(paused);
-    for (const fn of ['devlog_gate', 'devlog_next']) {
+    for (const fn of ['devlog_gate', 'devlog_next', 'suggest_next']) {
       expect(DAILY).toMatch(new RegExp(`^${fn}\\(\\) \\{`, 'm'));
     }
   });
@@ -725,7 +725,7 @@ describe('run.sh', () => {
     );
     // A copy left in run.sh would win at runtime: it is defined after the source line
     expect(SCRIPT).not.toMatch(
-      /^(suggested_line|devlog_line|review_line|devlog_gate|devlog_next|with_deadline|suggest_gate|review_gate|review_own_line|suggest_run|devlog_run|own_read|flow_pages|flow_read|review_notice|review_run|refine_gate|refine_hold|refine_tickets|refine_run)\(\) \{/m
+      /^(suggested_line|devlog_line|review_line|devlog_gate|devlog_next|suggest_next|with_deadline|suggest_gate_pre|suggest_gate|review_gate|review_own_line|suggest_run|devlog_run|own_read|flow_pages|flow_read|review_notice|review_run|refine_gate|refine_hold|refine_tickets|refine_run)\(\) \{/m
     );
     expect(SCRIPT).not.toMatch(
       /^read -r -d '' (IDEAS(_MADE)?|REFINE_TICKETS) /m
@@ -2395,7 +2395,7 @@ describe('run.sh telemetry', () => {
       /^record_queue_state\(\) \{\n {2}\$check && return 0\n {2}telemetry_on \|\| return 0/m
     );
     expect(SCRIPT).toContain(
-      'local -a row=("$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next")'
+      'local -a row=("$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next" "$suggest_next")'
     );
     expect(SCRIPT).toContain(
       '  if [[ "${1:-}" == sync ]]; then\n    telemetry_queue_state "${row[@]}"\n  else\n    ( telemetry_queue_state "${row[@]}" ) &!\n  fi\n'
@@ -2437,7 +2437,8 @@ describe('run.sh telemetry', () => {
         'telemetry_on() { return 0; }',
         'queue_job_line() { :; }',
         'devlog_next() { print \'{"state":"off"}\'; }',
-        `telemetry_queue_state() { print -r -- "$#|\${11}|\${12}" > "${home}/state"; }`,
+        'suggest_next() { print \'{"state":"due"}\'; }',
+        `telemetry_queue_state() { print -r -- "$#|\${11}|\${12}|\${13}" > "${home}/state"; }`,
         fn ?? '',
         'record_queue_state',
         'sleep 0.5'
@@ -2450,15 +2451,19 @@ describe('run.sh telemetry', () => {
 
     it('passes the dial as the 11th argument', () => {
       const dial = '{"level":"action","muteUntil":null}';
-      expect(record(dial)).toBe(`12|${dial}|{"state":"off"}`);
+      expect(record(dial)).toBe(`13|${dial}|{"state":"off"}|{"state":"due"}`);
     });
 
     it('passes the devlog gate answer as the 12th argument', () => {
       expect(record(null)?.split('|')[2]).toBe('{"state":"off"}');
     });
 
+    it('passes the suggest gate answer as the 13th argument', () => {
+      expect(record(null)?.split('|')[3]).toBe('{"state":"due"}');
+    });
+
     it('passes an empty 11th argument without an executable notify.sh', () => {
-      expect(record(null)).toBe('12||{"state":"off"}');
+      expect(record(null)).toBe('13||{"state":"off"}|{"state":"due"}');
     });
   });
 
@@ -13237,6 +13242,8 @@ describe('run.sh suggest session', () => {
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
+  // The reel's size is one constant, shared by the gate and suggest_next
+  const reelSize = DAILY.match(/^SUGGEST_REEL=.*$/m)?.[0] ?? '';
   let root: string;
 
   beforeEach(() => {
@@ -13269,7 +13276,9 @@ describe('run.sh suggest session', () => {
             `ROOT="${root}"; HOME_DIR="${root}"; SUGGEST_DAYS=1; SUGGEST_HOUR=0; IDEAS=q`,
             'linear() { cat "$ROOT/ideas.json"; }',
             'page_check() { :; }',
+            reelSize,
             fn('stamp_age'),
+            fn('suggest_gate_pre'),
             fn('suggest_gate'),
             'suggest_gate'
           ].join('\n')
@@ -13301,6 +13310,255 @@ describe('run.sh suggest session', () => {
       ].map((label, i) => idea(`COD-${i + 10}`, `agent:${label}`));
       const open = ['COD-1', 'COD-2'].map((id) => idea(id, 'agent-idea'));
       expect(gate([...open, ...taken])).toBe('due (open 2)');
+    });
+  });
+
+  describe('suggest_next', () => {
+    const day = (daysAgo: number) => {
+      const d = new Date(Date.now() - daysAgo * 86_400_000);
+      return [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0')
+      ].join('-');
+    };
+
+    // A cache line's stamp, `YYYY-MM-DD HH:MM`, as it was `minutes` ago
+    const at = (minutes: number) => {
+      const d = new Date(Date.now() - minutes * 60_000);
+      const p = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+
+    // The stamp and the cached gate are files in the queue home; none is written unless given
+    const run = (
+      env: { days?: string; hour: string },
+      files: { stamp?: string; gate?: string },
+      call: string
+    ) => {
+      if (files.stamp)
+        writeFileSync(join(root, 'suggest-ran-on'), `${files.stamp}\n`);
+      if (files.gate)
+        writeFileSync(join(root, 'suggest-gate'), `${files.gate}\n`);
+      return spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${root}"`,
+            `SUGGEST_DAYS="${env.days ?? '1'}"`,
+            `SUGGEST_HOUR="${env.hour}"`,
+            reelSize,
+            // Past the pre-Linear checks the gate would ask Linear: here it never answers
+            'linear() { return 1; }',
+            'page_check() { :; }',
+            'IDEAS=q',
+            fn('stamp_age'),
+            fn('suggest_gate_pre'),
+            fn('suggest_gate'),
+            fn('suggest_next'),
+            call
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      ).stdout.trim();
+    };
+    const next = (
+      env: { days?: string; hour: string },
+      files: { stamp?: string; gate?: string } = {}
+    ) => JSON.parse(run(env, files, 'suggest_next')) as Record<string, unknown>;
+
+    it('is off without a date when the interval is 0 or not a number', () => {
+      const off = {
+        state: 'off',
+        next: null,
+        hour: 6,
+        open: null,
+        cards: null,
+        text: 'off'
+      };
+      expect(next({ days: '0', hour: '6' })).toEqual(off);
+      expect(next({ days: 'daily', hour: '6' })).toEqual(off);
+    });
+
+    it('is done until tomorrow after a run today', () => {
+      expect(
+        next({ hour: '0' }, { stamp: day(0), gate: `${day(0)} · due (open 3)` })
+      ).toEqual({
+        state: 'done',
+        next: day(-1),
+        hour: 0,
+        open: null,
+        cards: null,
+        text: 'done today'
+      });
+    });
+
+    it('is skipped for the day when the cached gate skipped, with no new cards', () => {
+      expect(
+        next(
+          { hour: '0' },
+          { stamp: day(0), gate: `${day(0)} · skipped, 5 ideas open` }
+        )
+      ).toEqual({
+        state: 'skipped',
+        next: day(-1),
+        hour: 0,
+        open: 5,
+        cards: 0,
+        text: 'skipped, 5 ideas open'
+      });
+    });
+
+    it('is done, not skipped, when the cached skip is from an earlier day', () => {
+      expect(
+        next(
+          { hour: '0' },
+          { stamp: day(0), gate: `${day(1)} · skipped, 5 ideas open` }
+        )
+      ).toMatchObject({ state: 'done', open: null, cards: null });
+    });
+
+    it('counts the stamp date plus the interval when it is more than a day', () => {
+      expect(next({ days: '3', hour: '0' }, { stamp: day(1) })).toMatchObject({
+        state: 'done',
+        next: day(-2),
+        open: null,
+        cards: null
+      });
+    });
+
+    it('is early today before the hour', () => {
+      expect(next({ hour: '24' }, { gate: `${at(0)} · due (open 4)` })).toEqual(
+        {
+          state: 'early',
+          next: day(0),
+          hour: 24,
+          open: 4,
+          cards: 1,
+          text: 'not before 24:00'
+        }
+      );
+    });
+
+    it('takes no count from a read made on an earlier day', () => {
+      expect(
+        next({ hour: '24' }, { gate: `${day(1)} · due (open 3)` })
+      ).toMatchObject({ state: 'early', open: null, cards: null });
+      expect(
+        next({ hour: '0' }, { gate: `${day(1)} 06:00 · due (open 3)` })
+      ).toEqual({
+        state: 'due',
+        next: day(0),
+        hour: 0,
+        open: null,
+        cards: null,
+        text: 'due'
+      });
+    });
+
+    it('keeps the skip until the next run when the interval is longer than a day', () => {
+      expect(
+        next(
+          { days: '7', hour: '0' },
+          { stamp: day(1), gate: `${day(1)} 06:00 · skipped, 5 ideas open` }
+        )
+      ).toEqual({
+        state: 'skipped',
+        next: day(-6),
+        hour: 0,
+        open: 5,
+        cards: 0,
+        text: 'skipped, 5 ideas open'
+      });
+    });
+
+    it('agrees with the gate on the states that need no Linear', () => {
+      const states = [
+        { env: { days: '0', hour: '0' }, files: {}, text: 'off' },
+        {
+          env: { hour: '0' },
+          files: { stamp: day(0) },
+          text: 'done today'
+        },
+        { env: { hour: '24' }, files: {}, text: 'not before 24:00' }
+      ];
+      for (const { env, files, text } of states) {
+        expect(run(env, files, 'suggest_gate')).toBe(text);
+        expect(next(env, files)).toMatchObject({ text });
+        rmSync(join(root, 'suggest-ran-on'), { force: true });
+      }
+    });
+
+    it('is due today past the hour with the cached open count', () => {
+      expect(
+        next({ hour: '0' }, { stamp: day(2), gate: `${day(0)} · due (open 0)` })
+      ).toEqual({
+        state: 'due',
+        next: day(0),
+        hour: 0,
+        open: 0,
+        cards: 5,
+        text: 'due (open 0)'
+      });
+    });
+
+    it('is due without a count before any read', () => {
+      expect(next({ hour: '0' })).toEqual({
+        state: 'due',
+        next: day(0),
+        hour: 0,
+        open: null,
+        cards: null,
+        text: 'due'
+      });
+    });
+
+    it('is unavailable when Linear did not answer a moment ago', () => {
+      expect(
+        next(
+          { hour: '0' },
+          { gate: `${at(5)} · unavailable, Linear did not answer` }
+        )
+      ).toEqual({
+        state: 'unavailable',
+        next: day(0),
+        hour: 0,
+        open: null,
+        cards: null,
+        text: 'unavailable, Linear did not answer'
+      });
+    });
+
+    it('is cached by the idle tick only from a read of Linear, never on --check', () => {
+      expect(SCRIPT).toContain(
+        `! $check && [[ "$gate" == (due*|skipped*|unavailable*) ]] && print -r -- "$(date '+%F %H:%M') · $gate" > "$HOME_DIR/suggest-gate"`
+      );
+    });
+
+    it('ignores an unavailable read from an earlier day', () => {
+      expect(
+        next(
+          { hour: '0' },
+          { gate: `${day(1)} · unavailable, Linear did not answer` }
+        )
+      ).toMatchObject({ state: 'due', text: 'due' });
+    });
+
+    it('ignores an unavailable read older than 30 minutes', () => {
+      expect(
+        next(
+          { hour: '0' },
+          { gate: `${at(31)} · unavailable, Linear did not answer` }
+        )
+      ).toEqual({
+        state: 'due',
+        next: day(0),
+        hour: 0,
+        open: null,
+        cards: null,
+        text: 'due'
+      });
     });
   });
 
