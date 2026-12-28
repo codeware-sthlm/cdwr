@@ -1,7 +1,7 @@
 import type { Model } from '../model';
 import type { DeskState } from '../state';
 import type { Press } from '../view/needs-buttons';
-import { reelOf } from '../view/reel';
+import { nextReelLine, reelOf } from '../view/reel';
 
 import { PaneList, PaneRow } from './detail-pane';
 import { SuggestionReel } from './suggestion-reel';
@@ -30,6 +30,7 @@ export const CinemaPage = ({ m, state, now, onSelect, onPress }: Props) => (
         }
         ticket={state.ui.cinemaTicket}
         now={now}
+        nextLine={nextReelLine(m.suggest.next, now)}
         canCommand={m.controls !== null}
         onSelect={onSelect}
         onPress={onPress}

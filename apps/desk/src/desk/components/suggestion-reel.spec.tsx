@@ -58,7 +58,8 @@ const NOW = new Date('2026-10-29T10:00:00');
 const mount = (
   ticket: string | null = null,
   reel: Reel | null = REEL,
-  canCommand = false
+  canCommand = false,
+  nextLine: string | null = null
 ) => {
   const on = { onSelect: vi.fn(), onPress: vi.fn() };
   render(
@@ -66,6 +67,7 @@ const mount = (
       reel={reel}
       ticket={ticket}
       now={NOW}
+      nextLine={nextLine}
       canCommand={canCommand}
       {...on}
     />
@@ -85,6 +87,20 @@ describe('SuggestionReel', () => {
     cleanup();
     mount(null, { today: [], earlier: [] });
     expect(screen.getByText('Nothing on screen today')).toBeTruthy();
+  });
+
+  it('shows the next reel line above the strip and in the empty state', () => {
+    const line = 'Next reel tomorrow after 06:00 · up to 2 new';
+    mount(null, REEL, false, line);
+    expect(screen.getByText(line)).toBeTruthy();
+    expect(screen.getByText(line).className).toContain('text-muted-foreground');
+    cleanup();
+    mount(null, { today: [], earlier: [] }, false, line);
+    expect(screen.getByText(line)).toBeTruthy();
+    expect(screen.getByText('Nothing on screen today')).toBeTruthy();
+    cleanup();
+    mount(null, REEL);
+    expect(screen.queryByText(/Next reel/)).toBeNull();
   });
 
   it('strips today’s cards and lists every screening', () => {

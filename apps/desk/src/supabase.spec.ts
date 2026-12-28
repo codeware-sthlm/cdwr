@@ -32,6 +32,7 @@ const state = (over: Partial<QueueStateRow> = {}): QueueStateRow => ({
   suggested: '2026-10-28 · nothing today',
   devlog: null,
   devlog_next: null,
+  suggest_next: null,
   job: 'Job: every 10 min · install current',
   watch: null,
   view: {
@@ -546,6 +547,24 @@ describe('toRuns', () => {
       tree: [],
       table: { before: [], label: [], after: [] }
     });
+  });
+
+  it('carries the suggest gate answer as suggest.next, null when it does not parse', () => {
+    const next = {
+      state: 'skipped',
+      next: '2026-10-29',
+      hour: 6,
+      open: 5,
+      cards: 0,
+      text: 'skipped, 5 ideas open'
+    };
+    expect(toRuns([state({ suggest_next: next })], [])?.suggest).toEqual({
+      next
+    });
+    expect(toRuns([state()], [])?.suggest).toEqual({ next: null });
+    expect(
+      toRuns([state({ suggest_next: { state: 'soon' } })], [])?.suggest
+    ).toEqual({ next: null });
   });
 
   it('leaves a view without limit or table out', () => {

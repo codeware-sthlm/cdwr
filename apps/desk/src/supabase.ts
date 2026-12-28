@@ -14,6 +14,7 @@ import {
   parseJob,
   parseNotify,
   parseReviewRow,
+  parseSuggestNext,
   parseSuggested,
   queueViewIssues,
   validateQueueView
@@ -26,6 +27,7 @@ import type {
   NotifyDial,
   QueueView,
   ReviewRecord,
+  SuggestNext,
   Suggested,
   ViewIssue
 } from './desk/types';
@@ -157,6 +159,7 @@ export type RunsPayload = {
   attended: Attended | null;
   suggested: Suggested | null;
   devlog: { last: DevlogLast | null; next: DevlogNext | null };
+  suggest: { next: SuggestNext | null };
   job: Job | null;
   qv: QueueView | null;
   /** The row carries a view that does not parse; `qv` is then null, or the last good one the page kept */
@@ -379,6 +382,7 @@ export const toRuns = (
       last: parseDevlogLast(state.devlog),
       next: parseDevlogNext(state.devlog_next)
     },
+    suggest: { next: parseSuggestNext(state.suggest_next) },
     // run.sh's job_line already starts with `Job: `; the other two lines are stored bare
     job: state.job ? parseJob(state.job) : null,
     qv,

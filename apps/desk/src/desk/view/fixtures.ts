@@ -247,6 +247,7 @@ export const runs = (qv: QueueView | null): RunsPayload => ({
   attended: null,
   suggested: { date: '2026-10-29', kind: 'nothing', text: 'nothing today' },
   devlog: { last: null, next: null },
+  suggest: { next: null },
   job: {
     line: 'every 10 min',
     minutes: 10,

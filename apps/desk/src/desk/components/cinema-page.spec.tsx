@@ -46,4 +46,29 @@ describe('CinemaPage', () => {
     expect(screen.queryByText('Loading…')).toBeNull();
     expect(screen.getByText('Nothing on screen today')).not.toBeNull();
   });
+
+  it('shows when the next reel comes, in the empty state too', () => {
+    const s = filled();
+    s.data.ideas = [];
+    s.data.suggestionCards = { rows: [], bucket: '' };
+    s.data.buckets.clear();
+    if (!s.data.runs) throw new Error('the filled state has runs');
+    s.data.runs.suggest = {
+      next: {
+        state: 'skipped',
+        next: '2026-10-30',
+        hour: 6,
+        open: 5,
+        cards: 0,
+        text: 'skipped, 5 ideas open'
+      }
+    };
+    mount(s);
+    expect(
+      screen.getByText(
+        'No new reel today: 5 ideas were open at 06:00 · next try tomorrow after 06:00'
+      )
+    ).not.toBeNull();
+    expect(screen.getByText('Nothing on screen today')).not.toBeNull();
+  });
 });
