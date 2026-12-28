@@ -1,10 +1,15 @@
 import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card, CardContent } from '@codeware/shared/ui/shadcn/components/card';
 import { cn } from '@codeware/shared/util/ui';
+import { MessageCircle } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useState } from 'react';
 
-import { NONE } from '../format';
+import type { ChatThreadRow } from '../../supabase';
+import { NONE, plural } from '../format';
 import type { Model, SentryRow } from '../model';
+import type { Press } from '../view/needs-buttons';
+import { sentryAsk, sentryAskId, sentryWhat } from '../view/sentry';
 
 import { PaneList, PaneRow } from './detail-pane';
 import { Loading, Nothing } from './states';
@@ -42,16 +47,21 @@ const CardLink = ({
   </a>
 );
 
-/** One card per ticket: where it fails, what to do, and the links to the ticket and to Sentry; a click on the card opens its pane, a click on a link does not */
+/** One card per ticket: where it fails, what to do, the links to the ticket and to Sentry, and Ask with its thread count; a click on the card opens its pane, a click on a link or on Ask does not */
 const TicketCard = ({
   r,
   selected,
-  onSelect
+  onSelect,
+  threads,
+  onPress
 }: {
   r: SentryRow;
   selected: boolean;
   onSelect: (ticket: string) => void;
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 }) => {
+  const ask = sentryAsk(r, threads);
   const key = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
@@ -76,8 +86,9 @@ const TicketCard = ({
       data-state={selected ? 'selected' : undefined}
       aria-current={selected ? 'true' : undefined}
       onClick={(e) => {
-        // A link on the card goes where it points
-        if (e.target instanceof Element && e.target.closest('a')) return;
+        // A link on the card goes where it points, and Ask opens the chat
+        if (e.target instanceof Element && e.target.closest('a, button'))
+          return;
         onSelect(r.id);
       }}
       onKeyDown={key}
@@ -95,7 +106,7 @@ const TicketCard = ({
         </div>
         {/* What fails, from the title without its short id */}
         <div className="what line-clamp-3 text-sm wrap-anywhere">
-          {r.shortId ? r.title.slice(r.shortId.length + 1).trim() : r.title}
+          {sentryWhat(r)}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span className="tenant">{r.tenant ?? NONE}</span>
@@ -107,6 +118,22 @@ const TicketCard = ({
         <div className="flex items-center gap-2">
           <CardLink href={r.url}>{r.id}</CardLink>
           {r.sentryUrl ? <CardLink href={r.sentryUrl}>Sentry</CardLink> : null}
+          {ask.count ? (
+            <span className="threads text-xs text-muted-foreground">
+              {plural(ask.count, 'thread', 'threads')}
+            </span>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ask ml-auto"
+            aria-label={`Ask about ${sentryAskId(r)}`}
+            onClick={() => onPress(ask.press)}
+          >
+            <MessageCircle />
+            Ask
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -118,13 +145,18 @@ export const SentryPage = ({
   m,
   selected,
   onSelect,
-  pane
+  pane,
+  threads,
+  onPress
 }: {
   m: Model;
   selected: string | null;
   onSelect: (ticket: string) => void;
   /** The pane of the selected ticket; drawn beside the board, or instead of it on a narrow screen */
   pane: ReactNode | null;
+  /** The chat's threads, for each card's count and its Ask; empty while unread */
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 }) => {
   // Noise is folded until it is toggled or a noise ticket is selected, also one whose verdict reads later. It stays open when
   // that pane closes, so the card the pane hands focus back to is there
@@ -206,6 +238,8 @@ export const SentryPage = ({
                           r={r}
                           selected={selected === r.id}
                           onSelect={onSelect}
+                          threads={threads}
+                          onPress={onPress}
                         />
                       </li>
                     ))}

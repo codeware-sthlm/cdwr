@@ -607,6 +607,8 @@ export const App = () => {
                 selected={sentryTicket}
                 onSelect={selectSentryTicket}
                 pane={ticketPane(sentryTicket)}
+                threads={state.data.chatThreads ?? []}
+                onPress={press}
               />
             </PageColumn>
           ) : surface === 'refinement' ? (
