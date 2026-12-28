@@ -18,6 +18,7 @@ import {
 import { App } from './desk/app';
 import { CommandError, checkToken } from './desk/commands';
 import { PHONE } from './desk/device';
+import { macNotifier } from './desk/mac-notices';
 import { LinearError, createLinear, linearMessage } from './linear';
 import { openLinks } from './link-opener';
 import { platform } from './platform';
@@ -103,14 +104,16 @@ const startDesk = (settings: Settings): void => {
     onLive: setConnection,
     onIssue: setLastIssue
   });
-  setControls(
+  const controls =
     settings.controlToken === ''
       ? null
       : {
           supabaseUrl: settings.supabaseUrl,
           controlToken: settings.controlToken
-        }
-  );
+        };
+  setControls(controls);
+  // Before the loader starts, so the first notices payload seeds what the Mac has seen
+  macNotifier.setTarget(controls);
   setLabeller((ticket) => linear.addLabel(ticket, 'agent:ready'));
   start(adapter);
 };

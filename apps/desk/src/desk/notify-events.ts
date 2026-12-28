@@ -6,5 +6,6 @@ export {
   NOTIFY_EVENTS,
   type NotifyChannel,
   type NotifyEvent,
-  URGENT_EVENTS
+  URGENT_EVENTS,
+  isNotifyEvent
 } from '../../../../tools/cdwr/agent-queue/supabase/functions/_shared/notify';
