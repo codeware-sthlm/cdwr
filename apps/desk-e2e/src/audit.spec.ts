@@ -16,6 +16,8 @@ import {
   pagesOn
 } from '../../desk/src/desk/state';
 
+import { openSidebar } from './sidebar';
+
 // An accessibility gate over every desk page and tab (COD-1009, COD-1021). Each view, its first
 // pane and the settings sheet fail on a critical or serious axe finding, a sideways page scroll,
 // a Tab stop with no visible focus ring, an icon-only button with no name, or an Escape that
@@ -303,8 +305,7 @@ const paneProblems = async (
 /** Opens the settings sheet; on a phone the sidebar is folded away behind its trigger first */
 const openSettings = async (page: Page) => {
   const settings = page.getByRole('button', { name: 'Settings' }).first();
-  if (!(await settings.isVisible()))
-    await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+  if (!(await settings.isVisible())) await openSidebar(page);
   await settings.click();
 };
 
