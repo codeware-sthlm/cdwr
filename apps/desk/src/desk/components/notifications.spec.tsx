@@ -14,7 +14,7 @@ import { NOTIFY_EVENTS } from '../notify-events';
 import type { MuteControl } from '../view/controls';
 
 import { stubDom } from './dom-stubs';
-import { NotificationsTab, type NotifyApi } from './notifications';
+import { MAC_REFUSED, NotificationsTab, type NotifyApi } from './notifications';
 
 beforeEach(() => stubDom());
 afterEach(() => vi.restoreAllMocks());
@@ -46,6 +46,7 @@ const api = (o: Partial<NotifyApi> = {}): NotifyApi => ({
   subscribe: () => Promise.resolve(),
   load: () => Promise.resolve(SETTINGS),
   save: () => Promise.resolve(),
+  macPermission: () => Promise.resolve(true),
   ...o
 });
 
@@ -264,6 +265,85 @@ describe('NotificationsTab', () => {
     fireEvent.click(cell('Gap, idea or devlog draft', 'Phone'));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it('asks macOS before a Mac cell turns on in the Tauri app, then saves', async () => {
+    const order: string[] = [];
+    const macPermission = vi.fn(() => {
+      order.push('permission');
+      return Promise.resolve(true);
+    });
+    const save = vi.fn(() => {
+      order.push('save');
+      return Promise.resolve();
+    });
+    tab({ api: api({ support: () => 'tauri', macPermission, save }) });
+    await loaded();
+    fireEvent.click(cell('Failed production deploy', 'Mac'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(order).toEqual(['permission', 'save']);
+    expect(save).toHaveBeenCalledWith(
+      { supabaseUrl: CURRENT.supabaseUrl, controlToken: 'tok' },
+      { event: 'deploy', channel: 'mac', enabled: true }
+    );
+    expect(checked('Failed production deploy', 'Mac')).toBe(true);
+  });
+
+  it('reverts a Mac cell and saves nothing when macOS refuses', async () => {
+    const save = vi.fn(() => Promise.resolve());
+    tab({
+      api: api({
+        support: () => 'tauri',
+        macPermission: () => Promise.resolve(false),
+        save
+      })
+    });
+    await loaded();
+    fireEvent.click(cell('Failed production deploy', 'Mac'));
+    expect((await screen.findByRole('alert')).textContent).toBe(MAC_REFUSED);
+    expect(checked('Failed production deploy', 'Mac')).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('does not ask macOS when a Mac cell turns off', async () => {
+    const macPermission = vi.fn(() => Promise.resolve(true));
+    const save = vi.fn(() => Promise.resolve());
+    tab({
+      api: api({
+        support: () => 'tauri',
+        macPermission,
+        save,
+        load: () =>
+          Promise.resolve({
+            ...SETTINGS,
+            matrix: {
+              ...MATRIX,
+              deploy: { ...MATRIX.deploy, mac: true }
+            }
+          })
+      })
+    });
+    await loaded();
+    expect(checked('Failed production deploy', 'Mac')).toBe(true);
+    fireEvent.click(cell('Failed production deploy', 'Mac'));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(expect.anything(), {
+        event: 'deploy',
+        channel: 'mac',
+        enabled: false
+      })
+    );
+    expect(macPermission).not.toHaveBeenCalled();
+  });
+
+  it('does not ask macOS outside the Tauri app', async () => {
+    const macPermission = vi.fn(() => Promise.resolve(true));
+    const save = vi.fn(() => Promise.resolve());
+    tab({ api: api({ macPermission, save }) });
+    await loaded();
+    fireEvent.click(cell('Failed production deploy', 'Mac'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(macPermission).not.toHaveBeenCalled();
   });
 
   it('loads as the phone on a touch screen', async () => {
