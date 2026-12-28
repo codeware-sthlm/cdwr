@@ -11,6 +11,7 @@ import {
 } from '@codeware/shared/ui/shadcn/components/table';
 import { useEffect, useState } from 'react';
 
+import { platform } from '../../platform';
 import {
   type NotifyAs,
   type NotifyChange,
@@ -24,6 +25,7 @@ import {
 } from '../../push';
 import type { Settings } from '../../settings';
 import { TOUCH } from '../device';
+import { macNotifier } from '../mac-notices';
 import {
   type DeviceChannel,
   NOTIFY_CHANNELS,
@@ -46,6 +48,8 @@ export type NotifyApi = {
   subscribe: (target: Target) => Promise<void>;
   load: (target: Target, as: NotifyAs | undefined) => Promise<NotifySettings>;
   save: (target: Target, change: NotifyChange) => Promise<void>;
+  /** Whether macOS lets the desk notify, asking once when it hasn't been asked */
+  macPermission: () => Promise<boolean>;
 };
 
 export const NOTIFY_API: NotifyApi = {
@@ -53,8 +57,17 @@ export const NOTIFY_API: NotifyApi = {
   isSubscribed: () => isSubscribed(),
   subscribe: (target) => subscribe(target),
   load: (target, as) => loadNotifySettings(target, as),
-  save: (target, change) => saveNotifySetting(target, change)
+  // The Mac desk reads its switches again, so a change shows without waiting for focus
+  save: async (target, change) => {
+    await saveNotifySetting(target, change);
+    macNotifier.reload();
+  },
+  macPermission: async () =>
+    (await platform.notifier.permission()) || platform.notifier.request()
 };
+
+export const MAC_REFUSED =
+  'macOS refused notifications: allow the desk in System Settings › Notifications.';
 
 const LABEL: Record<NotifyEvent, string> = {
   deploy: 'Failed production deploy',
@@ -195,6 +208,14 @@ export const NotificationsTab = ({
           await api.subscribe(target);
           setSubscribed(true);
         }
+        // The Mac desk asks macOS from this tap, never at launch; refused, nothing is saved
+        if (
+          next &&
+          channel === 'mac' &&
+          support === 'tauri' &&
+          !(await api.macPermission())
+        )
+          throw new Error(MAC_REFUSED);
         await api.save(target, { event, channel, enabled: next });
       } catch (e) {
         setCell(event, channel, before);
