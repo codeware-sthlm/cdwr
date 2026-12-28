@@ -331,7 +331,7 @@ sequenceDiagram
 | Mirror the Mac's sessions                 | `cdwr agent mirror set --host agent-host`, once              | The NUC sees attended sessions                                                                     |
 | See the state                             | `cdwr agent status [--host agent-host]`, the desk            | Queue view, attended line, suggestions, listener, watched PRs                                      |
 | Read a log                                | `cdwr agent logs [--run] [--host …]`                         | Scheduler log or the latest run, local or over ssh                                                 |
-| Set the Slack dial                        | `cdwr agent notify [urgent\|action\|all]`, or the desk       | Which notices reach Slack                                                                          |
+| Set what reaches Mac, phone and Slack     | The desk: Settings › Notifications                           | A switch per notice kind and channel, and the Slack mute                                           |
 | Rotate a secret                           | Infisical `/agent-queue`, then `docker compose restart`      | The container re-reads at start                                                                    |
 | Deploy a webhook function                 | `supabase functions deploy …`                                | Linear or GitHub events reach the tables again                                                     |
 | Install the desk app                      | `cdwr agent desk install`                                    | Newest CI build into `/Applications`                                                               |
