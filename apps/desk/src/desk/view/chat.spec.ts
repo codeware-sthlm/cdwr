@@ -680,6 +680,51 @@ describe('chatSource', () => {
     expect(chatSource('Upgrade to node-22', reel, deck, 'phone')).toBeNull();
   });
 
+  describe('a Sentry thread', () => {
+    const sentry = {
+      open: () => [
+        { id: 'COD-40', shortId: 'CDWR-HEADLESS-2Z' },
+        { id: 'COD-41', shortId: null }
+      ],
+      closed: () => [{ id: 'COD-42', shortId: 'CMS-30' }]
+    };
+    const card = (ticket: string) => ({
+      label: 'Open card',
+      href: `#/sentry/${ticket}`
+    });
+    const title = 'Question about CDWR-HEADLESS-2Z "TypeError": why';
+
+    it('opens its card on the desktop, by its short id or its ticket', () => {
+      expect(chatSource(title, reel, deck, 'desktop', sentry)).toEqual(
+        card('COD-40')
+      );
+      expect(
+        chatSource('Question about COD-41 "x"', reel, deck, 'desktop', sentry)
+      ).toEqual(card('COD-41'));
+    });
+
+    it('opens its ticket in Linear on the phone, which has no Sentry page, and once closed', () => {
+      expect(chatSource(title, reel, deck, 'phone', sentry)).toEqual(
+        linear('COD-40')
+      );
+      expect(
+        chatSource('Question about CMS-30 "x"', reel, deck, 'desktop', sentry)
+      ).toEqual(linear('COD-42'));
+    });
+
+    it('has none for a longer id', () => {
+      expect(
+        chatSource(
+          'Question about CDWR-HEADLESS-2Z1 "x"',
+          reel,
+          deck,
+          'desktop',
+          sentry
+        )
+      ).toBeNull();
+    });
+  });
+
   it('opens a deck ticket in Linear on the desktop, which has no Not ready deck', () => {
     expect(chatSource('Question about cod-7', reel, deck, 'desktop')).toEqual(
       linear('COD-7')

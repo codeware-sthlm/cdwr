@@ -40,17 +40,19 @@ import type { ChatAct, ChatSearchUi, DeskState } from './state';
 import {
   type ChatSource,
   type ProposalState,
+  type SentryLookup,
   chatSource,
   proposalState
 } from './view/chat';
 import type { NotReadyCard } from './view/deck';
 import type { ReelCard } from './view/reel';
 
-/** The reel's cards and the Not ready deck's, read only for a thread that names a ticket, and the device that decides which page exists */
+/** The reel's cards, the Not ready deck's and the Sentry rows, read only for a thread that names a ticket, and the device that decides which page exists */
 export type SourceLookup = {
   device: Device;
   reel: () => readonly Pick<ReelCard, 'ticket'>[];
   deck: () => readonly Pick<NotReadyCard, 'ticket'>[];
+  sentry?: SentryLookup;
 };
 
 /** What the page needs to know to draw the chat */
@@ -138,7 +140,13 @@ export const chatModel = (
     source:
       selected === null || lookup === null
         ? null
-        : chatSource(selected.title, lookup.reel, lookup.deck, lookup.device),
+        : chatSource(
+            selected.title,
+            lookup.reel,
+            lookup.deck,
+            lookup.device,
+            lookup.sentry
+          ),
     pin:
       selectedId === null ? chat.pending : (chat.pins.get(selectedId) ?? null),
     items,
