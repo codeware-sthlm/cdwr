@@ -94,7 +94,7 @@ supabase secrets set GITHUB_WEBHOOK_SECRET=… --project-ref xwmrptothspulojaxrv
 
 The device-token check, `functions/_shared/device.ts`, is shared by `desk-command`, `desk-chat` and `desk-push` only, so a change to it means deploying those three (`desk-push` with the same flags, see [Push](NOTICES.md#push)) ([Tokens](DESK.md#tokens) has both commands).
 
-### Deploy notices
+### Deploy and image notices
 
 A completed `fly-deployment.yml` run also becomes a row in `notices` (host `github`, id `github:fly-deployment:<run id>:<attempt>`):
 
@@ -106,6 +106,8 @@ A completed `fly-deployment.yml` run also becomes a row in `notices` (host `gith
 | cancelled, skipped, neutral, `action_required` or `stale` | none                                |
 
 A dispatch on `main` counts as production, and a failed jobs read drops only the `info` row.
+
+A failed `desk-image.yml` or `agent-host-image.yml` run on `main` (a push or a dispatch) becomes an `urgent` row too (id `github:<workflow>:<run id>:<attempt>`, no kind), so a broken image build no longer goes unseen. [NOTICES.md](NOTICES.md#deploy-and-image-notices) has the details.
 
 ### Deploy runs
 

@@ -378,6 +378,61 @@ export const toNotice = (
   };
 };
 
+const IMAGE_LABELS: Record<string, string> = {
+  'desk-image.yml': 'Desk image',
+  'agent-host-image.yml': 'Agent host image'
+};
+
+/**
+ * The notice for a failed image build on main: a completed `desk-image.yml` or
+ * `agent-host-image.yml` run (a push or a dispatch) that neither succeeded nor ended
+ * in `cancelled`, `skipped`, `neutral`, `action_required` or `stale`. It is `urgent`
+ * and has no kind: it is not a production deploy, and the NUC keeps serving the last
+ * green image. Anything else, a success and a run on another branch included, gives null.
+ */
+export const toImageNotice = (
+  event: string | null,
+  payload: Record<string, unknown>,
+  at: Date
+): NoticeRow | null => {
+  if (event !== 'workflow_run' || payload['action'] !== 'completed')
+    return null;
+  const run = isRecord(payload['workflow_run']) ? payload['workflow_run'] : {};
+  const workflow = workflowOf(run);
+  const label = workflow ? IMAGE_LABELS[workflow] : undefined;
+  const conclusion = text(run['conclusion']);
+  const id = number(run['id']);
+  const trigger = text(run['event']);
+  if (
+    !workflow ||
+    !label ||
+    !conclusion ||
+    conclusion === 'success' ||
+    NO_NOTICE.includes(conclusion) ||
+    id === null ||
+    run['head_branch'] !== 'main' ||
+    (trigger !== 'push' && trigger !== 'workflow_dispatch')
+  )
+    return null;
+
+  const url =
+    text(run['html_url']) ?? `https://github.com/${REPO}/actions/runs/${id}`;
+  const updated = text(run['updated_at']);
+  const when =
+    updated && !Number.isNaN(Date.parse(updated)) ? new Date(updated) : at;
+
+  return {
+    id: `github:${workflow.replace(/\.yml$/, '')}:${id}:${number(run['run_attempt']) ?? 1}`,
+    at: when.toISOString(),
+    host: 'github',
+    level: 'urgent',
+    source: 'github-webhook',
+    ticket: null,
+    push: null,
+    text: `${label} build failed: ${url}`
+  };
+};
+
 /** Whether the jobs of a run (the `jobs` array of GitHub's answer) include a `build` that succeeded */
 export const buildRan = (jobs: unknown): boolean =>
   Array.isArray(jobs) &&
@@ -494,6 +549,7 @@ export const createHandler = ({
     const at = new Date(now());
     const build = toBuild(event, payload, at);
     const notice = toNotice(event, payload, at);
+    const imageNotice = toImageNotice(event, payload, at);
     const row = toRow(event, payload, at);
     const deploy = toDeployRow(event, payload, at);
 
@@ -544,6 +600,15 @@ export const createHandler = ({
           }
         });
     }
+    if (imageNotice)
+      writes.push({
+        write: () => upsert('notices', 'id', imageNotice, 'ignore'),
+        stored: {
+          event: 'stored',
+          notice: imageNotice.id,
+          level: imageNotice.level
+        }
+      });
     if (writes.length === 0) return reply(200, 'Ignored');
 
     const results = await Promise.allSettled(
