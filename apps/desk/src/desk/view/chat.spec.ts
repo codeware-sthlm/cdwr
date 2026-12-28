@@ -20,6 +20,7 @@ import {
   type ThreadFilter,
   type ToolPart,
   chatMessages,
+  chatSource,
   draftState,
   filterThreads,
   proposalConfirm,
@@ -641,6 +642,39 @@ describe('filterThreads and usedLabels', () => {
 
   it('lists the labels in use once each, sorted', () => {
     expect(usedLabels(threads)).toEqual(['docs', 'fly', 'search']);
+  });
+});
+
+describe('chatSource', () => {
+  const reel = () => [{ ticket: 'COD-9' }];
+  const deck = () => [{ ticket: 'COD-7' }];
+
+  it('opens the Cinema card of an idea', () => {
+    expect(chatSource('Question about COD-9 "Idea"', reel, deck)).toEqual({
+      label: 'Open card',
+      href: '#/cinema/COD-9'
+    });
+  });
+
+  it('opens a ticket of the Not ready deck there', () => {
+    expect(chatSource('Question about cod-7', reel, deck)).toEqual({
+      label: 'Open in Not ready',
+      href: '#/not-ready'
+    });
+  });
+
+  it('opens any other ticket in Linear, going by the first one named', () => {
+    expect(chatSource('Why is COD-12 stuck after COD-9?', reel, deck)).toEqual({
+      label: 'Open in Linear',
+      href: 'https://linear.app/codeware/issue/COD-12'
+    });
+  });
+
+  it('has none for a title that names no ticket, and reads nothing for it', () => {
+    const never = () => {
+      throw new Error('read');
+    };
+    expect(chatSource('Docs search finds nothing', never, never)).toBeNull();
   });
 });
 

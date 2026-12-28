@@ -88,10 +88,10 @@ import {
 } from './state';
 import { createStore } from './store';
 import { STEP_RANGE, type StepControl, muteUntil } from './view/controls';
-import { BATCH_MAX } from './view/deck';
+import { BATCH_MAX, deckFromData } from './view/deck';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
-import type { DiscardWord } from './view/reel';
+import { type DiscardWord, reelOf, reelOrder } from './view/reel';
 import { ACTIVITY_MARK } from './view/seen';
 
 // This build, and whether it is the web desk the NUC serves rather than the Mac app: that
@@ -113,8 +113,11 @@ const chatActions = createChatActions({
 });
 
 /** The desk chat as the page draws it */
-export const chatNow = (now: Date): ChatModel =>
-  chatModel(state, now.getTime());
+export const chatNow = (now: Date, m: Model): ChatModel =>
+  chatModel(state, now.getTime(), undefined, {
+    reel: () => reelOrder(reelOf(m, state, now)),
+    deck: () => deckFromData(m, state.data, state.ui.refineFilter, now).cards
+  });
 
 /** The chat's buttons: show a thread (null opens a new one), post a message, file a ticket draft, apply a ticket edit, press or dismiss a command proposal */
 export const selectChatThread = chatActions.select;
