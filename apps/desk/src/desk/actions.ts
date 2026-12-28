@@ -16,8 +16,10 @@ import {
   type CommandTarget,
   type Control,
   type ControlKind,
+  type DoneSection,
   type PlatformCommandKind,
   type PrCommandKind,
+  doneCommandKey,
   dropCommandKey,
   prCommandKey,
   sendCommand
@@ -1643,21 +1645,49 @@ export function sendSeen(at: string): void {
 
 /** Asks the host's scheduler to strike an open hand-off or Apply list line of a merged ticket; its answer, a note if it refused, then shows beside the line */
 export function dropItem(ticket: string, item: string, note: string): void {
+  const text = item.trim();
+  const trimmed = note.trim();
+  sendItem('drop', ticket, text, {
+    ticket,
+    item: text,
+    note: trimmed || null
+  });
+}
+
+/** Asks the host's scheduler to tick an open hand-off line, one due before the merge included; its answer, a note if it refused, then shows beside the line */
+export function doneItem(
+  ticket: string,
+  item: string,
+  section: DoneSection
+): void {
+  const text = item.trim();
+  sendItem('done', ticket, text, { ticket, item: text, section }, section);
+}
+
+/** Sends a drop or done for one line and keeps its in-flight flag and refusal note under the line's key */
+function sendItem(
+  kind: 'drop' | 'done',
+  ticket: string,
+  text: string,
+  args: CommandArgs,
+  section: DoneSection = 'handoff'
+): void {
   const c = state.controls;
   const host = modelAt(new Date()).controls?.host;
-  const text = item.trim();
   if (!c.target || !host || !text) return;
-  const key = dropCommandKey(ticket, text);
-  if (c.dropSending.has(key)) return;
-  const trimmed = note.trim();
-  const args: CommandArgs = { ticket, item: text, note: trimmed || null };
-  c.dropSending.add(key);
-  c.dropNotes.delete(key);
+  const drop = kind === 'drop';
+  const key = drop
+    ? dropCommandKey(ticket, text)
+    : doneCommandKey(ticket, text, section);
+  const sending = drop ? c.dropSending : c.doneSending;
+  const notes = drop ? c.dropNotes : c.doneNotes;
+  if (sending.has(key)) return;
+  sending.add(key);
+  notes.delete(key);
   render();
-  sendCommand(c.target, host, 'drop', args)
+  sendCommand(c.target, host, kind, args)
     .then((reply) => {
-      if (reply.status === 'refused')
-        c.dropNotes.set(key, reply.note ?? 'refused');
+      if (reply.status === 'refused') notes.set(key, reply.note ?? 'refused');
       // The reply stands in for its row until Realtime delivers it, so the button does not flicker back
       const stored = state.data.deskCommands;
       if (stored && !stored.some((row) => row.id === reply.id)) {
@@ -1668,7 +1698,7 @@ export function dropItem(ticket: string, item: string, note: string): void {
             id: reply.id,
             at,
             host,
-            kind: 'drop',
+            kind,
             args,
             actor: 'desk',
             status: reply.status,
@@ -1679,13 +1709,13 @@ export function dropItem(ticket: string, item: string, note: string): void {
       }
     })
     .catch((error: unknown) => {
-      c.dropNotes.set(
+      notes.set(
         key,
         error instanceof CommandError ? error.message : 'The command failed.'
       );
     })
     .finally(() => {
-      c.dropSending.delete(key);
+      sending.delete(key);
       render();
     });
 }

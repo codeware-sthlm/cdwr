@@ -3,7 +3,10 @@ import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import { type ReactNode, useState } from 'react';
 
 import {
+  type DoneSection,
   type PrCommandState,
+  doneCommandKey,
+  doneCommandStates,
   dropCommandKey,
   dropCommandStates
 } from '../commands';
@@ -14,7 +17,7 @@ import type { DeskState } from '../state';
 import type { DeployState } from '../types';
 import { NOTE_MAX } from '../view/review';
 
-// Drop: strikes an open hand-off or Apply list line of a merged ticket, which the agent's comment holds and Håkan cannot edit
+// Drop strikes an open hand-off or Apply list line of a merged ticket, and Done ticks a hand-off line, in the agent's comment, which Håkan cannot edit
 
 /** The longest line the desk-command function takes as an item */
 export const ITEM_MAX = 500;
@@ -27,16 +30,20 @@ export type DropCtx = {
   can: boolean;
   /** Each line's Drop command, by `dropCommandKey` */
   commands: ReadonlyMap<string, PrCommandState>;
+  /** Each hand-off line's Done command, by `doneCommandKey` */
+  ticks: ReadonlyMap<string, PrCommandState>;
   /** The newest self-deploy of the host the commands go to; null when it reports none */
   deploy: DeployState | null;
   onDrop: (ticket: string, item: string, note: string) => void;
+  onDone: (ticket: string, item: string, section: DoneSection) => void;
 };
 
 export const dropCtx = (
   m: Model,
   state: DeskState,
   now: Date,
-  onDrop: DropCtx['onDrop']
+  onDrop: DropCtx['onDrop'],
+  onDone: DropCtx['onDone']
 ): DropCtx => {
   const host = m.controls?.host ?? state.data.runs?.host ?? null;
   const raw =
@@ -48,8 +55,10 @@ export const dropCtx = (
     now,
     can: m.controls !== null && state.controls.target !== null,
     commands: dropCommandStates(state.data.deskCommands ?? [], now.getTime()),
+    ticks: doneCommandStates(state.data.deskCommands ?? [], now.getTime()),
     deploy: parseDeploy(raw) ?? null,
-    onDrop
+    onDrop,
+    onDone
   };
 };
 
@@ -81,50 +90,127 @@ export const deployedSince = (
     ? deploy
     : null;
 
-/** Drop with an optional reason, or where the command stands; nothing without controls */
+/** What a DropControl offers: Drop alone (an Apply list line), Drop and Done (a hand-off of a merged ticket), or Done alone (a step due before the merge) */
+export type DropMode = 'drop' | 'handoff' | 'before';
+
+/** What Done on a step due before the merge sets going, told before it is pressed twice */
+export const BEFORE_MERGE_WARNING =
+  'Ticking this lets the PR merge on its own.';
+
+/** Drop with an optional reason and Done, or where the command stands; nothing without controls */
 export const DropControl = ({
   ctx,
   ticket,
-  item
+  item,
+  mode = 'drop'
 }: {
   ctx: DropCtx;
   ticket: string;
   item: string;
+  mode?: DropMode;
 }) => {
   const [reason, setReason] = useState('');
+  const [asking, setAsking] = useState(false);
   if (!ctx.can || !item || item.length > ITEM_MAX) return null;
-  const key = dropCommandKey(ticket, item);
-  const sent = ctx.commands.get(key);
+  const canDrop = mode !== 'before';
+  const canDone = mode !== 'drop';
+  const dropKey = dropCommandKey(ticket, item);
+  const section: DoneSection = mode === 'before' ? 'before' : 'handoff';
+  const doneKey = doneCommandKey(ticket, item, section);
+  const dropSent = ctx.commands.get(dropKey);
+  const doneSent = ctx.ticks.get(doneKey);
   const c = ctx.state.controls;
-  const busy = c.dropSending.has(key) || sent?.state === 'pending';
-  const note =
-    c.dropNotes.get(key) ?? (sent?.state === 'refused' ? sent.note : '');
-  if (sent?.state === 'applied')
+  const dropBusy = c.dropSending.has(dropKey) || dropSent?.state === 'pending';
+  const doneBusy = c.doneSending.has(doneKey) || doneSent?.state === 'pending';
+  const dropNote =
+    c.dropNotes.get(dropKey) ??
+    (dropSent?.state === 'refused' ? dropSent.note : '');
+  const doneNote =
+    c.doneNotes.get(doneKey) ??
+    (doneSent?.state === 'refused' ? doneSent.note : '');
+  if (canDrop && dropSent?.state === 'applied')
     return <span className="text-xs text-muted-foreground">dropped</span>;
+  if (canDone && doneSent?.state === 'applied')
+    return <span className="text-xs text-muted-foreground">done</span>;
+  const send = () => {
+    setAsking(false);
+    ctx.onDone(ticket, item, section);
+  };
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <Input
-        type="text"
-        className="h-8 min-w-0 flex-1 text-base md:h-7 md:text-xs"
-        aria-label={`Reason for dropping ${item}`}
-        placeholder="Why (optional)"
-        maxLength={NOTE_MAX}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-      />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        data-drop={ticket}
-        aria-label={`Drop ${item}`}
-        disabled={busy}
-        onClick={() => ctx.onDrop(ticket, item, reason)}
-      >
-        {busy ? 'Dropping…' : 'Drop'}
-      </Button>
-      {note ? (
-        <span className="text-xs text-muted-foreground">{note}</span>
+      {canDrop ? (
+        <>
+          <Input
+            type="text"
+            className="h-8 min-w-0 flex-1 text-base md:h-7 md:text-xs"
+            aria-label={`Reason for dropping ${item}`}
+            placeholder="Why (optional)"
+            maxLength={NOTE_MAX}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-drop={ticket}
+            aria-label={`Drop ${item}`}
+            disabled={dropBusy || doneBusy}
+            onClick={() => ctx.onDrop(ticket, item, reason)}
+          >
+            {dropBusy ? 'Dropping…' : 'Drop'}
+          </Button>
+          {dropNote ? (
+            <span className="text-xs text-muted-foreground">{dropNote}</span>
+          ) : null}
+        </>
+      ) : null}
+      {canDone ? (
+        <>
+          {mode === 'before' && asking ? (
+            <>
+              <span
+                className="text-xs text-muted-foreground"
+                data-done-warning=""
+              >
+                {BEFORE_MERGE_WARNING}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                data-done={ticket}
+                aria-label={`Confirm done ${item}`}
+                disabled={doneBusy}
+                onClick={send}
+              >
+                Confirm
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAsking(false)}
+              >
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-done={ticket}
+              aria-label={`Done ${item}`}
+              disabled={dropBusy || doneBusy}
+              onClick={mode === 'before' ? () => setAsking(true) : send}
+            >
+              {doneBusy ? 'Ticking…' : 'Done'}
+            </Button>
+          )}
+          {doneNote ? (
+            <span className="text-xs text-muted-foreground">{doneNote}</span>
+          ) : null}
+        </>
       ) : null}
     </span>
   );

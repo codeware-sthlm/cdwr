@@ -21,6 +21,7 @@ import {
   copyText,
   dismissChatProposal,
   dismissFinding,
+  doneItem,
   dropItem,
   fileChatDraft,
   frame,
@@ -368,6 +369,7 @@ export const App = () => {
         onActivity={showActivityFor}
         onDismiss={dismissFinding}
         onDrop={dropItem}
+        onDone={doneItem}
         onCopy={copyText}
       />
     );

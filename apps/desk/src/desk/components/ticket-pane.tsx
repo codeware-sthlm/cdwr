@@ -16,6 +16,7 @@ import { cva } from 'class-variance-authority';
 import { Check, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 
+import type { DoneSection } from '../commands';
 import { isAgentLabel } from '../constants';
 import { dayTime, seenAgo } from '../format';
 import type { Model } from '../model';
@@ -62,6 +63,8 @@ type Props = {
   onDismiss: (finding: string, note: string) => void;
   /** Drops an open hand-off or Apply list line of a ticket; the reason may be empty */
   onDrop: (ticket: string, item: string, note: string) => void;
+  /** Ticks an open line of a ticket done, in the hand-off checklist or the steps due before the merge */
+  onDone: (ticket: string, item: string, section: DoneSection) => void;
   /** Copies a gap's fix command, or selects it when the clipboard is blocked */
   onCopy: OnCopy;
 };
@@ -84,17 +87,17 @@ const Labels = ({ labels }: { labels: readonly string[] }) => (
   </div>
 );
 
-/** The hand-offs still open, each with Drop once the ticket is merged */
+/** The hand-offs still open, each with Drop and Done once the ticket is merged, and Done alone on a step due before the merge */
 const Handoffs = ({
   ticket,
   items,
   drop,
-  droppable
+  mode
 }: {
   ticket: string;
   items: readonly string[];
   drop: DropCtx;
-  droppable: boolean;
+  mode: DoneSection | null;
 }) => (
   <ul className="grid gap-2 text-xs">
     {items.map((h, n) => (
@@ -102,8 +105,14 @@ const Handoffs = ({
         <span>
           <Inline text={h} />
         </span>
-        {droppable ? (
-          <DropControl key={h} ctx={drop} ticket={ticket} item={h} />
+        {mode ? (
+          <DropControl
+            key={h}
+            ctx={drop}
+            ticket={ticket}
+            item={h}
+            mode={mode}
+          />
         ) : null}
       </li>
     ))}
@@ -488,11 +497,18 @@ export const TicketPane = ({
   onActivity,
   onDismiss,
   onDrop,
+  onDone,
   onCopy
 }: Props) => {
   const view = paneOf(m, state, ticket, now, waits);
-  const drop = dropCtx(m, state, now, onDrop);
+  const drop = dropCtx(m, state, now, onDrop, onDone);
   const watched = m.watch.get(ticket)?.entry;
+  // Done on a step due before the merge lets the PR merge on its own, so only while the PR is open
+  const prOpen =
+    watched !== undefined &&
+    watched.state !== 'merged' &&
+    watched.state !== 'closed' &&
+    !view.done;
   const { controls } = state;
   const { actions, menu } = paneActions({ m, state, now, view, onPress });
   return (
@@ -573,7 +589,7 @@ export const TicketPane = ({
                 ticket={ticket}
                 items={view.before}
                 drop={drop}
-                droppable={false}
+                mode={prOpen ? 'before' : null}
               />
             </Section>
           ) : null}
@@ -583,7 +599,7 @@ export const TicketPane = ({
                 ticket={ticket}
                 items={view.handoffs}
                 drop={drop}
-                droppable={state.liveHandoffs.has(ticket)}
+                mode={state.liveHandoffs.has(ticket) ? 'handoff' : null}
               />
             </Section>
           ) : null}

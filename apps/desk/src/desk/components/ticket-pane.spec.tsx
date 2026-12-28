@@ -79,6 +79,7 @@ const mount = (s: DeskState = desk(), ticket = 'COD-3') => {
     onActivity: vi.fn(),
     onDismiss: vi.fn(),
     onDrop: vi.fn(),
+    onDone: vi.fn(),
     onCopy: vi.fn()
   };
   const utils = render(
@@ -390,6 +391,7 @@ describe('TicketPane', () => {
           onActivity={vi.fn()}
           onDismiss={vi.fn()}
           onDrop={vi.fn()}
+          onDone={vi.fn()}
         />
       );
     };
@@ -404,6 +406,92 @@ describe('TicketPane', () => {
       withBefore([]);
       expect(screen.queryByText('Before the merge')).toBeNull();
     });
+
+    it('offers Done alone, and says it lets the PR merge on its own before it sends', () => {
+      const onDone = vi.fn();
+      const s = desk();
+      const m = model(s, NOW);
+      const withSteps = {
+        ...m,
+        prs: m.prs.map((p) => ({ ...p, before: ['set the secret'] }))
+      };
+      render(
+        <TicketPane
+          m={withSteps}
+          state={s}
+          now={NOW}
+          ticket="COD-3"
+          waits={waitRows(withSteps, s.details, NOW)}
+          onClose={vi.fn()}
+          onPress={vi.fn()}
+          onNote={vi.fn()}
+          onActivity={vi.fn()}
+          onDismiss={vi.fn()}
+          onDrop={vi.fn()}
+          onDone={onDone}
+        />
+      );
+      expect(screen.queryByRole('button', { name: /^Drop / })).toBeNull();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Done set the secret' })
+      );
+      expect(onDone).not.toHaveBeenCalled();
+      expect(
+        screen.getByText('Ticking this lets the PR merge on its own.')
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onDone).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Done set the secret' })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Confirm done set the secret' })
+      );
+      expect(onDone).toHaveBeenCalledWith('COD-3', 'set the secret', 'before');
+    });
+
+    it.each(['merged', 'closed'])(
+      'offers no Done once the PR is %s',
+      (prState) => {
+        const s = desk();
+        if (s.data.runs)
+          s.data.runs = {
+            ...s.data.runs,
+            watches: (s.data.runs.watches ?? []).map((w) => ({
+              ...w,
+              watch: Object.fromEntries(
+                Object.entries(w.watch).map(([id, e]) => [
+                  id,
+                  { ...e, state: prState }
+                ])
+              )
+            }))
+          };
+        const m = model(s, NOW);
+        const withSteps = {
+          ...m,
+          prs: m.prs.map((p) => ({ ...p, before: ['set the secret'] }))
+        };
+        render(
+          <TicketPane
+            m={withSteps}
+            state={s}
+            now={NOW}
+            ticket="COD-3"
+            waits={waitRows(withSteps, s.details, NOW)}
+            onClose={vi.fn()}
+            onPress={vi.fn()}
+            onNote={vi.fn()}
+            onActivity={vi.fn()}
+            onDismiss={vi.fn()}
+            onDrop={vi.fn()}
+            onDone={vi.fn()}
+          />
+        );
+        expect(screen.getByText('set the secret')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /^Done / })).toBeNull();
+      }
+    );
   });
 
   describe('Hand-offs and the Apply list', () => {
@@ -484,6 +572,79 @@ describe('TicketPane', () => {
         within(card).getByRole('button', { name: 'Drop check it' })
       );
       expect(onDrop).toHaveBeenCalledWith('COD-5', 'check it', '');
+    });
+
+    it('ticks a hand-off done, and offers Done on no apply line', () => {
+      const { onDone } = mount(merged(), 'COD-5');
+      expect(document.querySelectorAll('[data-done]')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Done check it' }));
+      expect(onDone).toHaveBeenCalledWith('COD-5', 'check it', 'handoff');
+    });
+
+    describe('Done in its states', () => {
+      const withCommand = (
+        status: 'pending' | 'applied' | 'refused',
+        note: string | null = null
+      ): DeskState => {
+        const s = merged();
+        const at = new Date(NOW.getTime() - 60_000).toISOString();
+        s.data.deskCommands = [
+          {
+            id: 9,
+            at,
+            host: 'nuc',
+            kind: 'done',
+            args: { ticket: 'COD-5', item: 'check it', section: 'handoff' },
+            actor: 'desk',
+            status,
+            applied_at: status === 'pending' ? null : at,
+            note
+          }
+        ];
+        return s;
+      };
+
+      it('is busy while the command is pending', () => {
+        mount(withCommand('pending'), 'COD-5');
+        const button = screen.getByRole('button', { name: 'Done check it' });
+        expect(button.textContent).toBe('Ticking…');
+        expect((button as HTMLButtonElement).disabled).toBe(true);
+      });
+
+      it('says done once applied, with no buttons left on the line', () => {
+        mount(withCommand('applied'), 'COD-5');
+        expect(
+          screen.queryByRole('button', { name: 'Done check it' })
+        ).toBeNull();
+        expect(
+          screen.queryByRole('button', { name: 'Drop check it' })
+        ).toBeNull();
+        expect(
+          within(
+            screen
+              .getByText('Hand-offs')
+              .closest('[data-slot="card"]') as HTMLElement
+          ).getByText('done')
+        ).toBeTruthy();
+      });
+
+      it("shows the scheduler's refusal beside the buttons", () => {
+        mount(
+          withCommand(
+            'refused',
+            'not a hand-off: the scheduler applies Apply list items'
+          ),
+          'COD-5'
+        );
+        expect(
+          screen.getByText(
+            'not a hand-off: the scheduler applies Apply list items'
+          )
+        ).toBeTruthy();
+        expect(
+          screen.getByRole('button', { name: 'Done check it' })
+        ).toBeTruthy();
+      });
     });
 
     it('offers no Drop on a ticket that is not Done, or without the controls', () => {
@@ -598,6 +759,7 @@ describe('TicketPane', () => {
         onActivity: vi.fn(),
         onDismiss: vi.fn(),
         onDrop: vi.fn(),
+        onDone: vi.fn(),
         onCopy: vi.fn()
       };
       const { rerender } = render(<TicketPane {...props} ticket="COD-3" />);
