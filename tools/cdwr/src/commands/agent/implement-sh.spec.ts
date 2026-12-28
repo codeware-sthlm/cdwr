@@ -1273,6 +1273,34 @@ describe('implement.sh', () => {
       });
     });
 
+    describe('the failed-run notices', () => {
+      const told = (): string => {
+        const sent = join(dir, 'notices');
+        mkdirSync(queueHome, { recursive: true });
+        writeFileSync(
+          join(queueHome, 'notify.sh'),
+          `#!/bin/sh\necho "$@" >> "${sent}"\n`
+        );
+        chmodSync(join(queueHome, 'notify.sh'), 0o755);
+        start();
+        return readFileSync(sent, 'utf8');
+      };
+
+      it('tags a hit cap as run_failed', () => {
+        fakeClaude(1, '{"subtype":"error_max_budget_usd","total_cost_usd":15}');
+        expect(told()).toMatch(
+          /--level urgent --source implement --push run_failed Agent queue: an implementing session on COD-1 hit the \$15 cap and stopped/
+        );
+      });
+
+      it('tags a failed exit as run_failed', () => {
+        fakeClaude(2, '{"subtype":"error_during_execution"}');
+        expect(told()).toMatch(
+          /--level urgent --source implement --push run_failed Agent queue: an implementing session on COD-1 failed \(exit 2\)/
+        );
+      });
+    });
+
     it('records a failure on any other exit', () => {
       fakeClaude(2, '{"subtype":"error_during_execution"}');
       start();

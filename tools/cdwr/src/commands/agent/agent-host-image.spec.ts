@@ -543,7 +543,7 @@ describe('agent-host entrypoint', () => {
     expect(entrypoint).not.toContain('notify-spool/*.json(N)');
   });
 
-  // Asks the desk-push function for the due phone pushes, with the dial's mute end
+  // Asks the desk-push function for the due phone pushes; the phone's own switches decide each kind
   describe('push_notices', () => {
     requireTools('zsh', 'jq');
     const start = entrypoint.indexOf('push_503=false\npush_notices() {');
@@ -555,7 +555,7 @@ describe('agent-host entrypoint', () => {
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
     // A curl that answers `code`; it records its arguments and the key config it was given
-    const push = (codes: string[], mute: string | null = null) => {
+    const push = (codes: string[]) => {
       mkdirSync(join(dir, 'bin'));
       writeFileSync(
         join(dir, 'bin', 'curl'),
@@ -569,13 +569,6 @@ sed -n "\${n}p" "${dir}/codes"
         { mode: 0o755 }
       );
       writeFileSync(join(dir, 'codes'), codes.join('\n') + '\n');
-      writeFileSync(
-        join(dir, 'notify.sh'),
-        `#!/bin/sh
-echo '{"level":"action","muteUntil":${mute === null ? 'null' : `"${mute}"`}}'
-`,
-        { mode: 0o755 }
-      );
       const script = `
 telemetry_on() { true; }
 AGENT_QUEUE_HOME="${dir}"
@@ -599,12 +592,12 @@ ${codes.map(() => 'push_notices').join('\n')}`;
       };
     };
 
-    it('posts the dial mute end to the function with the key in both headers', () => {
-      const r = push(['200'], '2026-12-25T22:00:00Z');
+    it('posts an empty body to the function with the key in both headers', () => {
+      const r = push(['200']);
       expect(r.status).toBe(0);
       expect(r.out).toEqual([]);
       expect(r.args).toContain(
-        '-d {"mutedUntil":"2026-12-25T22:00:00Z"} https://sb.example/functions/v1/desk-push/send'
+        '-d {} https://sb.example/functions/v1/desk-push/send'
       );
       expect(r.config).toContain('header = "apikey: sb_secret_key"');
       expect(r.config).toContain(
@@ -614,8 +607,8 @@ ${codes.map(() => 'push_notices').join('\n')}`;
       expect(r.args).not.toContain('sb_secret_key');
     });
 
-    it('sends a null mute when none is in force', () => {
-      expect(push(['200']).args).toContain('-d {"mutedUntil":null}');
+    it('never sends the mute', () => {
+      expect(push(['200']).args).not.toContain('mutedUntil');
     });
 
     it('logs one line for a failed pass and goes on', () => {
@@ -635,7 +628,7 @@ ${codes.map(() => 'push_notices').join('\n')}`;
     });
   });
 
-  // The one forwarder: pending `notices` rows the dial lets through are posted, the rest held
+  // The one forwarder: pending `notices` rows the Slack switches let through are posted, the rest held
   describe('relay_notices', () => {
     requireTools('zsh', 'jq');
     const start = entrypoint.indexOf('relay_notices() {');
@@ -646,18 +639,23 @@ ${codes.map(() => 'push_notices').join('\n')}`;
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-    // A text "fail" does not post (1), "nohook" has no webhook (3); a row of level "info" is held
+    // A text "fail" does not post (1), "nohook" has no webhook (3). Slack switches are the stored
+    // rows (device ''), a kind without one takes its default; `mute` is the dial's mute end
     const relay = (
       rows: unknown[] | 'select-fails',
       telemetry = true,
-      markFails = false
+      markFails = false,
+      settings: unknown[] | 'select-fails' | 'empty' = [],
+      mute: string | null = null
     ) => {
       writeFileSync(join(dir, 'rows.json'), JSON.stringify(rows));
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify(settings));
       writeFileSync(
         join(dir, 'notify.sh'),
         `#!/bin/sh
 case "$1" in
-  --passes) [ "$2" != info ] ;;
+  --dial) echo dial >> "${dir}/dialed"
+    echo '{"level":"urgent","muteUntil":${mute === null ? 'null' : `"${mute}"`}}' ;;
   --send) echo "$2|$3" >> "${dir}/sent"
     case "$3" in fail*) exit 1 ;; nohook*) exit 3 ;; esac ;;
 esac
@@ -668,7 +666,11 @@ esac
 telemetry_on() { ${telemetry ? 'true' : 'false'}; }
 supabase_select_checked() {
   print -r -- "$1|$2" >> "${dir}/selects"
-  ${rows === 'select-fails' ? 'return 1' : `cat "${dir}/rows.json"`}
+  if [[ "$1" == notify_settings ]]; then
+    ${settings === 'select-fails' ? 'return 1' : settings === 'empty' ? ':' : `cat "${dir}/settings.json"`}
+  else
+    ${rows === 'select-fails' ? 'return 1' : `cat "${dir}/rows.json"`}
+  fi
 }
 supabase_patch() {
   print -r -- "$1|$2|$3" >> "${dir}/patches"
@@ -688,7 +690,9 @@ relay_notices`;
           : [];
       return {
         status: r.status,
+        out: r.stdout.split('\n').filter(Boolean),
         selects: lines('selects'),
+        dialed: lines('dialed'),
         sent: lines('sent'),
         patches: lines('patches')
       };
@@ -698,7 +702,8 @@ relay_notices`;
       const r = relay([{ id: 'a/b', level: 'urgent', text: 'one\ntwo' }]);
       expect(r.status).toBe(0);
       expect(r.selects).toEqual([
-        'notices|state=eq.pending&order=at.asc&limit=50&select=id,level,text'
+        'notices|state=eq.pending&order=at.asc&limit=50&select=id,level,text,push',
+        'notify_settings|channel=eq.slack&select=event,device,enabled'
       ]);
       expect(r.sent).toEqual(['urgent|one', 'two']);
       expect(r.patches).toHaveLength(1);
@@ -707,10 +712,150 @@ relay_notices`;
       );
     });
 
-    it('marks a row the dial holds back as held, without posting it', () => {
-      const r = relay([{ id: 'h1', level: 'info', text: 'quiet' }]);
+    it('marks a kindless row that is not urgent as held, without posting it', () => {
+      const r = relay([{ id: 'h1', level: 'action', text: 'quiet' }]);
       expect(r.sent).toEqual([]);
       expect(r.patches).toEqual(['notices|id=eq.h1|{"state":"held"}']);
+    });
+
+    it('forwards a kindless urgent row', () => {
+      const r = relay([
+        { id: 'k1', level: 'urgent', text: 'down', push: null }
+      ]);
+      expect(r.sent).toEqual(['urgent|down']);
+      expect(r.patches[0]).toContain('"state":"forwarded"');
+    });
+
+    it('forwards an approval when its stored Slack switch is on', () => {
+      const r = relay(
+        [{ id: 'a1', level: 'action', text: 'review', push: 'approval' }],
+        true,
+        false,
+        [{ event: 'approval', device: '', enabled: true }]
+      );
+      expect(r.sent).toEqual(['action|review']);
+      expect(r.patches[0]).toContain('"state":"forwarded"');
+    });
+
+    it('holds an approval with no stored switch, and honours a stored off', () => {
+      const r = relay(
+        [
+          { id: 'a2', level: 'action', text: 'x', push: 'approval' },
+          { id: 'a3', level: 'urgent', text: 'y', push: 'deploy' }
+        ],
+        true,
+        false,
+        [{ event: 'deploy', device: '', enabled: false }]
+      );
+      expect(r.sent).toEqual([]);
+      expect(r.patches).toEqual([
+        'notices|id=eq.a2|{"state":"held"}',
+        'notices|id=eq.a3|{"state":"held"}'
+      ]);
+    });
+
+    it('takes the defaults without stored rows: deploy forwards, parked is held', () => {
+      const r = relay([
+        { id: 'd1', level: 'urgent', text: 'deployed', push: 'deploy' },
+        { id: 'd2', level: 'action', text: 'parked', push: 'parked' }
+      ]);
+      expect(r.sent).toEqual(['urgent|deployed']);
+      expect(r.patches).toHaveLength(2);
+      expect(r.patches[0]).toContain('notices|id=eq.d1|');
+      expect(r.patches[1]).toBe('notices|id=eq.d2|{"state":"held"}');
+    });
+
+    it('ignores a stored switch of a device, only the Slack row counts', () => {
+      const r = relay(
+        [{ id: 'p1', level: 'action', text: 'x', push: 'approval' }],
+        true,
+        false,
+        [{ event: 'approval', device: 'phone', enabled: true }]
+      );
+      expect(r.sent).toEqual([]);
+    });
+
+    it('lets the mute hold a switched-on approval but not run_failed', () => {
+      const r = relay(
+        [
+          { id: 'u1', level: 'action', text: 'review', push: 'approval' },
+          { id: 'u2', level: 'urgent', text: 'run broke', push: 'run_failed' }
+        ],
+        true,
+        false,
+        [{ event: 'approval', device: '', enabled: true }],
+        '2099-01-01T00:00:00Z'
+      );
+      expect(r.sent).toEqual(['urgent|run broke']);
+      expect(r.patches[0]).toBe('notices|id=eq.u1|{"state":"held"}');
+      expect(r.patches[1]).toContain('notices|id=eq.u2|');
+    });
+
+    it('leaves every row pending when the settings read fails', () => {
+      const r = relay(
+        [{ id: 's1', level: 'urgent', text: 'x', push: 'deploy' }],
+        true,
+        false,
+        'select-fails'
+      );
+      expect(r.status).toBe(0);
+      expect(r.sent).toEqual([]);
+      expect(r.patches).toEqual([]);
+      expect(r.out).toEqual([
+        'agent-host: could not read the notify settings, notices stay pending'
+      ]);
+    });
+
+    it('returns before the settings read and the dial when no row is pending', () => {
+      const r = relay([]);
+      expect(r.status).toBe(0);
+      expect(r.selects).toHaveLength(1);
+      expect(r.selects[0]).toMatch(/^notices\|/);
+      expect(r.dialed).toEqual([]);
+      expect(r.out).toEqual([]);
+    });
+
+    it('takes an empty settings answer as no stored rows', () => {
+      const r = relay(
+        [{ id: 'e1', level: 'urgent', text: 'deployed', push: 'deploy' }],
+        true,
+        false,
+        'empty'
+      );
+      expect(r.status).toBe(0);
+      expect(r.sent).toEqual(['urgent|deployed']);
+      expect(r.patches[0]).toContain('"state":"forwarded"');
+    });
+
+    it('keeps its urgent kinds equal to URGENT_EVENTS', () => {
+      const literal = /local urgent='(\[[^']*\])'/.exec(entrypoint)?.[1];
+      expect(literal).toBeDefined();
+      const shared = read(
+        '../../../agent-queue/supabase/functions/_shared/notify.ts'
+      );
+      const block =
+        /URGENT_EVENTS = \[([\s\S]*?)\] as const/.exec(shared)?.[1] ?? '';
+      const urgent = [...block.matchAll(/'(\w+)'/g)].map((m) => m[1]);
+      expect(urgent.length).toBeGreaterThan(0);
+      expect(JSON.parse(literal ?? '[]')).toEqual(urgent);
+    });
+
+    it('keeps its Slack defaults equal to the Slack column of NOTIFY_DEFAULTS', () => {
+      const literal = /local defaults='(\{[^']*\})'/.exec(entrypoint)?.[1];
+      expect(literal).toBeDefined();
+      const shared = read(
+        '../../../agent-queue/supabase/functions/_shared/notify.ts'
+      );
+      const block =
+        /NOTIFY_DEFAULTS = \{([\s\S]*?)\} as const/.exec(shared)?.[1] ?? '';
+      const column = Object.fromEntries(
+        [...block.matchAll(/(\w+): \{[^}]*slack: (true|false)/g)].map((m) => [
+          m[1],
+          m[2] === 'true'
+        ])
+      );
+      expect(Object.keys(column)).toHaveLength(6);
+      expect(JSON.parse(literal ?? '{}')).toEqual(column);
     });
 
     it('leaves a failed post pending and goes on to the next row', () => {
