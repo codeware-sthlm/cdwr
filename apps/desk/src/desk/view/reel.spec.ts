@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { ChatThreadRow, SuggestionCardRow } from '../../supabase';
 import { dayLabel } from '../format';
 import { model } from '../model';
+import type { SuggestNext } from '../types';
 
 import { NOW, filled, issue } from './fixtures';
 import {
   filmstrip,
+  nextReelLine,
   reelOf,
   reelOrder,
   reelPresses,
@@ -396,5 +398,104 @@ describe('a card’s command', () => {
       phase: 'idle',
       note: 'not an idea'
     });
+  });
+});
+
+describe('nextReelLine', () => {
+  const next = (over: Partial<SuggestNext>): SuggestNext => ({
+    state: 'due',
+    next: '2026-10-29',
+    hour: 6,
+    open: null,
+    cards: null,
+    text: 'due',
+    ...over
+  });
+
+  it('is nothing from a host that does not report it', () => {
+    expect(nextReelLine(null, NOW)).toBeNull();
+  });
+
+  it('says the reel comes today after the hour, with the room it has', () => {
+    expect(nextReelLine(next({ open: 3, cards: 2 }), NOW)).toBe(
+      'Next reel today after 06:00 · up to 2 new'
+    );
+    expect(
+      nextReelLine(next({ state: 'early', hour: 9, open: 4, cards: 1 }), NOW)
+    ).toBe('Next reel today after 09:00 · up to 1 new');
+  });
+
+  it('leaves the room out when no read of Linear says it', () => {
+    expect(nextReelLine(next({}), NOW)).toBe('Next reel today after 06:00');
+  });
+
+  it('says tomorrow for a reel done today', () => {
+    expect(nextReelLine(next({ state: 'done', next: '2026-10-30' }), NOW)).toBe(
+      'Next reel tomorrow after 06:00'
+    );
+  });
+
+  it('names the date when the next reel is further out', () => {
+    expect(nextReelLine(next({ state: 'done', next: '2026-11-02' }), NOW)).toBe(
+      `Next reel ${dayLabel('2026-11-02')} after 06:00`
+    );
+  });
+
+  it('names the day from the next date for early and due too', () => {
+    expect(
+      nextReelLine(next({ next: '2026-10-30', open: 3, cards: 2 }), NOW)
+    ).toBe('Next reel tomorrow after 06:00 · up to 2 new');
+    expect(
+      nextReelLine(next({ state: 'early', next: '2026-11-02' }), NOW)
+    ).toBe(`Next reel ${dayLabel('2026-11-02')} after 06:00`);
+  });
+
+  it('does not call a stale date today', () => {
+    expect(nextReelLine(next({ next: '2026-10-30' }), NOW)).toBe(
+      'Next reel tomorrow after 06:00'
+    );
+    expect(nextReelLine(next({ state: 'done', next: '2026-10-28' }), NOW)).toBe(
+      'Next reel today after 06:00'
+    );
+  });
+
+  it('leaves the room out of a done reel', () => {
+    expect(
+      nextReelLine(
+        next({ state: 'done', next: '2026-10-30', open: 3, cards: 2 }),
+        NOW
+      )
+    ).toBe('Next reel tomorrow after 06:00');
+  });
+
+  it('says why a skipped day has no reel and when the next try is', () => {
+    expect(
+      nextReelLine(
+        next({ state: 'skipped', next: '2026-10-30', open: 7, cards: 0 }),
+        NOW
+      )
+    ).toBe(
+      'No new reel today: 7 ideas were open at 06:00 · next try tomorrow after 06:00'
+    );
+    expect(
+      nextReelLine(
+        next({ state: 'skipped', next: '2026-11-02', open: null, cards: null }),
+        NOW
+      )
+    ).toBe(
+      `No new reel today: ideas were open at 06:00 · next try ${dayLabel('2026-11-02')} after 06:00`
+    );
+  });
+
+  it('says when the suggestions are off', () => {
+    expect(nextReelLine(next({ state: 'off', next: null }), NOW)).toBe(
+      'Suggestions are off'
+    );
+  });
+
+  it('says when Linear did not answer', () => {
+    expect(nextReelLine(next({ state: 'unavailable' }), NOW)).toBe(
+      'Next reel unknown: Linear did not answer'
+    );
   });
 });

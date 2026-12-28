@@ -70,12 +70,18 @@ type Props = {
   ticket: string | null;
   /** The time the reel was built at, which decides what today is */
   now: Date;
+  /** When the next reel comes, or why none will; null from a host that does not say */
+  nextLine: string | null;
   /** Whether the desk can send commands: Yes and No then decide the card itself, else they open the ticket in Linear */
   canCommand: boolean;
   /** Puts a card on the stage, and its id in the hash */
   onSelect: (ticket: string) => void;
   onPress: (press: Press) => void;
 };
+
+/** The muted line above the reel: when the next one comes, or why none will */
+const NextLine = ({ line }: { line: string | null }) =>
+  line ? <p className="text-sm text-muted-foreground">{line}</p> : null;
 
 /** How far a swipe goes before it counts, in px */
 const SWIPE_PX = 60;
@@ -919,6 +925,7 @@ export const SuggestionReel = ({
   reel,
   ticket,
   now,
+  nextLine,
   canCommand,
   onSelect,
   onPress
@@ -1011,14 +1018,18 @@ export const SuggestionReel = ({
   if (!reel) return <Loading />;
   if (!card)
     return (
-      <Card className="gap-0 py-0 ring-border">
-        <Nothing title="Nothing on screen today" icon={<Lightbulb />} />
-      </Card>
+      <div className="flex min-w-0 flex-col gap-2">
+        <NextLine line={nextLine} />
+        <Card className="gap-0 py-0 ring-border">
+          <Nothing title="Nothing on screen today" icon={<Lightbulb />} />
+        </Card>
+      </div>
     );
   const strip = filmstrip(reel, today);
   return (
     <div className="flex min-w-0 items-start gap-4" data-reel>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <NextLine line={nextLine} />
         <div className="flex items-center gap-2 max-xl:hidden">
           <Filmstrip
             label={strip.label}

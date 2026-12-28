@@ -113,6 +113,7 @@ const runsPayload = (over: Partial<RunsPayload> = {}): RunsPayload => ({
   attended: null,
   suggested: null,
   devlog: { last: null, next: null },
+  suggest: { next: null },
   job: null,
   qv: view(),
   viewInvalid: false,

@@ -114,6 +114,7 @@ import type {
   QueueView,
   SentryVerdict,
   SessionState,
+  SuggestNext,
   Suggested,
   WatchEntry
 } from './types';
@@ -329,6 +330,7 @@ export type Model = {
   ideasDiscarded: Issue[];
   suggested: Suggested | null;
   devlog: { last: DevlogLast | null; next: DevlogNext | null };
+  suggest: { next: SuggestNext | null };
   /** The scheduler's next run in ms; null without a last run */
   nextRun: number | null;
   /** The scheduler's interval in minutes; the fallback interval while live */
@@ -1690,6 +1692,7 @@ export const model = (
       .sort((a, b) => (b.canceledAt ?? '').localeCompare(a.canceledAt ?? '')),
     suggested: runs?.suggested ?? null,
     devlog: runs?.devlog ?? { last: null, next: null },
+    suggest: runs?.suggest ?? { next: null },
     nextRun: nextRunOf(runs, runMinutes, now),
     runMinutes,
     live: runs?.job?.live ?? false,

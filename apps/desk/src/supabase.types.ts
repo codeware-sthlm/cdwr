@@ -170,6 +170,7 @@ export type Database = {
           suggested: string | null;
           devlog: string | null;
           devlog_next: Json | null;
+          suggest_next: Json | null;
           job: string | null;
           view: Json | null;
           watch: Json | null;
@@ -185,6 +186,7 @@ export type Database = {
           suggested?: string | null;
           devlog?: string | null;
           devlog_next?: Json | null;
+          suggest_next?: Json | null;
           job?: string | null;
           view?: Json | null;
           watch?: Json | null;
@@ -200,6 +202,7 @@ export type Database = {
           suggested?: string | null;
           devlog?: string | null;
           devlog_next?: Json | null;
+          suggest_next?: Json | null;
           job?: string | null;
           view?: Json | null;
           watch?: Json | null;

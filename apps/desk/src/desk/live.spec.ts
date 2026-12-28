@@ -150,6 +150,7 @@ const runs = (
   attended: null,
   suggested: null,
   devlog: { last: null, next: null },
+  suggest: { next: null },
   job: null,
   qv: null,
   viewInvalid,

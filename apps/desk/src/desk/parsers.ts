@@ -27,6 +27,7 @@ import type {
   ReviewRecord,
   SentryReport,
   SentryVerdict,
+  SuggestNext,
   Suggested,
   ViewIssue,
   WatchEntry
@@ -261,6 +262,16 @@ export function parseSuggested(
   return { date, kind, text: rest };
 }
 
+// The checks the scheduler's `*_next` columns share
+const isDay = (v: unknown): v is string =>
+  typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
+// The gate's hour, when it starts: a whole hour of the day
+const isHour = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23;
+// A count, or null for none
+const isCountOrNull = (v: unknown): v is number | null =>
+  v === null || (typeof v === 'number' && Number.isInteger(v) && v >= 0);
+
 // The scheduler's `devlog_next` column: {state, next, hour, text}; anything else is null
 export function parseDevlogNext(value: unknown): DevlogNext | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -274,13 +285,39 @@ export function parseDevlogNext(value: unknown): DevlogNext | null {
   )
     return null;
   // Only an off devlog has no next date
-  const isDate = typeof next === 'string' && /^\d{4}-\d\d-\d\d$/.test(next);
+  const isDate = isDay(next);
   if (state === 'off' ? next !== null && !isDate : !isDate) return null;
-  // The gate takes any whole hour; 24 or more only keeps it early all day
-  if (typeof hour !== 'number' || !Number.isInteger(hour) || hour < 0)
-    return null;
+  if (!isHour(hour)) return null;
   if (typeof text !== 'string') return null;
   return { state, next: isDate ? next : null, hour, text };
+}
+
+// The scheduler's `suggest_next` column: {state, next, hour, open, cards, text}; anything else is null
+export function parseSuggestNext(value: unknown): SuggestNext | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return null;
+  const { state, next, hour, open, cards, text } = value as Record<
+    string,
+    unknown
+  >;
+  if (
+    state !== 'off' &&
+    state !== 'done' &&
+    state !== 'skipped' &&
+    state !== 'early' &&
+    state !== 'due' &&
+    state !== 'unavailable'
+  )
+    return null;
+  // Only a switched-off suggestion has no next date
+  const isDate = isDay(next);
+  if (state === 'off' ? next !== null && !isDate : !isDate) return null;
+  if (!isHour(hour)) return null;
+  // Both come from one read of Linear: a count, or neither
+  if (!isCountOrNull(open) || !isCountOrNull(cards)) return null;
+  if ((open === null) !== (cards === null)) return null;
+  if (typeof text !== 'string') return null;
+  return { state, next: isDate ? next : null, hour, open, cards, text };
 }
 
 // The `devlog` column, "YYYY-MM-DD · <outcome>"; null when empty or not that shape

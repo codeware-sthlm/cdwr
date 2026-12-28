@@ -17,6 +17,7 @@ import {
   parsePlanSteps,
   parseReviewRow,
   parseSentry,
+  parseSuggestNext,
   parseSuggested,
   parseWatch,
   queueViewIssues,
@@ -2054,8 +2055,8 @@ describe('parseDevlogNext', () => {
     ],
     ['off', { state: 'off', next: null, hour: 6, text: 'off' }],
     [
-      'an hour the gate never reaches',
-      { state: 'early', next: '2026-11-22', hour: 24, text: 'not before 24:00' }
+      'the last hour of the day',
+      { state: 'early', next: '2026-11-22', hour: 23, text: 'not before 23:00' }
     ]
   ])('reads %s', (_name, value) => {
     expect(parseDevlogNext(value)).toEqual(value);
@@ -2079,6 +2080,10 @@ describe('parseDevlogNext', () => {
     [
       'a negative hour',
       { state: 'due', next: '2026-11-22', hour: -1, text: 'x' }
+    ],
+    [
+      'an hour past the day',
+      { state: 'due', next: '2026-11-22', hour: 24, text: 'x' }
     ],
     [
       'a fractional hour',
@@ -2110,5 +2115,111 @@ describe('parseDevlogLast', () => {
     ['no outcome', '2026-11-13 · ']
   ])('gives null for %s', (_name, line) => {
     expect(parseDevlogLast(line)).toBeNull();
+  });
+});
+
+describe('parseSuggestNext', () => {
+  it.each([
+    [
+      'a due with the room it has',
+      {
+        state: 'due',
+        next: '2026-11-22',
+        hour: 6,
+        open: 3,
+        cards: 2,
+        text: 'due (open 3)'
+      }
+    ],
+    [
+      'a done without a read',
+      {
+        state: 'done',
+        next: '2026-11-23',
+        hour: 6,
+        open: null,
+        cards: null,
+        text: 'done today'
+      }
+    ],
+    [
+      'a skipped day',
+      {
+        state: 'skipped',
+        next: '2026-11-23',
+        hour: 6,
+        open: 5,
+        cards: 0,
+        text: 'skipped, 5 ideas open'
+      }
+    ],
+    [
+      'early',
+      {
+        state: 'early',
+        next: '2026-11-22',
+        hour: 23,
+        open: null,
+        cards: null,
+        text: 'not before 23:00'
+      }
+    ],
+    [
+      'unavailable',
+      {
+        state: 'unavailable',
+        next: '2026-11-22',
+        hour: 6,
+        open: null,
+        cards: null,
+        text: 'unavailable, Linear did not answer'
+      }
+    ],
+    [
+      'off',
+      {
+        state: 'off',
+        next: null,
+        hour: 6,
+        open: null,
+        cards: null,
+        text: 'off'
+      }
+    ]
+  ])('reads %s', (_name, value) => {
+    expect(parseSuggestNext(value)).toEqual(value);
+  });
+
+  const ok = {
+    state: 'due',
+    next: '2026-11-22',
+    hour: 6,
+    open: null,
+    cards: null,
+    text: 'due'
+  };
+
+  it.each([
+    ['null', null],
+    ['a string', 'due'],
+    ['an array', []],
+    ['an unknown state', { ...ok, state: 'soon' }],
+    ['a malformed date', { ...ok, next: '22/11' }],
+    ['a due without a date', { ...ok, next: null }],
+    ['a negative hour', { ...ok, hour: -1 }],
+    ['an hour past the day', { ...ok, hour: 24 }],
+    ['a string hour', { ...ok, hour: '6' }],
+    ['an open count without cards', { ...ok, open: 2 }],
+    ['cards without an open count', { ...ok, cards: 3 }],
+    ['a fractional open count', { ...ok, open: 2.5, cards: 3 }],
+    ['a negative cards count', { ...ok, open: 9, cards: -1 }],
+    ['a string open count', { ...ok, open: '2', cards: 3 }],
+    [
+      'a missing open count',
+      { state: 'due', next: '2026-11-22', hour: 6, cards: null, text: 'due' }
+    ],
+    ['a missing text', { ...ok, text: undefined }]
+  ])('gives null for %s', (_name, value) => {
+    expect(parseSuggestNext(value)).toBeNull();
   });
 });

@@ -63,6 +63,19 @@ export type DevlogNext = {
   text: string;
 };
 
+/**
+ * The suggest gate's answer as the scheduler stores it in `queue_state.suggest_next`; `open` is the
+ * undecided ideas of its newest read of Linear and `cards` the reel's room left (null without a read)
+ */
+export type SuggestNext = {
+  state: 'off' | 'done' | 'skipped' | 'early' | 'due' | 'unavailable';
+  next: string | null;
+  hour: number;
+  open: number | null;
+  cards: number | null;
+  text: string;
+};
+
 /** The devlog's last run, from the `devlog` column: "YYYY-MM-DD · <outcome>" */
 export type DevlogLast = { date: string; text: string };
 

@@ -7,6 +7,7 @@ import {
 import { DAY_MS, dayKey, dayLabel } from '../format';
 import { type Model, agentState, ideaVerdict } from '../model';
 import type { DeskState } from '../state';
+import type { SuggestNext } from '../types';
 
 import type { Press } from './needs-buttons';
 
@@ -229,6 +230,48 @@ export const reelOf = (m: Model, state: DeskState, now: Date): Reel => {
     today: sorted.filter((c) => c.day >= today),
     earlier: sorted.filter((c) => c.day < today)
   };
+};
+
+/** The one line that says when the next reel comes, or why none will; null from a host that does not report it */
+export const nextReelLine = (
+  next: SuggestNext | null,
+  now: Date
+): string | null => {
+  if (!next) return null;
+  const clock = `${String(next.hour).padStart(2, '0')}:00`;
+  const after = `after ${clock}`;
+  // Against the viewer's date, so a stale row or a read across midnight is never called today
+  const today = dayKey(now);
+  const tomorrow = dayKey(
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  );
+  const day =
+    next.next === null || next.next <= today
+      ? 'today'
+      : next.next === tomorrow
+        ? 'tomorrow'
+        : dayLabel(next.next);
+  const room =
+    next.cards !== null && next.cards > 0 ? ` · up to ${next.cards} new` : '';
+  switch (next.state) {
+    case 'off':
+      return 'Suggestions are off';
+    case 'unavailable':
+      return 'Next reel unknown: Linear did not answer';
+    case 'skipped': {
+      // The count is the morning's read: deciding ideas does not bring a reel before the next try
+      const open =
+        next.open === null
+          ? 'ideas were'
+          : `${next.open} ${next.open === 1 ? 'idea was' : 'ideas were'}`;
+      return `No new reel today: ${open} open at ${clock} · next try ${day} ${after}`;
+    }
+    case 'early':
+    case 'due':
+      return `Next reel ${day} ${after}${room}`;
+    case 'done':
+      return `Next reel ${day} ${after}`;
+  }
 };
 
 /** The reel in the order j and k move through it */
