@@ -52,6 +52,29 @@ export const platform = {
     } else window.open(href, '_blank', 'noopener');
   },
 
+  /** macOS notifications in Tauri; outside it each call answers `false` and sends nothing */
+  notifier: {
+    permission: async (): Promise<boolean> => {
+      if (!isTauri()) return false;
+      const { isPermissionGranted } =
+        await import('@tauri-apps/plugin-notification');
+      return isPermissionGranted();
+    },
+    request: async (): Promise<boolean> => {
+      if (!isTauri()) return false;
+      const { requestPermission } =
+        await import('@tauri-apps/plugin-notification');
+      return (await requestPermission()) === 'granted';
+    },
+    send: async (notice: { title: string; body: string }): Promise<boolean> => {
+      if (!isTauri()) return false;
+      const { sendNotification } =
+        await import('@tauri-apps/plugin-notification');
+      sendNotification(notice);
+      return true;
+    }
+  },
+
   /** The desk's own settings file in Tauri; the browser store when that cannot open */
   settingsStore: async (): Promise<KeyValueStore> => {
     if (!isTauri()) return browserStore();
