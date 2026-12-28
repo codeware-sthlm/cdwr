@@ -1,5 +1,6 @@
 import { type Adapter, type DataFailure } from '../data';
 import { IDEA_LABEL, type OpenStatusType, SENTRY_LABEL } from '../linear';
+import type { NoticeRow } from '../supabase';
 
 import { RETRACT, STATES } from './constants';
 import { agentState, ideaVerdict, isSentry, openIssues } from './model';
@@ -28,6 +29,8 @@ export type LoaderOptions = {
   render: () => void;
   /** Called after the chat threads arrive, so the thread on show can read what its moved row says is new */
   onChatThreads?: () => void;
+  /** Called with each payload of the live notices watch, for the Mac notifications */
+  onNotices?: (rows: readonly NoticeRow[]) => void;
 };
 
 export type Loader = {
@@ -73,7 +76,8 @@ export const createLoader = ({
   adapter,
   state,
   render,
-  onChatThreads
+  onChatThreads,
+  onNotices
 }: LoaderOptions): Loader => {
   let stopped = false;
 
@@ -440,6 +444,7 @@ export const createLoader = ({
       if (ev.type === 'data') {
         state.data.notices = ev.result.payload;
         state.errors.delete('notices');
+        onNotices?.(ev.result.payload);
       } else {
         state.errors.set('notices', ev.error);
         if (RETRACT.includes(ev.error.code)) state.data.notices = null;

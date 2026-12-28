@@ -32,6 +32,7 @@ import type { SettingsOptions, SettingsTab } from './components/settings';
 import { CONFIRM_MS, PANE_TITLE } from './constants';
 import { deviceNow } from './device';
 import { type Loader, createLoader } from './load';
+import { macNotifier } from './mac-notices';
 import { type ControlsModel, type Model, model } from './model';
 import { writeLocalSeen } from './seen';
 import {
@@ -1244,7 +1245,8 @@ export function start(next: Adapter | null): void {
         adapter: next,
         state,
         render,
-        onChatThreads: chatActions.sync
+        onChatThreads: chatActions.sync,
+        onNotices: macNotifier.onNotices
       })
     : null;
   loader?.watchAll();
