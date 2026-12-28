@@ -129,16 +129,29 @@ with_deadline() {
   return $rc
 }
 
-# suggest_gate: prints due (open <n>), done today, not before HH:00, skipped, <n> ideas open
-# (five or more undecided), unavailable (Linear did not answer, so nothing runs), or off.
-suggest_gate() {
+# The reel's size: fewer undecided ideas are topped up to it, as many or more skip the day
+SUGGEST_REEL=5
+
+# suggest_gate_pre: the suggest gate's answers that need no Linear: off, done today or not before HH:00.
+# Prints nothing when Linear must be asked. suggest_gate and suggest_next both start from it.
+suggest_gate_pre() {
   setopt local_options no_err_exit
-  local age open hour ideas
+  local age hour
   if [[ "$SUGGEST_DAYS" != <-> || "$SUGGEST_DAYS" == 0 ]]; then print off; return 0; fi
   age="$(stamp_age "$HOME_DIR/suggest-ran-on")"
   if [[ -n "$age" ]] && (( age < SUGGEST_DAYS )); then print "done today"; return 0; fi
   hour=$(( 10#$(date +%H) ))
   if (( hour < SUGGEST_HOUR )); then printf 'not before %02d:00\n' "$SUGGEST_HOUR"; return 0; fi
+  return 0
+}
+
+# suggest_gate: prints due (open <n>), done today, not before HH:00, skipped, <n> ideas open
+# (a reel's worth or more undecided), unavailable (Linear did not answer, so nothing runs), or off.
+suggest_gate() {
+  setopt local_options no_err_exit
+  local open ideas pre
+  pre="$(suggest_gate_pre)"
+  if [[ -n "$pre" ]]; then print -r -- "$pre"; return 0; fi
   ideas="$(linear "$IDEAS" 2>/dev/null)" && jq -e '.data.issues.nodes' >/dev/null 2>&1 <<<"$ideas" ||
     { print "unavailable, Linear did not answer"; return 0; }
   # Away from stdout: the gate is read through $(...), which record's detached telemetry would hold open
@@ -148,8 +161,59 @@ suggest_gate() {
      | select([.labels.nodes[].name | IN("agent:ready","agent:planned","agent:working","agent:needs-input","agent:review")] | any | not)
      | .identifier] | length' <<<"$ideas" 2>/dev/null)"
   open="${open:-0}"
-  if (( open >= 5 )); then print "skipped, $open ideas open"; return 0; fi
+  if (( open >= SUGGEST_REEL )); then print "skipped, $open ideas open"; return 0; fi
   print "due (open $open)"
+}
+
+# suggest_next: the suggest gate's answer as one JSON object for the desk:
+# {state: off|done|skipped|early|due|unavailable, next: YYYY-MM-DD|null, hour, open, cards, text}.
+# It reads no Linear: the idle tick caches the gate it read in suggest-gate (`YYYY-MM-DD HH:MM · <gate>`;
+# the old `YYYY-MM-DD · <gate>` still parses). The checks that need no Linear are suggest_gate_pre's.
+# The cache gives the open count only from today (early, due) and says whether the stamp's own day skipped
+# (skipped stays until next); an unavailable older than 30 minutes is no read.
+# next is the stamp's date plus SUGGEST_DAYS when done or skipped, today when early, due or unavailable, null when off.
+suggest_next() {
+  setopt local_options no_err_exit
+  local pre line stamp cdate ctime ctext cepoch text state next="" ran open="" copen="" today fresh=false
+  today="$(date +%F)"
+  line="$(cat "$HOME_DIR/suggest-gate" 2>/dev/null)"
+  stamp="${line%% · *}"; ctext="${line#* · }"
+  cdate="${stamp%% *}"; ctime=""
+  [[ "$stamp" == *" "* ]] && ctime="${stamp#* }"
+  [[ "$cdate" == <->-<->-<-> ]] || { cdate=""; ctime=""; ctext=""; }
+  [[ "$ctext" == "due (open "* ]] && copen="${ctext//[^0-9]/}"
+  [[ "$copen" == <-> ]] || copen=""
+  if [[ "$ctext" == unavailable* && "$ctime" == <->:<-> ]]; then
+    cepoch="$(date -j -f '%F %H:%M' "$cdate $ctime" +%s 2>/dev/null || date -d "$cdate $ctime" +%s 2>/dev/null)"
+    [[ "$cepoch" == <-> ]] && (( $(date +%s) - cepoch <= 1800 )) && fresh=true
+  fi
+  pre="$(suggest_gate_pre)"
+  case "$pre" in
+    off) state=off; text=off ;;
+    "done today")
+      ran="$(cat "$HOME_DIR/suggest-ran-on" 2>/dev/null)"
+      next="$(date -j -v+${SUGGEST_DAYS}d -f %F "$ran" +%F 2>/dev/null || date -d "$ran + $SUGGEST_DAYS days" +%F 2>/dev/null)"
+      if [[ "$cdate" == "$ran" && "$ctext" == skipped,* ]]; then
+        state=skipped; text="$ctext"; open="${ctext//[^0-9]/}"
+      else
+        state=done; text="done today"
+      fi ;;
+    "not before "*)
+      state=early; next="$today"; text="$pre"
+      [[ "$cdate" == "$today" ]] && open="$copen" ;;
+    *)
+      next="$today"
+      if $fresh; then state=unavailable; text="$ctext"
+      else
+        state=due; text=due
+        [[ "$cdate" == "$today" && -n "$copen" ]] && { text="$ctext"; open="$copen"; }
+      fi ;;
+  esac
+  [[ "$open" == <-> ]] || open=""
+  jq -nc --arg state "$state" --arg next "$next" --arg hour "$SUGGEST_HOUR" --arg open "$open" --arg text "$text" --argjson reel "$SUGGEST_REEL" \
+    '{state: $state, next: ($next | if . == "" then null else . end), hour: ($hour | tonumber? // null),
+      open: ($open | if . == "" then null else tonumber end)}
+     | .cards = (if .open == null then null else ([0, $reel - .open] | max) end) | .text = $text'
 }
 
 # review_gate: prints requested (a desk click, which beats the schedule and the hour), due, ran today,

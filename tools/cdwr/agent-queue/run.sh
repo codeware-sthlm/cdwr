@@ -1099,7 +1099,7 @@ record_queue_state() {
   $check && return 0
   telemetry_on || return 0
   setopt local_options no_err_exit
-  local last attended suggested jl view watch renovate devlog review deploy notify devlog_next
+  local last attended suggested jl view watch renovate devlog review deploy notify devlog_next suggest_next
   notify="$("$HOME_DIR/notify.sh" --dial 2>/dev/null)"
   last="$(date '+%F %H:%M') · $last_outcome${launch_note:+ · no launch: $launch_note}"
   # attended-published is the cache before attended-line, until a verdict replaces it
@@ -1113,7 +1113,8 @@ record_queue_state() {
   review="$(cat "$HOME_DIR/review-line" 2>/dev/null)"
   deploy="$(cat "$HOME_DIR/deploy.json" 2>/dev/null)"
   devlog_next="$(devlog_next 2>/dev/null)"
-  local -a row=("$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next")
+  suggest_next="$(suggest_next 2>/dev/null)"
+  local -a row=("$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next" "$suggest_next")
   # `sync` waits for the row, so a later publish in the same run can't land before it
   if [[ "${1:-}" == sync ]]; then
     telemetry_queue_state "${row[@]}"
@@ -3234,6 +3235,8 @@ run_outcome() {
 
 if [[ -z "$ready" ]]; then
   gate="$(suggest_gate)"
+  # What Linear said is kept for suggest_next; the stamp's `done today` would hide a skip
+  ! $check && [[ "$gate" == (due*|skipped*|unavailable*) ]] && print -r -- "$(date '+%F %H:%M') · $gate" > "$HOME_DIR/suggest-gate"
   [[ -n "$plan_held" ]] && ! $check && note "plan hold: $plan_held"
   # The decision stays the last line: status reads it from there
   if $check; then

@@ -809,6 +809,44 @@ describe('telemetry.sh', () => {
       });
     });
 
+    describe('the suggestion next reel', () => {
+      const next =
+        '{"state":"skipped","next":"2026-11-28","hour":6,"open":5,"cards":0,"text":"skipped, 5 ideas open"}';
+
+      it('patches it in a patch of its own, after the devlog next run', async () => {
+        await zsh(
+          configured(),
+          `telemetry_queue_state 'x' '' '' '' '' '{}' '{}' '' '' '{}' '{}' '{}' '${next}'`
+        );
+        expect(hits).toHaveLength(9);
+        const host = (JSON.parse(hits[0]?.body ?? '') as { host: string }).host;
+        expect(hits[8]?.method).toBe('PATCH');
+        expect(hits[8]?.url).toBe(
+          `/rest/v1/queue_state?host=eq.${encodeURIComponent(host)}`
+        );
+        expect(JSON.parse(hits[8]?.body ?? '')).toEqual({
+          suggest_next: JSON.parse(next)
+        });
+      });
+
+      it('patches null when it is empty or not JSON', async () => {
+        await zsh(
+          configured(),
+          `telemetry_queue_state 'x' '' '' '' '' '{}' '{}' '' '' '{}' '{}' '{}' ''`
+        );
+        expect(JSON.parse(hits[8]?.body ?? '')).toEqual({ suggest_next: null });
+      });
+
+      it('sends no patch for it when absent', async () => {
+        await zsh(
+          configured(),
+          `telemetry_queue_state 'x' '' '' '' '' '{}' '{}' '' '' '{}' '{}' '{}'`
+        );
+        expect(hits).toHaveLength(8);
+        expect(hits.every((h) => !h.body.includes('suggest_next'))).toBe(true);
+      });
+    });
+
     it('sends nothing without the env vars', async () => {
       const out = await zsh({}, `telemetry_queue_state x '' '' '' ''`);
       expect(out.stdout).toBe('rc=0');

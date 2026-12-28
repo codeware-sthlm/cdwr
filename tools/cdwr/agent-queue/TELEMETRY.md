@@ -57,6 +57,8 @@ It also carries `watch`, the host's `watch.json`: the PRs of agent-labelled tick
 
 It carries `renovate`, the host's `renovate.json`, the same way, after `20261105210000_queue_state_renovate.sql`. Until that is applied only its patch fails, and a Mac reads the row without it.
 
+It carries `suggest_next`, the suggest gate's answer as `{state, next, hour, open, cards, text}` with `state` one of `off`, `done`, `skipped`, `early`, `due` or `unavailable`, in a patch of its own after `20261228090000_queue_state_suggest_next.sql`. The desk's Cinema turns it into the line above the reel. `open` and `cards` come from the newest read of Linear the idle tick cached, and are null before one.
+
 A Mac without the scheduler reads both for its attended rows and its wait.
 
 ## Linear webhook
