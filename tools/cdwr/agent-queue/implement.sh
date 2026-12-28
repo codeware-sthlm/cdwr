@@ -26,12 +26,14 @@ LOGS="$HOME_DIR/logs"
 mkdir -p "$LOGS"
 
 note() { print -r -- "$(date '+%F %T') implement: $*" >> "$LOGS/scheduler.log"; }
-# notify <urgent|action|info> <message>: through notify.sh beside the installed scripts, from the
-# checkout, so the notice names its project and branch; notify.sh spools it or applies the dial
+# notify <urgent|action|info> <message> [push kind]: through notify.sh beside the installed scripts, from
+# the checkout, so the notice names its project and branch; notify.sh spools it or applies the dial
 notify() {
   local hook="$HOME_DIR/notify.sh"
+  local -a opts=()
   [[ -x "$hook" ]] || return 0
-  ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source implement "$2" ) || true
+  [[ -n "${3:-}" ]] && opts=(--push "$3")
+  ( cd "$REPO" 2>/dev/null; "$hook" --level "$1" --source implement "${opts[@]}" "$2" ) || true
 }
 # The same rows run.sh writes, so the run history shows launches too
 record() {
@@ -337,13 +339,13 @@ elif (( rc == 0 )); then
   telemetry implemented "$KEY$spent · log $log"
 elif [[ "$(jq -r '.subtype // empty' "$result" 2>/dev/null)" == error_max_budget_usd ]]; then
   note "cap: stopped at the \$$BUDGET_USD budget (see $log)"
-  notify urgent "Agent queue: an implementing session on $TICKET hit the \$$BUDGET_USD cap and stopped. Log: $log"
+  notify urgent "Agent queue: an implementing session on $TICKET hit the \$$BUDGET_USD cap and stopped. Log: $log" run_failed
   record cap "$KEY · stopped at the \$$BUDGET_USD budget, log $log"
   telemetry cap "$KEY · stopped at the \$$BUDGET_USD budget, log $log"
 else
   counts=false
   note "fail: claude exited $rc (see $log)"
-  notify urgent "Agent queue: an implementing session on $TICKET failed (exit $rc). Log: $log"
+  notify urgent "Agent queue: an implementing session on $TICKET failed (exit $rc). Log: $log" run_failed
   record failed "$KEY · claude exited $rc$spent · log $log"
   telemetry failed "$KEY · claude exited $rc$spent · log $log"
 fi

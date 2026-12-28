@@ -242,8 +242,8 @@ source "$AGENT_QUEUE_HOME/checkin.sh"
 source "$AGENT_QUEUE_HOME/telemetry.sh"
 # What the implement sessions can't send themselves, holding neither the key nor the webhook:
 # their session rows, from the files the hook writes, and the notices. The sampler moves the spool
-# (the sessions', run.sh's, its own) into `notices`, then forwards the pending rows the dial lets
-# through and marks each forwarded or held, so turning the dial up later replays nothing.
+# (the sessions', run.sh's, its own) into `notices`, then forwards the pending rows the Slack
+# switches let through and marks each forwarded or held, so switching one on later replays nothing.
 relay_sessions() {
   local file stamp id host state detail ticket started
   for file in "$AGENT_QUEUE_HOME"/sessions/*.json(N); do
@@ -263,15 +263,41 @@ relay_sessions() {
   done
 }
 relay_notices() {
-  local rows row id level text rc
+  local rows settings muted n i id level text rc pass
+  local -a decided
+  # A switch with no stored row: the Slack column of NOTIFY_DEFAULTS in _shared/notify.ts, which a spec pins equal
+  local defaults='{"deploy":true,"sentry":true,"run_failed":true,"approval":false,"parked":false,"waiting":false}'
+  # The kinds a mute does not hold: URGENT_EVENTS in _shared/notify.ts, which a spec pins equal
+  local urgent='["deploy","sentry","run_failed"]'
   telemetry_on || return 0
-  rows="$(supabase_select_checked notices 'state=eq.pending&order=at.asc&limit=50&select=id,level,text')" || return 0
-  for row in "${(@f)$(jq -c '.[]' <<<"$rows" 2>/dev/null)}"; do
-    [[ -n "$row" ]] || continue
-    id="$(jq -r '.id | @uri' <<<"$row")"
-    level="$(jq -r '.level' <<<"$row")"
-    if "$AGENT_QUEUE_HOME/notify.sh" --passes "$level" </dev/null; then
-      text="$(jq -r '.text' <<<"$row")"
+  rows="$(supabase_select_checked notices 'state=eq.pending&order=at.asc&limit=50&select=id,level,text,push')" || return 0
+  # Nothing pending: no settings read and no dial
+  n="$(jq 'length' <<<"$rows" 2>/dev/null)"
+  [[ "$n" == <-> ]] && (( n > 0 )) || return 0
+  # Without the switches nothing is decided: the rows stay pending for the next pass
+  settings="$(supabase_select_checked notify_settings 'channel=eq.slack&select=event,device,enabled')" || {
+    print -r -- "agent-host: could not read the notify settings, notices stay pending"
+    return 0
+  }
+  [[ -n "$settings" ]] || settings='[]'
+  muted="$("$AGENT_QUEUE_HOME/notify.sh" --dial </dev/null 2>/dev/null | jq -r '.muteUntil // empty' 2>/dev/null)" || muted=
+  # One line per row, in order: forward or hold, the id and the level. A kind goes by its Slack
+  # switch, and the mute holds all but the urgent kinds; a row with no kind goes only when urgent
+  decided=("${(@f)$(jq -r --argjson settings "$settings" --argjson defaults "$defaults" --argjson urgent "$urgent" --arg muted "$muted" '
+    .[] | . as $row | ($row.push // "") as $kind
+    | (if $kind == "" then $row.level == "urgent"
+       else
+         ($settings | map(select(.event == $kind and .device == "")) | .[0]) as $stored
+         | (if $stored then $stored.enabled else $defaults[$kind] end) as $on
+         | ($on == true) and ($muted == "" or ($urgent | index($kind)) != null)
+       end) as $pass
+    | [($pass | tostring), ($row.id | @uri), ($row.level | tostring)] | join("\u001f")' <<<"$rows" 2>/dev/null)}")
+  # A decision that failed leaves every row pending
+  (( ${#decided} == n )) && [[ -n "${decided[n]}" ]] || return 0
+  for (( i = 1; i <= n; i++ )); do
+    IFS=$'\x1f' read -r pass id level <<<"${decided[i]}"
+    if [[ "$pass" == true ]]; then
+      text="$(jq -r --argjson i "$(( i - 1 ))" '.[$i].text' <<<"$rows")"
       rc=0
       "$AGENT_QUEUE_HOME/notify.sh" --send "$level" "$text" </dev/null || rc=$?
       # No webhook: nothing can be posted this pass, the rows stay pending
@@ -286,19 +312,17 @@ relay_notices() {
     fi
   done
 }
-# Asks the desk-push function to push the due notices (a `push` kind, not pushed yet) to the phones,
-# with the dial's mute end, which holds the approval and parked kinds only (the function decides). One
-# line in the log per failed pass; a 503 (no VAPID keys set up) is logged on its first pass only.
+# Asks the desk-push function to push the due notices (a `push` kind, not pushed yet) to the phones;
+# the phone's own switches decide each kind there, so the call carries no body. One line in the log per
+# failed pass; a 503 (no VAPID keys set up) is logged on its first pass only.
 push_503=false
 push_notices() {
-  local body code
+  local code
   telemetry_on || return 0
-  body="$("$AGENT_QUEUE_HOME/notify.sh" --dial </dev/null 2>/dev/null | jq -c '{mutedUntil: .muteUntil}' 2>/dev/null)" || body=
-  [[ -n "$body" ]] || body='{"mutedUntil":null}'
   code="$({ printf 'header = "apikey: %s"\n' "$AGENT_SUPABASE_SERVICE_KEY"
             printf 'header = "Authorization: Bearer %s"\n' "$AGENT_SUPABASE_SERVICE_KEY"; } |
     curl --max-time 20 -sS -o /dev/null -w '%{http_code}' -K - -X POST -H 'Content-Type: application/json' \
-      -d "$body" "${AGENT_SUPABASE_URL%/}/functions/v1/desk-push/send" 2>/dev/null)" || code=000
+      -d '{}' "${AGENT_SUPABASE_URL%/}/functions/v1/desk-push/send" 2>/dev/null)" || code=000
   case "$code" in
     2??) push_503=false ;;
     503)
