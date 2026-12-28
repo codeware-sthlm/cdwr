@@ -669,8 +669,15 @@ describe('chatSource', () => {
   it('opens a ticket of the Not ready deck there on the phone', () => {
     expect(chatSource('Question about cod-7', reel, deck, 'phone')).toEqual({
       label: 'Open in Not ready',
-      href: '#/not-ready'
+      href: '#/not-ready/COD-7'
     });
+  });
+
+  it('has none for an id of another key, such as a Sentry issue', () => {
+    expect(
+      chatSource('About CMS-30 · TypeError', reel, deck, 'desktop')
+    ).toBeNull();
+    expect(chatSource('Upgrade to node-22', reel, deck, 'phone')).toBeNull();
   });
 
   it('opens a deck ticket in Linear on the desktop, which has no Not ready deck', () => {
