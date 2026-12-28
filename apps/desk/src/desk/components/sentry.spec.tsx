@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { ChatThreadRow } from '../../supabase';
 import { model } from '../model';
 import { type DeskState, createState } from '../state';
 import { NOW, filled, sentryIssue, sentryReport } from '../view/fixtures';
@@ -10,18 +11,41 @@ import { SentryPage } from './sentry';
 
 afterEach(cleanup);
 
-const mount = (s: DeskState, selected: string | null = null, pane = false) => {
+const mount = (
+  s: DeskState,
+  selected: string | null = null,
+  pane = false,
+  threads: ChatThreadRow[] = []
+) => {
   const onSelect = vi.fn();
+  const onPress = vi.fn();
   const { container } = render(
     <SentryPage
       m={model(s, NOW)}
       selected={selected}
       onSelect={onSelect}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
+      threads={threads}
+      onPress={onPress}
     />
   );
-  return { container, onSelect };
+  return { container, onSelect, onPress };
 };
+
+const thread = (
+  id: string,
+  title: string,
+  at: string,
+  status: ChatThreadRow['status'] = 'open'
+): ChatThreadRow => ({
+  id,
+  title,
+  status,
+  labels: [],
+  created_at: at,
+  updated_at: at,
+  reopened_at: null
+});
 
 /** A desk whose open tickets are the given sentry tickets */
 const desk = (...read: [string, ReturnType<typeof sentryReport>][]) => {
@@ -55,6 +79,75 @@ const count = (el: Element | null) =>
   el?.querySelector('h3 [data-slot="badge"]')?.textContent;
 
 describe('SentryPage', () => {
+  describe('Ask', () => {
+    const ask = (container: HTMLElement, shortId: string) =>
+      container.querySelector(
+        `button[aria-label="Ask about ${shortId}"]`
+      ) as HTMLButtonElement;
+
+    it('starts a thread about the short id and what fails, without selecting the card', () => {
+      const { container, onPress, onSelect } = mount(
+        desk(['COD-1', sentryReport()])
+      );
+      expect(container.querySelector('.threads')).toBeNull();
+      fireEvent.click(ask(container, 'CMS-1'));
+      expect(onPress).toHaveBeenCalledWith({
+        kind: 'ask',
+        text: 'Question about CMS-1 "page query fails": '
+      });
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('counts the card’s threads and resumes the newest open one', () => {
+      const { container, onPress } = mount(
+        desk(['COD-1', sentryReport()]),
+        null,
+        false,
+        [
+          thread('a', 'Question about CMS-1 "x"', '2026-10-29T08:00:00Z'),
+          thread('b', 'Question about CMS-1 "y"', '2026-10-29T09:00:00Z'),
+          thread(
+            'c',
+            'Question about CMS-1 "z"',
+            '2026-10-29T10:00:00Z',
+            'closed'
+          ),
+          // CMS-10 is another card's id
+          thread('d', 'Question about CMS-10 "w"', '2026-10-29T11:00:00Z')
+        ]
+      );
+      expect(container.querySelector('.threads')?.textContent).toBe(
+        '3 threads'
+      );
+      fireEvent.click(ask(container, 'CMS-1'));
+      expect(onPress).toHaveBeenCalledWith({
+        kind: 'chat-thread',
+        thread: 'b'
+      });
+    });
+
+    it('starts a new thread when every thread of the card is closed', () => {
+      const { container, onPress } = mount(
+        desk(['COD-1', sentryReport()]),
+        null,
+        false,
+        [
+          thread(
+            'a',
+            'Question about CMS-1 "x"',
+            '2026-10-29T08:00:00Z',
+            'closed'
+          )
+        ]
+      );
+      expect(container.querySelector('.threads')?.textContent).toBe('1 thread');
+      fireEvent.click(ask(container, 'CMS-1'));
+      expect(onPress).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'ask' })
+      );
+    });
+  });
+
   it('shows an empty state without a sentry ticket', () => {
     const { container } = mount(filled());
     expect(container.querySelector('[data-board]')).toBeNull();
@@ -174,6 +267,8 @@ describe('SentryPage', () => {
         selected={selected}
         onSelect={vi.fn()}
         pane={selected ? <aside aria-label="Pane">pane</aside> : null}
+        threads={[]}
+        onPress={vi.fn()}
       />
     );
     const { container, rerender } = render(page(null));
