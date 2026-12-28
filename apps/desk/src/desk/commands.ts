@@ -20,6 +20,7 @@ export type CommandKind =
   | 'gap-dismiss'
   | 'gap-restore'
   | 'drop'
+  | 'done'
   | 'restart'
   | 'rollback'
   | 'gate'
@@ -46,7 +47,7 @@ export type PrCommandKind = 'copilot' | 'merge' | 'rerun';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file and chat-edit file a chat thread's draft and apply its ticket edit, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, done, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file and chat-edit file a chat thread's draft and apply its ticket edit, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'seen'
@@ -64,6 +65,7 @@ export type ControlKind = Exclude<
   | 'gap-dismiss'
   | 'gap-restore'
   | 'drop'
+  | 'done'
   | 'triage'
   | 'idea-accept'
   | 'idea-decline'
@@ -85,7 +87,7 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * snooze, wake, copilot, merge and rerun, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
  * null) for snooze; `pr` (the number) for copilot, merge and rerun; `finding` (its id) with an
  * optional `note` for dismiss; `gap` (its id, `COD-n:kind`) with an optional `note` for gap-dismiss, and `gap` alone for gap-restore; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
- * and `note` (a reason, or null) for drop; `tenant` (its slug) for restart, rollback and gate, with `app` (the Fly
+ * and `note` (a reason, or null) for drop, `ticket` with `item` (an open hand-off or before-merge line's text) and `section` (`handoff` or `before`) for done; `tenant` (its slug) for restart, rollback and gate, with `app` (the Fly
  * app) and `sha` (the commit its machines run, or null) for restart and rollback and `action` for gate;
  * `level` with `muteUntil` (a future UTC ISO time, or null to clear the mute) for notify;
  * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`;
@@ -100,6 +102,7 @@ export type CommandArgs = {
   gap?: string;
   note?: string | null;
   item?: string;
+  section?: DoneSection;
   value?: number;
   session?: string;
   ticket?: string;
@@ -498,6 +501,37 @@ const settled = (
 export const dropCommandKey = (ticket: string, item: string): string =>
   `${ticket} ${item}`;
 
+/** The block a Done ticks a line in: the hand-off checklist, or the steps due before the merge */
+export type DoneSection = 'handoff' | 'before';
+
+/** The key a ticket's Done command for one line of a block is kept under in `doneCommandStates` */
+export const doneCommandKey = (
+  ticket: string,
+  item: string,
+  section: DoneSection
+): string => `done ${section} ${ticket} ${item}`;
+
+/** The newest `kind` command of each line, keyed by `key` (null skips a row), within the windows of `prCommandStates` */
+const itemCommandStates = (
+  rows: readonly CommandRowLike[],
+  now: number,
+  kind: 'drop' | 'done',
+  key: (ticket: string, item: string, args: unknown) => string | null
+): Map<string, PrCommandState> => {
+  const newest = new Map<string, CommandRowLike>();
+  for (const row of rows) {
+    if (row.kind !== kind) continue;
+    const ticket = ticketOf(row.args);
+    const item = stringArg(row.args, 'item');
+    if (ticket === null || item === null) continue;
+    const k = key(ticket, item, row.args);
+    if (k === null) continue;
+    const seen = newest.get(k);
+    if (!seen || row.id > seen.id) newest.set(k, row);
+  }
+  return settled(newest, now);
+};
+
 /**
  * Each hand-off or Apply list line's Drop command from its newest row, keyed by `dropCommandKey`;
  * the windows are `prCommandStates`'s.
@@ -505,19 +539,20 @@ export const dropCommandKey = (ticket: string, item: string): string =>
 export const dropCommandStates = (
   rows: readonly CommandRowLike[],
   now: number
-): Map<string, PrCommandState> => {
-  const newest = new Map<string, CommandRowLike>();
-  for (const row of rows) {
-    if (row.kind !== 'drop') continue;
-    const ticket = ticketOf(row.args);
-    const item = stringArg(row.args, 'item');
-    if (ticket === null || item === null) continue;
-    const key = dropCommandKey(ticket, item);
-    const seen = newest.get(key);
-    if (!seen || row.id > seen.id) newest.set(key, row);
-  }
-  return settled(newest, now);
-};
+): Map<string, PrCommandState> =>
+  itemCommandStates(rows, now, 'drop', dropCommandKey);
+
+/** Each hand-off or before-merge line's Done command from its newest row, keyed by `doneCommandKey`; the windows are `prCommandStates`'s */
+export const doneCommandStates = (
+  rows: readonly CommandRowLike[],
+  now: number
+): Map<string, PrCommandState> =>
+  itemCommandStates(rows, now, 'done', (ticket, item, args) => {
+    const section = stringArg(args, 'section');
+    return section === 'handoff' || section === 'before'
+      ? doneCommandKey(ticket, item, section)
+      : null;
+  });
 
 /** The Triage commands from each Sentry short id's newest row, keyed by short id; the windows are `prCommandStates`'s */
 export const triageCommandStates = (

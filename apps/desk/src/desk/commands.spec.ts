@@ -9,6 +9,8 @@ import {
   chatFileKey,
   checkToken,
   controlStates,
+  doneCommandKey,
+  doneCommandStates,
   dropCommandKey,
   dropCommandStates,
   ideaCommandStates,
@@ -417,6 +419,80 @@ describe('dropCommandStates', () => {
       NOW
     );
     expect(states.size).toBe(0);
+  });
+});
+
+describe('doneCommandStates', () => {
+  const AT = '2026-11-02T20:00:00Z';
+  const NOW = Date.parse('2026-11-02T20:05:00Z');
+  const row = (
+    id: number,
+    kind: string,
+    status: string,
+    note?: string,
+    section = 'handoff'
+  ) => ({
+    id,
+    at: AT,
+    args: { ticket: 'COD-1', item: 'set the DNS', section },
+    host: 'nuc',
+    kind,
+    status,
+    applied_at: status === 'pending' ? null : AT,
+    note: note ?? null
+  });
+
+  it('keeps the same text in two blocks apart', () => {
+    const states = doneCommandStates(
+      [
+        row(1, 'done', 'applied', undefined, 'before'),
+        row(2, 'done', 'pending', undefined, 'handoff')
+      ],
+      NOW
+    );
+    expect(
+      states.get(doneCommandKey('COD-1', 'set the DNS', 'before'))?.state
+    ).toBe('applied');
+    expect(
+      states.get(doneCommandKey('COD-1', 'set the DNS', 'handoff'))?.state
+    ).toBe('pending');
+  });
+
+  it('skips a row without a known section', () => {
+    expect(
+      doneCommandStates([row(1, 'done', 'pending', undefined, 'apply')], NOW)
+        .size
+    ).toBe(0);
+  });
+
+  it('keys each line apart from its Drop, newest row first', () => {
+    const states = doneCommandStates(
+      [
+        row(1, 'done', 'refused', 'old'),
+        row(2, 'done', 'pending'),
+        row(3, 'drop', 'applied')
+      ],
+      NOW
+    );
+    expect(
+      states.get(doneCommandKey('COD-1', 'set the DNS', 'handoff'))
+    ).toEqual({
+      state: 'pending'
+    });
+    expect(states.size).toBe(1);
+    expect(
+      dropCommandStates([row(3, 'drop', 'applied')], NOW).get(
+        dropCommandKey('COD-1', 'set the DNS')
+      )?.state
+    ).toBe('applied');
+  });
+
+  it('shows a refusal with its note', () => {
+    expect(
+      doneCommandStates([row(1, 'done', 'refused', 'no open item')], NOW).get(
+        doneCommandKey('COD-1', 'set the DNS', 'handoff')
+      )
+    ).toEqual({ state: 'refused', note: 'no open item' });
   });
 });
 
