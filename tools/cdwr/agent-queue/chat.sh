@@ -178,12 +178,21 @@ while :; do
   $interrupted && break
   # Only an open thread gets a turn; a closed one stays readable and its session is not resumed
   [[ "$(supabase_select_checked chat_threads "select=status&id=eq.$THREAD" | jq -r '.[0].status // empty')" == open ]] || break
-  # The newest answered message, then the messages after it; none means nothing to answer
-  ends="$(rows 'select=body&kind=eq.turn-end&order=id.desc&limit=1')" || { note "warn: ${THREAD[1,8]}: events not read"; break; }
+  # Nothing to do unless a message is newer than the newest turn-end of any kind, a refusal's
+  # included: a refused message alone never starts a turn, so neither a refusal's own rows nor a
+  # sweep repeat it
+  last="$(rows 'select=body&kind=eq.turn-end&order=id.desc&limit=1')" || { note "warn: ${THREAD[1,8]}: events not read"; break; }
+  seen="$(jq -r '.[0].body.upto // 0' <<<"$last")"
+  [[ "$seen" == <-> ]] || seen=0
+  fresh="$(rows "select=id&kind=eq.user-text&id=gt.$seen&order=id.asc&limit=1")" || { note "warn: ${THREAD[1,8]}: events not read"; break; }
+  [[ "$(jq 'length' <<<"$fresh")" != 0 ]] || break
+  # A new message rides with every message after the newest turn that ran (it has a cost), a refused
+  # one included, in that turn's session. The newest 20 when more are pending
+  ends="$(rows 'select=body&kind=eq.turn-end&body->>cost=not.is.null&order=id.desc&limit=1')" || { note "warn: ${THREAD[1,8]}: events not read"; break; }
   upto="$(jq -r '.[0].body.upto // 0' <<<"$ends")"
   [[ "$upto" == <-> ]] || upto=0
-  asks="$(rows "select=id,body&kind=eq.user-text&id=gt.$upto&order=id.asc&limit=20")" || { note "warn: ${THREAD[1,8]}: events not read"; break; }
-  [[ "$(jq 'length' <<<"$asks")" != 0 ]] || break
+  asks="$(rows "select=id,body&kind=eq.user-text&id=gt.$upto&order=id.desc&limit=20")" || { note "warn: ${THREAD[1,8]}: events not read"; break; }
+  asks="$(jq -c 'reverse' <<<"$asks")"
   newest="$(jq -r '.[-1].id' <<<"$asks")"
   prompt="$(jq -r 'map(.body.text // "") | join("\n\n")' <<<"$asks")"
 
@@ -196,7 +205,7 @@ while :; do
       app_token '{"contents":"read","pull_requests":"read","actions":"read","checks":"read"}'; } 2> "$errf"; then
       why="$(tr '\n' ' ' < "$errf" | sed 's/ *$//')"; rm -f "$errf"
       note "fail: ${THREAD[1,8]}: $why"
-      say "I can't answer right now: the host has no GitHub identity ($why)." || true
+      say "I can't answer right now: the host has no GitHub identity ($why). It will be answered together with your next message." || true
       turn_end "$newest" "$(jq -nc --arg e "no GitHub identity" '{error: $e}')" || true
       record failed "no GitHub identity"
       break
@@ -207,7 +216,7 @@ while :; do
       note "fail: ${THREAD[1,8]}: no Linear tools ($linear_why)"
       # linear_gate keeps one marker per outage for every claude run; the run that opens it tells Håkan
       $linear_new && notify urgent "Agent queue: the desk chat has no Linear tools ($linear_why)."
-      say "I can't answer right now: the host has no Linear tools ($linear_why)." || true
+      say "I can't answer right now: the host has no Linear tools ($linear_why). It will be answered together with your next message." || true
       turn_end "$newest" "$(jq -nc --arg e "no Linear tools" '{error: $e}')" || true
       record failed "no Linear tools ($linear_why)"
       break
@@ -223,7 +232,7 @@ while :; do
   fi
   if jq -en --argjson s "$(chat_spent)" --argjson b "$CHAT_BUDGET_USD" --argjson c "$cap" '$s + $b > $c' >/dev/null; then
     zsystem flock -u $ledger_fd
-    say "The chat's monthly cap of \$$cap is reached, so I can't answer until next month or until the cap is raised on the desk." || true
+    say "The chat's monthly cap of \$$cap is reached, so I can't answer until next month or until the cap is raised on the desk. It will be answered together with your next message." || true
     turn_end "$newest" '{"error":"cap"}' || true
     note "cap: ${THREAD[1,8]}: monthly cap \$$cap reached"
     record cap "monthly cap \$$cap reached"

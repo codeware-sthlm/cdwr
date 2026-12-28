@@ -145,6 +145,11 @@ describe('chat.sh', () => {
             const after = param('id');
             if (after)
               found = found.filter((e) => e.id > Number(after.slice(3)));
+            if (
+              param('body->cost') === 'not.is.null' ||
+              param('body->>cost') === 'not.is.null'
+            )
+              found = found.filter((e) => e.body['cost'] != null);
             found = [...found].sort((a, b) =>
               param('order') === 'id.desc' ? b.id - a.id : a.id - b.id
             );
@@ -524,6 +529,51 @@ describe('chat.sh', () => {
         });
       });
 
+      it('answers a refused message again with the next one', async () => {
+        fakeClaude(stream());
+        seed([
+          user('refused'),
+          turnEnd({ upto: 1, error: 'cap' }),
+          user('and again')
+        ]);
+        await start();
+        expect(after('-p')).toMatch(/^refused\n\nand again\n\n\(Chat host:/);
+        expect(stored().at(-1)?.body).toMatchObject({ upto: 3 });
+      });
+
+      it('counts a turn that ran and failed as answered', async () => {
+        fakeClaude(stream());
+        seed([
+          user('earlier'),
+          turnEnd({
+            upto: 1,
+            cost: 0.2,
+            turns: 1,
+            session: true,
+            error: 'claude exited 1'
+          }),
+          user('and now')
+        ]);
+        await start();
+        expect(after('--resume')).toBe(THREAD);
+        expect(after('-p')).toBe('and now');
+      });
+
+      it('resumes the session after a refusal that followed it', async () => {
+        fakeClaude(stream());
+        seed([
+          user('earlier'),
+          turnEnd({ upto: 1, cost: 0.1, turns: 1, session: true }),
+          user('refused'),
+          turnEnd({ upto: 3, error: 'cap' }),
+          user('and again')
+        ]);
+        await start();
+        expect(after('--resume')).toBe(THREAD);
+        expect(argv()).not.toContain('--session-id');
+        expect(after('-p')).toBe('refused\n\nand again');
+      });
+
       it('creates the session again when the last turn left none', async () => {
         fakeClaude(stream());
         seed([
@@ -658,11 +708,12 @@ describe('chat.sh', () => {
         ['the newest turn end is past it', 2, 5]
       ])('%s', async (_name, _count, upto) => {
         fakeClaude([]);
-        seed([user('a'), user('b'), turnEnd({ upto })]);
+        const end = { upto, cost: 0.1, turns: 1, session: true };
+        seed([user('a'), user('b'), turnEnd(end)]);
         const result = await start();
         expect(result.status).toBe(0);
         expect(claudeRan()).toBe(false);
-        expect(stored()).toEqual([{ kind: 'turn-end', body: { upto } }]);
+        expect(stored()).toEqual([{ kind: 'turn-end', body: end }]);
         expect(existsSync(join(queueHome, 'chat-spend.jsonl'))).toBe(false);
         expect(existsSync(join(queueHome, 'runs.jsonl'))).toBe(false);
       });
@@ -673,6 +724,90 @@ describe('chat.sh', () => {
         expect((await start()).status).toBe(0);
         expect(claudeRan()).toBe(false);
         expect(events).toEqual([]);
+      });
+    });
+
+    describe('a refused message', () => {
+      const ran = [
+        {
+          type: 'result',
+          total_cost_usd: 0.2,
+          num_turns: 1,
+          session_id: THREAD
+        }
+      ];
+      const capAt = (cap: number): void => {
+        mkdirSync(queueHome, { recursive: true });
+        writeFileSync(join(queueHome, 'chat-cap'), `${cap}\n`);
+      };
+      const post = (text: string): void => {
+        events.push({
+          id: events.length + 1,
+          thread: THREAD,
+          kind: 'user-text',
+          body: { text }
+        });
+      };
+
+      it('is not refused again by a start with no new message', async () => {
+        fakeClaude(ran);
+        capAt(1);
+        seed([user('hi')]);
+        await start();
+        expect(stored().map((r) => r.kind)).toEqual(['agent-text', 'turn-end']);
+        const count = events.length;
+        // What its own rows or a sweep of the thread would start
+        await start();
+        await start();
+        expect(events).toHaveLength(count);
+        expect(claudeRan()).toBe(false);
+        expect(jsonl('runs.jsonl')).toHaveLength(1);
+      });
+
+      it('is not started by a sweep of a thread it ended', async () => {
+        fakeClaude(ran);
+        seed([user('refused'), turnEnd({ upto: 1, error: 'cap' })]);
+        await start();
+        expect(claudeRan()).toBe(false);
+        expect(events).toHaveLength(2);
+        expect(existsSync(join(queueHome, 'chat-spend.jsonl'))).toBe(false);
+      });
+
+      it('rides along with the next message once the cap is lifted', async () => {
+        fakeClaude(ran);
+        capAt(1);
+        seed([user('refused')]);
+        await start();
+        expect(claudeRan()).toBe(false);
+        capAt(30);
+        post('and now');
+        await start();
+        expect(readFileSync(calls, 'utf8')).toBe('called\n');
+        expect(after('-p')).toMatch(/^refused\n\nand now\n\n\(Chat host:/);
+        expect(stored().at(-1)?.body).toMatchObject({ upto: 4, cost: 0.2 });
+      });
+
+      it('does not count a turn end whose cost is null as run', async () => {
+        fakeClaude(ran);
+        seed([
+          user('a'),
+          turnEnd({ upto: 1, cost: null, error: 'cap' }),
+          user('b')
+        ]);
+        await start();
+        expect(after('--session-id')).toBe(THREAD);
+        expect(after('-p')).toMatch(/^a\n\nb\n\n/);
+      });
+
+      it('takes the newest 20 when more are pending', async () => {
+        fakeClaude(ran);
+        seed(Array.from({ length: 25 }, (_, i) => user(`m${i + 1}`)));
+        await start();
+        const prompt = after('-p') ?? '';
+        expect(prompt).toMatch(/^m6\n\nm7\n\n/);
+        expect(prompt).toContain('\n\nm25\n\n(Chat host:');
+        expect(prompt).not.toMatch(/(^|\n)m5\n/);
+        expect(stored().at(-1)?.body).toMatchObject({ upto: 25 });
       });
     });
 
