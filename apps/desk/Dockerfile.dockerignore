@@ -17,8 +17,10 @@
 !/libs/shared/util/agent-review/tsconfig*.json
 !/libs/shared/util/platform-problems/src
 !/libs/shared/util/platform-problems/tsconfig*.json
-# The args rules and limits the desk shares with the desk-command and desk-chat functions
+# The args rules and limits the desk shares with the desk-command and desk-chat functions, and
+# the notification matrix it shares with the notify functions
 !/tools/cdwr/agent-queue/supabase/functions/_shared/command-args.ts
 !/tools/cdwr/agent-queue/supabase/functions/_shared/chat-limits.ts
+!/tools/cdwr/agent-queue/supabase/functions/_shared/notify.ts
 /apps/desk/src-tauri/target
 /apps/desk/node_modules
