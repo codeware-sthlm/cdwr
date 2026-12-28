@@ -159,9 +159,10 @@ describe('SentryPage', () => {
       true
     );
     const noise = column(container, 'noise');
-    expect(noise.querySelector('button')?.getAttribute('aria-expanded')).toBe(
-      'true'
-    );
+    const toggle = noise.querySelector('button') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.disabled).toBe(true);
+    fireEvent.click(toggle);
     expect(cards(noise)).toEqual(['sentry-row-COD-1']);
   });
 
