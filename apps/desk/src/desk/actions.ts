@@ -117,7 +117,8 @@ export const chatNow = (now: Date, m: Model): ChatModel =>
   chatModel(state, now.getTime(), undefined, {
     device: deviceNow(),
     reel: () => reelOrder(reelOf(m, state, now)),
-    deck: () => deckFromData(m, state.data, state.ui.refineFilter, now).cards
+    deck: () => deckFromData(m, state.data, state.ui.refineFilter, now).cards,
+    sentry: { open: () => m.sentry, closed: () => m.sentryClosed }
   });
 
 /** The chat's buttons: show a thread (null opens a new one), post a message, file a ticket draft, apply a ticket edit, press or dismiss a command proposal */

@@ -19,10 +19,17 @@ import {
 import { LINEAR_ISSUE } from '../constants';
 import type { Device } from '../device';
 import { DAY_MS, plural } from '../format';
-import { type ChatAct, hashOfCinema, hashOfNotReady } from '../state';
+import type { SentryRow } from '../model';
+import {
+  type ChatAct,
+  hashOfCinema,
+  hashOfNotReady,
+  hashOfSentry
+} from '../state';
 
 import type { NotReadyCard } from './deck';
 import { type ReelCard, firstTicket } from './reel';
+import { sentryOfTitle } from './sentry';
 
 /** What the agent looked up: a tool-use paired with its tool-result, when that has arrived */
 export type ToolPart = {
@@ -412,26 +419,46 @@ export type ChatSource = { label: string; href: string };
 
 /**
  * Where the first ticket in a thread's title lives on the desk: its Cinema card (desktop only), its
- * card in the Not ready deck (phone only), else Linear for a COD ticket; null when the title names
- * none. The
- * reel and the deck are read only once a ticket is named, and only on the device that has the page.
+ * card in the Not ready deck (phone only), the Sentry card it is about (desktop only, by the card's
+ * short id, or its ticket when it has none), else Linear for a COD ticket or the ticket of a Sentry
+ * issue, open or closed; null when the title names none. The reel and the deck are read only once a
+ * ticket is named, and only on the device that has the page; the Sentry tickets only when the title
+ * holds something shaped like an id.
  */
 export const chatSource = (
   title: string,
   reel: () => readonly Pick<ReelCard, 'ticket'>[],
   deck: () => readonly Pick<NotReadyCard, 'ticket'>[],
-  device: Device
+  device: Device,
+  sentry: SentryLookup = { open: () => [], closed: () => [] }
 ): ChatSource | null => {
+  const linear = (ticket: string) => ({
+    label: 'Open in Linear',
+    href: `${LINEAR_ISSUE}${ticket}`
+  });
   const ticket = firstTicket(title);
-  if (ticket === null) return null;
-  if (device === 'desktop' && reel().some((c) => c.ticket === ticket))
-    return { label: 'Open card', href: `#${hashOfCinema(ticket)}` };
-  if (device === 'phone' && deck().some((c) => c.ticket === ticket))
-    return { label: 'Open in Not ready', href: `#${hashOfNotReady(ticket)}` };
+  if (ticket !== null) {
+    if (device === 'desktop' && reel().some((c) => c.ticket === ticket))
+      return { label: 'Open card', href: `#${hashOfCinema(ticket)}` };
+    if (device === 'phone' && deck().some((c) => c.ticket === ticket))
+      return { label: 'Open in Not ready', href: `#${hashOfNotReady(ticket)}` };
+  }
+  // The Sentry page is desktop only; elsewhere, and once closed, the ticket is in Linear
+  const card = sentryOfTitle(title, sentry.open);
+  if (card)
+    return device === 'desktop'
+      ? { label: 'Open card', href: `#${hashOfSentry(card.id)}` }
+      : linear(card.id);
+  const closed = sentryOfTitle(title, sentry.closed);
+  if (closed) return linear(closed.id);
   // only the workspace's own key is a Linear issue; `CMS-30` or `node-22` is not
-  return /^COD-\d+$/i.test(ticket)
-    ? { label: 'Open in Linear', href: `${LINEAR_ISSUE}${ticket}` }
-    : null;
+  return ticket !== null && /^COD-\d+$/i.test(ticket) ? linear(ticket) : null;
+};
+
+/** The open Sentry tickets, on the board, and the closed ones that name a Sentry issue */
+export type SentryLookup = {
+  open: () => readonly Pick<SentryRow, 'id' | 'shortId'>[];
+  closed: () => readonly Pick<SentryRow, 'id' | 'shortId'>[];
 };
 
 /** Why a turn stopped, in words; null for none */
